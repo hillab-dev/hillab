@@ -1,7 +1,8 @@
 # Jigworks: Phase 2b plan (ESP-IDF, Linux and simulation)
 
-**Status: sketch (Dec 2026).** Scope, decisions and milestone order, to agree before M1 starts.
-Each milestone gets its detail when it starts, as in the [Phase 2a plan](phase2a_plan.md).
+**Status: gate review proposed (Dec 12 2026),** [decision 0013](decisions/0013-phase2b-review.md):
+every criterion met on the reference bench and in CI. Each milestone's detail and status is
+below.
 
 Companion to the [specification](jigworks_specification.md) and the
 [Phase 2a review](decisions/0006-phase2a-review.md), whose borrow candidates and open items feed
@@ -359,6 +360,10 @@ Originally:
 - Bench: the Yocto example on the FRDM-IMX93 (criterion 2, hardware half); drills.
 
 ### M7 · Gate (2 weeks)
+
+**Status (Dec 12 2026): done, review proposed** ([0013](decisions/0013-phase2b-review.md)). The
+soaks at the gate: ESP-IDF 20/20, simulation teardown 100/100, Zephyr 100/100 across the Pi and
+the Beelink; the BLE pair on two DKs; guides for simulation and for Yocto and Linux boards.
 
 - Each criterion run and recorded; the Zephyr soak again (criterion 8).
 - Docs for each new piece on the site: ESP-IDF guide, topologies, simulation, Yocto and Linux
