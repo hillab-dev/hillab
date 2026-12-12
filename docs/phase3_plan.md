@@ -89,9 +89,12 @@ remote suite through it as well as directly. The four agents (Pi, Beelink, share
 dial out with their API on localhost only, and the coordinator shows each as `tunnel`. Through
 the tunnels: the Zephyr demo (an nRF52840 DK on the Pi, the nRF5340 DK on the Beelink), the
 ESP-IDF demo (both C3s) and the whole Yocto example (built on homelab, the 1 GiB image written
-to the FRDM through the Beelink's tunnel), all passing on the first attempt. sharedmac's S3
-passed its station check (lease, power, console); no plan flashes it yet, as the coordinator's
-ESP-IDF has no Xtensa toolchain. Left: the Beelink on its own network (D47).
+to the FRDM through the Beelink's tunnel), all passing on the first attempt. Then the ESP-IDF
+example built for the S3 (the coordinator's ESP-IDF given its Xtensa toolchain) and flashed
+through sharedmac's tunnel, 3 runs of 3 passing, once two bugs it found were fixed: a toolchain
+installed while the daemon runs wasn't seen, and on macOS a console opened right after power-on
+hit the stale USB device macOS keeps while a hub port is off (busy, invalid, or gone for a
+moment). Left: the Beelink on its own network (D47).
 
 ### M2 · Labs as boundaries (3 weeks)
 
