@@ -1,7 +1,8 @@
 # Jigworks: Phase 3 plan (multi-lab service)
 
-**Status: sketch (Dec 12 2026).** Scope, decisions and milestone order, to agree before M1
-starts. Each milestone gets its detail when it starts, as in the [Phase 2b plan](phase2b_plan.md).
+**Status: accepted (Dec 12 2026).** The maintainer accepted the scope (sections 1 and 4) and
+D39–D48's defaults. Each milestone gets its detail when it starts, as in the
+[Phase 2b plan](phase2b_plan.md).
 
 Companion to the [specification](jigworks_specification.md) and the
 [Phase 2b review](decisions/0013-phase2b-review.md), whose borrow candidates and open items feed
@@ -63,7 +64,7 @@ Numbered on from Phase 2b's D24–D38.
 | D44 | Secrets | Named secrets in the coordinator's config (or a file per secret), each bound to events and trust levels (`trusted` push to `main`, say). A worker gets only the secrets its attempt's run may use, for the attempt's lifetime; untrusted runs never get any. Every use is audited. | M4 |
 | D45 | Scheduling across tenants | Fair share per project within a priority class: the next job of a class comes from the project with the least recent station time, weighted (default 1). No preemption (opt-in later). A lab's own projects may get priority on its stations. | M5 |
 | D46 | The production coordinator | PostgreSQL as the reference store; records and attachments in a directory or S3-compatible storage (the index rebuilt from them, as today); a container image and a systemd unit; documented backups and restore. Webhooks over HTTPS through a reverse proxy. | M5 |
-| D47 | The second lab for the gate | A lab run by someone else, at another site and network, with at least one board family the first lab has. If none by M6: a lab at a second site run by the maintainer under a separate account and tokens, with the gap recorded, as decision 0005 did for outside teams. | M6 |
+| D47 | The second lab for the gate | A lab run by someone else, at another site and network, with at least one board family the first lab has. If none by M6: a lab at a second site run by the maintainer under a separate account and tokens, with the gap recorded, as decision 0005 did for outside teams. **Dec 12 2026:** the maintainer offered the Beelink on their guest network, isolated from the main one, as the second lab: a separate network and no inbound path, the same owner and site. Taken as the fallback's lab unless someone else's turns up; it moves there at the end of M1 (agents must dial out first), its lab and tokens separate from the Pi's. | M6 |
 | D48 | Supply chain | Releases signed and attested from CI (PyPI attestations, Sigstore through GitHub's OIDC); records already carry artifact hashes, toolchain digests and environment locks, and gain a verifiable provenance statement (SLSA) for artifacts the coordinator builds. | M7 |
 
 ---
