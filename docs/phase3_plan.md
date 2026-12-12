@@ -1,0 +1,184 @@
+# Jigworks: Phase 3 plan (multi-lab service)
+
+**Status: sketch (Dec 12 2026).** Scope, decisions and milestone order, to agree before M1
+starts. Each milestone gets its detail when it starts, as in the [Phase 2b plan](phase2b_plan.md).
+
+Companion to the [specification](jigworks_specification.md) and the
+[Phase 2b review](decisions/0013-phase2b-review.md), whose borrow candidates and open items feed
+this plan.
+
+**The claim to prove:** one coordinator can serve labs that belong to different people, on
+different networks, and run code it doesn't trust on their boards, without either lab, its
+boards or its secrets being exposed to the other, or to the code.
+
+**Exit gate (spec):** two or more labs on one coordinator; untrusted PRs gated in production.
+
+What that means today, and what's missing:
+
+* **Labs are a name, not a boundary.** Station ids carry their lab (`my-bench/nrf5340dk-a`),
+  but anyone with a `lab` token can drain any station, every project sees every lab, and the
+  coordinator reaches each agent at the URL it advertises: a lab must accept inbound
+  connections from the coordinator (on the reference bench, over Tailscale).
+* **Test code runs on the coordinator** (D20). Untrusted PRs are gated (Phase 2a: nothing
+  untrusted runs until a maintainer approves the commit), but once approved, the PR's test code
+  runs in the coordinator's process, next to its tokens and every lab's agent URLs.
+* **People are tokens.** Scoped tokens (`read`, `submit`, `lab`, `admin`), no login, no
+  per-project or per-lab roles, no audit log beyond the records.
+* **One machine.** The reference coordinator is a laptop on SQLite. PostgreSQL works (CI runs
+  the suite on both) but has never served a real deployment.
+
+---
+
+## 1. Success criteria
+
+| # | Criterion | How it's checked |
+| --- | --- | --- |
+| 1 | Two labs on different networks, owned by different people, run on one coordinator; neither accepts inbound connections | A second lab at another site; a 100-run soak across both labs |
+| 2 | A lab is a boundary: its admins drain, requalify and see the consoles of its own stations only; a project uses a lab only if the lab allows it | Integration tests per role; on the bench, the second lab's admin token against the first lab |
+| 3 | The coordinator never runs project code: builds, simulations and test code run on workers, untrusted ones in a sandbox that reaches only its own leased stations | Integration tests; the coordinator's process tree during the soak |
+| 4 | An untrusted PR in production can't escape: a fork PR that tries to read a secret or token, reach another station or lab, or outlive its attempt on the worker fails at each, and its run says so | A live fork PR from a second account with each attempt as a test, on the public demo repo |
+| 5 | People log in (OIDC) and act through roles: viewer, developer, maintainer per project; lab-admin per lab. Override and approval follow the project's policy | Integration tests against a fake IdP; live with GitHub as the IdP |
+| 6 | Every lease, approval, override, quarantine and secret use is in an audit log that the records reconcile with | The soak's audit log checked against its records |
+| 7 | Fair share: two projects that each fill the queue both progress, within their class | A load test on the fake lab; two demo repos' nightlies at once on the bench |
+| 8 | The reference coordinator runs on PostgreSQL and survives a restore drill | The bench's coordinator on Postgres; restore from a backup to a fresh machine, the index rebuilt from records |
+| 9 | Nothing regresses: Phase 2b's soaks still pass, and plan, inventory and record fixtures still load | The soaks at the gate; the compatibility fixtures in CI |
+
+Like Phases 2a and 2b, the gate is checked on the reference bench and in CI. Criterion 1 needs a
+second lab owned by someone else; if there isn't one by M6, the gate needs a decision like
+[0005](decisions/0005-phase2a-gate-without-outside-teams.md) (D47).
+
+---
+
+## 2. Decisions to make (proposed defaults)
+
+Numbered on from Phase 2b's D24–D38.
+
+| # | Question | Proposed default | Needed by |
+| --- | --- | --- | --- |
+| D39 | Which way agents connect | **Agents dial out.** An agent opens one long-lived WebSocket to the coordinator and carries driver calls, consoles and artifact transfers over it; nothing listens on the bench host. Matches the spec's lab network control (outbound only to the coordinator) and works behind NAT. D18's messages stay as they are; only the transport turns around. Agents that advertise a URL keep working for one release. | M1 |
+| D40 | What a lab is | A lab is an owner boundary: its stations and agents, its admins, and an allow-list of projects (or `public`). Lab-scoped agent tokens can register stations in their own lab only. A test's `requires` may name a lab (`lab: oakland-bench`) or a lab label (`region: eu`); by default any lab the project may use. A multi-node job's stations come from one lab unless the plan says otherwise (radio and timing between sites mean nothing). | M2 |
+| D41 | Where test code runs (revisits D20) | On a **test worker**: a `jigworks worker` process, like today's build agents, that pulls attempts and runs their test code, calling drivers through the coordinator with the attempt's lease token. The coordinator's own machine may run a worker, as a separate service and user. Builds and simulations go to workers the same way (today's build agents become workers). Timing-sensitive tests still use agent-side primitives (`wait_edge`, `sample`), as under D20. | M3 |
+| D42 | The sandbox | Untrusted attempts run in a rootless container per attempt (Podman or Docker, the runtime's image pinned by digest), with no secrets, no home directory, no credentials, and network to the coordinator only. Hardware is reachable only through the lease token's drivers, never by USB passthrough: the spec's "only the leased devices passed through" becomes "only the leased stations reachable". The container is swept like today's runtime containers. Trusted attempts may run without one (per worker). | M3 |
+| D43 | Identity and roles | OIDC for people (GitHub first; any OIDC provider by config), short-lived sessions; tokens stay for machines and CI. Roles per project (viewer, developer, maintainer) and per lab (lab-admin), mapped from the IdP's groups or set in config. `jigworks login` for the CLI. The override and approval rules become project policy: `maintainer` by default, `lab-admin` as an option (spec). | M4 |
+| D44 | Secrets | Named secrets in the coordinator's config (or a file per secret), each bound to events and trust levels (`trusted` push to `main`, say). A worker gets only the secrets its attempt's run may use, for the attempt's lifetime; untrusted runs never get any. Every use is audited. | M4 |
+| D45 | Scheduling across tenants | Fair share per project within a priority class: the next job of a class comes from the project with the least recent station time, weighted (default 1). No preemption (opt-in later). A lab's own projects may get priority on its stations. | M5 |
+| D46 | The production coordinator | PostgreSQL as the reference store; records and attachments in a directory or S3-compatible storage (the index rebuilt from them, as today); a container image and a systemd unit; documented backups and restore. Webhooks over HTTPS through a reverse proxy. | M5 |
+| D47 | The second lab for the gate | A lab run by someone else, at another site and network, with at least one board family the first lab has. If none by M6: a lab at a second site run by the maintainer under a separate account and tokens, with the gap recorded, as decision 0005 did for outside teams. | M6 |
+| D48 | Supply chain | Releases signed and attested from CI (PyPI attestations, Sigstore through GitHub's OIDC); records already carry artifact hashes, toolchain digests and environment locks, and gain a verifiable provenance statement (SLSA) for artifacts the coordinator builds. | M7 |
+
+---
+
+## 3. Milestones
+
+About 28 weeks for one engineer: the spec's 6–9 person-months, with the core first and the
+broader items (section 4) only after the gate's criteria are on track.
+
+### M1 · Agents dial out (3 weeks)
+
+- D39: the agent's WebSocket to the coordinator, driver calls and consoles over it, artifacts
+  pushed by hash as today; reconnect with backoff; the lost-agent rules unchanged.
+- The reference bench moves (Pi, Beelink, sharedmac, homelab); the advertised-URL mode kept for
+  one release.
+
+**Done when:** every agent of the reference bench runs over its own connection, with no port
+open on any bench host, and the fake-driver suite passes through it.
+
+### M2 · Labs as boundaries (3 weeks)
+
+- D40: labs in config (admins, allowed projects), lab-scoped agent and admin tokens; `lab` in
+  `requires`; status, reports and the API filtered by what a caller may see.
+- The station commands (`drain`, `requalify`, `undrain`, leases) checked against the lab.
+
+### M3 · Workers and the sandbox (5 weeks)
+
+- D41: `jigworks worker` pulls builds, simulations and test attempts; build agents become
+  workers; the coordinator runs none of them.
+- D42: untrusted attempts in a per-attempt rootless container; lease tokens scoped to the
+  attempt's stations; secrets never there.
+- Console timing (Phase 2a's layers) checked again with test code on a worker.
+
+**Done when:** the coordinator's processes during a soak are its own only, and an untrusted
+attempt that tries to read a token or reach a station it didn't lease fails as a test failure
+with the attempt recorded.
+
+### M4 · Identity, secrets and audit (4 weeks)
+
+- D43: OIDC login (web and `jigworks login`), roles per project and lab, policy for override
+  and approval.
+- D44: secrets bound to events and trust levels, delivered per attempt.
+- The audit log: leases, approvals, overrides, quarantines, secret uses, logins; in the store
+  and as a file; `jigworks audit`.
+
+### M5 · Fair share and the production coordinator (4 weeks)
+
+- D45: fair share per project within a class.
+- D46: the reference coordinator on PostgreSQL, records in a directory or object storage,
+  backups, a restore drill; a container image.
+- Operating several labs needs to see them: the per-test history and the station timeline
+  (Allure candidates in 0013, carried twice now).
+
+### M6 · The second lab and production PRs (4 weeks)
+
+- D47: the second lab joins; a 100-run soak across both labs (criterion 1).
+- A live fork PR against the public demo repo, approved, with the escape attempts of criterion 4.
+
+### M7 · Supply chain (2 weeks)
+
+- D48: signed, attested releases; provenance statements on built artifacts; `jigworks verify`.
+
+### M8 · Gate (3 weeks)
+
+- Each criterion run and recorded; Phase 2b's soaks again (criterion 9).
+- Docs for each new piece: running a lab for someone else's coordinator, workers and the
+  sandbox, identity and roles, secrets, operating the coordinator.
+- The gate review with the inspiration review for Phase 4.
+
+---
+
+## 4. Also in the spec's Phase 3, and left over: in or out?
+
+The spec puts more in Phase 3 than the gate needs. Proposed: build these after the gate's
+criteria are on track, in this order, and move to Phase 4 whatever hasn't started by M8.
+
+| Item | Source | Proposed |
+| --- | --- | --- |
+| Mixed topologies: a real board on the lab VLAN with simulated nodes (`ip`), per-node `provider` | Spec | After M6 |
+| `jigworks submit`: an existing CI job hands HIL work to Jigworks and waits | Spec | With M4 (it needs tokens and roles) |
+| Measurement series and first-class subtests (OpenHTF candidates) | 0013 | After M6 |
+| Renode provider | Spec | Phase 4 unless a user asks |
+| Physical fixtures as lab resources (shield boxes, attenuators, VLANs, APs) | Spec | Phase 4 |
+| Linux: network boot, LTP and kselftest, A/B updates | Spec | Phase 4 |
+| The live dashboard (queue view, lab map, flaky board) | Spec | Partly in M5 (history, timeline); rest Phase 4 |
+| SD-mux driver, `fastboot` on a board, `ble_peer`, `ieee802154` on BabbleSim, `medium.services`, Twister and command tests in containers | 0013 open items | Phase 4, or when a board or user needs one |
+
+---
+
+## 5. Dependencies and parallel work
+
+- M1 before M6: a lab on another network needs agents that dial out.
+- M2 before M4: roles attach to labs and projects.
+- M3 before M6: untrusted PRs in production need the sandbox.
+- M7 needs nothing else and can run alongside any milestone.
+- M5's PostgreSQL move can start at any time; its fair share needs M2.
+
+## 6. Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| No second lab owned by someone else | D47's fallback, decided early (M2), not at the gate |
+| Test code on a worker breaks console timing that works on the coordinator | Phase 2a's layers (bench-host timestamps, `matched_at`) don't depend on where the test runs; M3 reruns the timing tests and the soak before moving on |
+| A container sandbox is weaker than a VM | The sandbox holds nothing worth taking (no secrets, a token for its own stations only, network to the coordinator only); a VM per attempt stays an option per worker |
+| OIDC and roles add friction for a single-person lab | Tokens keep working; roles default to "the config's admins are everything" with one lab and one project |
+| Agents dialing out changes the most-used protocol | D18's messages don't change; the fake-driver suite runs over both transports through M1 |
+| Phase 3 is large, and the extras (section 4) crowd the core | The gate's milestones first; section 4's order and cut-off agreed now |
+
+## 7. Needs from the maintainer
+
+| What | Needed by |
+| --- | --- |
+| Accept the scope (sections 1 and 4) and D39–D48's defaults, or change them | M1 |
+| A second lab: who runs it, where, which boards (D47) | M2 (decision), M6 (running) |
+| An OIDC provider for the reference coordinator (a GitHub OAuth app) | M4 |
+| A public HTTPS endpoint for the coordinator's webhooks and login (a domain and a reverse proxy, or a tunnel) | M4 |
+| A second GitHub account for the live fork PR (as in Phase 2a) | M6 |
+| Whether the reference coordinator stays on the Lenovo or moves to a server | M5 |

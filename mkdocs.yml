@@ -60,6 +60,7 @@ nav:
       - Phase 1 plan: implementation_plan.md
       - Phase 2a plan: phase2a_plan.md
       - Phase 2b plan: phase2b_plan.md
+      - Phase 3 plan: phase3_plan.md
   - Contributing: developing.md
   - Changelog: changelog.md
 
