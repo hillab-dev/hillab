@@ -58,6 +58,7 @@ nav:
           - decisions/0012-linux-stations.md
           - decisions/0013-phase2b-review.md
           - decisions/0014-labs.md
+          - decisions/0015-workers-and-sandbox.md
       - Phase 1 plan: implementation_plan.md
       - Phase 2a plan: phase2a_plan.md
       - Phase 2b plan: phase2b_plan.md

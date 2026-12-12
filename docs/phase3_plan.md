@@ -128,6 +128,9 @@ its own board and read the console of a job that ran there.
 attempt that tries to read a token or reach a station it didn't lease fails as a test failure
 with the attempt recorded.
 
+**Status (Dec 12 2026):** design proposed in [decision 0015](decisions/0015-workers-and-sandbox.md),
+awaiting the maintainer's review.
+
 ### M4 · Identity, secrets and audit (4 weeks)
 
 - D43: OIDC login (web and `jigworks login`), roles per project and lab, policy for override
