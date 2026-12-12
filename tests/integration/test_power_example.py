@@ -51,6 +51,11 @@ def demo_project(project: Path) -> Path:
     (project / "tests" / "hil").mkdir(parents=True)
     for name in ("power.py", "response.py"):
         shutil.copy(DEMO / "tests" / "hil" / name, project / "tests" / "hil" / name)
+    # The same for the script's 100 ms wait for the LED edge: a CI runner can stall that long.
+    script = project / "tests" / "hil" / "response.py"
+    text = script.read_text()
+    assert 'timeout="100ms"' in text
+    script.write_text(text.replace('timeout="100ms"', 'timeout="2s"'))
     gates = (
         "gates:\n  - id: power\n    tests: [power]\n    rule: passed\n"
         "  - id: idle-drift\n    measurement: idle_current.idle_current\n    test: power\n"

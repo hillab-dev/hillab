@@ -70,18 +70,31 @@ elif cmd == "exec":
     name, argv = tail[0], tail[1:]
     if not (STATE / f"{{name}}.json").exists():
         print(f"Error: No such container: {{name}}", file=sys.stderr); sys.exit(1)
-    if opts["cwd"]:
-        os.chdir(opts["cwd"])
-    os.execvpe(argv[0], argv, child_env(opts))
+    # Like Docker's client, not the process itself: what it starts isn't the caller's child
+    # (so exits are reaped here, not left as zombies the caller's `kill -0` sees alive for a
+    # whole grace period), and killing the client doesn't reach it.
+    p = subprocess.Popen(argv, env=child_env(opts), cwd=opts["cwd"] or None,
+                         start_new_session=True)
+    with (STATE / f"{{name}}.execs").open("a") as f:
+        f.write(f"{{p.pid}}\n")  # rm -f kills them with the container, as Docker's does
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: sys.exit(143))
+    sys.exit(p.wait())
 elif cmd == "rm":
     name = rest[-1]
     f = STATE / f"{{name}}.json"
     if not f.exists():
         sys.exit(0)  # Docker 29: rm -f of a missing container says nothing and succeeds
-    try:
-        os.killpg(json.loads(f.read_text())["pid"], signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        pass
+    execs = STATE / f"{{name}}.execs"
+    pids = [json.loads(f.read_text())["pid"]]
+    if execs.exists():
+        pids += [int(x) for x in execs.read_text().split()]
+        execs.unlink()
+    for pid in pids:
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
     f.unlink()
     print(name)
 elif cmd == "build":

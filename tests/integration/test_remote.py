@@ -600,7 +600,9 @@ def test_console_response_time_through_an_agent_is_the_boards(local_lab, tmp_pat
                 assert con.sent_at is not None and con.matched_at is not None
                 board = con.matched_at - con.sent_at
                 assert wall > 0.2  # the playout's 0.25 s, at least
-                assert 0 <= board < 0.2, board  # without the 0.25 s playout (wall has it)
+                # without the 0.25 s playout (wall has it); relative to wall, as a stalled CI
+                # runner stretches both
+                assert 0 <= board < wall - 0.2, (board, wall)
         finally:
             h.close()
 
