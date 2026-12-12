@@ -15,11 +15,12 @@ from jigworks.placement import Requirement
 from jigworks.station.drivers.base import ActionLog, Console, DeviceGone, DriverError
 
 # macOS keeps a USB-serial device listed, node and all, while its hub port is switched off, and
-# until the board re-enumerates after power returns; opening that stale node fails with EBUSY
-# or EINVAL. Seen on the reference bench's Intel Mac (CP2102N on a VL817 hub): the console was
-# opened ~0.3 s after power-on and the attempt was `broken`. Retry such an open this long.
+# until the board re-enumerates after power returns; opening that stale node fails with EBUSY,
+# EINVAL or ENXIO ("Device not configured"), whichever moment it's caught at. Seen on the
+# reference bench's Intel Mac (CP2102N on a VL817 hub): the console was opened ~0.3 s after
+# power-on and the attempt was `broken`. Retry such an open this long.
 STALE_OPEN_S = 10.0
-STALE_ERRNOS = (errno.EBUSY, errno.EINVAL)
+STALE_ERRNOS = (errno.EBUSY, errno.EINVAL, errno.ENXIO, errno.ENODEV)
 
 
 class SerialConsole(Console):
