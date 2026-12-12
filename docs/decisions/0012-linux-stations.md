@@ -202,6 +202,12 @@ counted in the record (criterion 7).
   image written to the board, over its attempts) and `known_good_writes` (after it). A
   nightly's two FRDM tests: 1 and 0, then 0 and 1, where today they are 1 and 1 twice.
 
+*Built Dec 12 2026 (80db270).* On the bench (run `r_01M9NCVSXKZJ06T5VM996VCC1E`, both FRDM
+tests): `ptest-frdm` wrote the image (`image_writes` 1, then held), `oeqa-frdm` took the
+station 0.004 s later and booted it without writing (`image_writes` 0, boot 35 s where it was
+75 s with the write), and the known-good image went back once, after it
+(`known_good_writes` 0 and 1). Criterion 7's count: 2 writes where there were 4.
+
 ## Steps (milestone M6)
 
 1. **The image.** `kas/frdm-imx93.yml` from NXP's manifest, the EULA setting (section 2), the
