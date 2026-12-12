@@ -4,6 +4,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.13.0 (Phase 3 M1: agents dial out)
+
+The first Phase 3 milestone ([plan](https://jigworks-dev.github.io/jigworks/phase3_plan/)): bench
+hosts need no inbound port. On the reference bench all four agents dial out, and the Beelink runs
+as a second lab from an isolated guest network, reaching only the coordinator's API.
+
 * Agents dial out (Phase 3 M1, decision D39 in the [Phase 3 plan](https://jigworks-dev.github.io/jigworks/phase3_plan/)):
   `jigworks agent --coordinator URL` without `--advertise` keeps one WebSocket open to the
   coordinator (`/agents/<name>/tunnel`, scope `agent`) and serves its API on its own localhost
@@ -16,9 +22,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 * An ESP-IDF toolchain installed while the daemon runs (`install.sh esp32s3` on a machine set
   up for the C3) is used at the next build. The daemon read ESP-IDF's environment once and
   kept it, so builds for the new chip failed with no compiler until it restarted.
-* macOS bench hosts: a serial console opened right after its board is powered on retries for up to
-  10 s when the open fails with "Resource busy", "Invalid argument" or "Device not configured". macOS keeps a USB-serial
-  device listed while its hub port is off and until the board re-enumerates, and the console
+* macOS bench hosts: a serial console opened right after its board is powered on retries for up
+  to 10 s when the open fails with "Resource busy", "Invalid argument" or "Device not
+  configured", or finds no port for a moment. macOS keeps a USB-serial device listed while its hub port is off and until the board re-enumerates, and the console
   opened that stale device (the reference bench's ESP32-S3: three `broken` attempts, then
   quarantine). Likely the "serial port busy" seen once during the FRDM drills' requalify too.
 
