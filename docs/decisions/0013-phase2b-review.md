@@ -94,7 +94,9 @@ And about the project:
 
 * Release 0.12.2 (lease reuse and the engine-error release; on the coordinator and Beelink as a
   dev build).
-* The BLE hardware test in a nightly, and a longer soak of the FRDM.
+* The BLE hardware test in a nightly (*done Dec 12 2026:* the coordinator's 03:30 simulation
+  nightly also runs it on the two DKs, `tests/bench/sim_nightly.py --lab-home`), and a longer
+  soak of the FRDM.
 * An SD mux driver, and the `fastboot` driver on a board.
 * "Serial port busy" once on a requalify during the drills, not reproduced.
 
