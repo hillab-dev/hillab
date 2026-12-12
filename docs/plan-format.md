@@ -278,6 +278,9 @@ tests:
 * Each package becomes a group of cases `ptest:<package>`, one case per `PASS:`/`FAIL:`/`SKIP:`
   line, with the package's `DURATION:`. A package that times out or is cut off gets a failed
   case (`timeout`, `incomplete`). The output is the attachment `ptest.log`.
+* With a `lab` variant on a Linux board's build, the image is written to the board and booted
+  through U-Boot first ([Yocto images and Linux boards](linux-boards.md)); so is `oeqa`'s, which
+  then runs the tests the build exported (`testexport`) against the board over SSH.
 
 ### oeqa tests
 

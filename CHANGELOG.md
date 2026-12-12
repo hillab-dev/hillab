@@ -14,6 +14,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   share. `jigworks check` warns about `share_lease` only on a test without a lab variant.
 * A job that hits an engine error mid-run releases its station (`suspect`: no teardown ran)
   instead of keeping it, which hung the run's other jobs waiting for it.
+* Docs: two guides, [Simulation and multi-node tests](https://jigworks-dev.github.io/jigworks/simulation/)
+  (topologies, native_sim and its networks, BabbleSim, the same test on boards, seeds and
+  replay, cleanup) and [Yocto images and Linux boards](https://jigworks-dev.github.io/jigworks/linux-boards/)
+  (kas builds, ptest and oeqa in QEMU and on a board, Linux stations, lease reuse, the bench
+  host).
 * Bench guide: a Linux board's USB network link on a `systemd-networkd` host. Without two
   small files, networkd deleted Tailscale's routing rules on every board boot, cutting the
   agent off from its coordinator for ~15 s (found on the Beelink).

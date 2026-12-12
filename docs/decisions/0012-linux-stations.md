@@ -118,6 +118,10 @@ For boards whose U-Boot has no USB (this FRDM, open question 4), a second flash 
    link-local address derived from the image's fixed MAC (`fe80::…%<interface>`). No route, no
    DHCP, no change to the Beelink's network config. If an interface isn't brought up by the
    host, a static address is the fallback, with the maintainer's OK.
+   *Changed Dec 12 2026:* the Beelink (systemd-networkd) did need configuring. Ubuntu's
+   catch-all `.network` ran DHCP on the board's interface, and networkd then deleted the
+   routing rules it doesn't own, Tailscale's among them: the agent lost its coordinator for
+   ~15 s on every board boot. Two files fix it ([bench guide](../bench-guide.md#a-linux-boards-usb-network-link)).
 5. **The write.** Over SSH: the image streamed, decompressed on the board, `dd` to
    `/dev/mmcblk0` with `conv=fsync`, only the `.bmap`'s mapped ranges when a `.bmap` is there
    (82 MB of the 1 GiB image). Then the written ranges are read back and hashed on the board
