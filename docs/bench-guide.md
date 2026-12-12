@@ -109,6 +109,42 @@ See the [inventory format](inventory-format.md) and the
 [example](https://github.com/jigworks-dev/jigworks/blob/main/examples/zephyr-hil-demo/lab/stations.yaml). Canary images, so Jigworks can tell a
 bad board from bad code: [how](https://github.com/jigworks-dev/jigworks/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md).
 
+## A Linux board's USB network link
+
+A Linux board written by the `recovery` driver (or tested with `oeqa`) is reached over a USB
+network link: its device port shows up on the bench host as a network interface each time the
+board boots (`enx024a57000001` for Jigworks's images, whose host-side MAC is
+`02:4a:57:00:00:01`). Jigworks only needs that interface up with an IPv6 link-local address.
+
+On a host whose network is managed by `systemd-networkd` (Ubuntu Server), two files keep
+networkd from doing more. Without them, a catch-all `.network` (Ubuntu's
+`zzzz-dracut-default.network`) runs DHCP on the board's link, and while configuring it networkd
+deletes routing rules it doesn't own, including Tailscale's: if the agent reaches its
+coordinator over Tailscale, it loses it for ~15 s on every board boot, and the coordinator may
+call the agent's stations unreachable mid-job (found on the FRDM-IMX93's Beelink).
+
+```sh
+sudo mkdir -p /etc/systemd/networkd.conf.d
+sudo tee /etc/systemd/networkd.conf.d/10-tailscale.conf >/dev/null <<'EOF'
+[Network]
+ManageForeignRoutingPolicyRules=no
+EOF
+sudo tee /etc/systemd/network/10-jigworks-board-usbnet.network >/dev/null <<'EOF'
+[Match]
+MACAddress=02:4a:57:00:00:01
+
+[Network]
+DHCP=no
+LinkLocalAddressing=ipv6
+IPv6AcceptRA=no
+EOF
+sudo systemctl restart systemd-networkd   # the first file is read only at start
+```
+
+Check with a board boot (`jigworks lab requalify <station> --cycles 1`): `journalctl` shows
+`enx024a57000001: Configuring with /etc/systemd/network/10-jigworks-board-usbnet.network`, and
+nothing from `tailscaled` about deleted ip rules.
+
 ## Verify
 
 ```sh
