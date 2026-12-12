@@ -100,8 +100,9 @@ build tool's summary instead of the compiler's error. Both fixed.
   (criterion 3 of Phase 2a), and the report's per-test history and station timeline (the Allure
   candidates from decision 0006) if they fit.
 
-**Status (Dec 9, 2026): the coordinator has moved and the fork PR passed; the nightly's first
-runs are open.** The Linux host is a Lenovo laptop (i7-1165G7, 8 threads, 32 GB, 240 GB NVMe, Ubuntu
+**Status (Dec 9, 2026): done.** The coordinator has moved, the fork PR passed, and the nightly
+has run every night since (the per-test history and station timeline didn't fit: Phase 3
+candidates in [0013](decisions/0013-phase2b-review.md)). The Linux host is a Lenovo laptop (i7-1165G7, 8 threads, 32 GB, 240 GB NVMe, Ubuntu
 26.04) on the bench network and the tailnet: below D29's 300 GB, enough for now, revisit for
 Yocto in M5. It runs jigworks 0.7.0 from PyPI as a systemd user service (lingering on) with a
 Zephyr 4.2 workspace, Zephyr SDK 0.17.2 and ESP-IDF v6.1.1, and polls `jigworks-demo-fw` and
@@ -135,7 +136,8 @@ service; the Pi's old rehearsal daemon is disabled.
   variant overriding `impairments`.
 - Example: a two-node IP test (a client and a server on native_sim), clean and lossy variants.
 
-**Status (Dec 9, 2026): in progress.** Topologies in the plan format are in: `topologies:`
+**Status (Dec 9, 2026): done, released in 0.8.0** (helper services, `medium.services`, not built:
+`jigworks check` rejects them). Topologies in the plan format are in: `topologies:`
 with nodes, builds, a medium and impairments, the implicit `dut` topology, roles in tests
 (`t.node(role)` with each node's own image), and `jigworks check` rules for all of it. One-node
 topologies run on every provider. native_sim runs in the test kit: a node per role, each its
@@ -163,7 +165,8 @@ multi-station leases (M4).
 - Measurement series (the OpenHTF candidate from decision 0006), if throughput or RSSI over
   time needs it.
 
-**Status (Dec 9, 2026): in progress.** Multi-node `requires` on the lab is in: one station per
+**Status (Dec 9, 2026): done, released in 0.8.0** (measurement series weren't needed: a Phase 3
+candidate in [0013](decisions/0013-phase2b-review.md)). Multi-node `requires` on the lab is in: one station per
 role by bipartite matching over the free stations (healthiest first), held unleased until every
 role has one, then leased together; per-station canary, teardown and health; consoles and the
 record's stations by role. Tested on the fake lab, locally and through a loopback agent,
@@ -204,7 +207,7 @@ or in a container from a pinned image, so a Mac runs the simulated examples in a
 `examples/ip-ping` pass in an embeddedcontainers image and replay exactly, and a killed attempt leaves no
 container.
 
-**Done (Dec 2026).** On the Mac: `examples/ip-ping` passes natively in an arm64 `posix` image,
+**Done (Dec 2026), released in 0.9.0.** On the Mac: `examples/ip-ping` passes natively in an arm64 `posix` image,
 and `repro` rebuilds its artifact byte for byte; its measurements don't replay, as the spec
 says of anything on a host network (native_sim runs in real time). `examples/ble-link`'s
 BabbleSim tests pass in the published amd64 image under emulation (BabbleSim builds only on
@@ -212,7 +215,8 @@ x86-64) and replay exactly. A run killed mid-attempt leaves its container, and t
 removes it. The same examples pass on the Lenovo (rootful Docker Engine). The published arm64
 `posix` image carries SDK 1.0.1, which Zephyr 4.2 refuses (it wants SDK 0.x), so the arm64
 checks used the same Dockerfile built locally for SDK 0.17.2. Twister and command tests in a
-container are left for M4c, where placement decides which runner can run where.
+container were left for M4c, where placement decides which runner can run where, and are still
+not built: a run refuses them.
 
 ### M4c · Tool placement (2 weeks)
 
@@ -226,6 +230,8 @@ and one matcher between them.
 - Emulation in provenance (requested arch, host arch, emulator); emulated runs kept apart in
   timing and flakiness reports.
 - Agents send their profiles when they register; `jigworks status` shows them.
+
+**Status (Dec 10, 2026): done, released as 0.10.0**, steps 1–3 and M4d's step 4 (below).
 
 **Done when:** `jigworks check` explains, for every job of the examples, where it can run on
 the Mac, the Lenovo and the bench agents, or why it can't anywhere; and an emulated run's
@@ -274,6 +280,8 @@ kept side by side on each machine.
   build locks; 90-day retention, the free-space floor, `env list` and `env prune`; `repro`
   rebuilds a missing environment.
 
+**Status (Dec 10, 2026): done** (the container half of step 4 in M4c, kas's in M5).
+
 Progress: step 1 (keys and locks) is in: plans name `zephyr:` / `esp-idf:`, runs record each
 environment's key and lock and check the plan against the machine's workspace, `jigworks env
 show | list | diff`, and `repro` reports environment changes. Step 2 (several environments
@@ -315,6 +323,9 @@ decision).
 **Done when:** the example's ptests pass on `qemuarm64` in the Lenovo's nightly, built on
 homelab (criterion 2, QEMU half).
 
+**Status (Dec 11, 2026): done, released as 0.11.0**; the 03:00 schedule has built and run it
+every night since.
+
 Progress: the example built and passed by hand on homelab (Dec 11 2026): a first build of
 about 2 h 40 min on 10 CPUs (64 GB `TMPDIR`, 6 GB downloads, 4.4 GB sstate), a rebuild after a
 config change in 5.5 min, boot in 15–20 s, `TOTAL: 3 FAIL: 0` (decision 0011, section 7).
@@ -349,6 +360,11 @@ from the 03:00 schedule.
 3. **The `fastboot` driver** and the FRDM-IMX93 station on the Beelink.
 4. **ptest and oeqa (testexport) on the board** in a nightly.
 5. **Known-good image, lease reuse, drills.**
+
+**Status (Dec 12, 2026): done.** Steps 1–4 released as 0.12.0, the drills as 0.12.1, lease
+reuse as 0.12.2. Step 3 changed: the FRDM's U-Boot has no USB, so a `recovery` driver writes the
+eMMC from a small Linux on the board instead (0012's amendment); `fastboot` is built and tested
+on fakes only. The SD-mux driver below wasn't built.
 
 Originally:
 
