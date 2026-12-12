@@ -300,6 +300,27 @@ def test_ptest_on_a_board_writes_it_then_boots_through_uboot(tmp_path):
     assert out.index("JW-RECOVERY-READY") < out.rindex("U-Boot") < out.rindex("Linux version")
 
 
+@pytest.mark.parametrize("reuse", [False, True])
+def test_a_reused_lease_boots_the_board_without_writing_it(tmp_path, reuse):
+    # lease reuse (D33): the run's previous job wrote this image and passed; this one boots it
+    from jigworks.runners import ptest
+    from jigworks.station.handle import StationHandle
+
+    (board,) = (FakeBoard(),)
+    ssh = FakeSsh(board)
+    node = node_with(board, ssh)
+    img = image(tmp_path, WIC, BMAP, "imx-boot")
+    (tmp_path / "attempt" / "attachments").mkdir(parents=True)
+    spec = _ptest_spec(tmp_path, dict(img.files))
+    spec.reuse_image = reuse
+    rec = ptest.run(spec, StationHandle("s", {"dut": node}, ActionLog()), _record())
+    assert rec.status == "passed", (rec.message, rec.diagnoses)
+    writes = [m.value for m in rec.phases[0].measurements if m.name == "image_writes"]
+    assert writes == [0 if reuse else 1]
+    assert bool(ssh.calls) is not reuse  # no recovery Linux, no SSH: nothing written
+    assert ("JW-RECOVERY-READY" in board.console.output) is not reuse
+
+
 def test_ptest_on_a_board_whose_write_fails_is_broken(tmp_path):
     from jigworks.runners import ptest
     from jigworks.station.handle import StationHandle

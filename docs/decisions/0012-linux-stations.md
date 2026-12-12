@@ -179,6 +179,29 @@ unless the run's last job sharing the lease (`share_lease: true`) ended without 
 which case the next lease may skip the write when it needs the same image. The writes are
 counted in the record (criterion 7).
 
+*Design (Dec 12 2026, M6 step 5), as the engine does it:*
+
+* **Who may share.** A test job of a trusted run (never `untrusted` or `approved`: the
+  station-poisoning control, spec), on one Linux station (its flash driver writes a whole
+  image: `fastboot`, `recovery`), with `share_lease: true`. MCU stations never share:
+  flashing takes seconds.
+* **The hold.** When such a job ends `passed` and the station is `ready` after it, the engine
+  looks for a job of the same run that could follow it now: queued and not blocked, sharing
+  too, a candidate for this station, and testing the same build (its build dependency, so the
+  same artifact). If there is one, the station isn't released and gets no known-good write:
+  it stays the run's (owner `hold:<run>`), powered off by the usual station teardown, with
+  the job's image on its eMMC. Otherwise, as today: the known-good write, then release.
+* **The next job.** Dispatch gives a held station to a job that may follow first, before
+  priority arbitration (the station never went back to the pool). That attempt boots without
+  writing (a power cycle through U-Boot, the same boot sequence), and says so.
+* **Ending a hold.** A hold no job takes (the run ends or is cancelled, the follower fails
+  elsewhere, gets another station, or isn't runnable within 60 s) ends with the known-good
+  write and the release. Any failure ends sharing: a job that isn't `passed` gets the full
+  teardown, and its station is never held.
+* **Counted (criterion 7).** Each job's summary in the run record has `image_writes` (its
+  image written to the board, over its attempts) and `known_good_writes` (after it). A
+  nightly's two FRDM tests: 1 and 0, then 0 and 1, where today they are 1 and 1 twice.
+
 ## Steps (milestone M6)
 
 1. **The image.** `kas/frdm-imx93.yml` from NXP's manifest, the EULA setting (section 2), the
@@ -222,8 +245,7 @@ counted in the record (criterion 7).
 
    Not reproduced: once, a requalify right after a quarantine found the board's serial port
    busy on the Beelink; a second's-resolution log of the port's holders on the next drill
-   showed only the agent, released before the lease ended. Lease reuse (`share_lease`) is not
-   built yet: step 5 is done but for it.
+   showed only the agent, released before the lease ended. Lease reuse: section 7.
 
 ## Open questions
 

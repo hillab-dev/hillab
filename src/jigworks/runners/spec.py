@@ -52,6 +52,9 @@ class AttemptSpec(BaseModel):
     runtime_image: str | None = None
     runtime_engine: str | None = None
     work_dir: str | None = None
+    # lease reuse (D33, decision 0012 section 7): the board already holds this image, written
+    # for the run's previous job on this lease, which passed; boot it without writing
+    reuse_image: bool = False
 
 
 def node_images(spec: AttemptSpec, station: Any) -> Any:

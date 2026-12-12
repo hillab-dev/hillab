@@ -230,7 +230,7 @@ EXPORT = "testexport.tar.gz"
 
 def run_on_board(spec: AttemptSpec, station: Any, record: TestRecord) -> TestRecord:
     """oeqa on a lab station: write and boot the image, then the exported tests over SSH."""
-    from jigworks.runners.ptest import _seconds, boot_to_shell
+    from jigworks.runners.ptest import _seconds, boot_to_shell, write_image
     from jigworks.runners.spec import node_images
     from jigworks.station.drivers.base import DriverError
     from jigworks.station.linux import BootFailed
@@ -254,7 +254,7 @@ def run_on_board(spec: AttemptSpec, station: Any, record: TestRecord) -> TestRec
         )
         return _broken(record, boot, "bad_config", "station", msg)
     try:
-        node.flash(image)
+        write_image(spec, node, image, boot)
         boot_s = boot_to_shell(station, role)
     except BootFailed as e:
         return _broken(record, boot, e.code, "station", str(e))

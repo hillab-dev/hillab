@@ -188,6 +188,10 @@ class JobSummary(_Model):
     reason: str | None = None
     diagnoses: list[str] = Field(default_factory=list)
     novelty: str | None = None  # failures: new | persistent | new (no baseline)
+    # Linux stations (criterion 7): the job's image written to the board, over its attempts
+    # (0 when the lease was reused), and the known-good image written back after it
+    image_writes: int | None = None
+    known_good_writes: int | None = None
 
 
 class RunRecord(_Model):

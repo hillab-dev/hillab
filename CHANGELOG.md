@@ -2,6 +2,19 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+* Lease reuse (D33, [decision 0012](https://jigworks-dev.github.io/jigworks/decisions/0012-linux-stations/)
+  section 7): `share_lease: true` on a test. On a Linux station, when such a job passes, the
+  station stays the run's for its next job that shares too and tests the same build; that one
+  boots the image already on the board instead of writing it, and the known-good image goes
+  back only after the last. Never for untrusted (or approved fork) runs, nor MCU stations. Each
+  job's summary in the run record counts `image_writes` and `known_good_writes` (criterion 7);
+  board attempts measure `image_writes` in their boot phase. The Yocto example's FRDM tests
+  share. `jigworks check` warns about `share_lease` only on a test without a lab variant.
+* A job that hits an engine error mid-run releases its station (`suspect`: no teardown ran)
+  instead of keeping it, which hung the run's other jobs waiting for it.
+
 ## 0.12.1 (M6 step 5: the bench drills)
 
 The FRDM-IMX93's power and link drills ([decision 0012](https://jigworks-dev.github.io/jigworks/decisions/0012-linux-stations/),

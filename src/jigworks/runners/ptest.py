@@ -18,6 +18,7 @@ import re
 import shlex
 import time
 from pathlib import Path
+from typing import Any
 
 from jigworks.plan.models import Test
 from jigworks.records.models import (
@@ -99,6 +100,24 @@ def _seconds(name: str, value: float) -> MeasurementRecord:
     )
 
 
+IMAGE_WRITES = "image_writes"
+
+
+def write_image(spec: AttemptSpec, node: Any, image: Any, boot: PhaseRecord) -> None:
+    """The image onto the board, unless the lease is reused (it's there already). A board's
+    write (a whole-image flash driver) is counted in the boot phase (criterion 7):
+    ``image_writes`` 1, or 0 for a reused lease; QEMU writes nothing."""
+    if not spec.reuse_image:
+        node.flash(image)
+    if not getattr(node, "bootloader", False):
+        return
+    boot.measurements.append(
+        MeasurementRecord(
+            name=IMAGE_WRITES, value=0 if spec.reuse_image else 1, unit="", outcome="pass"
+        )
+    )
+
+
 def run(spec: AttemptSpec, station: StationHandle, record: TestRecord) -> TestRecord:
     test = Test.model_validate(spec.test)
     attachments = Path(spec.attempt_dir) / "attachments"
@@ -111,7 +130,7 @@ def run(spec: AttemptSpec, station: StationHandle, record: TestRecord) -> TestRe
     try:
         if image is None:
             raise DriverError("the test has no image to boot", code="bad_config")
-        node.flash(image)
+        write_image(spec, node, image, boot)
         boot_s = boot_to_shell(station, role)
     except (BootFailed, DriverError) as e:
         if isinstance(e, BootFailed):

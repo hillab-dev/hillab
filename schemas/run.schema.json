@@ -110,6 +110,18 @@
           "title": "Flaky",
           "type": "boolean"
         },
+        "image_writes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Image Writes"
+        },
         "job_id": {
           "title": "Job Id",
           "type": "string"
@@ -125,6 +137,18 @@
           ],
           "title": "Kind",
           "type": "string"
+        },
+        "known_good_writes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Known Good Writes"
         },
         "marginal": {
           "default": false,

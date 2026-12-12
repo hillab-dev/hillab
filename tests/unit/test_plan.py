@@ -394,3 +394,18 @@ def test_a_simulator_runs_in_its_builds_runtime(tmp_path):
     )
     check_plan(lp)
     assert "runtime_mismatch" not in codes(lp)
+
+
+def test_share_lease_warns_only_where_nothing_is_leased(tmp_path):
+    def warnings(text):
+        lp = load_plan(write_plan(tmp_path, text))
+        check_plan(lp)
+        return [d.code for d in lp.diagnostics if d.severity == "warning"]
+
+    shared = BASE.replace(
+        "    entry: tests/smoke.py:test\n",
+        "    entry: tests/smoke.py:test\n    share_lease: true\n",
+    )
+    assert "share_lease_unused" not in warnings(shared)  # it has a lab variant
+    lab_line = next(ln for ln in shared.splitlines() if "provider: lab" in ln)
+    assert "share_lease_unused" in warnings(shared.replace(lab_line + "\n", ""))

@@ -248,6 +248,7 @@ builds:
 | `needs` | Tests that must pass first (each of their selected variants) |
 | `targets` | Narrow the targets this test runs on |
 | `timeout`, `retries` | Per attempt; `retries` re-runs `failed` attempts (pass after fail = flaky) |
+| `share_lease` | Linux stations only (lease reuse, [decision 0012](decisions/0012-linux-stations.md) section 7): after this test passes, the run's next test of the same build that also shares boots the image already on the board, without writing it; the known-good image goes back after the last. Never for untrusted runs. The run record counts each job's `image_writes` and `known_good_writes` |
 | `owner`, `severity` | Labels on the record (`blocker`, `critical`, `normal`, `minor`, `trivial`) |
 | `limits` | Measurement name → `min`, `max`, `marginal_min`, `marginal_max`, `equals`, `regex`. Overrides the test's own limits; units in the values (`15uA`, `2s`) must match the declared unit |
 

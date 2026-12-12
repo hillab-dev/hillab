@@ -154,6 +154,36 @@ class StationBook:
                 self._set(sid, "lease", owner, f"leased to {owner}")
             return True
 
+    def abandon(self, sid: str, owner: str, detail: str) -> None:
+        """A job that died holding the station (an engine error): no teardown ran, so the board
+        is in an unknown state. Suspect (its canary decides), and released."""
+        with self._lock:
+            i = self.info[sid]
+            if i.owner != owner:
+                return
+            if i.state in ("leased", "resetting"):
+                self._set(sid, "reset_failed", owner, detail)
+        self.release(sid)
+
+    def hold(self, sid: str, owner: str) -> None:
+        """Keep a station a job just used, for the next job of its run (lease reuse, D33): it
+        stays owned (``owner`` names the hold), so no one else gets it."""
+        with self._lock:
+            i = self.info[sid]
+            i.owner = owner
+            i.detail = "held for the run's next job (lease reuse)"
+            self._save(sid)
+
+    def hand_over(self, sid: str, owner: str) -> None:
+        """A held station to the job that reuses its lease."""
+        with self._lock:
+            i = self.info[sid]
+            i.owner = owner
+            i.detail = ""
+            self.unwant(owner)
+            if i.state == "ready":
+                self._set(sid, "lease", owner, f"leased to {owner} (lease reused)")
+
     def mark_leased(self, sid: str, owner: str) -> None:
         """Lease a station held with ``acquire(lease=False)`` (a multi-station job, once it
         holds every station it needs)."""

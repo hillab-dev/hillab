@@ -36,6 +36,8 @@ tests:
     runner: ptest
     packages: [zlib, lzo, bzip2]
     timeout: 30m
+    # the next FRDM test boots the image this one wrote, if this one passed (lease reuse, D33)
+    share_lease: true
     variants:
       hw: { provider: lab }
 
@@ -46,6 +48,7 @@ tests:
     runner: oeqa
     args: [ping, ssh, scp, date, df]
     timeout: 20m
+    share_lease: true
     variants:
       hw: { provider: lab }
 

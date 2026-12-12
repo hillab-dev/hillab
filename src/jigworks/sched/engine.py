@@ -44,6 +44,7 @@ from jigworks.records.models import (
     Trust,
 )
 from jigworks.records.writer import ResultsTree
+from jigworks.runners.ptest import IMAGE_WRITES
 from jigworks.runners.spec import AttemptSpec, NodeImage
 from jigworks.sched.executor import run_attempt
 from jigworks.sched.health import HealthKeeper
@@ -56,7 +57,7 @@ from jigworks.sched.matcher import (
     role_candidates,
 )
 from jigworks.sched.stations import StationBook
-from jigworks.station.inventory import Inventory
+from jigworks.station.inventory import Inventory, Station
 from jigworks.util.env import run_env
 from jigworks.util.ids import new_id
 from jigworks.util.timefmt import iso, parse_duration
@@ -133,6 +134,7 @@ class JobState:
     slots: int = 1  # worker slots held while running (a simulated job: one per node)
     # A multi-node topology on the lab: role -> (station, device's inventory role), leased together.
     lab_nodes: dict[str, tuple[str, str]] = field(default_factory=dict)
+    reuse_image: bool = False  # this attempt got a held station: boot without writing (D33)
 
     @property
     def done(self) -> bool:
@@ -150,6 +152,30 @@ class PreparedRun:
     jobs: dict[str, JobState]
     # decision 0010: each build's environment (key, variables, workspace, SDK)
     envs: Resolution = field(default_factory=lambda: Resolution({}, {}, []))
+    # lease reuse (D33): stations kept for the run's next job, and the threads ending holds
+    holds: dict[str, Hold] = field(default_factory=dict)
+    hold_ends: list[threading.Thread] = field(default_factory=list)
+
+
+@dataclass
+class Hold:
+    """A Linux station kept after a job that passed, with its image on the board."""
+
+    image: tuple[str, ...]  # the build jobs whose artifact is on the board
+    last: JobState  # the job that wrote it or last booted it (the known-good write's)
+    since: float = field(default_factory=time.monotonic)
+
+
+# a hold no job takes within this ends (its follower isn't runnable: backoff, other station)
+HOLD_WAIT_S = 60.0
+
+
+def writes_images(station: Station) -> bool:
+    """A Linux station: its flash driver writes a whole image (minutes, not an MCU's seconds),
+    so lease reuse is worth it (D33)."""
+    from jigworks.station.linux import BOOTLOADER_FLASH
+
+    return any(d.flash is not None and d.flash.driver in BOOTLOADER_FLASH for d in station.devices)
 
 
 Listener = Callable[[str, dict[str, Any]], None]
@@ -650,6 +676,7 @@ class Engine:
                 pending = [js for js in p.jobs.values() if not js.done]
                 if not pending:
                     break
+                self._end_idle_holds(p)
                 progressed = False
                 for js in pending:
                     if js.status != "queued" or time.monotonic() < js.not_before:
@@ -701,6 +728,11 @@ class Engine:
                     self._cv.wait(timeout=0.5)
         for t in threads:
             t.join(timeout=5)
+        with self._cv:
+            for sid in list(p.holds):
+                self._end_hold(p, sid)
+        for t in p.hold_ends:
+            t.join()
         self._complete(p)
         return run
 
@@ -768,6 +800,9 @@ class Engine:
                 ),
             )
             return None
+        held = self._take_hold(p, js, cands)
+        if held is not None:
+            return held
         self.stations.want(
             js.job_id,
             [c.station.qualified_id for c in cands],
@@ -948,6 +983,11 @@ class Engine:
                 self._run_test(p, js)
         except Exception as e:  # an engine bug must never hang the run
             self.listener("error", {"job": js.job.key, "error": traceback.format_exc()})
+            # its stations too: the error may have come before their release, and a job
+            # waiting for one would wait forever
+            for sid in {js.station_id, *(s for s, _ in js.lab_nodes.values())} - {None}:
+                if self.stations is not None and sid in self.stations.info:
+                    self.stations.abandon(sid, js.job_id, f"engine error mid-job: {e}")
             with self._cv:
                 self._finish(
                     p,
@@ -1151,6 +1191,116 @@ class Engine:
             self._after_attempt(p, js, record)
 
     # tests -------------------------------------------------------------------------------------
+    # lease reuse (D33, decision 0012 section 7) ------------------------------------------------
+    def _reflash(self, sid: str, station: Station) -> bool:
+        """The known-good image back on a station after its job; True if written."""
+        if (
+            station.canary is None
+            or self.health is None
+            or not self.config.health.reflash_after_job
+            or self._cancel.is_set()
+        ):
+            return False
+        self.listener("canary", {"station": sid, "why": "teardown"})
+        self.health.teardown_reflash(sid)
+        return True
+
+    @staticmethod
+    def _count(js: JobState, name: str, n: int) -> None:
+        setattr(js.summary, name, (getattr(js.summary, name) or 0) + n)
+
+    def _shares(self, p: PreparedRun, js: JobState) -> bool:
+        """A job that may share its lease: a trusted run's single-station lab test that asks."""
+        if p.request.trust != "trusted" or js.job.kind != "test" or js.job.provider != "lab":
+            return False
+        test = p.plan.test_by_id(js.job.test_id or "")
+        return bool(test is not None and test.share_lease and not self._lab_roles(p, js))
+
+    @staticmethod
+    def _image_of(p: PreparedRun, js: JobState) -> tuple[str, ...]:
+        return tuple(sorted(k for k in js.job.depends_on if p.jobs[k].job.kind == "build"))
+
+    def _follower(self, p: PreparedRun, sid: str, image: tuple[str, ...]) -> JobState | None:
+        """A queued job of the run that could take a held station now."""
+        assert self.inventory is not None
+        now = time.monotonic()
+        for js in p.jobs.values():
+            if js.status != "queued" or js.confirming or now < js.not_before:
+                continue
+            if sid in js.excluded_stations or not self._shares(p, js):
+                continue
+            if self._image_of(p, js) != image or self._blocked(p, js) is not None:
+                continue
+            cands = could_match(self.inventory, js.job.requires, js.job.target)
+            if p.request.station:
+                cands = [c for c in cands if p.request.station in (c.station.id, sid)]
+            if any(c.station.qualified_id == sid for c in cands):
+                return js
+        return None
+
+    def _hold(self, p: PreparedRun, js: JobState, station: Station, record: TestRecord) -> bool:
+        """After a job: keep its station for a follower, if one can use it (and it may)."""
+        if record.status != "passed" or self._cancel.is_set() or not self._shares(p, js):
+            return False
+        if not writes_images(station):
+            return False  # MCU stations never share: their flash takes seconds
+        sid, image = station.qualified_id, self._image_of(p, js)
+        with self._cv:
+            follower = self._follower(p, sid, image)
+            if follower is None:
+                return False
+            p.holds[sid] = Hold(image, js)
+            self.stations.hold(sid, f"hold:{p.run.run_id}")
+        self.listener("lease_held", {"station": sid, "job": js.job.key, "next": follower.job.key})
+        return True
+
+    def _take_hold(self, p: PreparedRun, js: JobState, cands: list[Candidate]) -> Candidate | None:
+        """A station held for this run, if this job may follow on it (caller holds _cv)."""
+        if not p.holds or not self._shares(p, js):
+            return None
+        image = self._image_of(p, js)
+        for c in cands:
+            sid = c.station.qualified_id
+            h = p.holds.get(sid)
+            if h is None or h.image != image or sid in js.excluded_stations:
+                continue
+            del p.holds[sid]
+            self.stations.hand_over(sid, js.job_id)
+            js.reuse_image = True
+            js.waiting_since = None
+            self.listener("lease_reused", {"station": sid, "job": js.job.key})
+            return c
+        return None
+
+    def _end_idle_holds(self, p: PreparedRun) -> None:
+        """Holds no job can take any more, or not soon enough (caller holds _cv)."""
+        for sid, h in list(p.holds.items()):
+            stale = self._cancel.is_set() or time.monotonic() - h.since > HOLD_WAIT_S
+            if stale or self._follower(p, sid, h.image) is None:
+                self._end_hold(p, sid)
+
+    def _end_hold(self, p: PreparedRun, sid: str) -> None:
+        """The known-good image back, then the station released (on a thread: it's a write)."""
+        assert self.inventory is not None
+        h = p.holds.pop(sid)
+        station = self.inventory.get(sid)
+
+        def end() -> None:
+            try:
+                if self._reflash(sid, station):
+                    with self._cv:
+                        self._count(h.last, "known_good_writes", 1)
+                        self._save_run(p)
+            finally:
+                self.stations.release(sid)
+                with self._cv:
+                    self._cv.notify_all()
+
+        self.listener("lease_ended", {"station": sid})
+        t = threading.Thread(target=end, daemon=True, name=f"hold-end:{sid}")
+        p.hold_ends.append(t)
+        t.start()
+
     def _spec(self, p: PreparedRun, js: JobState, n: int) -> AttemptSpec:
         test = p.plan.test_by_id(js.job.test_id or "")
         assert test is not None
@@ -1272,6 +1422,7 @@ class Engine:
             leased = []
         for station in leased:
             if self.health is not None and self.health.needs_canary(station.qualified_id):
+                js.reuse_image = False  # the canary writes its own image over the held one
                 self.listener("canary", {"station": station.qualified_id, "why": "idle"})
                 res = self.health.pre_lease_canary(station.qualified_id)
                 if not res.ok:
@@ -1304,6 +1455,8 @@ class Engine:
 
             heartbeat = beat
 
+        # after any canary above, which may have written over a held lease's image
+        spec.reuse_image, js.reuse_image = js.reuse_image, False  # a retry writes again
         try:
             result = run_attempt(
                 spec,
@@ -1318,21 +1471,24 @@ class Engine:
             if lease_id is not None and index is not None:
                 index.end_lease(lease_id)
         record = result.record
+        writes = [
+            m.value
+            for ph in record.phases
+            for m in ph.measurements
+            if m.name == IMAGE_WRITES and isinstance(m.value, int)
+        ]
+        if writes:
+            self._count(js, "image_writes", sum(writes))
         for station in leased:
             sid = station.qualified_id
             # A station diagnosis on a multi-station attempt counts against every station in
             # it: the record doesn't say which board misbehaved.
             ok = result.teardown.get(sid, result.teardown_ok)
             state = self.stations.report_job(sid, record, ok)
-            if (
-                state == "ready"
-                and station.canary is not None
-                and self.health is not None
-                and self.config.health.reflash_after_job
-                and not self._cancel.is_set()
-            ):
-                self.listener("canary", {"station": sid, "why": "teardown"})
-                self.health.teardown_reflash(sid)
+            if state == "ready" and len(leased) == 1 and self._hold(p, js, station, record):
+                continue
+            if state == "ready" and self._reflash(sid, station):
+                self._count(js, "known_good_writes", 1)
             self.stations.release(sid)
         with self._cv:
             js.attempts.append(record)

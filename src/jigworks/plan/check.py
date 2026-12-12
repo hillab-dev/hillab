@@ -360,13 +360,15 @@ def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
                     i,
                     "entry",
                 )
-        if t.share_lease:
+        if t.share_lease and not any(v.provider == "lab" for v in t.variants.values()):
+            # lease reuse (D33) is for Linux stations in the lab; elsewhere nothing is leased
             lp.diag(
                 "warning",
-                "unsupported",
-                f"test {t.id!r}: share_lease is ignored in this version",
+                "share_lease_unused",
+                f"test {t.id!r}: share_lease applies to lab variants only, and it has none",
                 "tests",
                 i,
+                "share_lease",
             )
         if t.runner == "twister" and t.build:
             lp.diag(
