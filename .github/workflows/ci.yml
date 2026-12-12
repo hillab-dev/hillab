@@ -57,10 +57,15 @@ jobs:
       - run: uv run pytest
 
   remote:
-    # The same suite with every fake-lab station behind a loopback `jigworks agent` (M5).
+    # The same suite with every fake-lab station behind a loopback `jigworks agent` (M5),
+    # reached at its URL ("1") or through the tunnel it dials out on ("tunnel", D39).
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ["1", "tunnel"]
     env:
-      JIGWORKS_TEST_REMOTE: "1"
+      JIGWORKS_TEST_REMOTE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

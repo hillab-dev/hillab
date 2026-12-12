@@ -24,6 +24,7 @@ from jigworks import __version__
 from jigworks.api import webhooks
 from jigworks.api.tokens import TokenEntry, TokenStore, allows
 from jigworks.records.models import RunRecord, TestRecord
+from jigworks.remote.tunnel import add_tunnel_route
 
 if TYPE_CHECKING:
     from jigworks.sched.daemon import Daemon
@@ -45,7 +46,9 @@ class AgentRegistration(BaseModel):
     """What `jigworks agent` sends to register (and to heartbeat)."""
 
     name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
-    url: str = Field(pattern=r"^https?://")
+    # where the coordinator reaches the agent's API; "tunnel" for an agent that dials out
+    # (decision D39): its URL is then its tunnel's port on the coordinator
+    url: str = Field(pattern=r"^(https?://|tunnel$)")
     key: str = Field(min_length=16)
     protocol: int = 1
     version: str = ""
@@ -448,6 +451,19 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             return daemon.approve(body.commit, by=by, via="api" if tcp else "cli")
         except ApprovalError as e:
             raise HTTPException(409, str(e)) from e
+
+    def authorize_tunnel(websocket: Any) -> str | None:
+        if not tcp:
+            return None
+        auth = websocket.headers.get("authorization", "")
+        token = store.check(auth.removeprefix("Bearer ").strip()) if auth else None
+        if token is None:
+            return "a valid token is required"
+        if not allows(token, "agent"):
+            return f"token {token.name!r} lacks scope 'agent'"
+        return None
+
+    add_tunnel_route(app, lambda: daemon.tunnels, authorize_tunnel)
 
     @app.post("/agents/register")
     def register_agent(

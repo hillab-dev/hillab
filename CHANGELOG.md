@@ -4,6 +4,16 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+* Agents dial out (Phase 3 M1, decision D39 in the [Phase 3 plan](https://jigworks-dev.github.io/jigworks/phase3_plan/)):
+  `jigworks agent --coordinator URL` without `--advertise` keeps one WebSocket open to the
+  coordinator (`/agents/<name>/tunnel`, scope `agent`) and serves its API on its own localhost
+  (`127.0.0.1:8790`); the coordinator reaches it through the tunnel at a port on the
+  coordinator's localhost. A bench host needs no inbound port and can sit behind NAT. The
+  messages are unchanged (HTTP per driver call, a WebSocket per console). Both ends ping every
+  5 s, so a stalled link closes within ~15 s and the agent reconnects to the same address.
+  `jigworks status` shows such an agent as `tunnel`. `--advertise` keeps the old way working.
+  CI runs the remote suite both ways.
+
 ## 0.12.2 (Phase 2b closed: lease reuse, the gate)
 
 Lease reuse, the last piece of Phase 2b, and its gate review: every criterion met on the

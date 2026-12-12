@@ -139,9 +139,13 @@ Forge webhooks go to `/hooks` (`/api/hooks` behind the proxy above) and need no 
 
 ## Remote agents
 
-Each bench host runs `jigworks agent` with an `agent`-scope token; the coordinator reaches back
-to the agent's `--advertise` URL for flashing, consoles and meters, so the coordinator must be
-able to open connections to each agent. Setup, timing and failure handling are in
+Each bench host runs `jigworks agent` with an `agent`-scope token. An agent dials out: it keeps
+one WebSocket open to the coordinator's API (`/agents/<name>/tunnel`), and the coordinator
+reaches the agent through it for flashing, consoles and meters, so a bench host needs no inbound
+port and may sit behind NAT ([decision D39](phase3_plan.md#2-decisions-to-make-proposed-defaults)).
+A reverse proxy in front of the API must pass WebSockets on (nginx: `proxy_http_version 1.1;`
+and the `Upgrade`/`Connection` headers). An agent started with `--advertise` is reached at that
+URL instead, the older way, which needs the coordinator to open connections to it. Setup, timing and failure handling are in
 [remote agents](remote-agent.md). Agents and the coordinator should run the same Jigworks
 version: upgrade them together.
 

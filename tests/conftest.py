@@ -72,8 +72,10 @@ def fake_dir(tmp_path: Path, monkeypatch):
 
 
 # JIGWORKS_TEST_REMOTE=1 runs the suite a second time with every fake-lab station behind a
-# loopback `jigworks agent` (M5): tests can't tell local from remote.
-REMOTE = os.environ.get("JIGWORKS_TEST_REMOTE") == "1"
+# loopback `jigworks agent` (M5): tests can't tell local from remote. =tunnel: the same, with
+# the agent dialing out to a tunnel hub (D39), as `jigworks agent` does without --advertise.
+REMOTE = os.environ.get("JIGWORKS_TEST_REMOTE") in ("1", "tunnel")
+TUNNEL = os.environ.get("JIGWORKS_TEST_REMOTE") == "tunnel"
 
 
 @pytest.fixture

@@ -37,6 +37,7 @@ class AgentState:
     profile: dict[str, Any] = field(default_factory=dict)  # its host (decision 0009)
     builds: list[str] = field(default_factory=list)  # the systems it builds (decision 0011)
     holds: list[str] = field(default_factory=list)  # its Yocto work dirs
+    tunnel: bool = False  # it dials out (D39): ``url`` is its tunnel's port on this host
 
     def link(self, now: float | None = None) -> str:
         age = (now or time.monotonic()) - self.last_seen
@@ -46,6 +47,7 @@ class AgentState:
         return {
             "name": self.name,
             "url": self.url,
+            **({"tunnel": True} if self.tunnel else {}),
             "version": self.version,
             "stations": self.stations,
             "busy": self.busy,

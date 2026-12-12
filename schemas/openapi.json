@@ -67,7 +67,7 @@
             "type": "array"
           },
           "url": {
-            "pattern": "^https?://",
+            "pattern": "^(https?://|tunnel$)",
             "title": "Url",
             "type": "string"
           },

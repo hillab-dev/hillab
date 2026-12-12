@@ -32,13 +32,19 @@ def agent(
         Path | None, typer.Option("--inventory", "-i", help="This host's inventory.")
     ] = None,
     listen: Annotated[
-        str, typer.Option("--listen", help="host:port to serve the agent API on.")
-    ] = "0.0.0.0:8790",
+        str | None,
+        typer.Option(
+            "--listen",
+            help="host:port to serve the agent API on (default 127.0.0.1:8790 when dialing "
+            "out, else 0.0.0.0:8790).",
+        ),
+    ] = None,
     advertise: Annotated[
         str | None,
         typer.Option(
             "--advertise",
-            help="URL the coordinator uses to reach this agent (default http://<hostname>:<port>).",
+            help="URL the coordinator uses to reach this agent. Without it, an agent with "
+            "--coordinator dials out instead (one WebSocket; nothing listens on the network).",
         ),
     ] = None,
     name: Annotated[
@@ -58,8 +64,10 @@ def agent(
     """Serve this host's stations to a coordinator daemon (foreground).
 
     The coordinator token (scope `agent`) is read from JIGWORKS_AGENT_TOKEN, never the command
-    line. Without --coordinator the agent only serves: a coordinator can still use it through an
-    inventory file with an `agent:` block (name, url, key: env:NAME).
+    line. With --coordinator and no --advertise, the agent dials out: it keeps one WebSocket open
+    to the coordinator, which reaches the agent's API through it, so the bench host needs no
+    inbound port. Without --coordinator the agent only serves: a coordinator can still use it
+    through an inventory file with an `agent:` block (name, url, key: env:NAME).
     """
     import uvicorn
 
@@ -87,10 +95,13 @@ def agent(
     if unknown:
         typer.echo(f"can't offer builds of {', '.join(unknown)}: only yocto, for now", err=True)
         raise typer.Exit(2)
+    dial_out = bool(coordinator) and not advertise
+    listen = listen or ("127.0.0.1:8790" if dial_out else "0.0.0.0:8790")
     host, _, port_s = listen.rpartition(":")
     port = int(port_s)
     agent_name = name or socket.gethostname().split(".")[0]
-    url = advertise or f"http://{socket.gethostname()}:{port}"
+    url = "tunnel" if dial_out else advertise or f"http://{socket.gethostname()}:{port}"
+    tunnel = None
     jobs = None
     if offers:
         from jigworks.remote.jobs import AgentJobs
@@ -113,6 +124,11 @@ def agent(
                 "set JIGWORKS_AGENT_TOKEN to a coordinator token with scope `agent`", err=True
             )
             raise typer.Exit(2)
+        if dial_out:
+            from jigworks.remote.tunnel import DialOut
+
+            tunnel = DialOut(coordinator, agent_name, token, port)
+            tunnel.start()
         a.start_registration(coordinator, token, url)
     server = uvicorn.Server(
         uvicorn.Config(create_agent_app(a), host=host or "0.0.0.0", port=port, log_level="warning")
@@ -126,7 +142,8 @@ def agent(
     typer.echo(
         f"jigworks agent {agent_name}: {len(inv.stations)} stations"
         + (f", builds of {', '.join(offers)}" if offers else "")
-        + f", serving on {listen} as {url}"
+        + f", serving on {listen}"
+        + (" through a tunnel" if dial_out else f" as {url}")
         + (f", registering with {coordinator}" if coordinator else "")
     )
     try:
@@ -134,6 +151,8 @@ def agent(
     finally:
         typer.echo("stopping: tearing down leased stations")
         a.stop()
+        if tunnel is not None:
+            tunnel.stop()
 
 
 def _key(h: Home) -> str:

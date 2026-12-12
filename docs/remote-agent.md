@@ -6,13 +6,20 @@ own. Builds and test code run on the coordinator; every driver call (power, flas
 the agent over HTTP and the console streams back over a WebSocket. A test can't tell a remote
 station from a local one: same handle, same errors, same records (decision D20).
 
+The agent dials out (decision D39): it opens one WebSocket to the coordinator and keeps it open,
+and everything the coordinator sends the agent travels through it. The bench host listens only
+on its own localhost, so it needs no inbound port, port forwarding or VPN, and can sit behind NAT
+on another network.
+
 ```
  coordinator (daemon, builds, test code)          bench host (jigworks agent)
  ───────────────────────────────────────          ────────────────────────────
- POST /agents/register  <──── every 5 s ───────── agent: name, url, key, stations
+ /agents/<name>/tunnel  <═══ one WebSocket, opened by the agent ═══ (reconnects on its own)
+   carrying:
  lease, power, flash, reset ── HTTP ────────────> the agent's own drivers, guardrails, locks
  console.expect() <──────── WebSocket ─────────── console bytes
  artifacts ── PUT /artifacts/<sha256> ─────────> cache (sent once per image)
+ POST /agents/register  <──── every 5 s ───────── agent: name, key, stations
 ```
 
 ## Set it up
@@ -33,15 +40,25 @@ On the bench host, with its inventory (the same format as a local one):
 
 ```sh
 export JIGWORKS_AGENT_TOKEN=...                 # from the coordinator; never on the command line
-jigworks agent -i lab/ --coordinator http://ci-host:8780 --advertise http://bench1:8790
+jigworks agent -i lab/ --coordinator http://ci-host:8780
 ```
+
+The agent serves its API on `127.0.0.1:8790` (`--listen` changes it) and reaches the
+coordinator through its tunnel. Both ends ping it every 5 s; a tunnel that stalls is closed
+within ~15 s and the agent reconnects (0.5 s, doubling to 10 s between tries), keeping the same
+address on the coordinator. While it's down the coordinator treats the agent as unreachable,
+as for any network outage below.
+
+`--advertise http://bench1:8790` is the older way: the agent listens on the network
+(`0.0.0.0:8790`) and the coordinator connects to it at that URL. It still works, and needs the
+coordinator to reach every bench host.
 
 `jigworks status` and `jigworks lab list` on the coordinator then show the agent and its stations.
 `status` also shows the agent's host profile, sent with each registration and probed again every
 10 minutes, so a tool installed or a user added to `dialout` shows up without a restart:
 
 ```
-  agent   pi        ok   http://rpi4.local:8790  seen 2s ago  4 stations
+  agent   pi        ok   tunnel  seen 2s ago  4 stations
           linux/arm64; reaches gpio, i2c, probe, serial, usb; has nrfutil 9.0.0, JLinkExe, pyocd 0.46.1, esptool, uhubctl 2.6.0; no west, nrfjprog, openocd
 ```
 
@@ -63,7 +80,7 @@ An agent can also run whole build jobs, for builds too heavy for the coordinator
 it with the systems it builds; it needs no inventory then:
 
 ```sh
-jigworks agent --builds yocto --home ~/jw --coordinator http://ci-host:8780 --advertise http://homelab:8790
+jigworks agent --builds yocto --home ~/jw --coordinator http://ci-host:8780
 ```
 
 * The coordinator sends every build of an offered system to a connected agent that offers it,

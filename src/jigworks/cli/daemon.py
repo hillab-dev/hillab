@@ -153,7 +153,8 @@ def status(
         )
     for n, ag in sorted(data.get("agents", {}).items()):
         typer.echo(
-            f"  agent   {n:<28} {ag['link']:<11} {ag['url']}  seen {ag['last_seen_s']:g}s ago"
+            f"  agent   {n:<28} {ag['link']:<11} "
+            f"{'tunnel' if ag.get('tunnel') else ag['url']}  seen {ag['last_seen_s']:g}s ago"
             f"  {len(ag['stations'])} stations"
         )
         if ag.get("profile"):

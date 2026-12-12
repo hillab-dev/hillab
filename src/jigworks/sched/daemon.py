@@ -180,6 +180,9 @@ class Daemon:
         if self.inventory is None:
             self.inventory = Inventory()
         self.agents: dict[str, AgentState] = {}
+        from jigworks.remote.tunnel import TunnelHub
+
+        self.tunnels = TunnelHub()  # agents that dial out (D39)
         self.agents_dir = self.home.root / "agents"
         self._load_agent_files()
 
@@ -311,6 +314,11 @@ class Daemon:
                 f"{PROTOCOL_VERSION}: run the same jigworks version on both"
             )
         name = body["name"]
+        if body["url"] == "tunnel":
+            url = self.tunnels.url(name)
+            if url is None:
+                raise ValueError(f"agent {name}: its tunnel to this daemon isn't connected (yet)")
+            body = {**body, "url": url, "tunnel": True}
         now = time.monotonic()
         with self._lock:
             a = self.agents.get(name)
@@ -353,6 +361,7 @@ class Daemon:
                     a = AgentState(name, body["url"])
                     self.agents[name] = a
                 a.url, a.stations, a.files, a.digest = body["url"], ids, files, digest
+                a.tunnel = bool(body.get("tunnel"))
                 if self.stations is not None:
                     for sid in ids:
                         self.stations.add(sid)
@@ -926,7 +935,17 @@ class Daemon:
     def _uvicorn(app: Any, **kw: Any) -> Any:
         import uvicorn
 
-        cfg = uvicorn.Config(app, log_level="warning", lifespan="off", access_log=False, **kw)
+        from jigworks.remote.tunnel import PING_S, PING_TIMEOUT_S
+
+        cfg = uvicorn.Config(
+            app,
+            log_level="warning",
+            lifespan="off",
+            access_log=False,
+            ws_ping_interval=PING_S,  # agents' tunnels (D39): a stalled one closes soon
+            ws_ping_timeout=PING_TIMEOUT_S,
+            **kw,
+        )
         return uvicorn.Server(cfg)
 
     def poll_now(self, repo_url: str) -> None:
