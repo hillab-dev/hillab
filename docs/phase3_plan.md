@@ -108,6 +108,14 @@ from there, the Zephyr demo (its nRF5340, with a Pi DK) and the whole Yocto exam
   `requires`; status, reports and the API filtered by what a caller may see.
 - The station commands (`drain`, `requalify`, `undrain`, leases) checked against the lab.
 
+**Status (Dec 12 2026):** built as [decision 0014](decisions/0014-labs.md) sets out (proposed):
+labs in the config (allowed projects, labels), `lab` and lab labels in `requires`, a multi-node
+job's stations from one lab, and tokens restricted to labs and projects for every write and
+read. On the bench, the Beelink is lab `guest-bench`, its agent's token restricted to it; a
+`guest-bench` admin token used from the Beelink was refused every change to `my-bench`'s
+stations and every look at them, its runs and its consoles (18 checks), while it could drain
+its own board and read the console of a job that ran there.
+
 ### M3 · Workers and the sandbox (5 weeks)
 
 - D41: `jigworks worker` pulls builds, simulations and test attempts; build agents become
