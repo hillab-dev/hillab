@@ -4,6 +4,14 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+* Labs as boundaries, part 1 (Phase 3 M2, [decision 0014](https://jigworks-dev.github.io/jigworks/decisions/0014-labs/)):
+  `labs:` in the coordinator's config gives each lab the projects it allows (`projects: [...]`,
+  default `public`) and labels for all its stations (`labels: { region: eu }`). A project is a
+  `repos:` entry's `name` (else its URL's last part), never the plan's `name`. A job only goes
+  to stations in labs that allow its project, and says so when none does; a run of a local
+  directory may use every lab. `requires` may name a lab (`lab: guest-bench`) or a lab label,
+  and `jigworks check` knows the labels. A multi-node job's stations come from one lab.
+
 ## 0.13.0 (Phase 3 M1: agents dial out)
 
 The first Phase 3 milestone ([plan](https://jigworks-dev.github.io/jigworks/phase3_plan/)): bench

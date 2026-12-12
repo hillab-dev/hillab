@@ -86,9 +86,34 @@ def assign(by_role: dict[str, list[Candidate]]) -> dict[str, Candidate] | None:
     return {role: c for role, c in match.values()}
 
 
+def assign_in_one_lab(by_role: dict[str, list[Candidate]]) -> dict[str, Candidate] | None:
+    """``assign``, with every role's station from the same lab (decision 0014: radio and timing
+    between sites mean nothing). Labs are tried in the order of their best candidate."""
+    if not by_role:
+        return {}
+    order: list[str] = []
+    for cs in by_role.values():
+        for c in cs:
+            if c.station.lab not in order:
+                order.append(c.station.lab)
+    for lab in sorted(order, key=lambda lab: min(_first(by_role, lab))):
+        got = assign({r: [c for c in cs if c.station.lab == lab] for r, cs in by_role.items()})
+        if got is not None:
+            return got
+    return None
+
+
+def _first(by_role: dict[str, list[Candidate]], lab: str) -> list[int]:
+    """Where the lab's candidates first come in each role's preference order."""
+    return [
+        next((i for i, c in enumerate(cs) if c.station.lab == lab), len(cs))
+        for cs in by_role.values()
+    ]
+
+
 def assignable(by_role: dict[str, list[Candidate]]) -> bool:
-    """Can every role get a station of its own (ignoring state)?"""
-    return assign(by_role) is not None
+    """Can every role get a station of its own, all in one lab (ignoring state)?"""
+    return assign_in_one_lab(by_role) is not None
 
 
 def choose(

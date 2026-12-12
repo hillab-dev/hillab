@@ -50,14 +50,14 @@ from jigworks.sched.executor import run_attempt
 from jigworks.sched.health import HealthKeeper
 from jigworks.sched.matcher import (
     Candidate,
-    assign,
+    assign_in_one_lab,
     assignable,
     choose,
     could_match,
     role_candidates,
 )
 from jigworks.sched.stations import StationBook
-from jigworks.station.inventory import Inventory, Station
+from jigworks.station.inventory import Inventory, Station, apply_lab_labels
 from jigworks.util.env import run_env
 from jigworks.util.ids import new_id
 from jigworks.util.timefmt import iso, parse_duration
@@ -259,6 +259,8 @@ class Engine:
     # ------------------------------------------------------------------ prepare
     def prepare(self, req: RunRequest) -> PreparedRun:
         lp = load_plan(req.plan_root)
+        if self.inventory is not None:  # stations reloaded since (agents) get them too
+            apply_lab_labels(self.inventory, {lab.id: lab.labels for lab in self.config.labs})
         if lp.plan is not None:
             check_plan(lp, self.inventory)
         errors = [d for d in lp.diagnostics if d.severity == "error"]
@@ -780,6 +782,20 @@ class Engine:
                 return "build_failed" if dep.job.kind == "build" else "dependency_failed"
         return None
 
+    # ------------------------------------------------------------------ labs (decision 0014)
+    def _allowed(self, p: PreparedRun, cands: list[Candidate]) -> list[Candidate]:
+        """The candidates in labs that allow this run's project."""
+        project = self.config.project_of(p.request.repo)
+        return [c for c in cands if self.config.lab_allows(c.station.lab, project)]
+
+    def _not_allowed(self, p: PreparedRun, cands: list[Candidate]) -> str:
+        labs = sorted({c.station.lab for c in cands})
+        project = self.config.project_of(p.request.repo)
+        return (
+            f"stations in lab(s) {', '.join(labs)} match, but "
+            f"{'they don' if len(labs) > 1 else 'it doesn'}'t allow project {project!r}"
+        )
+
     def _pick_station(self, p: PreparedRun, js: JobState) -> Candidate | None:
         assert self.inventory is not None
         cands = could_match(self.inventory, js.job.requires, js.job.target)
@@ -787,6 +803,7 @@ class Engine:
             cands = [
                 c for c in cands if p.request.station in (c.station.id, c.station.qualified_id)
             ]
+        matched, cands = cands, self._allowed(p, cands)
         if not cands:
             self._finish(
                 p,
@@ -796,7 +813,9 @@ class Engine:
                 diagnosis=DiagnosisRecord(
                     code="unschedulable",
                     kind="station",
-                    message=f"no station in inventory matches {js.job.requires} for target {js.job.target}",
+                    message=self._not_allowed(p, matched)
+                    if matched
+                    else f"no station in inventory matches {js.job.requires} for target {js.job.target}",
                 ),
             )
             return None
@@ -898,14 +917,16 @@ class Engine:
     ) -> dict[str, Candidate] | None:
         """One station per role, acquired together or not at all (M4)."""
         assert self.inventory is not None
-        by_role = role_candidates(self.inventory, js.job.requires, js.job.target, roles)
+        matched = role_candidates(self.inventory, js.job.requires, js.job.target, roles)
+        by_role = {r: self._allowed(p, cs) for r, cs in matched.items()}
         if not assignable(by_role):
             short = [r for r, c in by_role.items() if not c]
-            why = (
-                f"no station matches role(s) {', '.join(short)}"
-                if short
-                else f"not enough distinct stations for roles {', '.join(roles)}"
-            )
+            if short and all(matched[r] for r in short):
+                why = self._not_allowed(p, [c for r in short for c in matched[r]])
+            elif short:
+                why = f"no station matches role(s) {', '.join(short)}"
+            else:
+                why = f"not enough distinct stations in one lab for roles {', '.join(roles)}"
             self._finish(
                 p,
                 js,
@@ -935,7 +956,7 @@ class Engine:
             r: sorted((c for c in cs if self.stations.available(c.station.qualified_id)), key=rank)
             for r, cs in by_role.items()
         }
-        plan = assign(free)
+        plan = assign_in_one_lab(free)
         picked: dict[str, Candidate] = {}
         for role, c in (plan or {}).items():
             # Held, not leased, until every role has one: a partial grab goes back as it was.
@@ -1231,7 +1252,7 @@ class Engine:
                 continue
             if self._image_of(p, js) != image or self._blocked(p, js) is not None:
                 continue
-            cands = could_match(self.inventory, js.job.requires, js.job.target)
+            cands = self._allowed(p, could_match(self.inventory, js.job.requires, js.job.target))
             if p.request.station:
                 cands = [c for c in cands if p.request.station in (c.station.id, sid)]
             if any(c.station.qualified_id == sid for c in cands):

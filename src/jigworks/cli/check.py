@@ -68,6 +68,14 @@ def check(
     from jigworks.remote.registry import read_profiles
 
     profiles = read_profiles(Home.resolve(home).root / "agents")
+    if inv is not None:  # the labs' labels from the config, as a run would see them
+        from jigworks.station.inventory import apply_lab_labels
+
+        try:
+            labs = Home.resolve(home).config().labs
+        except Exception:  # a broken config is `jigworks daemon`'s to report, not the plan's
+            labs = []
+        apply_lab_labels(inv, {lab.id: lab.labels for lab in labs})
     check_plan(lp, inv, profiles=profiles)
     if lp.plan is not None and any(b.command is None for b in lp.plan.builds):
         from jigworks.build.systems import SYSTEMS

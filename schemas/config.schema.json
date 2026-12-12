@@ -234,6 +234,44 @@
       "title": "HealthConfig",
       "type": "object"
     },
+    "LabConfig": {
+      "additionalProperties": false,
+      "description": "A lab as an owner boundary (decision 0014): who may use its stations, and labels for all\nof them.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Labels",
+          "type": "object"
+        },
+        "projects": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "const": "public",
+              "type": "string"
+            }
+          ],
+          "default": "public",
+          "title": "Projects"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "LabConfig",
+      "type": "object"
+    },
     "NotifyConfig": {
       "additionalProperties": false,
       "description": "A chat room to tell about failures on main and station quarantines (incoming webhooks).",
@@ -485,6 +523,13 @@
       ],
       "default": null,
       "title": "Inventory"
+    },
+    "labs": {
+      "items": {
+        "$ref": "#/$defs/LabConfig"
+      },
+      "title": "Labs",
+      "type": "array"
     },
     "notify": {
       "items": {

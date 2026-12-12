@@ -143,6 +143,27 @@ class BuildsConfig(BaseModel):
     accept_licenses: list[Literal["fsl-eula"]] = Field(default_factory=list)
 
 
+class LabConfig(BaseModel):
+    """A lab as an owner boundary (decision 0014): who may use its stations, and labels for all
+    of them."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    # The coordinator's repos (a ``repos:`` entry's name, else its URL's last part) allowed on
+    # its stations; "public": every project.
+    projects: list[str] | Literal["public"] = "public"
+    labels: dict[str, str] = Field(default_factory=dict)
+
+
+def repo_project(repo: RepoConfig) -> str:
+    """A configured repo's project name for lab and token rules: never the plan's ``name``,
+    which a pull request can change."""
+    if repo.name:
+        return repo.name
+    tail = repo.url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]
+    return tail.removesuffix(".git")
+
+
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: Literal["1"] = "1"
@@ -158,6 +179,28 @@ class Config(BaseModel):
     build_cache_size: int = 20
     builds: BuildsConfig = Field(default_factory=BuildsConfig)
     environments: EnvironmentsConfig = Field(default_factory=EnvironmentsConfig)
+    labs: list[LabConfig] = Field(default_factory=list)
+
+    def lab(self, lab_id: str) -> LabConfig:
+        """A lab's config; a lab with no entry is public, with no labels."""
+        for lab in self.labs:
+            if lab.id == lab_id:
+                return lab
+        return LabConfig(id=lab_id)
+
+    def project_of(self, repo_url: str | None) -> str | None:
+        """The project a run of this repo is, for lab rules; None for a local directory (the
+        daemon's own user: every lab)."""
+        if repo_url is None:
+            return None
+        for rc in self.repos:
+            if rc.url == repo_url:
+                return repo_project(rc)
+        return repo_project(RepoConfig(url=repo_url))
+
+    def lab_allows(self, lab_id: str, project: str | None) -> bool:
+        allowed = self.lab(lab_id).projects
+        return project is None or allowed == "public" or project in allowed
 
 
 def default_home() -> Path:

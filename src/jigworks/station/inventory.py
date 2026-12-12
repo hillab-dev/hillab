@@ -116,6 +116,7 @@ class Station(_Model):
     lab: str = ""  # filled from the file's ``lab``
     _source: Path | None = PrivateAttr(default=None)
     _agent: AgentRef | None = PrivateAttr(default=None)
+    _lab_labels: dict[str, str] = PrivateAttr(default_factory=dict)  # from the config's `labs`
 
     @property
     def agent(self) -> AgentRef | None:
@@ -155,7 +156,9 @@ class Station(_Model):
 
     def device_labels(self, device: Device) -> dict[str, str]:
         """Labels used for matching: the device's labels merged over the station's."""
-        labels = {**self.labels, **device.labels}
+        labels = {**self._lab_labels, **self.labels, **device.labels}
+        if self.lab:
+            labels.setdefault("lab", self.lab)  # `requires: { lab: guest-bench }` (decision 0014)
         labels.setdefault("target", device.target)
         chip = device_chip(device)
         if chip:
@@ -188,6 +191,13 @@ class InventoryFile(_Model):
     lab: str
     agent: AgentRef | None = None
     stations: list[Station] = Field(default_factory=list)
+
+
+def apply_lab_labels(inventory: Inventory, labs: dict[str, dict[str, str]]) -> None:
+    """Give each station its lab's labels from the coordinator's config (decision 0014), under
+    its own and its devices'."""
+    for s in inventory.stations:
+        s._lab_labels = dict(labs.get(s.lab, {}))
 
 
 class InventoryError(Exception):
