@@ -16,6 +16,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 * An ESP-IDF toolchain installed while the daemon runs (`install.sh esp32s3` on a machine set
   up for the C3) is used at the next build. The daemon read ESP-IDF's environment once and
   kept it, so builds for the new chip failed with no compiler until it restarted.
+* macOS bench hosts: a serial console opened right after its board is powered on retries for up to
+  10 s when the open fails with "Resource busy" or "Invalid argument". macOS keeps a USB-serial
+  device listed while its hub port is off and until the board re-enumerates, and the console
+  opened that stale device (the reference bench's ESP32-S3: three `broken` attempts, then
+  quarantine). Likely the "serial port busy" seen once during the FRDM drills' requalify too.
 
 ## 0.12.2 (Phase 2b closed: lease reuse, the gate)
 

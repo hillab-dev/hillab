@@ -95,6 +95,48 @@ def test_serial_console_over_pty(tmp_path):
         os.close(slave)
 
 
+def test_serial_open_waits_out_a_stale_macos_device(tmp_path, monkeypatch):
+    # macOS lists a USB-serial device while its port is off and until it re-enumerates;
+    # opening that node fails EBUSY. The open retries instead of failing the attempt.
+    import serial
+
+    from jigworks.station.drivers import serial as serial_driver
+
+    monkeypatch.setattr(serial_driver.sys, "platform", "darwin")
+    monkeypatch.setattr(serial_driver.time, "sleep", lambda s: None)
+    port = tmp_path / "cu.usbserial-1"
+    port.write_text("")
+    tries = []
+
+    class Fake:
+        dtr = rts = None
+        in_waiting = 0
+
+        def open(self):
+            tries.append(1)
+            if len(tries) < 3:
+                raise serial.SerialException(16, "could not open port: [Errno 16] Resource busy")
+
+        def read(self, n=1):
+            return b""
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(serial, "serial_for_url", lambda *a, **k: Fake())
+    c = SerialConsole(str(port)).open()
+    try:
+        assert len(tries) == 3
+    finally:
+        c.close()
+
+    tries.clear()
+    monkeypatch.setattr(serial_driver.sys, "platform", "linux")  # nowhere else: fail at once
+    with pytest.raises(DriverError):
+        SerialConsole(str(port)).open()
+    assert len(tries) == 1
+
+
 def test_serial_missing_port_is_device_gone():
     with pytest.raises(DeviceGone):
         SerialConsole("/dev/does-not-exist").open()

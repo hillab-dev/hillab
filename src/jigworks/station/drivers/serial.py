@@ -3,13 +3,23 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
+import sys
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
 from jigworks.placement import Requirement
 from jigworks.station.drivers.base import ActionLog, Console, DeviceGone, DriverError
+
+# macOS keeps a USB-serial device listed, node and all, while its hub port is switched off, and
+# until the board re-enumerates after power returns; opening that stale node fails with EBUSY
+# or EINVAL. Seen on the reference bench's Intel Mac (CP2102N on a VL817 hub): the console was
+# opened ~0.3 s after power-on and the attempt was `broken`. Retry such an open this long.
+STALE_OPEN_S = 10.0
+STALE_ERRNOS = (errno.EBUSY, errno.EINVAL)
 
 
 class SerialConsole(Console):
@@ -36,6 +46,25 @@ class SerialConsole(Console):
         self._connect()
 
     def _connect(self) -> None:
+        import serial  # pyserial
+
+        deadline = time.monotonic() + STALE_OPEN_S
+        while True:
+            try:
+                self._connect_once()
+                return
+            except DriverError as e:
+                cause = e.__cause__
+                stale = (
+                    sys.platform == "darwin"
+                    and isinstance(cause, serial.SerialException)
+                    and getattr(cause, "errno", None) in STALE_ERRNOS
+                )
+                if not stale or time.monotonic() > deadline:
+                    raise
+            time.sleep(0.5)
+
+    def _connect_once(self) -> None:
         import serial  # pyserial
 
         from jigworks.station import ports
