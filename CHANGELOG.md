@@ -13,6 +13,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   5 s, so a stalled link closes within ~15 s and the agent reconnects to the same address.
   `jigworks status` shows such an agent as `tunnel`. `--advertise` keeps the old way working.
   CI runs the remote suite both ways.
+* An ESP-IDF toolchain installed while the daemon runs (`install.sh esp32s3` on a machine set
+  up for the C3) is used at the next build. The daemon read ESP-IDF's environment once and
+  kept it, so builds for the new chip failed with no compiler until it restarted.
 
 ## 0.12.2 (Phase 2b closed: lease reuse, the gate)
 

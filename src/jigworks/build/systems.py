@@ -273,9 +273,23 @@ def idf_python(root: Path, tools_path: str | None = None) -> Path | None:
     return found[-1] if found else None
 
 
-@functools.cache
 def idf_environment(root: Path, tools_path: str | None = None) -> tuple[dict[str, str], str | None]:
-    """(variables, problem): what ``export.sh`` would set, from ``idf_tools.py export``."""
+    """(variables, problem): what ``export.sh`` would set, from ``idf_tools.py export``.
+
+    Kept per ESP-IDF and state of its tools directory: a toolchain installed later (``install.sh
+    esp32s3`` on a machine set up for the C3) is seen at the next build, without a restart."""
+    tools = _tools_dir(tools_path)
+    stamp = tuple(
+        (p.name, p.stat().st_mtime_ns) if p.exists() else (p.name, 0)
+        for p in (tools / "tools", tools / "python_env", tools / "idf-env.json")
+    )
+    return _idf_environment(root, tools_path, stamp)
+
+
+@functools.cache
+def _idf_environment(
+    root: Path, tools_path: str | None, stamp: tuple[tuple[str, int], ...]
+) -> tuple[dict[str, str], str | None]:
     py = idf_python(root, tools_path)
     if py is None:
         return {}, (

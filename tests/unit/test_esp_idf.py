@@ -81,9 +81,9 @@ def fake_idf(tmp_path, monkeypatch) -> Iterator[Path]:
     monkeypatch.setenv("IDF_PATH", str(root))
     monkeypatch.setenv("IDF_TOOLS_PATH", str(espressif))
     monkeypatch.delenv("IDF_PYTHON_ENV_PATH", raising=False)
-    systems.idf_environment.cache_clear()
+    systems._idf_environment.cache_clear()
     yield root
-    systems.idf_environment.cache_clear()
+    systems._idf_environment.cache_clear()
 
 
 def test_finds_esp_idf_its_version_and_environment(fake_idf, tmp_path):
@@ -97,6 +97,27 @@ def test_finds_esp_idf_its_version_and_environment(fake_idf, tmp_path):
     assert "IDF_DEACTIVATE_FILE_PATH" not in env  # a temp file of export.sh's, not ours
     assert systems.EspIdf().preflight(tmp_path) is None
     assert systems.EspIdf().tool_versions() == {"esp-idf": "6.1.1"}
+
+
+def test_a_toolchain_installed_later_is_seen_without_a_restart(fake_idf, tmp_path):
+    # read once (as a daemon would, at its first ESP-IDF build) ...
+    calls = []
+    real = systems.idf_python
+
+    def counting(root, tools_path=None):
+        calls.append(1)
+        return real(root, tools_path)
+
+    import unittest.mock
+
+    with unittest.mock.patch.object(systems, "idf_python", counting):
+        systems.idf_environment(fake_idf)
+        systems.idf_environment(fake_idf)
+        assert len(calls) == 1  # kept while nothing changes
+        # ... then `install.sh esp32s3` adds the Xtensa toolchain to the tools directory
+        (tmp_path / "espressif" / "tools" / "xtensa-esp-elf").mkdir(parents=True)
+        systems.idf_environment(fake_idf)
+        assert len(calls) == 2  # read again
 
 
 def test_no_esp_idf_is_a_clear_preflight_error(tmp_path, monkeypatch):
