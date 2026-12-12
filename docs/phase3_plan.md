@@ -84,6 +84,15 @@ broader items (section 4) only after the gate's criteria are on track.
 **Done when:** every agent of the reference bench runs over its own connection, with no port
 open on any bench host, and the fake-driver suite passes through it.
 
+**Status (Dec 12 2026): built, the bench moved.** The tunnel is in (faa5753): CI runs the
+remote suite through it as well as directly. The four agents (Pi, Beelink, sharedmac, homelab)
+dial out with their API on localhost only, and the coordinator shows each as `tunnel`. Through
+the tunnels: the Zephyr demo (an nRF52840 DK on the Pi, the nRF5340 DK on the Beelink), the
+ESP-IDF demo (both C3s) and the whole Yocto example (built on homelab, the 1 GiB image written
+to the FRDM through the Beelink's tunnel), all passing on the first attempt. sharedmac's S3
+passed its station check (lease, power, console); no plan flashes it yet, as the coordinator's
+ESP-IDF has no Xtensa toolchain. Left: the Beelink on its own network (D47).
+
 ### M2 · Labs as boundaries (3 weeks)
 
 - D40: labs in config (admins, allowed projects), lab-scoped agent and admin tokens; `lab` in
