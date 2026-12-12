@@ -23,18 +23,22 @@ UNSCHEDULABLE = (
 def two_labs(fake_lab, tmp_path):
     """The fake lab's boards split across two labs, each its own inventory file (an attempt
     reloads its station from the file): nrf-a in fake-bench, nrf-b in other-bench."""
+    import io
     import shutil
 
-    import yaml
+    from ruamel.yaml import YAML
 
+    yaml = YAML(typ="safe")
     d = tmp_path / "two-labs"
     shutil.copytree(FIXTURES / "fake_lab", d)
-    data = yaml.safe_load((d / "stations.yaml").read_text())
+    data = yaml.load((d / "stations.yaml").read_text())
     other = {**data, "lab": "other-bench"}
     other["stations"] = [s for s in data["stations"] if s["id"] == "nrf-b"]
     data["stations"] = [s for s in data["stations"] if s["id"] != "nrf-b"]
-    (d / "stations.yaml").write_text(yaml.safe_dump(data))
-    (d / "other.yaml").write_text(yaml.safe_dump(other))
+    for name, doc in (("stations.yaml", data), ("other.yaml", other)):
+        out = io.StringIO()
+        yaml.dump(doc, out)
+        (d / name).write_text(out.getvalue())
     return Inventory.load(d)
 
 
