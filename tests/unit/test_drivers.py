@@ -130,6 +130,18 @@ def test_serial_open_waits_out_a_stale_macos_device(tmp_path, monkeypatch):
     finally:
         c.close()
 
+    # ... or no node at all for a moment, between the old one going and the new one appearing
+    from jigworks.station import ports
+
+    real, gaps = ports.resolve, [None, None]
+    monkeypatch.setattr(ports, "resolve", lambda spec: gaps.pop() if gaps else real(spec))
+    tries.clear()
+    c = SerialConsole(str(port)).open()
+    try:
+        assert not gaps and len(tries) == 3  # two gaps, then the busy node twice, then open
+    finally:
+        c.close()
+
     tries.clear()
     monkeypatch.setattr(serial_driver.sys, "platform", "linux")  # nowhere else: fail at once
     with pytest.raises(DriverError):
@@ -137,7 +149,10 @@ def test_serial_open_waits_out_a_stale_macos_device(tmp_path, monkeypatch):
     assert len(tries) == 1
 
 
-def test_serial_missing_port_is_device_gone():
+def test_serial_missing_port_is_device_gone(monkeypatch):
+    from jigworks.station.drivers import serial as serial_driver
+
+    monkeypatch.setattr(serial_driver, "STALE_OPEN_S", 0.0)  # macOS waits for a re-enumeration
     with pytest.raises(DeviceGone):
         SerialConsole("/dev/does-not-exist").open()
 

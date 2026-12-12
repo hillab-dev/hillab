@@ -16,7 +16,8 @@ from jigworks.station.drivers.base import ActionLog, Console, DeviceGone, Driver
 
 # macOS keeps a USB-serial device listed, node and all, while its hub port is switched off, and
 # until the board re-enumerates after power returns; opening that stale node fails with EBUSY,
-# EINVAL or ENXIO ("Device not configured"), whichever moment it's caught at. Seen on the
+# EINVAL or ENXIO ("Device not configured"), or finds no node at all between the old one going
+# and the new one appearing, whichever moment it's caught at. Seen on the
 # reference bench's Intel Mac (CP2102N on a VL817 hub): the console was opened ~0.3 s after
 # power-on and the attempt was `broken`. Retry such an open this long.
 STALE_OPEN_S = 10.0
@@ -56,10 +57,12 @@ class SerialConsole(Console):
                 return
             except DriverError as e:
                 cause = e.__cause__
-                stale = (
-                    sys.platform == "darwin"
-                    and isinstance(cause, serial.SerialException)
-                    and getattr(cause, "errno", None) in STALE_ERRNOS
+                stale = sys.platform == "darwin" and (
+                    isinstance(e, DeviceGone)  # the old node gone, the new one not there yet
+                    or (
+                        isinstance(cause, serial.SerialException)
+                        and getattr(cause, "errno", None) in STALE_ERRNOS
+                    )
                 )
                 if not stale or time.monotonic() > deadline:
                     raise
