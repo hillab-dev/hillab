@@ -94,7 +94,13 @@ example built for the S3 (the coordinator's ESP-IDF given its Xtensa toolchain) 
 through sharedmac's tunnel, 3 runs of 3 passing, once two bugs it found were fixed: a toolchain
 installed while the daemon runs wasn't seen, and on macOS a console opened right after power-on
 hit the stale USB device macOS keeps while a hub port is off (busy, invalid, or gone for a
-moment). Left: the Beelink on its own network (D47).
+moment).
+
+**Done (Dec 12 2026).** The Beelink moved to the maintainer's guest network (D47): TCP is blocked
+both ways between it and the main network, and on the tailnet it is `tag:lab2`, which reaches
+only the coordinator's port 8780 (and SSH from the maintainer's own devices). Through its tunnel
+from there, the Zephyr demo (its nRF5340, with a Pi DK) and the whole Yocto example (the FRDM's
+1 GiB image, ptest then oeqa sharing the lease: 1 write) passed on the first attempt.
 
 ### M2 · Labs as boundaries (3 weeks)
 
