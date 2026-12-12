@@ -9,6 +9,10 @@ once, at creation. Each token has scopes:
 * ``agent``: a ``jigworks agent`` registering its stations (and nothing else).
 * ``admin``: everything, including shutting the daemon down.
 
+A token may also be restricted (decision 0014): ``labs`` (the labs whose stations it changes,
+registers or sees) and ``projects`` (the projects it runs, overrides, approves and sees). None
+means every one; a token restricted to labs acts for no project unless it lists some.
+
 The Unix socket needs no token: only the daemon's user can open it.
 """
 
@@ -37,6 +41,8 @@ class TokenEntry(BaseModel):
     sha256: str
     created_at: str
     last_used_at: str | None = None
+    labs: list[str] | None = None
+    projects: list[str] | None = None
 
 
 class TokenFile(BaseModel):
@@ -64,10 +70,19 @@ class TokenStore:
         os.chmod(tmp, 0o600)
         tmp.replace(self.path)
 
-    def create(self, name: str, scopes: list[str]) -> tuple[TokenEntry, str]:
+    def create(
+        self,
+        name: str,
+        scopes: list[str],
+        *,
+        labs: list[str] | None = None,
+        projects: list[str] | None = None,
+    ) -> tuple[TokenEntry, str]:
         bad = [s for s in scopes if s not in SCOPES]
         if bad or not scopes:
             raise ValueError(f"scopes must be some of {', '.join(SCOPES)} (got {scopes})")
+        if "admin" in scopes and (labs is not None or projects is not None):
+            raise ValueError("an admin token can't be restricted to labs or projects")
         secret = PREFIX + secrets.token_urlsafe(32)
         entry = TokenEntry(
             id=new_id("token"),
@@ -75,6 +90,8 @@ class TokenStore:
             scopes=sorted(set(scopes)),
             sha256=_hash(secret),
             created_at=iso(),
+            labs=sorted(set(labs)) if labs is not None else None,
+            projects=sorted(set(projects)) if projects is not None else None,
         )
         with self._lock:
             data = self._load()
@@ -110,3 +127,22 @@ class TokenStore:
 
 def allows(entry: TokenEntry, scope: str) -> bool:
     return "admin" in entry.scopes or scope in entry.scopes
+
+
+def may_lab(entry: TokenEntry | None, lab: str) -> bool:
+    """May this token act on (or see) this lab's stations? None: the Unix socket's caller."""
+    return entry is None or entry.labs is None or lab in entry.labs
+
+
+def may_project(entry: TokenEntry | None, project: str | None) -> bool:
+    """May this token act for (or see) this project's runs? A token restricted to labs acts for
+    none unless it lists them. ``project`` None: a local directory's run, the operator's own."""
+    if entry is None:
+        return True
+    if entry.projects is not None:
+        return project is not None and project in entry.projects
+    return entry.labs is None
+
+
+def restricted(entry: TokenEntry | None) -> bool:
+    return entry is not None and (entry.labs is not None or entry.projects is not None)

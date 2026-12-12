@@ -11,6 +11,14 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   to stations in labs that allow its project, and says so when none does; a run of a local
   directory may use every lab. `requires` may name a lab (`lab: guest-bench`) or a lab label,
   and `jigworks check` knows the labels. A multi-node job's stations come from one lab.
+* Labs as boundaries, part 2: tokens restricted to labs and projects
+  (`jigworks token create NAME -s lab --lab guest-bench`, `--project demo`). A lab-restricted
+  token drains, undrains, requalifies, leases and repros only its labs' stations, an agent token
+  registers stations only in its labs, and reads show only its labs' stations, leases and agents
+  and, of other projects' runs, only the jobs that ran on its stations (consoles included). A
+  project-restricted token starts, overrides, approves and sees only its projects' runs. A
+  token restricted to labs acts for no project unless it names some. Unrestricted tokens work
+  as before. [Operating guide](https://jigworks-dev.github.io/jigworks/operating/#labs-and-who-may-use-them).
 
 ## 0.13.0 (Phase 3 M1: agents dial out)
 

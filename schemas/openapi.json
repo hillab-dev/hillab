@@ -1706,7 +1706,7 @@
   "paths": {
     "/agents": {
       "get": {
-        "description": "Registered remote agents and their link health.",
+        "description": "Registered remote agents and their link health (those serving the token's labs).",
         "operationId": "agents_agents_get",
         "responses": {
           "200": {
@@ -1728,7 +1728,7 @@
     },
     "/agents/register": {
       "post": {
-        "description": "A `jigworks agent` offers its stations; repeated every few seconds as its heartbeat.",
+        "description": "A `jigworks agent` offers its stations; repeated every few seconds as its heartbeat.\nA token restricted to labs registers stations in those labs only.",
         "operationId": "register_agent_agents_register_post",
         "requestBody": {
           "content": {
@@ -1933,7 +1933,7 @@
     },
     "/jobs/{job_id}/attachments/{name}": {
       "get": {
-        "description": "One file of a job attempt.",
+        "description": "One file of a job attempt (a console log, say).",
         "operationId": "job_attachment_jobs__job_id__attachments__name__get",
         "parameters": [
           {
@@ -2107,7 +2107,7 @@
     },
     "/leases": {
       "get": {
-        "description": "Active leases.",
+        "description": "Active leases (on the stations the token sees).",
         "operationId": "leases_leases_get",
         "responses": {
           "200": {
@@ -2258,7 +2258,7 @@
     },
     "/runs": {
       "get": {
-        "description": "Recent runs, newest first.",
+        "description": "Recent runs, newest first (those the token sees).",
         "operationId": "runs_runs_get",
         "parameters": [
           {
@@ -2360,7 +2360,7 @@
     },
     "/runs/{run_id}": {
       "get": {
-        "description": "A run record: outcome, jobs, gates.",
+        "description": "A run record: outcome, jobs, gates. A token that sees only some of its jobs (a lab's\nadmin) gets those, and no gates.",
         "operationId": "run_runs__run_id__get",
         "parameters": [
           {
@@ -2401,7 +2401,7 @@
     },
     "/runs/{run_id}/events": {
       "get": {
-        "description": "A run's events after ``after``; waits up to ``wait`` seconds for new ones (long poll).",
+        "description": "A run's events after ``after``; waits up to ``wait`` seconds for new ones (long poll).\nThe whole run's: a token must see its project.",
         "operationId": "run_events_runs__run_id__events_get",
         "parameters": [
           {
@@ -2812,7 +2812,7 @@
     },
     "/status": {
       "get": {
-        "description": "The queue, running jobs, stations, active leases and agents.",
+        "description": "The queue, running jobs, stations, active leases and agents (those the token sees).",
         "operationId": "status_status_get",
         "responses": {
           "200": {

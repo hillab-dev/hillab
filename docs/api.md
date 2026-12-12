@@ -25,7 +25,7 @@ with `python -m jigworks.plan.schema` and `python -m jigworks.api.reference > do
 
 ### `GET /runs`
 
-Recent runs, newest first.
+Recent runs, newest first (those the token sees).
 
 Scope: `read`.
 
@@ -73,7 +73,7 @@ Returns 201: `SubmitResponse`.
 
 ### `GET /runs/{run_id}`
 
-A run record: outcome, jobs, gates.
+A run record: outcome, jobs, gates. A token that sees only some of its jobs (a lab's admin) gets those, and no gates.
 
 Scope: `read`.
 
@@ -85,7 +85,7 @@ Returns 200: `RunRecord`.
 
 ### `GET /runs/{run_id}/events`
 
-A run's events after `after`; waits up to `wait` seconds for new ones (long poll).
+A run's events after `after`; waits up to `wait` seconds for new ones (long poll). The whole run's: a token must see its project.
 
 Scope: `read`.
 
@@ -130,7 +130,7 @@ Returns 200: object.
 
 ### `GET /status`
 
-The queue, running jobs, stations, active leases and agents.
+The queue, running jobs, stations, active leases and agents (those the token sees).
 
 Scope: `read`.
 
@@ -165,7 +165,7 @@ Returns 200: object.
 
 ### `GET /jobs/{job_id}/attachments/{name}`
 
-One file of a job attempt.
+One file of a job attempt (a console log, say).
 
 Scope: `read`.
 
@@ -214,7 +214,7 @@ Returns 201: object.
 
 ### `GET /leases`
 
-Active leases.
+Active leases (on the stations the token sees).
 
 Scope: `read`.
 
@@ -351,7 +351,7 @@ Returns 200: object.
 
 ### `GET /agents`
 
-Registered remote agents and their link health.
+Registered remote agents and their link health (those serving the token's labs).
 
 Scope: `read`.
 
@@ -359,7 +359,7 @@ Returns 200: object.
 
 ### `POST /agents/register`
 
-A `jigworks agent` offers its stations; repeated every few seconds as its heartbeat.
+A `jigworks agent` offers its stations; repeated every few seconds as its heartbeat. A token restricted to labs registers stations in those labs only.
 
 Scope: `agent`.
 

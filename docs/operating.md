@@ -112,6 +112,39 @@ jigworks token revoke <id-or-name>
 
 The [API reference](api.md) lists every call and its scope.
 
+### Labs and who may use them
+
+A lab is an owner boundary ([decision 0014](decisions/0014-labs.md)). In `config.yaml`, give each
+lab the projects allowed on its stations, and labels for all of them:
+
+```yaml
+labs:
+  - id: my-bench                 # the inventory's (and agent's) lab name
+    projects: [firmware, demo]   # repos: an entry's name, else its URL's last part
+    labels: { region: us-west }
+  - id: guest-bench
+    projects: public             # the default, as for a lab with no entry
+```
+
+A job then goes only to stations in labs that allow its project, and a test may ask for a lab
+(`requires: { lab: guest-bench }`) or a lab label (`region: us-west`). A multi-node job's
+stations all come from one lab.
+
+Tokens can be restricted to labs and projects:
+
+```sh
+jigworks token create guest-admin -s lab -s read --lab guest-bench   # a lab's admin
+jigworks token create guest-agent -s agent --lab guest-bench         # its agent
+jigworks token create demo-ci -s submit -s read --project demo       # one project's CI
+```
+
+* `--lab`: it drains, requalifies, leases and repros only that lab's stations, an agent
+  registers stations only there, and it sees only that lab's stations, leases and agents. Of
+  other projects' runs it sees just the jobs that ran on its stations (consoles included).
+* `--project`: it starts, overrides, approves and sees only that project's runs.
+* A token restricted to labs acts for no project unless `--project` is given too. An `admin`
+  token can't be restricted. The HTML report is the operator's and isn't filtered.
+
 The listener speaks plain HTTP. Keep it on `127.0.0.1` behind a TLS reverse proxy when anything
 reaches it from another host. With Caddy:
 

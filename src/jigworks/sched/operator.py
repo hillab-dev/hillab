@@ -46,9 +46,20 @@ class Taken:
     sid: str
 
 
-def take(book: StationBook, inventory: Inventory, selector: str, owner: str) -> Taken:
-    """Lease the healthiest ready station matching ``selector`` (moves it to ``leased``)."""
+def take(
+    book: StationBook,
+    inventory: Inventory,
+    selector: str,
+    owner: str,
+    labs: list[str] | None = None,
+) -> Taken:
+    """Lease the healthiest ready station matching ``selector`` (moves it to ``leased``), in
+    ``labs`` only if given (a lab-restricted token's, decision 0014)."""
     cands = stations_for(inventory, selector)
+    if labs is not None:
+        cands = [s for s in cands if s.lab in labs]
+        if not cands:
+            raise OperatorError(f"no station matches {selector!r} in lab(s) {', '.join(labs)}")
     ready = sorted(
         (s for s in cands if book.state(s.qualified_id) == "ready"),
         key=lambda s: (book.health(s.qualified_id), book.last_used(s.qualified_id)),

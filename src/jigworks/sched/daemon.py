@@ -13,6 +13,7 @@ import re
 import threading
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,10 @@ class WriterBusy(Exception):
 
 class ApprovalError(Exception):
     pass
+
+
+class ApprovalForbidden(ApprovalError):
+    """The caller may not act for the commit's project (decision 0014)."""
 
 
 class WriterLock:
@@ -496,13 +501,15 @@ class Daemon:
             raise OperatorError(f"{sid} is {self.stations.state(sid)}, not drained")
         return {"station": sid, "state": self.stations.undrain(sid, f"returned by {by}")}
 
-    def lease_start(self, selector: str, *, by: str, seconds: float) -> dict[str, Any]:
+    def lease_start(
+        self, selector: str, *, by: str, seconds: float, labs: list[str] | None = None
+    ) -> dict[str, Any]:
         """Lease a station to a person (``jigworks lab lease``) for up to ``seconds``."""
         from jigworks.sched.operator import take
 
         assert self.stations is not None and self.inventory is not None
         assert self.index is not None
-        taken = take(self.stations, self.inventory, selector, f"lease:{by}")
+        taken = take(self.stations, self.inventory, selector, f"lease:{by}", labs)
         lid = self.index.grant_lease(f"interactive:{by}", [taken.sid], by, ttl_s=seconds)
         with self._lock:
             self._interactive[lid] = taken.sid
@@ -513,6 +520,19 @@ class Daemon:
             "seconds": seconds,
             "inventory": [str(s) for s in self.inventory.sources],
         }
+
+    def lease_station(self, lease_id: str) -> str | None:
+        """The station of an interactive lease, or None."""
+        with self._lock:
+            return self._interactive.get(lease_id)
+
+    def station_lab(self, station: str) -> str | None:
+        """A station's lab (its id may be qualified or not), or None if there's no such station."""
+        assert self.inventory is not None
+        try:
+            return self.inventory.get(station).lab
+        except KeyError:
+            return None
 
     def lease_heartbeat(self, lease_id: str) -> bool:
         assert self.index is not None
@@ -678,8 +698,16 @@ class Daemon:
         return Publisher(self.home, self.config, self.publish_http)
 
     # ------------------------------------------------------------------ trust (D17)
-    def approve(self, commit: str, *, by: str, via: str = "cli") -> dict[str, Any]:
-        """Approve an untrusted commit: re-run it as ``approved`` (hardware jobs included)."""
+    def approve(
+        self,
+        commit: str,
+        *,
+        by: str,
+        via: str = "cli",
+        may: Callable[[str], bool] | None = None,
+    ) -> dict[str, Any]:
+        """Approve an untrusted commit: re-run it as ``approved`` (hardware jobs included).
+        ``may``: whether the caller may act for a repo URL (its token's projects)."""
         from jigworks.triggers.trust import ApprovalStore
 
         assert self.index is not None
@@ -695,6 +723,11 @@ class Daemon:
             tree = ResultsTree(self.home.results)
             run = tree.read_run(rows[0]["id"])
             assert run.commit is not None and run.repo is not None
+            if may is not None and not may(run.repo):
+                raise ApprovalForbidden(
+                    f"{run.commit[:10]} is a commit of {self.config.project_of(run.repo)!r}, "
+                    "a project this token doesn't act for"
+                )
             store = ApprovalStore(self.home.approvals)
             done = store.get(run.repo, run.commit)
             if done is not None:
