@@ -4,6 +4,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.12.2 (Phase 2b closed: lease reuse, the gate)
+
+Lease reuse, the last piece of Phase 2b, and its gate review: every criterion met on the
+reference bench and in CI ([decision 0013](https://jigworks-dev.github.io/jigworks/decisions/0013-phase2b-review/)).
+
 * Lease reuse (D33, [decision 0012](https://jigworks-dev.github.io/jigworks/decisions/0012-linux-stations/)
   section 7): `share_lease: true` on a test. On a Linux station, when such a job passes, the
   station stays the run's for its next job that shares too and tests the same build; that one
