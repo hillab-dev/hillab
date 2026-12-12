@@ -1,6 +1,6 @@
 # Jigworks: Phase 2b plan (ESP-IDF, Linux and simulation)
 
-**Status: gate review proposed (Dec 12 2026),** [decision 0013](decisions/0013-phase2b-review.md):
+**Status: closed (Dec 12 2026),** [decision 0013](decisions/0013-phase2b-review.md) accepted:
 every criterion met on the reference bench and in CI. Each milestone's detail and status is
 below.
 
@@ -361,7 +361,7 @@ Originally:
 
 ### M7 · Gate (2 weeks)
 
-**Status (Dec 12 2026): done, review proposed** ([0013](decisions/0013-phase2b-review.md)). The
+**Status (Dec 12 2026): done, review accepted** ([0013](decisions/0013-phase2b-review.md)). The
 soaks at the gate: ESP-IDF 20/20, simulation teardown 100/100, Zephyr 100/100 across the Pi and
 the Beelink; the BLE pair on two DKs; guides for simulation and for Yocto and Linux boards.
 

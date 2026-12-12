@@ -1,6 +1,6 @@
 # 0013 · Phase 2b (ESP-IDF, Linux and simulation) review
 
-Status: proposed (Dec 12 2026), for the maintainer to accept or send back. Every criterion of the
+Status: Phase 2b closed, accepted by the maintainer (Dec 12 2026). Every criterion of the
 [Phase 2b plan](../phase2b_plan.md) passes on the reference bench and in CI, with the limits
 listed in each row and under **What the gate doesn't prove**.
 
@@ -100,6 +100,6 @@ And about the project:
 
 ## Next
 
-Phase 3 (multi-lab service) may start once the maintainer accepts this review. Its gate (spec):
+Phase 3 (multi-lab service) may start. Its gate (spec):
 two or more labs on one coordinator, untrusted PRs gated in production. A Phase 3 plan comes
 first, in the shape of the Phase 2b plan, with the borrow candidates above as inputs.
