@@ -47,7 +47,7 @@ Body: `SubmitRequest`
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `commit` | string |  |  |  |
-| `event` | string |  | `"manual"` |  |
+| `event` | string |  | `"manual"` | Over TCP always manual (another is refused) |
 | `filters` | FiltersIn |  |  |  |
 | `inventory` | string |  |  | Local inventory path (Unix socket only) |
 | `plan_root` | string |  |  | Local plan directory (Unix socket only) |
@@ -344,6 +344,7 @@ Body: `ApproveRequest`
 | --- | --- | --- | --- | --- |
 | `by` | string |  |  |  |
 | `commit` | string | yes |  | SHA (or a 7+ digit prefix) |
+| `repo` | string |  |  | The repo the commit waits in; needed if it waits in more than one |
 
 Returns 200: object.
 
@@ -351,7 +352,7 @@ Returns 200: object.
 
 Start a run for a CI job (`jigworks submit`): one of the coordinator's repos at a ref or commit. The coordinator sets the event, trigger and trust.
 
-No token: verified by the webhook's secret.
+Scope: `submit`.
 
 Body: `SubmitIn`
 
@@ -381,7 +382,7 @@ Returns 201: `SubmitOut`.
 
 Secrets' names and bindings (never a value): those of the projects the caller acts for.
 
-No token: verified by the webhook's secret.
+Scope: `admin`.
 
 | Parameter | In | Type | Required | Default |
 | --- | --- | --- | --- | --- |
@@ -393,7 +394,7 @@ Returns 200: list of SecretOut.
 
 Remove a stored secret (audited). Config secrets: 409.
 
-No token: verified by the webhook's secret.
+Scope: `admin`.
 
 | Parameter | In | Type | Required | Default |
 | --- | --- | --- | --- | --- |
@@ -406,7 +407,7 @@ Returns 200: object.
 
 Set a stored secret's value and binding (audited). Config secrets: 409.
 
-No token: verified by the webhook's secret.
+Scope: `admin`.
 
 | Parameter | In | Type | Required | Default |
 | --- | --- | --- | --- | --- |
@@ -432,7 +433,7 @@ Returns 200: `SecretOut`.
 
 Audit events, oldest first, with the filters given; `next` continues the page. Only the events the caller may read.
 
-No token: verified by the webhook's secret.
+Scope: `admin`.
 
 | Parameter | In | Type | Required | Default |
 | --- | --- | --- | --- | --- |

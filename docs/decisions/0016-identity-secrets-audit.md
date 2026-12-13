@@ -386,6 +386,25 @@ Where the build differs from the text above, or settles something it left open:
   wreck logs.
 - **Simulator containers** started for an attempt don't get its secrets; the test process on
   the host does.
+- **After the security review** (five independent reviews before release; fixes in the
+  changelog):
+    - A secret's ref counts, for every event but `pr`, only if the coordinator's own mirror
+      has the commit on it (section 5.1 said `manual` and `submit`), and `POST /runs` over TCP
+      takes no event but `manual`.
+    - A run's commit is resolved to one full SHA before its trust is decided.
+    - An attempt's `record.json` is written only after redaction, so no route serves its files
+      unredacted; a daemon that died mid-attempt redacts what it left when it starts.
+    - Session revocation goes ahead when its audit event can't be written, as `token revoke`
+      does, and says so.
+    - Refused attempts at required kinds are rate-limited like best-effort events (section 6.2):
+      only a successful required event is never dropped. System events are limited per
+      originator, with a total per kind.
+    - An agent's name, and its tunnel, belong to the token that first registered it; a
+      restricted token's agent takes only its projects' jobs (decision 0015, section 1).
+    - Approvals are per repo: a PR comment approves only its own repo's runs.
+    - Only a browser session approves a CLI login, and the CLI session never outlives it.
+    - OIDC role subjects by login (`preferred_username`) are refused; allow-list names are
+      pinned to ids as role subjects are.
 - **Known limits**, written in [security](../security.md): a person who may lease in a lab can
   end another's lease there (as tokens could before); starting a CLI login is unauthenticated,
   as RFC 8628 has it, so a flood of starts can block new logins for up to 10 minutes (pending

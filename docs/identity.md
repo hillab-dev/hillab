@@ -224,7 +224,8 @@ pin, remove its line from the file. An `id/` subject needs no pin.
 ### Checks on the config
 
 Jigworks refuses a config with a malformed subject, a provider prefix that isn't in
-`auth.providers`, a login subject for an OIDC provider, `"*"` anywhere but `viewer`, roles or lab admins without `auth:`, or (with
-`auth:`) two repos with the same project name. Each error names its place, such as
-`repos[2].roles.maintainer[1]`. It warns, without refusing, about an empty `auth.admins` and a
-`lab-admin` policy that no lab with admins can satisfy.
+`auth.providers`, a login subject for an OIDC provider, `"*"` anywhere but `viewer`, roles or
+lab admins without `auth:`, two repos with the same project name or two labs with the same id
+(these two with or without `auth:`, since secrets and tokens are bound by project and lab). Each
+error names its place, such as `repos[2].roles.maintainer[1]`. It warns, without refusing, about
+an empty `auth.admins` and a `lab-admin` policy that no lab with admins can satisfy.

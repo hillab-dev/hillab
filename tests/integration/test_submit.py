@@ -367,7 +367,7 @@ def test_submit_needs_a_developer_of_the_project_not_a_viewer(tmp_path):
         def resolve(self, request, bearer):
             return who
 
-        def check_csrf(self, request, principal):
+        def check_csrf(self, request, principal, *, via_bearer=None):
             return None
 
     submitted: list[dict] = []

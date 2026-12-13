@@ -721,6 +721,12 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             return "a valid token is required"
         if not policy.may(from_token(token), "agent.register"):
             return f"token {token.name!r} lacks scope 'agent'"
+        # an agent's name belongs to the token that first registered it: no other token may
+        # open its tunnel, and a registration through a tunnel needs the tunnel's own token
+        name = str(websocket.path_params.get("name", ""))
+        why = daemon.claim_tunnel(name, from_token(token).id)
+        if why:
+            return why
         return None
 
     add_tunnel_route(app, lambda: daemon.tunnels, authorize_tunnel)

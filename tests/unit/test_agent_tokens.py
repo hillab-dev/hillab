@@ -69,6 +69,21 @@ def test_an_agents_name_belongs_to_the_token_that_first_registered_it(home):
     assert (home.root / "agents" / "secure.owner.json").stat().st_mode & 0o777 == 0o600
 
 
+def test_an_agents_tunnel_belongs_to_the_token_that_registered_it(home, monkeypatch):
+    d = Daemon(home, config(), None, poll=False)
+    good, evil = tok("good"), tok("evil")
+    monkeypatch.setattr(d.tunnels, "url", lambda name: "http://127.0.0.1:1")
+    # a tunnel opened by one token can't carry another token's registration
+    assert d.claim_tunnel("secure", evil.id) is None
+    with pytest.raises(ValueError, match="tunnel was opened with another token"):
+        d.register_agent(worker("tunnel"), principal=good)
+    # the owner's own tunnel works; then no other token may open that name's tunnel
+    assert d.claim_tunnel("secure", good.id) is None
+    d.register_agent(worker("tunnel"), principal=good)
+    assert d.claim_tunnel("secure", evil.id) == "agent secure is registered with another token"
+    assert d.claim_tunnel("secure", good.id) is None
+
+
 def test_the_unix_socket_registers_as_before(home):
     d = Daemon(home, config(), None, poll=False)
     d.register_agent(worker())

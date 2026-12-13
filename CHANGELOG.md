@@ -141,6 +141,120 @@ their scopes, labs and projects. The audit log is on by default, so the home gai
 * New page "Running hardware tests from another CI", and a GitHub Actions workflow in
   `examples/ci/`.
 
+**Security review fixes**
+
+Five independent reviews of the above, before release, found these; each fix has a regression
+test.
+
+* `POST /runs` over TCP no longer lets the caller choose the event: it is always `manual`, and
+  any other value is refused with 422. Before this, a `submit` token could send `event: push`
+  with a main ref and a feature-branch commit, and get a secret bound to `refs/heads/main`. The
+  Unix socket still takes the caller's event.
+* `POST /runs` now checks `ref` and `commit` against the same patterns as `POST /submit`. The
+  two routes share one definition, so neither value can look like a git option or be a symbolic
+  name.
+* `POST /submit` now needs the `submit` action in the project: a developer, or a token for that
+  project. A viewer of a project could start runs of it before.
+* A request whose `Authorization` header is present but empty, or not `Bearer <credential>`, now
+  gets 401. It no longer falls through to the session cookie, which skipped the cookie's CSRF
+  check.
+* A refused drain, undrain or requalify (a station in a lab the caller may not operate) is now
+  audited as `station.drained`, `station.returned` or `station.requalified` with `outcome:
+  refused` and the reason. The refusal stands even if the audit log is down.
+* The OpenAPI document now names the scope and action (`x-jigworks-scope`, `x-jigworks-action`)
+  of the routes added through `include_router` too: `/submit`, `/audit`, `/secrets/*` and
+  `/auth/sessions*`.
+* `POST /approvals` takes an optional `repo`: the repo the commit waits in.
+* The API passes the caller to the daemon for a TCP repro, so the audit names the caller and not
+  a local user. It also passes the caller for agent registration, so a worker's name can be tied
+  to its token.
+* `jigworks submit` no longer sends its `Authorization` header when it follows a redirect. The
+  daemon client never followed redirects; it now reports one as an error.
+* The CLI refuses to send a login session (`jwsess_`) over plain http to another machine and
+  asks for the https URL. It prints a warning on stderr when it sends a token that way.
+* A secret's `refs` now count, for every event but `pr`, only if the coordinator's own mirror
+  has the run's commit on the ref. A client of `POST /runs` naming `event: push` on main with a
+  feature commit gets `secret_not_bound` (it used to get main's secrets).
+* A run whose plan a local client names with `plan_root` is a local directory's run for secrets,
+  whatever `repo` it gives: it gets none.
+* An attempt's files are never served unredacted: its `record.json`, which `GET
+  /jobs/{id}/attachments` waits for, is written only after the redaction pass, and the test
+  process writes its own record outside the attempt's directory until then. Station teardown's
+  console captures of a worker's attempt are redacted too.
+* After a daemon dies mid-attempt, its next start redacts the attempts it left with secrets (or
+  removes their files if a value can't be read) before serving or rerunning anything, and
+  removes dead processes' `jw-secrets-*` directories (now named `jw-secrets-<pid>-*`).
+* `ptest`/`oeqa` tests that run where their build ran get secrets only if that worker takes them
+  (they wait for it, or are `secret_not_bound`), and their job body says the run is trusted (a
+  worker refused them before).
+* A Yocto build's `last-build.log`, kept in its work dir for the next build, is redacted for
+  builds with secrets.
+* A worker names what its redaction pass found in the job's result
+  (`environment.secrets_redacted`, taken off before the record is kept); the coordinator records
+  `secret.redacted` with `where: worker`.
+* `PUT`/`DELETE /secrets/{project}/{name}` refused for the project (403) is audited as
+  `secret.set`/`secret.removed` with `outcome: refused` (best effort).
+* A `/jigworks approve <sha>` comment on one repo's pull request no longer approves another
+  repo's run of the same commit: approvals now filter by repo. `jigworks approve` (and `POST
+  /approvals`) refuses a commit waiting in more than one repo unless `--repo` names one.
+* An agent's name belongs to the token that first registered it: registering the same name with
+  another token is refused (409), across restarts (`<home>/agents/<name>.owner.json`). An agent
+  whose token is restricted (decision 0014) takes only jobs, and secrets, of the projects the
+  token may act for, or the projects its labs allow (decision 0015).
+* The daemon resolves a run's commit to one full SHA before deciding its trust, and checks out,
+  records and requests that SHA (a symbolic or short commit can't move in between).
+* `jigworks repro` over TCP is audited as the caller, never as the client's `requested_by`, and
+  refuses a run whose repo isn't configured. Over the Unix socket a local directory's run can
+  still be reproduced, without secrets: a run of a repo that isn't configured never gets any.
+* A PR comment's approval is recorded by the comment author's immutable forge id.
+* A refused override (a code or test failure, no reason) is in the audit log with `outcome:
+  refused` and the reasons.
+* The config refuses two repos with the same project name whether or not `auth:` is set, and two
+  `labs:` entries with the same id.
+* Only a browser (web) session can approve a `jigworks login` device code, on the page and in
+  the form POST. The new command-line session ends no later than the approving session and keeps
+  its login time, so it can't extend a login or reset `auth.fresh`.
+* OpenID Connect: an unverified email is never used as a person's login. An `allow.users` entry
+  with an `@` matches only an email the provider says is verified; for GitHub providers such
+  entries are a config error.
+* An `Authorization: Bearer` header with nothing after it is a 401 on the `/auth/` routes, and
+  never exempts a cookie request from the CSRF check (`SessionStore.check_csrf` takes
+  `via_bearer`).
+* A provider's `issuer`, and GitHub's `web` and `api`, must be `https://` (loopback excepted);
+  login refuses a discovered `token_endpoint` or `userinfo_endpoint` that isn't https.
+* Allow-list names (users; GitHub orgs and teams) are pinned to the provider's immutable ids in
+  `<home>/auth/pins.json`, as role subjects are: a name that a rename hands to someone else no
+  longer lets them in (`auth.pin_mismatch` in the audit log).
+* Role subjects of the form `<provider>:<login>` for an OIDC provider are a config error
+  (`preferred_username` isn't stable): use `<provider>:id/<sub>` or a group.
+* `forge_actor(provider, login, author_id=...)`: with the forge's id, the actor id is
+  `forge:<provider>:id/<author_id>`.
+* Session revocation (`DELETE /auth/sessions/{id}`, `logout?all=1`) goes ahead when the audit
+  log can't be written, answering 503 with an error saying it isn't recorded (as `jigworks token
+  revoke`), and logs a warning.
+* The daemon's index database (`index.db`, and its `-wal`, `-shm` and `-journal` files) is now
+  created owner-only (0600), and existing ones are made so when opened: it holds a copy of every
+  audit line.
+* Refused attempts at required audit kinds (`outcome: refused` or `error`) are rate-limited per
+  actor like best-effort events and are no longer fsynced; only a successful required event is
+  never dropped. A flood of refusals can no longer fill the disk.
+* System-actor audit events (failed logins before anyone is known, webhook runs) are
+  rate-limited per originator (`client_addr`, `run`, `job` or `station` in their details), so
+  one client can't suppress another's events; a kind's system events also have an overall budget
+  (ten times the per-key limit). `audit.suppressed` entries now carry the originator and the
+  first suppressed event's key fields (`first`).
+* A month file that ends in a line cut short by a crash is cut back to its last newline before
+  the next append, recorded as `audit.chain_broken` (offset, length and hash of the fragment).
+  Previously the next event was glued onto the fragment and lost, even a required one.
+* The config digest in `audit.started` and `config.changed` no longer covers secret-bearing
+  values (`webhook_secret`, forge and notify `token`, providers' `client_secret`,
+  `secrets[].value`, `notify[].url`): literal values are replaced before hashing, `env:NAME`
+  references are kept. The first start after upgrading records one `config.changed`.
+* An agent's tunnel belongs to the same token as its name: no other token may open it, and a
+  registration through a tunnel needs the tunnel to have been opened with the registering token.
+* `jigworks secret set` and `rm` say "not done" (exit 1), without a traceback, when the audit log
+  can't be written.
+
 ## 0.14.2 (Phase 3 M3 closed: every part of the sandbox, on Podman, for Zephyr, ESP-IDF and Yocto)
 
 Untrusted runs now do everything a trusted one does, in the sandbox: prepare the environments

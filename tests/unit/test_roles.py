@@ -247,8 +247,8 @@ def test_roles_and_lab_admins_need_auth():
         Config(repos=[RepoConfig(url=FW, roles=RolesConfig(viewer=["*"]))])
     with pytest.raises(ValueError, match=r"labs\[0\]\.admins"):
         Config(labs=[LabConfig(id="l", admins=["github:bob"])])
-    # without any of it: as before
-    Config(repos=[RepoConfig(url=FW), RepoConfig(url="https://gitlab.example/other/fw")])
+    # without any of it: as before (two repos need two project names, auth or not)
+    Config(repos=[RepoConfig(url=FW), RepoConfig(url="https://gitlab.example/other/fw2")])
 
 
 def test_warnings():

@@ -100,9 +100,9 @@ def set_(
     json_out: JsonOpt = False,
 ) -> None:
     """Set a secret's value (from stdin or --from-file, never an argument) and binding."""
+    from jigworks.audit import AuditUnavailable
     from jigworks.auth.principal import local
     from jigworks.secrets.manage import set_secret
-    from jigworks.audit import AuditUnavailable
     from jigworks.secrets.store import StoreError
 
     if from_file is not None:
@@ -146,9 +146,9 @@ def rm(
     home: HomeOpt = None,
 ) -> None:
     """Remove a stored secret (one in config.yaml is removed there)."""
+    from jigworks.audit import AuditUnavailable
     from jigworks.auth.principal import local
     from jigworks.secrets.manage import remove_secret
-    from jigworks.audit import AuditUnavailable
     from jigworks.secrets.store import StoreError
 
     h = _home(home)

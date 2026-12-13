@@ -35,7 +35,9 @@ class CookieSessions:
             return None
         return self.who if request.cookies.get(COOKIE) else None
 
-    def check_csrf(self, request: Any, principal: Principal) -> str | None:
+    def check_csrf(
+        self, request: Any, principal: Principal, *, via_bearer: bool | None = None
+    ) -> str | None:
         return None
 
 

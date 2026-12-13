@@ -219,7 +219,9 @@ class Sessions:
     def resolve(self, request: Any, bearer: str | None) -> Principal | None:
         return self.who
 
-    def check_csrf(self, request: Any, principal: Principal) -> str | None:
+    def check_csrf(
+        self, request: Any, principal: Principal, *, via_bearer: bool | None = None
+    ) -> str | None:
         return None
 
 

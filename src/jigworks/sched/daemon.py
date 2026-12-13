@@ -54,15 +54,10 @@ class ApprovalForbidden(ApprovalError):
 
 def _forge_actor(provider: str, login: str, author_id: int | str | None) -> Any:
     """A PR comment's author as an audit actor, by the forge's immutable id when there is one
-    (``forge_actor``'s ``author_id``, decision 0016)."""
-    import inspect
-
+    (decision 0016, section 4.3)."""
     from jigworks.auth.principal import forge_actor
 
-    if author_id is not None and "author_id" in inspect.signature(forge_actor).parameters:
-        fa: Any = forge_actor
-        return fa(provider, login, author_id=author_id)
-    return forge_actor(provider, login)
+    return forge_actor(provider, login, author_id=author_id)
 
 
 class WriterLock:
@@ -203,6 +198,7 @@ class Daemon:
             self.inventory = Inventory()
         self.agents: dict[str, AgentState] = {}
         self._agent_owners: dict[str, dict[str, Any]] = {}  # agent name -> its token's id, lists
+        self._tunnel_openers: dict[str, str] = {}  # agent name -> the token that opened it
         from jigworks.remote.tunnel import TunnelHub
 
         self.tunnels = TunnelHub()  # agents that dial out (D39)
@@ -385,6 +381,17 @@ class Daemon:
             a.token_labs = owner.get("labs")
             a.token_projects = owner.get("projects")
 
+    def claim_tunnel(self, name: str, token_id: str) -> str | None:
+        """Why ``token_id`` may not open agent ``name``'s tunnel, or None (and it's recorded as
+        the tunnel's opener): the name belongs to the token that first registered it."""
+        with self._lock:
+            a = self.agents.get(name)
+            owner = a.token_id if a is not None else self._agent_owners.get(name, {}).get("token")
+            if owner not in (None, token_id):
+                return f"agent {name} is registered with another token"
+            self._tunnel_openers[name] = token_id
+        return None
+
     def register_agent(self, body: dict[str, Any], principal: Any = None) -> dict[str, Any]:
         """An agent's registration, repeated every few seconds as its heartbeat.
         ``principal``: the token it registered with (None or local: the Unix socket). The first
@@ -405,6 +412,12 @@ class Daemon:
             url = self.tunnels.url(name)
             if url is None:
                 raise ValueError(f"agent {name}: its tunnel to this daemon isn't connected (yet)")
+            tok_id = (
+                None if principal is None or getattr(principal, "local", False) else (principal.id)
+            )
+            opener = self._tunnel_openers.get(name)
+            if tok_id is not None and opener != tok_id:
+                raise ValueError(f"agent {name}: its tunnel was opened with another token")
             body = {**body, "url": url, "tunnel": True}
         now = time.monotonic()
         # the token it registers with; None over the Unix socket (as before)
