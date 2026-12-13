@@ -1160,6 +1160,8 @@ class Engine:
         offering = [a for a in self.build_agents() if build_offer(build) in a.builds]
         if p.request.trust != "trusted":  # untrusted code: in a sandbox, never here
             offering = [a for a in offering if getattr(a, "sandbox", None)]
+        else:
+            offering = [a for a in offering if not getattr(a, "untrusted_only", False)]
         if not offering:
             return None
         from jigworks.build import yocto
@@ -1697,6 +1699,8 @@ class Engine:
         workers = [w for w in self.build_agents() if wants in w.runs]
         if p.request.trust != "trusted":  # untrusted code: in a sandbox, never here
             workers = [w for w in workers if w.sandbox]
+        else:
+            workers = [w for w in workers if not w.untrusted_only]
         if not workers:
             return None
         near = {st.agent.name for st in leased if st.agent is not None}
@@ -1736,7 +1740,7 @@ class Engine:
         if job.runner in REMOTE_RUNNERS and job.provider != "lab":
             return None  # it runs where its build did
         wants = "tests" if job.variant_kind == "hardware" else "sims"
-        if any(wants in w.runs for w in self.build_agents()):
+        if any(wants in w.runs and not w.untrusted_only for w in self.build_agents()):
             return None
         return f"that runs {wants}"
 

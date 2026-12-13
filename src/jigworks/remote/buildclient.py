@@ -43,6 +43,7 @@ class BuildAgent:
     holds: list[str] = field(default_factory=list)  # its Yocto work dirs (yocto.work_dir names)
     runs: list[str] = field(default_factory=list)  # a worker's other jobs: tests, sims
     sandbox: str | None = None  # its sandbox's engine: it takes untrusted attempts
+    untrusted_only: bool = False  # and nothing else: trusted jobs never go to it
 
     def client(self) -> AgentClient:
         return AgentClient(AgentRef(name=self.name, url=self.url, key=self.key), timeout=60)

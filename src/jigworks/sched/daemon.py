@@ -395,6 +395,7 @@ class Daemon:
                 log.info("agent %s runs: %s", name, ", ".join(body.get("runs") or []) or "none")
             a.runs = list(body.get("runs") or [])
             a.sandbox = body.get("sandbox") or None
+            a.untrusted_only = bool(body.get("untrusted_only")) and a.sandbox is not None
             a.last_seen = now
             back = a.lost
             a.lost = False
@@ -414,7 +415,14 @@ class Daemon:
         with self._lock:
             return [
                 BuildAgent(
-                    a.name, a.url, a.key, list(a.builds), list(a.holds), list(a.runs), a.sandbox
+                    a.name,
+                    a.url,
+                    a.key,
+                    list(a.builds),
+                    list(a.holds),
+                    list(a.runs),
+                    a.sandbox,
+                    a.untrusted_only,
                 )
                 for a in self.agents.values()
                 if (a.builds or a.runs) and a.link() == "ok"

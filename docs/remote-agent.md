@@ -160,6 +160,11 @@ Untrusted builds run there too, if the worker offers their system (`--builds com
 read-only, the build directory the only writable mount. They use only environments a trusted
 run prepared on that worker (`environment_needs_trust` otherwise); Yocto isn't sandboxed yet.
 
+`--untrusted-only` makes a sandboxed worker take nothing else: trusted runs keep running where
+they did (on the coordinator, or on the workers and agents that took them before). That is
+the way to add a sandbox to a bench without moving its own builds and tests, which use the
+environments its coordinator already prepared.
+
 The worker refuses a rootful engine (a container escape there is root on the worker);
 `allow_rootful: true` is for tests only. Simulators run inside the sandbox (no container in a
 container), and an `ip` medium gets `NET_ADMIN` in the sandbox's own network namespace only.

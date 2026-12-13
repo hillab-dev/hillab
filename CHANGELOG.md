@@ -55,6 +55,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   untrusted run uses only environments a trusted run already prepared
   (`environment_needs_trust` otherwise); an untrusted Yocto build is `broken`
   (`sandbox_unsupported`) until approved. `sandbox.registries` applies to build images too.
+* `jigworks worker --sandbox podman --untrusted-only`: a worker that takes only untrusted runs'
+  jobs, so a bench can add a sandbox without moving its trusted builds and tests.
 * The artifact store gives each writer its own temporary file: a worker's concurrent attempts
   importing the same build no longer collide.
 

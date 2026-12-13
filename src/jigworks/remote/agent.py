@@ -153,6 +153,7 @@ class Agent:
                         if self.jobs.sandbox is not None
                         else {}
                     ),
+                    **({"untrusted_only": True} if self.jobs.untrusted_only else {}),
                 }
                 if self.jobs is not None
                 else {}

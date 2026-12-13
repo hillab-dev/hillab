@@ -75,6 +75,7 @@ class AgentJobs:
         runs: Any = (),
         coordinator: str | None = None,
         sandbox: Any = None,
+        untrusted_only: bool = False,
     ):
         self.home = home
         self.offers = list(offers)
@@ -83,6 +84,7 @@ class AgentJobs:
         self.runs = sorted(set(runs))
         self.coordinator = coordinator  # its API URL: lab tests reach their stations there
         self.sandbox = sandbox  # remote/sandbox.Sandbox: untrusted attempts run in it
+        self.untrusted_only = untrusted_only  # it refuses trusted runs' jobs
         self.source_path = source_path
         self.cpus = cpus
         self.accept_licenses = tuple(accept_licenses)
@@ -112,6 +114,8 @@ class AgentJobs:
         kind = body.get("kind")
         if kind not in ("build", "test"):
             raise JobError(400, f"unknown job kind {kind!r}")
+        if self.untrusted_only and body.get("trusted", True):
+            raise JobError(409, "this worker takes only untrusted runs' jobs (--untrusted-only)")
         jid = f"{body.get('job_id')}-{body.get('attempt')}"
         with self._lock:
             job = self.jobs.get(jid)

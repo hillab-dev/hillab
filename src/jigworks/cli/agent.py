@@ -26,6 +26,16 @@ SandboxOpt = Annotated[
 ]
 
 
+UntrustedOnlyOpt = Annotated[
+    bool,
+    typer.Option(
+        "--untrusted-only",
+        help="With --sandbox: take only untrusted runs' jobs (fork PRs, approved commits); "
+        "trusted runs keep running where they did.",
+    ),
+]
+
+
 @app.command()
 def agent(
     coordinator: Annotated[
@@ -77,6 +87,7 @@ def agent(
         ),
     ] = None,
     sandbox: SandboxOpt = None,
+    untrusted_only: UntrustedOnlyOpt = False,
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -99,6 +110,7 @@ def agent(
         home,
         verbose,
         sandbox=sandbox,
+        untrusted_only=untrusted_only,
     )
 
 
@@ -114,6 +126,7 @@ def _serve(
     verbose: bool,
     worker: bool = False,
     sandbox: str | None = None,
+    untrusted_only: bool = False,
 ) -> None:
     import uvicorn
 
@@ -160,6 +173,9 @@ def _serve(
     url = "tunnel" if dial_out else advertise or f"http://{socket.gethostname()}:{port}"
     tunnel = None
     jobs = None
+    if untrusted_only and sandbox is None:
+        typer.echo("--untrusted-only needs --sandbox", err=True)
+        raise typer.Exit(2)
     sb = None
     if sandbox is not None:
         from jigworks.remote.sandbox import Sandbox, SandboxError
@@ -187,6 +203,7 @@ def _serve(
             runs=takes,
             coordinator=coordinator,
             sandbox=sb,
+            untrusted_only=untrusted_only,
         )
     a = Agent(inv, h.root / "agent", h.locks, name=agent_name, key=_key(h), jobs=jobs)
     a.start_expiry()
@@ -221,6 +238,7 @@ def _serve(
         + (f", builds of {', '.join(offers)}" if offers else "")
         + (f", runs {', '.join(takes)}" if takes else "")
         + (f", untrusted attempts in {sandbox} sandboxes" if sandbox else "")
+        + (" (untrusted runs only)" if untrusted_only else "")
         + f", serving on {listen}"
         + (" through a tunnel" if dial_out else f" as {url}")
         + (f", registering with {coordinator}" if coordinator else "")
@@ -268,6 +286,7 @@ def worker(
         str | None, typer.Option("--listen", help="host:port of its local API (127.0.0.1:8790).")
     ] = None,
     sandbox: SandboxOpt = None,
+    untrusted_only: UntrustedOnlyOpt = False,
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -289,6 +308,7 @@ def worker(
         verbose,
         True,
         sandbox=sandbox,
+        untrusted_only=untrusted_only,
     )
 
 
