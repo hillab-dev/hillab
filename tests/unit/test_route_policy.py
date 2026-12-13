@@ -1,0 +1,287 @@
+"""Every route goes through the policy (decision 0016, section 4.4).
+
+(a) Each route declares exactly one ``need(action)``, apart from a named public list.
+(b) A person holding every action, but only in another project and lab, gets 403 or 404 from
+    each route that names a run, job, station or lease.
+(c) Only ``auth/policy.py`` uses the token checks of ``api/tokens.py``.
+"""
+
+from __future__ import annotations
+
+import ast
+import re
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fastapi.routing import APIRoute, APIWebSocketRoute
+from fastapi.testclient import TestClient
+
+from jigworks.api.app import create_app
+from jigworks.auth import roles
+from jigworks.auth.principal import Principal
+from jigworks.home import (
+    AuthConfig,
+    Config,
+    HealthConfig,
+    LabConfig,
+    ProviderConfig,
+    RepoConfig,
+    RolesConfig,
+)
+from jigworks.plan.compile import Filters
+from jigworks.records.index import Index
+from jigworks.sched.daemon import Daemon
+from jigworks.sched.engine import Engine, RunRequest
+from tests.integration.test_labs import two_labs  # noqa: F401  (a fixture)
+
+SRC = Path(__file__).resolve().parents[2] / "src" / "jigworks"
+
+# Routes without need(), and why
+PUBLIC = {
+    "/hooks": "a forge webhook: checked by the repo's shared secret",
+    "/agents/{name}/tunnel": "an agent's tunnel: token-only, checked by authorize_tunnel",
+    "/attempts/{attempt}/stations/": "the station proxy: an attempt's own token (decision 0015)",
+    "/auth/": "login and logout: before there is anyone to check (stream B)",
+}
+
+
+def public(path: str) -> bool:
+    return any(path == p or (p.endswith("/") and path.startswith(p)) for p in PUBLIC)
+
+
+def needs(route: Any) -> list[str]:
+    out: list[str] = []
+    deps = list(route.dependant.dependencies)
+    while deps:
+        d = deps.pop()
+        if getattr(d.call, "action", None):
+            out.append(d.call.action)
+        deps.extend(d.dependencies)
+    return out
+
+
+def stub_app():
+    stub: Any = SimpleNamespace(home=SimpleNamespace(tokens=Path("/nonexistent/tokens.json")))
+    return create_app(stub, tcp=True)
+
+
+# ------------------------------------------------------------------ (a)
+def test_every_route_declares_exactly_one_need():
+    app = stub_app()
+    seen = 0
+    for route in app.routes:
+        if not isinstance(route, APIRoute | APIWebSocketRoute):
+            continue
+        seen += 1
+        got = needs(route)
+        if public(route.path):
+            assert got == [], f"{route.path} is public but declares {got}"
+            continue
+        assert len(got) == 1, f"{route.path} declares {got or 'no'} need(): exactly one, please"
+    assert seen > 20
+
+
+# ------------------------------------------------------------------ (c)
+CHECKS = {"allows", "may_lab", "may_project"}
+
+
+@pytest.mark.parametrize("folder", ["api", "sched"])
+def test_only_the_policy_uses_the_token_checks(folder):
+    for path in sorted((SRC / folder).rglob("*.py")):
+        if path == SRC / "api" / "tokens.py":
+            continue
+        text = path.read_text()
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("api.tokens"):
+                bad = CHECKS & {a.name for a in node.names}
+                assert not bad, f"{path.relative_to(SRC)} imports {bad} from api/tokens.py"
+        assert not re.search(r"\btokens\.(allows|may_lab|may_project)\b", text), path
+
+
+# ------------------------------------------------------------------ (b)
+REPO = "https://example.com/acme/demo.git"
+OTHER = "https://example.com/acme/other.git"
+HW = Filters(kinds=["hardware"], tests=["smoke"])
+
+
+def config() -> Config:
+    return Config(
+        health=HealthConfig(canary_idle=None),
+        auth=AuthConfig(
+            public_url="https://jw.example",
+            admins=["github:root"],
+            providers=[
+                ProviderConfig(
+                    name="github",
+                    kind="github",
+                    client_id="x",
+                    allow={"orgs": ["acme"]},  # type: ignore[arg-type]
+                )
+            ],
+        ),
+        repos=[
+            RepoConfig(url=REPO, roles=RolesConfig(maintainer=["github:demo-max"])),
+            RepoConfig(url=OTHER, roles=RolesConfig(maintainer=["github:outsider"])),
+        ],
+        labs=[
+            LabConfig(id="fake-bench", projects=["demo"], admins=["github:demo-lab"]),
+            LabConfig(id="other-bench", projects=["other"], admins=["github:outsider"]),
+        ],
+    )
+
+
+def person(login: str, cfg: Config) -> Principal:
+    p = Principal(
+        kind="person",
+        id=f"github:id/{login}",
+        name=f"github:{login}",
+        provider="github",
+        login=login,
+        subject=f"{login}-id",
+    )
+    return roles.grants(p, cfg)
+
+
+class Sessions:
+    """Stands in for stream B's session store: every ``jwsess_`` bearer is ``who``."""
+
+    def __init__(self, who: Principal):
+        self.who = who
+
+    def resolve(self, request: Any, bearer: str | None) -> Principal | None:
+        return self.who
+
+    def check_csrf(self, request: Any, principal: Principal) -> str | None:
+        return None
+
+
+@pytest.fixture
+def world(project, home, two_labs):  # noqa: F811
+    cfg = config()
+    engine = Engine(home, cfg, inventory=two_labs, index=Index(home.index_location))
+    rec = engine.execute(
+        engine.prepare(
+            RunRequest(plan_root=project, repo=REPO, station="fake-bench/nrf-a", filters=HW)
+        )
+    )
+    assert rec.outcome == "passed", [(j.key, j.status, j.reason) for j in rec.jobs]
+    d = Daemon(home, cfg, two_labs, poll=False)
+    d.start()
+    lease = d.lease_start("fake-bench/nrf-a", by="root", seconds=600)["lease_id"]
+    hw = next(j for j in rec.jobs if j.kind == "test")
+    try:
+        yield SimpleNamespace(d=d, cfg=cfg, run=rec, job=hw, lease=lease)
+    finally:
+        d.stop()
+
+
+# Each route with a run, job, station or lease in its path: how to call it
+CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
+    "/runs/{run_id}": ("GET", None),
+    "/runs/{run_id}/jobs": ("GET", None),
+    "/runs/{run_id}/events": ("GET", None),
+    "/runs/{run_id}/override": ("POST", {"reason": "lab trouble"}),
+    "/jobs/{job_id}": ("GET", None),
+    "/jobs/{job_id}/record": ("GET", None),
+    "/jobs/{job_id}/attachments": ("GET", None),
+    "/jobs/{job_id}/attachments/{name}": ("GET", None),
+    "/jobs/{job_id}/repro": ("POST", {}),
+    "/stations/{station_id}/events": ("GET", None),
+    "/stations/{station_id}/requalify": ("POST", None),
+    "/stations/{station_id}/drain": ("POST", {"reason": "x"}),
+    "/stations/{station_id}/undrain": ("POST", {}),
+    "/leases/{lease_id}/heartbeat": ("POST", None),
+    "/leases/{lease_id}/end": ("POST", None),
+}
+PARAMS = ("{run_id}", "{job_id}", "{station_id}", "{lease_id}")
+
+
+def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
+    out = person("outsider", world.cfg)
+    # every action, but in project "other" and lab "other-bench" only
+    assert set(out.roles) == {"maintainer:other", "lab-admin:other-bench"}
+    world.d.sessions = Sessions(out)
+    client = TestClient(create_app(world.d, tcp=True))
+    h = {"Authorization": "Bearer jwsess_x"}
+    values = {
+        "run_id": world.run.run_id,
+        "job_id": world.job.job_id,
+        "station_id": "fake-bench~nrf-a",
+        "lease_id": world.lease,
+        "name": "console.log",
+    }
+    checked = 0
+    for route in client.app.routes:  # type: ignore[attr-defined]
+        if not isinstance(route, APIRoute) or not any(p in route.path for p in PARAMS):
+            continue
+        if public(route.path):
+            continue  # no person gets past their own checks
+        path = route.path.replace(":path}", "}")
+        assert path in CASES, f"add a case for {path} to CASES in {__file__}"
+        method, body = CASES[path]
+        assert method in route.methods, (path, route.methods)
+        url = re.sub(r"\{(\w+)(?::path)?\}", lambda m: values[m[1]], route.path)
+        r = client.request(method, url, json=body, headers=h)
+        assert r.status_code in (403, 404), (path, r.status_code, r.text)
+        checked += 1
+    assert checked == len(CASES)
+
+    # the same routes work for the project's maintainer and the lab's admin (the case is live)
+    world.d.sessions = Sessions(person("demo-max", world.cfg))
+    assert client.get(f"/runs/{world.run.run_id}", headers=h).status_code == 200
+    assert client.get(f"/jobs/{world.job.job_id}", headers=h).status_code == 200
+    world.d.sessions = Sessions(person("demo-lab", world.cfg))
+    r = client.post("/stations/fake-bench~nrf-a/drain", json={"reason": "x"}, headers=h)
+    assert r.status_code == 200, r.text
+    assert client.post(f"/leases/{world.lease}/heartbeat", headers=h).status_code == 200
+
+
+def test_a_person_sees_only_what_its_roles_allow(world):
+    client = TestClient(create_app(world.d, tcp=True))
+    h = {"Authorization": "Bearer jwsess_x"}
+    world.d.sessions = Sessions(person("outsider", world.cfg))
+    assert client.get("/runs", headers=h).json() == []
+    assert [s["id"] for s in client.get("/stations", headers=h).json()] == ["other-bench/nrf-b"]
+    assert client.get("/leases", headers=h).json() == []
+    st = client.get("/status", headers=h).json()
+    assert list(st["stations"]) == ["other-bench/nrf-b"] and st["leases"] == []
+    # a person with no role: nothing at all, reads included
+    world.d.sessions = Sessions(person("stranger", world.cfg))
+    assert client.get("/runs", headers=h).status_code == 403
+    assert client.get("/stations", headers=h).status_code == 403
+    # the lab's admin: its stations, and of the run only the job on them
+    world.d.sessions = Sessions(person("demo-lab", world.cfg))
+    assert [s["id"] for s in client.get("/stations", headers=h).json()] == ["fake-bench/nrf-a"]
+    run = client.get(f"/runs/{world.run.run_id}", headers=h).json()
+    assert [j["job_id"] for j in run["jobs"]] == [world.job.job_id]
+    # the maintainer: the whole run, and may submit
+    world.d.sessions = Sessions(person("demo-max", world.cfg))
+    assert len(client.get(f"/runs/{world.run.run_id}", headers=h).json()["jobs"]) == 2
+    # an admin: as the socket
+    world.d.sessions = Sessions(person("root", world.cfg))
+    assert len(client.get("/stations", headers=h).json()) == 2
+
+
+def test_a_developer_leases_only_in_labs_that_allow_its_project(world):
+    cfg = world.cfg.model_copy(
+        update={
+            "repos": [
+                RepoConfig(url=REPO, roles=RolesConfig(developer=["github:dev"])),
+                world.cfg.repos[1],
+            ]
+        }
+    )
+    world.d.config = cfg
+    world.d.lease_end(world.lease)
+    client = TestClient(create_app(world.d, tcp=True))
+    h = {"Authorization": "Bearer jwsess_x"}
+    world.d.sessions = Sessions(person("dev", cfg))
+    r = client.post("/leases", json={"selector": "other-bench/nrf-b", "seconds": 60}, headers=h)
+    assert r.status_code == 409 and "fake-bench" in r.json()["error"], r.text
+    r = client.post("/leases", json={"selector": "board=nrf52840dk", "seconds": 60}, headers=h)
+    assert r.status_code == 201 and r.json()["station"] == "fake-bench/nrf-a", r.text
+    # but it may not drain the lab's stations
+    r = client.post("/stations/fake-bench~nrf-a/drain", json={"reason": "x"}, headers=h)
+    assert r.status_code == 403

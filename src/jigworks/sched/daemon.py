@@ -713,17 +713,46 @@ class Daemon:
 
     def override(self, run_id: str, *, by: str, reason: str, principal: Any = None) -> RunRecord:
         """Record an override and republish the run's statuses and PR comment.
-        ``principal``: who asked (decision 0016), for the audit log and ``by_id``."""
+        ``principal``: who asked (decision 0016): checked by ``policy.check_override``, and
+        recorded in the audit log and as ``by_id``."""
+        from jigworks import audit
+        from jigworks.auth import policy
+        from jigworks.auth.principal import local
         from jigworks.records.override import apply_override
 
-        run = apply_override(
-            ResultsTree(self.home.results),
-            self.index,
-            run_id,
-            by=by,
-            reason=reason,
-            principal=principal,
-        )
+        actor = principal if principal is not None else local(by)
+        tree = ResultsTree(self.home.results)
+        with self._approve_lock:  # one decision at a time: no two overrides of one run
+            try:
+                run = tree.read_run(run_id)
+            except (FileNotFoundError, ValueError):
+                run = None  # apply_override says so
+            if run is not None:
+                try:
+                    policy.check_override(
+                        actor,
+                        run,
+                        tree,
+                        self.config,
+                        lab_of=self.station_lab if self.inventory is not None else None,
+                    )
+                except policy.Forbidden as e:
+                    policy.audit_refused(
+                        "run.overridden",
+                        actor,
+                        audit.Subject("run", run.run_id),
+                        self.config.project_of(run.repo),
+                        str(e),
+                    )
+                    raise
+            run = apply_override(
+                tree,
+                self.index,
+                run_id,
+                by=by,
+                reason=reason,
+                principal=principal,
+            )
         log.info("run %s overridden by %s: %s", run_id, by, reason)
         pub = self.publisher()
         pub.finished(run)
@@ -748,12 +777,15 @@ class Daemon:
     ) -> dict[str, Any]:
         """Approve an untrusted commit: re-run it as ``approved`` (hardware jobs included).
         ``may``: whether the caller may act for a repo URL (its token's projects).
-        ``principal``: who asked (decision 0016), for the audit log and ``by_id``."""
+        ``principal``: who asked (decision 0016): checked by ``policy.check_approve``, and
+        recorded in the audit log and as ``by_id``. Without one, a ``PR comment`` approval is
+        the comment's forge author; anything else is the Unix socket's user."""
         from jigworks import audit
-        from jigworks.auth.principal import local
+        from jigworks.auth import policy
+        from jigworks.auth.principal import forge_actor, local
         from jigworks.triggers.trust import ApprovalStore
 
-        actor = principal if principal is not None else local(by)
+        actor: Any = principal if principal is not None else local(by)
 
         assert self.index is not None
         commit = commit.strip().lower()
@@ -768,11 +800,32 @@ class Daemon:
             tree = ResultsTree(self.home.results)
             run = tree.read_run(rows[0]["id"])
             assert run.commit is not None and run.repo is not None
+            project = self.config.project_of(run.repo)
+            if principal is None and via.startswith("PR comment"):  # the comment's author
+                actor = forge_actor(policy.forge_kind(self.config, run.repo), by)
+            refusal: str | None = None
             if may is not None and not may(run.repo):
-                raise ApprovalForbidden(
-                    f"{run.commit[:10]} is a commit of {self.config.project_of(run.repo)!r}, "
+                refusal = (
+                    f"{run.commit[:10]} is a commit of {project!r}, "
                     "a project this token doesn't act for"
                 )
+            else:
+                try:
+                    policy.check_approve(
+                        actor,
+                        run,
+                        self.config,
+                        known_labs=[s.lab for s in self.inventory.stations]
+                        if self.inventory
+                        else (),
+                    )
+                except policy.Forbidden as e:
+                    refusal = str(e)
+            if refusal is not None:
+                policy.audit_refused(
+                    "run.approved", actor, audit.Subject("run", run.run_id), project, refusal
+                )
+                raise ApprovalForbidden(refusal)
             store = ApprovalStore(self.home.approvals)
             done = store.get(run.repo, run.commit)
             if done is not None:
@@ -784,13 +837,13 @@ class Daemon:
                 "run.approved",
                 actor=actor,
                 subject=audit.Subject("run", run.run_id),
-                project=self.config.project_of(run.repo),
+                project=project,
                 commit=run.commit,
                 repo=run.repo,
                 via=via,
                 approved_runs=[r["id"] for r in rows],
             )
-            entry = store.add(run.repo, run.commit, by=by, via=via, pr=run.pr)
+            entry = store.add(run.repo, run.commit, by=by, via=via, pr=run.pr, by_id=actor.id)
             rid = self.submit(
                 {
                     "repo": run.repo,
@@ -802,7 +855,7 @@ class Daemon:
                     "trust": "approved",
                     "pr": run.pr,
                     "author": run.author,
-                    "approval": {"by": by, "at": entry["at"]},
+                    "approval": {"by": by, "by_id": actor.id, "at": entry["at"]},
                     "baseline_run": run.baseline_run,
                     "project": run.project,
                 }
