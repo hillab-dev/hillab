@@ -57,6 +57,25 @@
             "title": "Protocol",
             "type": "integer"
           },
+          "runs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "sandbox": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sandbox"
+          },
           "stations": {
             "default": [],
             "items": {
@@ -65,6 +84,11 @@
             },
             "title": "Stations",
             "type": "array"
+          },
+          "untrusted_only": {
+            "default": false,
+            "title": "Untrusted Only",
+            "type": "boolean"
           },
           "url": {
             "pattern": "^(https?://|tunnel$)",

@@ -375,7 +375,10 @@ Body: `AgentRegistration`
 | `name` | string | yes |  |  |
 | `profile` | object |  | `{}` |  |
 | `protocol` | integer |  | `1` |  |
+| `runs` | list of string |  | `[]` |  |
+| `sandbox` | string |  |  |  |
 | `stations` | list of object |  | `[]` |  |
+| `untrusted_only` | boolean |  | `false` |  |
 | `url` | string | yes |  |  |
 | `version` | string |  | `""` |  |
 

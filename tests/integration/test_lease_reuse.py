@@ -16,6 +16,7 @@ from jigworks.home import Config, HealthConfig
 from jigworks.plan.compile import Filters
 from jigworks.sched import engine as engine_mod
 from jigworks.sched.engine import Engine, RunRequest
+from tests.conftest import REMOTE
 from tests.helpers.sandbox import engine_kwargs
 
 SECOND = """\
@@ -199,6 +200,7 @@ def test_an_approved_run_never_reuses_a_lease(project, home, fake_lab, monkeypat
     assert not [k for k in events if k.startswith("lease_")]
 
 
+@pytest.mark.skipif(REMOTE, reason="the boards are behind an agent in remote mode")
 def test_untrusted_code_never_reaches_a_board_on_this_host(project, home, fake_lab):
     """A sandboxed worker is connected, but the boards are the coordinator's own: refused, with
     nothing against the boards."""
