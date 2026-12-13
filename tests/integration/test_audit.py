@@ -229,3 +229,129 @@ def test_a_cut_log_is_noticed_at_start_and_a_changed_config_recorded(home, fake_
     seen = [e["kind"] for e in got]
     assert seen[-3:] == ["audit.chain_broken", "config.changed", "audit.started"]
     assert "cut" in got[-3]["details"]["problems"][0]
+
+
+# ------------------------------------------------------------------ fixes after the M4 review
+def test_the_index_holding_audit_lines_is_private(home, fake_lab):
+    import os
+    import stat
+
+    from jigworks.records.index import Index
+
+    old = os.umask(0o022)
+    try:
+        d = Daemon(home, config(), fake_lab, poll=False)
+        d.start()
+        try:
+            audit.emit("auth.login", actor=audit.SYSTEM, client_addr="10.1.2.3", via="web")
+            TestClient(create_app(d, tcp=False)).get("/audit")  # the index holds the line
+            made = [p for p in home.root.glob("index.db*")]
+            assert {p.name for p in made} >= {"index.db", "index.db-wal", "index.db-shm"}
+            for p in made:
+                assert stat.S_IMODE(p.stat().st_mode) == 0o600, p.name
+        finally:
+            d.stop()
+        # one made before this fix is made private when opened
+        for p in home.root.glob("index.db*"):
+            os.chmod(p, 0o644)
+        Index(home.index_db).engine.dispose()
+        for p in home.root.glob("index.db*"):
+            assert stat.S_IMODE(p.stat().st_mode) == 0o600, p.name
+    finally:
+        os.umask(old)
+
+
+def test_the_config_digest_covers_no_secret():
+    from jigworks.audit.store import config_digest
+    from jigworks.home import ForgeConfig, NotifyConfig
+
+    def cfg(secret: str, token: str, url: str, ntfy: str) -> Config:
+        return Config(
+            repos=[RepoConfig(url=REPO, webhook_secret=secret, forge=ForgeConfig(token=token))],
+            notify=[NotifyConfig(kind="ntfy", url=url, token=ntfy)],
+        )
+
+    a = config_digest(cfg("hunter2", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"))
+    b = config_digest(cfg("hunter3", "ghp_two", "https://ntfy.sh/topic-b", "tk_b"))
+    assert a == b  # the literals aren't in it: nothing to guess offline against
+    # a reference is no secret: changing it is a change
+    c = config_digest(cfg("env:HOOK", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"))
+    d = config_digest(cfg("env:HOOK2", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"))
+    assert len({a, c, d}) == 3
+    # and any other change is too
+    assert config_digest(Config(repos=[RepoConfig(url=REPO + "x", webhook_secret="hunter2")])) != (
+        config_digest(Config(repos=[RepoConfig(url=REPO, webhook_secret="hunter2")]))
+    )
+
+
+def test_visible_filter_for_people_with_roles():
+    from jigworks.api.audit_routes import visible_filter
+    from jigworks.auth.principal import Principal
+
+    def person(*roles: str) -> Principal:
+        return Principal(kind="person", id="gh:id/1", name="gh:a", roles=roles)
+
+    assert visible_filter(person("admin")) == (None, None, True)
+    assert visible_filter(person("lab-admin:bench", "lab-admin:rack")) == (
+        ("bench", "rack"),
+        (),
+        False,
+    )
+    assert visible_filter(person("maintainer:fw", "developer:app")) == ((), ("fw",), False)
+    assert visible_filter(person("viewer:fw")) == ((), (), False)
+
+
+def _blocked(home) -> None:
+    """The audit directory can't be written."""
+    shutil.rmtree(home.audit, ignore_errors=True)
+    home.audit.write_text("in the way")
+
+
+def test_undrain_fails_closed_without_the_audit_log(daemon, home):
+    api = TestClient(create_app(daemon, tcp=False))
+    assert api.post("/stations/fake-bench~nrf-a/drain", json={"reason": "x"}).status_code == 200
+    assert daemon.stations is not None
+    assert daemon.stations.state("fake-bench/nrf-a") == "drained"
+    _blocked(home)
+    r = api.post("/stations/fake-bench~nrf-a/undrain", json={})
+    assert r.status_code == 503 and r.json()["error"].startswith("audit_unavailable")
+    assert daemon.stations.state("fake-bench/nrf-a") == "drained"
+
+
+def test_offline_drain_undrain_override_and_secret_set_fail_closed(home, fake_lab):
+    from typer.testing import CliRunner
+
+    from jigworks.cli import app as cli
+    from jigworks.records.index import Index
+    from tests.helpers.project import REPO as SRC_REPO
+
+    lab = ["--inventory", str(SRC_REPO / "tests" / "fixtures" / "fake_lab")]
+    run = CliRunner()
+
+    def invoke(*args: str, **kw):
+        return run.invoke(cli, [*args, "--home", str(home.root)], **kw)
+
+    def state() -> str | None:
+        return Index(home.index_location).station_states().get("fake-bench/nrf-a", {}).get("state")
+
+    _blocked(home)
+    r = invoke("lab", "drain", "nrf-a", "-r", "x", *lab)
+    assert r.exit_code == 1 and "not done" in r.output, r.output
+    assert state() in (None, "ready")
+
+    home.audit.unlink()
+    assert invoke("lab", "drain", "nrf-a", *lab).exit_code == 0
+    assert state() == "drained"
+    _blocked(home)
+    r = invoke("lab", "undrain", "nrf-a", *lab)
+    assert r.exit_code == 1 and "not done" in r.output, r.output
+    assert state() == "drained"
+
+    failed = lab_failure(home)
+    r = invoke("override", failed.run_id, "-r", "hub")
+    assert r.exit_code == 1 and "override not recorded" in r.output, r.output
+    assert ResultsTree(home.results).read_run(failed.run_id).override is None
+
+    r = invoke("secret", "set", "fw", "API_KEY", "--ref", "refs/heads/main", input="s3cret\n")
+    assert r.exit_code != 0
+    assert not (home.secrets / "fw" / "API_KEY.value").exists()

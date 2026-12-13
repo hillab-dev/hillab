@@ -1,14 +1,21 @@
 """Where audit events go: the month's JSONL file (decision 0016, section 6.2). Stream A.
 
 One ``write()`` with ``O_APPEND`` under an ``flock`` per event, so the daemon and a CLI command
-never interleave. Required events are fsynced, and raise ``AuditUnavailable`` if they can't be
-written; best-effort ones log a warning and count a drop. Best-effort kinds are rate-limited
-per kind and actor; the excess becomes one ``audit.suppressed`` event.
+never interleave. Required events that succeeded (``outcome: ok``) are fsynced, and raise
+``AuditUnavailable`` if they can't be written; everything else (best-effort kinds, and refused
+or failed attempts at required ones) logs a warning and counts a drop, and is rate-limited per
+kind and actor; the excess becomes one ``audit.suppressed`` event. Events by the system actor
+(logins that failed before anyone was known, webhook runs) are limited per originator: the
+client address, run, job or station in their details, so one client can't silence others.
+
+A line cut short by a crash (no newline at the end) is cut off before the next append, and that
+is recorded as ``audit.chain_broken``: otherwise the next event would be glued onto it and lost.
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
 import os
 import threading
@@ -29,6 +36,13 @@ if TYPE_CHECKING:
 log = logging.getLogger("jigworks.audit")
 
 WINDOW_S = 60.0
+# details that say who's behind a system-actor event: its rate limit's key
+ORIGINATORS = ("client_addr", "run", "job", "station")
+# a system-actor kind's budget over all its originators, as a multiple of the per-key one: many
+# originators (addresses, runs) mustn't fill the disk either
+SYSTEM_FACTOR = 10
+
+Key = tuple[str, str]  # (kind, actor id or the originator)
 
 
 class FileSink:
@@ -50,8 +64,8 @@ class FileSink:
         self.suppressed = 0  # best-effort events over the rate limit
         self._lock = threading.RLock()
         self._window = clock()
-        self._counts: dict[tuple[str, str], int] = {}
-        self._over: dict[tuple[str, str], tuple[str, int]] = {}  # -> (actor name, count)
+        self._counts: dict[Key, int] = {}
+        self._over: dict[Key, dict[str, Any]] = {}  # -> a count entry of audit.suppressed
         self._tail: tuple[str, int, str] | None = None  # (file, size, hash of its last line)
         self._prepared = False
 
@@ -59,6 +73,9 @@ class FileSink:
     def write(self, event: dict[str, Any], required: bool) -> None:
         with self._lock:
             self._roll_window()
+            # only a successful required event is never dropped: a refusal is the attempt,
+            # not the action, and whoever makes them can make them fast
+            required = required and event.get("outcome", "ok") == "ok"
             if not required and self._limited(event):
                 return
             self._write(event, required)
@@ -96,32 +113,60 @@ class FileSink:
             self._prepare()
 
     def _append(self, ev: dict[str, Any], fsync: bool) -> bool:
-        """Append one line; True if it started a new month's file."""
+        """Append one line (two, if a cut-short line had to go first); True if it started a
+        new month's file."""
         self._prepare()
         with locked(self.dir):
             now = datetime.now(UTC)
             at = iso(now)
             path = self.dir / file_name(at)
             new = not path.exists()
-            record = {"v": 1, "id": new_id("audit"), "at": at, **ev, "prev": self._tail_hash()}
-            line = encode(record) + b"\n"
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
             try:
+                records = [ev]
+                cut = _cut_fragment(fd)
+                if cut is not None:
+                    offset, n, digest = cut
+                    log.warning("audit log %s: cut an incomplete last line", path.name)
+                    problem = (
+                        f"{path.name}: an incomplete last line ({n} bytes) cut before appending"
+                    )
+                    broken = event(
+                        "audit.chain_broken",
+                        actor=SYSTEM,
+                        details={
+                            "problems": [problem],
+                            "count": 1,
+                            "file": path.name,
+                            "offset": offset,
+                            "bytes": n,
+                            "sha256": digest,
+                        },
+                    )
+                    records.insert(0, broken)
+                prev = self._tail_hash()
+                data = b""
+                line = b""
+                for r in records:
+                    rec = {"v": 1, "id": new_id("audit"), "at": at, **r, "prev": prev}
+                    line = encode(rec) + b"\n"
+                    prev = line_hash(line)
+                    data += line
                 before = os.fstat(fd).st_size
                 try:
-                    n = os.write(fd, line)
-                    if n != len(line):
-                        raise OSError(f"short write ({n} of {len(line)} bytes)")
+                    n = os.write(fd, data)
+                    if n != len(data):
+                        raise OSError(f"short write ({n} of {len(data)} bytes)")
                     if fsync:
                         os.fsync(fd)
                 except OSError:
-                    # our own line, cut short: take it back so the next one starts clean
+                    # our own lines, cut short: take them back so the next one starts clean
                     with contextlib.suppress(OSError):
                         os.ftruncate(fd, before)
                     raise
             finally:
                 os.close(fd)
-            self._tail = (path.name, before + len(line), line_hash(line))
+            self._tail = (path.name, before + len(data), line_hash(line))
             return new and len(files(self.dir)) > 1
 
     def _tail_hash(self) -> str | None:
@@ -148,10 +193,7 @@ class FileSink:
         self._counts = {}
         self._window = now
         if over:
-            counts = [
-                {"kind": kind, "actor": actor, "name": name, "suppressed": n}
-                for (kind, actor), (name, n) in sorted(over.items())
-            ]
+            counts = [entry for _, entry in sorted(over.items())]
             self._write(
                 event(
                     "audit.suppressed",
@@ -166,15 +208,81 @@ class FileSink:
         if kind.startswith("audit."):  # the log's own events: never limited
             return False
         actor = ev.get("actor") or {}
-        key = (kind, str(actor.get("id")))
-        n = self._counts.get(key, 0) + 1
-        self._counts[key] = n
-        if n <= self.rate_limit:
+        actor_id = str(actor.get("id"))
+        origin = _originator(ev) if actor.get("kind") == SYSTEM.kind else None
+        keys: list[tuple[Key, int]] = [((kind, origin or actor_id), self.rate_limit)]
+        if origin is not None:  # and the kind's budget over all originators
+            keys.append(((kind, actor_id), self.rate_limit * SYSTEM_FACTOR))
+        over = False
+        for key, limit in keys:  # an event over its originator's limit doesn't use the total
+            n = self._counts.get(key, 0) + 1
+            self._counts[key] = n
+            if n > limit:
+                over = True
+                break
+        if not over:
             return False
-        name, over = self._over.get(key, (str(actor.get("name")), 0))
-        self._over[key] = (name, over + 1)
+        key = keys[0][0]
+        if key not in self._over:
+            entry: dict[str, Any] = {
+                "kind": kind,
+                "actor": actor_id,
+                "name": str(actor.get("name")),
+            }
+            if origin is not None:
+                entry["originator"] = origin
+            self._over[key] = {**entry, "first": _key_fields(ev), "suppressed": 0}
+        self._over[key]["suppressed"] += 1
         self.suppressed += 1
         return True
+
+
+def _originator(ev: dict[str, Any]) -> str | None:
+    """Who's behind a system-actor event, from its details (``client_addr=10.0.0.5``)."""
+    details = ev.get("details") or {}
+    for name in ORIGINATORS:
+        value = details.get(name)
+        if value not in (None, ""):
+            return f"{name}={value}"
+    return None
+
+
+def _key_fields(ev: dict[str, Any]) -> dict[str, Any]:
+    """What identifies a suppressed event: kept for the first one of each key."""
+    details = ev.get("details") or {}
+    out: dict[str, Any] = {
+        k: ev[k] for k in ("subject", "lab", "project", "outcome") if ev.get(k) is not None
+    }
+    out.update({k: details[k] for k in (*ORIGINATORS, "reason") if details.get(k) is not None})
+    return out
+
+
+def _cut_fragment(fd: int) -> tuple[int, int, str] | None:
+    """If the file doesn't end in a newline (a write cut short by a crash), cut it back to
+    its last one. Returns (where the fragment started, its length, its hash), or None."""
+    size = os.fstat(fd).st_size
+    if size == 0 or os.pread(fd, 1, size - 1) == b"\n":
+        return None
+    start = size
+    keep = 0
+    while start > 0:
+        step = min(65536, start)
+        start -= step
+        chunk = os.pread(fd, step, start)
+        nl = chunk.rfind(b"\n")
+        if nl >= 0:
+            keep = start + nl + 1
+            break
+    h = hashlib.sha256()
+    pos = keep
+    while pos < size:
+        chunk = os.pread(fd, min(65536, size - pos), pos)
+        if not chunk:
+            break
+        h.update(chunk)
+        pos += len(chunk)
+    os.ftruncate(fd, keep)
+    return keep, size - keep, "sha256:" + h.hexdigest()
 
 
 def open_sink(home: Home, config: Config) -> Sink:
