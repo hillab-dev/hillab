@@ -44,9 +44,16 @@ class ApprovalStore:
     def get(self, repo: str, sha: str) -> dict[str, Any] | None:
         return self.load().get(norm_url(repo), {}).get(sha)
 
-    def add(self, repo: str, sha: str, *, by: str, via: str, pr: int | None) -> dict[str, Any]:
+    def add(
+        self, repo: str, sha: str, *, by: str, via: str, pr: int | None, by_id: str | None = None
+    ) -> dict[str, Any]:
+        """``by_id``: the approver's stable id (decision 0016), so a rename can't hide who."""
         data = self.load()
-        entry = {"by": by, "at": iso(), "via": via, **({"pr": pr} if pr is not None else {})}
+        entry: dict[str, Any] = {"by": by, "at": iso(), "via": via}
+        if by_id:
+            entry["by_id"] = by_id
+        if pr is not None:
+            entry["pr"] = pr
         data.setdefault(norm_url(repo), {})[sha] = entry
         self.path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(self.path, json.dumps(data, indent=2, sort_keys=True) + "\n")
@@ -105,9 +112,22 @@ def approve_commands(comments: list[Comment], sha: str) -> list[Comment]:
     ]
 
 
-def approver(forge: Forge, comments: list[Comment], sha: str) -> Comment | None:
-    """The first approving comment by someone with write access."""
+def approver(
+    forge: Forge,
+    comments: list[Comment],
+    sha: str,
+    *,
+    author: str | None = None,
+    maintainers_approve: bool = True,
+) -> Comment | None:
+    """The first approving comment by someone with write access, which counts as a maintainer's
+    approval (decision 0016, section 4.3): only if ``maintainers_approve`` (``maintainer`` is in
+    the project's ``policy.approve``), and never from the PR's own ``author``."""
+    if not maintainers_approve:
+        return None
     for c in approve_commands(comments, sha):
+        if author and c.author.lower() == author.lower():
+            continue  # a PR's author can't approve its own commit
         try:
             if forge.can_write(c.author, c.author_id):
                 return c

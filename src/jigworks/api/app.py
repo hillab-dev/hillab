@@ -24,10 +24,9 @@ from jigworks import __version__
 from jigworks.api import webhooks
 from jigworks.api.proxy import add_station_proxy
 from jigworks.api.tokens import TokenStore
-from jigworks.api.tokens import allows as token_allows
 from jigworks.audit import AuditUnavailable
 from jigworks.auth import policy
-from jigworks.auth.policy import may_lab, may_project, restricted
+from jigworks.auth.policy import restricted
 from jigworks.auth.principal import Principal, from_token
 from jigworks.auth.principal import local as local_principal
 from jigworks.auth.sessions import COOKIE, SESSION_PREFIX
@@ -270,13 +269,14 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     def forbid(token: Principal, what: str) -> HTTPException:
         return HTTPException(403, f"{token.kind} {token.name!r} may not act on {what}")
 
-    def station_lab(token: Principal, station_id: str) -> str:
-        """The station's id, after checking the token may act on its lab (404: no station)."""
+    def station_lab(token: Principal, station_id: str, action: str) -> str:
+        """The station's id, after checking the caller may do ``action`` in its lab (404: no
+        station)."""
         sid = station_id.replace("~", "/")
         lab = daemon.station_lab(sid)
         if lab is None:
             raise HTTPException(404, f"no station {station_id}")
-        if not may_lab(token, lab):
+        if not policy.may(token, action, lab=lab, config=daemon.config):
             raise forbid(token, f"lab {lab!r}")
         return sid
 
@@ -290,15 +290,16 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     def sees_station(token: Principal, sid: str | None) -> bool:
         lab = lab_of(sid)
-        return lab is not None and may_lab(token, lab)
+        return lab is not None and policy.may(token, "read", lab=lab, config=daemon.config)
 
     def sees_job_on_station(token: Principal, sid: str | None) -> bool:
-        """A restricted lab token's way into another project's run: a job on its stations."""
-        return token.labs is not None and sees_station(token, sid)
+        """A restricted lab token's (or a lab-admin's) way into another project's run: a job on
+        its stations."""
+        return policy.lab_jobs(token, lab_of(sid))
 
     def visible_jobs(token: Principal, run: dict[str, Any]) -> set[str] | None:
         """The run's jobs the token may see: None for all of them."""
-        if may_project(token, project_of(run)):
+        if policy.may(token, "read", project=project_of(run)):
             return None
         assert daemon.index is not None
         return {
@@ -316,13 +317,15 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     def check_job(token: Principal, row: dict[str, Any]) -> None:
         run = run_json(row["run_id"])
-        if may_project(token, project_of(run)) or sees_job_on_station(token, row.get("station_id")):
+        if policy.may(token, "read", project=project_of(run)) or sees_job_on_station(
+            token, row.get("station_id")
+        ):
             return
         raise HTTPException(404, "no such job")
 
-    def check_project(token: Principal, run: dict[str, Any]) -> None:
+    def check_project(token: Principal, run: dict[str, Any], action: str) -> None:
         project = project_of(run)
-        if not may_project(token, project):
+        if not policy.may(token, action, project=project):
             raise forbid(token, f"project {project!r}" if project else "a local directory's runs")
 
     # -------------------------------------------------------------- reads
@@ -335,7 +338,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
         def run_visible(row: dict[str, Any]) -> bool:
             req = json.loads(row.get("request") or "{}")
-            return may_project(token, daemon.config.project_of(req.get("repo")))
+            return policy.may(token, "read", project=daemon.config.project_of(req.get("repo")))
 
         queue = [q for q in st["queue"] if run_visible(q)]
         shown = {q["run_id"] for q in queue}
@@ -499,7 +502,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             )
             if repo is None:
                 raise HTTPException(403, "over TCP, repo must be one of the daemon's repos")
-            check_project(token, {"repo": repo.url})
+            check_project(token, {"repo": repo.url}, "submit")
             data["repo"] = repo.url
             data["trigger"] = "api"
             data["requested_by"] = token.name
@@ -510,7 +513,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     @app.post("/stations/{station_id}/requalify")
     def requalify(station_id: str, token: Principal = operate_scope) -> dict[str, Any]:
         """Return a quarantined or suspect station to ready after repeated canary cycles pass."""
-        sid = station_lab(token, station_id)
+        sid = station_lab(token, station_id, "station.operate")
         try:
             return daemon.requalify(sid)
         except KeyError as e:
@@ -526,7 +529,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         station_id: str, body: DrainRequest, token: Principal = operate_scope
     ) -> dict[str, Any]:
         """Take a station out of scheduling; a busy one drains when its job or lease ends."""
-        sid = station_lab(token, station_id)
+        sid = station_lab(token, station_id, "station.operate")
         try:
             return daemon.drain(sid, by=who(token, body.by), reason=body.reason)
         except KeyError as e:
@@ -539,7 +542,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         """Return a drained station to scheduling."""
         from jigworks.sched.operator import OperatorError
 
-        sid = station_lab(token, station_id)
+        sid = station_lab(token, station_id, "station.operate")
         try:
             return daemon.undrain(sid, by=who(token, body.by))
         except KeyError as e:
@@ -550,19 +553,23 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     def check_lease(token: Principal, lease_id: str) -> None:
         sid = daemon.lease_station(lease_id)
         if sid is not None:  # an unknown lease: the route's own answer
-            station_lab(token, sid)
+            station_lab(token, sid, "lease")
 
     @app.post("/leases", status_code=201)
     def lease_start(body: LeaseRequest, token: Principal = lease_scope) -> dict[str, Any]:
         """Lease a station to a person for interactive work (``jigworks lab lease``)."""
         from jigworks.sched.operator import OperatorError
 
+        inv = daemon.inventory.stations if daemon.inventory is not None else []
+        labs = policy.visible(
+            token, "lease", config=daemon.config, labs={s.lab for s in inv if s.lab}
+        ).labs
         try:
             return daemon.lease_start(
                 body.selector,
                 by=who(token, body.by),
                 seconds=body.seconds,
-                labs=list(token.labs) if token.labs is not None else None,
+                labs=list(labs) if labs is not None else None,
             )
         except OperatorError as e:
             raise HTTPException(409, str(e)) from e
@@ -595,14 +602,27 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         # the lab it ran in, on that lab's stations.
         row = job_row(job_id)
         ran_in = daemon.station_lab(row["station_id"]) if row.get("station_id") else None
-        if token.labs is not None:
+        if token.kind == "person" and not policy.is_admin(token):
+            # a developer of the project; or the admin of the lab it ran in, on that lab's
+            # stations (decision 0016, section 4.1)
+            run = run_json(row["run_id"])
+            if not policy.may(token, "rerun", project=project_of(run)):
+                if body.any_station or ran_in is None or not policy.lab_jobs(token, ran_in):
+                    check_project(token, run, "rerun")
+                target = body.station or row.get("station_id") or ""
+                lab = daemon.station_lab(target.replace("~", "/"))
+                if lab is None:
+                    raise HTTPException(404, f"no station {target}")
+                if not policy.lab_jobs(token, lab):
+                    raise forbid(token, f"lab {lab!r}")
+        elif token.labs is not None:
             if body.any_station:
                 raise forbid(token, "any station (it's restricted to labs; name one)")
-            station_lab(token, body.station or row.get("station_id") or "")
+            station_lab(token, body.station or row.get("station_id") or "", "rerun")
             if ran_in not in token.labs:
-                check_project(token, run_json(row["run_id"]))
+                check_project(token, run_json(row["run_id"]), "rerun")
         else:
-            check_project(token, run_json(row["run_id"]))
+            check_project(token, run_json(row["run_id"]), "rerun")
 
         try:
             return daemon.repro(
@@ -663,7 +683,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         token = store.check(auth.removeprefix("Bearer ").strip()) if auth else None
         if token is None:
             return "a valid token is required"
-        if not token_allows(token, "agent"):
+        if not policy.allows(from_token(token), "agent.register"):
             return f"token {token.name!r} lacks scope 'agent'"
         return None
 
@@ -676,7 +696,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         """A `jigworks agent` offers its stations; repeated every few seconds as its heartbeat.
         A token restricted to labs registers stations in those labs only."""
         for lab in sorted({str(s.get("lab") or "") for s in body.stations}):
-            if not may_lab(token, lab):
+            if not policy.may(token, "agent.register", lab=lab, config=daemon.config):
                 raise forbid(token, f"lab {lab!r}: it can't register stations there")
         try:
             return daemon.register_agent(body.model_dump())
