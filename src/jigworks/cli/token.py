@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
 from jigworks.api.tokens import SCOPES, TokenEntry, TokenStore
+from jigworks.audit import AuditUnavailable
 from jigworks.cli import HomeOpt, JsonOpt, app
 from jigworks.cli.output import emit_json
 from jigworks.home import Home
@@ -42,11 +43,26 @@ def create(
     json_out: JsonOpt = False,
 ) -> None:
     """Create a token. The secret is printed once; only its hash is kept."""
+    store = _store(home)
     try:
-        entry, secret = _store(home).create(name, scope, labs=lab or None, projects=project or None)
+        entry, secret = store.create(name, scope, labs=lab or None, projects=project or None)
     except ValueError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
+    try:
+        _audit(
+            home,
+            "token.created",
+            entry,
+            scopes=list(entry.scopes),
+            labs=entry.labs,
+            projects=entry.projects,
+        )
+    except AuditUnavailable as e:
+        # required (decision 0016): a token nobody can account for doesn't stay
+        store.revoke(entry.id)
+        typer.echo(f"token not created: {e}", err=True)
+        raise typer.Exit(1) from e
     if json_out:
         emit_json("token.create", {**entry.model_dump(exclude={"sha256"}), "secret": secret})
         return
@@ -83,7 +99,36 @@ def revoke(
     token: Annotated[str, typer.Argument(help="Token id or name.")], home: HomeOpt = None
 ) -> None:
     """Revoke a token; requests using it fail at once."""
-    if not _store(home).revoke(token):
+    store = _store(home)
+    matched = [t for t in store.list() if token in (t.id, t.name)]
+    unaudited: AuditUnavailable | None = None
+    for t in matched:
+        try:
+            _audit(home, "token.revoked", t)
+        except AuditUnavailable as e:
+            unaudited = e
+    if not store.revoke(token):
         typer.echo(f"no token {token!r}", err=True)
         raise typer.Exit(1)
     typer.echo(f"revoked {token}")
+    if unaudited is not None:
+        # Revoked anyway: refusing to take access away would be worse than an unrecorded
+        # revocation. Said loudly, and the exit status says it too.
+        typer.echo(f"warning: the revocation isn't in the audit log: {unaudited}", err=True)
+        raise typer.Exit(1)
+
+
+def _audit(home: HomeOpt, kind: str, entry: TokenEntry, **details: Any) -> None:
+    """A required event, written from this process (the daemon may not run)."""
+    from jigworks import audit
+    from jigworks.audit.sink import offline
+    from jigworks.auth.principal import local
+
+    with audit.installed(offline(Home.resolve(home))):
+        audit.emit(
+            kind,
+            actor=local(),
+            subject=audit.Subject("token", entry.id),
+            name=entry.name,
+            **details,
+        )

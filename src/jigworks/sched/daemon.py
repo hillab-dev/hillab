@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from jigworks.audit.sink import status as audit_status
 from jigworks.home import Config, Home
 from jigworks.plan.compile import Filters
 from jigworks.records.index import Index
@@ -208,8 +209,13 @@ class Daemon:
             from jigworks import audit
             from jigworks.audit.sink import open_sink
 
-            audit.install(open_sink(self.home, self.config))
+            self._audit_sink = open_sink(self.home, self.config)
+            audit.install(self._audit_sink)
         self.index = Index(self.home.index_location)
+        if self.config.audit.enabled:
+            from jigworks.audit.store import daemon_started
+
+            daemon_started(self)  # the chain's tail checked, old months pruned, audit.started
         n = self.index.requeue_running()
         if n:
             log.info("requeued %d runs left running by a previous daemon", n)
@@ -261,6 +267,10 @@ class Daemon:
         for server in self._servers:
             server.should_exit = True
         self.home.socket.unlink(missing_ok=True)
+        if getattr(self, "_audit_sink", None) is not None:
+            from jigworks import audit
+
+            audit.uninstall(self._audit_sink)
         self.writer.release()
 
     def serve_forever(self) -> None:
@@ -272,7 +282,9 @@ class Daemon:
             self.stop()
 
     # ------------------------------------------------------------------ API
-    def submit(self, body: dict[str, Any]) -> str:
+    def submit(self, body: dict[str, Any], *, principal: Any = None) -> str:
+        """Queue a run. ``principal``: who asked (decision 0016), for the audit log; runs the
+        daemon starts itself (polls, schedules, approvals) aren't audited here."""
         assert self.index is not None
         run_id = new_id("run")
         priority = body.get("priority") or "interactive"
@@ -300,6 +312,21 @@ class Daemon:
             )
         )
         self.index.enqueue(run_id, PRIORITY_VALUE.get(priority, 50), body)
+        if principal is not None or body.get("trigger") not in ("poller", "schedule", "approval"):
+            from jigworks import audit
+            from jigworks.auth.principal import local
+
+            audit.emit(
+                "run.submitted",
+                actor=principal or local(body.get("requested_by") or None),
+                subject=audit.Subject("run", run_id),
+                project=self.config.project_of(body.get("repo")),
+                repo=body.get("repo"),
+                ref=body.get("ref"),
+                commit=body.get("commit"),
+                event=body.get("event") or "manual",
+                trigger=body.get("trigger") or "api",
+            )
         return run_id
 
     # ------------------------------------------------------------------ remote agents
@@ -382,9 +409,23 @@ class Daemon:
                     self.agents[name] = a
                 a.url, a.stations, a.files, a.digest = body["url"], ids, files, digest
                 a.tunnel = bool(body.get("tunnel"))
+                added = [
+                    sid for sid in ids if self.stations is None or sid not in self.stations.info
+                ]
                 if self.stations is not None:
                     for sid in ids:
                         self.stations.add(sid)
+                if added:
+                    from jigworks import audit
+
+                    for sid in added:
+                        audit.emit(
+                            "station.added",
+                            actor=audit.SYSTEM,
+                            subject=audit.Subject("station", sid),
+                            lab=sid.split("/", 1)[0] if "/" in sid else None,
+                            agent=name,
+                        )
                 log.info(
                     "agent %s registered from %s: %s", name, a.url, ", ".join(ids) or "no stations"
                 )
@@ -494,9 +535,10 @@ class Daemon:
             },
             "leases": self.index.active_leases(),
             "agents": {n: a.to_json() for n, a in sorted(self.agents.items())},
+            "audit": audit_status(self.home),
         }
 
-    def requalify(self, station: str) -> dict[str, Any]:
+    def requalify(self, station: str, *, principal: Any = None) -> dict[str, Any]:
         assert self.stations is not None and self.health is not None and self.inventory is not None
         sid = self.inventory.get(station).qualified_id
         if not self.stations.acquire(
@@ -510,6 +552,18 @@ class Daemon:
             res = self.health.requalify(sid)
         finally:
             self.stations.release(sid)
+        from jigworks import audit
+        from jigworks.auth.principal import local
+
+        audit.emit(
+            "station.requalified",
+            actor=principal or local(),
+            subject=audit.Subject("station", sid),
+            lab=self.station_lab(sid),
+            outcome="ok" if res.ok else "error",
+            state=self.stations.state(sid),
+            cycles=len(res.cycles),
+        )
         return {
             "ok": res.ok,
             "state": self.stations.state(sid),
@@ -517,22 +571,53 @@ class Daemon:
         }
 
     # ------------------------------------------------------------------ operator commands
-    def drain(self, station: str, *, by: str, reason: str = "") -> dict[str, Any]:
+    def drain(
+        self, station: str, *, by: str, reason: str = "", principal: Any = None
+    ) -> dict[str, Any]:
+        from jigworks import audit
+        from jigworks.auth.principal import local
+
         assert self.stations is not None and self.inventory is not None
         sid = self.inventory.get(station).qualified_id
+        # required, before the change: if it can't be recorded, the station isn't drained
+        audit.emit(
+            "station.drained",
+            actor=principal or local(by),
+            subject=audit.Subject("station", sid),
+            lab=self.station_lab(sid),
+            reason=reason,
+            by=by,
+        )
         state = self.stations.drain(sid, f"drained by {by}" + (f": {reason}" if reason else ""))
         pending = self.stations.info[sid].drain_pending is not None
         return {"station": sid, "state": state, "pending": pending}
 
-    def undrain(self, station: str, *, by: str) -> dict[str, Any]:
+    def undrain(self, station: str, *, by: str, principal: Any = None) -> dict[str, Any]:
+        from jigworks import audit
+        from jigworks.auth.principal import local
+
         assert self.stations is not None and self.inventory is not None
         sid = self.inventory.get(station).qualified_id
         if self.stations.state(sid) != "drained" and self.stations.info[sid].drain_pending is None:
             raise OperatorError(f"{sid} is {self.stations.state(sid)}, not drained")
+        # required, before the change
+        audit.emit(
+            "station.returned",
+            actor=principal or local(by),
+            subject=audit.Subject("station", sid),
+            lab=self.station_lab(sid),
+            by=by,
+        )
         return {"station": sid, "state": self.stations.undrain(sid, f"returned by {by}")}
 
     def lease_start(
-        self, selector: str, *, by: str, seconds: float, labs: list[str] | None = None
+        self,
+        selector: str,
+        *,
+        by: str,
+        seconds: float,
+        labs: list[str] | None = None,
+        principal: Any = None,
     ) -> dict[str, Any]:
         """Lease a station to a person (``jigworks lab lease``) for up to ``seconds``."""
         from jigworks.sched.operator import take
@@ -544,6 +629,18 @@ class Daemon:
         with self._lock:
             self._interactive[lid] = taken.sid
         log.info("station %s leased to %s for %.0fs (lease %s)", taken.sid, by, seconds, lid)
+        from jigworks import audit
+        from jigworks.auth.principal import local
+
+        audit.emit(
+            "lease.granted",
+            actor=principal or local(by),
+            subject=audit.Subject("lease", lid),
+            lab=self.station_lab(taken.sid),
+            station=taken.sid,
+            seconds=seconds,
+            by=by,
+        )
         return {
             "lease_id": lid,
             "station": taken.sid,
@@ -568,7 +665,9 @@ class Daemon:
         assert self.index is not None
         return lease_id in self._interactive and self.index.heartbeat(lease_id)
 
-    def lease_end(self, lease_id: str, why: str = "ended by the holder") -> dict[str, Any]:
+    def lease_end(
+        self, lease_id: str, why: str = "ended by the holder", *, principal: Any = None
+    ) -> dict[str, Any]:
         from jigworks.sched.operator import give_back
 
         assert self.stations is not None and self.inventory is not None
@@ -586,6 +685,17 @@ class Daemon:
             why=why,
         )
         log.info("lease %s on %s ended (%s): %s", lease_id, sid, why, state)
+        from jigworks import audit
+
+        audit.emit(
+            "lease.released",
+            actor=audit.SYSTEM if why.startswith("revoked") else (principal or audit.SYSTEM),
+            subject=audit.Subject("lease", lease_id),
+            lab=self.station_lab(sid),
+            station=sid,
+            why=why,
+            state=state,
+        )
         return {"lease_id": lease_id, "station": sid, "state": state}
 
     def repro(
@@ -723,6 +833,7 @@ class Daemon:
             by=by,
             reason=reason,
             principal=principal,
+            project_of=self.config.project_of,
         )
         log.info("run %s overridden by %s: %s", run_id, by, reason)
         pub = self.publisher()
@@ -882,6 +993,15 @@ class Daemon:
         while not self.stop_event.wait(self.lease_sweep_s):
             for lid in self.index.revoke_stale_leases():
                 log.warning("lease %s revoked: no heartbeat or out of time", lid)
+                if lid not in self._interactive:  # a job's: the interactive ones in lease_end
+                    from jigworks import audit
+
+                    audit.emit(
+                        "lease.released",
+                        actor=audit.SYSTEM,
+                        subject=audit.Subject("lease", lid),
+                        why="revoked: no heartbeat or out of time",
+                    )
                 if lid in self._interactive:
                     try:
                         self.lease_end(lid, "revoked: no heartbeat or out of time")

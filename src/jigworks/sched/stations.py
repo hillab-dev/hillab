@@ -297,6 +297,19 @@ class StationBook:
             i.state = new
             if self.on_state_change is not None and old != new:
                 self.on_state_change(sid, old, new, detail)
+            if new == "quarantined" and old != new:
+                from jigworks import audit
+
+                audit.emit(
+                    "station.quarantined",
+                    actor=audit.SYSTEM,
+                    subject=audit.Subject("station", sid),
+                    lab=sid.split("/", 1)[0] if "/" in sid else None,
+                    event=event,
+                    job=job_id,
+                    detail=detail,
+                    previous=old,
+                )
             if self.results is not None:
                 self.results.append_station_event(sid, entry)
             if self._record_event is not None:
