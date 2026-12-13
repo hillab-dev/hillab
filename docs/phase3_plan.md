@@ -128,9 +128,27 @@ its own board and read the console of a job that ran there.
 attempt that tries to read a token or reach a station it didn't lease fails as a test failure
 with the attempt recorded.
 
-**Status (Dec 12 2026):** in progress. [Decision 0015](decisions/0015-workers-and-sandbox.md) (accepted) sets out
-workers, test code reaching stations through the coordinator with attempt tokens, and the
-per-attempt sandbox.
+**Status (Dec 13 2026):** both done-when checks pass on the bench; three parts of
+[decision 0015](decisions/0015-workers-and-sandbox.md) (accepted) are still to come.
+Workers, the station proxy with attempt tokens and the per-attempt sandbox are built (0.14.0).
+
+- *The coordinator runs no project code.* With `execution.local: false` and a trusted worker
+  beside the daemon (same host and user: a process boundary, not isolation; a worker on another
+  host comes with M5/M6), a 14-run soak (Zephyr, ESP-IDF, BabbleSim and two-board BLE on
+  hardware) passed with every attempt on the worker and, in 512 samples of the daemon's process
+  tree, only its own git. The first soak found the daemon still ran `west` and the tools'
+  `--version` while preparing runs; fixed.
+- *An escape fails as a test failure.* An approved commit's builds and tests ran in rootless
+  Podman sandboxes on a worker, reaching the Pi's and the Beelink's boards through the proxy;
+  probes in both found no secrets, network or writable source. A second probe tried a board
+  it hadn't leased, another attempt's routes and the coordinator's API: each was refused
+  (`not_leased`, in the attempt's `station-proxy.log`) and the test failed as `code`, one
+  attempt, no board blamed. Two holes found on the way are fixed: the source packer followed
+  symlinks out of the tree, and a commit's `.west/` could choose a worker's workspace.
+- *Console timing.* The blink period through a worker: 0.07 to 0.27 ms standard deviation over
+  26 runs, as through the daemon (0.16 to 0.21 ms over 223).
+- *Still to come:* preparing environments in a networked sandbox, sandboxed untrusted Yocto
+  builds, and an image for untrusted ESP-IDF builds.
 
 ### M4 · Identity, secrets and audit (4 weeks)
 
