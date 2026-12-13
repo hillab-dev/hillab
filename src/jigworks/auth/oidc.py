@@ -1,14 +1,409 @@
 """Login providers: GitHub (OAuth 2.0) and OpenID Connect (decision 0016, section 3.1).
-Stream B."""
+
+Both kinds run the authorization code flow with PKCE (S256) and a ``state``; ``oidc`` adds a
+``nonce``. Each turns a code into the same :class:`Identity`. The coordinator talks to the
+provider; the browser only carries the code back. Provider tokens never leave this module.
+"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import base64
+import hashlib
+import json
+import secrets
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from jigworks.home import Config
+    from jigworks.home import AllowConfig, Config, ProviderConfig
+
+GITHUB_WEB = "https://github.com"
+GITHUB_API = "https://api.github.com"
+GITHUB_SCOPES = ["read:user", "read:org"]
+OIDC_SCOPES = ["openid", "profile", "email"]
+HTTP_TIMEOUT_S = 10.0
+CLOCK_SKEW_S = 300.0  # an ID token's iat may be this far in the future
+LOOPBACK = ("127.0.0.1", "::1", "localhost")
+
+
+@dataclass(frozen=True)
+class Identity:
+    """Who logged in, as the provider says."""
+
+    provider: str  # the provider's name in config
+    subject: str  # immutable: GitHub's numeric user id, an OIDC ``sub``
+    login: str
+    name: str | None = None
+    email: str | None = None
+    email_verified: bool = False
+    groups: frozenset[tuple[str, str]] = field(default_factory=frozenset)  # (name, id)
+
+
+class LoginError(Exception):
+    """A login that failed; ``reason`` is a short code for the audit log (never a secret)."""
+
+    def __init__(self, reason: str, message: str = ""):
+        super().__init__(message or reason)
+        self.reason = reason
+
+
+# ------------------------------------------------------------------ PKCE and randomness
+def random_token(nbytes: int = 32) -> str:
+    return secrets.token_urlsafe(nbytes)
+
+
+def pkce_challenge(verifier: str) -> str:
+    """RFC 7636 S256: base64url(sha256(verifier)) without padding."""
+    digest = hashlib.sha256(verifier.encode("ascii")).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+# ------------------------------------------------------------------ HTTP
+def _http(
+    method: str,
+    url: str,
+    *,
+    form: dict[str, str] | None = None,
+    bearer: str | None = None,
+) -> Any:
+    """A JSON request to the provider. Errors become LoginError without the response body,
+    which can echo the code."""
+    data = urllib.parse.urlencode(form).encode() if form is not None else None
+    headers = {"Accept": "application/json", "User-Agent": "jigworks"}
+    if form is not None:
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    if bearer:
+        headers["Authorization"] = f"Bearer {bearer}"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_S) as resp:
+            return json.loads(resp.read() or b"null")
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            body = json.loads(e.read() or b"{}")
+            if isinstance(body, dict) and isinstance(body.get("error"), str):
+                detail = body["error"][:64]
+        except ValueError:
+            pass
+        raise LoginError("provider_error", f"provider answered {e.code} {detail}".strip()) from None
+    except (OSError, ValueError) as e:
+        raise LoginError(
+            "provider_unreachable", f"provider unreachable: {type(e).__name__}"
+        ) from None
+
+
+def _with_query(url: str, params: dict[str, str]) -> str:
+    sep = "&" if "?" in url else "?"
+    return url + sep + urllib.parse.urlencode(params)
+
+
+# ------------------------------------------------------------------ providers
+class Provider:
+    """One configured provider."""
+
+    def __init__(self, config: ProviderConfig):
+        self.config = config
+        self.name = config.name
+
+    def authorize_url(self, redirect_uri: str, state: str, challenge: str, nonce: str) -> str:
+        raise NotImplementedError
+
+    def exchange(self, code: str, redirect_uri: str, verifier: str, nonce: str) -> Identity:
+        raise NotImplementedError
+
+
+class GitHubProvider(Provider):
+    """GitHub's OAuth 2.0 (not OIDC): a small adapter producing an Identity."""
+
+    @property
+    def web(self) -> str:
+        return (self.config.web or GITHUB_WEB).rstrip("/")
+
+    @property
+    def api(self) -> str:
+        return (self.config.api or GITHUB_API).rstrip("/")
+
+    def authorize_url(self, redirect_uri: str, state: str, challenge: str, nonce: str) -> str:
+        return _with_query(
+            f"{self.web}/login/oauth/authorize",
+            {
+                "client_id": self.config.client_id,
+                "redirect_uri": redirect_uri,
+                "scope": " ".join(self.config.scopes or GITHUB_SCOPES),
+                "state": state,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "allow_signup": "false",
+            },
+        )
+
+    def exchange(self, code: str, redirect_uri: str, verifier: str, nonce: str) -> Identity:
+        tok = _http(
+            "POST",
+            f"{self.web}/login/oauth/access_token",
+            form={
+                "client_id": self.config.client_id,
+                "client_secret": self.config.secret() or "",
+                "code": code,
+                "redirect_uri": redirect_uri,
+                "code_verifier": verifier,
+            },
+        )
+        if not isinstance(tok, dict) or not tok.get("access_token"):
+            err = tok.get("error") if isinstance(tok, dict) else None
+            raise LoginError("code_rejected", f"GitHub refused the code ({err or 'no token'})")
+        access = str(tok["access_token"])
+        user = _http("GET", f"{self.api}/user", bearer=access)
+        if not isinstance(user, dict) or user.get("id") is None or not user.get("login"):
+            raise LoginError("bad_userinfo", "GitHub's /user had no id or login")
+        groups: set[tuple[str, str]] = set()
+        for org in _http("GET", f"{self.api}/user/orgs?per_page=100", bearer=access) or []:
+            if isinstance(org, dict) and org.get("login"):
+                groups.add((str(org["login"]), str(org.get("id"))))
+        for team in _http("GET", f"{self.api}/user/teams?per_page=100", bearer=access) or []:
+            if not isinstance(team, dict):
+                continue
+            org = (team.get("organization") or {}).get("login")
+            if org and team.get("slug"):
+                groups.add((f"{org}/{team['slug']}", str(team.get("id"))))
+        return Identity(
+            provider=self.name,
+            subject=str(user["id"]),
+            login=str(user["login"]),
+            name=user.get("name"),
+            email=user.get("email"),
+            email_verified=False,  # /user's email isn't known to be verified
+            groups=frozenset(groups),
+        )
+
+
+class OIDCProvider(Provider):
+    """Any OpenID Connect issuer, by discovery."""
+
+    def __init__(self, config: ProviderConfig):
+        super().__init__(config)
+        self._discovery: dict[str, Any] | None = None
+
+    @property
+    def issuer(self) -> str:
+        assert self.config.issuer
+        return self.config.issuer.rstrip("/")
+
+    def discovery(self) -> dict[str, Any]:
+        if self._discovery is None:
+            doc = _http("GET", f"{self.issuer}/.well-known/openid-configuration")
+            if not isinstance(doc, dict):
+                raise LoginError("bad_discovery", "the issuer's discovery document isn't JSON")
+            if str(doc.get("issuer", "")).rstrip("/") != self.issuer:
+                raise LoginError("bad_discovery", "the discovery document names another issuer")
+            for key in ("authorization_endpoint", "token_endpoint"):
+                if not doc.get(key):
+                    raise LoginError("bad_discovery", f"the discovery document has no {key}")
+            self._discovery = doc
+        return self._discovery
+
+    def authorize_url(self, redirect_uri: str, state: str, challenge: str, nonce: str) -> str:
+        return _with_query(
+            str(self.discovery()["authorization_endpoint"]),
+            {
+                "response_type": "code",
+                "client_id": self.config.client_id,
+                "redirect_uri": redirect_uri,
+                "scope": " ".join(self.config.scopes or OIDC_SCOPES),
+                "state": state,
+                "nonce": nonce,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            },
+        )
+
+    def exchange(self, code: str, redirect_uri: str, verifier: str, nonce: str) -> Identity:
+        disc = self.discovery()
+        form = {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "client_id": self.config.client_id,
+            "code_verifier": verifier,
+        }
+        if self.config.secret():
+            form["client_secret"] = self.config.secret() or ""
+        tok = _http("POST", str(disc["token_endpoint"]), form=form)
+        if not isinstance(tok, dict) or not tok.get("id_token"):
+            raise LoginError("code_rejected", "the token endpoint gave no ID token")
+        claims = self.check_id_token(str(tok["id_token"]), nonce)
+        info: dict[str, Any] = {}
+        if disc.get("userinfo_endpoint") and tok.get("access_token"):
+            got = _http("GET", str(disc["userinfo_endpoint"]), bearer=str(tok["access_token"]))
+            # OIDC Core 5.3.2: userinfo's sub must be the ID token's, or it's discarded
+            if isinstance(got, dict) and got.get("sub") == claims["sub"]:
+                info = got
+        merged = {**info, **claims}
+        raw_groups = merged.get(self.config.groups_claim) or info.get(self.config.groups_claim)
+        groups = (
+            frozenset((str(g), str(g)) for g in raw_groups)
+            if isinstance(raw_groups, list)
+            else frozenset()
+        )
+        sub = str(claims["sub"])
+        return Identity(
+            provider=self.name,
+            subject=sub,
+            login=str(merged.get("preferred_username") or merged.get("email") or sub),
+            name=merged.get("name"),
+            email=merged.get("email"),
+            email_verified=merged.get("email_verified") is True,
+            groups=groups,
+        )
+
+    def check_id_token(self, id_token: str, nonce: str, now: float | None = None) -> dict[str, Any]:
+        """The ID token's claims, after the checks of OIDC Core 3.1.3.7.
+
+        The signature isn't checked: the token came straight from the token endpoint over
+        TLS, authenticated by our client secret, which OIDC Core 3.1.3.7 (item 6) allows in
+        place of validating it. So no JWKS and no crypto dependency. Everything else is.
+        """
+        parts = id_token.split(".")
+        if len(parts) != 3:
+            raise LoginError("bad_id_token", "the ID token isn't a JWT")
+        try:
+            pad = "=" * (-len(parts[1]) % 4)
+            claims = json.loads(base64.urlsafe_b64decode(parts[1] + pad))
+        except ValueError:
+            raise LoginError("bad_id_token", "the ID token's claims aren't JSON") from None
+        if not isinstance(claims, dict) or not claims.get("sub"):
+            raise LoginError("bad_id_token", "the ID token has no sub")
+        if str(claims.get("iss", "")).rstrip("/") != self.issuer:
+            raise LoginError("wrong_issuer", "the ID token is from another issuer")
+        aud = claims.get("aud")
+        auds = [aud] if isinstance(aud, str) else aud if isinstance(aud, list) else []
+        if self.config.client_id not in auds:
+            raise LoginError("wrong_audience", "the ID token isn't for this client")
+        azp = claims.get("azp")
+        if (len(auds) > 1 or azp is not None) and azp != self.config.client_id:
+            raise LoginError("wrong_audience", "the ID token's azp isn't this client")
+        t = time.time() if now is None else now
+        exp, iat = claims.get("exp"), claims.get("iat")
+        if not isinstance(exp, int | float) or exp <= t:
+            raise LoginError("expired_id_token", "the ID token has expired")
+        if not isinstance(iat, int | float) or iat > t + CLOCK_SKEW_S:
+            raise LoginError("bad_id_token", "the ID token's iat is missing or in the future")
+        if not isinstance(claims.get("nonce"), str) or not secrets.compare_digest(
+            claims["nonce"], nonce
+        ):
+            raise LoginError("wrong_nonce", "the ID token's nonce isn't this login's")
+        return claims
+
+
+def provider(config: ProviderConfig) -> Provider:
+    return GitHubProvider(config) if config.kind == "github" else OIDCProvider(config)
+
+
+# ------------------------------------------------------------------ the allow-list
+def allowed(
+    allow: AllowConfig,
+    *,
+    login: str,
+    groups: frozenset[tuple[str, str]] | set[tuple[str, str]],
+    email: str | None,
+    email_verified: bool,
+    kind: str,
+) -> bool:
+    """May this person log in through the provider? Checked at login and on every request."""
+    if login.lower() in {u.lower() for u in allow.users}:
+        return True
+    names = {name.lower() for name, _ in groups}
+    if kind == "github":
+        orgs = {n for n in names if "/" not in n}  # an org is "acme", a team "acme/fw"
+        if orgs & {o.lower() for o in allow.orgs}:
+            return True
+        if (names - orgs) & {t.lower() for t in allow.teams}:
+            return True
+    elif names & {g.lower() for g in allow.groups}:
+        return True
+    if email and email_verified and "@" in email:
+        domain = email.rsplit("@", 1)[1].lower()
+        if domain in {d.lower().lstrip("@") for d in allow.domains}:
+            return True
+    return False
+
+
+def identity_allowed(ident: Identity, config: ProviderConfig) -> bool:
+    return allowed(
+        config.allow,
+        login=ident.login,
+        groups=ident.groups,
+        email=ident.email,
+        email_verified=ident.email_verified,
+        kind=config.kind,
+    )
+
+
+# ------------------------------------------------------------------ config checks
+def origin(url: str) -> str:
+    """``scheme://host[:port]`` of a URL, lowercased, without a default port."""
+    u = urllib.parse.urlsplit(url)
+    host = (u.hostname or "").lower()
+    if ":" in host:
+        host = f"[{host}]"
+    port = u.port
+    default = {"http": 80, "https": 443}.get(u.scheme.lower())
+    return f"{u.scheme.lower()}://{host}" + (f":{port}" if port and port != default else "")
 
 
 def validate_config(config: Config) -> list[str]:
     """Errors in ``auth:`` (a provider without an allow-list, a non-https public_url...)."""
-    return []
+    auth = config.auth
+    if auth is None:
+        return []
+    from jigworks.util.timefmt import parse_duration
+
+    errors: list[str] = []
+    if not config.api.listen:
+        errors.append("auth: needs api.listen (people log in over the TCP listener)")
+    u = urllib.parse.urlsplit(auth.public_url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        errors.append(f"auth.public_url: not a URL: {auth.public_url!r}")
+    elif u.scheme != "https" and u.hostname not in LOOPBACK:
+        errors.append("auth.public_url: must be https:// (only a loopback address may be http)")
+    elif u.path not in ("", "/") or u.query or u.fragment:
+        errors.append("auth.public_url: the coordinator's origin only, without a path")
+    for path, value in (
+        ("auth.fresh", auth.fresh),
+        ("auth.session.lifetime", auth.session.lifetime),
+        ("auth.session.idle", auth.session.idle),
+        ("auth.session.cli_lifetime", auth.session.cli_lifetime),
+    ):
+        try:
+            if parse_duration(value) <= 0:
+                errors.append(f"{path}: must be more than 0")
+        except ValueError as e:
+            errors.append(f"{path}: {e}")
+    seen: set[str] = set()
+    for i, p in enumerate(auth.providers):
+        where = f"auth.providers[{i}] ({p.name})"
+        if p.name in seen:
+            errors.append(f"{where}: a second provider named {p.name!r}")
+        seen.add(p.name)
+        if p.allow.empty():
+            errors.append(
+                f"{where}.allow: needs users, orgs, teams, groups or domains "
+                "(without one, anyone with an account could log in)"
+            )
+        if p.kind == "oidc" and not p.issuer:
+            errors.append(f"{where}.issuer: an oidc provider needs its issuer URL")
+        if p.kind == "github" and p.allow.domains:
+            errors.append(
+                f"{where}.allow.domains: GitHub doesn't give a verified email; "
+                "use users, orgs or teams"
+            )
+        if p.kind == "github" and p.allow.groups:
+            errors.append(f"{where}.allow.groups: for oidc providers; GitHub has orgs and teams")
+        if p.kind == "oidc" and (p.allow.orgs or p.allow.teams):
+            errors.append(f"{where}.allow: orgs and teams are GitHub's; use groups")
+    return errors
