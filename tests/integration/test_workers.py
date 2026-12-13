@@ -149,3 +149,53 @@ def test_without_local_runs_a_worker_takes_the_job(project, home, tmp_path):
             assert rec.environment.get("worker") == "w1"
     finally:
         d.stop()
+
+
+def test_without_local_runs_a_whole_run_goes_to_workers(project, home, local_lab, tmp_path):
+    """Builds too (decision 0015): the daemon runs no build, test or simulation itself."""
+    from jigworks.sched.client import DaemonClient
+
+    port = _free_port()
+    d = _daemon(home, port, local=False, wait="30s")
+    d.start()
+    try:
+        with (
+            loopback_agent(local_lab, tmp_path / "bench", tunnel=False) as bench,
+            loopback_agent(
+                Inventory(),
+                tmp_path / "w1",
+                name="w1",
+                tunnel=False,
+                builds=["command"],
+                runs=["tests", "sims"],
+                coordinator=f"http://127.0.0.1:{port}",
+            ) as worker,
+        ):
+            _register(d, bench, local_lab)
+            d.register_agent(
+                {
+                    "name": "w1",
+                    "url": worker.url,
+                    "key": worker.agent.key,
+                    "protocol": protocol.PROTOCOL_VERSION,
+                    "stations": [],
+                    "builds": ["command"],
+                    "runs": ["tests", "sims"],
+                }
+            )
+            run = DaemonClient(home).submit_and_follow(
+                RunRequest(plan_root=project), lambda k, data: None
+            )
+            assert run["outcome"] == "passed", run
+            recs = _records(home, run)
+            assert {r.kind for r in recs} == {"build", "test"}
+            for r in recs:
+                where = r.environment.get("worker") or r.environment.get("agent")
+                assert where == "w1", (r.test_id, r.environment)
+            # the builds' images came back by hash: the lab test flashed them
+            assert all(r.artifact for r in recs if r.kind == "build")
+            assert not (home.work / "attempts").exists() or not any(
+                (home.work / "attempts").iterdir()
+            ), "the daemon laid out an attempt itself"
+    finally:
+        d.stop()

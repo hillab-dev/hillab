@@ -212,6 +212,8 @@ class AgentJobs:
         build = lp.plan.build_by_id(str(body["build_id"]))
         if build is None:
             raise JobError(400, f"the plan has no build {body['build_id']!r}")
+        if build.system != "yocto" or build.command is not None:
+            return self._build_here(job, lp, root, build)
         n = int(body.get("attempt") or 1)
         results = ResultsTree(self.root)
         job.attempt_dir = results.attempt_dir(str(body["run_id"]), str(body["job_id"]), n)
@@ -240,6 +242,80 @@ class AgentJobs:
         place = placement.container_place(ctx.runtime) if ctx.runtime else placement.host_place()
         record.environment["place"] = placement.record_of(place)
         results.write_record(record)
+        return record
+
+    def _build_here(self, job: AgentJob, lp: Any, root: Path, build: Any) -> TestRecord:
+        """A worker's build (decision 0015): its environment resolved and checked here, as the
+        daemon does for its own builds, then built; the lock and variables go back with the
+        record (``env_record``, ``env_vars``)."""
+        from types import SimpleNamespace
+
+        from jigworks.build import environments as envs
+        from jigworks.build.runner import run_build
+        from jigworks.records.models import EnvironmentRecord
+        from jigworks.sched.engine import Engine, RunError, RunRequest
+
+        body = job.body
+        plan = lp.plan
+        target = str(body["target"])
+        run_id, job_id = str(body["run_id"]), str(body["job_id"])
+        n = int(body.get("attempt") or 1)
+        engine = Engine(self.home, self.home.config())
+        job.attempt_dir = engine.results.attempt_dir(run_id, job_id, n)
+        job.attempt_dir.mkdir(parents=True, exist_ok=True)
+        runtime = plan.build_runtime(build)
+        pins: dict[str, str] = {}
+        for raw in (body.get("env_pins") or {}).get(build.id, []):
+            rec = EnvironmentRecord.model_validate(raw)
+            envs.remember(self.home.envs / "locks", rec)
+            pins[build.id] = rec.key
+        graph = SimpleNamespace(
+            jobs=[SimpleNamespace(kind="build", build_id=build.id, runtime=runtime, target=target)]
+        )
+        try:
+            provenance, res = engine.environments(
+                lp, plan, graph, RunRequest(plan_root=root, environments=pins or None)
+            )
+        except RunError as e:
+            return TestRecord(
+                kind="build",
+                test_id=f"{plan.name}/build:{build.id}",
+                job_id=job_id,
+                attempt=n,
+                run_id=run_id,
+                target=target,
+                status="broken",
+                started_at=iso(),
+                message=str(e),
+                diagnoses=[DiagnosisRecord(code="environment_failed", kind="test", message=str(e))],
+            )
+        ctx = engine.build_context(
+            plan=plan,
+            plan_root=root,
+            provenance=provenance,
+            envs=res,
+            build=build,
+            run_id=run_id,
+            job_id=job_id,
+            attempt=n,
+            timeout_s=float(body.get("timeout_s") or 3600),
+            runtime=runtime,
+            trusted=bool(body.get("trusted")),
+            source=str(body.get("source_name") or "") or None,
+        )
+        # the coordinator's provenance of the source (toolchain pin, its tools) beside this
+        # machine's own, which the build ran with
+        ctx.environment = {**dict(body.get("environment") or {}), **ctx.environment}
+        record = run_build(ctx, build, target)
+        from jigworks import placement
+
+        place = placement.container_place(runtime) if runtime else placement.host_place()
+        record.environment["place"] = placement.record_of(place)
+        key = res.by_build.get(build.id)
+        if key is not None and key in res.environments:
+            record.environment["env_record"] = res.environments[key].model_dump(mode="json")
+            record.environment["env_vars"] = res.env_vars.get(build.id, {})
+        engine.results.write_record(record)
         return record
 
     def _test(self, job: AgentJob) -> TestRecord:

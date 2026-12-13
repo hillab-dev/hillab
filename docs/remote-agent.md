@@ -111,9 +111,16 @@ JIGWORKS_AGENT_TOKEN=... jigworks worker --coordinator http://ci-host:8780 --hom
 ```
 
 * `--runs tests` takes test code for lab stations; `--runs sims` takes simulated and container
-  tests (native_sim, BabbleSim, QEMU, `command`). Both by default. `--builds yocto` adds Yocto
-  builds, as a build agent. An agent that serves stations takes the same `--runs` option, so
+  tests (native_sim, BabbleSim, QEMU, `command`). Both by default. `--builds` adds builds of a
+  system (`zephyr`, `esp-idf`, `yocto`) or a plan's own build commands (`command`);
+  repeatable. An agent that serves stations takes the same `--runs` and `--builds` options, so
   one bench host can run its own boards' tests.
+* A worker resolves a build's environment itself, as the coordinator does for its own builds
+  (decision 0010): its ambient or adopted workspaces, or one it builds in its own home
+  (`environments.build: auto`), with its own toolchains and `builds:` limits. The lock goes back
+  with the record, into the run's provenance and the coordinator's `env diff`; a repro sends
+  the run's lock, and the worker rebuilds it if it hasn't got it. Tests of that build go to the
+  same worker when it takes them, since the environment's files (BabbleSim's, say) are there.
 * The coordinator sends the plan's source and the test's images by hash, and fetches the
   record and attachments when the attempt ends. Records say `environment.worker`.
 * A lab test on a worker reaches its stations through the coordinator, at the worker's
@@ -125,8 +132,8 @@ JIGWORKS_AGENT_TOKEN=... jigworks worker --coordinator http://ci-host:8780 --hom
 * `execution.local` in the coordinator's config (default `true`) runs a job on the coordinator
   when no worker takes it. With `false`, the coordinator runs no test code: the job waits for a
   worker, and is `broken` (`no_worker`) if none comes within `execution.wait` (default `10m`).
-  Builds other than Yocto still run on the coordinator for now, so `false` suits plans without
-  them, until builds move to workers.
+  It then resolves no environment and checks no toolchain at the start of a run: the workers
+  do, per build.
 
 ## Timing across the network (decision D20)
 

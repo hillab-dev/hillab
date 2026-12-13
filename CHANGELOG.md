@@ -33,6 +33,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   station teardown; records say `environment.worker`. `execution.local: false` in the
   coordinator's config makes a job wait for a worker instead of running in the daemon, and
   `broken` (`no_worker`) after `execution.wait`. [Workers](https://jigworks-dev.github.io/jigworks/remote-agent/#workers-decision-0015).
+* Workers and the sandbox, part 3: workers build too. `--builds` takes `zephyr`, `esp-idf` and
+  `command` (a plan's own build command) besides `yocto`. A worker resolves and checks the
+  build's environment itself, as the daemon does, and sends its lock back for the run's
+  provenance; a repro sends the lock to rebuild against. With `execution.local: false` the
+  daemon resolves no environment at all. A worker's concurrent jobs no longer race to unpack
+  the same source.
 
 ## 0.13.0 (Phase 3 M1: agents dial out)
 

@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import threading
 import time
 import traceback
@@ -332,37 +333,11 @@ class Engine:
                 "the selected jobs need hardware but no inventory is configured (--inventory)"
             )
 
-        provenance = prov.collect(lp.root, plan.defaults.toolchain, plan.defaults.manifest)
-        # The host's toolchain matters to the builds that run on the host; a container
-        # build's is the image's (its digest is in the record).
-        host_builds = {
-            j.build_id for j in graph.jobs if j.kind == "build" and j.runtime is None and j.build_id
-        }
-        resolution = self._resolve_environments(lp, plan, graph, provenance, host_builds, req)
-        self._check_image_sdks(plan, graph, resolution)
-        # a host build of a named Zephyr got the SDK that Zephyr asks for, checked against the
-        # pin already; the others use whatever SDK is found, as before environments
-        if any(
-            b.command is None and b.id in host_builds and b.id not in resolution.sdks
-            for b in plan.builds
-        ):
-            tc = prov.check_toolchain(plan.defaults.toolchain, provenance.tools)
-            if not tc.ok:
-                raise RunError(f"toolchain check failed: {tc.message}")
-        selected = {j.build_id for j in graph.jobs if j.kind == "build"}
-        if selected and any(b.command is None for b in plan.builds):
-            from jigworks.build.systems import system_for
-
-            systems: dict[str, list[Build]] = {}
-            for b in plan.builds:
-                if b.command is None and b.id in selected:
-                    systems.setdefault(system_for(b).name, []).append(b)
-            for builds in systems.values():
-                if all(b.id in resolution.env_vars for b in builds):
-                    continue  # an environment was chosen for each: nothing to find
-                problem = system_for(builds[0]).preflight(lp.root)
-                if problem:
-                    raise RunError(problem)
+        # with execution.local false, builds run on workers, which resolve their own
+        # environments (decision 0015): this daemon only records provenance
+        provenance, resolution = self.environments(
+            lp, plan, graph, req, here=self.config.execution.local
+        )
         provenance.build_flags = {b.id: list(b.extra_args) for b in plan.builds}
 
         run_id = req.run_id or new_id("run")
@@ -414,6 +389,48 @@ class Engine:
         if self.index is not None:
             self.index.upsert_run(run)
         return prepared
+
+    def environments(
+        self, lp: Any, plan: Plan, graph: Any, req: RunRequest, *, here: bool = True
+    ) -> tuple[Provenance, Resolution]:
+        """The run's provenance, and each selected build's environment (decision 0010), checked
+        against the image SDKs, the toolchain pin and the build systems' preflight. ``here``
+        False: no build runs on this machine, so only provenance (a worker resolves its own
+        build's environment the same way, decision 0015)."""
+        provenance = prov.collect(lp.root, plan.defaults.toolchain, plan.defaults.manifest)
+        if not here:
+            return provenance, Resolution({}, {}, [])
+        # The host's toolchain matters to the builds that run on the host; a container
+        # build's is the image's (its digest is in the record).
+        host_builds = {
+            j.build_id for j in graph.jobs if j.kind == "build" and j.runtime is None and j.build_id
+        }
+        resolution = self._resolve_environments(lp, plan, graph, provenance, host_builds, req)
+        self._check_image_sdks(plan, graph, resolution)
+        # a host build of a named Zephyr got the SDK that Zephyr asks for, checked against the
+        # pin already; the others use whatever SDK is found, as before environments
+        if any(
+            b.command is None and b.id in host_builds and b.id not in resolution.sdks
+            for b in plan.builds
+        ):
+            tc = prov.check_toolchain(plan.defaults.toolchain, provenance.tools)
+            if not tc.ok:
+                raise RunError(f"toolchain check failed: {tc.message}")
+        selected = {j.build_id for j in graph.jobs if j.kind == "build"}
+        if selected and any(b.command is None for b in plan.builds):
+            from jigworks.build.systems import system_for
+
+            systems: dict[str, list[Build]] = {}
+            for b in plan.builds:
+                if b.command is None and b.id in selected:
+                    systems.setdefault(system_for(b).name, []).append(b)
+            for builds in systems.values():
+                if all(b.id in resolution.env_vars for b in builds):
+                    continue  # an environment was chosen for each: nothing to find
+                problem = system_for(builds[0]).preflight(lp.root)
+                if problem:
+                    raise RunError(problem)
+        return provenance, resolution
 
     def _resolve_environments(
         self,
@@ -598,10 +615,13 @@ class Engine:
     def _build_env(self, p: PreparedRun, build_ids: list[str]) -> dict[str, str]:
         """The base environment, with the variables of these builds' environments (a test gets
         its builds': BabbleSim's, say)."""
-        env = self.env(p)
+        return self.env_with(p.envs, p.request.trust == "trusted", build_ids)
+
+    def env_with(self, envs: Resolution, trusted: bool, build_ids: list[str]) -> dict[str, str]:
+        env = run_env(self.config, trusted=trusted)
         added: dict[str, str] = {}
         for b in build_ids:
-            for k, v in p.envs.env_vars.get(b, {}).items():
+            for k, v in envs.env_vars.get(b, {}).items():
                 added.setdefault(k, v)  # the first build's wins (a test's builds normally agree)
         venv = added.pop("JIGWORKS_VENV", None)
         env |= added
@@ -1043,29 +1063,18 @@ class Engine:
             self._run_build_remote(p, js, build, agent, n)
             return
         self.listener("job_started", {"job": js.job.key, "attempt": n})
-        ctx = BuildContext(
+        ctx = self.build_context(
             plan=p.plan,
             plan_root=p.loaded.root,
-            store=self.store,
-            work=self.home.work,
+            provenance=p.provenance,
+            envs=p.envs,
+            build=build,
             run_id=p.run.run_id,
             job_id=js.job_id,
             attempt=n,
-            attempt_dir=self.results.attempt_dir(p.run.run_id, js.job_id, n),
-            environment={
-                "toolchain": p.plan.defaults.toolchain or "",
-                **{f"tool.{k}": v for k, v in p.provenance.tools.items()},
-                **({"env": p.envs.by_build[build.id]} if build.id in p.envs.by_build else {}),
-                **({"zephyr-sdk": p.envs.sdks[build.id]} if build.id in p.envs.sdks else {}),
-            },
             timeout_s=js.job.timeout_s,
-            base_env=self._build_env(p, [build.id]),
             runtime=js.job.runtime,
-            workspace=p.envs.workspaces.get(build.id),
-            home_root=self.home.root,
-            cpus=self.config.builds.cpus,
-            memory=self.config.builds.memory,
-            accept_licenses=tuple(self.config.builds.accept_licenses),
+            trusted=p.request.trust == "trusted",
         )
         record = run_build(ctx, build, js.job.target)
         # where it ran (decision 0009): after the build, when a runtime's image is surely here
@@ -1079,6 +1088,49 @@ class Engine:
             self._finish(p, js, record.status, record=record)
         prune_build_dirs(self.home.work, self.config.build_cache_size)
 
+    def build_context(
+        self,
+        *,
+        plan: Plan,
+        plan_root: Path,
+        provenance: Provenance,
+        envs: Resolution,
+        build: Build,
+        run_id: str,
+        job_id: str,
+        attempt: int,
+        timeout_s: float,
+        runtime: Any,
+        trusted: bool,
+        source: str | None = None,
+    ) -> BuildContext:
+        """What a build runs with on this machine: here, or on a worker (decision 0015)."""
+        return BuildContext(
+            plan=plan,
+            plan_root=plan_root,
+            store=self.store,
+            work=self.home.work,
+            run_id=run_id,
+            job_id=job_id,
+            attempt=attempt,
+            attempt_dir=self.results.attempt_dir(run_id, job_id, attempt),
+            environment={
+                "toolchain": plan.defaults.toolchain or "",
+                **{f"tool.{k}": v for k, v in provenance.tools.items()},
+                **({"env": envs.by_build[build.id]} if build.id in envs.by_build else {}),
+                **({"zephyr-sdk": envs.sdks[build.id]} if build.id in envs.sdks else {}),
+            },
+            timeout_s=timeout_s,
+            base_env=self.env_with(envs, trusted, [build.id]),
+            runtime=runtime,
+            workspace=envs.workspaces.get(build.id),
+            home_root=self.home.root,
+            cpus=self.config.builds.cpus,
+            memory=self.config.builds.memory,
+            accept_licenses=tuple(self.config.builds.accept_licenses),
+            source=source,
+        )
+
     # build agents (decision 0011, section 4) ---------------------------------------------------
     def _source_name(self, p: PreparedRun) -> str:
         """What names this plan to an agent's work dirs: its repo, or this host and path."""
@@ -1087,11 +1139,10 @@ class Engine:
         return p.request.repo or f"{socket.gethostname()}:{p.loaded.root.resolve()}"
 
     def _build_agent_for(self, p: PreparedRun, build: Build, target: str) -> Any:
-        """A connected agent that builds this build's system, preferring one that holds its
-        work dir; None to build here."""
-        if build.command is not None:
-            return None
-        offering = [a for a in self.build_agents() if build.system in a.builds]
+        """A connected agent or worker that builds this build's system (``command`` for a
+        plan's own build command), preferring one that holds its work dir; None to build
+        here."""
+        offering = [a for a in self.build_agents() if build_offer(build) in a.builds]
         if not offering:
             return None
         from jigworks.build import yocto
@@ -1171,19 +1222,31 @@ class Engine:
         self, p: PreparedRun, js: JobState, build: Build, agent: Any, n: int
     ) -> None:
         self.listener("job_started", {"job": js.job.key, "attempt": n, "agent": agent.name})
+        from jigworks.build import environments as envs
+
+        pins = {}
+        for build_id, key in (p.request.environments or {}).items():
+            if build_id == build.id:
+                pins[build_id] = [
+                    e.model_dump(mode="json") for e in envs.find(self.home.envs / "locks", key)
+                ]
         body = {
             "kind": "build",
-            "system": build.system,
+            "system": build_offer(build),
             "source_name": self._source_name(p),
             "build_id": build.id,
             "target": js.job.target,
             "timeout_s": js.job.timeout_s,
+            "trusted": p.request.trust == "trusted",
+            "env_pins": pins,  # repro: exactly these environments (decision 0010)
             "environment": {
                 "toolchain": p.plan.defaults.toolchain or "",
                 **{f"tool.{k}": v for k, v in p.provenance.tools.items()},
             },
         }
         got = self._remote(p, js, agent, body, n)
+        if isinstance(got, TestRecord):
+            self._take_environment(p, build.id, got)
         record = (
             got
             if isinstance(got, TestRecord)
@@ -1197,6 +1260,29 @@ class Engine:
             js.agent = agent.name
             js.summary.artifact = record.artifact
             self._finish(p, js, record.status, record=record)
+
+    def _take_environment(self, p: PreparedRun, build_id: str, record: TestRecord) -> None:
+        """A worker resolved the build's environment itself (decision 0015): its lock goes in
+        the run's provenance and this daemon's locks (``env diff``, repro), its variables stay
+        for tests that run on the same worker."""
+        from jigworks.build import environments as envs
+        from jigworks.records.models import EnvironmentRecord
+
+        raw = record.environment.pop("env_record", None)
+        vars_ = record.environment.pop("env_vars", None)
+        if not isinstance(raw, dict):
+            return
+        try:
+            env = EnvironmentRecord.model_validate(raw)
+        except ValueError:
+            return
+        with self._cv:
+            p.provenance.environments[env.key] = env
+            p.envs.by_build[build_id] = env.key
+            if isinstance(vars_, dict):
+                p.envs.env_vars[build_id] = {str(k): str(v) for k, v in vars_.items()}
+            self.results.write_provenance(p.run.run_id, p.provenance)
+        envs.remember(self.home.envs / "locks", env)
 
     def _run_test_remote(self, p: PreparedRun, js: JobState, agent_name: str, n: int) -> None:
         """A test that runs where its build did (ptest, oeqa: the build's work dir is there)."""
@@ -1574,7 +1660,11 @@ class Engine:
         if not workers:
             return None
         near = {st.agent.name for st in leased if st.agent is not None}
-        return sorted(workers, key=lambda w: (w.name not in near, w.name))[0]
+        # where its builds ran: their environments (BabbleSim, say) are on that worker
+        built_on = {p.jobs[k].agent for k in js.job.depends_on if p.jobs[k].agent}
+        return sorted(workers, key=lambda w: (w.name not in built_on, w.name not in near, w.name))[
+            0
+        ]
 
     def _needs_worker(self, p: PreparedRun, js: JobState) -> str | None:
         """With ``execution.local: false``: what kind of worker this job waits for, or None
@@ -1586,7 +1676,7 @@ class Engine:
             build = p.plan.build_by_id(job.build_id or "")
             if build is None or self._build_agent_for(p, build, job.target or "") is not None:
                 return None
-            return f"that builds {build.system}" if build.command is None else "for command builds"
+            return f"that builds {build_offer(build)}"
         if job.runner in REMOTE_RUNNERS and job.provider != "lab":
             return None  # it runs where its build did
         wants = "tests" if job.variant_kind == "hardware" else "sims"
@@ -1638,11 +1728,18 @@ class Engine:
         from jigworks.station.drivers.base import DriverError
 
         artifacts = sorted({node.artifact for node in spec.nodes.values() if node.artifact})
+        built_on = {
+            p.jobs[k].job.build_id: p.jobs[k].agent
+            for k in js.job.depends_on
+            if p.jobs[k].job.kind == "build"
+        }
         vars_ = {
             k: v
             for b in self._test_builds(p, js)
+            # an environment's paths hold where it was resolved: here, or that worker
+            if built_on.get(b) in (None, worker.name)
             for k, v in p.envs.env_vars.get(b, {}).items()
-            if k != "JIGWORKS_VENV"  # a path on this host
+            if k != "JIGWORKS_VENV"  # its Python, for builds
         }
         if "JIGWORKS_ATTEMPT_TOKEN" in env:
             vars_["JIGWORKS_ATTEMPT_TOKEN"] = env["JIGWORKS_ATTEMPT_TOKEN"]
@@ -1663,6 +1760,8 @@ class Engine:
                     send_source(worker, self.store.path(h).read_bytes(), h)
         except (DriverError, OSError) as e:
             why = f"worker {worker.name}: can't send the images: {e}"
+        if spec.work_dir:  # the images laid out here for a local attempt: the worker has its own
+            shutil.rmtree(spec.work_dir, ignore_errors=True)
         got = why if why is not None else self._remote(p, js, worker, body, n)
         self._end_grant(spec, attempt)
         if isinstance(got, TestRecord):
@@ -1899,6 +1998,11 @@ class Engine:
                 )
             except Exception as e:
                 self.listener("error", {"error": f"report: {e}"})
+
+
+def build_offer(build: Build) -> str:
+    """What a worker offers to take this build (``--builds``): its system, or ``command``."""
+    return "command" if build.command is not None else build.system
 
 
 def _first(*values: int | None) -> int | None:

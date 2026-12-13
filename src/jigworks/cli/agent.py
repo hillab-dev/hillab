@@ -54,7 +54,8 @@ def agent(
         list[str] | None,
         typer.Option(
             "--builds",
-            help="Offer builds of this system to the coordinator (repeatable; e.g. yocto). "
+            help="Offer builds of this system to the coordinator (repeatable): zephyr, "
+            "esp-idf, yocto, or command (a plan's own build command). "
             "They run in this home with its config.yaml's build limits.",
         ),
     ] = None,
@@ -123,9 +124,11 @@ def _serve(
         from jigworks.station.inventory import Inventory
 
         inv = Inventory()
-    unknown = [s for s in offers if s != "yocto"]
+    unknown = [s for s in offers if s not in BUILDS]
     if unknown:
-        typer.echo(f"can't offer builds of {', '.join(unknown)}: only yocto, for now", err=True)
+        typer.echo(
+            f"can't offer builds of {', '.join(unknown)}: only {', '.join(BUILDS)}", err=True
+        )
         raise typer.Exit(2)
     dial_out = bool(coordinator) and not advertise
     listen = listen or ("127.0.0.1:8790" if dial_out else "0.0.0.0:8790")
@@ -195,6 +198,8 @@ def _serve(
 
 
 RUNS = ("sims", "tests")
+# what --builds offers: a build system, or "command" (a plan's own build command)
+BUILDS = ("command", "esp-idf", "yocto", "zephyr")
 
 
 @app.command()

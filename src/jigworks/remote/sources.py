@@ -70,18 +70,27 @@ def pack(root: Path) -> tuple[bytes, str]:
 
 
 def unpack(tarball: Path, dest: Path) -> Path:
-    """Unpack a source tarball into ``dest`` (once: kept by its hash) and return it."""
+    """Unpack a source tarball into ``dest`` (once: kept by its hash) and return it. Jobs of
+    one run may unpack it at once: each into a directory of its own, the first rename wins."""
     if (dest / ".complete").exists():
         return dest
     import shutil
+    import tempfile
 
-    tmp = dest.with_name(dest.name + ".tmp")
-    for stale in (tmp, dest):  # an unpack cut short
-        if stale.exists():
-            shutil.rmtree(stale)
-    tmp.mkdir(parents=True)
-    with tarfile.open(tarball, "r:gz") as tar:
-        tar.extractall(tmp, filter="data")  # no absolute paths, links out or devices
-    (tmp / ".complete").touch()
-    tmp.rename(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists():  # an unpack cut short
+        shutil.rmtree(dest, ignore_errors=True)
+    tmp = Path(tempfile.mkdtemp(prefix=dest.name + ".", suffix=".tmp", dir=dest.parent))
+    try:
+        with tarfile.open(tarball, "r:gz") as tar:
+            tar.extractall(tmp, filter="data")  # no absolute paths, links out or devices
+        (tmp / ".complete").touch()
+        try:
+            tmp.rename(dest)
+        except OSError:
+            if not (dest / ".complete").exists():  # not another job's complete copy
+                raise
+    finally:
+        if tmp.exists():
+            shutil.rmtree(tmp, ignore_errors=True)
     return dest
