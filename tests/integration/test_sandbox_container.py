@@ -209,3 +209,122 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(
         check=False,
     ).stdout.split()
     assert left == [], left
+
+
+# A test that asks for a secret (decision 0016): it reports what it got, if it runs at all.
+SECRET_PROBE = r"""
+import json, os
+from pathlib import Path
+
+got = {k: v for k, v in os.environ.items() if k in ("SIGNING_KEY", "JIGWORKS_SECRETS_DIR")}
+(Path(os.environ["JIGWORKS_OUT"]) / "secret-probe.json").write_text(json.dumps(sorted(got)))
+(Path(os.environ["JIGWORKS_OUT"]) / "junit.xml").write_text(
+    '<testsuite name="p"><testcase name="none"' + ("/>" if not got else '><failure message="got"/></testcase>') + "</testsuite>"
+)
+"""
+
+SECRET_URL = "https://github.com/acme/fw.git"
+SECRET_VALUE = "sandbox-must-never-see-this-0123456789"
+
+
+@pytest.mark.parametrize("backend", BACKENDS or ["none"])
+def test_an_untrusted_plan_asking_for_a_secret_gets_none(
+    backend, project, home, tmp_path, monkeypatch
+):
+    """Decision 0016, section 5.2: an approved run's job that names a secret is broken by the
+    coordinator; and if a coordinator got it wrong, the sandboxed worker refuses the values
+    (defence in depth). Either way the test never runs with them and nothing keeps them."""
+    from jigworks.home import RepoConfig, SecretConfig
+    from jigworks.secrets import Broker, Delivery
+
+    monkeypatch.setenv("JW_SANDBOX_SECRET", SECRET_VALUE)
+    cfg = Config(
+        repos=[RepoConfig(url=SECRET_URL)],
+        secrets=[
+            SecretConfig.model_validate(
+                {
+                    "name": "SIGNING_KEY",
+                    "value": "env:JW_SANDBOX_SECRET",
+                    "projects": "*",
+                    "refs": ["*"],
+                    "events": ["push", "tag", "pr", "schedule", "manual", "submit"],
+                }
+            )
+        ],
+    )
+    (project / "secret_probe.py").write_text(SECRET_PROBE)
+    plan = project / "jigworks.yaml"
+    plan.write_text(
+        plan.read_text().replace(
+            "  - id: smoke\n",
+            "  - id: probe\n    runner: command\n    args: [python3, secret_probe.py]\n"
+            "    secrets: [SIGNING_KEY]\n    timeout: 120s\n"
+            "    variants:\n      host: { provider: native_sim, target: native_sim }\n"
+            "  - id: smoke\n",
+            1,
+        )
+    )
+
+    class Wrong(Broker):
+        """A coordinator that hands values to anything (what the worker must not trust)."""
+
+        def check_run(self, prepared):
+            return {}
+
+        def deliveries(self, prepared, job, attempt, worker):
+            return [Delivery("SIGNING_KEY", SECRET_VALUE)]
+
+    grants = Grants()
+    worker_root = tmp_path / "worker"
+    worker_root.mkdir(parents=True)
+    sb = Sandbox(
+        backend,
+        SandboxConfig(default_image=IMAGE, allow_rootful=True),
+        worker_root / "sandbox-home",
+    )
+    runs = []
+    with (
+        proxy_server(grants) as url,
+        loopback_agent(
+            Inventory(),
+            worker_root,
+            name="sbx",
+            tunnel=False,
+            runs=["sims"],
+            coordinator=url,
+            sandbox=sb,
+        ) as lb,
+    ):
+        worker = BuildAgent(lb.agent.name, lb.url, lb.agent.key, [], [], ["sims"], ENGINE)
+        for broker in (None, Wrong()):
+            engine = Engine(home, cfg, grants=grants, proxy_url=url, build_agents=lambda: [worker])
+            if broker is not None:
+                engine.secrets = broker
+            runs.append(
+                engine.execute(
+                    engine.prepare(
+                        RunRequest(
+                            plan_root=project,
+                            repo=SECRET_URL,
+                            ref="main",
+                            event="push",
+                            trust="approved",
+                            filters=Filters(tests=["probe"]),
+                        )
+                    )
+                )
+            )
+    tree = ResultsTree(home.results)
+    codes = []
+    for run in runs:
+        (rec,) = [
+            r for r in (tree.read_record(p) for p in tree.records(run.run_id)) if r.kind == "test"
+        ]
+        assert rec.status == "broken", (rec.status, rec.diagnoses)
+        codes.append(rec.diagnoses[0].code)
+    assert codes == ["secret_not_bound", "secrets_refused"]
+    assert not list(home.results.rglob("secret-probe.json"))  # it never ran
+    for root in (home.root, worker_root):
+        for p in root.rglob("*"):
+            if p.is_file() and not p.is_symlink():
+                assert SECRET_VALUE.encode() not in p.read_bytes(), p

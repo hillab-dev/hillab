@@ -154,6 +154,8 @@ class Agent:
                         else {}
                     ),
                     **({"untrusted_only": True} if self.jobs.untrusted_only else {}),
+                    # it takes secrets for trusted attempts (decision 0016)
+                    "secrets": self.jobs.takes_secrets(),
                 }
                 if self.jobs is not None
                 else {}
@@ -567,6 +569,12 @@ def create_agent_app(agent: Agent) -> Any:
         try:
             return fn(*args)
         except JobError as e:
+            if e.code:  # a stable code the coordinator acts on (secrets_refused)
+                raise AgentError(
+                    e.status,
+                    str(e),
+                    {"type": "DriverError", "code": e.code, "message": str(e)},
+                ) from None
             raise AgentError(e.status, str(e)) from None
 
     @app.post("/jobs", status_code=201)

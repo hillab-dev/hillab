@@ -59,6 +59,38 @@ class BuildContext:
     sandbox: Any = None
     # an untrusted Yocto build's mirrors: the trusted downloads/ and sstate/ (their parent)
     yocto_mirrors: Path | None = None
+    # a trusted build's secrets (decision 0016): secrets.deliver.Delivered, never a sandbox's.
+    # On the host their variables; in a container -e NAME and the files read-only
+    secrets: Any = None
+
+
+def _secret_env(ctx: BuildContext, container: bool) -> dict[str, str]:
+    """The variables a build's secrets add to its client process (values included)."""
+    sec = ctx.secrets
+    if sec is None or ctx.sandbox is not None:
+        return {}
+    from jigworks.secrets.deliver import CONTAINER_DIR, ENV_DIR
+
+    env = dict(sec.env)
+    if container and sec.dir is not None:
+        env[ENV_DIR] = CONTAINER_DIR
+    return env
+
+
+def _secret_mounts(ctx: BuildContext) -> dict[str, Any]:
+    """For ``run_argv``: the secrets' names (-e NAME) and their files, read-only."""
+    sec = ctx.secrets
+    if sec is None or ctx.sandbox is not None or not sec.names:
+        return {}
+    from jigworks.secrets.deliver import mount_args
+
+    return mount_args(sec)
+
+
+def _preexec(ctx: BuildContext) -> Any:
+    from jigworks.secrets.deliver import no_core_dumps
+
+    return no_core_dumps if ctx.secrets is not None and ctx.secrets.names else None
 
 
 def build_command(
@@ -215,7 +247,7 @@ def _run_build(
                 [base.get("NSI_BUILD_C_OPTIONS", "")]
                 + [f"-ffile-prefix-map={p}={to}" for p, to in maps.items()]
             ).strip()
-    env = base | own
+    env = base | own | _secret_env(ctx, container=False)
     record = TestRecord(
         kind="build",
         test_id=f"{ctx.plan.name}/build:{build.id}",
@@ -291,15 +323,18 @@ def _run_build(
             )
             record.environment["sandbox"] = {**ran, "image": ctx.runtime.image}
         else:
+            sec = _secret_mounts(ctx)
             cmd = engine.run_argv(
                 argv,
                 cwd=cwd,
-                env=inner,
+                env=[*inner, *sec.get("env", [])],
                 mounts=mounts,
                 labels={**owner_labels(), "job": ctx.job_id},
                 name=container,
+                ro_mounts=sec.get("ro_mounts"),
             )
-        env = base | inner  # the client passes them on (-e NAME)
+        # the client passes them on (-e NAME)
+        env = base | inner | _secret_env(ctx, container=True)
     shell = isinstance(cmd, str)
     printable = cmd if shell else shlex.join(cmd)
     with log_path.open("w") as log:
@@ -315,6 +350,7 @@ def _run_build(
                 stderr=subprocess.STDOUT,
                 timeout=ctx.timeout_s,
                 check=False,
+                preexec_fn=_preexec(ctx),
             )
             rc: int | None = proc.returncode
         except subprocess.TimeoutExpired:
@@ -516,19 +552,21 @@ def _run_yocto(
         # the kas image's entrypoint runs kas with these arguments
         from jigworks.station.container import owner_labels
 
+        sec = _secret_mounts(ctx)
         return engine.run_argv(
             kas_args,
             cwd=ctx.plan_root,
-            env=own,
+            env=[*own, *sec.get("env", [])],
             mounts=mounts,
             labels={**owner_labels(), "job": ctx.job_id},
             name=name,
             entry_user=True,
             cpus=ctx.cpus,
             memory=ctx.memory,
+            ro_mounts=sec.get("ro_mounts"),
         )
 
-    env = base | own
+    env = base | own | _secret_env(ctx, container=engine is not None)
     deadline = t0 + ctx.timeout_s
     name = f"jw-build-{ctx.job_id}-{ctx.attempt}".lower()
     rc: int | None = 0
@@ -570,7 +608,9 @@ def _run_yocto(
                         ["shell", kasfile, "-c", f"bitbake -c clean {' '.join(recipes)}"],
                         f"{name}-clean",
                     )
-                    rc = _run_logged(clean, ctx.plan_root, env, log, deadline, engine, name)
+                    rc = _run_logged(
+                        clean, ctx.plan_root, env, log, deadline, engine, name, _preexec(ctx)
+                    )
                     if rc != 0:
                         break
             marker.write_text(str(log_path))
@@ -578,7 +618,7 @@ def _run_yocto(
             cmd = argv(["build", kasfile], name)
             log.write(f"$ {shlex.join(cmd)}\n")
             log.flush()
-            rc = _run_logged(cmd, ctx.plan_root, env, log, deadline, engine, name)
+            rc = _run_logged(cmd, ctx.plan_root, env, log, deadline, engine, name, _preexec(ctx))
             log.flush()
             _save_last_log(log_path, start, work / yocto.LAST_LOG)
             if rc == 0:
@@ -670,8 +710,10 @@ def _run_logged(
     deadline: float,
     engine: ContainerEngine | None,
     name: str,
+    preexec: Any = None,
 ) -> int | None:
-    """Run ``cmd`` into ``log`` until ``deadline``: its exit code, None on timeout."""
+    """Run ``cmd`` into ``log`` until ``deadline``: its exit code, None on timeout.
+    ``preexec``: a build with secrets gets no core dumps."""
     try:
         proc = subprocess.run(
             cmd,
@@ -681,6 +723,7 @@ def _run_logged(
             stderr=subprocess.STDOUT,
             timeout=max(1.0, deadline - time.monotonic()),
             check=False,
+            preexec_fn=preexec,
         )
         return proc.returncode
     except subprocess.TimeoutExpired:
