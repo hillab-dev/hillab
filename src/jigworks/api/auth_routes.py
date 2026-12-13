@@ -94,6 +94,14 @@ def _forget(resp: Response, name: str) -> None:
     resp.set_cookie(name, "", max_age=0, path="/", secure=True, httponly=True, samesite="lax")
 
 
+def _unrecorded(what: str, e: AuditUnavailable) -> str:
+    """A revocation that went ahead without its audit event: taking access away matters more
+    than the record (as ``jigworks token revoke``), but the caller hears (503) it wasn't
+    recorded. Logged as a warning; the error message is returned."""
+    log.warning("revoked %s, but the revocation isn't in the audit log: %s", what, e)
+    return f"audit_unavailable: revoked {what}, but the revocation isn't in the audit log: {e}"
+
+
 def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool) -> APIRouter:
     """The routes; ``need(action)`` is the dependency every route declares its action with."""
     config = getattr(daemon, "config", None)
@@ -158,9 +166,12 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         )
 
     def caller(request: Request) -> tuple[Principal | None, dict[str, Any] | None]:
-        """Whoever sent this: a session (bearer or cookie, with its row) or a token."""
+        """Whoever sent this: a session (bearer or cookie, with its row) or a token. An
+        ``Authorization: Bearer`` header with nothing after it is a 401, never the cookie."""
         header = request.headers.get("authorization", "")
         bearer = header.removeprefix("Bearer ").strip() if header.startswith("Bearer ") else ""
+        if header.startswith("Bearer ") and not bearer:
+            raise HTTPException(401, "an empty bearer: send a token or a session after Bearer")
         if bearer.startswith(SESSION_PREFIX) or (not bearer and request.cookies.get(COOKIE)):
             row = store().row_for(request, bearer or None)
             return (store().principal(row), row) if row is not None else (None, None)
@@ -228,7 +239,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             ident = p.exchange(code, redirect_uri(p.name), pending.verifier, pending.nonce)
         except oidc.LoginError as e:
             return refuse(e.reason, "The provider's answer didn't check out. Start again.")
-        if not oidc.identity_allowed(ident, p.config):
+        if not oidc.identity_allowed(ident, p.config, getattr(daemon, "home", None)):
             return refuse(
                 "not_allowed",
                 f"{ident.login} may not log in here through {p.name}.",
@@ -258,22 +269,33 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         who, row = caller(request)
         if who is None or row is None:
             raise HTTPException(401, "not logged in")
-        why = store().check_csrf(request, who)
+        # the session came from the bearer only if one was sent (caller() refuses an empty one)
+        via_bearer = request.headers.get("authorization", "").startswith("Bearer ")
+        why = store().check_csrf(request, who, via_bearer=via_bearer)
         if why:
             raise HTTPException(403, why)
+        unaudited: AuditUnavailable | None = None
         if all_:
-            # required, and before the revocation: no record, no revocation
-            audit.emit(
-                "auth.session_revoked",
-                actor=who,
-                subject=Subject("person", who.id),
-                scope="all",
-            )
+            try:
+                audit.emit(
+                    "auth.session_revoked",
+                    actor=who,
+                    subject=Subject("person", who.id),
+                    scope="all",
+                )
+            except AuditUnavailable as e:
+                unaudited = e
             n = store().revoke_person(row["provider"], row["subject"])
         else:
             n = int(store().revoke(row["id"]))
-        audit.emit("auth.logout", actor=who, subject=Subject("session", row["id"]), all=all_)
-        resp = JSONResponse({"ok": True, "revoked": n})
+        if unaudited is not None:
+            resp = JSONResponse(
+                {"error": _unrecorded(f"{n} sessions of {who.name}", unaudited), "revoked": n},
+                status_code=503,
+            )
+        else:
+            audit.emit("auth.logout", actor=who, subject=Subject("session", row["id"]), all=all_)
+            resp = JSONResponse({"ok": True, "revoked": n})
         _forget(resp, COOKIE)
         return resp
 
@@ -306,8 +328,19 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         return out
 
     # -------------------------------------------------------------- the device flow
+    def _not_web() -> Response:
+        # a command line's session can't approve another: it would renew itself for ever
+        return _page(
+            "Refused",
+            "<p>Only a browser login can approve a command line. Log in at "
+            "<a href='/auth/login'>/auth/login</a>.</p>",
+            403,
+        )
+
     def device_page(request: Request, code: str | None) -> Response:
         row = store().row_for(request, None)  # a browser's cookie, never a bearer
+        if row is not None and row["kind"] != "web":
+            return _not_web()
         if row is None:
             back = "/auth/device" + (f"?code={quote(code)}" if code else "")
             return RedirectResponse(f"/auth/login?next={quote(back, safe='')}", status_code=302)
@@ -378,6 +411,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         row = store().row_for(request, None)
         if row is None:
             return _page("Not logged in", "<p>Log in first.</p>", 401)
+        if row["kind"] != "web":
+            return _not_web()
         if request.headers.get("origin", "") != oidc.origin(public()):
             return _page("Refused", "<p>Cross-site request refused.</p>", 403)
         if not csrf or not secrets.compare_digest(csrf, row["csrf"]):
@@ -429,7 +464,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         store().devices.pop(key, None)  # used once
         approver = d.approved_by or {}
         live = store().get(str(approver.get("id")))
-        if live is None or store().refusal(live, t) is not None:
+        if live is None or live["kind"] != "web" or store().refusal(live, t) is not None:
             raise HTTPException(400, "access_denied")
         groups = store().principal(live).groups
         ident = oidc.Identity(
@@ -446,7 +481,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             kind="cli",
             client_addr=d.client_addr,
             client_agent=d.client_agent,
-            authenticated_at=live["authenticated_at"],
+            authenticated_at=live["authenticated_at"],  # not now: no fresher than the login
+            expires_by=live["expires_at"],  # never outlives the session that approved it
         )
         who = store().principal(row)
         audit.emit(
@@ -489,14 +525,19 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         row = store().get(session_id)
         if row is None or row["revoked_at"] is not None:
             raise HTTPException(404, f"no live session {session_id}")
-        # required, and before the revocation: no record, no revocation
-        audit.emit(
-            "auth.session_revoked",
-            actor=who,
-            subject=Subject("session", session_id),
-            person=f"{row['provider']}:{row['login']}",
-        )
+        unaudited: AuditUnavailable | None = None
+        try:
+            audit.emit(
+                "auth.session_revoked",
+                actor=who,
+                subject=Subject("session", session_id),
+                person=f"{row['provider']}:{row['login']}",
+            )
+        except AuditUnavailable as e:
+            unaudited = e
         store().revoke(session_id)
+        if unaudited is not None:
+            raise HTTPException(503, _unrecorded(f"session {session_id}", unaudited))
         return {"ok": True}
 
     return r

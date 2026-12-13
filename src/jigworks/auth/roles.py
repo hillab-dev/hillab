@@ -276,6 +276,7 @@ def validate_config(config: Config) -> list[str]:
         return errors
 
     providers = {p.name for p in config.auth.providers}
+    oidc_providers = {p.name for p in config.auth.providers if p.kind == "oidc"}
     for path, text, star_ok in _subject_paths(config):
         try:
             s = parse_subject(text)
@@ -290,6 +291,13 @@ def validate_config(config: Config) -> list[str]:
             errors.append(
                 f"{path}: {text!r} names provider {s.provider!r}, not one of auth.providers "
                 f"({known})"
+            )
+        elif s.kind == "login" and s.provider in oidc_providers:
+            # an OIDC login is preferred_username: the provider may let people change it
+            errors.append(
+                f"{path}: {text!r} is a login at OpenID Connect provider {s.provider!r}, which "
+                f"isn't stable; use {s.provider}:id/<sub> (the ID token's sub) or a group, "
+                f"{s.provider}:@<group>"
             )
     seen: dict[str, int] = {}
     for i, repo in enumerate(config.repos):
