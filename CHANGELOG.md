@@ -4,6 +4,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.14.1 (security fixes for untrusted source; the coordinator runs no build tools)
+
+Found during M3's bench checks: two ways an untrusted commit's source reached past the sandbox,
+and build tools the coordinator still ran with `execution.local: false`. Upgrade coordinators
+and workers that take untrusted runs.
+
 * Security: the source sent to a worker or build agent no longer follows symlinks. A link
   inside the tree goes as a link; one leading out of it is left out. Before, a commit could link
   to a file of the coordinator's (`tokens.json`, `secrets.env`) and have its content packed into
