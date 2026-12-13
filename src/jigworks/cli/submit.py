@@ -1,15 +1,297 @@
 """``jigworks submit``: an existing CI job hands HIL work to a coordinator and waits
-(decision 0016, section 7). Stream E: hidden until built."""
+(decision 0016, section 7)."""
 
 from __future__ import annotations
 
+import json
+import os
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Annotated, Any, NoReturn
+
 import typer
 
-from jigworks.cli import app
+from jigworks.cli import JsonOpt, app
+from jigworks.cli.output import emit_json
+
+# Exit codes: the gate's result, then what kept us from knowing it.
+PASSED, FAILED, BROKEN, TIMEOUT = 0, 1, 2, 3
+OUTCOME_EXIT = {"passed": PASSED, "failed": FAILED}
+DONE = frozenset({"passed", "failed", "incomplete", "awaiting_approval", "error"})
+UNREACHABLE_FOR = 60.0  # seconds the coordinator may be unreachable while we wait
 
 
-@app.command("submit", hidden=True)
-def submit() -> None:
-    """Start a run on a coordinator and wait for its gate."""
-    typer.echo("not built yet (decision 0016, M4)", err=True)
-    raise typer.Exit(2)
+class Unreachable(Exception):
+    pass
+
+
+class Refused(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+class Coordinator:
+    """The few calls ``submit`` makes, over HTTP(S), with the status kept."""
+
+    def __init__(self, url: str, credential: str):
+        self.base = url.rstrip("/")
+        self.credential = credential
+
+    def call(
+        self, method: str, path: str, body: dict[str, Any] | None = None, timeout: float = 60
+    ) -> Any:
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(self.base + path, data=data, method=method)
+        req.add_header("Authorization", f"Bearer {self.credential}")
+        if data is not None:
+            req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            try:
+                payload = json.loads(e.read() or b"{}")
+                msg = payload.get("error") or payload.get("detail") or f"HTTP {e.code}"
+            except ValueError:
+                msg = f"HTTP {e.code}"
+            raise Refused(e.code, str(msg)) from e
+        except (OSError, ValueError) as e:  # URLError, timeouts, a reset, a non-JSON answer
+            raise Unreachable(str(getattr(e, "reason", e))) from e
+
+
+# ------------------------------------------------------------------ where the commit comes from
+def _git(cwd: Path, *args: str) -> str | None:
+    try:
+        out = subprocess.run(
+            ["git", *args], cwd=cwd, capture_output=True, text=True, timeout=10, check=False
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.strip() or None if out.returncode == 0 else None
+
+
+def source_defaults(env: Mapping[str, str], cwd: Path) -> dict[str, str | None]:
+    """The repo, ref and commit to submit: a GitHub Actions job's (``GITHUB_*``) when present,
+    else the git checkout in ``cwd``."""
+    if env.get("GITHUB_REPOSITORY"):
+        server = (env.get("GITHUB_SERVER_URL") or "https://github.com").rstrip("/")
+        return {
+            "repo": f"{server}/{env['GITHUB_REPOSITORY']}",
+            "ref": env.get("GITHUB_REF") or None,
+            "commit": env.get("GITHUB_SHA") or None,
+        }
+    return {
+        "repo": _git(cwd, "remote", "get-url", "origin"),
+        "ref": _git(cwd, "symbolic-ref", "-q", "HEAD"),
+        "commit": _git(cwd, "rev-parse", "HEAD"),
+    }
+
+
+def _same_repo(a: str, b: str) -> bool:
+    from jigworks.api.webhooks import norm_url
+
+    return norm_url(a) == norm_url(b)
+
+
+# ------------------------------------------------------------------ the command
+@app.command("submit")
+def submit(
+    url: Annotated[
+        str,
+        typer.Option(
+            "--url", envvar="JIGWORKS_URL", help="The coordinator, e.g. https://ci.example"
+        ),
+    ],
+    repo: Annotated[
+        str | None, typer.Option("--repo", help="Repo URL; default: the CI job's, else origin.")
+    ] = None,
+    ref: Annotated[
+        str | None, typer.Option("--ref", help="Branch or tag; default: the CI job's, else HEAD's.")
+    ] = None,
+    commit: Annotated[
+        str | None, typer.Option("--commit", help="Commit SHA; default: the CI job's, else HEAD.")
+    ] = None,
+    plan: Annotated[
+        str | None,
+        typer.Option(
+            "--plan", help="The plan's path in the repo (the coordinator's config decides)."
+        ),
+    ] = None,
+    test: Annotated[
+        list[str] | None, typer.Option("--test", "-T", help="Only these tests.")
+    ] = None,
+    variant: Annotated[
+        list[str] | None, typer.Option("--variant", "-V", help="Only these variants.")
+    ] = None,
+    only: Annotated[
+        list[str] | None,
+        typer.Option("--only", help="Only these variant kinds: host, emulated, hardware."),
+    ] = None,
+    target: Annotated[
+        list[str] | None, typer.Option("--target", "-t", help="Only these targets.")
+    ] = None,
+    builds_only: Annotated[bool, typer.Option("--builds-only", help="Only build.")] = False,
+    wait: Annotated[
+        bool, typer.Option("--wait/--no-wait", help="Wait for the run and exit with its result.")
+    ] = True,
+    timeout: Annotated[
+        str | None, typer.Option("--timeout", help="Stop waiting after this long, e.g. 30m.")
+    ] = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Start a run on a coordinator and wait for its gate.
+
+    Authenticates with JIGWORKS_TOKEN (a token with the submit scope), else the session from
+    `jigworks login`. Exit code: 0 passed, 1 failed, 2 broken, incomplete or a usage error,
+    3 timed out or the coordinator unreachable.
+    """
+    from jigworks.sched.client import credential_for
+    from jigworks.util.timefmt import parse_duration
+
+    out: dict[str, Any] = {"url": url}
+
+    def finish(code: int, message: str | None = None) -> NoReturn:
+        if message:
+            out["message"] = message
+            if not json_out:
+                typer.echo(message, err=True)
+        out["exit_code"] = code
+        if json_out:
+            emit_json("submit", out, ok=code == PASSED)
+        raise typer.Exit(code)
+
+    deadline: float | None = None
+    if timeout is not None:
+        try:
+            deadline = time.monotonic() + parse_duration(timeout)
+        except ValueError as e:
+            finish(BROKEN, str(e))
+    kinds = list(only) if only else None
+    if kinds and not set(kinds) <= {"host", "emulated", "hardware"}:
+        finish(BROKEN, "--only takes host, emulated or hardware")
+    credential = credential_for(url)
+    if not credential:
+        finish(
+            BROKEN, f"no credentials for {url}: set JIGWORKS_TOKEN or run `jigworks login {url}`"
+        )
+
+    src = source_defaults(os.environ, Path.cwd())
+    if repo is None:
+        repo = src["repo"]
+    elif not (src["repo"] and _same_repo(repo, src["repo"])):
+        src = {"repo": None, "ref": None, "commit": None}  # another repo: nothing to default from
+    if not repo:
+        finish(BROKEN, "give --repo (no GitHub Actions environment and no git origin here)")
+    if commit is None and ref is None:
+        ref, commit = src["ref"], src["commit"]
+    out.update(repo=repo, ref=ref, commit=commit)
+
+    filters = {
+        "tests": test or None,
+        "variants": variant or None,
+        "kinds": kinds,
+        "targets": target or None,
+        "builds_only": builds_only,
+    }
+    body: dict[str, Any] = {"repo": repo, "ref": ref, "commit": commit, "plan": plan}
+    body["filters"] = {k: v for k, v in filters.items() if v}
+    body = {k: v for k, v in body.items() if v is not None}
+    co = Coordinator(url, credential)
+    try:
+        try:
+            started = co.call("POST", "/submit", body)
+        except Refused as e:
+            if e.status not in (404, 405):
+                raise
+            # A coordinator from before `jigworks submit`: today's POST /runs, event manual.
+            if plan is not None:
+                finish(BROKEN, "this coordinator doesn't take --plan; drop it")
+            body.pop("plan", None)
+            started = co.call("POST", "/runs", {**body, "event": "manual"})
+            started.setdefault("event", "manual")
+    except Refused as e:
+        finish(BROKEN, f"refused ({e.status}): {e}")
+    except Unreachable as e:
+        finish(TIMEOUT, f"coordinator unreachable at {url}: {e}")
+    run_id = started["run_id"]
+    run_url = f"{co.base}/runs/{run_id}"
+    out.update(run_id=run_id, run_url=run_url, event=started.get("event"))
+    if not json_out:
+        typer.echo(f"submitted run {run_id}: {run_url}")
+    if not wait:
+        finish(PASSED)
+
+    from jigworks.cli.run import human_listener
+
+    listener = None if json_out else human_listener
+    try:
+        record = _follow(co, run_id, deadline, listener)
+    except TimeoutError:
+        finish(TIMEOUT, f"timed out waiting for run {run_id}; it goes on: {run_url}")
+    except Unreachable as e:
+        finish(TIMEOUT, f"lost the coordinator while waiting for run {run_id}: {e}")
+    except Refused as e:
+        finish(BROKEN, f"refused ({e.status}) while waiting for run {run_id}: {e}")
+    outcome = record.get("outcome")
+    out.update(outcome=outcome, trust=record.get("trust"), run=record)
+    code = OUTCOME_EXIT.get(outcome or "", BROKEN)
+    message = None
+    if outcome == "awaiting_approval":
+        message = f"run {run_id} is untrusted and waits for approval (jigworks approve)"
+    elif outcome == "error" and record.get("message"):
+        message = f"run {run_id}: {str(record['message']).strip().splitlines()[-1]}"
+    finish(code, message)
+
+
+def _remaining(deadline: float | None) -> float:
+    if deadline is None:
+        return float("inf")
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise TimeoutError
+    return left
+
+
+def _follow(co: Coordinator, run_id: str, deadline: float | None, listener: Any) -> dict[str, Any]:
+    """Stream the run's events until it's done (as ``jigworks run`` does through a local
+    daemon), then return its record. Without events (a coordinator restarted since), poll the
+    record. Rides out short outages; raises TimeoutError at ``deadline``."""
+    after = 0
+    events = True
+    down_since: float | None = None
+    while True:
+        wait = min(10.0, max(1.0, _remaining(deadline)))
+        try:
+            if events:
+                try:
+                    res = co.call(
+                        "GET", f"/runs/{run_id}/events?after={after}&wait={wait:.0f}", timeout=45
+                    )
+                except Refused as e:
+                    if e.status != 404:
+                        raise
+                    events = False
+                    continue
+                for ev in res["events"]:
+                    if listener is not None:
+                        listener(ev["kind"], ev["data"])
+                after = res["next"]
+                if res["done"]:
+                    return co.call("GET", f"/runs/{run_id}")
+            else:
+                record = co.call("GET", f"/runs/{run_id}")
+                if record.get("outcome") in DONE:
+                    return record
+                time.sleep(min(3.0, _remaining(deadline)))
+            down_since = None
+        except Unreachable:
+            now = time.monotonic()
+            down_since = down_since or now
+            if now - down_since > UNREACHABLE_FOR:
+                raise
+            time.sleep(min(2.0, _remaining(deadline)))
