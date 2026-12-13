@@ -150,7 +150,10 @@ Workers, the station proxy with attempt tokens and the per-attempt sandbox are b
 - *Since:* untrusted ESP-IDF builds run in the sandbox (`espressif/idf`), and untrusted runs
   prepare the environments they need in a sandbox whose only way out is an egress proxy
   (public HTTPS only); both bench-checked Dec 13.
-- *Still to come:* sandboxed untrusted Yocto builds.
+- *Untrusted Yocto* (Dec 13): on homelab, a worker as its own user (not in the `docker`
+  group) fetched through the egress proxy (46 connections, all public HTTPS), then built
+  `core-image-minimal` offline in 21 min, 1920 of 1926 sstate objects from the trusted cache,
+  mounted read-only. With that, every part of decision 0015 is built.
 
 ### M4 · Identity, secrets and audit (4 weeks)
 
