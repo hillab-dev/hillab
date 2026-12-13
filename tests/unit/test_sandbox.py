@@ -258,7 +258,7 @@ def test_backends_are_named_and_the_network_policy_is_explicit(tmp_path):
         Sandbox("firecracker", SandboxConfig(), tmp_path)
     assert e.value.code == "sandbox_unknown"
     sb = Sandbox("podman", SandboxConfig(), tmp_path)
-    with pytest.raises(SandboxError) as e:  # egress: the environment-preparing sandbox, next
+    with pytest.raises(SandboxError) as e:  # egress: only through its proxy
         sb.argv(
             _prep(),
             "n",
@@ -270,4 +270,4 @@ def test_backends_are_named_and_the_network_policy_is_explicit(tmp_path):
             labels={},
             network="egress",
         )
-    assert e.value.code == "sandbox_unsupported"
+    assert e.value.code == "sandbox_setup_failed"

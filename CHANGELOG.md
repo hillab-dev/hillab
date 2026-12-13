@@ -4,6 +4,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+* Untrusted runs prepare the environments they need (decision 0015, section 6): a new west
+  manifest or Zephyr version, an ESP-IDF release. Each command runs in a sandbox whose only way
+  out is the worker's egress proxy (`remote/egress.py`): HTTPS to public addresses only, never
+  loopback, the LAN, Tailscale or the coordinator, each connection logged in the environment's
+  build log. They go to the worker's `envs-untrusted/` and `toolchains-untrusted/`, which
+  trusted runs never use; untrusted runs use trusted environments read-only. Before, such a
+  run failed with `environment_needs_trust`.
 * Sandbox backends (decision 0015, section 6): the sandbox is an interface (`check`, `prepare`,
   `command`, `register`, `describe`) with a written contract, and the escape tests are its
   conformance suite (`JIGWORKS_TEST_SANDBOX`). `--sandbox podman` and `docker` are its `oci`

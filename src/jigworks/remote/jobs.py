@@ -297,6 +297,20 @@ class AgentJobs:
                     diagnoses=[DiagnosisRecord(code=e.code, kind="test", message=str(e))],
                 )
             wrap = self.sandbox.build_wrap({**owner_labels(), "job": job_id})
+            if not trusted:
+                # an environment it needs and nobody prepared: in an egress sandbox, into
+                # this worker's untrusted environments (decision 0015, section 6)
+                from jigworks.remote.sandbox import preparer
+
+                sb = self.sandbox
+                h = self.home
+                engine.env_sandbox = lambda: preparer(
+                    sb,
+                    rw=[h.envs_untrusted, h.toolchains_untrusted],
+                    ro=[h.envs, h.toolchains],
+                    labels={**owner_labels(), "job": job_id},
+                    coordinator=self.coordinator,
+                )
         pins: dict[str, str] = {}
         for raw in (body.get("env_pins") or {}).get(build.id, []):
             rec = EnvironmentRecord.model_validate(raw)

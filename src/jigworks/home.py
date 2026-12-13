@@ -326,6 +326,16 @@ class Home:
         return self.root / "envs"
 
     @property
+    def envs_untrusted(self) -> Path:
+        """Environments an untrusted run prepared in a sandbox (decision 0015): only
+        untrusted runs use them."""
+        return self.root / "envs-untrusted"
+
+    @property
+    def toolchains_untrusted(self) -> Path:
+        return self.root / "toolchains-untrusted"
+
+    @property
     def socket(self) -> Path:
         """The daemon's Unix socket. Unix socket paths are limited to ~104 bytes, so long homes
         use a short path under /tmp derived from the home path."""

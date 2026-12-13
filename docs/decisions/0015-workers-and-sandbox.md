@@ -172,6 +172,22 @@ backend.
   * has CPU, memory, process and size limits, and the job's timeout as wall time;
   * leaves nothing behind: stopped by name, and swept by label at start and after each job;
   * says what it used, for the record (`environment.sandbox`: backend, runtime, image digest).
+* **Egress is a proxy, not a network.** A sandbox with the `egress` policy still has no
+  network of its own. Its only way out is a Unix socket to an HTTPS proxy the worker runs for
+  that one command (`remote/egress.py`), reached through `HTTPS_PROXY` and a forwarder inside.
+  The proxy takes `CONNECT` to port 443 only, resolves the host itself, refuses any name that
+  resolves to an address that isn't public (loopback, the LAN, link-local, CGNAT and so
+  Tailscale) or is the coordinator's, connects to the address it checked, and logs every
+  request into the environment's build log. No firewall rules, no root, and every backend gets
+  the same policy.
+* **Untrusted environments.** On a sandboxed worker an untrusted run that needs an environment
+  nobody prepared (a new west manifest or Zephyr version, an ESP-IDF release) prepares it:
+  each command (`west init`, `west update`, the venv's `pip`, `west sdk install`, ESP-IDF's
+  `install.sh`) runs in an `egress` sandbox of the system's image, writing only the worker's
+  `envs-untrusted/` and `toolchains-untrusted/`. It reads the trusted environments and git
+  store and never writes them (no `_stash` into the store). Trusted runs never list the
+  untrusted directories; untrusted runs use both. A preparation that fails, a refusal by the
+  proxy included, is the run's own failure (`environment_failed`), not a station's.
 * **The interface** (`remote/sandbox.py`). The worker and the build runner talk only to it,
   never to an engine:
   * `check()`: at the worker's start, that the backend works and is unprivileged;

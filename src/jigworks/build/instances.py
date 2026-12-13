@@ -35,7 +35,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -231,13 +231,28 @@ class Builder:
     progress: Progress = lambda msg: None
     prune: Callable[[float], Any] | None = None  # frees space: called with the GB needed
     # False for an untrusted run (decision 0015): it uses environments already here, and
-    # preparing one (west, pip, SDK installs: the plan's code, with the network) is refused
+    # preparing one (west, pip, SDK installs: the plan's code, with the network) is refused,
+    # unless ``sandboxed`` runs it: in a sandbox whose only way out is the worker's egress
+    # proxy, writing only this builder's own (untrusted) directories
     may_build: bool = True
+    # (system, argv, cwd, env, log, timeout) -> exit status
+    sandboxed: Callable[[str, list[str], Path, dict[str, str], Path, float], int] | None = None
+    # other environments' directories, used as they are (a trusted worker's, for an untrusted
+    # run): listed, read, never written
+    also: list[Path] = field(default_factory=list)
+
+    @property
+    def inside(self) -> bool:
+        """Commands run in the sandbox: its own west and python, nothing of this host's."""
+        return not self.may_build and self.sandboxed is not None
+
+    def _west(self) -> str:
+        return "west" if self.inside else tool("west")
 
     # -- running things
 
     def _may(self) -> None:
-        if not self.may_build:
+        if not self.may_build and self.sandboxed is None:
             raise InstanceError(
                 "an untrusted run uses only environments a trusted run already prepared on "
                 "this machine, and this one isn't (environment_needs_trust): run the plan's "
@@ -251,9 +266,36 @@ class Builder:
         log: Path,
         env: dict[str, str] | None = None,
         timeout: float = 3600,
+        system: str = "zephyr",
     ) -> None:
         self._may()
         log.parent.mkdir(parents=True, exist_ok=True)
+        if self.inside:
+            assert self.sandboxed is not None
+            with log.open("a") as out:
+                out.write(f"$ {' '.join(argv)}  (in a sandbox, through the egress proxy)\n")
+            try:
+                code = self.sandboxed(system, argv, cwd, dict(env or {}), log, timeout)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                raise InstanceError(f"{argv[0]}: {e} (log: {log})") from e
+            res = subprocess.CompletedProcess(argv, code)
+        else:
+            res = self._host(argv, cwd, log, env, timeout)
+        if res.returncode != 0:
+            tail = [ln for ln in log.read_text(errors="replace").splitlines() if ln.strip()][-3:]
+            raise InstanceError(
+                f"{' '.join(Path(a).name if i == 0 else a for i, a in enumerate(argv[:3]))} "
+                f"failed ({res.returncode}): {' | '.join(tail)} (log: {log})"
+            )
+
+    def _host(
+        self,
+        argv: list[str],
+        cwd: Path,
+        log: Path,
+        env: dict[str, str] | None,
+        timeout: float,
+    ) -> subprocess.CompletedProcess[bytes]:
         with log.open("a") as out:
             out.write(f"$ {' '.join(argv)}\n")
             out.flush()
@@ -269,12 +311,7 @@ class Builder:
                 )
             except (OSError, subprocess.TimeoutExpired) as e:
                 raise InstanceError(f"{Path(argv[0]).name}: {e} (log: {log})") from e
-        if res.returncode != 0:
-            tail = [ln for ln in log.read_text(errors="replace").splitlines() if ln.strip()][-3:]
-            raise InstanceError(
-                f"{' '.join(Path(a).name if i == 0 else a for i, a in enumerate(argv[:3]))} "
-                f"failed ({res.returncode}): {' | '.join(tail)} (log: {log})"
-            )
+        return res
 
     def _room(self) -> None:
         self._may()
@@ -306,14 +343,27 @@ class Builder:
             try:
                 (inst / "manifest").mkdir(parents=True)
                 (inst / "manifest" / "west.yml").write_text(spec.manifest)
-                west = tool("west")
+                west = self._west()
                 self._run([west, "init", "-l", "manifest"], inst, log)
-                store = self.envs_dir / "git"
-                cache = ["--name-cache", str(store)] if store.is_dir() else []
+                # the store of git objects: this builder's, else (untrusted) the trusted one's,
+                # which a sandbox reads only
+                stores = [d / "git" for d in (self.envs_dir, *self.also)]
+                store = next((g for g in stores if g.is_dir()), None)
+                cache = ["--name-cache", str(store)] if store is not None else []
+                if (
+                    self.inside
+                    and seed is not None
+                    and not any(
+                        seed.resolve().is_relative_to(d.resolve())
+                        for d in (self.envs_dir, *self.also)
+                    )
+                ):
+                    seed = None  # a workspace the sandbox can't see
                 if seed is not None and seed.is_dir() and not _shallow(seed / "zephyr"):
                     cache += ["--path-cache", str(seed)]  # after the store (west's priority)
                 self._run([west, "update", "--narrow", *cache], inst, log, timeout=4 * 3600)
-                self._stash(inst, spec.id, log)
+                if not self.inside:  # an untrusted workspace never feeds the shared store
+                    self._stash(inst, spec.id, log)
                 self._venv(inst, log)
                 if bsim:
                     self._babblesim(inst, log)
@@ -393,12 +443,13 @@ class Builder:
         """The workspace's Python requirements, in a venv of its own (plus west)."""
         venv = inst / ".jigworks" / "venv"
         req = inst / "zephyr" / "scripts" / "requirements-base.txt"
-        uv = shutil.which("uv")
+        uv = None if self.inside else shutil.which("uv")
+        python = "python3" if self.inside else sys.executable
         if uv:
-            self._run([uv, "venv", "-q", "--python", sys.executable, str(venv)], inst, log)
+            self._run([uv, "venv", "-q", "--python", python, str(venv)], inst, log)
             pip = [uv, "pip", "install", "-q", "--python", str(venv / "bin" / "python")]
         else:
-            self._run([sys.executable, "-m", "venv", str(venv)], inst, log)
+            self._run([python, "-m", "venv", str(venv)], inst, log)
             pip = [str(venv / "bin" / "python"), "-m", "pip", "install", "-q"]
         self._run([*pip, "west", *(["-r", str(req)] if req.is_file() else [])], inst, log)
 
@@ -433,7 +484,7 @@ class Builder:
                 self.progress(f"installing Zephyr SDK {version} in {self.toolchains}")
                 log = self.toolchains / f"zephyr-sdk-{version}.log"
                 argv = [
-                    tool("west"),
+                    self._west(),
                     "sdk",
                     "install",
                     "--version",
@@ -493,6 +544,7 @@ class Builder:
                     inst.parent,
                     log,
                     timeout=4 * 3600,
+                    system="esp-idf",
                 )
             want = sorted(chips | installed) or ["all"]
             self._run(
@@ -501,6 +553,7 @@ class Builder:
                 log,
                 env={"IDF_TOOLS_PATH": str(tools_dir)},
                 timeout=4 * 3600,
+                system="esp-idf",
             )
             (inst / ".jigworks").mkdir(exist_ok=True)
             (inst / MARKER).write_text(
@@ -700,7 +753,8 @@ class Maker:
         from jigworks.build import environments as envs
 
         out = []
-        for kind, path in built(self.builder.envs_dir):
+        found = [kp for d in (self.builder.envs_dir, *self.builder.also) for kp in built(d)]
+        for kind, path in found:
             inst = envs.instance(kind, path, source="built")
             if inst is not None:
                 out.append(inst)

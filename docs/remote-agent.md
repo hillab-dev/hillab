@@ -163,8 +163,10 @@ Untrusted builds run there too, if the worker offers their system (`--builds com
 `zephyr`, `esp-idf`, ...): in the build's runtime image, else `images` for its system, else
 `default_image`, the source and workspace read-only, the build directory the only writable
 mount. The image's entrypoint runs first, as in a trusted container build (the ESP-IDF image
-sets up `idf.py` there). They use only environments a trusted
-run prepared on that worker (`environment_needs_trust` otherwise); Yocto isn't sandboxed yet.
+sets up `idf.py` there). They use the environments trusted runs prepared on that worker,
+read-only; one that isn't there is prepared in a sandbox whose only way out is the worker's
+egress proxy (public HTTPS only), into `envs-untrusted/` and `toolchains-untrusted/` under
+the worker's home, which only untrusted runs use. Yocto isn't sandboxed yet.
 
 `--untrusted-only` makes a sandboxed worker take nothing else: trusted runs keep running where
 they did (on the coordinator, or on the workers and agents that took them before). That is

@@ -49,11 +49,13 @@ image for its system (`sandbox.images`) or `sandbox.default_image`, with the sam
 read-only and the build directory is the only writable mount. An untrusted run never builds on
 the coordinator.
 
-* **Environments.** An untrusted run uses only environments (west workspaces, ESP-IDF, SDKs)
-  that a trusted run already prepared on that worker: preparing one runs the plan's code with
-  the network. A missing one fails the build with `environment_needs_trust`; run the plan's
-  default branch once, or approve the commit. (Decision 0015's separate networked sandbox for
-  preparing them is still to come.)
+* **Environments.** An untrusted run uses the environments (west workspaces, ESP-IDF, SDKs) a
+  trusted run prepared on that worker, read-only. One that isn't there is prepared in a
+  sandbox of its own: no network but the worker's egress proxy, which goes only to public
+  addresses on port 443 (never loopback, the LAN, Tailscale or the coordinator) and logs every
+  connection in the environment's build log. It is kept in the worker's `envs-untrusted/`,
+  which trusted runs never use. The untrusted west manifest, `pip` packages and SDK scripts
+  run there, and nowhere else.
 * **Yocto.** An untrusted Yocto build isn't sandboxed yet (its work dir and sstate are shared):
   it is `broken` (`sandbox_unsupported`) until the commit is approved.
 * **The source.** The coordinator packs the commit's files for the worker without following

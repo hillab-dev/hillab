@@ -120,8 +120,10 @@ class Backend(Protocol):
         network: Network = "none",
         network_admin: bool = False,
         workdir: Path | None = None,
+        egress_dir: Path | None = None,
     ) -> list[str]:
-        """A host command that runs ``inner`` in the sandbox ``name`` and exits with it."""
+        """A host command that runs ``inner`` in the sandbox ``name`` and exits with it. With
+        ``network="egress"``, its way out is the proxy socket in ``egress_dir`` (egress.py)."""
         ...
 
     def adopt(self, image: str) -> Prepared:
@@ -187,7 +189,9 @@ class OciBackend:
         network: Network = "none",
         network_admin: bool = False,
         workdir: Path | None = None,
+        egress_dir: Path | None = None,
     ) -> list[str]:
+        from jigworks.remote import egress
         from jigworks.station.container import LABEL
 
         cfg = self.cfg
@@ -196,12 +200,12 @@ class OciBackend:
         argv = [cli, "run", "--rm", "--name", name, "--init"]
         if cfg.runtime:
             argv += ["--runtime", cfg.runtime]
-        if network == "none":
-            argv += ["--network", "none"]
-        else:
-            raise SandboxError(
-                "sandbox_unsupported", f"network {network!r}: not in this backend yet"
-            )
+        # egress too: no network of its own, only the worker's proxy, through its socket
+        argv += ["--network", "none"]
+        if network == "egress":
+            if egress_dir is None:
+                raise SandboxError("sandbox_setup_failed", "network egress needs its proxy")
+            env = {**env, **egress.proxy_env()}
         argv += ["--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only"]
         if network_admin:  # a simulated ip medium: in the sandbox's own network namespace
             argv += ["--cap-add", "NET_ADMIN", "--device", "/dev/net/tun"]
@@ -216,12 +220,18 @@ class OciBackend:
             argv += ["--user", f"{os.getuid()}:{os.getgid()}"]
         for k, v in sorted(labels.items()):
             argv += ["--label", f"{LABEL}.{k}={v}"]
-        for m in sorted({p.resolve() for p in ro} - {p.resolve() for p in rw}):
+        writable = {p.resolve() for p in rw}
+        # read-only, unless it is or lies in a writable mount (which wins)
+        for m in sorted(
+            p for p in {p.resolve() for p in ro} if not any(p.is_relative_to(w) for w in writable)
+        ):
             argv += ["-v", f"{m}:{m}:ro"]
         for m in sorted({p.resolve() for p in rw}):
             argv += ["-v", f"{m}:{m}"]
         if socket_dir is not None:
             argv += ["-v", f"{socket_dir.resolve()}:{INSIDE_SOCKET_DIR}"]
+        if network == "egress" and egress_dir is not None:
+            argv += ["-v", f"{egress_dir.resolve()}:{egress.INSIDE_DIR}"]
         for k, v in sorted({"HOME": INSIDE_HOME, **env}.items()):
             argv += ["-e", f"{k}={v}"]
         if workdir is not None:
@@ -233,8 +243,18 @@ class OciBackend:
         # sets up idf.py, then runs this. (Images come only from registries the worker allows.)
         seed = (
             f'if [ -d {DERIVED_HOME} ]; then cp -a {DERIVED_HOME}/. "$HOME"/ 2>/dev/null; fi; '
-            'mkdir -p "$HOME/.cache"; exec "$@"'
+            'mkdir -p "$HOME/.cache"; '
         )
+        if network == "egress":
+            # the forwarder to the proxy's socket, listening before the job starts
+            sock = f"{egress.INSIDE_DIR}/egress.sock"
+            seed += (
+                f"python3 -m jigworks.remote.egress inside {sock} {egress.INSIDE_PORT} & "
+                "i=0; while [ $i -lt 50 ] && ! python3 -c 'import socket; "
+                f'socket.create_connection(("127.0.0.1", {egress.INSIDE_PORT}), 1)'
+                "' 2>/dev/null; do i=$((i+1)); sleep 0.1; done; "
+            )
+        seed += 'exec "$@"'
         return [*argv, prep.image, "sh", "-c", seed, "jw-sandbox", *inner]
 
     def adopt(self, image: str) -> Prepared:
@@ -344,3 +364,70 @@ class Sandbox:
             return cmd, self.backend.describe(prep)
 
         return wrap
+
+
+def _host_addresses(url: str | None) -> list[str]:
+    """The addresses ``url``'s host resolves to (the egress proxy refuses them)."""
+    import socket
+    from urllib.parse import urlsplit
+
+    host = urlsplit(url).hostname if url else None
+    if not host:
+        return []
+    try:
+        return sorted({str(i[4][0]) for i in socket.getaddrinfo(host, None)})
+    except OSError:
+        return []
+
+
+def preparer(
+    sb: Sandbox, *, rw: list[Path], ro: list[Path], labels: dict[str, str], coordinator: str | None
+) -> Any:
+    """``Builder.sandboxed`` for an untrusted run (decision 0015): each command of an
+    environment's preparation in its own sandbox, ``egress`` through a proxy of its own,
+    writing only ``rw`` (the untrusted environments' directories), reading ``ro``."""
+    import secrets
+    import shutil
+    import subprocess
+    import tempfile
+
+    from jigworks.remote.egress import EgressProxy
+    from jigworks.station import children
+
+    deny = _host_addresses(coordinator)
+
+    def run(
+        system: str, argv: list[str], cwd: Path, env: dict[str, str], log: Path, timeout: float
+    ) -> int:
+        prep = sb.backend.prepare(sb.image_for(None, system), jigworks=True)
+        for d in rw:
+            d.mkdir(parents=True, exist_ok=True)
+        seen = [p for p in ro if p.exists()]
+        tmp = Path(tempfile.mkdtemp(prefix="jw-egress-", dir="/tmp"))  # a socket's path is short
+        name = f"jw-env-{secrets.token_hex(6)}"
+        ledger = tmp / "ledger.jsonl"
+        try:
+            with EgressProxy(tmp / "egress.sock", log, deny=deny):
+                cmd = sb.backend.command(
+                    prep,
+                    name,
+                    argv,
+                    rw=rw,
+                    ro=[*seen, cwd],
+                    socket_dir=None,
+                    env=env,
+                    labels={**labels, "sandbox": "1", "environment": "1"},
+                    network="egress",
+                    workdir=cwd,
+                    egress_dir=tmp,
+                )
+                sb.backend.register(name, ledger)
+                with log.open("a") as out:
+                    return subprocess.run(
+                        cmd, stdout=out, stderr=subprocess.STDOUT, timeout=timeout, check=False
+                    ).returncode
+        finally:
+            children.sweep(ledger)  # on a timeout: the container too
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    return run

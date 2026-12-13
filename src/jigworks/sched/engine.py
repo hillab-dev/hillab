@@ -212,6 +212,9 @@ class Engine:
         self.results = ResultsTree(home.results)
         self.store = ArtifactStore(home.artifacts)
         self.listener = listener or (lambda kind, data: None)
+        # a sandboxed worker's: () -> Builder.sandboxed, the egress sandbox an untrusted run
+        # prepares its environments in (decision 0015); None: untrusted runs prepare none
+        self.env_sandbox: Callable[[], Any] | None = None
         h = self.config.health
         self.stations = stations or StationBook(
             inventory,
@@ -559,6 +562,18 @@ class Engine:
             return None
         from jigworks.build.instances import Builder, Maker
 
+        if not trusted and self.env_sandbox is not None:
+            # its own directories; the trusted ones it may use, read-only, never prune
+            builder = Builder(
+                envs_dir=self.home.envs_untrusted,
+                toolchains=self.home.toolchains_untrusted,
+                min_free_gb=cfg.min_free_gb,
+                progress=lambda msg: self.listener("environment", {"message": msg}),
+                may_build=False,
+                sandboxed=self.env_sandbox(),
+                also=[self.home.envs],
+            )
+            return Maker(builder, ref_cache=self.home.envs_untrusted / "tags.json")
         self._prune_environments(daily=True)
         builder = Builder(
             envs_dir=self.home.envs,
