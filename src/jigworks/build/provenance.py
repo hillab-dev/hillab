@@ -84,13 +84,14 @@ def tool_versions() -> dict[str, str]:
     return versions
 
 
-def west_workspace(start: Path) -> Path | None:
+def west_workspace(start: Path | None) -> Path | None:
     """The west workspace to run west in: the one containing ``start``, else ``$ZEPHYR_BASE``'s.
 
     ``west build`` and ``west twister`` are workspace extension commands, so they fail when run
-    from an app checked out outside the workspace.
+    from an app checked out outside the workspace. ``start`` None: ``$ZEPHYR_BASE``'s only, for
+    untrusted source, whose own ``.west/`` mustn't choose the workspace (decision 0015).
     """
-    bases = [start]
+    bases = [start] if start is not None else []
     if os.environ.get("ZEPHYR_BASE"):
         bases.append(Path(os.environ["ZEPHYR_BASE"]))
     for base in bases:
@@ -160,11 +161,26 @@ def check_toolchain(spec: str | None, versions: dict[str, str]) -> ToolchainChec
     )
 
 
-def collect(repo: Path, toolchain: str | None, manifest: str | None) -> Provenance:
+def collect(
+    repo: Path,
+    toolchain: str | None,
+    manifest: str | None,
+    *,
+    host: bool = True,
+    trusted: bool = True,
+) -> Provenance:
+    """The source's provenance, and with ``host`` this machine's tools and workspace lock (the
+    ones its builds use). Without ``host`` nothing builds here (a coordinator with
+    ``execution.local: false``): no tool runs, git only, on its own checkout. Untrusted source
+    never chooses the workspace (decision 0015)."""
     commit, ref, dirty = git_info(repo)
-    versions = tool_versions()
-    ws = west_workspace(repo)
-    lock = west_lock(ws) if ws is not None else None
+    if not host:
+        versions: dict[str, str] = {}
+        lock = None
+    else:
+        versions = tool_versions()
+        ws = west_workspace(repo if trusted else None)
+        lock = west_lock(ws) if ws is not None else None
     return Provenance(
         commit=commit,
         ref=ref,

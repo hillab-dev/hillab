@@ -397,7 +397,13 @@ class Engine:
         against the image SDKs, the toolchain pin and the build systems' preflight. ``here``
         False: no build runs on this machine, so only provenance (a worker resolves its own
         build's environment the same way, decision 0015)."""
-        provenance = prov.collect(lp.root, plan.defaults.toolchain, plan.defaults.manifest)
+        provenance = prov.collect(
+            lp.root,
+            plan.defaults.toolchain,
+            plan.defaults.manifest,
+            host=here,
+            trusted=req.trust == "trusted",
+        )
         if not here:
             return provenance, Resolution({}, {}, [])
         # The host's toolchain matters to the builds that run on the host; a container
@@ -462,7 +468,8 @@ class Engine:
             plan,
             builds,
             lp.root,
-            zephyr_workspace=prov.west_workspace(lp.root),
+            # untrusted source's own .west/ never chooses the workspace (decision 0015)
+            zephyr_workspace=prov.west_workspace(lp.root if req.trust == "trusted" else None),
             west_freeze=provenance.west_lock,
             idf_root=idf_path(),
             ref_cache=self.home.envs / "tags.json",

@@ -182,3 +182,36 @@ def test_a_sandbox_refuses_images_from_other_registries(tmp_path):
     assert e.value.code == "sandbox_needs_image"
     rt = sb.runtime_for(ContainerRuntime(image="ghcr.io/ok/zephyr:1"))
     assert (rt.image, rt.engine) == ("ghcr.io/ok/zephyr:1", "podman")
+
+
+def test_a_coordinator_that_builds_nothing_runs_no_build_tools(tmp_path, monkeypatch):
+    """With execution.local false the daemon only records the source's provenance: no west,
+    cmake or compiler runs on it (criterion 3), and none records its tools as the build's."""
+    from jigworks.build import provenance as prov
+
+    def boom(*a, **k):
+        raise AssertionError("a build tool ran on the coordinator")
+
+    for name in ("tool_versions", "west_lock", "west_workspace"):
+        monkeypatch.setattr(prov, name, boom)
+    got = prov.collect(tmp_path, None, None, host=False)
+    assert got.tools == {} and got.west_lock is None
+
+
+def test_untrusted_source_never_chooses_the_west_workspace(tmp_path, monkeypatch):
+    """A commit can carry a .west/config: on a worker, outside the sandbox, west must not run on
+    it. The workspace is the worker's own ($ZEPHYR_BASE's)."""
+    from jigworks.build import provenance as prov
+
+    src, ws = tmp_path / "src", tmp_path / "ws"
+    for d in (src, ws):
+        (d / ".west").mkdir(parents=True)
+        (d / ".west" / "config").write_text("[manifest]\npath = zephyr\n")
+    (ws / "zephyr").mkdir()
+    monkeypatch.setenv("ZEPHYR_BASE", str(ws / "zephyr"))
+    monkeypatch.setattr(prov, "tool_versions", lambda: {})
+    locked: list[Path] = []
+    monkeypatch.setattr(prov, "west_lock", lambda w: locked.append(w) or "lock")
+    prov.collect(src, None, None, trusted=False)
+    prov.collect(src, None, None)
+    assert locked == [ws.resolve(), src.resolve()]
