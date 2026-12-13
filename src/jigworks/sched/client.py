@@ -29,6 +29,39 @@ class DaemonError(Exception):
     pass
 
 
+def _loopback(host: str | None) -> bool:
+    import ipaddress
+
+    if not host:
+        return False
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def check_transport(url: str, credential: str | None) -> str | None:
+    """Is it safe to send ``credential`` to ``url``? A person's session (``jwsess_``) goes over
+    https only, or to this machine: raises DaemonError. A token over plain http to another
+    machine: returns the warning to print (stderr)."""
+    from jigworks.auth.sessions import SESSION_PREFIX
+
+    parts = urlsplit(url)
+    if not credential or parts.scheme == "https" or _loopback(parts.hostname):
+        return None
+    if credential.startswith(SESSION_PREFIX):
+        raise DaemonError(
+            f"refusing to send your login session over plain {parts.scheme or 'http'} to "
+            f"{parts.hostname}: use the coordinator's https:// URL"
+        )
+    return (
+        f"warning: sending a token over plain {parts.scheme or 'http'} to {parts.hostname}: "
+        "anyone on the path can read it; use the coordinator's https:// URL"
+    )
+
+
 def credential_for(url: str) -> str | None:
     """What a CLI command sends to a coordinator at ``url``: ``JIGWORKS_TOKEN`` (machines and
     CI), else this machine's session from ``jigworks login`` (decision 0016)."""
@@ -37,6 +70,15 @@ def credential_for(url: str) -> str | None:
     from jigworks.auth import credentials
 
     return os.environ.get("JIGWORKS_TOKEN") or credentials.load(url)
+
+
+def _no_redirect(resp: http.client.HTTPResponse) -> None:
+    """A redirect isn't followed (the credential would go wherever it points): an error."""
+    if 300 <= resp.status < 400:
+        raise DaemonError(
+            f"the coordinator redirected (HTTP {resp.status}) to "
+            f"{resp.getheader('Location') or '?'}: use that URL if you trust it"
+        )
 
 
 class DaemonClient:
@@ -48,11 +90,20 @@ class DaemonClient:
         self.home = home
         self.url = urlsplit(url) if url else None
         self.token = token
+        self._checked = False
 
     def _connection(self, timeout: float) -> http.client.HTTPConnection:
         if self.url is None:
             assert self.home is not None
             return _UnixConnection(str(self.home.socket), timeout=timeout)
+        if not self._checked:  # once: a session never leaves over http (DaemonError)
+            warning = check_transport(self.url.geturl(), self.token)
+            self._checked = True
+            if warning:
+                import sys
+
+                print(warning, file=sys.stderr)
+        # http.client follows no redirect: the Authorization header goes to this host only
         cls = (
             http.client.HTTPSConnection
             if self.url.scheme == "https"
@@ -84,6 +135,7 @@ class DaemonClient:
                 path = self.url.path.rstrip("/") + path
             conn.request(method, path, body=data, headers=headers)
             resp = conn.getresponse()
+            _no_redirect(resp)
             payload = json.loads(resp.read() or b"{}")
             if resp.status >= 400:
                 raise DaemonError(payload.get("error") or f"HTTP {resp.status}")
@@ -100,6 +152,7 @@ class DaemonClient:
                 path = self.url.path.rstrip("/") + path
             conn.request("GET", path, headers=headers)
             resp = conn.getresponse()
+            _no_redirect(resp)
             data = resp.read()
             if resp.status >= 400:
                 try:

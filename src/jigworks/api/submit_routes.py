@@ -15,15 +15,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from jigworks.api import webhooks
-from jigworks.api.app import FiltersIn
+from jigworks.api.app import COMMIT, REF, FiltersIn
 from jigworks.auth import policy
 from jigworks.auth.principal import Principal
 
 log = logging.getLogger(__name__)
-
-# A commit is hex; a ref is what git names one. Neither may look like an option to git.
-COMMIT = r"^[0-9a-fA-F]{7,64}$"
-REF = r"^[A-Za-z0-9_][A-Za-z0-9_./+@-]{0,254}$"
 
 
 class SubmitIn(BaseModel):
@@ -86,10 +82,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         if repo is None:
             raise HTTPException(403, "repo must be one of the coordinator's repos")
         project = daemon.config.project_of(repo.url)
-        if not policy.may_project(principal, project):
-            raise HTTPException(
-                403, f"{principal.kind} {principal.name!r} may not act on project {project!r}"
-            )
+        # a developer of the project (a viewer may not); a token: its projects (decision 0014)
+        policy.check(principal, "submit", project=project, config=daemon.config)
         if body.plan is not None and not _same_path(body.plan, repo.plan):
             raise HTTPException(
                 422,

@@ -3,7 +3,12 @@
 (a) Each route declares exactly one ``need(action)``, apart from a named public list.
 (b) A person holding every action, but only in another project and lab, gets 403 or 404 from
     each route that names a run, job, station or lease.
-(c) Only ``auth/policy.py`` uses the token checks of ``api/tokens.py``.
+(c) Only ``auth/policy.py`` uses the token checks of ``api/tokens.py``, and only it calls its
+    own low-level checks (``may_project``, ``may_lab``, ``allows``): routes use ``policy.may``,
+    ``policy.check`` or ``policy.visible``.
+
+The routes walked are the app's effective ones: those each M4 stream's router adds through
+``include_router`` too, with login configured so ``/auth/*`` exist.
 """
 
 from __future__ import annotations
@@ -16,7 +21,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fastapi.routing import APIRoute, APIWebSocketRoute
+from fastapi.routing import APIRoute, APIWebSocketRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 
 from jigworks.api.app import create_app
@@ -45,12 +50,28 @@ PUBLIC = {
     "/hooks": "a forge webhook: checked by the repo's shared secret",
     "/agents/{name}/tunnel": "an agent's tunnel: token-only, checked by authorize_tunnel",
     "/attempts/{attempt}/stations/": "the station proxy: an attempt's own token (decision 0015)",
-    "/auth/": "login and logout: before there is anyone to check (stream B)",
+    # login and logout: before there is anyone to check (stream B); each by its exact path
+    "/auth/login": "starts a login",
+    "/auth/callback/{provider_name}": "the provider's redirect back",
+    "/auth/logout": "ends the caller's own session",
+    "/auth/session": "who the caller is",
+    "/auth/device": "a CLI's device login, and its approval page",
+    "/auth/device/token": "the CLI's poll for its session",
 }
 
 
 def public(path: str) -> bool:
     return any(path == p or (p.endswith("/") and path.startswith(p)) for p in PUBLIC)
+
+
+def effective_routes(app: Any) -> list[Any]:
+    """Every route the app serves, those of included routers too (FastAPI keeps those behind
+    an ``_IncludedRouter``), each with its effective path and dependencies."""
+    out = []
+    for rc in iter_route_contexts(app.routes):
+        if isinstance(rc.original_route, APIRoute | APIWebSocketRoute):
+            out.append(rc)
+    return out
 
 
 def needs(route: Any) -> list[str]:
@@ -65,24 +86,43 @@ def needs(route: Any) -> list[str]:
 
 
 def stub_app():
-    stub: Any = SimpleNamespace(home=SimpleNamespace(tokens=Path("/nonexistent/tokens.json")))
+    stub: Any = SimpleNamespace(
+        home=SimpleNamespace(tokens=Path("/nonexistent/tokens.json")), config=config()
+    )
     return create_app(stub, tcp=True)
 
 
 # ------------------------------------------------------------------ (a)
 def test_every_route_declares_exactly_one_need():
     app = stub_app()
-    seen = 0
-    for route in app.routes:
-        if not isinstance(route, APIRoute | APIWebSocketRoute):
-            continue
-        seen += 1
+    seen: set[str] = set()
+    for route in effective_routes(app):
+        seen.add(route.path)
         got = needs(route)
         if public(route.path):
             assert got == [], f"{route.path} is public but declares {got}"
             continue
         assert len(got) == 1, f"{route.path} declares {got or 'no'} need(): exactly one, please"
-    assert seen > 20
+    assert len(seen) > 20
+    # the included routers' routes are walked: each M4 stream's, login's too
+    for path in ("/submit", "/audit", "/secrets/{project}/{name}", "/auth/sessions", *PUBLIC):
+        if path.endswith("/"):
+            assert any(p.startswith(path) for p in seen), path
+        else:
+            assert path in seen, f"{path} isn't among the routes walked"
+
+
+def test_included_routes_name_their_scope_in_the_openapi_document():
+    doc = stub_app().openapi()
+    for path, method, action in (
+        ("/submit", "post", "submit"),
+        ("/audit", "get", "audit.read"),
+        ("/secrets/{project}/{name}", "delete", "secrets.manage"),
+        ("/auth/sessions", "get", "sessions.manage"),
+    ):
+        op = doc["paths"][path][method]
+        assert op.get("x-jigworks-action") == action, (path, op.get("x-jigworks-action"))
+        assert op.get("x-jigworks-scope"), path
 
 
 # ------------------------------------------------------------------ (c)
@@ -100,6 +140,28 @@ def test_only_the_policy_uses_the_token_checks(folder):
                 bad = CHECKS & {a.name for a in node.names}
                 assert not bad, f"{path.relative_to(SRC)} imports {bad} from api/tokens.py"
         assert not re.search(r"\btokens\.(allows|may_lab|may_project)\b", text), path
+
+
+def test_only_the_policy_calls_its_low_level_checks():
+    """Routes and the daemon ask ``policy.may``/``check``/``visible`` (which know people's
+    roles); ``may_project``, ``may_lab`` and ``allows`` are the token checks inside them."""
+    bad: list[str] = []
+    for path in sorted(SRC.rglob("*.py")):
+        if path == SRC / "auth" / "policy.py":
+            continue
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.Attribute)
+                and node.attr in CHECKS
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "policy"
+            ):
+                bad.append(f"{path.relative_to(SRC)}:{node.lineno} policy.{node.attr}")
+            if isinstance(node, ast.ImportFrom) and (node.module or "").endswith("auth.policy"):
+                for a in node.names:
+                    if a.name in CHECKS:
+                        bad.append(f"{path.relative_to(SRC)}:{node.lineno} imports {a.name}")
+    assert not bad, "use policy.may, policy.check or policy.visible: " + ", ".join(bad)
 
 
 # ------------------------------------------------------------------ (b)
@@ -198,8 +260,20 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/stations/{station_id}/undrain": ("POST", {}),
     "/leases/{lease_id}/heartbeat": ("POST", None),
     "/leases/{lease_id}/end": ("POST", None),
+    "/secrets/{project}/{name}": ("PUT", {"value": "v", "refs": ["refs/heads/main"]}),
+    "/auth/sessions/{session_id}": ("DELETE", None),
 }
-PARAMS = ("{run_id}", "{job_id}", "{station_id}", "{lease_id}")
+# a route may serve several methods on one path: each is called
+EXTRA: dict[str, list[tuple[str, dict[str, Any] | None]]] = {
+    "/secrets/{project}/{name}": [("DELETE", None)],
+}
+PARAMS = ("{run_id}", "{job_id}", "{station_id}", "{lease_id}", "{project}", "{session_id}")
+# Routes that take a project in the body (or the query) and no path parameter: how to call
+# each for the project "demo" the person has no role in.
+BODY_CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
+    "/runs": ("POST", {"repo": REPO, "ref": "main"}),
+    "/submit": ("POST", {"repo": REPO, "ref": "main"}),
+}
 
 
 def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
@@ -215,27 +289,45 @@ def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
         "station_id": "fake-bench~nrf-a",
         "lease_id": world.lease,
         "name": "console.log",
+        "project": "demo",
+        "session_id": "s_1",
     }
-    checked = 0
-    for route in client.app.routes:  # type: ignore[attr-defined]
-        if not isinstance(route, APIRoute) or not any(p in route.path for p in PARAMS):
+    checked: set[tuple[str, str]] = set()
+    for route in effective_routes(client.app):
+        if not isinstance(route.original_route, APIRoute):
             continue
-        if public(route.path):
+        if not any(p in route.path for p in PARAMS) or public(route.path):
             continue  # no person gets past their own checks
         path = route.path.replace(":path}", "}")
         assert path in CASES, f"add a case for {path} to CASES in {__file__}"
-        method, body = CASES[path]
-        assert method in route.methods, (path, route.methods)
+        method = next(iter(route.methods))
+        cases = [CASES[path], *EXTRA.get(path, [])]
+        found = [c for c in cases if c[0] == method]
+        assert found, f"add a {method} case for {path} to EXTRA in {__file__}"
         url = re.sub(r"\{(\w+)(?::path)?\}", lambda m: values[m[1]], route.path)
-        r = client.request(method, url, json=body, headers=h)
-        assert r.status_code in (403, 404), (path, r.status_code, r.text)
-        checked += 1
-    assert checked == len(CASES)
+        for m, body in found:
+            r = client.request(m, url, json=body, headers=h)
+            assert r.status_code in (403, 404), (m, path, r.status_code, r.text)
+            checked.add((m, path))
+    assert checked == {(m, p) for p, cs in CASES.items() for m, _ in [cs, *EXTRA.get(p, [])]}
+
+    # routes that take the project in the body: refused for "demo" too, nothing started
+    for path, (method, body) in BODY_CASES.items():
+        r = client.request(method, path, json=body, headers=h)
+        assert r.status_code == 403, (path, r.status_code, r.text)
+    # and the audit log shows none of "demo"'s events (asked for by name)
+    got = client.get("/audit", params={"project": "demo"}, headers=h)
+    assert got.status_code in (200, 403), got.text
+    if got.status_code == 200:
+        assert got.json()["events"] == [], got.text
 
     # the same routes work for the project's maintainer and the lab's admin (the case is live)
     world.d.sessions = Sessions(person("demo-max", world.cfg))
     assert client.get(f"/runs/{world.run.run_id}", headers=h).status_code == 200
     assert client.get(f"/jobs/{world.job.job_id}", headers=h).status_code == 200
+    for path, (method, body) in BODY_CASES.items():
+        r = client.request(method, path, json=body, headers=h)
+        assert r.status_code == 201, (path, r.status_code, r.text)
     world.d.sessions = Sessions(person("demo-lab", world.cfg))
     r = client.post("/stations/fake-bench~nrf-a/drain", json={"reason": "x"}, headers=h)
     assert r.status_code == 200, r.text

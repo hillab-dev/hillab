@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import socket
 import subprocess
 from pathlib import Path
@@ -16,7 +17,7 @@ from jigworks.api import submit_routes
 from jigworks.api.app import create_app
 from jigworks.api.tokens import TokenStore
 from jigworks.cli import app as cli
-from jigworks.home import ApiConfig, Config, RepoConfig
+from jigworks.home import ApiConfig, Config, RepoConfig, SecretConfig
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.daemon import Daemon
 
@@ -252,8 +253,218 @@ def test_falls_back_to_post_runs_on_an_older_coordinator(home, fake_lab, repo, m
         d.stop()
 
 
+def plain_help(*args: str) -> tuple[int, str]:
+    """The help text without colour, whatever the terminal (CI forces Rich's colours on)."""
+    env = {"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200", "FORCE_COLOR": ""}
+    r = CliRunner().invoke(cli, [*args, "--help"], env=env)
+    return r.exit_code, re.sub(r"\x1b\[[0-9;]*m", "", r.output)
+
+
 def test_submit_is_listed_in_help():
-    r = CliRunner().invoke(cli, ["--help"])
-    assert "submit" in r.output
-    r = CliRunner().invoke(cli, ["submit", "--help"])
-    assert r.exit_code == 0 and "--timeout" in r.output
+    _, out = plain_help()
+    assert "submit" in out
+    code, out = plain_help("submit")
+    assert code == 0 and "--timeout" in out, out
+
+
+# ------------------------------------------------------------------ review fixes (M4)
+def test_post_runs_over_tcp_cannot_choose_push_to_get_a_main_only_secret(
+    home, fake_lab, project, tmp_path, monkeypatch
+):
+    """A submit token may not send event push for a main ref and a feature-branch commit:
+    a secret bound to refs/heads/main (push, tag, schedule) would skip its ref check."""
+    from tests.integration.test_secrets import ENV_VAR, VALUE, add_probe
+
+    monkeypatch.setenv(ENV_VAR, VALUE)
+    out = tmp_path / "probe-out.json"
+    monkeypatch.setenv("PROBE_OUT", str(out))
+    git(project, "init", "-q", "-b", "main")
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "base")
+    git(project, "checkout", "-q", "-b", "feature")
+    add_probe(project, "[SIGNING_KEY]")
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "feature asks for the secret")
+    feat = git(project, "rev-parse", "HEAD")
+    git(project, "checkout", "-q", "main")
+    cfg = Config(
+        repos=[RepoConfig(url=str(project))],
+        secrets=[
+            SecretConfig.model_validate(
+                {
+                    "name": "SIGNING_KEY",
+                    "value": f"env:{ENV_VAR}",
+                    "projects": ["*"],
+                    "refs": ["refs/heads/main"],
+                }
+            )
+        ],
+    )
+    d = Daemon(home, cfg, fake_lab, poll=False)
+    d.start()
+    try:
+        _, tok = TokenStore(home.tokens).create("ci", ["submit", "read"])
+        api = TestClient(create_app(d, tcp=True))
+        res = api.post(
+            "/runs",
+            json={
+                "repo": str(project),
+                "ref": "refs/heads/main",
+                "commit": feat,
+                "event": "push",
+                "filters": {"tests": ["probe"]},
+            },
+            headers={"Authorization": f"Bearer {tok}"},
+        )
+        assert res.status_code == 422, res.text
+        assert not out.exists()  # no run, no secret
+    finally:
+        d.stop()
+
+
+def test_submit_needs_a_developer_of_the_project_not_a_viewer(tmp_path):
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from jigworks.auth import roles
+    from jigworks.auth.principal import Principal
+    from jigworks.home import AuthConfig, ProviderConfig, RolesConfig
+
+    a, b = "https://github.com/acme/a", "https://github.com/acme/b"
+    cfg = Config(
+        api=ApiConfig(listen="127.0.0.1:8780"),
+        auth=AuthConfig(
+            public_url="https://jw.example",
+            providers=[
+                ProviderConfig(
+                    name="github",
+                    kind="github",
+                    client_id="x",
+                    allow={"orgs": ["acme"]},  # type: ignore[arg-type]
+                )
+            ],
+        ),
+        repos=[
+            RepoConfig(url=a, roles=RolesConfig(developer=["github:mallory"])),
+            RepoConfig(url=b, roles=RolesConfig(viewer=["github:mallory"])),
+        ],
+    )
+    who = roles.grants(
+        Principal(
+            kind="person",
+            id="github:id/mallory",
+            name="github:mallory",
+            provider="github",
+            login="mallory",
+            subject="1",
+            authenticated_at=datetime.now(UTC),
+        ),
+        cfg,
+    )
+    assert set(who.roles) == {"developer:a", "viewer:b"}
+
+    class Sessions:
+        def resolve(self, request, bearer):
+            return who
+
+        def check_csrf(self, request, principal):
+            return None
+
+    submitted: list[dict] = []
+    d = SimpleNamespace(
+        home=SimpleNamespace(tokens=tmp_path / "tokens.json"),
+        config=cfg,
+        sessions=Sessions(),
+        submit=lambda body, principal=None: submitted.append(body) or "run_x",
+    )
+    api = TestClient(create_app(d, tcp=True))  # type: ignore[arg-type]
+    h = {"Authorization": "Bearer jwsess_x"}
+    assert api.post("/submit", json={"repo": b, "ref": "main"}, headers=h).status_code == 403
+    assert api.post("/runs", json={"repo": b, "ref": "main"}, headers=h).status_code == 403
+    assert submitted == []
+    assert api.post("/submit", json={"repo": a, "ref": "main"}, headers=h).status_code == 201
+    assert [x["repo"] for x in submitted] == [a]
+
+
+@pytest.fixture
+def redirecting():
+    """A server that redirects every request to a second one (another origin), which records
+    the Authorization header it gets."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen: dict[str, str | None] = {}
+
+    class Other(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen["authorization"] = self.headers.get("Authorization")
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"ok": 1}')
+
+        def log_message(self, *a):
+            pass
+
+    other = HTTPServer(("127.0.0.1", 0), Other)
+
+    class Redirect(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", f"http://localhost:{other.server_port}/x")
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    first = HTTPServer(("127.0.0.1", 0), Redirect)
+    for srv in (first, other):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{first.server_port}", seen
+    for srv in (first, other):
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_the_submit_cli_never_forwards_its_credential_across_a_redirect(redirecting):
+    from jigworks.cli.submit import Coordinator
+
+    url, seen = redirecting
+    assert Coordinator(url, "jwt_SECRET").call("GET", "/runs/x") == {"ok": 1}
+    assert "authorization" in seen  # the redirect was followed ...
+    assert seen["authorization"] is None  # ... without the credential
+
+
+def test_the_daemon_client_never_follows_a_redirect_with_its_credential(redirecting):
+    from jigworks.sched.client import DaemonClient, DaemonError
+
+    url, seen = redirecting
+    with pytest.raises(DaemonError, match="redirected"):
+        DaemonClient(None, url=url, token="jwt_SECRET").get("/status")
+    assert seen == {}
+
+
+def test_a_session_never_goes_over_plain_http_to_another_machine(monkeypatch, capsys):
+    from jigworks.sched.client import DaemonClient, DaemonError, check_transport
+
+    with pytest.raises(DaemonError, match="https"):
+        check_transport("http://ci.example:8780", "jwsess_abc")
+    with pytest.raises(DaemonError, match="https"):
+        DaemonClient(None, url="http://ci.example:8780", token="jwsess_abc").get("/status")
+    # https, or this machine: fine
+    for url in (
+        "https://ci.example",
+        "http://127.0.0.1:8780",
+        "http://localhost:1",
+        "http://[::1]:2",
+    ):
+        assert check_transport(url, "jwsess_abc") is None
+        assert check_transport(url, "jwt_abc") is None
+    # a token over http to another machine: a warning
+    warning = check_transport("http://ci.example:8780", "jwt_abc")
+    assert warning and "https" in warning
+
+    # jigworks submit refuses a session the same way (exit 2), before sending anything
+    monkeypatch.delenv("JIGWORKS_TOKEN", raising=False)
+    monkeypatch.setattr("jigworks.auth.credentials.load", lambda url: "jwsess_abc")
+    r = submit("http://ci.example:8780", "--repo", "https://example.com/x.git", "--ref", "main")
+    assert r.exit_code == 2 and "https" in r.output, r.output

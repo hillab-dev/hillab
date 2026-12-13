@@ -47,7 +47,8 @@ class Coordinator:
     ) -> Any:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method)
-        req.add_header("Authorization", f"Bearer {self.credential}")
+        # never on a redirect: urllib would send it to wherever the Location points
+        req.add_unredirected_header("Authorization", f"Bearer {self.credential}")
         if data is not None:
             req.add_header("Content-Type", "application/json")
         try:
@@ -150,7 +151,7 @@ def submit(
     `jigworks login`. Exit code: 0 passed, 1 failed, 2 broken, incomplete or a usage error,
     3 timed out or the coordinator unreachable.
     """
-    from jigworks.sched.client import credential_for
+    from jigworks.sched.client import DaemonError, check_transport, credential_for
     from jigworks.util.timefmt import parse_duration
 
     out: dict[str, Any] = {"url": url}
@@ -179,6 +180,12 @@ def submit(
         finish(
             BROKEN, f"no credentials for {url}: set JIGWORKS_TOKEN or run `jigworks login {url}`"
         )
+    try:
+        warning = check_transport(url, credential)
+    except DaemonError as e:
+        finish(BROKEN, str(e))
+    if warning:
+        typer.echo(warning, err=True)
 
     src = source_defaults(os.environ, Path.cwd())
     if repo is None:
