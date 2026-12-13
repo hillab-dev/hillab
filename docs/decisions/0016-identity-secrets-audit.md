@@ -363,3 +363,30 @@ gate's result. It needs the `submit` scope, or `developer` for a person. Secrets
 | Audit on by default, 400 days | Yes |
 | Serving the HTML report behind login | Not in M4 |
 | A provider that trusts an authenticating proxy's header | No |
+
+## 11. As built (Dec 13 2026)
+
+Built in five parallel streams around a shared skeleton (see the [M4 plan](../m4_plan.md)).
+Where the build differs from the text above, or settles something it left open:
+
+- **A person's id** is `<provider>:id/<subject>`, with the provider's name standing in for the
+  OIDC issuer: each provider is bound to one issuer.
+- **GitHub logins can't be allowed by email domain** (`allow.domains`): GitHub doesn't say
+  whether the address it returns is verified. Use `orgs`, `teams` or `users`.
+- **`auth.public_url` is an origin** (no path), so the `Origin` check and the `__Host-` cookie
+  work.
+- **`need()` checks freshness itself**, for every action in `policy.FRESH`, so no route can
+  forget it.
+- **Self-approval** is compared only for GitHub logins on the repo's own forge host; an OIDC
+  login is never matched with a PR's author.
+- **`token revoke` goes ahead when its audit event can't be written**, and exits 1 saying so:
+  refusing to take access away would be worse than an unrecorded revocation. `token create`
+  fails closed.
+- **Redaction skips values under 4 bytes** (and derived forms under 6), so short values don't
+  wreck logs.
+- **Simulator containers** started for an attempt don't get its secrets; the test process on
+  the host does.
+- **Known limits**, written in [security](../security.md): a person who may lease in a lab can
+  end another's lease there (as tokens could before); starting a CLI login is unauthenticated,
+  as RFC 8628 has it, so a flood of starts can block new logins for up to 10 minutes (pending
+  logins are capped at 1,000).

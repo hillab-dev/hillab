@@ -53,7 +53,7 @@ PROVIDER_KIND: dict[str, VariantKind] = {
     "lab": "hardware",
 }
 
-BUILTIN_EVENTS = ("push", "pr", "tag", "manual")
+BUILTIN_EVENTS = ("push", "pr", "tag", "manual", "submit")
 
 
 class StrictModel(BaseModel):

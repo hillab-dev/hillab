@@ -495,7 +495,8 @@
         "api",
         "schedule",
         "approval",
-        "repro"
+        "repro",
+        "submit"
       ],
       "title": "Trigger",
       "type": "string"

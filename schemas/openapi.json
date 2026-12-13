@@ -1271,7 +1271,8 @@
               "api",
               "schedule",
               "approval",
-              "repro"
+              "repro",
+              "submit"
             ],
             "title": "Trigger",
             "type": "string"
@@ -1497,6 +1498,86 @@
           "state"
         ],
         "title": "StationOut",
+        "type": "object"
+      },
+      "SubmitIn": {
+        "additionalProperties": false,
+        "description": "What a CI job hands over. No event, trigger, trust or requester: the coordinator sets\nthem (an unknown field, ``trust`` included, is refused with 422).",
+        "properties": {
+          "commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{7,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Commit SHA; else the ref's head",
+            "title": "Commit"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/FiltersIn"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The plan's path in the repo; must be the one the coordinator's config names",
+            "title": "Plan"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9_./+@-]{0,254}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch or tag, e.g. refs/heads/main",
+            "title": "Ref"
+          },
+          "repo": {
+            "description": "Repo URL: one of the coordinator's repos",
+            "title": "Repo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo"
+        ],
+        "title": "SubmitIn",
+        "type": "object"
+      },
+      "SubmitOut": {
+        "properties": {
+          "event": {
+            "title": "Event",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "trigger": {
+            "title": "Trigger",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "event",
+          "trigger"
+        ],
+        "title": "SubmitOut",
         "type": "object"
       },
       "SubmitRequest": {
@@ -3464,6 +3545,45 @@
         "summary": "Status",
         "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
+      }
+    },
+    "/submit": {
+      "post": {
+        "description": "Start a run for a CI job (``jigworks submit``): one of the coordinator's repos at a\nref or commit. The coordinator sets the event, trigger and trust.",
+        "operationId": "submit_submit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmitOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit"
       }
     }
   }

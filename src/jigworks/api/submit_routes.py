@@ -14,7 +14,6 @@ from typing import Any, get_args
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from jigworks import audit
 from jigworks.api import webhooks
 from jigworks.api.app import FiltersIn
 from jigworks.auth import policy
@@ -108,21 +107,10 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             "priority": "interactive",
             "requested_by": principal.name,
         }
-        run_id = daemon.submit({k: v for k, v in data.items() if v is not None})
-        try:
-            audit.emit(
-                "run.submitted",
-                actor=principal,
-                subject=audit.Subject("run", run_id),
-                project=project,
-                repo=repo.url,
-                ref=body.ref,
-                commit=body.commit,
-                event=event,
-                via="submit",
-            )
-        except Exception as e:  # best effort: the run is queued either way
-            log.warning("audit run.submitted %s: %s", run_id, e)
+        # the daemon records run.submitted with the caller (one event per run)
+        run_id = daemon.submit(
+            {k: v for k, v in data.items() if v is not None}, principal=principal
+        )
         return SubmitOut(run_id=run_id, event=event, trigger=trigger)
 
     return r

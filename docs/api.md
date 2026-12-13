@@ -347,6 +347,34 @@ Body: `ApproveRequest`
 
 Returns 200: object.
 
+### `POST /submit`
+
+Start a run for a CI job (`jigworks submit`): one of the coordinator's repos at a ref or commit. The coordinator sets the event, trigger and trust.
+
+No token: verified by the webhook's secret.
+
+Body: `SubmitIn`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `commit` | string |  |  | Commit SHA; else the ref's head |
+| `filters` | FiltersIn |  |  |  |
+| `plan` | string |  |  | The plan's path in the repo; must be the one the coordinator's config names |
+| `ref` | string |  |  | Branch or tag, e.g. refs/heads/main |
+| `repo` | string | yes |  | Repo URL: one of the coordinator's repos |
+
+`filters` (`FiltersIn`):
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `builds_only` | boolean |  | `false` |  |
+| `kinds` | list of string |  |  |  |
+| `targets` | list of string |  |  |  |
+| `tests` | list of string |  |  |  |
+| `variants` | list of string |  |  |  |
+
+Returns 201: `SubmitOut`.
+
 ## Secrets
 
 ### `GET /secrets`

@@ -202,7 +202,9 @@ class RunRecord(_Model):
     commit: str | None = None
     ref: str | None = None
     event: str
-    trigger: Literal["manual", "poller", "hook", "api", "schedule", "approval", "repro"] = "manual"
+    trigger: Literal[
+        "manual", "poller", "hook", "api", "schedule", "approval", "repro", "submit"
+    ] = "manual"
     # trusted: the repo's own branches, or a PR by someone with write access; untrusted: a PR
     # from a fork; approved: an untrusted commit a maintainer approved (jigworks approve).
     trust: Trust = "trusted"

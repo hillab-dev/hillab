@@ -4,6 +4,143 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Identity, roles, secrets and the audit log (Phase 3 M4, decision 0016)
+
+With no `auth:` and no `secrets:` in `config.yaml`, everything works as before: tokens keep
+their scopes, labs and projects. The audit log is on by default, so the home gains `audit/`.
+
+* One caller type for every request (`Principal`: the Unix socket's user, a token or a person)
+  and one place for every check (`auth/policy.py`): each route declares its action
+  (`need("approve")`), and the OpenAPI document names it (`x-jigworks-action`).
+
+**Logging in**
+
+* People log in (decision 0016, section 3): through GitHub (OAuth with PKCE, scopes
+  `read:user read:org`) or any OpenID Connect provider (discovery, PKCE, `state` and `nonce`;
+  the ID token's issuer, audience, expiry, issue time and nonce are checked). Configure them
+  under `auth.providers`; each needs an allow-list (`users`, `orgs`, `teams`, `groups` or
+  verified email `domains`), checked at login and again on every request. See "Logging in and
+  roles" in the docs.
+* `jigworks login --url URL` logs in from any machine, over SSH too: it shows a code, you
+  approve it in a browser, and the CLI keeps the session in
+  `~/.config/jigworks/credentials.json` (0600). `JIGWORKS_TOKEN` still wins when set.
+  `jigworks logout [--all]`, `jigworks whoami` and, for admins, `jigworks session list|revoke`.
+* Sessions are opaque (`jwsess_...`); the coordinator keeps only their SHA-256, in a `session`
+  table of its database. Browser sessions last 12 hours, 2 hours idle; CLI sessions 12 hours
+  (`auth.session`). Logout, `--all` and an admin's revoke take effect on the next request.
+* Browser sessions use a `__Host-jw_session` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`).
+  Writes with it need the `X-Jigworks-CSRF` header and an `Origin` equal to `auth.public_url`;
+  bearer requests are exempt. Redirects come only from `public_url`, and the page to return to
+  after login must be a local path.
+* New routes, on the TCP listener and only with `auth:` configured: `/auth/login`,
+  `/auth/callback/<provider>`, `/auth/logout`, `/auth/session`, `/auth/device`,
+  `/auth/device/token` and, for admins, `/auth/sessions`. Every answer is `no-store`.
+* Config checks: a provider without an allow-list, an `http://` public URL (other than
+  loopback), `auth` without `api.listen`, two providers with one name, or an `oidc` provider
+  without `issuer` are refused.
+* Logins, failed logins (with a reason), logouts and device approvals go to the audit log;
+  revoking a session is a required event, so it fails closed. No session, code or state is
+  ever logged or audited.
+
+**Roles**
+
+* People who log in get roles from config (decision 0016, section 4): `viewer`, `developer` and
+  `maintainer` per repo (`repos[].roles`), `lab-admin` per lab (`labs[].admins`), and admins
+  (`auth.admins`). Subjects are logins, teams, groups or immutable ids (`github:id/583231`);
+  `"*"` is any person who may log in, as a viewer. Roles add up; with login configured, a person
+  who matches nothing may do nothing, reads included. Tokens and the Unix socket work as before.
+* Login and team names are pinned to the provider's immutable ids on first match
+  (`<home>/auth/pins.json`, 0600): a renamed or reused name gets no role, and the audit log
+  says so (`auth.pin_mismatch`).
+* Who may approve an untrusted commit and override a run is per repo (`repos[].policy`):
+  maintainers by default, lab admins as an option. A PR's author can't approve its own commit
+  unless `self_approve: true` (admins and the Unix socket excepted). A `/jigworks approve`
+  comment counts only when maintainers may approve, and never from the PR's author. Refusals
+  are in the audit log; approvals and overrides record `by_id`, the approver's stable id.
+* Every route's check goes through one place, `auth/policy.py`, and a test fails if a new route
+  declares no action or lets a person reach another project's run, job, station or lease.
+* Config checks name their place (`repos[2].roles.maintainer[1]`): malformed subjects, unknown
+  providers, `"*"` outside viewer, roles without `auth:`, and two repos with the same project
+  name when login is configured.
+
+**Secrets**
+
+* Secrets for trusted runs (decision 0016, section 5): a build or test names the secrets it needs
+  (`secrets: [NAME]`); `config.yaml`'s `secrets:` defines them (value from `env:NAME` or a 0600
+  file; a literal value, a file others can read, empty `projects` or `refs` and a name defined
+  twice for a project are config errors) and binds each to projects, refs, events, job kinds and
+  workers. Only trusted runs of a configured repo get one: never untrusted, approved or
+  local-directory runs, never a sandbox. For `manual` and `submit` runs the ref counts only if
+  the coordinator's mirror has the commit on it; for `pr` runs the base branch counts, and only
+  same-repo PRs. A refused secret makes the job `broken` (`secret_unknown`, `secret_not_bound`
+  naming the failed condition, `secret_missing`, `secrets_refused`, `audit_unavailable`),
+  decided when the run is prepared and again for each attempt.
+* Values are read for each attempt, so a new one applies to the next retry. `as: env` puts it in
+  the attempt's environment; `as: file` in a 0400 file in a fresh 0700 directory
+  (`JIGWORKS_SECRETS_DIR`), wiped when the attempt ends. Containers get `-e NAME` and the files
+  read-only at `/run/jigworks/secrets`. Attempt processes with secrets get a core-dump limit of
+  0. Records list the names they got (`environment.secrets`).
+* Workers: a job with secrets goes only to a worker that registered with `secrets: true` and
+  that the secret's `workers` allow. A worker doesn't take secrets with `--untrusted-only`, a
+  sandbox for trusted runs, or the new `--no-secrets`. Values travel in the job body's own
+  `secrets` field; the worker refuses them (`409 secrets_refused`) for an untrusted or
+  sandboxed job, and takes them out of the body before storing the job, so they never reach
+  `attempt-spec.json`, its job list or a traceback.
+* Redaction: each value, its base64 (standard and URL-safe, every alignment), percent-encoded and
+  JSON-escaped forms and each 8+-byte line of a multi-line value become `***NAME***` in
+  attachments and records, on the worker and again on the coordinator, and in the run's live
+  events; Jigworks' `jwt_` and `jwsess_` secrets too. Artifacts are scanned, never changed: a
+  match adds a `secret_in_artifact` note.
+* `jigworks secret list|set|rm` (`set` reads stdin or `--from-file`, never an argument) and
+  `GET /secrets`, `PUT` and `DELETE /secrets/{project}/{name}`, over the store in
+  `<home>/secrets/<project>/` (0700/0600). No route returns a value; config secrets are
+  read-only there (409).
+* Audit: `secret.delivered` for each attempt (required: no record, no value), `secret.set` and
+  `secret.removed` (required), `secret.refused` and `secret.redacted` (best effort). No event
+  holds a value or a hash of one.
+* The variables `secrets:` and login providers read with `env:NAME` never reach a run's
+  environment, as the daemon's other secrets don't.
+* New page: [Secrets for trusted runs](secrets.md).
+
+**The audit log**
+
+* The audit log (decision 0016, section 6): who did what, in `<home>/audit/audit-YYYY-MM.jsonl`
+  (directory 0700, files 0600), one JSON event per line. On by default (`audit:` in
+  `config.yaml`: `enabled`, `keep_days`, `rate_limit`).
+* Recorded: approvals and overrides, drains and returns, tokens created and revoked (these are
+  required), and, best effort, leases granted and released, runs started by a person or CI,
+  untrusted runs' held jobs, stations added, quarantined and requalified, config changes and
+  the daemon's starts.
+* Required events fail closed: if one can't be written, the action isn't taken and the API
+  answers 503 `audit_unavailable`. A token whose creation can't be recorded is removed again.
+  A revocation goes ahead (it only takes access away) but the command exits 1 and says so.
+* A hash chain: each line carries the SHA-256 of the one before. The daemon checks the log's
+  end at start and records `audit.chain_broken` if it was cut or changed;
+  `jigworks audit verify` walks all of it and exits 1 where it breaks.
+* `jigworks audit` lists events (`--since 7d`, `--kind 'station.*'`, `--actor`, `--run`,
+  `--station`, `--lab`, `--project`, `--outcome`, `--limit`), as a table, `--json` or
+  `--jsonl`; it reads the home directly when no daemon runs. `GET /audit` takes the same
+  filters plus `after=<id>` paging, and needs the `admin` scope.
+* Best-effort events are rate-limited per kind and actor (20 a minute by default); the excess
+  becomes one `audit.suppressed` event. Months older than `audit.keep_days` (400) are deleted,
+  and that's recorded. `/status` has an `audit` entry: the directory's size, drops and
+  suppressions.
+* The index has an `audit` table, refilled from the files, so rebuilding the index loses
+  nothing.
+
+**From another CI**
+
+* `jigworks submit` hands a run to a coordinator from another CI job and waits for it (decision
+  0016, section 7). It takes the repo, ref and commit from a GitHub Actions job's environment,
+  or from the git checkout it runs in, streams the run's progress and exits with the gate's
+  result: 0 passed, 1 failed, 2 broken, incomplete or a usage error, 3 timed out or the
+  coordinator unreachable. It authenticates with `JIGWORKS_TOKEN` (scopes `submit` and `read`)
+  or a `jigworks login` session. `--json` prints `jigworks.cli.submit/1`.
+* `POST /submit` starts such a run. The coordinator sets its event, trigger and trust; the body
+  can't name them. Refs and commits that look like git options are refused.
+* New page "Running hardware tests from another CI", and a GitHub Actions workflow in
+  `examples/ci/`.
+
 ## 0.14.2 (Phase 3 M3 closed: every part of the sandbox, on Podman, for Zephyr, ESP-IDF and Yocto)
 
 Untrusted runs now do everything a trusted one does, in the sandbox: prepare the environments

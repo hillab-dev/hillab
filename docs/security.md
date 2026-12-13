@@ -115,6 +115,25 @@ After every job and lease, stations with a canary are reflashed with it
 * An override (`jigworks override`) is refused unless every failed or broken job has only
   station diagnoses; the run records who and why.
 
+## People, secrets and the audit log (decision 0016)
+
+* People log in through GitHub or an OIDC provider, only if `auth:` is configured, and only
+  those on the provider's allow-list. A person who logs in has no rights until a role in
+  `config.yaml` gives them some, reads included. Approve, override, secrets, sessions and the
+  audit log need a login in the last hour (`auth.fresh`). See
+  [Logging in and roles](identity.md).
+* Sessions are stored hashed and revoked on the next request. Starting a CLI login needs no
+  authentication (RFC 8628): a flood of starts can block new logins for up to 10 minutes, since
+  pending logins are capped at 1,000. Existing sessions and tokens keep working.
+* A person or token that may lease in a lab can heartbeat or end another holder's lease there.
+* Secrets go only to trusted runs of a configured repo, never to untrusted or approved runs or a
+  sandbox, checked by the coordinator twice and by the worker. Redaction catches accidents, not
+  a test that sets out to leak: what limits that is which jobs get which secrets, and review.
+  See [Secrets for trusted runs](secrets.md).
+* The audit log records approvals, overrides, drains, tokens, secrets and logins; the ones that
+  matter fail closed. Its hash chain finds an edited or cut log, but the daemon's own Unix user
+  can rewrite all of it: copy `audit/` off the machine if that matters to you.
+
 ## Remote agents
 
 * An `agent` token can register stations and nothing else. The coordinator keeps each agent's key
