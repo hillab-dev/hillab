@@ -135,6 +135,31 @@ JIGWORKS_AGENT_TOKEN=... jigworks worker --coordinator http://ci-host:8780 --hom
   It then resolves no environment and checks no toolchain at the start of a run: the workers
   do, per build.
 
+### The sandbox
+
+`jigworks worker --sandbox podman` (or `docker`, rootless) takes untrusted work: the tests of
+fork PRs and approved commits, which never run anywhere else. Each attempt runs in a container
+of the job's runtime image, or `sandbox.default_image` for jobs without one, with the worker's
+own Jigworks installed into a derived image (built once per image and version; installing
+Jigworks' dependencies needs the network then). The image needs `python3` and `pip`.
+
+```yaml
+# the worker's config.yaml
+sandbox:
+  default_image: ghcr.io/embeddedcontainers/zephyr@sha256:...
+  registries: [ghcr.io/embeddedcontainers/]   # where untrusted plans' images may come from
+  cpus: 2
+  memory: 4g
+  pids: 1024
+  tmpfs: 1g        # HOME and /tmp, each
+  trusted: false   # true: sandbox trusted runs' attempts too
+```
+
+The worker refuses a rootful engine (a container escape there is root on the worker);
+`allow_rootful: true` is for tests only. Simulators run inside the sandbox (no container in a
+container), and an `ip` medium gets `NET_ADMIN` in the sandbox's own network namespace only.
+[Security](security.md#what-untrusted-code-can-still-do) has what the sandbox keeps out.
+
 ## Timing across the network (decision D20)
 
 Test code runs on the coordinator, so a test that times two console lines with `t.clock()` would

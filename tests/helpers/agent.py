@@ -44,6 +44,7 @@ def loopback_agent(
     tunnel: bool | None = None,
     runs: list[str] | None = None,
     coordinator: str | None = None,
+    sandbox: object | None = None,
 ) -> Iterator[Loopback]:
     """``builds``: a build agent too, running jobs in the home ``root/agent-jigworks``.
 
@@ -63,6 +64,7 @@ def loopback_agent(
             lambda d: agent.artifact_path(d),
             runs=runs or [],
             coordinator=coordinator,
+            sandbox=sandbox,
         )
     agent = Agent(
         inventory, root / "agent-home", root / "agent-locks", name=name, lost_s=lost_s, jobs=jobs

@@ -61,9 +61,8 @@ def forward(
     except urllib.error.HTTPError as e:
         return e.code, e.read(), e.headers.get("content-type", "")
     except (TimeoutError, urllib.error.URLError, OSError) as e:
-        raise AgentUnreachable(
-            f"agent {agent.name} unreachable from the coordinator: {getattr(e, 'reason', e)}"
-        ) from None
+        who = getattr(agent, "label", None) or f"agent {agent.name}, from the coordinator,"
+        raise AgentUnreachable(f"{who} unreachable: {getattr(e, 'reason', e)}") from None
 
 
 def _reply(status: int, body: bytes, ctype: str) -> Response:
@@ -109,8 +108,9 @@ def add_station_proxy(app: FastAPI, grants: Callable[[], Grants | None]) -> None
             return _reply(status, raw, ctype)
         got = json.loads(raw)
         grant.leases[got["lease_id"]] = (st.qualified_id, got["token"])
-        # the attempt's own token stands for the agent's lease token
-        return JSONResponse({**got, "token": _bearer(request.headers)}, status_code=201)
+        # no lease token for the attempt: it keeps using its attempt token (which a sandbox
+        # doesn't see either: its relay adds it)
+        return JSONResponse({**got, "token": ""}, status_code=201)
 
     @app.post(prefix + "/leases/{lease_id}/{op:path}", include_in_schema=False)
     async def lease_op(
@@ -132,9 +132,15 @@ def add_station_proxy(app: FastAPI, grants: Callable[[], Grants | None]) -> None
         except GrantError as e:
             return _refusal(e)
         except AgentUnreachable as e:
+            grant.saw("agent_unreachable")
             return _unreachable(e)
         if op == "end" and status < 400:
             grant.leases.pop(lease_id, None)
+        if status >= 400:  # a driver error the agent reported: the station's, maybe
+            try:
+                grant.saw(str(json.loads(raw)["error"].get("code") or "agent_error"))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                grant.saw("agent_error")
         return _reply(status, raw, ctype)
 
     @app.head(prefix + "/artifacts/{digest}", include_in_schema=False)

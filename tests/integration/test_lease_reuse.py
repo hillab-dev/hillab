@@ -12,6 +12,7 @@ import pytest
 
 from jigworks.home import Config, HealthConfig
 from jigworks.plan.compile import Filters
+from jigworks.remote.buildclient import BuildAgent
 from jigworks.sched import engine as engine_mod
 from jigworks.sched.engine import Engine, RunRequest
 
@@ -67,7 +68,17 @@ def _plan(project, *, share: bool = True, second: str = "tests/smoke.py:test") -
 
 
 def _run(project, home, fake_lab, trust="trusted"):
-    engine = Engine(home, Config(health=HealthConfig(canary_idle=None)), inventory=fake_lab)
+    workers = []
+    if trust != "trusted":
+        # untrusted code runs only on a sandboxed worker (decision 0015): one is connected, but
+        # the fake lab's boards are on this host, which untrusted code never reaches
+        workers = [BuildAgent("sbx", "http://127.0.0.1:9", "k", [], [], ["tests", "sims"], "fake")]
+    engine = Engine(
+        home,
+        Config(health=HealthConfig(canary_idle=None)),
+        inventory=fake_lab,
+        build_agents=lambda: workers,
+    )
     events: list[tuple[str, dict]] = []
     engine.listener = lambda k, d: events.append((k, d))
     record = engine.execute(
@@ -121,7 +132,6 @@ def test_a_failed_job_ends_sharing(project, home, fake_lab, linux_like, attempts
     [
         (False, "trusted", True),  # the tests don't ask
         (True, "untrusted", True),  # a fork's PR: the station-poisoning control (spec)
-        (True, "approved", True),  # an approved fork commit is still untrusted code
         (True, "trusted", False),  # an MCU station: its flash takes seconds
     ],
 )
@@ -130,6 +140,7 @@ def test_no_reuse_unless_every_condition_holds(
 ):
     if linux_station:
         monkeypatch.setattr(engine_mod, "writes_images", lambda station: True)
+
     _plan(project, share=share)
     _, jobs, leases, _ = _run(project, home, fake_lab, trust=trust)
     assert not any(reuse for _, reuse in attempts) and leases == []
@@ -155,3 +166,44 @@ def test_an_engine_error_mid_job_releases_its_station(project, home, fake_lab, m
     assert (jobs[first].status, jobs[first].reason) == ("broken", "engine_error")
     assert jobs[second].status == "passed"
     assert engine.stations.info["fake-bench/nrf-a"].owner is None
+
+
+def test_an_approved_run_never_reuses_a_lease(project, home, fake_lab, monkeypatch):
+    """An approved fork commit is still untrusted code: on a sandboxed worker, through an agent's
+    boards, its jobs never share a lease, even where everything else would allow it."""
+    import contextlib
+
+    from tests.helpers.agent import loopback_agent
+    from tests.helpers.sandbox import engine_kwargs
+
+    monkeypatch.setattr(engine_mod, "writes_images", lambda station: True)
+    _plan(project, share=True)
+    with contextlib.ExitStack() as stack:
+        bench = stack.enter_context(
+            loopback_agent(fake_lab, home.root.parent / "bench", tunnel=False)
+        )
+        ek = stack.enter_context(engine_kwargs(home.root.parent / "wk"))
+        ek.pop("worker")
+        engine = Engine(
+            home, Config(health=HealthConfig(canary_idle=None)), inventory=bench.inventory, **ek
+        )
+        events: list[str] = []
+        engine.listener = lambda k, d: events.append(k)
+        record = engine.execute(
+            engine.prepare(
+                RunRequest(plan_root=project, filters=Filters(kinds=["hardware"]), trust="approved")
+            )
+        )
+    jobs = [j for j in record.jobs if j.kind == "test"]
+    assert [j.status for j in jobs] == ["passed", "passed"], [(j.status, j.reason) for j in jobs]
+    assert not [k for k in events if k.startswith("lease_")]
+
+
+def test_untrusted_code_never_reaches_a_board_on_this_host(project, home, fake_lab):
+    """A sandboxed worker is connected, but the boards are the coordinator's own: refused, with
+    nothing against the boards."""
+    _plan(project, share=False)
+    _, jobs, _, engine = _run(project, home, fake_lab, trust="approved")
+    for j in jobs.values():
+        assert j.status == "broken" and j.diagnoses == ["no_worker"], (j.status, j.diagnoses)
+    assert {engine.stations.state(s) for s in ("fake-bench/nrf-a", "fake-bench/nrf-b")} == {"ready"}

@@ -39,6 +39,18 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   provenance; a repro sends the lock to rebuild against. With `execution.local: false` the
   daemon resolves no environment at all. A worker's concurrent jobs no longer race to unpack
   the same source.
+* Workers and the sandbox, part 4: `jigworks worker --sandbox podman` (or rootless `docker`)
+  runs each untrusted attempt (fork PRs, approved commits) in a container of its own: no
+  network, no capabilities, a read-only root, no secrets or home, CPU, memory and process
+  limits (`sandbox:` in the worker's config), the worker's own Jigworks installed in a derived
+  image. Its only way out is a socket the worker relays to the coordinator's station proxy for
+  that attempt, which adds the token itself. **Untrusted and approved runs' tests now run only
+  on sandboxed workers**: without one they wait, then are `broken` (`no_worker`), and their
+  boards must be behind an agent. A sandboxed record's station diagnoses count against a board
+  only if the coordinator saw the error. Every run (and every worker job) loses
+  `JIGWORKS_AGENT_TOKEN`. Untrusted builds aren't sandboxed yet.
+* The artifact store gives each writer its own temporary file: a worker's concurrent attempts
+  importing the same build no longer collide.
 
 ## 0.13.0 (Phase 3 M1: agents dial out)
 

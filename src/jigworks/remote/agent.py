@@ -144,7 +144,16 @@ class Agent:
             # a build agent (decision 0011): the systems it builds, the work dirs it holds
             # a worker (decision 0015): the jobs it takes, besides builds
             **(
-                {"builds": self.jobs.offers, "holds": self.jobs.holds(), "runs": self.jobs.runs}
+                {
+                    "builds": self.jobs.offers,
+                    "holds": self.jobs.holds(),
+                    "runs": self.jobs.runs,
+                    **(
+                        {"sandbox": self.jobs.sandbox.engine_name}
+                        if self.jobs.sandbox is not None
+                        else {}
+                    ),
+                }
                 if self.jobs is not None
                 else {}
             ),

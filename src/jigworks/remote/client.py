@@ -371,7 +371,8 @@ class RemoteConsole(Console):
 
         client = self._lease.client
         path = f"/leases/{self._lease.id}/nodes/{self._role}/console"
-        headers = {"Authorization": f"Bearer {self._lease.token}"}
+        # through the station proxy the lease has no token of its own: the attempt's key
+        headers = {"Authorization": f"Bearer {self._lease.token or client.ref.resolved_key()}"}
         try:
             self._stack = contextlib.ExitStack()
             if client.unix is not None:  # through the daemon's station proxy

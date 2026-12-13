@@ -41,6 +41,12 @@ class Grant:
     revoked: bool = False
     log: list[str] = field(default_factory=list)  # refusals, for the attempt's attachments
     on_revoke: list[Callable[[], None]] = field(default_factory=list)  # open console streams
+    # error codes the agents returned to this attempt's calls: a sandboxed record's station
+    # diagnoses count only if the proxy saw them (decision 0015, section 4)
+    seen_errors: set[str] = field(default_factory=set)
+
+    def saw(self, code: str) -> None:
+        self.seen_errors.add(code)
 
     def note(self, line: str) -> None:
         self.log.append(f"{iso()} {line}")

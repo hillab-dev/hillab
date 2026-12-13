@@ -133,6 +133,25 @@ class ExecutionConfig(BaseModel):
     wait: str = "10m"
 
 
+class SandboxConfig(BaseModel):
+    """A worker's sandbox (decision 0015, section 4): a rootless container per attempt of
+    code the coordinator doesn't trust (``jigworks worker --sandbox podman``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    # the image for jobs without a runtime; none: such jobs are broken (sandbox_needs_image)
+    default_image: str | None = None
+    # registries an untrusted plan's runtime image may come from (a prefix each); empty: any
+    registries: list[str] = Field(default_factory=list)
+    trusted: bool = False  # sandbox trusted runs' attempts too
+    cpus: float | None = 2
+    memory: str | None = "4g"
+    pids: int = 1024
+    tmpfs: str = "1g"  # the size of each writable tmpfs (HOME, /tmp)
+    # a rootful engine (Docker as root, or a user in the docker group): only for tests; a
+    # container escape there is root on the worker
+    allow_rootful: bool = False
+
+
 class EnvironmentsConfig(BaseModel):
     """Environments Jigworks builds itself (decision 0010)."""
 
@@ -188,6 +207,7 @@ class Config(BaseModel):
     notify: list[NotifyConfig] = Field(default_factory=list)
     trust: TrustConfig = Field(default_factory=TrustConfig)
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
+    sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
     build_cache_size: int = 20
     builds: BuildsConfig = Field(default_factory=BuildsConfig)
     environments: EnvironmentsConfig = Field(default_factory=EnvironmentsConfig)

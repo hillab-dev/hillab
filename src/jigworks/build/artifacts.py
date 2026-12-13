@@ -7,7 +7,9 @@ every file the build produced. The manifest and any metadata are stored as JSON 
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -27,10 +29,17 @@ class ArtifactStore:
         dst = self.path(h)
         if not dst.exists():
             dst.parent.mkdir(parents=True, exist_ok=True)
-            tmp = dst.with_suffix(".tmp")
-            shutil.copyfile(src, tmp)
-            tmp.replace(dst)
-            dst.chmod(0o444)
+            # a temporary name of its own: two writers of one file (a worker's concurrent
+            # attempts importing the same build) must not share one
+            fd, name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".tmp")
+            os.close(fd)
+            tmp = Path(name)
+            try:
+                shutil.copyfile(src, tmp)
+                tmp.chmod(0o444)
+                tmp.replace(dst)
+            finally:
+                tmp.unlink(missing_ok=True)
         return f"sha256:{h}"
 
     def put_json(self, obj: Any) -> str:

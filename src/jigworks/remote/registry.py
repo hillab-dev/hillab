@@ -38,6 +38,7 @@ class AgentState:
     builds: list[str] = field(default_factory=list)  # the systems it builds (decision 0011)
     holds: list[str] = field(default_factory=list)  # its Yocto work dirs
     runs: list[str] = field(default_factory=list)  # a worker (decision 0015): tests, sims
+    sandbox: str | None = None  # its sandbox's engine: it takes untrusted work
     tunnel: bool = False  # it dials out (D39): ``url`` is its tunnel's port on this host
 
     def link(self, now: float | None = None) -> str:
@@ -57,6 +58,7 @@ class AgentState:
             "profile": self.profile,
             **({"builds": self.builds} if self.builds else {}),
             **({"runs": self.runs} if self.runs else {}),
+            **({"sandbox": self.sandbox} if self.sandbox else {}),
         }
 
 

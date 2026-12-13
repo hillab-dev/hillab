@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import subprocess
 import sys
@@ -10,15 +11,19 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.home import Config, ForgeConfig, RepoConfig, TrustConfig
+from jigworks.home import ApiConfig, Config, ForgeConfig, RepoConfig, TrustConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.index import Index
 from jigworks.records.writer import ResultsTree
+from jigworks.remote import protocol
+from jigworks.remote.agent import station_json
 from jigworks.sched.daemon import ApprovalError, Daemon
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.station.drivers.fake import FakeBoard
 from jigworks.util.env import run_env
+from tests.helpers.agent import loopback_agent
 from tests.helpers.replay import Replay
+from tests.helpers.sandbox import _free_port, engine_kwargs, register_worker, sandboxed_worker
 
 GIT = ["-c", "user.email=t@example.com", "-c", "user.name=t"]
 
@@ -45,9 +50,15 @@ def wait_for(pred, timeout=60):
 
 # ------------------------------------------------------------------ engine
 def run(project, home, fake_lab, trust, cfg=None, **kw):
-    engine = Engine(home, cfg or Config(), inventory=fake_lab)
-    p = engine.prepare(RunRequest(plan_root=project, trust=trust, **kw))
-    return engine.execute(p)
+    """Untrusted code runs only on a sandboxed worker (decision 0015): the engine gets one."""
+    if trust == "trusted":
+        engine = Engine(home, cfg or Config(), inventory=fake_lab)
+        return engine.execute(engine.prepare(RunRequest(plan_root=project, trust=trust, **kw)))
+    with engine_kwargs(home.root.parent / f"wk-{trust}") as ek:
+        ek.pop("worker")
+        engine = Engine(home, cfg or Config(), inventory=fake_lab, **ek)
+        p = engine.prepare(RunRequest(plan_root=project, trust=trust, **kw))
+        return engine.execute(p)
 
 
 def test_untrusted_build_mode_holds_only_hardware_jobs(project, home, fake_lab):
@@ -59,6 +70,10 @@ def test_untrusted_build_mode_holds_only_hardware_jobs(project, home, fake_lab):
     assert by[("smoke", "emu")].status == "passed"
     assert by[("unit", "host")].status == "passed"
     assert record.outcome == "awaiting_approval" and record.trust == "untrusted"
+    tree = ResultsTree(home.results)
+    for r in (tree.read_record(p) for p in tree.records(record.run_id)):
+        if r.kind == "test" and r.status == "passed":  # in the sandbox, on the worker
+            assert r.environment.get("sandbox", {}).get("engine") == "fake", r.environment
     assert flashes("nrf-a") == flashes("nrf-b") == 0  # no board touched
 
 
@@ -70,9 +85,32 @@ def test_untrusted_wait_mode_runs_nothing(project, home, fake_lab):
 
 
 def test_approved_runs_hardware(project, home, fake_lab):
-    record = run(project, home, fake_lab, "approved", filters=Filters(kinds=["hardware"]))
+    # an untrusted run's boards are reached from a worker: they must be behind an agent
+    with loopback_agent(fake_lab, home.root.parent / "bench", tunnel=False) as bench:
+        record = run(
+            project, home, bench.inventory, "approved", filters=Filters(kinds=["hardware"])
+        )
     assert record.outcome == "passed"
     assert [j.status for j in record.jobs if j.kind == "test"] == ["passed"]
+    tree = ResultsTree(home.results)
+    (rec,) = [
+        r for r in (tree.read_record(p) for p in tree.records(record.run_id)) if r.kind == "test"
+    ]
+    assert rec.environment["sandbox"]["engine"] == "fake"  # through the relay, no token in it
+
+
+def test_untrusted_tests_never_run_on_the_coordinator(project, home, fake_lab):
+    """No sandboxed worker: an approved run's tests wait for one, then are unschedulable."""
+    from jigworks.home import ExecutionConfig
+
+    engine = Engine(home, Config(execution=ExecutionConfig(wait="1s")), inventory=fake_lab)
+    p = engine.prepare(
+        RunRequest(plan_root=project, trust="approved", filters=Filters(kinds=["hardware"]))
+    )
+    record = engine.execute(p)
+    (job,) = [j for j in record.jobs if j.kind == "test"]
+    assert (job.status, job.reason) == ("broken", "unschedulable")
+    assert flashes("nrf-a") == flashes("nrf-b") == 0
 
 
 def test_a_failure_still_fails_an_untrusted_run(project, home, fake_lab, monkeypatch):
@@ -193,11 +231,31 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
     comments: list = []
     head = pull("")
     http = github(comments, head)
-    d = Daemon(home, Config(repos=[repo]), fake_lab, poll=True)
+    port = _free_port()
+    d = Daemon(
+        home, Config(repos=[repo], api=ApiConfig(listen=f"127.0.0.1:{port}")), None, poll=True
+    )
     d.publish_http = http
     d.start()
     tree = ResultsTree(home.results)
     idx = Index(home.index_location)
+    stack = contextlib.ExitStack()
+    # the approved run's tests run on a sandboxed worker, never in the daemon (decision 0015)
+    worker = stack.enter_context(
+        sandboxed_worker(home.root.parent / "sbx", f"http://127.0.0.1:{port}")
+    )
+    register_worker(d, worker)
+    # its boards behind an agent: an approved run's tests reach them from the worker
+    bench = stack.enter_context(loopback_agent(fake_lab, home.root.parent / "bench", tunnel=False))
+    d.register_agent(
+        {
+            "name": bench.agent.name,
+            "url": bench.url,
+            "key": bench.agent.key,
+            "protocol": protocol.PROTOCOL_VERSION,
+            "stations": [station_json(s) for s in fake_lab.stations],
+        }
+    )
     try:
         wait_for(lambda: idx.poll_seen(str(fork_pr)))  # first poll: record refs only
         sha = pr_head(fork_pr, 7, "evil")
@@ -266,6 +324,7 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
         wait_for(lambda: idx.awaiting_approval(sha2[:10]))
     finally:
         d.stop()
+        stack.close()
 
 
 def test_pr_from_a_branch_in_the_repo_is_trusted(home, fake_lab, fork_pr, monkeypatch):

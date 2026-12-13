@@ -459,6 +459,77 @@
       "title": "ReportConfig",
       "type": "object"
     },
+    "SandboxConfig": {
+      "additionalProperties": false,
+      "description": "A worker's sandbox (decision 0015, section 4): a rootless container per attempt of\ncode the coordinator doesn't trust (``jigworks worker --sandbox podman``).",
+      "properties": {
+        "allow_rootful": {
+          "default": false,
+          "title": "Allow Rootful",
+          "type": "boolean"
+        },
+        "cpus": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 2,
+          "title": "Cpus"
+        },
+        "default_image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default Image"
+        },
+        "memory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "4g",
+          "title": "Memory"
+        },
+        "pids": {
+          "default": 1024,
+          "title": "Pids",
+          "type": "integer"
+        },
+        "registries": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Registries",
+          "type": "array"
+        },
+        "tmpfs": {
+          "default": "1g",
+          "title": "Tmpfs",
+          "type": "string"
+        },
+        "trusted": {
+          "default": false,
+          "title": "Trusted",
+          "type": "boolean"
+        }
+      },
+      "title": "SandboxConfig",
+      "type": "object"
+    },
     "TrustConfig": {
       "additionalProperties": false,
       "description": "What untrusted code (PRs from forks, by authors without write access) may do (D17).",
@@ -568,6 +639,9 @@
       },
       "title": "Repos",
       "type": "array"
+    },
+    "sandbox": {
+      "$ref": "#/$defs/SandboxConfig"
     },
     "schema_version": {
       "const": "1",

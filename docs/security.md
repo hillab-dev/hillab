@@ -31,21 +31,33 @@ does about that, and what it doesn't.
 ## What untrusted code can still do
 
 **`trust.untrusted: wait` (the default) runs nothing from a fork PR until it's approved.**
-Choose `build` only on a bench host with nothing else on it: builds run CMake, west and
-compilers on the PR's code, and emulated tests run the PR's test code, all **as the daemon's
-user**. Jigworks keeps secrets out of their environment (below), but it is **not a sandbox**: that
-code can read any file the daemon's user can (including a `secrets.env`), reach the network, and
-leave processes behind. If you need `build` for strangers' PRs, run the daemon as its own user
-with nothing else in its home, and keep the host on its own VLAN.
+
+**Untrusted and approved runs' tests run only in a sandbox** ([decision 0015](decisions/0015-workers-and-sandbox.md)):
+on a worker started with `--sandbox podman` (or rootless `docker`), each attempt in a container
+of its own with no network, no capabilities, a read-only root, no secrets and no home, and
+limits on CPU, memory and processes (`sandbox:` in the worker's `config.yaml`). Its one way out
+is a socket to the coordinator's station proxy for its own attempt: it reaches the boards it
+leased and nothing else, and never holds a token. The container is removed when the attempt
+ends, with anything it started. A record it writes is data: it can fail its own test, but it
+can't put a shared board in quarantine unless the coordinator saw that board's error. With no
+sandboxed worker connected, those tests wait, then are `broken` (`no_worker`); they never run on
+the coordinator. Boards an untrusted test uses must be behind an agent.
+
+**Builds are not sandboxed yet** (the next step of decision 0015): an untrusted run's builds run
+CMake, west and compilers on the PR's code **as the daemon's (or a worker's) user**. Choose
+`trust.untrusted: build` only on a host with nothing else on it, or with builds on a worker of
+their own.
 
 Approved code runs on your boards with the same rights as trusted code. Approve only what you've
-read.
+read: firmware is untrusted too, and a board on USB could act as a keyboard or a network device
+toward its bench host. Udev rules that ignore unexpected device classes contain that.
 
 ## Environments
 
 * **Every run** loses the daemon's own secrets: the variables `config.yaml` reads with
-  `env:NAME` (forge tokens, chat webhook URLs, webhook secrets) and `JIGWORKS_INDEX_URL` (it
-  can hold a database password). Builds and tests never need them.
+  `env:NAME` (forge tokens, chat webhook URLs, webhook secrets), `JIGWORKS_INDEX_URL` (it
+  can hold a database password) and `JIGWORKS_AGENT_TOKEN` (an agent's or worker's own token).
+  Builds and tests never need them.
 * **Untrusted and approved runs** get an allowlist only: `PATH`, `HOME`, locale, `ZEPHYR_*`,
   `IDF_*`, toolchain paths, `JIGWORKS_*` and whatever `trust.env_allow` adds; then anything named
   like a secret (`*TOKEN*`, `*SECRET*`, `*PASSW*`, `*_KEY`, `*AUTH*`, ...) is dropped even if a

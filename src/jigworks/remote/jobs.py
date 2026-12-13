@@ -74,6 +74,7 @@ class AgentJobs:
         accept_licenses: Any = (),
         runs: Any = (),
         coordinator: str | None = None,
+        sandbox: Any = None,
     ):
         self.home = home
         self.offers = list(offers)
@@ -81,6 +82,7 @@ class AgentJobs:
         # coordinator's station proxy) and "sims" (simulated and container tests)
         self.runs = sorted(set(runs))
         self.coordinator = coordinator  # its API URL: lab tests reach their stations there
+        self.sandbox = sandbox  # remote/sandbox.Sandbox: untrusted attempts run in it
         self.source_path = source_path
         self.cpus = cpus
         self.accept_licenses = tuple(accept_licenses)
@@ -203,6 +205,7 @@ class AgentJobs:
         from jigworks.build.runner import BuildContext, run_build
         from jigworks.plan.loader import load_plan
         from jigworks.records.writer import ResultsTree
+        from jigworks.util.env import run_env
 
         body = job.body
         plan_file, root = self._source(body)
@@ -229,6 +232,7 @@ class AgentJobs:
             attempt_dir=job.attempt_dir,
             environment=dict(body.get("environment") or {}),
             timeout_s=float(body.get("timeout_s") or 6 * 3600),
+            base_env=run_env(self.home.config(), trusted=bool(body.get("trusted", True))),
             runtime=lp.plan.build_runtime(build),
             home_root=self.home.root,
             cpus=self.cpus,
@@ -360,8 +364,107 @@ class AgentJobs:
             **{str(k): str(v) for k, v in (body.get("env") or {}).items()},
             "JIGWORKS_ARTIFACTS": str(self.home.artifacts),
         }
-        result = run_attempt(spec, results, env=env, cancelled=job.cancel)
+        trusted = bool(body.get("trusted", True))
+        if not trusted or (self.sandbox is not None and self.sandbox.cfg.trusted):
+            if self.sandbox is None:
+                raise JobError(409, "an untrusted attempt needs a worker with a sandbox")
+            return self._sandboxed(job, spec, results, env, Path(str(root)))
+        from jigworks.util.env import run_env
+
+        # this machine's secrets (its own token to the coordinator) stay out, as on the daemon
+        result = run_attempt(
+            spec,
+            results,
+            env=env,
+            base_env=run_env(self.home.config(), trusted=True),
+            cancelled=job.cancel,
+        )
         return result.record
+
+    def _sandboxed(
+        self, job: AgentJob, spec: Any, results: Any, env: dict[str, str], source: Path
+    ) -> TestRecord:
+        """The attempt in a container of its own (decision 0015, section 4): no network, no
+        token (the relay on its one socket adds it), only its source (read-only), its images
+        and its attempt directory."""
+        from jigworks.remote.client import unix_url
+        from jigworks.remote.relay import Relay
+        from jigworks.remote.sandbox import SandboxError
+        from jigworks.sched.attempt import base_record
+        from jigworks.sched.executor import run_attempt
+        from jigworks.station.container import owner_labels
+
+        sb = self.sandbox
+        attempt = f"{spec.job_id}-{spec.attempt}"
+        try:
+            prep = sb.prepare(spec.runtime_image)
+        except SandboxError as e:
+            record = base_record(spec)
+            record.status = "broken"
+            record.message = str(e)
+            record.diagnoses.append(DiagnosisRecord(code=e.code, kind="test", message=str(e)))
+            return record
+        token = env.pop("JIGWORKS_ATTEMPT_TOKEN", None)
+        work = Path(spec.work_dir or spec.attempt_dir)
+        import shutil
+        import tempfile
+
+        # short and private (0700): a socket's path has ~100 bytes at most
+        relay_dir = Path(tempfile.mkdtemp(prefix="jw-relay-", dir="/tmp"))
+        relay = None
+        if spec.station_proxy is not None:
+            if not token:
+                raise JobError(409, "a lab attempt came without its token")
+            relay = Relay(relay_dir / "coordinator.sock", spec.station_proxy, attempt, token)
+            relay.start()
+        name = f"jw-sandbox-{attempt}".lower()
+        # in the sandbox: its simulators run in it (no container in a container), its
+        # stations through the relay's socket
+        spec = spec.model_copy(
+            update={
+                "runtime_image": None,
+                "runtime_engine": None,
+                "station_proxy": unix_url(sb.socket_inside(relay_dir))
+                if relay is not None
+                else None,
+            }
+        )
+        network_admin = (spec.medium or {}).get("kind") in ("ip", "ethernet")
+        labels = {**owner_labels(), "attempt": attempt, "sandbox": "1"}
+
+        def wrap(inner: list[str]) -> list[str]:
+            from jigworks.station import children
+
+            return sb.argv(
+                prep,
+                name,
+                inner,
+                rw=[Path(spec.attempt_dir), work],
+                ro=[source],
+                socket_dir=relay_dir if relay is not None else None,
+                # its own ledger, never the host's: its pids are another namespace's, and
+                # removing the container ends them all
+                env={children.ENV: str(work / "sandbox-children.jsonl")},
+                labels=labels,
+                network_admin=network_admin,
+            )
+
+        try:
+            result = run_attempt(
+                spec, results, env={}, cancelled=job.cancel, sandbox=(wrap, name, prep.engine.cli)
+            )
+        finally:
+            if relay is not None:
+                relay.stop()
+            shutil.rmtree(relay_dir, ignore_errors=True)
+        record = result.record
+        record.environment["sandbox"] = {
+            "engine": prep.engine.name,
+            "image": prep.base,
+            "id": prep.image,
+        }
+        results.write_record(record)
+        return record
 
     def _import_artifact(self, store: Any, artifact: str) -> None:
         """A build's manifest and files, sent ahead by hash, into this home's store."""

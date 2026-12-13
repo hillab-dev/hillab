@@ -16,6 +16,15 @@ from jigworks.cli import HomeOpt, app
 from jigworks.cli.common import resolve_inventory
 from jigworks.home import Home
 
+SandboxOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--sandbox",
+        help="Run untrusted attempts in a rootless container of this engine each (podman or "
+        "docker; decision 0015). Without it the worker takes no untrusted work.",
+    ),
+]
+
 
 @app.command()
 def agent(
@@ -67,6 +76,7 @@ def agent(
             "lab stations, through the coordinator) and sims (simulated and container tests).",
         ),
     ] = None,
+    sandbox: SandboxOpt = None,
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -78,7 +88,18 @@ def agent(
     inbound port. Without --coordinator the agent only serves: a coordinator can still use it
     through an inventory file with an `agent:` block (name, url, key: env:NAME).
     """
-    _serve(coordinator, inventory, listen, advertise, name, builds, runs, home, verbose)
+    _serve(
+        coordinator,
+        inventory,
+        listen,
+        advertise,
+        name,
+        builds,
+        runs,
+        home,
+        verbose,
+        sandbox=sandbox,
+    )
 
 
 def _serve(
@@ -92,6 +113,7 @@ def _serve(
     home: Path | None,
     verbose: bool,
     worker: bool = False,
+    sandbox: str | None = None,
 ) -> None:
     import uvicorn
 
@@ -138,6 +160,19 @@ def _serve(
     url = "tunnel" if dial_out else advertise or f"http://{socket.gethostname()}:{port}"
     tunnel = None
     jobs = None
+    sb = None
+    if sandbox is not None:
+        from jigworks.remote.sandbox import Sandbox, SandboxError
+
+        if sandbox not in ("podman", "docker"):
+            typer.echo("--sandbox takes podman or docker", err=True)
+            raise typer.Exit(2)
+        sb = Sandbox(sandbox, h.config().sandbox, h.root)
+        try:
+            sb.check()
+        except SandboxError as e:
+            typer.echo(f"--sandbox {sandbox}: {e}", err=True)
+            raise typer.Exit(2) from e
     if offers or takes:
         from jigworks.remote.jobs import AgentJobs
 
@@ -151,6 +186,7 @@ def _serve(
             accept_licenses=limits.accept_licenses,
             runs=takes,
             coordinator=coordinator,
+            sandbox=sb,
         )
     a = Agent(inv, h.root / "agent", h.locks, name=agent_name, key=_key(h), jobs=jobs)
     a.start_expiry()
@@ -184,6 +220,7 @@ def _serve(
         )
         + (f", builds of {', '.join(offers)}" if offers else "")
         + (f", runs {', '.join(takes)}" if takes else "")
+        + (f", untrusted attempts in {sandbox} sandboxes" if sandbox else "")
         + f", serving on {listen}"
         + (" through a tunnel" if dial_out else f" as {url}")
         + (f", registering with {coordinator}" if coordinator else "")
@@ -230,6 +267,7 @@ def worker(
     listen: Annotated[
         str | None, typer.Option("--listen", help="host:port of its local API (127.0.0.1:8790).")
     ] = None,
+    sandbox: SandboxOpt = None,
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -239,7 +277,19 @@ def worker(
     The coordinator token (scope `agent`) is read from JIGWORKS_AGENT_TOKEN. Test code reaches
     lab stations through the coordinator with a token for its attempt's stations only.
     """
-    _serve(coordinator, None, listen, None, name, builds, list(runs or RUNS), home, verbose, True)
+    _serve(
+        coordinator,
+        None,
+        listen,
+        None,
+        name,
+        builds,
+        list(runs or RUNS),
+        home,
+        verbose,
+        True,
+        sandbox=sandbox,
+    )
 
 
 def _key(h: Home) -> str:

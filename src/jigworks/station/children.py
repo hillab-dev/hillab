@@ -48,10 +48,11 @@ def process_start(pid: int) -> str | None:
     return out or None
 
 
-def register_container(name: str, engine_cli: str) -> None:
+def register_container(name: str, engine_cli: str, ledger: Path | str | None = None) -> None:
     """Note a container this attempt started (decision 0008): the sweep removes it, since
-    killing the engine's client leaves the container running."""
-    ledger = os.environ.get(ENV)
+    killing the engine's client leaves the container running. ``ledger``: the attempt's,
+    from outside it (a sandbox's container, decision 0015); else this process's."""
+    ledger = ledger or os.environ.get(ENV)
     if not ledger:
         return
     entry = {

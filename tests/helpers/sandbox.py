@@ -1,0 +1,122 @@
+"""A sandboxed worker for tests (decision 0015): the real path (the relay's socket, no token in
+the attempt, records as data) with a fake sandbox that runs the attempt without a container,
+and the daemon's station proxy alone for engine-level tests."""
+
+from __future__ import annotations
+
+import contextlib
+import socket
+import sys
+import threading
+import time
+from collections.abc import Iterator
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import uvicorn
+from fastapi import FastAPI
+
+from jigworks.api.proxy import add_station_proxy
+from jigworks.home import SandboxConfig
+from jigworks.remote.buildclient import BuildAgent
+from jigworks.remote.sandbox import Prepared, Sandbox
+from jigworks.sched.grants import Grants
+from jigworks.station.inventory import Inventory
+from tests.helpers.agent import loopback_agent
+
+
+class FakeSandbox(Sandbox):
+    """No container: the attempt runs as a plain child, its stations through the relay."""
+
+    def __init__(self, home: Path):
+        super().__init__("fake", SandboxConfig(), home)
+        self.argvs: list[list[str]] = []
+
+    def socket_inside(self, relay_dir: Path) -> str:
+        return str(relay_dir / "coordinator.sock")
+
+    def prepare(self, runtime_image: str | None) -> Prepared:
+        engine: Any = SimpleNamespace(cli="true", name="fake")
+        return Prepared(engine, "fake-image", runtime_image or "fake-default")
+
+    def argv(self, prep: Prepared, name: str, inner: list[str], **kw: Any) -> list[str]:
+        self.argvs.append(inner)
+        return [sys.executable if inner[0] == "python3" else inner[0], *inner[1:]]
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@contextlib.contextmanager
+def proxy_server(grants: Grants) -> Iterator[str]:
+    """The daemon's station proxy alone, on 127.0.0.1: its URL."""
+    app = FastAPI()
+    add_station_proxy(app, lambda: grants)
+    port = _free_port()
+    server = uvicorn.Server(
+        uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", lifespan="off")
+    )
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    deadline = time.monotonic() + 10
+    while not server.started:
+        assert time.monotonic() < deadline, "the proxy did not start"
+        time.sleep(0.02)
+    try:
+        yield f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        t.join(timeout=10)
+
+
+@contextlib.contextmanager
+def sandboxed_worker(root: Path, coordinator: str, name: str = "sbx") -> Iterator[Any]:
+    """A worker that takes tests and sims, untrusted ones in a FakeSandbox."""
+    sb = FakeSandbox(root / "sandbox-home")
+    with loopback_agent(
+        Inventory(),
+        root,
+        name=name,
+        tunnel=False,
+        runs=["tests", "sims"],
+        coordinator=coordinator,
+        sandbox=sb,
+    ) as lb:
+        lb.sandbox = sb  # type: ignore[attr-defined]
+        yield lb
+
+
+@contextlib.contextmanager
+def engine_kwargs(root: Path) -> Iterator[dict[str, Any]]:
+    """Engine keyword arguments with a station proxy and a sandboxed worker: an engine-level
+    test of untrusted runs (they never run on the coordinator)."""
+    grants = Grants()
+    with proxy_server(grants) as url, sandboxed_worker(root / "worker", url) as lb:
+        worker = BuildAgent(lb.agent.name, lb.url, lb.agent.key, [], [], ["tests", "sims"], "fake")
+        yield {
+            "grants": grants,
+            "proxy_url": url,
+            "build_agents": lambda: [worker],
+            "worker": lb,
+        }
+
+
+def register_worker(d: Any, lb: Any, runs: tuple[str, ...] = ("tests", "sims")) -> None:
+    """Register a sandboxed loopback worker with a daemon (as its heartbeat would)."""
+    from jigworks.remote import protocol
+
+    d.register_agent(
+        {
+            "name": lb.agent.name,
+            "url": lb.url,
+            "key": lb.agent.key,
+            "protocol": protocol.PROTOCOL_VERSION,
+            "stations": [],
+            "runs": list(runs),
+            "sandbox": "fake",
+        }
+    )

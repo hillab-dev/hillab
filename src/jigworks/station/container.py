@@ -184,7 +184,12 @@ class ContainerEngine:
         a workspace's own Python packages, which the published images can't carry)."""
         return self.derive(requirements=requirements)
 
-    def derive(self, requirements: Path | None = None, packages: Iterable[str] = ()) -> str:
+    def derive(
+        self,
+        requirements: Path | None = None,
+        packages: Iterable[str] = (),
+        wheel: Path | None = None,
+    ) -> str:
         """Use an image derived from this one with what the consumer adds (decision 0008): a
         workspace's Python ``requirements``, and Debian ``packages`` (the tools a simulated
         network needs). Built once per (image, additions), tagged by their hash, and reused.
@@ -193,6 +198,8 @@ class ContainerEngine:
         digest = hashlib.sha256(DERIVED_FORMAT.encode() + b"\0" + self.image.encode())
         digest.update(b"\0" + (requirements.read_bytes() if requirements else b""))
         digest.update(b"\0" + " ".join(pkgs).encode())
+        if wheel is not None:  # a sandbox's Jigworks (decision 0015): its exact content
+            digest.update(b"\0" + hashlib.sha256(wheel.read_bytes()).digest())
         tag = f"jigworks-runtime:{digest.hexdigest()[:16]}"
         found = self._image_id(tag)
         if found is None:
@@ -204,7 +211,15 @@ class ContainerEngine:
                 subprocess.run(
                     [self.cli, "tag", self.image, base], capture_output=True, check=False
                 )
-            what = [x for x in (requirements.name if requirements else "", " ".join(pkgs)) if x]
+            what = [
+                x
+                for x in (
+                    requirements.name if requirements else "",
+                    " ".join(pkgs),
+                    wheel.name if wheel else "",
+                )
+                if x
+            ]
             lines = [f"# derived by Jigworks: {self.image} + {' + '.join(what)}", f"FROM {base}"]
             if pkgs:
                 lines.append(
@@ -221,6 +236,16 @@ class ContainerEngine:
                         "COPY requirements.txt /tmp/jigworks-requirements.txt",
                         "RUN pip install --no-cache-dir -r /tmp/jigworks-requirements.txt"
                         " && rm /tmp/jigworks-requirements.txt",
+                    ]
+                if wheel is not None:
+                    shutil.copyfile(wheel, Path(ctx) / wheel.name)
+                    lines += [
+                        f"COPY {wheel.name} /tmp/{wheel.name}",
+                        # PEP 668 images refuse a system install without the flag; older pips
+                        # don't know it
+                        f"RUN (python3 -m pip install --no-cache-dir --break-system-packages"
+                        f" /tmp/{wheel.name} || python3 -m pip install --no-cache-dir"
+                        f" /tmp/{wheel.name}) && rm /tmp/{wheel.name}",
                     ]
                 # a home any user can read, with what the image registered for root (the
                 # Zephyr SDK's CMake package): on Linux processes run as the caller's uid

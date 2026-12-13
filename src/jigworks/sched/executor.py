@@ -79,13 +79,16 @@ def run_attempt(
     on_start: Callable[[subprocess.Popen[bytes]], None] | None = None,
     cancelled: threading.Event | None = None,
     after_child: Callable[[], None] | None = None,
+    sandbox: tuple[Callable[[list[str]], list[str]], str, str] | None = None,
 ) -> AttemptResult:
     """Run the attempt and return its record (also written to disk).
 
     ``heartbeat`` is called every ``heartbeat_every`` seconds; returning False means the lease was
     revoked and the attempt is stopped with a ``lease_revoked`` diagnosis. ``after_child`` runs
     once the test process is gone, before station teardown (the daemon revokes the attempt's
-    token there).
+    token there). ``sandbox`` (wrap, container name, engine CLI): the test process runs in
+    a container (decision 0015): ``wrap`` turns its command into the engine's; the container is
+    on the attempt's ledger, so whatever ends the attempt removes it.
     """
     attempt_dir = Path(spec.attempt_dir)
     attempt_dir.mkdir(parents=True, exist_ok=True)
@@ -108,9 +111,14 @@ def run_attempt(
     log = (attempt_dir / "attachments").mkdir(parents=True, exist_ok=True) or (
         attempt_dir / "attachments" / "runner.log"
     )
+    argv = [sys.executable, "-m", "jigworks.sched.attempt", str(spec_path)]
+    if sandbox is not None:
+        wrap, name, cli = sandbox
+        children.register_container(name, cli, ledger)  # before it exists: a kill still sweeps
+        argv = wrap(["python3", "-m", "jigworks.sched.attempt", str(spec_path)])
     with log.open("ab") as logf:
         proc = subprocess.Popen(
-            [sys.executable, "-m", "jigworks.sched.attempt", str(spec_path)],
+            argv,
             stdout=logf,
             stderr=subprocess.STDOUT,
             env=child_env,

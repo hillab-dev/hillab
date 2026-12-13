@@ -1580,6 +1580,27 @@ class Engine:
         try:
             if worker is not None:
                 result = self._attempt_on_worker(p, js, worker, spec, n, leased, env, attempt_key)
+            elif p.request.trust != "trusted":
+                # the sandboxed worker it waited for went away: untrusted code never runs here
+                from jigworks.sched.attempt import base_record
+
+                record = base_record(spec)
+                record.status = "broken"
+                record.diagnoses.append(
+                    DiagnosisRecord(
+                        code="no_worker",
+                        # not the station's fault: no retry, nothing against the board
+                        kind="info",
+                        message=(
+                            "untrusted code reaches boards only through an agent, from a "
+                            "sandboxed worker; this station is on the coordinator's host"
+                            if leased and not proxied
+                            else "no connected worker with a sandbox took this untrusted attempt"
+                        ),
+                    )
+                )
+                self.results.write_record(record)
+                result = AttemptResult(record)
             else:
                 result = run_attempt(
                     spec,
@@ -1657,6 +1678,8 @@ class Engine:
             return None  # a station on this host: only this host reaches it
         wants = "tests" if leased else "sims"
         workers = [w for w in self.build_agents() if wants in w.runs]
+        if p.request.trust != "trusted":  # untrusted code: in a sandbox, never here
+            workers = [w for w in workers if w.sandbox]
         if not workers:
             return None
         near = {st.agent.name for st in leased if st.agent is not None}
@@ -1667,11 +1690,22 @@ class Engine:
         ]
 
     def _needs_worker(self, p: PreparedRun, js: JobState) -> str | None:
-        """With ``execution.local: false``: what kind of worker this job waits for, or None
-        if it may start (a connected worker takes it)."""
+        """What kind of worker this job waits for, or None if it may start: with
+        ``execution.local: false`` every job needs a worker; an untrusted run's tests always
+        need one with a sandbox (decision 0015)."""
+        job = js.job
+        untrusted = p.request.trust != "trusted"
+        if (
+            untrusted
+            and job.kind == "test"
+            and not (job.runner in REMOTE_RUNNERS and job.provider != "lab")
+        ):
+            wants = "tests" if job.variant_kind == "hardware" else "sims"
+            if any(wants in w.runs and w.sandbox for w in self.build_agents()):
+                return None
+            return f"with a sandbox that runs {wants} (the run is untrusted)"
         if self.config.execution.local:
             return None
-        job = js.job
         if job.kind == "build":
             build = p.plan.build_by_id(job.build_id or "")
             if build is None or self._build_agent_for(p, build, job.target or "") is not None:
@@ -1705,7 +1739,8 @@ class Engine:
                 diagnosis=DiagnosisRecord(
                     code="no_worker",
                     kind="station",
-                    message=f"no connected worker {why} within {wait} (execution.local is false)",
+                    message=f"no connected worker {why} within {wait}"
+                    + ("" if "untrusted" in why else " (execution.local is false)"),
                 ),
             )
         return True
@@ -1750,6 +1785,7 @@ class Engine:
             ).model_dump(mode="json"),
             "artifacts": artifacts,
             "env": vars_,
+            "trusted": p.request.trust == "trusted",
         }
         why: str | None = None
         try:
@@ -1763,25 +1799,42 @@ class Engine:
         if spec.work_dir:  # the images laid out here for a local attempt: the worker has its own
             shutil.rmtree(spec.work_dir, ignore_errors=True)
         got = why if why is not None else self._remote(p, js, worker, body, n)
-        self._end_grant(spec, attempt)
+        grant = self._end_grant(spec, attempt)
         if isinstance(got, TestRecord):
             record = got
             record.variant, record.provider = spec.variant, spec.provider
             record.environment["worker"] = worker.name
+            if p.request.trust != "trusted":
+                self._as_data(p, js, n, record, grant.seen_errors if grant else set())
         else:
             record = self._agent_broken(p, js, "test", f"{p.plan.name}/{js.job.test_id}", n, got)
         result = teardown_stations(record, leased, Path(spec.attempt_dir))
         self.results.write_record(record)
         return result
 
-    def _end_grant(self, spec: AttemptSpec, attempt: str) -> None:
-        """Revoke the attempt's token; what the proxy refused goes with its attachments."""
+    def _end_grant(self, spec: AttemptSpec, attempt: str) -> Any:
+        """Revoke the attempt's token (its grant, or None if it had none or it's gone); what
+        the proxy refused goes with its attachments."""
         grant = self.grants.revoke(attempt) if self.grants is not None else None
         if grant is not None and grant.log:
             path = Path(spec.attempt_dir) / "attachments" / "station-proxy.log"
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("a") as f:
                 f.write("\n".join(grant.log) + "\n")
+        return grant
+
+    @staticmethod
+    def _as_data(p: PreparedRun, js: JobState, n: int, record: TestRecord, seen: set[str]) -> None:
+        """A record written by untrusted code is data (decision 0015, section 4): its identity
+        is this daemon's, and a station diagnosis counts against a shared station only if the
+        station proxy saw that error; otherwise it's the test's."""
+        record.run_id, record.job_id, record.attempt = p.run.run_id, js.job_id, n
+        for d in record.diagnoses:
+            if d.kind == "station" and d.code not in seen:
+                d.kind = "test"
+                d.message = (
+                    f"{d.message} (reported from the sandbox; the coordinator didn't see it)"
+                )
 
     def _after_attempt(self, p: PreparedRun, js: JobState, record: TestRecord) -> None:
         if self._cancel.is_set():  # interrupted: no retries, no confirmation canaries
