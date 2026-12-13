@@ -58,6 +58,14 @@ def agent(
             "They run in this home with its config.yaml's build limits.",
         ),
     ] = None,
+    runs: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--runs",
+            help="Take these jobs from the coordinator too (repeatable): tests (test code for "
+            "lab stations, through the coordinator) and sims (simulated and container tests).",
+        ),
+    ] = None,
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -69,6 +77,21 @@ def agent(
     inbound port. Without --coordinator the agent only serves: a coordinator can still use it
     through an inventory file with an `agent:` block (name, url, key: env:NAME).
     """
+    _serve(coordinator, inventory, listen, advertise, name, builds, runs, home, verbose)
+
+
+def _serve(
+    coordinator: str | None,
+    inventory: Path | None,
+    listen: str | None,
+    advertise: str | None,
+    name: str | None,
+    builds: list[str] | None,
+    runs: list[str] | None,
+    home: Path | None,
+    verbose: bool,
+    worker: bool = False,
+) -> None:
     import uvicorn
 
     from jigworks.remote.agent import Agent, create_agent_app
@@ -78,12 +101,21 @@ def agent(
         format="%(asctime)s %(name)s %(levelname)s %(message)s",
     )
     h = Home.resolve(home).ensure()
-    inv = resolve_inventory(inventory, h, Path.cwd(), with_agents=False)
+    # a worker serves no stations, whatever the config or the directory has
+    inv = None if worker else resolve_inventory(inventory, h, Path.cwd(), with_agents=False)
     offers = sorted(set(builds or []))
-    if (inv is None or not inv.stations) and not offers:
+    takes = sorted(set(runs or []))
+    bad = [r for r in takes if r not in RUNS]
+    if bad:
+        typer.echo(f"--runs takes {', '.join(RUNS)}, not {', '.join(bad)}", err=True)
+        raise typer.Exit(2)
+    if takes and not coordinator:
+        typer.echo("--runs needs --coordinator: tests reach their stations there", err=True)
+        raise typer.Exit(2)
+    if (inv is None or not inv.stations) and not offers and not takes:
         typer.echo(
             "no inventory: pass --inventory (or set `inventory:` in config.yaml), "
-            "or offer builds (--builds yocto)",
+            "or offer builds (--builds yocto) or other jobs (--runs tests)",
             err=True,
         )
         raise typer.Exit(2)
@@ -103,7 +135,7 @@ def agent(
     url = "tunnel" if dial_out else advertise or f"http://{socket.gethostname()}:{port}"
     tunnel = None
     jobs = None
-    if offers:
+    if offers or takes:
         from jigworks.remote.jobs import AgentJobs
 
         limits = h.config().builds
@@ -114,6 +146,8 @@ def agent(
             cpus=limits.cpus,
             memory=limits.memory,
             accept_licenses=limits.accept_licenses,
+            runs=takes,
+            coordinator=coordinator,
         )
     a = Agent(inv, h.root / "agent", h.locks, name=agent_name, key=_key(h), jobs=jobs)
     a.start_expiry()
@@ -140,8 +174,13 @@ def agent(
     signal.signal(signal.SIGTERM, on_signal)
     signal.signal(signal.SIGINT, on_signal)
     typer.echo(
-        f"jigworks agent {agent_name}: {len(inv.stations)} stations"
+        (
+            f"jigworks worker {agent_name}"
+            if worker
+            else f"jigworks agent {agent_name}: {len(inv.stations)} stations"
+        )
         + (f", builds of {', '.join(offers)}" if offers else "")
+        + (f", runs {', '.join(takes)}" if takes else "")
         + f", serving on {listen}"
         + (" through a tunnel" if dial_out else f" as {url}")
         + (f", registering with {coordinator}" if coordinator else "")
@@ -153,6 +192,49 @@ def agent(
         a.stop()
         if tunnel is not None:
             tunnel.stop()
+
+
+RUNS = ("sims", "tests")
+
+
+@app.command()
+def worker(
+    coordinator: Annotated[
+        str,
+        typer.Option(
+            "--coordinator",
+            "-c",
+            envvar="JIGWORKS_COORDINATOR",
+            help="The daemon's API URL (its api.listen), e.g. http://ci-host:8780.",
+        ),
+    ],
+    runs: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--runs",
+            help="The jobs it takes (repeatable): tests, sims. Default: both.",
+        ),
+    ] = None,
+    builds: Annotated[
+        list[str] | None,
+        typer.Option("--builds", help="Builds of this system too (repeatable; e.g. yocto)."),
+    ] = None,
+    name: Annotated[
+        str | None, typer.Option("--name", help="Worker name (default: the host name).")
+    ] = None,
+    listen: Annotated[
+        str | None, typer.Option("--listen", help="host:port of its local API (127.0.0.1:8790).")
+    ] = None,
+    home: HomeOpt = None,
+    verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
+) -> None:
+    """Run jobs for a coordinator daemon (foreground; decision 0015): test code, simulations,
+    builds. It serves no stations and dials out like an agent: nothing listens on the network.
+
+    The coordinator token (scope `agent`) is read from JIGWORKS_AGENT_TOKEN. Test code reaches
+    lab stations through the coordinator with a token for its attempt's stations only.
+    """
+    _serve(coordinator, None, listen, None, name, builds, list(runs or RUNS), home, verbose, True)
 
 
 def _key(h: Home) -> str:

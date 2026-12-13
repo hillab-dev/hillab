@@ -98,6 +98,24 @@
       "title": "EnvironmentsConfig",
       "type": "object"
     },
+    "ExecutionConfig": {
+      "additionalProperties": false,
+      "description": "Where jobs run (decision 0015): on workers (``jigworks worker``), or here.",
+      "properties": {
+        "local": {
+          "default": true,
+          "title": "Local",
+          "type": "boolean"
+        },
+        "wait": {
+          "default": "10m",
+          "title": "Wait",
+          "type": "string"
+        }
+      },
+      "title": "ExecutionConfig",
+      "type": "object"
+    },
     "ForgeConfig": {
       "additionalProperties": false,
       "description": "Where to publish commit statuses and the PR comment for a repo (decision D16).",
@@ -508,6 +526,9 @@
     },
     "environments": {
       "$ref": "#/$defs/EnvironmentsConfig"
+    },
+    "execution": {
+      "$ref": "#/$defs/ExecutionConfig"
     },
     "health": {
       "$ref": "#/$defs/HealthConfig"

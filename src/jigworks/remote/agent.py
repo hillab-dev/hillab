@@ -142,8 +142,9 @@ class Agent:
             "busy": self.busy(),
             "profile": self.profile(),
             # a build agent (decision 0011): the systems it builds, the work dirs it holds
+            # a worker (decision 0015): the jobs it takes, besides builds
             **(
-                {"builds": self.jobs.offers, "holds": self.jobs.holds()}
+                {"builds": self.jobs.offers, "holds": self.jobs.holds(), "runs": self.jobs.runs}
                 if self.jobs is not None
                 else {}
             ),
@@ -547,7 +548,7 @@ def create_agent_app(agent: Agent) -> Any:
 
     def _jobs() -> Any:
         if agent.jobs is None:
-            raise AgentError(404, "this agent runs no jobs (start it with --builds)")
+            raise AgentError(404, "this agent runs no jobs (start it with --builds or --runs)")
         return agent.jobs
 
     def _job_call(fn: Any, *args: Any) -> Any:

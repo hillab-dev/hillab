@@ -46,7 +46,7 @@ from jigworks.records.models import (
 from jigworks.records.writer import ResultsTree
 from jigworks.runners.ptest import IMAGE_WRITES
 from jigworks.runners.spec import AttemptSpec, NodeImage
-from jigworks.sched.executor import run_attempt
+from jigworks.sched.executor import AttemptResult, run_attempt, teardown_stations
 from jigworks.sched.health import HealthKeeper
 from jigworks.sched.matcher import (
     Candidate,
@@ -135,6 +135,7 @@ class JobState:
     # A multi-node topology on the lab: role -> (station, device's inventory role), leased together.
     lab_nodes: dict[str, tuple[str, str]] = field(default_factory=dict)
     reuse_image: bool = False  # this attempt got a held station: boot without writing (D33)
+    worker_wait_since: float | None = None  # monotonic: waiting for a worker (decision 0015)
 
     @property
     def done(self) -> bool:
@@ -698,6 +699,9 @@ class Engine:
                     if blocked is not None:
                         self._finish(p, js, "skipped", reason=blocked)
                         progressed = True
+                        continue
+                    if self._waits_for_worker(p, js):
+                        progressed = progressed or js.done
                         continue
                     kind = "build" if js.job.kind == "build" else (js.job.variant_kind or "host")
                     if kind == "hardware" and (roles := self._lab_roles(p, js)):
@@ -1486,18 +1490,22 @@ class Engine:
         spec.reuse_image, js.reuse_image = js.reuse_image, False  # a retry writes again
         attempt_key = f"{js.job_id}-{n}"
         proxied = bool(leased) and self._proxy(spec, env, attempt_key, leased)
+        worker = self._worker_for(p, js, leased, proxied)
         try:
-            result = run_attempt(
-                spec,
-                self.results,
-                station=leased if len(leased) > 1 else (leased[0] if leased else None),
-                env=env,
-                base_env=self._build_env(p, self._test_builds(p, js)),
-                heartbeat=heartbeat,
-                cancelled=self._cancel,
-                # before station teardown: test code that outlives its attempt reaches nothing
-                after_child=(lambda: self._end_grant(spec, attempt_key)) if proxied else None,
-            )
+            if worker is not None:
+                result = self._attempt_on_worker(p, js, worker, spec, n, leased, env, attempt_key)
+            else:
+                result = run_attempt(
+                    spec,
+                    self.results,
+                    station=leased if len(leased) > 1 else (leased[0] if leased else None),
+                    env=env,
+                    base_env=self._build_env(p, self._test_builds(p, js)),
+                    heartbeat=heartbeat,
+                    cancelled=self._cancel,
+                    # before station teardown: test code that outlives its attempt reaches nothing
+                    after_child=(lambda: self._end_grant(spec, attempt_key)) if proxied else None,
+                )
         finally:
             if proxied:
                 self._end_grant(spec, attempt_key)
@@ -1551,6 +1559,121 @@ class Engine:
         }
         env["JIGWORKS_ATTEMPT_TOKEN"] = token
         return True
+
+    # workers (decision 0015) ------------------------------------------------------------------
+    def _worker_for(
+        self, p: PreparedRun, js: JobState, leased: list[Station], proxied: bool
+    ) -> Any:
+        """A connected worker that takes this test (``tests`` for a lab test reaching its
+        stations through the proxy, ``sims`` for any other), or None to run it here. A worker
+        that is also the station's agent comes first: the console's shortest path."""
+        if leased and not proxied:
+            return None  # a station on this host: only this host reaches it
+        wants = "tests" if leased else "sims"
+        workers = [w for w in self.build_agents() if wants in w.runs]
+        if not workers:
+            return None
+        near = {st.agent.name for st in leased if st.agent is not None}
+        return sorted(workers, key=lambda w: (w.name not in near, w.name))[0]
+
+    def _needs_worker(self, p: PreparedRun, js: JobState) -> str | None:
+        """With ``execution.local: false``: what kind of worker this job waits for, or None
+        if it may start (a connected worker takes it)."""
+        if self.config.execution.local:
+            return None
+        job = js.job
+        if job.kind == "build":
+            build = p.plan.build_by_id(job.build_id or "")
+            if build is None or self._build_agent_for(p, build, job.target or "") is not None:
+                return None
+            return f"that builds {build.system}" if build.command is None else "for command builds"
+        if job.runner in REMOTE_RUNNERS and job.provider != "lab":
+            return None  # it runs where its build did
+        wants = "tests" if job.variant_kind == "hardware" else "sims"
+        if any(wants in w.runs for w in self.build_agents()):
+            return None
+        return f"that runs {wants}"
+
+    def _waits_for_worker(self, p: PreparedRun, js: JobState) -> bool:
+        """True while the job waits for a worker (``execution.local: false``); past
+        ``execution.wait`` it is finished as unschedulable."""
+        why = self._needs_worker(p, js)
+        if why is None:
+            js.worker_wait_since = None
+            return False
+        now = time.monotonic()
+        if js.worker_wait_since is None:
+            js.worker_wait_since = now
+            self.listener("waiting", {"job": js.job.key, "for": f"a worker {why}"})
+        wait = self.config.execution.wait
+        if now - js.worker_wait_since > parse_duration(wait):
+            self._finish(
+                p,
+                js,
+                "broken",
+                reason="unschedulable",
+                diagnosis=DiagnosisRecord(
+                    code="no_worker",
+                    kind="station",
+                    message=f"no connected worker {why} within {wait} (execution.local is false)",
+                ),
+            )
+        return True
+
+    def _attempt_on_worker(
+        self,
+        p: PreparedRun,
+        js: JobState,
+        worker: Any,
+        spec: AttemptSpec,
+        n: int,
+        leased: list[Station],
+        env: dict[str, str],
+        attempt: str,
+    ) -> AttemptResult:
+        """The attempt on a worker: its images and the plan's source go there by hash, its
+        stations through this daemon's proxy; station teardown stays here, after the token is
+        revoked."""
+        from jigworks.remote.buildclient import send_source
+        from jigworks.station.drivers.base import DriverError
+
+        artifacts = sorted({node.artifact for node in spec.nodes.values() if node.artifact})
+        vars_ = {
+            k: v
+            for b in self._test_builds(p, js)
+            for k, v in p.envs.env_vars.get(b, {}).items()
+            if k != "JIGWORKS_VENV"  # a path on this host
+        }
+        if "JIGWORKS_ATTEMPT_TOKEN" in env:
+            vars_["JIGWORKS_ATTEMPT_TOKEN"] = env["JIGWORKS_ATTEMPT_TOKEN"]
+        body = {
+            "kind": "test",
+            "spec": spec.model_copy(
+                update={"station_proxy": "coordinator"} if spec.station_proxy else {}
+            ).model_dump(mode="json"),
+            "artifacts": artifacts,
+            "env": vars_,
+        }
+        why: str | None = None
+        try:
+            for artifact in artifacts:
+                manifest = self.store.manifest(artifact)
+                for digest in [artifact, *manifest.get("files", {}).values()]:
+                    h = str(digest).removeprefix("sha256:")
+                    send_source(worker, self.store.path(h).read_bytes(), h)
+        except (DriverError, OSError) as e:
+            why = f"worker {worker.name}: can't send the images: {e}"
+        got = why if why is not None else self._remote(p, js, worker, body, n)
+        self._end_grant(spec, attempt)
+        if isinstance(got, TestRecord):
+            record = got
+            record.variant, record.provider = spec.variant, spec.provider
+            record.environment["worker"] = worker.name
+        else:
+            record = self._agent_broken(p, js, "test", f"{p.plan.name}/{js.job.test_id}", n, got)
+        result = teardown_stations(record, leased, Path(spec.attempt_dir))
+        self.results.write_record(record)
+        return result
 
     def _end_grant(self, spec: AttemptSpec, attempt: str) -> None:
         """Revoke the attempt's token; what the proxy refused goes with its attachments."""

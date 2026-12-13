@@ -122,6 +122,17 @@ class TrustConfig(BaseModel):
     env_allow: list[str] = Field(default_factory=list)
 
 
+class ExecutionConfig(BaseModel):
+    """Where jobs run (decision 0015): on workers (``jigworks worker``), or here."""
+
+    model_config = ConfigDict(extra="forbid")
+    # When no connected worker may take a job: run it in the daemon (true), or wait for one
+    # (false: the daemon runs no project code; criterion 3 of the Phase 3 plan).
+    local: bool = True
+    # with local: false, a job no connected worker could take is unschedulable after this
+    wait: str = "10m"
+
+
 class EnvironmentsConfig(BaseModel):
     """Environments Jigworks builds itself (decision 0010)."""
 
@@ -176,6 +187,7 @@ class Config(BaseModel):
     api: ApiConfig = Field(default_factory=ApiConfig)
     notify: list[NotifyConfig] = Field(default_factory=list)
     trust: TrustConfig = Field(default_factory=TrustConfig)
+    execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
     build_cache_size: int = 20
     builds: BuildsConfig = Field(default_factory=BuildsConfig)
     environments: EnvironmentsConfig = Field(default_factory=EnvironmentsConfig)

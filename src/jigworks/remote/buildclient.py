@@ -41,6 +41,7 @@ class BuildAgent:
     key: str
     builds: list[str] = field(default_factory=list)  # systems it builds
     holds: list[str] = field(default_factory=list)  # its Yocto work dirs (yocto.work_dir names)
+    runs: list[str] = field(default_factory=list)  # a worker's other jobs: tests, sims
 
     def client(self) -> AgentClient:
         return AgentClient(AgentRef(name=self.name, url=self.url, key=self.key), timeout=60)

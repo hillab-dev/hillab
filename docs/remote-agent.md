@@ -100,6 +100,34 @@ jigworks agent --builds yocto --home ~/jw --coordinator http://ci-host:8780
   coordinator goes away, and the coordinator gives up on an agent that doesn't answer for 10
   minutes (`agent_error`, `broken`).
 
+## Workers (decision 0015)
+
+A worker runs test code and simulations for the coordinator, so the coordinator doesn't have
+to ([decision 0015](decisions/0015-workers-and-sandbox.md)). It serves no stations and dials
+out like an agent:
+
+```sh
+JIGWORKS_AGENT_TOKEN=... jigworks worker --coordinator http://ci-host:8780 --home ~/jw-worker
+```
+
+* `--runs tests` takes test code for lab stations; `--runs sims` takes simulated and container
+  tests (native_sim, BabbleSim, QEMU, `command`). Both by default. `--builds yocto` adds Yocto
+  builds, as a build agent. An agent that serves stations takes the same `--runs` option, so
+  one bench host can run its own boards' tests.
+* The coordinator sends the plan's source and the test's images by hash, and fetches the
+  record and attachments when the attempt ends. Records say `environment.worker`.
+* A lab test on a worker reaches its stations through the coordinator, at the worker's
+  `--coordinator` URL, with a token for its attempt's stations only. Station teardown stays on
+  the coordinator. A worker that is also the station's agent is chosen first: the console's
+  path is shortest there.
+* Tools a test uses from the host (BabbleSim, QEMU) must be on the worker. A runtime image
+  (decision 0008) brings its own.
+* `execution.local` in the coordinator's config (default `true`) runs a job on the coordinator
+  when no worker takes it. With `false`, the coordinator runs no test code: the job waits for a
+  worker, and is `broken` (`no_worker`) if none comes within `execution.wait` (default `10m`).
+  Builds other than Yocto still run on the coordinator for now, so `false` suits plans without
+  them, until builds move to workers.
+
 ## Timing across the network (decision D20)
 
 Test code runs on the coordinator, so a test that times two console lines with `t.clock()` would

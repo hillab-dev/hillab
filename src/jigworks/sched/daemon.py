@@ -391,6 +391,9 @@ class Daemon:
                 log.info("agent %s builds: %s", name, ", ".join(body.get("builds") or []) or "none")
             a.builds = list(body.get("builds") or [])
             a.holds = list(body.get("holds") or [])
+            if list(body.get("runs") or []) != a.runs:
+                log.info("agent %s runs: %s", name, ", ".join(body.get("runs") or []) or "none")
+            a.runs = list(body.get("runs") or [])
             a.last_seen = now
             back = a.lost
             a.lost = False
@@ -403,14 +406,15 @@ class Daemon:
         return {"ok": True, "stations": a.stations}
 
     def build_agents(self) -> list[Any]:
-        """Connected agents that run builds, for the engine (decision 0011)."""
+        """Connected agents that run jobs, for the engine: builds (decision 0011), tests and
+        simulations (workers, decision 0015)."""
         from jigworks.remote.buildclient import BuildAgent
 
         with self._lock:
             return [
-                BuildAgent(a.name, a.url, a.key, list(a.builds), list(a.holds))
+                BuildAgent(a.name, a.url, a.key, list(a.builds), list(a.holds), list(a.runs))
                 for a in self.agents.values()
-                if a.builds and a.link() == "ok"
+                if (a.builds or a.runs) and a.link() == "ok"
             ]
 
     def agent_free(self, sid: str) -> bool:

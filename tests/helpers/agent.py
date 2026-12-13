@@ -42,6 +42,8 @@ def loopback_agent(
     faults: bool = False,
     builds: list[str] | None = None,
     tunnel: bool | None = None,
+    runs: list[str] | None = None,
+    coordinator: str | None = None,
 ) -> Iterator[Loopback]:
     """``builds``: a build agent too, running jobs in the home ``root/agent-jigworks``.
 
@@ -51,14 +53,16 @@ def loopback_agent(
     if tunnel is None:
         tunnel = os.environ.get("JIGWORKS_TEST_REMOTE") == "tunnel"
     jobs = None
-    if builds:
+    if builds or runs:
         from jigworks.home import Home
         from jigworks.remote.jobs import AgentJobs
 
         jobs = AgentJobs(
             Home(root / "agent-jigworks").ensure(),
-            builds,
+            builds or [],
             lambda d: agent.artifact_path(d),
+            runs=runs or [],
+            coordinator=coordinator,
         )
     agent = Agent(
         inventory, root / "agent-home", root / "agent-locks", name=name, lost_s=lost_s, jobs=jobs

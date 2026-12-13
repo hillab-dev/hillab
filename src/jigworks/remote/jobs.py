@@ -72,9 +72,15 @@ class AgentJobs:
         cpus: float | None = None,
         memory: str | None = None,
         accept_licenses: Any = (),
+        runs: Any = (),
+        coordinator: str | None = None,
     ):
         self.home = home
         self.offers = list(offers)
+        # a worker (decision 0015): "tests" (test code for lab stations, through the
+        # coordinator's station proxy) and "sims" (simulated and container tests)
+        self.runs = sorted(set(runs))
+        self.coordinator = coordinator  # its API URL: lab tests reach their stations there
         self.source_path = source_path
         self.cpus = cpus
         self.accept_licenses = tuple(accept_licenses)
@@ -250,6 +256,8 @@ class AgentJobs:
         job.attempt_dir = results.attempt_dir(spec.run_id, spec.job_id, spec.attempt)
         work = self.home.work / "attempts" / f"{spec.job_id}-{spec.attempt}"
         store = ArtifactStore(self.home.artifacts)
+        for artifact in body.get("artifacts") or []:  # sent by the coordinator (decision 0015)
+            self._import_artifact(store, str(artifact))
         multi = len(spec.nodes) > 1
         for role, node in spec.nodes.items():
             if node.artifact:
@@ -267,13 +275,34 @@ class AgentJobs:
                 "build_dir": first.build_dir if first is not None else spec.build_dir,
             }
         )
-        result = run_attempt(
-            spec,
-            results,
-            env={"JIGWORKS_ARTIFACTS": str(self.home.artifacts)},
-            cancelled=job.cancel,
-        )
+        if spec.station_proxy == "coordinator":  # a lab test: its stations, through the proxy
+            if not self.coordinator:
+                raise JobError(409, "this worker has no coordinator URL to reach stations through")
+            spec.station_proxy = self.coordinator.rstrip("/")
+        env = {
+            # only what the coordinator sends: the attempt token, its builds' variables
+            **{str(k): str(v) for k, v in (body.get("env") or {}).items()},
+            "JIGWORKS_ARTIFACTS": str(self.home.artifacts),
+        }
+        result = run_attempt(spec, results, env=env, cancelled=job.cancel)
         return result.record
+
+    def _import_artifact(self, store: Any, artifact: str) -> None:
+        """A build's manifest and files, sent ahead by hash, into this home's store."""
+
+        def take(digest: str) -> Path:
+            dst = Path(store.path(digest))
+            if not dst.exists():
+                src = Path(self.source_path(digest))
+                if not src.is_file():
+                    raise JobError(409, f"artifact file {digest[:12]} not sent: PUT it first")
+                if store.put_file(src) != f"sha256:{digest}":
+                    raise JobError(409, f"artifact file {digest[:12]} doesn't match its hash")
+            return dst
+
+        manifest = json.loads(take(artifact.removeprefix("sha256:")).read_text())
+        for digest in (manifest.get("files") or {}).values():
+            take(str(digest).removeprefix("sha256:"))
 
     def _forget_old(self) -> None:
         with self._lock:

@@ -26,6 +26,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   (`not_leased`, noted in the attempt's `station-proxy.log`), and the token is revoked when the
   attempt ends, before station teardown, closing its console streams. `jigworks run` without a
   daemon, and stations on the coordinator's own host, work as before.
+* Workers and the sandbox, part 2: `jigworks worker --coordinator URL` runs test attempts
+  (`--runs tests`: test code for lab stations, which it reaches through the coordinator's
+  station proxy) and simulations (`--runs sims`) for the coordinator; `jigworks agent --runs`
+  does the same on a bench host. The coordinator sends the source and images by hash and keeps
+  station teardown; records say `environment.worker`. `execution.local: false` in the
+  coordinator's config makes a job wait for a worker instead of running in the daemon, and
+  `broken` (`no_worker`) after `execution.wait`. [Workers](https://jigworks-dev.github.io/jigworks/remote-agent/#workers-decision-0015).
 
 ## 0.13.0 (Phase 3 M1: agents dial out)
 

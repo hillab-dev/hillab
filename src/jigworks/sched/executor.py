@@ -204,8 +204,17 @@ def run_attempt(
             )
         )
 
-    result = AttemptResult(record)
     stations = [] if station is None else station if isinstance(station, list) else [station]
+    result = teardown_stations(record, stations, attempt_dir)
+    results.write_record(record)
+    return result
+
+
+def teardown_stations(
+    record: TestRecord, stations: list[Station], attempt_dir: Path
+) -> AttemptResult:
+    """Station teardown after an attempt, here or on a worker: its failures go on the record."""
+    result = AttemptResult(record)
     for st in stations:
         ok, msg = station_teardown(st, attempt_dir / "attachments")
         if len(stations) > 1:
@@ -230,7 +239,6 @@ def run_attempt(
             ),
         }
     )
-    results.write_record(record)
     return result
 
 
