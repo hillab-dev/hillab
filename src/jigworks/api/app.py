@@ -231,7 +231,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             if bearer.startswith(SESSION_PREFIX) or (not bearer and request.cookies.get(COOKIE)):
                 p = sessions.resolve(request, bearer or None) if sessions is not None else None
                 if p is not None and sessions is not None:
-                    why = sessions.check_csrf(request, p)
+                    why = sessions.check_csrf(request, p, via_bearer=bool(bearer))
                     if why:
                         raise HTTPException(403, why)
             elif bearer:
@@ -302,7 +302,9 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             if audit:
                 from jigworks.audit import Subject
 
-                policy.audit_refused(audit, token, Subject("station", sid), None, str(err.detail))
+                policy.audit_refused(
+                    audit, token, Subject("station", sid), None, str(err.detail), lab=lab
+                )
             raise err
         return sid
 

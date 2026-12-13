@@ -316,7 +316,13 @@ def forge_kind(config: Config, repo: str | None) -> str:
 
 
 def audit_refused(
-    kind: str, actor: Principal | Actor, subject: Any, project: str | None, reason: str
+    kind: str,
+    actor: Principal | Actor,
+    subject: Any,
+    project: str | None,
+    reason: str,
+    *,
+    lab: str | None = None,
 ) -> None:
     """A refused approval or override: the same audit kind, ``outcome: refused``. The refusal
     stands even if it can't be recorded."""
@@ -324,7 +330,13 @@ def audit_refused(
 
     try:
         audit.emit(
-            kind, actor=actor, subject=subject, project=project, outcome="refused", reason=reason
+            kind,
+            actor=actor,
+            subject=subject,
+            lab=lab,
+            project=project,
+            outcome="refused",
+            reason=reason,
         )
     except audit.AuditUnavailable as e:
         log.warning("audit %s (refused): %s", kind, e)
