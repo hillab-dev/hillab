@@ -386,3 +386,38 @@ def test_a_mapping_as_a_key_is_a_yaml_error_not_a_crash():
     with pytest.raises(YamlError) as e:
         load_yaml("tests:\n  - variants:\n      hw: {{ provider: lab }}\n")
     assert e.value.line == 3 and "doubled braces" in str(e.value)
+
+
+def test_a_container_build_needs_no_esp_idf_on_the_host(tmp_path, monkeypatch):
+    """A sandboxed worker has no ESP-IDF of its own: the build's image has it."""
+    from types import SimpleNamespace
+
+    from jigworks.cli.init import init
+    from jigworks.home import Home
+    from jigworks.plan.loader import load_plan
+    from jigworks.plan.models import ContainerRuntime
+    from jigworks.sched.engine import Engine, RunError, RunRequest
+
+    monkeypatch.setenv("IDF_PATH", str(tmp_path / "nowhere"))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "CMakeLists.txt").write_text(IDF_CMAKE)
+    (root / "sdkconfig.defaults").write_text('CONFIG_IDF_TARGET="esp32c3"\n')
+    init(root, detect_boards=False)
+    lp = load_plan(root / "jigworks.yaml")
+    plan = lp.plan
+    assert plan is not None
+    plan.defaults.toolchain = None
+    engine = Engine(Home.resolve(tmp_path / "home").ensure())
+
+    def graph(runtime):
+        return SimpleNamespace(
+            jobs=[SimpleNamespace(kind="build", build_id="app", runtime=runtime, target="esp32c3")]
+        )
+
+    req = RunRequest(plan_root=root, trust="approved")
+    image = ContainerRuntime(image="docker.io/espressif/idf:v6.1.1", engine="podman")
+    engine.environments(lp, plan, graph(image), req)  # no host ESP-IDF asked for
+    with pytest.raises(RunError, match="no ESP-IDF found"):
+        engine.environments(lp, plan, graph(None), req)

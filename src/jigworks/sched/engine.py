@@ -428,7 +428,8 @@ class Engine:
 
             systems: dict[str, list[Build]] = {}
             for b in plan.builds:
-                if b.command is None and b.id in selected:
+                # a container build's tools are its image's (a sandboxed one's too)
+                if b.command is None and b.id in selected and b.id in host_builds:
                     systems.setdefault(system_for(b).name, []).append(b)
             for builds in systems.values():
                 if all(b.id in resolution.env_vars for b in builds):

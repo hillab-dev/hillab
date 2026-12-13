@@ -148,7 +148,7 @@ Workers, the station proxy with attempt tokens and the per-attempt sandbox are b
 - *Console timing.* The blink period through a worker: 0.07 to 0.27 ms standard deviation over
   26 runs, as through the daemon (0.16 to 0.21 ms over 223).
 - *Still to come:* preparing environments in a networked sandbox, sandboxed untrusted Yocto
-  builds, and an image for untrusted ESP-IDF builds.
+  builds. (Untrusted ESP-IDF builds run in the sandbox since Dec 13, in `espressif/idf`.)
 
 ### M4 · Identity, secrets and audit (4 weeks)
 

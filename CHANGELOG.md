@@ -11,6 +11,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   Records say `environment.sandbox.backend`.
 * `sandbox.images`: a sandboxed worker's image per build system (`esp-idf: docker.io/espressif/idf:...`),
   before `default_image`. The sandbox keeps the image's entrypoint, as trusted container builds do.
+* Fix: an ESP-IDF build in a container no longer needs ESP-IDF on the host (a sandboxed worker
+  has none; the image has it). Untrusted ESP-IDF builds now run in the sandbox.
 
 ## 0.14.1 (security fixes for untrusted source; the coordinator runs no build tools)
 
