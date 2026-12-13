@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -154,10 +155,16 @@ def test_a_sandboxed_build_writes_only_its_build_dir(tmp_path):
 
     seed = argv[i + 3]
     assert "/home/jigworks" in seed
+    home = tmp_path / "home"
+    home.mkdir()
     out = subprocess.run(
-        ["sh", "-c", seed, "jw-sandbox", "echo", "ran"], capture_output=True, text=True
+        ["sh", "-c", seed, "jw-sandbox", "echo", "ran"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "HOME": str(home)},
     )
     assert out.stdout == "ran\n"
+    assert (home / ".cache").is_dir()  # else Zephyr caches in the read-only ZEPHYR_BASE
 
 
 def test_a_sandbox_refuses_images_from_other_registries(tmp_path):

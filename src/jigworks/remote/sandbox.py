@@ -179,10 +179,11 @@ class Sandbox:
         if workdir is not None:
             argv += ["-w", str(workdir)]
         # HOME is an empty tmpfs, so it's writable on a read-only root: it starts as a copy of
-        # the image's own home (a derived image's: the Zephyr SDK's CMake registration)
+        # the image's own home (a derived image's: the Zephyr SDK's CMake registration), with
+        # a ~/.cache (Zephyr caches there only if it exists, else in the read-only ZEPHYR_BASE)
         seed = (
             f'if [ -d {DERIVED_HOME} ]; then cp -a {DERIVED_HOME}/. "$HOME"/ 2>/dev/null; fi; '
-            'exec "$@"'
+            'mkdir -p "$HOME/.cache"; exec "$@"'
         )
         return [*argv, "--entrypoint", "", prep.image, "sh", "-c", seed, "jw-sandbox", *inner]
 
