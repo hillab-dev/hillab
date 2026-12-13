@@ -4,6 +4,17 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.14.0 (Phase 3 M2 and M3: labs as boundaries, workers and the sandbox)
+
+Labs bound who may use which stations ([decision 0014](https://jigworks-dev.github.io/jigworks/decisions/0014-labs/)),
+and untrusted code (fork PRs, approved commits) runs only in a sandbox on a worker
+([decision 0015](https://jigworks-dev.github.io/jigworks/decisions/0015-workers-and-sandbox/)).
+On the reference bench a rootless Podman worker on the coordinator's host built and tested
+approved commits on the pi's and the Beelink's boards, through the station proxy, with escape
+probes in the builds and the tests finding no secrets, no network and nothing writable outside
+their build directories. Still to come in M3: preparing environments in a networked sandbox,
+and sandboxed untrusted Yocto and ESP-IDF builds.
+
 * Labs as boundaries, part 1 (Phase 3 M2, [decision 0014](https://jigworks-dev.github.io/jigworks/decisions/0014-labs/)):
   `labs:` in the coordinator's config gives each lab the projects it allows (`projects: [...]`,
   default `public`) and labels for all its stations (`labels: { region: eu }`). A project is a
