@@ -84,12 +84,16 @@ class ContainerEngine:
         labels: Mapping[str, str],
         root: bool = False,
         entry_user: bool = False,
+        ro_mounts: Mapping[Path, str] | None = None,
     ) -> list[str]:
         out: list[str] = []
         for k, v in sorted(labels.items()):
             out += ["--label", f"{LABEL}.{k}={v}"]
         for m in sorted({Path(p).resolve() for p in mounts}):
             out += ["-v", f"{m}:{m}"]
+        # read-only, where the container sees it (an attempt's secrets: decision 0016)
+        for host, inside in sorted((ro_mounts or {}).items()):
+            out += ["-v", f"{Path(host).resolve()}:{inside}:ro"]
         if entry_user:
             # the image's entrypoint switches to the user itself (the kas image: root, then a
             # user "builder" given the caller's ids), as kas-container runs it
@@ -128,9 +132,12 @@ class ContainerEngine:
         entry_user: bool = False,
         cpus: float | None = None,
         memory: str | None = None,
+        ro_mounts: Mapping[Path, str] | None = None,
     ) -> list[str]:
         """``argv`` in a new container removed when it exits. ``env`` names variables whose
-        values the caller gives the client process; ``cpus`` and ``memory`` cap it."""
+        values the caller gives the client process (``-e NAME``: a value never goes on a
+        command line); ``cpus`` and ``memory`` cap it; ``ro_mounts`` maps host paths to
+        read-only paths inside."""
         head = [self.cli, "run", "--rm"]
         if interactive:
             head.append("-i")
@@ -140,7 +147,9 @@ class ContainerEngine:
             head += ["--cpus", f"{cpus:g}"]
         if memory:
             head += ["--memory", memory, "--memory-swap", memory]
-        common = self._common(cwd, env, mounts, labels or {}, entry_user=entry_user)
+        common = self._common(
+            cwd, env, mounts, labels or {}, entry_user=entry_user, ro_mounts=ro_mounts
+        )
         return head + common + [self.image, *argv]
 
     def start(

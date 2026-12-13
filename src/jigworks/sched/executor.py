@@ -22,6 +22,7 @@ from jigworks.records.models import DiagnosisRecord, TestRecord
 from jigworks.records.writer import ResultsTree
 from jigworks.runners.spec import AttemptSpec
 from jigworks.sched.attempt import base_record
+from jigworks.secrets.deliver import no_core_dumps
 from jigworks.station.drivers.base import ActionLog, DriverError
 from jigworks.station.inventory import Station
 from jigworks.util.fs import atomic_write_text
@@ -80,6 +81,7 @@ def run_attempt(
     cancelled: threading.Event | None = None,
     after_child: Callable[[], None] | None = None,
     sandbox: tuple[Callable[[list[str]], list[str]], Callable[[Path], None]] | None = None,
+    no_core: bool = False,
 ) -> AttemptResult:
     """Run the attempt and return its record (also written to disk).
 
@@ -89,6 +91,8 @@ def run_attempt(
     token there). ``sandbox`` (wrap, register): the test process runs in a
     sandbox (decision 0015): ``wrap`` turns its command into the backend's; ``register`` puts
     the sandbox on the attempt's ledger first, so whatever ends the attempt removes it.
+    ``no_core``: an attempt with secrets (decision 0016) gets a hard core-dump limit of 0,
+    inherited by everything it starts.
     """
     attempt_dir = Path(spec.attempt_dir)
     attempt_dir.mkdir(parents=True, exist_ok=True)
@@ -123,6 +127,7 @@ def run_attempt(
             stderr=subprocess.STDOUT,
             env=child_env,
             start_new_session=True,
+            preexec_fn=no_core_dumps if no_core else None,
         )
         if on_start:
             on_start(proc)

@@ -44,6 +44,8 @@ class BuildAgent:
     runs: list[str] = field(default_factory=list)  # a worker's other jobs: tests, sims
     sandbox: str | None = None  # its sandbox's engine: it takes untrusted attempts
     untrusted_only: bool = False  # and nothing else: trusted jobs never go to it
+    # it registered with ``secrets: true`` (decision 0016): a trusted job's secrets may go to it
+    secrets: bool = False
 
     def client(self) -> AgentClient:
         return AgentClient(AgentRef(name=self.name, url=self.url, key=self.key), timeout=60)

@@ -1,7 +1,8 @@
 """The environment builds and tests run with (M4).
 
 * **Every run** loses the daemon's own secrets: the variables ``config.yaml`` reads with
-  ``env:NAME`` (forge tokens, chat URLs, webhook secrets), ``JIGWORKS_INDEX_URL``, which can
+  ``env:NAME`` (forge tokens, chat URLs, webhook secrets, login providers' client secrets and
+  the values of ``secrets:``, which a job gets only through its binding), ``JIGWORKS_INDEX_URL``, which can
   hold a database password, and ``JIGWORKS_AGENT_TOKEN``, an agent's or worker's token to the
   coordinator. No test needs them.
 * **Untrusted and approved runs** (fork PRs) get only an allowlist: locale, paths, Jigworks'
@@ -59,7 +60,12 @@ def secret_names(config: Config) -> set[str]:
             values.append(r.forge.token)
     for n in config.notify:
         values += [n.url, n.token]
-    names = {v[4:] for v in values if v and v.startswith("env:")}
+    if config.auth is not None:
+        values += [p.client_secret for p in config.auth.providers]
+    # the variables secrets for trusted runs are read from (decision 0016): a job gets one only
+    # through its binding, never by inheriting the daemon's environment
+    values += [s.value for s in config.secrets]
+    names = {v[4:].strip() for v in values if v and v.startswith("env:")}
     # an agent's or worker's own token to the coordinator (decision 0015): never a job's
     return names | {"JIGWORKS_INDEX_URL", "JIGWORKS_AGENT_TOKEN"}
 

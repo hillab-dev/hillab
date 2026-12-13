@@ -35,9 +35,10 @@ KEEP_JOBS = 100  # finished jobs whose results the agent keeps for the coordinat
 
 
 class JobError(Exception):
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str, code: str | None = None):
         super().__init__(message)
         self.status = status
+        self.code = code
 
 
 @dataclass
@@ -76,6 +77,7 @@ class AgentJobs:
         coordinator: str | None = None,
         sandbox: Any = None,
         untrusted_only: bool = False,
+        no_secrets: bool = False,
     ):
         self.home = home
         self.offers = list(offers)
@@ -85,6 +87,7 @@ class AgentJobs:
         self.coordinator = coordinator  # its API URL: lab tests reach their stations there
         self.sandbox = sandbox  # remote/sandbox.Sandbox: untrusted attempts run in it
         self.untrusted_only = untrusted_only  # it refuses trusted runs' jobs
+        self.no_secrets = no_secrets  # --no-secrets: it refuses jobs that come with secrets
         self.source_path = source_path
         self.cpus = cpus
         self.accept_licenses = tuple(accept_licenses)
@@ -109,11 +112,45 @@ class AgentJobs:
         p = ArtifactStore(self.home.artifacts).path(digest)
         return p if p.is_file() else None
 
+    # ------------------------------------------------------------------ secrets (decision 0016)
+    def takes_secrets(self) -> bool:
+        """Registered as ``secrets``: not with --untrusted-only, a sandbox for trusted runs too,
+        or --no-secrets."""
+        sandboxes_trusted = self.sandbox is not None and bool(self.sandbox.cfg.trusted)
+        return not (self.no_secrets or self.untrusted_only or sandboxes_trusted)
+
+    def _take_secrets(self, body: dict[str, Any]) -> list[Any]:
+        """The values out of the body before anything keeps it (the job list, the attempt's
+        spec, a traceback); refused (409 secrets_refused) for an untrusted or sandboxed job,
+        whatever the coordinator decided."""
+        from jigworks.remote.protocol import SECRETS
+        from jigworks.secrets import REFUSED, Delivery
+
+        raw = body.pop(SECRETS, None)
+        if not raw:
+            return []
+        why = None
+        if not body.get("trusted", False):
+            why = "the job is from an untrusted run"
+        elif self.sandbox is not None and self.sandbox.cfg.trusted:
+            why = "this worker runs every job in its sandbox, and nothing secret goes in one"
+        elif self.untrusted_only:
+            why = "this worker takes only untrusted runs' jobs"
+        elif self.no_secrets:
+            why = "this worker was started with --no-secrets"
+        if why is not None:
+            raise JobError(409, f"secrets refused: {why}", code=REFUSED)
+        try:
+            return [Delivery.from_body(d) for d in (raw if isinstance(raw, list) else [raw])]
+        except ValueError as e:
+            raise JobError(400, f"bad secrets: {e}") from None
+
     # ------------------------------------------------------------------ jobs
     def start(self, body: dict[str, Any]) -> dict[str, Any]:
         kind = body.get("kind")
         if kind not in ("build", "test"):
             raise JobError(400, f"unknown job kind {kind!r}")
+        secrets = self._take_secrets(body)
         if self.untrusted_only and body.get("trusted", True):
             raise JobError(409, "this worker takes only untrusted runs' jobs (--untrusted-only)")
         jid = f"{body.get('job_id')}-{body.get('attempt')}"
@@ -132,7 +169,9 @@ class AgentJobs:
                 raise JobError(409, f"source {body.get('source')} not sent: PUT it first")
             job = AgentJob(jid, kind, body)
             self.jobs[jid] = job
-        threading.Thread(target=self._run, args=(job,), name=f"job-{jid}", daemon=True).start()
+        threading.Thread(
+            target=self._run, args=(job, secrets), name=f"job-{jid}", daemon=True
+        ).start()
         return job.to_json()
 
     def get(self, jid: str) -> AgentJob:
@@ -172,15 +211,16 @@ class AgentJobs:
             raise JobError(400, "the plan file is outside the source")
         return plan_file, plan_file.parent
 
-    def _run(self, job: AgentJob) -> None:
+    def _run(self, job: AgentJob, secrets: list[Any] | None = None) -> None:
         body = job.body
+        secrets = secrets or []
         slot = self._build_slot if job.kind == "build" else None
         try:
             if slot is not None:
                 slot.acquire()
             job.state = "running"
             log.info("job %s (%s) started", job.id, job.kind)
-            record = self._build(job) if job.kind == "build" else self._test(job)
+            record = self._build(job, secrets) if job.kind == "build" else self._test(job, secrets)
         except Exception as e:  # never leave the coordinator without a record
             log.error("job %s: %s", job.id, traceback.format_exc())
             record = TestRecord(
@@ -198,13 +238,43 @@ class AgentJobs:
         finally:
             if slot is not None:
                 slot.release()
+        if secrets:
+            record = self._redact(job, record, secrets)
+            secrets.clear()  # gone with the attempt
         job.record = json.loads(record.model_dump_json())
         job.finished = time.time()
         job.state = "done"
         log.info("job %s finished: %s", job.id, record.status)
         self._forget_old()
 
-    def _build(self, job: AgentJob) -> TestRecord:
+    def _redact(self, job: AgentJob, record: TestRecord, secrets: list[Any]) -> TestRecord:
+        """The worker's redaction pass (decision 0016, section 5.3): its attachments and the
+        record, before the coordinator fetches them; the record names the secrets it got."""
+        from jigworks.secrets import best_effort
+        from jigworks.secrets.redact import Redactor
+
+        r = Redactor([(d.name, d.value) for d in secrets])
+        found: set[str] = set()
+        if job.attempt_dir is not None:
+            found |= r.tree(job.attempt_dir)
+        found |= r.scan(record.model_dump_json().encode())
+        clean = TestRecord.model_validate(r.obj(record.model_dump(mode="json")))
+        clean.environment["secrets"] = sorted({d.name for d in secrets})
+        if job.attempt_dir is not None and (job.attempt_dir / "record.json").exists():
+            from jigworks.util.fs import atomic_write_text
+
+            atomic_write_text(job.attempt_dir / "record.json", clean.model_dump_json(indent=2))
+        if found:
+            best_effort(
+                "secret.redacted",
+                subject_id=str(job.body.get("job_id")),
+                names=sorted(found),
+                attempt=job.body.get("attempt"),
+                where="worker",
+            )
+        return clean
+
+    def _build(self, job: AgentJob, secrets: list[Any] | None = None) -> TestRecord:
         from jigworks.build.artifacts import ArtifactStore
         from jigworks.build.runner import BuildContext, run_build
         from jigworks.plan.loader import load_plan
@@ -220,7 +290,7 @@ class AgentJobs:
         if build is None:
             raise JobError(400, f"the plan has no build {body['build_id']!r}")
         if build.system != "yocto" or build.command is not None:
-            return self._build_here(job, lp, root, build)
+            return self._build_here(job, lp, root, build, secrets or [])
         n = int(body.get("attempt") or 1)
         results = ResultsTree(self.root)
         job.attempt_dir = results.attempt_dir(str(body["run_id"]), str(body["job_id"]), n)
@@ -276,7 +346,11 @@ class AgentJobs:
             ctx.sandbox = wrap
             if self.sandbox is not None and self.sandbox.cfg.yocto_mirrors:
                 ctx.yocto_mirrors = Path(self.sandbox.cfg.yocto_mirrors).expanduser()
-        record = run_build(ctx, build, str(body["target"]))
+        from jigworks.secrets.deliver import delivered
+
+        # never with a sandbox: secrets were refused at start for such a job
+        with delivered([] if wrap is not None else list(secrets or [])) as ctx.secrets:
+            record = run_build(ctx, build, str(body["target"]))
         from jigworks import placement
 
         place = placement.container_place(ctx.runtime) if ctx.runtime else placement.host_place()
@@ -284,7 +358,9 @@ class AgentJobs:
         results.write_record(record)
         return record
 
-    def _build_here(self, job: AgentJob, lp: Any, root: Path, build: Any) -> TestRecord:
+    def _build_here(
+        self, job: AgentJob, lp: Any, root: Path, build: Any, secrets: list[Any]
+    ) -> TestRecord:
         """A worker's build (decision 0015): its environment resolved and checked here, as the
         daemon does for its own builds, then built; the lock and variables go back with the
         record (``env_record``, ``env_vars``)."""
@@ -395,7 +471,11 @@ class AgentJobs:
         # the coordinator's provenance of the source (toolchain pin, its tools) beside this
         # machine's own, which the build ran with
         ctx.environment = {**dict(body.get("environment") or {}), **ctx.environment}
-        record = run_build(ctx, build, target)
+        from jigworks.secrets.deliver import delivered
+
+        # never with a sandbox: secrets were refused at start for such a job
+        with delivered([] if wrap is not None else secrets) as ctx.secrets:
+            record = run_build(ctx, build, target)
         from jigworks import placement
 
         place = placement.container_place(runtime) if runtime else placement.host_place()
@@ -407,7 +487,7 @@ class AgentJobs:
         engine.results.write_record(record)
         return record
 
-    def _test(self, job: AgentJob) -> TestRecord:
+    def _test(self, job: AgentJob, secrets: list[Any] | None = None) -> TestRecord:
         """An attempt laid out in this agent's home: its plan, work dir and images here."""
         from jigworks.build.artifacts import ArtifactStore
         from jigworks.records.writer import ResultsTree
@@ -453,17 +533,25 @@ class AgentJobs:
         if not trusted or (self.sandbox is not None and self.sandbox.cfg.trusted):
             if self.sandbox is None:
                 raise JobError(409, "an untrusted attempt needs a worker with a sandbox")
+            # nothing secret reaches a sandbox (refused at start; checked again here)
+            if secrets:
+                from jigworks.secrets import REFUSED
+
+                raise JobError(409, "secrets refused: the attempt would be sandboxed", REFUSED)
             return self._sandboxed(job, spec, results, env, Path(str(root)))
+        from jigworks.secrets.deliver import delivered
         from jigworks.util.env import run_env
 
         # this machine's secrets (its own token to the coordinator) stay out, as on the daemon
-        result = run_attempt(
-            spec,
-            results,
-            env=env,
-            base_env=run_env(self.home.config(), trusted=True),
-            cancelled=job.cancel,
-        )
+        with delivered(list(secrets or [])) as given:
+            result = run_attempt(
+                spec,
+                results,
+                env={**env, **given.env},
+                base_env=run_env(self.home.config(), trusted=True),
+                cancelled=job.cancel,
+                no_core=bool(secrets),
+            )
         return result.record
 
     def _sandboxed(

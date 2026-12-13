@@ -26,6 +26,17 @@ SandboxOpt = Annotated[
 ]
 
 
+NoSecretsOpt = Annotated[
+    bool,
+    typer.Option(
+        "--no-secrets",
+        help="Refuse secrets for trusted attempts (decision 0016): the coordinator then sends "
+        "this worker no job that needs one. Implied by --untrusted-only and by a sandbox for "
+        "trusted runs.",
+    ),
+]
+
+
 UntrustedOnlyOpt = Annotated[
     bool,
     typer.Option(
@@ -88,6 +99,7 @@ def agent(
     ] = None,
     sandbox: SandboxOpt = None,
     untrusted_only: UntrustedOnlyOpt = False,
+    no_secrets: NoSecretsOpt = False,
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -111,6 +123,7 @@ def agent(
         verbose,
         sandbox=sandbox,
         untrusted_only=untrusted_only,
+        no_secrets=no_secrets,
     )
 
 
@@ -127,6 +140,7 @@ def _serve(
     worker: bool = False,
     sandbox: str | None = None,
     untrusted_only: bool = False,
+    no_secrets: bool = False,
 ) -> None:
     import uvicorn
 
@@ -201,6 +215,7 @@ def _serve(
             coordinator=coordinator,
             sandbox=sb,
             untrusted_only=untrusted_only,
+            no_secrets=no_secrets,
         )
     a = Agent(inv, h.root / "agent", h.locks, name=agent_name, key=_key(h), jobs=jobs)
     a.start_expiry()
@@ -236,6 +251,7 @@ def _serve(
         + (f", runs {', '.join(takes)}" if takes else "")
         + (f", untrusted attempts in {sandbox} sandboxes" if sandbox else "")
         + (" (untrusted runs only)" if untrusted_only else "")
+        + ("" if jobs is None or jobs.takes_secrets() else ", no secrets")
         + f", serving on {listen}"
         + (" through a tunnel" if dial_out else f" as {url}")
         + (f", registering with {coordinator}" if coordinator else "")
@@ -284,6 +300,7 @@ def worker(
     ] = None,
     sandbox: SandboxOpt = None,
     untrusted_only: UntrustedOnlyOpt = False,
+    no_secrets: NoSecretsOpt = False,
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -306,6 +323,7 @@ def worker(
         True,
         sandbox=sandbox,
         untrusted_only=untrusted_only,
+        no_secrets=no_secrets,
     )
 
 
