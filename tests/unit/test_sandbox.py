@@ -147,7 +147,17 @@ def test_a_sandboxed_build_writes_only_its_build_dir(tmp_path):
     assert f"{ws.resolve()}:{ws.resolve()}:ro" in joined  # its workspace: read-only
     assert "--network none" in joined and "--read-only" in joined
     assert argv[argv.index("-w") + 1] == str(ws)
-    assert argv[-3:] == ["img:1", "west", "build"]
+    i = argv.index("img:1")
+    assert argv[i + 1 : i + 3] == ["sh", "-c"] and argv[-2:] == ["west", "build"]
+    # HOME starts as a copy of the image's (its SDK's CMake registration); then the command
+    import subprocess
+
+    seed = argv[i + 3]
+    assert "/home/jigworks" in seed
+    out = subprocess.run(
+        ["sh", "-c", seed, "jw-sandbox", "echo", "ran"], capture_output=True, text=True
+    )
+    assert out.stdout == "ran\n"
 
 
 def test_a_sandbox_refuses_images_from_other_registries(tmp_path):

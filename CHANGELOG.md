@@ -66,6 +66,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 * Fixed: a sandboxed Zephyr build failed in a workspace no trusted build had used yet: west
   writes `zephyr.base` to `.west/config` on its first build there, and the sandbox mounts the
   workspace read-only. The sandbox now tells west where Zephyr is (`west -z`).
+* Fixed: a sandboxed Zephyr build didn't find the Zephyr SDK: the sandbox's `HOME` is an empty
+  tmpfs, which hid the derived image's CMake registration of the SDK. `HOME` now starts as a
+  copy of the image's.
 * The artifact store gives each writer its own temporary file: a worker's concurrent attempts
   importing the same build no longer collide.
 

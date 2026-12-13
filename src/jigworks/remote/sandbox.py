@@ -24,7 +24,7 @@ from typing import Any
 
 from jigworks.home import SandboxConfig
 from jigworks.plan.models import ContainerRuntime
-from jigworks.station.container import ContainerEngine, RuntimeUnavailable
+from jigworks.station.container import DERIVED_HOME, ContainerEngine, RuntimeUnavailable
 
 INSIDE_SOCKET_DIR = "/run/jigworks"  # the relay's socket, as the sandbox sees it
 INSIDE_HOME = "/tmp/home"
@@ -178,7 +178,13 @@ class Sandbox:
             argv += ["-e", f"{k}={v}"]
         if workdir is not None:
             argv += ["-w", str(workdir)]
-        return [*argv, "--entrypoint", "", prep.image, *inner]
+        # HOME is an empty tmpfs, so it's writable on a read-only root: it starts as a copy of
+        # the image's own home (a derived image's: the Zephyr SDK's CMake registration)
+        seed = (
+            f'if [ -d {DERIVED_HOME} ]; then cp -a {DERIVED_HOME}/. "$HOME"/ 2>/dev/null; fi; '
+            'exec "$@"'
+        )
+        return [*argv, "--entrypoint", "", prep.image, "sh", "-c", seed, "jw-sandbox", *inner]
 
     def runtime_for(self, runtime: Any) -> Any:
         """An untrusted build's runtime (decision 0015): the plan's image, or this worker's
