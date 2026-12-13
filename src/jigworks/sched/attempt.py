@@ -200,6 +200,27 @@ def _bsim_in_runtime(spec: AttemptSpec) -> Path:
         raise DriverError(str(e), code="sim_setup_failed") from e
 
 
+def _stations(spec: AttemptSpec) -> Any:
+    """The attempt's stations: through the daemon's station proxy with the attempt's token
+    (decision 0015), or from the inventory files (``jigworks run`` without a daemon)."""
+    if spec.station_proxy is None:
+        return Inventory.load_many([Path(p) for p in spec.inventory])
+    from jigworks.station.inventory import AgentRef, Station
+
+    inv = Inventory()
+    for sid, d in spec.station_defs.items():
+        st = Station.model_validate(d["station"])
+        st._lab_labels = dict(d.get("lab_labels") or {})
+        st._agent = AgentRef(
+            name=d.get("agent") or sid,
+            url=f"{spec.station_proxy}/attempts/{spec.job_id}-{spec.attempt}/stations/"
+            + sid.replace("/", "~"),
+            key="env:JIGWORKS_ATTEMPT_TOKEN",
+        )
+        inv.stations.append(st)
+    return inv
+
+
 def _run_on_node(
     run: Callable[[AttemptSpec, Any, TestRecord], TestRecord],
     spec: AttemptSpec,
@@ -214,7 +235,7 @@ def _run_on_node(
         if spec.provider == "lab" and spec.stations:
             from jigworks.station.handle import open_stations
 
-            inv = Inventory.load_many([Path(p) for p in spec.inventory])
+            inv = _stations(spec)
             picked = {}
             for role, (sid, dev_role) in spec.stations.items():
                 st = inv.get(sid)
@@ -225,8 +246,7 @@ def _run_on_node(
 
             if not spec.station_id:
                 raise DriverError("no station leased for a lab job", code="bad_config")
-            inv = Inventory.load_many([Path(p) for p in spec.inventory])
-            station = inv.get(spec.station_id)
+            station = _stations(spec).get(spec.station_id)
             handle = open_station(station, attachments=attachments)
         elif spec.provider == "qemu":
             from jigworks.station.providers.qemu import open_qemu

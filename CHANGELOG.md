@@ -19,6 +19,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   project-restricted token starts, overrides, approves and sees only its projects' runs. A
   token restricted to labs acts for no project unless it names some. Unrestricted tokens work
   as before. [Operating guide](https://jigworks-dev.github.io/jigworks/operating/#labs-and-who-may-use-them).
+* Workers and the sandbox, part 1 (Phase 3 M3, [decision 0015](https://jigworks-dev.github.io/jigworks/decisions/0015-workers-and-sandbox/)):
+  with a daemon, test code reaches an agent's stations through the daemon's station proxy
+  (`/attempts/{id}/stations/{station}/...`, over its Unix socket) with a token for its attempt's
+  stations only, instead of the agent's key. A call for any other station is refused
+  (`not_leased`, noted in the attempt's `station-proxy.log`), and the token is revoked when the
+  attempt ends, before station teardown, closing its console streams. `jigworks run` without a
+  daemon, and stations on the coordinator's own host, work as before.
 
 ## 0.13.0 (Phase 3 M1: agents dial out)
 

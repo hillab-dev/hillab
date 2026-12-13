@@ -78,11 +78,14 @@ def run_attempt(
     heartbeat_every: float = 15.0,
     on_start: Callable[[subprocess.Popen[bytes]], None] | None = None,
     cancelled: threading.Event | None = None,
+    after_child: Callable[[], None] | None = None,
 ) -> AttemptResult:
     """Run the attempt and return its record (also written to disk).
 
     ``heartbeat`` is called every ``heartbeat_every`` seconds; returning False means the lease was
-    revoked and the attempt is stopped with a ``lease_revoked`` diagnosis.
+    revoked and the attempt is stopped with a ``lease_revoked`` diagnosis. ``after_child`` runs
+    once the test process is gone, before station teardown (the daemon revokes the attempt's
+    token there).
     """
     attempt_dir = Path(spec.attempt_dir)
     attempt_dir.mkdir(parents=True, exist_ok=True)
@@ -190,6 +193,8 @@ def run_attempt(
 
     # Whatever the ending (a kill skips the attempt's own teardown), nothing it started lives on.
     left = children.sweep(ledger)
+    if after_child is not None:
+        after_child()
     if left:
         record.diagnoses.append(
             DiagnosisRecord(

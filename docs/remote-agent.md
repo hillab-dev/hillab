@@ -148,3 +148,8 @@ The agent's API can power, flash and read every board it serves. It needs its ke
 token) on every request, but speaks plain HTTP: keep agents and the coordinator on a private
 network (a lab VLAN, Tailscale) or put TLS in front. An `agent` token can register stations and
 nothing else; the coordinator only reaches agents at the URL they registered.
+
+Test code never holds an agent's key. With a daemon, an attempt reaches its stations through
+the daemon's station proxy with a token bound to that attempt's stations
+([decision 0015](decisions/0015-workers-and-sandbox.md)): the daemon keeps the key, refuses
+calls for any other station, and revokes the token when the attempt ends.

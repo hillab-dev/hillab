@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import http.client
+import io
 import json
 import os
 import queue
@@ -43,11 +45,63 @@ PLAYOUT_S = float(os.environ.get("JIGWORKS_CONSOLE_PLAYOUT_S") or 0.25)
 OP_TIMEOUT_S = 900.0  # a flash of a big image through a slow probe
 
 
+UNIX_SCHEME = "http+unix://"  # http+unix://<socket path, %-quoted>/<path prefix>
+
+
+def unix_url(socket_path: str | Path, prefix: str = "") -> str:
+    """A URL for HTTP over a Unix socket: the daemon's, for an attempt's station proxy."""
+    from urllib.parse import quote
+
+    return UNIX_SCHEME + quote(str(socket_path), safe="") + prefix
+
+
+def split_unix_url(url: str) -> tuple[str, str] | None:
+    """(socket path, path prefix) of a :func:`unix_url`; None for any other URL."""
+    from urllib.parse import unquote
+
+    if not url.startswith(UNIX_SCHEME):
+        return None
+    rest = url[len(UNIX_SCHEME) :]
+    sock, _, prefix = rest.partition("/")
+    return unquote(sock), "/" + prefix if prefix else ""
+
+
+class _UnixConnection(http.client.HTTPConnection):
+    def __init__(self, path: str, timeout: float):
+        super().__init__("localhost", timeout=timeout)
+        self._path = path
+
+    def connect(self) -> None:
+        import socket
+
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        sock.settimeout(self.timeout)
+        sock.connect(self._path)
+        self.sock = sock
+
+
+def _unix_request(
+    sock: str, method: str, path: str, data: bytes | None, headers: dict[str, str], timeout: float
+) -> bytes:
+    """One request over a Unix socket, failing as urllib would (HTTPError, OSError)."""
+    conn = _UnixConnection(sock, timeout)
+    try:
+        conn.request(method, path, body=data, headers=headers)
+        resp = conn.getresponse()
+        body = resp.read()
+    finally:
+        conn.close()
+    if resp.status >= 400:
+        raise urllib.error.HTTPError(path, resp.status, resp.reason, resp.headers, io.BytesIO(body))
+    return body
+
+
 class AgentClient:
     def __init__(self, ref: AgentRef, timeout: float = 15.0):
         self.ref = ref
         self.base = ref.url.rstrip("/")
         self.timeout = timeout
+        self.unix = split_unix_url(self.base)  # (socket, prefix): through the daemon's proxy
 
     def request(
         self,
@@ -63,8 +117,16 @@ class AgentClient:
         headers = {"Authorization": f"Bearer {token or self.ref.resolved_key()}"}
         if body is not None:
             headers["Content-Type"] = "application/json"
-        req = urllib.request.Request(self.base + path, data=data, headers=headers, method=method)
         try:
+            if self.unix is not None:
+                sock, prefix = self.unix
+                text = _unix_request(
+                    sock, method, prefix + path, data, headers, timeout or self.timeout
+                )
+                return json.loads(text) if text else None
+            req = urllib.request.Request(
+                self.base + path, data=data, headers=headers, method=method
+            )
             with urllib.request.urlopen(req, timeout=timeout or self.timeout) as resp:
                 text = resp.read()
                 return json.loads(text) if text else None
@@ -305,22 +367,30 @@ class RemoteConsole(Console):
         lease.on_lost.append(self._set_gone)
 
     def _open(self) -> None:
-        from websockets.sync.client import connect
+        from websockets.sync.client import connect, unix_connect
 
-        url = (
-            self._lease.client.base.replace("http", "ws", 1)
-            + f"/leases/{self._lease.id}/nodes/{self._role}/console"
-        )
+        client = self._lease.client
+        path = f"/leases/{self._lease.id}/nodes/{self._role}/console"
+        headers = {"Authorization": f"Bearer {self._lease.token}"}
         try:
             self._stack = contextlib.ExitStack()
-            self._ws = self._stack.enter_context(
-                connect(
-                    url,
-                    additional_headers={"Authorization": f"Bearer {self._lease.token}"},
+            if client.unix is not None:  # through the daemon's station proxy
+                sock, prefix = client.unix
+                ws = unix_connect(
+                    sock,
+                    "ws://localhost" + prefix + path,
+                    additional_headers=headers,
                     open_timeout=15,
                     max_size=None,
                 )
-            )
+            else:
+                ws = connect(
+                    client.base.replace("http", "ws", 1) + path,
+                    additional_headers=headers,
+                    open_timeout=15,
+                    max_size=None,
+                )
+            self._ws = self._stack.enter_context(ws)
         except Exception as e:
             raise AgentUnreachable(
                 f"console of {self._role} on agent {self._lease.client.ref.name}: {e}"

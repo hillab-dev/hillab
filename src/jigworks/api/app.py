@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from jigworks import __version__
 from jigworks.api import webhooks
+from jigworks.api.proxy import add_station_proxy
 from jigworks.api.tokens import (
     TokenEntry,
     TokenStore,
@@ -630,6 +631,8 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return None
 
     add_tunnel_route(app, lambda: daemon.tunnels, authorize_tunnel)
+    # attempts reach their stations through here, with their attempt tokens (decision 0015)
+    add_station_proxy(app, lambda: getattr(daemon, "grants", None))
 
     @app.post("/agents/register")
     def register_agent(

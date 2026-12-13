@@ -24,6 +24,7 @@ from jigworks.records.index import Index
 from jigworks.records.models import RunRecord
 from jigworks.records.writer import ResultsTree
 from jigworks.remote import protocol
+from jigworks.remote.client import unix_url
 from jigworks.remote.registry import AgentState
 from jigworks.sched.engine import PRIORITY_VALUE, Engine, RunError, RunRequest
 from jigworks.sched.health import HealthKeeper
@@ -188,6 +189,9 @@ class Daemon:
         from jigworks.remote.tunnel import TunnelHub
 
         self.tunnels = TunnelHub()  # agents that dial out (D39)
+        from jigworks.sched.grants import Grants
+
+        self.grants = Grants()  # attempts' tokens for the station proxy (decision 0015)
         self.agents_dir = self.home.root / "agents"
         self._load_agent_files()
 
@@ -639,6 +643,8 @@ class Daemon:
                 stations=self.stations if inventory is self.inventory else None,
                 health=self.health if inventory is self.inventory else None,
                 build_agents=self.build_agents,
+                grants=self.grants,
+                proxy_url=unix_url(self.home.socket),
             )
             engine.publish_http = self.publish_http
             self.engines[run_id] = engine

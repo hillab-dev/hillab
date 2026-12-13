@@ -193,7 +193,13 @@ class Engine:
         stations: StationBook | None = None,
         health: HealthKeeper | None = None,
         build_agents: Callable[[], list[Any]] | None = None,
+        grants: Any = None,
+        proxy_url: str | None = None,
     ):
+        # The station proxy (decision 0015): with a daemon, attempts reach agents' stations
+        # through it with an attempt token (sched/grants.py), never with an agent's key.
+        self.grants = grants
+        self.proxy_url = proxy_url
         # the build agents connected now (remote/buildclient.BuildAgent; the daemon's)
         self.build_agents = build_agents or (lambda: [])
         self._sources: dict[str, tuple[bytes, str]] = {}  # run id -> its packed plan dir
@@ -1478,6 +1484,8 @@ class Engine:
 
         # after any canary above, which may have written over a held lease's image
         spec.reuse_image, js.reuse_image = js.reuse_image, False  # a retry writes again
+        attempt_key = f"{js.job_id}-{n}"
+        proxied = bool(leased) and self._proxy(spec, env, attempt_key, leased)
         try:
             result = run_attempt(
                 spec,
@@ -1487,8 +1495,12 @@ class Engine:
                 base_env=self._build_env(p, self._test_builds(p, js)),
                 heartbeat=heartbeat,
                 cancelled=self._cancel,
+                # before station teardown: test code that outlives its attempt reaches nothing
+                after_child=(lambda: self._end_grant(spec, attempt_key)) if proxied else None,
             )
         finally:
+            if proxied:
+                self._end_grant(spec, attempt_key)
             if lease_id is not None and index is not None:
                 index.end_lease(lease_id)
         record = result.record
@@ -1514,6 +1526,40 @@ class Engine:
         with self._cv:
             js.attempts.append(record)
             self._after_attempt(p, js, record)
+
+    def _proxy(
+        self, spec: AttemptSpec, env: dict[str, str], attempt: str, leased: list[Station]
+    ) -> bool:
+        """Grant the attempt its stations through the daemon's proxy (decision 0015, section
+        3): its spec gets the stations and the proxy's URL, its environment the token. Only
+        when every station is an agent's (a station on this host is opened directly)."""
+        if self.grants is None or self.proxy_url is None:
+            return False
+        if not all(st.agent is not None for st in leased):
+            return False
+        token = self.grants.grant(
+            attempt, {st.qualified_id: st for st in leased}, ttl_s=spec.timeout_s + 300
+        )
+        spec.station_proxy = self.proxy_url
+        spec.station_defs = {
+            st.qualified_id: {
+                "station": st.model_dump(mode="json"),
+                "agent": st.agent.name if st.agent else "",
+                "lab_labels": dict(st._lab_labels),
+            }
+            for st in leased
+        }
+        env["JIGWORKS_ATTEMPT_TOKEN"] = token
+        return True
+
+    def _end_grant(self, spec: AttemptSpec, attempt: str) -> None:
+        """Revoke the attempt's token; what the proxy refused goes with its attachments."""
+        grant = self.grants.revoke(attempt) if self.grants is not None else None
+        if grant is not None and grant.log:
+            path = Path(spec.attempt_dir) / "attachments" / "station-proxy.log"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a") as f:
+                f.write("\n".join(grant.log) + "\n")
 
     def _after_attempt(self, p: PreparedRun, js: JobState, record: TestRecord) -> None:
         if self._cancel.is_set():  # interrupted: no retries, no confirmation canaries

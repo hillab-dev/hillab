@@ -55,6 +55,12 @@ class AttemptSpec(BaseModel):
     # lease reuse (D33, decision 0012 section 7): the board already holds this image, written
     # for the run's previous job on this lease, which passed; boot it without writing
     reuse_image: bool = False
+    # The station proxy (decision 0015, section 3): the attempt reaches its stations through
+    # the daemon at this URL with its attempt token (JIGWORKS_ATTEMPT_TOKEN), never an agent's
+    # key. station id -> {"station": the Station, dumped; "agent": its agent's name;
+    # "lab_labels": the config's labels for its lab}.
+    station_proxy: str | None = None
+    station_defs: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
 def node_images(spec: AttemptSpec, station: Any) -> Any:

@@ -39,7 +39,9 @@ HEARTBEAT_S = min(5.0, LOST_S / 3)
 
 
 def error_json(err: BaseException) -> dict[str, Any]:
-    if isinstance(err, ExpectTimeout):
+    if isinstance(err, AgentUnreachable):  # the coordinator's station proxy lost the agent
+        kind = "AgentUnreachable"
+    elif isinstance(err, ExpectTimeout):
         kind = "ExpectTimeout"
     elif isinstance(err, DeviceGone):
         kind = "DeviceGone"
@@ -64,6 +66,8 @@ def raise_error(e: dict[str, Any]) -> None:
         e.get("message", ""),
         e.get("detail"),
     )
+    if kind == "AgentUnreachable":
+        raise AgentUnreachable(message, detail=detail)
     if kind == "DeviceGone":
         raise DeviceGone(message, code=code or "device_gone", detail=detail)
     if kind == "NotSupported":
