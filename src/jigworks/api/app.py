@@ -508,14 +508,14 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             data["requested_by"] = token.name
         elif not body.repo and not body.plan_root:
             raise HTTPException(422, "give repo or plan_root")
-        return SubmitResponse(run_id=daemon.submit(data))
+        return SubmitResponse(run_id=daemon.submit(data, principal=token))
 
     @app.post("/stations/{station_id}/requalify")
     def requalify(station_id: str, token: Principal = operate_scope) -> dict[str, Any]:
         """Return a quarantined or suspect station to ready after repeated canary cycles pass."""
         sid = station_lab(token, station_id, "station.operate")
         try:
-            return daemon.requalify(sid)
+            return daemon.requalify(sid, principal=token)
         except KeyError as e:
             raise HTTPException(404, f"no station {station_id}") from e
 
@@ -531,7 +531,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         """Take a station out of scheduling; a busy one drains when its job or lease ends."""
         sid = station_lab(token, station_id, "station.operate")
         try:
-            return daemon.drain(sid, by=who(token, body.by), reason=body.reason)
+            return daemon.drain(sid, by=who(token, body.by), reason=body.reason, principal=token)
         except KeyError as e:
             raise HTTPException(404, f"no station {station_id}") from e
 
@@ -544,7 +544,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
         sid = station_lab(token, station_id, "station.operate")
         try:
-            return daemon.undrain(sid, by=who(token, body.by))
+            return daemon.undrain(sid, by=who(token, body.by), principal=token)
         except KeyError as e:
             raise HTTPException(404, f"no station {station_id}") from e
         except OperatorError as e:
@@ -570,6 +570,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                 by=who(token, body.by),
                 seconds=body.seconds,
                 labs=list(labs) if labs is not None else None,
+                principal=token,
             )
         except OperatorError as e:
             raise HTTPException(409, str(e)) from e
@@ -589,7 +590,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
         check_lease(token, lease_id)
         try:
-            return daemon.lease_end(lease_id)
+            return daemon.lease_end(lease_id, principal=token)
         except OperatorError as e:
             raise HTTPException(404, str(e)) from e
 

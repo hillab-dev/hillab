@@ -11,6 +11,7 @@ forge statuses and PR comment show success with the person and the reason.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from jigworks.records.models import RunRecord
@@ -65,7 +66,10 @@ def apply_override(
     by: str,
     reason: str,
     principal: Any = None,
+    project_of: Callable[[str | None], str | None] | None = None,
 ) -> RunRecord:
+    """``project_of``: the config's project for the run's repo (the audit event's project; a
+    plan's own name could be anything)."""
     if not reason.strip():
         raise OverrideRefused(["give a reason (--reason)"])
     run = tree.read_run(run_id)
@@ -81,7 +85,7 @@ def apply_override(
         "run.overridden",
         actor=actor,
         subject=audit.Subject("run", run.run_id),
-        project=run.project,
+        project=project_of(run.repo) if project_of is not None else run.project,
         reason=reason.strip(),
         outcome_before=run.outcome,
     )

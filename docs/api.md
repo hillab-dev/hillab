@@ -347,6 +347,31 @@ Body: `ApproveRequest`
 
 Returns 200: object.
 
+## Audit log
+
+### `GET /audit`
+
+Audit events, oldest first, with the filters given; `next` continues the page. Only the events the caller may read.
+
+No token: verified by the webhook's secret.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `since` | query | string |  |  |
+| `until` | query | string |  |  |
+| `kind` | query | string |  |  |
+| `actor` | query | string |  |  |
+| `run` | query | string |  |  |
+| `station` | query | string |  |  |
+| `lab` | query | string |  |  |
+| `project` | query | string |  |  |
+| `outcome` | query | `ok` \| `refused` \| `error` |  |  |
+| `after` | query | string |  |  |
+| `limit` | query | integer |  | `100` |
+| `order` | query | `asc` \| `desc` |  | `"asc"` |
+
+Returns 200: `AuditPage`.
+
 ## Agents
 
 ### `GET /agents`

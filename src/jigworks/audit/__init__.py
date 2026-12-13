@@ -24,8 +24,11 @@ __all__ = [
     "NullSink",
     "Subject",
     "capture",
+    "current",
     "emit",
+    "event",
     "install",
+    "installed",
 ]
 
 Outcome = Literal["ok", "refused", "error"]
@@ -69,8 +72,85 @@ def install(sink: Sink) -> None:
     _sink = sink
 
 
+def current() -> Sink:
+    """The installed sink."""
+    return _sink
+
+
+@contextmanager
+def installed(sink: Sink) -> Iterator[Sink]:
+    """``sink`` for the block, then the one before (offline CLI commands, tests)."""
+    global _sink
+    with _lock:
+        old = _sink
+        _sink = sink
+    try:
+        yield sink
+    finally:
+        with _lock:
+            if _sink is sink:
+                _sink = old
+
+
+def uninstall(sink: Sink) -> None:
+    """Back to writing nothing, if ``sink`` is still the installed one (a daemon stopping)."""
+    global _sink
+    with _lock:
+        if _sink is sink:
+            _sink = NullSink()
+
+
 def actor_json(actor: Principal | Actor) -> dict[str, Any]:
     return {"kind": actor.kind, "id": actor.id, "name": actor.name}
+
+
+def forbidden_keys(value: Any) -> set[str]:
+    """Forbidden keys anywhere in ``value`` (nested dicts and lists included)."""
+    found: set[str] = set()
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if isinstance(k, str) and k.lower() in FORBIDDEN_KEYS:
+                found.add(k)
+            found |= forbidden_keys(v)
+    elif isinstance(value, list | tuple | set | frozenset):
+        for v in value:
+            found |= forbidden_keys(v)
+    return found
+
+
+def scrub(value: Any) -> Any:
+    """``value`` without forbidden keys, at any depth."""
+    if isinstance(value, dict):
+        return {
+            k: scrub(v)
+            for k, v in value.items()
+            if not (isinstance(k, str) and k.lower() in FORBIDDEN_KEYS)
+        }
+    if isinstance(value, list | tuple | set | frozenset):
+        return [scrub(v) for v in value]
+    return value
+
+
+def event(
+    kind: str,
+    *,
+    actor: Principal | Actor,
+    subject: Subject | None = None,
+    lab: str | None = None,
+    project: str | None = None,
+    outcome: Outcome = "ok",
+    details: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """An event's fields, as a sink receives them (forbidden keys removed)."""
+    return {
+        "kind": kind,
+        "actor": actor_json(actor),
+        "subject": {"kind": subject.kind, "id": subject.id} if subject else None,
+        "lab": lab,
+        "project": project,
+        "outcome": outcome,
+        "details": scrub(details or {}),
+    }
 
 
 def emit(
@@ -88,21 +168,19 @@ def emit(
         if _strict:
             raise ValueError(f"unknown audit event kind {kind!r}")
         return
-    bad = FORBIDDEN_KEYS & details.keys()
-    if bad:
-        if _strict:
-            raise ValueError(f"audit details may not carry {sorted(bad)}")
-        details = {k: v for k, v in details.items() if k not in bad}
-    event = {
-        "kind": kind,
-        "actor": actor_json(actor),
-        "subject": {"kind": subject.kind, "id": subject.id} if subject else None,
-        "lab": lab,
-        "project": project,
-        "outcome": outcome,
-        "details": details,
-    }
-    _sink.write(event, KINDS[kind] == "required")
+    bad = forbidden_keys(details)
+    if bad and _strict:
+        raise ValueError(f"audit details may not carry {sorted(bad)}")
+    e = event(
+        kind,
+        actor=actor,
+        subject=subject,
+        lab=lab,
+        project=project,
+        outcome=outcome,
+        details=details,
+    )
+    _sink.write(e, KINDS[kind] == "required")
 
 
 @contextmanager

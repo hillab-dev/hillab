@@ -33,6 +33,7 @@ takes `--home`.
 | `tokens.json` | API tokens, hashed (0600) |
 | `agents/` | Registered agents' stations and keys (0600) |
 | `triage.json`, `approvals.json` | Known-issue links; approved untrusted commits |
+| `audit/` | The audit log, one JSONL file per month (below) |
 | `daemon.sock` | The API's Unix socket (0600); a short path under `/tmp` for long homes |
 
 Station locks live in `$JIGWORKS_LOCK_DIR`, else `/tmp/jigworks-locks-<uid>`, so every Jigworks
@@ -243,9 +244,62 @@ and set `BSIM_OUT_PATH=<workspace>/tools/bsim` and `BSIM_COMPONENTS_PATH=<worksp
 in the daemon's environment (for systemd, `Environment=` lines in the unit). A `bsim` attempt
 without BabbleSim is `broken` with `sim_setup_failed`.
 
+## The audit log
+
+The daemon records who did what in `<home>/audit/`: approvals, overrides, drains, tokens,
+leases, runs started by a person or CI, stations added and quarantined, and its own starts
+([decision 0016](decisions/0016-identity-secrets-audit.md), section 6). It's on by default.
+
+* **The files are the truth.** One file per month, `audit-YYYY-MM.jsonl`, one JSON event per
+  line (directory 0700, files 0600). Lines are only appended, never changed. The daemon and CLI
+  commands that change state with no daemon running take turns with a lock.
+* **A hash chain.** Each line's `prev` is the SHA-256 of the line before it; a month's first
+  line chains to the last month's last. The daemon checks the end of the log at start and
+  records `audit.chain_broken` if it was cut or changed. `jigworks audit verify` walks it all
+  and exits 1 where it breaks. This catches an edited or cut log. It can't stop the daemon's
+  own Unix user from rewriting all of it; only a copy on another machine does that.
+* **Some events are required.** Approvals, overrides, drains, returns and tokens: if their
+  event can't be written (a full disk, say), the action isn't taken and the API answers 503
+  `audit_unavailable`. Other events are best effort: a failure logs a warning and counts a
+  drop in `/status`.
+* **Flooding.** Best-effort events are limited per kind and actor to `audit.rate_limit` a
+  minute (default 20); the rest become one `audit.suppressed` event with the counts.
+* **Retention.** Months whose last event is older than `audit.keep_days` (default 400; 0 keeps
+  everything) are deleted at the daemon's start and when a new month begins, and that's
+  recorded (`audit.pruned`).
+* **Never recorded:** secret values, token and session secrets, cookies, request bodies.
+
+```yaml
+audit:
+  enabled: true      # false: nothing is written
+  keep_days: 400
+  rate_limit: 20     # best-effort events per kind and actor, per minute
+```
+
+Reading it:
+
+```sh
+jigworks audit --since 7d                    # the newest 100, as a table
+jigworks audit --kind 'station.*' --lab bench
+jigworks audit --actor github:alice --json   # or --jsonl: the lines as written
+jigworks audit --run r_01JF...
+jigworks audit verify
+```
+
+Filters: `--since` and `--until` (`7d`, `12h` or an ISO time), `--kind` (a kind or a glob),
+`--actor` (a name or an id), `--run`, `--station`, `--lab`, `--project`, `--outcome` and
+`--limit`. Over the API, `GET /audit` takes the same filters, plus `after=<id>` to continue a
+page (`next` in the answer) and `limit` up to 1000; it needs the `admin` scope.
+
+The index has an `audit` table over the files, refilled from them before each query, so
+rebuilding the index loses nothing. To keep a copy off the machine, copy the directory, for
+example `rsync -a <home>/audit/ backup:jigworks-audit/` from a timer: the files are only
+appended to, so each copy just adds lines.
+
 ## Backups, disk and the index
 
-Back up `results/`, `config.yaml`, `tokens.json`, `agents/`, `triage.json` and `approvals.json`.
+Back up `results/`, `audit/`, `config.yaml`, `tokens.json`, `agents/`, `triage.json` and
+`approvals.json`.
 `artifacts/`, `work/` and `report/` are caches. The index is derived: after restoring, or if it
 is ever lost or corrupt, rebuild it from `results/`:
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -278,6 +278,14 @@ def lab_requalify(
                 "state": book.state(sid),
                 "cycles": [{"ok": c.ok, "message": c.message} for c in r.cycles],
             }
+            _audit(
+                h,
+                "station.requalified",
+                sid,
+                outcome="ok" if r.ok else "error",
+                state=res["state"],
+                cycles=len(r.cycles),
+            )
         finally:
             writer.release()
     if json_out:
@@ -311,6 +319,36 @@ def _offline_book(h: Home, inv):
         initial=index.station_states(),
     )
     return index, book, cfg
+
+
+def _audit(
+    h: Home,
+    kind: str,
+    sid: str,
+    *,
+    subject: tuple[str, str] | None = None,
+    outcome: str = "ok",
+    **details: Any,
+) -> None:
+    """An audit event from this process (no daemon runs). A required one that can't be
+    written stops the command before its change."""
+    from jigworks import audit
+    from jigworks.audit.sink import offline
+    from jigworks.auth.principal import local
+
+    with audit.installed(offline(h)):
+        try:
+            audit.emit(
+                kind,
+                actor=local(),
+                subject=audit.Subject(*(subject or ("station", sid))),
+                lab=sid.split("/", 1)[0] if "/" in sid else None,
+                outcome=outcome,  # type: ignore[arg-type]
+                **details,
+            )
+        except audit.AuditUnavailable as e:
+            typer.echo(f"not done: {e}", err=True)
+            raise typer.Exit(1) from e
 
 
 def _writer(h: Home, who: str):
@@ -347,6 +385,8 @@ def lab_drain(
         writer = _writer(h, "lab drain")
         try:
             _, book, _ = _offline_book(h, inv)
+            # required, before the change (decision 0016)
+            _audit(h, "station.drained", sid, reason=reason, by=by)
             state = book.drain(sid, f"drained by {by}" + (f": {reason}" if reason else ""))
             res = {"station": sid, "state": state, "pending": False}
         finally:
@@ -385,6 +425,7 @@ def lab_undrain(
                 _, book, _ = _offline_book(h, inv)
                 if book.state(sid) != "drained":
                     raise DaemonError(f"{sid} is {book.state(sid)}, not drained")
+                _audit(h, "station.returned", sid, by=by)  # required, before the change
                 res = {"station": sid, "state": book.undrain(sid, f"returned by {by}")}
             finally:
                 writer.release()
@@ -474,6 +515,7 @@ def lab_lease(
             raise typer.Exit(1) from e
         lid, sid = "local", taken.sid
         deadline = time.monotonic() + seconds
+        _audit(h, "lease.granted", sid, subject=("lease", lid), station=sid, seconds=seconds)
 
         def beat() -> None:
             while not stop.wait(1):
@@ -488,13 +530,15 @@ def lab_lease(
             from jigworks.sched.health import HealthKeeper
 
             keeper = HealthKeeper(book, inv, h, cfg.health)
-            return give_back(
+            state = give_back(
                 book,
                 keeper,
                 taken.station,
                 reflash=cfg.health.reflash_after_job,
                 why="ended by the holder",
             )
+            _audit(h, "lease.released", sid, subject=("lease", lid), station=sid, state=state)
+            return state
 
     threading.Thread(target=beat, daemon=True).start()
     failed = False
