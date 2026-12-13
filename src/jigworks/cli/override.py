@@ -140,6 +140,12 @@ def triage_list(home: HomeOpt = None, json_out: JsonOpt = False) -> None:
 @app.command("approve")
 def approve(
     commit: Annotated[str, typer.Argument(help="The commit to approve (7+ hex digits).")],
+    repo: Annotated[
+        str | None,
+        typer.Option(
+            "--repo", help="The repo whose runs to approve (needed if the commit waits in two)."
+        ),
+    ] = None,
     home: HomeOpt = None,
     json_out: JsonOpt = False,
 ) -> None:
@@ -156,7 +162,10 @@ def approve(
         typer.echo("the daemon isn't running: approvals start runs, so start it first", err=True)
         raise typer.Exit(2)
     try:
-        res = client.post("/approvals", {"commit": commit, "by": getpass.getuser()})
+        body = {"commit": commit, "by": getpass.getuser()}
+        if repo is not None:
+            body["repo"] = repo
+        res = client.post("/approvals", body)
     except DaemonError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from e

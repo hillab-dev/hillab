@@ -336,11 +336,35 @@ class Config(BaseModel):
         from jigworks import secrets
         from jigworks.auth import oidc, roles
 
+        errors = self._unique_names()  # first: the checks below rely on unique names
+        if errors:
+            raise ValueError("; ".join(errors))
         errors = [*roles.validate_config(self), *oidc.validate_config(self)]
         errors += secrets.validate_config(self)
         if errors:
             raise ValueError("; ".join(errors))
         return self
+
+    def _unique_names(self) -> list[str]:
+        """Two repos with one project name would share its secrets, tokens' and labs' rules and
+        roles; two ``labs:`` entries with one id, its rules: both are errors, with or without
+        ``auth:``."""
+        errors: list[str] = []
+        projects: dict[str, int] = {}
+        for i, repo in enumerate(self.repos):
+            project = repo_project(repo)
+            if project in projects:
+                errors.append(
+                    f"repos[{i}]: project {project!r} is also repos[{projects[project]}]'s: "
+                    "give each repo its own project name (name:)"
+                )
+            projects.setdefault(project, i)
+        labs: dict[str, int] = {}
+        for i, lab in enumerate(self.labs):
+            if lab.id in labs:
+                errors.append(f"labs[{i}]: lab {lab.id!r} is also labs[{labs[lab.id]}]")
+            labs.setdefault(lab.id, i)
+        return errors
 
     def lab(self, lab_id: str) -> LabConfig:
         """A lab's config; a lab with no entry is public, with no labels."""
