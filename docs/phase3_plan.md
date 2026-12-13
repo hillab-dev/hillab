@@ -128,9 +128,11 @@ its own board and read the console of a job that ran there.
 attempt that tries to read a token or reach a station it didn't lease fails as a test failure
 with the attempt recorded.
 
-**Status (Dec 13 2026):** both done-when checks pass on the bench; three parts of
-[decision 0015](decisions/0015-workers-and-sandbox.md) (accepted) are still to come.
-Workers, the station proxy with attempt tokens and the per-attempt sandbox are built (0.14.0).
+**Status (Dec 13 2026): closed** (0.14.2). Both done-when checks pass on the bench, and every
+part of [decision 0015](decisions/0015-workers-and-sandbox.md) is built and bench-checked:
+workers, the station proxy with attempt tokens and the per-attempt sandbox (0.14.0); sandbox
+backends, environments prepared in an egress sandbox, untrusted ESP-IDF and Yocto (0.14.2).
+M6 repeats the escape attempts live with a fork PR (criterion 4).
 
 - *The coordinator runs no project code.* With `execution.local: false` and a trusted worker
   beside the daemon (same host and user: a process boundary, not isolation; a worker on another

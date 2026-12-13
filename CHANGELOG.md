@@ -4,6 +4,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.14.2 (Phase 3 M3 closed: every part of the sandbox, on Podman, for Zephyr, ESP-IDF and Yocto)
+
+Untrusted runs now do everything a trusted one does, in the sandbox: prepare the environments
+they need, build Zephyr, ESP-IDF and Yocto, and test on lab stations. The sandbox is an
+interface with a conformance suite, so other backends can follow. Upgrade workers that take
+untrusted runs: a worker's Yocto builds ignored trust before this release.
+
 * Untrusted Yocto builds run in the sandbox (decision 0015): kas and `bitbake --runall=fetch`
   through the egress proxy, then the build with no network, as the worker's own user (Podman's
   keep-id). Their own work dir (`<work>/untrusted/yocto/`, pruned after 3 days) and caches
