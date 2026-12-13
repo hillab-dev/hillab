@@ -1,6 +1,6 @@
 # 0015 · Workers and the sandbox
 
-Status: proposed (Dec 12 2026). Settles D41 and D42 of the [Phase 3 plan](../phase3_plan.md)
+Status: accepted by the maintainer (Dec 12 2026). Settles D41 and D42 of the [Phase 3 plan](../phase3_plan.md)
 for milestone M3. Secrets (D44) stay for M4: here the rule is only that none reach a sandbox.
 
 ## Context

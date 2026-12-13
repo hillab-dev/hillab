@@ -128,8 +128,9 @@ its own board and read the console of a job that ran there.
 attempt that tries to read a token or reach a station it didn't lease fails as a test failure
 with the attempt recorded.
 
-**Status (Dec 12 2026):** design proposed in [decision 0015](decisions/0015-workers-and-sandbox.md),
-awaiting the maintainer's review.
+**Status (Dec 12 2026):** in progress. [Decision 0015](decisions/0015-workers-and-sandbox.md) (accepted) sets out
+workers, test code reaching stations through the coordinator with attempt tokens, and the
+per-attempt sandbox.
 
 ### M4 · Identity, secrets and audit (4 weeks)
 
