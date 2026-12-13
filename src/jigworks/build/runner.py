@@ -280,6 +280,10 @@ def _run_build(
         if ctx.sandbox is not None:
             # no network, no capabilities, a read-only root; writable: its build dir only
             record.environment["sandbox"] = {"engine": engine.name, "image": ctx.runtime.image}
+            if argv[0] == "west" and inner.get("ZEPHYR_BASE"):
+                # the workspace is read-only: told where Zephyr is, west doesn't try to
+                # remember it in .west/config (it does the first time it builds there)
+                argv = ["west", "-z", inner["ZEPHYR_BASE"], *argv[1:]]
             cmd = ctx.sandbox(
                 engine,
                 record.environment.get("runtime.image") or ctx.runtime.image,

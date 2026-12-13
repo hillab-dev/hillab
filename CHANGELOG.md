@@ -63,6 +63,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 * Fixed: with Podman, a derived runtime image (a build's Python requirements, a sandbox's
   Jigworks) was reported as not built: `podman image inspect` gives the bare image id, Docker
   `sha256:<id>`. Found on the bench, with the first Podman sandbox.
+* Fixed: a sandboxed Zephyr build failed in a workspace no trusted build had used yet: west
+  writes `zephyr.base` to `.west/config` on its first build there, and the sandbox mounts the
+  workspace read-only. The sandbox now tells west where Zephyr is (`west -z`).
 * The artifact store gives each writer its own temporary file: a worker's concurrent attempts
   importing the same build no longer collide.
 

@@ -311,3 +311,36 @@ def test_a_skipped_job_has_nothing_to_reproduce():
     c = Comparison(skipped, JobSummary.model_construct(status="skipped", diagnoses=[]))
     assert c.never_ran and not c.reproduced
     assert any("never ran" in ln for ln in c.lines())
+
+
+def test_a_sandboxed_west_build_is_told_where_zephyr_is(tmp_path, monkeypatch):
+    """The sandbox mounts the workspace read-only, and west's first build in a workspace writes
+    zephyr.base to its .west/config unless it's given: so the sandbox gives it (-z)."""
+    import dataclasses
+
+    from jigworks.plan.models import ContainerRuntime
+    from tests.helpers.fake_engine import install
+
+    exe = install(tmp_path / "bin")
+    monkeypatch.setenv("PATH", f"{exe.parent}:{os.environ['PATH']}")
+    ws = tmp_path / "ws"
+    (ws / ".west").mkdir(parents=True)
+    (ws / "zephyr").mkdir()
+    seen: list[list[str]] = []
+
+    def wrap(engine, image, argv, cwd, env, rw, ro, name):
+        seen.append(argv)
+        return [sys.executable, "-c", "pass"]
+
+    build = Build(id="app", targets=["nrf52840dk/nrf52840"])
+    plan = Plan(schema_version="1", name="demo", builds=[build])
+    image = "ghcr.io/embeddedcontainers/zephyr:posix-1.0.1SDK@sha256:" + "c" * 64
+    ctx = dataclasses.replace(
+        make_ctx(tmp_path, plan),
+        runtime=ContainerRuntime(image=image),
+        base_env={"ZEPHYR_BASE": str(ws / "zephyr")},
+        workspace=ws,
+        sandbox=wrap,
+    )
+    run_build(ctx, build, "nrf52840dk/nrf52840")
+    assert seen and seen[0][:4] == ["west", "-z", str(ws / "zephyr"), "build"], seen
