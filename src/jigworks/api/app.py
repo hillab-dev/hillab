@@ -23,14 +23,14 @@ from pydantic import BaseModel, ConfigDict, Field
 from jigworks import __version__
 from jigworks.api import webhooks
 from jigworks.api.proxy import add_station_proxy
-from jigworks.api.tokens import (
-    TokenEntry,
-    TokenStore,
-    allows,
-    may_lab,
-    may_project,
-    restricted,
-)
+from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import allows as token_allows
+from jigworks.audit import AuditUnavailable
+from jigworks.auth import policy
+from jigworks.auth.policy import may_lab, may_project, restricted
+from jigworks.auth.principal import Principal, from_token
+from jigworks.auth.principal import local as local_principal
+from jigworks.auth.sessions import COOKIE, SESSION_PREFIX
 from jigworks.records.models import RunRecord, TestRecord
 from jigworks.remote.tunnel import add_tunnel_route
 
@@ -58,6 +58,9 @@ class AgentRegistration(BaseModel):
     # (decision D39): its URL is then its tunnel's port on the coordinator
     url: str = Field(pattern=r"^(https?://|tunnel$)")
     key: str = Field(min_length=16)
+    # It accepts secrets for trusted attempts (decision 0016): not if it sandboxes trusted runs,
+    # takes only untrusted ones or was started with --no-secrets.
+    secrets: bool = False
     protocol: int = 1
     version: str = ""
     stations: list[dict[str, Any]] = []
@@ -186,26 +189,59 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     async def _bad_request(_: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse({"error": str(exc.errors())}, status_code=422)
 
-    def scope(name: str) -> Callable[[Request], TokenEntry | None]:
-        def check(request: Request) -> TokenEntry | None:
-            if not tcp:
-                return None
-            auth = request.headers.get("authorization", "")
-            token = store.check(auth.removeprefix("Bearer ").strip()) if auth else None
-            if token is None:
-                raise HTTPException(401, "a valid token is required (Authorization: Bearer ...)")
-            if not allows(token, name):
-                raise HTTPException(403, f"token {token.name!r} lacks scope {name!r}")
-            return token
+    @app.exception_handler(AuditUnavailable)
+    async def _audit_down(_: Request, exc: AuditUnavailable) -> JSONResponse:
+        return JSONResponse({"error": f"audit_unavailable: {exc}"}, status_code=503)
 
-        check.scope = name  # type: ignore[attr-defined]  # for the OpenAPI document
+    @app.exception_handler(policy.Forbidden)
+    async def _forbidden(_: Request, exc: policy.Forbidden) -> JSONResponse:
+        return JSONResponse({"error": str(exc)}, status_code=403)
+
+    socket_user = local_principal()
+
+    def need(action: str) -> Callable[[Request], Principal]:
+        """The caller, if it may do ``action`` somewhere (decision 0016, section 4.4): the Unix
+        socket's user, a token (its scope, as before), or a person's session. The route then
+        checks the run, job, station or lease it loads."""
+        scope_name = policy.ACTION_SCOPE[action]
+
+        def check(request: Request) -> Principal:
+            if not tcp:
+                return socket_user
+            auth = request.headers.get("authorization", "")
+            bearer = auth.removeprefix("Bearer ").strip() if auth else ""
+            p: Principal | None = None
+            sessions = getattr(daemon, "sessions", None)
+            if bearer.startswith(SESSION_PREFIX) or (not bearer and request.cookies.get(COOKIE)):
+                p = sessions.resolve(request, bearer or None) if sessions is not None else None
+                if p is not None and sessions is not None:
+                    why = sessions.check_csrf(request, p)
+                    if why:
+                        raise HTTPException(403, why)
+            elif bearer:
+                entry = store.check(bearer)
+                p = from_token(entry) if entry is not None else None
+            if p is None:
+                raise HTTPException(401, "a valid token is required (Authorization: Bearer ...)")
+            if not policy.allows(p, action):
+                if p.kind == "token":
+                    raise HTTPException(403, f"token {p.name!r} lacks scope {scope_name!r}")
+                raise HTTPException(403, f"{p.name} may not {action}")
+            return p
+
+        check.scope = scope_name  # type: ignore[attr-defined]  # for the OpenAPI document
+        check.action = action  # type: ignore[attr-defined]
         return check
 
-    read = Depends(scope("read"))
-    submit_scope = Depends(scope("submit"))
-    admin_scope = Depends(scope("admin"))
-    lab_scope = Depends(scope("lab"))
-    agent_scope = Depends(scope("agent"))
+    read = Depends(need("read"))
+    submit_scope = Depends(need("submit"))
+    rerun_scope = Depends(need("rerun"))
+    lease_scope = Depends(need("lease"))
+    approve_scope = Depends(need("approve"))
+    override_scope = Depends(need("override"))
+    operate_scope = Depends(need("station.operate"))
+    agent_scope = Depends(need("agent.register"))
+    shutdown_scope = Depends(need("shutdown"))
 
     def results() -> Path:
         return daemon.home.results / "runs"
@@ -231,10 +267,10 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return d, n
 
     # Labs and projects (decision 0014): what a restricted token may act on --------------------
-    def forbid(token: TokenEntry | None, what: str) -> HTTPException:
-        return HTTPException(403, f"token {token.name if token else '?'!r} may not act on {what}")
+    def forbid(token: Principal, what: str) -> HTTPException:
+        return HTTPException(403, f"{token.kind} {token.name!r} may not act on {what}")
 
-    def station_lab(token: TokenEntry | None, station_id: str) -> str:
+    def station_lab(token: Principal, station_id: str) -> str:
         """The station's id, after checking the token may act on its lab (404: no station)."""
         sid = station_id.replace("~", "/")
         lab = daemon.station_lab(sid)
@@ -252,15 +288,15 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     def lab_of(sid: str | None) -> str | None:
         return sid.split("/", 1)[0] if sid and "/" in sid else daemon.station_lab(sid or "")
 
-    def sees_station(token: TokenEntry | None, sid: str | None) -> bool:
+    def sees_station(token: Principal, sid: str | None) -> bool:
         lab = lab_of(sid)
         return lab is not None and may_lab(token, lab)
 
-    def sees_job_on_station(token: TokenEntry | None, sid: str | None) -> bool:
+    def sees_job_on_station(token: Principal, sid: str | None) -> bool:
         """A restricted lab token's way into another project's run: a job on its stations."""
-        return token is not None and token.labs is not None and sees_station(token, sid)
+        return token.labs is not None and sees_station(token, sid)
 
-    def visible_jobs(token: TokenEntry | None, run: dict[str, Any]) -> set[str] | None:
+    def visible_jobs(token: Principal, run: dict[str, Any]) -> set[str] | None:
         """The run's jobs the token may see: None for all of them."""
         if may_project(token, project_of(run)):
             return None
@@ -271,29 +307,27 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             if sees_job_on_station(token, j.get("station_id"))
         }
 
-    def visible_run(
-        token: TokenEntry | None, run_id: str
-    ) -> tuple[dict[str, Any], set[str] | None]:
+    def visible_run(token: Principal, run_id: str) -> tuple[dict[str, Any], set[str] | None]:
         run = run_json(run_id)
         jobs = visible_jobs(token, run)
         if jobs is not None and not jobs:
             raise HTTPException(404, "no such run")  # one it can't see: as if it weren't there
         return run, jobs
 
-    def check_job(token: TokenEntry | None, row: dict[str, Any]) -> None:
+    def check_job(token: Principal, row: dict[str, Any]) -> None:
         run = run_json(row["run_id"])
         if may_project(token, project_of(run)) or sees_job_on_station(token, row.get("station_id")):
             return
         raise HTTPException(404, "no such job")
 
-    def check_project(token: TokenEntry | None, run: dict[str, Any]) -> None:
+    def check_project(token: Principal, run: dict[str, Any]) -> None:
         project = project_of(run)
         if not may_project(token, project):
             raise forbid(token, f"project {project!r}" if project else "a local directory's runs")
 
     # -------------------------------------------------------------- reads
     @app.get("/status")
-    def status(token: TokenEntry | None = read) -> dict[str, Any]:
+    def status(token: Principal = read) -> dict[str, Any]:
         """The queue, running jobs, stations, active leases and agents (those the token sees)."""
         st = daemon.status()
         if not restricted(token):
@@ -313,9 +347,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             "agents": {
                 n: a
                 for n, a in st["agents"].items()
-                if token is None
-                or token.labs is None
-                or any(sees_station(token, s) for s in a["stations"])
+                if token.labs is None or any(sees_station(token, s) for s in a["stations"])
             },
         }
 
@@ -323,7 +355,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     def runs(
         limit: int = Query(50, le=500),
         project: str | None = None,
-        token: TokenEntry | None = read,
+        token: Principal = read,
     ) -> list[dict[str, Any]]:
         """Recent runs, newest first (those the token sees)."""
         assert daemon.index is not None
@@ -338,7 +370,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return out
 
     @app.get("/runs/{run_id}", response_model=RunRecord)
-    def run(run_id: str, token: TokenEntry | None = read) -> dict[str, Any]:
+    def run(run_id: str, token: Principal = read) -> dict[str, Any]:
         """A run record: outcome, jobs, gates. A token that sees only some of its jobs (a lab's
         admin) gets those, and no gates."""
         rec, jobs = visible_run(token, run_id)
@@ -347,7 +379,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return {**rec, "jobs": [j for j in rec["jobs"] if j["job_id"] in jobs], "gates": []}
 
     @app.get("/runs/{run_id}/jobs")
-    def run_jobs(run_id: str, token: TokenEntry | None = read) -> list[dict[str, Any]]:
+    def run_jobs(run_id: str, token: Principal = read) -> list[dict[str, Any]]:
         """A run's jobs, as indexed (status, station, attempts, timings)."""
         assert daemon.index is not None
         _, jobs = visible_run(token, run_id)
@@ -358,7 +390,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         run_id: str,
         after: int = 0,
         wait: float = Query(10, le=30),
-        token: TokenEntry | None = read,
+        token: Principal = read,
     ) -> RunEvents:
         """A run's events after ``after``; waits up to ``wait`` seconds for new ones (long poll).
         The whole run's: a token must see its project."""
@@ -373,7 +405,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return RunEvents(events=items, next=after + len(items), done=done)
 
     @app.get("/jobs/{job_id}")
-    def job(job_id: str, token: TokenEntry | None = read) -> dict[str, Any]:
+    def job(job_id: str, token: Principal = read) -> dict[str, Any]:
         """A job and its diagnoses."""
         assert daemon.index is not None
         row = job_row(job_id)
@@ -382,7 +414,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     @app.get("/jobs/{job_id}/record", response_model=TestRecord)
     def job_record(
-        job_id: str, attempt: int | None = None, token: TokenEntry | None = read
+        job_id: str, attempt: int | None = None, token: Principal = read
     ) -> dict[str, Any]:
         """A job's test record (the last attempt unless ``attempt`` is given)."""
         row = job_row(job_id)
@@ -392,7 +424,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     @app.get("/jobs/{job_id}/attachments")
     def job_attachments(
-        job_id: str, attempt: int | None = None, token: TokenEntry | None = read
+        job_id: str, attempt: int | None = None, token: Principal = read
     ) -> dict[str, Any]:
         """The files of a job attempt."""
         row = job_row(job_id)
@@ -405,7 +437,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     @app.get("/jobs/{job_id}/attachments/{name:path}")
     def job_attachment(
-        job_id: str, name: str, attempt: int | None = None, token: TokenEntry | None = read
+        job_id: str, name: str, attempt: int | None = None, token: Principal = read
     ) -> FileResponse:
         """One file of a job attempt (a console log, say)."""
         row = job_row(job_id)
@@ -417,7 +449,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return FileResponse(path)
 
     @app.get("/stations", response_model=list[StationOut])
-    def stations(token: TokenEntry | None = read) -> list[StationOut]:
+    def stations(token: Principal = read) -> list[StationOut]:
         """Stations with their state, health, owner and labels."""
         assert daemon.stations is not None
         inv = {s.qualified_id: s for s in (daemon.inventory.stations if daemon.inventory else [])}
@@ -435,7 +467,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     @app.get("/stations/{station_id}/events")
     def station_events(
-        station_id: str, limit: int = Query(50, le=500), token: TokenEntry | None = read
+        station_id: str, limit: int = Query(50, le=500), token: Principal = read
     ) -> list[dict[str, Any]]:
         """A station's recent events (state changes, canaries, quarantines). Use ``~`` for ``/`` in the id."""
         assert daemon.index is not None
@@ -444,14 +476,14 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return daemon.index.station_events(station_id.replace("~", "/"), limit=limit)
 
     @app.get("/leases")
-    def leases(token: TokenEntry | None = read) -> list[dict[str, Any]]:
+    def leases(token: Principal = read) -> list[dict[str, Any]]:
         """Active leases (on the stations the token sees)."""
         assert daemon.index is not None
         return [x for x in daemon.index.active_leases() if sees_station(token, x.get("station_id"))]
 
     # -------------------------------------------------------------- writes
     @app.post("/runs", status_code=201, response_model=SubmitResponse)
-    def submit(body: SubmitRequest, token: TokenEntry | None = submit_scope) -> SubmitResponse:
+    def submit(body: SubmitRequest, token: Principal = submit_scope) -> SubmitResponse:
         """Start a run: one of the daemon's repos at a ref or commit (or, locally, a plan directory)."""
         data = body.model_dump(exclude_none=True)
         if tcp:
@@ -470,13 +502,13 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             check_project(token, {"repo": repo.url})
             data["repo"] = repo.url
             data["trigger"] = "api"
-            data["requested_by"] = token.name if token else None
+            data["requested_by"] = token.name
         elif not body.repo and not body.plan_root:
             raise HTTPException(422, "give repo or plan_root")
         return SubmitResponse(run_id=daemon.submit(data))
 
     @app.post("/stations/{station_id}/requalify")
-    def requalify(station_id: str, token: TokenEntry | None = lab_scope) -> dict[str, Any]:
+    def requalify(station_id: str, token: Principal = operate_scope) -> dict[str, Any]:
         """Return a quarantined or suspect station to ready after repeated canary cycles pass."""
         sid = station_lab(token, station_id)
         try:
@@ -484,14 +516,14 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         except KeyError as e:
             raise HTTPException(404, f"no station {station_id}") from e
 
-    def who(token: TokenEntry | None, by: str | None) -> str:
+    def who(token: Principal, by: str | None) -> str:
         import getpass
 
-        return (token.name if token else "?") if tcp else (by or getpass.getuser())
+        return token.name if tcp else (by or getpass.getuser())
 
     @app.post("/stations/{station_id}/drain")
     def drain(
-        station_id: str, body: DrainRequest, token: TokenEntry | None = lab_scope
+        station_id: str, body: DrainRequest, token: Principal = operate_scope
     ) -> dict[str, Any]:
         """Take a station out of scheduling; a busy one drains when its job or lease ends."""
         sid = station_lab(token, station_id)
@@ -502,7 +534,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     @app.post("/stations/{station_id}/undrain")
     def undrain(
-        station_id: str, body: ByRequest, token: TokenEntry | None = lab_scope
+        station_id: str, body: ByRequest, token: Principal = operate_scope
     ) -> dict[str, Any]:
         """Return a drained station to scheduling."""
         from jigworks.sched.operator import OperatorError
@@ -515,13 +547,13 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         except OperatorError as e:
             raise HTTPException(409, str(e)) from e
 
-    def check_lease(token: TokenEntry | None, lease_id: str) -> None:
+    def check_lease(token: Principal, lease_id: str) -> None:
         sid = daemon.lease_station(lease_id)
         if sid is not None:  # an unknown lease: the route's own answer
             station_lab(token, sid)
 
     @app.post("/leases", status_code=201)
-    def lease_start(body: LeaseRequest, token: TokenEntry | None = lab_scope) -> dict[str, Any]:
+    def lease_start(body: LeaseRequest, token: Principal = lease_scope) -> dict[str, Any]:
         """Lease a station to a person for interactive work (``jigworks lab lease``)."""
         from jigworks.sched.operator import OperatorError
 
@@ -530,13 +562,13 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                 body.selector,
                 by=who(token, body.by),
                 seconds=body.seconds,
-                labs=token.labs if token else None,
+                labs=list(token.labs) if token.labs is not None else None,
             )
         except OperatorError as e:
             raise HTTPException(409, str(e)) from e
 
     @app.post("/leases/{lease_id}/heartbeat")
-    def lease_heartbeat(lease_id: str, token: TokenEntry | None = lab_scope) -> dict[str, Any]:
+    def lease_heartbeat(lease_id: str, token: Principal = lease_scope) -> dict[str, Any]:
         """Keep a lease alive; 410 once it has ended or was revoked."""
         check_lease(token, lease_id)
         if not daemon.lease_heartbeat(lease_id):
@@ -544,7 +576,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return {"ok": True}
 
     @app.post("/leases/{lease_id}/end")
-    def lease_end(lease_id: str, token: TokenEntry | None = lab_scope) -> dict[str, Any]:
+    def lease_end(lease_id: str, token: Principal = lease_scope) -> dict[str, Any]:
         """End a lease: the station's teardown (and canary reflash) runs."""
         from jigworks.sched.operator import OperatorError
 
@@ -555,9 +587,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             raise HTTPException(404, str(e)) from e
 
     @app.post("/jobs/{job_id}/repro", status_code=201)
-    def repro(
-        job_id: str, body: ReproRequest, token: TokenEntry | None = lab_scope
-    ) -> dict[str, Any]:
+    def repro(job_id: str, body: ReproRequest, token: Principal = rerun_scope) -> dict[str, Any]:
         """Rebuild the job's commit and rerun it, on the same station unless told otherwise."""
         from jigworks.sched.repro import ReproError
 
@@ -565,7 +595,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         # the lab it ran in, on that lab's stations.
         row = job_row(job_id)
         ran_in = daemon.station_lab(row["station_id"]) if row.get("station_id") else None
-        if token is not None and token.labs is not None:
+        if token.labs is not None:
             if body.any_station:
                 raise forbid(token, "any station (it's restricted to labs; name one)")
             station_lab(token, body.station or row.get("station_id") or "")
@@ -586,7 +616,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     @app.post("/runs/{run_id}/override")
     def override(
-        run_id: str, body: OverrideRequest, token: TokenEntry | None = lab_scope
+        run_id: str, body: OverrideRequest, token: Principal = override_scope
     ) -> dict[str, Any]:
         """Publish a run the lab blocked as success, with who and why; refused if any failure
         is the code's or the test's."""
@@ -594,28 +624,32 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
         from jigworks.records.override import OverrideRefused
 
-        check_project(token, run_json(run_id))  # 404 for unknown (or malformed) ids
-        by = (token.name if token else "?") if tcp else (body.by or getpass.getuser())
+        run_rec = run_json(run_id)  # 404 for unknown (or malformed) ids
+        if not policy.may_override(token, run_rec, daemon.config):
+            project = project_of(run_rec)
+            raise forbid(token, f"project {project!r}" if project else "a local directory's runs")
+        by = token.name if tcp else (body.by or getpass.getuser())
         try:
-            run = daemon.override(run_id, by=by, reason=body.reason)
+            run = daemon.override(run_id, by=by, reason=body.reason, principal=token)
         except OverrideRefused as e:
             raise HTTPException(409, "override refused: " + "; ".join(e.reasons)) from e
         return run.model_dump()
 
     @app.post("/approvals")
-    def approve(body: ApproveRequest, token: TokenEntry | None = lab_scope) -> dict[str, Any]:
+    def approve(body: ApproveRequest, token: Principal = approve_scope) -> dict[str, Any]:
         """Approve an untrusted commit (a fork PR head): its hardware jobs run (D17)."""
         import getpass
 
         from jigworks.sched.daemon import ApprovalError, ApprovalForbidden
 
-        by = (token.name if token else "?") if tcp else (body.by or getpass.getuser())
+        by = token.name if tcp else (body.by or getpass.getuser())
         try:
             return daemon.approve(
                 body.commit,
                 by=by,
                 via="api" if tcp else "cli",
-                may=lambda repo: may_project(token, daemon.config.project_of(repo)),
+                may=lambda repo: policy.may_approve(token, repo, daemon.config),
+                principal=token,
             )
         except ApprovalForbidden as e:
             raise HTTPException(403, str(e)) from e
@@ -629,7 +663,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         token = store.check(auth.removeprefix("Bearer ").strip()) if auth else None
         if token is None:
             return "a valid token is required"
-        if not allows(token, "agent"):
+        if not token_allows(token, "agent"):
             return f"token {token.name!r} lacks scope 'agent'"
         return None
 
@@ -638,9 +672,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     add_station_proxy(app, lambda: getattr(daemon, "grants", None))
 
     @app.post("/agents/register")
-    def register_agent(
-        body: AgentRegistration, token: TokenEntry | None = agent_scope
-    ) -> dict[str, Any]:
+    def register_agent(body: AgentRegistration, token: Principal = agent_scope) -> dict[str, Any]:
         """A `jigworks agent` offers its stations; repeated every few seconds as its heartbeat.
         A token restricted to labs registers stations in those labs only."""
         for lab in sorted({str(s.get("lab") or "") for s in body.stations}):
@@ -652,16 +684,16 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             raise HTTPException(409, str(e)) from e
 
     @app.get("/agents")
-    def agents(token: TokenEntry | None = read) -> dict[str, Any]:
+    def agents(token: Principal = read) -> dict[str, Any]:
         """Registered remote agents and their link health (those serving the token's labs)."""
         return (
             status(token)["agents"]
-            if token is not None
+            if not token.local
             else {n: a.to_json() for n, a in sorted(daemon.agents.items())}
         )
 
     @app.post("/shutdown", status_code=202, response_model=Ok)
-    def shutdown(_: TokenEntry | None = admin_scope) -> Ok:
+    def shutdown(_: Principal = shutdown_scope) -> Ok:
         """Stop the daemon (running jobs finish their teardown)."""
         daemon.stop_event.set()
         return Ok()
@@ -695,6 +727,12 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         )
         return HookResult(action="ignored", repo=repo.url, reason=reason)
 
+    # each M4 stream's routes (decision 0016): their own files, included here
+    from jigworks.api import audit_routes, auth_routes, secrets_routes, submit_routes
+
+    for routes in (auth_routes, audit_routes, secrets_routes, submit_routes):
+        app.include_router(routes.router(daemon, need, tcp=tcp))
+
     _document_scopes(app)
     return app
 
@@ -708,10 +746,15 @@ def _document_scopes(app: FastAPI) -> None:
             continue
         deps = [*route.dependant.dependencies]
         scopes = set()
+        actions = set()
         while deps:
             d = deps.pop()
             if getattr(d.call, "scope", None):
                 scopes.add(d.call.scope)  # type: ignore[union-attr]
+            if getattr(d.call, "action", None):
+                actions.add(d.call.action)  # type: ignore[union-attr]
             deps.extend(d.dependencies)
         if scopes:
             route.openapi_extra = {**(route.openapi_extra or {}), "x-jigworks-scope": min(scopes)}
+        if actions:
+            route.openapi_extra = {**(route.openapi_extra or {}), "x-jigworks-action": min(actions)}

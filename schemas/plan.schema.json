@@ -113,6 +113,13 @@
           "default": null,
           "title": "Runtime"
         },
+        "secrets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Secrets",
+          "type": "array"
+        },
         "snippets": {
           "items": {
             "type": "string"
@@ -817,6 +824,13 @@
           ],
           "title": "Runner",
           "type": "string"
+        },
+        "secrets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Secrets",
+          "type": "array"
         },
         "severity": {
           "anyOf": [

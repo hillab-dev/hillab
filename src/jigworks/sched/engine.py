@@ -231,6 +231,9 @@ class Engine:
         # With a health keeper, suspect stations come back (or go to quarantine) on their own.
         self._own_health = health is None and stations is None and inventory is not None
         self.publish_http: Any = None  # tests replay recorded forge/chat responses here
+        from jigworks.secrets import Broker
+
+        self.secrets: Broker = Broker()  # secrets for trusted runs (decision 0016); stream D
         self._start_publish: threading.Thread | None = None
         self.health = health or (
             HealthKeeper(

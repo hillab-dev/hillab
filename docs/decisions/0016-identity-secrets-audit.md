@@ -32,15 +32,15 @@ event uses it.
 @dataclass(frozen=True)
 class Principal:
     kind: Literal["local", "token", "person"]
-    id: str             # stable: "local:<user>", "token:<id>", "<provider>:id/<subject>"
-    name: str           # the "by" in records: unix user, token name, "<provider>:<login>"
+    id: str  # stable: "local:<user>", "token:<id>", "<provider>:id/<subject>"
+    name: str  # the "by" in records: unix user, token name, "<provider>:<login>"
     provider: str | None = None
     login: str | None = None
-    subject: str | None = None              # the provider's immutable user id
-    groups: frozenset[tuple[str, str]] = frozenset()   # (name, immutable id)
-    authenticated_at: datetime | None = None           # when the person last logged in
-    session_id: str | None = None           # the session's row id, never its secret
-    token: TokenEntry | None = None         # a token's entry: scopes, labs, projects
+    subject: str | None = None  # the provider's immutable user id
+    groups: frozenset[tuple[str, str]] = frozenset()  # (name, immutable id)
+    authenticated_at: datetime | None = None  # when the person last logged in
+    session_id: str | None = None  # the session's row id, never its secret
+    token: TokenEntry | None = None  # a token's entry: scopes, labs, projects
 ```
 
 - **The Unix socket** is `local`, an admin, as today. A claimed `by` stays a claim, and the

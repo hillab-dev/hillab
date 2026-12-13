@@ -83,3 +83,8 @@ class AgentUnreachable(DriverError):
 
     def __init__(self, message: str, detail: str | None = None):
         super().__init__(message, code="agent_unreachable", detail=detail)
+
+
+# Secrets for one attempt (decision 0016, section 5.2): the job body's own field, never in
+# ``env`` or the spec; a worker takes it out of the body before storing the job.
+SECRETS = "secrets"

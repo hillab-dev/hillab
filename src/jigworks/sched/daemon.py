@@ -192,12 +192,23 @@ class Daemon:
         from jigworks.sched.grants import Grants
 
         self.grants = Grants()  # attempts' tokens for the station proxy (decision 0015)
+        # people's sessions and secrets for trusted runs (decision 0016)
+        from jigworks.auth.sessions import SessionStore
+        from jigworks.secrets import Broker
+
+        self.sessions: SessionStore | None = SessionStore(self) if config.auth else None
+        self.secrets: Broker = Broker()
         self.agents_dir = self.home.root / "agents"
         self._load_agent_files()
 
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
         self.writer.acquire("daemon")
+        if self.config.audit.enabled:
+            from jigworks import audit
+            from jigworks.audit.sink import open_sink
+
+            audit.install(open_sink(self.home, self.config))
         self.index = Index(self.home.index_location)
         n = self.index.requeue_running()
         if n:
@@ -662,6 +673,7 @@ class Daemon:
                 proxy_url=unix_url(self.home.socket),
             )
             engine.publish_http = self.publish_http
+            engine.secrets = self.secrets
             self.engines[run_id] = engine
             prepared = engine.prepare(req)
             engine.execute(prepared)
@@ -699,12 +711,18 @@ class Daemon:
             for err in pub.errors:
                 log.warning("publish %s: %s", run_id, err)
 
-    def override(self, run_id: str, *, by: str, reason: str) -> RunRecord:
-        """Record an override and republish the run's statuses and PR comment."""
+    def override(self, run_id: str, *, by: str, reason: str, principal: Any = None) -> RunRecord:
+        """Record an override and republish the run's statuses and PR comment.
+        ``principal``: who asked (decision 0016), for the audit log and ``by_id``."""
         from jigworks.records.override import apply_override
 
         run = apply_override(
-            ResultsTree(self.home.results), self.index, run_id, by=by, reason=reason
+            ResultsTree(self.home.results),
+            self.index,
+            run_id,
+            by=by,
+            reason=reason,
+            principal=principal,
         )
         log.info("run %s overridden by %s: %s", run_id, by, reason)
         pub = self.publisher()
@@ -726,10 +744,16 @@ class Daemon:
         by: str,
         via: str = "cli",
         may: Callable[[str], bool] | None = None,
+        principal: Any = None,
     ) -> dict[str, Any]:
         """Approve an untrusted commit: re-run it as ``approved`` (hardware jobs included).
-        ``may``: whether the caller may act for a repo URL (its token's projects)."""
+        ``may``: whether the caller may act for a repo URL (its token's projects).
+        ``principal``: who asked (decision 0016), for the audit log and ``by_id``."""
+        from jigworks import audit
+        from jigworks.auth.principal import local
         from jigworks.triggers.trust import ApprovalStore
+
+        actor = principal if principal is not None else local(by)
 
         assert self.index is not None
         commit = commit.strip().lower()
@@ -755,6 +779,17 @@ class Daemon:
                 raise ApprovalError(
                     f"{run.commit[:10]} was already approved by {done['by']} ({done['at']})"
                 )
+            # required: if it can't be recorded, the approval isn't made (decision 0016)
+            audit.emit(
+                "run.approved",
+                actor=actor,
+                subject=audit.Subject("run", run.run_id),
+                project=self.config.project_of(run.repo),
+                commit=run.commit,
+                repo=run.repo,
+                via=via,
+                approved_runs=[r["id"] for r in rows],
+            )
             entry = store.add(run.repo, run.commit, by=by, via=via, pr=run.pr)
             rid = self.submit(
                 {

@@ -29,6 +29,16 @@ class DaemonError(Exception):
     pass
 
 
+def credential_for(url: str) -> str | None:
+    """What a CLI command sends to a coordinator at ``url``: ``JIGWORKS_TOKEN`` (machines and
+    CI), else this machine's session from ``jigworks login`` (decision 0016)."""
+    import os
+
+    from jigworks.auth import credentials
+
+    return os.environ.get("JIGWORKS_TOKEN") or credentials.load(url)
+
+
 class DaemonClient:
     """The daemon's API: over its Unix socket (``home``), or over TCP (``url`` and a token)."""
 

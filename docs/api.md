@@ -377,6 +377,7 @@ Body: `AgentRegistration`
 | `protocol` | integer |  | `1` |  |
 | `runs` | list of string |  | `[]` |  |
 | `sandbox` | string |  |  |  |
+| `secrets` | boolean |  | `false` |  |
 | `stations` | list of object |  | `[]` |  |
 | `untrusted_only` | boolean |  | `false` |  |
 | `url` | string | yes |  |  |

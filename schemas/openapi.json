@@ -76,6 +76,11 @@
             ],
             "title": "Sandbox"
           },
+          "secrets": {
+            "default": false,
+            "title": "Secrets",
+            "type": "boolean"
+          },
           "stations": {
             "default": [],
             "items": {
@@ -1747,6 +1752,7 @@
           }
         },
         "summary": "Agents",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     },
@@ -1789,6 +1795,7 @@
           }
         },
         "summary": "Register Agent",
+        "x-jigworks-action": "agent.register",
         "x-jigworks-scope": "agent"
       }
     },
@@ -1831,6 +1838,7 @@
           }
         },
         "summary": "Approve",
+        "x-jigworks-action": "approve",
         "x-jigworks-scope": "lab"
       }
     },
@@ -1893,6 +1901,7 @@
           }
         },
         "summary": "Job",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     },
@@ -1952,6 +1961,7 @@
           }
         },
         "summary": "Job Attachments",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     },
@@ -2016,6 +2026,7 @@
           }
         },
         "summary": "Job Attachment",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     },
@@ -2073,6 +2084,7 @@
           }
         },
         "summary": "Job Record",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     },
@@ -2126,6 +2138,7 @@
           }
         },
         "summary": "Repro",
+        "x-jigworks-action": "rerun",
         "x-jigworks-scope": "lab"
       }
     },
@@ -2151,6 +2164,7 @@
           }
         },
         "summary": "Leases",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       },
       "post": {
@@ -2191,6 +2205,7 @@
           }
         },
         "summary": "Lease Start",
+        "x-jigworks-action": "lease",
         "x-jigworks-scope": "lab"
       }
     },
@@ -2234,6 +2249,7 @@
           }
         },
         "summary": "Lease End",
+        "x-jigworks-action": "lease",
         "x-jigworks-scope": "lab"
       }
     },
@@ -2277,6 +2293,7 @@
           }
         },
         "summary": "Lease Heartbeat",
+        "x-jigworks-action": "lease",
         "x-jigworks-scope": "lab"
       }
     },
@@ -2341,6 +2358,7 @@
           }
         },
         "summary": "Runs",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       },
       "post": {
@@ -2379,6 +2397,7 @@
           }
         },
         "summary": "Submit",
+        "x-jigworks-action": "submit",
         "x-jigworks-scope": "submit"
       }
     },
@@ -2420,6 +2439,7 @@
           }
         },
         "summary": "Run",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     },
@@ -2482,6 +2502,7 @@
           }
         },
         "summary": "Run Events",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     },
@@ -2528,6 +2549,7 @@
           }
         },
         "summary": "Run Jobs",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     },
@@ -2581,6 +2603,7 @@
           }
         },
         "summary": "Override",
+        "x-jigworks-action": "override",
         "x-jigworks-scope": "lab"
       }
     },
@@ -2601,6 +2624,7 @@
           }
         },
         "summary": "Shutdown",
+        "x-jigworks-action": "shutdown",
         "x-jigworks-scope": "admin"
       }
     },
@@ -2625,6 +2649,7 @@
           }
         },
         "summary": "Stations",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     },
@@ -2678,6 +2703,7 @@
           }
         },
         "summary": "Drain",
+        "x-jigworks-action": "station.operate",
         "x-jigworks-scope": "lab"
       }
     },
@@ -2735,6 +2761,7 @@
           }
         },
         "summary": "Station Events",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     },
@@ -2778,6 +2805,7 @@
           }
         },
         "summary": "Requalify",
+        "x-jigworks-action": "station.operate",
         "x-jigworks-scope": "lab"
       }
     },
@@ -2831,6 +2859,7 @@
           }
         },
         "summary": "Undrain",
+        "x-jigworks-action": "station.operate",
         "x-jigworks-scope": "lab"
       }
     },
@@ -2853,6 +2882,7 @@
           }
         },
         "summary": "Status",
+        "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
       }
     }

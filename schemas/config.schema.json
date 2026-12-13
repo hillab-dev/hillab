@@ -12,6 +12,49 @@
       "title": "AdaptersConfig",
       "type": "object"
     },
+    "AllowConfig": {
+      "additionalProperties": false,
+      "description": "Who may log in through a provider (decision 0016, section 3.1). At least one is needed.",
+      "properties": {
+        "domains": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Domains",
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Groups",
+          "type": "array"
+        },
+        "orgs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Orgs",
+          "type": "array"
+        },
+        "teams": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Teams",
+          "type": "array"
+        },
+        "users": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Users",
+          "type": "array"
+        }
+      },
+      "title": "AllowConfig",
+      "type": "object"
+    },
     "ApiConfig": {
       "additionalProperties": false,
       "properties": {
@@ -29,6 +72,68 @@
         }
       },
       "title": "ApiConfig",
+      "type": "object"
+    },
+    "AuditConfig": {
+      "additionalProperties": false,
+      "description": "The audit log (decision 0016, section 6).",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "keep_days": {
+          "default": 400,
+          "minimum": 0,
+          "title": "Keep Days",
+          "type": "integer"
+        },
+        "rate_limit": {
+          "default": 20,
+          "minimum": 1,
+          "title": "Rate Limit",
+          "type": "integer"
+        }
+      },
+      "title": "AuditConfig",
+      "type": "object"
+    },
+    "AuthConfig": {
+      "additionalProperties": false,
+      "description": "People's login and roles (decision 0016). None: tokens and the Unix socket only.",
+      "properties": {
+        "admins": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Admins",
+          "type": "array"
+        },
+        "fresh": {
+          "default": "1h",
+          "title": "Fresh",
+          "type": "string"
+        },
+        "providers": {
+          "items": {
+            "$ref": "#/$defs/ProviderConfig"
+          },
+          "title": "Providers",
+          "type": "array"
+        },
+        "public_url": {
+          "title": "Public Url",
+          "type": "string"
+        },
+        "session": {
+          "$ref": "#/$defs/SessionConfig"
+        }
+      },
+      "required": [
+        "public_url"
+      ],
+      "title": "AuthConfig",
       "type": "object"
     },
     "BuildsConfig": {
@@ -256,6 +361,13 @@
       "additionalProperties": false,
       "description": "A lab as an owner boundary (decision 0014): who may use its stations, and labels for all\nof them.",
       "properties": {
+        "admins": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Admins",
+          "type": "array"
+        },
         "id": {
           "title": "Id",
           "type": "string"
@@ -347,6 +459,144 @@
       "title": "NotifyConfig",
       "type": "object"
     },
+    "ProjectPolicy": {
+      "additionalProperties": false,
+      "description": "Who may approve an untrusted commit and override a run (decision 0016, section 4.3).",
+      "properties": {
+        "approve": {
+          "items": {
+            "enum": [
+              "maintainer",
+              "lab-admin"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Approve",
+          "type": "array"
+        },
+        "override": {
+          "items": {
+            "enum": [
+              "maintainer",
+              "lab-admin"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Override",
+          "type": "array"
+        },
+        "self_approve": {
+          "default": false,
+          "title": "Self Approve",
+          "type": "boolean"
+        }
+      },
+      "title": "ProjectPolicy",
+      "type": "object"
+    },
+    "ProviderConfig": {
+      "additionalProperties": false,
+      "description": "A login provider: ``github`` (OAuth 2.0) or ``oidc`` (any OpenID Connect issuer).",
+      "properties": {
+        "allow": {
+          "$ref": "#/$defs/AllowConfig"
+        },
+        "api": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api"
+        },
+        "client_id": {
+          "title": "Client Id",
+          "type": "string"
+        },
+        "client_secret": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Secret"
+        },
+        "groups_claim": {
+          "default": "groups",
+          "title": "Groups Claim",
+          "type": "string"
+        },
+        "issuer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Issuer"
+        },
+        "kind": {
+          "enum": [
+            "github",
+            "oidc"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9-]{0,31}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "scopes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scopes"
+        },
+        "web": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Web"
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "client_id"
+      ],
+      "title": "ProviderConfig",
+      "type": "object"
+    },
     "RepoConfig": {
       "additionalProperties": false,
       "properties": {
@@ -378,6 +628,9 @@
           "title": "Plan",
           "type": "string"
         },
+        "policy": {
+          "$ref": "#/$defs/ProjectPolicy"
+        },
         "poll_interval": {
           "anyOf": [
             {
@@ -394,6 +647,17 @@
           "default": false,
           "title": "Pull Requests",
           "type": "boolean"
+        },
+        "roles": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RolesConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "url": {
           "title": "Url",
@@ -457,6 +721,35 @@
         }
       },
       "title": "ReportConfig",
+      "type": "object"
+    },
+    "RolesConfig": {
+      "additionalProperties": false,
+      "description": "A project's roles (decision 0016, section 4.2): subjects such as ``github:alice``,\n``github:@acme/fw-leads``, ``github:id/583231`` or ``\"*\"`` (viewer only). Each role includes\nthe ones before it.",
+      "properties": {
+        "developer": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Developer",
+          "type": "array"
+        },
+        "maintainer": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Maintainer",
+          "type": "array"
+        },
+        "viewer": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Viewer",
+          "type": "array"
+        }
+      },
+      "title": "RolesConfig",
       "type": "object"
     },
     "SandboxConfig": {
@@ -561,6 +854,133 @@
       "title": "SandboxConfig",
       "type": "object"
     },
+    "SecretConfig": {
+      "additionalProperties": false,
+      "description": "A named secret and who may have it (decision 0016, section 5.1).",
+      "properties": {
+        "as": {
+          "default": "env",
+          "enum": [
+            "env",
+            "file"
+          ],
+          "title": "As",
+          "type": "string"
+        },
+        "events": {
+          "items": {
+            "enum": [
+              "push",
+              "tag",
+              "pr",
+              "schedule",
+              "manual",
+              "submit"
+            ],
+            "type": "string"
+          },
+          "title": "Events",
+          "type": "array"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
+        },
+        "jobs": {
+          "default": "tests",
+          "enum": [
+            "tests",
+            "builds",
+            "both"
+          ],
+          "title": "Jobs",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "projects": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "const": "*",
+              "type": "string"
+            }
+          ],
+          "title": "Projects"
+        },
+        "refs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Refs",
+          "type": "array"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "workers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Workers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "projects",
+        "refs"
+      ],
+      "title": "SecretConfig",
+      "type": "object"
+    },
+    "SessionConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "cli_lifetime": {
+          "default": "12h",
+          "title": "Cli Lifetime",
+          "type": "string"
+        },
+        "idle": {
+          "default": "2h",
+          "title": "Idle",
+          "type": "string"
+        },
+        "lifetime": {
+          "default": "12h",
+          "title": "Lifetime",
+          "type": "string"
+        }
+      },
+      "title": "SessionConfig",
+      "type": "object"
+    },
     "TrustConfig": {
       "additionalProperties": false,
       "description": "What untrusted code (PRs from forks, by authors without write access) may do (D17).",
@@ -617,6 +1037,20 @@
     },
     "api": {
       "$ref": "#/$defs/ApiConfig"
+    },
+    "audit": {
+      "$ref": "#/$defs/AuditConfig"
+    },
+    "auth": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/AuthConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "build_cache_size": {
       "default": 20,
@@ -679,6 +1113,13 @@
       "default": "1",
       "title": "Schema Version",
       "type": "string"
+    },
+    "secrets": {
+      "items": {
+        "$ref": "#/$defs/SecretConfig"
+      },
+      "title": "Secrets",
+      "type": "array"
     },
     "trust": {
       "$ref": "#/$defs/TrustConfig"

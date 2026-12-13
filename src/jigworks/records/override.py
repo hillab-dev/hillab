@@ -11,7 +11,7 @@ forge statuses and PR comment show success with the person and the reason.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from jigworks.records.models import RunRecord
 from jigworks.records.writer import ResultsTree
@@ -58,7 +58,13 @@ def refusals(tree: ResultsTree, run: RunRecord) -> list[str]:
 
 
 def apply_override(
-    tree: ResultsTree, index: Index | None, run_id: str, *, by: str, reason: str
+    tree: ResultsTree,
+    index: Index | None,
+    run_id: str,
+    *,
+    by: str,
+    reason: str,
+    principal: Any = None,
 ) -> RunRecord:
     if not reason.strip():
         raise OverrideRefused(["give a reason (--reason)"])
@@ -66,7 +72,22 @@ def apply_override(
     why = refusals(tree, run)
     if why:
         raise OverrideRefused(why)
+    from jigworks import audit
+    from jigworks.auth.principal import local
+
+    actor = principal if principal is not None else local(by)
+    # required: if it can't be recorded, the override isn't made (decision 0016, section 6.2)
+    audit.emit(
+        "run.overridden",
+        actor=actor,
+        subject=audit.Subject("run", run.run_id),
+        project=run.project,
+        reason=reason.strip(),
+        outcome_before=run.outcome,
+    )
     run.override = {"by": by, "reason": reason.strip(), "at": iso()}
+    if principal is not None and getattr(principal, "id", None):
+        run.override["by_id"] = principal.id
     tree.write_run(run)
     if index is not None:
         index.upsert_run(run)

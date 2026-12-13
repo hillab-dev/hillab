@@ -40,17 +40,21 @@ def _root(
 
 
 from jigworks.cli import agent as _agent  # noqa: E402,F401
+from jigworks.cli import audit as _audit  # noqa: E402,F401
 from jigworks.cli import check as _check  # noqa: E402,F401
 from jigworks.cli import daemon as _daemon  # noqa: E402,F401
 from jigworks.cli import env as _env  # noqa: E402,F401
 from jigworks.cli import init as _init  # noqa: E402,F401
 from jigworks.cli import lab as _lab  # noqa: E402,F401
+from jigworks.cli import login as _login  # noqa: E402,F401
 from jigworks.cli import mcp as _mcp  # noqa: E402,F401
 from jigworks.cli import netns as _netns  # noqa: E402,F401
 from jigworks.cli import override as _override  # noqa: E402,F401
 from jigworks.cli import report as _report  # noqa: E402,F401
 from jigworks.cli import repro as _repro  # noqa: E402,F401
 from jigworks.cli import run as _run  # noqa: E402,F401
+from jigworks.cli import secret as _secret  # noqa: E402,F401
+from jigworks.cli import submit as _submit  # noqa: E402,F401
 from jigworks.cli import token as _token  # noqa: E402,F401
 
 

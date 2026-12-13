@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from jigworks.util.yamlio import load_yaml
 
@@ -32,6 +32,30 @@ class ForgeConfig(BaseModel):
     pr_comment: bool = True
 
 
+class RolesConfig(BaseModel):
+    """A project's roles (decision 0016, section 4.2): subjects such as ``github:alice``,
+    ``github:@acme/fw-leads``, ``github:id/583231`` or ``"*"`` (viewer only). Each role includes
+    the ones before it."""
+
+    model_config = ConfigDict(extra="forbid")
+    viewer: list[str] = Field(default_factory=list)
+    developer: list[str] = Field(default_factory=list)
+    maintainer: list[str] = Field(default_factory=list)
+
+
+class ProjectPolicy(BaseModel):
+    """Who may approve an untrusted commit and override a run (decision 0016, section 4.3)."""
+
+    model_config = ConfigDict(extra="forbid")
+    approve: list[Literal["maintainer", "lab-admin"]] = Field(
+        default_factory=lambda: ["maintainer"], min_length=1
+    )
+    override: list[Literal["maintainer", "lab-admin"]] = Field(
+        default_factory=lambda: ["maintainer"], min_length=1
+    )
+    self_approve: bool = False
+
+
 class RepoConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     url: str
@@ -45,6 +69,9 @@ class RepoConfig(BaseModel):
     # Poll pull/merge request heads too (refs/pull/*/head, refs/merge-requests/*/head). PRs from
     # forks are untrusted until approved (decision D17); the plan needs an ``events.pr``.
     pull_requests: bool = False
+    # Who may do what for this project (decision 0016, section 4); None: admins only
+    roles: RolesConfig | None = None
+    policy: ProjectPolicy = Field(default_factory=lambda: ProjectPolicy())
 
     def secret(self) -> str | None:
         return resolve_secret(self.webhook_secret)
@@ -191,6 +218,8 @@ class LabConfig(BaseModel):
     # its stations; "public": every project.
     projects: list[str] | Literal["public"] = "public"
     labels: dict[str, str] = Field(default_factory=dict)
+    # people with lab-admin here (decision 0016, section 4.1): subjects as in RolesConfig
+    admins: list[str] = Field(default_factory=list)
 
 
 def repo_project(repo: RepoConfig) -> str:
@@ -200,6 +229,83 @@ def repo_project(repo: RepoConfig) -> str:
         return repo.name
     tail = repo.url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]
     return tail.removesuffix(".git")
+
+
+class AllowConfig(BaseModel):
+    """Who may log in through a provider (decision 0016, section 3.1). At least one is needed."""
+
+    model_config = ConfigDict(extra="forbid")
+    users: list[str] = Field(default_factory=list)
+    orgs: list[str] = Field(default_factory=list)
+    teams: list[str] = Field(default_factory=list)  # org/team
+    groups: list[str] = Field(default_factory=list)  # an OIDC provider's groups claim
+    domains: list[str] = Field(default_factory=list)  # verified email domains
+
+    def empty(self) -> bool:
+        return not (self.users or self.orgs or self.teams or self.groups or self.domains)
+
+
+class ProviderConfig(BaseModel):
+    """A login provider: ``github`` (OAuth 2.0) or ``oidc`` (any OpenID Connect issuer)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(pattern=r"^[a-z][a-z0-9-]{0,31}$")
+    kind: Literal["github", "oidc"]
+    client_id: str
+    client_secret: str | None = None  # "env:NAME" (recommended)
+    issuer: str | None = None  # oidc
+    scopes: list[str] | None = None
+    groups_claim: str = "groups"  # oidc
+    api: str | None = None  # github: https://api.github.com, or GitHub Enterprise's
+    web: str | None = None  # github: https://github.com
+    allow: AllowConfig = Field(default_factory=AllowConfig)
+
+    def secret(self) -> str | None:
+        return resolve_secret(self.client_secret)
+
+
+class SessionConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lifetime: str = "12h"
+    idle: str = "2h"
+    cli_lifetime: str = "12h"
+
+
+class AuthConfig(BaseModel):
+    """People's login and roles (decision 0016). None: tokens and the Unix socket only."""
+
+    model_config = ConfigDict(extra="forbid")
+    public_url: str  # https://..., where browsers reach the coordinator
+    admins: list[str] = Field(default_factory=list)  # subjects with every right
+    providers: list[ProviderConfig] = Field(default_factory=list)
+    session: SessionConfig = Field(default_factory=SessionConfig)
+    fresh: str = "1h"  # sensitive actions need a login at least this recent
+
+
+class SecretConfig(BaseModel):
+    """A named secret and who may have it (decision 0016, section 5.1)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(pattern=r"^[A-Z][A-Z0-9_]{0,63}$")
+    value: str | None = None  # "env:NAME" only; literal values are refused
+    file: str | None = None  # a 0600 file
+    projects: list[str] | Literal["*"]
+    refs: list[str]
+    events: list[Literal["push", "tag", "pr", "schedule", "manual", "submit"]] = Field(
+        default_factory=lambda: ["push", "tag", "schedule"]
+    )
+    jobs: Literal["tests", "builds", "both"] = "tests"
+    workers: list[str] = Field(default_factory=list)
+    as_: Literal["env", "file"] = Field("env", alias="as")
+
+
+class AuditConfig(BaseModel):
+    """The audit log (decision 0016, section 6)."""
+
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = True
+    keep_days: int = Field(default=400, ge=0)  # 0: keep everything
+    rate_limit: int = Field(default=20, ge=1)  # best-effort events per actor and kind, per minute
 
 
 class Config(BaseModel):
@@ -220,6 +326,21 @@ class Config(BaseModel):
     builds: BuildsConfig = Field(default_factory=BuildsConfig)
     environments: EnvironmentsConfig = Field(default_factory=EnvironmentsConfig)
     labs: list[LabConfig] = Field(default_factory=list)
+    auth: AuthConfig | None = None
+    secrets: list[SecretConfig] = Field(default_factory=list)
+    audit: AuditConfig = Field(default_factory=AuditConfig)
+
+    @model_validator(mode="after")
+    def _m4_checks(self) -> Config:
+        """Decision 0016's config checks, one per stream: roles, login, secrets."""
+        from jigworks import secrets
+        from jigworks.auth import oidc, roles
+
+        errors = [*roles.validate_config(self), *oidc.validate_config(self)]
+        errors += secrets.validate_config(self)
+        if errors:
+            raise ValueError("; ".join(errors))
+        return self
 
     def lab(self, lab_id: str) -> LabConfig:
         """A lab's config; a lab with no entry is public, with no labels."""
@@ -293,6 +414,18 @@ class Home:
     @property
     def triage(self) -> Path:
         return self.root / "triage.json"
+
+    @property
+    def audit(self) -> Path:
+        return self.root / "audit"
+
+    @property
+    def secrets(self) -> Path:
+        return self.root / "secrets"
+
+    @property
+    def auth(self) -> Path:
+        return self.root / "auth"
 
     @property
     def approvals(self) -> Path:

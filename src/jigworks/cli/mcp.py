@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from typing import Annotated
 
 import typer
@@ -36,7 +35,9 @@ def mcp(
     from jigworks.sched.client import DaemonClient
 
     if url:
-        token = os.environ.get("JIGWORKS_TOKEN")
+        from jigworks.sched.client import credential_for
+
+        token = credential_for(url)
         if not token:
             typer.echo("--url needs a token in JIGWORKS_TOKEN (jigworks token create)", err=True)
             raise typer.Exit(2)

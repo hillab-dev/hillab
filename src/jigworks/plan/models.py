@@ -147,6 +147,8 @@ class Build(StrictModel):
     # globs in the build dir; unset: the system's own (zephyr: zephyr.elf, .hex and .bin)
     artifacts: list[str] | None = None
     command: str | list[str] | None = None
+    # the coordinator's secrets this build needs (decision 0016): trusted runs only, by binding
+    secrets: list[str] = Field(default_factory=list)
     # yocto (decision 0011): the kas file (``a.yml:b.yml`` to combine), the machine (short for
     # ``targets: [machine]``; unset: the kas file's) and the image recipe (unset: the kas file's)
     kas: str | None = None
@@ -300,6 +302,8 @@ class Test(StrictModel):
     entry: str | None = None
     args: list[str] = Field(default_factory=list)
     packages: list[str] = Field(default_factory=list)
+    # the coordinator's secrets this test needs (decision 0016): trusted runs only, by binding
+    secrets: list[str] = Field(default_factory=list)
     topology: str | None = None
     variants: dict[Ident, Variant]
     needs: list[Ident] = Field(default_factory=list)
