@@ -492,6 +492,13 @@
           "default": null,
           "title": "Default Image"
         },
+        "images": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Images",
+          "type": "object"
+        },
         "memory": {
           "anyOf": [
             {
@@ -515,6 +522,18 @@
           },
           "title": "Registries",
           "type": "array"
+        },
+        "runtime": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Runtime"
         },
         "tmpfs": {
           "default": "1g",

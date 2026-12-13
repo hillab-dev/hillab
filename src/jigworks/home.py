@@ -138,8 +138,13 @@ class SandboxConfig(BaseModel):
     code the coordinator doesn't trust (``jigworks worker --sandbox podman``)."""
 
     model_config = ConfigDict(extra="forbid")
-    # the image for jobs without a runtime; none: such jobs are broken (sandbox_needs_image)
+    # the image for a job without a runtime, by its build's system (zephyr, esp-idf, ...), then
+    # default_image; none: such a job is broken (sandbox_needs_image)
+    images: dict[str, str] = Field(default_factory=dict)
     default_image: str | None = None
+    # the OCI runtime the engine runs the sandbox with (decision 0015, section 6): the engine's
+    # default (crun or runc), or runsc (gVisor), kata, ...
+    runtime: str | None = None
     # registries an untrusted plan's runtime image may come from (a prefix each); empty: any
     registries: list[str] = Field(default_factory=list)
     trusted: bool = False  # sandbox trusted runs' attempts too

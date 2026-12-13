@@ -11,7 +11,6 @@ import threading
 import time
 from collections.abc import Iterator
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import uvicorn
@@ -26,36 +25,52 @@ from jigworks.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
 
 
-class FakeSandbox(Sandbox):
-    """No container: the attempt runs as a plain child, its stations through the relay."""
+class FakeBackend:
+    """A backend with no isolation (the Backend interface alone, decision 0015 section 6):
+    the attempt runs as a plain child, its stations through the relay."""
 
-    def __init__(self, home: Path):
-        super().__init__("fake", SandboxConfig(), home)
+    name = "fake"
+
+    def __init__(self) -> None:
         self.argvs: list[list[str]] = []
         self.builds: list[dict[str, Any]] = []
+
+    def check(self) -> None:
+        pass
+
+    def prepare(self, image: str, *, jigworks: bool) -> Prepared:
+        return Prepared("fake-image", image)
+
+    def adopt(self, image: str) -> Prepared:
+        return Prepared(image, image)
+
+    def command(self, prep: Prepared, name: str, inner: list[str], **kw: Any) -> list[str]:
+        if kw.get("workdir") is not None:  # a build
+            self.builds.append(
+                {"argv": inner, "rw": list(kw["rw"]), "ro": list(kw["ro"]), "env": kw["env"]}
+            )
+            return inner
+        self.argvs.append(inner)
+        return [sys.executable if inner[0] == "python3" else inner[0], *inner[1:]]
+
+    def register(self, name: str, ledger: Path) -> None:
+        pass
+
+    def describe(self, prep: Prepared) -> dict[str, Any]:
+        return {"backend": self.name, "engine": "fake", "image": prep.base}
+
+
+class FakeSandbox(Sandbox):
+    def __init__(self, home: Path):
+        super().__init__("fake", SandboxConfig(default_image="fake-default"), home, FakeBackend())
 
     def socket_inside(self, relay_dir: Path) -> str:
         return str(relay_dir / "coordinator.sock")
 
-    def prepare(self, runtime_image: str | None) -> Prepared:
-        engine: Any = SimpleNamespace(cli="true", name="fake")
-        return Prepared(engine, "fake-image", runtime_image or "fake-default")
-
-    def argv(self, prep: Prepared, name: str, inner: list[str], **kw: Any) -> list[str]:
-        self.argvs.append(inner)
-        return [sys.executable if inner[0] == "python3" else inner[0], *inner[1:]]
-
-    def runtime_for(self, runtime: Any) -> Any:
+    def runtime_for(self, runtime: Any, system: str | None = None) -> Any:
         from jigworks.plan.models import ContainerRuntime
 
         return ContainerRuntime(image="fake-image", engine="docker")  # the stub's (stub_engine)
-
-    def build_wrap(self, labels: dict[str, str]) -> Any:
-        def wrap(engine: Any, image: str, argv: list[str], cwd: Path, env: dict, rw, ro, name):
-            self.builds.append({"argv": argv, "rw": list(rw), "ro": list(ro), "env": dict(env)})
-            return argv
-
-        return wrap
 
 
 def _free_port() -> int:

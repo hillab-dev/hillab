@@ -4,6 +4,14 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+* Sandbox backends (decision 0015, section 6): the sandbox is an interface (`check`, `prepare`,
+  `command`, `register`, `describe`) with a written contract, and the escape tests are its
+  conformance suite (`JIGWORKS_TEST_SANDBOX`). `--sandbox podman` and `docker` are its `oci`
+  backend; `sandbox.runtime` picks the engine's OCI runtime (`runsc` for gVisor, `kata`).
+  Records say `environment.sandbox.backend`.
+* `sandbox.images`: a sandboxed worker's image per build system (`esp-idf: docker.io/espressif/idf:...`),
+  before `default_image`. The sandbox keeps the image's entrypoint, as trusted container builds do.
+
 ## 0.14.1 (security fixes for untrusted source; the coordinator runs no build tools)
 
 Found during M3's bench checks: two ways an untrusted commit's source reached past the sandbox,

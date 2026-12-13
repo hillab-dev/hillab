@@ -328,9 +328,9 @@ def test_a_sandboxed_west_build_is_told_where_zephyr_is(tmp_path, monkeypatch):
     (ws / "zephyr").mkdir()
     seen: list[list[str]] = []
 
-    def wrap(engine, image, argv, cwd, env, rw, ro, name):
+    def wrap(image, argv, cwd, env, rw, ro, name):
         seen.append(argv)
-        return [sys.executable, "-c", "pass"]
+        return [sys.executable, "-c", "pass"], {"backend": "oci"}
 
     build = Build(id="app", targets=["nrf52840dk/nrf52840"])
     plan = Plan(schema_version="1", name="demo", builds=[build])

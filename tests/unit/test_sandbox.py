@@ -18,7 +18,7 @@ from jigworks.sched.engine import Engine
 
 def _prep(maps_user: bool = False) -> Prepared:
     engine = SimpleNamespace(cli="/usr/bin/podman", name="podman", maps_user=maps_user)
-    return Prepared(engine, "sha256:abc", "ghcr.io/x/zephyr:1")  # type: ignore[arg-type]
+    return Prepared("sha256:abc", "ghcr.io/x/zephyr:1", engine)
 
 
 def test_the_sandbox_has_no_network_capabilities_or_writable_root(tmp_path):
@@ -136,12 +136,13 @@ def test_an_untrusted_run_never_prepares_an_environment(tmp_path):
     assert not (tmp_path / "log").exists()
 
 
-def test_a_sandboxed_build_writes_only_its_build_dir(tmp_path):
+def test_a_sandboxed_build_writes_only_its_build_dir(tmp_path, monkeypatch):
     sb = Sandbox("podman", SandboxConfig(), tmp_path)
+    monkeypatch.setattr(sb.backend, "engine", lambda image: _prep().engine)
     wrap = sb.build_wrap({"job": "j1"})
-    engine = SimpleNamespace(cli="/usr/bin/podman", name="podman", maps_user=False)
     src, ws, out = tmp_path / "src", tmp_path / "ws", tmp_path / "build"
-    argv = wrap(engine, "img:1", ["west", "build"], ws, {"A": "1"}, [out], [src], "jw-build-j1-1")
+    argv, ran = wrap("img:1", ["west", "build"], ws, {"A": "1"}, [out], [src], "jw-build-j1-1")
+    assert ran["backend"] == "oci" and ran["engine"] == "podman"
     joined = " ".join(argv)
     assert f"{out.resolve()}:{out.resolve()} " in joined + " "  # writable
     assert f"{src.resolve()}:{src.resolve()}:ro" in joined
@@ -215,3 +216,58 @@ def test_untrusted_source_never_chooses_the_west_workspace(tmp_path, monkeypatch
     prov.collect(src, None, None, trusted=False)
     prov.collect(src, None, None)
     assert locked == [ws.resolve(), src.resolve()]
+
+
+def test_a_build_gets_its_systems_image_then_the_default(tmp_path):
+    cfg = SandboxConfig(
+        images={"esp-idf": "docker.io/espressif/idf:v6.1.1"}, default_image="ghcr.io/z/zephyr:1"
+    )
+    sb = Sandbox("podman", cfg, tmp_path)
+    assert sb.runtime_for(None, "esp-idf").image == "docker.io/espressif/idf:v6.1.1"
+    assert sb.runtime_for(None, "zephyr").image == "ghcr.io/z/zephyr:1"
+    assert sb.image_for(None) == "ghcr.io/z/zephyr:1"  # a test attempt: the default
+    # the plan's own image wins, and every choice meets the registry list
+    assert sb.image_for("ghcr.io/plan/img:2", "esp-idf") == "ghcr.io/plan/img:2"
+    import pytest
+
+    from jigworks.remote.sandbox import SandboxError
+
+    strict = Sandbox("podman", cfg.model_copy(update={"registries": ["ghcr.io/"]}), tmp_path)
+    with pytest.raises(SandboxError) as e:
+        strict.runtime_for(None, "esp-idf")
+    assert e.value.code == "sandbox_image_refused"
+
+
+def test_the_oci_backend_keeps_the_entrypoint_and_takes_a_runtime(tmp_path):
+    sb = Sandbox("podman", SandboxConfig(runtime="runsc"), tmp_path)
+    argv = sb.argv(
+        _prep(), "n", ["idf.py", "build"], rw=[], ro=[], socket_dir=None, env={}, labels={}
+    )
+    assert "--entrypoint" not in argv  # the ESP-IDF image's sets up idf.py, then runs ours
+    assert argv[argv.index("--runtime") + 1] == "runsc"
+    assert sb.backend.describe(_prep())["runtime"] == "runsc"
+
+
+def test_backends_are_named_and_the_network_policy_is_explicit(tmp_path):
+    import pytest
+
+    from jigworks.remote.sandbox import OciBackend, SandboxError
+
+    assert isinstance(Sandbox("docker", SandboxConfig(), tmp_path).backend, OciBackend)
+    with pytest.raises(SandboxError) as e:
+        Sandbox("firecracker", SandboxConfig(), tmp_path)
+    assert e.value.code == "sandbox_unknown"
+    sb = Sandbox("podman", SandboxConfig(), tmp_path)
+    with pytest.raises(SandboxError) as e:  # egress: the environment-preparing sandbox, next
+        sb.argv(
+            _prep(),
+            "n",
+            ["true"],
+            rw=[],
+            ro=[],
+            socket_dir=None,
+            env={},
+            labels={},
+            network="egress",
+        )
+    assert e.value.code == "sandbox_unsupported"

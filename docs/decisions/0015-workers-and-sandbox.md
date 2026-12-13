@@ -153,6 +153,53 @@ rootless). It is removed when the attempt ends.
   docs say so. M3 adds no code for it.
 * **Secrets** (M4): a worker gets a run's secrets for one attempt; the sandbox never gets any.
 
+### 6. Sandbox backends (addendum, Dec 13 2026: the maintainer agreed to the direction)
+
+Section 4 describes one way to sandbox: a rootless OCI container through the Podman or Docker
+CLI. Others will be wanted: gVisor or Kata for a stronger boundary, bubblewrap or nsjail where
+there's no container engine, a microVM (Firecracker) or a VM per job on macOS (Tart). So the
+sandbox is a contract, an interface and a test suite, and section 4's container is the first
+backend.
+
+* **The contract.** Whatever the backend, a sandboxed job:
+  * reaches nothing but what its **network policy** allows: `none` (the relay socket only:
+    builds, simulations, test code) or `egress` (the internet, never the coordinator, the
+    worker's API or the LAN: preparing an environment, section 4's caches);
+  * holds no secret, no token and no home: the environment is the untrusted allow-list, `HOME`
+    and `/tmp` are its own and empty;
+  * sees the source, artifacts and workspace read-only, and writes one directory (the build or
+    attempt directory);
+  * has CPU, memory, process and size limits, and the job's timeout as wall time;
+  * leaves nothing behind: stopped by name, and swept by label at start and after each job;
+  * says what it used, for the record (`environment.sandbox`: backend, runtime, image digest).
+* **The interface** (`remote/sandbox.py`). The worker and the build runner talk only to it,
+  never to an engine:
+  * `check()`: at the worker's start, that the backend works and is unprivileged;
+  * `prepare(image, purpose)`: the job's root filesystem, ready (pulled, Jigworks added, cached);
+    `SandboxError` with a code (`sandbox_needs_image`, `sandbox_image_refused`,
+    `sandbox_setup_failed`) when it can't be;
+  * `adopt(image)`: an image the build runner already pulled (it pulls a build's as for a
+    trusted container build);
+  * `command(prepared, name, argv, rw, ro, socket_dir, env, labels, network, workdir)`: a host
+    command that runs `argv` in the sandbox and exits with it;
+  * `register(name, ledger)`: the sandbox on its attempt's ledger before it starts, so the
+    ledger's sweep removes it whatever ends the attempt;
+  * `describe(prepared)`: what the record says ran it.
+
+  A job's image is chosen before the backend: the plan's runtime image, else the worker's
+  `sandbox.images` entry for the build's system (`zephyr`, `esp-idf`, ...), else
+  `sandbox.default_image`; `sandbox.registries` applies to all of them. A backend without
+  images (bubblewrap) refuses a job that names one.
+* **The `oci` backend** is section 4's container, unchanged, with one option: `sandbox.runtime`,
+  the OCI runtime the engine uses (`crun` or `runc` by default; `runsc` for gVisor, `kata` for a
+  VM per container). It keeps the image's entrypoint, as trusted container builds do (the
+  ESP-IDF image puts `idf.py` on the path there); images come only from allowed registries.
+* **The conformance suite.** The escape probes (secrets, tokens, homes, network, the
+  coordinator's and the worker's ports, writable source and root, a process outliving its job, a
+  station not leased) are one parametrized test that every backend runs on Linux (CI or a
+  bench). A backend is offered when it passes there. `jigworks worker --sandbox NAME` picks it;
+  `podman` and `docker` stay as names for `oci` on that engine.
+
 ## Consequences
 
 * **Tests.** The fake lab gets a worker fixture, and the suite runs lab tests through workers

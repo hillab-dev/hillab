@@ -180,11 +180,8 @@ def _serve(
     if sandbox is not None:
         from jigworks.remote.sandbox import Sandbox, SandboxError
 
-        if sandbox not in ("podman", "docker"):
-            typer.echo("--sandbox takes podman or docker", err=True)
-            raise typer.Exit(2)
-        sb = Sandbox(sandbox, h.config().sandbox, h.root)
         try:
+            sb = Sandbox(sandbox, h.config().sandbox, h.root)
             sb.check()
         except SandboxError as e:
             typer.echo(f"--sandbox {sandbox}: {e}", err=True)

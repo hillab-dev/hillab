@@ -282,7 +282,7 @@ class AgentJobs:
             if self.sandbox is None:
                 raise JobError(409, "an untrusted build needs a worker with a sandbox")
             try:
-                runtime = self.sandbox.runtime_for(runtime)
+                runtime = self.sandbox.runtime_for(runtime, build.system)
             except SandboxError as e:
                 return TestRecord(
                     kind="build",
@@ -488,18 +488,18 @@ class AgentJobs:
 
         try:
             result = run_attempt(
-                spec, results, env={}, cancelled=job.cancel, sandbox=(wrap, name, prep.engine.cli)
+                spec,
+                results,
+                env={},
+                cancelled=job.cancel,
+                sandbox=(wrap, lambda ledger: sb.backend.register(name, ledger)),
             )
         finally:
             if relay is not None:
                 relay.stop()
             shutil.rmtree(relay_dir, ignore_errors=True)
         record = result.record
-        record.environment["sandbox"] = {
-            "engine": prep.engine.name,
-            "image": prep.base,
-            "id": prep.image,
-        }
+        record.environment["sandbox"] = sb.backend.describe(prep)
         results.write_record(record)
         return record
 

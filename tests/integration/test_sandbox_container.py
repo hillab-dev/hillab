@@ -1,4 +1,6 @@
-"""Decision 0015, section 4, in a real container: what untrusted code tries from the sandbox.
+"""Decision 0015, section 4, in a real sandbox: what untrusted code tries from it. This is the
+conformance suite of section 6: every backend runs it (``JIGWORKS_TEST_SANDBOX``: the
+``--sandbox`` names to run it with, comma-separated; default: the engine found here).
 
 Opt-in (it builds an image from one you name, installing Jigworks' dependencies into it): set
 JIGWORKS_TEST_SANDBOX_IMAGE to a local image with python3 and pip, on Linux with podman or
@@ -28,6 +30,7 @@ from tests.helpers.sandbox import proxy_server
 
 IMAGE = os.environ.get("JIGWORKS_TEST_SANDBOX_IMAGE")
 ENGINE = next((e for e in ("podman", "docker") if shutil.which(e)), None)
+BACKENDS = [b for b in os.environ.get("JIGWORKS_TEST_SANDBOX", ENGINE or "").split(",") if b]
 pytestmark = pytest.mark.skipif(
     not (IMAGE and ENGINE and sys.platform.startswith("linux")),
     reason="set JIGWORKS_TEST_SANDBOX_IMAGE (Linux, podman or docker)",
@@ -108,7 +111,10 @@ sys.exit(1 if found["secret_env"] or any(v for k, v in found.items() if k != "se
 """
 
 
-def test_untrusted_code_in_the_sandbox_reaches_nothing(project, home, tmp_path, monkeypatch):
+@pytest.mark.parametrize("backend", BACKENDS or ["none"])
+def test_untrusted_code_in_the_sandbox_reaches_nothing(
+    backend, project, home, tmp_path, monkeypatch
+):
     monkeypatch.setenv("JIGWORKS_AGENT_TOKEN", "the-workers-own-token")
     grants = Grants()
     with proxy_server(grants) as url:
@@ -118,7 +124,7 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(project, home, tmp_path, 
         for h in (worker_root, home.root):  # what a sandbox must never read
             (h / "secrets.env").write_text("JIGWORKS_AGENT_TOKEN=planted\n")
         sb = Sandbox(
-            ENGINE,  # type: ignore[arg-type]
+            backend,
             SandboxConfig(default_image=IMAGE, allow_rootful=True),
             worker_root / "sandbox-home",
         )

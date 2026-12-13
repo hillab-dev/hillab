@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, Any
 
 from jigworks.build import size
 from jigworks.build.artifacts import ArtifactStore
@@ -53,9 +53,9 @@ class BuildContext:
     memory: str | None = None
     accept_licenses: tuple[str, ...] = ()  # config.yaml builds.accept_licenses (decision 0012)
     source: str | None = None  # the plan's name when its path isn't one (yocto.work_dir)
-    # an untrusted build on a sandboxed worker (decision 0015): with ``runtime``, the engine's
-    # command for it, (engine, image, argv, cwd, env, rw, ro, name) -> the sandbox's
-    sandbox: Callable[..., list[str]] | None = None
+    # an untrusted build on a sandboxed worker (decision 0015): with ``runtime``, its command
+    # in the sandbox, (image, argv, cwd, env, rw, ro, name) -> (command, what ran it)
+    sandbox: Callable[..., tuple[list[str], dict[str, Any]]] | None = None
 
 
 def build_command(
@@ -279,13 +279,11 @@ def _run_build(
             mounts.add(Path(inner["ZEPHYR_BASE"]).parent)  # the west workspace
         if ctx.sandbox is not None:
             # no network, no capabilities, a read-only root; writable: its build dir only
-            record.environment["sandbox"] = {"engine": engine.name, "image": ctx.runtime.image}
             if argv[0] == "west" and inner.get("ZEPHYR_BASE"):
                 # the workspace is read-only: told where Zephyr is, west doesn't try to
                 # remember it in .west/config (it does the first time it builds there)
                 argv = ["west", "-z", inner["ZEPHYR_BASE"], *argv[1:]]
-            cmd = ctx.sandbox(
-                engine,
+            cmd, ran = ctx.sandbox(
                 record.environment.get("runtime.image") or ctx.runtime.image,
                 argv,
                 cwd,
@@ -294,6 +292,7 @@ def _run_build(
                 sorted(m for m in mounts if m != tmp_dir),
                 container,
             )
+            record.environment["sandbox"] = {**ran, "image": ctx.runtime.image}
         else:
             cmd = engine.run_argv(
                 argv,

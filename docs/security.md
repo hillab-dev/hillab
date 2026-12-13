@@ -44,8 +44,8 @@ sandboxed worker connected, those tests wait, then are `broken` (`no_worker`); t
 the coordinator. Boards an untrusted test uses must be behind an agent.
 
 **Their builds run in a sandbox too**, on a sandboxed worker that offers the build's system
-(`--builds zephyr`, `command`, ...): in the build's runtime image, or the worker's
-`sandbox.default_image`, with the same limits. The source and the west workspace are mounted
+(`--builds zephyr`, `esp-idf`, `command`, ...): in the build's runtime image, or the worker's
+image for its system (`sandbox.images`) or `sandbox.default_image`, with the same limits. The source and the west workspace are mounted
 read-only and the build directory is the only writable mount. An untrusted run never builds on
 the coordinator.
 

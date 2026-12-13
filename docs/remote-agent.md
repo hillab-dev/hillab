@@ -148,7 +148,10 @@ Jigworks' dependencies needs the network then). The image needs `python3` and `p
 sandbox:
   # one image, one set of toolchains: the arm variant builds Cortex-M boards, posix only native_sim
   default_image: ghcr.io/embeddedcontainers/zephyr:arm-1.0.1SDK@sha256:...
-  registries: [ghcr.io/embeddedcontainers/]   # where untrusted plans' images may come from
+  images:          # a build's image by its system, before default_image
+    esp-idf: docker.io/espressif/idf:v6.1.1@sha256:...
+  registries: [ghcr.io/embeddedcontainers/, docker.io/espressif/]   # images may come only from these
+  runtime: null    # the engine's OCI runtime: its default (crun, runc), or runsc (gVisor), kata
   cpus: 2
   memory: 4g
   pids: 1024
@@ -157,14 +160,20 @@ sandbox:
 ```
 
 Untrusted builds run there too, if the worker offers their system (`--builds command`,
-`zephyr`, ...): in the build's runtime image or `default_image`, the source and workspace
-read-only, the build directory the only writable mount. They use only environments a trusted
+`zephyr`, `esp-idf`, ...): in the build's runtime image, else `images` for its system, else
+`default_image`, the source and workspace read-only, the build directory the only writable
+mount. The image's entrypoint runs first, as in a trusted container build (the ESP-IDF image
+sets up `idf.py` there). They use only environments a trusted
 run prepared on that worker (`environment_needs_trust` otherwise); Yocto isn't sandboxed yet.
 
 `--untrusted-only` makes a sandboxed worker take nothing else: trusted runs keep running where
 they did (on the coordinator, or on the workers and agents that took them before). That is
 the way to add a sandbox to a bench without moving its own builds and tests, which use the
 environments its coordinator already prepared.
+
+`podman` and `docker` are the `oci` backend, a container per job; others (a microVM, a VM
+per job on macOS) fit the same interface, and each must pass the same escape tests
+([decision 0015, section 6](decisions/0015-workers-and-sandbox.md)).
 
 The worker refuses a rootful engine (a container escape there is root on the worker);
 `allow_rootful: true` is for tests only. Simulators run inside the sandbox (no container in a

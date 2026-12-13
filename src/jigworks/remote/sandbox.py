@@ -20,7 +20,7 @@ import os
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, Protocol
 
 from jigworks.home import SandboxConfig
 from jigworks.plan.models import ContainerRuntime
@@ -85,56 +85,28 @@ def own_wheel(dest: Path) -> Path:
 
 @dataclass
 class Prepared:
-    engine: ContainerEngine
-    image: str  # the derived image's id
-    base: str  # the plan's (or the worker's default) image
+    """A job's root filesystem, ready to run in (``Backend.prepare``)."""
+
+    image: str  # what the backend runs: for ``oci``, the derived image's id
+    base: str  # the plan's (or the worker's) image, as named
+    engine: Any = None  # the backend's own handle (``oci``: its ContainerEngine)
 
 
-class Sandbox:
-    def __init__(self, engine: str, cfg: SandboxConfig, home: Path):
-        self.engine_name = engine
-        self.cfg = cfg
-        self.home = home  # the worker's home: wheels are kept under it
+class Backend(Protocol):
+    """A way to sandbox (decision 0015, section 6). The worker and the build runner use only
+    this; what it promises is the contract there, checked by the conformance suite."""
 
-    def socket_inside(self, relay_dir: Path) -> str:
-        """The relay's socket as the sandbox sees it (``relay_dir`` is mounted there)."""
-        return f"{INSIDE_SOCKET_DIR}/coordinator.sock"
+    name: str
 
     def check(self) -> None:
-        """At the worker's start: the engine is there, and rootless."""
-        probe = ContainerEngine(ContainerRuntime(image="probe", engine=self.engine_name))  # type: ignore[arg-type]
-        if not probe.rootless and not self.cfg.allow_rootful:
-            raise SandboxError(
-                "sandbox_not_rootless",
-                f"{self.engine_name} runs as root here: a sandbox needs a rootless engine "
-                "(rootless Podman or Docker)",
-            )
+        """At the worker's start: it works here, unprivileged; else ``SandboxError``."""
+        ...
 
-    def _allowed(self, image: str) -> None:
-        if self.cfg.registries and not any(image.startswith(r) for r in self.cfg.registries):
-            raise SandboxError(
-                "sandbox_image_refused",
-                f"image {image} isn't from a registry this worker allows "
-                f"({', '.join(self.cfg.registries)})",
-            )
+    def prepare(self, image: str, *, jigworks: bool) -> Prepared:
+        """``image``'s root, ready (with this Jigworks in it if ``jigworks``)."""
+        ...
 
-    def prepare(self, runtime_image: str | None) -> Prepared:
-        base = runtime_image or self.cfg.default_image
-        if not base:
-            raise SandboxError(
-                "sandbox_needs_image",
-                "this job has no runtime image and the worker no sandbox.default_image",
-            )
-        self._allowed(base)
-        try:
-            engine = ContainerEngine(ContainerRuntime(image=base, engine=self.engine_name))  # type: ignore[arg-type]
-            wheel = own_wheel(self.home / "sandbox")
-            image = engine.derive(wheel=wheel)
-        except (RuntimeUnavailable, OSError) as e:
-            raise SandboxError("sandbox_setup_failed", str(e)) from e
-        return Prepared(engine, image, base)
-
-    def argv(
+    def command(
         self,
         prep: Prepared,
         name: str,
@@ -145,15 +117,91 @@ class Sandbox:
         socket_dir: Path | None,
         env: dict[str, str],
         labels: dict[str, str],
+        network: Network = "none",
         network_admin: bool = False,
         workdir: Path | None = None,
     ) -> list[str]:
-        """The engine's command that runs ``inner`` in this attempt's sandbox."""
+        """A host command that runs ``inner`` in the sandbox ``name`` and exits with it."""
+        ...
+
+    def adopt(self, image: str) -> Prepared:
+        """An image the build runner already has (it pulls a build's as for a trusted one)."""
+        ...
+
+    def register(self, name: str, ledger: Path) -> None:
+        """Note sandbox ``name`` in an attempt's ledger before it starts, so the ledger's
+        sweep removes it even if the worker is killed."""
+        ...
+
+    def describe(self, prep: Prepared) -> dict[str, Any]:
+        """What the record says ran it (``environment.sandbox``)."""
+        ...
+
+
+Network = Literal["none", "egress"]
+
+
+class OciBackend:
+    """Section 4's sandbox: a rootless OCI container per job through the Podman or Docker
+    CLI, on the engine's default runtime or ``sandbox.runtime`` (``runsc``, ``kata``)."""
+
+    name = "oci"
+
+    def __init__(self, engine: str, cfg: SandboxConfig, home: Path):
+        self.engine_name = engine
+        self.cfg = cfg
+        self.home = home  # the worker's home: wheels are kept under it
+
+    def check(self) -> None:
+        probe = ContainerEngine(ContainerRuntime(image="probe", engine=self.engine_name))  # type: ignore[arg-type]
+        if not probe.rootless and not self.cfg.allow_rootful:
+            raise SandboxError(
+                "sandbox_not_rootless",
+                f"{self.engine_name} runs as root here: a sandbox needs a rootless engine "
+                "(rootless Podman or Docker)",
+            )
+
+    def engine(self, image: str) -> ContainerEngine:
+        return ContainerEngine(ContainerRuntime(image=image, engine=self.engine_name))  # type: ignore[arg-type]
+
+    def prepare(self, image: str, *, jigworks: bool) -> Prepared:
+        try:
+            engine = self.engine(image)
+            # without Jigworks the engine pulls the image as it starts the container
+            derived = engine.derive(wheel=own_wheel(self.home / "sandbox")) if jigworks else image
+        except (RuntimeUnavailable, OSError) as e:
+            raise SandboxError("sandbox_setup_failed", str(e)) from e
+        return Prepared(derived, image, engine)
+
+    def command(
+        self,
+        prep: Prepared,
+        name: str,
+        inner: list[str],
+        *,
+        rw: list[Path],
+        ro: list[Path],
+        socket_dir: Path | None,
+        env: dict[str, str],
+        labels: dict[str, str],
+        network: Network = "none",
+        network_admin: bool = False,
+        workdir: Path | None = None,
+    ) -> list[str]:
         from jigworks.station.container import LABEL
 
         cfg = self.cfg
         e = prep.engine
-        argv = [e.cli, "run", "--rm", "--name", name, "--init", "--network", "none"]
+        cli = e.cli if e is not None else self.engine_name
+        argv = [cli, "run", "--rm", "--name", name, "--init"]
+        if cfg.runtime:
+            argv += ["--runtime", cfg.runtime]
+        if network == "none":
+            argv += ["--network", "none"]
+        else:
+            raise SandboxError(
+                "sandbox_unsupported", f"network {network!r}: not in this backend yet"
+            )
         argv += ["--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only"]
         if network_admin:  # a simulated ip medium: in the sandbox's own network namespace
             argv += ["--cap-add", "NET_ADMIN", "--device", "/dev/net/tun"]
@@ -164,7 +212,7 @@ class Sandbox:
             argv += ["--memory", cfg.memory, "--memory-swap", cfg.memory]
         for t in ("/tmp", INSIDE_HOME):
             argv += ["--tmpfs", f"{t}:rw,size={cfg.tmpfs},mode=1777"]
-        if e.maps_user:  # rootful: run as the worker's user, so the mounts stay its own
+        if e is not None and e.maps_user:  # rootful: as the worker's user, so mounts stay its
             argv += ["--user", f"{os.getuid()}:{os.getgid()}"]
         for k, v in sorted(labels.items()):
             argv += ["--label", f"{LABEL}.{k}={v}"]
@@ -180,33 +228,99 @@ class Sandbox:
             argv += ["-w", str(workdir)]
         # HOME is an empty tmpfs, so it's writable on a read-only root: it starts as a copy of
         # the image's own home (a derived image's: the Zephyr SDK's CMake registration), with
-        # a ~/.cache (Zephyr caches there only if it exists, else in the read-only ZEPHYR_BASE)
+        # a ~/.cache (Zephyr caches there only if it exists, else in the read-only ZEPHYR_BASE).
+        # The image's entrypoint stays, as for a trusted container build: the ESP-IDF image's
+        # sets up idf.py, then runs this. (Images come only from registries the worker allows.)
         seed = (
             f'if [ -d {DERIVED_HOME} ]; then cp -a {DERIVED_HOME}/. "$HOME"/ 2>/dev/null; fi; '
             'mkdir -p "$HOME/.cache"; exec "$@"'
         )
-        return [*argv, "--entrypoint", "", prep.image, "sh", "-c", seed, "jw-sandbox", *inner]
+        return [*argv, prep.image, "sh", "-c", seed, "jw-sandbox", *inner]
 
-    def runtime_for(self, runtime: Any) -> Any:
-        """An untrusted build's runtime (decision 0015): the plan's image, or this worker's
-        default, on the sandbox's engine; ``SandboxError`` if there is none or it's refused."""
-        base = runtime.image if runtime is not None else self.cfg.default_image
-        if not base:
+    def adopt(self, image: str) -> Prepared:
+        try:
+            return Prepared(image, image, self.engine(image))
+        except RuntimeUnavailable as e:
+            raise SandboxError("sandbox_setup_failed", str(e)) from e
+
+    def register(self, name: str, ledger: Path) -> None:
+        from jigworks.station import children
+
+        children.register_container(name, self.engine("probe").cli, ledger)
+
+    def describe(self, prep: Prepared) -> dict[str, Any]:
+        out = {"backend": self.name, "image": prep.base, "id": prep.image}
+        if prep.engine is not None:
+            out["engine"] = prep.engine.name
+        if self.cfg.runtime:
+            out["runtime"] = self.cfg.runtime
+        return out
+
+
+BACKENDS = {"podman": "oci", "docker": "oci"}  # --sandbox NAME -> backend
+
+
+def backend(name: str, cfg: SandboxConfig, home: Path) -> Backend:
+    if BACKENDS.get(name) == "oci":
+        return OciBackend(name, cfg, home)
+    raise SandboxError("sandbox_unknown", f"no sandbox backend {name!r} (podman, docker)")
+
+
+class Sandbox:
+    """A worker's sandbox: which image a job gets, and its backend that runs it."""
+
+    def __init__(self, name: str, cfg: SandboxConfig, home: Path, backend_: Backend | None = None):
+        self.cfg = cfg
+        self.backend: Backend = backend_ or backend(name, cfg, home)
+        self.engine_name = name
+
+    def socket_inside(self, relay_dir: Path) -> str:
+        """The relay's socket as the sandbox sees it (``relay_dir`` is mounted there)."""
+        return f"{INSIDE_SOCKET_DIR}/coordinator.sock"
+
+    def check(self) -> None:
+        self.backend.check()
+
+    def image_for(self, runtime_image: str | None, system: str | None = None) -> str:
+        """The plan's runtime image, else this worker's for the build's system, else its
+        default; refused unless from an allowed registry."""
+        image = runtime_image or (self.cfg.images.get(system) if system else None)
+        image = image or self.cfg.default_image
+        if not image:
             raise SandboxError(
                 "sandbox_needs_image",
-                "this build has no runtime image and the worker no sandbox.default_image",
+                "this job has no runtime image and the worker no sandbox image for it "
+                f"(sandbox.images{'.' + system if system else ''} or sandbox.default_image)",
             )
-        self._allowed(base)
+        if self.cfg.registries and not any(image.startswith(r) for r in self.cfg.registries):
+            raise SandboxError(
+                "sandbox_image_refused",
+                f"image {image} isn't from a registry this worker allows "
+                f"({', '.join(self.cfg.registries)})",
+            )
+        return image
+
+    def prepare(self, runtime_image: str | None) -> Prepared:
+        """A test attempt's root: the image, with this Jigworks in it."""
+        return self.backend.prepare(self.image_for(runtime_image), jigworks=True)
+
+    def argv(self, prep: Prepared, name: str, inner: list[str], **kw: Any) -> list[str]:
+        return self.backend.command(prep, name, inner, **kw)
+
+    def runtime_for(self, runtime: Any, system: str | None = None) -> Any:
+        """An untrusted build's runtime (decision 0015): the plan's image, or this worker's
+        for the system; ``SandboxError`` if there is none or it's refused. The build runner
+        pulls it as for a trusted container build."""
+        image = self.image_for(runtime.image if runtime is not None else None, system)
         if runtime is not None:
             return runtime.model_copy(update={"engine": self.engine_name})
-        return ContainerRuntime(image=base, engine=self.engine_name)  # type: ignore[arg-type]
+        return ContainerRuntime(image=image, engine=self.engine_name)  # type: ignore[arg-type]
 
     def build_wrap(self, labels: dict[str, str]) -> Any:
         """The runner's hook (``BuildContext.sandbox``): a build's command in a sandbox, its
         build dir the only writable mount."""
 
         def wrap(
-            engine: Any,
             image: str,
             argv: list[str],
             cwd: Path,
@@ -214,9 +328,10 @@ class Sandbox:
             rw: list[Path],
             ro: list[Path],
             name: str,
-        ) -> list[str]:
-            return self.argv(
-                Prepared(engine, image, image),
+        ) -> tuple[list[str], dict[str, Any]]:
+            prep = self.backend.adopt(image)
+            cmd = self.argv(
+                prep,
                 name,
                 argv,
                 rw=rw,
@@ -226,5 +341,6 @@ class Sandbox:
                 labels={**labels, "sandbox": "1"},
                 workdir=cwd,
             )
+            return cmd, self.backend.describe(prep)
 
         return wrap
