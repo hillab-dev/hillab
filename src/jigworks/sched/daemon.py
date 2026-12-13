@@ -947,6 +947,7 @@ class Daemon:
 
         actor = principal if principal is not None else local(by)
         tree = ResultsTree(self.home.results)
+        lab_of = self.station_lab if self.inventory is not None else None
         with self._approve_lock:  # one decision at a time: no two overrides of one run
             try:
                 run = tree.read_run(run_id)
@@ -959,15 +960,16 @@ class Daemon:
                         run,
                         tree,
                         self.config,
-                        lab_of=self.station_lab if self.inventory is not None else None,
+                        lab_of=lab_of,
                     )
                 except policy.Forbidden as e:
-                    policy.audit_refused(
+                    audit.refused(
                         "run.overridden",
-                        actor,
-                        audit.Subject("run", run.run_id),
-                        self.config.project_of(run.repo),
-                        str(e),
+                        actor=actor,
+                        subject=audit.Subject("run", run.run_id),
+                        project=self.config.project_of(run.repo),
+                        reason=str(e),
+                        labs=policy.override_labs(run, tree, lab_of),
                     )
                     raise
             run = apply_override(
@@ -978,6 +980,7 @@ class Daemon:
                 reason=reason,
                 principal=principal,
                 project_of=self.config.project_of,
+                lab_of=lab_of,
             )
         log.info("run %s overridden by %s: %s", run_id, by, reason)
         pub = self.publisher()
@@ -1045,6 +1048,9 @@ class Daemon:
             project = self.config.project_of(run.repo)
             if principal is None and via.startswith("PR comment"):  # the comment's author
                 actor = _forge_actor(policy.forge_kind(self.config, run.repo), by, author_id)
+            known_labs = [s.lab for s in self.inventory.stations] if self.inventory else ()
+            # where approved code would run: their lab-admins read the event (decision 0016)
+            labs = policy.approve_labs(self.config, project, known_labs)
             refusal: str | None = None
             if may is not None and not may(run.repo):
                 refusal = (
@@ -1053,19 +1059,17 @@ class Daemon:
                 )
             else:
                 try:
-                    policy.check_approve(
-                        actor,
-                        run,
-                        self.config,
-                        known_labs=[s.lab for s in self.inventory.stations]
-                        if self.inventory
-                        else (),
-                    )
+                    policy.check_approve(actor, run, self.config, known_labs=known_labs)
                 except policy.Forbidden as e:
                     refusal = str(e)
             if refusal is not None:
-                policy.audit_refused(
-                    "run.approved", actor, audit.Subject("run", run.run_id), project, refusal
+                audit.refused(
+                    "run.approved",
+                    actor=actor,
+                    subject=audit.Subject("run", run.run_id),
+                    project=project,
+                    reason=refusal,
+                    labs=labs,
                 )
                 raise ApprovalForbidden(refusal)
             store = ApprovalStore(self.home.approvals)
@@ -1079,6 +1083,7 @@ class Daemon:
                 "run.approved",
                 actor=actor,
                 subject=audit.Subject("run", run.run_id),
+                labs=labs,
                 project=project,
                 commit=run.commit,
                 repo=run.repo,

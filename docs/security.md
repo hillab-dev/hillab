@@ -132,7 +132,15 @@ After every job and lease, stations with a canary are reflashed with it
   See [Secrets for trusted runs](secrets.md).
 * The audit log records approvals, overrides, drains, tokens, secrets and logins; the ones that
   matter fail closed. Its hash chain finds an edited or cut log, but the daemon's own Unix user
-  can rewrite all of it: copy `audit/` off the machine if that matters to you.
+  can rewrite all of it: copy `audit/` off the machine if that matters to you. An approval or
+  override is recorded with the run's labs, so an admin of any of them can read it. The config
+  digest at each start shows no secret: literal secrets in it are HMACed with a key only the
+  daemon reads (`audit/digest.key`, 0600), so a changed secret is a `config.changed` but the
+  digest can't be used to test guesses. Failed logins and other events without a person are
+  rate-limited per client address (or run, lease, station). Behind a reverse proxy on another
+  host, that address is the proxy's, and one client can use up the others' budget, unless the
+  daemon trusts the proxy's `X-Forwarded-For`: set `FORWARDED_ALLOW_IPS` to the proxy's address
+  in the daemon's environment (uvicorn's setting; the default trusts only 127.0.0.1 and ::1).
 
 ## Remote agents
 
