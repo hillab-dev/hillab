@@ -490,6 +490,36 @@ Body: `AgentRegistration`
 
 Returns 200: object.
 
+### `POST /agents/{name}/adopt`
+
+Bind an agent name to the token it registers with (`jigworks agent adopt`; Unix socket only). A name the coordinator knows with no owner is refused to every token until then.
+
+Scope: `admin`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `name` | path | string | yes |  |
+
+Body: `AgentAdopt`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `token` | string | yes |  | The token's name or id, as `jigworks token list` shows it |
+
+Returns 200: object.
+
+### `POST /agents/{name}/disown`
+
+Unbind an agent name from its token (`jigworks agent disown`; Unix socket only).
+
+Scope: `admin`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `name` | path | string | yes |  |
+
+Returns 200: object.
+
 ## Webhooks
 
 ### `POST /hooks`

@@ -1,6 +1,21 @@
 {
   "components": {
     "schemas": {
+      "AgentAdopt": {
+        "description": "`jigworks agent adopt`: the token the agent registers with.",
+        "properties": {
+          "token": {
+            "description": "The token's name or id, as `jigworks token list` shows it",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "AgentAdopt",
+        "type": "object"
+      },
       "AgentRegistration": {
         "description": "What `jigworks agent` sends to register (and to heartbeat).",
         "properties": {
@@ -2080,6 +2095,104 @@
         "summary": "Register Agent",
         "x-jigworks-action": "agent.register",
         "x-jigworks-scope": "agent"
+      }
+    },
+    "/agents/{name}/adopt": {
+      "post": {
+        "description": "Bind an agent name to the token it registers with (`jigworks agent adopt`; Unix\nsocket only). A name the coordinator knows with no owner is refused to every token\nuntil then.",
+        "operationId": "adopt_agent_agents__name__adopt_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentAdopt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Adopt Agent Agents  Name  Adopt Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Adopt Agent",
+        "x-jigworks-action": "shutdown",
+        "x-jigworks-scope": "admin"
+      }
+    },
+    "/agents/{name}/disown": {
+      "post": {
+        "description": "Unbind an agent name from its token (`jigworks agent disown`; Unix socket only).",
+        "operationId": "disown_agent_agents__name__disown_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Disown Agent Agents  Name  Disown Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Disown Agent",
+        "x-jigworks-action": "shutdown",
+        "x-jigworks-scope": "admin"
       }
     },
     "/approvals": {

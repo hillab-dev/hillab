@@ -255,6 +255,71 @@ test.
 * `jigworks secret set` and `rm` say "not done" (exit 1), without a traceback, when the audit log
   can't be written.
 
+**Second review**
+
+Fresh reviewers checked the fixes above; these closed what they found.
+
+* An agent or worker name the coordinator already knows (its stations' inventory files, its host
+  profile, a registration, including one over the Unix socket) but that no token owns is now
+  refused to every token's registration and tunnel, instead of going to the first token that
+  asks. New `jigworks agent adopt NAME --token TOKEN` binds such a name to a token (its id or
+  name, as `jigworks token list` shows), and `jigworks agent disown NAME` unbinds one. Both run
+  on the coordinator only (the Unix socket, or the home itself when no daemon runs) and are
+  audited (`agent.adopted`, `agent.disowned`, required). A brand-new name is still owned by the
+  first token that registers it, now from before anything about it is written.
+* A worker whose token has `labs` takes tests only on stations of those labs; a worker with any
+  restricted token (`labs` or `projects`) no longer takes a run from a local directory. Builds
+  and simulations still go by the projects its labs allow (decision 0015, section 1).
+* A worker (or agent that runs jobs) removes, when it starts, the attempt directories a killed
+  run of it left without a record (their output was never redacted) and its dead processes'
+  `jw-secrets-*` directories.
+* A secret's `refs` must be full refs (`refs/heads/...` or `refs/tags/...`, globs after the
+  prefix): a short one (`main`) is a config error and `jigworks secret set` refuses it, since it
+  matched a tag named `main` as well as the branch. A run's short ref is now one full ref (a
+  branch; a tag for `tag` runs), never both.
+* `jigworks login` refuses a `--url` that is plain `http://` to another machine before it sends
+  anything: the device flow's answer carries the session (https, or a loopback address).
+* An OpenID Connect provider's `allow.users` lists verified emails or `id/<sub>` (the provider's
+  subject, matched exactly). A bare name is a config error, and never matches an OIDC login:
+  `preferred_username` is often the person's own to set, so someone else could take a listed
+  name before its owner first logged in. **Upgrade note:** replace bare names in an OIDC
+  provider's `allow.users` with the person's email or `id/<sub>`, or the config is refused.
+  GitHub logins are unchanged.
+* Refused attempts at audited actions are in the audit log (`outcome: refused`, best effort,
+  rate-limited): a token or person refused by a route's coarse check (401 or 403: no scope, no
+  role anywhere, no recent login) at approve, override, drain, undrain, requalify, session
+  revoke and secret set/remove, with the run, station (and its lab), session or secret, and the
+  client's address; and the override route's own check of a token's project.
+* Audit log: if appending fails right after a line cut short by a crash was cut off, the cut-off
+  fragment is put back, so the next append still records it as `audit.chain_broken` (with its
+  size and hash) instead of losing it without a trace.
+* Audit log: events by the system actor with no client address, run, job or station detail
+  (`run.untrusted_refused`, a revoked `lease.released`) are rate-limited per subject (the run,
+  the lease), so one run's or lease's events can't use up the others' budget. docs/security.md
+  says how to make the client address the real client's behind a reverse proxy on another host
+  (`FORWARDED_ALLOW_IPS`).
+* Audit log: the config digest in `audit.started` replaces each literal secret with its
+  HMAC-SHA256 under a key private to the daemon (`<home>/audit/digest.key`, 0600, made at first
+  start), so swapping one literal secret for another is a `config.changed`, and the digest can't
+  be used to test guesses. With literal secrets in `config.yaml`, the first start after
+  upgrading records one `config.changed`.
+* Audit log: approval and override events, allowed and refused, carry the run's labs (an
+  approval: the labs that allow the project; an override: the labs its failed jobs ran in). One
+  event per decision: `lab` is the first, and a `labs` detail lists them all when there are
+  several; a lab-admin of any of them reads it (`GET /audit`, `--lab`).
+* A worker killed after an attempt with secrets wrote its record but before the redaction pass
+  also has that attempt removed at its next start.
+
+**Upgrading** (from 0.14 or earlier, coordinators):
+
+* Agents and workers registered before this release have no owner, so the coordinator refuses
+  their tokens until you run, on the coordinator, `jigworks agent adopt <name> --token <its
+  token>` for each one (`jigworks status` lists them).
+* Secrets bound to short refs (`refs: [main]`) must become full refs (`refs/heads/main`), and
+  bare names in an OIDC provider's `allow.users` must become verified emails or `id/<sub>`, or
+  the config is refused.
+* With literal secrets in `config.yaml`, the first start records one `config.changed`.
+
 ## 0.14.2 (Phase 3 M3 closed: every part of the sandbox, on Podman, for Zephyr, ESP-IDF and Yocto)
 
 Untrusted runs now do everything a trusted one does, in the sandbox: prepare the environments
