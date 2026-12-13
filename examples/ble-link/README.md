@@ -3,12 +3,14 @@
 Two two-node topologies over a `ble` medium, from Zephyr's Bluetooth samples (Apache-2.0):
 
 * `hr`: the heart-rate central and peripheral (`hr-central/`, `hr-peripheral/`, unchanged).
-* `write`: the GATT write central and peripheral (`write-central/`, `write-peripheral/`). Two
+* `write`: the GATT write central and peripheral (`write-central/`, `write-peripheral/`). Four
   changes: the peripheral's build finds the shared `gatt_write_common.c` in `write-central/`,
   and the central connects to devices heard at -70 dBm or louder instead of -50 dBm, since
   BabbleSim's default channel puts two devices at -59 dBm (on the bench, the DKs side by side
-  heard each other at -50 dBm, right at the original cutoff). It connects to the first such
-  device: keep other BLE peripherals away from the bench, or it may pick one of them.
+  heard each other at -50 dBm, right at the original cutoff); and it connects only to a device
+  advertising the peripheral's name (`Zephyr GATT Write`), which the peripheral now puts in
+  its advertisement as well as its scan response. It took the first such device
+  before, and on the bench once took a neighbour's BLE device instead of its peripheral.
 
 Each test runs on
 

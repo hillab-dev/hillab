@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include <string.h>
+
 #include <zephyr/kernel.h>
 #include <zephyr/sys/printk.h>
 
@@ -18,9 +20,28 @@ extern struct bt_conn *conn_connected;
 extern uint32_t last_write_rate;
 extern void (*start_scan_func)(void);
 
+/* Jigworks: the peer's advertised name. Connecting to the first connectable device heard
+ * picked a neighbour's BLE device on the bench; this connects only to write-peripheral.
+ */
+#define PEER_NAME "Zephyr GATT Write"
+
+static bool name_found(struct bt_data *data, void *user_data)
+{
+	bool *match = user_data;
+
+	if (data->type == BT_DATA_NAME_COMPLETE &&
+	    data->data_len == sizeof(PEER_NAME) - 1 &&
+	    memcmp(data->data, PEER_NAME, data->data_len) == 0) {
+		*match = true;
+		return false;
+	}
+	return true;
+}
+
 static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 			 struct net_buf_simple *ad)
 {
+	bool match = false;
 	char dev[BT_ADDR_LE_STR_LEN];
 	struct bt_conn *conn;
 	int err;
@@ -37,6 +58,12 @@ static void device_found(const bt_addr_le_t *addr, int8_t rssi, uint8_t type,
 
 	/* connect only to devices in close proximity */
 	if (rssi < -70) {
+		return;
+	}
+
+	/* and only to the write peripheral */
+	bt_data_parse(ad, name_found, &match);
+	if (!match) {
 		return;
 	}
 
