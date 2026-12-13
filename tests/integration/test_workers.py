@@ -199,3 +199,37 @@ def test_without_local_runs_a_whole_run_goes_to_workers(project, home, local_lab
             ), "the daemon laid out an attempt itself"
     finally:
         d.stop()
+
+
+def test_a_worker_registers_what_it_takes_through_the_api(home):
+    """Bench finding: the API's registration model kept only builds and holds, so a real
+    worker's runs and sandbox never reached the coordinator."""
+    from fastapi.testclient import TestClient
+
+    from jigworks.api.app import create_app
+    from jigworks.api.tokens import TokenStore
+    from jigworks.home import Config
+    from jigworks.sched.daemon import Daemon
+
+    d = Daemon(home, Config(), None, poll=False)
+    d.start()
+    try:
+        _, secret = TokenStore(home.tokens).create("w", ["agent"])
+        body = {
+            "name": "sbx",
+            "url": "http://127.0.0.1:9",
+            "key": "k" * 16,
+            "builds": ["command"],
+            "runs": ["sims", "tests"],
+            "sandbox": "podman",
+            "untrusted_only": True,
+        }
+        client = TestClient(create_app(d, tcp=True))
+        r = client.post(
+            "/agents/register", json=body, headers={"Authorization": f"Bearer {secret}"}
+        )
+        assert r.status_code == 200, r.text
+        (w,) = d.build_agents()
+        assert (w.runs, w.sandbox, w.untrusted_only) == (["sims", "tests"], "podman", True)
+    finally:
+        d.stop()

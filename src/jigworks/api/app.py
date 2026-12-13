@@ -66,6 +66,9 @@ class AgentRegistration(BaseModel):
     profile: dict[str, Any] = {}  # its host (decision 0009); older agents send none
     builds: list[str] = []  # a build agent's systems (decision 0011)
     holds: list[str] = []  # and the Yocto work dirs it has
+    runs: list[str] = []  # a worker's other jobs: tests, sims (decision 0015)
+    sandbox: str | None = None  # its sandbox's engine: it takes untrusted work
+    untrusted_only: bool = False  # and nothing else
 
 
 class SubmitRequest(BaseModel):

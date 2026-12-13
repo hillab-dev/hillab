@@ -57,6 +57,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   (`sandbox_unsupported`) until approved. `sandbox.registries` applies to build images too.
 * `jigworks worker --sandbox podman --untrusted-only`: a worker that takes only untrusted runs'
   jobs, so a bench can add a sandbox without moving its trusted builds and tests.
+* Fixed: the coordinator's registration endpoint dropped a worker's `runs`, `sandbox` and
+  `untrusted_only`, so workers registered over the API took no tests or simulations and no
+  untrusted work. Found on the bench.
 * The artifact store gives each writer its own temporary file: a worker's concurrent attempts
   importing the same build no longer collide.
 
