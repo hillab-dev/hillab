@@ -52,10 +52,54 @@ def work_dir(
     return work / "yocto" / key[:16]
 
 
-def caches(home_root: Path) -> tuple[Path, Path]:
-    """(downloads, sstate): shared by every Yocto build on this machine."""
-    root = home_root / "cache" / "yocto"
+def caches(home_root: Path, untrusted: bool = False) -> tuple[Path, Path]:
+    """(downloads, sstate): shared by every Yocto build on this machine; an untrusted run's
+    builds have their own (decision 0015), and read these only as mirrors."""
+    root = home_root / "cache" / ("yocto-untrusted" if untrusted else "yocto")
     return root / "downloads", root / "sstate"
+
+
+UNTRUSTED_KEEP_DAYS = 3  # an untrusted run's work dir, unused this long, is removed
+
+
+def prune_untrusted(work_root: Path, keep_days: float = UNTRUSTED_KEEP_DAYS) -> list[Path]:
+    """Remove untrusted work dirs (``<work>/untrusted/yocto/<key>``) unused for ``keep_days``:
+    a fork's build isn't worth tens of GB for long. A locked one (in use) stays."""
+    import shutil
+    import time
+
+    root = work_root / "untrusted" / "yocto"
+    gone: list[Path] = []
+    if not root.is_dir():
+        return gone
+    cutoff = time.time() - keep_days * 86400
+    for d in sorted(p for p in root.iterdir() if p.is_dir()):
+        lock = d.with_suffix(".lock")
+        try:
+            used = max(d.stat().st_mtime, lock.stat().st_mtime if lock.exists() else 0)
+        except OSError:
+            continue
+        if used >= cutoff:
+            continue
+        with open(lock, "a+") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                continue  # a build has it
+            shutil.rmtree(d, ignore_errors=True)
+            gone.append(d)
+    return gone
+
+
+# An untrusted build's first step, in a sandbox whose only way out is the egress proxy: kas
+# checks the layers out, then bitbake fetches every source the target needs. The build itself
+# then runs with no network. The target: the plan's image, else the kas file's.
+FETCH = (
+    r"""T="${KAS_TARGET:-$(kas dump --format json "$1" | python3 -c 'import json, sys; """
+    r"""t = json.load(sys.stdin).get("target") or "core-image-minimal"; """
+    r"""print(" ".join(t) if isinstance(t, list) else t)')}" && """
+    r'''exec kas shell "$1" -c "bitbake --runall=fetch $T"'''
+)
 
 
 @contextmanager
@@ -74,15 +118,29 @@ LICENSES = {"fsl-eula": 'ACCEPT_FSL_EULA = "1"'}
 _LICENSE_NEEDED = {"fsl-eula": re.compile(r"ACCEPT_FSL_EULA")}
 
 
-def write_site_conf(build_dir: Path, cpus: float | None, licenses: Iterable[str] = ()) -> None:
+def write_site_conf(
+    build_dir: Path,
+    cpus: float | None,
+    licenses: Iterable[str] = (),
+    mirrors: tuple[Path, Path] | None = None,
+) -> None:
     """This machine's share for bitbake: threads and make jobs from ``builds.cpus``, and the
-    licenses its owner accepted (``builds.accept_licenses``)."""
+    licenses its owner accepted (``builds.accept_licenses``). ``mirrors`` (an untrusted
+    build's): the trusted downloads and sstate, read as mirrors, never written."""
     conf = build_dir / "conf"
     conf.mkdir(parents=True, exist_ok=True)
     lines = ["# Written by Jigworks for each build: this machine's limits (config.yaml builds:)."]
     if cpus:
         n = max(1, int(cpus))
         lines += [f'BB_NUMBER_THREADS = "{n}"', f'PARALLEL_MAKE = "-j {n}"']
+    if mirrors is not None:
+        downloads, sstate = mirrors
+        lines += [
+            "# an untrusted build: the trusted caches are mirrors it reads (decision 0015)",
+            'INHERIT += "own-mirrors"',
+            f'SOURCE_MIRROR_URL = "file://{downloads}"',
+            f'SSTATE_MIRRORS ?= "file://.* file://{sstate}/PATH"',
+        ]
     for lic in sorted(set(licenses)):
         lines += [f"# accepted by this machine's owner ({lic})", LICENSES[lic]]
     (conf / "site.conf").write_text("\n".join(lines) + "\n")

@@ -11,7 +11,7 @@ import shlex
 import shutil
 import subprocess
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,8 +54,11 @@ class BuildContext:
     accept_licenses: tuple[str, ...] = ()  # config.yaml builds.accept_licenses (decision 0012)
     source: str | None = None  # the plan's name when its path isn't one (yocto.work_dir)
     # an untrusted build on a sandboxed worker (decision 0015): with ``runtime``, its command
-    # in the sandbox, (image, argv, cwd, env, rw, ro, name) -> (command, what ran it)
-    sandbox: Callable[..., tuple[list[str], dict[str, Any]]] | None = None
+    # in the sandbox: a remote.sandbox.BuildSandbox, (image, argv, cwd, env, rw, ro, name,
+    # **kw) -> (command, what ran it), and its egress(log) for a fetch step
+    sandbox: Any = None
+    # an untrusted Yocto build's mirrors: the trusted downloads/ and sstate/ (their parent)
+    yocto_mirrors: Path | None = None
 
 
 def build_command(
@@ -133,19 +136,13 @@ def run_build(ctx: BuildContext, build: Build, target: str) -> TestRecord:
     if build.system == "yocto" and build.command is None:
         from jigworks.build import yocto
 
+        # an untrusted build (decision 0015): a work dir apart from the trusted ones, and its
+        # old ones go after a few days
+        root = ctx.work
         if ctx.sandbox is not None:
-            log_path.write_text("")
-            record, phase = _new_record(ctx, build, target, started, "yocto")
-            return _broken(
-                record,
-                phase,
-                "an untrusted Yocto build can't run in a sandbox yet (its work dir and sstate "
-                "are shared): approve the commit, or run it as a trusted build",
-                "sandbox_unsupported",
-                t0,
-            )
-
-        d = yocto.work_dir(ctx.work, ctx.plan_root, build.id, target, ctx.source)
+            root = ctx.work / "untrusted"
+            yocto.prune_untrusted(ctx.work)
+        d = yocto.work_dir(root, ctx.plan_root, build.id, target, ctx.source)
         with yocto.locked(d):
             return _run_yocto(ctx, build, target, d, started, t0, log_path)
     with _build_dir(ctx, build, target, source) as tmp_dir:
@@ -441,10 +438,23 @@ def _run_yocto(
     system = yocto.Yocto()
     record, phase = _new_record(ctx, build, target, started, system.runner)
     home_root = ctx.home_root or ctx.work.parent
-    downloads, sstate = yocto.caches(home_root)
+    sandbox = ctx.sandbox
+    downloads, sstate = yocto.caches(home_root, untrusted=sandbox is not None)
+    trusted_caches = (
+        (ctx.yocto_mirrors / "downloads", ctx.yocto_mirrors / "sstate")
+        if ctx.yocto_mirrors is not None
+        else yocto.caches(home_root)
+    )
     for d in (downloads, sstate, work / "build"):
         d.mkdir(parents=True, exist_ok=True)
-    yocto.write_site_conf(work / "build", ctx.cpus, ctx.accept_licenses)
+    # an untrusted build reads the trusted caches as mirrors, through read-only mounts
+    mirrors = tuple(c for c in trusted_caches if c.is_dir()) if sandbox is not None else ()
+    yocto.write_site_conf(
+        work / "build",
+        ctx.cpus,
+        ctx.accept_licenses,
+        mirrors=trusted_caches if len(mirrors) == 2 else None,
+    )
     if ctx.accept_licenses:
         record.environment["accepted_licenses"] = ",".join(sorted(ctx.accept_licenses))
     kasfile = system.command(build, target, work, ctx.plan_root, ctx.plan_root)[2]
@@ -459,6 +469,8 @@ def _run_yocto(
         # gets only that), so stop git at the plan root: always the kas file's directory.
         "GIT_CEILING_DIRECTORIES": str(ctx.plan_root),
     }
+    if sandbox is not None:  # its own caches, never the ones trusted builds write
+        own |= {"DL_DIR": str(downloads), "SSTATE_DIR": str(sstate)}
     base = dict(os.environ if ctx.base_env is None else ctx.base_env)
     engine = None
     if ctx.runtime is not None:
@@ -480,7 +492,25 @@ def _run_yocto(
         memory=ctx.memory,
     )
 
-    def argv(kas_args: list[str], name: str) -> list[str]:
+    def argv(kas_args: list[str], name: str, egress_dir: Path | None = None) -> list[str]:
+        if sandbox is not None:
+            assert ctx.runtime is not None
+            # as the worker's own user (bitbake refuses root); the kas image's entrypoint
+            # runs the command; writable: its work dir and the untrusted caches only
+            cmd, ran = sandbox(
+                ctx.runtime.image,
+                ["kas", *kas_args] if kas_args[0] != "sh" else kas_args,
+                ctx.plan_root,
+                own,
+                [work, downloads, sstate],
+                list(mirrors),
+                name,
+                network="egress" if egress_dir is not None else "none",
+                egress_dir=egress_dir,
+                as_user=True,
+            )
+            record.environment["sandbox"] = {**ran, "image": ctx.runtime.image}
+            return cmd
         if engine is None:
             return ["kas", *kas_args]
         # the kas image's entrypoint runs kas with these arguments
@@ -502,8 +532,28 @@ def _run_yocto(
     deadline = t0 + ctx.timeout_s
     name = f"jw-build-{ctx.job_id}-{ctx.attempt}".lower()
     rc: int | None = 0
-    with log_path.open("w") as log:
-        for attempt in (1, 2):
+    log_path.write_text("")
+    # append only: the egress proxy writes its lines into this log too
+    with log_path.open("a") as log:
+        if sandbox is not None:
+            # the layers and every source, through the egress proxy; then the build, offline
+            log.write(
+                "# an untrusted build: fetching through the egress proxy, then building "
+                "with no network (decision 0015)\n"
+            )
+            log.flush()
+            with sandbox.egress(log_path) as egress_dir:
+                cmd = argv(
+                    ["sh", "-c", yocto.FETCH, "jw-fetch", kasfile], f"{name}-fetch", egress_dir
+                )
+                log.write(f"$ {shlex.join(cmd)}\n")
+                log.flush()
+                rc = _run_logged(cmd, ctx.plan_root, env, log, deadline, engine, f"{name}-fetch")
+            log.flush()
+            if rc != 0:
+                log.write(f"\n# fetching failed (exit {rc})\n")
+    with log_path.open("a") as log:
+        for attempt in (1, 2) if rc == 0 else ():
             # what a build killed before this one left half-written goes first (yocto.py)
             marker = work / yocto.MARKER
             if marker.exists():

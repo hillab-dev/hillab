@@ -18,6 +18,8 @@ import hashlib
 import importlib.metadata
 import os
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol
@@ -121,9 +123,11 @@ class Backend(Protocol):
         network_admin: bool = False,
         workdir: Path | None = None,
         egress_dir: Path | None = None,
+        as_user: bool = False,
     ) -> list[str]:
         """A host command that runs ``inner`` in the sandbox ``name`` and exits with it. With
-        ``network="egress"``, its way out is the proxy socket in ``egress_dir`` (egress.py)."""
+        ``network="egress"``, its way out is the proxy socket in ``egress_dir`` (egress.py).
+        ``as_user``: as the worker's own uid, not the sandbox's root (bitbake refuses root)."""
         ...
 
     def adopt(self, image: str) -> Prepared:
@@ -190,6 +194,7 @@ class OciBackend:
         network_admin: bool = False,
         workdir: Path | None = None,
         egress_dir: Path | None = None,
+        as_user: bool = False,
     ) -> list[str]:
         from jigworks.remote import egress
         from jigworks.station.container import LABEL
@@ -216,7 +221,16 @@ class OciBackend:
             argv += ["--memory", cfg.memory, "--memory-swap", cfg.memory]
         for t in ("/tmp", INSIDE_HOME):
             argv += ["--tmpfs", f"{t}:rw,size={cfg.tmpfs},mode=1777"]
-        if e is not None and e.maps_user:  # rootful: as the worker's user, so mounts stay its
+        if as_user and cli.endswith("podman") and not (e is not None and e.maps_user):
+            # the worker's uid inside too (its mounts writable), with no capability to change it
+            argv += ["--userns", "keep-id", "--user", f"{os.getuid()}:{os.getgid()}"]
+        elif as_user and not (e is not None and e.maps_user):
+            raise SandboxError(
+                "sandbox_unsupported",
+                f"{e.name if e is not None else cli} can't run a sandbox as the worker's own user "
+                "(rootless Docker has no keep-id): an untrusted Yocto build needs Podman",
+            )
+        elif e is not None and e.maps_user:  # rootful: as the worker's user, so mounts stay its
             argv += ["--user", f"{os.getuid()}:{os.getgid()}"]
         for k, v in sorted(labels.items()):
             argv += ["--label", f"{LABEL}.{k}={v}"]
@@ -336,34 +350,66 @@ class Sandbox:
             return runtime.model_copy(update={"engine": self.engine_name})
         return ContainerRuntime(image=image, engine=self.engine_name)  # type: ignore[arg-type]
 
-    def build_wrap(self, labels: dict[str, str]) -> Any:
+    def build_wrap(self, labels: dict[str, str], coordinator: str | None = None) -> BuildSandbox:
         """The runner's hook (``BuildContext.sandbox``): a build's command in a sandbox, its
         build dir the only writable mount."""
+        return BuildSandbox(self, labels, coordinator)
 
-        def wrap(
-            image: str,
-            argv: list[str],
-            cwd: Path,
-            env: dict[str, str],
-            rw: list[Path],
-            ro: list[Path],
-            name: str,
-        ) -> tuple[list[str], dict[str, Any]]:
-            prep = self.backend.adopt(image)
-            cmd = self.argv(
-                prep,
-                name,
-                argv,
-                rw=rw,
-                ro=[*ro, cwd],
-                socket_dir=None,
-                env=env,
-                labels={**labels, "sandbox": "1"},
-                workdir=cwd,
-            )
-            return cmd, self.backend.describe(prep)
 
-        return wrap
+class BuildSandbox:
+    """``BuildContext.sandbox``: ``(image, argv, cwd, env, rw, ro, name, **kw) -> (command,
+    what ran it)``; ``egress(log)`` is the proxy a fetch step goes out through."""
+
+    def __init__(self, sb: Sandbox, labels: dict[str, str], coordinator: str | None):
+        self.sb = sb
+        self.labels = labels
+        self.coordinator = coordinator
+
+    def __call__(
+        self,
+        image: str,
+        argv: list[str],
+        cwd: Path,
+        env: dict[str, str],
+        rw: list[Path],
+        ro: list[Path],
+        name: str,
+        *,
+        network: Network = "none",
+        egress_dir: Path | None = None,
+        as_user: bool = False,
+    ) -> tuple[list[str], dict[str, Any]]:
+        prep = self.sb.backend.adopt(image)
+        cmd = self.sb.argv(
+            prep,
+            name,
+            argv,
+            rw=rw,
+            ro=[*ro, cwd],
+            socket_dir=None,
+            env=env,
+            labels={**self.labels, "sandbox": "1"},
+            workdir=cwd,
+            network=network,
+            egress_dir=egress_dir,
+            as_user=as_user,
+        )
+        return cmd, self.sb.backend.describe(prep)
+
+    @contextmanager
+    def egress(self, log: Path) -> Iterator[Path]:
+        """The egress proxy for one step, logging to ``log``: yields its socket's directory."""
+        import shutil
+        import tempfile
+
+        from jigworks.remote.egress import EgressProxy
+
+        tmp = Path(tempfile.mkdtemp(prefix="jw-egress-", dir="/tmp"))  # a socket's path is short
+        try:
+            with EgressProxy(tmp / "egress.sock", log, deny=_host_addresses(self.coordinator)):
+                yield tmp
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 def _host_addresses(url: str | None) -> list[str]:

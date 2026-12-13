@@ -323,3 +323,112 @@ def test_kas_in_a_container_runs_as_kas_container_does(tmp_path):
     assert argv[argv.index("--user") + 1] == "0:0"
     assert f"USER_ID={os.getuid()}" in argv and f"GROUP_ID={os.getgid()}" in argv
     assert not any(a.startswith("HOME=") for a in argv)  # the entrypoint's user has one
+
+
+class _Sandbox:
+    """A BuildSandbox stand-in: records each step, runs kas itself on this host."""
+
+    def __init__(self) -> None:
+        self.steps: list[dict] = []
+        self.egress_logs: list[Path] = []
+
+    def __call__(self, image, argv, cwd, env, rw, ro, name, **kw):
+        self.steps.append({"argv": argv, "rw": rw, "ro": ro, "env": dict(env), **kw})
+        return (["true"] if argv[0] == "sh" else argv), {"backend": "oci", "engine": "podman"}
+
+    from contextlib import contextmanager
+
+    @contextmanager
+    def egress(self, log):
+        self.egress_logs.append(log)
+        yield Path("/tmp/jw-egress-x")
+
+
+def test_an_untrusted_yocto_build_fetches_through_egress_then_builds_offline(
+    fake_kas, tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from jigworks.plan.models import ContainerRuntime
+
+    monkeypatch.setattr(
+        "jigworks.station.container.ContainerEngine",
+        lambda rt: SimpleNamespace(remove=lambda name: False, name="podman"),
+    )
+    (tmp_path / "proj").mkdir()
+    (tmp_path / "proj" / "img.yml").write_text("header: {version: 14}\n")
+    trusted = tmp_path / "home" / "cache" / "yocto"
+    for d in ("downloads", "sstate"):
+        (trusted / d).mkdir(parents=True)
+    build = Build(id="img", system="yocto", kas="img.yml", machine="qemuarm64")
+    ctx = _ctx(tmp_path, build)
+    ctx.runtime = ContainerRuntime(image="ghcr.io/siemens/kas/kas:5.5", engine="podman")
+    sb = _Sandbox()
+    ctx.sandbox = sb
+    rec = run_build(ctx, build, "qemuarm64")
+    log = (tmp_path / "attempts" / "j_1" / "attachments" / "build.log").read_text()
+    assert rec.status == "passed", (rec.message, log)
+    fetch, build_step = sb.steps[0], sb.steps[1]
+    # 1. layers and sources through the egress proxy, logging into the build log
+    assert fetch["network"] == "egress" and fetch["argv"][:3] == ["sh", "-c", yocto.FETCH]
+    assert sb.egress_logs == [tmp_path / "attempts" / "j_1" / "attachments" / "build.log"]
+    # 2. the build: no network, as the worker's own user
+    assert build_step["network"] == "none" and build_step["argv"][:2] == ["kas", "build"]
+    assert all(s["as_user"] for s in sb.steps)
+    # apart from trusted builds: its work dir and caches; the trusted caches only read
+    work = Path(rec.environment["build_dir"])
+    assert work.parent == tmp_path / "home" / "work" / "untrusted" / "yocto"
+    mine = tmp_path / "home" / "cache" / "yocto-untrusted"
+    assert set(build_step["rw"]) == {work, mine / "downloads", mine / "sstate"}
+    assert set(build_step["ro"]) == {trusted / "downloads", trusted / "sstate"}
+    assert build_step["env"]["DL_DIR"] == str(mine / "downloads")
+    assert build_step["env"]["SSTATE_DIR"] == str(mine / "sstate")
+    site = (work / "build" / "conf" / "site.conf").read_text()
+    assert f'SOURCE_MIRROR_URL = "file://{trusted / "downloads"}"' in site
+    assert f"file://{trusted / 'sstate'}/PATH" in site
+    assert rec.environment["sandbox"]["backend"] == "oci"
+
+
+def test_a_failed_fetch_ends_an_untrusted_yocto_build(fake_kas, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from jigworks.plan.models import ContainerRuntime
+
+    monkeypatch.setattr(
+        "jigworks.station.container.ContainerEngine",
+        lambda rt: SimpleNamespace(remove=lambda name: False, name="podman"),
+    )
+
+    class Refused(_Sandbox):
+        def __call__(self, image, argv, cwd, env, rw, ro, name, **kw):
+            cmd, ran = super().__call__(image, argv, cwd, env, rw, ro, name, **kw)
+            return (["false"] if argv[0] == "sh" else cmd), ran
+
+    (tmp_path / "proj").mkdir()
+    (tmp_path / "proj" / "img.yml").write_text("header: {version: 14}\n")
+    build = Build(id="img", system="yocto", kas="img.yml", machine="qemuarm64")
+    ctx = _ctx(tmp_path, build)
+    ctx.runtime = ContainerRuntime(image="ghcr.io/siemens/kas/kas:5.5", engine="podman")
+    ctx.sandbox = sb = Refused()
+    rec = run_build(ctx, build, "qemuarm64")
+    assert rec.status == "failed" and len(sb.steps) == 1  # no build after it
+    assert (
+        "fetching failed"
+        in (tmp_path / "attempts" / "j_1" / "attachments" / "build.log").read_text()
+    )
+
+
+def test_old_untrusted_work_dirs_go(tmp_path):
+    import time
+
+    root = tmp_path / "work" / "untrusted" / "yocto"
+    old, new = root / "a", root / "b"
+    for d in (old, new):
+        d.mkdir(parents=True)
+    t = time.time() - 4 * 86400
+    os.utime(old, (t, t))
+    assert yocto.prune_untrusted(tmp_path / "work") == [old]
+    assert new.is_dir() and not old.exists()
+    # never a trusted one
+    (tmp_path / "work" / "yocto" / "c").mkdir(parents=True)
+    assert yocto.prune_untrusted(tmp_path / "work") == []

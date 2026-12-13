@@ -544,6 +544,18 @@
           "default": false,
           "title": "Trusted",
           "type": "boolean"
+        },
+        "yocto_mirrors": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Yocto Mirrors"
         }
       },
       "title": "SandboxConfig",

@@ -145,6 +145,9 @@ class SandboxConfig(BaseModel):
     # the OCI runtime the engine runs the sandbox with (decision 0015, section 6): the engine's
     # default (crun or runc), or runsc (gVisor), kata, ...
     runtime: str | None = None
+    # the trusted Yocto caches (a directory with downloads/ and sstate/, like a home's
+    # cache/yocto) untrusted builds read as mirrors, read-only; default: this home's own
+    yocto_mirrors: str | None = None
     # registries an untrusted plan's runtime image may come from (a prefix each); empty: any
     registries: list[str] = Field(default_factory=list)
     trusted: bool = False  # sandbox trusted runs' attempts too

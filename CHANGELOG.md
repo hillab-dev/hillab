@@ -4,6 +4,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+* Untrusted Yocto builds run in the sandbox (decision 0015): kas and `bitbake --runall=fetch`
+  through the egress proxy, then the build with no network, as the worker's own user (Podman's
+  keep-id). Their own work dir (`<work>/untrusted/yocto/`, pruned after 3 days) and caches
+  (`cache/yocto-untrusted/`); the trusted downloads and sstate are read-only mirrors
+  (`sandbox.yocto_mirrors`). Before, they were `broken` (`sandbox_unsupported`).
 * Untrusted runs prepare the environments they need (decision 0015, section 6): a new west
   manifest or Zephyr version, an ESP-IDF release. Each command runs in a sandbox whose only way
   out is the worker's egress proxy (`remote/egress.py`): HTTPS to public addresses only, never

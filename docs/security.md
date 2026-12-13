@@ -56,8 +56,10 @@ the coordinator.
   connection in the environment's build log. It is kept in the worker's `envs-untrusted/`,
   which trusted runs never use. The untrusted west manifest, `pip` packages and SDK scripts
   run there, and nowhere else.
-* **Yocto.** An untrusted Yocto build isn't sandboxed yet (its work dir and sstate are shared):
-  it is `broken` (`sandbox_unsupported`) until the commit is approved.
+* **Yocto.** An untrusted Yocto build fetches its layers and sources through the egress proxy,
+  then builds with no network, in a work dir and caches of its own; the trusted downloads and
+  sstate are mounted read-only as mirrors. It needs a Podman worker (the build runs as the
+  worker's own user). Its old work dirs go after 3 days.
 * **The source.** The coordinator packs the commit's files for the worker without following
   symlinks: a link inside the tree goes as a link, one leading out of it (to a coordinator
   file, say) is left out. The commit's own `.west/` never chooses the workspace: it is the

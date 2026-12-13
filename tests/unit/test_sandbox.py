@@ -271,3 +271,34 @@ def test_backends_are_named_and_the_network_policy_is_explicit(tmp_path):
             network="egress",
         )
     assert e.value.code == "sandbox_setup_failed"
+
+
+def test_a_yocto_sandbox_runs_as_the_workers_own_user_on_podman_only(tmp_path):
+    import pytest
+
+    from jigworks.remote.sandbox import SandboxError
+
+    sb = Sandbox("podman", SandboxConfig(), tmp_path)
+    argv = sb.argv(
+        _prep(),
+        "n",
+        ["kas", "build"],
+        rw=[],
+        ro=[],
+        socket_dir=None,
+        env={},
+        labels={},
+        as_user=True,
+    )
+    assert argv[argv.index("--userns") + 1] == "keep-id"
+    assert argv[argv.index("--user") + 1] == f"{os.getuid()}:{os.getgid()}"
+    assert "--cap-drop" in argv and "--cap-add" not in argv  # nothing to switch users with
+    docker = Sandbox("docker", SandboxConfig(), tmp_path)
+    prep = Prepared(
+        "sha256:abc", "img", SimpleNamespace(cli="/usr/bin/docker", name="docker", maps_user=False)
+    )
+    with pytest.raises(SandboxError) as e:
+        docker.argv(
+            prep, "n", ["kas"], rw=[], ro=[], socket_dir=None, env={}, labels={}, as_user=True
+        )
+    assert e.value.code == "sandbox_unsupported"

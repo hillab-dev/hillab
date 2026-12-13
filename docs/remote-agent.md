@@ -152,6 +152,7 @@ sandbox:
     esp-idf: docker.io/espressif/idf:v6.1.1@sha256:...
   registries: [ghcr.io/embeddedcontainers/, docker.io/espressif/]   # images may come only from these
   runtime: null    # the engine's OCI runtime: its default (crun, runc), or runsc (gVisor), kata
+  yocto_mirrors: /srv/jigworks/yocto-trusted   # trusted downloads/ and sstate/, read-only
   cpus: 2
   memory: 4g
   pids: 1024
@@ -166,7 +167,9 @@ mount. The image's entrypoint runs first, as in a trusted container build (the E
 sets up `idf.py` there). They use the environments trusted runs prepared on that worker,
 read-only; one that isn't there is prepared in a sandbox whose only way out is the worker's
 egress proxy (public HTTPS only), into `envs-untrusted/` and `toolchains-untrusted/` under
-the worker's home, which only untrusted runs use. Yocto isn't sandboxed yet.
+the worker's home, which only untrusted runs use. An untrusted Yocto build (`--builds
+yocto`, Podman only) fetches through the egress proxy, then builds offline in a work dir and
+caches of its own; `sandbox.yocto_mirrors` names trusted caches it reads as mirrors.
 
 `--untrusted-only` makes a sandboxed worker take nothing else: trusted runs keep running where
 they did (on the coordinator, or on the workers and agents that took them before). That is

@@ -188,6 +188,17 @@ backend.
   store and never writes them (no `_stash` into the store). Trusted runs never list the
   untrusted directories; untrusted runs use both. A preparation that fails, a refusal by the
   proxy included, is the run's own failure (`environment_failed`), not a station's.
+* **Untrusted Yocto builds** (homelab) take two steps on a worker of their own. First kas
+  checks the layers out and `bitbake --runall=fetch` downloads every source, in an `egress`
+  sandbox; then the build runs with no network. Both run as the worker's own user (Podman's
+  `--userns keep-id`: bitbake refuses root, and the kas image's entrypoint switches users only
+  when asked to), so only Podman can run them. They use their own work dir
+  (`<work>/untrusted/yocto/<key>`, removed after 3 days unused) and their own downloads and
+  sstate (`cache/yocto-untrusted/`); the trusted ones are mounted read-only and read as
+  mirrors (`SOURCE_MIRROR_URL`, `SSTATE_MIRRORS`), never written. The sandboxed worker runs as
+  a separate user, not in the `docker` group (on homelab, the agent's user is: an escape as it
+  would be root), and sees the trusted caches through a read-only bind mount
+  (`sandbox.yocto_mirrors`), nothing else of the agent's.
 * **The interface** (`remote/sandbox.py`). The worker and the build runner talk only to it,
   never to an engine:
   * `check()`: at the worker's start, that the backend works and is unprivileged;

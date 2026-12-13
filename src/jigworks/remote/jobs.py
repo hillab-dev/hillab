@@ -296,7 +296,7 @@ class AgentJobs:
                     message=str(e),
                     diagnoses=[DiagnosisRecord(code=e.code, kind="test", message=str(e))],
                 )
-            wrap = self.sandbox.build_wrap({**owner_labels(), "job": job_id})
+            wrap = self.sandbox.build_wrap({**owner_labels(), "job": job_id}, self.coordinator)
             if not trusted:
                 # an environment it needs and nobody prepared: in an egress sandbox, into
                 # this worker's untrusted environments (decision 0015, section 6)
@@ -358,6 +358,8 @@ class AgentJobs:
             source=str(body.get("source_name") or "") or None,
         )
         ctx.sandbox = wrap
+        if wrap is not None and self.sandbox is not None and self.sandbox.cfg.yocto_mirrors:
+            ctx.yocto_mirrors = Path(self.sandbox.cfg.yocto_mirrors).expanduser()
         # the coordinator's provenance of the source (toolchain pin, its tools) beside this
         # machine's own, which the build ran with
         ctx.environment = {**dict(body.get("environment") or {}), **ctx.environment}
