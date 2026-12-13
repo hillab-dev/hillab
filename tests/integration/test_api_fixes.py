@@ -162,3 +162,67 @@ def test_post_runs_validates_ref_and_commit_as_submit_does(home):
     api = TestClient(create_app(d, tcp=True))
     ok = {"repo": REPO, "ref": "refs/heads/main", "commit": "0f3c2a9d1b7e"}
     assert api.post("/runs", json=ok, headers=h).status_code == 201
+
+
+# ------------------------------------------------------------------ refused required actions
+def test_a_token_override_refused_by_the_route_is_audited(home, fake_lab):
+    """The override route's own check (a token for another project) records run.overridden,
+    refused, with the run's project."""
+    from jigworks.records.models import RunRecord
+    from jigworks.records.writer import ResultsTree
+
+    ResultsTree(home.results).write_run(
+        RunRecord(run_id="r_x1", project="p", repo=REPO, outcome="incomplete", event="manual")
+    )
+    d = Daemon(home, Config(repos=[RepoConfig(url=REPO)]), fake_lab, poll=False)
+    d.start()
+    try:
+        _, secret = TokenStore(home.tokens).create("ci", ["lab"], projects=["other"])
+        api = TestClient(create_app(d, tcp=True))
+        r = api.post(
+            "/runs/r_x1/override",
+            json={"reason": "flaky"},
+            headers={"Authorization": f"Bearer {secret}"},
+        )
+    finally:
+        d.stop()
+    assert r.status_code == 403, r.text
+    got = [e for e in audit_events(home) if e["kind"] == "run.overridden"]
+    assert [(e["outcome"], e["subject"], e["project"], e["actor"]["name"]) for e in got] == [
+        ("refused", {"kind": "run", "id": "r_x1"}, "fw", "ci")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "kind"),
+    [
+        ("POST", "/stations/fake-bench~nrf-a/drain", {"reason": "x"}, "station.drained"),
+        ("POST", "/stations/fake-bench~nrf-a/undrain", {}, "station.returned"),
+        ("POST", "/runs/r_none/override", {"reason": "x"}, "run.overridden"),
+        ("POST", "/approvals", {"commit": "abcdef1", "repo": REPO}, "run.approved"),
+    ],
+)
+def test_need_refusals_of_required_actions_are_audited(daemon, home, method, path, body, kind):
+    """A token without the scope (403), or no credential (401), at a route whose action leads
+    to a required audit kind: recorded as that kind, refused, with the lab where known."""
+    _, reader = TokenStore(home.tokens).create("reader", ["read"])
+    api = TestClient(create_app(daemon, tcp=True))
+    r = api.request(method, path, json=body, headers={"Authorization": f"Bearer {reader}"})
+    assert r.status_code == 403, r.text
+    r = api.request(method, path, json=body)
+    assert r.status_code == 401, r.text
+    got = [e for e in audit_events(home) if e["kind"] == kind]
+    assert [e["outcome"] for e in got] == ["refused", "refused"], got
+    assert got[0]["actor"]["name"] == "reader" and "lab" in got[0]["details"]["reason"]
+    assert got[1]["actor"]["kind"] == "system" and got[1]["details"]["client_addr"]
+    if "/stations/" in path:
+        assert {e["lab"] for e in got} == {"fake-bench"}
+        assert got[0]["subject"] == {"kind": "station", "id": "fake-bench/nrf-a"}
+
+
+def test_need_refusals_of_reads_and_best_effort_actions_are_not_audited_as_required(daemon, home):
+    """A refused read isn't an attempt at a required action: nothing recorded."""
+    api = TestClient(create_app(daemon, tcp=True))
+    assert api.get("/runs").status_code == 401
+    assert api.get("/stations").status_code == 401
+    assert [e for e in audit_events(home) if e.get("outcome") == "refused"] == []

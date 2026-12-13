@@ -11,6 +11,7 @@ The OpenAPI document (``/openapi.json``) is generated from these models and comm
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -206,15 +207,65 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     socket_user = local_principal()
 
-    def need(action: str) -> Callable[[Request], Principal]:
+    def refused_at(request: Request) -> tuple[Any, str | None, str | None]:
+        """The audit subject, lab and project a refused request names in its path, if any."""
+        from jigworks.audit import Subject
+
+        params = request.path_params
+        lab: str | None = None
+        project: str | None = params.get("project")
+        subject: Any = None
+        try:
+            if "run_id" in params:
+                subject = Subject("run", params["run_id"])
+                path = daemon.home.results / "runs" / params["run_id"] / "run.json"
+                if "/" not in params["run_id"] and path.is_file():
+                    project = daemon.config.project_of(json.loads(path.read_text()).get("repo"))
+            elif "station_id" in params:
+                sid = params["station_id"].replace("~", "/")
+                subject, lab = Subject("station", sid), daemon.station_lab(sid)
+            elif "session_id" in params:
+                subject = Subject("session", params["session_id"])
+            elif project is not None and "name" in params:
+                subject = Subject("secret", f"{project}/{params['name']}")
+        except Exception as e:  # best effort: the refusal stands without them
+            logging.getLogger("jigworks.api").debug("a refusal's subject: %s", e)
+        return subject, lab, project
+
+    def need(action: str, refused: str | None = "") -> Callable[[Request], Principal]:
         """The caller, if it may do ``action`` somewhere (decision 0016, section 4.4): the Unix
         socket's user, a token (its scope, as before), or a person's session. The route then
-        checks the run, job, station or lease it loads."""
+        checks the run, job, station or lease it loads.
+
+        A refusal (401, 403) of a request that changes something is audited as ``refused``
+        (``outcome: refused``), by default as the action's required kind
+        (``policy.refused_as``); ``refused`` names another kind, None: not audited."""
         scope_name = policy.ACTION_SCOPE[action]
 
         def check(request: Request) -> Principal:
             if not tcp:
                 return socket_user
+            caller: list[Principal] = []
+            try:
+                return authorize(request, caller)
+            except HTTPException as e:
+                kind = policy.refused_as(action, request.method) if refused == "" else refused
+                if kind:
+                    from jigworks.audit import SYSTEM
+
+                    subject, lab, project = refused_at(request)
+                    policy.audit_refused(
+                        kind,
+                        caller[0] if caller else SYSTEM,
+                        subject,
+                        project,
+                        str(e.detail),
+                        lab=lab,
+                        client_addr=request.client.host if request.client else None,
+                    )
+                raise
+
+        def authorize(request: Request, caller: list[Principal]) -> Principal:
             auth = request.headers.get("authorization")
             bearer = ""
             if auth is not None:
@@ -231,6 +282,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             if bearer.startswith(SESSION_PREFIX) or (not bearer and request.cookies.get(COOKIE)):
                 p = sessions.resolve(request, bearer or None) if sessions is not None else None
                 if p is not None and sessions is not None:
+                    caller.append(p)
                     why = sessions.check_csrf(request, p, via_bearer=bool(bearer))
                     if why:
                         raise HTTPException(403, why)
@@ -239,6 +291,8 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                 p = from_token(entry) if entry is not None else None
             if p is None:
                 raise HTTPException(401, "a valid token is required (Authorization: Bearer ...)")
+            if not caller:
+                caller.append(p)
             if p.kind == "person":  # sensitive actions need a recent login (0016, 3.3)
                 from jigworks.auth.sessions import require_fresh
 
@@ -259,7 +313,9 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     lease_scope = Depends(need("lease"))
     approve_scope = Depends(need("approve"))
     override_scope = Depends(need("override"))
-    operate_scope = Depends(need("station.operate"))
+    operate_scope = Depends(need("station.operate"))  # a refusal: station.drained
+    undrain_scope = Depends(need("station.operate", refused="station.returned"))
+    requalify_scope = Depends(need("station.operate", refused="station.requalified"))
     agent_scope = Depends(need("agent.register"))
     shutdown_scope = Depends(need("shutdown"))
 
@@ -544,7 +600,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return SubmitResponse(run_id=daemon.submit(data, principal=token))
 
     @app.post("/stations/{station_id}/requalify")
-    def requalify(station_id: str, token: Principal = operate_scope) -> dict[str, Any]:
+    def requalify(station_id: str, token: Principal = requalify_scope) -> dict[str, Any]:
         """Return a quarantined or suspect station to ready after repeated canary cycles pass."""
         sid = station_lab(token, station_id, "station.operate", "station.requalified")
         try:
@@ -570,7 +626,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     @app.post("/stations/{station_id}/undrain")
     def undrain(
-        station_id: str, body: ByRequest, token: Principal = operate_scope
+        station_id: str, body: ByRequest, token: Principal = undrain_scope
     ) -> dict[str, Any]:
         """Return a drained station to scheduling."""
         from jigworks.sched.operator import OperatorError
@@ -681,8 +737,14 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
         run_rec = run_json(run_id)  # 404 for unknown (or malformed) ids
         if not policy.may_override(token, run_rec, daemon.config):
+            from jigworks.audit import Subject
+
             project = project_of(run_rec)
-            raise forbid(token, f"project {project!r}" if project else "a local directory's runs")
+            err = forbid(token, f"project {project!r}" if project else "a local directory's runs")
+            policy.audit_refused(
+                "run.overridden", token, Subject("run", run_id), project, str(err.detail)
+            )
+            raise err
         by = token.name if tcp else (body.by or getpass.getuser())
         try:
             run = daemon.override(run_id, by=by, reason=body.reason, principal=token)

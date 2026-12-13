@@ -42,6 +42,17 @@ def _loopback(host: str | None) -> bool:
         return False
 
 
+def session_transport_error(url: str) -> str | None:
+    """Why a login session may not travel to ``url`` (None: it may): https, or this machine."""
+    parts = urlsplit(url)
+    if parts.scheme == "https" or _loopback(parts.hostname):
+        return None
+    return (
+        f"refusing to send your login session over plain {parts.scheme or 'http'} to "
+        f"{parts.hostname}: use the coordinator's https:// URL"
+    )
+
+
 def check_transport(url: str, credential: str | None) -> str | None:
     """Is it safe to send ``credential`` to ``url``? A person's session (``jwsess_``) goes over
     https only, or to this machine: raises DaemonError. A token over plain http to another
@@ -52,10 +63,7 @@ def check_transport(url: str, credential: str | None) -> str | None:
     if not credential or parts.scheme == "https" or _loopback(parts.hostname):
         return None
     if credential.startswith(SESSION_PREFIX):
-        raise DaemonError(
-            f"refusing to send your login session over plain {parts.scheme or 'http'} to "
-            f"{parts.hostname}: use the coordinator's https:// URL"
-        )
+        raise DaemonError(session_transport_error(url))
     return (
         f"warning: sending a token over plain {parts.scheme or 'http'} to {parts.hostname}: "
         "anyone on the path can read it; use the coordinator's https:// URL"
