@@ -204,6 +204,10 @@ class Daemon:
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
         self.writer.acquire("daemon")
+        from jigworks.auth.roles import token_warnings
+
+        for w in token_warnings(self.config, self.home.tokens):
+            log.warning("tokens: %s", w)
         if self.config.audit.enabled:
             from jigworks import audit
             from jigworks.audit.sink import open_sink
@@ -923,7 +927,13 @@ class Daemon:
             checked.add(run.commit)
             if store.get(repo.url, run.commit) is not None:
                 continue
-            c = approver(forge, forge.comments(PullRequest(run.pr)), run.commit)
+            c = approver(
+                forge,
+                forge.comments(PullRequest(run.pr)),
+                run.commit,
+                author=run.author,  # never the PR's own author (decision 0016, section 4.3)
+                maintainers_approve="maintainer" in repo.policy.approve,
+            )
             if c is not None:
                 try:
                     self.approve(run.commit, by=c.author, via=f"PR comment {c.id}")
