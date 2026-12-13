@@ -38,8 +38,13 @@ if TYPE_CHECKING:
 
 from jigworks.sched.engine import Priority
 
-
 # ------------------------------------------------------------------ models
+# A commit is hex; a ref is what git names one. Neither may look like an option to git. Shared by
+# POST /runs and POST /submit.
+COMMIT = r"^[0-9a-fA-F]{7,64}$"
+REF = r"^[A-Za-z0-9_][A-Za-z0-9_./+@-]{0,254}$"
+
+
 class FiltersIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     tests: list[str] | None = None
@@ -79,9 +84,9 @@ class SubmitRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     repo: str | None = Field(None, description="Repo URL; over TCP one of the daemon's repos")
-    ref: str | None = None
-    commit: str | None = None
-    event: str = "manual"
+    ref: str | None = Field(None, pattern=REF)
+    commit: str | None = Field(None, pattern=COMMIT)
+    event: str = Field("manual", description="Over TCP always manual (another is refused)")
     filters: FiltersIn = Field(default_factory=FiltersIn)
     station: str | None = None
     priority: Priority = "interactive"
@@ -139,6 +144,9 @@ class ReproRequest(ByRequest):
 
 class ApproveRequest(BaseModel):
     commit: str = Field(min_length=7, max_length=40, description="SHA (or a 7+ digit prefix)")
+    repo: str | None = Field(
+        None, description="The repo the commit waits in; needed if it waits in more than one"
+    )
     by: str | None = None  # Unix socket only; over TCP it's the token's name
 
 
@@ -207,8 +215,17 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         def check(request: Request) -> Principal:
             if not tcp:
                 return socket_user
-            auth = request.headers.get("authorization", "")
-            bearer = auth.removeprefix("Bearer ").strip() if auth else ""
+            auth = request.headers.get("authorization")
+            bearer = ""
+            if auth is not None:
+                # a header that's there must be a usable bearer: never fall through to the
+                # cookie (which would skip its CSRF check, a header-less browser request's)
+                scheme, _, cred = auth.strip().partition(" ")
+                bearer = cred.strip()
+                if scheme.lower() != "bearer" or not bearer:
+                    raise HTTPException(
+                        401, "a valid token is required (Authorization: Bearer ...)"
+                    )
             p: Principal | None = None
             sessions = getattr(daemon, "sessions", None)
             if bearer.startswith(SESSION_PREFIX) or (not bearer and request.cookies.get(COOKIE)):
@@ -226,7 +243,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                 from jigworks.auth.sessions import require_fresh
 
                 require_fresh(p, action, daemon.config)
-            if not policy.allows(p, action):
+            if not policy.may(p, action):
                 if p.kind == "token":
                     raise HTTPException(403, f"token {p.name!r} lacks scope {scope_name!r}")
                 raise HTTPException(403, f"{p.name} may not {action}")
@@ -273,15 +290,20 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     def forbid(token: Principal, what: str) -> HTTPException:
         return HTTPException(403, f"{token.kind} {token.name!r} may not act on {what}")
 
-    def station_lab(token: Principal, station_id: str, action: str) -> str:
+    def station_lab(token: Principal, station_id: str, action: str, audit: str = "") -> str:
         """The station's id, after checking the caller may do ``action`` in its lab (404: no
-        station)."""
+        station). ``audit``: the event kind a refusal is recorded as (``outcome: refused``)."""
         sid = station_id.replace("~", "/")
         lab = daemon.station_lab(sid)
         if lab is None:
             raise HTTPException(404, f"no station {station_id}")
         if not policy.may(token, action, lab=lab, config=daemon.config):
-            raise forbid(token, f"lab {lab!r}")
+            err = forbid(token, f"lab {lab!r}")
+            if audit:
+                from jigworks.audit import Subject
+
+                policy.audit_refused(audit, token, Subject("station", sid), None, str(err.detail))
+            raise err
         return sid
 
     def project_of(run: dict[str, Any]) -> str | None:
@@ -329,7 +351,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     def check_project(token: Principal, run: dict[str, Any], action: str) -> None:
         project = project_of(run)
-        if not policy.may(token, action, project=project):
+        if not policy.may(token, action, project=project, config=daemon.config):
             raise forbid(token, f"project {project!r}" if project else "a local directory's runs")
 
     # -------------------------------------------------------------- reads
@@ -507,6 +529,11 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             if repo is None:
                 raise HTTPException(403, "over TCP, repo must be one of the daemon's repos")
             check_project(token, {"repo": repo.url}, "submit")
+            # The caller doesn't choose the event over TCP: a secret bound to push or tag events
+            # checks no ref ancestry, so a chosen "push" would hand it to any commit.
+            if body.event != "manual":
+                raise HTTPException(422, f"over TCP the event is always manual, not {body.event!r}")
+            data["event"] = "manual"
             data["repo"] = repo.url
             data["trigger"] = "api"
             data["requested_by"] = token.name
@@ -517,7 +544,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     @app.post("/stations/{station_id}/requalify")
     def requalify(station_id: str, token: Principal = operate_scope) -> dict[str, Any]:
         """Return a quarantined or suspect station to ready after repeated canary cycles pass."""
-        sid = station_lab(token, station_id, "station.operate")
+        sid = station_lab(token, station_id, "station.operate", "station.requalified")
         try:
             return daemon.requalify(sid, principal=token)
         except KeyError as e:
@@ -533,7 +560,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         station_id: str, body: DrainRequest, token: Principal = operate_scope
     ) -> dict[str, Any]:
         """Take a station out of scheduling; a busy one drains when its job or lease ends."""
-        sid = station_lab(token, station_id, "station.operate")
+        sid = station_lab(token, station_id, "station.operate", "station.drained")
         try:
             return daemon.drain(sid, by=who(token, body.by), reason=body.reason, principal=token)
         except KeyError as e:
@@ -546,7 +573,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         """Return a drained station to scheduling."""
         from jigworks.sched.operator import OperatorError
 
-        sid = station_lab(token, station_id, "station.operate")
+        sid = station_lab(token, station_id, "station.operate", "station.returned")
         try:
             return daemon.undrain(sid, by=who(token, body.by), principal=token)
         except KeyError as e:
@@ -635,6 +662,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                 by=who(token, body.by),
                 station=body.station,
                 any_station=body.any_station,
+                principal=token,  # the audited actor (stream DAEMON adds the parameter)
             )
         except ReproError as e:
             raise HTTPException(409 if "approve" in str(e) else 404, str(e)) from e
@@ -671,6 +699,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         try:
             return daemon.approve(
                 body.commit,
+                repo=body.repo,  # stream DAEMON: refuses a commit waiting in more than one repo
                 by=by,
                 via="api" if tcp else "cli",
                 may=lambda repo: policy.may_approve(token, repo, daemon.config),
@@ -688,7 +717,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         token = store.check(auth.removeprefix("Bearer ").strip()) if auth else None
         if token is None:
             return "a valid token is required"
-        if not policy.allows(from_token(token), "agent.register"):
+        if not policy.may(from_token(token), "agent.register"):
             return f"token {token.name!r} lacks scope 'agent'"
         return None
 
@@ -704,7 +733,8 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             if not policy.may(token, "agent.register", lab=lab, config=daemon.config):
                 raise forbid(token, f"lab {lab!r}: it can't register stations there")
         try:
-            return daemon.register_agent(body.model_dump())
+            # bound to the registering token (stream DAEMON adds the parameter)
+            return daemon.register_agent(body.model_dump(), principal=token)
         except ValueError as e:
             raise HTTPException(409, str(e)) from e
 
@@ -755,18 +785,19 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     # each M4 stream's routes (decision 0016): their own files, included here
     from jigworks.api import audit_routes, auth_routes, secrets_routes, submit_routes
 
+    _document_scopes(app.routes)
     for routes in (auth_routes, audit_routes, secrets_routes, submit_routes):
-        app.include_router(routes.router(daemon, need, tcp=tcp))
-
-    _document_scopes(app)
+        included = routes.router(daemon, need, tcp=tcp)
+        _document_scopes(included.routes)  # before including: the app copies each route
+        app.include_router(included)
     return app
 
 
-def _document_scopes(app: FastAPI) -> None:
+def _document_scopes(routes: Any) -> None:
     """Name each route's token scope in the OpenAPI document (``x-jigworks-scope``)."""
     from fastapi.routing import APIRoute
 
-    for route in app.routes:
+    for route in routes:
         if not isinstance(route, APIRoute):
             continue
         deps = [*route.dependant.dependencies]
