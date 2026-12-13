@@ -31,6 +31,9 @@ UNKNOWN = "secret_unknown"
 NOT_BOUND = "secret_not_bound"
 MISSING = "secret_missing"
 REFUSED = "secrets_refused"  # a worker refused them (409)
+# a worker's record: the names its redaction pass found, for the coordinator's secret.redacted
+# (a worker's audit has no sink); taken off the record before it's kept
+WORKER_REDACTED = "secrets_redacted"
 
 
 @dataclass(frozen=True)
@@ -139,10 +142,11 @@ class Broker:
         from jigworks.secrets.binding import RunFacts
 
         req = prepared.request
-        project = self.config.project_of(req.repo) if self.config is not None else None
+        repo = req.repo if self.from_checkout(prepared) else None
+        project = self.config.project_of(repo) if self.config is not None else None
         return RunFacts(
             trust=req.trust,
-            repo=req.repo,
+            repo=repo,
             project=project,
             event=req.event,
             ref=req.ref or prepared.run.ref,
@@ -150,6 +154,28 @@ class Broker:
             base_ref=req.base_ref,
             pr=req.pr,
         )
+
+    def from_checkout(self, prepared: Any) -> bool:
+        """Was the run's plan read from a checkout this coordinator made of a configured repo
+        (the daemon's ``work/checkouts/<run>``, ``jigworks repro``'s ``work/repro/``)? Only
+        such a run is its repo's. A plan a local client names with ``plan_root`` is a local
+        directory's, whatever ``repo`` it gives (decision 0016, section 5.1)."""
+        req = prepared.request
+        if self.home is None or self.config is None or req.repo is None or req.plan_root is None:
+            return False
+        from jigworks.auth.policy import repo_config
+
+        if repo_config(self.config, req.repo) is None:
+            return False  # a repo config.yaml doesn't list (a local path repro clones, say)
+        try:
+            root = Path(req.plan_root).resolve()
+            work = self.home.work.resolve()
+        except OSError:
+            return False
+        run_id = prepared.run.run_id
+        if run_id and root.is_relative_to(work / "checkouts" / run_id):
+            return True
+        return root.is_relative_to(work / "repro") and root != work / "repro"
 
     def _git(self, repo: str | None) -> Any:
         if self.home is None or repo is None:
@@ -181,7 +207,7 @@ class Broker:
                 raise SecretRefused(
                     UNKNOWN, f"{name}: no such secret for project {facts.project!r}"
                 )
-            if git is None and facts.event in ("manual", "submit", "pr"):
+            if git is None:  # every event: the mirror decides whether the commit is on the ref
                 git = self._git(facts.repo)
             why = why_not(cfg, facts, j.kind, git=git)
             if why is not None:

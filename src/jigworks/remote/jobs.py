@@ -264,6 +264,10 @@ class AgentJobs:
             from jigworks.util.fs import atomic_write_text
 
             atomic_write_text(job.attempt_dir / "record.json", clean.model_dump_json(indent=2))
+        # in the job's result: this worker's audit has no sink, the coordinator's records it
+        from jigworks.secrets import WORKER_REDACTED
+
+        clean.environment[WORKER_REDACTED] = sorted(found)
         if found:
             best_effort(
                 "secret.redacted",

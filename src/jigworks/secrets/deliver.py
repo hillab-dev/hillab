@@ -32,9 +32,20 @@ class Delivered:
     env: dict[str, str] = field(default_factory=dict)  # variables to add (values included)
     dir: Path | None = None  # the files' directory, if any
     names: list[str] = field(default_factory=list)
+    # (name, value) of each, for redacting what the attempt leaves outside its own directory
+    # (a Yocto work dir's last-build.log); cleared when the block ends
+    values: list[tuple[str, str]] = field(default_factory=list)
 
     def __repr__(self) -> str:
         return f"Delivered(names={self.names}, dir={self.dir})"
+
+    def redactor(self) -> Any:
+        """A ``Redactor`` of these values, or None with none."""
+        if not self.values:
+            return None
+        from jigworks.secrets.redact import Redactor
+
+        return Redactor(self.values)
 
     @property
     def env_names(self) -> list[str]:
@@ -45,7 +56,10 @@ class Delivered:
 @contextlib.contextmanager
 def delivered(deliveries: list[Delivery]) -> Iterator[Delivered]:
     """The attempt's environment additions and files, removed when the block ends."""
-    out = Delivered(names=sorted({d.name for d in deliveries}))
+    out = Delivered(
+        names=sorted({d.name for d in deliveries}),
+        values=[(d.name, d.value) for d in deliveries],
+    )
     if not deliveries:
         yield out
         return
@@ -54,7 +68,8 @@ def delivered(deliveries: list[Delivery]) -> Iterator[Delivered]:
         files = [x for x in deliveries if x.as_ == "file"]
         if files:
             # the system's temporary directory: outside any home a run writes to
-            d = Path(tempfile.mkdtemp(prefix="jw-secrets-"))
+            # named for this process: a later start sweeps a dead one's (leftovers.py)
+            d = Path(tempfile.mkdtemp(prefix=f"jw-secrets-{os.getpid()}-"))
             os.chmod(d, 0o700)
             for x in files:
                 p = d / x.name
@@ -69,6 +84,7 @@ def delivered(deliveries: list[Delivery]) -> Iterator[Delivered]:
         yield out
     finally:
         out.env.clear()
+        out.values.clear()
         if d is not None:
             wipe(d)
 

@@ -8,6 +8,8 @@ import base64
 import hashlib
 import json
 import os
+import shutil
+import subprocess
 import sys
 import urllib.parse
 from pathlib import Path
@@ -15,12 +17,13 @@ from pathlib import Path
 import pytest
 
 from jigworks import audit
-from jigworks.home import Config, ExecutionConfig, RepoConfig, SecretConfig
+from jigworks.home import Config, ExecutionConfig, Home, RepoConfig, SecretConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
 from jigworks.remote.buildclient import BuildAgent
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.station.inventory import Inventory
+from jigworks.util.ids import new_id
 from tests.helpers.agent import loopback_agent
 
 URL = "https://github.com/acme/fw.git"  # project "fw"
@@ -133,7 +136,38 @@ def probe(project, tmp_path, monkeypatch):
     return out
 
 
+def mirror_main(home: Home, url: str = URL) -> str:
+    """The coordinator's mirror of ``url`` (made once per home) and its main's commit."""
+    from jigworks.triggers.git import Mirror
+
+    path = Mirror(home.work / "repos", url).path
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@x",
+        "GIT_COMMITTER_EMAIL": "t@x",
+    }
+
+    def git(*args: str, cwd: Path) -> str:
+        out = subprocess.run(
+            ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True
+        )
+        return out.stdout.strip()
+
+    if not path.is_dir():
+        work = home.root.parent / "mirror-src"
+        work.mkdir(parents=True, exist_ok=True)
+        git("init", "-q", "-b", "main", cwd=work)
+        git("commit", "-q", "--allow-empty", "-m", "a", cwd=work)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "clone", "-q", "--mirror", str(work), str(path)], check=True)
+    return git("rev-parse", "refs/heads/main", cwd=path)
+
+
 def request(project: Path, **kw) -> RunRequest:
+    """A repo's run as the daemon makes one: its plan in the coordinator's checkout for the
+    run, its commit on main in the coordinator's mirror (decision 0016, section 5.1)."""
     args = {
         "plan_root": project,
         "repo": URL,
@@ -142,6 +176,13 @@ def request(project: Path, **kw) -> RunRequest:
         "filters": Filters(tests=["probe"]),
         **kw,
     }
+    if args["repo"] is not None and "plan_root" not in kw:
+        home = Home.resolve(project.parent / "home")
+        args.setdefault("run_id", new_id("run"))
+        checkout = home.work / "checkouts" / args["run_id"]
+        shutil.copytree(project, checkout, symlinks=True)
+        args["plan_root"] = checkout
+        args.setdefault("commit", mirror_main(home, args["repo"]))
     return RunRequest(**args)
 
 
@@ -427,3 +468,161 @@ def test_a_sandboxed_worker_refuses_secrets_a_wrong_coordinator_sends(
     assert rec.status == "broken" and rec.diagnoses[0].code == "secrets_refused", rec.diagnoses
     assert not probe.exists() and VALUE not in bodies
     assert leaks(tmp_path / "wk", [VALUE]) == [] and leaks(home.root, [VALUE]) == []
+
+
+# ------------------------------------------------------------------ review fixes (M4)
+def test_a_run_claiming_push_with_a_commit_not_on_the_ref_gets_no_secret(
+    project, home, tmp_path, probe
+):
+    """``POST /runs`` lets a client name the event: the mirror decides for every event but
+    ``pr`` (review: submit #1, secrets #1)."""
+    engine = Engine(home, config(tmp_path))
+    run = engine.execute(engine.prepare(request(project, commit="deadbeef" * 5)))
+    (rec,) = [r for r in records(home, run.run_id) if r.kind == "test"]
+    assert rec.status == "broken" and rec.diagnoses[0].code == "secret_not_bound"
+    assert "isn't on refs/heads/main in the mirror" in rec.diagnoses[0].message
+    assert not probe.exists()
+
+
+def test_a_plan_root_run_is_a_local_directorys_whatever_repo_it_names(
+    project, home, tmp_path, probe
+):
+    """A local client's ``plan_root`` with ``repo`` set: the plan isn't the repo's (review:
+    secrets #5a)."""
+    engine = Engine(home, config(tmp_path))
+    req = request(project, plan_root=project, commit=mirror_main(home))
+    run = engine.execute(engine.prepare(req))
+    (rec,) = [r for r in records(home, run.run_id) if r.kind == "test"]
+    assert rec.status == "broken" and rec.diagnoses[0].code == "secret_not_bound"
+    assert "local directory" in rec.diagnoses[0].message
+    assert not probe.exists()
+
+
+def test_a_run_of_a_repo_config_doesnt_list_gets_no_secret(project, home, tmp_path, probe):
+    """Not even a secret for every project (``projects: "*"``): a repo of the requester's
+    choosing, or a local path ``jigworks repro`` clones, isn't a configured repo's (review:
+    secrets #5)."""
+    other = "https://github.com/someone/else.git"
+    engine = Engine(home, config(tmp_path, projects="*"))
+    run = engine.execute(engine.prepare(request(project, repo=other)))
+    (rec,) = [r for r in records(home, run.run_id) if r.kind == "test"]
+    assert rec.status == "broken" and rec.diagnoses[0].code == "secret_not_bound"
+    assert "doesn't list" in rec.diagnoses[0].message
+    assert not probe.exists()
+
+
+def test_an_attempts_files_are_redacted_before_its_record_exists(
+    project, home, tmp_path, probe, monkeypatch
+):
+    """The API serves an attempt's files once its record.json exists: never before the
+    redaction pass, and the test process's own record isn't written there (review: secrets
+    #3)."""
+    from jigworks.secrets.leftovers import marker
+
+    seen: list = []
+    after, write = Engine._after_secrets, ResultsTree.write_record
+
+    def checked_after(self, p, js, n, secrets, record):
+        d = self.results.attempt_dir(p.run.run_id, js.job_id, n)
+        seen.append(("record before redaction", (d / "record.json").exists()))
+        seen.append(("marked", marker(d).exists()))
+        after(self, p, js, n, secrets, record)
+
+    def checked_write(self, record):
+        d = self.attempt_dir(record.run_id, record.job_id, record.attempt)
+        seen.append(("leaks when its record is written", leaks(d, [VALUE, FILE_VALUE])))
+        return write(self, record)
+
+    monkeypatch.setattr(Engine, "_after_secrets", checked_after)
+    monkeypatch.setattr(ResultsTree, "write_record", checked_write)
+    engine = Engine(home, config(tmp_path))
+    run = engine.execute(engine.prepare(request(project)))
+    assert run.outcome == "passed", [(j.key, j.status, j.reason) for j in run.jobs]
+    assert ("record before redaction", False) in seen and ("marked", True) in seen
+    assert ("record before redaction", True) not in seen
+    assert [x for x in seen if x[0].startswith("leaks") and x[1]] == []
+    (job,) = [j for j in run.jobs if j.kind == "test"]
+    job_dir = ResultsTree(home.results).job_dir(run.run_id, job.job_id)
+    assert sorted(x.name for x in job_dir.iterdir() if x.name.startswith(".")) == []
+    assert "***SIGNING_KEY***" in next(job_dir.rglob("command.log")).read_text()
+
+
+def test_a_killed_daemons_unredacted_attempt_is_redacted_when_it_starts(
+    home, tmp_path, monkeypatch
+):
+    """An attempt a dead daemon left mid-way (marked, no record): redacted with the current
+    values, or removed if one can't be read, before the daemon serves anything (review:
+    secrets #3, #7b)."""
+    from jigworks.sched.daemon import Daemon
+    from jigworks.secrets.leftovers import mark
+
+    monkeypatch.setenv(ENV_VAR, VALUE)
+    tree = ResultsTree(home.results)
+    a1 = tree.attempt_dir("run-1", "j1", 1)
+    a2 = tree.attempt_dir("run-1", "j2", 1)
+    for d, names in ((a1, ["SIGNING_KEY"]), (a2, ["SIGNING_KEY", "GONE"])):
+        (d / "attachments").mkdir(parents=True)
+        (d / "attachments" / "runner.log").write_text(f"key={VALUE}\n")
+        mark(d, "fw", names)
+        pending = d.parent.parent / f".record-{d.name}"
+        pending.mkdir()
+        (pending / "record.json").write_text(json.dumps({"message": VALUE}))
+    daemon = Daemon(home, config(tmp_path), None, poll=False)
+    daemon.start()
+    try:
+        assert (a1 / "attachments" / "runner.log").read_text() == "key=***SIGNING_KEY***\n"
+        assert not a2.exists()  # GONE has no value to redact with: its files are removed
+        assert leaks(home.results, [VALUE]) == []
+        assert [x for x in home.results.rglob(".*")] == []  # markers, pending records
+    finally:
+        daemon.stop()
+
+
+def test_a_test_run_where_its_build_ran_gets_secrets_only_from_a_worker_that_takes_them(
+    project, home, tmp_path, probe
+):
+    """ptest/oeqa tests run on their build's worker: that worker must take the secrets, and
+    the job body says the run is trusted (review: secrets #4)."""
+    with loopback_agent(Inventory(), tmp_path / "w", name="w1", tunnel=False, runs=["sims"]) as lb:
+        assert lb.agent.jobs is not None
+        got = {}
+        for takes in (False, True):
+            ref = worker_ref(lb, secrets=takes)
+            engine = Engine(home, config(tmp_path), build_agents=lambda ref=ref: [ref])
+            p = engine.prepare(request(project))
+            (js,) = [j for j in p.jobs.values() if j.job.kind == "test"]
+            engine._run_test_remote(p, js, "w1", 1)
+            got[takes] = js.attempts[-1]
+            if not takes:
+                assert lb.agent.jobs.jobs == {}  # nothing sent
+    refused, ran = got[False], got[True]
+    assert refused.status == "broken" and refused.diagnoses[0].code == "secret_not_bound"
+    assert "doesn't take its secrets" in refused.diagnoses[0].message
+    assert ran.status == "passed", ran.diagnoses
+    (report,) = json.loads(probe.read_text())
+    assert report["env"] == sha(VALUE)
+
+
+def test_a_workers_redaction_is_audited_by_the_coordinator(project, home, tmp_path, probe):
+    """The worker's audit has no sink: it names what it redacted in the job's result, the
+    coordinator records secret.redacted (review: audit #8)."""
+    with loopback_agent(Inventory(), tmp_path / "w", name="w1", tunnel=False, runs=["sims"]) as lb:
+        engine = Engine(home, config(tmp_path), build_agents=lambda: [worker_ref(lb)])
+        with audit.capture() as audited:
+            run = engine.execute(engine.prepare(request(project)))
+    assert run.outcome == "passed"
+    # the coordinator's (in-process here, the worker's own pass emits too: a real one has no
+    # audit sink)
+    on_worker = [
+        e
+        for e in audited
+        if e["kind"] == "secret.redacted"
+        and e["details"]["where"] == "worker"
+        and "worker" in e["details"]
+    ]
+    (ev,) = on_worker
+    assert set(ev["details"]["names"]) >= {"SIGNING_KEY", "SIGNING_FILE"}
+    (job,) = [j for j in run.jobs if j.kind == "test"]
+    assert ev["details"]["worker"] == "w1" and ev["subject"]["id"] == job.job_id
+    (rec,) = [r for r in records(home, run.run_id) if r.kind == "test"]
+    assert "secrets_redacted" not in rec.environment

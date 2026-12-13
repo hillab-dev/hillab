@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -82,6 +83,7 @@ def run_attempt(
     after_child: Callable[[], None] | None = None,
     sandbox: tuple[Callable[[list[str]], list[str]], Callable[[Path], None]] | None = None,
     no_core: bool = False,
+    before_record: Callable[[TestRecord], None] | None = None,
 ) -> AttemptResult:
     """Run the attempt and return its record (also written to disk).
 
@@ -93,13 +95,28 @@ def run_attempt(
     the sandbox on the attempt's ledger first, so whatever ends the attempt removes it.
     ``no_core``: an attempt with secrets (decision 0016) gets a hard core-dump limit of 0,
     inherited by everything it starts.
+    ``before_record``: called with the finished record (after station teardown) before it is
+    written. An attempt with secrets is redacted there (decision 0016, section 5.3): until then
+    its directory has no ``record.json`` (the API serves an attempt's files only once it has
+    one), so the test process writes its own record into a private tree beside it
+    (``pending_dir``), never into the attempt's.
     """
     attempt_dir = Path(spec.attempt_dir)
     attempt_dir.mkdir(parents=True, exist_ok=True)
+    (attempt_dir / "record.json").unlink(missing_ok=True)
+    pending: Path | None = None
+    if before_record is not None:
+        pending = pending_dir(attempt_dir)
+        shutil.rmtree(pending, ignore_errors=True)
+        pending.mkdir(mode=0o700, parents=True)
+        spec = spec.model_copy(update={"results_root": str(pending)})
     spec_path = attempt_dir / "attempt-spec.json"
     atomic_write_text(spec_path, spec.model_dump_json(indent=2))
-    record_path = attempt_dir / "record.json"
-    record_path.unlink(missing_ok=True)
+    record_path = (
+        ResultsTree(pending).attempt_dir(spec.run_id, spec.job_id, spec.attempt) / "record.json"
+        if pending is not None
+        else attempt_dir / "record.json"
+    )
 
     from jigworks.station import children
 
@@ -159,6 +176,8 @@ def run_attempt(
             record = results.read_record(record_path)
         except Exception:
             record = None
+    if pending is not None:
+        shutil.rmtree(pending, ignore_errors=True)
     if record is None:
         record = base_record(spec)
         record.status = "broken"
@@ -219,8 +238,16 @@ def run_attempt(
 
     stations = [] if station is None else station if isinstance(station, list) else [station]
     result = teardown_stations(record, stations, attempt_dir)
+    if before_record is not None:
+        before_record(record)
     results.write_record(record)
     return result
+
+
+def pending_dir(attempt_dir: Path) -> Path:
+    """Where an attempt with secrets has its test process write its record: the job's
+    directory, beside (never under) ``attempts/`` (see ``run_attempt``)."""
+    return attempt_dir.parent.parent / f".record-{attempt_dir.name}"
 
 
 def teardown_stations(

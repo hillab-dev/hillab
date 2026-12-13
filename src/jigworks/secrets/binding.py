@@ -4,13 +4,15 @@ Every condition must hold; the first that doesn't is the refusal's reason, named
 ``secret_not_bound`` diagnosis:
 
 * the run is ``trusted`` (never ``untrusted`` or ``approved``) and of a configured repo (never a
-  local directory);
+  local directory: a run whose plan a local client named with ``plan_root`` is one, whatever
+  ``repo`` it gives);
 * its project is one of the secret's ``projects``;
 * its event is one of the secret's ``events``;
 * the job's kind is the secret's ``jobs`` (tests, builds or both);
 * its ref matches one of ``refs`` (globs): for ``pr`` runs the PR's base branch, and only a
-  same-repo PR's head (a branch of the repo holds it); for ``manual`` and ``submit`` the
-  commit must be reachable from the ref in the coordinator's own mirror;
+  same-repo PR's head (a branch of the repo holds it); for every other event (``push``,
+  ``tag``, ``schedule``, ``manual``, ``submit``) the commit must be reachable from the ref in
+  the coordinator's own mirror: whoever names the event or the ref, the mirror decides;
 * the worker is in ``workers``, when it pins some (checked for each attempt).
 """
 
@@ -61,7 +63,7 @@ def run_why(run: RunFacts) -> str | None:
     if run.trust != "trusted":
         return f"the run is {run.trust}: secrets go to trusted runs only"
     if run.repo is None:
-        return "a run from a local directory gets no secrets"
+        return "a run from a local directory (or a repo config.yaml doesn't list) gets no secrets"
     return None
 
 
@@ -110,13 +112,12 @@ def why_not(
     matching = [r for r in candidates if ref_matches(cfg.refs, r)]
     if not matching:
         return f"ref {run.ref} matches none of its refs {cfg.refs}"
-    if run.event in ("manual", "submit"):
-        # the requester names the ref: it counts only if this coordinator's fetch shows the
-        # commit on it
-        if run.commit is None or git is None:
-            return f"commit isn't known to be on {matching[0]}"
-        if not any(git(["merge-base", "--is-ancestor", run.commit, r]) for r in matching):
-            return f"commit {run.commit[:10]} isn't on {' or '.join(matching)} in the mirror"
+    # Whatever the event: the requester (a client of POST /runs, say) may name it and the ref,
+    # so they count only if this coordinator's own fetch shows the commit on the ref.
+    if run.commit is None or git is None:
+        return f"commit isn't known to be on {matching[0]}"
+    if not any(git(["merge-base", "--is-ancestor", run.commit, r]) for r in matching):
+        return f"commit {run.commit[:10]} isn't on {' or '.join(matching)} in the mirror"
     return None
 
 

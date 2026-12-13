@@ -221,6 +221,9 @@ class Daemon:
             from jigworks.audit.store import daemon_started
 
             daemon_started(self)  # the chain's tail checked, old months pruned, audit.started
+        from jigworks.secrets.leftovers import recover
+
+        recover(self.home, self.config)  # before anything serves or reruns them (0016, 5.3)
         n = self.index.requeue_running()
         if n:
             log.info("requeued %d runs left running by a previous daemon", n)

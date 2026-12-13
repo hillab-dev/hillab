@@ -151,15 +151,21 @@ def facts(**kw) -> RunFacts:
         "project": "fw",
         "event": "push",
         "ref": "main",
-        "commit": None,
+        "commit": "c" * 40,
     }
     return RunFacts(**{**base, **kw})
 
 
+def on_every_ref(args: list[str]) -> bool:
+    """A mirror that has every commit on every ref."""
+    return True
+
+
 def test_each_binding_condition_is_named():
+    # the commit is on the ref in the mirror (tested with a real one below)
     s = secret(refs=["refs/heads/main", "refs/tags/v*"])
-    assert why_not(s, facts(), "test") is None
-    assert why_not(s, facts(event="tag", ref="v1.2"), "test") is None
+    assert why_not(s, facts(), "test", git=on_every_ref) is None
+    assert why_not(s, facts(event="tag", ref="v1.2"), "test", git=on_every_ref) is None
     cases = [
         (facts(trust="approved"), "the run is approved"),
         (facts(trust="untrusted"), "the run is untrusted"),
@@ -170,9 +176,9 @@ def test_each_binding_condition_is_named():
         (facts(ref=None), "names no ref"),
     ]
     for f, why in cases:
-        assert why in (why_not(s, f, "test") or ""), (f, why)
-    assert "it's for tests, not builds" in (why_not(s, facts(), "build") or "")
-    assert why_not(secret(jobs="both"), facts(), "build") is None
+        assert why in (why_not(s, f, "test", git=on_every_ref) or ""), (f, why)
+    assert "it's for tests, not builds" in (why_not(s, facts(), "build", git=on_every_ref) or "")
+    assert why_not(secret(jobs="both"), facts(), "build", git=on_every_ref) is None
     assert worker_ok(secret(workers=["w1"]), "w1") is None
     assert "isn't in its workers" in (worker_ok(secret(workers=["w1"]), "w2") or "")
     assert "pinned" in (worker_ok(secret(workers=["w1"]), None) or "")
@@ -466,3 +472,153 @@ def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
     assert policy.may(p, "secrets.manage", project="fw", config=cfg)
     assert not policy.may(p, "secrets.manage", project="docs", config=cfg)
     assert not policy.may(p, "secrets.read", project="docs", config=cfg)
+
+
+# ------------------------------------------------------------------ review fixes (M4)
+@pytest.mark.parametrize("event", ["push", "tag", "schedule", "manual", "submit"])
+def test_every_event_but_pr_counts_a_ref_only_if_the_mirror_has_the_commit_on_it(mirror, event):
+    """A client of POST /runs names the event: claiming ``push`` on main with a feature
+    commit gets nothing (review: submit #1, secrets #1)."""
+    s = secret(events=[event], refs=["refs/heads/main", "refs/heads/feature"])
+    ref = "refs/heads/main"
+    assert (
+        why_not(s, facts(event=event, ref=ref, commit=mirror.main), "test", git=mirror.git) is None
+    )
+    for commit in (mirror.feature, mirror.fork):
+        why = why_not(s, facts(event=event, ref=ref, commit=commit), "test", git=mirror.git)
+        assert why is not None and "isn't on refs/heads/main in the mirror" in why, (event, why)
+    assert "isn't known" in (why_not(s, facts(event=event, ref=ref), "test") or "")
+
+
+def test_a_refused_secret_set_or_remove_is_audited_as_refused(tmp_path):
+    """A maintainer of fw (who passes the route's action) on docs' secrets: 403, audited with
+    ``outcome: refused`` (review: audit #3)."""
+    from datetime import UTC, datetime
+
+    from fastapi import FastAPI
+
+    from jigworks.api import secrets_routes
+    from jigworks.auth import roles
+    from jigworks.auth.principal import Principal
+    from jigworks.home import ApiConfig, AuthConfig, ProviderConfig, RolesConfig
+
+    cfg = Config(
+        api=ApiConfig(listen="127.0.0.1:8780"),
+        auth=AuthConfig(
+            public_url="https://jw.example",
+            providers=[
+                ProviderConfig(
+                    name="github", kind="github", client_id="x", allow={"users": ["max"]}
+                )  # type: ignore[arg-type]
+            ],
+        ),
+        repos=[
+            RepoConfig(
+                url="https://github.com/acme/fw", roles=RolesConfig(maintainer=["github:max"])
+            ),
+            RepoConfig(
+                url="https://github.com/acme/docs", roles=RolesConfig(viewer=["github:max"])
+            ),
+        ],
+    )
+    h = Home(tmp_path / "h").ensure()
+    max_ = roles.grants(
+        Principal(
+            kind="person",
+            id="github:id/1",
+            name="github:max",
+            provider="github",
+            login="max",
+            subject="1",
+            authenticated_at=datetime.now(UTC),
+        ),
+        cfg,
+        home=tmp_path,
+    )
+    app = FastAPI()
+    app.include_router(
+        secrets_routes.router(
+            SimpleNamespace(home=h, config=cfg), lambda action: lambda: max_, tcp=True
+        )
+    )
+    api = TestClient(app)
+    body = {"value": VALUE, "refs": ["refs/heads/main"]}
+    with audit.capture() as events:
+        assert api.put("/secrets/docs/X", json=body).status_code == 403
+        assert api.delete("/secrets/docs/X").status_code == 403
+        assert api.put("/secrets/fw/X", json=body).status_code == 200
+    assert [(e["kind"], e["outcome"], e["subject"]["id"]) for e in events] == [
+        ("secret.set", "refused", "docs/X"),
+        ("secret.removed", "refused", "docs/X"),
+        ("secret.set", "ok", "fw/X"),
+    ]
+    assert events[0]["actor"]["name"] == "github:max" and VALUE not in json.dumps(events)
+
+
+def test_a_yocto_builds_last_log_for_the_next_build_is_redacted(tmp_path):
+    """The copy a Yocto work dir keeps (shared with the next build there) of a build with
+    secrets (review: secrets #7a)."""
+    from jigworks.build import runner
+
+    log = tmp_path / "build.log"
+    log.write_text(f"before\nusing {VALUE}\nERROR: x do_compile: failed\n")
+    dest = tmp_path / "last-build.log"
+    with delivered([Delivery("KEY", VALUE)]) as given:
+        runner._save_last_log(log, 7, dest, runner._redactor(SimpleNamespace(secrets=given)))
+    assert dest.read_text() == "using ***KEY***\nERROR: x do_compile: failed\n"
+    runner._save_last_log(log, 0, dest, runner._redactor(SimpleNamespace(secrets=None)))
+    assert VALUE in dest.read_text()  # a build without secrets: kept as it was
+
+
+def test_a_killed_daemons_secrets_dirs_are_swept_and_a_live_ones_kept(tmp_path):
+    """Review: secrets #7b. Named for their process: a live one's are its attempts'."""
+    import os
+    import time
+
+    from jigworks.secrets.leftovers import sweep_temp
+
+    with delivered([Delivery("CERT", VALUE, "file")]) as given:
+        assert given.dir is not None and given.dir.name.startswith(f"jw-secrets-{os.getpid()}-")
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    stale = tmp_path / f"jw-secrets-{dead.pid}-abc"
+    live = tmp_path / f"jw-secrets-{os.getpid()}-abc"
+    young, old = tmp_path / "jw-secrets-legacy1", tmp_path / "jw-secrets-legacy2"
+    for d in (stale, live, young, old):
+        d.mkdir()
+        (d / "CERT").write_text(VALUE)
+    os.utime(old, (time.time() - 2 * 86400,) * 2)
+    assert sorted(sweep_temp(tmp_path)) == sorted([stale, old])
+    assert live.exists() and young.exists() and not stale.exists() and not old.exists()
+
+
+def test_a_test_that_runs_where_its_build_ran_waits_for_that_worker_to_take_its_secrets(
+    tmp_path,
+):
+    """``ptest``/``oeqa`` tests run on their build's worker: with ``execution.local: false``
+    that worker's taking the secrets is checked too (review: secrets #4)."""
+    from jigworks.home import ExecutionConfig
+    from jigworks.remote.buildclient import BuildAgent
+    from jigworks.sched.engine import Engine
+
+    cfg = Config(execution=ExecutionConfig(local=False))
+    agents = [BuildAgent("w1", "http://x", "k", ["yocto"], [], ["sims"], None, False, False)]
+    engine = Engine(Home(tmp_path / "h").ensure(), cfg, build_agents=lambda: agents)
+    job = SimpleNamespace(
+        kind="test", runner="ptest", provider="qemu", depends_on=["b"], variant_kind="emulated"
+    )
+    js = SimpleNamespace(job=job)
+    p = SimpleNamespace(
+        request=SimpleNamespace(trust="trusted"),
+        jobs={"b": SimpleNamespace(agent="w1")},
+    )
+    engine.secrets = SimpleNamespace(  # type: ignore[assignment]
+        pinned=lambda p, js: False, worker_ok=lambda p, js, w: True
+    )
+    engine._job_secrets = lambda p, js: ["KEY"]  # type: ignore[method-assign]
+    assert engine._needs_worker(p, js) == "that takes its secrets where its build ran (w1)"  # type: ignore[arg-type]
+    agents[0].secrets = True
+    assert engine._needs_worker(p, js) is None  # type: ignore[arg-type]
+    engine._job_secrets = lambda p, js: []  # type: ignore[method-assign]
+    agents[0].secrets = False
+    assert engine._needs_worker(p, js) is None  # type: ignore[arg-type]
