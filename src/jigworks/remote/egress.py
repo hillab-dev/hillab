@@ -13,9 +13,10 @@ the worker runs for that one job:
   second lookup can't change it.
 * Every request is logged, allowed or refused, to the job's ``egress.log``.
 
-Inside the sandbox, ``python3 -m jigworks.remote.egress inside SOCKET PORT`` listens on
-``127.0.0.1:PORT`` and forwards each connection to the socket; the job's ``HTTPS_PROXY``
-points there.
+Inside the sandbox a small forwarder (``INSIDE_SOURCE``, written next to the socket and run by
+the image's own ``python3``)
+listens on ``127.0.0.1:PORT`` and forwards each connection to the socket; the job's
+``HTTPS_PROXY`` points there.
 """
 
 from __future__ import annotations
@@ -152,6 +153,7 @@ class EgressProxy:
                 proxy.handle(self.request)
 
         self.path.unlink(missing_ok=True)
+        (self.path.parent / FORWARDER).write_text(INSIDE_SOURCE)
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         server = socketserver.ThreadingUnixStreamServer(str(self.path), Handler)
         server.daemon_threads = True
@@ -174,23 +176,59 @@ class EgressProxy:
         self.stop()
 
 
-def inside(socket_path: str, port: int = INSIDE_PORT) -> None:
-    """The sandbox's side: 127.0.0.1:``port`` to the proxy's socket, per connection."""
+# The sandbox's side, as a program of its own: it runs in any image with python3 (the kas
+# image has no Jigworks). The proxy writes it next to its socket (FORWARDER).
+INSIDE_SOURCE = r"""
+import socket, socketserver, sys, threading
 
+def pipe(a, b):
+    def one(src, dst):
+        try:
+            while True:
+                data = src.recv(65536)
+                if not data:
+                    break
+                dst.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for s, how in ((dst, socket.SHUT_WR), (src, socket.SHUT_RD)):
+                try:
+                    s.shutdown(how)
+                except OSError:
+                    pass
+    t = threading.Thread(target=one, args=(b, a), daemon=True)
+    t.start()
+    one(a, b)
+    t.join()
+
+def main(path, port):
     class Handler(socketserver.BaseRequestHandler):
-        def handle(self) -> None:
+        def handle(self):
             up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             try:
-                up.connect(socket_path)
+                up.connect(path)
             except OSError:
                 return
             with up:
-                _pipe(self.request, up)
+                pipe(self.request, up)
 
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     with socketserver.ThreadingTCPServer(("127.0.0.1", port), Handler) as server:
         server.daemon_threads = True
         server.serve_forever()
+
+if __name__ == "__main__":
+    main(sys.argv[1], int(sys.argv[2]))
+"""
+FORWARDER = "forwarder.py"
+
+
+def inside(socket_path: str, port: int = INSIDE_PORT) -> None:
+    """The sandbox's side: 127.0.0.1:``port`` to the proxy's socket, per connection."""
+    ns: dict = {"__name__": "jw_egress_inside"}
+    exec(INSIDE_SOURCE, ns)
+    ns["main"](socket_path, port)
 
 
 def proxy_env(port: int = INSIDE_PORT) -> dict[str, str]:

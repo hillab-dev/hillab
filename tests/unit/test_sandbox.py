@@ -302,3 +302,62 @@ def test_a_yocto_sandbox_runs_as_the_workers_own_user_on_podman_only(tmp_path):
             prep, "n", ["kas"], rw=[], ro=[], socket_dir=None, env={}, labels={}, as_user=True
         )
     assert e.value.code == "sandbox_unsupported"
+
+
+def test_an_untrusted_yocto_build_on_a_worker_runs_in_its_sandbox(tmp_path, monkeypatch):
+    """A worker's Yocto builds take their own path: an untrusted one still gets the sandbox
+    (and its mirrors), never this worker's own engine."""
+    from jigworks.home import Home
+    from jigworks.remote.jobs import AgentJob, AgentJobs, JobError
+    from jigworks.remote.sources import pack
+    from tests.helpers.sandbox import FakeSandbox
+
+    proj = tmp_path / "proj"
+    (proj / "kas").mkdir(parents=True)
+    (proj / "kas" / "img.yml").write_text("header: {version: 14}\n")
+    (proj / "jigworks.yaml").write_text(
+        'schema_version: "1"\nname: y\nbuilds:\n'
+        "  - {id: image, system: yocto, kas: kas/img.yml, machine: qemuarm64}\n"
+    )
+    blob, digest = pack(proj)
+    tarball = tmp_path / "src.tar"
+    tarball.write_bytes(blob)
+    home = Home.resolve(tmp_path / "home").ensure()
+    seen: list = []
+
+    def fake_run_build(ctx, build, target):
+        seen.append(ctx)
+        return TestRecord(
+            test_id="y/build:image",
+            job_id="j",
+            attempt=1,
+            run_id="r",
+            status="passed",
+            started_at="2026-12-13T00:00:00Z",
+        )
+
+    monkeypatch.setattr("jigworks.build.runner.run_build", fake_run_build)
+    body = {
+        "kind": "build",
+        "build_id": "image",
+        "target": "qemuarm64",
+        "run_id": "r_1",
+        "job_id": "j_1",
+        "source": digest,
+        "plan": "jigworks.yaml",
+    }
+    sb = FakeSandbox(tmp_path / "sbhome")
+    sb.cfg = sb.cfg.model_copy(update={"yocto_mirrors": "/srv/jigworks/yocto-trusted"})
+    jobs = AgentJobs(home, ["yocto"], lambda d: tarball, sandbox=sb, untrusted_only=True)
+    jobs._build(AgentJob("a", "build", {**body, "trusted": False}))
+    (ctx,) = seen
+    assert ctx.sandbox is not None and ctx.yocto_mirrors == Path("/srv/jigworks/yocto-trusted")
+    # without a sandbox an untrusted Yocto build is refused, not run as the worker
+    bare = AgentJobs(home, ["yocto"], lambda d: tarball)
+    import pytest
+
+    with pytest.raises(JobError):
+        bare._build(AgentJob("b", "build", {**body, "trusted": False}))
+    # a trusted one on a plain agent: as before, no sandbox
+    bare._build(AgentJob("c", "build", {**body, "trusted": True}))
+    assert seen[-1].sandbox is None

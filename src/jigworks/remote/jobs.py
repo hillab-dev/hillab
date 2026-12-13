@@ -225,6 +225,34 @@ class AgentJobs:
         results = ResultsTree(self.root)
         job.attempt_dir = results.attempt_dir(str(body["run_id"]), str(body["job_id"]), n)
         job.attempt_dir.mkdir(parents=True, exist_ok=True)
+        trusted = bool(body.get("trusted", True))
+        runtime = lp.plan.build_runtime(build)
+        wrap = None
+        if not trusted or (self.sandbox is not None and self.sandbox.cfg.trusted):
+            # an untrusted Yocto build: in the sandbox too, never as this worker (decision 0015)
+            from jigworks.remote.sandbox import SandboxError
+            from jigworks.station.container import owner_labels
+
+            if self.sandbox is None:
+                raise JobError(409, "an untrusted build needs a worker with a sandbox")
+            try:
+                runtime = self.sandbox.runtime_for(runtime, build.system)
+            except SandboxError as e:
+                return TestRecord(
+                    kind="build",
+                    test_id=f"{lp.plan.name}/build:{build.id}",
+                    job_id=str(body["job_id"]),
+                    attempt=n,
+                    run_id=str(body["run_id"]),
+                    target=str(body["target"]),
+                    status="broken",
+                    started_at=iso(),
+                    message=str(e),
+                    diagnoses=[DiagnosisRecord(code=e.code, kind="test", message=str(e))],
+                )
+            wrap = self.sandbox.build_wrap(
+                {**owner_labels(), "job": str(body["job_id"])}, self.coordinator
+            )
         ctx = BuildContext(
             plan=lp.plan,
             plan_root=root,
@@ -236,14 +264,18 @@ class AgentJobs:
             attempt_dir=job.attempt_dir,
             environment=dict(body.get("environment") or {}),
             timeout_s=float(body.get("timeout_s") or 6 * 3600),
-            base_env=run_env(self.home.config(), trusted=bool(body.get("trusted", True))),
-            runtime=lp.plan.build_runtime(build),
+            base_env=run_env(self.home.config(), trusted=trusted),
+            runtime=runtime,
             home_root=self.home.root,
             cpus=self.cpus,
             memory=self.memory,
             accept_licenses=self.accept_licenses,
             source=str(body.get("source_name") or "") or None,
         )
+        if wrap is not None:
+            ctx.sandbox = wrap
+            if self.sandbox is not None and self.sandbox.cfg.yocto_mirrors:
+                ctx.yocto_mirrors = Path(self.sandbox.cfg.yocto_mirrors).expanduser()
         record = run_build(ctx, build, str(body["target"]))
         from jigworks import placement
 

@@ -263,7 +263,7 @@ class OciBackend:
             # the forwarder to the proxy's socket, listening before the job starts
             sock = f"{egress.INSIDE_DIR}/egress.sock"
             seed += (
-                f"python3 -m jigworks.remote.egress inside {sock} {egress.INSIDE_PORT} & "
+                f"python3 {egress.INSIDE_DIR}/{egress.FORWARDER} {sock} {egress.INSIDE_PORT} & "
                 "i=0; while [ $i -lt 50 ] && ! python3 -c 'import socket; "
                 f'socket.create_connection(("127.0.0.1", {egress.INSIDE_PORT}), 1)'
                 "' 2>/dev/null; do i=$((i+1)); sleep 0.1; done; "

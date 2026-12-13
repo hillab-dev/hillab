@@ -9,6 +9,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   keep-id). Their own work dir (`<work>/untrusted/yocto/`, pruned after 3 days) and caches
   (`cache/yocto-untrusted/`); the trusted downloads and sstate are read-only mirrors
   (`sandbox.yocto_mirrors`). Before, they were `broken` (`sandbox_unsupported`).
+* Security: a worker's Yocto builds took a path of their own that ignored trust; an untrusted
+  one on a sandboxed worker offering `--builds yocto` would have run outside the sandbox. It
+  now runs in it, and is refused on a worker without one.
+* The egress forwarder inside a sandbox is a small program of its own, run by the image's
+  python3: images without Jigworks (the kas image) reach the proxy too.
 * Untrusted runs prepare the environments they need (decision 0015, section 6): a new west
   manifest or Zephyr version, an ESP-IDF release. Each command runs in a sandbox whose only way
   out is the worker's egress proxy (`remote/egress.py`): HTTPS to public addresses only, never

@@ -86,6 +86,7 @@ def test_an_allowed_connection_goes_through_the_inside_forwarder(short, tmp_path
     log = tmp_path / "egress.log"
     # loopback stands in for the internet here
     with EgressProxy(short / "e.sock", log, ports=(port,), allowed=lambda a: True):
+        assert (short / "forwarder.py").read_text().startswith("\nimport socket")
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             fwd_port = probe.getsockname()[1]
@@ -217,5 +218,9 @@ def test_the_oci_egress_sandbox_has_no_network_of_its_own(tmp_path):
     assert f"{(tmp_path / 'eg').resolve()}:/run/jigworks-egress" in argv
     assert "HTTPS_PROXY=http://127.0.0.1:3128" in argv
     seed = argv[argv.index("sh") + 2]
-    assert "jigworks.remote.egress inside /run/jigworks-egress/egress.sock 3128 &" in seed
+    # its forwarder: a program of its own (an image without Jigworks), never in the log
+    assert (
+        "python3 /run/jigworks-egress/forwarder.py /run/jigworks-egress/egress.sock 3128 &" in seed
+    )
+    assert not any("socketserver" in a for a in argv)
     assert seed.rstrip().endswith('exec "$@"')
