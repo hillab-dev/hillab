@@ -4,7 +4,9 @@ required events failing closed."""
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import stat
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,6 +15,7 @@ from jigworks import audit
 from jigworks.api.app import create_app
 from jigworks.api.tokens import TokenStore
 from jigworks.audit.chain import files, verify
+from jigworks.audit.query import Filters
 from jigworks.audit.sink import FileSink
 from jigworks.home import Config, RepoConfig
 from jigworks.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
@@ -232,10 +235,10 @@ def test_a_cut_log_is_noticed_at_start_and_a_changed_config_recorded(home, fake_
 
 
 # ------------------------------------------------------------------ fixes after the M4 review
+@pytest.mark.skipif(
+    bool(os.environ.get("JIGWORKS_TEST_PG_URL")), reason="the index is in PostgreSQL"
+)
 def test_the_index_holding_audit_lines_is_private(home, fake_lab):
-    import os
-    import stat
-
     from jigworks.records.index import Index
 
     old = os.umask(0o022)
@@ -261,8 +264,8 @@ def test_the_index_holding_audit_lines_is_private(home, fake_lab):
         os.umask(old)
 
 
-def test_the_config_digest_covers_no_secret():
-    from jigworks.audit.store import config_digest
+def test_the_config_digest_hmacs_literal_secrets_with_a_private_key(tmp_path):
+    from jigworks.audit.store import config_digest, digest_key
     from jigworks.home import ForgeConfig, NotifyConfig
 
     def cfg(secret: str, token: str, url: str, ntfy: str) -> Config:
@@ -271,17 +274,96 @@ def test_the_config_digest_covers_no_secret():
             notify=[NotifyConfig(kind="ntfy", url=url, token=ntfy)],
         )
 
-    a = config_digest(cfg("hunter2", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"))
-    b = config_digest(cfg("hunter3", "ghp_two", "https://ntfy.sh/topic-b", "tk_b"))
-    assert a == b  # the literals aren't in it: nothing to guess offline against
-    # a reference is no secret: changing it is a change
-    c = config_digest(cfg("env:HOOK", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"))
-    d = config_digest(cfg("env:HOOK2", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"))
-    assert len({a, c, d}) == 3
-    # and any other change is too
-    assert config_digest(Config(repos=[RepoConfig(url=REPO + "x", webhook_secret="hunter2")])) != (
-        config_digest(Config(repos=[RepoConfig(url=REPO, webhook_secret="hunter2")]))
+    d = tmp_path / "audit"
+    key = digest_key(d)
+    assert stat.S_IMODE((d / "digest.key").stat().st_mode) == 0o600 and len(key) >= 32
+    assert digest_key(d) == key  # made once, then kept
+    a = config_digest(cfg("hunter2", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"), key)
+    assert a == config_digest(cfg("hunter2", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"), key)
+    # swapping one literal secret for another is a change
+    for swapped in (
+        cfg("hunter3", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"),
+        cfg("hunter2", "ghp_two", "https://ntfy.sh/topic-a", "tk_a"),
+        cfg("hunter2", "ghp_one", "https://ntfy.sh/topic-b", "tk_a"),
+        cfg("hunter2", "ghp_one", "https://ntfy.sh/topic-a", "tk_b"),
+    ):
+        assert config_digest(swapped, key) != a
+    # nothing to guess offline against: without the daemon's key, a guess gives another digest
+    assert config_digest(cfg("hunter2", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"), b"") != a
+    assert (
+        config_digest(cfg("hunter2", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"), b"k" * 32) != a
     )
+    # a reference is no secret: changing it is a change
+    c = config_digest(cfg("env:HOOK", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"), key)
+    e = config_digest(cfg("env:HOOK2", "ghp_one", "https://ntfy.sh/topic-a", "tk_a"), key)
+    assert len({a, c, e}) == 3
+    # and any other change is too
+    assert config_digest(
+        Config(repos=[RepoConfig(url=REPO + "x", webhook_secret="hunter2")]), key
+    ) != config_digest(Config(repos=[RepoConfig(url=REPO, webhook_secret="hunter2")]), key)
+
+
+def test_a_swapped_literal_secret_is_a_config_change_at_start(home, fake_lab):
+    for secret in ("hunter2", "hunter3"):
+        d = Daemon(
+            home, Config(repos=[RepoConfig(url=REPO, webhook_secret=secret)]), fake_lab, poll=False
+        )
+        d.start()
+        d.stop()
+    got = events(home)
+    assert [e["kind"] for e in got].count("config.changed") == 1
+    assert "hunter" not in json.dumps(got)
+    assert stat.S_IMODE((home.audit / "digest.key").stat().st_mode) == 0o600
+
+
+def test_override_and_approval_events_carry_the_runs_labs(home, fake_lab):
+    from jigworks.audit.store import daemon_store
+    from jigworks.home import LabConfig
+    from jigworks.records.override import OverrideRefused, apply_override
+
+    labs = [LabConfig(id="east"), LabConfig(id="west", projects=["fw"])]
+    d = Daemon(home, config(labs=labs), fake_lab, poll=False)
+    d.start()
+    try:
+        assert d.index is not None
+        bench = d.station_lab("fake-bench/nrf-a")
+        assert bench
+        tree = ResultsTree(home.results)
+        # refused, then allowed: an approval is about every lab that allows the project
+        waiting = awaiting(home)
+        d.index.upsert_run(waiting)
+        with pytest.raises(Exception, match="doesn't act for"):
+            d.approve(SHA[:10], by="lead", may=lambda repo: False)
+        d.approve(SHA[:10], by="lead")
+        # refused, then allowed: an override is about the labs its failed jobs ran in
+        failed = lab_failure(home)
+        failed.jobs[0].station_id = "fake-bench/nrf-a"
+        tree.write_run(failed)
+        with pytest.raises(OverrideRefused):
+            apply_override(tree, d.index, failed.run_id, by="lead", reason=" ")
+        d.override(failed.run_id, by="lead", reason="hub")
+        store = daemon_store(d)
+        got = [json.loads(x) for x in store.query(Filters(kind="run.*"))[0]]
+
+        def seen_by(lab: str) -> list[tuple[str, str]]:
+            found, _ = store.query(Filters(kind="run.*"), visible=((lab,), (), False))
+            return [(e["kind"], e["outcome"]) for e in map(json.loads, found)]
+    finally:
+        d.stop()
+    approvals = [e for e in got if e["kind"] == "run.approved"]
+    overrides = [e for e in got if e["kind"] == "run.overridden"]
+    assert [e["outcome"] for e in approvals] == ["refused", "ok"]
+    assert [e["outcome"] for e in overrides] == ["refused", "ok"]
+    every = sorted({"east", "west", bench})
+    for e in approvals:
+        assert e["lab"] == every[0] and e["details"]["labs"] == every
+    for e in overrides:
+        assert e["lab"] == bench and "labs" not in e["details"]
+    # a lab-admin of any of the labs reads them; of another lab, not
+    both = [("run.approved", "refused"), ("run.approved", "ok")]
+    assert seen_by("west") == both  # not the event's ``lab``: in its ``labs``
+    assert seen_by(bench) == [*both, ("run.overridden", "refused"), ("run.overridden", "ok")]
+    assert seen_by("north") == []
 
 
 def test_visible_filter_for_people_with_roles():

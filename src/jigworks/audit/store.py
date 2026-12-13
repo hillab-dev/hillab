@@ -65,6 +65,17 @@ audit_t = Table(
     Index("ix_audit_kind", "kind"),
 )
 
+# every lab an event is about (its ``lab`` and its ``labs`` detail): a lab-admin of any reads it
+audit_lab_t = Table(
+    "audit_lab",
+    metadata,
+    Column("id", String, nullable=False),
+    Column("lab", String, nullable=False),
+    Column("file", String, nullable=False),
+    Index("ix_audit_lab_lab", "lab"),
+    Index("ix_audit_lab_id", "id"),
+)
+
 # what has been read of each month file: its length, and the hash of the line ending there
 audit_file_t = Table(
     "audit_file",
@@ -148,6 +159,7 @@ class AuditStore:
     def _drop_file(self, name: str) -> None:
         with self.engine.begin() as c:
             c.execute(delete(audit_t).where(audit_t.c.file == name))
+            c.execute(delete(audit_lab_t).where(audit_lab_t.c.file == name))
             c.execute(delete(audit_file_t).where(audit_file_t.c.file == name))
 
     def _save(self, name: str, rows: list[dict[str, Any]], offset: int, last: str | None) -> None:
@@ -155,7 +167,15 @@ class AuditStore:
             if rows:
                 ids = [r["id"] for r in rows]
                 c.execute(delete(audit_t).where(audit_t.c.id.in_(ids)))
-                c.execute(insert(audit_t), rows)
+                c.execute(delete(audit_lab_t).where(audit_lab_t.c.id.in_(ids)))
+                c.execute(
+                    insert(audit_t), [{k: v for k, v in r.items() if k != "labs"} for r in rows]
+                )
+                lab_rows = [
+                    {"id": r["id"], "lab": lab, "file": name} for r in rows for lab in r["labs"]
+                ]
+                if lab_rows:
+                    c.execute(insert(audit_lab_t), lab_rows)
             done = c.execute(
                 update(audit_file_t)
                 .where(audit_file_t.c.file == name)
@@ -199,10 +219,11 @@ class AuditStore:
             )
         if f.actor:
             cond.append(or_(t.actor_id == f.actor, t.actor_name == f.actor))
+        if f.lab:
+            cond.append(_in_labs((f.lab,)))
         for col, value in (
             (t.run, f.run),
             (t.station, f.station),
-            (t.lab, f.lab),
             (t.project, f.project),
             (t.outcome, f.outcome),
         ):
@@ -211,7 +232,7 @@ class AuditStore:
         labs, projects, admin_only = visible
         if labs is not None or projects is not None or not admin_only:
             seen: list[ColumnElement[bool]] = [
-                t.lab.in_(labs) if labs is not None else t.lab.is_not(None),
+                _in_labs(labs) if labs is not None else t.lab.is_not(None),
                 t.project.in_(projects) if projects is not None else t.project.is_not(None),
             ]
             if admin_only:
@@ -230,6 +251,23 @@ class AuditStore:
         more = len(got) > limit
         got = got[:limit]
         return [r.line for r in got], (got[-1].id if more and got else None)
+
+
+def _in_labs(labs: tuple[str, ...]) -> ColumnElement[bool]:
+    """An event about one of these labs: its ``lab``, or any in its ``labs`` detail."""
+    return or_(
+        audit_t.c.lab.in_(labs),
+        audit_t.c.id.in_(select(audit_lab_t.c.id).where(audit_lab_t.c.lab.in_(labs))),
+    )
+
+
+def _labs(rec: dict[str, Any]) -> list[str]:
+    """Every lab an event is about: its ``lab`` and its ``labs`` detail."""
+    out = {rec["lab"]} if isinstance(rec.get("lab"), str) and rec["lab"] else set()
+    more = (rec.get("details") or {}).get("labs")
+    if isinstance(more, list):
+        out |= {x for x in more if isinstance(x, str) and x}
+    return sorted(out)
 
 
 def _parse(raw: bytes) -> dict[str, Any] | None:
@@ -259,6 +297,7 @@ def _row(rec: dict[str, Any], name: str, raw: bytes) -> dict[str, Any]:
         "station": station_of(rec),
         "file": name,
         "line": raw.decode("ascii", errors="replace"),
+        "labs": _labs(rec),  # audit_lab's rows, not a column
     }
 
 
@@ -296,39 +335,77 @@ def report(problems: list[Problem]) -> None:
 SECRET_FIELDS = frozenset({"webhook_secret", "token", "client_secret"})
 # (list, field): a secret-bearing field of each entry of a top-level list
 SECRET_ENTRY_FIELDS = (("secrets", "value"), ("notify", "url"))
-REDACTED = "<literal>"
+# the config digest's HMAC key: the daemon's own, never logged
+DIGEST_KEY = "digest.key"
 
 
-def _redact(value: Any) -> Any:
+def digest_key(directory: Path) -> bytes:
+    """The key the config digest's secret fields are HMACed with: ``<home>/audit/digest.key``
+    (0600), made on first use. Private to the daemon's user, so nobody who reads the log can
+    test a guess against a digest. Deleting it makes the next start a ``config.changed``."""
+    import os
+    import secrets
+
+    path = directory / DIGEST_KEY
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for _ in range(2):
+        try:
+            key = path.read_bytes()
+        except FileNotFoundError:
+            pass
+        else:
+            if len(key) >= 32:
+                return key
+            path.unlink(missing_ok=True)  # cut short: a new one
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue  # made by someone else meanwhile: read theirs
+        try:
+            key = secrets.token_bytes(32)
+            os.write(fd, key)
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        return key
+    raise OSError(f"can't read or make the audit digest key {path}")
+
+
+def _redact(value: Any, key: bytes) -> Any:
     """A secret-bearing field's value for the digest: an ``env:NAME`` reference stays (it's
-    not the secret, and changing it is a change); a literal becomes a constant."""
+    not the secret, and changing it is a change); a literal becomes its HMAC with the daemon's
+    key, so swapping one literal for another is a change too, and nothing guessable is shown."""
+    import hashlib
+    import hmac
+
     if isinstance(value, str) and value.startswith("env:"):
         return value
-    return REDACTED
+    raw = value if isinstance(value, str) else json.dumps(value, sort_keys=True)
+    return "hmac-sha256:" + hmac.new(key, raw.encode(), hashlib.sha256).hexdigest()
 
 
-def _without_secrets(value: Any) -> Any:
+def _without_secrets(value: Any, key: bytes) -> Any:
     if isinstance(value, dict):
         return {
-            k: _redact(v) if k in SECRET_FIELDS and v is not None else _without_secrets(v)
+            k: _redact(v, key) if k in SECRET_FIELDS and v is not None else _without_secrets(v, key)
             for k, v in value.items()
         }
     if isinstance(value, list):
-        return [_without_secrets(v) for v in value]
+        return [_without_secrets(v, key) for v in value]
     return value
 
 
-def config_digest(config: Any) -> str:
-    """``audit.started``'s and ``config.changed``'s config digest. It covers no secret: a
+def config_digest(config: Any, key: bytes) -> str:
+    """``audit.started``'s and ``config.changed``'s config digest. It shows no secret: a
     digest of a low-entropy literal (a webhook secret, a token) could be guessed offline, so
-    secret-bearing fields are replaced first."""
+    secret-bearing fields are replaced by their HMAC with ``key`` (``digest_key``) first."""
     import hashlib
 
-    data = _without_secrets(config.model_dump(mode="json", exclude_none=True))
+    data = _without_secrets(config.model_dump(mode="json", exclude_none=True), key)
     for name, field in SECRET_ENTRY_FIELDS:
         for entry in data.get(name) or []:
             if isinstance(entry, dict) and entry.get(field) is not None:
-                entry[field] = _redact(entry[field])
+                entry[field] = _redact(entry[field], key)
     raw = json.dumps(data, sort_keys=True, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(raw.encode()).hexdigest()
 
@@ -348,7 +425,11 @@ def daemon_started(daemon: Daemon) -> None:
     except Exception as e:  # the index is a convenience: never stop the daemon over it
         log.warning("audit index: %s", e)
     config = daemon.config
-    digest = config_digest(config)
+    try:
+        digest = config_digest(config, digest_key(daemon.home.audit))
+    except OSError as e:  # no key: no digest, rather than one that could be guessed against
+        log.warning("audit config digest: %s", e)
+        digest = None
     try:
         lines_, _ = store.query(Filters(kind="audit.started"), newest=True, limit=1)
         before = (
@@ -356,7 +437,7 @@ def daemon_started(daemon: Daemon) -> None:
         )
     except Exception:
         before = None
-    if before is not None and before != digest:
+    if before is not None and digest is not None and before != digest:
         audit.emit("config.changed", actor=audit.SYSTEM, before=before, after=digest)
     try:
         prune(daemon.home.audit, config.audit.keep_days, store=store)

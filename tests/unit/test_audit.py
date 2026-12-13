@@ -4,6 +4,7 @@ limiting, retention and ``jigworks audit``."""
 from __future__ import annotations
 
 import ast
+import hashlib
 import json
 import os
 import shutil
@@ -273,6 +274,99 @@ def test_a_line_cut_short_is_cut_off_before_the_next_append(tmp_path):
     assert store.refill() == []
     found, _ = store.query(Filters(kind="token.revoked"))
     assert len(found) == 1
+
+
+def test_a_failed_append_after_a_cut_puts_the_fragment_back(tmp_path, monkeypatch):
+    import errno
+
+    from jigworks.audit import sink as sinkmod
+
+    d = tmp_path / "audit"
+    with audit.installed(FileSink(d)):
+        audit.emit("run.submitted", actor=SYSTEM, i=1)
+    [f] = files(d)
+    fragment = b'{"v":1,"id":"e_partial","kind":"secret.delivered"'
+    with f.open("ab") as fh:
+        fh.write(fragment)  # a crash mid-line
+    before = f.read_bytes()
+
+    def full(fd, data):
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(sinkmod.os, "write", full)
+    s = FileSink(d)
+    with audit.installed(s):
+        audit.emit("run.submitted", actor=SYSTEM, i=2)  # best effort: dropped
+        with pytest.raises(audit.AuditUnavailable):
+            audit.emit("token.revoked", actor=SYSTEM, name="ci")
+    monkeypatch.undo()
+    assert s.dropped == 1
+    assert f.read_bytes() == before  # as it was: the fragment is still there
+    # the next append that works cuts it, and says so
+    with audit.installed(FileSink(d)):
+        audit.emit("run.submitted", actor=SYSTEM, i=3)
+    got = lines_of(d)
+    assert [e["kind"] for e in got] == ["run.submitted", "audit.chain_broken", "run.submitted"]
+    broken = got[1]["details"]
+    assert broken["bytes"] == len(fragment)
+    assert broken["sha256"] == "sha256:" + hashlib.sha256(fragment).hexdigest()
+    assert verify(d).problems == []
+
+
+def test_system_events_without_an_originator_are_limited_per_subject(tmp_path):
+    d = tmp_path / "audit"
+    sink = FileSink(d, rate_limit=3, clock=lambda: 1000.0)
+    with audit.installed(sink):
+        for _ in range(10):  # one run refused over and over
+            audit.emit(
+                "run.untrusted_refused",
+                actor=SYSTEM,
+                subject=audit.Subject("run", "r_flood"),
+                outcome="refused",
+            )
+        audit.emit(
+            "run.untrusted_refused",
+            actor=SYSTEM,
+            subject=audit.Subject("run", "r_other"),
+            outcome="refused",
+        )
+        for i in range(3):  # each lease revoked has its own budget
+            audit.emit("lease.released", actor=SYSTEM, subject=audit.Subject("lease", f"l_{i}"))
+    got = lines_of(d)
+    refused = [e["subject"]["id"] for e in got if e["kind"] == "run.untrusted_refused"]
+    assert refused == ["r_flood"] * 3 + ["r_other"]
+    assert sum(e["kind"] == "lease.released" for e in got) == 3
+    assert sink.suppressed == 7
+    sink.flush()
+
+
+def test_an_event_about_several_labs_is_read_by_an_admin_of_any(tmp_path):
+    d = tmp_path / "audit"
+    with audit.installed(FileSink(d)):
+        audit.emit("run.approved", actor=local("op"), labs=["west", None, "east"], project="fw")
+        audit.emit("run.overridden", actor=local("op"), labs=["north"], project="fw")
+        audit.emit("run.overridden", actor=local("op"), lab="south", labs=["east"])
+    got = lines_of(d)
+    assert got[0]["lab"] == "east" and got[0]["details"]["labs"] == ["east", "west"]
+    assert got[1]["lab"] == "north" and "labs" not in got[1]["details"]
+    assert got[2]["lab"] == "south"  # given: kept
+    store = memory_store(d)
+    assert store.refill() == []
+
+    def ids(lab: str | None = None, visible=(None, None, True)) -> list[str]:
+        found, _ = store.query(Filters(lab=lab), visible=visible)
+        return [json.loads(x)["id"] for x in found]
+
+    first, second, _ = (e["id"] for e in got)
+    assert ids(visible=(("west",), (), False)) == [first]
+    assert ids(visible=(("east",), (), False)) == [first]
+    assert ids(visible=(("north",), (), False)) == [second]
+    assert ids(visible=(("mars",), (), False)) == []
+    assert ids(lab="west") == [first]
+    # rebuilt from the files: the same
+    store.forget([f.name for f in files(d)])
+    assert store.refill() == []
+    assert ids(visible=(("west",), (), False)) == [first]
 
 
 # ------------------------------------------------------------------ the chain

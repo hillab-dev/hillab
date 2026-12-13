@@ -6,10 +6,12 @@ never interleave. Required events that succeeded (``outcome: ok``) are fsynced, 
 or failed attempts at required ones) logs a warning and counts a drop, and is rate-limited per
 kind and actor; the excess becomes one ``audit.suppressed`` event. Events by the system actor
 (logins that failed before anyone was known, webhook runs) are limited per originator: the
-client address, run, job or station in their details, so one client can't silence others.
+client address, run, job or station in their details, or else their subject (a run, a lease),
+so one client can't silence others.
 
 A line cut short by a crash (no newline at the end) is cut off before the next append, and that
 is recorded as ``audit.chain_broken``: otherwise the next event would be glued onto it and lost.
+If that append then fails, the fragment is put back, so it's never lost without a trace.
 """
 
 from __future__ import annotations
@@ -125,8 +127,10 @@ class FileSink:
             try:
                 records = [ev]
                 cut = _cut_fragment(fd)
+                fragment = b""
                 if cut is not None:
-                    offset, n, digest = cut
+                    offset, fragment, digest = cut
+                    n = len(fragment)
                     log.warning("audit log %s: cut an incomplete last line", path.name)
                     problem = (
                         f"{path.name}: an incomplete last line ({n} bytes) cut before appending"
@@ -160,9 +164,9 @@ class FileSink:
                     if fsync:
                         os.fsync(fd)
                 except OSError:
-                    # our own lines, cut short: take them back so the next one starts clean
-                    with contextlib.suppress(OSError):
-                        os.ftruncate(fd, before)
+                    # our own lines, cut short: take them back so the next one starts clean,
+                    # and put back the fragment we cut (it's the only trace of what it was)
+                    _restore(fd, before, fragment, path.name)
                     raise
             finally:
                 os.close(fd)
@@ -238,12 +242,17 @@ class FileSink:
 
 
 def _originator(ev: dict[str, Any]) -> str | None:
-    """Who's behind a system-actor event, from its details (``client_addr=10.0.0.5``)."""
+    """Who's behind a system-actor event, from its details (``client_addr=10.0.0.5``), or
+    else its subject (``run=r_...``, ``lease=l_...``: a run refused as untrusted, a lease
+    revoked), so one run's or lease's events can't use up the others' budget."""
     details = ev.get("details") or {}
     for name in ORIGINATORS:
         value = details.get(name)
         if value not in (None, ""):
             return f"{name}={value}"
+    subject = ev.get("subject") or {}
+    if subject.get("id") not in (None, ""):
+        return f"{subject.get('kind')}={subject['id']}"
     return None
 
 
@@ -257,9 +266,31 @@ def _key_fields(ev: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _cut_fragment(fd: int) -> tuple[int, int, str] | None:
+def _restore(fd: int, size: int, fragment: bytes, name: str) -> None:
+    """After a failed append: the file back to ``size`` plus the ``fragment`` that was cut
+    from its end before it (its content before the append)."""
+    try:
+        os.ftruncate(fd, size)
+        if fragment:
+            # the space it took was just freed; pwrite, as the fd's write position is the end
+            done = 0
+            while done < len(fragment):
+                n = os.pwrite(fd, fragment[done:], size + done)
+                if n <= 0:
+                    raise OSError(f"short write ({done} of {len(fragment)} bytes)")
+                done += n
+    except OSError as e:
+        log.error(
+            "audit log %s: couldn't put back an incomplete last line (%d bytes): %s",
+            name,
+            len(fragment),
+            e,
+        )
+
+
+def _cut_fragment(fd: int) -> tuple[int, bytes, str] | None:
     """If the file doesn't end in a newline (a write cut short by a crash), cut it back to
-    its last one. Returns (where the fragment started, its length, its hash), or None."""
+    its last one. Returns (where the fragment started, its bytes, its hash), or None."""
     size = os.fstat(fd).st_size
     if size == 0 or os.pread(fd, 1, size - 1) == b"\n":
         return None
@@ -273,16 +304,17 @@ def _cut_fragment(fd: int) -> tuple[int, int, str] | None:
         if nl >= 0:
             keep = start + nl + 1
             break
-    h = hashlib.sha256()
+    parts: list[bytes] = []
     pos = keep
     while pos < size:
         chunk = os.pread(fd, min(65536, size - pos), pos)
         if not chunk:
             break
-        h.update(chunk)
+        parts.append(chunk)
         pos += len(chunk)
+    fragment = b"".join(parts)
     os.ftruncate(fd, keep)
-    return keep, size - keep, "sha256:" + h.hexdigest()
+    return keep, fragment, "sha256:" + hashlib.sha256(fragment).hexdigest()
 
 
 def open_sink(home: Home, config: Config) -> Sink:

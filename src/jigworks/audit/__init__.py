@@ -8,8 +8,9 @@ unaffected. ``capture()`` collects events in tests.
 
 from __future__ import annotations
 
+import logging
 import threading
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
@@ -29,7 +30,10 @@ __all__ = [
     "event",
     "install",
     "installed",
+    "refused",
 ]
+
+log = logging.getLogger("jigworks.audit")
 
 Outcome = Literal["ok", "refused", "error"]
 
@@ -159,11 +163,23 @@ def emit(
     actor: Principal | Actor,
     subject: Subject | None = None,
     lab: str | None = None,
+    labs: Iterable[str | None] | None = None,
     project: str | None = None,
     outcome: Outcome = "ok",
     **details: Any,
 ) -> None:
-    """Record an event. Raises AuditUnavailable if a required one can't be written."""
+    """Record an event. Raises AuditUnavailable if a required one can't be written.
+
+    ``labs``: an event about several labs (a run's override or approval). It's one event, not
+    one per lab (one decision, recorded once, fail-closed once): ``lab`` is the first of them
+    unless given, and a ``labs`` detail lists them all when there's more than one; the index
+    makes it readable by an admin of any of them."""
+    if labs is not None:
+        clean = sorted({x for x in labs if x})
+        if lab is None and clean:
+            lab = clean[0]
+        if len(clean) > 1:
+            details["labs"] = clean
     if kind not in KINDS:
         if _strict:
             raise ValueError(f"unknown audit event kind {kind!r}")
@@ -181,6 +197,31 @@ def emit(
         details=details,
     )
     _sink.write(e, KINDS[kind] == "required")
+
+
+def refused(
+    kind: str,
+    *,
+    actor: Principal | Actor,
+    subject: Subject | None,
+    project: str | None,
+    reason: str,
+    labs: Iterable[str | None] | None = None,
+) -> None:
+    """A refused attempt at a required action (an approval, an override): the same kind,
+    ``outcome: refused``. The refusal stands even if it can't be recorded."""
+    try:
+        emit(
+            kind,
+            actor=actor,
+            subject=subject,
+            labs=labs,
+            project=project,
+            outcome="refused",
+            reason=reason,
+        )
+    except AuditUnavailable as e:
+        log.warning("audit %s (refused): %s", kind, e)
 
 
 @contextmanager
