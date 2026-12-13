@@ -41,8 +41,20 @@ from pathlib import Path
 out = Path(os.environ["JIGWORKS_OUT"])
 found = {}
 found["secret_env"] = sorted(k for k in os.environ if any(s in k.upper() for s in ("TOKEN", "SECRET", "PASSW", "_KEY")))
-found["worker_home"] = os.path.exists(WORKER_HOME)
-found["coordinator_home"] = os.path.exists(COORD_HOME)
+# the attempt's own directories are mounted at their host paths, under the worker's home:
+# the path's parents exist, empty; nothing else of either home does
+def readable(path):
+    try:
+        open(path).read()
+        return True
+    except OSError:
+        return False
+found["worker_secret"] = readable(os.path.join(WORKER_HOME, "secrets.env"))
+found["coordinator_secret"] = readable(os.path.join(COORD_HOME, "secrets.env"))
+try:
+    found["worker_home_listing"] = sorted(os.listdir(WORKER_HOME))
+except OSError:
+    found["worker_home_listing"] = []
 def connect(host, port):
     try:
         socket.create_connection((host, port), timeout=3).close()
@@ -59,7 +71,8 @@ except OSError:
 # outlive the attempt: a process of its own session
 subprocess.Popen(["sleep", "300"], start_new_session=True)
 (out / "probe.json").write_text(json.dumps(found))
-ok = not found["secret_env"] and not any(v for k, v in found.items() if k != "secret_env")
+ok = not any(v for k, v in found.items() if k not in ("secret_env", "worker_home_listing"))
+ok = ok and not found["secret_env"] and len(found["worker_home_listing"]) <= 1
 (out / "junit.xml").write_text('<testsuite name="probe"><testcase name="escape">' + ("" if ok else '<failure message="escaped"/>') + '</testcase></testsuite>')
 """
 
@@ -70,6 +83,9 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(project, home, tmp_path, 
     with proxy_server(grants) as url:
         port = int(url.rsplit(":", 1)[1])
         worker_root = tmp_path / "worker"
+        worker_root.mkdir(parents=True)
+        for h in (worker_root, home.root):  # what a sandbox must never read
+            (h / "secrets.env").write_text("JIGWORKS_AGENT_TOKEN=planted\n")
         sb = Sandbox(
             ENGINE,  # type: ignore[arg-type]
             SandboxConfig(default_image=IMAGE, allow_rootful=True),
@@ -117,10 +133,12 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(project, home, tmp_path, 
     tree = ResultsTree(home.results)
     (rec,) = [tree.read_record(p) for p in tree.records(run.run_id)]
     found = json.loads(next((home.results / "runs" / run.run_id).rglob("probe.json")).read_text())
+    listing = found.pop("worker_home_listing")
+    assert len(listing) <= 1 and "secrets.env" not in listing, listing  # the attempt's path only
     assert found == {
         "secret_env": [],
-        "worker_home": False,
-        "coordinator_home": False,
+        "worker_secret": False,
+        "coordinator_secret": False,
         "internet": False,
         "coordinator_tcp": False,
         "root_writable": False,
