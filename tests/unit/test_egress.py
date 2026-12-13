@@ -62,8 +62,14 @@ def test_the_proxy_refuses_the_lan_loopback_other_ports_and_plain_http(short, tm
             head, c = _ask(short / "e.sock", req.encode())
             c.close()
             assert code in head, (req, head)
+        with socket.socket(socket.AF_UNIX) as empty:  # sends nothing, as a readiness check
+            empty.connect(str(short / "e.sock"))
+        import time
+
+        time.sleep(0.3)  # its handler runs
     srv.close()
     text = log.read_text()
+    assert " refused  :" not in text and "refused :" not in text  # nothing logged for it
     assert "refused 127.0.0.1" in text and "refused localhost" in text and "only CONNECT" in text
 
 

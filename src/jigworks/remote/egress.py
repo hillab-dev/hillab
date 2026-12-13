@@ -115,6 +115,8 @@ class EgressProxy:
                     break
         except OSError:
             return
+        if not line:
+            return  # a connection that sent nothing (the sandbox's check that it's listening)
         method, _, rest = line.partition(" ")
         target = rest.partition(" ")[0]
         if method.upper() != "CONNECT":
