@@ -50,7 +50,7 @@ secrets:
   - name: SIGNING_KEY
     value: env:JW_SIGNING_KEY           # or file: /etc/jigworks/signing.pem (mode 0600)
     projects: [firmware]                # required
-    refs: [refs/heads/main, refs/tags/v*]  # required, globs
+    refs: [refs/heads/main, refs/tags/v*]  # required: full refs, globs after the prefix
     events: [push, tag, schedule]       # the default; pr, manual and submit only if listed
     jobs: builds                        # tests (default), builds or both
     workers: []                         # empty: any worker that takes secrets
@@ -85,7 +85,10 @@ Every condition must hold:
 - its project is in `projects`;
 - its event is in `events`;
 - the job is a test or a build, as `jobs` says;
-- its ref matches `refs`. For `pr` runs that's the PR's base branch, and only a PR whose head is
+- its ref matches `refs`. Each of `refs` is a full ref, `refs/heads/...` or `refs/tags/...`
+  (globs after the prefix): a short one (`main`) is a config error and `secret set` refuses it,
+  since it would match a tag named `main` as well as the branch. A run's short ref is a branch
+  (a tag for `tag` runs). For `pr` runs that's the PR's base branch, and only a PR whose head is
   on a branch of the repo qualifies (a fork's never does). For every other event (`push`, `tag`,
   `schedule`, `manual`, `submit`) the ref counts only if the coordinator's own mirror has the
   commit on it: a client of `POST /runs` can name the event and the ref, the mirror vouches for

@@ -146,6 +146,16 @@ After every job and lease, stations with a canary are reflashed with it
 
 * An `agent` token can register stations and nothing else. The coordinator keeps each agent's key
   in `<home>/agents/*.yaml` (mode 0600).
+* An agent's (or worker's) name belongs to the token that first registered it
+  (`<home>/agents/<name>.owner.json`); no other token can take it over. A name the coordinator
+  already knows with no owner (from before owners were kept, or registered over the Unix
+  socket) is refused to every token until an operator runs `jigworks agent adopt NAME --token
+  TOKEN` on the coordinator; `jigworks agent disown NAME` unbinds one. Both are audited.
+* A worker with a restricted token takes only what that token may act for: with `projects`,
+  those projects' runs; with `labs`, tests on those labs' stations and builds and simulations of
+  the projects those labs allow. It never takes a run from a local directory.
+* A worker that was killed removes, when it starts again, its attempt directories with no
+  record (never redacted) and its dead processes' secrets' directories.
 * The agent's API can power, flash and read every board it serves. Every request needs the
   agent's key or a lease token, but the API is plain HTTP: keep agents and the coordinator on a
   private network or put TLS in front.

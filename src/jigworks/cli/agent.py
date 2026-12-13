@@ -12,7 +12,7 @@ from typing import Annotated, Any
 
 import typer
 
-from jigworks.cli import HomeOpt, app
+from jigworks.cli import HomeOpt, JsonOpt, app
 from jigworks.cli.common import resolve_inventory
 from jigworks.home import Home
 
@@ -47,8 +47,15 @@ UntrustedOnlyOpt = Annotated[
 ]
 
 
-@app.command()
+agent_app = typer.Typer(
+    help="Serve this host's stations to a coordinator; adopt or disown an agent name."
+)
+app.add_typer(agent_app, name="agent")
+
+
+@agent_app.callback(invoke_without_command=True)
 def agent(
+    ctx: typer.Context,
     coordinator: Annotated[
         str | None,
         typer.Option(
@@ -110,7 +117,12 @@ def agent(
     to the coordinator, which reaches the agent's API through it, so the bench host needs no
     inbound port. Without --coordinator the agent only serves: a coordinator can still use it
     through an inventory file with an `agent:` block (name, url, key: env:NAME).
+
+    On the coordinator, `jigworks agent adopt NAME --token TOKEN` binds an agent name to its
+    token and `jigworks agent disown NAME` unbinds it.
     """
+    if ctx.invoked_subcommand is not None:
+        return
     _serve(
         coordinator,
         inventory,
@@ -217,6 +229,7 @@ def _serve(
             untrusted_only=untrusted_only,
             no_secrets=no_secrets,
         )
+        jobs.recover()  # before it takes a job: a killed worker's unredacted leftovers go
     a = Agent(inv, h.root / "agent", h.locks, name=agent_name, key=_key(h), jobs=jobs)
     a.start_expiry()
     token = os.environ.get("JIGWORKS_AGENT_TOKEN")
@@ -338,3 +351,116 @@ def _key(h: Home) -> str:
     with os.fdopen(fd, "w") as f:
         f.write(key)
     return key
+
+
+# ---------------------------------------------------------------- owners (on the coordinator)
+@agent_app.command("adopt")
+def adopt(
+    name: Annotated[str, typer.Argument(help="The agent's (or worker's) name.")],
+    token: Annotated[
+        str,
+        typer.Option("--token", help="The token it registers with: its name or id (token list)."),
+    ],
+    home: HomeOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Bind an agent name to the token it registers with (on the coordinator).
+
+    A name the coordinator knows (an agent registered before names had owners, or over the Unix
+    socket) is refused to every token until it is adopted; then only this token may register
+    it. Over the Unix socket, or on the home itself when no daemon runs. Audited."""
+    out = _owner_change(home, name, "adopt", token)
+    if json_out:
+        from jigworks.cli.output import emit_json
+
+        emit_json("agent.adopt", out)
+        return
+    typer.echo(f"agent {name}: bound to token {token} ({out['token']})")
+
+
+@agent_app.command("disown")
+def disown(
+    name: Annotated[str, typer.Argument(help="The agent's (or worker's) name.")],
+    home: HomeOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Unbind an agent name from its token (on the coordinator): no token may register it until
+    it is adopted again. Over the Unix socket, or on the home when no daemon runs. Audited."""
+    out = _owner_change(home, name, "disown", None)
+    if json_out:
+        from jigworks.cli.output import emit_json
+
+        emit_json("agent.disown", out)
+        return
+    typer.echo(f"agent {name}: bound to no token (was {out['owner']})")
+
+
+def _owner_change(home: Path | None, name: str, what: str, token: str | None) -> dict[str, Any]:
+    from jigworks.sched.client import DaemonClient, DaemonError
+
+    h = Home.resolve(home).ensure()
+    client = DaemonClient(h)  # the Unix socket: the API refuses these over TCP
+    try:
+        if client.alive():
+            body = {"token": token} if token is not None else {}
+            return client.post(f"/agents/{name}/{what}", body)
+        return _owner_change_offline(h, name, what, token)
+    except (DaemonError, ValueError) as e:
+        typer.echo(f"not done: {e}", err=True)
+        raise typer.Exit(1) from e
+
+
+def _owner_change_offline(h: Home, name: str, what: str, token: str | None) -> dict[str, Any]:
+    """No daemon runs: the owner record on the home itself, audited (required) first."""
+    from jigworks import audit
+    from jigworks.api.tokens import TokenStore
+    from jigworks.audit.sink import offline
+    from jigworks.auth.principal import local
+    from jigworks.remote.registry import (
+        adopt_check,
+        find_token,
+        read_owners,
+        remove_owner,
+        write_owner_record,
+    )
+    from jigworks.sched.daemon import WriterBusy, WriterLock
+
+    try:
+        writer = WriterLock(h).acquire(f"agent {what}")
+    except WriterBusy as e:
+        raise ValueError(str(e)) from e
+    agents_dir = h.root / "agents"
+    try:
+        current = read_owners(agents_dir).get(name)
+        with audit.installed(offline(h)):
+            try:
+                if what == "adopt":
+                    assert token is not None
+                    entry = find_token(TokenStore(h.tokens).list(), token)
+                    owner = adopt_check(name, entry, current)
+                    audit.emit(
+                        "agent.adopted",
+                        actor=local(),
+                        subject=audit.Subject("agent", name),
+                        owner=owner["token"],
+                        token_name=entry.name,
+                        labs=owner["labs"],
+                        projects=owner["projects"],
+                    )
+                    write_owner_record(agents_dir, name, owner)
+                    return {"agent": name, **owner}
+                held = (current or {}).get("token")
+                if held is None:
+                    raise ValueError(f"agent {name} is bound to no token")
+                audit.emit(
+                    "agent.disowned",
+                    actor=local(),
+                    subject=audit.Subject("agent", name),
+                    owner=held,
+                )
+                remove_owner(agents_dir, name)
+                return {"agent": name, "owner": held}
+            except audit.AuditUnavailable as e:
+                raise ValueError(str(e)) from e
+    finally:
+        writer.release()

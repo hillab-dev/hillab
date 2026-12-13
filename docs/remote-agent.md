@@ -43,6 +43,25 @@ export JIGWORKS_AGENT_TOKEN=...                 # from the coordinator; never on
 jigworks agent -i lab/ --coordinator http://ci-host:8780
 ```
 
+### Agent names and their tokens
+
+An agent's name (`--name`, default the host name) belongs to the token that first registers it:
+the coordinator keeps that in `<home>/agents/<name>.owner.json`, and refuses the name to any
+other token. A name the coordinator already knows with no owner (an agent registered before
+names had owners, or one registered over the coordinator's Unix socket) is refused to every
+token until you bind it, on the coordinator:
+
+```sh
+jigworks token list                             # the token's name or id
+jigworks agent adopt bench1 --token bench1      # only this token may register `bench1` now
+jigworks agent disown bench1                    # unbind it (to move it to another token)
+```
+
+Both work over the Unix socket only (never over the network), or on the home itself when no
+daemon runs, and both are audited (`agent.adopted`, `agent.disowned`). The token's `labs` and
+`projects` come with it: a worker whose token has `labs` takes tests on those labs' stations
+only, and a worker with a restricted token never takes a run from a local directory.
+
 The agent serves its API on `127.0.0.1:8790` (`--listen` changes it) and reaches the
 coordinator through its tunnel. Both ends ping it every 5 s; a tunnel that stalls is closed
 within ~15 s and the agent reconnects (0.5 s, doubling to 10 s between tries), keeping the same
@@ -127,6 +146,9 @@ JIGWORKS_AGENT_TOKEN=... jigworks worker --coordinator http://ci-host:8780 --hom
   `--coordinator` URL, with a token for its attempt's stations only. Station teardown stays on
   the coordinator. A worker that is also the station's agent is chosen first: the console's
   path is shortest there.
+* A worker that was killed leaves its attempts behind: when it starts again it removes those
+  with no record (their output was never redacted) and its dead processes' secrets' directories
+  (`jw-secrets-*`).
 * Tools a test uses from the host (BabbleSim, QEMU) must be on the worker. A runtime image
   (decision 0008) brings its own.
 * `execution.local` in the coordinator's config (default `true`) runs a job on the coordinator
@@ -232,7 +254,8 @@ went suspect, and both were back in `ready` within a second of the agent resumin
 The agent's API can power, flash and read every board it serves. It needs its key (or a lease
 token) on every request, but speaks plain HTTP: keep agents and the coordinator on a private
 network (a lab VLAN, Tailscale) or put TLS in front. An `agent` token can register stations and
-nothing else; the coordinator only reaches agents at the URL they registered.
+nothing else; the coordinator only reaches agents at the URL they registered. An agent's name
+belongs to its token ([above](#agent-names-and-their-tokens)).
 
 Test code never holds an agent's key. With a daemon, an attempt reaches its stations through
 the daemon's station proxy with a token bound to that attempt's stations

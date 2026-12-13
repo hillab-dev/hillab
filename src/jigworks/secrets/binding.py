@@ -35,7 +35,7 @@ class RunFacts:
     repo: str | None
     project: str | None
     event: str
-    ref: str | None  # full (refs/heads/main) or short (main)
+    ref: str | None  # full (refs/heads/main), or short (main): a branch, a tag for tag runs
     commit: str | None
     base_ref: str | None = None  # a PR's base branch
     pr: int | None = None
@@ -44,18 +44,32 @@ class RunFacts:
 Git = Callable[[list[str]], bool]  # git arguments in the repo's mirror -> it succeeded
 
 
+REF_PREFIXES = ("refs/heads/", "refs/tags/")
+
+
+def pattern_errors(patterns: list[str]) -> list[str]:
+    """Why each of a secret's ``refs`` isn't a full ref pattern (R-S4): ``refs/heads/...`` or
+    ``refs/tags/...``, globs after the prefix. A short one (``main``) would match a tag of the
+    same name as well as the branch."""
+    return [
+        f"ref {p!r} isn't a full ref: write refs/heads/<branch> or refs/tags/<tag> "
+        "(globs allowed after the prefix)"
+        for p in patterns
+        if not any(p.startswith(x) and len(p) > len(x) for x in REF_PREFIXES)
+    ]
+
+
 def full_refs(ref: str, event: str) -> list[str]:
-    """The full ref names a short one can be."""
+    """The run's ref as a full ref: a short name is a tag for a ``tag`` run, else a branch
+    (never both: a tag named like a branch isn't that branch)."""
     if ref.startswith("refs/"):
         return [ref]
-    if event == "tag":
-        return [f"refs/tags/{ref}"]
-    return [f"refs/heads/{ref}", f"refs/tags/{ref}"]
+    return [f"refs/tags/{ref}" if event == "tag" else f"refs/heads/{ref}"]
 
 
 def ref_matches(patterns: list[str], ref: str) -> bool:
-    short = ref.split("/", 2)[2] if ref.startswith(("refs/heads/", "refs/tags/")) else ref
-    return any(fnmatch.fnmatchcase(ref, p) or fnmatch.fnmatchcase(short, p) for p in patterns)
+    """A full ref against full patterns (``pattern_errors``): no short-name matching."""
+    return ref.startswith("refs/") and any(fnmatch.fnmatchcase(ref, p) for p in patterns)
 
 
 def run_why(run: RunFacts) -> str | None:
