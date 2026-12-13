@@ -40,6 +40,7 @@ class AgentState:
     runs: list[str] = field(default_factory=list)  # a worker (decision 0015): tests, sims
     sandbox: str | None = None  # its sandbox's engine: it takes untrusted work
     untrusted_only: bool = False  # it takes nothing else (--untrusted-only)
+    secrets: bool = False  # it takes trusted attempts' secrets (decision 0016)
     tunnel: bool = False  # it dials out (D39): ``url`` is its tunnel's port on this host
 
     def link(self, now: float | None = None) -> str:
@@ -61,6 +62,7 @@ class AgentState:
             **({"runs": self.runs} if self.runs else {}),
             **({"sandbox": self.sandbox} if self.sandbox else {}),
             **({"untrusted_only": True} if self.untrusted_only else {}),
+            **({"secrets": True} if self.secrets else {}),
         }
 
 

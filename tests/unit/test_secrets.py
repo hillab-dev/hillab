@@ -413,3 +413,56 @@ def test_the_api_lists_sets_and_removes_but_never_returns_a_value(tmp_path, monk
     _, reader = tokens.create("reader", ["read"])
     r = api.get("/secrets", headers={"Authorization": f"Bearer {reader}"})
     assert r.status_code == 403
+
+
+def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
+    """Integration (M4): a maintainer of one project who can see another may not set or remove
+    that one's secrets, nor read the list beyond where they are a developer."""
+    from datetime import UTC, datetime
+
+    from jigworks.auth import policy, roles
+    from jigworks.auth.principal import Principal
+    from jigworks.home import (
+        ApiConfig,
+        AuthConfig,
+        Config,
+        ProviderConfig,
+        RepoConfig,
+        RolesConfig,
+    )
+
+    cfg = Config(
+        api=ApiConfig(listen="127.0.0.1:8780"),
+        auth=AuthConfig(
+            public_url="https://jw.example",
+            providers=[
+                ProviderConfig(
+                    name="github", kind="github", client_id="x", allow={"users": ["max"]}
+                )  # type: ignore[arg-type]
+            ],
+        ),
+        repos=[
+            RepoConfig(
+                url="https://github.com/acme/fw", roles=RolesConfig(maintainer=["github:max"])
+            ),
+            RepoConfig(
+                url="https://github.com/acme/docs", roles=RolesConfig(viewer=["github:max"])
+            ),
+        ],
+    )
+    p = roles.grants(
+        Principal(
+            kind="person",
+            id="github:id/1",
+            name="github:max",
+            provider="github",
+            login="max",
+            subject="1",
+            authenticated_at=datetime.now(UTC),
+        ),
+        cfg,
+        home=tmp_path,
+    )
+    assert policy.may(p, "secrets.manage", project="fw", config=cfg)
+    assert not policy.may(p, "secrets.manage", project="docs", config=cfg)
+    assert not policy.may(p, "secrets.read", project="docs", config=cfg)

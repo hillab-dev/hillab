@@ -48,8 +48,9 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     read = Depends(need("secrets.read"))
     manage = Depends(need("secrets.manage"))
 
-    def check(p: Principal, project: str) -> None:
-        if not policy.may_project(p, project):
+    def check(p: Principal, project: str, action: str = "secrets.manage") -> None:
+        # the action, not just the project: a viewer of a project may not manage its secrets
+        if not policy.may(p, action, project=project, config=daemon.config):
             raise HTTPException(403, f"{p.kind} {p.name!r} may not act on project {project!r}")
 
     def errors(fn: Callable[[], Any]) -> Any:
@@ -72,10 +73,13 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         from jigworks.secrets.manage import list_secrets
 
         rows = list_secrets(daemon.config, daemon.home, project)
-        if not policy.restricted(token):
+        if token.kind != "person" and not policy.restricted(token):
             return rows
         return [
-            r for r in rows if r["project"] is not None and policy.may_project(token, r["project"])
+            r
+            for r in rows
+            if r["project"] is not None
+            and policy.may(token, "secrets.read", project=r["project"], config=daemon.config)
         ]
 
     @api.put("/secrets/{project}/{name}", response_model=SecretOut, response_model_by_alias=True)

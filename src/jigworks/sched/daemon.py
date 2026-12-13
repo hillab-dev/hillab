@@ -148,6 +148,7 @@ def request_from_json(d: dict[str, Any], plan_root: Path) -> RunRequest:
         baseline_run=d.get("baseline_run"),
         seed=d.get("seed"),
         environments=d.get("environments"),
+        base_ref=d.get("base_ref"),
     )
 
 
@@ -198,7 +199,7 @@ class Daemon:
         from jigworks.secrets import Broker
 
         self.sessions: SessionStore | None = SessionStore(self) if config.auth else None
-        self.secrets: Broker = Broker()
+        self.secrets: Broker = Broker(config, self.home)
         self.agents_dir = self.home.root / "agents"
         self._load_agent_files()
 
@@ -452,6 +453,8 @@ class Daemon:
             a.runs = list(body.get("runs") or [])
             a.sandbox = body.get("sandbox") or None
             a.untrusted_only = bool(body.get("untrusted_only")) and a.sandbox is not None
+            # it takes secrets for trusted attempts (decision 0016): never if untrusted-only
+            a.secrets = bool(body.get("secrets")) and not a.untrusted_only
             a.last_seen = now
             back = a.lost
             a.lost = False
@@ -479,6 +482,7 @@ class Daemon:
                     list(a.runs),
                     a.sandbox,
                     a.untrusted_only,
+                    secrets=a.secrets,
                 )
                 for a in self.agents.values()
                 if (a.builds or a.runs) and a.link() == "ok"
@@ -999,6 +1003,8 @@ class Daemon:
             log.info("PR %s@%s not run: %s", t.pr, t.sha[:10], d.why)
             return None
         body: dict[str, Any] = {"trust": d.trust, "pr": t.pr, "author": d.author}
+        if d.base_ref:  # what a trusted PR's secrets' refs match (decision 0016, 5.1)
+            body["base_ref"] = d.base_ref
         if d.trust == "untrusted":
             approved = ApprovalStore(self.home.approvals).get(repo.url, t.sha)
             if approved is not None:

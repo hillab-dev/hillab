@@ -34,6 +34,7 @@ nav:
       - Remote stations: remote-agent.md
       - Security: security.md
       - Logging in and roles: identity.md
+      - Secrets: secrets.md
       - macOS: macos.md
       - Agents and MCP: mcp.md
   - Reference:

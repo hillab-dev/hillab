@@ -347,6 +347,57 @@ Body: `ApproveRequest`
 
 Returns 200: object.
 
+## Secrets
+
+### `GET /secrets`
+
+Secrets' names and bindings (never a value): those of the projects the caller acts for.
+
+No token: verified by the webhook's secret.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `project` | query | string |  |  |
+
+Returns 200: list of SecretOut.
+
+### `DELETE /secrets/{project}/{name}`
+
+Remove a stored secret (audited). Config secrets: 409.
+
+No token: verified by the webhook's secret.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `project` | path | string | yes |  |
+| `name` | path | string | yes |  |
+
+Returns 200: object.
+
+### `PUT /secrets/{project}/{name}`
+
+Set a stored secret's value and binding (audited). Config secrets: 409.
+
+No token: verified by the webhook's secret.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `project` | path | string | yes |  |
+| `name` | path | string | yes |  |
+
+Body: `SecretIn`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `as` | `env` \| `file` |  | `"env"` |  |
+| `events` | list of `push` \| `tag` \| `pr` \| `schedule` \| `manual` \| `submit` |  |  |  |
+| `jobs` | `tests` \| `builds` \| `both` |  | `"tests"` |  |
+| `refs` | list of string | yes |  | Branches or tags (globs): refs/heads/main |
+| `value` | string | yes |  |  |
+| `workers` | list of string |  |  | Empty: any that takes secrets |
+
+Returns 200: `SecretOut`.
+
 ## Audit log
 
 ### `GET /audit`

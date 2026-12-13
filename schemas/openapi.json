@@ -1295,6 +1295,165 @@
         "title": "RunRecord",
         "type": "object"
       },
+      "SecretIn": {
+        "additionalProperties": false,
+        "description": "A value and who may have it. The value is stored, never returned.",
+        "properties": {
+          "as": {
+            "default": "env",
+            "enum": [
+              "env",
+              "file"
+            ],
+            "title": "As",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "enum": [
+                "push",
+                "tag",
+                "pr",
+                "schedule",
+                "manual",
+                "submit"
+              ],
+              "type": "string"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "jobs": {
+            "default": "tests",
+            "enum": [
+              "tests",
+              "builds",
+              "both"
+            ],
+            "title": "Jobs",
+            "type": "string"
+          },
+          "refs": {
+            "description": "Branches or tags (globs): refs/heads/main",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Refs",
+            "type": "array"
+          },
+          "value": {
+            "maxLength": 1048576,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          },
+          "workers": {
+            "description": "Empty: any that takes secrets",
+            "items": {
+              "type": "string"
+            },
+            "title": "Workers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "value",
+          "refs"
+        ],
+        "title": "SecretIn",
+        "type": "object"
+      },
+      "SecretOut": {
+        "properties": {
+          "as": {
+            "title": "As",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "from": {
+            "description": "env:NAME for a config secret; else file",
+            "title": "From",
+            "type": "string"
+          },
+          "jobs": {
+            "title": "Jobs",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "projects": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "const": "*",
+                "type": "string"
+              }
+            ],
+            "title": "Projects"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Refs",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "config",
+              "store"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "workers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Workers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "project",
+          "projects",
+          "source",
+          "refs",
+          "events",
+          "jobs",
+          "workers",
+          "as",
+          "from"
+        ],
+        "title": "SecretOut",
+        "type": "object"
+      },
       "StationOut": {
         "properties": {
           "health": {
@@ -2867,6 +3026,165 @@
         "summary": "Override",
         "x-jigworks-action": "override",
         "x-jigworks-scope": "lab"
+      }
+    },
+    "/secrets": {
+      "get": {
+        "description": "Secrets' names and bindings (never a value): those of the projects the caller acts\nfor.",
+        "operationId": "secrets_secrets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SecretOut"
+                  },
+                  "title": "Response Secrets Secrets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Secrets"
+      }
+    },
+    "/secrets/{project}/{name}": {
+      "delete": {
+        "description": "Remove a stored secret (audited). Config secrets: 409.",
+        "operationId": "secret_remove_secrets__project___name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Secret Remove Secrets  Project   Name  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Secret Remove"
+      },
+      "put": {
+        "description": "Set a stored secret's value and binding (audited). Config secrets: 409.",
+        "operationId": "secret_set_secrets__project___name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project",
+            "required": true,
+            "schema": {
+              "title": "Project",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Secret Set"
       }
     },
     "/shutdown": {
