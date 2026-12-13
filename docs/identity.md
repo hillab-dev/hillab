@@ -44,6 +44,10 @@ auth:
   gets `auth.pin_mismatch`. An OIDC provider's groups have no separate id and aren't pinned.
 - **An email in `allow.users`** (it has an `@`) matches only an email the provider says is
   verified, never a login. GitHub gives no verified email, so there `users` lists logins only.
+- **An OIDC provider's `allow.users`** lists verified emails or `id/<sub>` (the provider's
+  immutable subject, matched exactly), never a bare name: `preferred_username` is often the
+  person's own to set, so anyone could take a listed name before its owner first logs in. A bare
+  name there is a config error. Use `groups` or `domains` for everyone else.
 - **Secrets** go in the environment: `client_secret: env:NAME`.
 
 ### GitHub
@@ -93,7 +97,9 @@ address and the client, and approve. Only a browser login can approve: a command
 session can't approve another. The new session ends no later than the browser session that
 approved it, and counts as a login at the time of that browser login (for `auth.fresh`). The CLI keeps the session in
 `~/.config/jigworks/credentials.json` (mode 0600), one per coordinator. `JIGWORKS_TOKEN`, when
-set, wins over it.
+set, wins over it. `--url` must be `https://` (or a loopback address): `jigworks login` refuses
+plain `http://` to another machine before it sends anything, since the answer carries the
+session.
 
 ```console
 $ jigworks whoami --url https://ci.example.com
@@ -218,7 +224,10 @@ pin, remove its line from the file. An `id/` subject needs no pin.
   approval, so only if `maintainer` is in `policy.approve`. The PR's own author's comment never
   counts.
 * Approving and overriding need a login younger than `auth.fresh` (default 1 hour).
-* A refused approval or override is in the audit log too, with the reason. Records keep `by`
+* A refused approval or override is in the audit log too, with the reason, as is any refused
+  attempt (401 or 403, for lack of a role, scope or recent login) at an action the log must
+  record: a drain or undrain, revoking a session, setting or removing a secret. Refusals are
+  rate-limited per caller, so they can't fill the disk. Records keep `by`
   (the name) and `by_id` (the stable id), so a rename can't hide who acted.
 
 ### Checks on the config

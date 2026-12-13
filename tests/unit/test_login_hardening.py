@@ -38,6 +38,7 @@ from tests.unit.test_login import (
 idp = tl.idp
 started = tl.started
 clock = tl.clock
+xdg = tl.xdg
 
 
 def _jwt(claims: dict) -> str:
@@ -331,3 +332,94 @@ def test_a_forge_actor_with_an_author_id_is_named_by_it():
     a = forge_actor("github", "maint", author_id=583231)
     assert a.id == "forge:github:id/583231" and a.name == "maint"
     assert forge_actor("github", "maint").id == "forge:github:maint"
+
+
+# ------------------------------------------------------------------ the CLI's login transport
+@pytest.mark.parametrize("url", ["http://ci.example.com", "http://10.0.0.5:8470", "ci.example"])
+def test_cli_login_refuses_plain_http_to_another_machine(xdg, monkeypatch, url):
+    """The device flow's answer carries a session: refused before anything is sent."""
+    from typer.testing import CliRunner
+
+    from jigworks.auth import credentials
+    from jigworks.cli import app as cli_app
+    from jigworks.cli import login as cli_login
+
+    sent: list[str] = []
+
+    class Fake:
+        def post(self, path, body):
+            sent.append(path)
+            raise AssertionError("nothing may be sent")
+
+    monkeypatch.setattr(cli_login, "_client", lambda url, secret: Fake())
+    r = CliRunner().invoke(cli_app, ["login", "--url", url])
+    assert r.exit_code == 2, r.output
+    assert "https://" in r.output and sent == []
+    assert credentials.load(url) is None
+
+
+@pytest.mark.parametrize(
+    "url", ["https://ci.example.com", "http://127.0.0.1:8470", "http://localhost"]
+)
+def test_cli_login_goes_ahead_over_https_or_loopback(xdg, monkeypatch, url):
+    from typer.testing import CliRunner
+
+    from jigworks.cli import app as cli_app
+    from jigworks.cli import login as cli_login
+    from jigworks.sched.client import DaemonError
+
+    sent: list[str] = []
+
+    class Fake:
+        def post(self, path, body):
+            sent.append(path)
+            raise DaemonError("stop here")
+
+    monkeypatch.setattr(cli_login, "_client", lambda url, secret: Fake())
+    r = CliRunner().invoke(cli_app, ["login", "--url", url])
+    assert sent == ["/auth/device"], r.output
+
+
+# ------------------------------------------------------------------ OIDC allow.users
+def _oidc_auth(users: list[str], kind: str = "oidc") -> dict:
+    p = {"name": "corp", "kind": kind, "client_id": "c", "allow": {"users": users}}
+    if kind == "oidc":
+        p["issuer"] = "https://idp.example"
+    return {
+        "api": {"listen": "127.0.0.1:8470"},
+        "auth": {"public_url": "https://jw.example", "providers": [p]},
+    }
+
+
+def test_oidc_allow_users_lists_verified_emails_or_subjects_not_names():
+    """An OIDC provider's preferred_username may be anyone's to set: a bare name in
+    allow.users is a config error; an email or id/<sub> is fine (GitHub logins still are)."""
+    with pytest.raises(ValueError, match=r"allow.users: alice: .*id/<subject>"):
+        Config.model_validate(_oidc_auth(["alice", "bob@corp.example", "id/abc"]))
+    Config.model_validate(_oidc_auth(["bob@corp.example", "id/abc"]))
+    Config.model_validate(_oidc_auth(["alice"], kind="github"))
+
+
+def test_an_oidc_allow_users_name_never_matches_a_login(tmp_path):
+    """Even unchecked, a bare name matches no OIDC login (and pins nothing); id/<sub> matches
+    the subject exactly."""
+
+    def ok(users: list[str], subject: str) -> bool:
+        return oidc.allowed(
+            AllowConfig(users=users),
+            login="alice",
+            groups=frozenset(),
+            email=None,
+            email_verified=False,
+            kind="oidc",
+            provider="corp",
+            subject=subject,
+            home=tmp_path,
+        )
+
+    assert not ok(["alice"], "attacker-sub")
+    assert not ok(["alice"], "alice-sub")
+    assert not (tmp_path / "auth" / "pins.json").exists()
+    assert ok(["id/alice-sub"], "alice-sub")
+    assert not ok(["id/alice-sub"], "ALICE-SUB")
+    assert not ok(["id/alice-sub"], "attacker-sub")

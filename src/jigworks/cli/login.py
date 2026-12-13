@@ -11,6 +11,7 @@ import getpass
 import platform
 import time
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 import typer
 
@@ -77,8 +78,17 @@ def login(
     json_out: JsonOpt = False,
 ) -> None:
     """Log in to a coordinator through its provider: approve the code shown here in a browser."""
-    from jigworks.sched.client import DaemonError
+    from jigworks.sched.client import DaemonError, session_transport_error
 
+    # the device flow's answer carries a session: never over plain http to another machine
+    if session_transport_error(url):
+        parts = urlsplit(url)
+        typer.echo(
+            f"refusing to log in over plain {parts.scheme or 'http'} to {parts.hostname or url}: "
+            "the session would cross the network readable; use the coordinator's https:// URL",
+            err=True,
+        )
+        raise typer.Exit(2)
     c = _client(url, None)
     agent = f"jigworks {__version__} on {platform.node() or 'unknown'} ({getpass.getuser()})"
     try:

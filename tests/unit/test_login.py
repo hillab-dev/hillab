@@ -300,7 +300,7 @@ def test_a_reused_code_is_refused(started, idp):
 
 
 def test_the_allow_list_is_checked_at_login(started, idp):
-    d = started(auth_config(idp, provider_cfg(idp, users=["bob"])))
+    d = started(auth_config(idp, provider_cfg(idp, users=["id/bob"])))
     b = browser(d)
     with audit.capture() as events:
         r = web_login(b, idp)
@@ -319,7 +319,7 @@ def test_the_allow_list_is_checked_again_after_a_config_change(started, idp):
     assert me(b).status_code == 200
     d.config = cfg.model_copy(
         update={
-            "auth": cfg.auth.model_copy(update={"providers": [provider_cfg(idp, users=["bob"])]})
+            "auth": cfg.auth.model_copy(update={"providers": [provider_cfg(idp, users=["id/bob"])]})
         }
     )
     assert me(b).status_code == 401
@@ -333,7 +333,9 @@ def test_the_allow_list_is_checked_again_after_a_config_change(started, idp):
         ({"domains": ["acme.example"]}, {}, True),
         ({"domains": ["acme.example"]}, {"email_verified": False}, False),
         ({"groups": ["other"]}, {}, False),
-        ({"users": ["ALICE"]}, {}, True),
+        ({"users": ["ALICE"]}, {}, False),  # a bare name never matches an OIDC login
+        ({"users": ["id/1"]}, {}, True),  # the subject does
+        ({"users": ["ALICE@acme.example"]}, {}, True),
     ],
 )
 def test_oidc_allow_list(allow, user, ok):

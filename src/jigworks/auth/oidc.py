@@ -322,6 +322,9 @@ def provider(config: ProviderConfig) -> Provider:
 
 
 # ------------------------------------------------------------------ the allow-list
+SUBJECT_PREFIX = "id/"  # an allow.users entry naming the provider's subject: id/<sub>
+
+
 def allowed(
     allow: AllowConfig,
     *,
@@ -337,7 +340,9 @@ def allowed(
     """May this person log in through the provider? Checked at login and on every request.
 
     A ``users`` entry with ``@`` matches only an email the provider says is verified, never a
-    login. With ``home``, a user, GitHub org or team name that matches is pinned to the
+    login; ``id/<subject>`` matches the provider's immutable id. A bare name matches a GitHub
+    login only: an OIDC provider's ``preferred_username`` may be anyone's to set (a config
+    error, see ``validate_config``). With ``home``, a user, GitHub org or team name that matches is pinned to the
     provider's immutable id, as role subjects are (``roles.Pins``): if the name later comes
     with another id (a rename handed it to someone else), it no longer matches.
     """
@@ -360,10 +365,14 @@ def allowed(
     mail = email.lower() if email and email_verified and "@" in email else None
     for u in allow.users:
         name = u.lower()
-        if "@" in name:
+        if u.startswith(SUBJECT_PREFIX):
+            if subject and u[len(SUBJECT_PREFIX) :] == subject:
+                return True
+        elif "@" in name:
             if mail is not None and name == mail:
                 return True
-        elif name == login.lower() and pinned(name, subject):
+        elif kind == "github" and name == login.lower() and pinned(name, subject):
+            # an OIDC login name (preferred_username) is the person's to choose: never matched
             return True
     by_name: dict[str, str] = {}
     for name, gid in groups:
@@ -502,6 +511,13 @@ def validate_config(config: Config) -> list[str]:
                 )
         if p.kind == "github" and any("@" in u for u in p.allow.users):
             errors.append(f"{where}.allow.users: GitHub doesn't give a verified email; list logins")
+        if p.kind == "oidc":
+            bare = [u for u in p.allow.users if "@" not in u and not u.startswith(SUBJECT_PREFIX)]
+            if bare:
+                errors.append(
+                    f"{where}.allow.users: {', '.join(bare)}: an oidc provider's user name isn't "
+                    f"its to vouch for; list a verified email or {SUBJECT_PREFIX}<subject>"
+                )
         if p.kind == "github" and p.allow.domains:
             errors.append(
                 f"{where}.allow.domains: GitHub doesn't give a verified email; "

@@ -67,6 +67,31 @@ FRESH: frozenset[str] = frozenset(
     {"approve", "override", "tokens.manage", "sessions.manage", "secrets.manage", "audit.read"}
 )
 
+# The audit kind a refused attempt at an action is recorded as (``outcome: refused``): the
+# required kind the action leads to. A route whose request leads to another kind names it
+# (``need(action, refused=...)``); reads aren't recorded.
+REFUSED_AS: dict[str, str] = {
+    "approve": "run.approved",
+    "override": "run.overridden",
+    "station.operate": "station.drained",
+    "tokens.manage": "token.created",
+    "sessions.manage": "auth.session_revoked",
+    "secrets.manage": "secret.set",
+}
+# ... and where a request's method leads to another kind
+REFUSED_AS_BY_METHOD: dict[tuple[str, str], str] = {
+    ("secrets.manage", "DELETE"): "secret.removed",
+}
+
+
+def refused_as(action: str, method: str) -> str | None:
+    """The audit kind a refused ``method`` request for ``action`` is recorded as (None: not
+    recorded; reads never are)."""
+    if method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    return REFUSED_AS_BY_METHOD.get((action, method)) or REFUSED_AS.get(action)
+
+
 # People (decision 0016, section 4.1). The project role an action needs (1 viewer, 2 developer,
 # 3 maintainer; None: no project role may) ...
 PROJECT_LEVEL: dict[str, int | None] = {
@@ -323,9 +348,10 @@ def audit_refused(
     reason: str,
     *,
     lab: str | None = None,
+    **details: Any,
 ) -> None:
-    """A refused approval or override: the same audit kind, ``outcome: refused``. The refusal
-    stands even if it can't be recorded."""
+    """A refused attempt at an audited action (an approval, an override, a drain...): the same
+    audit kind, ``outcome: refused``. The refusal stands even if it can't be recorded."""
     from jigworks import audit
 
     try:
@@ -337,6 +363,7 @@ def audit_refused(
             project=project,
             outcome="refused",
             reason=reason,
+            **{k: v for k, v in details.items() if v is not None},
         )
     except audit.AuditUnavailable as e:
         log.warning("audit %s (refused): %s", kind, e)

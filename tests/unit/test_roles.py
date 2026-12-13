@@ -47,7 +47,7 @@ def provider(name: str = "github", kind: str = "github") -> ProviderConfig:
         kind=kind,  # type: ignore[arg-type]
         client_id="x",
         issuer="https://idp.example" if kind == "oidc" else None,
-        allow={"users": ["alice"]},  # type: ignore[arg-type]
+        allow={"users": ["alice" if kind == "github" else "id/alice"]},  # type: ignore[arg-type]
     )
 
 

@@ -383,3 +383,74 @@ def test_a_developer_leases_only_in_labs_that_allow_its_project(world):
     # but it may not drain the lab's stations
     r = client.post("/stations/fake-bench~nrf-a/drain", json={"reason": "x"}, headers=h)
     assert r.status_code == 403
+
+
+# Write routes a developer of the project may call (its own actions): rerun and lease
+DEVELOPER_MAY = {("POST", "/jobs/{job_id}/repro"), ("POST", "/leases/{lease_id}/heartbeat")}
+DEVELOPER_MAY |= {("POST", "/leases/{lease_id}/end")}
+
+
+@pytest.mark.parametrize("role", ["viewer", "developer"])
+def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, home, role):
+    """A viewer (or developer) of "demo" who is maintainer of "other" and lab-admin of
+    "other-bench" passes every route's coarse need(): each write route's own check, with the
+    route's action in "demo" or its lab, must refuse (403). And the refusals of required
+    actions are in the audit log."""
+    import json
+
+    from jigworks.audit.chain import files
+
+    cfg = Config(
+        health=HealthConfig(canary_idle=None),
+        api=world.cfg.api,
+        auth=world.cfg.auth,
+        repos=[
+            RepoConfig(url=REPO, roles=RolesConfig(**{role: ["github:low"]})),
+            RepoConfig(url=OTHER, roles=RolesConfig(maintainer=["github:low"])),
+        ],
+        labs=[
+            LabConfig(id="fake-bench", projects=["demo"], admins=["github:demo-lab"]),
+            LabConfig(id="other-bench", projects=["other"], admins=["github:low"]),
+        ],
+    )
+    world.d.config = cfg
+    low = person("low", cfg)
+    assert set(low.roles) == {f"{role}:demo", "maintainer:other", "lab-admin:other-bench"}
+    world.d.sessions = Sessions(low)
+    client = TestClient(create_app(world.d, tcp=True))
+    h = {"Authorization": "Bearer jwsess_x"}
+    values = {
+        "run_id": world.run.run_id,
+        "job_id": world.job.job_id,
+        "station_id": "fake-bench~nrf-a",
+        "lease_id": world.lease,
+        "name": "API_KEY",  # a secret's (the attachment route is a read: not called)
+        "project": "demo",
+        "session_id": "s_1",
+    }
+    called: list[tuple[str, str]] = []
+    for path, cases in sorted(CASES.items()):
+        for method, body in [cases, *EXTRA.get(path, [])]:
+            if method == "GET" or (role == "developer" and (method, path) in DEVELOPER_MAY):
+                continue
+            url = re.sub(r"\{(\w+)\}", lambda m: values[m[1]], path)
+            r = client.request(method, url, json=body, headers=h)
+            assert r.status_code == 403, (role, method, path, r.status_code, r.text)
+            called.append((method, path))
+    if role == "viewer":  # submitting is a developer's
+        for path, (method, body) in BODY_CASES.items():
+            r = client.request(method, path, json=body, headers=h)
+            assert r.status_code == 403, (path, r.status_code, r.text)
+    assert ("PUT", "/secrets/{project}/{name}") in called
+    assert ("POST", "/stations/{station_id}/drain") in called
+
+    events = [json.loads(x) for p in files(home.audit) for x in p.read_text().splitlines()]
+    refused = {e["kind"] for e in events if e.get("outcome") == "refused"}
+    assert {
+        "run.overridden",
+        "station.drained",
+        "station.returned",
+        "secret.set",
+        "secret.removed",
+        "auth.session_revoked",
+    } <= refused, refused

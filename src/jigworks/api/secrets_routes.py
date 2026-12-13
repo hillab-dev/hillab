@@ -46,7 +46,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     """The routes; ``need(action)`` is the dependency every route declares its action with."""
     api = APIRouter()
     read = Depends(need("secrets.read"))
-    manage = Depends(need("secrets.manage"))
+    manage = Depends(need("secrets.manage"))  # a refusal: secret.set, or on DELETE removed
 
     def check(p: Principal, project: str, name: str, kind: str) -> None:
         # the action, not just the project: a viewer of a project may not manage its secrets

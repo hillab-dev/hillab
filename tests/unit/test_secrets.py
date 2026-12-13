@@ -414,7 +414,12 @@ def test_the_api_lists_sets_and_removes_but_never_returns_a_value(tmp_path, monk
         assert api.delete("/secrets/fw/KEY", headers=auth).status_code == 409
         assert api.delete("/secrets/fw/STORED", headers=auth).status_code == 200
         assert api.delete("/secrets/fw/STORED", headers=auth).status_code == 404
-    assert [e["kind"] for e in events] == ["secret.set", "secret.removed"]
+    assert [e["kind"] for e in events if e["outcome"] == "ok"] == ["secret.set", "secret.removed"]
+    # the other token's refused set and remove are recorded too (outcome refused)
+    assert [(e["kind"], e["actor"]["name"]) for e in events if e["outcome"] == "refused"] == [
+        ("secret.set", "other"),
+        ("secret.removed", "other"),
+    ]
     assert events[0]["actor"]["kind"] == "token" and VALUE not in json.dumps(events)
     _, reader = tokens.create("reader", ["read"])
     r = api.get("/secrets", headers={"Authorization": f"Bearer {reader}"})
