@@ -573,7 +573,9 @@ def test_logout_ends_only_this_session_and_all_ends_every_one(started, idp):
     assert me(two).status_code == 401 and me(three).status_code == 401
 
 
-def test_logout_all_fails_closed_without_the_audit_log(started, idp):
+def test_logout_all_revokes_and_says_so_without_the_audit_log(started, idp, caplog):
+    """Revocation goes ahead without its audit event (as ``token revoke``): taking access away
+    matters more than the record. The answer is an error saying it wasn't recorded."""
     d = started(auth_config(idp))
     one, two = browser(d), browser(d)
     web_login(one, idp)
@@ -591,8 +593,11 @@ def test_logout_all_fails_closed_without_the_audit_log(started, idp):
     finally:
         audit.install(audit.NullSink())
     assert r.status_code == 503 and "audit_unavailable" in r.json()["error"]
+    assert "isn't in the audit log" in r.json()["error"]
     assert r.headers["cache-control"] == "no-store"
-    assert me(two).status_code == 200
+    assert me(two).status_code == 401
+    assert me(one).status_code == 401
+    assert any("isn't in the audit log" in m for m in caplog.messages)
 
 
 def test_an_admin_revoke_takes_effect_on_the_next_request(started, idp, home):
@@ -615,8 +620,9 @@ def test_an_admin_revoke_takes_effect_on_the_next_request(started, idp, home):
     assert ops.get("/auth/sessions", headers=h).json() == []
 
 
-def test_an_admin_revoke_fails_closed_without_the_audit_log(started, idp, home):
-    """auth.session_revoked is required: if it can't be written, the session isn't revoked."""
+def test_an_admin_revoke_revokes_and_says_so_without_the_audit_log(started, idp, home, caplog):
+    """If auth.session_revoked can't be written, the session is revoked anyway, and the
+    answer is an error saying the revocation isn't recorded."""
     d = started(auth_config(idp))
     b = browser(d)
     web_login(b, idp)
@@ -635,7 +641,9 @@ def test_an_admin_revoke_fails_closed_without_the_audit_log(started, idp, home):
     finally:
         audit.install(audit.NullSink())
     assert r.status_code == 503
-    assert me(b).status_code == 200
+    assert "isn't in the audit log" in r.json()["error"]
+    assert me(b).status_code == 401
+    assert any("isn't in the audit log" in m for m in caplog.messages)
 
 
 def test_managing_sessions_needs_admin(started, idp, home):

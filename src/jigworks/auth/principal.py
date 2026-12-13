@@ -74,5 +74,9 @@ class Actor:
 SYSTEM = Actor(kind="system", id="system", name="jigworks")
 
 
-def forge_actor(provider: str, login: str) -> Actor:
-    return Actor(kind="forge", id=f"forge:{provider}:{login}", name=login)
+def forge_actor(provider: str, login: str, author_id: str | int | None = None) -> Actor:
+    """A forge comment's author. With the forge's immutable ``author_id`` the actor's id is
+    ``forge:<provider>:id/<author_id>``, so a rename can't hide who it was; without it, the
+    login (``forge:<provider>:<login>``)."""
+    ident = f"id/{author_id}" if author_id not in (None, "") else login
+    return Actor(kind="forge", id=f"forge:{provider}:{ident}", name=login)

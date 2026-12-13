@@ -188,12 +188,15 @@ class SessionStore:
         client_addr: str,
         client_agent: str,
         authenticated_at: float | None = None,
+        expires_by: float | None = None,
     ) -> tuple[str, dict[str, Any]]:
-        """A new session for ``ident``: its secret (shown once) and its row."""
+        """A new session for ``ident``: its secret (shown once) and its row. ``expires_by``
+        caps its expiry (a CLI session never outlives the web session that approved it)."""
         t = now()
         lifetime = parse_duration(
             self.auth.session.cli_lifetime if kind == "cli" else self.auth.session.lifetime
         )
+        expires_at = t + lifetime if expires_by is None else min(t + lifetime, expires_by)
         secret = new_secret()
         row = {
             "id": new_id("session"),
@@ -208,7 +211,7 @@ class SessionStore:
             "groups": json.dumps(sorted([list(g) for g in ident.groups])),
             "created_at": t,
             "authenticated_at": authenticated_at if authenticated_at is not None else t,
-            "expires_at": t + lifetime,
+            "expires_at": expires_at,
             "last_seen_at": t,
             "client_addr": client_addr,
             "client_agent": client_agent[:200],
@@ -322,6 +325,9 @@ class SessionStore:
             email=row["email"],
             email_verified=bool(row["email_verified"]),
             kind=cfg.kind,
+            provider=cfg.name,
+            subject=row["subject"],
+            home=getattr(self.daemon, "home", None),
         ):
             return "not_allowed"
         return None
@@ -376,10 +382,21 @@ class SessionStore:
         granted = roles.grants(p, self.daemon.config, home=self.daemon.home)
         return granted if isinstance(granted, Principal) else p
 
-    def check_csrf(self, request: Any, principal: Principal) -> str | None:
-        """Why a cookie-authenticated write is refused (None: allowed). Bearer requests are
-        exempt: a browser never sends one on its own."""
-        if request.headers.get("authorization", "").startswith("Bearer "):
+    def check_csrf(
+        self, request: Any, principal: Principal, *, via_bearer: bool | None = None
+    ) -> str | None:
+        """Why a cookie-authenticated write is refused (None: allowed). A session that came
+        from a (non-empty) bearer is exempt: a browser never sends one on its own.
+
+        ``via_bearer``: whether the caller resolved the session from the bearer, not the
+        cookie. Callers should pass it. None (older callers): exempt only if the request
+        carries a non-empty bearer, so an empty ``Bearer `` header never skips the check."""
+        if via_bearer is None:
+            header = request.headers.get("authorization", "")
+            via_bearer = header.startswith("Bearer ") and bool(
+                header.removeprefix("Bearer ").strip()
+            )
+        if via_bearer:
             return None
         upgrade = request.headers.get("upgrade", "").lower() == "websocket"
         if request.method.upper() in SAFE_METHODS and not upgrade:

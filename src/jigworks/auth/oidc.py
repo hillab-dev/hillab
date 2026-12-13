@@ -19,7 +19,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from jigworks.home import AllowConfig, Config, ProviderConfig
+    from pathlib import Path
+
+    from jigworks.home import AllowConfig, Config, Home, ProviderConfig
 
 GITHUB_WEB = "https://github.com"
 GITHUB_API = "https://api.github.com"
@@ -95,6 +97,14 @@ def _http(
         raise LoginError(
             "provider_unreachable", f"provider unreachable: {type(e).__name__}"
         ) from None
+
+
+def secure_url(url: str) -> bool:
+    """An https URL, or http to a loopback address (a provider on this machine)."""
+    u = urllib.parse.urlsplit(url)
+    if not u.hostname:
+        return False
+    return u.scheme == "https" or (u.scheme == "http" and u.hostname in LOOPBACK)
 
 
 def _with_query(url: str, params: dict[str, str]) -> str:
@@ -204,6 +214,10 @@ class OIDCProvider(Provider):
             for key in ("authorization_endpoint", "token_endpoint"):
                 if not doc.get(key):
                     raise LoginError("bad_discovery", f"the discovery document has no {key}")
+            # the code, the client secret and the access token go to these: never in clear
+            for key in ("token_endpoint", "userinfo_endpoint"):
+                if doc.get(key) and not secure_url(str(doc[key])):
+                    raise LoginError("bad_discovery", f"the discovery document's {key} isn't https")
             self._discovery = doc
         return self._discovery
 
@@ -251,13 +265,16 @@ class OIDCProvider(Provider):
             else frozenset()
         )
         sub = str(claims["sub"])
+        verified = merged.get("email_verified") is True
+        # an unverified email is anyone's to claim: never a login
+        login = merged.get("preferred_username") or (verified and merged.get("email")) or sub
         return Identity(
             provider=self.name,
             subject=sub,
-            login=str(merged.get("preferred_username") or merged.get("email") or sub),
+            login=str(login),
             name=merged.get("name"),
             email=merged.get("email"),
-            email_verified=merged.get("email_verified") is True,
+            email_verified=verified,
             groups=groups,
         )
 
@@ -313,27 +330,101 @@ def allowed(
     email: str | None,
     email_verified: bool,
     kind: str,
+    provider: str | None = None,
+    subject: str | None = None,
+    home: Home | Path | None = None,
 ) -> bool:
-    """May this person log in through the provider? Checked at login and on every request."""
-    if login.lower() in {u.lower() for u in allow.users}:
-        return True
-    names = {name.lower() for name, _ in groups}
+    """May this person log in through the provider? Checked at login and on every request.
+
+    A ``users`` entry with ``@`` matches only an email the provider says is verified, never a
+    login. With ``home``, a user, GitHub org or team name that matches is pinned to the
+    provider's immutable id, as role subjects are (``roles.Pins``): if the name later comes
+    with another id (a rename handed it to someone else), it no longer matches.
+    """
+    pins = None
+    if home is not None and provider:
+        from jigworks.auth.roles import Pins
+
+        pins = Pins.at(home)
+
+    def pinned(key: str, ident: str | None) -> bool:
+        if pins is None or provider is None:
+            return True
+        if not ident or ident == "None":
+            return False  # no immutable id to pin the name to
+        other = pins.check(f"{provider}:{key}", ident)
+        if other is not None:
+            _pin_mismatch(f"{provider}:{key}", other, ident, provider, subject, login)
+        return other is None
+
+    mail = email.lower() if email and email_verified and "@" in email else None
+    for u in allow.users:
+        name = u.lower()
+        if "@" in name:
+            if mail is not None and name == mail:
+                return True
+        elif name == login.lower() and pinned(name, subject):
+            return True
+    by_name: dict[str, str] = {}
+    for name, gid in groups:
+        by_name.setdefault(name.lower(), gid)
     if kind == "github":
-        orgs = {n for n in names if "/" not in n}  # an org is "acme", a team "acme/fw"
-        if orgs & {o.lower() for o in allow.orgs}:
-            return True
-        if (names - orgs) & {t.lower() for t in allow.teams}:
-            return True
-    elif names & {g.lower() for g in allow.groups}:
+        # an org is "acme", a team "acme/fw"
+        wanted = {o.lower() for o in allow.orgs if "/" not in o}
+        wanted |= {t.lower() for t in allow.teams if "/" in t}
+        for name in sorted(wanted & set(by_name)):
+            if pinned(f"@{name}", by_name[name]):
+                return True
+    elif set(by_name) & {g.lower() for g in allow.groups}:
         return True
-    if email and email_verified and "@" in email:
-        domain = email.rsplit("@", 1)[1].lower()
+    if mail is not None:
+        domain = mail.rsplit("@", 1)[1]
         if domain in {d.lower().lstrip("@") for d in allow.domains}:
             return True
     return False
 
 
-def identity_allowed(ident: Identity, config: ProviderConfig) -> bool:
+def _pin_mismatch(
+    key: str, pinned: str, seen: str, provider: str, subject: str | None, login: str
+) -> None:
+    import logging
+
+    logging.getLogger("jigworks.auth").warning(
+        "%s:%s: allow-list name %s is pinned to id %s, not %s: not allowed by it",
+        provider,
+        login,
+        key,
+        pinned,
+        seen,
+    )
+    try:
+        from jigworks import audit
+        from jigworks.auth.principal import Principal
+
+        who = Principal(
+            kind="person",
+            id=f"{provider}:id/{subject}",
+            name=f"{provider}:{login}",
+            provider=provider,
+            login=login,
+            subject=subject,
+        )
+        audit.emit(
+            "auth.pin_mismatch",
+            actor=who,
+            subject=audit.Subject("person", who.id),
+            name=key,
+            pinned_id=pinned,
+            seen_id=seen,
+            where="allow",
+        )
+    except Exception as e:  # best effort
+        logging.getLogger("jigworks.auth").warning("audit auth.pin_mismatch: %s", e)
+
+
+def identity_allowed(
+    ident: Identity, config: ProviderConfig, home: Home | Path | None = None
+) -> bool:
     return allowed(
         config.allow,
         login=ident.login,
@@ -341,6 +432,9 @@ def identity_allowed(ident: Identity, config: ProviderConfig) -> bool:
         email=ident.email,
         email_verified=ident.email_verified,
         kind=config.kind,
+        provider=config.name,
+        subject=ident.subject,
+        home=home,
     )
 
 
@@ -397,6 +491,17 @@ def validate_config(config: Config) -> list[str]:
             )
         if p.kind == "oidc" and not p.issuer:
             errors.append(f"{where}.issuer: an oidc provider needs its issuer URL")
+        for field_name, url in (
+            ("issuer", p.issuer if p.kind == "oidc" else None),
+            ("web", p.web if p.kind == "github" else None),
+            ("api", p.api if p.kind == "github" else None),
+        ):
+            if url and not secure_url(url):
+                errors.append(
+                    f"{where}.{field_name}: must be https:// (only a loopback address may be http)"
+                )
+        if p.kind == "github" and any("@" in u for u in p.allow.users):
+            errors.append(f"{where}.allow.users: GitHub doesn't give a verified email; list logins")
         if p.kind == "github" and p.allow.domains:
             errors.append(
                 f"{where}.allow.domains: GitHub doesn't give a verified email; "

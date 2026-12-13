@@ -37,6 +37,13 @@ auth:
   `users`, `groups` and `domains` for OIDC. Without one the config is refused: "log in with
   GitHub" must not mean "anyone with a GitHub account". The list is checked at login and again
   on every request, so removing someone from it takes effect at once.
+- **Names in the allow-list are pinned**, as role subjects are (see [Renames](#renames)): the
+  first time a user, org or team name in `allow` lets someone in, it is pinned to the provider's
+  immutable id in `<home>/auth/pins.json`. If the name later comes with another id (an org was
+  renamed and someone else took its old name), it no longer lets anyone in, and the audit log
+  gets `auth.pin_mismatch`. An OIDC provider's groups have no separate id and aren't pinned.
+- **An email in `allow.users`** (it has an `@`) matches only an email the provider says is
+  verified, never a login. GitHub gives no verified email, so there `users` lists logins only.
 - **Secrets** go in the environment: `client_secret: env:NAME`.
 
 ### GitHub
@@ -62,6 +69,12 @@ Register `<public_url>/auth/callback/<name>` as the redirect URI. Jigworks finds
 endpoints by discovery and checks the ID token's issuer, audience, expiry, issue time and nonce.
 `domains` matches only an email the provider says is verified.
 
+A person's login is the provider's `preferred_username`; without one, their email if it is
+verified; otherwise the `sub`. An unverified email is never a login.
+
+The `issuer` (and GitHub's `web` and `api`) must be `https://`, as must the token and userinfo
+endpoints that discovery finds; only a loopback address may be `http://`.
+
 ## Log in
 
 **In a browser**, open `<public_url>/auth/login`. With several providers you choose one.
@@ -76,7 +89,9 @@ Logged in to https://ci.example.com as github:alice until 2026-12-14T02:10:00.00
 ```
 
 Open the address in any browser, log in there if you aren't, check the code, the requesting
-address and the client, and approve. The CLI keeps the session in
+address and the client, and approve. Only a browser login can approve: a command line's
+session can't approve another. The new session ends no later than the browser session that
+approved it, and counts as a login at the time of that browser login (for `auth.fresh`). The CLI keeps the session in
 `~/.config/jigworks/credentials.json` (mode 0600), one per coordinator. `JIGWORKS_TOKEN`, when
 set, wins over it.
 
@@ -97,7 +112,7 @@ be reached it still forgets it, and says so; the session then ends when it expir
 | --- | --- |
 | Lifetime | Browser: 12 h, and 2 h without use. Command line: 12 h. Set them in `auth.session`. |
 | Storage | The coordinator keeps a hash of each session, never the session itself. |
-| Ending one | `jigworks logout`, `logout --all`, or an admin's `jigworks session revoke`. It stops working on the next request. |
+| Ending one | `jigworks logout`, `logout --all`, or an admin's `jigworks session revoke`. It stops working on the next request. If the audit log can't be written, the session is revoked anyway and the answer is an error saying the revocation isn't recorded. |
 | Fresh login | Approving, overriding, secrets, tokens, sessions and the audit log need a login younger than `auth.fresh` (1 h). Otherwise: 401 "log in again". |
 | Browser | A `__Host-jw_session` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). Writes from a page need the `X-Jigworks-CSRF` header (from `GET /auth/session`) and an `Origin` equal to `public_url`. |
 
@@ -171,6 +186,9 @@ A subject is one of:
 | `"*"` | Anyone who may log in. Viewer only |
 
 * Email addresses are never subjects.
+* For an **OpenID Connect** provider, a login subject (`corp:alice`) is refused: an OIDC
+  login is the `preferred_username`, which many providers let people change. Use the person's
+  `sub` (`corp:id/<sub>`) or a group (`corp:@firmware`).
 * A person's roles are **every** entry it matches, together. There are no deny rules.
 * **With login configured, no match means no rights**, reads included. A one-person lab needs
   one line: `auth.admins: [github:me]`.
@@ -206,7 +224,7 @@ pin, remove its line from the file. An `id/` subject needs no pin.
 ### Checks on the config
 
 Jigworks refuses a config with a malformed subject, a provider prefix that isn't in
-`auth.providers`, `"*"` anywhere but `viewer`, roles or lab admins without `auth:`, or (with
+`auth.providers`, a login subject for an OIDC provider, `"*"` anywhere but `viewer`, roles or lab admins without `auth:`, or (with
 `auth:`) two repos with the same project name. Each error names its place, such as
 `repos[2].roles.maintainer[1]`. It warns, without refusing, about an empty `auth.admins` and a
 `lab-admin` policy that no lab with admins can satisfy.
