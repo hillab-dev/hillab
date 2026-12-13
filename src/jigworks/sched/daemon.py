@@ -385,19 +385,98 @@ class Daemon:
         """Why ``token_id`` may not open agent ``name``'s tunnel, or None (and it's recorded as
         the tunnel's opener): the name belongs to the token that first registered it."""
         with self._lock:
-            a = self.agents.get(name)
-            owner = a.token_id if a is not None else self._agent_owners.get(name, {}).get("token")
+            owner = self._owner_token(name)
             if owner not in (None, token_id):
                 return f"agent {name} is registered with another token"
+            if owner is None and self._known(name):
+                return self._adopt_hint(name)
             self._tunnel_openers[name] = token_id
         return None
+
+    def _owner_token(self, name: str) -> str | None:
+        a = self.agents.get(name)
+        return a.token_id if a is not None else self._agent_owners.get(name, {}).get("token")
+
+    def _known(self, name: str) -> bool:
+        """This coordinator has seen the name: a live (or remembered) registration, its stations'
+        inventory files, its host profile or its ``.known`` mark (R-S1)."""
+        from jigworks.remote.registry import known_on_disk
+
+        return name in self.agents or known_on_disk(self.agents_dir, name)
+
+    @staticmethod
+    def _adopt_hint(name: str) -> str:
+        return (
+            f"agent {name} is known to this coordinator but bound to no token (registered before "
+            "agent names had owners, or over the Unix socket): no token may take it over. On "
+            f"the coordinator, run `jigworks agent adopt {name} --token <its token's name or id>`"
+        )
+
+    def adopt_agent(self, name: str, token_ref: str, actor: Any = None) -> dict[str, Any]:
+        """Bind agent ``name`` to a token (``jigworks agent adopt``): its owner record is written
+        and only that token may register the name from then on. Audited (required) first."""
+        from jigworks import audit
+        from jigworks.api.tokens import TokenStore
+        from jigworks.auth.principal import local
+        from jigworks.remote.registry import adopt_check, find_token, write_owner_record
+
+        entry = find_token(TokenStore(self.home.tokens).list(), token_ref)
+        with self._lock:
+            current = {"token": self._owner_token(name)}
+            owner = adopt_check(name, entry, current)
+            audit.emit(
+                "agent.adopted",
+                actor=actor or local(),
+                subject=audit.Subject("agent", name),
+                owner=owner["token"],
+                token_name=entry.name,
+                labs=owner["labs"],
+                projects=owner["projects"],
+            )
+            write_owner_record(self.agents_dir, name, owner)
+            self._agent_owners[name] = owner
+            a = self.agents.get(name)
+            if a is not None:
+                self._own(a, owner)
+        return {"agent": name, **owner}
+
+    def disown_agent(self, name: str, actor: Any = None) -> dict[str, Any]:
+        """Unbind agent ``name`` from its token (``jigworks agent disown``): no token may then
+        register it until it's adopted again. Audited (required) first."""
+        from jigworks import audit
+        from jigworks.auth.principal import local
+        from jigworks.remote.registry import remove_owner
+
+        with self._lock:
+            held = self._owner_token(name)
+            if held is None:
+                raise ValueError(f"agent {name} is bound to no token")
+            audit.emit(
+                "agent.disowned",
+                actor=actor or local(),
+                subject=audit.Subject("agent", name),
+                owner=held,
+            )
+            remove_owner(self.agents_dir, name)
+            self._agent_owners.pop(name, None)
+            self._tunnel_openers.pop(name, None)
+            a = self.agents.get(name)
+            if a is not None:
+                a.token_id = a.token_labs = a.token_projects = None
+        return {"agent": name, "owner": held}
 
     def register_agent(self, body: dict[str, Any], principal: Any = None) -> dict[str, Any]:
         """An agent's registration, repeated every few seconds as its heartbeat.
         ``principal``: the token it registered with (None or local: the Unix socket). The first
-        token to register a name owns it: another token's registration of it is refused
-        (ValueError), and a restricted token's agent takes only its projects' jobs."""
-        from jigworks.remote.registry import stations_digest, write_agent_inventory, write_owner
+        token to register a new name owns it: another token's registration of it is refused
+        (ValueError), and a restricted token's agent takes only its projects' jobs. A name
+        known here with no owner is refused to every token until ``adopt_agent``."""
+        from jigworks.remote.registry import (
+            mark_known,
+            stations_digest,
+            write_agent_inventory,
+            write_owner_record,
+        )
 
         assert self.inventory is not None
         from jigworks.remote.protocol import PROTOCOL_VERSION
@@ -424,13 +503,27 @@ class Daemon:
         tok: Any = None if principal is None or getattr(principal, "local", False) else principal
         with self._lock:
             a = self.agents.get(name)
-            owner = a.token_id if a is not None else self._agent_owners.get(name, {}).get("token")
+            owner = self._owner_token(name)
             if tok is not None and owner not in (None, tok.id):
                 raise ValueError(
                     f"agent {name} is registered with another token: give this agent another "
-                    f"name, or remove {self.agents_dir / (name + '.owner.json')} to let a new "
-                    "token take it over"
+                    f"name, or on the coordinator run `jigworks agent disown {name}` and then "
+                    f"`jigworks agent adopt {name} --token <the new token>`"
                 )
+            # a name seen before with no owner (an agent from before owners were kept, or one
+            # registered over the Unix socket) is adopted by an operator, never claimed (R-S1)
+            if tok is not None and owner is None and self._known(name):
+                raise ValueError(self._adopt_hint(name))
+            if tok is not None and owner is None:
+                # a new name: the first token to register it owns it, from before anything
+                # about it is written (a registration that fails half-way still leaves it owned)
+                labs, projects = tok.labs, tok.projects
+                self._agent_owners[name] = {
+                    "token": tok.id,
+                    "labs": list(labs) if labs is not None else None,
+                    "projects": list(projects) if projects is not None else None,
+                }
+                write_owner_record(self.agents_dir, name, self._agent_owners[name])
             stations = sorted(f"{s.get('lab')}/{s['id']}" for s in body.get("stations") or [])
             digest = stations_digest(body)
             changed = (
@@ -493,17 +586,7 @@ class Daemon:
                     "agent %s registered from %s: %s", name, a.url, ", ".join(ids) or "no stations"
                 )
             assert a is not None
-            if tok is not None and a.token_id is None:  # the first token to register it owns it
-                a.token_id = tok.id
-                labs, projects = tok.labs, tok.projects
-                a.token_labs = list(labs) if labs is not None else None
-                a.token_projects = list(projects) if projects is not None else None
-                write_owner(self.agents_dir, a)
-                self._agent_owners[name] = {
-                    "token": a.token_id,
-                    "labs": a.token_labs,
-                    "projects": a.token_projects,
-                }
+            mark_known(self.agents_dir, name)
             a.busy = list(body.get("busy") or [])
             profile = body.get("profile") or {}
             if profile and profile != a.profile:
@@ -539,11 +622,11 @@ class Daemon:
         """Connected agents that run jobs, for the engine: builds (decision 0011), tests and
         simulations (workers, decision 0015). ``project``: the run's (None: a local
         directory's); an agent whose token is restricted gets only runs it may act for."""
-        from jigworks.remote.buildclient import BuildAgent
+        from jigworks.remote.registry import Worker
 
         with self._lock:
             return [
-                BuildAgent(
+                Worker(
                     a.name,
                     a.url,
                     a.key,
@@ -553,6 +636,10 @@ class Daemon:
                     a.sandbox,
                     a.untrusted_only,
                     secrets=a.secrets,
+                    # a lab-restricted token's worker: tests on those labs' stations only
+                    labs=list(a.token_labs)
+                    if a.token_id is not None and a.token_labs is not None
+                    else None,
                 )
                 for a in self.agents.values()
                 if (a.builds or a.runs)

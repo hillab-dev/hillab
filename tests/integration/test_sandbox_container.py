@@ -246,7 +246,7 @@ def test_an_untrusted_plan_asking_for_a_secret_gets_none(
                     "name": "SIGNING_KEY",
                     "value": "env:JW_SANDBOX_SECRET",
                     "projects": "*",
-                    "refs": ["*"],
+                    "refs": ["refs/heads/*"],
                     "events": ["push", "tag", "pr", "schedule", "manual", "submit"],
                 }
             )

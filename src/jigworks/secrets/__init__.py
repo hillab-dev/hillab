@@ -347,7 +347,10 @@ def file_path(cfg: SecretConfig) -> Path | None:
 
 def validate_config(config: Config) -> list[str]:
     """Errors in ``secrets:``: a literal value, a file others can read, a secret bound to no
-    project or ref, the same name twice for a project."""
+    project or ref, a short ref pattern (``main``: write ``refs/heads/main``), the same name
+    twice for a project."""
+    from jigworks.secrets.binding import pattern_errors
+
     errors: list[str] = []
     seen: dict[str, list[str | Literal["*"]]] = {}
     for s in config.secrets:
@@ -374,6 +377,7 @@ def validate_config(config: Config) -> list[str]:
             errors.append(f"{where}: projects is empty: bind it to at least one project")
         if not s.refs:
             errors.append(f"{where}: refs is empty: bind it to at least one branch or tag")
+        errors += [f"{where}: {e}" for e in pattern_errors(list(s.refs))]
         projects: list[str | Literal["*"]] = ["*"] if s.projects == "*" else list(s.projects)
         before = seen.setdefault(s.name, [])
         clash = sorted(

@@ -21,6 +21,8 @@ KINDS: dict[str, Class] = {
     "secret.set": "required",
     "secret.removed": "required",
     "secret.delivered": "required",
+    "agent.adopted": "required",
+    "agent.disowned": "required",
     "lease.granted": "best_effort",
     "lease.released": "best_effort",
     "run.submitted": "best_effort",

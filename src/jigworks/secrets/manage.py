@@ -83,6 +83,10 @@ def set_secret(
     )
     if not cfg.refs:
         raise StoreError("a secret needs refs (the branches or tags it's for)")
+    from jigworks.secrets.binding import pattern_errors
+
+    if bad := pattern_errors(list(cfg.refs)):
+        raise StoreError("; ".join(bad))
     replaced = store.binding(project, name) is not None
     audit.emit(
         "secret.set",

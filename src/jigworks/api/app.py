@@ -54,6 +54,12 @@ class FiltersIn(BaseModel):
     builds_only: bool = False
 
 
+class AgentAdopt(BaseModel):
+    """`jigworks agent adopt`: the token the agent registers with."""
+
+    token: str = Field(description="The token's name or id, as `jigworks token list` shows it")
+
+
 class AgentRegistration(BaseModel):
     """What `jigworks agent` sends to register (and to heartbeat)."""
 
@@ -743,6 +749,34 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         try:
             # bound to the registering token (stream DAEMON adds the parameter)
             return daemon.register_agent(body.model_dump(), principal=token)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+
+    def _socket_only(p: Principal, what: str) -> None:
+        if not p.local:
+            raise HTTPException(
+                403, f"{what} is done on the coordinator itself (the Unix socket), not over TCP"
+            )
+
+    @app.post("/agents/{name}/adopt")
+    def adopt_agent(
+        name: str, body: AgentAdopt, token: Principal = shutdown_scope
+    ) -> dict[str, Any]:
+        """Bind an agent name to the token it registers with (`jigworks agent adopt`; Unix
+        socket only). A name the coordinator knows with no owner is refused to every token
+        until then."""
+        _socket_only(token, "adopting an agent")
+        try:
+            return daemon.adopt_agent(name, body.token, actor=token)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+
+    @app.post("/agents/{name}/disown")
+    def disown_agent(name: str, token: Principal = shutdown_scope) -> dict[str, Any]:
+        """Unbind an agent name from its token (`jigworks agent disown`; Unix socket only)."""
+        _socket_only(token, "disowning an agent")
+        try:
+            return daemon.disown_agent(name, actor=token)
         except ValueError as e:
             raise HTTPException(409, str(e)) from e
 

@@ -89,9 +89,10 @@ def test_the_unix_socket_registers_as_before(home):
     d.register_agent(worker())
     d.register_agent(worker("http://10.0.0.2:9"), principal=local())
     assert d.agents["secure"].token_id is None and d.build_agents()[0].url == "http://10.0.0.2:9"
-    d.register_agent(worker(), principal=tok("first"))  # the first token then owns it
-    with pytest.raises(ValueError, match="another token"):
-        d.register_agent(worker(), principal=tok("second"))
+    # R-S1: no token takes over a name the socket registered; it's adopted (below)
+    with pytest.raises(ValueError, match="jigworks agent adopt secure"):
+        d.register_agent(worker(), principal=tok("first"))
+    assert d.agents["secure"].token_id is None
 
 
 @pytest.mark.parametrize(
@@ -99,9 +100,10 @@ def test_the_unix_socket_registers_as_before(home):
     [
         (None, None, {"fw", "other", None}),  # unrestricted: every run, as before
         (None, ["fw"], {"fw"}),
-        (["fw-bench"], None, {"fw", None}),  # the projects its labs allow
+        (["fw-bench"], None, {"fw"}),  # the projects its labs allow
         (["fw-bench"], ["other"], set()),
-        (["public-bench"], None, {"fw", "other", None}),  # a lab with no entry is public
+        # a lab with no entry is public: every project, but never a local directory (R-S2)
+        (["public-bench"], None, {"fw", "other"}),
     ],
 )
 def test_a_restricted_agent_token_takes_only_its_projects_jobs(home, labs, projects, takes):

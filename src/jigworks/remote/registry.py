@@ -7,6 +7,7 @@ sources, so a job's child process opens the station through the agent without kn
 
 from __future__ import annotations
 
+import glob
 import hashlib
 import json
 import os
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from jigworks.remote import protocol
+from jigworks.remote.buildclient import BuildAgent
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
 
@@ -52,9 +54,12 @@ class AgentState:
     def takes_project(self, project: str | None, config: Any) -> bool:
         """May this agent run a job of a run of ``project`` (None: a local directory's run)?
         Decision 0015, section 1: a token with ``projects`` takes only those projects' jobs;
-        one with ``labs`` takes jobs of projects those labs allow."""
+        one with ``labs`` takes jobs of projects those labs allow. A restricted token's agent
+        never takes a local directory's run: it belongs to no project (R-S2)."""
         if self.token_id is None:
             return True
+        if project is None and (self.token_labs is not None or self.token_projects is not None):
+            return False
         from jigworks.auth import policy
         from jigworks.auth.principal import Principal
 
@@ -93,6 +98,14 @@ class AgentState:
             **({"untrusted_only": True} if self.untrusted_only else {}),
             **({"secrets": True} if self.secrets else {}),
         }
+
+
+@dataclass
+class Worker(BuildAgent):
+    """What the engine sees of a registered agent that runs jobs, with its token's labs (None:
+    any lab): a test on stations goes to it only if every station's lab is one of them."""
+
+    labs: list[str] | None = None
 
 
 def stations_digest(body: dict[str, Any]) -> str:
@@ -146,23 +159,97 @@ def write_profile(directory: Path, name: str, profile: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
-def write_owner(directory: Path, a: AgentState) -> None:
-    """Keep which token registered the agent (mode 0600), so a restart doesn't forget it."""
-    if not NAME.match(a.name):
-        raise ValueError(f"bad agent name {a.name!r}")
+def write_owner_record(directory: Path, name: str, owner: dict[str, Any]) -> None:
+    """Keep which token owns the agent name (``<name>.owner.json``, mode 0600: the token as
+    ``token:<id>`` and its lists), so a restart doesn't forget it."""
+    if not NAME.match(name):
+        raise ValueError(f"bad agent name {name!r}")
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"{a.name}.owner.json"
+    path = directory / f"{name}.owner.json"
     tmp = path.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
-        json.dump(
-            {"token": a.token_id, "labs": a.token_labs, "projects": a.token_projects}, f, indent=1
-        )
+        json.dump(owner, f, indent=1)
     tmp.replace(path)
 
 
+def owner_of_token(entry: Any) -> dict[str, Any]:
+    """The owner record that binds an agent name to this token (api/tokens.TokenEntry)."""
+    return {
+        "token": f"token:{entry.id}",
+        "labs": list(entry.labs) if entry.labs is not None else None,
+        "projects": list(entry.projects) if entry.projects is not None else None,
+    }
+
+
+def remove_owner(directory: Path, name: str) -> bool:
+    """Forget which token owns the name; False if none did."""
+    if not NAME.match(name):
+        raise ValueError(f"bad agent name {name!r}")
+    path = directory / f"{name}.owner.json"
+    if not path.exists():
+        return False
+    path.unlink()
+    return True
+
+
+def known_on_disk(directory: Path, name: str) -> bool:
+    """The coordinator has seen this agent name before: its stations' inventory files, its host
+    profile or its ``<name>.known`` mark are here (R-S1: such a name with no owner is adopted,
+    never claimed)."""
+    if not NAME.match(name) or not directory.is_dir():
+        return False
+    return (
+        (directory / f"{name}.known").exists()
+        or (directory / f"{name}.profile.json").exists()
+        or any(directory.glob(f"{glob.escape(name)}--*.yaml"))
+    )
+
+
+def mark_known(directory: Path, name: str) -> None:
+    """``<name>.known``: the name registered here once (any way), even an agent with no
+    stations and no profile, so a restart still knows it (``known_on_disk``)."""
+    if not NAME.match(name):
+        raise ValueError(f"bad agent name {name!r}")
+    path = directory / f"{name}.known"
+    if not path.exists():
+        directory.mkdir(parents=True, exist_ok=True)
+        path.write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()))
+
+
+def find_token(tokens: list[Any], ref: str) -> Any:
+    """The token ``ref`` names (its id or its name, as ``jigworks token list`` shows)."""
+    by_id = [t for t in tokens if t.id == ref]
+    if by_id:
+        return by_id[0]
+    by_name = [t for t in tokens if t.name == ref]
+    if not by_name:
+        raise ValueError(f"no token {ref!r}: see `jigworks token list`")
+    if len(by_name) > 1:
+        ids = ", ".join(t.id for t in by_name)
+        raise ValueError(f"{len(by_name)} tokens are named {ref!r} ({ids}): give its id")
+    return by_name[0]
+
+
+def adopt_check(name: str, entry: Any, current: dict[str, Any] | None) -> dict[str, Any]:
+    """The owner record ``jigworks agent adopt`` writes, or ValueError: the token must be able to
+    register (scope ``agent``), and a name another token owns is disowned first."""
+    if not NAME.match(name):
+        raise ValueError(f"bad agent name {name!r}")
+    if "agent" not in entry.scopes and "admin" not in entry.scopes:
+        raise ValueError(f"token {entry.name!r} has no `agent` scope: it can't register agents")
+    owner = owner_of_token(entry)
+    held = (current or {}).get("token")
+    if held is not None and held != owner["token"]:
+        raise ValueError(
+            f"agent {name} is bound to another token ({held}): run `jigworks agent disown "
+            f"{name}` first"
+        )
+    return owner
+
+
 def read_owners(directory: Path) -> dict[str, dict[str, Any]]:
-    """Every agent's registering token (``write_owner``), by agent name."""
+    """Every agent's registering token (``write_owner_record``), by agent name."""
     out = {}
     for f in sorted(directory.glob("*.owner.json")) if directory.is_dir() else []:
         try:

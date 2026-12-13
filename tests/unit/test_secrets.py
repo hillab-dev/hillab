@@ -622,3 +622,91 @@ def test_a_test_that_runs_where_its_build_ran_waits_for_that_worker_to_take_its_
     engine._job_secrets = lambda p, js: []  # type: ignore[method-assign]
     agents[0].secrets = False
     assert engine._needs_worker(p, js) is None  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------ second re-review (R-S3, R-S4)
+def test_a_workers_start_removes_its_recordless_attempts_and_dead_secrets_dirs(
+    tmp_path, monkeypatch
+):
+    """R-S3: a killed worker's attempt directory without a record was never redacted; its
+    secrets' directories outlive it. Both go when the worker starts again."""
+    import tempfile
+
+    from jigworks.remote.jobs import AgentJobs
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
+    (tmp_path / "tmp").mkdir()
+    dead = subprocess.Popen(["true"])
+    dead.wait()
+    stale = tmp_path / "tmp" / f"jw-secrets-{dead.pid}-abc"
+    stale.mkdir()
+    (stale / "CERT").write_text(VALUE)
+    home = Home.resolve(tmp_path / "home").ensure()
+    jobs = AgentJobs(home, [], lambda d: None, runs=["sims"])
+    attempts = jobs.root / "runs" / "r_1" / "jobs" / "j_1" / "attempts"
+    left, done = attempts / "1", attempts / "2"
+    for d in (left, done):
+        d.mkdir(parents=True)
+        (d / "output.log").write_text(f"token={VALUE}\n")
+    (done / "record.json").write_text("{}")
+    assert jobs.recover() == [left]
+    assert not left.exists() and done.exists() and not stale.exists()
+
+
+def test_the_worker_command_recovers_before_it_takes_jobs(tmp_path, monkeypatch):
+    """R-S3: ``jigworks worker`` runs the start-up recovery (before serving anything)."""
+    from jigworks.cli import app
+    from jigworks.remote.jobs import AgentJobs
+
+    called = []
+    monkeypatch.setattr(AgentJobs, "recover", lambda self: called.append(self.root) or [])
+    monkeypatch.delenv("JIGWORKS_AGENT_TOKEN", raising=False)
+    home = tmp_path / "home"
+    r = CliRunner().invoke(
+        app, ["worker", "--coordinator", "http://127.0.0.1:1", "--home", str(home)]
+    )
+    assert r.exit_code == 2 and "JIGWORKS_AGENT_TOKEN" in r.output  # stops after recovering
+    assert called == [home.resolve() / "agent" / "jobs"]
+
+
+@pytest.mark.parametrize("pattern", ["main", "v*", "*", "refs/heads/", "refs/*", "heads/main"])
+def test_a_secrets_refs_must_be_full_ref_patterns(pattern):
+    """R-S4: a short pattern (``main``) matched a tag named ``main`` as well as the branch."""
+    with pytest.raises(ValueError, match="isn't a full ref"):
+        Config(secrets=[secret(refs=["refs/heads/main", pattern])])
+    Config(secrets=[secret(refs=["refs/heads/release/*", "refs/tags/v*"])])
+
+
+def test_a_short_ref_pattern_matches_nothing_and_a_runs_ref_is_one_full_ref():
+    from jigworks.secrets.binding import full_refs, ref_matches
+
+    assert not ref_matches(["main"], "refs/tags/main")
+    assert not ref_matches(["main"], "refs/heads/main")
+    assert ref_matches(["refs/heads/main"], "refs/heads/main")
+    assert not ref_matches(["refs/heads/main"], "refs/tags/main")
+    assert full_refs("main", "push") == ["refs/heads/main"]  # not refs/tags/main as well
+    assert full_refs("main", "manual") == ["refs/heads/main"]
+    assert full_refs("v1", "tag") == ["refs/tags/v1"]
+    # a stored binding with a short pattern (from before): no run gets it
+    s = secret(refs=["refs/heads/main"]).model_copy(update={"refs": ["main"]})
+    why = why_not(s, facts(event="tag", ref="main"), "test", git=on_every_ref)
+    assert why is not None and "matches none of its refs" in why
+
+
+def test_secret_set_refuses_a_short_ref(tmp_path):
+    """R-S4: ``jigworks secret set --ref main`` (and the API's set) is refused."""
+    from jigworks.auth.principal import local
+    from jigworks.cli import app
+    from jigworks.secrets.manage import set_secret
+    from jigworks.secrets.store import StoreError
+
+    h = Home.resolve(tmp_path / "home").ensure()
+    with pytest.raises(StoreError, match="isn't a full ref"):
+        set_secret(Config(), h, "fw", "K", VALUE, {"refs": ["main"]}, local(), via="api")
+    r = CliRunner().invoke(
+        app,
+        ["secret", "set", "fw", "K", "--ref", "main", "--home", str(h.root)],
+        input=VALUE + "\n",
+    )
+    assert r.exit_code != 0 and "isn't a full ref" in r.output, r.output
+    assert not (h.secrets / "fw" / "K.value").exists()

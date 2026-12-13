@@ -98,6 +98,14 @@ class AgentJobs:
         self._lock = threading.Lock()
         self._build_slot = threading.Semaphore(1)
 
+    def recover(self) -> list[Path]:
+        """At start: what a killed worker left (secrets/leftovers.recover_worker): attempt
+        directories with no record, which may hold unredacted output, and its secrets' temporary
+        directories."""
+        from jigworks.secrets.leftovers import recover_worker
+
+        return recover_worker(self.root)
+
     # ------------------------------------------------------------------ what it holds
     def holds(self) -> list[str]:
         """Its Yocto work dirs (``yocto.work_dir`` names): a coordinator prefers the agent

@@ -8,7 +8,8 @@ an attempt that never finished: its files are redacted with the secrets' current
 removed, if a value can't be read) before anything can serve them or a requeued run can reuse
 the directory. The test process's own record, kept beside the attempt until redaction
 (``executor.pending_dir``), goes too, and so do the secrets' file directories (``jw-secrets-*``)
-of processes that are gone.
+of processes that are gone. A worker does the same for itself at start (``recover_worker``):
+its attempt directories without a record go, as do its dead processes' ``jw-secrets-*``.
 """
 
 from __future__ import annotations
@@ -115,6 +116,26 @@ def _attempts(home: Home, config: Config) -> list[str]:
     for pending in runs.glob(f"*/jobs/*/{PENDING}*"):  # without a marker: never needed again
         shutil.rmtree(pending, ignore_errors=True)
     return done
+
+
+def recover_worker(jobs_root: Path) -> list[Path]:
+    """At a worker's (agent's) start (R-S3): the attempt directories a killed worker left with
+    no ``record.json`` (its redaction never ran: they may hold a secret's value in plain text)
+    removed, and dead processes' secrets' directories (``jw-secrets-*``) wiped. A worker keeps
+    no job across a restart, so nothing serves those directories again. Returns the attempt
+    directories removed. Never raises."""
+    gone: list[Path] = []
+    try:
+        for adir in sorted((jobs_root / "runs").glob("*/jobs/*/attempts/*")):
+            if adir.is_dir() and not adir.is_symlink() and not (adir / "record.json").exists():
+                shutil.rmtree(adir, ignore_errors=True)
+                gone.append(adir)
+                log.warning("removed attempt %s: a stopped worker left it without a record", adir)
+    except Exception as e:  # pragma: no cover - start-up goes on; logged
+        log.warning("secrets: checking attempts left by a stopped worker failed: %s", e)
+    with contextlib.suppress(Exception):
+        sweep_temp()
+    return gone
 
 
 def _read(m: Path) -> tuple[str | None, list[str]]:

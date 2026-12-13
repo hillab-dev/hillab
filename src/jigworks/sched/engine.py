@@ -1845,6 +1845,11 @@ class Engine:
             return None  # a station on this host: only this host reaches it
         wants = "tests" if leased else "sims"
         workers = [w for w in self.build_agents() if wants in w.runs]
+        if leased:  # a lab-restricted token's worker: only tests on its labs' stations (R-S2)
+            labs = {st.lab for st in leased}
+            workers = [
+                w for w in workers if getattr(w, "labs", None) is None or labs <= set(w.labs)
+            ]
         if p.request.trust != "trusted":  # untrusted code: in a sandbox, never here
             workers = [w for w in workers if w.sandbox]
         else:
