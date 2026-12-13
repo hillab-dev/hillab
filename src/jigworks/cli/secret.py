@@ -102,6 +102,7 @@ def set_(
     """Set a secret's value (from stdin or --from-file, never an argument) and binding."""
     from jigworks.auth.principal import local
     from jigworks.secrets.manage import set_secret
+    from jigworks.audit import AuditUnavailable
     from jigworks.secrets.store import StoreError
 
     if from_file is not None:
@@ -126,6 +127,9 @@ def set_(
     try:
         with _audited(h):
             out = set_secret(h.config(), h, project, name, value, binding, local(), via="cli")
+    except AuditUnavailable as e:
+        typer.echo(f"not done: {e}", err=True)
+        raise typer.Exit(1) from e
     except (StoreError, ValueError) as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
@@ -144,12 +148,16 @@ def rm(
     """Remove a stored secret (one in config.yaml is removed there)."""
     from jigworks.auth.principal import local
     from jigworks.secrets.manage import remove_secret
+    from jigworks.audit import AuditUnavailable
     from jigworks.secrets.store import StoreError
 
     h = _home(home)
     try:
         with _audited(h):
             remove_secret(h.config(), h, project, name, local(), via="cli")
+    except AuditUnavailable as e:
+        typer.echo(f"not done: {e}", err=True)
+        raise typer.Exit(1) from e
     except (StoreError, ValueError) as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e

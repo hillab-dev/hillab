@@ -353,5 +353,6 @@ def test_offline_drain_undrain_override_and_secret_set_fail_closed(home, fake_la
     assert ResultsTree(home.results).read_run(failed.run_id).override is None
 
     r = invoke("secret", "set", "fw", "API_KEY", "--ref", "refs/heads/main", input="s3cret\n")
-    assert r.exit_code != 0
+    assert r.exit_code == 1 and "not done:" in r.output  # a message, not a traceback
+    assert r.exception is None or isinstance(r.exception, SystemExit)
     assert not (home.secrets / "fw" / "API_KEY.value").exists()
