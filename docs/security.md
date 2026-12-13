@@ -56,6 +56,10 @@ the coordinator.
   preparing them is still to come.)
 * **Yocto.** An untrusted Yocto build isn't sandboxed yet (its work dir and sstate are shared):
   it is `broken` (`sandbox_unsupported`) until the commit is approved.
+* **The source.** The coordinator packs the commit's files for the worker without following
+  symlinks: a link inside the tree goes as a link, one leading out of it (to a coordinator
+  file, say) is left out. The commit's own `.west/` never chooses the workspace: it is the
+  worker's own.
 
 Approved code runs on your boards with the same rights as trusted code. Approve only what you've
 read: firmware is untrusted too, and a board on USB could act as a keyboard or a network device

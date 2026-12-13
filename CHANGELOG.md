@@ -4,6 +4,22 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+* Security: the source sent to a worker or build agent no longer follows symlinks. A link
+  inside the tree goes as a link; one leading out of it is left out. Before, a commit could link
+  to a file of the coordinator's (`tokens.json`, `secrets.env`) and have its content packed into
+  the source, which an untrusted build's sandbox then received.
+* Security: untrusted source never chooses the west workspace. A commit carrying a
+  `.west/config` made a worker resolve, and run `west manifest --freeze` on, the commit's own
+  "workspace", outside the sandbox; the workspace is now the worker's own (`$ZEPHYR_BASE`'s).
+* With `execution.local: false` the daemon runs no build tools at all (criterion 3 of the
+  Phase 3 plan): preparing a run it no longer runs `west`, `cmake` and the other tools'
+  `--version`, `west topdir` in the checkout or `west manifest --freeze`. A run's provenance
+  then holds no tool versions of its own; each build record has those of the worker that built
+  it, as before.
+* `examples/ble-link`: the write central connects only to its peripheral (by its advertised
+  name, which the peripheral now puts in its advertisement too). On the bench a neighbour's BLE
+  device appeared and the central connected to it instead.
+
 ## 0.14.0 (Phase 3 M2 and M3: labs as boundaries, workers and the sandbox)
 
 Labs bound who may use which stations ([decision 0014](https://jigworks-dev.github.io/jigworks/decisions/0014-labs/)),
