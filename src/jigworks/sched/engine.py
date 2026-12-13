@@ -59,6 +59,7 @@ from jigworks.sched.matcher import (
     role_candidates,
 )
 from jigworks.sched.stations import StationBook
+from jigworks.secrets import WORKER_REDACTED
 from jigworks.station.inventory import Inventory, Station, apply_lab_labels
 from jigworks.util.env import run_env
 from jigworks.util.ids import new_id
@@ -1406,10 +1407,33 @@ class Engine:
         secrets: Any = []
         if agent is None:
             got: TestRecord | str = f"agent {agent_name}, which built the image, isn't connected"
+        elif not self._takes_secrets(p, js, agent):
+            # it can run only there (the build's work dir is there): no other worker will do
+            from jigworks.secrets import NOT_BOUND
+
+            got = self._secret_broken(
+                p,
+                js,
+                "test",
+                n,
+                DiagnosisRecord(
+                    code=NOT_BOUND,
+                    kind="info",
+                    message=(
+                        f"its build ran on {agent_name}, where it must run, and {agent_name} "
+                        "doesn't take its secrets (not registered with secrets, or not in "
+                        "their workers)"
+                    ),
+                ),
+            )
         elif isinstance(secrets := self._secrets_for(p, js, n, agent_name), DiagnosisRecord):
             got = self._secret_broken(p, js, "test", n, secrets)
         else:
-            body: dict[str, Any] = {"kind": "test", "spec": spec.model_dump(mode="json")}
+            body: dict[str, Any] = {
+                "kind": "test",
+                "spec": spec.model_dump(mode="json"),
+                "trusted": p.request.trust == "trusted",
+            }
             if secrets:
                 body[SECRETS] = [d.to_body() for d in secrets]
             got = self._remote(p, js, agent, body, n)
@@ -1750,10 +1774,11 @@ class Engine:
                         if proxied
                         else None,
                         no_core=bool(secrets),
+                        # redacted before its record.json exists: nothing is served unredacted
+                        before_record=(lambda rec: self._after_secrets(p, js, n, secrets, rec))
+                        if secrets
+                        else None,
                     )
-                if secrets:
-                    self._after_secrets(p, js, n, secrets, result.record)
-                    self.results.write_record(result.record)
         finally:
             if proxied:
                 self._end_grant(spec, attempt_key)
@@ -1869,7 +1894,12 @@ class Engine:
                 return None
             return f"that builds {build_offer(build)}"
         if job.runner in REMOTE_RUNNERS and job.provider != "lab":
-            return None  # it runs where its build did
+            # it runs where its build did: there, if that worker takes its secrets
+            on = next((p.jobs[k].agent for k in job.depends_on if p.jobs[k].agent), None)
+            agent = next((a for a in self.build_agents() if a.name == on), None)
+            if agent is None or self._takes_secrets(p, js, agent):
+                return None
+            return f"that takes its secrets where its build ran ({on})"
         wants = "tests" if job.variant_kind == "hardware" else "sims"
         if any(
             wants in w.runs and not w.untrusted_only and self._takes_secrets(p, js, w)
@@ -1979,8 +2009,9 @@ class Engine:
                 self._as_data(p, js, n, record, grant.seen_errors if grant else set())
         else:
             record = self._agent_broken(p, js, "test", f"{p.plan.name}/{js.job.test_id}", n, got)
-        self._after_secrets(p, js, n, secrets, record)
+        # station teardown first: its console captures go in the attempt's files too
         result = teardown_stations(record, leased, Path(spec.attempt_dir))
+        self._after_secrets(p, js, n, secrets, record)
         self.results.write_record(record)
         return result
 
@@ -2050,6 +2081,14 @@ class Engine:
                 kind="info",
                 message=f"its secrets' delivery couldn't be audited, so none was given: {e}",
             )
+        if got:  # until the redaction pass: a start-up after a crash redacts it (leftovers.py)
+            from jigworks.secrets.leftovers import mark
+
+            mark(
+                self.results.attempt_dir(p.run.run_id, js.job_id, n),
+                self.secrets.facts(p).project,
+                [d.name for d in got],
+            )
         with self._secret_lock:
             new = {(d.name, d.value) for d in got} - self._secret_values
             if new:
@@ -2099,6 +2138,8 @@ class Engine:
         never changed. The record names the secrets it got."""
         if not secrets:
             return
+        # what the worker's own pass found (its audit has no sink: it reports them here)
+        on_worker = record.environment.pop(WORKER_REDACTED, None)
         r = self._redactor()
         found = r.tree(self.results.attempt_dir(p.run.run_id, js.job_id, n))
         found |= r.scan(record.model_dump_json().encode())
@@ -2139,6 +2180,27 @@ class Engine:
                 where="coordinator",
                 in_artifacts=sorted(in_artifacts),
             )
+        names = {d.name for d in secrets} | {"jwt", "jwsess"}  # and tokens (redact.py)
+        if isinstance(on_worker, list) and (
+            reported := sorted({x for x in on_worker if isinstance(x, str) and x in names})
+        ):
+            from jigworks.secrets import best_effort
+
+            best_effort(
+                "secret.redacted",
+                subject_id=js.job_id,
+                project=self.config.project_of(p.request.repo),
+                names=reported,
+                run=p.run.run_id,
+                attempt=n,
+                where="worker",
+                worker=str(
+                    record.environment.get("worker") or record.environment.get("agent") or ""
+                ),
+            )
+        from jigworks.secrets.leftovers import unmark
+
+        unmark(self.results.attempt_dir(p.run.run_id, js.job_id, n))
         self.secrets.ended(p.run.run_id, js.job_id, n)
 
     @staticmethod

@@ -48,10 +48,17 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     read = Depends(need("secrets.read"))
     manage = Depends(need("secrets.manage"))
 
-    def check(p: Principal, project: str, action: str = "secrets.manage") -> None:
+    def check(p: Principal, project: str, name: str, kind: str) -> None:
         # the action, not just the project: a viewer of a project may not manage its secrets
-        if not policy.may(p, action, project=project, config=daemon.config):
-            raise HTTPException(403, f"{p.kind} {p.name!r} may not act on project {project!r}")
+        if not policy.may(p, "secrets.manage", project=project, config=daemon.config):
+            why = f"{p.kind} {p.name!r} may not act on project {project!r}"
+            from jigworks import audit
+
+            # the refusal stands whether or not it can be recorded
+            policy.audit_refused(
+                kind, p, audit.Subject("secret", f"{project}/{name}"), project, why
+            )
+            raise HTTPException(403, why)
 
     def errors(fn: Callable[[], Any]) -> Any:
         from jigworks.secrets.manage import ConfigDefined, NotFound
@@ -89,7 +96,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         """Set a stored secret's value and binding (audited). Config secrets: 409."""
         from jigworks.secrets.manage import set_secret
 
-        check(token, project)
+        check(token, project, name, "secret.set")
         binding = body.model_dump(by_alias=True, exclude={"value"})
         return errors(
             lambda: set_secret(
@@ -102,7 +109,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         """Remove a stored secret (audited). Config secrets: 409."""
         from jigworks.secrets.manage import remove_secret
 
-        check(token, project)
+        check(token, project, name, "secret.removed")
         errors(lambda: remove_secret(daemon.config, daemon.home, project, name, token, via="api"))
         return {"ok": True}
 

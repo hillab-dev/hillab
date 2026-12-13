@@ -79,14 +79,17 @@ Over the API: `GET /secrets` lists names and bindings, `PUT` and `DELETE
 
 Every condition must hold:
 
-- the run is `trusted` and of a configured repo;
+- the run is `trusted` and of a configured repo, with its plan from the coordinator's own
+  checkout (a run a local client starts with `plan_root` is a local directory's, whatever `repo`
+  it names);
 - its project is in `projects`;
 - its event is in `events`;
 - the job is a test or a build, as `jobs` says;
 - its ref matches `refs`. For `pr` runs that's the PR's base branch, and only a PR whose head is
-  on a branch of the repo qualifies (a fork's never does). For `manual` and `submit` runs the
-  ref counts only if the coordinator's own mirror has the commit on it: whoever starts the run
-  names the ref, the mirror vouches for it;
+  on a branch of the repo qualifies (a fork's never does). For every other event (`push`, `tag`,
+  `schedule`, `manual`, `submit`) the ref counts only if the coordinator's own mirror has the
+  commit on it: a client of `POST /runs` can name the event and the ref, the mirror vouches for
+  them;
 - the attempt's worker is in `workers`, when that's not empty.
 
 It's checked when the run is prepared and again for each attempt.
@@ -100,7 +103,8 @@ For each attempt the coordinator checks the binding again, reads the value, writ
   values are 0400 files in a fresh 0700 directory outside the attempt's directories, named by
   `JIGWORKS_SECRETS_DIR`. The directory is wiped when the attempt ends.
 - **On a worker**: only one that registered as taking secrets, and that the secret's `workers`
-  allow. A worker doesn't take secrets if it runs `--untrusted-only`, sandboxes trusted runs, or
+  allow. A `ptest` or `oeqa` test runs where its build ran: if that worker doesn't take its
+  secrets, the test waits for it (with `execution.local: false`) or is `secret_not_bound`. A worker doesn't take secrets if it runs `--untrusted-only`, sandboxes trusted runs, or
   was started with `--no-secrets`. The values travel in the job's own `secrets` field over the
   authenticated connection, never in its environment or spec. The worker checks again: it
   refuses (409) a job that is untrusted or would be sandboxed, and otherwise takes the values
@@ -118,7 +122,16 @@ Each value, its base64 and URL-safe base64 (at any alignment), its percent-encod
 JSON-escaped forms, and each line of 8 bytes or more of a multi-line value, are replaced with
 `***NAME***` in the attempt's attachments and record: on the worker before they're sent, and on
 the coordinator before they're written. Jigworks' own tokens and sessions (`jwt_...`,
-`jwsess_...`) are replaced too. The run's live events are redacted as well.
+`jwsess_...`) are replaced too. The run's live events are redacted as well. A Yocto build's
+`last-build.log`, kept in its work dir for the next build there, is redacted too.
+
+An attempt's files are served (`GET /jobs/{id}/attachments`) only once its `record.json` exists,
+and that is written after the redaction pass; the test process writes its own record outside
+the attempt's directory until then. While an attempt with secrets runs, a marker beside it
+(`.secrets-<n>` in the job's directory: the project and the names) says so. If the daemon dies
+mid-attempt, its next start redacts that attempt's files with the secrets' current values (or
+removes them, if a value can't be read) before it serves anything or reruns the run, and removes
+the secrets' file directories (`jw-secrets-<pid>-*`) of processes that are gone.
 
 Artifacts are scanned but never changed (rewriting a binary breaks it): a match adds a
 `secret_in_artifact` note to the record and a `secret.redacted` audit event.
@@ -129,5 +142,8 @@ network. What limits that is which jobs get which secrets, and review of the pla
 ## The audit log
 
 `secret.set`, `secret.removed` and `secret.delivered` are required events: if one can't be
-written, the change isn't made or the value isn't handed over. `secret.refused` and
-`secret.redacted` are best effort. No event holds a value or a hash of one.
+written, the change isn't made or the value isn't handed over. A `PUT` or `DELETE` refused for
+the project (403) is recorded as `secret.set` or `secret.removed` with `outcome: refused`, best
+effort. `secret.refused` and `secret.redacted` are best effort; a worker names what its
+redaction pass found in the job's result, and the coordinator records it (`where: worker`). No
+event holds a value or a hash of one.

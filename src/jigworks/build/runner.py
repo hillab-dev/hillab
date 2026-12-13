@@ -620,7 +620,7 @@ def _run_yocto(
             log.flush()
             rc = _run_logged(cmd, ctx.plan_root, env, log, deadline, engine, name, _preexec(ctx))
             log.flush()
-            _save_last_log(log_path, start, work / yocto.LAST_LOG)
+            _save_last_log(log_path, start, work / yocto.LAST_LOG, _redactor(ctx))
             if rc == 0:
                 marker.unlink(missing_ok=True)
                 lock = _kas_lock(
@@ -764,10 +764,20 @@ def _kas_lock(
     return proc.stdout
 
 
-def _save_last_log(log_path: Path, start: int, dest: Path) -> None:
+def _redactor(ctx: BuildContext) -> Any:
+    """The build's secrets' redactor (decision 0016), or None: what it leaves in its work dir,
+    shared with the next build there, goes redacted."""
+    sec = ctx.secrets
+    return sec.redactor() if sec is not None else None
+
+
+def _save_last_log(log_path: Path, start: int, dest: Path, redactor: Any = None) -> None:
     with log_path.open("rb") as f:
         f.seek(start)
-        dest.write_bytes(f.read())
+        data = f.read()
+    if redactor is not None:
+        data, _ = redactor.bytes(data)
+    dest.write_bytes(data)
 
 
 _BB_ERROR_RX = re.compile(r"ERROR: (\S+ do_\w+: .+|Nothing PROVIDES .+|ParseError.+)")
