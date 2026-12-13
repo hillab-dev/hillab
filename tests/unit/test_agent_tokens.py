@@ -1,0 +1,121 @@
+"""An agent's name belongs to the token that first registered it, and a restricted token's
+agent takes only its projects' jobs (decisions 0014, 0015 and 0016; secrets review #2)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from jigworks.api.tokens import TokenEntry
+from jigworks.auth.principal import Principal, from_token, local
+from jigworks.home import Config, LabConfig, RepoConfig
+from jigworks.sched.daemon import Daemon
+
+FW = "https://github.com/acme/fw"
+OTHER = "https://github.com/acme/other"
+
+
+def tok(tid: str, labs: list[str] | None = None, projects: list[str] | None = None) -> Principal:
+    return from_token(
+        TokenEntry(
+            id=tid,
+            name=f"agent-{tid}",
+            sha256="0" * 64,
+            scopes=["agent"],
+            labs=labs,
+            projects=projects,
+            created_at="2026-12-13T00:00:00Z",
+        )
+    )
+
+
+def worker(url: str = "http://10.0.0.1:9", key: str = "k" * 16, **kw: Any) -> dict[str, Any]:
+    return {
+        "name": "secure",
+        "url": url,
+        "key": key,
+        "builds": ["command"],
+        "runs": ["sims", "tests"],
+        "secrets": True,
+        **kw,
+    }
+
+
+def config() -> Config:
+    return Config(
+        repos=[RepoConfig(url=FW), RepoConfig(url=OTHER)],
+        labs=[LabConfig(id="fw-bench", projects=["fw"])],
+    )
+
+
+def test_an_agents_name_belongs_to_the_token_that_first_registered_it(home):
+    d = Daemon(home, config(), None, poll=False)
+    good, evil = tok("good"), tok("evil", labs=["otherlab"])
+    d.register_agent(worker(), principal=good)
+    with pytest.raises(ValueError, match="another token"):
+        d.register_agent(worker("http://6.6.6.6:9", "e" * 16), principal=evil)
+    (w,) = d.build_agents()
+    assert (w.url, w.key) == ("http://10.0.0.1:9", "k" * 16)
+    d.register_agent(worker(), principal=good)  # its heartbeat: still fine
+
+    # a restart remembers the owner, even of an agent with no stations (no inventory file)
+    d2 = Daemon(home, config(), None, poll=False)
+    with pytest.raises(ValueError, match="another token"):
+        d2.register_agent(worker("http://6.6.6.6:9", "e" * 16), principal=evil)
+    assert "secure" not in d2.agents
+    d2.register_agent(worker(), principal=good)
+    assert d2.agents["secure"].token_id == "token:good"
+    assert (home.root / "agents" / "secure.owner.json").stat().st_mode & 0o777 == 0o600
+
+
+def test_the_unix_socket_registers_as_before(home):
+    d = Daemon(home, config(), None, poll=False)
+    d.register_agent(worker())
+    d.register_agent(worker("http://10.0.0.2:9"), principal=local())
+    assert d.agents["secure"].token_id is None and d.build_agents()[0].url == "http://10.0.0.2:9"
+    d.register_agent(worker(), principal=tok("first"))  # the first token then owns it
+    with pytest.raises(ValueError, match="another token"):
+        d.register_agent(worker(), principal=tok("second"))
+
+
+@pytest.mark.parametrize(
+    ("labs", "projects", "takes"),
+    [
+        (None, None, {"fw", "other", None}),  # unrestricted: every run, as before
+        (None, ["fw"], {"fw"}),
+        (["fw-bench"], None, {"fw", None}),  # the projects its labs allow
+        (["fw-bench"], ["other"], set()),
+        (["public-bench"], None, {"fw", "other", None}),  # a lab with no entry is public
+    ],
+)
+def test_a_restricted_agent_token_takes_only_its_projects_jobs(home, labs, projects, takes):
+    d = Daemon(home, config(), None, poll=False)
+    d.register_agent(worker(), principal=tok("w", labs=labs, projects=projects))
+    got = {p for p in ("fw", "other", None) if d.build_agents(p)}
+    assert got == takes
+    assert len(d.build_agents()) == 1  # no project given: the engine's other callers
+
+
+def test_the_engine_gets_the_runs_project(home, monkeypatch):
+    """The daemon binds build_agents to the run's project (not the engine's choice)."""
+    import jigworks.sched.daemon as daemon_mod
+
+    seen: dict[str, Any] = {}
+
+    class Engine:
+        def __init__(self, *a: Any, build_agents: Any = None, **kw: Any):
+            seen["agents"] = build_agents()
+
+        def prepare(self, req: Any) -> Any:
+            raise daemon_mod.RunError("stop here")
+
+    monkeypatch.setattr(daemon_mod, "Engine", Engine)
+    d = Daemon(home, config(), None, poll=False)
+    d.index = daemon_mod.Index(home.index_location)
+    d.register_agent(worker(), principal=tok("w", projects=["fw"]))
+    plan = home.root / "plan"
+    plan.mkdir()
+    d.logs["r_1"] = daemon_mod.EventLog()
+    d._run("r_1", {"plan_root": str(plan), "repo": FW})  # a local directory: no project
+    assert seen["agents"] == []

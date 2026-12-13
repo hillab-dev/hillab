@@ -542,3 +542,119 @@ def test_a_comment_counts_only_by_policy_and_never_from_the_prs_author():
     assert approver(forge, comments, SHA, author="mallory").id == 2  # type: ignore[union-attr]
     assert approver(forge, comments[:1], SHA, author="mallory") is None
     assert approver(forge, comments, SHA, author="mallory", maintainers_approve=False) is None
+
+
+# ------------------------------------------------------------------ approvals name their repo
+def waiting_in_both(d) -> None:
+    """One commit waits for approval in FW (PR 7) and in OTHER (PR 9)."""
+    tree = ResultsTree(d.home.results)
+    other = {"run_id": "r_9", "repo": OTHER, "project": "other", "pr": 9}
+    for run in (pr_run(author="sock"), pr_run(author="sock").model_copy(update=other)):
+        tree.write_run(run)
+        d.index.upsert_run(run)
+
+
+def test_a_pr_comment_approves_only_its_own_repos_runs(daemon, monkeypatch):
+    """Roles review #2: a writer on FW comments on FW's PR; OTHER's run of the same commit
+    must stay waiting."""
+    from types import SimpleNamespace
+
+    import jigworks.adapters.forge as forge_mod
+    from jigworks.adapters.forge import Comment
+
+    cfg = config()
+    d = daemon(cfg)
+    waiting_in_both(d)
+    fake = SimpleNamespace(
+        comments=lambda pr: (
+            [Comment(1, "fwwriter", 5, f"/jigworks approve {SHA[:8]}")] if pr.number == 7 else []
+        ),
+        can_write=lambda login, uid: login == "fwwriter",
+    )
+    monkeypatch.setattr(forge_mod, "forge_for", lambda repo, http: fake)
+    d._scan_approvals(next(r for r in cfg.repos if r.url == FW))
+    assert [b["repo"] for b in d.submitted] == [FW]
+    d.submitted.clear()
+    d._scan_approvals(next(r for r in cfg.repos if r.url == OTHER))  # nobody wrote on PR 9
+    assert d.submitted == []
+
+
+def test_approving_a_commit_waiting_in_two_repos_needs_the_repo(daemon):
+    from jigworks.sched.daemon import ApprovalError
+
+    d = daemon(config())
+    waiting_in_both(d)
+    with pytest.raises(ApprovalError, match="several repos"):
+        d.approve(SHA, by="me")
+    assert d.submitted == []
+    out = d.approve(SHA, by="me", repo=OTHER + ".git")  # the URL's spelling doesn't matter
+    assert [b["repo"] for b in d.submitted] == [OTHER] and out["approved_runs"] == ["r_9"]
+    with pytest.raises(ApprovalError, match="no run is waiting"):
+        d.approve(SHA, by="me", repo="https://github.com/acme/elsewhere")
+
+
+def test_a_pr_comment_approval_is_by_the_authors_immutable_id(daemon, monkeypatch):
+    """Roles review #6: the audit actor and by_id come from the comment's author_id."""
+    import jigworks.auth.principal as principal_mod
+    from jigworks.auth.principal import Actor
+
+    seen: list[Any] = []
+
+    def forge_actor(provider: str, login: str, author_id: Any = None) -> Actor:
+        seen.append(author_id)
+        return Actor(kind="forge", id=f"forge:{provider}:id/{author_id}", name=login)
+
+    monkeypatch.setattr(principal_mod, "forge_actor", forge_actor)
+    d = daemon(config())
+    waiting(d)
+    d.approve(SHA, by="maint", via="PR comment 3", author_id=5)
+    assert seen == [5] and d.submitted[0]["approval"]["by_id"] == "forge:github:id/5"
+
+
+# ------------------------------------------------------------------ refused overrides
+def test_an_override_refused_for_the_codes_failure_is_audited(daemon):
+    """Audit review #3: OverrideRefused (a code diagnosis) is recorded as refused."""
+    from jigworks.records.override import OverrideRefused
+
+    d = daemon(config())
+    tree = ResultsTree(d.home.results)
+    run = failed_run(tree)
+    tree.write_record(
+        TestRecord(
+            test_id="fw/smoke",
+            job_id="j_1",
+            run_id=run.run_id,
+            status="failed",
+            station_id="fw-bench/nrf-a",
+            started_at="2026-12-01T00:00:01Z",
+            diagnoses=[DiagnosisRecord(code="assert_failed", kind="code")],
+        )
+    )
+    with audit.capture() as events, pytest.raises(OverrideRefused):
+        d.override("r_2", by="me", reason="the lab")
+    [ev] = events
+    assert (ev["kind"], ev["outcome"]) == ("run.overridden", "refused")
+    assert "assert_failed" in ev["details"]["reason"] and ev["project"] == "fw"
+    with audit.capture() as events, pytest.raises(OverrideRefused):
+        d.override("r_2", by="me", reason="  ")
+    assert [(e["kind"], e["outcome"]) for e in events] == [("run.overridden", "refused")]
+
+
+def test_the_approve_command_passes_the_repo(home, monkeypatch):
+    from typer.testing import CliRunner
+
+    import jigworks.sched.client as client_mod
+    from jigworks.cli import app as cli_app
+
+    posted: list[Any] = []
+    monkeypatch.setattr(client_mod.DaemonClient, "alive", lambda self: True)
+    monkeypatch.setattr(
+        client_mod.DaemonClient,
+        "post",
+        lambda self, path, body: posted.append((path, body)) or {"commit": SHA, "run_id": "r"},
+    )
+    r = CliRunner().invoke(cli_app, ["approve", SHA[:8], "--repo", OTHER, "--home", str(home.root)])
+    assert r.exit_code == 0, r.output
+    assert posted[0][0] == "/approvals" and posted[0][1]["repo"] == OTHER
+    CliRunner().invoke(cli_app, ["approve", SHA[:8], "--home", str(home.root)])
+    assert "repo" not in posted[1][1]

@@ -69,17 +69,32 @@ def apply_override(
     project_of: Callable[[str | None], str | None] | None = None,
 ) -> RunRecord:
     """``project_of``: the config's project for the run's repo (the audit event's project; a
-    plan's own name could be anything)."""
-    if not reason.strip():
-        raise OverrideRefused(["give a reason (--reason)"])
-    run = tree.read_run(run_id)
-    why = refusals(tree, run)
-    if why:
-        raise OverrideRefused(why)
+    plan's own name could be anything). A refusal is audited too (``outcome: refused``, best
+    effort: the refusal stands if it can't be recorded)."""
     from jigworks import audit
     from jigworks.auth.principal import local
 
     actor = principal if principal is not None else local(by)
+    if not reason.strip():
+        try:
+            run = tree.read_run(run_id)
+        except (FileNotFoundError, ValueError):
+            raise OverrideRefused(["give a reason (--reason)"]) from None
+        why = ["give a reason (--reason)"]
+    else:
+        run = tree.read_run(run_id)
+        why = refusals(tree, run)
+    if why:
+        from jigworks.auth import policy
+
+        policy.audit_refused(
+            "run.overridden",
+            actor,
+            audit.Subject("run", run.run_id),
+            project_of(run.repo) if project_of is not None else run.project,
+            "; ".join(why),
+        )
+        raise OverrideRefused(why)
     # required: if it can't be recorded, the override isn't made (decision 0016, section 6.2)
     audit.emit(
         "run.overridden",

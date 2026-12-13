@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from jigworks.audit.sink import status as audit_status
+from jigworks.auth.policy import UNSET
 from jigworks.home import Config, Home
 from jigworks.plan.compile import Filters
 from jigworks.records.index import Index
@@ -49,6 +50,19 @@ class ApprovalError(Exception):
 
 class ApprovalForbidden(ApprovalError):
     """The caller may not act for the commit's project (decision 0014)."""
+
+
+def _forge_actor(provider: str, login: str, author_id: int | str | None) -> Any:
+    """A PR comment's author as an audit actor, by the forge's immutable id when there is one
+    (``forge_actor``'s ``author_id``, decision 0016)."""
+    import inspect
+
+    from jigworks.auth.principal import forge_actor
+
+    if author_id is not None and "author_id" in inspect.signature(forge_actor).parameters:
+        fa: Any = forge_actor
+        return fa(provider, login, author_id=author_id)
+    return forge_actor(provider, login)
 
 
 class WriterLock:
@@ -188,6 +202,7 @@ class Daemon:
         if self.inventory is None:
             self.inventory = Inventory()
         self.agents: dict[str, AgentState] = {}
+        self._agent_owners: dict[str, dict[str, Any]] = {}  # agent name -> its token's id, lists
         from jigworks.remote.tunnel import TunnelHub
 
         self.tunnels = TunnelHub()  # agents that dial out (D39)
@@ -326,7 +341,8 @@ class Daemon:
 
             audit.emit(
                 "run.submitted",
-                actor=principal or local(body.get("requested_by") or None),
+                # never from requested_by: that's the client's say-so
+                actor=principal or local(),
                 subject=audit.Subject("run", run_id),
                 project=self.config.project_of(body.get("repo")),
                 repo=body.get("repo"),
@@ -355,10 +371,26 @@ class Daemon:
                     a.files.append(f)
             self.inventory.stations += part.stations
             self.inventory.sources += part.sources
+        from jigworks.remote.registry import read_owners
 
-    def register_agent(self, body: dict[str, Any]) -> dict[str, Any]:
-        """An agent's registration, repeated every few seconds as its heartbeat."""
-        from jigworks.remote.registry import stations_digest, write_agent_inventory
+        # which token owns each agent name; applied when the agent (re-)registers
+        self._agent_owners = read_owners(self.agents_dir)
+        for name, a in self.agents.items():
+            self._own(a, self._agent_owners.get(name))
+
+    @staticmethod
+    def _own(a: AgentState, owner: dict[str, Any] | None) -> None:
+        if owner is not None:
+            a.token_id = owner.get("token")
+            a.token_labs = owner.get("labs")
+            a.token_projects = owner.get("projects")
+
+    def register_agent(self, body: dict[str, Any], principal: Any = None) -> dict[str, Any]:
+        """An agent's registration, repeated every few seconds as its heartbeat.
+        ``principal``: the token it registered with (None or local: the Unix socket). The first
+        token to register a name owns it: another token's registration of it is refused
+        (ValueError), and a restricted token's agent takes only its projects' jobs."""
+        from jigworks.remote.registry import stations_digest, write_agent_inventory, write_owner
 
         assert self.inventory is not None
         from jigworks.remote.protocol import PROTOCOL_VERSION
@@ -375,8 +407,17 @@ class Daemon:
                 raise ValueError(f"agent {name}: its tunnel to this daemon isn't connected (yet)")
             body = {**body, "url": url, "tunnel": True}
         now = time.monotonic()
+        # the token it registers with; None over the Unix socket (as before)
+        tok: Any = None if principal is None or getattr(principal, "local", False) else principal
         with self._lock:
             a = self.agents.get(name)
+            owner = a.token_id if a is not None else self._agent_owners.get(name, {}).get("token")
+            if tok is not None and owner not in (None, tok.id):
+                raise ValueError(
+                    f"agent {name} is registered with another token: give this agent another "
+                    f"name, or remove {self.agents_dir / (name + '.owner.json')} to let a new "
+                    "token take it over"
+                )
             stations = sorted(f"{s.get('lab')}/{s['id']}" for s in body.get("stations") or [])
             digest = stations_digest(body)
             changed = (
@@ -414,6 +455,7 @@ class Daemon:
                 ] + fresh.sources
                 if a is None:
                     a = AgentState(name, body["url"])
+                    self._own(a, self._agent_owners.get(name))
                     self.agents[name] = a
                 a.url, a.stations, a.files, a.digest = body["url"], ids, files, digest
                 a.tunnel = bool(body.get("tunnel"))
@@ -438,6 +480,17 @@ class Daemon:
                     "agent %s registered from %s: %s", name, a.url, ", ".join(ids) or "no stations"
                 )
             assert a is not None
+            if tok is not None and a.token_id is None:  # the first token to register it owns it
+                a.token_id = tok.id
+                labs, projects = tok.labs, tok.projects
+                a.token_labs = list(labs) if labs is not None else None
+                a.token_projects = list(projects) if projects is not None else None
+                write_owner(self.agents_dir, a)
+                self._agent_owners[name] = {
+                    "token": a.token_id,
+                    "labs": a.token_labs,
+                    "projects": a.token_projects,
+                }
             a.busy = list(body.get("busy") or [])
             profile = body.get("profile") or {}
             if profile and profile != a.profile:
@@ -469,9 +522,10 @@ class Daemon:
                     self.stations.record(sid, "agent_back", f"agent {name} reachable again")
         return {"ok": True, "stations": a.stations}
 
-    def build_agents(self) -> list[Any]:
+    def build_agents(self, project: Any = UNSET) -> list[Any]:
         """Connected agents that run jobs, for the engine: builds (decision 0011), tests and
-        simulations (workers, decision 0015)."""
+        simulations (workers, decision 0015). ``project``: the run's (None: a local
+        directory's); an agent whose token is restricted gets only runs it may act for."""
         from jigworks.remote.buildclient import BuildAgent
 
         with self._lock:
@@ -488,7 +542,9 @@ class Daemon:
                     secrets=a.secrets,
                 )
                 for a in self.agents.values()
-                if (a.builds or a.runs) and a.link() == "ok"
+                if (a.builds or a.runs)
+                and a.link() == "ok"
+                and (project is UNSET or a.takes_project(project, self.config))
             ]
 
     def agent_free(self, sid: str) -> bool:
@@ -710,13 +766,35 @@ class Daemon:
         return {"lease_id": lease_id, "station": sid, "state": state}
 
     def repro(
-        self, job_id: str, *, by: str, station: str | None = None, any_station: bool = False
+        self,
+        job_id: str,
+        *,
+        by: str,
+        station: str | None = None,
+        any_station: bool = False,
+        principal: Any = None,
     ) -> dict[str, Any]:
-        """Rebuild a job's commit and rerun it (``jigworks repro``)."""
-        from jigworks.sched.repro import find_job, job_environments, job_seed, request_body
+        """Rebuild a job's commit and rerun it (``jigworks repro``). ``principal``: who asked
+        (decision 0016), for the audit log; None or local: the Unix socket's user. Only a
+        configured repo's run is reproduced over TCP; over the socket a local directory's run
+        is too, without secrets."""
+        from jigworks.auth import policy
+        from jigworks.sched.repro import (
+            ReproError,
+            find_job,
+            job_environments,
+            job_seed,
+            request_body,
+        )
 
         tree = ResultsTree(self.home.results)
         run, job = find_job(tree, job_id)
+        configured = policy.repo_config(self.config, run.repo) is not None
+        if not configured and principal is not None and not getattr(principal, "local", False):
+            raise ReproError(
+                f"run {run.run_id} is of {run.repo or 'no repo'}, not a configured repo: "
+                "only the daemon's own user reproduces it (over the Unix socket)"
+            )
         body = request_body(
             run,
             job,
@@ -726,7 +804,7 @@ class Daemon:
             seed=job_seed(tree, run.run_id, job_id),
             environments=job_environments(tree, run.run_id),
         )
-        rid = self.submit(body)
+        rid = self.submit(body, principal=principal)
         log.info("repro of %s (run %s) -> run %s", job_id, run.run_id, rid)
         return {"run_id": rid, "original_run": run.run_id, "job_id": job_id}
 
@@ -762,7 +840,9 @@ class Daemon:
                 mirror = Mirror(self.home.work / "repos", body["repo"]).fetch(
                     pull_requests=body.get("pr") is not None
                 )
-                sha = body.get("commit") or mirror.resolve(body.get("ref") or "HEAD")
+                # Resolved once, to a full SHA, before the trust decision: the checkout, the
+                # request and the record all use this one, never a name that could move.
+                sha = mirror.resolve(body.get("commit") or body.get("ref") or "HEAD")
                 body["commit"] = sha
                 if (body.get("trust") or "trusted") == "trusted" and not mirror.on_branch_or_tag(
                     sha
@@ -778,6 +858,11 @@ class Daemon:
                 plan_root = Path(body["plan_root"])
             req = request_from_json(body, plan_root)
             req.run_id = run_id
+            # a restricted token's agents take only runs of its projects (decision 0015); a
+            # local directory's run is no configured project's
+            run_project = (
+                None if body.get("plan_root") else self.config.project_of(body.get("repo"))
+            )
             inventory = self.inventory
             if body.get("inventory"):
                 inventory = Inventory.load(Path(body["inventory"]))
@@ -789,12 +874,18 @@ class Daemon:
                 listener=events.add,
                 stations=self.stations if inventory is self.inventory else None,
                 health=self.health if inventory is self.inventory else None,
-                build_agents=self.build_agents,
+                build_agents=lambda: self.build_agents(run_project),
                 grants=self.grants,
                 proxy_url=unix_url(self.home.socket),
             )
             engine.publish_http = self.publish_http
-            engine.secrets = self.secrets
+            # secrets go to configured repos' runs only, never a local directory's (one cloned
+            # by path for a repro, say: decision 0016, section 5.1)
+            from jigworks.auth.policy import repo_config
+            from jigworks.secrets import Broker
+
+            configured = repo_config(self.config, body.get("repo")) is not None
+            engine.secrets = self.secrets if configured else Broker()
             self.engines[run_id] = engine
             prepared = engine.prepare(req)
             engine.execute(prepared)
@@ -896,15 +987,20 @@ class Daemon:
         via: str = "cli",
         may: Callable[[str], bool] | None = None,
         principal: Any = None,
+        repo: str | None = None,
+        author_id: int | str | None = None,
     ) -> dict[str, Any]:
         """Approve an untrusted commit: re-run it as ``approved`` (hardware jobs included).
         ``may``: whether the caller may act for a repo URL (its token's projects).
         ``principal``: who asked (decision 0016): checked by ``policy.check_approve``, and
         recorded in the audit log and as ``by_id``. Without one, a ``PR comment`` approval is
-        the comment's forge author; anything else is the Unix socket's user."""
+        the comment's forge author (``author_id``: its immutable forge id); anything else is the
+        Unix socket's user. ``repo``: approve the commit's runs of this repo only; without it,
+        a commit waiting in more than one repo is refused."""
         from jigworks import audit
+        from jigworks.api.webhooks import norm_url
         from jigworks.auth import policy
-        from jigworks.auth.principal import forge_actor, local
+        from jigworks.auth.principal import local
         from jigworks.triggers.trust import ApprovalStore
 
         actor: Any = principal if principal is not None else local(by)
@@ -915,16 +1011,27 @@ class Daemon:
             raise ApprovalError("give a commit SHA (at least 7 hex digits)")
         with self._approve_lock:
             rows = self.index.awaiting_approval(commit)
+            if repo is not None:  # a PR comment approves its own repo's runs, nobody else's
+                rows = [r for r in rows if r["repo"] and norm_url(r["repo"]) == norm_url(repo)]
             if not rows:
-                raise ApprovalError(f"no run is waiting for approval of commit {commit}")
+                raise ApprovalError(
+                    f"no run is waiting for approval of commit {commit}"
+                    + (f" in {repo}" if repo is not None else "")
+                )
             if len({r["commit"] for r in rows}) > 1:
                 raise ApprovalError(f"{commit} matches several commits; give more digits")
+            repos = sorted({norm_url(r["repo"]) for r in rows if r["repo"]})
+            if len(repos) > 1:
+                raise ApprovalError(
+                    f"{commit} waits for approval in several repos ({', '.join(repos)}): "
+                    "name the one to approve (--repo)"
+                )
             tree = ResultsTree(self.home.results)
             run = tree.read_run(rows[0]["id"])
             assert run.commit is not None and run.repo is not None
             project = self.config.project_of(run.repo)
             if principal is None and via.startswith("PR comment"):  # the comment's author
-                actor = forge_actor(policy.forge_kind(self.config, run.repo), by)
+                actor = _forge_actor(policy.forge_kind(self.config, run.repo), by, author_id)
             refusal: str | None = None
             if may is not None and not may(run.repo):
                 refusal = (
@@ -1056,7 +1163,13 @@ class Daemon:
             )
             if c is not None:
                 try:
-                    self.approve(run.commit, by=c.author, via=f"PR comment {c.id}")
+                    self.approve(
+                        run.commit,
+                        by=c.author,
+                        via=f"PR comment {c.id}",
+                        repo=repo.url,  # this repo's runs only: the comment's on its PR
+                        author_id=c.author_id,
+                    )
                 except ApprovalError as e:
                     log.info("approval comment %s: %s", c.id, e)
 
