@@ -5,12 +5,17 @@ In a git checkout the tarball holds the files git knows or would add (tracked, a
 but not ignored), so local edits go too and build output doesn't; elsewhere every file but
 ``.git``. It is deterministic (sorted, no times or owners), so the same source has the same hash
 and an agent that has it isn't sent it again.
+
+Symlinks are never followed: one inside the tree goes as a link, one that leads out of it is
+left out. Otherwise a commit could link to a file of the coordinator's (its tokens, say) and
+have its content sent to the worker, and into an untrusted build's sandbox.
 """
 
 from __future__ import annotations
 
 import hashlib
 import io
+import os
 import subprocess
 import tarfile
 from pathlib import Path
@@ -32,14 +37,24 @@ def _files(root: Path) -> list[Path]:
             timeout=60,
         ).stdout
         rels = [r for r in out.decode().split("\0") if r]
-        return sorted(root / r for r in rels if (root / r).is_file())
+        return sorted(root / r for r in rels if (root / r).is_symlink() or (root / r).is_file())
     except (OSError, subprocess.SubprocessError):
         pass
     return sorted(
         p
         for p in root.rglob("*")
-        if p.is_file() and not any(part in SKIP for part in p.relative_to(root).parts)
+        if (p.is_symlink() or p.is_file())
+        and not any(part in SKIP for part in p.relative_to(root).parts)
     )
+
+
+def _link_in_tree(root: Path, p: Path) -> str | None:
+    """The link's target if it stays inside ``root`` (relative, resolving there), else None."""
+    target = os.readlink(p)
+    if os.path.isabs(target):
+        return None
+    resolved = (p.parent / target).resolve()
+    return target if resolved.is_relative_to(root.resolve()) else None
 
 
 def pack(root: Path) -> tuple[bytes, str]:
@@ -55,6 +70,15 @@ def pack(root: Path) -> tuple[bytes, str]:
     ):
         for p in _files(root):
             rel = p.relative_to(root).as_posix()
+            if p.is_symlink():
+                target = _link_in_tree(root, p)
+                if target is not None:  # never followed: out of the tree, it's left out
+                    link = tarfile.TarInfo(rel)
+                    link.type = tarfile.SYMTYPE
+                    link.linkname = target
+                    link.mode = 0o777
+                    tar.addfile(link)
+                continue
             data = p.read_bytes()
             total += len(data)
             if total > MAX_BYTES:
