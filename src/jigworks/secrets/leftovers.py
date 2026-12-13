@@ -118,6 +118,20 @@ def _attempts(home: Home, config: Config) -> list[str]:
     return done
 
 
+WORKER_PENDING = ".secrets-pending"
+
+
+def mark_worker_attempt(jobs_root: Path, run_id: str, job_id: str, key: str) -> Path:
+    """A worker's mark (no values) that an attempt holding secrets hasn't been redacted yet;
+    removed after the redaction pass. Its job's attempt directories are removed at the next
+    start if it's still there."""
+    d = jobs_root / WORKER_PENDING
+    d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    m = d / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', key)}.json"
+    m.write_text(json.dumps({"run": run_id, "job": job_id}))
+    return m
+
+
 def recover_worker(jobs_root: Path) -> list[Path]:
     """At a worker's (agent's) start (R-S3): the attempt directories a killed worker left with
     no ``record.json`` (its redaction never ran: they may hold a secret's value in plain text)
@@ -126,6 +140,19 @@ def recover_worker(jobs_root: Path) -> list[Path]:
     directories removed. Never raises."""
     gone: list[Path] = []
     try:
+        # attempts that held secrets and were never redacted, even with a record (R-S3)
+        for m in sorted((jobs_root / WORKER_PENDING).glob("*.json")):
+            try:
+                info = json.loads(m.read_text())
+                run, job = str(info["run"]), str(info["job"])
+            except (OSError, ValueError, KeyError, TypeError):
+                run = job = ""
+            jdir = jobs_root / "runs" / run / "jobs" / job / "attempts"
+            if run and job and "/" not in run + job and ".." not in run + job and jdir.is_dir():
+                shutil.rmtree(jdir, ignore_errors=True)
+                gone.append(jdir)
+                log.warning("removed %s: a stopped worker left it before redacting it", jdir)
+            m.unlink(missing_ok=True)
         for adir in sorted((jobs_root / "runs").glob("*/jobs/*/attempts/*")):
             if adir.is_dir() and not adir.is_symlink() and not (adir / "record.json").exists():
                 shutil.rmtree(adir, ignore_errors=True)

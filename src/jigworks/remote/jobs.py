@@ -223,6 +223,15 @@ class AgentJobs:
         body = job.body
         secrets = secrets or []
         slot = self._build_slot if job.kind == "build" else None
+        pending: Path | None = None
+        if secrets:
+            # until the redaction pass ends: a worker killed in between has its attempt
+            # removed at its next start (secrets.leftovers.recover_worker), record or not
+            from jigworks.secrets.leftovers import mark_worker_attempt
+
+            pending = mark_worker_attempt(
+                self.root, str(body.get("run_id")), str(body.get("job_id")), job.id
+            )
         try:
             if slot is not None:
                 slot.acquire()
@@ -249,6 +258,8 @@ class AgentJobs:
         if secrets:
             record = self._redact(job, record, secrets)
             secrets.clear()  # gone with the attempt
+        if pending is not None:
+            pending.unlink(missing_ok=True)
         job.record = json.loads(record.model_dump_json())
         job.finished = time.time()
         job.state = "done"

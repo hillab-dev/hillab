@@ -405,6 +405,24 @@ Where the build differs from the text above, or settles something it left open:
     - Only a browser session approves a CLI login, and the CLI session never outlives it.
     - OIDC role subjects by login (`preferred_username`) are refused; allow-list names are
       pinned to ids as role subjects are.
+- **After the re-review** (fresh reviewers checked the fixes):
+    - An agent name the coordinator already knows but no token owns (every agent after an
+      upgrade, or one registered over the Unix socket) is refused for every token until an
+      operator runs `jigworks agent adopt NAME --token TOKEN` on the coordinator (the user's
+      choice over first-claim-wins). Each registration leaves a `<name>.known` mark, so a
+      station-less agent is known too. `agent.adopted` and `agent.disowned` are required
+      audit kinds.
+    - A lab-restricted worker takes tests only on its labs' stations, and no restricted
+      worker takes a local directory's run.
+    - Secret `refs` must be full refs (`refs/heads/...`, `refs/tags/...`): a short `main`
+      also matched a tag named `main`.
+    - Workers remove, at start, attempts they were killed in before redacting.
+    - `jigworks login` refuses plain http to another host, and OIDC `allow.users` takes only
+      `id/<sub>` or a verified email.
+    - Audit: literal secrets in the config digest are HMACed with a key private to the daemon
+      (`audit/digest.key`), so a swapped secret is a `config.changed`; events about several
+      labs carry them all (an `audit_lab` index table), so any of those labs' admins reads
+      them; events with no originator are rate-limited per subject.
 - **Known limits**, written in [security](../security.md): a person who may lease in a lab can
   end another's lease there (as tokens could before); starting a CLI login is unauthenticated,
   as RFC 8628 has it, so a flood of starts can block new logins for up to 10 minutes (pending

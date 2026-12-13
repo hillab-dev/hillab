@@ -653,6 +653,29 @@ def test_a_workers_start_removes_its_recordless_attempts_and_dead_secrets_dirs(
     assert not left.exists() and done.exists() and not stale.exists()
 
 
+def test_a_workers_start_removes_an_attempt_killed_between_its_record_and_redaction(tmp_path):
+    """A worker killed after the test wrote record.json but before the redaction pass: the
+    attempt has a record, but its mark is still there, so the next start removes it."""
+    from jigworks.remote.jobs import AgentJobs
+    from jigworks.secrets.leftovers import mark_worker_attempt
+
+    home = Home.resolve(tmp_path / "home").ensure()
+    jobs = AgentJobs(home, [], lambda d: None, runs=["sims"])
+    attempts = jobs.root / "runs" / "r_1" / "jobs" / "j_1" / "attempts"
+    (attempts / "1").mkdir(parents=True)
+    (attempts / "1" / "output.log").write_text(f"token={VALUE}\n")
+    (attempts / "1" / "record.json").write_text("{}")
+    other = jobs.root / "runs" / "r_1" / "jobs" / "j_2" / "attempts" / "1"
+    other.mkdir(parents=True)
+    (other / "record.json").write_text("{}")
+    mark_worker_attempt(jobs.root, "r_1", "j_1", "j_1-1")
+    # a mark naming a path outside the jobs tree is ignored (and removed)
+    mark_worker_attempt(jobs.root, "..", "..", "evil")
+    assert jobs.recover() == [attempts]
+    assert not attempts.exists() and other.exists()
+    assert not list((jobs.root / ".secrets-pending").glob("*.json"))
+
+
 def test_the_worker_command_recovers_before_it_takes_jobs(tmp_path, monkeypatch):
     """R-S3: ``jigworks worker`` runs the start-up recovery (before serving anything)."""
     from jigworks.cli import app

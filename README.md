@@ -265,6 +265,7 @@ become **diagnoses** (`flash_failed`, `device_gone`, `console_silent`, ...) that
 | `jigworks githook [--install BARE_REPO]` | A `post-receive` hook that enqueues pushes |
 | `jigworks status [run-id]` | Queue, stations, recent runs, or one run |
 | `jigworks agent -i lab/ --coordinator URL` | Serve this host's stations to a coordinator daemon ([remote stations](https://jigworks-dev.github.io/jigworks/remote-agent/)) |
+| `jigworks agent adopt NAME --token TOKEN` / `disown NAME` | Give an agent's name to the token that may register it, or take it back (on the coordinator; decision 0016) |
 | `jigworks logs <job-id> [-f]` | Console and runner logs of a job |
 | `jigworks report [--out DIR]` | Generate the static HTML report |
 | `jigworks lab list \| show \| check \| requalify` | Inventory, state, self-checks, requalification |
