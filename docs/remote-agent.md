@@ -146,7 +146,8 @@ Jigworks' dependencies needs the network then). The image needs `python3` and `p
 ```yaml
 # the worker's config.yaml
 sandbox:
-  default_image: ghcr.io/embeddedcontainers/zephyr@sha256:...
+  # one image, one set of toolchains: the arm variant builds Cortex-M boards, posix only native_sim
+  default_image: ghcr.io/embeddedcontainers/zephyr:arm-1.0.1SDK@sha256:...
   registries: [ghcr.io/embeddedcontainers/]   # where untrusted plans' images may come from
   cpus: 2
   memory: 4g
