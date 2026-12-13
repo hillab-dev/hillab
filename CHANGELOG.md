@@ -60,6 +60,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 * Fixed: the coordinator's registration endpoint dropped a worker's `runs`, `sandbox` and
   `untrusted_only`, so workers registered over the API took no tests or simulations and no
   untrusted work. Found on the bench.
+* Fixed: with Podman, a derived runtime image (a build's Python requirements, a sandbox's
+  Jigworks) was reported as not built: `podman image inspect` gives the bare image id, Docker
+  `sha256:<id>`. Found on the bench, with the first Podman sandbox.
 * The artifact store gives each writer its own temporary file: a worker's concurrent attempts
   importing the same build no longer collide.
 

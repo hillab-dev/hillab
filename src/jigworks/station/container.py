@@ -409,6 +409,8 @@ class ContainerEngine:
             check=False,
         )
         out = res.stdout.strip()
+        if re.fullmatch(r"[0-9a-f]{64}", out):  # Podman: the bare hex; Docker: sha256:<hex>
+            out = "sha256:" + out
         return out if res.returncode == 0 and out.startswith("sha256:") else None
 
     def remove(self, name: str) -> bool:

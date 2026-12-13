@@ -206,3 +206,14 @@ def test_containers_whose_owner_died_are_swept(tmp_path):
     assert sorted(eng.labelled()) == ["jw-live", "jw-old-label"]
     for n in ("jw-live", "jw-old-label"):
         eng.remove(n)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a shell-script engine")
+def test_podman_image_ids_are_bare_hex(tmp_path):
+    """`podman image inspect --format {{.Id}}` prints the bare hex; Docker prints sha256:<hex>.
+    Both are found (a Podman sandbox's derived image was "not found" after building)."""
+    exe = tmp_path / "podman"
+    exe.write_text("#!/bin/sh\necho " + "c" * 64 + "\n")
+    exe.chmod(0o755)
+    eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"podman": str(exe)}.get)
+    assert eng._image_id("jigworks-runtime:x") == "sha256:" + "c" * 64
