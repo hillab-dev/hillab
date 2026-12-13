@@ -222,6 +222,10 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                 p = from_token(entry) if entry is not None else None
             if p is None:
                 raise HTTPException(401, "a valid token is required (Authorization: Bearer ...)")
+            if p.kind == "person":  # sensitive actions need a recent login (0016, 3.3)
+                from jigworks.auth.sessions import require_fresh
+
+                require_fresh(p, action, daemon.config)
             if not policy.allows(p, action):
                 if p.kind == "token":
                     raise HTTPException(403, f"token {p.name!r} lacks scope {scope_name!r}")

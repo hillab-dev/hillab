@@ -401,7 +401,7 @@ def test_a_session_works_as_a_bearer_too(started, idp):
 def test_roles_grants_is_used_when_it_exists(started, idp, monkeypatch):
     """Stream C's ``roles.grants`` fills a person's rights; the session calls it."""
 
-    def grants(p: Principal, config) -> Principal:
+    def grants(p: Principal, config, **kw) -> Principal:
         from dataclasses import replace
 
         return replace(p, scopes=frozenset({"read"}), labs=None, projects=None, roles=("viewer:x",))
@@ -513,7 +513,10 @@ def test_csrf_is_checked_on_routes_behind_need(started, idp, monkeypatch):
     from dataclasses import replace
 
     monkeypatch.setattr(
-        roles, "grants", lambda p, c: replace(p, scopes=frozenset({"admin"})), raising=False
+        roles,
+        "grants",
+        lambda p, c, **kw: replace(p, scopes=frozenset({"admin"}), roles=("admin",)),
+        raising=False,
     )
     d = started(auth_config(idp))
     b = browser(d)
@@ -669,7 +672,10 @@ def test_managing_sessions_needs_a_fresh_login(started, idp, monkeypatch, clock)
     from dataclasses import replace
 
     monkeypatch.setattr(
-        roles, "grants", lambda p, c: replace(p, scopes=frozenset({"admin"})), raising=False
+        roles,
+        "grants",
+        lambda p, c, **kw: replace(p, scopes=frozenset({"admin"}), roles=("admin",)),
+        raising=False,
     )
     d = started(auth_config(idp))
     b = browser(d)
@@ -1132,3 +1138,14 @@ def test_cli_login_reports_a_denial(xdg, monkeypatch):
     r = CliRunner().invoke(cli_app, ["login", "--url", "https://ci"])
     assert r.exit_code == 1 and "denied" in r.output
     assert credentials.load("https://ci") is None
+
+
+def test_need_asks_a_person_for_a_fresh_login_on_every_sensitive_route():
+    """need() itself checks freshness, so no route with a sensitive action can forget it."""
+    import inspect
+
+    from jigworks.api import app as app_mod
+
+    src = inspect.getsource(app_mod.create_app)
+    need_src = src[src.index("def need(") : src.index("read = Depends(need(")]
+    assert "require_fresh(p, action, daemon.config)" in need_src

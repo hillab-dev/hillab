@@ -10,6 +10,7 @@ from jigworks import audit
 from jigworks.auth import policy, roles
 from jigworks.auth.principal import Principal
 from jigworks.home import (
+    ApiConfig,
     AuthConfig,
     Config,
     LabConfig,
@@ -60,6 +61,7 @@ def auth(admins: list[str] | None = None) -> AuthConfig:
 
 def config(**kw) -> Config:
     defaults = {
+        "api": ApiConfig(listen="127.0.0.1:8780"),  # login needs the TCP listener
         "auth": auth(),
         "repos": [
             RepoConfig(

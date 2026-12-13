@@ -33,6 +33,7 @@ nav:
       - Running a lab: operating.md
       - Remote stations: remote-agent.md
       - Security: security.md
+      - Logging in and roles: identity.md
       - macOS: macos.md
       - Agents and MCP: mcp.md
   - Reference:

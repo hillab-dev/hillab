@@ -372,12 +372,9 @@ class SessionStore:
             labs=(),
             projects=(),
         )
-        grants = getattr(roles, "grants", None)
-        if callable(grants):
-            granted = grants(p, self.daemon.config)
-            if isinstance(granted, Principal):
-                p = granted
-        return p
+        # with the home, so names are pinned to the provider's ids (decision 0016, 4.2)
+        granted = roles.grants(p, self.daemon.config, home=self.daemon.home)
+        return granted if isinstance(granted, Principal) else p
 
     def check_csrf(self, request: Any, principal: Principal) -> str | None:
         """Why a cookie-authenticated write is refused (None: allowed). Bearer requests are

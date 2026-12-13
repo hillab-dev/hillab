@@ -3,6 +3,7 @@ may approve and override."""
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -12,6 +13,7 @@ from jigworks.api.tokens import TokenEntry
 from jigworks.auth import policy, roles
 from jigworks.auth.principal import Principal, forge_actor, from_token, local
 from jigworks.home import (
+    ApiConfig,
     AuthConfig,
     Config,
     LabConfig,
@@ -30,6 +32,7 @@ SHA = "3f2a9d1b7e4c5a6f8e9d0c1b2a3f4e5d6c7b8a90"
 
 def config(fw_policy: ProjectPolicy | None = None, **kw) -> Config:
     defaults = {
+        "api": ApiConfig(listen="127.0.0.1:8780"),  # login needs the TCP listener
         "auth": AuthConfig(
             public_url="https://jw.example",
             admins=["github:root"],
@@ -86,6 +89,7 @@ def person(role: str, cfg: Config | None = None) -> Principal:
         provider="github",
         login=login,
         subject=f"{login}-id",
+        authenticated_at=datetime.now(UTC),  # a fresh login: sensitive actions need one
     )
     return roles.grants(p, cfg or config())
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -22,6 +23,7 @@ from jigworks.api.app import create_app
 from jigworks.auth import roles
 from jigworks.auth.principal import Principal
 from jigworks.home import (
+    ApiConfig,
     AuthConfig,
     Config,
     HealthConfig,
@@ -109,6 +111,7 @@ HW = Filters(kinds=["hardware"], tests=["smoke"])
 def config() -> Config:
     return Config(
         health=HealthConfig(canary_idle=None),
+        api=ApiConfig(listen="127.0.0.1:8780"),  # login needs the TCP listener
         auth=AuthConfig(
             public_url="https://jw.example",
             admins=["github:root"],
@@ -140,6 +143,7 @@ def person(login: str, cfg: Config) -> Principal:
         provider="github",
         login=login,
         subject=f"{login}-id",
+        authenticated_at=datetime.now(UTC),  # a fresh login: sensitive actions need one
     )
     return roles.grants(p, cfg)
 
