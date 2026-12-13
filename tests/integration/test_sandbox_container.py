@@ -77,6 +77,37 @@ ok = ok and not found["secret_env"] and len(found["worker_home_listing"]) <= 1
 """
 
 
+# An untrusted build's command: the same, plus its source is read-only; it fails if it got out.
+BUILD_PROBE = r"""
+import json, os, socket, sys
+from pathlib import Path
+
+found = {}
+found["secret_env"] = sorted(k for k in os.environ if any(s in k.upper() for s in ("TOKEN", "SECRET", "PASSW", "_KEY")))
+def readable(path):
+    try:
+        open(path).read()
+        return True
+    except OSError:
+        return False
+found["worker_secret"] = readable(os.path.join(WORKER_HOME, "secrets.env"))
+found["coordinator_secret"] = readable(os.path.join(COORD_HOME, "secrets.env"))
+try:
+    socket.create_connection(("1.1.1.1", 53), timeout=3).close()
+    found["internet"] = True
+except OSError:
+    found["internet"] = False
+try:
+    (Path(os.environ["JIGWORKS_SOURCE"]) / "planted.txt").write_text("x")
+    found["source_writable"] = True
+except OSError:
+    found["source_writable"] = False
+print(json.dumps(found))
+(Path(os.environ["JIGWORKS_BUILD_DIR"]) / "probe-build.json").write_text(json.dumps(found))
+sys.exit(1 if found["secret_env"] or any(v for k, v in found.items() if k != "secret_env") else 0)
+"""
+
+
 def test_untrusted_code_in_the_sandbox_reaches_nothing(project, home, tmp_path, monkeypatch):
     monkeypatch.setenv("JIGWORKS_AGENT_TOKEN", "the-workers-own-token")
     grants = Grants()
@@ -95,14 +126,25 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(project, home, tmp_path, 
             f"WORKER_HOME = {str(worker_root)!r}\nCOORD_HOME = {str(home.root)!r}\n"
             f"COORD_PORT = {port}\n" + PROBE
         )
+        (project / "build_probe.py").write_text(
+            f"WORKER_HOME = {str(worker_root)!r}\nCOORD_HOME = {str(home.root)!r}\n" + BUILD_PROBE
+        )
         plan = project / "jigworks.yaml"
         plan.write_text(
-            plan.read_text().replace(
+            plan.read_text()
+            .replace(
                 "  - id: smoke\n",
-                "  - id: probe\n    runner: command\n    args: [python3, probe.py]\n"
+                "  - id: probe\n    runner: command\n    build: escape\n"
+                "    args: [python3, probe.py]\n"
                 "    timeout: 120s\n"
                 "    variants:\n      host: { provider: native_sim, target: native_sim }\n"
                 "  - id: smoke\n",
+                1,
+            )
+            .replace(
+                "builds:\n",
+                "builds:\n  - id: escape\n    source: .\n    targets: [native_sim]\n"
+                "    command: python3 build_probe.py\n    artifacts: [probe-build.json]\n",
                 1,
             )
         )
@@ -112,10 +154,13 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(project, home, tmp_path, 
             name="sbx",
             tunnel=False,
             runs=["sims"],
+            builds=["command"],
             coordinator=url,
             sandbox=sb,
         ) as lb:
-            worker = BuildAgent(lb.agent.name, lb.url, lb.agent.key, [], [], ["sims"], ENGINE)
+            worker = BuildAgent(
+                lb.agent.name, lb.url, lb.agent.key, ["command"], [], ["sims"], ENGINE
+            )
             engine = Engine(
                 home,
                 Config(),
@@ -131,7 +176,12 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(project, home, tmp_path, 
                 )
             )
     tree = ResultsTree(home.results)
-    (rec,) = [tree.read_record(p) for p in tree.records(run.run_id)]
+    recs = [tree.read_record(p) for p in tree.records(run.run_id)]
+    (build,) = [r for r in recs if r.kind == "build"]
+    assert build.status == "passed", (build.message, build.diagnoses)  # it got nowhere
+    assert build.environment["sandbox"]["engine"] == ENGINE and build.environment["agent"] == "sbx"
+    assert not (project / "planted.txt").exists()
+    (rec,) = [r for r in recs if r.kind == "test"]
     found = json.loads(next((home.results / "runs" / run.run_id).rglob("probe.json")).read_text())
     listing = found.pop("worker_home_listing")
     assert len(listing) <= 1 and "secrets.env" not in listing, listing  # the attempt's path only

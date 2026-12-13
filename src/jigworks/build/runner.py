@@ -11,7 +11,7 @@ import shlex
 import shutil
 import subprocess
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,6 +53,9 @@ class BuildContext:
     memory: str | None = None
     accept_licenses: tuple[str, ...] = ()  # config.yaml builds.accept_licenses (decision 0012)
     source: str | None = None  # the plan's name when its path isn't one (yocto.work_dir)
+    # an untrusted build on a sandboxed worker (decision 0015): with ``runtime``, the engine's
+    # command for it, (engine, image, argv, cwd, env, rw, ro, name) -> the sandbox's
+    sandbox: Callable[..., list[str]] | None = None
 
 
 def build_command(
@@ -129,6 +132,18 @@ def run_build(ctx: BuildContext, build: Build, target: str) -> TestRecord:
     source = (ctx.plan_root / build.source).resolve()
     if build.system == "yocto" and build.command is None:
         from jigworks.build import yocto
+
+        if ctx.sandbox is not None:
+            log_path.write_text("")
+            record, phase = _new_record(ctx, build, target, started, "yocto")
+            return _broken(
+                record,
+                phase,
+                "an untrusted Yocto build can't run in a sandbox yet (its work dir and sstate "
+                "are shared): approve the commit, or run it as a trusted build",
+                "sandbox_unsupported",
+                t0,
+            )
 
         d = yocto.work_dir(ctx.work, ctx.plan_root, build.id, target, ctx.source)
         with yocto.locked(d):
@@ -262,14 +277,28 @@ def _run_build(
             record.environment["runtime.bsim"] = out.name
         if inner.get("ZEPHYR_BASE"):
             mounts.add(Path(inner["ZEPHYR_BASE"]).parent)  # the west workspace
-        cmd = engine.run_argv(
-            argv,
-            cwd=cwd,
-            env=inner,
-            mounts=mounts,
-            labels={**owner_labels(), "job": ctx.job_id},
-            name=container,
-        )
+        if ctx.sandbox is not None:
+            # no network, no capabilities, a read-only root; writable: its build dir only
+            record.environment["sandbox"] = {"engine": engine.name, "image": ctx.runtime.image}
+            cmd = ctx.sandbox(
+                engine,
+                record.environment.get("runtime.image") or ctx.runtime.image,
+                argv,
+                cwd,
+                inner,
+                [tmp_dir],
+                sorted(m for m in mounts if m != tmp_dir),
+                container,
+            )
+        else:
+            cmd = engine.run_argv(
+                argv,
+                cwd=cwd,
+                env=inner,
+                mounts=mounts,
+                labels={**owner_labels(), "job": ctx.job_id},
+                name=container,
+            )
         env = base | inner  # the client passes them on (-e NAME)
     shell = isinstance(cmd, str)
     printable = cmd if shell else shlex.join(cmd)

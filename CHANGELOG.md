@@ -49,6 +49,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   boards must be behind an agent. A sandboxed record's station diagnoses count against a board
   only if the coordinator saw the error. Every run (and every worker job) loses
   `JIGWORKS_AGENT_TOKEN`. Untrusted builds aren't sandboxed yet.
+* Workers and the sandbox, part 5: **untrusted builds run in the sandbox** on a worker that offers
+  their system, never on the coordinator: the build's runtime image (or `sandbox.default_image`),
+  no network, source and workspace read-only, the build directory the only writable mount. An
+  untrusted run uses only environments a trusted run already prepared
+  (`environment_needs_trust` otherwise); an untrusted Yocto build is `broken`
+  (`sandbox_unsupported`) until approved. `sandbox.registries` applies to build images too.
 * The artifact store gives each writer its own temporary file: a worker's concurrent attempts
   importing the same build no longer collide.
 

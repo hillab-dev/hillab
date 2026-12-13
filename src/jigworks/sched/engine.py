@@ -336,7 +336,7 @@ class Engine:
         # with execution.local false, builds run on workers, which resolve their own
         # environments (decision 0015): this daemon only records provenance
         provenance, resolution = self.environments(
-            lp, plan, graph, req, here=self.config.execution.local
+            lp, plan, graph, req, here=self.config.execution.local and req.trust == "trusted"
         )
         provenance.build_flags = {b.id: list(b.extra_args) for b in plan.builds}
 
@@ -457,7 +457,7 @@ class Engine:
             if len(found) != 1:
                 raise RunError(f"environment {key} (build {build_id}) isn't known here")
             pins[build_id] = found[0]
-        maker = self._maker()
+        maker = self._maker(trusted=req.trust == "trusted")
         res = envs.resolve(
             plan,
             builds,
@@ -543,9 +543,9 @@ class Engine:
                 )
             )
 
-    def _maker(self) -> Any:
+    def _maker(self, trusted: bool = True) -> Any:
         """What builds missing environments (decision 0010), or None when it's off. Runs at most
-        one age-based clean-up a day first."""
+        one age-based clean-up a day first. For an untrusted run, one that only finds them."""
         cfg = self.config.environments
         if cfg.build == "off":
             return None
@@ -558,6 +558,7 @@ class Engine:
             min_free_gb=cfg.min_free_gb,
             progress=lambda msg: self.listener("environment", {"message": msg}),
             prune=lambda need: self._prune_environments(need_free_gb=need),
+            may_build=trusted,
         )
         return Maker(builder, ref_cache=self.home.envs / "tags.json")
 
@@ -1062,6 +1063,20 @@ class Engine:
         if agent is not None:
             self._run_build_remote(p, js, build, agent, n)
             return
+        if p.request.trust != "trusted":
+            # the sandboxed worker it waited for went away: untrusted code never builds here
+            self._finish(
+                p,
+                js,
+                "broken",
+                reason="unschedulable",
+                diagnosis=DiagnosisRecord(
+                    code="no_worker",
+                    kind="info",
+                    message="no connected worker with a sandbox took this untrusted build",
+                ),
+            )
+            return
         self.listener("job_started", {"job": js.job.key, "attempt": n})
         ctx = self.build_context(
             plan=p.plan,
@@ -1143,6 +1158,8 @@ class Engine:
         plan's own build command), preferring one that holds its work dir; None to build
         here."""
         offering = [a for a in self.build_agents() if build_offer(build) in a.builds]
+        if p.request.trust != "trusted":  # untrusted code: in a sandbox, never here
+            offering = [a for a in offering if getattr(a, "sandbox", None)]
         if not offering:
             return None
         from jigworks.build import yocto
@@ -1695,6 +1712,11 @@ class Engine:
         need one with a sandbox (decision 0015)."""
         job = js.job
         untrusted = p.request.trust != "trusted"
+        if untrusted and job.kind == "build":
+            build = p.plan.build_by_id(job.build_id or "")
+            if build is None or self._build_agent_for(p, build, job.target or "") is not None:
+                return None
+            return f"with a sandbox that builds {build_offer(build)} (the run is untrusted)"
         if (
             untrusted
             and job.kind == "test"

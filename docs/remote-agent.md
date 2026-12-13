@@ -155,6 +155,11 @@ sandbox:
   trusted: false   # true: sandbox trusted runs' attempts too
 ```
 
+Untrusted builds run there too, if the worker offers their system (`--builds command`,
+`zephyr`, ...): in the build's runtime image or `default_image`, the source and workspace
+read-only, the build directory the only writable mount. They use only environments a trusted
+run prepared on that worker (`environment_needs_trust` otherwise); Yocto isn't sandboxed yet.
+
 The worker refuses a rootful engine (a container escape there is root on the worker);
 `allow_rootful: true` is for tests only. Simulators run inside the sandbox (no container in a
 container), and an `ip` medium gets `NET_ADMIN` in the sandbox's own network namespace only.

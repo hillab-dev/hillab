@@ -230,8 +230,19 @@ class Builder:
     min_free_gb: float = 20.0
     progress: Progress = lambda msg: None
     prune: Callable[[float], Any] | None = None  # frees space: called with the GB needed
+    # False for an untrusted run (decision 0015): it uses environments already here, and
+    # preparing one (west, pip, SDK installs: the plan's code, with the network) is refused
+    may_build: bool = True
 
     # -- running things
+
+    def _may(self) -> None:
+        if not self.may_build:
+            raise InstanceError(
+                "an untrusted run uses only environments a trusted run already prepared on "
+                "this machine, and this one isn't (environment_needs_trust): run the plan's "
+                "default branch once, or approve the commit"
+            )
 
     def _run(
         self,
@@ -241,6 +252,7 @@ class Builder:
         env: dict[str, str] | None = None,
         timeout: float = 3600,
     ) -> None:
+        self._may()
         log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("a") as out:
             out.write(f"$ {' '.join(argv)}\n")
@@ -265,6 +277,7 @@ class Builder:
             )
 
     def _room(self) -> None:
+        self._may()
         if free_gb(self.envs_dir) >= self.min_free_gb:
             return
         if self.prune is not None:

@@ -32,6 +32,7 @@ class FakeSandbox(Sandbox):
     def __init__(self, home: Path):
         super().__init__("fake", SandboxConfig(), home)
         self.argvs: list[list[str]] = []
+        self.builds: list[dict[str, Any]] = []
 
     def socket_inside(self, relay_dir: Path) -> str:
         return str(relay_dir / "coordinator.sock")
@@ -43,6 +44,18 @@ class FakeSandbox(Sandbox):
     def argv(self, prep: Prepared, name: str, inner: list[str], **kw: Any) -> list[str]:
         self.argvs.append(inner)
         return [sys.executable if inner[0] == "python3" else inner[0], *inner[1:]]
+
+    def runtime_for(self, runtime: Any) -> Any:
+        from jigworks.plan.models import ContainerRuntime
+
+        return ContainerRuntime(image="fake-image", engine="docker")  # the stub's (stub_engine)
+
+    def build_wrap(self, labels: dict[str, str]) -> Any:
+        def wrap(engine: Any, image: str, argv: list[str], cwd: Path, env: dict, rw, ro, name):
+            self.builds.append({"argv": argv, "rw": list(rw), "ro": list(ro), "env": dict(env)})
+            return argv
+
+        return wrap
 
 
 def _free_port() -> int:
@@ -83,6 +96,7 @@ def sandboxed_worker(root: Path, coordinator: str, name: str = "sbx") -> Iterato
         name=name,
         tunnel=False,
         runs=["tests", "sims"],
+        builds=["command"],
         coordinator=coordinator,
         sandbox=sb,
     ) as lb:
@@ -91,12 +105,36 @@ def sandboxed_worker(root: Path, coordinator: str, name: str = "sbx") -> Iterato
 
 
 @contextlib.contextmanager
+def stub_engine(root: Path) -> Iterator[Path]:
+    """A ``docker`` on PATH that does nothing: a FakeSandbox's builds go through the runner's
+    container path, whose engine is only asked ``info`` and ``rm`` there."""
+    import os
+
+    bin_dir = root / "stub-bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    (bin_dir / "docker").write_text("#!/bin/sh\nexit 0\n")
+    (bin_dir / "docker").chmod(0o755)
+    old = os.environ.get("PATH", "")
+    os.environ["PATH"] = f"{bin_dir}{os.pathsep}{old}"
+    try:
+        yield bin_dir
+    finally:
+        os.environ["PATH"] = old
+
+
+@contextlib.contextmanager
 def engine_kwargs(root: Path) -> Iterator[dict[str, Any]]:
     """Engine keyword arguments with a station proxy and a sandboxed worker: an engine-level
     test of untrusted runs (they never run on the coordinator)."""
     grants = Grants()
-    with proxy_server(grants) as url, sandboxed_worker(root / "worker", url) as lb:
-        worker = BuildAgent(lb.agent.name, lb.url, lb.agent.key, [], [], ["tests", "sims"], "fake")
+    with (
+        stub_engine(root),
+        proxy_server(grants) as url,
+        sandboxed_worker(root / "worker", url) as lb,
+    ):
+        worker = BuildAgent(
+            lb.agent.name, lb.url, lb.agent.key, ["command"], [], ["tests", "sims"], "fake"
+        )
         yield {
             "grants": grants,
             "proxy_url": url,
@@ -117,6 +155,7 @@ def register_worker(d: Any, lb: Any, runs: tuple[str, ...] = ("tests", "sims")) 
             "protocol": protocol.PROTOCOL_VERSION,
             "stations": [],
             "runs": list(runs),
+            "builds": ["command"],
             "sandbox": "fake",
         }
     )

@@ -23,7 +23,13 @@ from jigworks.station.drivers.fake import FakeBoard
 from jigworks.util.env import run_env
 from tests.helpers.agent import loopback_agent
 from tests.helpers.replay import Replay
-from tests.helpers.sandbox import _free_port, engine_kwargs, register_worker, sandboxed_worker
+from tests.helpers.sandbox import (
+    _free_port,
+    engine_kwargs,
+    register_worker,
+    sandboxed_worker,
+    stub_engine,
+)
 
 GIT = ["-c", "user.email=t@example.com", "-c", "user.name=t"]
 
@@ -74,6 +80,10 @@ def test_untrusted_build_mode_holds_only_hardware_jobs(project, home, fake_lab):
     for r in (tree.read_record(p) for p in tree.records(record.run_id)):
         if r.kind == "test" and r.status == "passed":  # in the sandbox, on the worker
             assert r.environment.get("sandbox", {}).get("engine") == "fake", r.environment
+        if r.kind == "build":  # built in a sandbox on the worker too, never here
+            assert r.status == "passed" and r.environment.get("agent") == "sbx", r.environment
+            assert "sandbox" in r.environment, r.environment
+    assert not (home.work / "builds").exists() or not any((home.work / "builds").iterdir())
     assert flashes("nrf-a") == flashes("nrf-b") == 0  # no board touched
 
 
@@ -100,7 +110,8 @@ def test_approved_runs_hardware(project, home, fake_lab):
 
 
 def test_untrusted_tests_never_run_on_the_coordinator(project, home, fake_lab):
-    """No sandboxed worker: an approved run's tests wait for one, then are unschedulable."""
+    """No sandboxed worker: an approved run's builds and tests wait for one, then are
+    unschedulable."""
     from jigworks.home import ExecutionConfig
 
     engine = Engine(home, Config(execution=ExecutionConfig(wait="1s")), inventory=fake_lab)
@@ -108,8 +119,11 @@ def test_untrusted_tests_never_run_on_the_coordinator(project, home, fake_lab):
         RunRequest(plan_root=project, trust="approved", filters=Filters(kinds=["hardware"]))
     )
     record = engine.execute(p)
+    (build,) = [j for j in record.jobs if j.kind == "build"]
+    assert (build.status, build.reason) == ("broken", "unschedulable")  # nor its build
+    assert "no_worker" in build.diagnoses
     (job,) = [j for j in record.jobs if j.kind == "test"]
-    assert (job.status, job.reason) == ("broken", "unschedulable")
+    assert (job.status, job.reason) == ("skipped", "build_failed")
     assert flashes("nrf-a") == flashes("nrf-b") == 0
 
 
@@ -241,6 +255,7 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
     idx = Index(home.index_location)
     stack = contextlib.ExitStack()
     # the approved run's tests run on a sandboxed worker, never in the daemon (decision 0015)
+    stack.enter_context(stub_engine(home.root.parent / "stub"))
     worker = stack.enter_context(
         sandboxed_worker(home.root.parent / "sbx", f"http://127.0.0.1:{port}")
     )

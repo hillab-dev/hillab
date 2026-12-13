@@ -8,13 +8,15 @@ The fake lab's stations stand in for Linux ones: the engine is told they write w
 
 from __future__ import annotations
 
+import contextlib
+
 import pytest
 
 from jigworks.home import Config, HealthConfig
 from jigworks.plan.compile import Filters
-from jigworks.remote.buildclient import BuildAgent
 from jigworks.sched import engine as engine_mod
 from jigworks.sched.engine import Engine, RunRequest
+from tests.helpers.sandbox import engine_kwargs
 
 SECOND = """\
   - id: smoke2
@@ -68,29 +70,28 @@ def _plan(project, *, share: bool = True, second: str = "tests/smoke.py:test") -
 
 
 def _run(project, home, fake_lab, trust="trusted"):
-    workers = []
-    if trust != "trusted":
-        # untrusted code runs only on a sandboxed worker (decision 0015): one is connected, but
-        # the fake lab's boards are on this host, which untrusted code never reaches
-        workers = [BuildAgent("sbx", "http://127.0.0.1:9", "k", [], [], ["tests", "sims"], "fake")]
-    engine = Engine(
-        home,
-        Config(health=HealthConfig(canary_idle=None)),
-        inventory=fake_lab,
-        build_agents=lambda: workers,
-    )
-    events: list[tuple[str, dict]] = []
-    engine.listener = lambda k, d: events.append((k, d))
-    record = engine.execute(
-        engine.prepare(
-            RunRequest(
-                plan_root=project,
-                filters=Filters(kinds=["hardware"]),
-                station="nrf-a",
-                trust=trust,
+    with contextlib.ExitStack() as stack:
+        kw: dict = {}
+        if trust != "trusted":
+            # untrusted code runs only on a sandboxed worker (decision 0015): one is connected,
+            # but the fake lab's boards are on this host, which untrusted code never reaches
+            kw = stack.enter_context(engine_kwargs(home.root.parent / "wk"))
+            kw.pop("worker")
+        engine = Engine(
+            home, Config(health=HealthConfig(canary_idle=None)), inventory=fake_lab, **kw
+        )
+        events: list[tuple[str, dict]] = []
+        engine.listener = lambda k, d: events.append((k, d))
+        record = engine.execute(
+            engine.prepare(
+                RunRequest(
+                    plan_root=project,
+                    filters=Filters(kinds=["hardware"]),
+                    station="nrf-a",
+                    trust=trust,
+                )
             )
         )
-    )
     jobs = {j.test_id: j for j in record.jobs if j.kind == "test"}
     return record, jobs, [k for k, _ in events if k.startswith("lease_")], engine
 
@@ -174,7 +175,6 @@ def test_an_approved_run_never_reuses_a_lease(project, home, fake_lab, monkeypat
     import contextlib
 
     from tests.helpers.agent import loopback_agent
-    from tests.helpers.sandbox import engine_kwargs
 
     monkeypatch.setattr(engine_mod, "writes_images", lambda station: True)
     _plan(project, share=True)

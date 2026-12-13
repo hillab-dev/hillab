@@ -43,10 +43,19 @@ can't put a shared board in quarantine unless the coordinator saw that board's e
 sandboxed worker connected, those tests wait, then are `broken` (`no_worker`); they never run on
 the coordinator. Boards an untrusted test uses must be behind an agent.
 
-**Builds are not sandboxed yet** (the next step of decision 0015): an untrusted run's builds run
-CMake, west and compilers on the PR's code **as the daemon's (or a worker's) user**. Choose
-`trust.untrusted: build` only on a host with nothing else on it, or with builds on a worker of
-their own.
+**Their builds run in a sandbox too**, on a sandboxed worker that offers the build's system
+(`--builds zephyr`, `command`, ...): in the build's runtime image, or the worker's
+`sandbox.default_image`, with the same limits. The source and the west workspace are mounted
+read-only and the build directory is the only writable mount. An untrusted run never builds on
+the coordinator.
+
+* **Environments.** An untrusted run uses only environments (west workspaces, ESP-IDF, SDKs)
+  that a trusted run already prepared on that worker: preparing one runs the plan's code with
+  the network. A missing one fails the build with `environment_needs_trust`; run the plan's
+  default branch once, or approve the commit. (Decision 0015's separate networked sandbox for
+  preparing them is still to come.)
+* **Yocto.** An untrusted Yocto build isn't sandboxed yet (its work dir and sstate are shared):
+  it is `broken` (`sandbox_unsupported`) until the commit is approved.
 
 Approved code runs on your boards with the same rights as trusted code. Approve only what you've
 read: firmware is untrusted too, and a board on USB could act as a keyboard or a network device

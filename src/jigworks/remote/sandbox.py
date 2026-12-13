@@ -20,6 +20,7 @@ import os
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from jigworks.home import SandboxConfig
 from jigworks.plan.models import ContainerRuntime
@@ -109,6 +110,14 @@ class Sandbox:
                 "(rootless Podman or Docker)",
             )
 
+    def _allowed(self, image: str) -> None:
+        if self.cfg.registries and not any(image.startswith(r) for r in self.cfg.registries):
+            raise SandboxError(
+                "sandbox_image_refused",
+                f"image {image} isn't from a registry this worker allows "
+                f"({', '.join(self.cfg.registries)})",
+            )
+
     def prepare(self, runtime_image: str | None) -> Prepared:
         base = runtime_image or self.cfg.default_image
         if not base:
@@ -116,12 +125,7 @@ class Sandbox:
                 "sandbox_needs_image",
                 "this job has no runtime image and the worker no sandbox.default_image",
             )
-        if self.cfg.registries and not any(base.startswith(r) for r in self.cfg.registries):
-            raise SandboxError(
-                "sandbox_image_refused",
-                f"image {base} isn't from a registry this worker allows "
-                f"({', '.join(self.cfg.registries)})",
-            )
+        self._allowed(base)
         try:
             engine = ContainerEngine(ContainerRuntime(image=base, engine=self.engine_name))  # type: ignore[arg-type]
             wheel = own_wheel(self.home / "sandbox")
@@ -142,6 +146,7 @@ class Sandbox:
         env: dict[str, str],
         labels: dict[str, str],
         network_admin: bool = False,
+        workdir: Path | None = None,
     ) -> list[str]:
         """The engine's command that runs ``inner`` in this attempt's sandbox."""
         from jigworks.station.container import LABEL
@@ -171,4 +176,48 @@ class Sandbox:
             argv += ["-v", f"{socket_dir.resolve()}:{INSIDE_SOCKET_DIR}"]
         for k, v in sorted({"HOME": INSIDE_HOME, **env}.items()):
             argv += ["-e", f"{k}={v}"]
+        if workdir is not None:
+            argv += ["-w", str(workdir)]
         return [*argv, "--entrypoint", "", prep.image, *inner]
+
+    def runtime_for(self, runtime: Any) -> Any:
+        """An untrusted build's runtime (decision 0015): the plan's image, or this worker's
+        default, on the sandbox's engine; ``SandboxError`` if there is none or it's refused."""
+        base = runtime.image if runtime is not None else self.cfg.default_image
+        if not base:
+            raise SandboxError(
+                "sandbox_needs_image",
+                "this build has no runtime image and the worker no sandbox.default_image",
+            )
+        self._allowed(base)
+        if runtime is not None:
+            return runtime.model_copy(update={"engine": self.engine_name})
+        return ContainerRuntime(image=base, engine=self.engine_name)  # type: ignore[arg-type]
+
+    def build_wrap(self, labels: dict[str, str]) -> Any:
+        """The runner's hook (``BuildContext.sandbox``): a build's command in a sandbox, its
+        build dir the only writable mount."""
+
+        def wrap(
+            engine: Any,
+            image: str,
+            argv: list[str],
+            cwd: Path,
+            env: dict[str, str],
+            rw: list[Path],
+            ro: list[Path],
+            name: str,
+        ) -> list[str]:
+            return self.argv(
+                Prepared(engine, image, image),
+                name,
+                argv,
+                rw=rw,
+                ro=[*ro, cwd],
+                socket_dir=None,
+                env=env,
+                labels={**labels, "sandbox": "1"},
+                workdir=cwd,
+            )
+
+        return wrap

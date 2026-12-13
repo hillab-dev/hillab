@@ -268,6 +268,31 @@ class AgentJobs:
         job.attempt_dir = engine.results.attempt_dir(run_id, job_id, n)
         job.attempt_dir.mkdir(parents=True, exist_ok=True)
         runtime = plan.build_runtime(build)
+        trusted = bool(body.get("trusted", True))
+        wrap = None
+        if not trusted or (self.sandbox is not None and self.sandbox.cfg.trusted):
+            # untrusted code builds in a sandbox (decision 0015, section 4), in a container
+            from jigworks.remote.sandbox import SandboxError
+            from jigworks.station.container import owner_labels
+
+            if self.sandbox is None:
+                raise JobError(409, "an untrusted build needs a worker with a sandbox")
+            try:
+                runtime = self.sandbox.runtime_for(runtime)
+            except SandboxError as e:
+                return TestRecord(
+                    kind="build",
+                    test_id=f"{plan.name}/build:{build.id}",
+                    job_id=job_id,
+                    attempt=n,
+                    run_id=run_id,
+                    target=target,
+                    status="broken",
+                    started_at=iso(),
+                    message=str(e),
+                    diagnoses=[DiagnosisRecord(code=e.code, kind="test", message=str(e))],
+                )
+            wrap = self.sandbox.build_wrap({**owner_labels(), "job": job_id})
         pins: dict[str, str] = {}
         for raw in (body.get("env_pins") or {}).get(build.id, []):
             rec = EnvironmentRecord.model_validate(raw)
@@ -278,7 +303,14 @@ class AgentJobs:
         )
         try:
             provenance, res = engine.environments(
-                lp, plan, graph, RunRequest(plan_root=root, environments=pins or None)
+                lp,
+                plan,
+                graph,
+                RunRequest(
+                    plan_root=root,
+                    environments=pins or None,
+                    trust="trusted" if body.get("trusted") else "untrusted",
+                ),
             )
         except RunError as e:
             return TestRecord(
@@ -307,6 +339,7 @@ class AgentJobs:
             trusted=bool(body.get("trusted")),
             source=str(body.get("source_name") or "") or None,
         )
+        ctx.sandbox = wrap
         # the coordinator's provenance of the source (toolchain pin, its tools) beside this
         # machine's own, which the build ran with
         ctx.environment = {**dict(body.get("environment") or {}), **ctx.environment}

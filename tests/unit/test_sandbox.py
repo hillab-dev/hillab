@@ -119,3 +119,49 @@ def test_the_sandbox_gets_this_jigworks_as_a_wheel(tmp_path: Path):
         == (pkg / "sched" / "attempt.py").read_bytes()
     )
     assert own_wheel(tmp_path).read_bytes() == w.read_bytes()  # the same package, the same wheel
+
+
+def test_an_untrusted_run_never_prepares_an_environment(tmp_path):
+    """west, pip and SDK installs run the plan's code with the network: only trusted runs."""
+    import pytest
+
+    from jigworks.build.instances import Builder, InstanceError
+
+    b = Builder(envs_dir=tmp_path / "envs", toolchains=tmp_path / "tc", may_build=False)
+    with pytest.raises(InstanceError, match="environment_needs_trust"):
+        b._room()
+    with pytest.raises(InstanceError, match="environment_needs_trust"):
+        b._run(["true"], tmp_path, tmp_path / "log")
+    assert not (tmp_path / "log").exists()
+
+
+def test_a_sandboxed_build_writes_only_its_build_dir(tmp_path):
+    sb = Sandbox("podman", SandboxConfig(), tmp_path)
+    wrap = sb.build_wrap({"job": "j1"})
+    engine = SimpleNamespace(cli="/usr/bin/podman", name="podman", maps_user=False)
+    src, ws, out = tmp_path / "src", tmp_path / "ws", tmp_path / "build"
+    argv = wrap(engine, "img:1", ["west", "build"], ws, {"A": "1"}, [out], [src], "jw-build-j1-1")
+    joined = " ".join(argv)
+    assert f"{out.resolve()}:{out.resolve()} " in joined + " "  # writable
+    assert f"{src.resolve()}:{src.resolve()}:ro" in joined
+    assert f"{ws.resolve()}:{ws.resolve()}:ro" in joined  # its workspace: read-only
+    assert "--network none" in joined and "--read-only" in joined
+    assert argv[argv.index("-w") + 1] == str(ws)
+    assert argv[-3:] == ["img:1", "west", "build"]
+
+
+def test_a_sandbox_refuses_images_from_other_registries(tmp_path):
+    import pytest
+
+    from jigworks.plan.models import ContainerRuntime
+    from jigworks.remote.sandbox import SandboxError
+
+    sb = Sandbox("podman", SandboxConfig(registries=["ghcr.io/ok/"]), tmp_path)
+    with pytest.raises(SandboxError) as e:
+        sb.runtime_for(ContainerRuntime(image="docker.io/evil/img:1"))
+    assert e.value.code == "sandbox_image_refused"
+    with pytest.raises(SandboxError) as e:
+        sb.runtime_for(None)
+    assert e.value.code == "sandbox_needs_image"
+    rt = sb.runtime_for(ContainerRuntime(image="ghcr.io/ok/zephyr:1"))
+    assert (rt.image, rt.engine) == ("ghcr.io/ok/zephyr:1", "podman")
