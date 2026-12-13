@@ -9,6 +9,8 @@ and attachments stay in files.
 from __future__ import annotations
 
 import json
+import os
+import stat
 import threading
 import time
 from pathlib import Path
@@ -238,6 +240,23 @@ poll_t = Table(
 HEARTBEAT_TIMEOUT_S = 60.0
 
 
+SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
+
+
+def _private(path: Path) -> None:
+    """The SQLite file and its sidecars readable by the owner only (0600): the index holds
+    the audit log's lines. Created so if missing; existing ones are fixed. SQLite gives the
+    sidecars it creates later the database file's mode."""
+    if not path.exists():
+        os.close(os.open(path, os.O_RDWR | os.O_CREAT, 0o600))
+    for p in (path, *(Path(str(path) + s) for s in SQLITE_SIDECARS)):
+        try:
+            if stat.S_IMODE(p.stat().st_mode) != 0o600:
+                os.chmod(p, 0o600)
+        except FileNotFoundError:
+            continue
+
+
 def is_db_url(path: Path | str) -> bool:
     """A SQLAlchemy URL (e.g. ``postgresql+psycopg://...``) rather than a SQLite file path."""
     return "://" in str(path)
@@ -257,6 +276,7 @@ class Index:
         else:
             if str(path) != ":memory:":
                 Path(path).parent.mkdir(parents=True, exist_ok=True)
+                _private(Path(path))
             url = "sqlite://" if str(path) == ":memory:" else f"sqlite:///{path}"
             self.engine = create_engine(
                 url, connect_args={"check_same_thread": False, "timeout": 30}
@@ -269,6 +289,8 @@ class Index:
                 cur.execute("PRAGMA synchronous=NORMAL")
                 cur.execute("PRAGMA foreign_keys=OFF")
                 cur.close()
+                if str(path) != ":memory:":
+                    _private(Path(path))
 
         self._lock = threading.RLock()
         metadata.create_all(self.engine)
@@ -868,7 +890,7 @@ class Index:
             metadata.drop_all(engine)
             engine.dispose()
         else:
-            for suffix in ("", "-wal", "-shm"):
+            for suffix in ("", *SQLITE_SIDECARS):
                 Path(str(path) + suffix).unlink(missing_ok=True)
         idx = cls(path)
         tree = ResultsTree(results_root)

@@ -163,6 +163,118 @@ def test_best_effort_events_are_rate_limited_per_kind_and_actor(tmp_path):
     assert sink.suppressed == 3
 
 
+def test_refused_attempts_at_required_kinds_are_rate_limited_and_not_fsynced(tmp_path, monkeypatch):
+    now = [1000.0]
+    d = tmp_path / "audit"
+    sink = FileSink(d, rate_limit=3, clock=lambda: now[0])
+    synced: list[int] = []
+    real_fsync = os.fsync
+    monkeypatch.setattr(
+        "jigworks.audit.sink.os.fsync", lambda fd: (synced.append(fd), real_fsync(fd))
+    )
+    ann = local("ann")
+    with audit.installed(sink):
+        for _ in range(10):  # a flood of refusals: limited like best-effort events
+            audit.emit("run.overridden", actor=ann, outcome="refused", reason="code")
+        assert synced == []  # and not fsynced
+        for _ in range(5):  # a successful required event is never dropped, and is fsynced
+            audit.emit("run.overridden", actor=ann)
+        assert len(synced) == 5
+        now[0] += 61
+        audit.emit("lease.released", actor=SYSTEM)
+    got = lines_of(d)
+    refused = [e for e in got if e["kind"] == "run.overridden" and e["outcome"] == "refused"]
+    ok = [e for e in got if e["kind"] == "run.overridden" and e["outcome"] == "ok"]
+    assert (len(refused), len(ok)) == (3, 5)
+    [sup] = [e for e in got if e["kind"] == "audit.suppressed"]
+    [count] = sup["details"]["counts"]
+    assert count["kind"] == "run.overridden" and count["suppressed"] == 7
+    assert count["first"]["outcome"] == "refused" and count["first"]["reason"] == "code"
+    # a refusal that can't be written doesn't raise (the refusal stands): it's counted
+    blocker = tmp_path / "file"
+    blocker.write_text("not a directory")
+    down = FileSink(blocker / "audit")
+    with audit.installed(down):
+        audit.emit("secret.set", actor=ann, outcome="refused", reason="no")
+    assert down.dropped == 1
+
+
+def test_system_events_are_rate_limited_per_originator(tmp_path):
+    now = [1000.0]
+    d = tmp_path / "audit"
+    sink = FileSink(d, rate_limit=3, clock=lambda: now[0])
+    with audit.installed(sink):
+        for _ in range(50):  # one client floods failed logins
+            audit.emit(
+                "auth.login_failed",
+                actor=SYSTEM,
+                outcome="refused",
+                provider="gh",
+                reason="state",
+                client_addr="10.0.0.66",
+            )
+        # another client's failed login still gets in
+        audit.emit(
+            "auth.login_failed",
+            actor=SYSTEM,
+            outcome="refused",
+            provider="gh",
+            reason="pin",
+            client_addr="10.0.0.5",
+        )
+        for i in range(4):  # runs and stations are originators too
+            audit.emit("run.untrusted_refused", actor=SYSTEM, outcome="refused", run=f"r_{i}")
+        now[0] += 61
+        audit.emit("lease.released", actor=SYSTEM)
+    got = lines_of(d)
+    failed = [e for e in got if e["kind"] == "auth.login_failed"]
+    assert [e["details"]["client_addr"] for e in failed].count("10.0.0.66") == 3
+    assert [e["details"]["client_addr"] for e in failed][-1] == "10.0.0.5"
+    assert sum(e["kind"] == "run.untrusted_refused" for e in got) == 4
+    [sup] = [e for e in got if e["kind"] == "audit.suppressed"]
+    [count] = sup["details"]["counts"]
+    assert count["originator"] == "client_addr=10.0.0.66" and count["suppressed"] == 47
+    assert count["first"] == {"outcome": "refused", "client_addr": "10.0.0.66", "reason": "state"}
+
+
+def test_system_events_have_a_budget_over_all_originators(tmp_path):
+    d = tmp_path / "audit"
+    sink = FileSink(d, rate_limit=2, clock=lambda: 1000.0)
+    with audit.installed(sink):
+        for i in range(100):  # many addresses: the kind's total is still bounded
+            audit.emit("auth.login_failed", actor=SYSTEM, client_addr=f"10.0.{i}.1")
+    assert sum(e["kind"] == "auth.login_failed" for e in lines_of(d)) == 20
+    assert sink.suppressed == 80
+
+
+def test_a_line_cut_short_is_cut_off_before_the_next_append(tmp_path):
+    d = tmp_path / "audit"
+    with audit.installed(FileSink(d)):
+        audit.emit("run.submitted", actor=SYSTEM, i=1)
+    [f] = files(d)
+    fragment = b'{"v":1,"id":"e_partial","at":"2026'
+    with f.open("ab") as fh:
+        fh.write(fragment)  # a crash mid-line
+    with audit.installed(FileSink(d)):
+        audit.emit("token.revoked", actor=SYSTEM, name="ci")  # required, fsynced
+        audit.emit("run.submitted", actor=SYSTEM, i=2)
+    got = lines_of(d)
+    assert [e["kind"] for e in got] == [
+        "run.submitted",
+        "audit.chain_broken",
+        "token.revoked",
+        "run.submitted",
+    ]
+    broken = got[1]["details"]
+    assert broken["bytes"] == len(fragment) and broken["count"] == 1
+    assert "incomplete last line" in broken["problems"][0]
+    assert verify(d).problems == []
+    store = memory_store(d)
+    assert store.refill() == []
+    found, _ = store.query(Filters(kind="token.revoked"))
+    assert len(found) == 1
+
+
 # ------------------------------------------------------------------ the chain
 def _log(d: Path, n: int = 5) -> None:
     with audit.installed(FileSink(d)):

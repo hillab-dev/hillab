@@ -292,10 +292,50 @@ def report(problems: list[Problem]) -> None:
     )
 
 
+# config fields that hold a secret, or may (decision 0016, section 6.1: never in the log)
+SECRET_FIELDS = frozenset({"webhook_secret", "token", "client_secret"})
+# (list, field): a secret-bearing field of each entry of a top-level list
+SECRET_ENTRY_FIELDS = (("secrets", "value"), ("notify", "url"))
+REDACTED = "<literal>"
+
+
+def _redact(value: Any) -> Any:
+    """A secret-bearing field's value for the digest: an ``env:NAME`` reference stays (it's
+    not the secret, and changing it is a change); a literal becomes a constant."""
+    if isinstance(value, str) and value.startswith("env:"):
+        return value
+    return REDACTED
+
+
+def _without_secrets(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            k: _redact(v) if k in SECRET_FIELDS and v is not None else _without_secrets(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_without_secrets(v) for v in value]
+    return value
+
+
+def config_digest(config: Any) -> str:
+    """``audit.started``'s and ``config.changed``'s config digest. It covers no secret: a
+    digest of a low-entropy literal (a webhook secret, a token) could be guessed offline, so
+    secret-bearing fields are replaced first."""
+    import hashlib
+
+    data = _without_secrets(config.model_dump(mode="json", exclude_none=True))
+    for name, field in SECRET_ENTRY_FIELDS:
+        for entry in data.get(name) or []:
+            if isinstance(entry, dict) and entry.get(field) is not None:
+                entry[field] = _redact(entry[field])
+    raw = json.dumps(data, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(raw.encode()).hexdigest()
+
+
 def daemon_started(daemon: Daemon) -> None:
     """At the daemon's start: check the chain's tail (refilling the index), note a changed
     config, prune old months and emit ``audit.started``."""
-    import hashlib
     import os
 
     from jigworks import __version__, audit
@@ -308,9 +348,7 @@ def daemon_started(daemon: Daemon) -> None:
     except Exception as e:  # the index is a convenience: never stop the daemon over it
         log.warning("audit index: %s", e)
     config = daemon.config
-    digest = (
-        "sha256:" + hashlib.sha256(config.model_dump_json(exclude_none=True).encode()).hexdigest()
-    )
+    digest = config_digest(config)
     try:
         lines_, _ = store.query(Filters(kind="audit.started"), newest=True, limit=1)
         before = (
