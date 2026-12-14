@@ -82,7 +82,7 @@ the API's file responses).
    so does `report --rebuild-index`), batches per run, keeps sessions, clears and refills the
    audit tables from `audit/`. `--check` builds into a scratch SQLite and compares counts.
 8. **Rebuild restores what the files say**: a station's state from the last entry of its
-   `history.jsonl` (quarantined, drained and retired stay so; health resets). Runs whose
+   `history.jsonl` (quarantined and drained stay so; health resets). Runs whose
    `run.json` is `queued` or `running` with no queue row are finished as `error`, file first,
    with "lost: the coordinator was restored or its index rebuilt while this run was <state>"
    (`settle_unfinished`, used at daemon start and by restore). Leases and sessions don't
