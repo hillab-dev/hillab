@@ -25,9 +25,10 @@ def _index_backend(monkeypatch, request):
         yield
         return
     from sqlalchemy import create_engine, text
+    from sqlalchemy.pool import NullPool
 
     schema = "t_" + uuid.uuid4().hex[:12]
-    admin = create_engine(base)
+    admin = create_engine(base, poolclass=NullPool)
     with admin.begin() as c:
         c.execute(text(f"CREATE SCHEMA {schema}"))
     sep = "&" if "?" in base else "?"
@@ -57,9 +58,10 @@ def fresh_index(monkeypatch):
         if not base:
             return
         from sqlalchemy import create_engine, text
+        from sqlalchemy.pool import NullPool
 
         schema = "t_" + uuid.uuid4().hex[:12]
-        e = create_engine(base)
+        e = create_engine(base, poolclass=NullPool)
         with e.begin() as c:
             c.execute(text(f"CREATE SCHEMA {schema}"))
         e.dispose()
@@ -70,8 +72,9 @@ def fresh_index(monkeypatch):
     yield switch
     if made:
         from sqlalchemy import create_engine, text
+        from sqlalchemy.pool import NullPool
 
-        e = create_engine(base)  # type: ignore[arg-type]
+        e = create_engine(base, poolclass=NullPool)  # type: ignore[arg-type]
         with e.begin() as c:
             c.execute(
                 text(

@@ -78,9 +78,10 @@ def target_index(monkeypatch) -> Iterator[str | None]:
         yield None
         return
     from sqlalchemy import create_engine, text
+    from sqlalchemy.pool import NullPool
 
     schema = "t_" + uuid.uuid4().hex[:12]
-    admin = create_engine(base)
+    admin = create_engine(base, poolclass=NullPool)
     with admin.begin() as c:
         c.execute(text(f"CREATE SCHEMA {schema}"))
     sep = "&" if "?" in base else "?"

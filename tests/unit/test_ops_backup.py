@@ -47,6 +47,12 @@ def make_home(root: Path) -> Home:
     tree = ResultsTree(h.results)
     tree.write_run(RunRecord(run_id="run-done", project="p", event="manual", outcome="passed"))
     tree.write_run(RunRecord(run_id="run-queued", project="p", event="manual", outcome="queued"))
+    # as in a real home, the finished run is in the index (a queued one has no row yet)
+    from jigworks.records.index import Index
+
+    idx = Index(h.index_location)
+    idx.upsert_run(tree.read_run("run-done"))
+    idx.engine.dispose()
     h.config_path.write_text("audit:\n  enabled: true\n")
     h.tokens.write_text('{"tokens": []}')
     h.approvals.write_text("{}\n")
@@ -362,6 +368,7 @@ def test_the_cli_restores_and_reports(tmp_path):
     h = make_home(tmp_path / "home")
     out = tmp_path / "b.tgz"
     assert CliRunner().invoke(app, ["backup", "--home", str(h.root), "-o", str(out)]).exit_code == 0
+    _FRESH_INDEX[0]()  # the target's own index (PostgreSQL: another schema)
     target = tmp_path / "target"
     r = CliRunner().invoke(app, ["restore", "--home", str(target), str(out), "--json"])
     assert r.exit_code == 0, r.output
