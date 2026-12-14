@@ -346,10 +346,12 @@ def test_a_rebuild_cut_short_is_refused_until_rebuilt(home, monkeypatch):
     def boom(*a, **k):
         raise KeyboardInterrupt  # the rebuild stopped half way (a crash, ^C)
 
-    monkeypatch.setattr(index_mod, "_upsert_run", boom)
-    with pytest.raises(KeyboardInterrupt):
-        rebuild_index(home)
-    monkeypatch.undo()
+    # a context of its own: monkeypatch.undo() would also undo the PostgreSQL fixture's
+    # JIGWORKS_INDEX_URL, and the rest of the test would look at an empty SQLite file
+    with monkeypatch.context() as m:
+        m.setattr(index_mod, "_upsert_run", boom)
+        with pytest.raises(KeyboardInterrupt):
+            rebuild_index(home)
     with pytest.raises(RebuildUnfinished, match="jigworks index rebuild"):
         WriterLock(home).acquire("jigworks run")
     from jigworks.home import Config
