@@ -4,6 +4,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Fixed
+
+* Two runs building the same plan could fail one build with `engine_error` ("Directory not
+  empty") when both finished at the same moment. The second build now keeps the first one's
+  identical output.
+
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 
 Logging in through GitHub, in a browser and from the command line, checked on the reference

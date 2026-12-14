@@ -422,11 +422,7 @@ def _run_build(
         record.artifact = artifact
         record.artifacts = manifest
         keep = retained_build_dir(ctx.work, artifact)
-        if keep.exists():
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-            os.utime(keep)
-        else:
-            tmp_dir.rename(keep)
+        _keep_build_dir(tmp_dir, keep)
         record.environment["build_dir"] = str(keep)
     phase.measurements += [
         _measurement("rom_bytes", rom, "B"),
@@ -436,6 +432,21 @@ def _run_build(
     phase.duration_ms = int(elapsed * 1000)
     record.duration_ms = phase.duration_ms
     return record
+
+
+def _keep_build_dir(tmp_dir: Path, keep: Path) -> None:
+    """Move a finished build directory to the place its artifact hash names. The same artifact
+    means the same contents, so when another build of it got there first (even at the same
+    moment, between our check and our rename) its directory is kept and ours removed."""
+    if not keep.exists():
+        try:
+            tmp_dir.rename(keep)
+            return
+        except OSError:
+            if not keep.is_dir():
+                raise
+    shutil.rmtree(tmp_dir, ignore_errors=True)
+    os.utime(keep)
 
 
 def _new_record(

@@ -344,3 +344,41 @@ def test_a_sandboxed_west_build_is_told_where_zephyr_is(tmp_path, monkeypatch):
     )
     run_build(ctx, build, "nrf52840dk/nrf52840")
     assert seen and seen[0][:4] == ["west", "-z", str(ws / "zephyr"), "build"], seen
+
+
+def test_a_build_kept_by_another_at_the_same_moment_is_reused(tmp_path, monkeypatch):
+    """Two identical builds finishing together: the second rename meets the first's directory
+    (between its exists() check and its rename) and must keep that one, not fail the job."""
+    from pathlib import Path
+
+    from jigworks.build import runner
+
+    keep = tmp_path / "builds" / "abc"
+    ours = tmp_path / "tmp-ours"
+    ours.mkdir()
+    (ours / "zephyr.elf").write_bytes(b"x")
+    real_rename = Path.rename
+
+    def racing_rename(self, target):
+        Path(target).mkdir(parents=True)  # the other build gets there first
+        (Path(target) / "zephyr.elf").write_bytes(b"x")
+        (Path(target) / "extra").write_bytes(b"y")  # non-empty: rename now fails
+        return real_rename(self, target)
+
+    monkeypatch.setattr(Path, "rename", racing_rename)
+    runner._keep_build_dir(ours, keep)
+    assert keep.is_dir() and (keep / "zephyr.elf").exists()
+    assert not ours.exists()
+
+
+def test_keeping_a_build_still_fails_when_the_target_cannot_be_made(tmp_path):
+    from jigworks.build import runner
+
+    ours = tmp_path / "tmp-ours"
+    ours.mkdir()
+    blocker = tmp_path / "file"
+    blocker.write_text("not a dir")
+    import pytest
+
+    with pytest.raises(OSError):
+        runner._keep_build_dir(ours, blocker / "abc")
