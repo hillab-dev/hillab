@@ -432,8 +432,7 @@ def test_timeline_keeps_the_newest_attempts_past_its_cap(idx):
     assert got["attempts"][-1]["run_id"] == "r_006" and got["attempts"][0]["run_id"] == "r_003"
 
 
-@pytest.mark.parametrize("kind", ["hold", "hold_end", "known_good"])
-def test_rebuild_keeps_the_new_event_kinds(tmp_path, index_location, kind):
+def test_rebuild_keeps_the_new_event_kinds(tmp_path, index_location):
     """``Index.rebuild`` from a results tree whose history.jsonl has the new kinds gives the
     same timeline as the live index."""
     live = Index(index_location)
@@ -459,7 +458,6 @@ def test_rebuild_keeps_the_new_event_kinds(tmp_path, index_location, kind):
     rebuilt = Index.rebuild(index_location, tmp_path / "results")
     after = h.timeline_data(rebuilt, window, now=NOW)
     assert before == after
-    assert kind in {"hold", "hold_end", "known_good"}
     assert [b["state"] for b in after["bands"]] == ["leased", "resetting", "held", "restoring"]
 
 
