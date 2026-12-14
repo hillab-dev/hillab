@@ -41,6 +41,7 @@ Action = Literal[
     "secrets.read",
     "secrets.manage",
     "audit.read",
+    "store.read",
     "shutdown",
 ]
 
@@ -59,6 +60,7 @@ ACTION_SCOPE: dict[str, str] = {
     "secrets.read": "admin",
     "secrets.manage": "admin",
     "audit.read": "admin",
+    "store.read": "admin",
     "shutdown": "admin",
 }
 
@@ -108,6 +110,7 @@ PROJECT_LEVEL: dict[str, int | None] = {
     "secrets.read": 2,
     "secrets.manage": 3,
     "audit.read": 3,
+    "store.read": None,
     "shutdown": None,
 }
 # ... and what a lab-admin may do in its own lab (approve and override: by the project's policy)

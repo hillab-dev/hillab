@@ -23,6 +23,7 @@ KINDS: dict[str, Class] = {
     "secret.delivered": "required",
     "agent.adopted": "required",
     "agent.disowned": "required",
+    "home.restored": "required",  # decision 0017, section 3.8
     "lease.granted": "best_effort",
     "lease.released": "best_effort",
     "run.submitted": "best_effort",

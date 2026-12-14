@@ -9,6 +9,7 @@ The fake lab's stations stand in for Linux ones: the engine is told they write w
 from __future__ import annotations
 
 import contextlib
+import json
 
 import pytest
 
@@ -112,6 +113,10 @@ def test_the_next_job_reuses_the_lease_and_teardown_still_ends_it(
     assert jobs[second].known_good_writes == 1
     assert engine.stations.state("fake-bench/nrf-a") == "ready"
     assert engine.stations.info["fake-bench/nrf-a"].owner is None
+    # the hold is a station event of its own (decision 0017, section 4.7), no state change
+    history = home.stations / "fake-bench__nrf-a" / "history.jsonl"
+    holds = [e for e in map(json.loads, history.read_text().splitlines()) if e["kind"] == "hold"]
+    assert [(e["job_id"], e["from"] == e["to"]) for e in holds] == [(jobs[first].job_id, True)]
 
 
 def test_a_failed_job_ends_sharing(project, home, fake_lab, linux_like, attempts):

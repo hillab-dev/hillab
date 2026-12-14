@@ -68,6 +68,8 @@ class StationBook:
         self.free_elsewhere: Callable[[str], bool] = lambda sid: True
         self._lock = threading.RLock()
         self._waiters: dict[str, dict[str, tuple[int, float]]] = {}
+        # each waiter's project (decision 0017, section 1.4): stream F's arbitration key uses it
+        self._waiter_projects: dict[str, str | None] = {}
         self.info: dict[str, StationInfo] = {}
         for st in inventory.stations if inventory else []:
             init = (initial or {}).get(st.qualified_id, {})
@@ -90,6 +92,25 @@ class StationBook:
         if self._record_event is not None:
             self._record_event(sid, event, None, detail)
 
+    def note(self, sid: str, event: str, detail: str = "", job_id: str | None = None) -> None:
+        """An event that changes no state (``hold``, ``hold_end``, ``known_good``; decision
+        0017, section 4.7), in the station's ``history.jsonl`` and the index like the others,
+        so a rebuild keeps it."""
+        with self._lock:
+            state = self.info[sid].state
+            entry = {
+                "at": iso(),
+                "kind": event,
+                "from": state,
+                "to": state,
+                "job_id": job_id,
+                "detail": detail,
+            }
+            if self.results is not None:
+                self.results.append_station_event(sid, entry)
+            if self._record_event is not None:
+                self._record_event(sid, event, job_id, detail)
+
     # queries ------------------------------------------------------------------------------------
     def state(self, sid: str) -> StationState:
         return self.info[sid].state
@@ -106,14 +127,19 @@ class StationBook:
             return i is not None and i.state in SCHEDULABLE and i.owner is None
 
     # priority arbitration -----------------------------------------------------------------------
-    def want(self, owner: str, sids: list[str], priority: int, since: float) -> None:
-        """Register a waiting job so higher-priority (then older) jobs get a free station first."""
+    def want(
+        self, owner: str, sids: list[str], priority: int, since: float, project: str | None = None
+    ) -> None:
+        """Register a waiting job so higher-priority (then older) jobs get a free station first.
+        ``project``: the job's run's policy project, for fair share (stream F; unused yet)."""
         with self._lock:
+            self._waiter_projects[owner] = project
             for sid in sids:
                 self._waiters.setdefault(sid, {})[owner] = (priority, -since)
 
     def unwant(self, owner: str) -> None:
         with self._lock:
+            self._waiter_projects.pop(owner, None)
             for w in self._waiters.values():
                 w.pop(owner, None)
 

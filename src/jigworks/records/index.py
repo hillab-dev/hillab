@@ -13,6 +13,7 @@ import os
 import stat
 import threading
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -32,19 +33,22 @@ from sqlalchemy import (
     func,
     insert,
     select,
-    text,
     update,
 )
-from sqlalchemy import inspect as sa_inspect
+from sqlalchemy import (
+    Index as SAIndex,
+)
 from sqlalchemy.engine import Engine as SAEngine
 
 from jigworks.records.models import CaseRecord, RunRecord, TestRecord
 from jigworks.util.ids import new_id
 from jigworks.util.timefmt import iso
 
-INDEX_SCHEMA_VERSION = 2  # 2: attempt.emulated (decision 0009)
-# columns added after a table was first created: (table, column, SQL type)
-ADDED_COLUMNS = [("attempt", "emulated", "BOOLEAN")]
+# The schema's versions and how an older index is brought up to date: records/migrations.py.
+
+# Fair share's admission rank (decision 0017, section 1.5): a queued row (``run_id``,
+# ``priority``, ``enqueued_at``, ``project``) to its sort key; the smallest is claimed.
+AdmissionRank = Callable[[dict[str, Any]], tuple[Any, ...]]
 
 metadata = MetaData()
 
@@ -67,6 +71,7 @@ run_t = Table(
     Column("started_at", String, index=True),
     Column("finished_at", String),
     Column("baseline_run", String),
+    SAIndex("ix_run_repo", "repo"),
 )
 
 job_t = Table(
@@ -88,6 +93,7 @@ job_t = Table(
     Column("marginal", Boolean),
     Column("attempts", Integer),
     Column("reason", Text),
+    SAIndex("ix_job_history", "kind", "test_id", "variant", "target", "run_id"),
 )
 
 attempt_t = Table(
@@ -107,6 +113,8 @@ attempt_t = Table(
     Column("started_at", String),
     Column("duration_ms", Integer),
     Column("emulated", Boolean),  # ran under emulation: its timing isn't native
+    SAIndex("ix_attempt_started", "started_at"),
+    SAIndex("ix_attempt_station_started", "station_id", "started_at"),
 )
 
 measurement_t = Table(
@@ -126,6 +134,7 @@ measurement_t = Table(
     Column("display_unit", String),
     Column("outcome", String),
     Column("marginal", Boolean),
+    SAIndex("ix_measurement_series", "test_id", "phase", "name", "run_id"),
 )
 
 diagnosis_t = Table(
@@ -196,6 +205,7 @@ station_event_t = Table(
     Column("kind", String),
     Column("job_id", String),
     Column("detail", Text),
+    SAIndex("ix_station_event_at", "station_id", "at"),
 )
 
 lease_t = Table(
@@ -226,6 +236,7 @@ queue_t = Table(
     Column("enqueued_at", Float),
     Column("state", String, index=True),  # queued | running | done
     Column("request", Text),
+    Column("project", String),  # the run's policy project, for fair share (schema 3)
 )
 
 poll_t = Table(
@@ -293,15 +304,9 @@ class Index:
                     _private(Path(path))
 
         self._lock = threading.RLock()
-        metadata.create_all(self.engine)
-        have = sa_inspect(self.engine)
-        with self.engine.begin() as c:
-            for table, column, sql_type in ADDED_COLUMNS:
-                if column not in {col["name"] for col in have.get_columns(table)}:
-                    c.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {sql_type}"))
-        with self.engine.begin() as c:
-            c.execute(delete(meta_t).where(meta_t.c.key == "schema_version"))
-            c.execute(insert(meta_t).values(key="schema_version", value=str(INDEX_SCHEMA_VERSION)))
+        from jigworks.records.migrations import migrate
+
+        migrate(self.engine)
 
     # ------------------------------------------------------------------ runs & records
     def upsert_run(self, run: RunRecord) -> None:
@@ -806,7 +811,11 @@ class Index:
             return dict(r._mapping) if r else None
 
     # ------------------------------------------------------------------ queue
-    def enqueue(self, run_id: str, priority: int, request: dict[str, Any]) -> None:
+    def enqueue(
+        self, run_id: str, priority: int, request: dict[str, Any], project: str | None = None
+    ) -> None:
+        """Queue a run; ``project`` is its policy project (None: a local directory's), which
+        fair share's admission counts by (stream F)."""
         with self._lock, self.engine.begin() as c:
             c.execute(
                 insert(queue_t).values(
@@ -815,11 +824,14 @@ class Index:
                     enqueued_at=time.time(),
                     state="queued",
                     request=json.dumps(request),
+                    project=project,
                 )
             )
 
-    def claim_next(self) -> tuple[str, dict[str, Any]] | None:
-        """Highest priority first; FIFO within a priority class."""
+    def claim_next(self, rank: AdmissionRank | None = None) -> tuple[str, dict[str, Any]] | None:
+        """Highest priority first; FIFO within a priority class. With ``rank`` (fair share), the
+        queued run of the top class with the smallest ``rank(row)`` instead: stream F
+        implements it; until then ``rank`` is ignored."""
         with self._lock, self.engine.begin() as c:
             row = c.execute(
                 select(queue_t)
@@ -845,6 +857,11 @@ class Index:
         with self.engine.connect() as c:
             return [dict(r._mapping) for r in c.execute(q)]
 
+    def station_usage(self, since_iso: str) -> list[dict[str, Any]]:
+        """Attempts started at or after ``since_iso``, for fair share's usage seed (decision
+        0017, section 1.7): station, start, duration and project. Stream F implements it."""
+        return []
+
     def requeue_running(self) -> int:
         """After a daemon restart, runs left ``running`` go back to the queue."""
         with self._lock, self.engine.begin() as c:
@@ -861,6 +878,42 @@ class Index:
         with self._lock, self.engine.begin() as c:
             c.execute(delete(poll_t).where(and_(poll_t.c.repo == repo, poll_t.c.ref == ref)))
             c.execute(insert(poll_t).values(repo=repo, ref=ref, sha=sha, seen_at=iso()))
+
+    # ------------------------------------------------------------------ history (stream H)
+    def distinct_repos(self) -> list[str]:
+        """Every repo with a run in the index, sorted."""
+        q = select(run_t.c.repo).where(run_t.c.repo.is_not(None)).distinct()
+        with self.engine.connect() as c:
+            return sorted(c.execute(q).scalars())
+
+    def history_jobs(self, **filters: Any) -> list[dict[str, Any]]:
+        """Final jobs with their runs for the per-test history (decision 0017, section 4).
+        Stream H defines the filters and implements it."""
+        raise NotImplementedError("history_jobs: stream H")
+
+    def attempts_between(
+        self, since_iso: str, until_iso: str, **filters: Any
+    ) -> list[dict[str, Any]]:
+        """Attempts started in ``[since_iso, until_iso)``, for the timeline. Stream H."""
+        raise NotImplementedError("attempts_between: stream H")
+
+    def station_events_between(
+        self, since_iso: str, until_iso: str, **filters: Any
+    ) -> list[dict[str, Any]]:
+        """Station events in ``[since_iso, until_iso)``, for the timeline's bands. Stream H."""
+        raise NotImplementedError("station_events_between: stream H")
+
+    # ------------------------------------------------------------------ store (stream S)
+    def store_id(self) -> str | None:
+        """The results tree this index belongs to (``meta.store_id``; decision 0017, section
+        2.4); None if not recorded yet."""
+        with self.engine.connect() as c:
+            return c.execute(select(meta_t.c.value).where(meta_t.c.key == "store_id")).scalar()
+
+    def set_store_id(self, value: str) -> None:
+        with self._lock, self.engine.begin() as c:
+            c.execute(delete(meta_t).where(meta_t.c.key == "store_id"))
+            c.execute(insert(meta_t).values(key="store_id", value=value))
 
     # ------------------------------------------------------------------ maintenance
     def counts(self) -> dict[str, int]:

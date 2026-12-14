@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from jigworks import ops
+from jigworks import store as store_hooks
 from jigworks.audit.sink import status as audit_status
 from jigworks.auth.policy import UNSET
 from jigworks.home import Config, Home
@@ -28,6 +30,7 @@ from jigworks.records.writer import ResultsTree
 from jigworks.remote import protocol
 from jigworks.remote.client import unix_url
 from jigworks.remote.registry import AgentState
+from jigworks.sched import fairshare
 from jigworks.sched.engine import PRIORITY_VALUE, Engine, RunError, RunRequest
 from jigworks.sched.health import HealthKeeper
 from jigworks.sched.operator import OperatorError
@@ -228,6 +231,8 @@ class Daemon:
             self._audit_sink = open_sink(self.home, self.config)
             audit.install(self._audit_sink)
         self.index = Index(self.home.index_location)
+        # the writer's advisory lock, the store id, lost runs, the mirror (stream S)
+        store_hooks.on_start(self)
         if self.config.audit.enabled:
             from jigworks.audit.store import daemon_started
 
@@ -252,6 +257,7 @@ class Daemon:
         )
         self.stations.reachable = self.agent_reachable
         self.stations.free_elsewhere = self.agent_free
+        fairshare.attach(self)
         self.health = HealthKeeper(
             self.stations,
             self.inventory,
@@ -271,8 +277,10 @@ class Daemon:
             t = threading.Thread(target=target, name=name, daemon=True)
             t.start()
             self._threads.append(t)
+        ops.ready(self)
 
     def stop(self) -> None:
+        ops.stopping(self)
         self.stop_event.set()
         for eng in list(self.engines.values()):
             eng.cancel()
@@ -283,6 +291,7 @@ class Daemon:
                 t.join(timeout=60)
         if self.health is not None:
             self.health.stop()
+        store_hooks.on_stop(self)
         for server in self._servers:
             server.should_exit = True
         self.home.socket.unlink(missing_ok=True)
@@ -330,7 +339,12 @@ class Daemon:
                 author=body.get("author"),
             )
         )
-        self.index.enqueue(run_id, PRIORITY_VALUE.get(priority, 50), body)
+        self.index.enqueue(
+            run_id,
+            PRIORITY_VALUE.get(priority, 50),
+            body,
+            project=self.config.project_of(body.get("repo")),
+        )
         if principal is not None or body.get("trigger") not in ("poller", "schedule", "approval"):
             from jigworks import audit
             from jigworks.auth.principal import local
@@ -916,7 +930,7 @@ class Daemon:
                 self.running = {k: t for k, t in self.running.items() if t.is_alive()}
                 free = self.max_runs - len(self.running)
             if free > 0:
-                claimed = self.index.claim_next()
+                claimed = self.index.claim_next(rank=fairshare.rank(self))
                 if claimed is not None:
                     run_id, body = claimed
                     with self._lock:

@@ -13,7 +13,7 @@ import typer
 from jigworks.cli import HomeOpt, JsonOpt, app
 from jigworks.cli.common import resolve_inventory
 from jigworks.cli.output import emit_json
-from jigworks.home import Home
+from jigworks.home import Config, Home
 
 
 @app.command()
@@ -27,6 +27,14 @@ def daemon(
     no_poll: Annotated[
         bool, typer.Option("--no-poll", help="Don't poll configured repos.")
     ] = False,
+    listen: Annotated[
+        str | None,
+        typer.Option(
+            "--listen",
+            metavar="HOST:PORT",
+            help="The API's TCP listener, overriding config.yaml's api.listen.",
+        ),
+    ] = None,
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -39,6 +47,8 @@ def daemon(
     )
     h = Home.resolve(home).ensure()
     config = h.config()
+    if listen is not None:
+        config = with_listen(config, listen)
     inv = resolve_inventory(inventory, h, Path.cwd(), with_agents=False)
     d = Daemon(h, config, inv, max_runs=max_runs, poll=not no_poll)
 
@@ -237,3 +247,13 @@ def githook(
         typer.echo(render(home), nl=False)
         return
     typer.echo(f"installed {do_install(install.resolve(), home)}")
+
+
+def with_listen(config: Config, listen: str) -> Config:
+    """``config`` with ``api.listen`` set to ``listen`` (``daemon --listen HOST:PORT``)."""
+    host, sep, port = listen.rpartition(":")
+    if not sep or not host or not port.isdigit() or not 0 < int(port) < 65536:
+        raise typer.BadParameter(
+            f"{listen!r}: give HOST:PORT, e.g. 0.0.0.0:8470", param_hint="--listen"
+        )
+    return config.model_copy(update={"api": config.api.model_copy(update={"listen": listen})})

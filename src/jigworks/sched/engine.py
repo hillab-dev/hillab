@@ -60,6 +60,7 @@ from jigworks.sched.matcher import (
 )
 from jigworks.sched.stations import StationBook
 from jigworks.secrets import WORKER_REDACTED
+from jigworks.station.canary import CanaryResult
 from jigworks.station.inventory import Inventory, Station, apply_lab_labels
 from jigworks.util.env import run_env
 from jigworks.util.ids import new_id
@@ -1454,18 +1455,18 @@ class Engine:
 
     # tests -------------------------------------------------------------------------------------
     # lease reuse (D33, decision 0012 section 7) ------------------------------------------------
-    def _reflash(self, sid: str, station: Station) -> bool:
-        """The known-good image back on a station after its job; True if written."""
+    def _reflash(self, sid: str, station: Station) -> CanaryResult | None:
+        """The known-good image back on a station after its job; its canary's result if
+        written, else None."""
         if (
             station.canary is None
             or self.health is None
             or not self.config.health.reflash_after_job
             or self._cancel.is_set()
         ):
-            return False
+            return None
         self.listener("canary", {"station": sid, "why": "teardown"})
-        self.health.teardown_reflash(sid)
-        return True
+        return self.health.teardown_reflash(sid)
 
     @staticmethod
     def _count(js: JobState, name: str, n: int) -> None:
@@ -1513,6 +1514,12 @@ class Engine:
                 return False
             p.holds[sid] = Hold(image, js)
             self.stations.hold(sid, f"hold:{p.run.run_id}")
+            self.stations.note(
+                sid,
+                "hold",
+                f"held for run {p.run.run_id}'s next job after {js.job.key}",
+                job_id=js.job_id,
+            )
         self.listener("lease_held", {"station": sid, "job": js.job.key, "next": follower.job.key})
         return True
 
@@ -1547,9 +1554,19 @@ class Engine:
         h = p.holds.pop(sid)
         station = self.inventory.get(sid)
 
+        self.stations.note(
+            sid, "hold_end", f"hold of run {p.run.run_id} ended", job_id=h.last.job_id
+        )
+
         def end() -> None:
             try:
-                if self._reflash(sid, station):
+                try:
+                    written = self._reflash(sid, station)
+                except Exception as e:
+                    self.stations.note(sid, "known_good", f"error: {e}")
+                    raise
+                if written is not None:
+                    self.stations.note(sid, "known_good", "ok" if written.ok else written.message)
                     with self._cv:
                         self._count(h.last, "known_good_writes", 1)
                         self._save_run(p)
@@ -1823,7 +1840,7 @@ class Engine:
             state = self.stations.report_job(sid, record, ok)
             if state == "ready" and len(leased) == 1 and self._hold(p, js, station, record):
                 continue
-            if state == "ready" and self._reflash(sid, station):
+            if state == "ready" and self._reflash(sid, station) is not None:
                 self._count(js, "known_good_writes", 1)
             self.stations.release(sid)
         with self._cv:

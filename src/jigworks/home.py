@@ -72,6 +72,8 @@ class RepoConfig(BaseModel):
     # Who may do what for this project (decision 0016, section 4); None: admins only
     roles: RolesConfig | None = None
     policy: ProjectPolicy = Field(default_factory=lambda: ProjectPolicy())
+    # its weight in fair share (decision 0017, section 1.3): 2 gets twice the station time of 1
+    share: float = Field(default=1.0, gt=0)
 
     def secret(self) -> str | None:
         return resolve_secret(self.webhook_secret)
@@ -220,6 +222,9 @@ class LabConfig(BaseModel):
     labels: dict[str, str] = Field(default_factory=dict)
     # people with lab-admin here (decision 0016, section 4.1): subjects as in RolesConfig
     admins: list[str] = Field(default_factory=list)
+    # projects that go first on this lab's stations, within a priority class (decision 0017,
+    # section 1.4): each a configured repo's project the lab allows
+    own_projects: list[str] = Field(default_factory=list)
 
 
 def repo_project(repo: RepoConfig) -> str:
@@ -308,6 +313,75 @@ class AuditConfig(BaseModel):
     rate_limit: int = Field(default=20, ge=1)  # best-effort events per actor and kind, per minute
 
 
+class SchedulingConfig(BaseModel):
+    """Fair share between projects (decision 0017, section 1)."""
+
+    model_config = ConfigDict(extra="forbid")
+    fair_share: bool = True  # false: priority, then oldest first, whatever the project
+    half_life: str | int = "1h"  # how fast past station time stops counting
+
+    @model_validator(mode="after")
+    def _positive(self) -> SchedulingConfig:
+        if _duration(self.half_life, "scheduling.half_life") <= 0:
+            raise ValueError("scheduling.half_life: must be more than 0")
+        return self
+
+
+def _secret_ref(value: str, where: str) -> str:
+    if not value.startswith(("env:", "file:")) or not value.split(":", 1)[1].strip():
+        raise ValueError(f"{where}: literal values are refused; use env:NAME or file:/path")
+    return value
+
+
+def _duration(value: str | int, where: str) -> float:
+    from jigworks.util.timefmt import parse_duration
+
+    try:
+        return parse_duration(value)
+    except ValueError as e:
+        raise ValueError(f"{where}: {e}") from None
+
+
+class MirrorConfig(BaseModel):
+    """Records mirrored to S3-compatible storage (decision 0017, section 2.9)."""
+
+    model_config = ConfigDict(extra="forbid")
+    url: str = Field(pattern=r"^s3://[^/]+")  # s3://bucket/prefix
+    endpoint: str | None = None  # e.g. https://minio.lan:9000; None: AWS
+    region: str = "us-east-1"
+    path_style: bool = True
+    access_key: str  # env:NAME or file:/path; literal values are refused
+    secret_key: str  # env:NAME or file:/path; literal values are refused
+    ca_file: str | None = None
+    interval: str = "1m"  # finished runs uploaded this often
+    history_interval: str = "5m"  # station histories and audit files
+
+    @model_validator(mode="after")
+    def _checks(self) -> MirrorConfig:
+        _secret_ref(self.access_key, "store.mirror.access_key")
+        _secret_ref(self.secret_key, "store.mirror.secret_key")
+        for name in ("interval", "history_interval"):
+            if _duration(getattr(self, name), f"store.mirror.{name}") <= 0:
+                raise ValueError(f"store.mirror.{name}: must be more than 0")
+        return self
+
+
+class StoreConfig(BaseModel):
+    """The index's pool (PostgreSQL) and the records' mirror (decision 0017, section 2)."""
+
+    model_config = ConfigDict(extra="forbid")
+    pool_size: int = Field(default=10, ge=1)
+    max_overflow: int = Field(default=20, ge=0)
+    connect_wait: str = "60s"  # how long the daemon waits for the database at start
+    mirror: MirrorConfig | None = None
+
+    @model_validator(mode="after")
+    def _checks(self) -> StoreConfig:
+        if _duration(self.connect_wait, "store.connect_wait") < 0:
+            raise ValueError("store.connect_wait: must not be negative")
+        return self
+
+
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: Literal["1"] = "1"
@@ -329,6 +403,8 @@ class Config(BaseModel):
     auth: AuthConfig | None = None
     secrets: list[SecretConfig] = Field(default_factory=list)
     audit: AuditConfig = Field(default_factory=AuditConfig)
+    scheduling: SchedulingConfig = Field(default_factory=SchedulingConfig)
+    store: StoreConfig = Field(default_factory=StoreConfig)
 
     @model_validator(mode="after")
     def _m4_checks(self) -> Config:
@@ -337,6 +413,7 @@ class Config(BaseModel):
         from jigworks.auth import oidc, roles
 
         errors = self._unique_names()  # first: the checks below rely on unique names
+        errors += self._own_projects()
         if errors:
             raise ValueError("; ".join(errors))
         errors = [*roles.validate_config(self), *oidc.validate_config(self)]
@@ -364,6 +441,25 @@ class Config(BaseModel):
             if lab.id in labs:
                 errors.append(f"labs[{i}]: lab {lab.id!r} is also labs[{labs[lab.id]}]")
             labs.setdefault(lab.id, i)
+        return errors
+
+    def _own_projects(self) -> list[str]:
+        """A lab's ``own_projects`` (decision 0017, section 1.4): each a configured repo's
+        project, and one the lab allows."""
+        errors: list[str] = []
+        projects = {repo_project(r) for r in self.repos}
+        for i, lab in enumerate(self.labs):
+            for p in lab.own_projects:
+                if p not in projects:
+                    errors.append(
+                        f"labs[{i}]: own_projects: {p!r} is no configured repo's project "
+                        f"(known: {', '.join(sorted(projects)) or 'none'})"
+                    )
+                elif lab.projects != "public" and p not in lab.projects:
+                    errors.append(
+                        f"labs[{i}]: own_projects: lab {lab.id!r} doesn't allow project {p!r} "
+                        "(add it to projects:)"
+                    )
         return errors
 
     def lab(self, lab_id: str) -> LabConfig:
@@ -409,7 +505,29 @@ class Home:
     def ensure(self) -> Home:
         for p in (self.results, self.artifacts, self.locks, self.work, self.stations):
             p.mkdir(parents=True, exist_ok=True)
+        self.ensure_store_id()
         return self
+
+    def ensure_store_id(self) -> str:
+        """The results tree's id (decision 0017, section 2.4): a ULID in ``results/.store-id``,
+        made once."""
+        path = self.store_id_file
+        if not path.exists():
+            from ulid import ULID
+
+            path.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+            except FileExistsError:
+                pass  # another process made it first: theirs it is
+            else:
+                with os.fdopen(fd, "w") as f:
+                    f.write(f"{ULID()}\n")
+        return path.read_text().strip()
+
+    @property
+    def store_id_file(self) -> Path:
+        return self.results / ".store-id"
 
     @property
     def results(self) -> Path:
@@ -456,13 +574,37 @@ class Home:
         return self.root / "approvals.json"
 
     @property
+    def agents(self) -> Path:
+        """Remote agents' registrations (their stations' inventories and keys)."""
+        return self.root / "agents"
+
+    @property
     def index_location(self) -> Path | str:
-        """Where the index lives: ``$JIGWORKS_INDEX_URL`` (a SQLAlchemy URL, e.g. PostgreSQL)
-        if set, else ``index.db`` in the home."""
-        return os.environ.get("JIGWORKS_INDEX_URL") or self.index_db
+        """Where the index lives: ``$JIGWORKS_INDEX_URL`` (a SQLAlchemy URL, e.g. PostgreSQL),
+        or the URL in the file ``$JIGWORKS_INDEX_URL_FILE`` names (systemd credentials,
+        container secrets), else ``index.db`` in the home. Both set is an error."""
+        url = os.environ.get("JIGWORKS_INDEX_URL")
+        url_file = os.environ.get("JIGWORKS_INDEX_URL_FILE")
+        if url and url_file:
+            raise ValueError(
+                "JIGWORKS_INDEX_URL and JIGWORKS_INDEX_URL_FILE are both set: set one of them"
+            )
+        if url_file:
+            try:
+                from_file = Path(url_file).expanduser().read_text().strip()
+            except OSError as e:
+                raise ValueError(f"JIGWORKS_INDEX_URL_FILE: can't read {url_file}: {e}") from e
+            if not from_file:
+                raise ValueError(f"JIGWORKS_INDEX_URL_FILE: {url_file} is empty")
+            return from_file
+        return url or self.index_db
 
     def has_index(self) -> bool:
-        return "JIGWORKS_INDEX_URL" in os.environ or self.index_db.exists()
+        return (
+            "JIGWORKS_INDEX_URL" in os.environ
+            or "JIGWORKS_INDEX_URL_FILE" in os.environ
+            or self.index_db.exists()
+        )
 
     @property
     def locks(self) -> Path:

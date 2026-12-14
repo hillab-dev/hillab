@@ -123,6 +123,7 @@ TABLE = [
     ("tokens.manage", {}, {"admin"}),
     ("sessions.manage", {}, {"admin"}),
     ("shutdown", {}, {"admin"}),
+    ("store.read", {}, {"admin"}),
     ("agent.register", {}, {"admin"}),
     # could it anywhere (need())
     ("read", {}, {"viewer", "developer", "maintainer", "lab-admin", "admin"}),

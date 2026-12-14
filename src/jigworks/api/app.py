@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from jigworks import __version__
-from jigworks.api import webhooks
+from jigworks.api import visibility, webhooks
 from jigworks.api.proxy import add_station_proxy
 from jigworks.api.tokens import TokenStore
 from jigworks.audit import AuditUnavailable
@@ -370,32 +370,17 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             raise err
         return sid
 
-    def project_of(run: dict[str, Any]) -> str | None:
-        return daemon.config.project_of(run.get("repo"))
-
-    # What a token sees: its labs' stations, leases and agents; its projects' runs whole, and of
-    # other runs the jobs that ran on its labs' stations.
-    def lab_of(sid: str | None) -> str | None:
-        return sid.split("/", 1)[0] if sid and "/" in sid else daemon.station_lab(sid or "")
-
-    def sees_station(token: Principal, sid: str | None) -> bool:
-        lab = lab_of(sid)
-        return lab is not None and policy.may(token, "read", lab=lab, config=daemon.config)
-
-    def sees_job_on_station(token: Principal, sid: str | None) -> bool:
-        """A restricted lab token's (or a lab-admin's) way into another project's run: a job on
-        its stations."""
-        return policy.lab_jobs(token, lab_of(sid))
-
+    # What a token sees (api/visibility.py): its labs' stations, leases and agents; its
+    # projects' runs whole, and of other runs the jobs that ran on its labs' stations.
     def visible_jobs(token: Principal, run: dict[str, Any]) -> set[str] | None:
         """The run's jobs the token may see: None for all of them."""
-        if policy.may(token, "read", project=project_of(run)):
+        if policy.may(token, "read", project=visibility.project_of(daemon, run)):
             return None
         assert daemon.index is not None
         return {
             j["id"]
             for j in daemon.index.jobs(run.get("run_id") or run["id"])  # a record, or an index row
-            if sees_job_on_station(token, j.get("station_id"))
+            if visibility.sees_job_on_station(daemon, token, j.get("station_id"))
         }
 
     def visible_run(token: Principal, run_id: str) -> tuple[dict[str, Any], set[str] | None]:
@@ -407,14 +392,14 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     def check_job(token: Principal, row: dict[str, Any]) -> None:
         run = run_json(row["run_id"])
-        if policy.may(token, "read", project=project_of(run)) or sees_job_on_station(
-            token, row.get("station_id")
-        ):
+        if policy.may(
+            token, "read", project=visibility.project_of(daemon, run)
+        ) or visibility.sees_job_on_station(daemon, token, row.get("station_id")):
             return
         raise HTTPException(404, "no such job")
 
     def check_project(token: Principal, run: dict[str, Any], action: str) -> None:
-        project = project_of(run)
+        project = visibility.project_of(daemon, run)
         if not policy.may(token, action, project=project, config=daemon.config):
             raise forbid(token, f"project {project!r}" if project else "a local directory's runs")
 
@@ -435,12 +420,19 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return {
             "queue": queue,
             "running": [r for r in st["running"] if r in shown],
-            "stations": {s: v for s, v in st["stations"].items() if sees_station(token, s)},
-            "leases": [x for x in st["leases"] if sees_station(token, x.get("station_id"))],
+            "stations": {
+                s: v for s, v in st["stations"].items() if visibility.sees_station(daemon, token, s)
+            },
+            "leases": [
+                x
+                for x in st["leases"]
+                if visibility.sees_station(daemon, token, x.get("station_id"))
+            ],
             "agents": {
                 n: a
                 for n, a in st["agents"].items()
-                if token.labs is None or any(sees_station(token, s) for s in a["stations"])
+                if token.labs is None
+                or any(visibility.sees_station(daemon, token, s) for s in a["stations"])
             },
         }
 
@@ -555,7 +547,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                 labels=dict(inv[sid].labels) if sid in inv else {},
             )
             for sid, i in sorted(daemon.stations.info.items())
-            if sees_station(token, sid)
+            if visibility.sees_station(daemon, token, sid)
         ]
 
     @app.get("/stations/{station_id}/events")
@@ -564,7 +556,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     ) -> list[dict[str, Any]]:
         """A station's recent events (state changes, canaries, quarantines). Use ``~`` for ``/`` in the id."""
         assert daemon.index is not None
-        if not sees_station(token, station_id.replace("~", "/")):
+        if not visibility.sees_station(daemon, token, station_id.replace("~", "/")):
             raise HTTPException(404, f"no station {station_id}")
         return daemon.index.station_events(station_id.replace("~", "/"), limit=limit)
 
@@ -572,7 +564,11 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     def leases(token: Principal = read) -> list[dict[str, Any]]:
         """Active leases (on the stations the token sees)."""
         assert daemon.index is not None
-        return [x for x in daemon.index.active_leases() if sees_station(token, x.get("station_id"))]
+        return [
+            x
+            for x in daemon.index.active_leases()
+            if visibility.sees_station(daemon, token, x.get("station_id"))
+        ]
 
     # -------------------------------------------------------------- writes
     @app.post("/runs", status_code=201, response_model=SubmitResponse)
@@ -702,7 +698,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             # a developer of the project; or the admin of the lab it ran in, on that lab's
             # stations (decision 0016, section 4.1)
             run = run_json(row["run_id"])
-            if not policy.may(token, "rerun", project=project_of(run)):
+            if not policy.may(token, "rerun", project=visibility.project_of(daemon, run)):
                 if body.any_station or ran_in is None or not policy.lab_jobs(token, ran_in):
                     check_project(token, run, "rerun")
                 target = body.station or row.get("station_id") or ""
@@ -745,7 +741,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         if not policy.may_override(token, run_rec, daemon.config):
             from jigworks.audit import Subject
 
-            project = project_of(run_rec)
+            project = visibility.project_of(daemon, run_rec)
             err = forbid(token, f"project {project!r}" if project else "a local directory's runs")
             policy.audit_refused(
                 "run.overridden", token, Subject("run", run_id), project, str(err.detail)
@@ -886,11 +882,27 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         )
         return HookResult(action="ignored", repo=repo.url, reason=reason)
 
-    # each M4 stream's routes (decision 0016): their own files, included here
-    from jigworks.api import audit_routes, auth_routes, secrets_routes, submit_routes
+    # each M4 and M5 stream's routes (decisions 0016, 0017): their own files, included here
+    from jigworks.api import (
+        audit_routes,
+        auth_routes,
+        history_routes,
+        ops_routes,
+        secrets_routes,
+        store_routes,
+        submit_routes,
+    )
 
     _document_scopes(app.routes)
-    for routes in (auth_routes, audit_routes, secrets_routes, submit_routes):
+    for routes in (
+        auth_routes,
+        audit_routes,
+        secrets_routes,
+        submit_routes,
+        history_routes,
+        store_routes,
+        ops_routes,
+    ):
         included = routes.router(daemon, need, tcp=tcp)
         _document_scopes(included.routes)  # before including: the app copies each route
         app.include_router(included)

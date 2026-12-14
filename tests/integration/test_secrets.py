@@ -573,7 +573,8 @@ def test_a_killed_daemons_unredacted_attempt_is_redacted_when_it_starts(
         assert (a1 / "attachments" / "runner.log").read_text() == "key=***SIGNING_KEY***\n"
         assert not a2.exists()  # GONE has no value to redact with: its files are removed
         assert leaks(home.results, [VALUE]) == []
-        assert [x for x in home.results.rglob(".*")] == []  # markers, pending records
+        # markers, pending records (the store's id stays: decision 0017, section 2.4)
+        assert [x for x in home.results.rglob(".*") if x != home.store_id_file] == []
     finally:
         daemon.stop()
 

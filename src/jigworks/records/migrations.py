@@ -1,0 +1,125 @@
+"""Versioned, forward-only migrations of the index (decision 0017, section 2.3).
+
+Each step brings the index from version ``n - 1`` to ``n``. ``migrate`` runs the missing steps
+in order under a lock (PostgreSQL: a transaction-scoped advisory lock; SQLite: ``BEGIN
+IMMEDIATE``), then creates the tables that are new, then records the version. A reader of a
+current index writes nothing; an index written by a newer Jigworks is refused.
+
+Steps are idempotent (a column or index that exists is left alone), so a step interrupted with
+its transaction is simply run again.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+
+from sqlalchemy import delete, insert, select, text
+from sqlalchemy import inspect as sa_inspect
+from sqlalchemy.engine import Connection, Engine
+
+# The advisory lock migrations hold on PostgreSQL ("jigw" in ASCII): one migrator at a time.
+LOCK_KEY = 0x6A696777
+
+
+class IndexTooNew(RuntimeError):
+    """The index's stored schema version is newer than this Jigworks knows."""
+
+
+def _add_column(conn: Connection, table: str, column: str, sql_type: str) -> None:
+    have = sa_inspect(conn)
+    if not have.has_table(table):
+        return  # created whole, with the column, by create_all after the steps
+    if column not in {c["name"] for c in have.get_columns(table)}:
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {column} {sql_type}"))
+
+
+def _m2_attempt_emulated(conn: Connection, dialect: str) -> None:
+    """``attempt.emulated`` (decision 0009)."""
+    _add_column(conn, "attempt", "emulated", "BOOLEAN")
+
+
+def _m3_fair_share_and_history(conn: Connection, dialect: str) -> None:
+    """``queue.project`` (fair share), and every index declared on existing tables (history's
+    among them). ``meta.store_id`` needs no schema: it's a row of ``meta``."""
+    from jigworks.records.index import metadata
+
+    _add_column(conn, "queue", "project", "VARCHAR")
+    have = sa_inspect(conn)
+    for t in metadata.sorted_tables:
+        if not have.has_table(t.name):
+            continue
+        for ix in t.indexes:
+            ix.create(conn, checkfirst=True)
+
+
+MIGRATIONS: list[tuple[int, str, Callable[[Connection, str], None]]] = [
+    (2, "attempt.emulated", _m2_attempt_emulated),
+    (3, "queue.project; history's indexes; meta.store_id", _m3_fair_share_and_history),
+]
+CURRENT = MIGRATIONS[-1][0]
+
+
+def _read_version(conn: Connection) -> int | None:
+    """The stored version: None if the index has none of its tables (fresh), 1 if it has tables
+    but no version (older than versions)."""
+    from jigworks.records.index import meta_t, metadata
+
+    have = sa_inspect(conn)
+    if have.has_table(meta_t.name):
+        v = conn.execute(select(meta_t.c.value).where(meta_t.c.key == "schema_version")).scalar()
+        if v is not None:
+            return int(v)
+    if any(have.has_table(t.name) for t in metadata.sorted_tables):
+        return 1
+    return None
+
+
+def schema_version(engine: Engine) -> int | None:
+    """The index's stored schema version (1 for tables with none recorded); None if empty."""
+    with engine.connect() as conn:
+        return _read_version(conn)
+
+
+@contextmanager
+def _locked(engine: Engine) -> Iterator[Connection]:
+    """One transaction, with every other migrator of this database kept out until it ends."""
+    if engine.dialect.name == "sqlite":
+        with engine.connect() as conn:
+            # pysqlite starts no transaction before DDL itself: take the write lock up front
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
+            try:
+                yield conn
+            except BaseException:
+                conn.rollback()
+                raise
+            conn.commit()
+        return
+    with engine.begin() as conn:
+        if engine.dialect.name == "postgresql":
+            conn.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": LOCK_KEY})
+        yield conn
+
+
+def migrate(engine: Engine) -> int:
+    """Bring the index to :data:`CURRENT`; returns the version it's at. Raises
+    :class:`IndexTooNew` for an index a newer Jigworks wrote."""
+    from jigworks.records.index import meta_t, metadata
+
+    with _locked(engine) as conn:
+        stored = _read_version(conn)
+        if stored is not None and stored > CURRENT:
+            raise IndexTooNew(
+                f"this index is at schema version {stored}, but this Jigworks knows up to "
+                f"{CURRENT}: this index was written by a newer Jigworks; upgrade, or rebuild it "
+                "(jigworks report --rebuild-index)"
+            )
+        if stored is not None:
+            for n, _name, step in MIGRATIONS:
+                if stored < n <= CURRENT:
+                    step(conn, engine.dialect.name)
+        metadata.create_all(conn)  # tables new since the stored version (all of them if fresh)
+        if stored != CURRENT:
+            conn.execute(delete(meta_t).where(meta_t.c.key == "schema_version"))
+            conn.execute(insert(meta_t).values(key="schema_version", value=str(CURRENT)))
+    return CURRENT

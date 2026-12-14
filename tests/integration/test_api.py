@@ -56,8 +56,8 @@ def test_a_run_claimed_as_soon_as_it_is_queued_is_followed(daemon, home, project
     and following it hung), and its record mustn't be reset to the queued placeholder."""
     real_enqueue = daemon.index.enqueue
 
-    def enqueue_and_wait_for_the_claim(run_id, priority, body):
-        real_enqueue(run_id, priority, body)
+    def enqueue_and_wait_for_the_claim(run_id, priority, body, project=None):
+        real_enqueue(run_id, priority, body, project=project)
         deadline = time.monotonic() + 10
         while run_id not in daemon.running and time.monotonic() < deadline:
             time.sleep(0.01)

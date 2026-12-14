@@ -379,6 +379,13 @@
           "title": "Labels",
           "type": "object"
         },
+        "own_projects": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Own Projects",
+          "type": "array"
+        },
         "projects": {
           "anyOf": [
             {
@@ -400,6 +407,76 @@
         "id"
       ],
       "title": "LabConfig",
+      "type": "object"
+    },
+    "MirrorConfig": {
+      "additionalProperties": false,
+      "description": "Records mirrored to S3-compatible storage (decision 0017, section 2.9).",
+      "properties": {
+        "access_key": {
+          "title": "Access Key",
+          "type": "string"
+        },
+        "ca_file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ca File"
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Endpoint"
+        },
+        "history_interval": {
+          "default": "5m",
+          "title": "History Interval",
+          "type": "string"
+        },
+        "interval": {
+          "default": "1m",
+          "title": "Interval",
+          "type": "string"
+        },
+        "path_style": {
+          "default": true,
+          "title": "Path Style",
+          "type": "boolean"
+        },
+        "region": {
+          "default": "us-east-1",
+          "title": "Region",
+          "type": "string"
+        },
+        "secret_key": {
+          "title": "Secret Key",
+          "type": "string"
+        },
+        "url": {
+          "pattern": "^s3://[^/]+",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "access_key",
+        "secret_key"
+      ],
+      "title": "MirrorConfig",
       "type": "object"
     },
     "NotifyConfig": {
@@ -659,6 +736,12 @@
           ],
           "default": null
         },
+        "share": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "title": "Share",
+          "type": "number"
+        },
         "url": {
           "title": "Url",
           "type": "string"
@@ -854,6 +937,31 @@
       "title": "SandboxConfig",
       "type": "object"
     },
+    "SchedulingConfig": {
+      "additionalProperties": false,
+      "description": "Fair share between projects (decision 0017, section 1).",
+      "properties": {
+        "fair_share": {
+          "default": true,
+          "title": "Fair Share",
+          "type": "boolean"
+        },
+        "half_life": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "1h",
+          "title": "Half Life"
+        }
+      },
+      "title": "SchedulingConfig",
+      "type": "object"
+    },
     "SecretConfig": {
       "additionalProperties": false,
       "description": "A named secret and who may have it (decision 0016, section 5.1).",
@@ -979,6 +1087,42 @@
         }
       },
       "title": "SessionConfig",
+      "type": "object"
+    },
+    "StoreConfig": {
+      "additionalProperties": false,
+      "description": "The index's pool (PostgreSQL) and the records' mirror (decision 0017, section 2).",
+      "properties": {
+        "connect_wait": {
+          "default": "60s",
+          "title": "Connect Wait",
+          "type": "string"
+        },
+        "max_overflow": {
+          "default": 20,
+          "minimum": 0,
+          "title": "Max Overflow",
+          "type": "integer"
+        },
+        "mirror": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MirrorConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pool_size": {
+          "default": 10,
+          "minimum": 1,
+          "title": "Pool Size",
+          "type": "integer"
+        }
+      },
+      "title": "StoreConfig",
       "type": "object"
     },
     "TrustConfig": {
@@ -1108,6 +1252,9 @@
     "sandbox": {
       "$ref": "#/$defs/SandboxConfig"
     },
+    "scheduling": {
+      "$ref": "#/$defs/SchedulingConfig"
+    },
     "schema_version": {
       "const": "1",
       "default": "1",
@@ -1120,6 +1267,9 @@
       },
       "title": "Secrets",
       "type": "array"
+    },
+    "store": {
+      "$ref": "#/$defs/StoreConfig"
     },
     "trust": {
       "$ref": "#/$defs/TrustConfig"

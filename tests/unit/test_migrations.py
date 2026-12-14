@@ -1,0 +1,110 @@
+"""The index's versioned migrations (decision 0017, section 2.3)."""
+
+from __future__ import annotations
+
+import sqlite3
+
+import pytest
+from sqlalchemy import inspect as sa_inspect
+
+from jigworks.records import migrations
+from jigworks.records.index import Index
+from jigworks.records.migrations import CURRENT, IndexTooNew, migrate, schema_version
+
+# The index as 0.15 wrote it (schema version 2): no queue.project, none of history's indexes.
+V2 = """
+CREATE TABLE meta (key VARCHAR PRIMARY KEY, value TEXT);
+INSERT INTO meta VALUES ('schema_version', '2');
+CREATE TABLE run (id VARCHAR PRIMARY KEY, project VARCHAR, repo VARCHAR, "commit" VARCHAR,
+  ref VARCHAR, event VARCHAR, "trigger" VARCHAR, priority VARCHAR, plan_hash VARCHAR,
+  outcome VARCHAR, override TEXT, started_at VARCHAR, finished_at VARCHAR, baseline_run VARCHAR);
+CREATE TABLE attempt (job_id VARCHAR, n INTEGER, run_id VARCHAR, test_id VARCHAR,
+  variant VARCHAR, target VARCHAR, station_id VARCHAR, dut_id VARCHAR, artifact VARCHAR,
+  status VARCHAR, flaky BOOLEAN, started_at VARCHAR, duration_ms INTEGER, emulated BOOLEAN,
+  PRIMARY KEY (job_id, n));
+CREATE TABLE queue (run_id VARCHAR PRIMARY KEY, priority INTEGER, enqueued_at FLOAT,
+  state VARCHAR, request TEXT);
+INSERT INTO queue VALUES ('r_old', 50, 1.0, 'queued', '{"n": "old"}');
+"""
+
+
+def v2_index(tmp_path):
+    path = tmp_path / "v2.db"
+    with sqlite3.connect(path) as db:
+        db.executescript(V2)
+    return path
+
+
+def stored(path) -> str | None:
+    with sqlite3.connect(path) as db:
+        row = db.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+    return row[0] if row else None
+
+
+def test_a_fresh_index_is_current(index_location):
+    idx = Index(index_location)
+    assert CURRENT == 3
+    assert schema_version(idx.engine) == CURRENT
+    have = sa_inspect(idx.engine)
+    assert "project" in {c["name"] for c in have.get_columns("queue")}
+    assert "ix_job_history" in {ix["name"] for ix in have.get_indexes("job")}
+
+
+def test_a_v2_index_gains_queue_project_and_the_indexes(tmp_path):
+    path = v2_index(tmp_path)
+    idx = Index(path)
+    assert stored(path) == str(CURRENT)
+    have = sa_inspect(idx.engine)
+    assert "project" in {c["name"] for c in have.get_columns("queue")}
+    names = {t: {ix["name"] for ix in have.get_indexes(t)} for t in have.get_table_names()}
+    assert {"ix_run_repo"} <= names["run"]
+    assert {"ix_attempt_started", "ix_attempt_station_started"} <= names["attempt"]
+    # tables the old index didn't have are created whole, with their indexes
+    assert "ix_job_history" in names["job"]
+    assert "ix_station_event_at" in names["station_event"]
+    assert "ix_measurement_series" in names["measurement"]
+    # the queued run is still there, with no project; a new one keeps its project
+    assert idx.claim_next() == ("r_old", {"n": "old"})
+    idx.enqueue("r_new", 50, {"n": "new"}, project="demo")
+    assert [q["project"] for q in idx.queue() if q["run_id"] == "r_new"] == ["demo"]
+
+
+def test_a_version_1_index_runs_every_step(tmp_path):
+    # before versions: no meta table, no attempt.emulated
+    v1 = V2.split("CREATE TABLE run", 1)[1].replace(", emulated BOOLEAN", "")
+    path = tmp_path / "v1.db"
+    with sqlite3.connect(path) as db:
+        db.executescript("CREATE TABLE run" + v1)
+    idx = Index(path)
+    assert schema_version(idx.engine) == CURRENT
+    assert "emulated" in {c["name"] for c in sa_inspect(idx.engine).get_columns("attempt")}
+
+
+def test_an_index_from_a_newer_jigworks_is_refused(tmp_path):
+    path = v2_index(tmp_path)
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(CURRENT + 1),))
+    with pytest.raises(IndexTooNew, match="written by a newer Jigworks; upgrade, or rebuild it"):
+        Index(path)
+    assert stored(path) == str(CURRENT + 1)  # left as it was
+
+
+def test_a_current_index_is_not_rewritten(tmp_path, monkeypatch):
+    path = tmp_path / "i.db"
+    Index(path)
+    steps: list[int] = []
+    monkeypatch.setattr(
+        migrations,
+        "MIGRATIONS",
+        [(n, name, lambda c, d, n=n: steps.append(n)) for n, name, _ in migrations.MIGRATIONS],
+    )
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "CREATE TRIGGER no_writes BEFORE DELETE ON meta BEGIN SELECT RAISE(FAIL, 'x'); END"
+        )
+        db.execute(
+            "CREATE TRIGGER no_inserts BEFORE INSERT ON meta BEGIN SELECT RAISE(FAIL, 'x'); END"
+        )
+    idx = Index(path)  # would fail if it deleted or inserted the version row
+    assert steps == []
+    assert migrate(idx.engine) == CURRENT
