@@ -282,3 +282,14 @@ as a hardened system unit or from the container image: see
 `tests/bench/` has the scripts used to verify the reference bench: `soak.sh` (N consecutive
 runs), `power_drill.py` (power cuts mid-test) and `unplug_guided.py` (guided cable pulls). See
 [tests/bench/unplug_drill.md](https://github.com/jigworks-dev/jigworks/blob/main/tests/bench/unplug_drill.md).
+
+The live fork PR ([decision 0018](decisions/0018-second-lab-and-production-prs.md), section 3)
+has a kit of its own, `tests/bench/fork_pr/`: a branch of a fork of the demo repo whose plan
+tries to get out of the sandbox, one test per attempt, each passing only when its attempt
+failed. `tests/bench/fork_pr_check.py` then checks the two runs from outside: the approval came
+before any lease and names the commit, a second push waits again, no secret was delivered or
+recorded, nothing was left on the worker hosts (its `--host-check`, on each), and every attempt
+test passed with the PR showing the run's status. The steps are in
+[tests/bench/fork_pr/README.md](https://github.com/jigworks-dev/jigworks/blob/main/tests/bench/fork_pr/README.md).
+CI runs the same attempts against the sandbox, and against one with a hole planted, where the
+matching test fails (`tests/integration/test_fork_pr_kit.py`).

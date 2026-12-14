@@ -4,6 +4,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+* The fork-PR kit (decision 0018, section 3): `tests/bench/fork_pr/` adds to a fork of the demo
+  repo one test per escape attempt (secrets and tokens, the network, other stations, outliving
+  the attempt, changing what runs), at build and test time, each passing only when its attempt
+  failed. `tests/bench/fork_pr_check.py` checks the PR's runs from outside: the audit log, the
+  records, the PR's status and, with `--host-check`, the worker hosts. CI runs the attempts in
+  the sandbox and with a planted hole (docs: bench guide, "Bench drills").
 * `deploy/systemd/jigworks-admin` runs a command as the system unit's service user with the
   unit's settings, so an operator can run `status`, `token` or `approve` against a coordinator
   whose home is private to that user (docs: deploying, "Running commands").
