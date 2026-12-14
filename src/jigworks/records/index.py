@@ -1149,7 +1149,8 @@ class Index:
     ) -> list[dict[str, Any]]:
         """Station events in ``[since_iso, until_iso)``, for the timeline's bands, oldest first;
         and for each station the events in force at ``since_iso``: its last state change before
-        it, and its last ``hold``, ``hold_end`` or ``known_good`` before it if that came later.
+        it, and its last ``hold``, ``hold_end``, ``restore`` or ``known_good`` before it if that
+        came later.
         ``stations`` (None: all) and ``lab`` narrow them."""
         conds: list[Any] = []
         if stations is not None:
@@ -1165,7 +1166,7 @@ class Index:
         )
         last_hold = (
             select(func.max(ev.c.id))
-            .where(*before, ev.c.kind.in_(["hold", "hold_end", "known_good"]))
+            .where(*before, ev.c.kind.in_(["hold", "hold_end", "restore", "known_good"]))
             .group_by(ev.c.station_id)
         )
         with self.engine.connect() as c:

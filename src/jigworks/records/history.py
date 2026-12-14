@@ -46,7 +46,10 @@ class Scope:
     ``repos``: the repos whose runs it sees whole (None in it: runs with no repo);
     ``job_stations``: the stations on which it sees other projects' jobs (a lab's);
     ``lanes``: the stations whose use it sees (another project's job there: a redacted
-    ``busy`` bar). Admins and the Unix socket: ``Scope.ALL``."""
+    ``busy`` bar). Admins and the Unix socket: ``Scope.ALL``.
+
+    A scope with ``repos`` or ``job_stations`` set is restricted; then the other one, if
+    None, is empty (it fails closed)."""
 
     repos: frozenset[str | None] | None = None
     job_stations: frozenset[str] | None = None
@@ -56,7 +59,21 @@ class Scope:
 
     @property
     def restricted(self) -> bool:
-        return self.repos is not None and self.job_stations is not None
+        return self.repos is not None or self.job_stations is not None
+
+    @property
+    def visible_repos(self) -> frozenset[str | None] | None:
+        """The repos seen whole, for the queries: None (everything) unless restricted."""
+        if not self.restricted:
+            return None
+        return self.repos if self.repos is not None else frozenset()
+
+    @property
+    def visible_stations(self) -> frozenset[str] | None:
+        """The stations on which other projects' jobs are seen: None unless restricted."""
+        if not self.restricted:
+            return None
+        return self.job_stations if self.job_stations is not None else frozenset()
 
 
 Scope.ALL = Scope()
@@ -85,18 +102,18 @@ class HistoryError(ValueError):
 
 # ------------------------------------------------------------------ times
 def parse_time(text: str, now: datetime | None = None) -> datetime:
-    """An ISO time (``2026-12-01``, ``2026-12-01T10:00:00Z``; no zone is UTC) or an age before
-    ``now`` (``30m``, ``24h``, ``7d``)."""
+    """An ISO time (``2026-12-01``, ``2026-12-01T10:00:00Z``, ``...+02:00``; no zone is UTC)
+    or an age before ``now`` (``30m``, ``24h``, ``7d``); always in UTC."""
     value = text.strip()
     try:
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         pass
     else:
-        return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+        return dt.astimezone(UTC) if dt.tzinfo else dt.replace(tzinfo=UTC)
     if value and not value.replace(".", "", 1).isdigit():
         try:
-            return (now or utcnow()) - timedelta(seconds=parse_duration(value))
+            return ((now or utcnow()) - timedelta(seconds=parse_duration(value))).astimezone(UTC)
         except ValueError:
             pass
     raise HistoryError(f"not a time: {text!r}; use an ISO time or an age such as 24h or 7d")
@@ -165,8 +182,8 @@ def _filters(
     if window.project is not None:
         out["repos"] = repos_of(index, config, window.project)
     if scope.restricted:
-        out["visible_repos"] = scope.repos
-        out["visible_stations"] = scope.job_stations
+        out["visible_repos"] = scope.visible_repos
+        out["visible_stations"] = scope.visible_stations
     return out
 
 
@@ -579,8 +596,8 @@ def timeline_data(
         since_iso,
         until_iso,
         lanes=scope.lanes,
-        visible_repos=scope.repos if scope.restricted else None,
-        visible_stations=scope.job_stations if scope.restricted else None,
+        visible_repos=scope.visible_repos,
+        visible_stations=scope.visible_stations,
         repos=repos,
         lab=window.lab,
         station=window.station,

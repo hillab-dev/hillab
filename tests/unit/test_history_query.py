@@ -296,6 +296,40 @@ def test_only_the_final_attempts_numbers_count(idx):
     assert series["rows"][0]["values"] == {"p.v": 3.0}  # one value: the final attempt's
 
 
+def test_times_with_an_offset_are_read_as_utc(idx):
+    Seed(idx).run(ALPHA, 0, [{"station": "lab/a"}])
+    ten = "2026-12-10T10:00:00.000Z"
+    assert h.iso(h.parse_time("2026-12-10T12:00:00+02:00")) == ten
+    assert h.parse_time("2h", NOW).tzinfo == UTC
+    w = Window(since="2026-12-10T11:00:00+02:00", until="2026-12-10T12:00:00+02:00")
+    want = ("2026-12-10T09:00:00.000Z", ten)
+    got = h.test_history(idx, CONFIG, "smoke", w, now=NOW)
+    assert (got["since"], got["until"]) == want
+    got = h.test_summary(idx, CONFIG, w, now=NOW)
+    assert (got["since"], got["until"]) == want
+    got = h.timeline_data(idx, w, now=NOW)
+    assert (got["since"], got["until"]) == want
+    # an offset 12:30+02:00 is 10:30Z: after the run started (10:00Z), so it's out
+    late = Window(since="2026-12-10T12:30:00+02:00", until="2026-12-10T13:00:00+02:00")
+    assert h.test_history(idx, CONFIG, "smoke", late, now=NOW)["series"] == []
+
+
+def test_a_scope_with_one_field_set_is_restricted(idx):
+    s = Seed(idx)
+    s.run(ALPHA, 0, [{"station": "lab/a"}])
+    s.run(BETA, 5, [{"station": "lab/a"}])
+    only_repos = Scope(repos=frozenset({ALPHA}))
+    assert only_repos.restricted
+    got = h.test_history(idx, CONFIG, "smoke", scope=only_repos, now=NOW)
+    assert [x["project"] for x in got["series"]] == ["alpha"]  # no station: none through a lab
+    only_stations = Scope(job_stations=frozenset({"lab/b"}))
+    assert only_stations.restricted
+    assert h.test_history(idx, CONFIG, "smoke", scope=only_stations, now=NOW)["found"] is False
+    tl = h.timeline_data(idx, Window(since=at(0), until=at(30)), only_stations, now=NOW)
+    assert {b["status"] for b in tl["attempts"]} == {"busy"}
+    assert not Scope.ALL.restricted and not Scope(lanes=frozenset()).restricted
+
+
 # ------------------------------------------------------------------ visibility
 def test_scope_shows_projects_whole_and_lab_jobs(idx):
     s = Seed(idx)
@@ -370,6 +404,13 @@ def test_a_quarantine_spanning_the_window_start(idx):
     got = [(b["lane"], b["state"], b["start"], b["end"], b.get("detail")) for b in tl["bands"]]
     assert ("lab/a", "quarantined", at(0), at(10), "no banner twice") in got
     assert ("lab/b", "drained", at(0), at(5), "moving desks") in got and len(got) == 2
+
+
+def test_a_restoring_band_that_started_before_the_window(idx):
+    event(idx, "lab/a", 50, "release->ready")
+    event(idx, "lab/a", 55, "restore")
+    event(idx, "lab/a", 70, "known_good", None, "ok")
+    assert bands(idx, "lab/a", 60, 100) == [("restoring", at(60), at(70))]
 
 
 def test_an_old_hold_before_a_state_change_is_not_in_force(idx):

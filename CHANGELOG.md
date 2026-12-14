@@ -120,6 +120,12 @@ stations' timeline.
   the same empty answer as a project with no runs, where before it showed that project's busy
   bars, their count and busy time, and which stations it used. The same holds for runs named
   by id.
+* History and timeline times with an offset (`--since 2026-12-10T12:00:00+02:00`) are read as
+  that instant; they were read as the same wall-clock time in UTC, two hours off.
+* The timeline shows a station restoring its known-good image after an ordinary job when the
+  restore began before the window; the band was missing.
+* A caller scope that names only projects, or only lab stations, no longer sees everything:
+  the unnamed half counts as empty.
 
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 
