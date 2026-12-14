@@ -1,0 +1,3 @@
+# The image (deploy/container/Containerfile) needs only the wheel built into dist/.
+*
+!dist/*.whl
