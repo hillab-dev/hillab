@@ -240,6 +240,10 @@ def scope_for(daemon: Any, principal: Principal) -> Scope:
 
 def _window(**kw: Any) -> Window:
     runs = kw.pop("run_ids", None)
+    if runs and len(runs) > history.MAX_RUN_IDS:
+        raise HTTPException(
+            400, f"too many runs ({len(runs)}, at most {history.MAX_RUN_IDS}): narrow the list"
+        )
     return Window(**kw, run_ids=tuple(runs) if runs else None)
 
 
@@ -257,7 +261,9 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         project: str | None = Query(None, description="A policy project"),
         lab: str | None = None,
         station: str | None = None,
-        run: Annotated[list[str] | None, Query(description="Only these runs (repeat it)")] = None,
+        run: Annotated[
+            list[str] | None, Query(description="Only these runs (repeat it; at most 1000)")
+        ] = None,
         limit: int = Query(history.DEFAULT_LIMIT, ge=1, le=history.MAX_LIMIT),
         failures: bool = Query(False, description="Add every job that didn't pass"),
         token: Principal = read,
@@ -295,7 +301,9 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         project: str | None = Query(None, description="A policy project"),
         lab: str | None = None,
         station: str | None = None,
-        run: Annotated[list[str] | None, Query(description="Only these runs (repeat it)")] = None,
+        run: Annotated[
+            list[str] | None, Query(description="Only these runs (repeat it; at most 1000)")
+        ] = None,
         limit: int = Query(history.DEFAULT_LIMIT, ge=1, le=history.MAX_LIMIT),
         variant: str | None = None,
         target: str | None = None,

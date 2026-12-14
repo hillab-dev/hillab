@@ -14,6 +14,7 @@ import os
 import stat
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
@@ -949,7 +950,26 @@ class Index:
         returned if its run's repo is among the first or its station among the second.
 
         ``per_series``: at most this many per (repo, test, variant, target), newest first.
+        ``run_ids`` past 500: queried 500 at a time and merged (a soak's list).
         """
+        ids = _long_ids(run_ids)
+        if ids is not None:
+            kw = _own_args(locals())
+            got: list[dict[str, Any]] = []
+            for chunk in ids:
+                got += self.history_jobs(**{**kw, "run_ids": chunk})
+            got.sort(key=lambda j: (j["run_id"], j["id"]), reverse=True)
+            if per_series is not None:
+                ident = "test_id" if kind == "test" else "build_id"
+                seen: Counter[tuple[Any, ...]] = Counter()
+                kept = []
+                for j in got:
+                    key = (j["repo"], j[ident], j["variant"], j["target"])
+                    seen[key] += 1
+                    if seen[key] <= per_series:
+                        kept.append(j)
+                got = kept
+            return got[:limit] if limit is not None else got
         conds = self._history_where(
             kind=kind,
             test_id=test_id,
@@ -1022,7 +1042,16 @@ class Index:
         run_ids: Iterable[str] | None = None,
     ) -> list[dict[str, Any]]:
         """The runs ``history_jobs`` would draw its jobs from (same filters, no limit): id,
-        repo and outcome, newest first. For the run tally of a summary."""
+        repo and outcome, newest first. For the run tally of a summary; the window (or the
+        run ids) bounds it."""
+        ids = _long_ids(run_ids)
+        if ids is not None:
+            kw = _own_args(locals())
+            found: dict[str, dict[str, Any]] = {}
+            for chunk in ids:
+                for r in self.history_runs(**{**kw, "run_ids": chunk}):
+                    found[r["id"]] = r
+            return [found[k] for k in sorted(found, reverse=True)]
         conds = self._history_where(
             kind=kind,
             test_id=test_id,
@@ -1073,7 +1102,17 @@ class Index:
         its job is visible. ``visible``: its run's repo is in ``visible_repos`` or its job's
         (final) station in ``visible_stations`` (both None: every attempt is visible). Filters: ``repos`` (a
         project's), ``lab``, ``station``, ``run_ids``; ``repos`` and ``run_ids`` return only
-        visible attempts (a redacted bar never answers "which runs are these")."""
+        visible attempts (a redacted bar never answers "which runs are these"). ``run_ids``
+        past 500: queried 500 at a time and merged."""
+        ids = _long_ids(run_ids)
+        if ids is not None:
+            kw = _own_args(locals())
+            got: list[dict[str, Any]] = []
+            for chunk in ids:
+                got += self.attempts_between(**{**kw, "run_ids": chunk})
+            got.sort(key=lambda a: (a["job_id"], a["n"]))
+            got.sort(key=lambda a: a["started_at"], reverse=True)
+            return got[:limit] if limit is not None else got
         visible_named = visible_repos is not None and visible_stations is not None
         # through a lab, by the job's (final) station, as the run routes and history judge it:
         # a job is whole on every lane or redacted on every lane
@@ -1481,6 +1520,24 @@ def _ingest_record(c: Connection, rec: TestRecord, commit: str | None) -> None:
                 ram_bytes=ram.value if ram else None,
             )
         )
+
+
+_IN_CHUNK = 500  # ids per IN (...) list: a soak's run list can pass the parameter limits
+
+
+def _long_ids(ids: Iterable[str] | None) -> list[list[str]] | None:
+    """``ids`` in chunks of 500 when there are more than that; else None (one query)."""
+    if ids is None:
+        return None
+    unique = sorted(set(ids))
+    if len(unique) <= _IN_CHUNK:
+        return None
+    return [unique[i : i + _IN_CHUNK] for i in range(0, len(unique), _IN_CHUNK)]
+
+
+def _own_args(scope: dict[str, Any]) -> dict[str, Any]:
+    """A query method's own arguments (its ``locals()`` at the start), to call it again."""
+    return {k: v for k, v in scope.items() if k not in ("self", "ids")}
 
 
 def _repo_in(col: Any, repos: Iterable[str | None]) -> Any:

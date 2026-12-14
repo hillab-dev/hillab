@@ -137,6 +137,10 @@ stations' timeline.
 * `jigworks history --failures` and `GET /tests?failures=true` list at most the newest 1000
   failures (`failures_truncated` says there were more), and a summary at most 500 tests
   (`truncated`); a long window could make one answer unbounded.
+* A soak's long run list (`jigworks history --runs FILE`) no longer fails with "too many SQL
+  variables" past about 30,000 runs: the index is asked 500 runs at a time. Over the API a
+  request takes at most 1000 `run` ids (a 400 "too many runs: narrow the list" past that),
+  and `--url` refuses a longer list, pointing to the coordinator's own index.
 
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 

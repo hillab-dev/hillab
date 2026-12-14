@@ -287,6 +287,34 @@ def test_failures_and_series_are_capped(idx, monkeypatch):
     assert "failures_truncated" not in h.test_summary(idx, CONFIG, Window(since="1d"), now=NOW)
 
 
+def test_a_long_list_of_runs(idx):
+    """A soak's run list past the databases' bound-parameter limits (SQLite 32766,
+    PostgreSQL 65535): queried in chunks, the same answer as the runs alone."""
+    s = Seed(idx)
+    real = [
+        s.run(ALPHA, 0, [{"station": "lab/a"}]),
+        s.run(ALPHA, 5, [{"tries": [("failed", "lab/a", 100)]}], outcome="failed"),
+        s.run(BETA, 10, [{"station": "lab/b"}]),
+    ]
+    s.run(ALPHA, 15, [{"station": "lab/a"}])  # not in the list
+    many = (*real, *(f"r_x{i:05d}" for i in range(70_000)))
+    w_real, w_many = Window(run_ids=tuple(real)), Window(run_ids=many)
+    one = h.test_summary(idx, CONFIG, w_real, failures=True, now=NOW)
+    assert one["runs"]["total"] == 3 and len(one["failures"]) == 1
+    assert h.test_summary(idx, CONFIG, w_many, failures=True, now=NOW) == one
+    hist = h.test_history(idx, CONFIG, "smoke", Window(run_ids=many, limit=1), now=NOW)
+    assert hist == h.test_history(
+        idx, CONFIG, "smoke", Window(run_ids=tuple(real), limit=1), now=NOW
+    )
+    assert [r["run_id"] for x in hist["series"] for r in x["rows"]] == ["r_002", "r_003"]
+    span = {"since": at(0), "until": at(60)}
+    tl = h.timeline_data(idx, Window(**span, run_ids=tuple(real)), now=NOW)
+    assert len(tl["attempts"]) == 3
+    assert h.timeline_data(idx, Window(**span, run_ids=many), now=NOW) == tl
+    capped = h.timeline_data(idx, Window(**span, run_ids=many), max_attempts=2, now=NOW)
+    assert capped["truncated"] and [b["run_id"] for b in capped["attempts"]] == ["r_002", "r_003"]
+
+
 def test_measurements_cap_and_selection(idx):
     s = Seed(idx)
     values = {f"m{i:02d}": float(i) for i in range(25)}

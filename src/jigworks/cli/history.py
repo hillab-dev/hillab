@@ -370,6 +370,12 @@ def history_cmd(
     if test is None and (variant or target or measurement):
         _fail("--variant, --target and --measurement go with a TEST", 2)
     if url is not None:
+        if run_ids and len(run_ids) > h.MAX_RUN_IDS:
+            _fail(
+                f"--runs: {len(run_ids)} runs, at most {h.MAX_RUN_IDS} with --url;"
+                " run it on the coordinator (no --url) for a longer list",
+                2,
+            )
         if test is None:
             data = _remote(url, "/tests", {**params, "failures": failures or None})
         else:

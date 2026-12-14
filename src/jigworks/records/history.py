@@ -30,6 +30,7 @@ DEFAULT_LIMIT = 50  # rows per series
 MAX_LIMIT = 500
 MAX_MEASUREMENTS = 20  # measurement names per series, the most frequent
 MAX_SERIES = 500  # series per answer (``truncated`` past that)
+MAX_RUN_IDS = 1000  # run ids in one API request (a longer soak list: on the coordinator)
 MAX_FAILURES = 1000  # a summary's failures, newest first (``failures_truncated`` past that)
 SUMMARY_SINCE = "7d"  # the summary's window when none is given (and no run ids)
 TIMELINE_SPAN = timedelta(hours=24)
