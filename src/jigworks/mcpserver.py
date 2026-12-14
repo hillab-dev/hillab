@@ -126,30 +126,54 @@ def build_server(client: DaemonClient) -> tuple[Any, Leases]:
     async def test_history(
         test_id: str,
         since: str | None = None,
+        until: str | None = None,
         project: str | None = None,
         variant: str | None = None,
         target: str | None = None,
+        lab: str | None = None,
+        station: str | None = None,
         limit: int = 20,
     ) -> dict[str, Any]:
         """A test's results across runs, newest first, a series per (project, variant,
         target): each run's status, attempts, stations, duration, diagnosis codes and final
         measurements, and the series' pass rate, retries, flaky runs and durations (emulated
         runs apart). ``test_id``: the plan's test id (``smoke``) or ``<plan>/<test>``;
-        ``since``: an ISO time or an age (``24h``, ``7d``)."""
-        params = {"since": since, "project": project, "variant": variant, "target": target}
+        ``since``/``until``: an ISO time or an age (``24h``, ``7d``), on the run's start;
+        ``lab``/``station``: where the job's final attempt ran."""
+        params = {
+            "since": since,
+            "until": until,
+            "project": project,
+            "variant": variant,
+            "target": target,
+            "lab": lab,
+            "station": station,
+        }
         query = "&".join(f"{k}={_q(v)}" for k, v in params.items() if v)
         path = f"/tests/{_q(test_id.replace('/', '~'))}/history?limit={max(1, min(limit, 500))}"
         return await call(client.get, path + (f"&{query}" if query else ""))
 
     @server.tool(annotations=read_only)
     async def station_timeline(
-        since: str | None = None, until: str | None = None, lab: str | None = None
+        since: str | None = None,
+        until: str | None = None,
+        lab: str | None = None,
+        station: str | None = None,
+        project: str | None = None,
     ) -> dict[str, Any]:
         """The stations' use over a window (default the last 24 hours, at most 7 days): per
         station, its attempts, its states (leased, resetting, held for a run's next job,
         restoring the known-good image, suspect, quarantined, drained), and its busy and held
-        seconds. Another project's job shows as ``busy`` only."""
-        params = {"since": since, "until": until, "lab": lab}
+        seconds. Another project's job shows as ``busy`` only. ``since``/``until``: an ISO
+        time or an age; ``lab``, ``station``: only those lanes; ``project``: only that
+        project's attempts and the stations they used."""
+        params = {
+            "since": since,
+            "until": until,
+            "lab": lab,
+            "station": station,
+            "project": project,
+        }
         query = "&".join(f"{k}={_q(v)}" for k, v in params.items() if v)
         return await call(client.get, "/timeline" + (f"?{query}" if query else ""))
 

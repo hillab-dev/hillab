@@ -49,8 +49,8 @@ for `repro_job` and leases). Create one with `jigworks token create agent -s rea
 | `repro_job` | Rebuild a job's commit and rerun it on the same station |
 | `lease_station` | Reserve a station for someone at the bench; held while the server runs |
 | `end_lease` | Give a leased station back |
-| `test_history` | A test's results across runs, per project, variant and target, with pass rate, retries, durations and measurements ([history](history.md)) |
-| `station_timeline` | The stations' use over a window: attempts, states (held, restoring, quarantined...) and busy and held time |
+| `test_history` | A test's results across runs, per project, variant and target, with pass rate, retries, durations and measurements; filters `since`, `until`, `project`, `variant`, `target`, `lab`, `station`, `limit` ([history](history.md)) |
+| `station_timeline` | The stations' use over a window: attempts, states (held, restoring, quarantined...) and busy and held time; filters `since`, `until`, `lab`, `station`, `project` |
 
 The read tools are marked read-only. Outcomes follow the CLI's: `failed` is the code's (or the
 test's) fault, `incomplete` the lab's; each diagnosis carries a `kind` (`code`, `test`,

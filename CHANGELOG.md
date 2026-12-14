@@ -141,6 +141,8 @@ stations' timeline.
   variables" past about 30,000 runs: the index is asked 500 runs at a time. Over the API a
   request takes at most 1000 `run` ids (a 400 "too many runs: narrow the list" past that),
   and `--url` refuses a longer list, pointing to the coordinator's own index.
+* The MCP server's `test_history` tool takes `until`, `lab` and `station`, and
+  `station_timeline` takes `station` and `project`, as the API and the CLI do.
 
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 

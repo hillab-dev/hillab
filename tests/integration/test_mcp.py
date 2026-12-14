@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -113,6 +114,27 @@ def test_mcp_tools(daemon, home, project):
             assert any(b["state"] == "leased" for b in tl["bands"])  # the lease above
             bad = await c.call_tool("test_history", {"test_id": "nope"})
             assert bad.is_error and "no test" in bad.content[0].text
+            # their filters: until, lab, station (and the timeline's project)
+            sid = rec["station_id"]
+            lab = sid.split("/", 1)[0]
+            later = (datetime.now(UTC) + timedelta(minutes=5)).isoformat()
+            for args in ({"lab": lab}, {"station": sid}, {"until": later}):
+                got = data(await c.call_tool("test_history", {"test_id": "smoke", **args}))
+                assert got["series"][0]["rows"][0]["run_id"] == run_id, args
+            elsewhere = data(
+                await c.call_tool("test_history", {"test_id": "smoke", "lab": "nowhere"})
+            )
+            assert elsewhere["series"] == []
+            early = data(await c.call_tool("test_history", {"test_id": "smoke", "until": "2h"}))
+            assert early["series"] == [] and early["until"]
+            one = data(await c.call_tool("station_timeline", {"since": "1h", "station": sid}))
+            assert [x["name"] for x in one["lanes"]] == [sid]
+            in_lab = data(await c.call_tool("station_timeline", {"since": "1h", "lab": lab}))
+            assert sid in [x["name"] for x in in_lab["lanes"]]
+            none = data(await c.call_tool("station_timeline", {"since": "1h", "project": "nobody"}))
+            assert none["attempts"] == [] and none["lanes"] == []
+            earlier = data(await c.call_tool("station_timeline", {"since": "2h", "until": "1h"}))
+            assert earlier["attempts"] == []
 
             # errors come back as tool errors, with the daemon's message
             bad = await c.call_tool("get_run", {"run_id": "r_nope"})
