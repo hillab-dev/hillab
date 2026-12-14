@@ -1,0 +1,82 @@
+[
+  {
+    "cut": 1796413372.840954,
+    "station": "my-bench/nrf52840dk-a",
+    "attempt": "/private/tmp/claude-501/-Users-jberi-code-jigworks/1b85493a-3423-4052-940d-bfd7e7b49d96/scratchpad/m5home/results/runs/r_01M91984M6178K19NNQ25BA6JJ/jobs/j_01M91985EWG3REVX19FDW28EJ7/attempts/1",
+    "label": "3",
+    "run_id": "r_01M91984M6178K19NNQ25BA6JJ",
+    "outcome": "passed",
+    "first_status": "broken",
+    "job_status": "passed",
+    "final_station": "my-bench/nrf52840dk-a",
+    "diagnoses": [
+      "device_gone"
+    ],
+    "checks": {
+      "broken_not_failed": true,
+      "station_diagnosis": true,
+      "requeued": true,
+      "sibling": false,
+      "station_suspect_or_quarantined": true,
+      "port_powered_off": true
+    },
+    "ok": false,
+    "requalified_before": [],
+    "requalified_after": true,
+    "target": "nrf52840dk/nrf52840"
+  },
+  {
+    "cut": 1796413664.181163,
+    "station": "my-bench/nrf52840dk-a",
+    "attempt": "/private/tmp/claude-501/-Users-jberi-code-jigworks/1b85493a-3423-4052-940d-bfd7e7b49d96/scratchpad/m5home/results/runs/r_01M919H4EJSY3F6X2E7Y5PA6D6/jobs/j_01M919H5416C11Y5MDHJYP3KF2/attempts/1",
+    "label": "3",
+    "run_id": "r_01M919H4EJSY3F6X2E7Y5PA6D6",
+    "outcome": "passed",
+    "first_status": "broken",
+    "job_status": "passed",
+    "final_station": "my-bench/nrf52840dk-b",
+    "diagnoses": [
+      "device_gone"
+    ],
+    "checks": {
+      "broken_not_failed": true,
+      "station_diagnosis": true,
+      "requeued": true,
+      "sibling": true,
+      "station_suspect_or_quarantined": true,
+      "port_powered_off": true
+    },
+    "ok": true,
+    "requalified_before": [
+      "my-bench/nrf52840dk-b:ok"
+    ],
+    "requalified_after": true,
+    "target": "nrf52840dk/nrf52840"
+  },
+  {
+    "cut": 1796413942.283013,
+    "station": "my-bench/nrf52840dk-b",
+    "attempt": "/private/tmp/claude-501/-Users-jberi-code-jigworks/1b85493a-3423-4052-940d-bfd7e7b49d96/scratchpad/m5home/results/runs/r_01M919SMVK40TKYZ1VF8YCXZHY/jobs/j_01M919SNHVY7CWH6MF0WCZS3SX/attempts/1",
+    "label": "4",
+    "run_id": "r_01M919SMVK40TKYZ1VF8YCXZHY",
+    "outcome": "passed",
+    "first_status": "broken",
+    "job_status": "passed",
+    "final_station": "my-bench/nrf52840dk-a",
+    "diagnoses": [
+      "device_gone"
+    ],
+    "checks": {
+      "broken_not_failed": true,
+      "station_diagnosis": true,
+      "requeued": true,
+      "sibling": true,
+      "station_suspect_or_quarantined": true,
+      "port_powered_off": true
+    },
+    "ok": true,
+    "requalified_before": [],
+    "requalified_after": true,
+    "target": "nrf52840dk/nrf52840"
+  }
+]

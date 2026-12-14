@@ -1,0 +1,45 @@
+[
+  {
+    "cut": 1796417279.2905521,
+    "station": "opi-bench/frdm-mcxa153-a",
+    "attempt": "/private/tmp/claude-501/-Users-jberi-code-jigworks/1b85493a-3423-4052-940d-bfd7e7b49d96/scratchpad/m5home/results/runs/r_01M91CZD2TC6E0YB8FNMDK4A7X/jobs/j_01M91CZEGFHPJETMJDBJ9GYFTK/attempts/1",
+    "agent": "opi",
+    "run_id": "r_01M91CZD2TC6E0YB8FNMDK4A7X",
+    "outcome": "passed",
+    "first_status": "broken",
+    "diagnoses": [
+      "agent_unreachable"
+    ],
+    "checks": {
+      "broken_not_failed": true,
+      "station_diagnosis": true,
+      "out_long_enough": false,
+      "station_suspect": true,
+      "agent_back": true,
+      "station_ready_again": true
+    },
+    "ok": false
+  },
+  {
+    "cut": 1796417687.8174489,
+    "station": "opi-bench/frdm-mcxa153-a",
+    "attempt": "/private/tmp/claude-501/-Users-jberi-code-jigworks/1b85493a-3423-4052-940d-bfd7e7b49d96/scratchpad/m5home/results/runs/r_01M91DBV3ERA3HABJ5XKDZ3H7B/jobs/j_01M91DBWFGNHMN4YNH11QTYTQE/attempts/1",
+    "agent": "opi",
+    "run_id": "r_01M91DBV3ERA3HABJ5XKDZ3H7B",
+    "outcome": "passed",
+    "first_status": "broken",
+    "diagnoses": [
+      "agent_unreachable",
+      "teardown_failed"
+    ],
+    "checks": {
+      "broken_not_failed": true,
+      "station_diagnosis": true,
+      "out_long_enough": true,
+      "station_suspect": true,
+      "agent_back": true,
+      "station_ready_again": true
+    },
+    "ok": true
+  }
+]
