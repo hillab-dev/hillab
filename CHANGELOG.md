@@ -114,7 +114,6 @@ stations' timeline.
 
 ### Fixed (M5 review)
 
-<!-- stream F -->
 * A job that needs several stations (a multi-node topology) could take its second station
   ahead of a higher-priority job waiting for it, with fair share on or off. It now takes all
   its stations at once, and only when it would get each of them.
@@ -129,7 +128,6 @@ stations' timeline.
   only succeeds on a run still queued; otherwise the next one is picked.
 * A station's `agent_back` event (its agent answers again) was in the index only, not in its
   `history.jsonl`, so `jigworks index rebuild` lost it. It is now in both.
-<!-- stream H -->
 * The timeline's project filter (`/timeline?project=`, `jigworks timeline --project`) no longer
   reveals another project's use of your stations: asking for a project you can't read gives
   the same empty answer as a project with no runs, where before it showed that project's busy
@@ -158,7 +156,6 @@ stations' timeline.
   and `--url` refuses a longer list, pointing to the coordinator's own index.
 * The MCP server's `test_history` tool takes `until`, `lab` and `station`, and
   `station_timeline` takes `station` and `project`, as the API and the CLI do.
-<!-- stream S -->
 * The mirror no longer uploads a run while one of its attempts that had secrets is still
   unredacted, and the daemon starts the mirror only after it has redacted what a stopped daemon
   left behind.
@@ -184,7 +181,6 @@ stations' timeline.
 * Commands that only read the index (`status`, `history`, `report`, `store status`,
   `lab list`, `audit`...) no longer migrate it under a running older daemon: they ask you to
   restart the daemon or rebuild the index.
-<!-- stream O -->
 * A relative `inventory:` in `config.yaml` is relative to the home, for the daemon and for
   backups alike (the daemon used to take it relative to its working directory). An inventory
   that would take in the home itself, the index, a cache or other kept files (`inventory: .`)
