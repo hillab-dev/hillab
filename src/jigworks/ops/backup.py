@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
 import os
 import re
 import socket
@@ -39,7 +40,7 @@ from jigworks.util.timefmt import iso
 TEMP_RE = re.compile(r"^\..+\.[a-z0-9_]{8}$")
 SKIP_SUFFIXES = (".lock", ".tmp", ".partial", ".sock")
 EXTERNAL = "external"
-RUN_JSON = re.compile(r"^results/runs/[^/]+/run\.json$")
+RUN_JSON = re.compile(r"^results/runs/([^/]+)/run\.json$")
 
 
 @dataclass(frozen=True)
@@ -136,30 +137,28 @@ def sources(
     return out, external, left_out
 
 
-def _cut(path: Path, size: int) -> int:
-    """The length of ``path`` up to its last complete line, within its first ``size`` bytes."""
-    if size == 0:
-        return 0
-    with path.open("rb") as f:
-        pos = size
-        while pos > 0:
-            step = min(65536, pos)
-            f.seek(pos - step)
-            buf = f.read(step)
-            nl = buf.rfind(b"\n")
-            if nl >= 0:
-                return pos - step + nl + 1
-            pos -= step
+def _cut(f: IO[bytes], size: int) -> int:
+    """The length of ``f`` up to its last complete line, within its first ``size`` bytes."""
+    pos = size
+    while pos > 0:
+        step = min(65536, pos)
+        f.seek(pos - step)
+        buf = f.read(step)
+        nl = buf.rfind(b"\n")
+        if nl >= 0:
+            return pos - step + nl + 1
+        pos -= step
     return 0
 
 
 class _Hashing:
     """Reads at most ``limit`` bytes of ``f``, hashing them."""
 
-    def __init__(self, f: IO[bytes], limit: int):
+    def __init__(self, f: IO[bytes], limit: int, keep: bool = False):
         self.f = f
         self.left = limit
         self.h = hashlib.sha256()
+        self.kept: bytearray | None = bytearray() if keep else None
 
     def read(self, n: int = -1) -> bytes:
         if self.left <= 0:
@@ -168,6 +167,8 @@ class _Hashing:
         data = self.f.read(n)
         self.left -= len(data)
         self.h.update(data)
+        if self.kept is not None:
+            self.kept += data
         return data
 
 
@@ -180,15 +181,25 @@ def _spool(src: Source, tar: tarfile.TarFile, manifest: Manifest) -> None:
         st = os.fstat(f.fileno())  # this inode: an atomic replace meanwhile doesn't touch it
         size = st.st_size
         if src.cut_lines:
-            size = _cut(src.path, size)
+            size = _cut(f, size)
+            f.seek(0)
         info = tarfile.TarInfo(src.name)
         info.size = size
         info.mode = stat.S_IMODE(st.st_mode)
         info.mtime = int(st.st_mtime)
-        reader = _Hashing(f, size)
+        run = RUN_JSON.match(src.name)
+        reader = _Hashing(f, size, keep=bool(run))
         tar.addfile(info, reader)  # type: ignore[arg-type]  (read() is all it needs)
     digest = reader.h.hexdigest()
     manifest.members.append(Member(src.name, digest, size, info.mode, src.kind))
+    if run and reader.kept is not None:
+        manifest.runs += 1
+        try:
+            outcome = json.loads(bytes(reader.kept)).get("outcome")
+        except ValueError:
+            outcome = None
+        if outcome == "queued":  # a placeholder: no index row until it starts
+            manifest.queued.append(run.group(1))
     if src.kind == "log" and FILE_RE.match(src.path.name):
         raw = last_line(src.path, size) if size else None
         manifest.audit[src.path.name] = AuditTail(size, line_hash(raw) if raw else None)
@@ -223,7 +234,6 @@ def backup(
             for src in files:
                 _spool(src, body, manifest)
         manifest.counts = index_counts(home)
-        manifest.runs = sum(1 for m in manifest.members if RUN_JSON.match(m.name))
         spool.seek(0)
         with (
             tarfile.open(fileobj=spool, mode="r:") as body,

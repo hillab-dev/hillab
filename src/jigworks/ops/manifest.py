@@ -46,6 +46,8 @@ class Manifest:
     home: str
     index_backend: str | None  # sqlite, postgresql... (None: no index)
     runs: int  # run directories with a run.json
+    # runs queued then (placeholders: the index has no row for them, a rebuild has)
+    queued: list[str] = field(default_factory=list)
     counts: dict[str, int] | None = None  # Index.counts() once the files were read
     counts_before: dict[str, int] | None = None  # ... and before: equal when nothing ran
     audit: dict[str, AuditTail] = field(default_factory=dict)
@@ -85,6 +87,7 @@ class Manifest:
                 home=str(d["home"]),
                 index_backend=d.get("index_backend"),
                 runs=int(d["runs"]),
+                queued=list(d.get("queued") or []),
                 counts=d.get("counts"),
                 counts_before=d.get("counts_before"),
                 audit={k: AuditTail(**v) for k, v in (d.get("audit") or {}).items()},

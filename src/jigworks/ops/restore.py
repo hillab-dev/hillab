@@ -289,7 +289,8 @@ def _place(staging: Path, home: Home) -> int:
 
 def compare_counts(manifest: Manifest, got: dict[str, int]) -> dict[str, tuple[Any, int]]:
     """Each table's count against the manifest's: equal, or within what it was before and
-    after the files were read (a backup taken while runs wrote)."""
+    after the files were read (a backup taken while runs wrote). Runs that were queued have
+    no index row yet, but a rebuild makes one from their ``run.json``."""
     after = manifest.counts
     if after is None:
         return {}
@@ -297,6 +298,8 @@ def compare_counts(manifest: Manifest, got: dict[str, int]) -> dict[str, tuple[A
     out: dict[str, tuple[Any, int]] = {}
     for table, n in after.items():
         lo, hi = sorted((before.get(table, n), n))
+        if table == "run":
+            hi += len(manifest.queued)
         g = got.get(table, 0)
         if not lo <= g <= hi:
             out[table] = (n if lo == hi else [lo, hi], g)
