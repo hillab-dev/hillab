@@ -9,8 +9,9 @@ share between projects, PostgreSQL as the reference store with a mirror to objec
 container image, a system unit, health checks, backup and restore, and tests' history and the
 stations' timeline. Four independent reviews' findings are fixed (below).
 
-**Upgrading:** the index migrates itself on the daemon's first start; run every command from
-0.16.0 after that, as an older one refuses the newer index. Fair share is on by default, so
+**Upgrading:** the index migrates itself on the daemon's first start; upgrade every machine
+that opens the index (CLI, reports) to 0.16.0 too, as 0.15 knows nothing of the new tables.
+Fair share is on by default, so
 queued work from several projects no longer runs strictly oldest first
 (`scheduling.fair_share: false` keeps the old order). A relative `inventory:` in `config.yaml`
 is now relative to the home, not the daemon's working directory. To move an index to
