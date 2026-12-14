@@ -87,7 +87,14 @@ def lab_show(
         from jigworks.cli.common import read_index
 
         events = read_index(h).station_events(st.qualified_id, limit=20)
-    data = {"station": st.model_dump(), "state": state, "events": events}
+    from jigworks.station.drivers import experimental_drivers
+
+    data = {
+        "station": st.model_dump(),
+        "state": state,
+        "events": events,
+        "experimental": experimental_drivers(st),
+    }
     if json_out:
         emit_json("lab.show", data)
         return
@@ -105,6 +112,8 @@ def lab_show(
         typer.echo(f"  instrument {inst.id}: {inst.kind} via {inst.driver}")
     if st.canary:
         typer.echo(f"  canary: {st.canary.image} expects {st.canary.expect!r}")
+    for line in experimental_drivers(st):
+        typer.echo(f"  warning: {line}")
     for ev in events:
         typer.echo(f"  {ev['at']}  {ev['kind']:<12} {ev.get('detail') or ''}")
 
@@ -129,6 +138,7 @@ def lab_check(
 ) -> None:
     """Driver self-check per station, then (by default) power-cycle, flash the canary and expect its banner."""
     from jigworks.station.canary import run_canary
+    from jigworks.station.drivers import experimental_drivers
     from jigworks.station.drivers.base import DriverError
     from jigworks.station.handle import _power_up_for_console, check_power_wiring, open_station
     from jigworks.station.lock import StationBusy, StationLock
@@ -139,7 +149,12 @@ def lab_check(
     results = []
     all_ok = True
     for st in stations:
-        res: dict = {"station": st.qualified_id, "checks": [], "canary": None}
+        res: dict = {
+            "station": st.qualified_id,
+            "checks": [],
+            "canary": None,
+            "experimental": experimental_drivers(st),
+        }
         try:
             with StationLock(h.locks, st.qualified_id):
                 handle = open_station(st, open_consoles=False)
@@ -211,6 +226,8 @@ def lab_check(
                 )
             elif canary and not st.canary:
                 typer.echo("  [--] canary: none configured")
+            for line in res["experimental"]:
+                typer.echo(f"  [--] warning: {line}")
     if json_out:
         emit_json("lab.check", results, ok=all_ok)
     raise typer.Exit(0 if all_ok else 1)

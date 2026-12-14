@@ -41,7 +41,7 @@ def _check_quantity(v: str | int | float) -> str | int | float:
 Duration = Annotated[str | int, AfterValidator(_check_duration)]
 QuantityValue = Annotated[str | int | float, AfterValidator(_check_quantity)]
 
-Provider = Literal["lab", "qemu", "native_sim", "bsim", "renode"]
+Provider = Literal["lab", "qemu", "native_sim", "bsim"]
 Runner = Literal["jigworks", "twister", "pytest", "command", "ptest", "oeqa"]
 VariantKind = Literal["host", "emulated", "hardware"]
 
@@ -49,7 +49,6 @@ PROVIDER_KIND: dict[str, VariantKind] = {
     "native_sim": "host",
     "bsim": "host",
     "qemu": "emulated",
-    "renode": "emulated",
     "lab": "hardware",
 }
 
@@ -201,7 +200,7 @@ def _check_percent(v: str | int | float) -> str | int | float:
 
 Percent = Annotated[str | int | float, AfterValidator(_check_percent)]
 
-MediumKind = Literal["ble", "ieee802154", "ethernet", "ip", "uart", "wifi", "cellular"]
+MediumKind = Literal["ble", "ethernet", "ip"]
 
 
 class Impairment(StrictModel):
@@ -359,7 +358,6 @@ class Event(StrictModel):
     cron: str | None = None
     run: list[str] | None = None
     targets: list[str] | None = None
-    fail_fast: bool = False
 
 
 class Plan(StrictModel):

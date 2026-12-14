@@ -5,8 +5,52 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from jigworks.station.drivers.base import ActionLog, Console, DriverError, Exec, default_exec
+from jigworks.station.drivers.base import (
+    Action,
+    ActionLog,
+    Console,
+    DriverError,
+    Exec,
+    default_exec,
+)
 from jigworks.station.inventory import Device, DriverConfig, Instrument, Station
+from jigworks.util.timefmt import iso
+
+# Drivers that have never run on real hardware (decision 0019, Phase 4 D61). Using one is
+# allowed; `lab show` and `lab check` say so, and every action log that opens one records it.
+EXPERIMENTAL: dict[tuple[str, str], str] = {
+    ("flash", "fastboot"): "never run on a board",
+    ("meter", "ppk2"): "never run on a PPK2",
+}
+
+
+def _note_experimental(kind: str, driver: str, actions: ActionLog) -> None:
+    why = EXPERIMENTAL.get((kind, driver))
+    if why is not None:
+        actions.add(
+            Action(
+                at=iso(),
+                driver=driver,
+                action="experimental",
+                detail=f"{kind} driver {driver!r} is experimental: {why}",
+            )
+        )
+
+
+def experimental_drivers(station: Station) -> list[str]:
+    """One line per experimental driver the station uses, e.g. ``dut.flash: fastboot (...)``."""
+    out = []
+    for d in station.devices:
+        for kind in ("flash", "console", "power", "gpio"):
+            cfg = getattr(d, kind)
+            why = EXPERIMENTAL.get((kind, cfg.driver)) if cfg is not None else None
+            if why is not None:
+                out.append(f"{d.role}.{kind}: {cfg.driver} is experimental ({why})")
+    for inst in station.instruments:
+        why = EXPERIMENTAL.get((inst.kind, inst.driver or ""))
+        if why is not None:
+            out.append(f"{inst.id}: {inst.driver} is experimental ({why})")
+    return out
 
 
 def _settings(cfg: DriverConfig, device: Device) -> dict[str, Any]:
@@ -57,6 +101,7 @@ def make_flash(
         from jigworks.station.drivers.fastboot import FastbootFlash
 
         s.pop("serial", None)
+        _note_experimental("flash", "fastboot", actions)
         return FastbootFlash(actions=actions, exec_=exec_, **s)
     if cfg.driver == "recovery":
         from jigworks.station.drivers.recovery import RecoveryFlash
@@ -117,6 +162,7 @@ def make_meter(inst: Instrument, actions: ActionLog) -> Any:
     if inst.driver == "ppk2":
         from jigworks.station.drivers.meter import Ppk2Meter
 
+        _note_experimental("meter", "ppk2", actions)
         return Ppk2Meter(actions=actions, **s)
     if inst.driver == "ina219":
         from jigworks.station.drivers.meter import Ina219Meter

@@ -67,12 +67,15 @@ nav:
           - decisions/0016-identity-secrets-audit.md
           - decisions/0017-fair-share-and-production-store.md
           - decisions/0018-second-lab-and-production-prs.md
+          - decisions/0019-hardware-loop-identity.md
       - Phase 1 plan: implementation_plan.md
       - Phase 2a plan: phase2a_plan.md
       - Phase 2b plan: phase2b_plan.md
       - Phase 3 plan: phase3_plan.md
       - "Phase 3 M4: running in parallel": m4_plan.md
       - "Phase 3 M5: running in parallel": m5_plan.md
+      - Phase 4 plan: phase4_plan.md
+      - "Drift audit (Dec 14 2026)": audits/2026-12-14-drift.md
   - Contributing: developing.md
   - Changelog: changelog.md
 

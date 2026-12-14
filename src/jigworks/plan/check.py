@@ -641,13 +641,6 @@ def _check_events(lp: LoadedPlan, plan: Plan) -> None:
 
             if not croniter.is_valid(ev.cron):
                 lp.diag("error", "event_cron", f"event {name!r}: invalid cron {ev.cron!r}", *loc)
-        if ev.fail_fast:
-            lp.diag(
-                "warning",
-                "unsupported",
-                f"event {name!r}: fail_fast is not implemented yet and is ignored",
-                *loc,
-            )
         try:
             selection = parse_selection(plan, ev.run)
         except CompileError as e:

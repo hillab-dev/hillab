@@ -337,11 +337,6 @@
           "default": null,
           "title": "Cron"
         },
-        "fail_fast": {
-          "default": false,
-          "title": "Fail Fast",
-          "type": "boolean"
-        },
         "run": {
           "anyOf": [
             {
@@ -704,12 +699,8 @@
         "kind": {
           "enum": [
             "ble",
-            "ieee802154",
             "ethernet",
-            "ip",
-            "uart",
-            "wifi",
-            "cellular"
+            "ip"
           ],
           "title": "Kind",
           "type": "string"
@@ -964,8 +955,7 @@
                 "lab",
                 "qemu",
                 "native_sim",
-                "bsim",
-                "renode"
+                "bsim"
               ],
               "type": "string"
             },
@@ -1024,8 +1014,7 @@
             "lab",
             "qemu",
             "native_sim",
-            "bsim",
-            "renode"
+            "bsim"
           ],
           "title": "Provider",
           "type": "string"

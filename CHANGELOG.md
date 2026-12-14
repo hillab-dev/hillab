@@ -4,6 +4,32 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+Phase 4 begins ([decision 0019](https://jigworks-dev.github.io/jigworks/decisions/0019-hardware-loop-identity/): Jigworks is a
+hardware loop; the CI service is optional and pluggable). M0: the docs say what the code does.
+
+### Changed (breaking)
+
+- The plan schema no longer accepts what was declared but never built: provider `renode`;
+  media `ieee802154`, `uart`, `wifi` and `cellular`; `events.<event>.fail_fast`. A plan using
+  one now fails `jigworks check` with a schema error instead of a warning or a later refusal.
+
+### Added
+
+- `fastboot` (flash) and `ppk2` (meter) are marked experimental: neither has run on hardware.
+  `jigworks lab show` and `lab check` (and their `--json`) list a station's experimental
+  drivers, and opening one writes an `experimental` entry to the attempt's action log.
+- A test fails if the README or docs name a `jigworks` command or a `driver:` that doesn't
+  exist.
+
+### Docs
+
+- The specification, README, concept mapping, plan format and adopting pages rewritten to
+  match the code: the new identity and stance on upstreams (Labgrid added), "Target" for every
+  build system, what is built versus designed for drivers, media, Linux boards, flaky tests,
+  known issues and categories, and a README command table that lists every command.
+- The drift audit (`docs/audits/`), its bench evidence (`docs/evidence/`), decision 0019 and
+  the Phase 4 plan.
+
 ### Fixed
 
 - `tests/bench/fork_pr_check.py`: a job the coordinator refused when it made the waiting run
@@ -12,7 +38,7 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## 0.16.1 (Phase 3 M6 tools: audit reconcile, the two-lab soak, the fork-PR kit)
 
-Tools for milestone M6 ([decision 0018](docs/decisions/0018-second-lab-and-production-prs.md)):
+Tools for milestone M6 ([decision 0018](https://jigworks-dev.github.io/jigworks/decisions/0018-second-lab-and-production-prs/)):
 `jigworks audit reconcile`, and bench scripts for the two-lab soak, the lab boundary and a live
 fork PR. Runs without a daemon now write the audit log, and a CI job runs the sandbox's
 conformance suite in rootless Podman, which found and fixed two bugs below.
@@ -27,7 +53,7 @@ conformance suite in rootless Podman, which found and fixed two bugs below.
   tree: leases against the attempts that held stations, approvals and overrides against runs,
   drains, returns, quarantines and requalifies against stations' histories, and deliveries
   against the secrets attempts got. Files only, so it works on a restored backup; exit 1 on a
-  mismatch ([decision 0018](docs/decisions/0018-second-lab-and-production-prs.md), section 4;
+  mismatch ([decision 0018](https://jigworks-dev.github.io/jigworks/decisions/0018-second-lab-and-production-prs/), section 4;
   docs: operating, "The audit log").
 * A job's `lease.granted` and `lease.released` events name their attempt (`attempt`).
 * `jigworks run` and `jigworks repro` with no daemon, and `jigworks lab requalify` and
@@ -57,7 +83,7 @@ conformance suite in rootless Podman, which found and fixed two bugs below.
 
 ## 0.16.0 (Phase 3 M5: fair share and the production coordinator)
 
-Phase 3 M5 ([decision 0017](docs/decisions/0017-fair-share-and-production-store.md)): fair
+Phase 3 M5 ([decision 0017](https://jigworks-dev.github.io/jigworks/decisions/0017-fair-share-and-production-store/)): fair
 share between projects, PostgreSQL as the reference store with a mirror to object storage, a
 container image, a system unit, health checks, backup and restore, and tests' history and the
 stations' timeline. Four independent reviews' findings are fixed (below).

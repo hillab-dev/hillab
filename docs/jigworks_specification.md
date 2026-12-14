@@ -1,16 +1,23 @@
 # Jigworks: Specification
 
-Dec 1, 2026 · @Jonathan Beri
+Dec 1, 2026 · @Jonathan Beri · Revised Dec 14, 2026 ([decision 0019](decisions/0019-hardware-loop-identity.md): the hardware loop)
 
 ## Summary
 
-**Jigworks** is an open-source, purpose-built CI/CD system for embedded software, starting with Zephyr RTOS, ESP-IDF ([decision 0007](decisions/0007-esp-idf.md)) and embedded Linux built with Yocto. It is built from first principles as one small, consistent system that takes the best ideas from three established projects without depending on any of them:
+**Jigworks** is an open-source, purpose-built **hardware loop** for embedded systems, MCU to Linux: it builds the confidence that firmware works on real boards. It starts with Zephyr RTOS, ESP-IDF ([decision 0007](decisions/0007-esp-idf.md)) and embedded Linux built with Yocto. It rests on four pillars:
 
-- **Jumpstarter** for how hardware is reached, shared and leased.
+- **Flakiness is first-class.** Lab faults are told apart from code faults in the execution path, and flaky tests are tracked, muted with an owner and an expiry, and never hidden.
+- **Physical device interfaces:** power, serial, debug probes, flashing, SD mux, USB, GPIO and boot mode, behind an open driver model.
+- **Networking:** remote rigs behind NAT, lab-to-coordinator reachability and link quality, and networking for the devices under test.
+- **One model for MCU and Linux:** the same plan, station handle, test record and report for a microcontroller and a Linux board.
+
+A team uses it from the CI it already has (`jigworks submit` hands hardware work to Jigworks and waits for the verdict), from a developer's laptop, or on its own with no other services: one coordinator, SQLite and a results directory. Its own orchestration (plans, runs, variants, gates, triggers) stays for that simple setup. The CI service around it (login and roles, secrets, audit, fair share, object storage, sandboxed workers, forge integrations) is optional and pluggable ([decision 0019](decisions/0019-hardware-loop-identity.md)).
+
+Jigworks is built from first principles under one vocabulary, one data model and one CLI, taking the best ideas from four established projects and aiming to replace them natively, without depending on any of them:
+
+- **Jumpstarter** and **Labgrid** for how hardware is reached, shared, leased and booted.
 - **OpenHTF** for how a hardware test is structured, measured and recorded.
 - **Allure** for how results are reported, categorized and tracked over time.
-
-The north star is an amalgamation of those three ideas, and other valuable ideas from other projects, under one vocabulary, one data model and one CLI, plus the orchestration layer none of them provide: plans, runs, variants and gates for CI. The POC is a single Python package with its own minimal hardware drivers, SQLite and a results directory. It needs no forge, no CI server, no Kubernetes and none of the three projects.
 
 ### Problem
 
@@ -29,10 +36,10 @@ Teams glue these together with bespoke scripts, and the seams are where trust br
 1. **One coherent model.** Stations, tests, results and orchestration share one vocabulary and one data model, so nothing is lost at the seams.
 2. **One plan, any context.** The same repo-local plan runs on a laptop, a single bench or many labs, with identical semantics.
 3. **Stations as first-class resources.** Boards, probes, power and instruments are inventoried, matched by capability, leased, health-checked and quarantined.
-4. **Trustworthy signal.** Diagnoses separate lab failures from code failures; flaky and infra results are shown honestly and never turn a PR red on their own.
+4. **Trustworthy signal.** Diagnoses separate lab failures from code failures; flaky and infra results are shown honestly and never turn a PR red on their own. Today this holds for lab failures; flaky tests and known issues gating is Phase 4's M4 ([plan](phase4_plan.md)).
 5. **Measurements, not just pass/fail.** Tests declare what they measure, with units and limits; size, power and timing are tracked over time with regression gates.
 6. **Any environment, any order the team chooses.** A test can run on the host, in an emulator or on hardware, or all three. Teams decide which variants run on which event and whether anything waits on anything else; Jigworks imposes no tiers.
-7. **Grow by iteration.** Every layer starts minimal and earns features through use, keeping the system small enough for one maintainer to understand.
+7. **Grow by iteration.** Every layer starts minimal and earns features through use, keeping the core small enough for one maintainer to understand. Optional plug-ins carry what the simple setup doesn't need.
 
 ### Non-goals
 
@@ -40,13 +47,14 @@ Teams glue these together with bespoke scripts, and the seams are where trust br
 - Manufacturing-line features: operator prompts, serial-number scanning, MES integration.
 - Production fleet management or OTA delivery.
 - A hardware product. Reference bench designs are documentation.
-- Feature parity with Jumpstarter, OpenHTF or Allure. Each is the reference for its layer, not the target.
-- Operating a hosted public lab. Jigworks is designed so one can be run (multi-tenant labs, approval gates for untrusted PRs, quarantine), and the intended operators are silicon vendors and board makers running public labs for their own boards. The project's own reference bench runs only Jigworks's CI and is documented so others can copy it. The project would operate a shared lab only under the rule in **Public labs** (Roadmap).
+- Format compatibility with Jumpstarter, Labgrid, OpenHTF or Allure. Jigworks replaces what they do natively; an exporter or importer is added only where it turns out to be useful ([decision 0019](decisions/0019-hardware-loop-identity.md)).
+- Operating a hosted public lab. Jigworks's optional service layer is designed so one can be run (multi-tenant labs, approval gates for untrusted PRs, quarantine), and the intended operators are silicon vendors and board makers running public labs for their own boards. The project's own reference bench runs only Jigworks's CI and is documented so others can copy it. The project would operate a shared lab only under the rule in **Public labs** (Roadmap).
 
 ### Principles
 
 - **First principles, borrowed words.** Design each layer from the problem; use the inspiring project's term when the meaning matches.
-- **Core is a library.** Plan, scheduler, test kit and results model have no forge, CI or vendor-tool imports. Vendor specifics live in drivers and adapters.
+- **Core is a library.** Plan, scheduler, test kit and results model have no forge, CI or vendor-tool imports. Vendor specifics live in drivers and adapters. (Not true today: the scheduler and records import the service layer; Phase 4's M1 restores it.)
+- **The service is optional.** Login, secrets, audit, fair share, object storage, sandboxed workers and forge integrations are plug-ins. Core works without any of them.
 - **Everything is a file.** Plans, inventory, test records and reports are plain files plus SQLite.
 - **Local-first.** Every feature works from the CLI on one machine before it works as a service.
 - **Fail safe on hardware.** Every lease ends in station teardown, whatever happens. Test teardown phases run whenever the test's setup completed; station teardown covers everything else.
@@ -72,7 +80,7 @@ Teams glue these together with bespoke scripts, and the seams are where trust br
 2. **Nightly matrix.** Every test on every matching station, with measurement trends and a flaky-test list in the report.
 3. **Reproduce locally.** `jigworks repro <job-id>` flashes the same artifact to a board on the developer's desk and runs the same test.
 4. **Bad hardware.** A station's canary fails twice; it is quarantined, its jobs move to a sibling, and the lab maintainer is notified.
-5. **Release gate.** A tag runs the full suite plus power and size limits, signs the image and records provenance.
+5. **Release gate.** A tag runs the full suite plus power and size limits and records provenance. (Signing the image is not built; it is deferred until after Phase 4's demo.)
 6. **Agentic loop.** An agent edits a driver, calls `jigworks run --json`, reads the test record and attachments, and retries, with real hardware as the oracle.
 
 ## The unified model
@@ -88,7 +96,7 @@ Jigworks has one vocabulary across five layers: orchestration, station, topology
 | Job | One unit of scheduled work: a build, or one variant of a test on one target |
 | Variant | One way to run a test, naming a provider and its settings, e.g. `sim` on BabbleSim and `hw` on the lab. Its variant kind (`host`, `emulated`, `hardware`) comes from the provider and is used for filtering, never ordering |
 | Needs | An optional dependency from one test on others; the only way ordering enters a run |
-| Target | A Zephyr board identifier plus revision, e.g. `nrf52840dk/nrf52840@B` |
+| Target | What a build is for, in its build system's terms: a Zephyr board identifier plus revision (`nrf52840dk/nrf52840@B`), an ESP-IDF chip (`esp32c3`) or a Yocto `MACHINE` (`imx93-11x11-lpddr4x-frdm`). Inventory devices declare the targets they run |
 | Artifact | A content-addressed build output plus its provenance |
 | Provenance | Commit, west manifest lock, SDK and tool versions, build flags, builder |
 | Gate | A run-level rule over test outcomes and measurements, e.g. ROM growth under 1%. Evaluates to `passed`, `failed` or `unknown` |
@@ -102,10 +110,10 @@ Jigworks has one vocabulary across five layers: orchestration, station, topology
 | --- | --- |
 | Lab | A set of stations at one site |
 | Station | A schedulable fixture: one or more device slots plus the instruments wired to them, served by one host |
-| Station agent | The process on the bench host that exposes a station's drivers (Jumpstarter calls this an exporter) |
+| Station agent | The process on the bench host that exposes a station's drivers (Jumpstarter calls this an exporter). It dials out to the coordinator, so the bench accepts no inbound connections |
 | Device | A physical board in inventory; becomes the DUT when a test runs on it |
 | Instrument | A non-DUT resource: power meter, logic analyzer, BLE peer, relay |
-| Driver | Code that implements one capability: `power`, `flash`, `console`, `gpio`, `meter` |
+| Driver | Code that implements one capability: `power`, `flash`, `console`, `gpio`, `meter`. Today the set of drivers is closed; Phase 4's M2 opens it to plug-ins |
 | Label | A key-value fact used for matching, e.g. `radio=ble`; set on a station (shared by its devices) or on a device |
 | Selector | A set of label constraints a test requires |
 | Lease | Exclusive, time-bounded hold on a station |
@@ -118,8 +126,8 @@ Jigworks has one vocabulary across five layers: orchestration, station, topology
 | --- | --- |
 | Topology | The nodes a test needs, by role, and the media connecting them |
 | Node | A role in a test, realized by a station or a simulated instance |
-| Medium | What connects nodes: `ble`, `ieee802154`, `ip`, `ethernet`, `uart`, `wifi`, `cellular`, or none |
-| Provider | What realizes a topology: `lab`, `qemu` (baseline), `native_sim`, `bsim`, `renode` |
+| Medium | What connects nodes: `ble`, `ip`, `ethernet`, or none. (`ieee802154`, `uart`, `wifi` and `cellular` are designed below but not built; the plan schema refuses them until they are) |
+| Provider | What realizes a topology: `lab`, `qemu` (baseline), `native_sim`, `bsim`. (`renode` is not built) |
 | Instance | One simulated node process, created for one test |
 | Network fixture | The provider's realization of a medium: bridges, services, shield boxes, attenuators |
 | Impairment | A declared network condition: delay, jitter, loss, attenuation |
@@ -131,7 +139,7 @@ Jigworks has one vocabulary across five layers: orchestration, station, topology
 | --- | --- |
 | DUT | The device under test within one test execution; identified by `dut_id`, a board-intrinsic ID (e.g. nRF FICR device ID, ESP32 eFuse MAC) when the flash driver can read one, otherwise the probe serial |
 | Test | A named, ordered sequence of phases declared in the plan and implemented in code |
-| Phase | One step of a test: a function with a result (`continue`, `stop`, `repeat`, `skip`, `fail`) |
+| Phase | One step of a test: a function with a result (`continue`, `stop`, `repeat`, `skip`, `fail`). Today `stop` ends the test as passed and `fail` skips the remaining phases, unlike OpenHTF; Phase 4's M5 changes them to OpenHTF's meanings |
 | Setup / teardown | Phases that bracket the main phases; teardown always runs if setup succeeded |
 | Checkpoint | A point that stops the test (or subtest) if earlier phases failed |
 | Subtest | A named group of phases whose failure doesn't stop the others |
@@ -147,10 +155,10 @@ Jigworks has one vocabulary across five layers: orchestration, station, topology
 | Term | Meaning |
 | --- | --- |
 | Status | `passed`, `failed`, `broken` (not the code's fault: station, infrastructure or test defect), `skipped` |
-| Category | A named class of failures matched by rules over status, diagnoses and messages |
+| Category | A named class of failures. Today failures are grouped by diagnosis code; rules over status, diagnoses and messages (see Categories) are not built |
 | History | A test's outcomes and measurements across past runs, keyed by its history key (see Results tree) |
-| Flaky | A test that both failed and passed on the same artifact and variant, across `retries` or recent runs. Station-caused `broken` attempts never make a test flaky |
-| Known issue | A failure linked to a tracked bug, shown but not counted against the run |
+| Flaky | A test that both failed and passed on the same artifact and variant. Today the record's `flaky` flag means "failed, then passed on a retry in the same run", and the report separately notes recent runs that both passed and failed on one artifact; nothing gates on either. Phase 4's M4 stores one cross-run definition. Station-caused `broken` attempts never make a test flaky |
+| Known issue | A failure linked to a tracked bug (`jigworks triage link`). Today it is shown next to the failure but still counts against the run; Phase 4's M4 adds `known_issues:` in the plan, with owner and expiry, which gates honour |
 | Environment | Facts about where the run happened: lab, station, toolchain, host |
 | Owner, severity | Labels on tests for routing and prioritizing failures |
 | Report | The generated human view of runs, tests, history, trends and stations |
@@ -262,7 +270,6 @@ gates:
 events:
   pr:
     run: [unit, "smoke:emu"]        # this team keeps PRs off hardware
-    fail_fast: true
   push:
     branches: [main]
     run: [unit, smoke, ble-power]   # both smoke variants; ble-power needs smoke
@@ -277,10 +284,10 @@ events:
 | top level | `schema_version`, `name`, `include` | `include` pulls shared fragments from a path or pinned git ref |
 | `defaults` | `toolchain`, `manifest`, `timeout`, `env` | Inherited by builds and tests |
 | `builds[]` | `id`, `source`, `targets`, `extra_args`, `snippets`, `artifacts`, `command` | One job per target; built-in measurements `rom_bytes`, `ram_bytes`, `build_time` |
-| `tests[]` | `id`, `build`, `runner`, `entry`/`args`, `topology`, `variants`, `needs`, `targets`, `timeout`, `retries`, `owner`, `severity` | Runners: `jigworks`, `twister`, `pytest`, `command`. Each variant names a `provider` plus its settings (`requires` for `lab`, `target` for `qemu`, `seed` for `bsim`) |
+| `tests[]` | `id`, `build`, `runner`, `entry`/`args`, `topology`, `variants`, `needs`, `targets`, `timeout`, `retries`, `owner`, `severity` | Runners: `jigworks`, `twister`, `pytest`, `command`, `ptest`, `oeqa`. Each variant names a `provider` plus its settings (`requires` for `lab`, `target` for `qemu`, `seed` for `bsim`) |
 | `tests[].limits` | measurement name → `min`, `max`, `marginal_min`, `marginal_max`, `equals`, `regex` | Units parsed from values (`15uA`, `2s`) |
 | `gates[]` | `id`, `measurement` or `tests`, `targets`, `rule`, `baseline` | Tiny expression grammar, not a language. See Gate evaluation |
-| `events.<event>` | `branches`, `tags`, `cron`, `run`, `targets`, `fail_fast` | Built-in events: `push`, `pr`, `tag`, `manual`. Any other name is a scheduled event and requires `cron` (e.g. `nightly`, `weekly-soak`). `run` lists tests or `test:variant`; omitted means every test and variant |
+| `events.<event>` | `branches`, `tags`, `cron`, `run`, `targets` | Built-in events: `push`, `pr`, `tag`, `manual`. Any other name is a scheduled event and requires `cron` (e.g. `nightly`, `weekly-soak`). `run` lists tests or `test:variant`; omitted means every test and variant |
 
 ### Selectors
 
@@ -326,23 +333,25 @@ stations:
 
 A driver implements one capability with a small, typed interface. POC drivers shell out to standard tools; each driver is a few hundred lines at most.
 
-| Capability | Interface | POC drivers | Later |
+| Capability | Interface | Built (Dec 2026) | Not built yet |
 | --- | --- | --- | --- |
-| `power` | `on()`, `off()`, `cycle()` | `uhubctl` (per-port USB power), `none` | GPIO relay, network PDU, programmable supply |
-| `flash` | `flash(artifact)`, `erase()`, `reset()`, `device_id()` | `west` (wraps `west flash` runners; nrfutil/jlink for Nordic DKs), `pyocd`, `openocd`, `esptool` | J-Link Commander, picotool |
-| `console` | `open()` → stream, `expect(pattern, timeout)`, `send(bytes)` | `serial` (pyserial), RTT via pyOCD | Network serial, multiplexed console |
-| `gpio` | `set()`, `get()`, `wait_edge()` | `libgpiod` on the bench host | I2C/SPI stimulus, USB GPIO adapters |
-| `meter` | `sample(rate, duration)` → series | (Phase 2a) | PPK2, Joulescope, scope via SCPI |
-| storage | write(image), select(host \| dut) | (Phase 2b) | SD-card mux, USB mass storage, fastboot, uuu |
-| shell | run(cmd), put(file), get(file) | (Phase 2b) | SSH, serial login shell |
-| `ble_peer` | `advertise()`, `connect(addr)`, `pair()`, `inject(fault)` | (Phase 2b) | Bumble host on a USB controller dongle |
+| `power` | `on()`, `off()`, `cycle()` | `uhubctl` (per-port USB power), `none` | GPIO relay, network PDU, smart plug, programmable supply (Phase 4) |
+| `flash` | `flash(artifact)`, `erase()`, `reset()`, `device_id()` | `west` (wraps `west flash` runners: nrfutil, jlink, pyocd, openocd), `pyocd`, `esptool`, `recovery` (i.MX: U-Boot over USB, then the disk image), `fastboot` (experimental: never run on a board) | J-Link, ST-Link and probe-rs drivers of their own, picotool |
+| `console` | `open()` → stream, `expect(pattern, timeout)`, `send(bytes)` | `serial` (pyserial: USB, path, `socket://`, `rfc2217://`; only USB is proven on hardware) | RTT, multiplexed console |
+| `gpio` | `set()`, `get()`, `wait_edge()` | `gpiod` (libgpiod on the bench host) | I2C/SPI stimulus, USB GPIO adapters, boot-mode straps |
+| `meter` | `sample(rate, duration)` → series | `ina219`, `ppk2` (experimental: never run on a PPK2) | Joulescope, scope via SCPI |
+| storage | write(image), select(host \| dut) | — | SD-card mux, USB mass storage (Phase 4, after the demo) |
+| shell | run(cmd), put(file), get(file) | — (console and SSH shells exist inside the Linux boot sequence and `oeqa`, not for tests) | `dut.shell` for tests (Phase 4's M5) |
+| `ble_peer` | `advertise()`, `connect(addr)`, `pair()`, `inject(fault)` | — | Bumble host on a USB controller dongle |
+
+Every driver has a `fake` twin for tests without hardware. Drivers are chosen by name from a fixed list today; Phase 4's M2 makes them plug-ins.
 
 All console output and driver actions are timestamped and attached to the test record automatically.
 
 ### Station agent
 
 - **Local mode (POC):** drivers are called in-process by the test runner. No daemon on the bench, no network.
-- **Remote mode (Phase 2a):** a small daemon on each bench host exposes its stations' drivers over plain HTTP, authenticated with a lease token. Consoles, meter samples and heartbeats stream over WebSocket. The contract is typed: an OpenAPI document for calls and a JSON Schema per stream message, generated from the same Python models as the rest of Jigworks. Any agent can be inspected with `curl` or a browser; a stream that needs more throughput can switch to a binary encoding on the same WebSocket.
+- **Remote mode (Phase 2a; dials out since Phase 3, D39):** a small daemon on each bench host exposes its stations' drivers, authenticated with a lease token. It opens one WebSocket to the coordinator and carries calls, consoles and artifacts over it, so nothing listens on the bench host. Consoles, meter samples and heartbeats stream over WebSocket. The contract is typed: an OpenAPI document for calls and a JSON Schema per stream message, generated from the same Python models as the rest of Jigworks. Any agent can be inspected with `curl` or a browser; a stream that needs more throughput can switch to a binary encoding on the same WebSocket.
 - The `Station` handle the test kit receives is identical in both modes.
 
 ### Station states
@@ -494,7 +503,6 @@ Jigworks imposes no order between environments. A test declares one or more **va
 | Default | Every selected job runs in parallel, as stations and workers allow |
 | `needs` | A test waits until the listed tests (each of their selected variants) pass. If any of them ends `failed` or `broken`, the dependent jobs are `skipped` with reason `needs_not_met`. An event that selects a test without the tests it needs is a `jigworks check` error: dependencies are never pulled in or ignored silently. A plain dependency graph the team owns |
 | Event selection | `events.<event>.run` lists tests or `test:variant`; omitted means every test and variant |
-| `fail_fast` | Opt-in per event: once any job fails, queued jobs in the run are cancelled |
 | Queue hint | When resources are free, the scheduler may start cheaper jobs first; it never holds a job back for that |
 
 Each variant has a **variant kind** derived from its provider. It drives filtering (`jigworks run --only hardware`) and reporting, never ordering. (The report's *environment* is a different thing: facts about where a run happened.)
@@ -502,7 +510,7 @@ Each variant has a **variant kind** derived from its provider. It drives filteri
 | Variant kind | Providers | Needs a station |
 | --- | --- | --- |
 | `host` | `native_sim`, `bsim`, plain host tests | No |
-| `emulated` | `qemu`, `renode` | No |
+| `emulated` | `qemu` | No |
 | `hardware` | `lab` | Yes |
 
 A test with only a `hw` variant goes straight to hardware. A team that wants "software before boards" writes that as `needs` or as event selection; it is a workflow choice, not a rule.
@@ -532,9 +540,9 @@ A test asks for a **topology**, not a station: the nodes it needs, by role, and 
 | Term | Meaning |
 | --- | --- |
 | Node | A role in a test (`dut`, `central`, `peripheral`, `gateway`); exposes the same `Station`-style handle with power, flash, console and I/O drivers. `t.dut` is the node with role `dut`, or the only node; other nodes are `t.node("<role>")` |
-| Medium | What connects nodes: `ble`, `ieee802154`, `ethernet`, `ip`, `uart`, `wifi`, `cellular`, or none. A topology has at most one medium |
+| Medium | What connects nodes: `ble`, `ethernet`, `ip`, or none. A topology has at most one medium. (`ieee802154`, `uart`, `wifi` and `cellular` are not built, and the plan schema refuses them) |
 | Topology | Named nodes and media, declared once in the plan and reused across variants |
-| Provider | What realizes a topology: `lab` (lease stations and fixtures), `qemu`, `native_sim`, `bsim`, `renode` |
+| Provider | What realizes a topology: `lab` (lease stations and fixtures), `qemu`, `native_sim`, `bsim` |
 | Instance | One running simulated node: a process with a console, created for one test and destroyed after |
 | Seed | The random seed a simulation runs with; recorded so a simulated failure can be replayed exactly |
 
@@ -545,10 +553,10 @@ Stations stay what they were: scarce physical fixtures in inventory. Simulated i
 | Provider | Nodes are | Media | Status |
 | --- | --- | --- | --- |
 | `qemu` | QEMU processes running `qemu_*` targets | none, `ethernet`/`ip` via TAP bridge or QEMU socket networking, `uart` via chardev | **Baseline.** Always available; POC (single node) |
-| `native_sim` | Native Linux executables | `ip` via TAP or the host stack | POC: single node with no medium, Twister runner only. Phase 2b: test kit and `ip` |
-| `bsim` | `*_bsim` executables (e.g. `nrf52_bsim`) attached to a BabbleSim PHY | `ble`, `ieee802154` | Phase 2b |
-| `renode` | Renode machines running the real board image | Renode wireless and Ethernet media | Phase 3 |
-| `lab` | Leased physical stations | Physical fixtures: shield boxes, switches, access points | POC (single node) |
+| `native_sim` | Native Linux executables | `ip` and `ethernet` via TAP on a bridge | POC: single node with no medium, Twister runner only. Phase 2b: test kit, several nodes, `ip`/`ethernet` with netem |
+| `bsim` | `*_bsim` executables (e.g. `nrf52_bsim`) attached to a BabbleSim PHY | `ble` (`ieee802154`: not built) | Phase 2b |
+| `renode` | Renode machines running the real board image | Renode wireless and Ethernet media | Not built; removed from the plan schema until it is |
+| `lab` | Leased physical stations | `ble` over the air between boards; physical fixtures (shield boxes, switches, access points) are not built | POC (single node); several stations per test since Phase 2b |
 
 QEMU is the baseline because every Zephyr developer can run it and it needs nothing but the SDK. Its limit is that QEMU targets are separate boards (`qemu_cortex_m3`, `qemu_x86`, `qemu_riscv32`), not the boards tested in hardware. Each provider therefore declares which targets it can realize, and a plan maps a topology's nodes to targets per provider. Renode is the path to running the exact hardware image in simulation.
 
@@ -620,6 +628,8 @@ A network is the medium of a topology, and it gets the same treatment as a stati
 
 ### Network fixtures
 
+**Status (Dec 2026):** only simulated `ip`/`ethernet` fixtures on `native_sim` (TAP, bridge, netem) and BabbleSim `ble` are built, plus `ble` over the air between lab boards. Physical fixtures, services, baseline checks and mid-test impairment below are design, not code.
+
 A **network fixture** is the provider-specific realization of a medium. It owns the links between nodes, any services the test needs on the network, and any **impairments** applied to it.
 
 | Medium | Simulated fixture | Physical fixture |
@@ -673,8 +683,8 @@ Because conditions are recorded, the report can separate "fails only at 2% loss"
 ### Phasing
 
 - **POC:** none beyond what a single QEMU node needs for console access.
-- **Phase 2b:** simulated `ip` fixtures (TAP, bridge, netem, services) and BabbleSim `ble` and `ieee802154`.
-- **Phase 3:** physical fixtures as leasable lab resources: shield boxes, attenuators, switch VLANs, access points.
+- **Phase 2b (built):** simulated `ip`/`ethernet` fixtures (TAP, bridge, netem) and BabbleSim `ble`. Not built: services, `ieee802154`.
+- **Phase 4, after the demo (M9):** DUT networking on hardware: a managed peer for Ethernet and Wi-Fi DUTs, then physical fixtures as leasable lab resources.
 
 ## Linux and Yocto targets
 
@@ -716,8 +726,8 @@ tests:
 
 ### Station and lifecycle differences
 
-- **Two more driver capabilities:** `storage` writes an image to the boot medium, and `shell` runs commands and moves files over SSH once the board has booted.
-- **Boot strategies:** a Labgrid-style state machine (off → bootloader → shell) defines how a station reaches a usable state, and the canary checks each step.
+- **Two more driver capabilities (not built yet):** `storage` writes an image to the boot medium, and `shell` runs commands and moves files over SSH once the board has booted. Today the one Linux board (FRDM-IMX93) is written by the `recovery` flash driver, and shells exist only inside the boot sequence and `oeqa`.
+- **Boot strategies:** a Labgrid-style state machine (off → bootloader → shell) defines how a station reaches a usable state, and the canary checks each step. Today it is one fixed U-Boot sequence; per-board strategies are Phase 4's M8.
 - **Known-good image on teardown:** when a test may have changed the rootfs, teardown reflashes or reverts to a recovery image before the station returns to `ready`.
 - **Built-in diagnosers:** `image_write_failed`, `bootloader_timeout`, `kernel_panic`, `login_timeout`, `ssh_unreachable`. All are station kind, so the job is `broken`, not `failed`.
 - **Lease reuse:** provisioning a full image takes minutes, not seconds, so Linux stations default to longer lease TTLs. A test may opt in with `share_lease: true`. The scheduler can then run consecutive jobs with the same image, all opted in, on one lease, with a reboot between them instead of a reflash; full station teardown runs when the lease ends. Lease reuse is never used for `untrusted` runs, since it weakens the station-poisoning control.
@@ -725,8 +735,8 @@ tests:
 ### Phasing
 
 - **POC:** Zephyr only.
-- **Phase 2b:** Yocto builds through kas; QEMU and SD-mux stations; ptest and oeqa runners.
-- **Phase 3:** network boot, `fastboot` and `uuu`, LTP and kselftest, A/B update testing.
+- **Phase 2b (built):** Yocto builds through kas; QEMU; one i.MX board through the `recovery` driver; ptest and oeqa runners; lease reuse. `fastboot` written but never run on a board. SD mux dropped ([decision 0012](decisions/0012-linux-stations.md)).
+- **Phase 4:** `dut.shell` for tests (M5); SD mux, boot-mode control, per-board boot strategies, barebox, an RPi-class board and network boot (M7–M8, after the demo). LTP, kselftest and A/B update testing later.
 
 ## Report layer: test records, history and reports
 
@@ -789,7 +799,7 @@ Every runner reports in its own hierarchy, so a test record holds a generic **ca
 | JUnit XML (generic) | testsuite → testcase |
 
 - A case has a status, duration, message, attachments and optional measurements.
-- **Identity is a path.** A case's path is runner + test id + case path, e.g. `ptest:glib-2.0/gdbus-connection`. The **history key** is that path plus variant and target, so `smoke:emu` and `smoke:hw` never share a history. History, flaky detection and categories therefore work at leaf precision for every runner, and simulated and hardware results are never mixed. Tests with impairments add a hash of the applied conditions to the key, so flaky detection compares like with like.
+- **Identity is a path.** A case's path is runner + test id + case path, e.g. `ptest:glib-2.0/gdbus-connection`. The **history key** is that path plus variant and target (today: test id, variant and target only, so a ptest job with hundreds of cases is one history line; the case path joins the key in Phase 4's M4), so `smoke:emu` and `smoke:hw` never share a history. History, flaky detection and categories therefore work at leaf precision for every runner, and simulated and hardware results are never mixed. Tests with impairments add a hash of the applied conditions to the key, so flaky detection compares like with like.
 - **Selection and gates accept any path prefix:** `unit`, `unit:kernel.semaphore`, `ptest:openssl`.
 - **The report collapses to the top level** with counts at every level, and expands on demand.
 - **Volume is bounded.** The index stores every non-passing case plus per-group counts; passing leaves stay in the record file and feed history in bulk, so runs with thousands of cases (common with ptest) don't bloat the database.
@@ -808,7 +818,7 @@ results/
         attachments/         # console logs, captures, dumps
 artifacts/sha256/<ab>/<hash>
 stations/<station-id>/history.jsonl
-categories.yaml              # failure categories (see below)
+categories.yaml              # failure categories (see below; not built)
 ```
 
 ### Index
@@ -834,7 +844,7 @@ categories.yaml              # failure categories (see below)
 
 ### Categories
 
-Categories group failures so a reader sees "12 failures: 9 × BLE pairing timeout, 3 × flash failed on nrf52-c" instead of 12 rows. They are declared rules, matched in order:
+Categories group failures so a reader sees "12 failures: 9 × BLE pairing timeout, 3 × flash failed on nrf52-c" instead of 12 rows. **Status:** today failures are grouped by diagnosis code; the rule file below is design, not code. They are declared rules, matched in order:
 
 ```yaml
 categories:
@@ -850,8 +860,8 @@ categories:
 
 - **History:** every test id carries its last N outcomes and measurement values per target, shown as a strip and a trend line.
 - **New vs. persistent:** a failure is marked new if the same history key passed in the baseline run (see Gate evaluation). If the baseline has no result for that key, or its result was `broken`, the failure is marked `new (no baseline)`.
-- **Flaky:** both `passed` and `failed` on the same artifact and history key, across `retries` or within the last N runs. `broken` attempts don't count. Shown with its rate; flagged as a station problem instead if failures cluster on one station.
-- **Known issues:** a failure linked to a bug (`jigworks triage link <job> <url> [--until DATE]`) is shown but excluded from gates until the optional `--until` date passes or the test passes.
+- **Flaky:** both `passed` and `failed` on the same artifact and history key, across `retries` or within the last N runs. `broken` attempts don't count. Shown with its rate; flagged as a station problem instead if failures cluster on one station. **Status:** two partial definitions exist today (see the glossary); the stored cross-run definition, its rate and gating are Phase 4's M4.
+- **Known issues:** a failure linked to a bug is shown but excluded from gates until a date passes or the test passes. **Status:** `jigworks triage link <key> <url>` shows the link next to matching failures; it has no expiry and gates don't read it. Phase 4's M4 replaces it with `known_issues:` in the plan.
 
 ### Report contents
 
@@ -908,7 +918,7 @@ The POC assumes a trusted lab on a trusted network and says so in the README. Th
 | Secrets scoping | Secrets bound to events and trust levels, short-lived tokens, never in untrusted jobs | Phase 3 |
 | AuthN / AuthZ | OIDC login; roles viewer, developer, maintainer, lab-admin | Phase 3 |
 | Audit log | Every lease, approval, quarantine and secret access recorded | Phase 3 |
-| Supply chain | Toolchain images pinned by digest; signed releases; artifact provenance | Phase 3 |
+| Supply chain | Toolchain images pinned by digest; signed releases; artifact provenance | Digests and provenance: built. Signing: deferred until after Phase 4's demo |
 
 Once the coordinator runs as its own service (Phase 3), it never executes project code. Only workers and station agents do, and a worker running untrusted code holds nothing beyond its own lease token. In the POC everything runs in one process, which is acceptable only under the trusted-lab assumption above.
 
@@ -932,7 +942,7 @@ The CLI is the primary interface for people and agents. Every command supports `
 | `jigworks lab lease <selector> [--for 30m]` | Hold a station interactively; drop into a Python shell with the station handle | Phase 2a |
 | `jigworks repro <job-id>` | Rebuild the job's exact conditions locally | Phase 2a |
 | `jigworks override <run-id> --reason R` | Accept an `incomplete` run as passed when only station failures remain; recorded with who and why | Phase 2a |
-| `jigworks triage link <job-id> <url> [--until DATE]` | Mark a failure as a known issue | Phase 2a |
+| `jigworks triage link <key> <url>` | Show an issue next to failures matching a diagnosis code or test id (no expiry; gates don't read it) | Phase 2a |
 | `jigworks agent` | Run the remote station agent on a bench host | Phase 2a |
 | `jigworks mcp` | MCP server exposing run, status, record, lease and repro | Phase 2a |
 
@@ -1012,7 +1022,7 @@ Python 3.11+, Typer, Pydantic, ruamel.yaml, SQLite, Jinja2, pyserial, pyOCD, esp
 
 ## Roadmap
 
-Jigworks grows one thin slice at a time. Each phase starts only when the previous gate is met by real use, and every gate includes a recorded review of what to borrow next from the inspirations.
+Jigworks grows one thin slice at a time, and every gate includes a recorded review of what to borrow next from the inspirations. The original rule, that each phase starts only when the previous gate is met by real use, was not kept: with no outside users yet, gates have been checked on the maintainer's reference bench and in CI ([0005](decisions/0005-phase2a-gate-without-outside-teams.md), [0018](decisions/0018-second-lab-and-production-prs.md)). [Decision 0019](decisions/0019-hardware-loop-identity.md) keeps that, records it plainly, and moves Phase 4 to one milestone at a time, each reviewed by the maintainer before the next starts.
 
 &#91;embedded content: roadmap · 4 phases, 3 gates\]
 
@@ -1021,10 +1031,10 @@ Jigworks grows one thin slice at a time. Each phase starts only when the previou
 | 1 · POC | All five POC success criteria pass on the reference bench | \~7 person-weeks |
 | 2a · Team-ready | Phase 2a's criteria pass on the reference bench: a clean-environment install rehearsal and a 100-run soak across bench agents stand in for outside teams ([decision 0005](decisions/0005-phase2a-gate-without-outside-teams.md)) | \~4 person-months |
 | 2b · ESP-IDF, Linux and simulation | One ESP-IDF project, one Yocto project and one multi-node BLE or IP test suite run in CI on QEMU/bsim and real boards ([plan](phase2b_plan.md); closed Dec 2026, [decision 0013](decisions/0013-phase2b-review.md)) | \~4–5 person-months |
-| 3 · Multi-lab service | Two or more labs on one coordinator; untrusted PRs gated in production | \~6–9 person-months |
-| 4 · Ecosystem | Ongoing; driven by contributors and adopters | Ongoing |
+| 3 · Multi-lab service | Two or more labs on one coordinator; untrusted PRs gated in production ([plan](phase3_plan.md); M1–M6 closed Dec 2026, built in days, not months; M7 supply chain deferred) | \~6–9 person-months (estimate) |
+| 4 · The hardware loop | Phase 4's success criteria on the reference bench and in CI, then a demo to potential users ([plan](phase4_plan.md), [decision 0019](decisions/0019-hardware-loop-identity.md)) | Not estimated |
 
-**Phase 2a** is everything outside teams need to adopt Jigworks on their own Zephyr labs: the remote station agent, `gpio` and `meter` drivers (so power and timing gates work on hardware), `repro`, `drain` and interactive leases, the pytest runner, webhooks, schedules and the API, forge and chat adapters, trust levels and approval, driver guardrails, and the MCP server. **Phase 2b** broadens what can be tested: ESP-IDF projects first (decision 0007), then Yocto through kas, storage and shell drivers, the test kit on `native_sim`, BabbleSim, multi-node topologies and simulated network fixtures. 2b may start in parallel once 2a's remote agent is stable, but the 2a gate doesn't wait on it. **Phase 3** adds, besides multi-lab coordination: the PostgreSQL backend, auth and roles, test sandboxing, IP mixed topologies, Renode and physical network fixtures.
+**Phase 2a** is everything outside teams need to adopt Jigworks on their own Zephyr labs: the remote station agent, `gpio` and `meter` drivers (so power and timing gates work on hardware), `repro`, `drain` and interactive leases, the pytest runner, webhooks, schedules and the API, forge and chat adapters, trust levels and approval, driver guardrails, and the MCP server. **Phase 2b** broadens what can be tested: ESP-IDF projects first (decision 0007), then Yocto through kas, the test kit on `native_sim`, BabbleSim, multi-node topologies and simulated network fixtures (storage and shell drivers were planned and not built; see Linux and Yocto targets). 2b may start in parallel once 2a's remote agent is stable, but the 2a gate doesn't wait on it. **Phase 3** added, besides multi-lab coordination: the PostgreSQL backend, auth and roles, secrets, an audit log, fair share, object storage and test sandboxing. Mixed topologies, Renode and physical network fixtures were not built. **Phase 4** turns Jigworks into the hardware loop of [decision 0019](decisions/0019-hardware-loop-identity.md): docs that match the code, a core/service boundary, open drivers, laptop access, flaky tests, pytest first, then a demo; hardware and Linux breadth after it.
 
 ### Public labs
 
@@ -1032,11 +1042,11 @@ The project doesn't plan to operate a hosted public lab. Phase 3's multi-lab coo
 
 ### Inspiration review at each gate
 
-Each gate ends with a short written review, kept in the repo under `docs/decisions/`. It answers the same questions for each of Jumpstarter, OpenHTF and Allure:
+Each gate ends with a short written review, kept in the repo under `docs/decisions/`. It answers the same questions for each of Jumpstarter, Labgrid, OpenHTF and Allure:
 
 1. **Borrow:** which of its features did users ask for, or would have avoided a real failure we saw? Those become candidate features for the next phase, designed in Jigworks's model.
 2. **Diverge:** where has Jigworks's model deliberately differed, and is the reason still valid?
-3. **Interoperate or replace:** has a Jigworks component grown to the point where reading or writing the other project's format, or using the project itself for that layer, would be less work and serve users better? Only a yes with evidence (maintenance cost, user requests, feature gap) moves this from a question to a roadmap item.
+3. **Replace:** what does a team using the project lose by moving to Jigworks, and which of those gaps is next? Jigworks replaces natively ([decision 0019](decisions/0019-hardware-loop-identity.md)); reading or writing the other project's format is added only where it is useful.
 
 The expected candidates to watch, based on today's understanding:
 
@@ -1044,7 +1054,8 @@ The expected candidates to watch, based on today's understanding:
 | --- | --- | --- |
 | Jumpstarter | Driver catalog breadth; network exporter design; lease selectors over many labs | Could its exporters serve as Jigworks stations? |
 | OpenHTF | Monitors, multi-dimensional measurements, diagnoser patterns, subtests | Could OpenHTF test records be imported, so production-test history sits beside CI history? |
-| Allure | Categories UX, history and retry views, timeline, environment widget | Could test records be exported for teams that already use Allure? |
+| Labgrid | Per-board boot strategies, SD mux and USB loaders, PDU breadth, `labgrid-client` style one-liners | Would a Labgrid team move their environment and pytest suites? |
+| Allure | Categories UX, history and retry views, timeline, environment widget, mute with expiry | Could test records be exported for teams that already use Allure? |
 
 ## Open-source project, risks and open questions
 
@@ -1067,7 +1078,7 @@ The expected candidates to watch, based on today's understanding:
 | Driver maintenance burden across probes and vendors | Medium | High | Wrap standard tools; keep drivers tiny; accept community drivers with tests on fake hardware |
 | Test kit overlaps with pytest habits | Medium | Medium | pytest runner in Phase 2a; the kit stays small and Pythonic |
 | Reference bench depends on proprietary J-Link software | Medium | Low | Document installing it; keep `pyocd` and `openocd` drivers for CMSIS-DAP boards |
-| Scope creep into a general CI engine | High | High | Non-goals; adapters stay thin |
+| Scope creep into a general CI engine | High (it happened in Phase 3: [audit](audits/2026-12-14-drift.md)) | High | Non-goals; the core/service boundary (Phase 4's M1); adapters and the service layer are optional plug-ins |
 | Format churn breaks adopters | Medium | High | `schema_version`, migrations, compatibility tests |
 | Solo-maintainer bus factor | High | Medium | Small core, clear docs, early co-maintainers from adopting teams |
 
@@ -1077,14 +1088,17 @@ None right now. Questions are added here as they come up and removed once decide
 
 ## Appendix: Inspirations and stance
 
-Jigworks borrows concepts and terms, not code or formats, from many open-source projects. No single project is the model for a layer: each layer draws on several sources, and every borrowed idea is cited to where it came from. Three projects are the primary references whose vocabulary Jigworks adopts most directly; the catalog that follows cites the rest, by layer.
+Jigworks borrows concepts and terms, not code or formats, from many open-source projects. No single project is the model for a layer: each layer draws on several sources, and every borrowed idea is cited to where it came from. Four projects are the primary references whose vocabulary Jigworks adopts most directly; the catalog that follows cites the rest, by layer.
 
 ### Stance on dependencies
 
-- **No runtime dependency** on Jumpstarter, OpenHTF or Allure, in the POC or in the vision described here.
-- **Same words, same meanings.** Where Jigworks uses one of their terms, it means what they mean, so people who know those projects feel at home. Where the meaning differs, Jigworks uses a different word.
-- **Own formats, kept simple.** Jigworks defines its own plan, test record and report data. They are designed to be easy to map to the others later, but compatibility is not a design constraint today.
-- **Revisit deliberately.** At each roadmap gate, the project reviews whether any inspiration has a feature worth adopting, and whether interoperability or replacement of a Jigworks component has become the better trade. Those decisions are recorded, not assumed.
+Revised Dec 14 2026 by [decision 0019](decisions/0019-hardware-loop-identity.md).
+
+- **Replace natively.** Jigworks aims to replace Jumpstarter, Labgrid, OpenHTF and Allure for embedded teams, with native features, not by wrapping them.
+- **No runtime dependency** on any of them.
+- **Same words, same meanings.** Where Jigworks uses one of their terms, it means what they mean, so people who know those projects feel at home. Where the meaning differs, Jigworks uses a different word, or says so (phase results today, see the glossary).
+- **Own formats, kept simple.** Jigworks defines its own plan, test record and report data. Export or import (an allure-results exporter, say) is not a goal; it is added where it turns out to be useful.
+- **Revisit deliberately.** At each roadmap gate, the project reviews what each inspiration does that Jigworks doesn't yet, and records the decision.
 
 ### Primary references
 
@@ -1092,6 +1106,7 @@ Jigworks borrows concepts and terms, not code or formats, from many open-source 
 | --- | --- | --- | --- |
 | Station | [Jumpstarter](https://jumpstarter.dev) | A host-side agent that exposes boards over the network; drivers per capability (power, flash, console, I/O); leases with labels and selectors; the same API for humans, scripts, CI and agents | Kubernetes CRDs and operator, gRPC protocol, controller/router split, its driver catalog |
 | Test | [OpenHTF](https://www.openhtf.com/concepts) | DUT and station identity; phases with setup and teardown; checkpoints and subtests; measurements with units, validators and marginal limits; monitors; diagnoses; attachments; one test record per run | Operator UI and prompts, plug lifecycle, its configuration system, its record format |
+| Station and boot | [Labgrid](https://labgrid.readthedocs.io) | Boot strategies as a state machine (off, bootloader, shell); drivers for power, SD mux, USB loaders and bootloaders; `labgrid-client` one-liners for people | Its environment YAML, its exporter's SSH reachability, its runtime |
 | Report | [Allure](https://allurereport.org) | Steps and attachments in reports; failure categories defined by rules; history and trends across runs; retries and flaky status shown honestly; environment and executor info; owners and severity labels | Its results file format, Java report generator, TestOps server |
 | Orchestration | (none of the three) | Plans, runs, jobs, variants, triggers, gates, provenance: Jigworks's own | n/a |
 

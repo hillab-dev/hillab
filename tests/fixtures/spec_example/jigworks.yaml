@@ -56,7 +56,6 @@ gates:
 events:
   pr:
     run: [unit, "smoke:emu"]        # this team keeps PRs off hardware
-    fail_fast: true
   push:
     branches: [main]
     run: [unit, smoke, ble-power]   # both smoke variants; ble-power needs smoke

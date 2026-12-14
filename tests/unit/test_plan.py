@@ -101,7 +101,7 @@ def test_qemu_variant_picks_qemu_targets(tmp_path):
         (('toolchain: "zephyr-sdk@0.17.4"', "toolchain: 0.17"), "schema"),
         (("build: app", "build: nope"), "unknown_build"),
         (("emu: { provider: qemu }", "emu: { provider: qemu, bogus: 1 }"), "schema"),
-        (("emu: { provider: qemu }", "emu: { provider: renode }"), "unsupported"),
+        (("emu: { provider: qemu }", "emu: { provider: renode }"), "schema"),
         (("board: nrf52840dk }", 'board: nrf52840dk, rev: ">=x1" }'), "selector"),
     ],
 )
@@ -140,7 +140,7 @@ def test_check_reports_line_numbers(tmp_path):
 def test_check_ambiguous_scalar_and_anchor(tmp_path):
     text = (
         BASE
-        + "events:\n  push:\n    branches: &b [main]\n  tag:\n    tags: *b\n    fail_fast: yes\n"
+        + "events:\n  push:\n    branches: &b [main]\n  tag:\n    tags: *b\n    cron: yes\n"
     )
     lp = load_plan(write_plan(tmp_path, text))
     msgs = " ".join(d.message for d in lp.diagnostics)

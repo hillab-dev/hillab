@@ -396,7 +396,7 @@ tests:
 | Key | Meaning |
 | --- | --- |
 | `nodes` | One or more `{ role, build }`. Roles are unique; a test's jobs run on the targets every node's build shares. `provider` per node is reserved for mixed topologies (Phase 3) |
-| `medium.kind` | `ip`, `ethernet`, `ble`, `ieee802154`, `uart`, `wifi` or `cellular`; at most one per topology |
+| `medium.kind` | `ip`, `ethernet` or `ble`; at most one per topology. (Other media are not built, and the schema refuses them) |
 | `medium.services` | Helper services started on the network (an echo server, a broker) |
 | `medium.impairments` | `{ link, delay, jitter, loss, duplicate, reorder, rate }`; `link` is two roles joined by `-` (`client-server`), or `*` for every link |
 
@@ -540,4 +540,4 @@ default branch (or the event's first literal `branches` entry) when the time pas
 coordinator's local time; times missed while the daemon was down aren't caught up.
 `jigworks run --event <name>` runs one by hand. `run` lists tests or `test:variant`;
 omitted means every test and variant. An event that selects a test without the tests it `needs`
-is an error. `targets` narrows the whole event. `fail_fast` is accepted and ignored for now.
+is an error. `targets` narrows the whole event.

@@ -2,24 +2,31 @@
 
 <!-- --8<-- [start:intro] -->
 
-Purpose-built CI/CD for embedded software, starting with Zephyr RTOS. One small Python package
-builds your firmware, tests it on the host, in QEMU and on real boards, records measurements and
-diagnoses, and tells you whether a failure is **your code** (`failed`) or **the lab** (`broken`).
+A purpose-built hardware loop for embedded systems, MCU to Linux. Jigworks flashes your firmware
+onto real boards (or QEMU and simulators), runs your tests, records measurements and diagnoses,
+and tells you whether a failure is **your code** (`failed`) or **the lab** (`broken`). Use it
+from the CI you already have (`jigworks submit`), from your laptop, or on its own with one small
+coordinator and no other services.
 
-* **One plan, any context.** `jigworks.yaml` lives in your repo and runs the same on a laptop,
-  a single bench or (later) many labs.
-* **Stations as first-class resources.** Boards, probes and power are inventoried, matched by
-  label, leased, health-checked with canaries and quarantined when they misbehave.
+* **Flakiness is first-class.** A lab failure is retried on a sibling board and never turns a run
+  red on its own; boards that misbehave are caught by canaries and quarantined.
+* **Real device interfaces.** USB power switching, serial consoles, flashing through west,
+  pyOCD, esptool and i.MX recovery, GPIO and current meters, on bench hosts that dial out to the
+  coordinator, so labs behind NAT just work.
+* **One model, MCU to Linux.** The same plan, station handle, test record and report for a Zephyr
+  or ESP-IDF board and a Yocto image.
 * **Measurements, not just pass/fail.** Tests declare measurements with units and limits; ROM and
   RAM are tracked per target with regression gates.
-* **Trustworthy signal.** A lab failure never turns a run red on its own.
 
-> **Status: team-ready (Phase 2a closed).** Zephyr; one coordinator with bench hosts running
-> `jigworks agent`; forge statuses, PR approval for forks, an HTTP API and an MCP server. Verified
-> on a reference bench of two hosts (nRF52840 DK, ESP32-C3, FRDM-MCXA153): 100 consecutive runs
-> across both with no lab failure reported as `failed`, and power cuts, cable pulls and network
-> cuts mid-test, each reported `broken`
-> ([review](https://jigworks-dev.github.io/jigworks/decisions/0006-phase2a-review/)). Documentation:
+> **Status: pre-1.0, Phase 4 (the hardware loop) starting.** Zephyr, ESP-IDF and Yocto (kas).
+> Proven on a reference bench: nRF52840 DK, nRF5340 DK, ESP32-C3, FRDM-MCXA153 and one Linux
+> board (FRDM-IMX93), with power cuts, cable pulls and network cuts mid-test each reported
+> `broken`, and a 100-run soak across two labs. Not built yet: SD mux, PDU or relay power,
+> boot-mode control, drivers from outside Jigworks, laptop access to lab boards, muting flaky
+> tests. `fastboot` and PPK2 are experimental (never run on hardware). An optional service layer
+> (login and roles, secrets, audit log, fair share, S3, sandboxed workers) is in the box but not
+> needed. Anything may change before 1.0 ([decision 0019](https://jigworks-dev.github.io/jigworks/decisions/0019-hardware-loop-identity/),
+> [Phase 4 plan](https://jigworks-dev.github.io/jigworks/phase4_plan/)). Documentation:
 > **[jigworks-dev.github.io/jigworks](https://jigworks-dev.github.io/jigworks/)**.
 
 <!-- --8<-- [end:intro] -->
@@ -225,7 +232,7 @@ coordinator doesn't count.
     t.measure("tick_period", t.dut.console.matched_at - t0)
 ```
 
-Stations with a **meter** (a Nordic PPK2) or **gpio** lines wired to the board give tests
+Stations with a **meter** (an INA219; a Nordic PPK2 is supported but experimental) or **gpio** lines wired to the board give tests
 current and timing on hardware. Both run next to the board, on the agent for a remote station,
 so the network doesn't blur them:
 
@@ -255,11 +262,14 @@ become **diagnoses** (`flash_failed`, `device_gone`, `console_silent`, ...) that
 
 <!-- --8<-- [start:commands] -->
 
+**Core**
+
 | Command | Does |
 | --- | --- |
 | `jigworks init [--board B]` | Scaffold a plan and a sample test; write the inventory from the boards on USB |
 | `jigworks check [--event E]` | Validate the plan; print the job graph |
 | `jigworks run [--event E] [--only KIND] [--test T] [--variant V] [--target X] [--station S]` | Run now (or through the daemon) |
+| `jigworks submit --url URL [--test T] [--only KIND] ...` | From an existing CI job: start a run on a coordinator and wait for its gate ([CI submit](https://jigworks-dev.github.io/jigworks/ci-submit/)) |
 | `jigworks daemon` | Queue, scheduler, poller, health checks, local API |
 | `jigworks enqueue <repo> <ref> [--event E]` | Queue a run on the daemon |
 | `jigworks githook [--install BARE_REPO]` | A `post-receive` hook that enqueues pushes |
@@ -272,16 +282,30 @@ become **diagnoses** (`flash_failed`, `device_gone`, `console_silent`, ...) that
 | `jigworks timeline [--since 24h] [--lab L] [--url URL]` | Stations' use over time: busy and held share, states and attempts |
 | `jigworks lab list \| show \| check \| requalify` | Inventory, state, self-checks, requalification |
 | `jigworks lab drain \| undrain <station>` | Take a station out of scheduling (after its current job), or return it |
-| `jigworks lab lease <station\|labels> [--for 30m]` | A Python shell with a station's handle; it's reflashed with its canary afterwards |
+| `jigworks lab lease <station\|labels> [--for 30m]` | A Python shell with a station's handle, on the coordinator's host; it's reflashed with its canary afterwards |
 | `jigworks repro <job-id> [--station S]` | Rebuild a job's commit, rerun it on the same station, compare outcome, toolchain and environment |
 | `jigworks env show \| list \| diff A B \| adopt PATH \| forget PATH \| prune` | Environments: what a project's builds resolve to here, by key; what changed between two (keys or run ids); register a workspace so plans naming it can use it; delete built ones unused for 90 days |
-| `jigworks approve <sha>` | Let a fork PR's commit run on hardware (after you've reviewed it) |
+| `jigworks netns install \| uninstall \| check` | The helper behind simulated IP networks for `native_sim` topologies (install with sudo) |
 | `jigworks token create \| list \| revoke` | API tokens for the daemon's TCP listener |
 | `jigworks override <run-id> --reason R` | Publish a run the lab blocked as success (station failures only) |
-| `jigworks triage link \| unlink \| list` | Tie a diagnosis code or test to a known issue; shown in reports and PR comments |
+| `jigworks triage link \| unlink \| list` | Show a known issue next to failures matching a diagnosis code or test; the failures still count |
+| `jigworks index rebuild` | Rebuild the index from `results/` (and the audit log) |
+| `jigworks health [--ready] [--url URL]` | Exit 0 if the daemon is healthy (ready); for probes and containers |
+| `jigworks mcp [--url URL]` | Serve MCP over stdio: run, status, records, attachments, repro and leases as tools ([MCP](https://jigworks-dev.github.io/jigworks/mcp/)) |
+
+**Optional service** (each does nothing until configured; [deploying](https://jigworks-dev.github.io/jigworks/deploying/), [security](https://jigworks-dev.github.io/jigworks/security/))
+
+| Command | Does |
+| --- | --- |
+| `jigworks worker --coordinator URL [--sandbox podman]` | Run test code, simulations and builds for a coordinator, untrusted ones in a rootless container |
+| `jigworks approve <sha>` | Let a fork PR's commit run on hardware (after you've reviewed it) |
+| `jigworks login \| logout \| whoami [--url URL]` | Log in to a coordinator through its OIDC provider; who it thinks you are |
+| `jigworks session list \| revoke` | People's sessions on a coordinator (admins) |
+| `jigworks secret set \| list \| rm` | Secrets for trusted runs, bound to events and trust levels ([secrets](https://jigworks-dev.github.io/jigworks/secrets/)) |
+| `jigworks audit [--since 7d] [--kind K] ...` | The audit log: who did what |
+| `jigworks store status \| pull` | The production store: status, and runs restored from the S3 mirror |
 | `jigworks backup [-o FILE\|-] [--no-secrets]` | A tar.gz of what the home must keep, taken while the daemon runs ([deploying](https://jigworks-dev.github.io/jigworks/deploying/#backups)) |
 | `jigworks restore FILE [--force]` | A backup into an empty home and index: checked, rebuilt, verified |
-| `jigworks health [--ready] [--url URL]` | Exit 0 if the daemon is healthy (ready); for probes and containers |
 
 Commands that report results take `--json` (versioned envelopes, `{"schema": "jigworks.cli.<cmd>/1", ...}`)
 and commands that touch results take `--home` (default `$JIGWORKS_HOME` or `~/.local/share/jigworks`).

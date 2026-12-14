@@ -88,6 +88,11 @@ No design choices, only corrections (0019, audit Q23):
 
 **Done when:** the audit's section 8.3 list is empty, and the CI check passes.
 
+**Status (Dec 14 2026): built, awaiting the maintainer's review.** Every item of the audit's
+8.3 list is fixed; `tests/unit/test_docs_claims.py` checks commands and drivers named in the
+README and docs against the code. Also fixed: the docs site's strict build had failed since
+0.16.1 on four changelog links. Full suite: 1581 passed, 20 skipped.
+
 ### M1 · The core/service boundary
 
 - D49: the entry-point registry. D50: move the service layer and integrations behind
