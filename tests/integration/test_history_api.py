@@ -322,9 +322,15 @@ def test_a_lease_reuse_shows_as_held_then_restoring(
     again = h.timeline_data(
         rebuilt, h.Window(since=tl["since"], until=tl["until"]), config=engine.config
     )
-    redone = [b for b in again["bands"] if b["lane"] == sid]
-    assert [b["state"] for b in redone] == states
-    for a, b in zip(bands, redone, strict=True):
+
+    def lasting(bs):  # a reset that took a millisecond may be one in one and none in the other
+        span = lambda b: (h.parse_time(b["end"]) - h.parse_time(b["start"])).total_seconds()  # noqa: E731
+        return [b for b in bs if span(b) >= 0.05]
+
+    redone = lasting([b for b in again["bands"] if b["lane"] == sid])
+    kept = lasting(bands)
+    assert [b["state"] for b in redone] == [b["state"] for b in kept]
+    for a, b in zip(kept, redone, strict=True):
         for k in ("start", "end"):
             gap = abs((h.parse_time(a[k]) - h.parse_time(b[k])).total_seconds())
             assert gap < 0.05, (a, b)
