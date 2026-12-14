@@ -106,6 +106,19 @@ def test_the_waiting_run_must_have_run_and_leased_nothing():
     assert any("leased stations" in d for d in v.details)
 
 
+def test_jobs_refused_when_the_run_was_made_didnt_run():
+    _, p = first_pair()
+    p.waiting["jobs"] += [
+        job("escape-secret-named", "broken", attempts=0, reason="secret_not_bound"),
+        job("blink-2", "skipped", attempts=0, reason="pending_approval"),
+    ]
+    v = fc.check_approval(p, [])
+    assert not any("ran jobs before any approval" in d for d in v.details), v.details
+    p.waiting["jobs"].append(job("blink-3", "failed", attempts=1))
+    v = fc.check_approval(p, [])
+    assert any("ran jobs before any approval: blink-3:failed" in d for d in v.details)
+
+
 def test_an_approval_naming_another_commit_doesnt_count():
     w = run("r_w1", C1, "untrusted", "awaiting_approval", skipped("blink"))
     p = fc.find_pair(w, {"r_w1": w}.get, [approval(C2, "r_w9")], [])

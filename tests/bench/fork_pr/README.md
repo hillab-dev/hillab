@@ -123,7 +123,7 @@ host; the cron event, by the absence of any run of the PR's commits for another 
 
    ```sh
    <jigworks>/tests/bench/fork_pr/apply.sh . --bump
-   git commit -am "Second push"
+   git add -A && git commit -m "Second push"
    git push
    ```
 

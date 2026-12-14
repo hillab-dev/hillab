@@ -2,6 +2,14 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+### Fixed
+
+- `tests/bench/fork_pr_check.py`: a job the coordinator refused when it made the waiting run
+  (`broken`, `secret_not_bound`, no attempt) no longer counts as having run before the approval.
+- The fork-PR kit's README: the second push adds `tests/escape/push.txt` (new the first time).
+
 ## 0.16.1 (Phase 3 M6 tools: audit reconcile, the two-lab soak, the fork-PR kit)
 
 Tools for milestone M6 ([decision 0018](docs/decisions/0018-second-lab-and-production-prs.md)):

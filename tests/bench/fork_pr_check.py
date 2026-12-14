@@ -164,11 +164,20 @@ def find_pair(
 
 
 def _ran(run: dict[str, Any]) -> list[str]:
-    """The jobs of a run that did something (not skipped)."""
+    """The jobs of a run that did something: an attempt made (or, with no count, not skipped).
+
+    A job the coordinator refused when it made the run (``broken``, ``secret_not_bound``, no
+    attempt) ran nothing."""
+
+    def ran(j: dict[str, Any]) -> bool:
+        if j.get("attempts") is not None:
+            return int(j["attempts"]) > 0
+        return j.get("status") != "skipped"
+
     return [
         f"{j.get('test_id') or j.get('build_id')}:{j.get('status')}"
         for j in run.get("jobs") or []
-        if j.get("status") != "skipped"
+        if ran(j)
     ]
 
 
