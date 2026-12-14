@@ -177,8 +177,9 @@ approved in the browser, fresh-login routes, logout, plain-http refused), after 
 **Status (Dec 14 2026):** built (0.16.0); every part of [decision 0017](decisions/0017-fair-share-and-production-store.md),
 reviewed by four independent reviewers and fixed. Bench-checked: the reference coordinator's index
 on PostgreSQL 18, its records mirrored to an S3-compatible server (RustFS), history and the
-timeline on its data. Still to do: the restore drill on another host, and the coordinator
-under the system unit.
+timeline on its data; the coordinator under the hardened system unit; the restore drill on
+another host (homelab, the published 0.16.0 image and a fresh PostgreSQL: 285 runs, every
+count, the audit chain, station states and a token check out, in 22 s). **Closed.**
 
 - D45: fair share per project within a class.
 - D46: the reference coordinator on PostgreSQL, records in a directory or object storage,
