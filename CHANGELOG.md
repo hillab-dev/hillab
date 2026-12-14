@@ -13,6 +13,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 * `jigworks daemon --no-mirror` ignores `store.mirror`: a restored copy must not write into the
   original's bucket. The restore drill uses it (when the image has it) and limits its containers
   (`--limits`, default 2 CPUs and 2 GB each), for a shared host.
+* Bench scripts for milestone M6 (decision 0018): `tests/bench/lab_soak.py` runs the 100-run
+  soak across two labs (two projects kept waiting at the same class, the daemon's process tree
+  sampled, the audit checked) and writes a report for the hand audit; `tests/bench/lab_boundary.py`
+  checks that each lab's admin is refused on the other lab and that agents listen on loopback
+  only (docs: bench guide, "Two labs").
 
 ## 0.16.0 (Phase 3 M5: fair share and the production coordinator)
 
