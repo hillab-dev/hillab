@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import getpass
+from collections.abc import Callable
 from typing import Annotated
 
 import typer
@@ -57,6 +58,7 @@ def override(
                         by=by,
                         reason=reason,
                         project_of=h.config().project_of,
+                        lab_of=_offline_lab_of(h),
                     )
                 pub = Publisher(h, h.config())
                 pub.finished(rec)
@@ -84,6 +86,28 @@ def override(
         return
     o = run["override"]
     typer.echo(f"{run_id} ({run['outcome']}) now publishes as success: by {o['by']}: {o['reason']}")
+
+
+def _offline_lab_of(h: Home) -> Callable[[str], str | None] | None:
+    """A station's lab from the inventory the daemon would load, for the override's audit
+    event (as the daemon's ``station_lab``). None if there's no inventory or it doesn't load:
+    a qualified station id still names its lab."""
+    from jigworks.cli.common import resolve_inventory
+
+    try:
+        inv = resolve_inventory(None, h, None)
+    except typer.Exit:
+        return None
+    if inv is None:
+        return None
+
+    def lab_of(station: str) -> str | None:
+        try:
+            return inv.get(station).lab
+        except KeyError:
+            return None
+
+    return lab_of
 
 
 # ------------------------------------------------------------------ triage

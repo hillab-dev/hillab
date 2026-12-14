@@ -151,6 +151,40 @@ def test_without_local_runs_a_worker_takes_the_job(project, home, tmp_path):
         d.stop()
 
 
+def test_without_local_runs_an_attempt_no_worker_takes_never_runs_here(
+    project, home, tmp_path, monkeypatch
+):
+    """A worker was there when the job was scheduled, but none takes the attempt (it went away,
+    or serves only other labs): the attempt is broken, never run on the coordinator."""
+    from jigworks.sched.client import DaemonClient
+    from jigworks.sched.engine import Engine
+
+    monkeypatch.setattr(Engine, "_worker_for", lambda self, p, js, leased, proxied: None)
+    port = _free_port()
+    d = _daemon(home, port, local=False, wait="30s")
+    d.start()
+    try:
+        with loopback_agent(
+            Inventory(),
+            tmp_path / "w1",
+            name="w1",
+            tunnel=False,
+            runs=["sims"],
+            coordinator=f"http://127.0.0.1:{port}",
+        ) as worker:
+            _register(d, worker, runs=["sims"])
+            run = DaemonClient(home).submit_and_follow(
+                RunRequest(plan_root=project, filters=_unit_only(project)), lambda k, data: None
+            )
+            (rec,) = _records(home, run)
+            assert rec.status == "broken", rec
+            assert [(dg.code, dg.kind) for dg in rec.diagnoses] == [("no_worker", "info")]
+            assert "execution.local is false" in rec.diagnoses[0].message
+            assert not rec.environment.get("worker")
+    finally:
+        d.stop()
+
+
 def test_without_local_runs_a_whole_run_goes_to_workers(project, home, local_lab, tmp_path):
     """Builds too (decision 0015): the daemon runs no build, test or simulation itself."""
     from jigworks.sched.client import DaemonClient

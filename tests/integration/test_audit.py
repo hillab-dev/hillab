@@ -438,3 +438,20 @@ def test_offline_drain_undrain_override_and_secret_set_fail_closed(home, fake_la
     assert r.exit_code == 1 and "not done:" in r.output  # a message, not a traceback
     assert r.exception is None or isinstance(r.exception, SystemExit)
     assert not (home.secrets / "fw" / "API_KEY.value").exists()
+
+
+def test_an_offline_override_finds_a_stations_lab_in_the_inventory(tmp_path):
+    """Without the daemon, `jigworks override` names the labs from the inventory the daemon
+    would load, as the daemon does: a station id without its lab still has one."""
+    from jigworks.cli.override import _offline_lab_of
+    from jigworks.home import Home
+    from tests.conftest import FIXTURES
+
+    h = Home.resolve(tmp_path / "home").ensure()
+    assert _offline_lab_of(h) is None  # no inventory: the qualified id's prefix is all there is
+    h.config_path.write_text(f"inventory: {FIXTURES / 'fake_lab'}\n")
+    lab_of = _offline_lab_of(h)
+    assert lab_of is not None
+    assert lab_of("nrf-a") == "fake-bench"
+    assert lab_of("fake-bench/nrf-a") == "fake-bench"
+    assert lab_of("nope") is None

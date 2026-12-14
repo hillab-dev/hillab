@@ -263,7 +263,6 @@ def _subject_paths(config: Config) -> list[tuple[str, str, bool]]:
 def validate_config(config: Config) -> list[str]:
     """Errors in ``roles:``, lab ``admins:`` and ``auth.admins`` (config paths in each).
     Warnings are logged, once per process."""
-    from jigworks.home import repo_project
 
     errors: list[str] = []
     if config.auth is None:
@@ -299,15 +298,7 @@ def validate_config(config: Config) -> list[str]:
                 f"isn't stable; use {s.provider}:id/<sub> (the ID token's sub) or a group, "
                 f"{s.provider}:@<group>"
             )
-    seen: dict[str, int] = {}
-    for i, repo in enumerate(config.repos):
-        project = repo_project(repo)
-        if project in seen:
-            errors.append(
-                f"repos[{i}]: project {project!r} is also repos[{seen[project]}]'s; roles are "
-                "per project, so give each repo its own project name"
-            )
-        seen.setdefault(project, i)
+    # two repos with one project: Config refuses that itself (Config._unique_names)
     if not errors:
         for w in config_warnings(config):
             if w not in _warned:

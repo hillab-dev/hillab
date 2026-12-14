@@ -1747,6 +1747,27 @@ class Engine:
                 )
                 self.results.write_record(record)
                 result = AttemptResult(record)
+            elif not self.config.execution.local and (proxied or not leased):
+                # execution.local is false: no test code runs here. _needs_worker saw a worker,
+                # but none takes this attempt (it went away, or serves only other labs)
+                from jigworks.sched.attempt import base_record
+
+                record = base_record(spec)
+                record.status = "broken"
+                labs = sorted({st.lab for st in leased})
+                record.diagnoses.append(
+                    DiagnosisRecord(
+                        code="no_worker",
+                        kind="info",
+                        message=(
+                            "no connected worker took this attempt"
+                            + (f" for lab(s) {', '.join(labs)}" if labs else "")
+                            + " (execution.local is false)"
+                        ),
+                    )
+                )
+                self.results.write_record(record)
+                result = AttemptResult(record)
             elif isinstance(secrets := self._secrets_for(p, js, n, None), DiagnosisRecord):
                 from jigworks.sched.attempt import base_record
 
