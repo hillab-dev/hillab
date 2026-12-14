@@ -171,6 +171,52 @@ With nginx, the same with `proxy_pass http://127.0.0.1:8780/;`, `proxy_read_time
 Forge webhooks go to `/hooks` (`/api/hooks` behind the proxy above) and need no token: the repo's
 `webhook_secret` verifies them.
 
+## Fair share
+
+When several projects share the stations, each gets its turn
+([decision 0017](decisions/0017-fair-share-and-production-store.md), section 1). Within a
+priority class (`release`, `interactive`, `pr`, `nightly`, `background`), the project that has
+used a lab least lately goes first:
+
+* on a free station: of the jobs waiting for it, the higher class first; then a project the
+  lab lists in `own_projects`; then the project with the least station time on that lab; then
+  the oldest job;
+* for a free run slot (`daemon --max-runs`): the higher class first; then the project with the
+  fewest running runs; then the least station time on all labs; then the oldest run.
+
+A higher class always goes first, and nothing is preempted: a job keeps its station until it
+ends. Station time is counted from when a job takes a station until it is free again, a held
+station (lease reuse) included; canaries, requalification and people's leases count for no
+one. Runs of a local directory count as the project `(local)`. Past time counts less and less:
+after one half-life, half as much. Lease reuse gives way: a station held for a run's next job
+goes to another project's waiting job instead, if that one would get it.
+
+```yaml
+scheduling:
+  fair_share: true      # false: priority, then oldest first, whatever the project
+  half_life: 1h         # how fast past station time stops counting
+repos:
+  - url: https://github.com/acme/firmware.git
+    share: 2            # twice the station time of a project with the default 1
+labs:
+  - id: acme-bench
+    projects: [firmware, demo]
+    own_projects: [firmware]   # first on this lab's stations, within a class
+```
+
+`jigworks status` shows each queued run's project and a table of shares: weight, station
+seconds used (all labs and per lab, after decay), running and queued runs. `GET /status` has
+the same under `share`; a token restricted to projects sees only its projects. A job held
+back by fair share says why in its run's `waiting` event (`"why": "my-bench/nrf-a goes to
+project esp first (fair share)"`).
+
+Usage is kept in memory. At start, the daemon rebuilds it from the index's attempts of the
+last 8 half-lives, so a restart doesn't reset it (holds and a multi-station job's other
+stations aren't in the index: the restored figure is close, not exact).
+
+Worker slots (`workers:`) are per run and not shared out: fair admission already gives each
+project builds and simulations in proportion.
+
 ## Remote agents
 
 Each bench host runs `jigworks agent` with an `agent`-scope token. An agent dials out: it keeps

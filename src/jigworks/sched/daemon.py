@@ -707,8 +707,16 @@ class Daemon:
 
     def status(self) -> dict[str, Any]:
         assert self.index is not None and self.stations is not None
+        queue = self.index.queue()
+        count: dict[str, dict[str, int]] = {"running": {}, "queued": {}}
+        for q in queue:
+            q["project"] = fairshare.row_project(self.config, q)
+            if q["state"] in count:
+                by = count[q["state"]]
+                by[q["project"]] = by.get(q["project"], 0) + 1
+        fair = self.stations.fair or fairshare.FairShare(self.config)
         return {
-            "queue": self.index.queue(),
+            "queue": queue,
             "running": sorted(self.running),
             "stations": {
                 sid: {"state": i.state, "health": round(i.health, 3), "owner": i.owner}
@@ -717,6 +725,7 @@ class Daemon:
             "leases": self.index.active_leases(),
             "agents": {n: a.to_json() for n, a in sorted(self.agents.items())},
             "audit": audit_status(self.home),
+            "share": fair.snapshot(count["running"], count["queued"]),
         }
 
     def requalify(self, station: str, *, principal: Any = None) -> dict[str, Any]:

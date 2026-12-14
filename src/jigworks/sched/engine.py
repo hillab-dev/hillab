@@ -909,11 +909,14 @@ class Engine:
         held = self._take_hold(p, js, cands)
         if held is not None:
             return held
+        from jigworks.sched.fairshare import project_of
+
         self.stations.want(
             js.job_id,
             [c.station.qualified_id for c in cands],
             PRIORITY_VALUE.get(p.request.priority, 50),
             js.queued_at,
+            project_of(self.config, p.request.repo),
         )
         alive = ("ready", "leased", "resetting", *self.recoverable_states)
         # Prefer stations this job hasn't failed on; fall back to the same station once its
@@ -938,6 +941,8 @@ class Engine:
                 js.waiting_since = None
                 return c
             pool = [x for x in pool if x is not c]
+        if why := self.stations.held_back(js.job_id):
+            self.listener("waiting", {"job": js.job.key, "for": "a station", "why": why})
         if self._unrecoverable(js, cands):
             self._finish(p, js, "broken", reason="no_healthy_station")
             return None
@@ -1027,8 +1032,11 @@ class Engine:
             )
             return None
         every = sorted({c.station.qualified_id for cs in by_role.values() for c in cs})
+        from jigworks.sched.fairshare import project_of
+
+        project = project_of(self.config, p.request.repo)
         self.stations.want(
-            js.job_id, every, PRIORITY_VALUE.get(p.request.priority, 50), js.queued_at
+            js.job_id, every, PRIORITY_VALUE.get(p.request.priority, 50), js.queued_at, project
         )
         alive = ("ready", "leased", "resetting", *self.recoverable_states)
 
@@ -1054,8 +1062,10 @@ class Engine:
             for got in picked.values():  # all or nothing
                 self.stations.release(got.station.qualified_id)
             self.stations.want(
-                js.job_id, every, PRIORITY_VALUE.get(p.request.priority, 50), js.queued_at
+                js.job_id, every, PRIORITY_VALUE.get(p.request.priority, 50), js.queued_at, project
             )
+            if why := self.stations.held_back(js.job_id):
+                self.listener("waiting", {"job": js.job.key, "for": "stations", "why": why})
             if any(self._unrecoverable(js, by_role[r]) for r in roles):
                 self._finish(p, js, "broken", reason="no_healthy_station")
                 return None
@@ -1527,11 +1537,20 @@ class Engine:
         """A station held for this run, if this job may follow on it (caller holds _cv)."""
         if not p.holds or not self._shares(p, js):
             return None
+        from jigworks.sched.fairshare import project_of
+
         image = self._image_of(p, js)
+        priority = PRIORITY_VALUE.get(p.request.priority, 50)
+        project = project_of(self.config, p.request.repo)
         for c in cands:
             sid = c.station.qualified_id
             h = p.holds.get(sid)
             if h is None or h.image != image or sid in js.excluded_stations:
+                continue
+            if self.stations.contested(sid, priority, project, js.queued_at):
+                # another project's job goes first (fair share): the hold ends, and the
+                # station is arbitrated once its known-good image is back
+                self._end_hold(p, sid)
                 continue
             del p.holds[sid]
             self.stations.hand_over(sid, js.job_id)
