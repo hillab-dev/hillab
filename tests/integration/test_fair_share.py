@@ -121,3 +121,42 @@ def test_two_projects_share_run_slots_and_stations(home, fake_lab, project):
         assert sum(fair.usage(lab, "b") for lab in labs) > 0
     finally:
         d.stop()
+
+
+def test_a_lab_restricted_token_sees_usage_on_its_labs_only(home, fake_lab, monkeypatch):
+    """``/status``'s share: of a project it sees, the usage on the labs it sees, and the total
+    of those (as the stations list)."""
+    d = Daemon(home, _config(), fake_lab, poll=False)
+    d.start()
+    try:
+        real = d.status
+
+        def status() -> dict[str, Any]:
+            st = real()
+            st["share"]["projects"] = {
+                "a": {
+                    "weight": 1.0,
+                    "usage_s": 30.0,
+                    "labs": {"fake-bench": 10.0, "other-lab": 20.0},
+                    "running": 0,
+                    "queued": 0,
+                }
+            }
+            return st
+
+        monkeypatch.setattr(d, "status", status)
+        store = TokenStore(home.tokens)
+        _, mine = store.create("bench-a", ["read"], labs=["fake-bench"], projects=["a"])
+        _, everywhere = store.create("a-reader", ["read"], projects=["a"])
+        client = TestClient(create_app(d, tcp=True))
+
+        def share(secret: str) -> dict[str, Any]:
+            st = client.get("/status", headers={"Authorization": f"Bearer {secret}"}).json()
+            return st["share"]["projects"]["a"]
+
+        a = share(mine)
+        assert a["labs"] == {"fake-bench": 10.0} and a["usage_s"] == 10.0
+        assert set(st_labs := share(everywhere)["labs"]) == {"fake-bench", "other-lab"}, st_labs
+        assert share(everywhere)["usage_s"] == 30.0
+    finally:
+        d.stop()
