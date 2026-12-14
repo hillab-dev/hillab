@@ -21,7 +21,9 @@ api:
 ## The image
 
 `ghcr.io/jigworks-dev/jigworks`, for amd64 and arm64, built by each release from its own wheel
-(`jigworks[postgres]`). Tags: `X.Y.Z`, `X.Y` and `latest` (pre-releases get only `X.Y.Z`).
+(`jigworks[postgres]`), pushed once PyPI has that wheel. Tags: `X.Y.Z`, `X.Y` and `latest`
+(pre-releases get only `X.Y.Z`); `X.Y` names the highest `X.Y.Z` and `latest` the highest
+release, so a fix for an older series doesn't move them back.
 
 | | |
 | --- | --- |
@@ -36,6 +38,7 @@ api:
 Any `jigworks` command runs in it: the arguments replace `daemon --listen ...`.
 
 ```sh
+sudo chown 10001:10001 /etc/jigworks/index_url && sudo chmod 600 /etc/jigworks/index_url
 docker volume create jigworks
 docker run -d --name jigworks --restart unless-stopped \
   -v jigworks:/var/lib/jigworks \
@@ -43,26 +46,41 @@ docker run -d --name jigworks --restart unless-stopped \
   -e JIGWORKS_INDEX_URL_FILE=/run/secrets/index_url \
   -v /etc/jigworks/index_url:/run/secrets/index_url:ro \
   ghcr.io/jigworks-dev/jigworks:0.16
-docker cp config.yaml jigworks:/var/lib/jigworks/config.yaml && docker restart jigworks
+docker cp config.yaml jigworks:/var/lib/jigworks/config.yaml
+docker exec -u 0 jigworks sh -c \
+  'chown 10001:10001 /var/lib/jigworks/config.yaml && chmod 600 /var/lib/jigworks/config.yaml'
+docker restart jigworks
 ```
+
+The container runs as uid 10001, so the files it reads must be its own: a mounted secret file
+keeps its owner on the host (`chown 10001:10001`, mode 0600), and `docker cp` leaves the copied
+`config.yaml` owned by your uid, hence the `chown` inside. With rootless Podman, use
+`podman unshare chown 10001:10001 FILE` for the host-side file.
 
 Podman takes the same commands. Notes:
 
 * **Publish on the host's loopback** (`-p 127.0.0.1:8470:8470`) and put a proxy in front
   ([below](#https-and-webhooks)). The daemon sees the proxy's address; set
   `FORWARDED_ALLOW_IPS` to it (an address or a network such as `172.30.47.0/24`) so the audit
-  log and rate limits see the clients'.
+  log and rate limits see the clients'. Networks need a recent uvicorn (checked with 0.55, as
+  the image installs); an old one takes addresses only.
 * **The index**: without `JIGWORKS_INDEX_URL` (or `JIGWORKS_INDEX_URL_FILE`, a file holding the
   URL) it's SQLite in the volume. PostgreSQL is the production choice.
 * **Repos over ssh** (`git@...`): put a deploy key and `known_hosts` in the volume's `.ssh/`
   (mode 0700, the key 0600, owned by uid 10001).
-* **Stop** with `docker stop -t 120`: `SIGTERM` lets running jobs finish their teardown.
+* **Stop** with `docker stop -t 600`: `SIGTERM` lets running jobs finish their teardown, and
+  the daemon waits up to 60 s for each running run in turn.
 * Don't bake `config.yaml` into an image of your own; keep it in the volume (it's backed up
   with the home).
 
 [`deploy/compose.yaml`](https://github.com/jigworks-dev/jigworks/blob/main/deploy/compose.yaml)
 is a complete example: the coordinator, PostgreSQL 16 and Caddy, with the database URL and
-password as compose secrets and only Caddy published.
+password as compose secrets and only Caddy published. Its
+[`Caddyfile`](https://github.com/jigworks-dev/jigworks/blob/main/deploy/Caddyfile) is the
+split [below](#https-and-webhooks): a public name that serves only `/hooks`, and the API on a
+private name that answers 404 outside the private address ranges. The secret files must be
+readable by the containers' users: `chown 10001:10001 index_url`, `chown 999:999 pg_password`
+(postgres's), both 0600; the file's header has every step.
 
 ## A system service
 
@@ -87,7 +105,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now jigworks
 | --- | --- |
 | `Type=notify` | The daemon says `READY=1` once it serves, `STOPPING=1` when it stops |
 | `Restart=on-failure` | Back after a crash, not after `systemctl stop` |
-| `TimeoutStopSec=120`, `KillMode=mixed` | Running jobs finish their teardown |
+| `TimeoutStopSec=10min`, `KillMode=mixed` | Running jobs finish their teardown (up to 60 s per running run, in turn) |
 | `UMask=0077` | Everything it writes is the service user's only |
 | `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices` | It writes only its home and `/run/jigworks`, sees no home directories or devices |
 | `NoNewPrivileges`, `CapabilityBoundingSet=` | No capabilities, ever |
@@ -122,7 +140,9 @@ Unix socket and the TCP listener. They return status codes and codes only, never
 | `audit` | The audit log is on but can't be written (full disk, wrong owner) |
 
 `jigworks health` asks over the Unix socket and exits 0 or 1; `--ready` asks `/readyz`,
-`--url https://ci.example.com` another coordinator, `--json` prints the answer.
+`--url https://ci.example.com` another coordinator, | `--with-artifacts` | Also `artifacts/` (build outputs; large, and rebuilt by rerunning) |
+| `--json` | The file's `path`, its file and run counts, the runs `queued`, the index's `counts` (and `counts_before`), what was left out and any warnings |
+prints the answer.
 
 ## HTTPS and webhooks
 
@@ -194,7 +214,7 @@ and last line's hash, and a sha256 per file.
 | --- | --- |
 | `-o FILE` | Written as `FILE.partial` (0600), renamed when complete. Not inside the home |
 | `-o -` | To stdout, for a pipe (refused on a terminal) |
-| `--no-secrets` | Leave out the secrets' values (`secrets/*/*.value`); the manifest says so. Set them again after a restore |
+| `--no-secrets` | Leave out the secrets' values (`secrets/*/*.value`); the manifest says so. Set them again after a restore. Everything else stays in: tokens' hashes, agents' keys, login pins and `config.yaml`, which warns (on stderr and in the manifest) if it holds a credential itself rather than `env:NAME` |
 | `--with-artifacts` | Also `artifacts/` (build outputs; large, and rebuilt by rerunning) |
 
 Never in a backup: the index (it's derived, and a dump would bring back another machine's
@@ -203,18 +223,39 @@ tokens' hashes, agents' keys and, unless `--no-secrets`, secrets' values: **encr
 before it leaves the machine. Jigworks doesn't; `age` or `gpg` in the pipe does.
 
 [`deploy/systemd/jigworks-backup.timer`](https://github.com/jigworks-dev/jigworks/blob/main/deploy/systemd/jigworks-backup.timer)
-and its service take one a day into `/var/lib/jigworks-backups`, keep the newest `KEEP` (14),
-and encrypt each with `age` when `AGE_RECIPIENT` is set in `/etc/jigworks/backup.env`. Copy
+and its service take one a day into `/var/lib/jigworks-backups`, keep the newest `KEEP` (14;
+at least 1) finished archives, delete `.partial` files a failed run left after a day, and
+encrypt each with `age` when `AGE_RECIPIENT` is set in `/etc/jigworks/backup.env`. Copy
 them off the machine with whatever you already use; a backup on the same disk isn't one. In a
 container: `docker exec jigworks jigworks backup -o - > jw.tgz`.
 
 ## Restore
 
+Run it as the service runs: the service's user (or the files come back owned by root and the
+service can't read them) and its environment (or, without `JIGWORKS_INDEX_URL`, it restores
+into a SQLite index the service never reads). `systemd-run` gives it both:
+
 ```sh
-systemctl stop jigworks                  # nothing may write the home meanwhile
-jigworks restore jw.tgz                  # or: age -d -i key.txt jw.tgz.age | jigworks restore -
-systemctl start jigworks
+sudo systemctl stop jigworks             # nothing may write the home meanwhile
+sudo systemd-run --pipe --wait --quiet -p User=jigworks -p Group=jigworks -p UMask=0077 \
+  -p EnvironmentFile=/etc/jigworks/env -E JIGWORKS_HOME=/var/lib/jigworks \
+  /opt/jigworks/bin/jigworks restore - < jw.tgz
+#   encrypted: age -d -i key.txt jw.tgz.age | sudo systemd-run --pipe ... restore -
+sudo systemctl start jigworks
 ```
+
+In a container, the same image with the same volume and environment, the daemon's container
+stopped (as `tests/bench/restore_drill.sh` does):
+
+```sh
+docker stop jigworks
+docker run --rm -i -v jigworks:/var/lib/jigworks --env-file jigworks.env \
+  ghcr.io/jigworks-dev/jigworks:0.16 restore - < jw.tgz
+docker start jigworks
+```
+
+`jigworks.env` holds what the daemon's container gets (`JIGWORKS_INDEX_URL=...`, mode 0600);
+with `JIGWORKS_INDEX_URL_FILE`, mount the same secret file instead.
 
 Into an **empty** home and index: it refuses (exit 2) a home with any of the files a backup
 keeps, or an index database with any Jigworks table, and while a daemon runs on the home.
@@ -223,10 +264,17 @@ keeps, or an index database with any Jigworks table, and while a daemon runs on 
 In order, it:
 
 1. extracts into a staging directory inside the home, refusing absolute names, `..`, links
-   and devices (tarfile's `data` filter, and a check of its own), and checks every file's
-   sha256 against the manifest. A bad archive puts nothing in place (exit 1);
-2. moves the files in, and sets owner-only modes on `audit/`, `secrets/`, `auth/`, `agents/`
-   and `tokens.json`;
+   and devices (tarfile's `data` filter, and a check of its own), and any file outside the
+   paths a backup keeps (the list above, an inventory inside the home that the manifest names,
+   `external/N/`, and `artifacts/` with `--with-artifacts`: never the index, `work/` or a
+   cache), and checks every file's sha256 against the manifest. A bad archive puts nothing in
+   place (exit 1);
+2. checks that nothing in the home is in the way (a directory where a file goes, or the
+   reverse: exit 2, nothing changed), then moves the files in (copying them if the staging
+   directory and their place are on different file systems), and sets owner-only modes on
+   `audit/`, `secrets/`, `auth/`, `agents/`, `tokens.json` and `config.yaml`. If a move fails
+   midway (a full disk), it says "home partially restored" and what failed (exit 1): fix it
+   and restore again with `--force`;
 3. finishes as `error` the runs that were queued or running when the backup was taken
    ("interrupted: restored from a backup taken at ..."): their processes are gone;
 4. rebuilds the index from `results/`, refills the audit log's index and verifies its chain;
@@ -246,12 +294,16 @@ each repo records where its refs are and starts nothing.
 A backup you haven't restored is a hope. `tests/bench/restore_drill.sh` restores one on another
 host the way a real recovery would: the image, a fresh PostgreSQL container (Docker or Podman),
 `jigworks restore`, the daemon with `--no-poll`, then `/readyz`, the counts against the
-manifest, `audit verify`, the stations, and a token you name.
+manifest, `audit verify`, the stations (drained and quarantined ones must still be), and a
+token you name.
 
 ```sh
 tests/bench/restore_drill.sh jw-2026-12-13.tgz.age --identity ~/.age/drill.txt \
-  --image ghcr.io/jigworks-dev/jigworks:0.16 --token "$READ_TOKEN"
+  --image ghcr.io/jigworks-dev/jigworks:0.16 --token-file ~/.config/jigworks/drill-token
 ```
+
+The token comes from a file (or `JIGWORKS_DRILL_TOKEN`) and the database password goes to the
+containers through `--env-file`, so neither shows in a process list.
 
 It writes `restore-drill-<date>.json` (the checks, the counts, each step's seconds) and tears
 everything down (`--keep` leaves it up to look around). Run it after each upgrade and at least

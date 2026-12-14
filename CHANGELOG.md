@@ -112,6 +112,42 @@ stations' timeline.
   empty") when both finished at the same moment. The second build now keeps the first one's
   identical output.
 
+### Fixed (M5 review)
+
+<!-- stream O -->
+* A relative `inventory:` in `config.yaml` is relative to the home, for the daemon and for
+  backups alike (the daemon used to take it relative to its working directory). An inventory
+  that would take in the home itself, the index, a cache or other kept files (`inventory: .`)
+  is left out of backups, which say so; `restore --force` never deletes outside the home, and
+  an inventory outside it (`../shared/inv.yaml`) is backed up under `external/` and restores.
+* `jigworks restore` refuses an archive with any file outside the paths a backup keeps (such
+  as an `index.db` or a git hook under `work/`) before anything changes.
+* `jigworks restore` checks that nothing in the home is in the way before it empties
+  anything, copies files when the home spans file systems, and if putting files in place
+  fails midway says "home partially restored" and what failed, instead of a traceback.
+* `config.yaml` is owner-only after a restore. `backup --no-secrets` warns when `config.yaml`
+  holds a credential itself (a webhook secret, a forge token, a chat webhook URL, a login
+  client secret) rather than `env:NAME`.
+* `jigworks backup --json` has the archive's `path`, the index's `counts` and
+  `counts_before`, and the runs `queued`.
+* `/readyz` runs one index probe at a time and reuses its result for a second, so a hung
+  database no longer starts a thread per request.
+* The backup timer keeps the newest `KEEP` finished archives (`.partial` files no longer
+  count; ones a failed run left go after a day) and refuses `KEEP=0`, which deleted the
+  archive just taken.
+* The deploying guide restores as the service user with the service's environment
+  (`systemd-run`), and in a container as the drill does; it and `deploy/compose.yaml` make the
+  secret files and `config.yaml` readable by the image's user (uid 10001).
+* `deploy/Caddyfile` serves only `/hooks` on the public name; the API is on a private name
+  that answers 404 outside the private address ranges.
+* The unit's `TimeoutStopSec` and compose's stop grace are 10 minutes: the daemon waits up to
+  60 s for each running run in turn.
+* The release pushes the image only after PyPI took the wheel, and moves `X.Y` and `latest`
+  only forward.
+* The restore drill takes its token from a file or the environment and passes the database
+  password with `--env-file` (neither on a command line), and checks that drained and
+  quarantined stations are still so.
+
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 
 Logging in through GitHub, in a browser and from the command line, checked on the reference

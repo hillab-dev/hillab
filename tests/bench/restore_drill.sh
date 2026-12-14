@@ -6,14 +6,17 @@
 #   BACKUP               a `jigworks backup` archive (.tgz), or one encrypted with age (.age)
 #   --identity FILE      age identity to decrypt it with
 #   --image IMAGE        default ghcr.io/jigworks-dev/jigworks:latest
-#   --token TOKEN        a token from the backed-up home: it must authenticate after the restore
+#   --token-file FILE    a file holding a token from the backed-up home (or JIGWORKS_DRILL_TOKEN
+#                        in the environment): it must authenticate after the restore
 #   --inventory DIR      the lab inventory, if config.yaml's was outside the home
 #   --port PORT          the API's port on this host's loopback (default 18470)
 #   --out DIR            where restore-drill-<date>.json goes (default .)
 #   --keep               leave the containers and volume up (then tear them down yourself)
 # Needs docker or podman (ENGINE=podman to choose), python3 and curl; age with --identity.
 # Writes restore-drill-<date>.json with the counts, the checks and how long each step took.
+# Secrets (the token, the database password) never go on a command line: files and --env-file.
 set -euo pipefail
+umask 077
 
 usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
@@ -29,7 +32,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --identity) IDENTITY="$2"; shift 2 ;;
     --image) IMAGE="$2"; shift 2 ;;
-    --token) TOKEN="$2"; shift 2 ;;
+    --token-file) TOKEN="$(cat "$2")"; shift 2 ;;
     --inventory) INVENTORY="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
@@ -52,7 +55,10 @@ JW="$TAG-jw"
 VOL="$TAG-home"
 WORK="$(mktemp -d)"
 PGPASS="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
-URL="postgresql+psycopg://jigworks:${PGPASS}@${PG}:5432/jigworks"
+# the password and the URL holding it go to the containers through --env-file (0600, in WORK)
+printf 'POSTGRES_USER=jigworks\nPOSTGRES_DB=jigworks\nPOSTGRES_PASSWORD=%s\n' "$PGPASS" > "$WORK/pg.env"
+printf 'JIGWORKS_INDEX_URL=postgresql+psycopg://jigworks:%s@%s:5432/jigworks\n' "$PGPASS" "$PG" \
+  > "$WORK/jw.env"
 
 cleanup() {
   if [ "$KEEP" = 1 ]; then
@@ -85,9 +91,7 @@ D_ARCHIVE=$(since "$T")
 step "a fresh PostgreSQL ($ENGINE)"
 T=$(now)
 "$ENGINE" network create "$NET" >/dev/null
-"$ENGINE" run -d --name "$PG" --network "$NET" \
-  -e POSTGRES_USER=jigworks -e POSTGRES_DB=jigworks -e POSTGRES_PASSWORD="$PGPASS" \
-  postgres:16 >/dev/null
+"$ENGINE" run -d --name "$PG" --network "$NET" --env-file "$WORK/pg.env" postgres:16 >/dev/null
 for _ in $(seq 1 60); do
   if "$ENGINE" exec "$PG" pg_isready -U jigworks -h 127.0.0.1 >/dev/null 2>&1; then break; fi
   sleep 1
@@ -106,7 +110,7 @@ step "jigworks restore"
 T=$(now)
 set +e
 "$ENGINE" run --rm -i --network "$NET" -v "$VOL:/var/lib/jigworks" \
-  -e JIGWORKS_INDEX_URL="$URL" "$IMAGE" restore --json - \
+  --env-file "$WORK/jw.env" "$IMAGE" restore --json - \
   < "$WORK/backup.tgz" > "$WORK/restore.json"
 RESTORE_RC=$?
 set -e
@@ -116,7 +120,7 @@ echo "restore exit $RESTORE_RC"
 step "the daemon"
 T=$(now)
 "$ENGINE" run -d --name "$JW" --network "$NET" -v "$VOL:/var/lib/jigworks" ${INV_ARGS[@]+"${INV_ARGS[@]}"} \
-  -e JIGWORKS_INDEX_URL="$URL" -p "127.0.0.1:$PORT:8470" \
+  --env-file "$WORK/jw.env" -p "127.0.0.1:$PORT:8470" \
   "$IMAGE" daemon --no-poll --listen 0.0.0.0:8470 ${DAEMON_INV[@]+"${DAEMON_INV[@]}"} >/dev/null
 READY=0
 for _ in $(seq 1 120); do
@@ -137,18 +141,26 @@ AUDIT_RC=$?
 STATIONS_RC=$?
 TOKEN_STATUS=null
 if [ -n "$TOKEN" ]; then
+  printf 'Authorization: Bearer %s\n' "$TOKEN" > "$WORK/auth-header"  # curl -H @file: not argv
   TOKEN_STATUS=$(curl -s -o /dev/null -w '%{http_code}' \
-    -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$PORT/status")
+    -H "@$WORK/auth-header" "http://127.0.0.1:$PORT/status")
 fi
 set -e
 
 DATE="$(date -u +%Y-%m-%dT%H%M%SZ)"
 REPORT="$OUT/restore-drill-$DATE.json"
-python3 - "$WORK" "$REPORT" <<PY
-import json, sys
+# values reach Python through the environment, never pasted into its source
+WORK="$WORK" REPORT="$REPORT" IMAGE="$IMAGE" ENGINE="$ENGINE" TOKEN_STATUS="$TOKEN_STATUS" \
+RESTORE_RC="$RESTORE_RC" READY="$READY" AUDIT_RC="$AUDIT_RC" STATIONS_RC="$STATIONS_RC" \
+D_ARCHIVE="$D_ARCHIVE" D_POSTGRES="$D_POSTGRES" D_RESTORE="$D_RESTORE" D_READY="$D_READY" \
+D_TOTAL="$(since "$T_ALL")" python3 - <<'PY'
+import json, os, sys, tarfile
 from pathlib import Path
 
-work, report = Path(sys.argv[1]), Path(sys.argv[2])
+env = os.environ
+work, report = Path(env["WORK"]), Path(env["REPORT"])
+KEPT = ("drained", "quarantined")  # the states a restore keeps (the rest come back ready)
+
 
 def load(name):
     try:
@@ -156,35 +168,58 @@ def load(name):
     except (OSError, ValueError):
         return None
 
+
+def kept_states():
+    """Each station's last state in the archive's histories, if it's one a restore keeps."""
+    out = {}
+    with tarfile.open(work / "backup.tgz", "r:gz") as tar:
+        for m in tar:
+            parts = m.name.split("/")
+            if len(parts) != 4 or parts[:2] != ["results", "stations"] or parts[3] != "history.jsonl":
+                continue
+            last = None
+            for line in tar.extractfile(m).read().decode().splitlines():
+                try:
+                    last = json.loads(line).get("to") or last
+                except ValueError:
+                    continue
+            if last in KEPT:
+                out[parts[2].replace("__", "/")] = last
+    return out
+
+
 manifest = load("manifest.json") or {}
 restore = (load("restore.json") or {}).get("data") or {}
 stations = (load("stations.json") or {}).get("data")
-token = None if "$TOKEN_STATUS" == "null" else int("$TOKEN_STATUS")
+want = kept_states()
+got = {s["id"]: s["state"] for s in stations or []}
+state_mismatches = {
+    sid: {"expected": w, "got": got.get(sid)} for sid, w in want.items() if got.get(sid) != w
+}
+token = None if env["TOKEN_STATUS"] == "null" else int(env["TOKEN_STATUS"] or 0)
 checks = {
-    "restore": $RESTORE_RC == 0,
-    "ready": $READY == 1,
+    "restore": env["RESTORE_RC"] == "0",
+    "ready": env["READY"] == "1",
     "counts": not restore.get("mismatches"),
-    "audit_verify": $AUDIT_RC == 0,
+    "audit_verify": env["AUDIT_RC"] == "0",
     "home_restored": bool(restore.get("audit_recorded")),
-    "stations": $STATIONS_RC == 0,
+    "stations": env["STATIONS_RC"] == "0",
+    "station_states": env["STATIONS_RC"] == "0" and not state_mismatches,
     "token": None if token is None else token == 200,
 }
 out = {
     "backup": {k: manifest.get(k) for k in ("created", "hostname", "version", "runs", "index_backend")},
-    "image": "$IMAGE",
-    "engine": "$ENGINE",
+    "image": env["IMAGE"],
+    "engine": env["ENGINE"],
     "counts": {"expected": manifest.get("counts"), "restored": restore.get("counts")},
     "mismatches": restore.get("mismatches"),
     "settled": restore.get("settled"),
     "stations": stations,
+    "station_states": {"kept": want, "mismatches": state_mismatches},
     "checks": checks,
     "ok": all(v is not False for v in checks.values()),
     "seconds": {
-        "archive": $D_ARCHIVE,
-        "postgres": $D_POSTGRES,
-        "restore": $D_RESTORE,
-        "ready": $D_READY,
-        "total": $(since "$T_ALL"),
+        k: float(env[f"D_{k.upper()}"]) for k in ("archive", "postgres", "restore", "ready", "total")
     },
 }
 report.write_text(json.dumps(out, indent=2) + "\n")

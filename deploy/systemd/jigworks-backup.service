@@ -28,6 +28,9 @@ EnvironmentFile=-/etc/jigworks/backup.env
 UMask=0077
 Nice=10
 IOSchedulingClass=idle
+# KEEP must be 1 or more: KEEP=0 would delete the archive just taken
+ExecStartPre=/bin/bash -euo pipefail -c '\
+  case "$${KEEP}" in ""|*[!0-9]*|0) echo "KEEP=$${KEEP}: must be 1 or more" >&2; exit 1;; esac'
 ExecStart=/bin/bash -euo pipefail -c '\
   f="$${BACKUP_DIR}/jigworks-$$(date -u +%%Y-%%m-%%dT%%H%%M%%SZ).tgz"; \
   if [ -n "$${AGE_RECIPIENT}" ]; then \
@@ -36,8 +39,16 @@ ExecStart=/bin/bash -euo pipefail -c '\
   else \
     /opt/jigworks/bin/jigworks backup -o "$$f"; \
   fi'
+# The newest KEEP finished archives stay (.partial files never count); a .partial left by a
+# failed run goes after a day.
 ExecStartPost=/bin/bash -euo pipefail -c '\
-  ls -1t "$${BACKUP_DIR}"/jigworks-*.tgz* | tail -n +$$((KEEP + 1)) | xargs -r rm -f --'
+  shopt -s nullglob; \
+  find "$${BACKUP_DIR}" -maxdepth 1 -type f -name "jigworks-*.partial" -mmin +1440 -delete; \
+  kept=("$${BACKUP_DIR}"/jigworks-*.tgz "$${BACKUP_DIR}"/jigworks-*.tgz.age); \
+  [ "$${#kept[@]}" -gt "$${KEEP}" ] || exit 0; \
+  ls -1t -- "$${kept[@]}" | tail -n +$$((KEEP + 1)) | while IFS= read -r old; do \
+    rm -f -- "$$old"; \
+  done'
 
 NoNewPrivileges=yes
 ProtectSystem=strict
