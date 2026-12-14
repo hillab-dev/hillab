@@ -38,10 +38,25 @@ FINAL = frozenset({"passed", "failed", "incomplete", "error"})
 # never uploaded: the marker, attempts' records not yet redacted and moved into place, and the
 # markers of attempts that had secrets (sched/executor.py, secrets/leftovers.py)
 SKIP_PREFIXES = (".record-", ".secrets-")
+# a run with one of these in a job's directory has an attempt whose files may still hold a
+# secret's value (not yet redacted, or left so by a stopped daemon until its start redacts
+# them): none of the run goes up until they're gone
+HELD_GLOBS = tuple(f"jobs/*/{p}*" for p in SKIP_PREFIXES)
+_held_logged: set[str] = set()
+
+
+class RunHeld(Exception):
+    """A run whose attempts may hold unredacted secrets: not mirrored yet."""
 
 
 def _skipped(rel: Path) -> bool:
     return rel.name == MARKER or any(p.startswith(SKIP_PREFIXES) for p in rel.parts)
+
+
+def held(run_dir: Path) -> bool:
+    """An attempt of the run had secrets and isn't redacted yet (``jobs/*/.secrets-*``), or its
+    record isn't in place yet (``jobs/*/.record-*``)."""
+    return any(next(run_dir.glob(g), None) is not None for g in HELD_GLOBS)
 
 
 def run_files(run_dir: Path) -> list[Path]:
@@ -85,11 +100,25 @@ def _final(run_dir: Path) -> bool:
 
 
 def pending_runs(results: Path) -> list[str]:
-    """Finished runs not (completely) in the bucket yet, or changed since."""
+    """Finished runs not (completely) in the bucket yet, or changed since; not those
+    :func:`held` (logged once each)."""
     runs = results / "runs"
     if not runs.is_dir():
         return []
-    return sorted(d.name for d in runs.iterdir() if d.is_dir() and _needs_upload(d) and _final(d))
+    out = []
+    for d in sorted(runs.iterdir()):
+        if not (d.is_dir() and _needs_upload(d) and _final(d)):
+            continue
+        if held(d):
+            if d.name not in _held_logged:
+                _held_logged.add(d.name)
+                log.warning(
+                    "mirror: run %s waits: an attempt's secrets aren't redacted yet", d.name
+                )
+            continue
+        _held_logged.discard(d.name)
+        out.append(d.name)
+    return out
 
 
 def upload_run(client: S3, run_dir: Path) -> dict[str, int]:
@@ -97,6 +126,8 @@ def upload_run(client: S3, run_dir: Path) -> dict[str, int]:
     (``uploaded``, ``unchanged``, ``skipped``). An error leaves a marker without ``complete``
     for the files already up, and no new manifest."""
     run_id = run_dir.name
+    if held(run_dir):
+        raise RunHeld(f"run {run_id}: an attempt's secrets aren't redacted yet")
     old = read_marker(run_dir) or {}
     known: dict[str, dict[str, Any]] = old.get("files") or {}
     run_json_mtime = (run_dir / "run.json").stat().st_mtime_ns

@@ -358,6 +358,7 @@ class Daemon:
         from jigworks.secrets.leftovers import recover
 
         recover(self.home, self.config)  # before anything serves or reruns them (0016, 5.3)
+        store_hooks.on_ready(self)  # the mirror: only once leftovers are redacted
         n = self.index.requeue_running()
         if n:
             log.info("requeued %d runs left running by a previous daemon", n)

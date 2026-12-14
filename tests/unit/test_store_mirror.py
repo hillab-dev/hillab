@@ -15,13 +15,13 @@ from jigworks.home import Home, MirrorConfig
 from jigworks.records.index import Index
 from jigworks.records.models import RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
-from jigworks.store.mirror import MANIFEST, MARKER, Mirror, pending_runs, upload_run
+from jigworks.store.mirror import MANIFEST, MARKER, Mirror, RunHeld, pending_runs, upload_run
 from jigworks.store.pull import PullRefused, pull
 from jigworks.store.s3 import S3
 from tests.helpers.fake_s3 import FakeS3, fake_s3
 
 
-def make_run(home: Home, run_id: str, outcome: str = "passed") -> Path:
+def make_run(home: Home, run_id: str, outcome: str = "passed", *, leftovers: bool = False) -> Path:
     tree = ResultsTree(home.results)
     tree.write_run(RunRecord(run_id=run_id, project="demo", event="push", outcome=outcome))
     rec = TestRecord(
@@ -34,10 +34,13 @@ def make_run(home: Home, run_id: str, outcome: str = "passed") -> Path:
     path = tree.write_record(rec)
     (path.parent / "attachments").mkdir()
     (path.parent / "attachments" / "console.log").write_bytes(os.urandom(2048))
-    job = tree.job_dir(run_id, rec.job_id)
-    (job / ".record-2").mkdir()
-    (job / ".record-2" / "record.json").write_text("{}")  # pending, not yet redacted
-    (job / ".secrets-2").write_text('{"names": ["k"]}')
+    if leftovers:  # attempt 2 had secrets and isn't redacted yet
+        job = tree.job_dir(run_id, rec.job_id)
+        (job / ".record-2").mkdir()
+        (job / ".record-2" / "record.json").write_text("{}")  # pending, not yet redacted
+        (job / ".secrets-2").write_text('{"names": ["k"]}')
+        (job / "attempts" / "2").mkdir(parents=True)
+        (job / "attempts" / "2" / "stdout.log").write_text("token=SUPERSECRET\n")
     return tree.run_dir(run_id)
 
 
@@ -73,7 +76,7 @@ def test_a_finished_run_goes_up_with_its_manifest_last(home):
             "jobs/j_r_1/attempts/1/record.json",
             "jobs/j_r_1/attempts/1/attachments/console.log",
             MANIFEST,
-        }, "no marker, pending record or secrets marker"
+        }, "no marker"
         manifest = json.loads(s3.objects[f"lab1/results/runs/r_1/{MANIFEST}"])
         assert set(manifest["files"]) == rel - {MANIFEST}
         assert s3.objects["lab1/store-id"].decode().strip() == home.ensure_store_id()
@@ -84,6 +87,65 @@ def test_a_finished_run_goes_up_with_its_manifest_last(home):
         before = len(s3.puts())
         assert m.sweep(histories=False)
         assert len(s3.puts()) == before
+
+
+def test_a_run_with_unredacted_attempts_goes_up_only_once_they_are_redacted(home):
+    run_dir = make_run(home, "r_1", leftovers=True)
+    make_run(home, "r_2")
+    assert pending_runs(home.results) == ["r_2"]
+    with fake_s3() as s3:
+        m = Mirror(home, cfg(s3), client(s3))
+        assert m.sweep(histories=False)
+        assert not run_keys(s3, "r_1"), "nothing of a run holding an unredacted attempt"
+        assert not any(b"SUPERSECRET" in v for v in s3.objects.values())
+        with pytest.raises(RunHeld):
+            upload_run(client(s3), run_dir)
+        assert not run_keys(s3, "r_1")
+        # the daemon's start redacts it and removes the markers: then it goes up
+        job = run_dir / "jobs" / "j_r_1"
+        (job / "attempts" / "2" / "stdout.log").write_text("token=[REDACTED]\n")
+        (job / ".secrets-2").unlink()
+        assert pending_runs(home.results) == [], "still held: the pending record"
+        (job / ".record-2" / "record.json").unlink()
+        (job / ".record-2").rmdir()
+        assert pending_runs(home.results) == ["r_1"]
+        assert m.sweep(histories=False)
+        assert "lab1/results/runs/r_1/jobs/j_r_1/attempts/2/stdout.log" in s3.objects
+        assert not any(b"SUPERSECRET" in v for v in s3.objects.values())
+
+
+def test_the_daemon_starts_the_mirror_after_redacting_leftovers(home, monkeypatch):
+    from jigworks.home import Config
+    from jigworks.sched.daemon import Daemon
+    from jigworks.secrets import leftovers
+
+    order: list[str] = []
+    real_recover = leftovers.recover
+    monkeypatch.setattr(
+        leftovers, "recover", lambda *a: (order.append("recover"), real_recover(*a))[1]
+    )
+    monkeypatch.setattr(Mirror, "start", lambda self: (order.append("mirror"), self)[1])
+    monkeypatch.setattr(Mirror, "stop", lambda self, timeout=30.0: None)
+    monkeypatch.setenv("K", "a")
+    monkeypatch.setenv("S", "b")
+    config = Config.model_validate(
+        {
+            "store": {
+                "mirror": {
+                    "url": "s3://bkt/lab1",
+                    "endpoint": "http://127.0.0.1:9",
+                    "access_key": "env:K",
+                    "secret_key": "env:S",
+                }
+            }
+        }
+    )
+    d = Daemon(home, config, None, poll=False)
+    d.start()
+    try:
+        assert order == ["recover", "mirror"]
+    finally:
+        d.stop()
 
 
 def test_an_override_uploads_run_json_again_only(home):

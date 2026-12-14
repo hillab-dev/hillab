@@ -171,7 +171,7 @@ def status(home: Home, index: Index, config: Config, mirror: Any = None) -> dict
 def on_start(daemon: Any) -> None:
     """At daemon start, after the index opens (with ``store``'s pool): the store id (an index
     of another results tree is refused), runs lost by a restore or rebuild settled, and the
-    mirror thread. The writer's advisory lock is ``WriterLock``'s."""
+    mirror made (started by :func:`on_ready`). The writer's advisory lock is ``WriterLock``'s."""
     from sqlalchemy.exc import SQLAlchemyError
 
     index = daemon.index
@@ -188,7 +188,15 @@ def on_start(daemon: Any) -> None:
     if cfg.mirror is not None:
         from jigworks.store.mirror import Mirror
 
-        daemon.store_mirror = Mirror(daemon.home, cfg.mirror).start()
+        daemon.store_mirror = Mirror(daemon.home, cfg.mirror)
+
+
+def on_ready(daemon: Any) -> None:
+    """Once the daemon's start has redacted what a stopped daemon left (``secrets.leftovers``):
+    the mirror thread, whose first sweep is at once."""
+    mirror = getattr(daemon, "store_mirror", None)
+    if mirror is not None:
+        mirror.start()
 
 
 def on_stop(daemon: Any) -> None:
