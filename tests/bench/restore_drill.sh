@@ -95,7 +95,7 @@ D_ARCHIVE=$(since "$T")
 step "a fresh PostgreSQL ($ENGINE)"
 T=$(now)
 "$ENGINE" network create "$NET" >/dev/null
-"$ENGINE" run -d --name "$PG" ${LIM[@]+"${LIM[@]}"} --network "$NET" --env-file "$WORK/pg.env" postgres:16 >/dev/null
+"$ENGINE" run -d --name "$PG" ${LIM[@]+"${LIM[@]}"} --network "$NET" --env-file "$WORK/pg.env" docker.io/library/postgres:16 >/dev/null
 for _ in $(seq 1 60); do
   if "$ENGINE" exec "$PG" pg_isready -U jigworks -h 127.0.0.1 >/dev/null 2>&1; then break; fi
   sleep 1
