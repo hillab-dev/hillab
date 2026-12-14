@@ -7,6 +7,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 * `deploy/systemd/jigworks-admin` runs a command as the system unit's service user with the
   unit's settings, so an operator can run `status`, `token` or `approve` against a coordinator
   whose home is private to that user (docs: deploying, "Running commands").
+* `jigworks daemon --no-mirror` ignores `store.mirror`: a restored copy must not write into the
+  original's bucket. The restore drill uses it (when the image has it) and limits its containers
+  (`--limits`, default 2 CPUs and 2 GB each), for a shared host.
 
 ## 0.16.0 (Phase 3 M5: fair share and the production coordinator)
 

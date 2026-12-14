@@ -12,13 +12,14 @@
 #   --port PORT          the API's port on this host's loopback (default 18470)
 #   --out DIR            where restore-drill-<date>.json goes (default .)
 #   --keep               leave the containers and volume up (then tear them down yourself)
+#   --limits "ARGS"      each container's limits (default "--cpus 2 --memory 2g"; "" for none)
 # Needs docker or podman (ENGINE=podman to choose), python3 and curl; age with --identity.
 # Writes restore-drill-<date>.json with the counts, the checks and how long each step took.
 # Secrets (the token, the database password) never go on a command line: files and --env-file.
 set -euo pipefail
 umask 077
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 BACKUP=""
 IDENTITY=""
@@ -28,6 +29,7 @@ INVENTORY=""
 PORT=18470
 OUT="."
 KEEP=0
+LIMITS="--cpus 2 --memory 2g"
 while [ $# -gt 0 ]; do
   case "$1" in
     --identity) IDENTITY="$2"; shift 2 ;;
@@ -37,12 +39,14 @@ while [ $# -gt 0 ]; do
     --port) PORT="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
+    --limits) LIMITS="$2"; shift 2 ;;
     -h | --help) usage ;;
     -*) echo "unknown option $1" >&2; usage ;;
     *) [ -z "$BACKUP" ] || usage; BACKUP="$1"; shift ;;
   esac
 done
 [ -n "$BACKUP" ] || usage
+read -r -a LIM <<< "$LIMITS"
 [ -f "$BACKUP" ] || { echo "no such file: $BACKUP" >&2; exit 2; }
 
 ENGINE="${ENGINE:-$(command -v podman || command -v docker || true)}"
@@ -91,7 +95,7 @@ D_ARCHIVE=$(since "$T")
 step "a fresh PostgreSQL ($ENGINE)"
 T=$(now)
 "$ENGINE" network create "$NET" >/dev/null
-"$ENGINE" run -d --name "$PG" --network "$NET" --env-file "$WORK/pg.env" postgres:16 >/dev/null
+"$ENGINE" run -d --name "$PG" ${LIM[@]+"${LIM[@]}"} --network "$NET" --env-file "$WORK/pg.env" postgres:16 >/dev/null
 for _ in $(seq 1 60); do
   if "$ENGINE" exec "$PG" pg_isready -U jigworks -h 127.0.0.1 >/dev/null 2>&1; then break; fi
   sleep 1
@@ -109,7 +113,7 @@ fi
 step "jigworks restore"
 T=$(now)
 set +e
-"$ENGINE" run --rm -i --network "$NET" -v "$VOL:/var/lib/jigworks" \
+"$ENGINE" run --rm -i ${LIM[@]+"${LIM[@]}"} --network "$NET" -v "$VOL:/var/lib/jigworks" \
   --env-file "$WORK/jw.env" "$IMAGE" restore --json - \
   < "$WORK/backup.tgz" > "$WORK/restore.json"
 RESTORE_RC=$?
@@ -119,9 +123,15 @@ echo "restore exit $RESTORE_RC"
 
 step "the daemon"
 T=$(now)
-"$ENGINE" run -d --name "$JW" --network "$NET" -v "$VOL:/var/lib/jigworks" ${INV_ARGS[@]+"${INV_ARGS[@]}"} \
+# a restored copy must not write into the original's bucket (images before 0.16.1 lack the
+# option; their mirror can't read the original's key files, so it uploads nothing)
+NO_MIRROR=()
+if "$ENGINE" run --rm "$IMAGE" daemon --help 2>/dev/null | grep -q -- --no-mirror; then
+  NO_MIRROR=(--no-mirror)
+fi
+"$ENGINE" run -d --name "$JW" ${LIM[@]+"${LIM[@]}"} --network "$NET" -v "$VOL:/var/lib/jigworks" ${INV_ARGS[@]+"${INV_ARGS[@]}"} \
   --env-file "$WORK/jw.env" -p "127.0.0.1:$PORT:8470" \
-  "$IMAGE" daemon --no-poll --listen 0.0.0.0:8470 ${DAEMON_INV[@]+"${DAEMON_INV[@]}"} >/dev/null
+  "$IMAGE" daemon --no-poll ${NO_MIRROR[@]+"${NO_MIRROR[@]}"} --listen 0.0.0.0:8470 ${DAEMON_INV[@]+"${DAEMON_INV[@]}"} >/dev/null
 READY=0
 for _ in $(seq 1 120); do
   if curl -fsS "http://127.0.0.1:$PORT/readyz" > "$WORK/readyz.json" 2>/dev/null; then

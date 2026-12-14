@@ -35,6 +35,14 @@ def daemon(
             help="The API's TCP listener, overriding config.yaml's api.listen.",
         ),
     ] = None,
+    no_mirror: Annotated[
+        bool,
+        typer.Option(
+            "--no-mirror",
+            help="Don't mirror records to object storage, whatever config.yaml says (a restored "
+            "copy, as in the restore drill, must not write into the original's bucket).",
+        ),
+    ] = False,
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
@@ -49,6 +57,8 @@ def daemon(
     config = h.config()
     if listen is not None:
         config = with_listen(config, listen)
+    if no_mirror:
+        config = without_mirror(config)
     inv = resolve_inventory(inventory, h, Path.cwd(), with_agents=False)
     d = Daemon(h, config, inv, max_runs=max_runs, poll=not no_poll)
 
@@ -275,3 +285,8 @@ def with_listen(config: Config, listen: str) -> Config:
             f"{listen!r}: give HOST:PORT, e.g. 0.0.0.0:8470", param_hint="--listen"
         )
     return config.model_copy(update={"api": config.api.model_copy(update={"listen": listen})})
+
+
+def without_mirror(config: Config) -> Config:
+    """``config`` with no ``store.mirror`` (``daemon --no-mirror``)."""
+    return config.model_copy(update={"store": config.store.model_copy(update={"mirror": None})})

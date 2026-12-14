@@ -528,3 +528,23 @@ def test_store_status_reads_the_store_id_without_making_it(tmp_path):
     idx = Index(tmp_path / "i.db")
     assert status(h, idx, Config())["results_store_id"] is None
     assert not h.store_id_file.exists()
+
+
+def test_daemon_no_mirror_drops_the_mirror_and_keeps_the_rest():
+    from jigworks.cli.daemon import without_mirror
+    from jigworks.home import Config
+
+    config = Config.model_validate(
+        {
+            "api": {"listen": "127.0.0.1:8470"},
+            "store": {
+                "pool_size": 3,
+                "mirror": {"url": "s3://b/p", "access_key": "file:/k", "secret_key": "file:/s"},
+            },
+        }
+    )
+    got = without_mirror(config)
+    assert got.store.mirror is None
+    assert got.store.pool_size == 3
+    assert got.api.listen == "127.0.0.1:8470"
+    assert config.store.mirror is not None  # the original is untouched
