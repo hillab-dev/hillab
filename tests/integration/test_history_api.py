@@ -1,0 +1,330 @@
+"""History and the timeline over HTTP, the CLI and the fake lab (decision 0017, section 4):
+who sees what (tokens and people), the CLI's local and ``--url`` documents, and a lease
+reuse's held and restoring bands."""
+
+from __future__ import annotations
+
+import json
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+from typer.testing import CliRunner
+
+from jigworks.api.app import create_app
+from jigworks.api.tokens import TokenStore
+from jigworks.cli import app as cli
+from jigworks.home import (
+    ApiConfig,
+    AuthConfig,
+    Config,
+    HealthConfig,
+    LabConfig,
+    ProviderConfig,
+    RepoConfig,
+    RolesConfig,
+)
+from jigworks.plan.compile import Filters
+from jigworks.records import history as h
+from jigworks.records.index import Index
+from jigworks.sched import engine as engine_mod
+from jigworks.sched.client import DaemonClient, DaemonError
+from jigworks.sched.daemon import Daemon
+from jigworks.sched.engine import Engine, RunRequest
+from jigworks.util.timefmt import iso, utcnow
+from tests.integration.test_labs import two_labs  # noqa: F401  (a fixture)
+from tests.integration.test_lease_reuse import _plan
+from tests.unit.test_route_policy import Sessions, person
+
+DEMO = "https://example.com/acme/demo.git"
+OTHER = "https://example.com/acme/other.git"  # the same plan (its name is "demo" too)
+THIRD = "https://example.com/acme/third.git"  # no runs
+HW = Filters(kinds=["hardware"], tests=["smoke"])
+
+
+def _free_port() -> int:
+    import socket
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def config() -> Config:
+    return Config(
+        health=HealthConfig(canary_idle=None),
+        api=ApiConfig(listen=f"127.0.0.1:{_free_port()}"),  # login needs a TCP listener
+        auth=AuthConfig(
+            public_url="https://jw.example",
+            admins=["github:root"],
+            providers=[
+                ProviderConfig(
+                    name="github",
+                    kind="github",
+                    client_id="x",
+                    allow={"orgs": ["acme"]},  # type: ignore[arg-type]
+                )
+            ],
+        ),
+        repos=[
+            RepoConfig(url=DEMO, roles=RolesConfig(viewer=["github:demo-view"])),
+            RepoConfig(url=OTHER, roles=RolesConfig(maintainer=["github:other-max"])),
+            RepoConfig(url=THIRD, roles=RolesConfig(maintainer=["github:outsider"])),
+        ],
+        labs=[
+            LabConfig(id="fake-bench", projects=["demo", "other"]),
+            LabConfig(id="other-bench", projects=["other"], admins=["github:bench-admin"]),
+        ],
+    )
+
+
+@pytest.fixture
+def world(project, home, two_labs):  # noqa: F811
+    """demo's run on fake-bench/nrf-a; other's on fake-bench/nrf-a and other-bench/nrf-b (the
+    two repos share a plan, and its name); then a person's lease of fake-bench/nrf-a."""
+    cfg = config()
+    runs = {}
+    for name, repo, sid in (
+        ("demo", DEMO, "fake-bench/nrf-a"),
+        ("other-a", OTHER, "fake-bench/nrf-a"),
+        ("other-b", OTHER, "other-bench/nrf-b"),
+    ):
+        engine = Engine(home, cfg, inventory=two_labs, index=Index(home.index_location))
+        rec = engine.execute(
+            engine.prepare(RunRequest(plan_root=project, repo=repo, station=sid, filters=HW))
+        )
+        assert rec.outcome == "passed", [(j.key, j.status, j.reason) for j in rec.jobs]
+        runs[name] = rec
+    d = Daemon(home, cfg, two_labs, poll=False)
+    d.start()
+    lease = d.lease_start("fake-bench/nrf-a", by="root", seconds=600)["lease_id"]
+    d.lease_end(lease)
+    try:
+        yield SimpleNamespace(d=d, cfg=cfg, runs=runs, tokens=TokenStore(home.tokens))
+    finally:
+        d.stop()
+
+
+def hw(rec):
+    return next(j for j in rec.jobs if j.kind == "test")
+
+
+def as_person(world, login: str) -> tuple[TestClient, dict[str, str]]:
+    world.d.sessions = Sessions(person(login, world.cfg))
+    return TestClient(create_app(world.d, tcp=True)), {"Authorization": "Bearer jwsess_x"}
+
+
+def as_token(world, scopes: list[str], **kw) -> tuple[TestClient, dict[str, str]]:
+    _, secret = world.tokens.create(f"t{len(world.tokens.list())}", scopes, **kw)
+    return TestClient(create_app(world.d, tcp=True)), {"Authorization": f"Bearer {secret}"}
+
+
+def seen(client: TestClient, headers: dict[str, str]) -> SimpleNamespace:
+    """What a caller gets from the three routes."""
+    tests = client.get("/tests", headers=headers)
+    hist = client.get("/tests/smoke/history", headers=headers)
+    tl = client.get("/timeline", headers=headers)
+    assert tests.status_code == 200 and tl.status_code == 200, (tests.text, tl.text)
+    t = tl.json()
+    return SimpleNamespace(
+        tests=tests.json(),
+        series={(s["project"], len(s["rows"])) for s in hist.json()["series"]}
+        if hist.status_code == 200
+        else None,
+        history_status=hist.status_code,
+        projects=sorted(s["project"] for s in tests.json()["series"]),
+        lanes=[lane["name"] for lane in t["lanes"]],
+        bars=[(b["lane"], b["status"], b.get("project")) for b in t["attempts"]],
+        bands=t["bands"],
+    )
+
+
+def test_the_socket_and_an_admin_see_everything(world):
+    for client, headers in (
+        (TestClient(create_app(world.d, tcp=False)), {}),
+        as_person(world, "root"),
+        as_token(world, ["read"]),  # a token with no lists: as before 0014, everything
+    ):
+        got = seen(client, headers)
+        assert got.projects == ["demo", "other"]
+        assert got.series == {("demo", 1), ("other", 2)}
+        assert got.tests["runs"]["total"] == 3
+        assert set(got.lanes) == {"fake-bench/nrf-a", "other-bench/nrf-b", "builds"}
+        assert {(lane, project) for lane, st, project in got.bars if lane != "builds"} == {
+            ("fake-bench/nrf-a", "demo"),
+            ("fake-bench/nrf-a", "other"),
+            ("other-bench/nrf-b", "other"),
+        }
+        assert "busy" not in {st for _, st, _ in got.bars}
+        # the person's lease: a leased band with no attempt in it
+        assert any(b["state"] == "leased" and b.get("by") == "root" for b in got.bands)
+
+
+def test_a_project_viewer_sees_its_series_and_others_as_busy(world):
+    got = seen(*as_person(world, "demo-view"))
+    assert got.projects == ["demo"] and got.series == {("demo", 1)}
+    assert got.tests["runs"]["total"] == 1
+    # its lab's station (fake-bench allows demo), not other-bench's; its own builds only
+    assert set(got.lanes) == {"fake-bench/nrf-a", "builds"}
+    on_a = [(st, p) for lane, st, p in got.bars if lane == "fake-bench/nrf-a"]
+    assert ("passed", "demo") in on_a and ("busy", None) in on_a
+    assert {p for lane, _, p in got.bars if lane == "builds"} == {"demo"}
+    # a busy bar says nothing but the lane and the times
+    tl = as_person(world, "demo-view")
+    busy = [
+        b for b in tl[0].get("/timeline", headers=tl[1]).json()["attempts"] if b["status"] == "busy"
+    ]
+    assert busy and all(set(b) == {"lane", "start", "end", "status"} for b in busy)
+
+
+@pytest.mark.parametrize("who", ["token", "lab-admin"])
+def test_a_lab_restricted_caller_sees_that_labs_lanes_and_jobs(world, who):
+    client, headers = (
+        as_token(world, ["read"], labs=["other-bench"])
+        if who == "token"
+        else as_person(world, "bench-admin")
+    )
+    got = seen(client, headers)
+    # of other's two runs, only the job that ran on other-bench/nrf-b
+    assert got.series == {("other", 1)} and got.projects == ["other"]
+    assert got.lanes == ["other-bench/nrf-b"]
+    assert got.bars == [("other-bench/nrf-b", "passed", "other")]
+    r = client.get("/tests/smoke/history", headers=headers).json()
+    assert r["series"][0]["rows"][0]["job_id"] == hw(world.runs["other-b"]).job_id
+
+
+def test_an_outsider_gets_404_and_nothing(world):
+    got = seen(*as_person(world, "outsider"))  # maintainer of a project with no runs
+    assert (
+        got.history_status == 404 and got.tests["series"] == [] and got.tests["runs"]["total"] == 0
+    )
+    assert got.lanes == [] and got.bars == [] and got.bands == []
+    client, headers = as_token(world, ["read"], projects=["third"])
+    assert client.get("/tests/smoke/history", headers=headers).status_code == 404
+    assert client.get("/tests", headers=headers).json()["series"] == []
+    # a token of another project still sees the stations' use, never whose
+    bars = client.get("/timeline", headers=headers).json()["attempts"]
+    assert bars and {b["status"] for b in bars} == {"busy"}
+
+
+def test_runs_filter_by_policy_project_not_plan_name(world):
+    client = TestClient(create_app(world.d, tcp=False))
+    ids = lambda p: {r["id"] for r in client.get("/runs", params={"project": p}).json()}  # noqa: E731
+    assert ids("demo") == {world.runs["demo"].run_id}  # the plan's name is "demo" in all three
+    assert ids("other") == {world.runs["other-a"].run_id, world.runs["other-b"].run_id}
+    assert ids("nobody") == set()
+    client, headers = as_person(world, "demo-view")
+    assert client.get("/runs", params={"project": "other"}, headers=headers).json() == []
+
+
+def test_history_routes_take_filters_and_refuse_bad_windows(world):
+    client = TestClient(create_app(world.d, tcp=False))
+    r = client.get("/tests/demo~smoke/history", params={"project": "other", "limit": 1})
+    assert r.status_code == 200
+    (series,) = r.json()["series"]
+    assert series["project"] == "other" and series["truncated"] and len(series["rows"]) == 1
+    run_b = world.runs["other-b"].run_id
+    r = client.get("/tests", params={"run": [run_b], "failures": "true"}).json()
+    assert r["runs"] == {"total": 1, "outcomes": {"passed": 1}} and r["failures"] == []
+    assert client.get("/tests", params={"since": "soon"}).status_code == 400
+    assert client.get("/timeline", params={"since": "8d"}).status_code == 400
+    assert client.get("/tests/nope/history").status_code == 404
+    lab = client.get("/timeline", params={"lab": "other-bench"}).json()
+    assert [lane["name"] for lane in lab["lanes"]] == ["other-bench/nrf-b"]
+
+
+def test_cli_json_is_the_same_locally_and_over_the_api(world, home, monkeypatch):
+    _, secret = world.tokens.create("admin", ["admin"])
+    api = TestClient(create_app(world.d, tcp=True))
+
+    def get(self, path, timeout=60):
+        r = api.get(path, headers={"Authorization": f"Bearer {self.token}"})
+        if r.status_code >= 400:
+            raise DaemonError(r.json().get("error"))
+        return r.json()
+
+    monkeypatch.setattr(DaemonClient, "get", get)
+    monkeypatch.setenv("JIGWORKS_TOKEN", secret)
+    runner = CliRunner()
+    now = utcnow()
+    window = ["--since", iso(now - timedelta(hours=1)), "--until", iso(now + timedelta(minutes=5))]
+    runs = home.root.parent / "soak-runs.txt"
+    runs.write_text("# a soak\n" + "\n".join(r.run_id for r in world.runs.values()) + "\n")
+    for args in (
+        ["history", *window],
+        ["history", *window, "--failures", "--runs", str(runs)],
+        ["history", "smoke", *window, "--project", "other"],
+        ["history", "demo/smoke", *window, "--limit", "1"],
+        ["timeline", *window],
+        ["timeline", *window, "--lab", "fake-bench"],
+    ):
+        local = runner.invoke(cli, [*args, "--json", "--home", str(home.root)])
+        remote = runner.invoke(cli, [*args, "--json", "--url", "http://127.0.0.1:8780"])
+        assert local.exit_code == 0 and remote.exit_code == 0, (args, local.output, remote.output)
+        a, b = json.loads(local.stdout), json.loads(remote.stdout)
+        assert a == b, args
+        assert a["data"].get("series") or a["data"].get("lanes"), args
+        # and the human output runs
+        text = runner.invoke(cli, [*args, "--home", str(home.root)])
+        assert text.exit_code == 0, text.output
+    missing = runner.invoke(cli, ["history", "nope", "--home", str(home.root)])
+    assert missing.exit_code == 1 and "no test nope" in missing.output
+    missing = runner.invoke(cli, ["history", "nope", "--url", "http://127.0.0.1:8780"])
+    assert missing.exit_code == 1 and "no test nope" in missing.output
+
+
+# ------------------------------------------------------------------ lease reuse on the fake lab
+@pytest.mark.parametrize("hold_ends", [False, True])
+def test_a_lease_reuse_shows_as_held_then_restoring(
+    project, home, fake_lab, monkeypatch, hold_ends
+):
+    """Two jobs of one run share a lease on a "Linux" station (the fake lab's boards, with the
+    engine told they write whole images): the station is held between them. When the hold
+    ends instead of being taken (no follower soon enough), the known-good image is written
+    back: a restoring band."""
+    monkeypatch.setattr(engine_mod, "writes_images", lambda station: True)
+    if hold_ends:
+        monkeypatch.setattr(engine_mod, "HOLD_WAIT_S", 0.0)
+    _plan(project)
+    index = Index(home.index_location)
+    engine = Engine(
+        home, Config(health=HealthConfig(canary_idle=None)), inventory=fake_lab, index=index
+    )
+    rec = engine.execute(
+        engine.prepare(
+            RunRequest(plan_root=project, filters=Filters(kinds=["hardware"]), station="nrf-a")
+        )
+    )
+    assert rec.outcome == "passed", [(j.key, j.status, j.reason) for j in rec.jobs]
+    tl = h.timeline_data(index, h.Window(since="1h"), config=engine.config)
+    sid = "fake-bench/nrf-a"
+    bands = [b for b in tl["bands"] if b["lane"] == sid]
+    states = [b["state"] for b in bands]
+    bars = [b for b in tl["attempts"] if b["lane"] == sid]
+    assert len(bars) == 2
+    (held,) = [b for b in bands if b["state"] == "held"]
+    first, second = sorted(bars, key=lambda b: b["start"])
+    assert first["end"] <= held["start"] and held["end"] <= second["start"]
+    if hold_ends:
+        (restoring,) = [b for b in bands if b["state"] == "restoring"]
+        assert restoring["start"] == held["end"] and restoring["end"] <= second["start"]
+    else:
+        assert "restoring" not in states
+        # the lease was reused: the next lease begins where the hold ends
+        nxt = next(b for b in bands if b["state"] == "leased" and b["start"] >= held["end"])
+        assert nxt["start"] == held["end"]
+    (lane,) = [x for x in tl["lanes"] if x["name"] == sid]
+    assert lane["held_s"] > 0 and lane["busy_s"] > 0
+    # a rebuilt index gives the same timeline: the hold events are in history.jsonl
+    # (the file's and the index's times of one event may differ by a millisecond)
+    rebuilt = Index.rebuild(home.root / "rebuilt.db", home.results)
+    again = h.timeline_data(
+        rebuilt, h.Window(since=tl["since"], until=tl["until"]), config=engine.config
+    )
+    redone = [b for b in again["bands"] if b["lane"] == sid]
+    assert [b["state"] for b in redone] == states
+    for a, b in zip(bands, redone, strict=True):
+        for k in ("start", "end"):
+            gap = abs((h.parse_time(a[k]) - h.parse_time(b[k])).total_seconds())
+            assert gap < 0.05, (a, b)

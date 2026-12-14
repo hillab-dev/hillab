@@ -13,7 +13,7 @@ import os
 import stat
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -27,11 +27,15 @@ from sqlalchemy import (
     Table,
     Text,
     and_,
+    case,
     create_engine,
     delete,
     event,
+    false,
     func,
     insert,
+    literal,
+    or_,
     select,
     update,
 )
@@ -453,10 +457,14 @@ class Index:
                     )
                 )
 
-    def runs(self, limit: int = 50, project: str | None = None) -> list[dict[str, Any]]:
+    def runs(
+        self, limit: int = 50, repos: Iterable[str | None] | None = None
+    ) -> list[dict[str, Any]]:
+        """The newest runs; ``repos``: only these repos' (a policy project's, decision 0017
+        section 4.11; None in it: runs with no repo)."""
         q = select(run_t).order_by(run_t.c.id.desc()).limit(limit)
-        if project:
-            q = q.where(run_t.c.project == project)
+        if repos is not None:
+            q = q.where(_repo_in(run_t.c.repo, repos))
         with self.engine.connect() as c:
             return [dict(r._mapping) for r in c.execute(q)]
 
@@ -886,22 +894,348 @@ class Index:
         with self.engine.connect() as c:
             return sorted(c.execute(q).scalars())
 
-    def history_jobs(self, **filters: Any) -> list[dict[str, Any]]:
-        """Final jobs with their runs for the per-test history (decision 0017, section 4).
-        Stream H defines the filters and implements it."""
-        raise NotImplementedError("history_jobs: stream H")
+    def distinct_stations(self) -> list[str]:
+        """Every station an attempt ran on or an event names, sorted (for a caller's scope)."""
+        with self.engine.connect() as c:
+            found = set(
+                c.execute(
+                    select(attempt_t.c.station_id)
+                    .where(attempt_t.c.station_id.is_not(None))
+                    .distinct()
+                ).scalars()
+            )
+            found |= set(c.execute(select(station_event_t.c.station_id).distinct()).scalars())
+            found |= set(c.execute(select(station_t.c.id)).scalars())
+        return sorted(s for s in found if s)
+
+    def _history_where(
+        self,
+        *,
+        kind: str,
+        test_id: str | None,
+        plan: str | None,
+        variant: str | None,
+        target: str | None,
+        repos: Iterable[str | None] | None,
+        visible_repos: Iterable[str | None] | None,
+        visible_stations: Iterable[str] | None,
+        since: str | None,
+        until: str | None,
+        ref: str | None,
+        event: str | None,
+        lab: str | None,
+        station: str | None,
+        run_ids: Iterable[str] | None,
+        failing: bool,
+    ) -> list[Any]:
+        ident = job_t.c.test_id if kind == "test" else job_t.c.build_id
+        conds: list[Any] = [job_t.c.kind == kind]
+        if test_id is not None:
+            conds.append(ident == test_id)
+        for col, value in (
+            (run_t.c.project, plan),
+            (job_t.c.variant, variant),
+            (job_t.c.target, target),
+            (run_t.c.ref, ref),
+            (run_t.c.event, event),
+            (job_t.c.station_id, station),
+        ):
+            if value is not None:
+                conds.append(col == value)
+        if repos is not None:
+            conds.append(_repo_in(run_t.c.repo, repos))
+        if visible_repos is not None and visible_stations is not None:
+            conds.append(
+                or_(
+                    _repo_in(run_t.c.repo, visible_repos),
+                    job_t.c.station_id.in_(sorted(set(visible_stations))),
+                )
+            )
+        if since is not None:
+            conds.append(run_t.c.started_at >= since)
+        if until is not None:
+            conds.append(run_t.c.started_at < until)
+        if lab is not None:
+            conds.append(job_t.c.station_id.startswith(f"{lab}/", autoescape=True))
+        if run_ids is not None:
+            conds.append(job_t.c.run_id.in_(sorted(set(run_ids))))
+        if failing:
+            conds.append(or_(job_t.c.status.is_(None), job_t.c.status != "passed"))
+        return conds
+
+    def history_jobs(
+        self,
+        *,
+        kind: str = "test",
+        test_id: str | None = None,
+        plan: str | None = None,
+        variant: str | None = None,
+        target: str | None = None,
+        repos: Iterable[str | None] | None = None,
+        visible_repos: Iterable[str | None] | None = None,
+        visible_stations: Iterable[str] | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        ref: str | None = None,
+        event: str | None = None,
+        lab: str | None = None,
+        station: str | None = None,
+        run_ids: Iterable[str] | None = None,
+        failing: bool = False,
+        per_series: int | None = None,
+        limit: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Final jobs with their runs for the per-test history (decision 0017, section 4),
+        newest first. Each filter left None matches everything: ``test_id`` (a build's id for
+        ``kind="build"``), ``plan`` (the run's plan name), ``variant``, ``target``; ``repos``
+        (a project's repos; None in it: runs with no repo); ``since``/``until`` (ISO, on the
+        run's start), ``ref``, ``event``, ``lab`` and ``station`` (the job's final station),
+        ``run_ids``; ``failing``: jobs that didn't pass.
+
+        Visibility: with ``visible_repos`` and ``visible_stations`` both given, a job is
+        returned if its run's repo is among the first or its station among the second.
+
+        ``per_series``: at most this many per (repo, test, variant, target), newest first.
+        """
+        conds = self._history_where(
+            kind=kind,
+            test_id=test_id,
+            plan=plan,
+            variant=variant,
+            target=target,
+            repos=repos,
+            visible_repos=visible_repos,
+            visible_stations=visible_stations,
+            since=since,
+            until=until,
+            ref=ref,
+            event=event,
+            lab=lab,
+            station=station,
+            run_ids=run_ids,
+            failing=failing,
+        )
+        cols = [
+            *job_t.c,
+            run_t.c.repo,
+            run_t.c.project.label("plan"),
+            run_t.c.commit,
+            run_t.c.ref,
+            run_t.c.event,
+            run_t.c.started_at,
+            run_t.c.outcome.label("run_outcome"),
+        ]
+        joined = job_t.join(run_t, run_t.c.id == job_t.c.run_id)
+        if per_series is None:
+            q = select(*cols).select_from(joined).where(*conds).order_by(job_t.c.run_id.desc())
+        else:
+            ident = job_t.c.test_id if kind == "test" else job_t.c.build_id
+            rn = (
+                func.row_number()
+                .over(
+                    partition_by=(run_t.c.repo, ident, job_t.c.variant, job_t.c.target),
+                    order_by=(job_t.c.run_id.desc(), job_t.c.id.desc()),
+                )
+                .label("series_rank")
+            )
+            inner = select(*cols, rn).select_from(joined).where(*conds).subquery()
+            q = (
+                select(*(inner.c[c.name] for c in cols))
+                .where(inner.c.series_rank <= per_series)
+                .order_by(inner.c.run_id.desc())
+            )
+        if limit is not None:
+            q = q.limit(limit)
+        with self.engine.connect() as c:
+            return [dict(r._mapping) for r in c.execute(q)]
+
+    def history_runs(
+        self,
+        *,
+        kind: str = "test",
+        test_id: str | None = None,
+        plan: str | None = None,
+        variant: str | None = None,
+        target: str | None = None,
+        repos: Iterable[str | None] | None = None,
+        visible_repos: Iterable[str | None] | None = None,
+        visible_stations: Iterable[str] | None = None,
+        since: str | None = None,
+        until: str | None = None,
+        ref: str | None = None,
+        event: str | None = None,
+        lab: str | None = None,
+        station: str | None = None,
+        run_ids: Iterable[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """The runs ``history_jobs`` would draw its jobs from (same filters, no limit): id,
+        repo and outcome, newest first. For the run tally of a summary."""
+        conds = self._history_where(
+            kind=kind,
+            test_id=test_id,
+            plan=plan,
+            variant=variant,
+            target=target,
+            repos=repos,
+            visible_repos=visible_repos,
+            visible_stations=visible_stations,
+            since=since,
+            until=until,
+            ref=ref,
+            event=event,
+            lab=lab,
+            station=station,
+            run_ids=run_ids,
+            failing=False,
+        )
+        q = (
+            select(run_t.c.id, run_t.c.repo, run_t.c.outcome, run_t.c.started_at)
+            .select_from(job_t.join(run_t, run_t.c.id == job_t.c.run_id))
+            .where(*conds)
+            .distinct()
+            .order_by(run_t.c.id.desc())
+        )
+        with self.engine.connect() as c:
+            return [dict(r._mapping) for r in c.execute(q)]
 
     def attempts_between(
-        self, since_iso: str, until_iso: str, **filters: Any
+        self,
+        since_iso: str,
+        until_iso: str,
+        *,
+        lanes: Iterable[str] | None = None,
+        visible_repos: Iterable[str | None] | None = None,
+        visible_stations: Iterable[str] | None = None,
+        repos: Iterable[str | None] | None = None,
+        lab: str | None = None,
+        station: str | None = None,
+        run_ids: Iterable[str] | None = None,
+        limit: int | None = None,
     ) -> list[dict[str, Any]]:
-        """Attempts started in ``[since_iso, until_iso)``, for the timeline. Stream H."""
-        raise NotImplementedError("attempts_between: stream H")
+        """Attempts started in ``[since_iso, until_iso)``, newest first, for the timeline: each
+        with its job's kind, variant kind and build, its run's repo and plan, and ``visible``.
+
+        Scope: ``lanes`` (None: all) are the stations the caller sees; an attempt on another
+        station isn't returned, nor one on no station (a build, host or emulated job) unless
+        its job is visible. ``visible``: its run's repo is in ``visible_repos`` or its station
+        in ``visible_stations`` (both None: every attempt is visible). Filters: ``repos`` (a
+        project's), ``lab``, ``station``, ``run_ids``."""
+        visible_named = visible_repos is not None and visible_stations is not None
+        seen: Any = (
+            or_(
+                _repo_in(run_t.c.repo, visible_repos or ()),
+                attempt_t.c.station_id.in_(sorted(set(visible_stations or ()))),
+            )
+            if visible_named
+            else None
+        )
+        visible_col = (
+            case((seen, True), else_=False) if seen is not None else literal(True, Boolean)
+        ).label("visible")
+        conds: list[Any] = [
+            attempt_t.c.started_at.is_not(None),
+            attempt_t.c.started_at >= since_iso,
+            attempt_t.c.started_at < until_iso,
+        ]
+        if lanes is not None:
+            on_station = attempt_t.c.station_id.in_(sorted(set(lanes)))
+            off_station = attempt_t.c.station_id.is_(None)
+            if seen is not None:
+                off_station = and_(off_station, seen)
+            conds.append(or_(on_station, off_station))
+        elif seen is not None:
+            conds.append(or_(attempt_t.c.station_id.is_not(None), seen))
+        if repos is not None:
+            conds.append(_repo_in(run_t.c.repo, repos))
+        if lab is not None:
+            conds.append(attempt_t.c.station_id.startswith(f"{lab}/", autoescape=True))
+        if station is not None:
+            conds.append(attempt_t.c.station_id == station)
+        if run_ids is not None:
+            conds.append(attempt_t.c.run_id.in_(sorted(set(run_ids))))
+        q = (
+            select(
+                attempt_t,
+                job_t.c.kind,
+                job_t.c.variant_kind,
+                job_t.c.build_id,
+                job_t.c.test_id.label("job_test_id"),
+                run_t.c.repo,
+                run_t.c.project.label("plan"),
+                visible_col,
+            )
+            .select_from(
+                attempt_t.outerjoin(job_t, job_t.c.id == attempt_t.c.job_id).outerjoin(
+                    run_t, run_t.c.id == attempt_t.c.run_id
+                )
+            )
+            .where(*conds)
+            .order_by(attempt_t.c.started_at.desc(), attempt_t.c.job_id, attempt_t.c.n)
+        )
+        if limit is not None:
+            q = q.limit(limit)
+        with self.engine.connect() as c:
+            rows = [dict(r._mapping) for r in c.execute(q)]
+        for r in rows:
+            r["visible"] = bool(r["visible"])
+        return rows
 
     def station_events_between(
-        self, since_iso: str, until_iso: str, **filters: Any
+        self,
+        since_iso: str,
+        until_iso: str,
+        *,
+        stations: Iterable[str] | None = None,
+        lab: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Station events in ``[since_iso, until_iso)``, for the timeline's bands. Stream H."""
-        raise NotImplementedError("station_events_between: stream H")
+        """Station events in ``[since_iso, until_iso)``, for the timeline's bands, oldest first;
+        and for each station the events in force at ``since_iso``: its last state change before
+        it, and its last ``hold``, ``hold_end`` or ``known_good`` before it if that came later.
+        ``stations`` (None: all) and ``lab`` narrow them."""
+        conds: list[Any] = []
+        if stations is not None:
+            conds.append(station_event_t.c.station_id.in_(sorted(set(stations))))
+        if lab is not None:
+            conds.append(station_event_t.c.station_id.startswith(f"{lab}/", autoescape=True))
+        ev = station_event_t
+        before = [*conds, ev.c.at < since_iso]
+        last_change = (
+            select(func.max(ev.c.id))
+            .where(*before, ev.c.kind.like("%->%"))
+            .group_by(ev.c.station_id)
+        )
+        last_hold = (
+            select(func.max(ev.c.id))
+            .where(*before, ev.c.kind.in_(["hold", "hold_end", "known_good"]))
+            .group_by(ev.c.station_id)
+        )
+        with self.engine.connect() as c:
+            prior_ids = set(c.execute(last_change).scalars()) | set(c.execute(last_hold).scalars())
+            rows = [
+                dict(r._mapping)
+                for r in c.execute(
+                    select(ev).where(*conds, ev.c.at >= since_iso, ev.c.at < until_iso)
+                )
+            ]
+            if prior_ids:
+                rows += [
+                    dict(r._mapping)
+                    for r in c.execute(select(ev).where(ev.c.id.in_(sorted(prior_ids))))
+                ]
+        by_station: dict[str, list[dict[str, Any]]] = {}
+        for r in rows:
+            by_station.setdefault(r["station_id"], []).append(r)
+        out: list[dict[str, Any]] = []
+        for sid in sorted(by_station):
+            evs = sorted(by_station[sid], key=lambda r: (r["at"], r["id"]))
+            # a hold event older than the station's last state change before the window
+            # isn't in force any more
+            changes = [r for r in evs if r["at"] < since_iso and "->" in r["kind"]]
+            if changes:
+                cut = (changes[-1]["at"], changes[-1]["id"])
+                evs = [r for r in evs if r["at"] >= since_iso or (r["at"], r["id"]) >= cut]
+            out += evs
+        return out
 
     # ------------------------------------------------------------------ store (stream S)
     def store_id(self) -> str | None:
@@ -970,6 +1304,16 @@ class Index:
                             )
                         )
         return idx
+
+
+def _repo_in(col: Any, repos: Iterable[str | None]) -> Any:
+    """``col IN repos``, with None in ``repos`` matching NULL (a run with no repo)."""
+    wanted = set(repos)
+    named = sorted(r for r in wanted if r is not None)
+    conds: list[Any] = [col.in_(named)] if named else []
+    if None in wanted:
+        conds.append(col.is_(None))
+    return or_(*conds) if conds else false()
 
 
 def _flatten_cases(cases: list[CaseRecord]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:

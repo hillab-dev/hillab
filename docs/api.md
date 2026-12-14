@@ -15,7 +15,7 @@ with `python -m jigworks.plan.schema` and `python -m jigworks.api.reference > do
 
 | Scope | Allows |
 | --- | --- |
-| `read` | Runs, jobs, records, attachments, stations, leases, agents, status |
+| `read` | Runs, jobs, records, attachments, stations, leases, agents, status, history |
 | `submit` | Starting runs |
 | `lab` | Leases, drain, requalify, repro, override, approvals |
 | `agent` | A `jigworks agent` registering its stations |
@@ -25,7 +25,7 @@ with `python -m jigworks.plan.schema` and `python -m jigworks.api.reference > do
 
 ### `GET /runs`
 
-Recent runs, newest first (those the token sees).
+Recent runs, newest first (those the token sees). `project`: a policy project's runs (its repos'), not a plan's name.
 
 Scope: `read`.
 
@@ -329,6 +329,69 @@ Body: `ByRequest`
 | `by` | string |  |  |  |
 
 Returns 200: object.
+
+## History
+
+### `GET /tests`
+
+Every test's results over a window, a series per (project, test, variant, target): runs, passed, failed, broken, pass rate, first-try passes, retries, flaky, durations and per-station counts (emulated runs apart); a tally of the runs by outcome; with `failures`, every job that didn't pass, with its reason, station, attempts and diagnoses. Only what the caller sees.
+
+Scope: `read`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `since` | query | string |  |  |
+| `until` | query | string |  |  |
+| `ref` | query | string |  |  |
+| `event` | query | string |  |  |
+| `project` | query | string |  |  |
+| `lab` | query | string |  |  |
+| `station` | query | string |  |  |
+| `run` | query | list of string |  |  |
+| `limit` | query | integer |  | `50` |
+| `failures` | query | boolean |  | `false` |
+
+Returns 200: `SummaryOut`.
+
+### `GET /tests/{test_id}/history`
+
+A test's results across runs, newest first, a series per (project, variant, target), each row with its attempts, stations, diagnoses and final attempt's numeric measurements. `test_id`: the plan's test id, or `<plan>/<test>` (`~` for `/`). 404 if the caller sees no run of it at all.
+
+Scope: `read`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `test_id` | path | string | yes |  |
+| `since` | query | string |  |  |
+| `until` | query | string |  |  |
+| `ref` | query | string |  |  |
+| `event` | query | string |  |  |
+| `project` | query | string |  |  |
+| `lab` | query | string |  |  |
+| `station` | query | string |  |  |
+| `run` | query | list of string |  |  |
+| `limit` | query | integer |  | `50` |
+| `variant` | query | string |  |  |
+| `target` | query | string |  |  |
+| `measurement` | query | list of string |  |  |
+
+Returns 200: `HistoryOut`.
+
+### `GET /timeline`
+
+The stations' use over a window (at most 7 days and 5000 attempts): per lane, its attempts and state bands (leased, resetting, held for a run's next job, restoring the known-good image, suspect, quarantined, drained), and its busy and held seconds. Another project's attempt on a station the caller sees is a `busy` bar.
+
+Scope: `read`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `since` | query | string |  |  |
+| `until` | query | string |  |  |
+| `lab` | query | string |  |  |
+| `station` | query | string |  |  |
+| `project` | query | string |  |  |
+
+Returns 200: `TimelineOut`.
 
 ## Decisions
 

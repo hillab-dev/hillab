@@ -225,8 +225,6 @@ def test_stub_commands_say_they_are_not_built(tmp_path: Path):
         (["backup"], "O"),
         (["restore"], "O"),
         (["health"], "O"),
-        (["history"], "H"),
-        (["timeline"], "H"),
     ):
         r = runner.invoke(app, args)
         assert r.exit_code == 2 and f"stream {stream}" in r.output, (args, r.output)

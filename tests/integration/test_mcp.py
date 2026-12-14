@@ -56,7 +56,10 @@ def test_mcp_tools(daemon, home, project):
                 "repro_job",
                 "lease_station",
                 "end_lease",
+                "test_history",
+                "station_timeline",
             }
+            assert hints["test_history"] is True and hints["station_timeline"] is True
 
             # run the smoke test on the fake lab and wait for it
             res = data(
@@ -99,6 +102,17 @@ def test_mcp_tools(daemon, home, project):
             assert lease["lease_id"] not in leases.active
             stations = data(await c.call_tool("list_stations", {}))
             assert {s["id"]: s["state"] for s in stations}[lease["station"]] == "ready"
+
+            # the history and the timeline (decision 0017, section 4)
+            hist = data(await c.call_tool("test_history", {"test_id": "smoke", "since": "1h"}))
+            (series,) = hist["series"]
+            assert series["rows"][0]["run_id"] == run_id and series["summary"]["passed"] == 1
+            tl = data(await c.call_tool("station_timeline", {"since": "1h"}))
+            lane = next(x for x in tl["lanes"] if x["name"] == rec["station_id"])
+            assert lane["attempts"] == 1 and lane["busy_s"] > 0
+            assert any(b["state"] == "leased" for b in tl["bands"])  # the lease above
+            bad = await c.call_tool("test_history", {"test_id": "nope"})
+            assert bad.is_error and "no test" in bad.content[0].text
 
             # errors come back as tool errors, with the daemon's message
             bad = await c.call_tool("get_run", {"run_id": "r_nope"})

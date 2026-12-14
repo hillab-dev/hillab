@@ -16,6 +16,7 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from jigworks.home import Config, Home
+from jigworks.records.history import Scope, Window, test_history
 from jigworks.records.index import Index
 from jigworks.records.models import MeasurementRecord, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
@@ -192,6 +193,7 @@ class ReportBuilder:
         self.depth = config.report.history
         self.triage = TriageStore(home.triage)
         self.links = self.triage.load()
+        self._repos: dict[str | None, list[str | None]] | None = None
 
     def write(self, rel: str, template: str, **ctx: Any) -> None:
         path = self.out / rel
@@ -202,11 +204,36 @@ class ReportBuilder:
         tmp.write_text(html)
         tmp.replace(path)
 
+    def project(self, repo: str | None) -> str | None:
+        """A run's policy project (from its repo, never the plan's name)."""
+        return self.config.project_of(repo)
+
+    def repos(self, project: str | None) -> list[str | None]:
+        if self._repos is None:
+            self._repos = {}
+            for r in [*self.index.distinct_repos(), None]:
+                self._repos.setdefault(self.project(r), []).append(r)
+        return self._repos.get(project, [])
+
     def history(
-        self, kind: str, ident: str | None, variant: str | None, target: str | None
+        self,
+        project: str | None,
+        kind: str,
+        ident: str | None,
+        variant: str | None,
+        target: str | None,
     ) -> list[dict[str, Any]]:
-        rows = self.index.job_history(ident, variant, target, kind=kind, limit=self.depth)
-        return list(reversed(rows))
+        """One job key's last runs in its project, oldest first."""
+        rows = self.index.history_jobs(
+            kind=kind,
+            test_id=ident,
+            variant=variant,
+            target=target,
+            repos=self.repos(project),
+            per_series=self.depth,
+        )
+        rows = [r for r in rows if r["variant"] == variant and r["target"] == target]
+        return list(reversed(rows[: self.depth]))
 
     def latest_record(self, run_id: str, job_id: str) -> TestRecord | None:
         attempts = sorted(
@@ -216,7 +243,8 @@ class ReportBuilder:
         return self.tree.read_record(attempts[-1]) if attempts else None
 
     def flaky_note(self, history: list[dict[str, Any]]) -> str | None:
-        """Both passed and failed on the same artifact within the window (broken never counts)."""
+        """Both passed and failed on the same artifact within the window (broken never counts).
+        ``history``: a series' rows (``records.history``)."""
         by_artifact: dict[str, set[str]] = {}
         stations_failed: Counter[str] = Counter()
         stations_passed: set[str] = set()
@@ -226,10 +254,10 @@ class ReportBuilder:
                     {"passed", "failed"}
                 )
             by_artifact.setdefault(h["artifact"] or h["run_id"], set()).add(h["status"])
-            if h["status"] == "failed" and h["station_id"]:
-                stations_failed[h["station_id"]] += 1
-            if h["status"] == "passed" and h["station_id"]:
-                stations_passed.add(h["station_id"])
+            if h["status"] == "failed" and h["station"]:
+                stations_failed[h["station"]] += 1
+            if h["status"] == "passed" and h["station"]:
+                stations_passed.add(h["station"])
         flaky = [a for a, s in by_artifact.items() if {"passed", "failed"} <= s]
         if not flaky:
             return None
@@ -261,12 +289,13 @@ class ReportBuilder:
 
     def build_run(self, run: RunRecord, test_pages: dict[tuple[Any, ...], str]) -> None:
         counts = Counter(j.status for j in run.jobs if j.kind == "test")
+        project = self.project(run.repo)
         jobs = []
         run_traces = []
         for j in run.jobs:
             ident = j.test_id if j.kind == "test" else j.build_id
             label = f"{j.test_id}:{j.variant}" if j.kind == "test" else f"build {j.build_id}"
-            hist = self.history(j.kind, ident, j.variant, j.target)
+            hist = self.history(project, j.kind, ident, j.variant, j.target)
             if j.kind == "test" and len(run_traces) < MAX_RUN_TRACES:
                 rec = self.latest_record(run.run_id, j.job_id)
                 if rec is not None:
@@ -278,7 +307,7 @@ class ReportBuilder:
                 {
                     **j.model_dump(),
                     "label": label + (f" @ {j.target}" if j.target else ""),
-                    "page": test_pages.get((j.kind, ident, j.variant, j.target)),
+                    "page": test_pages.get((project, j.kind, ident, j.variant, j.target)),
                     "station_page": f"stations/{slug(j.station_id)}.html" if j.station_id else None,
                     "history": hist,
                     "known": self.triage.lookup(self.links, j, None)
@@ -309,113 +338,133 @@ class ReportBuilder:
         )
 
     def build_tests(self) -> dict[tuple[Any, ...], str]:
+        """A page per test series: (project, test, variant, target), the project being the
+        policy project of the runs' repo (decision 0017, section 4.2)."""
         pages: dict[tuple[Any, ...], str] = {}
         rows = []
-        for key in self.index.history_keys():
-            kind = key["kind"]
-            if kind != "test":
-                continue
-            ident, variant, target = key["test_id"], key["variant"], key["target"]
-            page = f"tests/{slug(ident, variant, target)}.html"
-            pages[(kind, ident, variant, target)] = page
-            hist = self.history(kind, ident, variant, target)
-            if not hist:
-                continue
-            last = hist[-1]
-            latest = self.latest_record(last["run_id"], last["id"])
-            charts = []
-            if latest is not None:
-                for p in latest.phases:
-                    for m in p.measurements:
-                        if not isinstance(m.value, int | float) or isinstance(m.value, bool):
-                            continue
-                        series = self.index.measurement_series(
-                            latest.test_id, p.name, m.name, target=target, limit=self.depth
-                        )
-                        series = [s for s in series if s["value"] is not None]
-                        if len(series) < 2:
-                            continue
-                        unit = m.display_unit or m.unit
-
-                        def f(v: float, unit: str = unit, base: str = m.unit) -> str:
-                            return fmt_value(
-                                MeasurementRecord(name="", value=v, unit=base, display_unit=unit)
-                            )
-
-                        charts.append(line_chart(f"{p.name}.{m.name}", m.name, series, "value", f))
-            th = history_rows(self.index, hist, _fmt_number)
-            # flakiness over native runs: emulation's timing can fail a test natives pass
-            emulated = {r["job_id"] for r in th["rows"] if r["emulated"]}
-            flaky = self.flaky_note([h for h in hist if h["id"] not in emulated])
-            label = f"{ident}:{variant}" + (f" @ {target}" if target else "")
-            leaves = [leaf for c in latest.cases for leaf in c.leaves()] if latest else []
-            repro_path = self.tree.job_dir(last["run_id"], last["id"]) / "repro.sh"
-            repro = os.path.relpath(repro_path, self.out / "tests") if repro_path.exists() else None
-            attach_root = (
-                os.path.relpath(
-                    self.tree.attempt_dir(last["run_id"], last["id"], latest.attempt),
-                    self.out / "tests",
-                )
-                + "/"
-                if latest
-                else ""
+        tests = sorted(
+            {
+                k["test_id"]
+                for k in self.index.history_keys()
+                if k["kind"] == "test" and k["test_id"]
+            }
+        )
+        for ident in tests:
+            got = test_history(
+                self.index,
+                self.config,
+                ident,
+                Window(limit=self.depth),
+                Scope.ALL,
+                measurement_cap=None,
             )
-            test_traces = (
-                traces(
-                    latest,
-                    self.tree.attempt_dir(last["run_id"], last["id"], latest.attempt),
-                    attach_root,
-                )
-                if latest
-                else []
-            )
-            native = [r for r in th["rows"] if not r["emulated"]]
-            if len(native) >= 2:
-                charts.insert(
-                    0,
-                    line_chart(
-                        "Duration (final attempt, native runs)"
-                        if emulated
-                        else "Duration (final attempt)",
-                        "duration",
-                        [
-                            {"run_id": r["run_id"], "commit": r["commit"], "ms": r["duration_ms"]}
-                            for r in reversed(native)
-                            if r["status"] == "passed"
-                        ],
-                        "ms",
-                        lambda v: f"{v / 1000:.4g} s",
-                    ),
-                )
-            self.write(
-                page,
-                "test.html.j2",
-                th=th,
-                title=label,
-                key={"label": label},
-                history=hist,
-                flaky=flaky,
-                labels=latest.labels if latest else {},
-                latest=latest,
-                charts=charts,
-                leaves=leaves,
-                repro=str(repro_path) if repro else None,
-                attach_root=attach_root,
-                traces=test_traces,
-            )
-            rows.append(
-                {
-                    "label": label,
-                    "page": page,
-                    "latest": last["status"],
-                    "history": hist,
-                    "flaky": bool(flaky),
-                    "owner": (latest.labels.get("owner") if latest else None),
-                }
-            )
-        rows.sort(key=lambda r: (r["latest"] == "passed", r["label"]))
+            for series in got["series"]:
+                page, row = self.build_test(ident, series)
+                key = (series["project"], "test", ident, series["variant"], series["target"])
+                pages[key] = page
+                rows.append(row)
+        rows.sort(key=lambda r: (r["latest"] == "passed", r["label"], r["project"] or ""))
         self.write("tests.html", "tests.html.j2", title="Tests", tests=rows)
         return pages
+
+    def build_test(self, ident: str, series: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        project, variant, target = series["project"], series["variant"], series["target"]
+        page = f"tests/{slug(ident, variant, target, project)}.html"
+        newest = series["rows"]
+        hist = list(reversed(newest))  # oldest first, as the strips show it
+        last = newest[0]
+        latest = self.latest_record(last["run_id"], last["job_id"])
+        units = {m["name"]: m for m in series["measurements"]}
+        charts = []
+        if latest is not None:
+            for p in latest.phases:
+                for m in p.measurements:
+                    if not isinstance(m.value, int | float) or isinstance(m.value, bool):
+                        continue
+                    name = f"{p.name}.{m.name}"
+                    points = [
+                        {"run_id": r["run_id"], "commit": r["commit"], "value": r["values"][name]}
+                        for r in hist
+                        if name in r["values"]
+                    ]
+                    if len(points) < 2 or name not in units:
+                        continue
+                    unit = m.display_unit or m.unit
+
+                    def f(v: float, unit: str = unit, base: str = m.unit) -> str:
+                        return fmt_value(
+                            MeasurementRecord(name="", value=v, unit=base, display_unit=unit)
+                        )
+
+                    charts.append(line_chart(name, m.name, points, "value", f))
+        th = history_rows(series, _fmt_number)
+        # flakiness over native runs: emulation's timing can fail a test natives pass
+        native = [r for r in newest if not r["emulated"]]
+        flaky = self.flaky_note(native)
+        label = f"{ident}:{variant}" + (f" @ {target}" if target else "")
+        leaves = [leaf for c in latest.cases for leaf in c.leaves()] if latest else []
+        repro_path = self.tree.job_dir(last["run_id"], last["job_id"]) / "repro.sh"
+        repro = os.path.relpath(repro_path, self.out / "tests") if repro_path.exists() else None
+        attach_root = (
+            os.path.relpath(
+                self.tree.attempt_dir(last["run_id"], last["job_id"], latest.attempt),
+                self.out / "tests",
+            )
+            + "/"
+            if latest
+            else ""
+        )
+        test_traces = (
+            traces(
+                latest,
+                self.tree.attempt_dir(last["run_id"], last["job_id"], latest.attempt),
+                attach_root,
+            )
+            if latest
+            else []
+        )
+        if len(native) >= 2:
+            charts.insert(
+                0,
+                line_chart(
+                    "Duration (final attempt, native runs)"
+                    if len(native) < len(newest)
+                    else "Duration (final attempt)",
+                    "duration",
+                    [
+                        {"run_id": r["run_id"], "commit": r["commit"], "ms": r["duration_ms"]}
+                        for r in reversed(native)
+                        if r["status"] == "passed"
+                    ],
+                    "ms",
+                    lambda v: f"{v / 1000:.4g} s",
+                ),
+            )
+        self.write(
+            page,
+            "test.html.j2",
+            th=th,
+            title=label + (f" · {project}" if project else ""),
+            key={"label": label, "project": project, "plan": series["plan"]},
+            history=hist,
+            flaky=flaky,
+            labels=latest.labels if latest else {},
+            latest=latest,
+            charts=charts,
+            leaves=leaves,
+            repro=str(repro_path) if repro else None,
+            attach_root=attach_root,
+            traces=test_traces,
+        )
+        return page, {
+            "label": label,
+            "project": project,
+            "page": page,
+            "latest": last["status"],
+            "history": hist,
+            "flaky": bool(flaky),
+            "owner": (latest.labels.get("owner") if latest else None),
+        }
 
     def build_stations(self) -> None:
         states = self.index.station_states()
@@ -437,7 +486,10 @@ class ReportBuilder:
 
     def build_timeline(self) -> None:
         self.write(
-            "timeline.html", "timeline.html.j2", title="Timeline", sessions=timeline(self.index)
+            "timeline.html",
+            "timeline.html.j2",
+            title="Timeline",
+            sessions=timeline(self.index, config=self.config),
         )
 
     def build_trends(self) -> None:

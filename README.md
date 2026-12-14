@@ -268,6 +268,8 @@ become **diagnoses** (`flash_failed`, `device_gone`, `console_silent`, ...) that
 | `jigworks agent adopt NAME --token TOKEN` / `disown NAME` | Give an agent's name to the token that may register it, or take it back (on the coordinator; decision 0016) |
 | `jigworks logs <job-id> [-f]` | Console and runner logs of a job |
 | `jigworks report [--out DIR]` | Generate the static HTML report |
+| `jigworks history [TEST] [--since 7d] [--failures] [--runs FILE] [--url URL]` | Tests' results across runs per project: pass rates, retries, durations; a soak's failures ([history](https://jigworks-dev.github.io/jigworks/history/)) |
+| `jigworks timeline [--since 24h] [--lab L] [--url URL]` | Stations' use over time: busy and held share, states and attempts |
 | `jigworks lab list \| show \| check \| requalify` | Inventory, state, self-checks, requalification |
 | `jigworks lab drain \| undrain <station>` | Take a station out of scheduling (after its current job), or return it |
 | `jigworks lab lease <station\|labels> [--for 30m]` | A Python shell with a station's handle; it's reflashed with its canary afterwards |

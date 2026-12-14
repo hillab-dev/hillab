@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from jigworks.records.index import Index
+from sqlalchemy import insert
+
+from jigworks.records.history import Window, lane_of, test_history
+from jigworks.records.index import Index, station_event_t
 from jigworks.records.models import (
     DiagnosisRecord,
     JobSummary,
@@ -12,6 +15,14 @@ from jigworks.records.models import (
     TestRecord,
 )
 from jigworks.report.history import _busy_s, _sessions, fmt_ms, history_rows, timeline
+
+
+def _series(idx: Index) -> dict:
+    """The one series of test smoke:hw @ b (records.history), as the report builds it."""
+    (series,) = test_history(idx, None, "smoke", Window(limit=20), variant="hw", target="b")[
+        "series"
+    ]
+    return series
 
 
 def _fmt(v, unit, display_unit):
@@ -122,8 +133,7 @@ def _seed(idx: Index) -> None:
 def test_history_rows_and_summary(index_location):
     idx = Index(index_location)
     _seed(idx)
-    hist = list(reversed(idx.job_history("smoke", "hw", "b")))  # oldest first, as the report has it
-    th = history_rows(idx, hist, _fmt)
+    th = history_rows(_series(idx), _fmt)
     rows = th["rows"]
     assert [r["run_id"] for r in rows] == ["r_03", "r_02", "r_01"]  # newest first
     retried = rows[1]
@@ -189,7 +199,16 @@ def test_timeline_puts_builds_and_overlaps_on_their_own_rows():
         }
         for i in range(3)
     ]
-    (s,) = _sessions(attempts)
+    bars = [
+        {
+            **a,
+            "lane": lane_of(a),
+            "start": a["started_at"],
+            "end": f"2026-12-09T10:00:{i + 5:02d}.000Z",
+        }
+        for i, a in enumerate(attempts)
+    ]
+    (s,) = _sessions(bars)
     assert {b.lane for b in s.bars} == {"builds"}
     assert _busy_s(s.bars) == 7.0  # 10:00:00-10:00:07, overlaps counted once
 
@@ -217,10 +236,32 @@ def test_emulated_runs_are_kept_apart(index_location):
         idx.ingest_record(
             _attempt(f"j_{n}", 1, f"r_{n:02d}", status, "lab/a", at, ms, environment=env)
         )
-    hist = list(reversed(idx.job_history("smoke", "hw", "b")))
-    th = history_rows(idx, hist, _fmt)
+    th = history_rows(_series(idx), _fmt)
     assert [r["emulated"] for r in th["rows"]] == [True, False, False]
     sm = th["summary"]
     assert (sm["runs"], sm["passed"], sm["failed"], sm["pass_rate"]) == (2, 2, 0, "100%")
     assert sm["slowest"] == "12.0 s"  # the emulated 90 s isn't among the native durations
     assert sm["emulated"]["runs"] == 1 and sm["emulated"]["failed"] == 1
+
+
+def test_timeline_shows_a_held_station_between_attempts(index_location):
+    """Lease reuse (decision 0017, section 4.7): the station held for the run's next job, then
+    its known-good image written back, shaded behind the bars."""
+    idx = Index(index_location)
+    _seed(idx)
+    with idx.engine.begin() as c:
+        for at, kind in (
+            ("2026-12-09T10:00:31.000Z", "hold"),
+            ("2026-12-09T10:05:20.000Z", "lease->leased"),
+            ("2026-12-09T10:05:42.000Z", "hold"),
+            ("2026-12-09T10:06:00.000Z", "hold_end"),
+            ("2026-12-09T10:06:30.000Z", "known_good"),
+        ):
+            c.execute(insert(station_event_t).values(station_id="lab/a", at=at, kind=kind))
+    (session,) = timeline(idx)
+    states = [b["state"] for b in session["bands"]]
+    assert states.count("held") == 2 and "restoring" in states
+    lane_a = next(lane for lane in session["lanes"] if lane["name"] == "lab/a")
+    assert lane_a["held"]  # e.g. "47%" of the session
+    held = [b for b in session["bands"] if b["state"] == "held"]
+    assert all(b["x"] >= session["left"] and "lease reuse" in b["title"] for b in held)

@@ -60,6 +60,11 @@ pre { white-space: pre-wrap; word-break: break-word; margin: 4px 0; }
 .timeline .b-broken, .timeline .b-incomplete, .timeline .b-unknown { fill: var(--warning); }
 .timeline .b-skipped, .timeline .b-running, .timeline .b-queued, .timeline .b-error { fill: var(--neutral); }
 .timeline a:hover rect { stroke: var(--text-primary); stroke-width: 1; }
+.timeline .band { opacity: 0.22; } .timeline .band-held { fill: var(--series-1); }
+.timeline .band-restoring, .timeline .band-resetting { fill: var(--neutral); }
+.timeline .band-suspect { fill: var(--warning); } .timeline .band-quarantined { fill: var(--critical); }
+.timeline .band-drained { fill: var(--text-secondary); }
+.legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 10px; opacity: 0.5; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
 </style>
 </head>
