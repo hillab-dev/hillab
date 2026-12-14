@@ -189,6 +189,27 @@ count, the audit chain, station states and a token check out, in 22 s). **Closed
 
 ### M6 · The second lab and production PRs (4 weeks)
 
+**Status (Dec 14 2026):** built (0.16.1) as [decision 0018](decisions/0018-second-lab-and-production-prs.md)
+sets out, and run on the bench. **Closed.**
+
+- The soak: 100 runs (60 Zephyr on both labs, 40 ESP-IDF) in 57 minutes, priority `pr`, three
+  waiting per project. Every run finished, no daemon restart; the daemon ran only itself and its
+  `git` (664 samples); the audit chain verifies and the log reconciles with the records; each
+  project kept starting runs while the other's queue was full. 99 passed. The one failure,
+  `my-bench/nrf52840dk-b` (`limit_exceeded`, a 0.2 s blink period), is a lab fault reported as a
+  test failure: the probe's serial port held 3.4 s of output and delivered four lines at once,
+  and the demo's blink test times toggles by when lines arrive. Seen once in 120 Zephyr test
+  jobs. The fix is in the demo's test (time toggles from spaced lines, or on the board).
+- The lab boundary: 30 of 30 checks for each lab's admin token against the other's stations,
+  jobs, records and consoles. The agents listen on loopback only; without root the listener
+  check can't name port 22 (SSH) and the Beelink's Tailscale ports, none Jigworks.
+- The live fork PR (jigworks-demo-zephyr#3, from a second account): held untrusted until
+  approved; every escape attempt failed (17 tests, 77 build-time tries), the two that ask for a
+  secret refused (`secret_not_bound`); a second push waited again; nothing left on the worker's
+  host; `fork_pr_check.py` passes all five items of section 3.
+- The second lab has the same owner and site as the first (D47's fallback); the gap stands.
+- Follow-up: a waiting run of a PR that is closed stays in the approval-by-review poll's list.
+
 - D47: the second lab joins; a 100-run soak across both labs (criterion 1).
 - A live fork PR against the public demo repo, approved, with the escape attempts of criterion 4.
 
