@@ -91,13 +91,17 @@ the API's file responses).
    `ResultsTree` (that would reach every path-based writer: a rewrite of attempts). With
    `store.mirror` set, a daemon thread uploads each finished run (every file, `MANIFEST.json`
    last, a `.mirrored.json` marker after), re-uploads a run whose `run.json` changed (an
-   override), and uploads station histories and audit files when they change. Never mirrored:
-   secrets, tokens, pins, agents, config. Deletions aren't mirrored. Serving old runs from the
-   bucket (local eviction) is later.
+   override: the new manifest goes up first as `MANIFEST.next.json`, then the changed files,
+   then `MANIFEST.json`, and `store pull` accepts a file matching either, so an upload cut
+   short still restores; amended after review), and uploads station histories and audit files
+   when they change. A run whose attempts aren't redacted yet (`.secrets-*` or `.record-*`
+   markers) waits, and the mirror starts only after the daemon recovers such leftovers. Never
+   mirrored: secrets, tokens, pins, agents, config. Deletions aren't mirrored. Serving old
+   runs from the bucket (local eviction) is later.
 10. **A small S3 client in the standard library** (`store/s3.py`: SigV4, PUT, GET, HEAD, list;
-    path-style or virtual-host; `ca_file`), tested against AWS's SigV4 vectors and an S3 server in CI (RustFS: MinIO
-    stopped publishing free images; amended at integration).
-    No boto3.
+    path-style or virtual-host; `ca_file`), tested against AWS's SigV4 vectors and an S3
+    server in CI (RustFS: MinIO stopped publishing free images; amended at integration). No
+    boto3.
 11. **`jigworks store pull [--merge]`** restores a bucket's runs (each only if its manifest's
     hashes match) and audit into a home; `jigworks store status` and `GET /store`
     (`need("store.read")`, admin) show backend, schema version, store id, counts and the
