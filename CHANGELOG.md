@@ -134,6 +134,9 @@ stations' timeline.
   the run pages do. Before, the timeline judged each attempt by its own station. In history,
   such a job's tries on stations the member can't see keep their status and times but not the
   station's name.
+* `jigworks history --failures` and `GET /tests?failures=true` list at most the newest 1000
+  failures (`failures_truncated` says there were more), and a summary at most 500 tests
+  (`truncated`); a long window could make one answer unbounded.
 
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 

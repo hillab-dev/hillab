@@ -1049,6 +1049,12 @@
             "title": "Test",
             "type": "string"
           },
+          "truncated": {
+            "default": false,
+            "description": "More than 500 series: the first 500 are shown",
+            "title": "Truncated",
+            "type": "boolean"
+          },
           "until": {
             "anyOf": [
               {
@@ -2931,11 +2937,24 @@
                 "type": "null"
               }
             ],
-            "description": "With failures=true",
+            "description": "With failures=true: the newest 1000 jobs that didn't pass",
             "title": "Failures"
           },
+          "failures_truncated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "More than 1000 failures",
+            "title": "Failures Truncated"
+          },
           "runs": {
-            "$ref": "#/components/schemas/RunTally"
+            "$ref": "#/components/schemas/RunTally",
+            "description": "Every run in the window, by outcome"
           },
           "series": {
             "items": {
@@ -2954,6 +2973,12 @@
               }
             ],
             "title": "Since"
+          },
+          "truncated": {
+            "default": false,
+            "description": "More than 500 series: the first 500 are shown",
+            "title": "Truncated",
+            "type": "boolean"
           },
           "until": {
             "anyOf": [

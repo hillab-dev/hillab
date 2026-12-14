@@ -269,6 +269,24 @@ def test_failures_match_a_soak_tally(idx):
     assert ip["stations"] == ["lab/b", "lab/a"] and ip["project"] == "alpha"
 
 
+def test_failures_and_series_are_capped(idx, monkeypatch):
+    monkeypatch.setattr(h, "MAX_FAILURES", 3)
+    monkeypatch.setattr(h, "MAX_SERIES", 2)
+    s = Seed(idx)
+    for i in range(5):
+        s.run(ALPHA, i, [{"test": f"t{i % 3}", "tries": [("failed", "lab/a", 100)]}])
+    got = h.test_summary(idx, CONFIG, Window(since="1d"), failures=True, now=NOW)
+    assert [f["run_id"] for f in got["failures"]] == ["r_005", "r_004", "r_003"]  # newest
+    assert got["failures_truncated"] is True
+    assert [x["test"] for x in got["series"]] == ["t0", "t1"] and got["truncated"] is True
+    assert got["runs"]["total"] == 5  # the tally: every run in the window
+    few = h.test_summary(
+        idx, CONFIG, Window(since="1d", run_ids=("r_001",)), failures=True, now=NOW
+    )
+    assert few["failures_truncated"] is False and few["truncated"] is False
+    assert "failures_truncated" not in h.test_summary(idx, CONFIG, Window(since="1d"), now=NOW)
+
+
 def test_measurements_cap_and_selection(idx):
     s = Seed(idx)
     values = {f"m{i:02d}": float(i) for i in range(25)}

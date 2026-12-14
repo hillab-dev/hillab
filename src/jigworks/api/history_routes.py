@@ -115,6 +115,7 @@ class HistoryOut(BaseModel):
     plan: str | None
     since: str | None
     until: str | None
+    truncated: bool = Field(False, description="More than 500 series: the first 500 are shown")
     series: list[HistorySeries]
 
 
@@ -156,9 +157,13 @@ class Failure(BaseModel):
 class SummaryOut(BaseModel):
     since: str | None
     until: str | None
-    runs: RunTally
+    runs: RunTally = Field(description="Every run in the window, by outcome")
+    truncated: bool = Field(False, description="More than 500 series: the first 500 are shown")
     series: list[SummarySeries]
-    failures: list[Failure] | None = Field(None, description="With failures=true")
+    failures: list[Failure] | None = Field(
+        None, description="With failures=true: the newest 1000 jobs that didn't pass"
+    )
+    failures_truncated: bool | None = Field(None, description="More than 1000 failures")
 
 
 class Lane(BaseModel):

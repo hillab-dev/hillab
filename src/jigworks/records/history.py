@@ -29,6 +29,8 @@ if TYPE_CHECKING:
 DEFAULT_LIMIT = 50  # rows per series
 MAX_LIMIT = 500
 MAX_MEASUREMENTS = 20  # measurement names per series, the most frequent
+MAX_SERIES = 500  # series per answer (``truncated`` past that)
+MAX_FAILURES = 1000  # a summary's failures, newest first (``failures_truncated`` past that)
 SUMMARY_SINCE = "7d"  # the summary's window when none is given (and no run ids)
 TIMELINE_SPAN = timedelta(hours=24)
 TIMELINE_MAX_SPAN = timedelta(days=7)
@@ -413,8 +415,9 @@ def test_history(
             limit=1,
         )
     )
+    groups = _group(config, jobs, limit)
     series = []
-    for key, rows, truncated in _group(config, jobs, limit):
+    for key, rows, truncated in groups[:MAX_SERIES]:
         out_rows, names = _rows(
             index, rows, measurements=measurements, cap=measurement_cap, scope=scope
         )
@@ -433,6 +436,7 @@ def test_history(
         "since": since,
         "until": until,
         "found": found,
+        "truncated": len(groups) > MAX_SERIES,
         "series": series,
     }
 
@@ -451,15 +455,18 @@ def test_summary(
 ) -> dict[str, Any]:
     """Every test's figures over the window (default: the last 7 days, unless run ids are
     given), a series per (project, test, variant, target), each over its newest ``limit``
-    jobs; a tally of the runs by outcome; with ``failures``, every job that didn't pass (its
-    run, key, status, reason, station, attempts and diagnosis codes)."""
+    jobs (at most 500 series, ``truncated`` past that); a tally of the window's runs by
+    outcome (every run in it: the window bounds it); with ``failures``, the newest 1000 jobs
+    that didn't pass (``failures_truncated`` past that), each with its run, key, status,
+    reason, station, attempts and diagnosis codes."""
     limit = _limit(window.limit)
     default = None if window.run_ids is not None else SUMMARY_SINCE
     since, until = _bounds(window, now or utcnow(), default)
     filters = _filters(index, config, window, scope, since, until)
     jobs = index.history_jobs(kind="test", per_series=limit + 1, **filters)
+    groups = _group(config, jobs, limit)
     series = []
-    for key, rows, truncated in _group(config, jobs, limit):
+    for key, rows, truncated in groups[:MAX_SERIES]:
         out_rows, _ = _rows(index, rows, with_values=False, scope=scope)
         series.append(
             {
@@ -476,10 +483,13 @@ def test_summary(
         "since": since,
         "until": until,
         "runs": {"total": len(runs), "outcomes": dict(sorted(tally.items()))},
+        "truncated": len(groups) > MAX_SERIES,
         "series": series,
     }
     if failures:
-        bad = index.history_jobs(kind="test", failing=True, **filters)
+        bad = index.history_jobs(kind="test", failing=True, limit=MAX_FAILURES + 1, **filters)
+        out["failures_truncated"] = len(bad) > MAX_FAILURES
+        bad = bad[:MAX_FAILURES]
         rows, _ = _rows(index, bad, with_values=False, scope=scope)
         out["failures"] = [
             {

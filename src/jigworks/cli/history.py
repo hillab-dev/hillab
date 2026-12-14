@@ -171,6 +171,8 @@ def _print_summary(data: dict[str, Any]) -> None:
             ],
             rows,
         )
+        if data.get("truncated"):
+            typer.echo("(the first 500 tests shown: narrow the window or filter by project)")
     if data.get("failures") is not None:
         typer.echo("")
         if not data["failures"]:
@@ -191,6 +193,8 @@ def _print_summary(data: dict[str, Any]) -> None:
                 for f in data["failures"]
             ],
         )
+        if data.get("failures_truncated"):
+            typer.echo("(the newest 1000 failures shown: narrow the window or the runs)")
 
 
 def _print_history(data: dict[str, Any]) -> None:
