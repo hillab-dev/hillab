@@ -9,6 +9,7 @@ and attachments stay in files.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import stat
 import threading
@@ -38,6 +39,7 @@ from sqlalchemy import (
 from sqlalchemy import (
     Index as SAIndex,
 )
+from sqlalchemy.engine import Connection
 from sqlalchemy.engine import Engine as SAEngine
 
 from jigworks.records.models import CaseRecord, RunRecord, TestRecord
@@ -250,6 +252,12 @@ poll_t = Table(
 
 HEARTBEAT_TIMEOUT_S = 60.0
 
+# station states a rebuild keeps from a station's history: taken out of service by a person or
+# by health; any other state was a moment's (a lease, a reset) and comes back ready
+KEPT_STATES = frozenset({"quarantined", "drained"})
+
+log = logging.getLogger("jigworks.index")
+
 
 SQLITE_SIDECARS = ("-wal", "-shm", "-journal")
 
@@ -268,9 +276,50 @@ def _private(path: Path) -> None:
             continue
 
 
+def _wal(cur: Any, wait_s: float = 30.0) -> None:
+    """WAL mode. Switching to it needs the file to itself and SQLite answers "database is
+    locked" at once, without its busy timeout, while other processes open it (two migrators
+    of a new index): try again for a while."""
+    import sqlite3
+
+    deadline = time.monotonic() + wait_s
+    delay = 0.01
+    while True:
+        try:
+            if cur.execute("PRAGMA journal_mode").fetchone()[0].lower() != "wal":
+                cur.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e) or time.monotonic() > deadline:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.5)
+
+
 def is_db_url(path: Path | str) -> bool:
     """A SQLAlchemy URL (e.g. ``postgresql+psycopg://...``) rather than a SQLite file path."""
     return "://" in str(path)
+
+
+# PostgreSQL's pool (decision 0017, section 2.6): the daemon's come from store.pool_size and
+# store.max_overflow; a request waits up to POOL_TIMEOUT_S for a connection.
+POOL_SIZE = 10
+MAX_OVERFLOW = 20
+POOL_TIMEOUT_S = 30
+
+
+def _db_engine(url: str, pool_size: int, max_overflow: int) -> SAEngine:
+    from sqlalchemy.engine import make_url
+
+    if make_url(url).get_backend_name() == "postgresql":
+        return create_engine(
+            url,
+            pool_pre_ping=True,
+            pool_size=pool_size,
+            max_overflow=max_overflow,
+            pool_timeout=POOL_TIMEOUT_S,
+        )
+    return create_engine(url, pool_pre_ping=True)
 
 
 class Index:
@@ -280,10 +329,16 @@ class Index:
     SQLAlchemy URL such as ``postgresql+psycopg://user@host/db``.
     """
 
-    def __init__(self, path: Path | str):
+    def __init__(
+        self,
+        path: Path | str,
+        *,
+        pool_size: int = POOL_SIZE,
+        max_overflow: int = MAX_OVERFLOW,
+    ):
         self.path = path
         if is_db_url(path):
-            self.engine: SAEngine = create_engine(str(path), pool_pre_ping=True)
+            self.engine: SAEngine = _db_engine(str(path), pool_size, max_overflow)
         else:
             if str(path) != ":memory:":
                 Path(path).parent.mkdir(parents=True, exist_ok=True)
@@ -296,7 +351,7 @@ class Index:
             @event.listens_for(self.engine, "connect")
             def _pragmas(dbapi_conn: Any, _: Any) -> None:
                 cur = dbapi_conn.cursor()
-                cur.execute("PRAGMA journal_mode=WAL")
+                _wal(cur)
                 cur.execute("PRAGMA synchronous=NORMAL")
                 cur.execute("PRAGMA foreign_keys=OFF")
                 cur.close()
@@ -308,150 +363,26 @@ class Index:
 
         migrate(self.engine)
 
+    def set_pool(self, pool_size: int, max_overflow: int) -> None:
+        """The daemon's pool (``store.pool_size``, ``store.max_overflow``; PostgreSQL only):
+        a new engine if they differ from the one's open. Call before anything else uses it."""
+        if not is_db_url(self.path) or self.engine.dialect.name != "postgresql":
+            return
+        pool: Any = self.engine.pool
+        if (pool.size(), getattr(pool, "_max_overflow", None)) == (pool_size, max_overflow):
+            return
+        old = self.engine
+        self.engine = _db_engine(str(self.path), pool_size, max_overflow)
+        old.dispose()
+
     # ------------------------------------------------------------------ runs & records
     def upsert_run(self, run: RunRecord) -> None:
-        row = {
-            "id": run.run_id,
-            "project": run.project,
-            "repo": run.repo,
-            "commit": run.commit,
-            "ref": run.ref,
-            "event": run.event,
-            "trigger": run.trigger,
-            "priority": run.priority,
-            "plan_hash": run.plan_hash,
-            "outcome": run.outcome,
-            "override": json.dumps(run.override) if run.override else None,
-            "started_at": run.started_at,
-            "finished_at": run.finished_at,
-            "baseline_run": run.baseline_run,
-        }
         with self._lock, self.engine.begin() as c:
-            c.execute(delete(run_t).where(run_t.c.id == run.run_id))
-            c.execute(insert(run_t).values(**row))
-            c.execute(delete(job_t).where(job_t.c.run_id == run.run_id))
-            if run.jobs:
-                c.execute(
-                    insert(job_t),
-                    [
-                        {
-                            "id": j.job_id,
-                            "run_id": run.run_id,
-                            "key": j.key,
-                            "kind": j.kind,
-                            "test_id": j.test_id,
-                            "build_id": j.build_id,
-                            "variant": j.variant,
-                            "variant_kind": j.variant_kind,
-                            "target": j.target,
-                            "station_id": j.station_id,
-                            "artifact": j.artifact,
-                            "status": j.status,
-                            "flaky": j.flaky,
-                            "marginal": j.marginal,
-                            "attempts": j.attempts,
-                            "reason": j.reason,
-                        }
-                        for j in run.jobs
-                    ],
-                )
+            _upsert_run(c, run)
 
     def ingest_record(self, rec: TestRecord, commit: str | None = None) -> None:
-        key = (rec.job_id, rec.attempt)
-        test_id = rec.test_id
         with self._lock, self.engine.begin() as c:
-            for t in (attempt_t,):
-                c.execute(delete(t).where(and_(t.c.job_id == key[0], t.c.n == key[1])))
-            for t in (measurement_t, diagnosis_t, case_t, case_group_t):
-                c.execute(delete(t).where(and_(t.c.job_id == key[0], t.c.attempt == key[1])))
-            c.execute(
-                insert(attempt_t).values(
-                    job_id=rec.job_id,
-                    n=rec.attempt,
-                    run_id=rec.run_id,
-                    test_id=test_id,
-                    variant=rec.variant,
-                    target=rec.target,
-                    station_id=rec.station_id,
-                    dut_id=rec.dut_id,
-                    artifact=rec.artifact,
-                    status=rec.status,
-                    flaky=rec.flaky,
-                    started_at=rec.started_at,
-                    duration_ms=rec.duration_ms,
-                    emulated=bool((rec.environment.get("place") or {}).get("emulated")),
-                )
-            )
-            ms = []
-            for p in rec.phases:
-                for m in p.measurements:
-                    num = (
-                        m.value
-                        if isinstance(m.value, int | float) and not isinstance(m.value, bool)
-                        else None
-                    )
-                    ms.append(
-                        {
-                            "job_id": rec.job_id,
-                            "attempt": rec.attempt,
-                            "run_id": rec.run_id,
-                            "test_id": test_id,
-                            "target": rec.target,
-                            "variant": rec.variant,
-                            "phase": p.name,
-                            "name": m.name,
-                            "value": num,
-                            "text_value": None
-                            if num is not None or m.value is None
-                            else str(m.value),
-                            "unit": m.unit,
-                            "display_unit": m.display_unit,
-                            "outcome": m.outcome,
-                            "marginal": m.is_marginal,
-                        }
-                    )
-            if ms:
-                c.execute(insert(measurement_t), ms)
-            if rec.diagnoses:
-                c.execute(
-                    insert(diagnosis_t),
-                    [
-                        {
-                            "job_id": rec.job_id,
-                            "attempt": rec.attempt,
-                            "phase": d.phase,
-                            "code": d.code,
-                            "kind": d.kind,
-                            "message": d.message,
-                        }
-                        for d in rec.diagnoses
-                    ],
-                )
-            cases, groups = _flatten_cases(rec.cases)
-            if cases:
-                c.execute(
-                    insert(case_t),
-                    [{"job_id": rec.job_id, "attempt": rec.attempt, **x} for x in cases],
-                )
-            if groups:
-                c.execute(
-                    insert(case_group_t),
-                    [{"job_id": rec.job_id, "attempt": rec.attempt, **g} for g in groups],
-                )
-            if rec.kind == "build" and rec.artifact:
-                rom = rec.measurement("build", "rom_bytes")
-                ram = rec.measurement("build", "ram_bytes")
-                c.execute(delete(artifact_t).where(artifact_t.c.hash == rec.artifact))
-                c.execute(
-                    insert(artifact_t).values(
-                        hash=rec.artifact,
-                        build_id=test_id.split("build:", 1)[-1],
-                        target=rec.target,
-                        commit=commit,
-                        rom_bytes=rom.value if rom else None,
-                        ram_bytes=ram.value if ram else None,
-                    )
-                )
+            _ingest_record(c, rec, commit)
 
     def runs(self, limit: int = 50, project: str | None = None) -> list[dict[str, Any]]:
         q = select(run_t).order_by(run_t.c.id.desc()).limit(limit)
@@ -934,42 +865,257 @@ class Index:
         return out
 
     @classmethod
-    def rebuild(cls, path: Path | str, results_root: Path) -> Index:
-        """Recreate the index from the results tree (records are the source of truth)."""
+    def rebuild(
+        cls,
+        path: Path | str,
+        results_root: Path,
+        *,
+        audit_dir: Path | None = None,
+        store_id: str | None = None,
+    ) -> Index:
+        """Recreate the index from the results tree (records are the source of truth;
+        decision 0017, sections 2.7-2.8). Its own tables are dropped and refilled, one
+        transaction per run; each station's state comes from the last entry of its history
+        (quarantined and drained stay so, others are ready; health starts over). Sessions are
+        kept; the audit tables are cleared and refilled from ``audit_dir`` (default: the home's
+        ``audit/`` beside ``results/``). The index then belongs to ``store_id`` (default:
+        ``results/.store-id``).
+
+        The caller holds the writer lock; the queue, leases and poll state start empty, so runs
+        left queued or running need ``store.settle_unfinished``."""
         from jigworks.records.writer import ResultsTree
 
-        if is_db_url(path):
-            engine = create_engine(str(path))
-            metadata.drop_all(engine)
-            engine.dispose()
-        else:
-            for suffix in ("", *SQLITE_SIDECARS):
-                Path(str(path) + suffix).unlink(missing_ok=True)
+        _drop(path)
         idx = cls(path)
         tree = ResultsTree(results_root)
         for run_id in tree.run_ids():
             run = tree.read_run(run_id)
-            idx.upsert_run(run)
-            for rp in tree.records(run_id):
-                idx.ingest_record(tree.read_record(rp), commit=run.commit)
+            records = [tree.read_record(rp) for rp in tree.records(run_id)]
+            with idx._lock, idx.engine.begin() as c:
+                _upsert_run(c, run)
+                for rec in records:
+                    _ingest_record(c, rec, run.commit)
         stations_dir = results_root / "stations"
-        if stations_dir.exists():
-            for f in sorted(stations_dir.glob("*/history.jsonl")):
-                sid = f.parent.name.replace("__", "/")
-                for line in f.read_text().splitlines():
+        for f in sorted(stations_dir.glob("*/history.jsonl")) if stations_dir.is_dir() else []:
+            sid = f.parent.name.replace("__", "/")
+            events: list[dict[str, Any]] = []
+            last: str | None = None
+            for line in f.read_text().splitlines():
+                if not line.strip():
+                    continue
+                try:
                     e = json.loads(line)
-                    kind = e["kind"] if e.get("from") == e.get("to") else f"{e['kind']}->{e['to']}"
-                    with idx._lock, idx.engine.begin() as c:
-                        c.execute(
-                            insert(station_event_t).values(
-                                station_id=sid,
-                                at=e["at"],
-                                kind=kind,
-                                job_id=e.get("job_id"),
-                                detail=e.get("detail", ""),
-                            )
-                        )
+                except ValueError:
+                    continue  # a line cut by a crash
+                kind = e["kind"] if e.get("from") == e.get("to") else f"{e['kind']}->{e['to']}"
+                events.append(
+                    {
+                        "station_id": sid,
+                        "at": e["at"],
+                        "kind": kind,
+                        "job_id": e.get("job_id"),
+                        "detail": e.get("detail", ""),
+                    }
+                )
+                last = e.get("to") or last
+            with idx._lock, idx.engine.begin() as c:
+                if events:
+                    c.execute(insert(station_event_t), events)
+                c.execute(
+                    insert(station_t).values(
+                        id=sid,
+                        state=last if last in KEPT_STATES else "ready",
+                        health=0.0,
+                        jobs_seen=0,
+                        last_used=0.0,
+                        last_canary=0.0,
+                        canary_failures=0,
+                        owner=None,
+                        updated_at=iso(),
+                    )
+                )
+        audit = audit_dir if audit_dir is not None else results_root.parent / "audit"
+        if audit.is_dir():
+            from jigworks.audit.store import store_for
+
+            store = store_for(idx.engine, audit)
+            store.clear()
+            for p in store.refill():
+                log.warning("audit log: %s", p)
+        if store_id is None:
+            sid_file = results_root / ".store-id"
+            store_id = sid_file.read_text().strip() if sid_file.exists() else None
+        if store_id:
+            idx.set_store_id(store_id)
         return idx
+
+
+def _drop(path: Path | str) -> None:
+    """The index's own tables gone (the audit log's and sessions' stay). A SQLite file that
+    can't be opened is deleted instead."""
+    from sqlalchemy.exc import DatabaseError
+
+    if not is_db_url(path):
+        if str(path) == ":memory:" or not Path(path).exists():
+            return
+        engine = create_engine(f"sqlite:///{path}", connect_args={"timeout": 30})
+        try:
+            metadata.drop_all(engine)
+            return
+        except DatabaseError as e:
+            log.warning("index %s: %s; deleting it", path, e)
+            for suffix in ("", *SQLITE_SIDECARS):
+                Path(str(path) + suffix).unlink(missing_ok=True)
+            return
+        finally:
+            engine.dispose()
+    engine = create_engine(str(path))
+    try:
+        metadata.drop_all(engine)
+    finally:
+        engine.dispose()
+
+
+def _upsert_run(c: Connection, run: RunRecord) -> None:
+    row = {
+        "id": run.run_id,
+        "project": run.project,
+        "repo": run.repo,
+        "commit": run.commit,
+        "ref": run.ref,
+        "event": run.event,
+        "trigger": run.trigger,
+        "priority": run.priority,
+        "plan_hash": run.plan_hash,
+        "outcome": run.outcome,
+        "override": json.dumps(run.override) if run.override else None,
+        "started_at": run.started_at,
+        "finished_at": run.finished_at,
+        "baseline_run": run.baseline_run,
+    }
+    c.execute(delete(run_t).where(run_t.c.id == run.run_id))
+    c.execute(insert(run_t).values(**row))
+    c.execute(delete(job_t).where(job_t.c.run_id == run.run_id))
+    if run.jobs:
+        c.execute(
+            insert(job_t),
+            [
+                {
+                    "id": j.job_id,
+                    "run_id": run.run_id,
+                    "key": j.key,
+                    "kind": j.kind,
+                    "test_id": j.test_id,
+                    "build_id": j.build_id,
+                    "variant": j.variant,
+                    "variant_kind": j.variant_kind,
+                    "target": j.target,
+                    "station_id": j.station_id,
+                    "artifact": j.artifact,
+                    "status": j.status,
+                    "flaky": j.flaky,
+                    "marginal": j.marginal,
+                    "attempts": j.attempts,
+                    "reason": j.reason,
+                }
+                for j in run.jobs
+            ],
+        )
+
+
+def _ingest_record(c: Connection, rec: TestRecord, commit: str | None) -> None:
+    key = (rec.job_id, rec.attempt)
+    test_id = rec.test_id
+    for t in (attempt_t,):
+        c.execute(delete(t).where(and_(t.c.job_id == key[0], t.c.n == key[1])))
+    for t in (measurement_t, diagnosis_t, case_t, case_group_t):
+        c.execute(delete(t).where(and_(t.c.job_id == key[0], t.c.attempt == key[1])))
+    c.execute(
+        insert(attempt_t).values(
+            job_id=rec.job_id,
+            n=rec.attempt,
+            run_id=rec.run_id,
+            test_id=test_id,
+            variant=rec.variant,
+            target=rec.target,
+            station_id=rec.station_id,
+            dut_id=rec.dut_id,
+            artifact=rec.artifact,
+            status=rec.status,
+            flaky=rec.flaky,
+            started_at=rec.started_at,
+            duration_ms=rec.duration_ms,
+            emulated=bool((rec.environment.get("place") or {}).get("emulated")),
+        )
+    )
+    ms = []
+    for p in rec.phases:
+        for m in p.measurements:
+            num = (
+                m.value
+                if isinstance(m.value, int | float) and not isinstance(m.value, bool)
+                else None
+            )
+            ms.append(
+                {
+                    "job_id": rec.job_id,
+                    "attempt": rec.attempt,
+                    "run_id": rec.run_id,
+                    "test_id": test_id,
+                    "target": rec.target,
+                    "variant": rec.variant,
+                    "phase": p.name,
+                    "name": m.name,
+                    "value": num,
+                    "text_value": None if num is not None or m.value is None else str(m.value),
+                    "unit": m.unit,
+                    "display_unit": m.display_unit,
+                    "outcome": m.outcome,
+                    "marginal": m.is_marginal,
+                }
+            )
+    if ms:
+        c.execute(insert(measurement_t), ms)
+    if rec.diagnoses:
+        c.execute(
+            insert(diagnosis_t),
+            [
+                {
+                    "job_id": rec.job_id,
+                    "attempt": rec.attempt,
+                    "phase": d.phase,
+                    "code": d.code,
+                    "kind": d.kind,
+                    "message": d.message,
+                }
+                for d in rec.diagnoses
+            ],
+        )
+    cases, groups = _flatten_cases(rec.cases)
+    if cases:
+        c.execute(
+            insert(case_t),
+            [{"job_id": rec.job_id, "attempt": rec.attempt, **x} for x in cases],
+        )
+    if groups:
+        c.execute(
+            insert(case_group_t),
+            [{"job_id": rec.job_id, "attempt": rec.attempt, **g} for g in groups],
+        )
+    if rec.kind == "build" and rec.artifact:
+        rom = rec.measurement("build", "rom_bytes")
+        ram = rec.measurement("build", "ram_bytes")
+        c.execute(delete(artifact_t).where(artifact_t.c.hash == rec.artifact))
+        c.execute(
+            insert(artifact_t).values(
+                hash=rec.artifact,
+                build_id=test_id.split("build:", 1)[-1],
+                target=rec.target,
+                commit=commit,
+                rom_bytes=rom.value if rom else None,
+                ram_bytes=ram.value if ram else None,
+            )
+        )
 
 
 def _flatten_cases(cases: list[CaseRecord]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:

@@ -107,7 +107,14 @@ def test_every_route_declares_exactly_one_need():
         assert len(got) == 1, f"{route.path} declares {got or 'no'} need(): exactly one, please"
     assert len(seen) > 20
     # the included routers' routes are walked: each M4 stream's, login's too
-    for path in ("/submit", "/audit", "/secrets/{project}/{name}", "/auth/sessions", *PUBLIC):
+    for path in (
+        "/submit",
+        "/audit",
+        "/secrets/{project}/{name}",
+        "/auth/sessions",
+        "/store",
+        *PUBLIC,
+    ):
         if path.endswith("/"):
             assert any(p.startswith(path) for p in seen), path
         else:
@@ -121,6 +128,7 @@ def test_included_routes_name_their_scope_in_the_openapi_document():
         ("/audit", "get", "audit.read"),
         ("/secrets/{project}/{name}", "delete", "secrets.manage"),
         ("/auth/sessions", "get", "sessions.manage"),
+        ("/store", "get", "store.read"),
     ):
         op = doc["paths"][path][method]
         assert op.get("x-jigworks-action") == action, (path, op.get("x-jigworks-action"))

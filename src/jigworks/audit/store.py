@@ -93,7 +93,15 @@ class AuditStore:
         self.engine = engine
         self.dir = directory
         self._lock = threading.Lock()
+        # an index's migrations made the tables already (this only checks); a scratch engine
+        # (``audit`` commands with no index) gets them here
         metadata.create_all(engine)
+
+    def clear(self) -> None:
+        """Every row gone (``index rebuild``): the next ``refill`` reads every file again."""
+        with self._lock, self.engine.begin() as c:
+            for t in (audit_lab_t, audit_t, audit_file_t):
+                c.execute(delete(t))
 
     # ------------------------------------------------------------------ refill
     def tails(self) -> dict[str, tuple[int, str | None]]:

@@ -452,6 +452,16 @@ Scope: `admin`.
 
 Returns 200: `AuditPage`.
 
+## Store
+
+### `GET /store`
+
+The index's backend, schema version and store id, its counts, and the mirror's state (runs pending, last success, last error).
+
+Scope: `admin`.
+
+Returns 200: `StoreStatus`.
+
 ## Agents
 
 ### `GET /agents`

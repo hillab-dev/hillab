@@ -219,9 +219,6 @@ def test_daemon_listen_overrides_the_config(tmp_path, monkeypatch):
 def test_stub_commands_say_they_are_not_built(tmp_path: Path):
     runner = CliRunner()
     for args, stream in (
-        (["index", "rebuild"], "S"),
-        (["store", "status"], "S"),
-        (["store", "pull"], "S"),
         (["backup"], "O"),
         (["restore"], "O"),
         (["health"], "O"),
