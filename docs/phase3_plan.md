@@ -199,7 +199,8 @@ sets out, and run on the bench. **Closed.**
   `my-bench/nrf52840dk-b` (`limit_exceeded`, a 0.2 s blink period), is a lab fault reported as a
   test failure: the probe's serial port held 3.4 s of output and delivered four lines at once,
   and the demo's blink test times toggles by when lines arrive. Seen once in 120 Zephyr test
-  jobs. The fix is in the demo's test (time toggles from spaced lines, or on the board).
+  jobs. Fixed in the demo's test (jigworks-demo-zephyr 776d683): it measures over toggles that
+  didn't arrive together, taking a new window when some did.
 - The lab boundary: 30 of 30 checks for each lab's admin token against the other's stations,
   jobs, records and consoles. The agents listen on loopback only; without root the listener
   check can't name port 22 (SSH) and the Beelink's Tailscale ports, none Jigworks.
