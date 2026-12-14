@@ -503,6 +503,25 @@ def test_timeline_project_filter_does_not_label_redacted_bars(idx):
     assert [lane["name"] for lane in mine["lanes"]] == ["lab_a/s1"]
 
 
+def test_an_attempt_that_started_before_the_window(idx):
+    s = Seed(idx)
+    s.run(ALPHA, 0, [{"tries": [("passed", "lab/a", 30 * 60_000)]}])  # 10:01 to 10:31
+    s.run(ALPHA, 0, [{"tries": [("passed", "lab/b", 60_000)]}])  # 10:01 to 10:02: before
+    s.run(ALPHA, 40, [{"tries": [("passed", "lab/a", 30 * 60_000)]}])  # 10:41 to 11:11
+    got = h.timeline_data(idx, Window(since=at(10), until=at(50)), config=CONFIG, now=NOW)
+    assert [(b["lane"], b["start"], b["end"]) for b in got["attempts"]] == [
+        ("lab/a", at(10), at(31)),  # clipped to the window
+        ("lab/a", at(41), at(50)),
+    ]
+    assert got["attempts"][0]["duration_ms"] == 30 * 60_000  # the attempt's own
+    (lane,) = got["lanes"]
+    assert (lane["name"], lane["attempts"], lane["busy_s"]) == ("lab/a", 2, (21 + 9) * 60.0)
+    # an attempt that started more than a day before the window isn't looked for
+    s.run(ALPHA, -60 - 26 * 60, [{"tries": [("passed", "lab/c", 30 * 3600_000)]}])
+    late = h.timeline_data(idx, Window(since=at(-60), until=at(-30)), now=NOW)
+    assert late["attempts"] == []
+
+
 def test_timeline_window_limits(idx):
     with pytest.raises(HistoryError):
         h.timeline_data(idx, Window(since="8d"), now=NOW)

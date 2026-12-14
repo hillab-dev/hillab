@@ -33,6 +33,7 @@ SUMMARY_SINCE = "7d"  # the summary's window when none is given (and no run ids)
 TIMELINE_SPAN = timedelta(hours=24)
 TIMELINE_MAX_SPAN = timedelta(days=7)
 TIMELINE_MAX_ATTEMPTS = 5000
+TIMELINE_LOOKBACK = timedelta(hours=24)  # an attempt this long before the window may reach it
 OFF_STATION = ("builds", "host", "emulated")  # the lanes of jobs that ran on no station
 STATE_BANDS = ("leased", "resetting", "suspect", "quarantined", "drained")
 DETAILED = ("suspect", "quarantined", "drained")  # bands whose reason is shown
@@ -580,6 +581,8 @@ def timeline_data(
     """The stations' use over ``[since, until)`` (default: the last 24 hours; at most 7 days
     and the newest 5000 attempts, ``truncated`` past that): per lane, attempt bars and state
     bands, and the seconds it was busy (an attempt or a lease) and held for a run's next job.
+    An attempt that started up to 24 hours before ``since`` and ran into the window is in it;
+    bars and busy seconds are clipped to the window (a bar's ``duration_ms`` is the attempt's).
 
     On a lane the caller sees, another project's attempt is a redacted ``busy`` bar (lane and
     times only). ``window.project`` needs ``config`` (policy projects)."""
@@ -592,30 +595,45 @@ def timeline_data(
         raise HistoryError("a timeline spans at most 7 days")
     since_iso, until_iso = iso(since), iso(until)
     repos = repos_of(index, config, window.project) if window.project is not None else None
-    rows = index.attempts_between(
-        since_iso,
-        until_iso,
-        lanes=scope.lanes,
-        visible_repos=scope.visible_repos,
-        visible_stations=scope.visible_stations,
-        repos=repos,
-        lab=window.lab,
-        station=window.station,
-        run_ids=window.run_ids,
-        limit=max_attempts + 1,
-    )
+
+    def between(a: datetime, b: datetime, limit: int | None) -> list[dict[str, Any]]:
+        return index.attempts_between(
+            iso(a),
+            iso(b),
+            lanes=scope.lanes,
+            visible_repos=scope.visible_repos,
+            visible_stations=scope.visible_stations,
+            repos=repos,
+            lab=window.lab,
+            station=window.station,
+            run_ids=window.run_ids,
+            limit=limit,
+        )
+
+    def end_of(a: dict[str, Any]) -> datetime | None:
+        start = _when(a["started_at"])
+        return start + timedelta(milliseconds=max(a["duration_ms"] or 0, 0)) if start else None
+
+    rows = between(since, until, max_attempts + 1)
     truncated = len(rows) > max_attempts
+    if not truncated:  # and those still going at ``since`` (started up to a day before)
+        rows += [
+            a
+            for a in between(since - TIMELINE_LOOKBACK, since, None)
+            if (e := end_of(a)) is not None and e > since
+        ]
+        truncated = len(rows) > max_attempts
     rows = rows[:max_attempts]
     bars: list[dict[str, Any]] = []
     spans: dict[str, list[tuple[datetime, datetime]]] = {}
     whole: set[str] = set()  # lanes with a bar the caller sees whole
     for a in reversed(rows):  # oldest first
-        start = _when(a["started_at"])
-        if start is None:
+        began, ended = _when(a["started_at"]), end_of(a)
+        if began is None or ended is None:
             continue
-        end = start + timedelta(milliseconds=max(a["duration_ms"] or 0, 0))
+        start, end = max(began, since), max(min(ended, until), max(began, since))
         lane = lane_of(a)
-        spans.setdefault(lane, []).append((start, min(end, until)))
+        spans.setdefault(lane, []).append((start, end))
         if not a["visible"]:
             bars.append({"lane": lane, "start": iso(start), "end": iso(end), "status": "busy"})
             continue

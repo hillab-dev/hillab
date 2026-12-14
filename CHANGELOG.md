@@ -126,6 +126,9 @@ stations' timeline.
   restore began before the window; the band was missing.
 * A caller scope that names only projects, or only lab stations, no longer sees everything:
   the unnamed half counts as empty.
+* The timeline keeps an attempt that started before the window and ran into it (up to a day
+  before); it was left out, so a station busy across the window's start looked idle. Bars
+  and busy time are clipped to the window.
 
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 
