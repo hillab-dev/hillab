@@ -179,8 +179,9 @@ jobs:
   macos:
     # macOS is a supported coordinator and bench host (see docs/macos.md).
     runs-on: macos-latest
-    # It takes ~5 min; fail a hang ourselves so its log (and faulthandler's stacks) are kept.
-    timeout-minutes: 12
+    # It takes ~12 min (M5's tests); fail a hang ourselves so its log (and faulthandler's
+    # stacks) are kept.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
