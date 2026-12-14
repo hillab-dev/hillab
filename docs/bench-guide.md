@@ -282,3 +282,58 @@ as a hardened system unit or from the container image: see
 `tests/bench/` has the scripts used to verify the reference bench: `soak.sh` (N consecutive
 runs), `power_drill.py` (power cuts mid-test) and `unplug_guided.py` (guided cable pulls). See
 [tests/bench/unplug_drill.md](https://github.com/jigworks-dev/jigworks/blob/main/tests/bench/unplug_drill.md).
+
+### Two labs: the soak and the boundary
+
+Milestone M6 ([decision 0018](decisions/0018-second-lab-and-production-prs.md)) adds two
+scripts for a coordinator under the system unit, with labs `my-bench` and `guest-bench`. Run
+them with the package's venv python.
+
+`lab_boundary.py` checks the lab boundary (criterion 2). Give it each lab's admin token, made
+with no project (`jigworks token create guest-admin -s lab -s read --lab guest-bench`):
+
+```sh
+python tests/bench/lab_boundary.py --url http://127.0.0.1:8780 \
+  --lab my-bench=$HOME/tokens/my-bench-admin --lab guest-bench=$HOME/tokens/guest-bench-admin
+```
+
+Each token tries to drain, requalify and lease a station of the other lab, and to read that
+station's events and a job that ran on it (its record, attempts and console). Each must be
+refused (401, 403, 404 or 409), and the listings (`/stations`, `/leases`, `/status`) must show
+nothing of the other lab. Its own lab is only read: its stations, a station's events, a job and
+its console. If a change goes through, the other lab's token undoes it and the check fails. The
+refusals land in the audit log as `refused`.
+
+On each agent's host, `--listeners` lists the TCP listeners (`ss -ltnp`) and fails if a
+Jigworks process listens off loopback. Run it as root to see every process:
+
+```sh
+python tests/bench/lab_boundary.py --listeners --ss "sudo ss -ltnp"
+```
+
+Both write a JSON report and a text one (`--out`; default `lab-boundary-<time>.json`).
+
+`lab_soak.py` is the 100-run soak (criteria 1, 3, 6 and 7). It needs a read token and the
+`jigworks-admin` wrapper, and starts only when nothing is queued or running:
+
+```sh
+python tests/bench/lab_soak.py --url http://127.0.0.1:8780 \
+  --token-file $HOME/tokens/read --out $HOME/soak
+```
+
+It submits 60 `jigworks-demo-zephyr` runs and 40 `jigworks-demo-esp-idf` runs at class `pr`
+(`--quota NAME=N`, `--priority`), through `jigworks-admin enqueue`. It keeps three runs of each
+waiting (`--batch`), so both projects compete all along. While they run, it samples the
+daemon's process tree every 5 seconds (anything but the daemon and its `git` is flagged, and so
+is a new `MainPID`) and the `share` block of `/status` every minute. A run still running after
+`--run-timeout` (an hour) is hung. At the end it runs `jigworks-admin audit verify` and `audit
+reconcile`, and reads the history and timeline of the soak's runs.
+
+It writes `soak-<date>.json` (everything) and `soak-<date>.md`: the criteria, outcomes per
+project and lab, every non-pass with its diagnoses and a blank column to classify it by hand,
+the process tree, the share and the audit. `soak-<date>.runs.txt` holds the run ids, for
+`jigworks history --runs`.
+
+`--dry-run` checks the bench and prints the plan. Ctrl-C stops submitting and keeps following;
+a second Ctrl-C stops following. The report is written either way. `--resume
+soak-<date>.json` carries on: it follows the runs already submitted and submits the rest.
