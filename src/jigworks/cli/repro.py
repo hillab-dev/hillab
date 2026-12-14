@@ -154,8 +154,12 @@ def _offline(
             seed=body["seed"],
             environments=body["environments"],
         )
-        try:
-            return engine.execute(engine.prepare(req))
+        from jigworks import audit
+        from jigworks.audit.sink import offline
+
+        try:  # audited like the daemon's runs: its leases, secrets and quarantines
+            with audit.installed(offline(h)):
+                return engine.execute(engine.prepare(req))
         except RunError as e:
             raise ReproError(str(e)) from e
     finally:

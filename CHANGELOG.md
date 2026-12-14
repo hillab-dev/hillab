@@ -4,6 +4,17 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+* `jigworks audit reconcile [--since T] [--json]` checks the audit log against the results
+  tree: leases against the attempts that held stations, approvals and overrides against runs,
+  drains, returns, quarantines and requalifies against stations' histories, and deliveries
+  against the secrets attempts got. Files only, so it works on a restored backup; exit 1 on a
+  mismatch ([decision 0018](docs/decisions/0018-second-lab-and-production-prs.md), section 4;
+  docs: operating, "The audit log").
+* A job's `lease.granted` and `lease.released` events name their attempt (`attempt`).
+* `jigworks run` and `jigworks repro` with no daemon, and `jigworks lab requalify` and
+  `lab lease` with no daemon, write the home's audit log: their leases, secret deliveries and
+  quarantines were not recorded before. A secret is now given to such a run only if its
+  delivery can be recorded, as with the daemon.
 * `deploy/systemd/jigworks-admin` runs a command as the system unit's service user with the
   unit's settings, so an operator can run `status`, `token` or `approve` against a coordinator
   whose home is private to that user (docs: deploying, "Running commands").

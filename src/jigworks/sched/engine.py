@@ -1762,7 +1762,7 @@ class Engine:
                 owner=f"run {p.run.run_id}",
                 ttl_s=js.job.timeout_s + 120,
             )
-            _audit_lease("lease.granted", lease_id, leased, p, js, self.config)
+            _audit_lease("lease.granted", lease_id, leased, p, js, n, self.config)
 
             def beat() -> bool:
                 return index.heartbeat(lease_id)
@@ -1856,7 +1856,7 @@ class Engine:
                 self._end_grant(spec, attempt_key)
             if lease_id is not None and index is not None:
                 index.end_lease(lease_id)
-                _audit_lease("lease.released", lease_id, leased, p, js, self.config)
+                _audit_lease("lease.released", lease_id, leased, p, js, n, self.config)
         record = result.record
         writes = [
             m.value
@@ -2540,9 +2540,10 @@ def describe_job(js: JobState) -> str:
 
 
 def _audit_lease(
-    kind: str, lease_id: str, leased: list[Station], p: Any, js: Any, config: Config
+    kind: str, lease_id: str, leased: list[Station], p: Any, js: Any, attempt: int, config: Config
 ) -> None:
-    """A job's lease, granted or released (best effort, decision 0016)."""
+    """A job's lease, granted or released (best effort, decision 0016). ``attempt`` ties it to
+    its attempt's record (``jigworks audit reconcile``)."""
     from jigworks import audit
 
     sids = [st.qualified_id for st in leased]
@@ -2554,5 +2555,6 @@ def _audit_lease(
         project=config.project_of(p.request.repo),
         run=p.run.run_id,
         job=js.job_id,
+        attempt=attempt,
         stations=sids,
     )

@@ -126,37 +126,42 @@ def run(
     except WriterBusy as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
+    from jigworks import audit
+    from jigworks.audit.sink import offline
+
+    # audited like the daemon's runs: its leases, secrets and quarantines (decision 0016)
     try:
-        inv = resolve_inventory(
-            inventory, h, req.plan_root if req.plan_root.is_dir() else req.plan_root.parent
-        )
-        index = _open_index(h)
-        engine = Engine(
-            h,
-            config,
-            inv,
-            index=index,
-            listener=(lambda k, d: None) if json_out else human_listener,
-        )
-        try:
-            prepared = engine.prepare(req)
-        except RunError as e:
-            typer.echo(str(e), err=True)
-            raise typer.Exit(2) from e
-
-        def on_signal(signum: int, frame: Any) -> None:
-            typer.echo(
-                "\ninterrupted: stopping running tests (their teardown and station teardown "
-                "still run) and cancelling queued jobs",
-                err=True,
+        with audit.installed(offline(h)):
+            inv = resolve_inventory(
+                inventory, h, req.plan_root if req.plan_root.is_dir() else req.plan_root.parent
             )
-            engine.cancel()
+            index = _open_index(h)
+            engine = Engine(
+                h,
+                config,
+                inv,
+                index=index,
+                listener=(lambda k, d: None) if json_out else human_listener,
+            )
+            try:
+                prepared = engine.prepare(req)
+            except RunError as e:
+                typer.echo(str(e), err=True)
+                raise typer.Exit(2) from e
 
-        old = signal.signal(signal.SIGINT, on_signal)
-        try:
-            record = engine.execute(prepared)
-        finally:
-            signal.signal(signal.SIGINT, old)
+            def on_signal(signum: int, frame: Any) -> None:
+                typer.echo(
+                    "\ninterrupted: stopping running tests (their teardown and station teardown "
+                    "still run) and cancelling queued jobs",
+                    err=True,
+                )
+                engine.cancel()
+
+            old = signal.signal(signal.SIGINT, on_signal)
+            try:
+                record = engine.execute(prepared)
+            finally:
+                signal.signal(signal.SIGINT, old)
     finally:
         writer.release()
     if json_out:

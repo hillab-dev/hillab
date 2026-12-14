@@ -345,12 +345,36 @@ jigworks audit --kind 'station.*' --lab bench
 jigworks audit --actor github:alice --json   # or --jsonl: the lines as written
 jigworks audit --run r_01JF...
 jigworks audit verify
+jigworks audit reconcile --since 30d
 ```
 
 Filters: `--since` and `--until` (`7d`, `12h` or an ISO time), `--kind` (a kind or a glob),
 `--actor` (a name or an id), `--run`, `--station`, `--lab`, `--project`, `--outcome` and
 `--limit`. Over the API, `GET /audit` takes the same filters, plus `after=<id>` to continue a
 page (`next` in the answer) and `limit` up to 1000; it needs the `admin` scope.
+
+`jigworks audit reconcile` checks the log against the results tree
+([decision 0018](decisions/0018-second-lab-and-production-prs.md), section 4). It lists each
+mismatch and exits 1 if there is one:
+
+* **Leases.** Every attempt that held a station has a `lease.granted` and a `lease.released`,
+  and every job's `lease.granted` has its attempt. They match on the run, the job and the
+  attempt (lease events from before 0.16.1 name no attempt: any attempt of the job will do).
+* **Approvals and overrides.** Every approved run has a `run.approved` for its commit, before
+  its first lease. Every override in a run's record has its `run.overridden`, and the reverse.
+* **Stations.** Every drain, return, quarantine and requalify in a station's history has its
+  `station.drained`, `station.returned`, `station.quarantined` or `station.requalified`.
+* **Secrets.** Every secret an attempt's record says it got has its `secret.delivered`, with
+  the same names, and every `secret.delivered` has its attempt.
+
+It reads only files, so it needs no daemon and no index, and it works on a restored backup.
+It checks from the log's first event on, or from `--since` if that's later. Months pruned by
+`audit.keep_days` can't show anything, so records older than the log aren't missing anything;
+the command says where the log starts. Some gaps are explained, not mismatches, and are listed
+as notes: a run still running, a run lost by a restore or a rebuild, a daemon that restarted
+while a run held a lease, and a run made in-process (`jigworks run` with no daemon) before
+those were audited. `--json` gives the same as one document: `checked` (counts by rule),
+`mismatches` and `notes` (each with its rule, message and ids), and the window.
 
 The index has an `audit` table over the files, refilled from them before each query, so
 rebuilding the index loses nothing. To keep a copy off the machine, copy the directory, for
