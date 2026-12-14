@@ -162,8 +162,9 @@ M6 repeats the escape attempts live with a fork PR (criterion 4).
 **Status (Dec 14 2026):** built (0.15.0); every part of [decision 0016](decisions/0016-identity-secrets-audit.md),
 reviewed twice for security and fixed. Bench-checked: `jigworks submit`, agent names bound to
 their tokens, secrets (delivery to a trusted run only, redaction, refusals) and the audit log.
-Still to check live: logging in through GitHub, which needs the coordinator's OAuth app and
-HTTPS endpoint (below).
+Logging in through GitHub checked live on Dec 14 (a browser login, a CLI's device login
+approved in the browser, fresh-login routes, logout, plain-http refused), after two fixes
+(0.15.1: the approval form's Origin; a landing page). **M4 is closed.**
 
 - D43: OIDC login (web and `jigworks login`), roles per project and lab, policy for override
   and approval.

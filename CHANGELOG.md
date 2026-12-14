@@ -4,6 +4,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
+
+Logging in through GitHub, in a browser and from the command line, checked on the reference
+bench. Two fixes it found, and the docs for HTTPS in front of the coordinator. Upgrade the
+coordinator; agents and workers don't serve login.
+
 ### Fixed
 
 * Approving a command line's login (`/auth/device`) in a browser was refused as cross-site:

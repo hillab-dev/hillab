@@ -1,7 +1,7 @@
 # 0016 · Identity, roles, secrets and the audit log
 
 Status: accepted by the maintainer (Dec 13 2026), with section 10's defaults. Built in
-0.15.0 (Dec 14 2026) and bench-checked, but for a live GitHub login. Settles D43 and D44 of the [Phase 3 plan](../phase3_plan.md)
+0.15.0 (Dec 14 2026) and bench-checked, a live GitHub login included (two fixes, 0.15.1). Settles D43 and D44 of the [Phase 3 plan](../phase3_plan.md)
 for milestone M4, and the audit log. Builds on [0014](0014-labs.md) (labs and projects as
 boundaries) and [0015](0015-workers-and-sandbox.md) (no secret ever reaches a sandbox). How
 the work is split is in the [M4 plan](../m4_plan.md).
