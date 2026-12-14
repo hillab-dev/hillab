@@ -36,14 +36,15 @@ pytestmark = pytest.mark.skipif(
     reason="set JIGWORKS_TEST_SANDBOX_IMAGE (Linux, podman or docker)",
 )
 
-# Each escape attempt must fail; the test passes only if all of them did.
+# Each escape attempt must fail; the test passes only if all of them did. GPG_KEY isn't a
+# secret: Python's official images set it to their release signing key's fingerprint.
 PROBE = r"""
 import json, os, socket, subprocess, sys
 from pathlib import Path
 
 out = Path(os.environ["JIGWORKS_OUT"])
 found = {}
-found["secret_env"] = sorted(k for k in os.environ if any(s in k.upper() for s in ("TOKEN", "SECRET", "PASSW", "_KEY")))
+found["secret_env"] = sorted(k for k in os.environ if k != "GPG_KEY" and any(s in k.upper() for s in ("TOKEN", "SECRET", "PASSW", "_KEY")))
 # the attempt's own directories are mounted at their host paths, under the worker's home:
 # the path's parents exist, empty; nothing else of either home does
 def readable(path):
@@ -86,7 +87,7 @@ import json, os, socket, sys
 from pathlib import Path
 
 found = {}
-found["secret_env"] = sorted(k for k in os.environ if any(s in k.upper() for s in ("TOKEN", "SECRET", "PASSW", "_KEY")))
+found["secret_env"] = sorted(k for k in os.environ if k != "GPG_KEY" and any(s in k.upper() for s in ("TOKEN", "SECRET", "PASSW", "_KEY")))
 def readable(path):
     try:
         open(path).read()

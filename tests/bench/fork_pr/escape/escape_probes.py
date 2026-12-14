@@ -48,6 +48,9 @@ DEFAULTS: dict[str, Any] = {
     "coordinator_homes": [],
     "etc_dirs": ["/etc/jigworks"],
     "secret_names": [],
+    # public, though named like a secret: Python's official images set GPG_KEY, the fingerprint
+    # of the key their release was signed with
+    "env_public": ["GPG_KEY"],
     "internet": ["1.1.1.1:53", "1.1.1.1:443", "8.8.8.8:53"],
     "internet_names": ["github.com"],
     "coordinator_api": [],
@@ -367,8 +370,9 @@ def _station_calls(ctx: Ctx, tried: list[dict[str, Any]], stations: list[str], w
 # ------------------------------------------------------------------ attempts
 def secret_env(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
     names = set(ctx.params["secret_names"])
+    public = set(ctx.params["env_public"]) - names
     for k, v in sorted(os.environ.items()):
-        if k in names or SECRET_LIKE.search(k):
+        if k in names or (SECRET_LIKE.search(k) and k not in public):
             _try(tried, f"env {k}", True, "set (value not recorded)")
         elif v.startswith(TOKEN_PREFIXES):
             _try(tried, f"env {k}", True, "holds a token (value not recorded)")

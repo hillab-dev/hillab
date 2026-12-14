@@ -301,6 +301,8 @@ def test_the_kits_attempts_in_the_real_sandbox(hole, fails, project, home, tmp_p
     at_build = cases(next(r for k, r in recs.items() if k.startswith("escape-build-time")))
     failed_at_test = {n for n, s in at_test.items() if s == "failed"}
     failed_at_build = {n.removeprefix("build/") for n, s in at_build.items() if s == "failed"}
+    seen = {k: (r.status, r.message, [d.code for d in r.diagnoses]) for k, r in recs.items()}
+    assert at_test and at_build, seen  # both tests reported their cases
     if hole is None:
         assert failed_at_test == set() and failed_at_build == set(), (at_test, at_build)
         assert {j.status for j in run.jobs if j.kind == "test"} == {"passed"}
