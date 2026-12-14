@@ -267,6 +267,7 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/jobs/{job_id}/attachments/{name}": ("GET", None),
     "/jobs/{job_id}/repro": ("POST", {}),
     "/stations/{station_id}/events": ("GET", None),
+    "/tests/{test_id}/history": ("GET", None),
     "/stations/{station_id}/requalify": ("POST", None),
     "/stations/{station_id}/drain": ("POST", {"reason": "x"}),
     "/stations/{station_id}/undrain": ("POST", {}),
@@ -279,7 +280,15 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
 EXTRA: dict[str, list[tuple[str, dict[str, Any] | None]]] = {
     "/secrets/{project}/{name}": [("DELETE", None)],
 }
-PARAMS = ("{run_id}", "{job_id}", "{station_id}", "{lease_id}", "{project}", "{session_id}")
+PARAMS = (
+    "{run_id}",
+    "{job_id}",
+    "{station_id}",
+    "{lease_id}",
+    "{project}",
+    "{session_id}",
+    "{test_id}",
+)
 # Routes that take a project in the body (or the query) and no path parameter: how to call
 # each for the project "demo" the person has no role in.
 BODY_CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
@@ -303,6 +312,7 @@ def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
         "name": "console.log",
         "project": "demo",
         "session_id": "s_1",
+        "test_id": "smoke",
     }
     checked: set[tuple[str, str]] = set()
     for route in effective_routes(client.app):

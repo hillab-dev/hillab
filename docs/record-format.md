@@ -45,6 +45,26 @@ Status rules: any `station` or `test` diagnosis → `broken`; else any failed ph
 station, diagnoses, `novelty`: `new`, `persistent` or `new (no baseline)`); `gates[]` holds each
 gate's result and reasons; `baseline_run` names the comparison run.
 
+## Station history
+
+`stations/<station>/history.jsonl` has one line per event: `at`, `kind`, `from` and `to` (the
+station's state before and after), `job_id` (the job, or `lease:<who>` for a person's lease) and
+`detail`. The index keeps each as a `station_event`, its kind written `<kind>-><state>` when the
+state changed (`lease->leased`, `end_lease->resetting`, `canary_fail->suspect`).
+
+Events that change no state ([decision 0017](decisions/0017-fair-share-and-production-store.md),
+section 4.7), so `from` equals `to`:
+
+| Kind | When |
+| --- | --- |
+| `hold` | A Linux station kept for its run's next job (lease reuse); `job_id` is the job that passed |
+| `hold_end` | The hold ended without the next job taking it; the known-good image is written next |
+| `known_good` | The known-good image was written back: `detail` is `ok`, the canary's message, or `error: ...` |
+
+The timeline ([history](history.md)) draws a `held` band from `hold` to the next lease or
+`hold_end`, and a `restoring` band from `hold_end` to `known_good`. Holds from before these
+events existed show only as a lease reused.
+
 ## CLI JSON
 
 Every `--json` output is `{"schema": "jigworks.cli.<command>/1", "ok": bool, "data": ...}`.

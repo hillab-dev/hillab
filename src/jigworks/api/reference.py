@@ -26,7 +26,7 @@ with `python -m jigworks.plan.schema` and `python -m jigworks.api.reference > do
 
 | Scope | Allows |
 | --- | --- |
-| `read` | Runs, jobs, records, attachments, stations, leases, agents, status |
+| `read` | Runs, jobs, records, attachments, stations, leases, agents, status, history |
 | `submit` | Starting runs |
 | `lab` | Leases, drain, requalify, repro, override, approvals |
 | `agent` | A `jigworks agent` registering its stations |
@@ -37,6 +37,7 @@ SECTIONS = [
     ("Runs", ("/runs", "/status")),
     ("Jobs and records", ("/jobs",)),
     ("Stations and leases", ("/stations", "/leases")),
+    ("History", ("/tests", "/timeline")),
     ("Decisions", ("/approvals", "/submit")),
     ("Identity", ("/auth",)),
     ("Secrets", ("/secrets",)),

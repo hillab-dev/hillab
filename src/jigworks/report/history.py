@@ -1,18 +1,19 @@
-"""History across runs for one test, and a timeline of which station ran what, when.
+"""The report's history pages and timeline: what ``records.history`` returns, formatted, and
+laid out as SVG (sessions, lanes, bars and bands).
 
-Both read only the index (attempts, jobs, runs, measurements, diagnoses), so they cost nothing
-at run time and work on any results tree the index was rebuilt from.
+Both read only the index (attempts, jobs, runs, measurements, diagnoses, station events), so
+they cost nothing at run time and work on any results tree the index was rebuilt from.
 """
 
 from __future__ import annotations
 
-import statistics
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
 from jigworks.records.index import Index
+from jigworks.util.timefmt import iso
 
 SESSION_GAP = timedelta(minutes=30)  # a quieter gap than this starts a new timeline session
 MAX_SESSIONS = 6
@@ -46,118 +47,59 @@ def _local(dt: datetime) -> str:
 
 
 # ------------------------------------------------------------------ test history
-def history_rows(index: Index, hist: list[dict[str, Any]], fmt_measurement: Any) -> dict[str, Any]:
-    """Rows (newest first) and a summary for one test's job history (``Index.job_history``).
+def history_rows(series: dict[str, Any], fmt_measurement: Any) -> dict[str, Any]:
+    """A test's history series (``records.history.test_history``) for its page: rows (newest
+    first) with their times, stations and the final attempt's measurements formatted, and the
+    figures as text.
 
     ``fmt_measurement(value, unit, display_unit)`` formats a numeric measurement.
     """
-    job_ids = [h["id"] for h in hist]
-    attempts: dict[str, list[dict[str, Any]]] = {}
-    for a in index.attempts_of(job_ids):
-        attempts.setdefault(a["job_id"], []).append(a)
-
-    # The final attempt's numeric measurements, as columns (most common names first).
-    finals = {j: a[-1]["n"] for j, a in attempts.items() if a}
-    values: dict[str, dict[str, str]] = {}
-    names: Counter[str] = Counter()
-    for m in index.measurements_of(job_ids):
-        if m["value"] is None or finals.get(m["job_id"]) != m["attempt"]:
-            continue
-        col = f"{m['phase']}.{m['name']}"
-        names[col] += 1
-        values.setdefault(m["job_id"], {})[col] = fmt_measurement(
-            m["value"], m["unit"] or "", m["display_unit"]
-        )
-    columns = [c for c, _ in names.most_common(MAX_MEASUREMENT_COLUMNS)]
-
+    meta = series["measurements"][:MAX_MEASUREMENT_COLUMNS]
+    columns = [m["name"] for m in meta]
     rows = []
-    for h in reversed(hist):  # newest first
-        tries = attempts.get(h["id"], [])
-        last = tries[-1] if tries else None
-        stations = []
-        for a in tries:
-            if a["station_id"] and a["station_id"] not in stations:
-                stations.append(a["station_id"])
-        started = _when(h["started_at"])
+    for r in series["rows"]:
+        started = _when(r["started_at"])
+        values = r["values"]
         rows.append(
             {
-                "job_id": h["id"],
-                "run_id": h["run_id"],
+                **r,
                 "started": _local(started) if started else "",
-                "commit": (h.get("commit") or "")[:10],
-                "event": h.get("event") or "",
-                "ref": h.get("ref") or "",
-                "status": h["status"],
-                "attempts": h["attempts"] or len(tries),
-                "tries": [
-                    {
-                        "n": a["n"],
-                        "status": a["status"],
-                        "station": a["station_id"],
-                        "duration_ms": a["duration_ms"],
-                    }
-                    for a in tries
+                "commit": (r["commit"] or "")[:10],
+                "event": r["event"] or "",
+                "ref": r["ref"] or "",
+                "duration": fmt_ms(r["duration_ms"]),
+                "vals": [
+                    fmt_measurement(values[m["name"]], m["unit"] or "", m["display_unit"])
+                    if m["name"] in values
+                    else ""
+                    for m in meta
                 ],
-                "stations": stations,
-                "duration_ms": last["duration_ms"] if last else None,
-                "duration": fmt_ms(last["duration_ms"]) if last else "",
-                "codes": sorted({c for a in tries for c in a["codes"]}),
-                "vals": [values.get(h["id"], {}).get(c, "") for c in columns],
-                "flaky": bool(h.get("flaky")),
-                # ran under emulation (decision 0009): kept out of the native figures below
-                "emulated": any(a.get("emulated") for a in tries),
             }
         )
-    native = [r for r in rows if not r["emulated"]]
-    emulated = [r for r in rows if r["emulated"]]
-    summary = _summary(native)
-    if emulated:
-        e = _summary(emulated)
+    sm = series["summary"]
+    summary = _formatted(sm)
+    if sm.get("emulated"):
+        e = _formatted(sm["emulated"])
         summary["emulated"] = {
             k: e[k] for k in ("runs", "passed", "failed", "pass_rate", "retried", "median")
         }
     return {"rows": rows, "columns": columns, "summary": summary}
 
 
-def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Pass rate, retries and durations over these rows (one kind: native, or emulated)."""
-    status = Counter(r["status"] for r in rows)
-    decided = status["passed"] + status["failed"]
-    first_try = sum(1 for r in rows if r["status"] == "passed" and r["attempts"] <= 1)
-    durations = [r["duration_ms"] for r in rows if r["status"] == "passed" and r["duration_ms"]]
-    by_station: dict[str, Counter[str]] = {}
-    passes_on: dict[str, list[int]] = {}
-    for r in rows:
-        for t in r["tries"]:
-            if t["station"]:
-                by_station.setdefault(t["station"], Counter())[t["status"]] += 1
-                if t["status"] == "passed" and t["duration_ms"]:
-                    passes_on.setdefault(t["station"], []).append(t["duration_ms"])
-    summary = {
-        "runs": len(rows),
-        "passed": status["passed"],
-        "failed": status["failed"],
-        "broken": status["broken"],
-        "other": len(rows) - decided - status["broken"],
-        "pass_rate": f"{status['passed'] / decided:.0%}" if decided else "",
-        "first_try": first_try,
-        "retried": sum(1 for r in rows if r["attempts"] > 1),
-        "median": fmt_ms(statistics.median(durations)) if durations else "",
-        "slowest": fmt_ms(max(durations)) if durations else "",
-        "fastest": fmt_ms(min(durations)) if durations else "",
-        "stations": [
-            {
-                "id": sid,
-                "attempts": sum(c.values()),
-                "passed": c["passed"],
-                "failed": c["failed"],
-                "broken": c["broken"],
-                "median": fmt_ms(statistics.median(passes_on[sid])) if passes_on.get(sid) else "",
-            }
-            for sid, c in sorted(by_station.items())
-        ],
+def _formatted(f: dict[str, Any]) -> dict[str, Any]:
+    """The query's figures (numbers) as the report shows them."""
+    d = f.get("duration_ms") or {}
+    return {
+        **{k: f[k] for k in ("runs", "passed", "failed", "broken", "other", "first_try")},
+        "retried": f["retried"],
+        "flaky": f["flaky"],
+        "pass_rate": f"{f['pass_rate']:.0%}" if f["pass_rate"] is not None else "",
+        "median": fmt_ms(d.get("median")),
+        "slowest": fmt_ms(d.get("max")),
+        "fastest": fmt_ms(d.get("min")),
+        "emulated": None,
+        "stations": [{**st, "median": fmt_ms(st["median_ms"])} for st in f["stations"]],
     }
-    return summary
 
 
 # ------------------------------------------------------------------ timeline
@@ -182,33 +124,24 @@ class _Session:
         return max(b.end for b in self.bars)
 
 
-def _lane(a: dict[str, Any]) -> str:
-    if a["station_id"]:
-        return a["station_id"]
-    if a.get("kind") == "build" or "/build:" in (a["test_id"] or ""):
-        return "builds"
-    return "emulated" if a.get("variant_kind") == "emulated" else "host"
-
-
 def _label(a: dict[str, Any]) -> str:
-    tid = a["test_id"] or ""
-    name = tid.split("/", 1)[-1]
-    if name.startswith("build:"):
-        return f"build {name[6:]}" + (f" @ {a['target']}" if a["target"] else "")
-    return f"{name}:{a['variant']}" + (f" @ {a['target']}" if a["target"] else "")
+    target = f" @ {a['target']}" if a.get("target") else ""
+    if a.get("kind") == "build":
+        return f"build {a.get('build') or ''}" + target
+    return f"{a.get('test')}:{a.get('variant')}" + target
 
 
-def _sessions(attempts: list[dict[str, Any]]) -> list[_Session]:
-    bars = []
-    for a in attempts:
-        start = _when(a["started_at"])
-        if start is None:
+def _sessions(bars: list[dict[str, Any]]) -> list[_Session]:
+    """Attempt bars (``timeline_data``'s) into sessions split at quiet gaps."""
+    out = []
+    for a in bars:
+        start, end = _when(a["start"]), _when(a["end"])
+        if start is None or end is None:
             continue
-        end = start + timedelta(milliseconds=max(a["duration_ms"] or 0, 0))
-        bars.append(_Bar(_lane(a), start, end, a))
-    bars.sort(key=lambda b: b.start)
+        out.append(_Bar(a["lane"], start, end, a))
+    out.sort(key=lambda b: b.start)
     sessions: list[_Session] = []
-    for b in bars:
+    for b in out:
         if sessions and b.start - sessions[-1].end <= SESSION_GAP:
             sessions[-1].bars.append(b)
         else:
@@ -245,13 +178,41 @@ def _ticks(start: datetime, span_s: float) -> list[tuple[float, str]]:
     return out
 
 
-def timeline(index: Index, limit: int = 2000) -> list[dict[str, Any]]:
-    """Recent activity in sessions (newest first), each with SVG geometry for a lane chart."""
-    attempts = index.recent_attempts(limit)
-    sessions = _sessions(attempts)
-    if len(attempts) >= limit and len(sessions) > 1:
+BAND_TITLES = {
+    "leased": "leased",
+    "resetting": "resetting",
+    "held": "held for the run's next job (lease reuse)",
+    "restoring": "writing the known-good image back",
+    "suspect": "suspect",
+    "quarantined": "quarantined",
+    "drained": "drained",
+}
+
+
+def timeline(index: Index, limit: int = 2000, config: Any = None) -> list[dict[str, Any]]:
+    """Recent activity in sessions (newest first), each with SVG geometry for a lane chart:
+    attempt bars, and the stations' held, restoring and other state bands behind them.
+
+    Whole and unfiltered (the operator's view): the week up to the newest attempt, at most
+    ``limit`` attempts, through ``records.history.timeline_data``."""
+    from jigworks.records.history import Scope, Window, timeline_data
+
+    newest = index.recent_attempts(1)
+    anchor = _when(newest[0]["started_at"]) if newest else None
+    if anchor is None:
+        return []
+    until = anchor + timedelta(days=1)
+    window = Window(since=iso(until - timedelta(days=7)), until=iso(until))
+    data = timeline_data(index, window, Scope.ALL, config=config, max_attempts=limit, now=until)
+    sessions = _sessions(data["attempts"])
+    if data["truncated"] and len(sessions) > 1:
         sessions = sessions[1:]  # the oldest one may be cut off by the limit
     sessions = sessions[-MAX_SESSIONS:]
+    bands_by_lane: dict[str, list[tuple[datetime, datetime, dict[str, Any]]]] = {}
+    for b in data["bands"]:
+        s, e = _when(b["start"]), _when(b["end"])
+        if s is not None and e is not None:
+            bands_by_lane.setdefault(b["lane"], []).append((s, e, b))
     out = []
     w, left, right, top, row_h, gap = 1100, 240, 16, 26, 18, 6
     for s in reversed(sessions):
@@ -267,17 +228,39 @@ def timeline(index: Index, limit: int = 2000) -> list[dict[str, Any]]:
         for b in s.bars:
             by_lane.setdefault(b.lane, []).append(b)
         order = sorted(by_lane, key=lambda k: (k in ("builds", "host", "emulated"), k))
-        lanes, bars = [], []
+        lanes, bars, bands = [], [], []
         y = top
         for name in order:
             rows = _pack(by_lane[name])
             busy = _busy_s(by_lane[name])
+            lane_h = len(rows) * row_h
+            held = 0.0
+            for bs, be, band in bands_by_lane.get(name, []):
+                a, z = max(bs, s.start), min(be, s.end)
+                if z <= a or band["state"] == "leased":
+                    continue  # a lease is what the bars show
+                if band["state"] == "held":
+                    held += (z - a).total_seconds()
+                x0, x1 = x_of(a), x_of(z)
+                bands.append(
+                    {
+                        "x": round(x0, 1),
+                        "y": y,
+                        "w": round(max(x1 - x0, 1.0), 1),
+                        "h": lane_h,
+                        "state": band["state"],
+                        "title": f"{name}: {BAND_TITLES.get(band['state'], band['state'])}"
+                        + (f" ({band['detail']})" if band.get("detail") else "")
+                        + f" · {_local(a)} · {fmt_ms((z - a).total_seconds() * 1000)}",
+                    }
+                )
             lanes.append(
                 {
                     "name": name,
                     "y": y,
-                    "h": len(rows) * row_h,
+                    "h": lane_h,
                     "busy": f"{busy / span_s:.0%}",
+                    "held": f"{held / span_s:.0%}" if held else "",
                     "attempts": len(by_lane[name]),
                     "station": name not in ("builds", "host", "emulated"),
                 }
@@ -293,14 +276,15 @@ def timeline(index: Index, limit: int = 2000) -> list[dict[str, Any]]:
                             "w": round(max(x1 - x0, 1.5), 1),
                             "h": row_h - 4,
                             "status": a["status"] or "unknown",
-                            "run_id": a["run_id"],
+                            "run_id": a.get("run_id"),
                             "title": (
-                                f"{_label(a)} · attempt {a['n']} · {a['status']} · "
-                                f"{fmt_ms(a['duration_ms'])} · {_local(b.start)} · {a['run_id']}"
+                                f"{_label(a)} · attempt {a.get('attempt')} · {a['status']} · "
+                                f"{fmt_ms(a.get('duration_ms'))} · {_local(b.start)} · "
+                                f"{a.get('run_id')}"
                             ),
                         }
                     )
-            y += len(rows) * row_h + gap
+            y += lane_h + gap
         statuses = Counter(b.attempt["status"] for b in s.bars)
         out.append(
             {
@@ -311,6 +295,7 @@ def timeline(index: Index, limit: int = 2000) -> list[dict[str, Any]]:
                 "top": top,
                 "lanes": lanes,
                 "bars": bars,
+                "bands": bands,
                 "ticks": [
                     {"x": round(left + plot_w * t / span_s, 1), "label": lbl}
                     for t, lbl in _ticks(s.start, span_s)
@@ -318,7 +303,7 @@ def timeline(index: Index, limit: int = 2000) -> list[dict[str, Any]]:
                 "start": _local(s.start),
                 "end": _local(s.end),
                 "span": fmt_ms(span_s * 1000),
-                "runs": len({b.attempt["run_id"] for b in s.bars}),
+                "runs": len({b.attempt.get("run_id") for b in s.bars}),
                 "attempts": len(s.bars),
                 "statuses": dict(statuses.most_common()),
             }
@@ -328,14 +313,6 @@ def timeline(index: Index, limit: int = 2000) -> list[dict[str, Any]]:
 
 def _busy_s(bars: list[_Bar]) -> float:
     """Seconds covered by at least one bar (overlaps counted once)."""
-    total, cur_s, cur_e = 0.0, None, None
-    for b in sorted(bars, key=lambda b: b.start):
-        if cur_e is None or b.start > cur_e:
-            if cur_e is not None and cur_s is not None:
-                total += (cur_e - cur_s).total_seconds()
-            cur_s, cur_e = b.start, b.end
-        else:
-            cur_e = max(cur_e, b.end)
-    if cur_e is not None and cur_s is not None:
-        total += (cur_e - cur_s).total_seconds()
-    return total
+    from jigworks.records.history import covered_s
+
+    return covered_s((b.start, b.end) for b in bars)

@@ -196,6 +196,220 @@
         "title": "AuditPage",
         "type": "object"
       },
+      "Band": {
+        "properties": {
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A person's lease: who",
+            "title": "By"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why (suspect, quarantined, drained)",
+            "title": "Detail"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "lane": {
+            "title": "Lane",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "state": {
+            "description": "leased, resetting, suspect, quarantined, drained, held or restoring",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lane",
+          "state",
+          "start",
+          "end"
+        ],
+        "title": "Band",
+        "type": "object"
+      },
+      "Bar": {
+        "properties": {
+          "attempt": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempt"
+          },
+          "build": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "emulated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Emulated"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "lane": {
+            "title": "Lane",
+            "type": "string"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "description": "The attempt's; busy: another project's (nothing else shown)",
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          }
+        },
+        "required": [
+          "lane",
+          "start",
+          "end",
+          "status"
+        ],
+        "title": "Bar",
+        "type": "object"
+      },
       "Bound": {
         "additionalProperties": false,
         "properties": {
@@ -384,6 +598,264 @@
         "title": "DrainRequest",
         "type": "object"
       },
+      "Durations": {
+        "properties": {
+          "max": {
+            "title": "Max",
+            "type": "number"
+          },
+          "median": {
+            "title": "Median",
+            "type": "number"
+          },
+          "min": {
+            "title": "Min",
+            "type": "number"
+          }
+        },
+        "required": [
+          "median",
+          "min",
+          "max"
+        ],
+        "title": "Durations",
+        "type": "object"
+      },
+      "Failure": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Codes",
+            "type": "array"
+          },
+          "emulated": {
+            "title": "Emulated",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "stations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stations",
+            "type": "array"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          }
+        },
+        "required": [
+          "run_id",
+          "job_id",
+          "key",
+          "project",
+          "test",
+          "variant",
+          "target",
+          "started_at",
+          "status",
+          "reason",
+          "station",
+          "stations",
+          "attempts",
+          "codes",
+          "emulated"
+        ],
+        "title": "Failure",
+        "type": "object"
+      },
+      "Figures": {
+        "properties": {
+          "broken": {
+            "title": "Broken",
+            "type": "integer"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Durations"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the passing jobs' final attempts"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "first_try": {
+            "description": "Passed on their first attempt",
+            "title": "First Try",
+            "type": "integer"
+          },
+          "flaky": {
+            "title": "Flaky",
+            "type": "integer"
+          },
+          "other": {
+            "description": "Not decided: skipped, waiting or running",
+            "title": "Other",
+            "type": "integer"
+          },
+          "pass_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "passed / (passed + failed), 0 to 1",
+            "title": "Pass Rate"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "retried": {
+            "description": "Took more than one attempt",
+            "title": "Retried",
+            "type": "integer"
+          },
+          "runs": {
+            "description": "Jobs counted (one per run)",
+            "title": "Runs",
+            "type": "integer"
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/StationFigures"
+            },
+            "title": "Stations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs",
+          "passed",
+          "failed",
+          "broken",
+          "other",
+          "first_try",
+          "retried",
+          "flaky",
+          "stations"
+        ],
+        "title": "Figures",
+        "type": "object"
+      },
       "FiltersIn": {
         "additionalProperties": false,
         "properties": {
@@ -527,6 +999,361 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HistoryOut": {
+        "properties": {
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/HistorySeries"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "test": {
+            "title": "Test",
+            "type": "string"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "test",
+          "plan",
+          "since",
+          "until",
+          "series"
+        ],
+        "title": "HistoryOut",
+        "type": "object"
+      },
+      "HistoryRow": {
+        "properties": {
+          "artifact": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Codes",
+            "type": "array"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its final attempt's",
+            "title": "Duration Ms"
+          },
+          "emulated": {
+            "title": "Emulated",
+            "type": "boolean"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event"
+          },
+          "flaky": {
+            "title": "Flaky",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The plan's name in that run",
+            "title": "Plan"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run's start",
+            "title": "Started At"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where its final attempt ran",
+            "title": "Station"
+          },
+          "stations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stations",
+            "type": "array"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "tries": {
+            "items": {
+              "$ref": "#/components/schemas/Try"
+            },
+            "title": "Tries",
+            "type": "array"
+          },
+          "values": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "The final attempt's numeric measurements, by phase.name",
+            "title": "Values",
+            "type": "object"
+          }
+        },
+        "required": [
+          "run_id",
+          "job_id",
+          "key",
+          "started_at",
+          "commit",
+          "ref",
+          "event",
+          "plan",
+          "status",
+          "reason",
+          "attempts",
+          "flaky",
+          "artifact",
+          "station",
+          "stations",
+          "duration_ms",
+          "codes",
+          "emulated",
+          "tries",
+          "values"
+        ],
+        "title": "HistoryRow",
+        "type": "object"
+      },
+      "HistorySeries": {
+        "properties": {
+          "measurements": {
+            "items": {
+              "$ref": "#/components/schemas/MeasurementName"
+            },
+            "title": "Measurements",
+            "type": "array"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The policy project (from the run's repo)",
+            "title": "Project"
+          },
+          "rows": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/HistoryRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test"
+          },
+          "truncated": {
+            "description": "More rows than the limit",
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          }
+        },
+        "required": [
+          "project",
+          "test",
+          "plan",
+          "variant",
+          "target",
+          "truncated",
+          "measurements",
+          "summary",
+          "rows"
+        ],
+        "title": "HistorySeries",
         "type": "object"
       },
       "HookResult": {
@@ -762,6 +1589,42 @@
         "title": "JobSummary",
         "type": "object"
       },
+      "Lane": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "busy_s": {
+            "description": "Seconds with an attempt or a lease on it",
+            "title": "Busy S",
+            "type": "number"
+          },
+          "held_s": {
+            "description": "Seconds held for a run's next job (lease reuse)",
+            "title": "Held S",
+            "type": "number"
+          },
+          "name": {
+            "description": "A station, or builds, host, emulated",
+            "title": "Name",
+            "type": "string"
+          },
+          "station": {
+            "title": "Station",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "station",
+          "attempts",
+          "busy_s",
+          "held_s"
+        ],
+        "title": "Lane",
+        "type": "object"
+      },
       "LeaseRequest": {
         "additionalProperties": false,
         "properties": {
@@ -794,6 +1657,44 @@
           "selector"
         ],
         "title": "LeaseRequest",
+        "type": "object"
+      },
+      "MeasurementName": {
+        "properties": {
+          "display_unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Unit"
+          },
+          "name": {
+            "description": "phase.name",
+            "title": "Name",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "name",
+          "unit",
+          "display_unit"
+        ],
+        "title": "MeasurementName",
         "type": "object"
       },
       "MeasurementRecord": {
@@ -1323,6 +2224,27 @@
         "title": "RunRecord",
         "type": "object"
       },
+      "RunTally": {
+        "properties": {
+          "outcomes": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Outcomes",
+            "type": "object"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "outcomes"
+        ],
+        "title": "RunTally",
+        "type": "object"
+      },
       "SecretIn": {
         "additionalProperties": false,
         "description": "A value and who may have it. The value is stored, never returned.",
@@ -1480,6 +2402,51 @@
           "from"
         ],
         "title": "SecretOut",
+        "type": "object"
+      },
+      "StationFigures": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "broken": {
+            "title": "Broken",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "median_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Median duration of its passing attempts",
+            "title": "Median Ms"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "attempts",
+          "passed",
+          "failed",
+          "broken"
+        ],
+        "title": "StationFigures",
         "type": "object"
       },
       "StationOut": {
@@ -1816,6 +2783,261 @@
         "title": "SubmitResponse",
         "type": "object"
       },
+      "Summary": {
+        "properties": {
+          "broken": {
+            "title": "Broken",
+            "type": "integer"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Durations"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the passing jobs' final attempts"
+          },
+          "emulated": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Figures"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Runs under emulation, kept out of the figures above (decision 0009)"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "first_try": {
+            "description": "Passed on their first attempt",
+            "title": "First Try",
+            "type": "integer"
+          },
+          "flaky": {
+            "title": "Flaky",
+            "type": "integer"
+          },
+          "other": {
+            "description": "Not decided: skipped, waiting or running",
+            "title": "Other",
+            "type": "integer"
+          },
+          "pass_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "passed / (passed + failed), 0 to 1",
+            "title": "Pass Rate"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "retried": {
+            "description": "Took more than one attempt",
+            "title": "Retried",
+            "type": "integer"
+          },
+          "runs": {
+            "description": "Jobs counted (one per run)",
+            "title": "Runs",
+            "type": "integer"
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/StationFigures"
+            },
+            "title": "Stations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs",
+          "passed",
+          "failed",
+          "broken",
+          "other",
+          "first_try",
+          "retried",
+          "flaky",
+          "stations"
+        ],
+        "title": "Summary",
+        "type": "object"
+      },
+      "SummaryOut": {
+        "properties": {
+          "failures": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Failure"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With failures=true",
+            "title": "Failures"
+          },
+          "runs": {
+            "$ref": "#/components/schemas/RunTally"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/SummarySeries"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "since",
+          "until",
+          "runs",
+          "series"
+        ],
+        "title": "SummaryOut",
+        "type": "object"
+      },
+      "SummarySeries": {
+        "properties": {
+          "latest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest job's status",
+            "title": "Latest"
+          },
+          "latest_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Run"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          }
+        },
+        "required": [
+          "project",
+          "test",
+          "plan",
+          "variant",
+          "target",
+          "truncated",
+          "latest",
+          "latest_run",
+          "summary"
+        ],
+        "title": "SummarySeries",
+        "type": "object"
+      },
       "TestRecord": {
         "additionalProperties": false,
         "description": "One test (or build) execution attempt.",
@@ -2036,6 +3258,135 @@
           "started_at"
         ],
         "title": "TestRecord",
+        "type": "object"
+      },
+      "TimelineOut": {
+        "properties": {
+          "attempts": {
+            "description": "Oldest first",
+            "items": {
+              "$ref": "#/components/schemas/Bar"
+            },
+            "title": "Attempts",
+            "type": "array"
+          },
+          "bands": {
+            "items": {
+              "$ref": "#/components/schemas/Band"
+            },
+            "title": "Bands",
+            "type": "array"
+          },
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/Lane"
+            },
+            "title": "Lanes",
+            "type": "array"
+          },
+          "since": {
+            "title": "Since",
+            "type": "string"
+          },
+          "span_s": {
+            "title": "Span S",
+            "type": "number"
+          },
+          "truncated": {
+            "description": "More than 5000 attempts: the newest are shown",
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "until": {
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "until",
+          "span_s",
+          "truncated",
+          "lanes",
+          "attempts",
+          "bands"
+        ],
+        "title": "TimelineOut",
+        "type": "object"
+      },
+      "Try": {
+        "properties": {
+          "codes": {
+            "description": "Diagnosis codes",
+            "items": {
+              "type": "string"
+            },
+            "title": "Codes",
+            "type": "array"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "emulated": {
+            "title": "Emulated",
+            "type": "boolean"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "n",
+          "status",
+          "station",
+          "started_at",
+          "duration_ms",
+          "emulated",
+          "codes"
+        ],
+        "title": "Try",
         "type": "object"
       },
       "ValidationError": {
@@ -2987,7 +4338,7 @@
     },
     "/runs": {
       "get": {
-        "description": "Recent runs, newest first (those the token sees).",
+        "description": "Recent runs, newest first (those the token sees). ``project``: a policy project's\nruns (its repos'), not a plan's name.",
         "operationId": "runs_runs_get",
         "parameters": [
           {
@@ -3799,6 +5150,563 @@
         "summary": "Submit",
         "x-jigworks-action": "submit",
         "x-jigworks-scope": "submit"
+      }
+    },
+    "/tests": {
+      "get": {
+        "description": "Every test's results over a window, a series per (project, test, variant, target):\nruns, passed, failed, broken, pass rate, first-try passes, retries, flaky, durations\nand per-station counts (emulated runs apart); a tally of the runs by outcome; with\n``failures``, every job that didn't pass, with its reason, station, attempts and\ndiagnoses. Only what the caller sees.",
+        "operationId": "tests_tests_get",
+        "parameters": [
+          {
+            "description": "ISO time or age (24h, 7d); default 7d",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO time or age (24h, 7d); default 7d",
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ref"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event"
+            }
+          },
+          {
+            "description": "A policy project",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A policy project",
+              "title": "Project"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lab",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lab"
+            }
+          },
+          {
+            "in": "query",
+            "name": "station",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Station"
+            }
+          },
+          {
+            "description": "Only these runs (repeat it)",
+            "in": "query",
+            "name": "run",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these runs (repeat it)",
+              "title": "Run"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Add every job that didn't pass",
+            "in": "query",
+            "name": "failures",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Add every job that didn't pass",
+              "title": "Failures",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tests",
+        "x-jigworks-action": "read",
+        "x-jigworks-scope": "read"
+      }
+    },
+    "/tests/{test_id}/history": {
+      "get": {
+        "description": "A test's results across runs, newest first, a series per (project, variant,\ntarget), each row with its attempts, stations, diagnoses and final attempt's numeric\nmeasurements. ``test_id``: the plan's test id, or ``<plan>/<test>`` (``~`` for ``/``).\n404 if the caller sees no run of it at all.",
+        "operationId": "test_history_tests__test_id__history_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "test_id",
+            "required": true,
+            "schema": {
+              "title": "Test Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "ISO time or age (24h, 7d)",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO time or age (24h, 7d)",
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ref"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event"
+            }
+          },
+          {
+            "description": "A policy project",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A policy project",
+              "title": "Project"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lab",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lab"
+            }
+          },
+          {
+            "in": "query",
+            "name": "station",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Station"
+            }
+          },
+          {
+            "description": "Only these runs (repeat it)",
+            "in": "query",
+            "name": "run",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only these runs (repeat it)",
+              "title": "Run"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "variant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Variant"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target"
+            }
+          },
+          {
+            "description": "phase.name to include (repeat it); default the 20 most frequent",
+            "in": "query",
+            "name": "measurement",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "phase.name to include (repeat it); default the 20 most frequent",
+              "title": "Measurement"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Test History",
+        "x-jigworks-action": "read",
+        "x-jigworks-scope": "read"
+      }
+    },
+    "/timeline": {
+      "get": {
+        "description": "The stations' use over a window (at most 7 days and 5000 attempts): per lane, its\nattempts and state bands (leased, resetting, held for a run's next job, restoring the\nknown-good image, suspect, quarantined, drained), and its busy and held seconds.\nAnother project's attempt on a station the caller sees is a ``busy`` bar.",
+        "operationId": "timeline_timeline_get",
+        "parameters": [
+          {
+            "description": "ISO time or age; default 24h before until",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO time or age; default 24h before until",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "ISO time or age; default now",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ISO time or age; default now",
+              "title": "Until"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lab",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lab"
+            }
+          },
+          {
+            "in": "query",
+            "name": "station",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Station"
+            }
+          },
+          {
+            "description": "Only this policy project's attempts",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this policy project's attempts",
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelineOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Timeline",
+        "x-jigworks-action": "read",
+        "x-jigworks-scope": "read"
       }
     }
   }

@@ -1,6 +1,7 @@
 {% extends "base.html.j2" %}{% from "macros.html.j2" import status, strip, line_chart, trace_chart %}
 {% block body %}
 <h1>{{ key.label }}</h1>
+{% if key.project %}<p class="muted">Project {{ key.project }}{% if key.plan %} · plan {{ key.plan }}{% endif %}</p>{% endif %}
 <div class="card">
   <div>History (oldest → newest): {{ strip(history, '../') }}</div>
   {% set sm = th.summary %}

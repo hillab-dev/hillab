@@ -452,12 +452,16 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         project: str | None = None,
         token: Principal = read,
     ) -> list[dict[str, Any]]:
-        """Recent runs, newest first (those the token sees)."""
+        """Recent runs, newest first (those the token sees). ``project``: a policy project's
+        runs (its repos'), not a plan's name."""
         assert daemon.index is not None
+        from jigworks.records.history import repos_of
+
+        repos = repos_of(daemon.index, daemon.config, project) if project else None
         if not restricted(token):
-            return daemon.index.runs(limit=limit, project=project)
+            return daemon.index.runs(limit=limit, repos=repos)
         out = []
-        for row in daemon.index.runs(limit=500, project=project):
+        for row in daemon.index.runs(limit=500, repos=repos):
             if visible_jobs(token, row) != set():
                 out.append(row)
             if len(out) >= limit:

@@ -236,17 +236,24 @@ version: upgrade them together.
 `jigworks report`). Its pages:
 
 * **Runs**: each run's jobs, gates, failure categories, size deltas and traces.
-* **Tests**: one page per test, variant and target over the last `report.history` runs: the pass
-  rate, first-try passes, retries and lab (`broken`) results, each station's share and median
-  duration, charts of duration and of each measurement, and a table with one row per run (when,
-  commit, event, the station of every attempt, diagnoses, measurement values, result). The table
-  replaces scripting over `run.json` files to audit a soak.
+* **Tests**: one page per test, variant, target and project over the last `report.history`
+  runs: the pass rate, first-try passes, retries and lab (`broken`) results, each station's
+  share and median duration, charts of duration and of each measurement, and a table with one
+  row per run (when, commit, event, the station of every attempt, diagnoses, measurement
+  values, result). The project is the repo's (`repos:`), so two repos whose plans share a name
+  get pages of their own.
 * **Stations**: state, health and events per station.
 * **Timeline**: which station ran what, when, one bar per attempt colored by its result, with
-  lanes for builds and host or emulated jobs. Activity splits into sessions at gaps of 30 minutes
-  (a soak, a nightly), and each lane shows how busy it was: stations that sit idle while the
-  builds lane is full mean the builds are the bottleneck.
+  lanes for builds and host or emulated jobs, over the week up to the newest attempt. Behind a
+  station's bars, its states: held for the run's next job (lease reuse), restoring its
+  known-good image, suspect, quarantined, drained. Activity splits into sessions at gaps of 30
+  minutes (a soak, a nightly), and each lane shows how busy (and how long held) it was: stations
+  that sit idle while the builds lane is full mean the builds are the bottleneck.
 * **Size trends**: ROM and RAM per build target.
+
+The report is the operator's view: everything, unfiltered. For a soak's tally, a window or one
+project's view, use `jigworks history` and `jigworks timeline`, or the API's `/tests` and
+`/timeline`, which show each caller only what it may see ([history](history.md)).
 
 ## Simulated networks
 
