@@ -55,13 +55,15 @@ PUBLIC = {
     "/auth/callback/{provider_name}": "the provider's redirect back",
     "/auth/logout": "ends the caller's own session",
     "/auth/session": "who the caller is",
+    "/": "the landing page after a login: who the caller is, as /auth/session",
     "/auth/device": "a CLI's device login, and its approval page",
     "/auth/device/token": "the CLI's poll for its session",
 }
 
 
 def public(path: str) -> bool:
-    return any(path == p or (p.endswith("/") and path.startswith(p)) for p in PUBLIC)
+    # a trailing "/" covers the paths under it; "/" itself only the landing page
+    return any(path == p or (p != "/" and p.endswith("/") and path.startswith(p)) for p in PUBLIC)
 
 
 def effective_routes(app: Any) -> list[Any]:

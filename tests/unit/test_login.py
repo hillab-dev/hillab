@@ -144,7 +144,9 @@ def test_web_login_through_oidc(started, idp):
     for attr in ("__Host-jw_session=jwsess_", "Secure", "HttpOnly", "SameSite=lax", "Path=/"):
         assert attr.lower() in cookie.lower()
     assert r.headers["cache-control"] == "no-store"
-    assert r.headers["referrer-policy"] == "no-referrer"
+    # no referrer to other sites, but not no-referrer: under that, a browser's form post from
+    # the device page carries "Origin: null" and the Origin check refuses it (bench, 0.15.0)
+    assert r.headers["referrer-policy"] == "same-origin"
     s = me(b).json()
     assert s["kind"] == "person" and s["name"] == "corp:alice" and s["id"] == "corp:id/583231"
     assert s["groups"] == ["fw-team"] and s["session_kind"] == "web" and s["csrf"]
@@ -1159,3 +1161,15 @@ def test_need_asks_a_person_for_a_fresh_login_on_every_sensitive_route():
     src = inspect.getsource(app_mod.create_app)
     need_src = src[src.index("def need(") : src.index("read = Depends(need(")]
     assert "require_fresh(p, action, daemon.config)" in need_src
+
+
+def test_the_root_page_says_who_is_logged_in(started, idp):
+    """A login with no ``next`` lands on ``/``: it used to be a 404 (bench, 0.15.0)."""
+    d = started(auth_config(idp))
+    b = browser(d)
+    r = b.get("/")
+    assert r.status_code == 200 and "/auth/login" in r.text
+    web_login(b, idp)
+    r = b.get("/")
+    assert r.status_code == 200 and "corp:alice" in r.text
+    assert r.headers["referrer-policy"] == "same-origin"

@@ -4,6 +4,15 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Fixed
+
+* Approving a command line's login (`/auth/device`) in a browser was refused as cross-site:
+  login pages sent `Referrer-Policy: no-referrer`, under which browsers send `Origin: null`
+  with the page's own form. They now send `same-origin` (still no referrer to another site).
+* A browser login with no `next` landed on a 404; `/` now says who is logged in.
+* Logging in: the docs show HTTPS through any reverse proxy (Caddy and nginx examples);
+  Tailscale is one option, never a requirement.
+
 ## 0.15.0 (Phase 3 M4: people, roles, secrets and the audit log)
 
 People log in (GitHub or any OIDC provider) and get roles per project and lab; trusted runs get

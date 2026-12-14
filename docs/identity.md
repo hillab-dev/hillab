@@ -11,9 +11,10 @@ there are no `/auth/` routes.
 
 ## Set up login
 
-Login needs the TCP listener and an address the person's browser can reach. It doesn't need to
-be on the internet: the provider sends the browser back to the coordinator, it never calls it.
-A tailnet HTTPS name is enough.
+Login needs the TCP listener and an `https://` address the person's browser can reach (see
+[HTTPS in front of the coordinator](#https-in-front-of-the-coordinator)). It doesn't need to be
+on the internet: the provider sends the browser back to the coordinator, it never calls it. A
+name on your LAN or VPN with a certificate the browsers trust is enough.
 
 ```yaml
 # <home>/config.yaml
@@ -49,6 +50,53 @@ auth:
   person's own to set, so anyone could take a listed name before its owner first logs in. A bare
   name there is a config error. Use `groups` or `domains` for everyone else.
 - **Secrets** go in the environment: `client_secret: env:NAME`.
+
+### HTTPS in front of the coordinator
+
+The daemon serves plain HTTP; put a reverse proxy that terminates TLS in front of it, on the
+same host or another. Any proxy works if it passes the `Host` and `X-Forwarded-For` headers and
+upgrades websockets (agents' tunnels and lease consoles use them). With Caddy, which gets and
+renews the certificate itself:
+
+```
+# Caddyfile
+ci.example.com {
+    reverse_proxy 127.0.0.1:8470
+}
+```
+
+With nginx and a certificate you already have:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name ci.example.com;
+    ssl_certificate     /etc/ssl/ci.example.com.crt;
+    ssl_certificate_key /etc/ssl/ci.example.com.key;
+    location / {
+        proxy_pass http://127.0.0.1:8470;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+The certificate can come from a public CA (for a name in DNS, even one that resolves only
+inside your network, with a DNS challenge) or from your organization's own CA, if the browsers
+and the machines that run `jigworks login` trust it. An overlay network's built-in HTTPS works
+too, as an option: Tailscale's `tailscale serve --bg 8470` gives `https://<host>.<tailnet>.ts.net`
+to the tailnet's members. Nothing in Jigworks depends on it.
+
+Set `auth.public_url` to the proxy's address. If the proxy runs on another host, set
+`FORWARDED_ALLOW_IPS` to its address in the daemon's environment, so client addresses in the
+audit log and the rate limits are the clients', not the proxy's (see [Security](security.md)).
+Agents and workers may keep using the plain listener on a private network, or use the
+`https://` address.
 
 ### GitHub
 

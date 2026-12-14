@@ -2,7 +2,7 @@
 
 Only on the TCP listener, and only with ``auth:`` in the config. Redirect URIs come from
 ``auth.public_url``, never from the request. Every response here is ``no-store`` and sends no
-referrer. The browser pages are minimal server-rendered HTML.
+referrer to another site. The browser pages are minimal server-rendered HTML.
 """
 
 from __future__ import annotations
@@ -38,11 +38,13 @@ from jigworks.auth.sessions import (
 
 log = logging.getLogger("jigworks.auth")
 
-NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache", "Referrer-Policy": "no-referrer"}
+# same-origin, not no-referrer: under no-referrer a browser sends "Origin: null" with the
+# approval page's own form, and the Origin check refuses it
+NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache", "Referrer-Policy": "same-origin"}
 
 
 class _AuthRoute(APIRoute):
-    """Adds ``no-store`` and ``no-referrer`` to every response, errors included."""
+    """Adds ``no-store`` and ``same-origin`` referrers to every response, errors included."""
 
     def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
         handler = super().get_route_handler()
@@ -183,6 +185,21 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         return None, None
 
     # -------------------------------------------------------------- web login
+    @r.get("/", response_model=None)
+    def home(request: Request) -> Response:
+        """Where a login with no ``next`` lands: who you are, or a link to log in."""
+        row = store().row_for(request, None)  # a browser's cookie, never a bearer
+        if row is None or row["kind"] != "web":
+            return _page("Jigworks", "<p><a href='/auth/login'>Log in</a></p>")
+        me = store().principal(row)
+        return _page(
+            "Jigworks",
+            f"<p>Logged in as <b>{html.escape(me.name)}</b>"
+            f" ({html.escape(', '.join(me.roles) or 'no roles')}).</p>"
+            "<p>To log in a command line, run <code>jigworks login --url "
+            f"{html.escape(public())}</code> and open the address it shows.</p>",
+        )
+
     @r.get("/auth/login", response_model=None)
     def login(
         request: Request,
