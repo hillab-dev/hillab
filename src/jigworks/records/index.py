@@ -254,7 +254,7 @@ HEARTBEAT_TIMEOUT_S = 60.0
 
 # station states a rebuild keeps from a station's history: taken out of service by a person or
 # by health; any other state was a moment's (a lease, a reset) and comes back ready
-KEPT_STATES = frozenset({"quarantined", "drained", "retired"})
+KEPT_STATES = frozenset({"quarantined", "drained"})
 
 log = logging.getLogger("jigworks.index")
 

@@ -48,8 +48,22 @@ jobs:
           --health-retries 20
     env:
       JIGWORKS_TEST_PG_URL: postgresql+psycopg://jigworks:jigworks@localhost:5432/jigworks
+      # the mirror and `store pull` against a real S3 (tests/integration/test_store_s3.py)
+      JIGWORKS_TEST_S3_URL: http://jigworks:jigworks-secret@localhost:9000/jigworks-test
     steps:
       - uses: actions/checkout@v4
+      # MinIO: a step, not a service (services can't pass the image its `server` command)
+      - name: MinIO
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=jigworks -e MINIO_ROOT_PASSWORD=jigworks-secret \
+            minio/minio server /data
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:9000/minio/health/live && exit 0
+            sleep 1
+          done
+          docker logs minio
+          exit 1
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"

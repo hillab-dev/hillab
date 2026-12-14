@@ -24,7 +24,8 @@ takes `--home`.
 | `config.yaml` | The daemon's configuration (below) |
 | `results/runs/<run>/` | Run and test records, attachments: **the source of truth** |
 | `results/stations/<station>/history.jsonl` | Each station's event history |
-| `index.db` | SQLite index of `results/` (or `$JIGWORKS_INDEX_URL`, PostgreSQL); rebuildable |
+| `index.db` | SQLite index of `results/` and `audit/` (or PostgreSQL, below); rebuildable |
+| `results/.store-id` | The results tree's id; the index records it and refuses another tree's |
 | `artifacts/` | Build artifacts by content hash |
 | `work/` | Build directories (the last `build_cache_size` kept), lease and attempt scratch |
 | `envs/` | Environments Jigworks built (`zephyr/`, `esp-idf/`), adopted ones (`adopted.json`), locks, and `git/`: bare repositories by project name that built Zephyr workspaces clone from (objects hardlinked), filled from each one built and pruned with them |
@@ -298,17 +299,111 @@ appended to, so each copy just adds lines.
 
 ## Backups, disk and the index
 
-Back up `results/`, `audit/`, `config.yaml`, `tokens.json`, `agents/`, `triage.json` and
-`approvals.json`.
-`artifacts/`, `work/` and `report/` are caches. The index is derived: after restoring, or if it
-is ever lost or corrupt, rebuild it from `results/`:
+Back up these; everything else is a cache or derived:
+
+| Path | What | Holds credentials |
+| --- | --- | --- |
+| `results/runs/`, `results/stations/`, `results/.store-id` | Records | |
+| `audit/` | The audit log | |
+| `config.yaml` | Configuration | |
+| `tokens.json` | API tokens (hashed) | yes |
+| `agents/` | Agents' stations and keys | yes |
+| `auth/` | People's names pinned to their provider ids (`pins.json`) | yes |
+| `secrets/` | Secrets for trusted runs | yes |
+| `approvals.json`, `triage.json` | Approved commits; known-issue links | |
+| the inventory, if `inventory:` points outside the home | Stations | |
+
+`artifacts/`, `work/`, `envs/`, `toolchains/` and `report/` are caches. The index is derived:
+after restoring, or if it's ever lost or corrupt, rebuild it with the daemon stopped:
 
 ```sh
-jigworks report --rebuild-index
+jigworks index rebuild            # refuses while the daemon runs
+jigworks index rebuild --check    # compare the index with the records; changes nothing
 ```
+
+A rebuild reads `results/` and `audit/`. Stations keep the state their history ends in
+(quarantined and drained stay so; health starts over). Runs left queued or running are
+finished as `error` ("lost: the coordinator was restored or its index rebuilt while this run
+was ..."), since the queue isn't in the records. Logins are kept. `jigworks report
+--rebuild-index` does the same before generating the report.
+
+The index remembers which results tree it belongs to. Pointed at another home's index (a
+copied `JIGWORKS_INDEX_URL`, say), the daemon refuses to start: rebuild the index, or point it
+at the right database.
 
 Results are kept until you remove them; a run's directory can be deleted (then rebuild the
 index). Builds keep the last `build_cache_size` build directories.
+
+### PostgreSQL
+
+SQLite is the default and needs nothing. For a busier coordinator, or to keep the index on a
+database server, use PostgreSQL 16 or newer (`pip install "jigworks[postgres]"`). The URL
+holds a password, so it stays out of `config.yaml`: set `JIGWORKS_INDEX_URL`, or put it in a
+file and set `JIGWORKS_INDEX_URL_FILE` (systemd credentials, container secrets). Not both.
+
+```sh
+JIGWORKS_INDEX_URL=postgresql+psycopg://jigworks:PASSWORD@db.lan/jigworks
+```
+
+```yaml
+store:
+  pool_size: 10        # connections kept open (PostgreSQL only)
+  max_overflow: 20     # more, while busy
+  connect_wait: 60s    # how long the daemon waits for the database at start
+```
+
+One coordinator writes to a database at a time: a second daemon with the same URL (a restored
+copy while the old one still runs, say) refuses to start. To move from SQLite:
+
+1. Let the queue empty (`jigworks status`), then stop the daemon.
+2. Set `JIGWORKS_INDEX_URL` (or `_FILE`) in the daemon's environment.
+3. `jigworks index rebuild`.
+4. Start the daemon.
+
+Upgrades migrate the index's schema on the first start; an index written by a newer Jigworks
+is refused rather than downgraded.
+
+### Mirroring records to object storage
+
+The daemon can copy records to an S3-compatible bucket (AWS S3, MinIO, Ceph, Garage...). The
+records stay on the coordinator's disk; the bucket is an off-site copy.
+
+```yaml
+store:
+  mirror:
+    url: s3://jigworks-records/lab1    # bucket and prefix
+    endpoint: https://minio.lan:9000   # leave out for AWS
+    region: us-east-1
+    path_style: true                   # false: bucket.endpoint addressing
+    access_key: env:JIGWORKS_S3_KEY    # env:NAME or file:/path, never the value
+    secret_key: file:/etc/jigworks/s3-secret
+    ca_file: /etc/jigworks/minio-ca.pem  # a private CA, if any
+    interval: 1m                       # finished runs
+    history_interval: 5m               # station histories and the audit log
+```
+
+Every `interval` the daemon uploads each finished run, every file of it, then its
+`MANIFEST.json` (each file's size and SHA-256) last, and marks it done locally
+(`.mirrored.json` in the run's directory). A run changed later (an override) goes up again,
+only what changed. Station histories and the audit log's month files are uploaded whole when
+they change. Secrets, tokens, logins, agents' keys and the configuration are never uploaded.
+Deleting a run locally doesn't delete it from the bucket. Files over 5 GiB are skipped (with a
+warning).
+
+`jigworks store status` (or `GET /store`, admin) shows the backend, schema version, store id,
+the index's counts and the mirror's state: runs pending, the last success and the last error.
+
+To restore from the bucket into a new home, copy `config.yaml` there (it says where the bucket
+is), then:
+
+```sh
+jigworks store pull --home /new/home     # refuses a home that has runs; --merge to add to one
+jigworks index rebuild --home /new/home
+```
+
+A run is restored only if its manifest is in the bucket and every file matches it; others are
+listed as skipped (an upload that never finished, or a damaged object). The bucket holds
+records and the audit log only: tokens, agents, secrets and logins come from a backup.
 
 ## Upgrading
 
