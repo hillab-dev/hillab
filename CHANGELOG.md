@@ -4,6 +4,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+* Fixed: two sandboxed jobs starting at once on a worker could fail `sandbox_setup_failed`
+  ("No such file or directory" moving the Jigworks wheel), as both wrote it to the same
+  temporary file. Each now writes its own. Found by the fork-PR kit's first run in a real
+  sandbox in CI.
+* Fixed: the sandbox's escape probes took `GPG_KEY`, which Python's official images set to a
+  public key's fingerprint, for a leaked secret.
 * `jigworks audit reconcile [--since T] [--json]` checks the audit log against the results
   tree: leases against the attempts that held stations, approvals and overrides against runs,
   drains, returns, quarantines and requalifies against stations' histories, and deliveries

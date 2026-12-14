@@ -17,6 +17,7 @@ import base64
 import hashlib
 import importlib.metadata
 import os
+import tempfile
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -74,14 +75,22 @@ def own_wheel(dest: Path) -> Path:
     files.append((f"{info}/RECORD", ("\n".join(record) + "\n").encode()))
     dest.mkdir(parents=True, exist_ok=True)
     out = dest / name
-    tmp = out.with_suffix(".tmp")
-    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
-        for arc, data in files:
-            # fixed timestamps: the same package makes the same wheel (and derived image)
-            zi = zipfile.ZipInfo(arc, date_time=(2020, 1, 1, 0, 0, 0))
-            zi.external_attr = 0o644 << 16
-            z.writestr(zi, data)
-    tmp.replace(out)
+    # a temporary name of this writer's own: two sandboxes starting at once on a worker each
+    # write the wheel, and the same name would let one move the other's file away mid-write
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{name}.", suffix=".tmp", dir=dest)
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+            for arc, data in files:
+                # fixed timestamps: the same package makes the same wheel (and derived image)
+                zi = zipfile.ZipInfo(arc, date_time=(2020, 1, 1, 0, 0, 0))
+                zi.external_attr = 0o644 << 16
+                z.writestr(zi, data)
+        os.chmod(tmp, 0o644)
+        tmp.replace(out)  # atomic; the same bytes whoever wins
+    finally:
+        tmp.unlink(missing_ok=True)
     return out
 
 

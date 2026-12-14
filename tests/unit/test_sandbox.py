@@ -361,3 +361,32 @@ def test_an_untrusted_yocto_build_on_a_worker_runs_in_its_sandbox(tmp_path, monk
     # a trusted one on a plain agent: as before, no sandbox
     bare._build(AgentJob("c", "build", {**body, "trusted": True}))
     assert seen[-1].sandbox is None
+
+
+def test_own_wheel_written_by_several_sandboxes_at_once(tmp_path):
+    """Two sandboxes starting at once on a worker both write the wheel: each to a temporary
+    file of its own, so neither moves the other's away (the fork-PR kit's CI run found it)."""
+    import threading
+    import zipfile
+
+    from jigworks.remote.sandbox import own_wheel
+
+    errors: list[BaseException] = []
+    outs: list[Path] = []
+
+    def write() -> None:
+        try:
+            outs.append(own_wheel(tmp_path))
+        except BaseException as e:  # reported below
+            errors.append(e)
+
+    threads = [threading.Thread(target=write) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert not errors, errors
+    assert len(set(outs)) == 1
+    with zipfile.ZipFile(outs[0]) as z:
+        assert z.testzip() is None
+    assert [p.name for p in tmp_path.iterdir()] == [outs[0].name]  # no temporary left
