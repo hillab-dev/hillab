@@ -273,6 +273,10 @@ journalctl --user-unit jigworks -f   # needs the adm or systemd-journal group
 
 `systemctl --user stop jigworks` sends SIGTERM, which the daemon handles like Ctrl-C.
 
+A coordinator with no boards of its own (stations on agents, jobs on workers) can instead run
+as a hardened system unit or from the container image: see
+[Deploying a coordinator](deploying.md).
+
 ## Bench drills
 
 `tests/bench/` has the scripts used to verify the reference bench: `soak.sh` (N consecutive

@@ -31,6 +31,7 @@ nav:
       - Building a bench: bench-guide.md
   - Operate:
       - Running a lab: operating.md
+      - Deploying a coordinator: deploying.md
       - Remote stations: remote-agent.md
       - Security: security.md
       - Logging in and roles: identity.md

@@ -403,3 +403,19 @@ def test_an_empty_home_backs_up_and_restores(tmp_path):
     raw, m = take(h)
     assert m.members and m.runs == 0
     assert restore(Home.resolve(tmp_path / "t"), io.BytesIO(raw)).ok
+
+
+def test_an_inventory_outside_the_home_comes_back_under_external(tmp_path):
+    h = make_home(tmp_path / "home")
+    lab = tmp_path / "lab"
+    lab.mkdir()
+    (lab / "bench.yaml").write_text("lab: b\nstations: []\n")
+    h.config_path.write_text(f"inventory: {lab}\n")
+    raw, m = take(h)
+    assert m.external == {"external/0": str(lab)}
+    assert "external/0/lab/bench.yaml" in names(raw)
+    target = Home.resolve(tmp_path / "target")
+    r = restore(target, io.BytesIO(raw))
+    assert r.ok, r.to_json()
+    assert (target.root / "external/0/lab/bench.yaml").read_text().startswith("lab: b")
+    assert any(str(lab) in n for n in r.notes)
