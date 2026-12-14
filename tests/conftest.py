@@ -46,6 +46,45 @@ def _index_backend(monkeypatch, request):
 
 
 @pytest.fixture
+def fresh_index(monkeypatch):
+    """Call to point ``JIGWORKS_INDEX_URL`` at a second, empty PostgreSQL schema (dropped at
+    the end), for tests with two homes that must not share an index (backup, then restore into
+    another home). On SQLite it does nothing: each home has its own ``index.db``."""
+    base = os.environ.get("JIGWORKS_TEST_PG_URL")
+    made: list[str] = []
+
+    def switch() -> None:
+        if not base:
+            return
+        from sqlalchemy import create_engine, text
+
+        schema = "t_" + uuid.uuid4().hex[:12]
+        e = create_engine(base)
+        with e.begin() as c:
+            c.execute(text(f"CREATE SCHEMA {schema}"))
+        e.dispose()
+        made.append(schema)
+        sep = "&" if "?" in base else "?"
+        monkeypatch.setenv("JIGWORKS_INDEX_URL", f"{base}{sep}options=-csearch_path%3D{schema}")
+
+    yield switch
+    if made:
+        from sqlalchemy import create_engine, text
+
+        e = create_engine(base)  # type: ignore[arg-type]
+        with e.begin() as c:
+            c.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE pid <> pg_backend_pid() AND datname = current_database()"
+                )
+            )
+            for schema in made:
+                c.execute(text(f"DROP SCHEMA {schema} CASCADE"))
+        e.dispose()
+
+
+@pytest.fixture
 def index_location(tmp_path: Path) -> Path | str:
     """A fresh index for tests that build one directly."""
     return os.environ.get("JIGWORKS_INDEX_URL") or tmp_path / "i.db"

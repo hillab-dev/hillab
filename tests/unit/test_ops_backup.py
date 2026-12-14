@@ -65,9 +65,23 @@ def make_home(root: Path) -> Home:
     return h
 
 
+_FRESH_INDEX: list = []
+
+
+@pytest.fixture(autouse=True)
+def _restore_into_another_index(fresh_index):
+    """A restore's target needs an index of its own: on PostgreSQL, another schema."""
+    _FRESH_INDEX[:] = [fresh_index]
+    yield
+    _FRESH_INDEX.clear()
+
+
 def take(h: Home, **kw) -> tuple[bytes, Manifest]:
+    """A backup of ``h``; afterwards the index is a fresh one (PostgreSQL: another schema), so
+    a restore into another home starts empty, as it would on another machine."""
     buf = io.BytesIO()
     m = backup(h, h.config(), buf, **kw)
+    _FRESH_INDEX[0]()
     return buf.getvalue(), m
 
 

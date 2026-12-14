@@ -314,7 +314,9 @@ def restore(home: Home, fileobj: IO[bytes], *, force: bool = False) -> Restored:
 
     home.root.mkdir(parents=True, exist_ok=True)
     try:
-        lock = WriterLock(home).acquire("restore")
+        # no store-id check: the index is about to be replaced, and an index of another tree is
+        # refused below with a clearer message (it has Jigworks tables; --force)
+        lock = WriterLock(home).acquire("restore", check_store=False)
     except WriterBusy as e:
         raise RestoreRefused(f"{e}: stop the daemon first") from e
     try:

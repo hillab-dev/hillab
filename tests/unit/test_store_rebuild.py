@@ -160,6 +160,7 @@ def test_rebuild_refuses_while_a_daemon_holds_the_writer_lock(home):
 def test_a_second_coordinator_on_the_same_database_is_refused(tmp_path):
     first = Home.resolve(tmp_path / "a").ensure()
     second = Home.resolve(tmp_path / "b").ensure()
+    Index(first.index_location).engine.dispose()  # the daemon opens its index first
     held = WriterLock(first).acquire("daemon")
     try:
         with pytest.raises(WriterBusy, match="another coordinator writes to this database"):
