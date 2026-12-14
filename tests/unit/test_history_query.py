@@ -314,6 +314,45 @@ def test_times_with_an_offset_are_read_as_utc(idx):
     assert h.test_history(idx, CONFIG, "smoke", late, now=NOW)["series"] == []
 
 
+def test_a_lab_sees_a_job_by_its_final_station_in_history_and_timeline_alike(idx):
+    """A lab's member sees another project's job when it ended on the lab's station (as the
+    run routes do): whole on every lane it sees, in the timeline and in history; a try on a
+    station it doesn't see keeps its place but not the station's name."""
+    s = Seed(idx)
+    s.run(BETA, 0, [{"tries": [("broken", "lab_a/s1", 1000), ("passed", "lab_b/s1", 1000)]}])
+    s.run(BETA, 30, [{"tries": [("broken", "lab_b/s1", 1000), ("passed", "lab_a/s1", 1000)]}])
+    s.run(BETA, 40, [{"tries": [("broken", "lab_c/s1", 1000), ("passed", "lab_a/s1", 1000)]}])
+    scope = Scope(
+        repos=frozenset({ALPHA}),
+        job_stations=frozenset({"lab_a/s1"}),
+        lanes=frozenset({"lab_a/s1", "lab_b/s1"}),  # lab_b: a public lab
+    )
+    tl = h.timeline_data(idx, Window(since=at(0), until=at(60)), scope, config=CONFIG, now=NOW)
+    bars = [(b["lane"], b["status"], b.get("run_id")) for b in tl["attempts"]]
+    assert bars == [
+        ("lab_a/s1", "busy", None),  # r_001 ended on lab_b: not the lab's job
+        ("lab_b/s1", "busy", None),
+        ("lab_b/s1", "broken", "r_002"),  # r_002 ended on lab_a: whole on both lanes
+        ("lab_a/s1", "passed", "r_002"),
+        ("lab_a/s1", "passed", "r_003"),  # its lab_c try: a lane it doesn't see
+    ]
+    got = h.test_history(idx, CONFIG, "smoke", Window(), scope, now=NOW)
+    rows = {r["run_id"]: r for x in got["series"] for r in x["rows"]}
+    assert sorted(rows) == ["r_002", "r_003"]
+    assert [t["station"] for t in rows["r_002"]["tries"]] == ["lab_b/s1", "lab_a/s1"]
+    assert [t["station"] for t in rows["r_003"]["tries"]] == [None, "lab_a/s1"]
+    assert rows["r_003"]["stations"] == ["lab_a/s1"] and rows["r_003"]["attempts"] == 2
+    by = {x["id"] for x in got["series"][0]["summary"]["stations"]}
+    assert by == {"lab_a/s1", "lab_b/s1"}
+    # the summary's failures list too
+    fails = h.test_summary(idx, CONFIG, Window(since="1d"), scope, failures=True, now=NOW)
+    assert fails["failures"] == []
+    # its own project's rows are whole
+    assert h.test_history(idx, CONFIG, "smoke", Window(), Scope.ALL, now=NOW)["series"][0]["rows"][
+        0
+    ]["stations"] == ["lab_c/s1", "lab_a/s1"]
+
+
 def test_a_scope_with_one_field_set_is_restricted(idx):
     s = Seed(idx)
     s.run(ALPHA, 0, [{"station": "lab/a"}])

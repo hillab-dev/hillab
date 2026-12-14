@@ -1070,15 +1070,17 @@ class Index:
 
         Scope: ``lanes`` (None: all) are the stations the caller sees; an attempt on another
         station isn't returned, nor one on no station (a build, host or emulated job) unless
-        its job is visible. ``visible``: its run's repo is in ``visible_repos`` or its station
-        in ``visible_stations`` (both None: every attempt is visible). Filters: ``repos`` (a
+        its job is visible. ``visible``: its run's repo is in ``visible_repos`` or its job's
+        (final) station in ``visible_stations`` (both None: every attempt is visible). Filters: ``repos`` (a
         project's), ``lab``, ``station``, ``run_ids``; ``repos`` and ``run_ids`` return only
         visible attempts (a redacted bar never answers "which runs are these")."""
         visible_named = visible_repos is not None and visible_stations is not None
+        # through a lab, by the job's (final) station, as the run routes and history judge it:
+        # a job is whole on every lane or redacted on every lane
         seen: Any = (
             or_(
                 _repo_in(run_t.c.repo, visible_repos or ()),
-                attempt_t.c.station_id.in_(sorted(set(visible_stations or ()))),
+                job_t.c.station_id.in_(sorted(set(visible_stations or ()))),
             )
             if visible_named
             else None

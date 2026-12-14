@@ -129,6 +129,11 @@ stations' timeline.
 * The timeline keeps an attempt that started before the window and ran into it (up to a day
   before); it was left out, so a station busy across the window's start looked idle. Bars
   and busy time are clipped to the window.
+* The timeline and the test history agree on which of another project's jobs a lab's member
+  sees: the job whose final attempt ran on the lab's station, shown whole on every lane, as
+  the run pages do. Before, the timeline judged each attempt by its own station. In history,
+  such a job's tries on stations the member can't see keep their status and times but not the
+  station's name.
 
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 

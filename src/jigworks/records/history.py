@@ -201,14 +201,30 @@ def _rows(
     measurements: Sequence[str] = (),
     cap: int | None = MAX_MEASUREMENTS,
     with_values: bool = True,
+    scope: Scope = Scope.ALL,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """History rows for these jobs (newest first, as given), and the measurement names their
-    ``values`` carry (``phase.name``, with unit; the most frequent first)."""
+    ``values`` carry (``phase.name``, with unit; the most frequent first).
+
+    A job the caller sees only through a lab (its final station): a try on a station whose
+    use the caller doesn't see (not in ``scope.lanes`` nor ``scope.job_stations``) keeps its
+    place, status and times, with ``station`` None, and is left out of ``stations``."""
     ids = [j["id"] for j in jobs]
     tries: dict[str, list[dict[str, Any]]] = {}
     for chunk in _chunks(ids):
         for a in index.attempts_of(chunk):
             tries.setdefault(a["job_id"], []).append(a)
+    repos = scope.visible_repos
+    if repos is not None and scope.lanes is not None:
+        shown = scope.lanes | (scope.visible_stations or frozenset())
+        for j in jobs:
+            if j.get("repo") not in repos:  # seen through a lab
+                tries[j["id"]] = [
+                    a
+                    if a["station_id"] is None or a["station_id"] in shown
+                    else {**a, "station_id": None}
+                    for a in tries.get(j["id"], [])
+                ]
     finals = {j: a[-1]["n"] for j, a in tries.items() if a}
     values: dict[str, dict[str, float]] = {}
     names: Counter[str] = Counter()
@@ -399,7 +415,9 @@ def test_history(
     )
     series = []
     for key, rows, truncated in _group(config, jobs, limit):
-        out_rows, names = _rows(index, rows, measurements=measurements, cap=measurement_cap)
+        out_rows, names = _rows(
+            index, rows, measurements=measurements, cap=measurement_cap, scope=scope
+        )
         series.append(
             {
                 **_series_head(key, rows),
@@ -442,7 +460,7 @@ def test_summary(
     jobs = index.history_jobs(kind="test", per_series=limit + 1, **filters)
     series = []
     for key, rows, truncated in _group(config, jobs, limit):
-        out_rows, _ = _rows(index, rows, with_values=False)
+        out_rows, _ = _rows(index, rows, with_values=False, scope=scope)
         series.append(
             {
                 **_series_head(key, rows),
@@ -462,7 +480,7 @@ def test_summary(
     }
     if failures:
         bad = index.history_jobs(kind="test", failing=True, **filters)
-        rows, _ = _rows(index, bad, with_values=False)
+        rows, _ = _rows(index, bad, with_values=False, scope=scope)
         out["failures"] = [
             {
                 "run_id": r["run_id"],
