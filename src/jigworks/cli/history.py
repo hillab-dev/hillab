@@ -171,6 +171,8 @@ def _print_summary(data: dict[str, Any]) -> None:
             ],
             rows,
         )
+        if data.get("truncated"):
+            typer.echo("(the first 500 tests shown: narrow the window or filter by project)")
     if data.get("failures") is not None:
         typer.echo("")
         if not data["failures"]:
@@ -191,6 +193,8 @@ def _print_summary(data: dict[str, Any]) -> None:
                 for f in data["failures"]
             ],
         )
+        if data.get("failures_truncated"):
+            typer.echo("(the newest 1000 failures shown: narrow the window or the runs)")
 
 
 def _print_history(data: dict[str, Any]) -> None:
@@ -366,6 +370,12 @@ def history_cmd(
     if test is None and (variant or target or measurement):
         _fail("--variant, --target and --measurement go with a TEST", 2)
     if url is not None:
+        if run_ids and len(run_ids) > h.MAX_RUN_IDS:
+            _fail(
+                f"--runs: {len(run_ids)} runs, at most {h.MAX_RUN_IDS} with --url;"
+                " run it on the coordinator (no --url) for a longer list",
+                2,
+            )
         if test is None:
             data = _remote(url, "/tests", {**params, "failures": failures or None})
         else:

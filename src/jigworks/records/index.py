@@ -14,6 +14,7 @@ import os
 import stat
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
@@ -958,7 +959,26 @@ class Index:
         returned if its run's repo is among the first or its station among the second.
 
         ``per_series``: at most this many per (repo, test, variant, target), newest first.
+        ``run_ids`` past 500: queried 500 at a time and merged (a soak's list).
         """
+        ids = _long_ids(run_ids)
+        if ids is not None:
+            kw = _own_args(locals())
+            got: list[dict[str, Any]] = []
+            for chunk in ids:
+                got += self.history_jobs(**{**kw, "run_ids": chunk})
+            got.sort(key=lambda j: (j["run_id"], j["id"]), reverse=True)
+            if per_series is not None:
+                ident = "test_id" if kind == "test" else "build_id"
+                seen: Counter[tuple[Any, ...]] = Counter()
+                kept = []
+                for j in got:
+                    key = (j["repo"], j[ident], j["variant"], j["target"])
+                    seen[key] += 1
+                    if seen[key] <= per_series:
+                        kept.append(j)
+                got = kept
+            return got[:limit] if limit is not None else got
         conds = self._history_where(
             kind=kind,
             test_id=test_id,
@@ -1031,7 +1051,16 @@ class Index:
         run_ids: Iterable[str] | None = None,
     ) -> list[dict[str, Any]]:
         """The runs ``history_jobs`` would draw its jobs from (same filters, no limit): id,
-        repo and outcome, newest first. For the run tally of a summary."""
+        repo and outcome, newest first. For the run tally of a summary; the window (or the
+        run ids) bounds it."""
+        ids = _long_ids(run_ids)
+        if ids is not None:
+            kw = _own_args(locals())
+            found: dict[str, dict[str, Any]] = {}
+            for chunk in ids:
+                for r in self.history_runs(**{**kw, "run_ids": chunk}):
+                    found[r["id"]] = r
+            return [found[k] for k in sorted(found, reverse=True)]
         conds = self._history_where(
             kind=kind,
             test_id=test_id,
@@ -1079,14 +1108,27 @@ class Index:
 
         Scope: ``lanes`` (None: all) are the stations the caller sees; an attempt on another
         station isn't returned, nor one on no station (a build, host or emulated job) unless
-        its job is visible. ``visible``: its run's repo is in ``visible_repos`` or its station
-        in ``visible_stations`` (both None: every attempt is visible). Filters: ``repos`` (a
-        project's), ``lab``, ``station``, ``run_ids``."""
+        its job is visible. ``visible``: its run's repo is in ``visible_repos`` or its job's
+        (final) station in ``visible_stations`` (both None: every attempt is visible). Filters: ``repos`` (a
+        project's), ``lab``, ``station``, ``run_ids``; ``repos`` and ``run_ids`` return only
+        visible attempts (a redacted bar never answers "which runs are these"). ``run_ids``
+        past 500: queried 500 at a time and merged."""
+        ids = _long_ids(run_ids)
+        if ids is not None:
+            kw = _own_args(locals())
+            got: list[dict[str, Any]] = []
+            for chunk in ids:
+                got += self.attempts_between(**{**kw, "run_ids": chunk})
+            got.sort(key=lambda a: (a["job_id"], a["n"]))
+            got.sort(key=lambda a: a["started_at"], reverse=True)
+            return got[:limit] if limit is not None else got
         visible_named = visible_repos is not None and visible_stations is not None
+        # through a lab, by the job's (final) station, as the run routes and history judge it:
+        # a job is whole on every lane or redacted on every lane
         seen: Any = (
             or_(
                 _repo_in(run_t.c.repo, visible_repos or ()),
-                attempt_t.c.station_id.in_(sorted(set(visible_stations or ()))),
+                job_t.c.station_id.in_(sorted(set(visible_stations or ()))),
             )
             if visible_named
             else None
@@ -1107,14 +1149,19 @@ class Index:
             conds.append(or_(on_station, off_station))
         elif seen is not None:
             conds.append(or_(attempt_t.c.station_id.is_not(None), seen))
+        # a filter naming runs (a project's, some ids) keeps only attempts the caller sees:
+        # applied to redacted ones it would label them, and their lanes
+        named: list[Any] = []
         if repos is not None:
-            conds.append(_repo_in(run_t.c.repo, repos))
+            named.append(_repo_in(run_t.c.repo, repos))
+        if run_ids is not None:
+            named.append(attempt_t.c.run_id.in_(sorted(set(run_ids))))
+        if named:
+            conds.append(and_(*named, seen) if seen is not None else and_(*named))
         if lab is not None:
             conds.append(attempt_t.c.station_id.startswith(f"{lab}/", autoescape=True))
         if station is not None:
             conds.append(attempt_t.c.station_id == station)
-        if run_ids is not None:
-            conds.append(attempt_t.c.run_id.in_(sorted(set(run_ids))))
         q = (
             select(
                 attempt_t,
@@ -1152,7 +1199,8 @@ class Index:
     ) -> list[dict[str, Any]]:
         """Station events in ``[since_iso, until_iso)``, for the timeline's bands, oldest first;
         and for each station the events in force at ``since_iso``: its last state change before
-        it, and its last ``hold``, ``hold_end`` or ``known_good`` before it if that came later.
+        it, and its last ``hold``, ``hold_end``, ``restore`` or ``known_good`` before it if that
+        came later.
         ``stations`` (None: all) and ``lab`` narrow them."""
         conds: list[Any] = []
         if stations is not None:
@@ -1168,7 +1216,7 @@ class Index:
         )
         last_hold = (
             select(func.max(ev.c.id))
-            .where(*before, ev.c.kind.in_(["hold", "hold_end", "known_good"]))
+            .where(*before, ev.c.kind.in_(["hold", "hold_end", "restore", "known_good"]))
             .group_by(ev.c.station_id)
         )
         with self.engine.connect() as c:
@@ -1481,6 +1529,24 @@ def _ingest_record(c: Connection, rec: TestRecord, commit: str | None) -> None:
                 ram_bytes=ram.value if ram else None,
             )
         )
+
+
+_IN_CHUNK = 500  # ids per IN (...) list: a soak's run list can pass the parameter limits
+
+
+def _long_ids(ids: Iterable[str] | None) -> list[list[str]] | None:
+    """``ids`` in chunks of 500 when there are more than that; else None (one query)."""
+    if ids is None:
+        return None
+    unique = sorted(set(ids))
+    if len(unique) <= _IN_CHUNK:
+        return None
+    return [unique[i : i + _IN_CHUNK] for i in range(0, len(unique), _IN_CHUNK)]
+
+
+def _own_args(scope: dict[str, Any]) -> dict[str, Any]:
+    """A query method's own arguments (its ``locals()`` at the start), to call it again."""
+    return {k: v for k, v in scope.items() if k not in ("self", "ids")}
 
 
 def _repo_in(col: Any, repos: Iterable[str | None]) -> Any:

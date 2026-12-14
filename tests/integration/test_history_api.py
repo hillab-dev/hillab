@@ -228,6 +228,13 @@ def test_history_routes_take_filters_and_refuse_bad_windows(world):
     r = client.get("/tests", params={"run": [run_b], "failures": "true"}).json()
     assert r["runs"] == {"total": 1, "outcomes": {"passed": 1}} and r["failures"] == []
     assert client.get("/tests", params={"since": "soon"}).status_code == 400
+    # a soak's list: at most 1000 runs a request
+    many = [run_b] + [f"r_{i:026d}" for i in range(1000)]
+    for path in ("/tests", "/tests/smoke/history"):
+        r = client.get(path, params={"run": many})
+        assert r.status_code == 400 and "too many runs" in r.text, path
+    r = client.get("/tests", params={"run": many[:1000]}).json()
+    assert r["runs"]["total"] == 1
     assert client.get("/timeline", params={"since": "8d"}).status_code == 400
     assert client.get("/tests/nope/history").status_code == 404
     lab = client.get("/timeline", params={"lab": "other-bench"}).json()
@@ -268,6 +275,16 @@ def test_cli_json_is_the_same_locally_and_over_the_api(world, home, monkeypatch)
         # and the human output runs
         text = runner.invoke(cli, [*args, "--home", str(home.root)])
         assert text.exit_code == 0, text.output
+    # a soak list past 1000 runs goes to the coordinator's own index, not over --url
+    big = home.root.parent / "big-soak.txt"
+    big.write_text(
+        "\n".join([*(r.run_id for r in world.runs.values()), *(f"r_{i:026d}" for i in range(1000))])
+        + "\n"
+    )
+    refused = runner.invoke(cli, ["history", "--runs", str(big), "--url", "http://127.0.0.1:8780"])
+    assert refused.exit_code == 2 and "on the coordinator" in refused.output
+    local = runner.invoke(cli, ["history", "--runs", str(big), "--json", "--home", str(home.root)])
+    assert local.exit_code == 0 and json.loads(local.stdout)["data"]["runs"]["total"] == 3
     missing = runner.invoke(cli, ["history", "nope", "--home", str(home.root)])
     assert missing.exit_code == 1 and "no test nope" in missing.output
     missing = runner.invoke(cli, ["history", "nope", "--url", "http://127.0.0.1:8780"])

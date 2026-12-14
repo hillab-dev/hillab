@@ -129,6 +129,35 @@ stations' timeline.
   only succeeds on a run still queued; otherwise the next one is picked.
 * A station's `agent_back` event (its agent answers again) was in the index only, not in its
   `history.jsonl`, so `jigworks index rebuild` lost it. It is now in both.
+<!-- stream H -->
+* The timeline's project filter (`/timeline?project=`, `jigworks timeline --project`) no longer
+  reveals another project's use of your stations: asking for a project you can't read gives
+  the same empty answer as a project with no runs, where before it showed that project's busy
+  bars, their count and busy time, and which stations it used. The same holds for runs named
+  by id.
+* History and timeline times with an offset (`--since 2026-12-10T12:00:00+02:00`) are read as
+  that instant; they were read as the same wall-clock time in UTC, two hours off.
+* The timeline shows a station restoring its known-good image after an ordinary job when the
+  restore began before the window; the band was missing.
+* A caller scope that names only projects, or only lab stations, no longer sees everything:
+  the unnamed half counts as empty.
+* The timeline keeps an attempt that started before the window and ran into it (up to a day
+  before); it was left out, so a station busy across the window's start looked idle. Bars
+  and busy time are clipped to the window.
+* The timeline and the test history agree on which of another project's jobs a lab's member
+  sees: the job whose final attempt ran on the lab's station, shown whole on every lane, as
+  the run pages do. Before, the timeline judged each attempt by its own station. In history,
+  such a job's tries on stations the member can't see keep their status and times but not the
+  station's name.
+* `jigworks history --failures` and `GET /tests?failures=true` list at most the newest 1000
+  failures (`failures_truncated` says there were more), and a summary at most 500 tests
+  (`truncated`); a long window could make one answer unbounded.
+* A soak's long run list (`jigworks history --runs FILE`) no longer fails with "too many SQL
+  variables" past about 30,000 runs: the index is asked 500 runs at a time. Over the API a
+  request takes at most 1000 `run` ids (a 400 "too many runs: narrow the list" past that),
+  and `--url` refuses a longer list, pointing to the coordinator's own index.
+* The MCP server's `test_history` tool takes `until`, `lab` and `station`, and
+  `station_timeline` takes `station` and `project`, as the API and the CLI do.
 
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 

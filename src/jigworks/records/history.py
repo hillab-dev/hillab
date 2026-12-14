@@ -29,10 +29,14 @@ if TYPE_CHECKING:
 DEFAULT_LIMIT = 50  # rows per series
 MAX_LIMIT = 500
 MAX_MEASUREMENTS = 20  # measurement names per series, the most frequent
+MAX_SERIES = 500  # series per answer (``truncated`` past that)
+MAX_RUN_IDS = 1000  # run ids in one API request (a longer soak list: on the coordinator)
+MAX_FAILURES = 1000  # a summary's failures, newest first (``failures_truncated`` past that)
 SUMMARY_SINCE = "7d"  # the summary's window when none is given (and no run ids)
 TIMELINE_SPAN = timedelta(hours=24)
 TIMELINE_MAX_SPAN = timedelta(days=7)
 TIMELINE_MAX_ATTEMPTS = 5000
+TIMELINE_LOOKBACK = timedelta(hours=24)  # an attempt this long before the window may reach it
 OFF_STATION = ("builds", "host", "emulated")  # the lanes of jobs that ran on no station
 STATE_BANDS = ("leased", "resetting", "suspect", "quarantined", "drained")
 DETAILED = ("suspect", "quarantined", "drained")  # bands whose reason is shown
@@ -46,7 +50,10 @@ class Scope:
     ``repos``: the repos whose runs it sees whole (None in it: runs with no repo);
     ``job_stations``: the stations on which it sees other projects' jobs (a lab's);
     ``lanes``: the stations whose use it sees (another project's job there: a redacted
-    ``busy`` bar). Admins and the Unix socket: ``Scope.ALL``."""
+    ``busy`` bar). Admins and the Unix socket: ``Scope.ALL``.
+
+    A scope with ``repos`` or ``job_stations`` set is restricted; then the other one, if
+    None, is empty (it fails closed)."""
 
     repos: frozenset[str | None] | None = None
     job_stations: frozenset[str] | None = None
@@ -56,7 +63,21 @@ class Scope:
 
     @property
     def restricted(self) -> bool:
-        return self.repos is not None and self.job_stations is not None
+        return self.repos is not None or self.job_stations is not None
+
+    @property
+    def visible_repos(self) -> frozenset[str | None] | None:
+        """The repos seen whole, for the queries: None (everything) unless restricted."""
+        if not self.restricted:
+            return None
+        return self.repos if self.repos is not None else frozenset()
+
+    @property
+    def visible_stations(self) -> frozenset[str] | None:
+        """The stations on which other projects' jobs are seen: None unless restricted."""
+        if not self.restricted:
+            return None
+        return self.job_stations if self.job_stations is not None else frozenset()
 
 
 Scope.ALL = Scope()
@@ -85,18 +106,18 @@ class HistoryError(ValueError):
 
 # ------------------------------------------------------------------ times
 def parse_time(text: str, now: datetime | None = None) -> datetime:
-    """An ISO time (``2026-12-01``, ``2026-12-01T10:00:00Z``; no zone is UTC) or an age before
-    ``now`` (``30m``, ``24h``, ``7d``)."""
+    """An ISO time (``2026-12-01``, ``2026-12-01T10:00:00Z``, ``...+02:00``; no zone is UTC)
+    or an age before ``now`` (``30m``, ``24h``, ``7d``); always in UTC."""
     value = text.strip()
     try:
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         pass
     else:
-        return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+        return dt.astimezone(UTC) if dt.tzinfo else dt.replace(tzinfo=UTC)
     if value and not value.replace(".", "", 1).isdigit():
         try:
-            return (now or utcnow()) - timedelta(seconds=parse_duration(value))
+            return ((now or utcnow()) - timedelta(seconds=parse_duration(value))).astimezone(UTC)
         except ValueError:
             pass
     raise HistoryError(f"not a time: {text!r}; use an ISO time or an age such as 24h or 7d")
@@ -165,8 +186,8 @@ def _filters(
     if window.project is not None:
         out["repos"] = repos_of(index, config, window.project)
     if scope.restricted:
-        out["visible_repos"] = scope.repos
-        out["visible_stations"] = scope.job_stations
+        out["visible_repos"] = scope.visible_repos
+        out["visible_stations"] = scope.visible_stations
     return out
 
 
@@ -183,14 +204,30 @@ def _rows(
     measurements: Sequence[str] = (),
     cap: int | None = MAX_MEASUREMENTS,
     with_values: bool = True,
+    scope: Scope = Scope.ALL,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """History rows for these jobs (newest first, as given), and the measurement names their
-    ``values`` carry (``phase.name``, with unit; the most frequent first)."""
+    ``values`` carry (``phase.name``, with unit; the most frequent first).
+
+    A job the caller sees only through a lab (its final station): a try on a station whose
+    use the caller doesn't see (not in ``scope.lanes`` nor ``scope.job_stations``) keeps its
+    place, status and times, with ``station`` None, and is left out of ``stations``."""
     ids = [j["id"] for j in jobs]
     tries: dict[str, list[dict[str, Any]]] = {}
     for chunk in _chunks(ids):
         for a in index.attempts_of(chunk):
             tries.setdefault(a["job_id"], []).append(a)
+    repos = scope.visible_repos
+    if repos is not None and scope.lanes is not None:
+        shown = scope.lanes | (scope.visible_stations or frozenset())
+        for j in jobs:
+            if j.get("repo") not in repos:  # seen through a lab
+                tries[j["id"]] = [
+                    a
+                    if a["station_id"] is None or a["station_id"] in shown
+                    else {**a, "station_id": None}
+                    for a in tries.get(j["id"], [])
+                ]
     finals = {j: a[-1]["n"] for j, a in tries.items() if a}
     values: dict[str, dict[str, float]] = {}
     names: Counter[str] = Counter()
@@ -379,9 +416,12 @@ def test_history(
             limit=1,
         )
     )
+    groups = _group(config, jobs, limit)
     series = []
-    for key, rows, truncated in _group(config, jobs, limit):
-        out_rows, names = _rows(index, rows, measurements=measurements, cap=measurement_cap)
+    for key, rows, truncated in groups[:MAX_SERIES]:
+        out_rows, names = _rows(
+            index, rows, measurements=measurements, cap=measurement_cap, scope=scope
+        )
         series.append(
             {
                 **_series_head(key, rows),
@@ -397,6 +437,7 @@ def test_history(
         "since": since,
         "until": until,
         "found": found,
+        "truncated": len(groups) > MAX_SERIES,
         "series": series,
     }
 
@@ -415,16 +456,19 @@ def test_summary(
 ) -> dict[str, Any]:
     """Every test's figures over the window (default: the last 7 days, unless run ids are
     given), a series per (project, test, variant, target), each over its newest ``limit``
-    jobs; a tally of the runs by outcome; with ``failures``, every job that didn't pass (its
-    run, key, status, reason, station, attempts and diagnosis codes)."""
+    jobs (at most 500 series, ``truncated`` past that); a tally of the window's runs by
+    outcome (every run in it: the window bounds it); with ``failures``, the newest 1000 jobs
+    that didn't pass (``failures_truncated`` past that), each with its run, key, status,
+    reason, station, attempts and diagnosis codes."""
     limit = _limit(window.limit)
     default = None if window.run_ids is not None else SUMMARY_SINCE
     since, until = _bounds(window, now or utcnow(), default)
     filters = _filters(index, config, window, scope, since, until)
     jobs = index.history_jobs(kind="test", per_series=limit + 1, **filters)
+    groups = _group(config, jobs, limit)
     series = []
-    for key, rows, truncated in _group(config, jobs, limit):
-        out_rows, _ = _rows(index, rows, with_values=False)
+    for key, rows, truncated in groups[:MAX_SERIES]:
+        out_rows, _ = _rows(index, rows, with_values=False, scope=scope)
         series.append(
             {
                 **_series_head(key, rows),
@@ -440,11 +484,14 @@ def test_summary(
         "since": since,
         "until": until,
         "runs": {"total": len(runs), "outcomes": dict(sorted(tally.items()))},
+        "truncated": len(groups) > MAX_SERIES,
         "series": series,
     }
     if failures:
-        bad = index.history_jobs(kind="test", failing=True, **filters)
-        rows, _ = _rows(index, bad, with_values=False)
+        bad = index.history_jobs(kind="test", failing=True, limit=MAX_FAILURES + 1, **filters)
+        out["failures_truncated"] = len(bad) > MAX_FAILURES
+        bad = bad[:MAX_FAILURES]
+        rows, _ = _rows(index, bad, with_values=False, scope=scope)
         out["failures"] = [
             {
                 "run_id": r["run_id"],
@@ -563,6 +610,8 @@ def timeline_data(
     """The stations' use over ``[since, until)`` (default: the last 24 hours; at most 7 days
     and the newest 5000 attempts, ``truncated`` past that): per lane, attempt bars and state
     bands, and the seconds it was busy (an attempt or a lease) and held for a run's next job.
+    An attempt that started up to 24 hours before ``since`` and ran into the window is in it;
+    bars and busy seconds are clipped to the window (a bar's ``duration_ms`` is the attempt's).
 
     On a lane the caller sees, another project's attempt is a redacted ``busy`` bar (lane and
     times only). ``window.project`` needs ``config`` (policy projects)."""
@@ -575,32 +624,49 @@ def timeline_data(
         raise HistoryError("a timeline spans at most 7 days")
     since_iso, until_iso = iso(since), iso(until)
     repos = repos_of(index, config, window.project) if window.project is not None else None
-    rows = index.attempts_between(
-        since_iso,
-        until_iso,
-        lanes=scope.lanes,
-        visible_repos=scope.repos if scope.restricted else None,
-        visible_stations=scope.job_stations if scope.restricted else None,
-        repos=repos,
-        lab=window.lab,
-        station=window.station,
-        run_ids=window.run_ids,
-        limit=max_attempts + 1,
-    )
+
+    def between(a: datetime, b: datetime, limit: int | None) -> list[dict[str, Any]]:
+        return index.attempts_between(
+            iso(a),
+            iso(b),
+            lanes=scope.lanes,
+            visible_repos=scope.visible_repos,
+            visible_stations=scope.visible_stations,
+            repos=repos,
+            lab=window.lab,
+            station=window.station,
+            run_ids=window.run_ids,
+            limit=limit,
+        )
+
+    def end_of(a: dict[str, Any]) -> datetime | None:
+        start = _when(a["started_at"])
+        return start + timedelta(milliseconds=max(a["duration_ms"] or 0, 0)) if start else None
+
+    rows = between(since, until, max_attempts + 1)
     truncated = len(rows) > max_attempts
+    if not truncated:  # and those still going at ``since`` (started up to a day before)
+        rows += [
+            a
+            for a in between(since - TIMELINE_LOOKBACK, since, None)
+            if (e := end_of(a)) is not None and e > since
+        ]
+        truncated = len(rows) > max_attempts
     rows = rows[:max_attempts]
     bars: list[dict[str, Any]] = []
     spans: dict[str, list[tuple[datetime, datetime]]] = {}
+    whole: set[str] = set()  # lanes with a bar the caller sees whole
     for a in reversed(rows):  # oldest first
-        start = _when(a["started_at"])
-        if start is None:
+        began, ended = _when(a["started_at"]), end_of(a)
+        if began is None or ended is None:
             continue
-        end = start + timedelta(milliseconds=max(a["duration_ms"] or 0, 0))
+        start, end = max(began, since), max(min(ended, until), max(began, since))
         lane = lane_of(a)
-        spans.setdefault(lane, []).append((start, min(end, until)))
+        spans.setdefault(lane, []).append((start, end))
         if not a["visible"]:
             bars.append({"lane": lane, "start": iso(start), "end": iso(end), "status": "busy"})
             continue
+        whole.add(lane)
         bars.append(
             {
                 "lane": lane,
@@ -629,7 +695,8 @@ def timeline_data(
     if scope.lanes is not None:
         stations = set(scope.lanes) if stations is None else stations & scope.lanes
     if repos is not None or window.run_ids is not None:  # a project's or some runs' lanes
-        used = {lane for lane in spans if lane not in OFF_STATION}
+        # the lanes of the bars the caller sees whole (never a redacted bar's)
+        used = {lane for lane in whole if lane not in OFF_STATION}
         stations = used if stations is None else stations & used
     events = (
         index.station_events_between(since_iso, until_iso, stations=stations, lab=window.lab)

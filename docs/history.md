@@ -35,13 +35,19 @@ With no TEST, a summary: a tally of the runs by outcome, then one line per test 
 | EMULATED | Runs under emulation, kept out of the other columns ([decision 0009](decisions/0009-tool-placement.md)) |
 | LATEST | The newest job's status |
 
-`--failures` adds every job that didn't pass: its run, key, status, reason, stations, attempts
-and diagnosis codes. With `--runs FILE` (run ids, one per line or separated by spaces or
-commas, `#` comments allowed), that is a soak's tally:
+`--failures` adds every job that didn't pass, newest first: its run, key, status, reason,
+stations, attempts and diagnosis codes. With `--runs FILE` (run ids, one per line or separated
+by spaces or commas, `#` comments allowed), that is a soak's tally:
 
 ```
 jigworks history --runs soak-runs.txt --failures
 ```
+
+One answer holds at most 500 test series (`truncated` in the JSON) and 1000 failures, the
+newest (`failures_truncated`); narrow the window, the project or the runs for the rest. The run
+tally counts every run in the window (or the list). Over `--url` a run list holds at most 1000
+ids; run a longer soak's list on the coordinator itself (no `--url`), which reads its index
+directly.
 
 With a TEST, its rows, newest first: run, start, commit, status, attempts with the station of
 each, duration, up to four measurement values, diagnoses; then each station's attempts, passes,
@@ -49,7 +55,7 @@ failures and median duration.
 
 | Filter | Meaning |
 | --- | --- |
-| `--since`, `--until` | An ISO time (`2026-12-01`, `2026-12-01T10:00:00Z`) or an age (`30m`, `24h`, `7d`), on the run's start. The summary's default is the last 7 days (none with `--runs`) |
+| `--since`, `--until` | An ISO time (`2026-12-01`, `2026-12-01T10:00:00Z`, `2026-12-01T12:00:00+02:00`; no zone is UTC) or an age (`30m`, `24h`, `7d`), on the run's start. The summary's default is the last 7 days (none with `--runs`) |
 | `--project` | A project's runs (its repos') |
 | `--lab`, `--station` | Jobs whose final attempt ran there |
 | `--ref`, `--event` | Runs of that ref, or that event (`push`, `nightly`, ...) |
@@ -81,7 +87,12 @@ are stations, plus `builds`, `host` and `emulated` for jobs that ran on no stati
 | `suspect`, `quarantined`, `drained` | The station's state, with the reason |
 
 Busy time is an attempt or a lease on the station; held time, the `held` bands. A state in force
-when the window starts (a station quarantined last week) is shown from the start.
+when the window starts (a station quarantined last week, a restore still running) is shown from
+the start. So is an attempt that started up to a day before the window and ran into it: bars and
+busy time are clipped to the window (a bar's `duration_ms` stays the attempt's own).
+
+`--project` shows only that project's attempts the caller sees whole, and the stations they
+used: a project the caller can't read looks like one with no runs.
 
 ## Who sees what
 
@@ -90,8 +101,10 @@ allow ([decisions 0014](decisions/0014-labs.md) and
 [0016](decisions/0016-identity-secrets-audit.md)):
 
 * a project's runs whole, if it may read the project;
-* another project's jobs that ran on the stations of a lab whose jobs it may see (a token
-  restricted to labs, a lab's admin);
+* another project's jobs whose final attempt ran on the stations of a lab whose jobs it may see
+  (a token restricted to labs, a lab's admin), as the run pages judge them. Such a job is
+  whole in the timeline on every lane the caller sees; in its history, a try on a station the
+  caller can't see keeps its status and times but not the station's name;
 * on a station it can see, another project's attempt as a `busy` bar: the lane and the times,
   nothing else. Stations it can't see aren't shown; nor are other projects' builds;
 * a test with no run it may see is a 404.
@@ -102,13 +115,14 @@ Admins and the Unix socket see everything, as the static report does.
 
 | Route | Returns |
 | --- | --- |
-| `GET /tests` | The summary (`since`, `until`, `ref`, `event`, `project`, `lab`, `station`, `run` repeated, `limit`, `failures`) |
+| `GET /tests` | The summary (`since`, `until`, `ref`, `event`, `project`, `lab`, `station`, `run` repeated up to 1000 times, `limit`, `failures`) |
 | `GET /tests/{test_id}/history` | A test's series (the same filters, plus `variant`, `target`, `measurement` repeated) |
 | `GET /timeline` | The timeline (`since`, `until`, `lab`, `station`, `project`) |
 
 All need the `read` scope; the fields are in the [API reference](api.md#history). `GET
 /runs?project=` takes a project the same way. The MCP server's `test_history` and
-`station_timeline` tools call these ([MCP](mcp.md)).
+`station_timeline` tools call these, with the same filters but `run` and `measurement`
+([MCP](mcp.md)).
 
 ## The static report
 

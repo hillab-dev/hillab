@@ -269,6 +269,52 @@ def test_failures_match_a_soak_tally(idx):
     assert ip["stations"] == ["lab/b", "lab/a"] and ip["project"] == "alpha"
 
 
+def test_failures_and_series_are_capped(idx, monkeypatch):
+    monkeypatch.setattr(h, "MAX_FAILURES", 3)
+    monkeypatch.setattr(h, "MAX_SERIES", 2)
+    s = Seed(idx)
+    for i in range(5):
+        s.run(ALPHA, i, [{"test": f"t{i % 3}", "tries": [("failed", "lab/a", 100)]}])
+    got = h.test_summary(idx, CONFIG, Window(since="1d"), failures=True, now=NOW)
+    assert [f["run_id"] for f in got["failures"]] == ["r_005", "r_004", "r_003"]  # newest
+    assert got["failures_truncated"] is True
+    assert [x["test"] for x in got["series"]] == ["t0", "t1"] and got["truncated"] is True
+    assert got["runs"]["total"] == 5  # the tally: every run in the window
+    few = h.test_summary(
+        idx, CONFIG, Window(since="1d", run_ids=("r_001",)), failures=True, now=NOW
+    )
+    assert few["failures_truncated"] is False and few["truncated"] is False
+    assert "failures_truncated" not in h.test_summary(idx, CONFIG, Window(since="1d"), now=NOW)
+
+
+def test_a_long_list_of_runs(idx):
+    """A soak's run list past the databases' bound-parameter limits (SQLite 32766,
+    PostgreSQL 65535): queried in chunks, the same answer as the runs alone."""
+    s = Seed(idx)
+    real = [
+        s.run(ALPHA, 0, [{"station": "lab/a"}]),
+        s.run(ALPHA, 5, [{"tries": [("failed", "lab/a", 100)]}], outcome="failed"),
+        s.run(BETA, 10, [{"station": "lab/b"}]),
+    ]
+    s.run(ALPHA, 15, [{"station": "lab/a"}])  # not in the list
+    many = (*real, *(f"r_x{i:05d}" for i in range(70_000)))
+    w_real, w_many = Window(run_ids=tuple(real)), Window(run_ids=many)
+    one = h.test_summary(idx, CONFIG, w_real, failures=True, now=NOW)
+    assert one["runs"]["total"] == 3 and len(one["failures"]) == 1
+    assert h.test_summary(idx, CONFIG, w_many, failures=True, now=NOW) == one
+    hist = h.test_history(idx, CONFIG, "smoke", Window(run_ids=many, limit=1), now=NOW)
+    assert hist == h.test_history(
+        idx, CONFIG, "smoke", Window(run_ids=tuple(real), limit=1), now=NOW
+    )
+    assert [r["run_id"] for x in hist["series"] for r in x["rows"]] == ["r_002", "r_003"]
+    span = {"since": at(0), "until": at(60)}
+    tl = h.timeline_data(idx, Window(**span, run_ids=tuple(real)), now=NOW)
+    assert len(tl["attempts"]) == 3
+    assert h.timeline_data(idx, Window(**span, run_ids=many), now=NOW) == tl
+    capped = h.timeline_data(idx, Window(**span, run_ids=many), max_attempts=2, now=NOW)
+    assert capped["truncated"] and [b["run_id"] for b in capped["attempts"]] == ["r_002", "r_003"]
+
+
 def test_measurements_cap_and_selection(idx):
     s = Seed(idx)
     values = {f"m{i:02d}": float(i) for i in range(25)}
@@ -294,6 +340,79 @@ def test_only_the_final_attempts_numbers_count(idx):
     )
     (series,) = h.test_history(idx, CONFIG, "smoke", now=NOW)["series"]
     assert series["rows"][0]["values"] == {"p.v": 3.0}  # one value: the final attempt's
+
+
+def test_times_with_an_offset_are_read_as_utc(idx):
+    Seed(idx).run(ALPHA, 0, [{"station": "lab/a"}])
+    ten = "2026-12-10T10:00:00.000Z"
+    assert h.iso(h.parse_time("2026-12-10T12:00:00+02:00")) == ten
+    assert h.parse_time("2h", NOW).tzinfo == UTC
+    w = Window(since="2026-12-10T11:00:00+02:00", until="2026-12-10T12:00:00+02:00")
+    want = ("2026-12-10T09:00:00.000Z", ten)
+    got = h.test_history(idx, CONFIG, "smoke", w, now=NOW)
+    assert (got["since"], got["until"]) == want
+    got = h.test_summary(idx, CONFIG, w, now=NOW)
+    assert (got["since"], got["until"]) == want
+    got = h.timeline_data(idx, w, now=NOW)
+    assert (got["since"], got["until"]) == want
+    # an offset 12:30+02:00 is 10:30Z: after the run started (10:00Z), so it's out
+    late = Window(since="2026-12-10T12:30:00+02:00", until="2026-12-10T13:00:00+02:00")
+    assert h.test_history(idx, CONFIG, "smoke", late, now=NOW)["series"] == []
+
+
+def test_a_lab_sees_a_job_by_its_final_station_in_history_and_timeline_alike(idx):
+    """A lab's member sees another project's job when it ended on the lab's station (as the
+    run routes do): whole on every lane it sees, in the timeline and in history; a try on a
+    station it doesn't see keeps its place but not the station's name."""
+    s = Seed(idx)
+    s.run(BETA, 0, [{"tries": [("broken", "lab_a/s1", 1000), ("passed", "lab_b/s1", 1000)]}])
+    s.run(BETA, 30, [{"tries": [("broken", "lab_b/s1", 1000), ("passed", "lab_a/s1", 1000)]}])
+    s.run(BETA, 40, [{"tries": [("broken", "lab_c/s1", 1000), ("passed", "lab_a/s1", 1000)]}])
+    scope = Scope(
+        repos=frozenset({ALPHA}),
+        job_stations=frozenset({"lab_a/s1"}),
+        lanes=frozenset({"lab_a/s1", "lab_b/s1"}),  # lab_b: a public lab
+    )
+    tl = h.timeline_data(idx, Window(since=at(0), until=at(60)), scope, config=CONFIG, now=NOW)
+    bars = [(b["lane"], b["status"], b.get("run_id")) for b in tl["attempts"]]
+    assert bars == [
+        ("lab_a/s1", "busy", None),  # r_001 ended on lab_b: not the lab's job
+        ("lab_b/s1", "busy", None),
+        ("lab_b/s1", "broken", "r_002"),  # r_002 ended on lab_a: whole on both lanes
+        ("lab_a/s1", "passed", "r_002"),
+        ("lab_a/s1", "passed", "r_003"),  # its lab_c try: a lane it doesn't see
+    ]
+    got = h.test_history(idx, CONFIG, "smoke", Window(), scope, now=NOW)
+    rows = {r["run_id"]: r for x in got["series"] for r in x["rows"]}
+    assert sorted(rows) == ["r_002", "r_003"]
+    assert [t["station"] for t in rows["r_002"]["tries"]] == ["lab_b/s1", "lab_a/s1"]
+    assert [t["station"] for t in rows["r_003"]["tries"]] == [None, "lab_a/s1"]
+    assert rows["r_003"]["stations"] == ["lab_a/s1"] and rows["r_003"]["attempts"] == 2
+    by = {x["id"] for x in got["series"][0]["summary"]["stations"]}
+    assert by == {"lab_a/s1", "lab_b/s1"}
+    # the summary's failures list too
+    fails = h.test_summary(idx, CONFIG, Window(since="1d"), scope, failures=True, now=NOW)
+    assert fails["failures"] == []
+    # its own project's rows are whole
+    assert h.test_history(idx, CONFIG, "smoke", Window(), Scope.ALL, now=NOW)["series"][0]["rows"][
+        0
+    ]["stations"] == ["lab_c/s1", "lab_a/s1"]
+
+
+def test_a_scope_with_one_field_set_is_restricted(idx):
+    s = Seed(idx)
+    s.run(ALPHA, 0, [{"station": "lab/a"}])
+    s.run(BETA, 5, [{"station": "lab/a"}])
+    only_repos = Scope(repos=frozenset({ALPHA}))
+    assert only_repos.restricted
+    got = h.test_history(idx, CONFIG, "smoke", scope=only_repos, now=NOW)
+    assert [x["project"] for x in got["series"]] == ["alpha"]  # no station: none through a lab
+    only_stations = Scope(job_stations=frozenset({"lab/b"}))
+    assert only_stations.restricted
+    assert h.test_history(idx, CONFIG, "smoke", scope=only_stations, now=NOW)["found"] is False
+    tl = h.timeline_data(idx, Window(since=at(0), until=at(30)), only_stations, now=NOW)
+    assert {b["status"] for b in tl["attempts"]} == {"busy"}
+    assert not Scope.ALL.restricted and not Scope(lanes=frozenset()).restricted
 
 
 # ------------------------------------------------------------------ visibility
@@ -372,6 +491,13 @@ def test_a_quarantine_spanning_the_window_start(idx):
     assert ("lab/b", "drained", at(0), at(5), "moving desks") in got and len(got) == 2
 
 
+def test_a_restoring_band_that_started_before_the_window(idx):
+    event(idx, "lab/a", 50, "release->ready")
+    event(idx, "lab/a", 55, "restore")
+    event(idx, "lab/a", 70, "known_good", None, "ok")
+    assert bands(idx, "lab/a", 60, 100) == [("restoring", at(60), at(70))]
+
+
 def test_an_old_hold_before_a_state_change_is_not_in_force(idx):
     event(idx, "lab/a", -60, "hold")
     event(idx, "lab/a", -30, "lease->leased", "lease:alice")
@@ -412,6 +538,73 @@ def test_timeline_bars_lanes_and_redaction(idx):
     assert {b["project"] for b in beta["attempts"]} == {"beta"}
     one = h.timeline_data(idx, Window(since=at(0), until=at(30), station="lab/b"), now=NOW)
     assert [lane["name"] for lane in one["lanes"]] == ["lab/b"]
+
+
+def test_timeline_project_filter_does_not_label_redacted_bars(idx):
+    """A caller who can't read beta asks for beta's timeline: the same answer as a project
+    with no runs, not beta's busy bars, count and stations (M5 review, stream H)."""
+    s = Seed(idx)
+    s.run(ALPHA, 0, [{"station": "lab_a/s1"}])
+    s.run(BETA, 20, [{"station": "lab_a/s1"}])
+    s.run(BETA, 25, [{"station": "lab_a/s2"}])
+    event(idx, "lab_a/s1", 21, "lease->leased", "j_002_0")
+    event(idx, "lab_a/s2", 26, "lease->leased", "j_003_0")
+    scope = Scope(
+        repos=frozenset({ALPHA}),
+        job_stations=frozenset(),
+        lanes=frozenset({"lab_a/s1", "lab_a/s2"}),
+    )
+    window = Window(since=at(0), until=at(60))
+    got = h.timeline_data(
+        idx, Window(**{**window.__dict__, "project": "beta"}), scope, config=CONFIG, now=NOW
+    )
+    nothing = h.timeline_data(
+        idx, Window(**{**window.__dict__, "project": "nobody"}), scope, config=CONFIG, now=NOW
+    )
+    assert got == nothing
+    assert got["attempts"] == [] and got["lanes"] == [] and got["bands"] == []
+    # the runs of beta, named: the same
+    runs = h.timeline_data(
+        idx,
+        Window(**{**window.__dict__, "run_ids": ("r_002", "r_003")}),
+        scope,
+        config=CONFIG,
+        now=NOW,
+    )
+    assert runs["attempts"] == [] and runs["lanes"] == []
+    # unfiltered, the redacted bars are still there (the lanes' use)
+    whole = h.timeline_data(idx, window, scope, config=CONFIG, now=NOW)
+    assert [b["status"] for b in whole["attempts"]] == ["passed", "busy", "busy"]
+    # a lab's member sees beta's job on its lab's station whole, under the filter too
+    lab = Scope(
+        repos=frozenset(),
+        job_stations=frozenset({"lab_a/s1"}),
+        lanes=frozenset({"lab_a/s1", "lab_a/s2"}),
+    )
+    mine = h.timeline_data(
+        idx, Window(**{**window.__dict__, "project": "beta"}), lab, config=CONFIG, now=NOW
+    )
+    assert [(b["lane"], b["status"]) for b in mine["attempts"]] == [("lab_a/s1", "passed")]
+    assert [lane["name"] for lane in mine["lanes"]] == ["lab_a/s1"]
+
+
+def test_an_attempt_that_started_before_the_window(idx):
+    s = Seed(idx)
+    s.run(ALPHA, 0, [{"tries": [("passed", "lab/a", 30 * 60_000)]}])  # 10:01 to 10:31
+    s.run(ALPHA, 0, [{"tries": [("passed", "lab/b", 60_000)]}])  # 10:01 to 10:02: before
+    s.run(ALPHA, 40, [{"tries": [("passed", "lab/a", 30 * 60_000)]}])  # 10:41 to 11:11
+    got = h.timeline_data(idx, Window(since=at(10), until=at(50)), config=CONFIG, now=NOW)
+    assert [(b["lane"], b["start"], b["end"]) for b in got["attempts"]] == [
+        ("lab/a", at(10), at(31)),  # clipped to the window
+        ("lab/a", at(41), at(50)),
+    ]
+    assert got["attempts"][0]["duration_ms"] == 30 * 60_000  # the attempt's own
+    (lane,) = got["lanes"]
+    assert (lane["name"], lane["attempts"], lane["busy_s"]) == ("lab/a", 2, (21 + 9) * 60.0)
+    # an attempt that started more than a day before the window isn't looked for
+    s.run(ALPHA, -60 - 26 * 60, [{"tries": [("passed", "lab/c", 30 * 3600_000)]}])
+    late = h.timeline_data(idx, Window(since=at(-60), until=at(-30)), now=NOW)
+    assert late["attempts"] == []
 
 
 def test_timeline_window_limits(idx):
