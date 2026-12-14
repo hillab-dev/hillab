@@ -1072,7 +1072,8 @@ class Index:
         station isn't returned, nor one on no station (a build, host or emulated job) unless
         its job is visible. ``visible``: its run's repo is in ``visible_repos`` or its station
         in ``visible_stations`` (both None: every attempt is visible). Filters: ``repos`` (a
-        project's), ``lab``, ``station``, ``run_ids``."""
+        project's), ``lab``, ``station``, ``run_ids``; ``repos`` and ``run_ids`` return only
+        visible attempts (a redacted bar never answers "which runs are these")."""
         visible_named = visible_repos is not None and visible_stations is not None
         seen: Any = (
             or_(
@@ -1098,14 +1099,19 @@ class Index:
             conds.append(or_(on_station, off_station))
         elif seen is not None:
             conds.append(or_(attempt_t.c.station_id.is_not(None), seen))
+        # a filter naming runs (a project's, some ids) keeps only attempts the caller sees:
+        # applied to redacted ones it would label them, and their lanes
+        named: list[Any] = []
         if repos is not None:
-            conds.append(_repo_in(run_t.c.repo, repos))
+            named.append(_repo_in(run_t.c.repo, repos))
+        if run_ids is not None:
+            named.append(attempt_t.c.run_id.in_(sorted(set(run_ids))))
+        if named:
+            conds.append(and_(*named, seen) if seen is not None else and_(*named))
         if lab is not None:
             conds.append(attempt_t.c.station_id.startswith(f"{lab}/", autoescape=True))
         if station is not None:
             conds.append(attempt_t.c.station_id == station)
-        if run_ids is not None:
-            conds.append(attempt_t.c.run_id.in_(sorted(set(run_ids))))
         q = (
             select(
                 attempt_t,

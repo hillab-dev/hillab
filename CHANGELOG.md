@@ -112,6 +112,15 @@ stations' timeline.
   empty") when both finished at the same moment. The second build now keeps the first one's
   identical output.
 
+### Fixed (M5 review)
+
+<!-- stream H -->
+* The timeline's project filter (`/timeline?project=`, `jigworks timeline --project`) no longer
+  reveals another project's use of your stations: asking for a project you can't read gives
+  the same empty answer as a project with no runs, where before it showed that project's busy
+  bars, their count and busy time, and which stations it used. The same holds for runs named
+  by id.
+
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 
 Logging in through GitHub, in a browser and from the command line, checked on the reference

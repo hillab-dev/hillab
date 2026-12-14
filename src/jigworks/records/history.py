@@ -591,6 +591,7 @@ def timeline_data(
     rows = rows[:max_attempts]
     bars: list[dict[str, Any]] = []
     spans: dict[str, list[tuple[datetime, datetime]]] = {}
+    whole: set[str] = set()  # lanes with a bar the caller sees whole
     for a in reversed(rows):  # oldest first
         start = _when(a["started_at"])
         if start is None:
@@ -601,6 +602,7 @@ def timeline_data(
         if not a["visible"]:
             bars.append({"lane": lane, "start": iso(start), "end": iso(end), "status": "busy"})
             continue
+        whole.add(lane)
         bars.append(
             {
                 "lane": lane,
@@ -629,7 +631,8 @@ def timeline_data(
     if scope.lanes is not None:
         stations = set(scope.lanes) if stations is None else stations & scope.lanes
     if repos is not None or window.run_ids is not None:  # a project's or some runs' lanes
-        used = {lane for lane in spans if lane not in OFF_STATION}
+        # the lanes of the bars the caller sees whole (never a redacted bar's)
+        used = {lane for lane in whole if lane not in OFF_STATION}
         stations = used if stations is None else stations & used
     events = (
         index.station_events_between(since_iso, until_iso, stations=stations, lab=window.lab)

@@ -414,6 +414,54 @@ def test_timeline_bars_lanes_and_redaction(idx):
     assert [lane["name"] for lane in one["lanes"]] == ["lab/b"]
 
 
+def test_timeline_project_filter_does_not_label_redacted_bars(idx):
+    """A caller who can't read beta asks for beta's timeline: the same answer as a project
+    with no runs, not beta's busy bars, count and stations (M5 review, stream H)."""
+    s = Seed(idx)
+    s.run(ALPHA, 0, [{"station": "lab_a/s1"}])
+    s.run(BETA, 20, [{"station": "lab_a/s1"}])
+    s.run(BETA, 25, [{"station": "lab_a/s2"}])
+    event(idx, "lab_a/s1", 21, "lease->leased", "j_002_0")
+    event(idx, "lab_a/s2", 26, "lease->leased", "j_003_0")
+    scope = Scope(
+        repos=frozenset({ALPHA}),
+        job_stations=frozenset(),
+        lanes=frozenset({"lab_a/s1", "lab_a/s2"}),
+    )
+    window = Window(since=at(0), until=at(60))
+    got = h.timeline_data(
+        idx, Window(**{**window.__dict__, "project": "beta"}), scope, config=CONFIG, now=NOW
+    )
+    nothing = h.timeline_data(
+        idx, Window(**{**window.__dict__, "project": "nobody"}), scope, config=CONFIG, now=NOW
+    )
+    assert got == nothing
+    assert got["attempts"] == [] and got["lanes"] == [] and got["bands"] == []
+    # the runs of beta, named: the same
+    runs = h.timeline_data(
+        idx,
+        Window(**{**window.__dict__, "run_ids": ("r_002", "r_003")}),
+        scope,
+        config=CONFIG,
+        now=NOW,
+    )
+    assert runs["attempts"] == [] and runs["lanes"] == []
+    # unfiltered, the redacted bars are still there (the lanes' use)
+    whole = h.timeline_data(idx, window, scope, config=CONFIG, now=NOW)
+    assert [b["status"] for b in whole["attempts"]] == ["passed", "busy", "busy"]
+    # a lab's member sees beta's job on its lab's station whole, under the filter too
+    lab = Scope(
+        repos=frozenset(),
+        job_stations=frozenset({"lab_a/s1"}),
+        lanes=frozenset({"lab_a/s1", "lab_a/s2"}),
+    )
+    mine = h.timeline_data(
+        idx, Window(**{**window.__dict__, "project": "beta"}), lab, config=CONFIG, now=NOW
+    )
+    assert [(b["lane"], b["status"]) for b in mine["attempts"]] == [("lab_a/s1", "passed")]
+    assert [lane["name"] for lane in mine["lanes"]] == ["lab_a/s1"]
+
+
 def test_timeline_window_limits(idx):
     with pytest.raises(HistoryError):
         h.timeline_data(idx, Window(since="8d"), now=NOW)
