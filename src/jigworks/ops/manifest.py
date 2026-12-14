@@ -55,6 +55,10 @@ class Manifest:
     no_secrets: bool = False
     with_artifacts: bool = False
     left_out: list[str] = field(default_factory=list)  # what --no-secrets left out, and why
+    notes: list[str] = field(default_factory=list)  # warnings, e.g. credentials still in it
+    # the durable paths inside the home, by their archive names: a restore writes only there
+    # (and in external/N/, artifacts/); None: an archive older than this list
+    durable: list[str] | None = None
     # an inventory outside the home: its archive prefix -> where it was
     external: dict[str, str] = field(default_factory=dict)
     format: str = FORMAT
@@ -95,6 +99,8 @@ class Manifest:
                 no_secrets=bool(d.get("no_secrets")),
                 with_artifacts=bool(d.get("with_artifacts")),
                 left_out=list(d.get("left_out") or []),
+                notes=[str(x) for x in d.get("notes") or []],
+                durable=None if d.get("durable") is None else [str(x) for x in d["durable"]],
                 external=dict(d.get("external") or {}),
             )
         except (KeyError, TypeError, ValueError) as e:

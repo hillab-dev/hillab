@@ -13,13 +13,14 @@ from jigworks.station.inventory import Inventory, InventoryError
 def resolve_inventory(
     path: Path | None, home: Home | None, plan_root: Path | None, *, with_agents: bool = True
 ) -> Inventory | None:
-    """``--inventory``, else ``config.yaml: inventory``, else ``./lab`` (decision D2); plus the
-    stations of agents registered with this home's daemon (``<home>/agents``)."""
+    """``--inventory``, else ``config.yaml: inventory`` (a relative path: relative to the home,
+    as a backup takes it), else ``./lab`` (decision D2); plus the stations of agents registered
+    with this home's daemon (``<home>/agents``)."""
+    from jigworks.store import inventory_path
+
     candidate: Path | None = path
     if candidate is None and home is not None and home.config_path.exists():
-        cfg = home.config()
-        if cfg.inventory:
-            candidate = Path(cfg.inventory).expanduser()
+        candidate = inventory_path(home, home.config())
     if candidate is None and plan_root is not None and (plan_root / "lab").is_dir():
         candidate = plan_root / "lab"
     agent_files = (
