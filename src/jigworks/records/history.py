@@ -487,8 +487,8 @@ def bands_of(
     """One station's state bands over ``[since, until]`` from its events (oldest first, with
     those in force at ``since``): a band per state other than ``ready`` (``leased``,
     ``resetting``, ``suspect``, ``quarantined``, ``drained``), ``held`` from a ``hold`` to
-    the next lease (reused) or ``hold_end``, and ``restoring`` from ``hold_end`` to
-    ``known_good`` (the known-good image written back)."""
+    the next lease (reused) or ``hold_end``, and ``restoring`` from ``hold_end`` (or
+    ``restore``, after an ordinary job) to ``known_good`` (the known-good image written back)."""
     out: list[dict[str, Any]] = []
 
     def close(state: str | None, start: datetime | None, end: datetime, extra: dict[str, Any]):
@@ -524,7 +524,7 @@ def bands_of(
         elif kind == "hold":
             close(overlay, overlay_at, at, {})
             overlay, overlay_at = "held", at
-        elif kind == "hold_end":
+        elif kind in ("hold_end", "restore"):
             close(overlay, overlay_at, at, {})
             overlay, overlay_at = "restoring", at
         elif kind == "known_good":

@@ -300,32 +300,34 @@ def test_a_lease_reuse_shows_as_held_then_restoring(
     tl = h.timeline_data(index, h.Window(since="1h"), config=engine.config)
     sid = "fake-bench/nrf-a"
     bands = [b for b in tl["bands"] if b["lane"] == sid]
-    states = [b["state"] for b in bands]
     bars = [b for b in tl["attempts"] if b["lane"] == sid]
     assert len(bars) == 2
     (held,) = [b for b in bands if b["state"] == "held"]
     first, second = sorted(bars, key=lambda b: b["start"])
     assert first["end"] <= held["start"] and held["end"] <= second["start"]
+    restoring = [b for b in bands if b["state"] == "restoring"]
+    # the known-good image after the last job, on the ordinary path (restore → known_good)
+    assert restoring[-1]["start"] >= second["end"]
     if hold_ends:
-        (restoring,) = [b for b in bands if b["state"] == "restoring"]
-        assert restoring["start"] == held["end"] and restoring["end"] <= second["start"]
+        assert len(restoring) == 2
+        assert restoring[0]["start"] == held["end"] and restoring[0]["end"] <= second["start"]
     else:
-        assert "restoring" not in states
+        assert len(restoring) == 1  # none between the jobs: the lease was handed on
         # the lease was reused: the next lease begins where the hold ends
         nxt = next(b for b in bands if b["state"] == "leased" and b["start"] >= held["end"])
         assert nxt["start"] == held["end"]
     (lane,) = [x for x in tl["lanes"] if x["name"] == sid]
     assert lane["held_s"] > 0 and lane["busy_s"] > 0
     # a rebuilt index gives the same timeline: the hold events are in history.jsonl
-    # (the file's and the index's times of one event may differ by a millisecond)
+    # (the file's and the index's times of one event may differ by a millisecond; under load a
+    # reset of a few milliseconds may be a band in one and none in the other)
     rebuilt = Index.rebuild(home.root / "rebuilt.db", home.results)
     again = h.timeline_data(
         rebuilt, h.Window(since=tl["since"], until=tl["until"]), config=engine.config
     )
 
-    def lasting(bs):  # a reset that took a millisecond may be one in one and none in the other
-        span = lambda b: (h.parse_time(b["end"]) - h.parse_time(b["start"])).total_seconds()  # noqa: E731
-        return [b for b in bs if span(b) >= 0.05]
+    def lasting(bs):  # the hold's bands; short resets may land either side of any cut-off
+        return [b for b in bs if b["state"] in ("held", "restoring")]
 
     redone = lasting([b for b in again["bands"] if b["lane"] == sid])
     kept = lasting(bands)

@@ -294,7 +294,7 @@ class Daemon:
         self.max_runs = max_runs
         self.poll_enabled = poll
         self.index: Index | None = None
-        self.writer = WriterLock(home)
+        self.writer = WriterLock(home, connect_wait=parse_duration(config.store.connect_wait))
         self.stop_event = threading.Event()
         self.logs: dict[str, EventLog] = {}
         self.running: dict[str, threading.Thread] = {}
@@ -344,7 +344,11 @@ class Daemon:
 
             self._audit_sink = open_sink(self.home, self.config)
             audit.install(self._audit_sink)
-        self.index = Index(self.home.index_location)
+        self.index = Index(
+            self.home.index_location,
+            pool_size=self.config.store.pool_size,
+            max_overflow=self.config.store.max_overflow,
+        )
         # the writer's advisory lock, the store id, lost runs, the mirror (stream S)
         store_hooks.on_start(self)
         if self.config.audit.enabled:

@@ -1,7 +1,7 @@
 # Record formats (v1)
 
 Results are files; the SQLite index (`index.db`) is rebuilt from them with
-`jigworks report --rebuild-index`. Schemas: [`schemas/`](https://github.com/jigworks-dev/jigworks/tree/main/schemas).
+`jigworks index rebuild`. Schemas: [`schemas/`](https://github.com/jigworks-dev/jigworks/tree/main/schemas).
 
 ```
 results/
@@ -59,10 +59,11 @@ section 4.7), so `from` equals `to`:
 | --- | --- |
 | `hold` | A Linux station kept for its run's next job (lease reuse); `job_id` is the job that passed |
 | `hold_end` | The hold ended without the next job taking it; the known-good image is written next |
+| `restore` | After an ordinary job, the known-good image is being written back; `job_id` is the job |
 | `known_good` | The known-good image was written back: `detail` is `ok`, the canary's message, or `error: ...` |
 
 The timeline ([history](history.md)) draws a `held` band from `hold` to the next lease or
-`hold_end`, and a `restoring` band from `hold_end` to `known_good`. Holds from before these
+`hold_end`, and a `restoring` band from `hold_end` or `restore` to `known_good`. Holds from before these
 events existed show only as a lease reused.
 
 ## CLI JSON

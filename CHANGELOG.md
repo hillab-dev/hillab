@@ -4,6 +4,108 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+Phase 3 M5 ([decision 0017](docs/decisions/0017-fair-share-and-production-store.md)): fair
+share between projects, PostgreSQL as the reference store with a mirror to object storage, a
+container image, a system unit, health checks, backup and restore, and tests' history and the
+stations' timeline.
+
+### Fair share between projects
+
+* Projects sharing a coordinator take turns. Within a priority class, the project that has used
+  a lab's stations least lately gets the next free station, and the project with the fewest
+  running runs (then the least station time) gets the next free run slot. A higher class still
+  always goes first; nothing is preempted.
+* Station time decays with `scheduling.half_life` (default `1h`). `repos[].share` weights a
+  project (default 1: `share: 2` gets twice the time). `labs[].own_projects` puts a lab's own
+  projects first on its stations, within a class.
+* Lease reuse gives way: a station held for a run's next job goes to another project's waiting
+  job instead when that job would get it.
+* `jigworks status` shows each queued run's project and a share table; `GET /status` has a
+  `share` block (filtered for tokens restricted to projects), and queue rows carry `project`. A
+  job held back by fair share says why in its run's `waiting` event.
+* Usage survives a restart: the daemon rebuilds it from the index's recent attempts.
+* `scheduling.fair_share: false` keeps the old order: priority, then oldest first.
+
+### The store
+
+* PostgreSQL 16 is the reference store; SQLite stays the default. The index's URL can come from
+  a file (`JIGWORKS_INDEX_URL_FILE`) as well as the environment. On PostgreSQL the daemon keeps
+  a pool (`store.pool_size`, `store.max_overflow`) and waits up to `store.connect_wait` (60 s)
+  for the database at start, then exits non-zero.
+* One coordinator writes to a database at a time: a second daemon with the same PostgreSQL URL
+  refuses to start ("another coordinator writes to this database").
+* The index's schema is versioned and migrated forward on the first start after an upgrade,
+  under a lock; the audit log's and logins' tables are covered too. An index written by a newer
+  Jigworks is refused instead of downgraded. Commands that only read a current index no longer
+  wait on a busy daemon.
+* The index remembers which results tree it belongs to (`results/.store-id`). The daemon and
+  other writers refuse another tree's index: rebuild it, or point `JIGWORKS_INDEX_URL`
+  elsewhere.
+* New `jigworks index rebuild`: rebuilds the index from `results/` and `audit/` with the daemon
+  stopped (it refuses while one runs; `report --rebuild-index` now does too, and no longer drops
+  tables under a running daemon). Quarantined and drained stations stay so. Runs left queued or
+  running are finished as `error` ("lost: ..."), at the rebuild and at the daemon's next start.
+  Logins are kept. `--check` compares the index with the records without changing anything (exit
+  1 if they differ).
+* Records can be mirrored to S3-compatible storage (`store.mirror`): finished runs, each with a
+  `MANIFEST.json` of sizes and SHA-256s uploaded last, overrides re-uploaded, station histories
+  and the audit log. Secrets, tokens, logins, agents and the configuration never are. `jigworks
+  store pull` restores a bucket's runs (each only if its manifest matches) and audit log into a
+  home.
+* New `jigworks store status` and `GET /store` (admin): backend, schema version, store id, the
+  index's counts, and the mirror's runs pending, last success and last error.
+* The backup list in the operating guide now comes from one place and includes `secrets/` and
+  `auth/` (`pins.json`), which it left out.
+
+### History and the timeline
+
+* `jigworks history` shows tests' results across runs: with no test, a tally of the runs by
+  outcome and each test's pass rate, first-try passes, retries, flaky runs and durations
+  (emulated runs apart); with a test, its runs newest first with the station of each attempt,
+  diagnoses and measurement values. `--failures` lists every job that didn't pass, and `--runs
+  FILE` narrows it to a soak's runs: the tally soak scripts used to make from `run.json`.
+* `jigworks timeline` shows the stations' use over a window (default 24 hours, at most 7 days):
+  each lane's busy and held share, then its states and attempts in time order.
+* Both read this machine's index, or a coordinator's API with `--url` (`JIGWORKS_TOKEN` or
+  `jigworks login`); `--json` gives the same document either way.
+* New routes, all with the `read` scope: `GET /tests` (the summary), `GET
+  /tests/{test_id}/history` and `GET /timeline`. Each caller sees its projects' runs, other
+  projects' jobs on its labs' stations, and on a station it can see, another project's attempt
+  as a `busy` bar with nothing but its times. A test it can see no run of is a 404.
+* New MCP tools: `test_history` and `station_timeline`.
+* History is grouped by project (the repo's), never by the plan's name: two repos whose plans
+  share a name have separate histories. The static report's test pages are split the same way.
+* `GET /runs?project=` now takes a project (the repo's), as the new routes do, instead of a
+  plan's name.
+* The timeline (report, CLI and API) shows when a Linux station was held for its run's next job
+  and when its known-good image was being written back, from the new `hold`, `hold_end`,
+  `restore` and `known_good` station events, alongside leases, resets, quarantines and drains.
+
+### Deploying, health, backup and restore
+
+* A container image for the coordinator, `ghcr.io/jigworks-dev/jigworks` (amd64 and arm64, tags
+  `X.Y.Z`, `X.Y` and `latest`), built by each release from its own wheel: the daemon as uid
+  10001, its home a volume at `/var/lib/jigworks`, port 8470, a health check built in. For
+  coordinators with `execution.local: false`; agents and workers keep their own installs.
+  `deploy/compose.yaml` is an example with PostgreSQL and Caddy.
+* A hardened system unit, `deploy/systemd/jigworks.service` (`Type=notify`, its own user, no
+  capabilities, a read-only system), and a daily backup timer that keeps the newest archives and
+  can encrypt them with `age`.
+* The daemon tells systemd when it's ready and when it's stopping (`sd_notify`, no new
+  dependency).
+* `GET /healthz` and `GET /readyz`, public, with codes only: `starting`, `stopping`, `index`
+  (the index didn't answer within 2 s), `audit` (the audit log can't be written). `jigworks
+  health [--ready] [--url URL]` exits 0 or 1.
+* `jigworks backup [-o FILE|-] [--no-secrets] [--with-artifacts]`: a tar.gz of everything the
+  home must keep, taken while the daemon runs, with a manifest of hashes and counts first. The
+  index is never in it.
+* `jigworks restore FILE [--force]`: into an empty home and index; it checks every file before
+  anything moves in, finishes the runs that were queued or running as `error`, rebuilds the
+  index, verifies the audit log, compares the counts and records `home.restored` (a new required
+  audit event).
+* `docs/deploying.md`: the image, the unit, health checks, a `/hooks`-only public proxy,
+  backups, restore and the restore drill (`tests/bench/restore_drill.sh`).
+
 ### Fixed
 
 * Two runs building the same plan could fail one build with `engine_error` ("Directory not

@@ -117,6 +117,16 @@ def test_the_next_job_reuses_the_lease_and_teardown_still_ends_it(
     history = home.stations / "fake-bench__nrf-a" / "history.jsonl"
     holds = [e for e in map(json.loads, history.read_text().splitlines()) if e["kind"] == "hold"]
     assert [(e["job_id"], e["from"] == e["to"]) for e in holds] == [(jobs[first].job_id, True)]
+    # after the last job, on the ordinary path: restore, then known_good (the restoring band)
+    marks = [
+        (e["kind"], e.get("job_id"), e["detail"], e["from"] == e["to"])
+        for e in map(json.loads, history.read_text().splitlines())
+        if e["kind"] in ("restore", "known_good", "hold_end")
+    ]
+    assert marks == [
+        ("restore", jobs[second].job_id, "known-good image after the job", True),
+        ("known_good", None, "ok", True),
+    ]
 
 
 def test_a_failed_job_ends_sharing(project, home, fake_lab, linux_like, attempts):

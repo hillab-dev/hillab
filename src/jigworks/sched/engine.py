@@ -1465,9 +1465,13 @@ class Engine:
 
     # tests -------------------------------------------------------------------------------------
     # lease reuse (D33, decision 0012 section 7) ------------------------------------------------
-    def _reflash(self, sid: str, station: Station) -> CanaryResult | None:
+    def _reflash(
+        self, sid: str, station: Station, *, job_id: str | None = None
+    ) -> CanaryResult | None:
         """The known-good image back on a station after its job; its canary's result if
-        written, else None."""
+        written, else None. With ``job_id`` (the ordinary path, not a hold's end, which logs its
+        own ``hold_end``), the station's history gets ``restore`` before and ``known_good``
+        after: the timeline's restoring band."""
         if (
             station.canary is None
             or self.health is None
@@ -1476,7 +1480,17 @@ class Engine:
         ):
             return None
         self.listener("canary", {"station": sid, "why": "teardown"})
-        return self.health.teardown_reflash(sid)
+        if job_id is None:
+            return self.health.teardown_reflash(sid)
+        self.stations.note(sid, "restore", "known-good image after the job", job_id=job_id)
+        try:
+            written = self.health.teardown_reflash(sid)
+        except Exception as e:
+            self.stations.note(sid, "known_good", f"error: {e}")
+            raise
+        if written is not None:
+            self.stations.note(sid, "known_good", "ok" if written.ok else written.message)
+        return written
 
     @staticmethod
     def _count(js: JobState, name: str, n: int) -> None:
@@ -1859,7 +1873,7 @@ class Engine:
             state = self.stations.report_job(sid, record, ok)
             if state == "ready" and len(leased) == 1 and self._hold(p, js, station, record):
                 continue
-            if state == "ready" and self._reflash(sid, station) is not None:
+            if state == "ready" and self._reflash(sid, station, job_id=js.job_id) is not None:
                 self._count(js, "known_good_writes", 1)
             self.stations.release(sid)
         with self._cv:

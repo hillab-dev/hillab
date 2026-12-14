@@ -169,14 +169,13 @@ def status(home: Home, index: Index, config: Config, mirror: Any = None) -> dict
 
 
 def on_start(daemon: Any) -> None:
-    """At daemon start, after the index opens: the pool from ``store``, the store id (an index
+    """At daemon start, after the index opens (with ``store``'s pool): the store id (an index
     of another results tree is refused), runs lost by a restore or rebuild settled, and the
     mirror thread. The writer's advisory lock is ``WriterLock``'s."""
     from sqlalchemy.exc import SQLAlchemyError
 
     index = daemon.index
     cfg = daemon.config.store
-    index.set_pool(cfg.pool_size, cfg.max_overflow)
     try:
         with index._lock, index.engine.begin() as conn:
             claim_index(conn, daemon.home.ensure_store_id())

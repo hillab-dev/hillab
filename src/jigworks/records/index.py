@@ -367,18 +367,6 @@ class Index:
 
         migrate(self.engine)
 
-    def set_pool(self, pool_size: int, max_overflow: int) -> None:
-        """The daemon's pool (``store.pool_size``, ``store.max_overflow``; PostgreSQL only):
-        a new engine if they differ from the one's open. Call before anything else uses it."""
-        if not is_db_url(self.path) or self.engine.dialect.name != "postgresql":
-            return
-        pool: Any = self.engine.pool
-        if (pool.size(), getattr(pool, "_max_overflow", None)) == (pool_size, max_overflow):
-            return
-        old = self.engine
-        self.engine = _db_engine(str(self.path), pool_size, max_overflow)
-        old.dispose()
-
     # ------------------------------------------------------------------ runs & records
     def upsert_run(self, run: RunRecord) -> None:
         with self._lock, self.engine.begin() as c:
