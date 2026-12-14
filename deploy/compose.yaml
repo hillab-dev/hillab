@@ -1,0 +1,74 @@
+# An example coordinator: Jigworks, PostgreSQL for its index, and Caddy for HTTPS.
+# See docs/deploying.md. With Docker or Podman:
+#
+#   printf 'postgresql+psycopg://jigworks:%s@postgres:5432/jigworks\n' "$PGPASS" > index_url
+#   printf '%s\n' "$PGPASS" > pg_password
+#   chmod 600 index_url pg_password
+#   docker compose -f deploy/compose.yaml up -d
+#   docker compose -f deploy/compose.yaml cp config.yaml jigworks:/var/lib/jigworks/config.yaml
+#   docker compose -f deploy/compose.yaml restart jigworks
+#
+# The coordinator's config.yaml should set `execution.local: false`: jobs run on workers.
+# Only Caddy is published; the API's port stays on the compose network.
+
+name: jigworks
+
+services:
+  jigworks:
+    image: ghcr.io/jigworks-dev/jigworks:latest  # better: a version, such as :0.16
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      JIGWORKS_INDEX_URL_FILE: /run/secrets/index_url
+      # trust X-Forwarded-For only from this network (Caddy): the audit log's client addresses
+      FORWARDED_ALLOW_IPS: 172.30.47.0/24
+    secrets: [index_url]
+    volumes:
+      - jigworks:/var/lib/jigworks
+    networks: [jigworks]
+    stop_grace_period: 2m  # running jobs finish their teardown
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jigworks
+      POSTGRES_DB: jigworks
+      POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
+    secrets: [pg_password]
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    networks: [jigworks]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "jigworks"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["443:443", "80:80"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    networks: [jigworks]
+
+secrets:
+  index_url:
+    file: ./index_url
+  pg_password:
+    file: ./pg_password
+
+volumes:
+  jigworks:
+  postgres:
+  caddy:
+
+networks:
+  jigworks:
+    ipam:
+      config:
+        - subnet: 172.30.47.0/24

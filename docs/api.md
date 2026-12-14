@@ -1,9 +1,9 @@
 # HTTP API reference
 
 The daemon serves this API on its Unix socket (`<home>/daemon.sock`; the CLI uses it, no token)
-and, with `api.listen` in `config.yaml`, on TCP, where every call except `/hooks` needs
-`Authorization: Bearer <token>` with the scope shown. A token with `admin` has every scope.
-Create tokens with `jigworks token create <name> -s <scope>`. Put TLS in front with a reverse
+and, with `api.listen` in `config.yaml`, on TCP, where every call except `/hooks`, `/healthz`
+and `/readyz` needs `Authorization: Bearer <token>` with the scope shown. A token with `admin`
+has every scope. Create tokens with `jigworks token create <name> -s <scope>`. Put TLS in front with a reverse
 proxy ([operating](operating.md)).
 
 Errors are JSON: `{"error": "..."}` with the HTTP status. Over TCP, `POST /runs` accepts only
@@ -604,6 +604,22 @@ No token: verified by the webhook's secret.
 Returns 200: `HookResult`.
 
 ## Daemon
+
+### `GET /healthz`
+
+Liveness: 200 while the daemon serves and isn't stopping, else 503. Public.
+
+No token: verified by the webhook's secret.
+
+Returns 200: `Health`.
+
+### `GET /readyz`
+
+Readiness: 200 once started, with the index answering and the audit log writable; else 503 and the failing checks' codes (`starting`, `stopping`, `index`, `audit`). Public.
+
+No token: verified by the webhook's secret.
+
+Returns 200: `Readiness`.
 
 ### `POST /shutdown`
 

@@ -1,0 +1,10 @@
+# For deploy/compose.yaml: HTTPS for the coordinator (see docs/deploying.md and docs/identity.md).
+# Caddy gets and renews the certificate for this name itself.
+ci.example.com {
+	# forge webhooks are small; the body reaches Jigworks unchanged (it checks the signature)
+	@hooks path /hooks
+	request_body @hooks {
+		max_size 5MB
+	}
+	reverse_proxy jigworks:8470
+}

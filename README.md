@@ -279,6 +279,9 @@ become **diagnoses** (`flash_failed`, `device_gone`, `console_silent`, ...) that
 | `jigworks token create \| list \| revoke` | API tokens for the daemon's TCP listener |
 | `jigworks override <run-id> --reason R` | Publish a run the lab blocked as success (station failures only) |
 | `jigworks triage link \| unlink \| list` | Tie a diagnosis code or test to a known issue; shown in reports and PR comments |
+| `jigworks backup [-o FILE\|-] [--no-secrets]` | A tar.gz of what the home must keep, taken while the daemon runs ([deploying](https://jigworks-dev.github.io/jigworks/deploying/#backups)) |
+| `jigworks restore FILE [--force]` | A backup into an empty home and index: checked, rebuilt, verified |
+| `jigworks health [--ready] [--url URL]` | Exit 0 if the daemon is healthy (ready); for probes and containers |
 
 Commands that report results take `--json` (versioned envelopes, `{"schema": "jigworks.cli.<cmd>/1", ...}`)
 and commands that touch results take `--home` (default `$JIGWORKS_HOME` or `~/.local/share/jigworks`).

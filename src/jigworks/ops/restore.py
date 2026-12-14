@@ -1,0 +1,439 @@
+"""``jigworks restore``: a backup into an empty home and index (decision 0017, section 3.8).
+
+In order: the writer lock (no daemon may run); the home and index must be empty (``force``
+empties them); the archive is extracted to a staging directory inside the home, every member
+checked (names, types, hashes) before anything moves into place; modes are set; runs that were
+queued or running are finished as ``error``; the index is rebuilt and the audit log refilled
+and verified; the counts are compared with the manifest; ``home.restored`` is recorded.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import secrets
+import shutil
+import tarfile
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from typing import IO, Any
+
+from jigworks.home import Config, Home
+from jigworks.ops.backup import EXTERNAL
+from jigworks.ops.manifest import NAME, Manifest, ManifestError
+
+# directories and files that hold credentials or the log: owner only
+PRIVATE_DIRS = ("audit", "secrets", "auth", "agents")
+PRIVATE_FILES = ("tokens.json",)
+
+
+class RestoreRefused(Exception):
+    """The home or index isn't empty, or a daemon runs on it (exit 2)."""
+
+
+class BadArchive(Exception):
+    """The archive is broken, tampered with or unsafe (exit 1): nothing was put in place."""
+
+
+@dataclass
+class Restored:
+    manifest: Manifest
+    files: int = 0
+    settled: list[str] = field(default_factory=list)
+    counts: dict[str, int] | None = None
+    mismatches: dict[str, tuple[Any, int]] = field(default_factory=dict)
+    audit_problems: list[str] = field(default_factory=list)
+    audit_recorded: bool = False
+    audit_error: str | None = None
+    notes: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.mismatches and not self.audit_problems and self.audit_error is None
+
+    def to_json(self) -> dict[str, Any]:
+        m = self.manifest
+        return {
+            "backup": {
+                "created": m.created,
+                "hostname": m.hostname,
+                "version": m.version,
+                "runs": m.runs,
+                "no_secrets": m.no_secrets,
+            },
+            "files": self.files,
+            "settled": self.settled,
+            "counts": self.counts,
+            "expected": m.counts,
+            "mismatches": {k: {"expected": e, "got": g} for k, (e, g) in self.mismatches.items()},
+            "audit_problems": self.audit_problems,
+            "audit_recorded": self.audit_recorded,
+            "audit_error": self.audit_error,
+            "notes": self.notes,
+        }
+
+
+# ------------------------------------------------------------------ the index's tables
+def jigworks_metadata() -> list[Any]:
+    """Every MetaData whose tables Jigworks keeps in the index's database: the index's own,
+    the audit log's and people's sessions'."""
+    from jigworks.audit.store import metadata as audit_md
+    from jigworks.auth.sessions import session_meta
+    from jigworks.records.index import metadata as index_md
+
+    return [index_md, audit_md, session_meta]
+
+
+def _table_names() -> set[str]:
+    return {t for md in jigworks_metadata() for t in md.tables}
+
+
+def index_tables(location: Path | str) -> list[str]:
+    """The Jigworks tables the index's database has (none is made if it's missing)."""
+    from sqlalchemy import create_engine
+    from sqlalchemy import inspect as sa_inspect
+
+    from jigworks.records.index import is_db_url
+
+    if not is_db_url(location):
+        if str(location) == ":memory:" or not Path(location).exists():
+            return []
+        url = f"sqlite:///{location}"
+    else:
+        url = str(location)
+    engine = create_engine(url)
+    try:
+        have = set(sa_inspect(engine).get_table_names())
+    finally:
+        engine.dispose()
+    return sorted(have & _table_names())
+
+
+def drop_all_tables(location: Path | str) -> None:
+    """Empty the index's database of Jigworks: every table of the three MetaData (a SQLite
+    index: its file and sidecars)."""
+    from sqlalchemy import create_engine
+
+    from jigworks.records.index import SQLITE_SIDECARS, is_db_url
+
+    if not is_db_url(location):
+        for suffix in ("", *SQLITE_SIDECARS):
+            Path(str(location) + suffix).unlink(missing_ok=True)
+        return
+    engine = create_engine(str(location))
+    try:
+        for md in reversed(jigworks_metadata()):
+            md.drop_all(engine)
+    finally:
+        engine.dispose()
+
+
+# ------------------------------------------------------------------ the home
+def home_truth(home: Home, config: Config) -> list[Path]:
+    """The truth paths inside the home that hold a file (``results/.store-id`` aside: a new
+    home makes one)."""
+    from jigworks.store import durable
+
+    found = []
+    for d in durable(home, config):
+        p = d.path
+        if not p.is_relative_to(home.root) or p == home.store_id_file:
+            continue
+        if p.is_file() or (p.is_dir() and any(q.is_file() for q in p.rglob("*"))):
+            found.append(p)
+    return found
+
+
+def _clear_home(home: Home, config: Config, with_artifacts: bool) -> None:
+    from jigworks.store import durable
+
+    paths = [d.path for d in durable(home, config)]
+    if with_artifacts:
+        paths.append(home.artifacts)
+    for p in paths:
+        if not p.is_relative_to(home.root):
+            continue
+        if p.is_dir() and not p.is_symlink():
+            shutil.rmtree(p)
+        else:
+            p.unlink(missing_ok=True)
+
+
+# ------------------------------------------------------------------ members
+def check_member(m: tarfile.TarInfo) -> str | None:
+    """Why a member may not be extracted (None: it may). Only regular files and directories,
+    with relative names that stay in the tree. The manual check behind tarfile's ``data``
+    filter, and the whole check on a Python without it."""
+    name = m.name
+    if not name or "\0" in name or "\\" in name:
+        return "a bad name"
+    p = PurePosixPath(name)
+    if p.is_absolute() or name.startswith("/"):
+        return "an absolute path"
+    if any(part == ".." for part in p.parts):
+        return "a path out of the tree (..)"
+    if m.islnk() or m.issym():
+        return "a link"
+    if m.ischr() or m.isblk() or m.isfifo() or m.isdev():
+        return "a device or special file"
+    if not (m.isreg() or m.isdir()):
+        return "not a regular file"
+    return None
+
+
+def checked(m: tarfile.TarInfo, dest: Path, *, use_filter: bool = True) -> tarfile.TarInfo:
+    """``m`` if it may be extracted under ``dest``: tarfile's ``data`` filter where Python has
+    it (3.11.4+), and the manual check, which is stricter (the filter makes an absolute name
+    relative; a backup never has one, so it's refused). Raises BadArchive."""
+    why = check_member(m)
+    if why:
+        raise BadArchive(f"{m.name}: refused ({why})")
+    data_filter = getattr(tarfile, "data_filter", None)
+    if use_filter and data_filter is not None:
+        try:
+            m = data_filter(m, str(dest))
+        except tarfile.FilterError as e:
+            raise BadArchive(f"{m.name}: refused ({e})") from e
+    return m
+
+
+def _write(src: IO[bytes], path: Path, mode: int) -> str:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    h = hashlib.sha256()
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as f:
+        while chunk := src.read(1 << 20):
+            h.update(chunk)
+            f.write(chunk)
+    os.chmod(path, mode & 0o755)
+    return h.hexdigest()
+
+
+def extract(fileobj: IO[bytes], staging: Path, *, use_filter: bool = True) -> Manifest:
+    """Every member of the archive into ``staging``, checked against the manifest (its first
+    member). Raises BadArchive or ManifestError."""
+    try:
+        tar = tarfile.open(fileobj=fileobj, mode="r|gz")  # noqa: SIM115  (closed below)
+    except (tarfile.TarError, OSError, EOFError) as e:
+        raise BadArchive(f"not a gzip tar: {e}") from e
+    manifest: Manifest | None = None
+    seen: dict[str, str] = {}
+    try:
+        with tar:
+            for m in tar:
+                if manifest is None:
+                    if m.name != NAME or not m.isreg():
+                        raise BadArchive(f"the first member is {m.name!r}, not {NAME}")
+                    f = tar.extractfile(m)
+                    assert f is not None
+                    manifest = Manifest.from_bytes(f.read())
+                    continue
+                m = checked(m, staging, use_filter=use_filter)
+                if m.isdir():
+                    continue
+                if m.name in seen or m.name == NAME:
+                    raise BadArchive(f"{m.name}: twice in the archive")
+                f = tar.extractfile(m)
+                assert f is not None
+                seen[m.name] = _write(f, staging / m.name, m.mode)
+    except (tarfile.TarError, EOFError, OSError) as e:
+        raise BadArchive(f"a broken archive: {e}") from e
+    if manifest is None:
+        raise BadArchive(f"an empty archive (no {NAME})")
+    want = {m.name: m.sha256 for m in manifest.members}
+    missing = sorted(set(want) - set(seen))
+    extra = sorted(set(seen) - set(want))
+    bad = sorted(n for n in set(want) & set(seen) if want[n] != seen[n])
+    if missing or extra or bad:
+        parts = []
+        if missing:
+            parts.append(f"missing {', '.join(missing[:5])}")
+        if extra:
+            parts.append(f"not in the manifest: {', '.join(extra[:5])}")
+        if bad:
+            parts.append(f"hash mismatch: {', '.join(bad[:5])}")
+        raise BadArchive("the archive doesn't match its manifest: " + "; ".join(parts))
+    return manifest
+
+
+def set_modes(home: Home) -> None:
+    """Owner-only: the audit log, secrets, login state, agents' files and tokens."""
+    for name in PRIVATE_DIRS:
+        root = home.root / name
+        if not root.is_dir():
+            continue
+        os.chmod(root, 0o700)
+        for dirpath, dirnames, filenames in os.walk(root):
+            for d in dirnames:
+                os.chmod(Path(dirpath) / d, 0o700)
+            for f in filenames:
+                os.chmod(Path(dirpath) / f, 0o600)
+    for name in PRIVATE_FILES:
+        p = home.root / name
+        if p.is_file():
+            os.chmod(p, 0o600)
+
+
+def _place(staging: Path, home: Home) -> int:
+    """Move every staged file into the home; returns how many."""
+    n = 0
+    for dirpath, _, filenames in os.walk(staging):
+        for f in filenames:
+            src = Path(dirpath) / f
+            dest = home.root / src.relative_to(staging)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(src, dest)
+            n += 1
+    return n
+
+
+def compare_counts(manifest: Manifest, got: dict[str, int]) -> dict[str, tuple[Any, int]]:
+    """Each table's count against the manifest's: equal, or within what it was before and
+    after the files were read (a backup taken while runs wrote). Runs that were queued have
+    no index row yet, but a rebuild makes one from their ``run.json``."""
+    after = manifest.counts
+    if after is None:
+        return {}
+    before = manifest.counts_before or after
+    out: dict[str, tuple[Any, int]] = {}
+    for table, n in after.items():
+        lo, hi = sorted((before.get(table, n), n))
+        if table == "run":
+            hi += len(manifest.queued)
+        g = got.get(table, 0)
+        if not lo <= g <= hi:
+            out[table] = (n if lo == hi else [lo, hi], g)
+    return out
+
+
+# ------------------------------------------------------------------ restore
+def restore(home: Home, fileobj: IO[bytes], *, force: bool = False) -> Restored:
+    """Restore the archive in ``fileobj`` into ``home`` and its index. Raises RestoreRefused
+    (nothing changed) or BadArchive (nothing put in place)."""
+    from jigworks.sched.daemon import WriterBusy, WriterLock
+
+    home.root.mkdir(parents=True, exist_ok=True)
+    try:
+        lock = WriterLock(home).acquire("restore")
+    except WriterBusy as e:
+        raise RestoreRefused(f"{e}: stop the daemon first") from e
+    try:
+        return _restore_locked(home, fileobj, force=force)
+    finally:
+        lock.release()
+
+
+def _target_config(home: Home) -> Config:
+    try:
+        return home.config()
+    except Exception:  # a broken config.yaml is a file in the way, not a reason to fail here
+        return Config()
+
+
+def _restore_locked(home: Home, fileobj: IO[bytes], *, force: bool) -> Restored:
+    location = home.index_location
+    config = _target_config(home)
+    in_home = home_truth(home, config)
+    tables = index_tables(location)
+    if (in_home or tables) and not force:
+        why = []
+        if in_home:
+            names = ", ".join(str(p.relative_to(home.root)) for p in in_home[:5])
+            why.append(f"the home {home.root} isn't empty ({names})")
+        if tables:
+            why.append(f"the index has Jigworks tables ({', '.join(tables[:5])})")
+        raise RestoreRefused("; ".join(why) + ": restore into an empty one, or use --force")
+    staging = home.root / f".restore-{secrets.token_hex(6)}"
+    staging.mkdir(mode=0o700)
+    try:
+        manifest = extract(fileobj, staging)
+        # all checked: now the home and the index change
+        if force:
+            _clear_home(home, config, manifest.with_artifacts)
+            drop_all_tables(location)
+        files = _place(staging, home)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    result = Restored(manifest, files=files)
+    for prefix, was in manifest.external.items():
+        result.notes.append(
+            f"{was} was outside the home: it's now in {home.root / prefix}; "
+            "copy it back, or point config.yaml's inventory there"
+        )
+    if manifest.no_secrets:
+        result.notes.append("the backup has no secret values (--no-secrets): set them again")
+    home.ensure()
+    set_modes(home)
+    _finish(home, result)
+    return result
+
+
+def _finish(home: Home, result: Restored) -> None:
+    from jigworks.audit.chain import verify
+    from jigworks.audit.store import AuditStore
+    from jigworks.records.index import Index
+    from jigworks.store import settle_unfinished
+
+    m = result.manifest
+    result.settled = settle_unfinished(
+        home.results, f"interrupted: restored from a backup taken at {m.created}"
+    )
+    idx = Index.rebuild(home.index_location, home.results)
+    try:
+        store = AuditStore(idx.engine, home.audit)
+        problems = [str(p) for p in store.refill()]
+        walk = verify(home.audit, store.tails())
+        problems += [str(p) for p in walk.problems or [] if str(p) not in problems]
+        result.audit_problems = problems
+        result.counts = idx.counts()
+    finally:
+        idx.engine.dispose()
+    result.mismatches = compare_counts(m, result.counts)
+    _record(home, result)
+
+
+def _record(home: Home, result: Restored) -> None:
+    """``home.restored``, required: the home stays restored if it can't be written, but the
+    command fails and says so."""
+    from jigworks import audit
+    from jigworks.audit.sink import offline
+    from jigworks.auth.principal import local
+
+    m = result.manifest
+    with audit.installed(offline(home)) as sink:
+        if isinstance(sink, audit.NullSink):
+            return  # the audit log is off in this home's config
+        try:
+            audit.emit(
+                "home.restored",
+                actor=local(),
+                backup_created=m.created,
+                backup_host=m.hostname,
+                backup_version=m.version,
+                runs=m.runs,
+                files=result.files,
+                settled=len(result.settled),
+                counts_match=not result.mismatches,
+                audit_problems=len(result.audit_problems),
+                no_secrets=m.no_secrets,
+            )
+            result.audit_recorded = True
+        except audit.AuditUnavailable as e:
+            result.audit_error = str(e)
+
+
+__all__ = [
+    "EXTERNAL",
+    "BadArchive",
+    "ManifestError",
+    "RestoreRefused",
+    "Restored",
+    "check_member",
+    "checked",
+    "drop_all_tables",
+    "extract",
+    "home_truth",
+    "index_tables",
+    "restore",
+    "set_modes",
+]

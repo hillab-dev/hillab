@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -214,14 +213,3 @@ def test_daemon_listen_overrides_the_config(tmp_path, monkeypatch):
     assert seen == ["0.0.0.0:9000", "127.0.0.1:8470"]
     bad = runner.invoke(app, [*args, "--listen", "nope"])
     assert bad.exit_code == 2 and "HOST:PORT" in bad.output
-
-
-def test_stub_commands_say_they_are_not_built(tmp_path: Path):
-    runner = CliRunner()
-    for args, stream in (
-        (["backup"], "O"),
-        (["restore"], "O"),
-        (["health"], "O"),
-    ):
-        r = runner.invoke(app, args)
-        assert r.exit_code == 2 and f"stream {stream}" in r.output, (args, r.output)

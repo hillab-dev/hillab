@@ -1,0 +1,56 @@
+# A daily backup of the coordinator's home (decision 0017, section 3.9), started by
+# jigworks-backup.timer. It runs while the daemon runs: `jigworks backup` is taken online.
+#
+# Archives go to /var/lib/jigworks-backups (0700); the newest KEEP stay. Copy them off the
+# machine (rsync, restic, your backup system): a backup on the same disk isn't one. With
+# AGE_RECIPIENT set, each archive is encrypted with age (install it: apt install age).
+# Settings in /etc/jigworks/backup.env, for example:
+#
+#   KEEP=30
+#   AGE_RECIPIENT=age1...
+
+[Unit]
+Description=Jigworks backup
+Documentation=https://jigworks-dev.github.io/jigworks/deploying/#backups
+
+[Service]
+Type=oneshot
+User=jigworks
+Group=jigworks
+StateDirectory=jigworks jigworks-backups
+StateDirectoryMode=0700
+Environment=JIGWORKS_HOME=%S/jigworks
+Environment=BACKUP_DIR=%S/jigworks-backups
+Environment=KEEP=14
+Environment=AGE_RECIPIENT=
+EnvironmentFile=-/etc/jigworks/env
+EnvironmentFile=-/etc/jigworks/backup.env
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+ExecStart=/bin/bash -euo pipefail -c '\
+  f="$${BACKUP_DIR}/jigworks-$$(date -u +%%Y-%%m-%%dT%%H%%M%%SZ).tgz"; \
+  if [ -n "$${AGE_RECIPIENT}" ]; then \
+    /opt/jigworks/bin/jigworks backup -o - | age -r "$${AGE_RECIPIENT}" > "$$f.age.partial"; \
+    mv "$$f.age.partial" "$$f.age"; \
+  else \
+    /opt/jigworks/bin/jigworks backup -o "$$f"; \
+  fi'
+ExecStartPost=/bin/bash -euo pipefail -c '\
+  ls -1t "$${BACKUP_DIR}"/jigworks-*.tgz* | tail -n +$$((KEEP + 1)) | xargs -r rm -f --'
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+CapabilityBoundingSet=

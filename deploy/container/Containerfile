@@ -1,0 +1,60 @@
+# syntax=docker/dockerfile:1
+#
+# The coordinator image, ghcr.io/jigworks-dev/jigworks (decision 0017, section 3.2).
+#
+# It runs `jigworks daemon` for a coordinator whose config.yaml sets `execution.local: false`:
+# jobs run on workers and stations on agents, so it needs no toolchains or USB, only git (and
+# ssh for git@ URLs). Agents and workers keep their own installs. See docs/deploying.md.
+#
+# Built from the release's own wheel, which must be the only one in dist/:
+#   uv build --wheel
+#   docker build -f deploy/container/Containerfile -t jigworks .     (or podman build)
+
+# Pinned by digest (python:3.12-slim-bookworm). To move it: docker buildx imagetools inspect
+# python:3.12-slim-bookworm, and use the index digest it prints.
+ARG BASE=python:3.12-slim-bookworm@sha256:PIN-THE-DIGEST
+FROM ${BASE}
+
+ARG VERSION=0.0.0
+ARG REVISION=unknown
+LABEL org.opencontainers.image.title="jigworks" \
+      org.opencontainers.image.description="The Jigworks coordinator: jigworks daemon" \
+      org.opencontainers.image.source="https://github.com/jigworks-dev/jigworks" \
+      org.opencontainers.image.documentation="https://jigworks-dev.github.io/jigworks/deploying/" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_ROOT_USER_ACTION=ignore \
+    JIGWORKS_HOME=/var/lib/jigworks
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git openssh-client ca-certificates tini \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --system --gid 10001 jigworks \
+ && useradd --system --uid 10001 --gid 10001 --no-create-home \
+        --home-dir /var/lib/jigworks --shell /usr/sbin/nologin jigworks \
+ && install -d -o 10001 -g 10001 -m 0700 /var/lib/jigworks
+
+RUN --mount=type=bind,source=dist,target=/tmp/dist \
+    set -eu; \
+    set -- /tmp/dist/jigworks-*.whl; \
+    if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "need exactly one jigworks wheel in dist/" >&2; exit 1; fi; \
+    pip install "$1[postgres]"; \
+    jigworks --version
+
+USER 10001:10001
+WORKDIR /var/lib/jigworks
+VOLUME ["/var/lib/jigworks"]
+EXPOSE 8470
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD ["jigworks", "health", "--ready"]
+
+ENTRYPOINT ["tini", "--", "jigworks"]
+CMD ["daemon", "--listen", "0.0.0.0:8470"]

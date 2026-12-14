@@ -114,6 +114,12 @@ After every job and lease, stations with a canary are reflashed with it
   anything polling wouldn't.
 * An override (`jigworks override`) is refused unless every failed or broken job has only
   station diagnoses; the run records who and why.
+* `/healthz` and `/readyz` need no token, like `/hooks`; they answer with a status and codes
+  (`starting`, `stopping`, `index`, `audit`), never a message.
+* A backup (`jigworks backup`) holds tokens' hashes, agents' keys and secrets' values (unless
+  `--no-secrets`): encrypt it before it leaves the machine (`age`, `gpg`). It never holds the
+  index. A restore refuses links, absolute names, `..` and devices in the archive and checks
+  every file's hash before anything moves into place ([Deploying](deploying.md#restore)).
 
 ## People, secrets and the audit log (decision 0016)
 

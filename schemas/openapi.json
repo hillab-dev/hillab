@@ -1001,6 +1001,19 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "Health": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
       "HistoryOut": {
         "properties": {
           "plan": {
@@ -1925,6 +1938,33 @@
           "name"
         ],
         "title": "PhaseRecord",
+        "type": "object"
+      },
+      "Readiness": {
+        "properties": {
+          "failing": {
+            "items": {
+              "enum": [
+                "starting",
+                "stopping",
+                "index",
+                "audit"
+              ],
+              "type": "string"
+            },
+            "title": "Failing",
+            "type": "array"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ready",
+          "failing"
+        ],
+        "title": "Readiness",
         "type": "object"
       },
       "ReproRequest": {
@@ -3881,6 +3921,38 @@
         "x-jigworks-scope": "admin"
       }
     },
+    "/healthz": {
+      "get": {
+        "description": "Liveness: 200 while the daemon serves and isn't stopping, else 503. Public.",
+        "operationId": "healthz_healthz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Stopping."
+          }
+        },
+        "summary": "Healthz",
+        "tags": [
+          "health"
+        ]
+      }
+    },
     "/hooks": {
       "post": {
         "description": "Forge webhooks (GitHub, GitLab, Forgejo/Gitea), verified by the repo's shared secret\ninstead of a token: a push makes the daemon poll that repo now.",
@@ -4334,6 +4406,38 @@
         "summary": "Lease Heartbeat",
         "x-jigworks-action": "lease",
         "x-jigworks-scope": "lab"
+      }
+    },
+    "/readyz": {
+      "get": {
+        "description": "Readiness: 200 once started, with the index answering and the audit log writable;\nelse 503 and the failing checks' codes (``starting``, ``stopping``, ``index``,\n``audit``). Public.",
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "Not ready: the failing checks."
+          }
+        },
+        "summary": "Readyz",
+        "tags": [
+          "health"
+        ]
       }
     },
     "/runs": {

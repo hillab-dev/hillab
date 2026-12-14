@@ -89,6 +89,10 @@ On Linux, a systemd user unit (in the [bench guide](bench-guide.md#run-the-daemo
 with secrets in an `EnvironmentFile` (mode 0600) rather than in `config.yaml`. On macOS, see
 [macOS](macos.md). `SIGTERM` stops it like Ctrl-C: running jobs finish their station teardown.
 
+A coordinator whose jobs run on workers and stations on agents can run from the container
+image or as a hardened system unit instead: see [Deploying a coordinator](deploying.md), which
+also covers `/healthz`, `/readyz` and `jigworks health`.
+
 Check on it with `jigworks status`, `jigworks lab list` and the report. A station that keeps
 failing is quarantined (and announced, if `notify` is set); `jigworks lab requalify <station>`
 returns it once fixed.
@@ -384,6 +388,11 @@ The index remembers which results tree it belongs to. Pointed at another home's 
 copied `JIGWORKS_INDEX_URL`, say), the daemon refuses to start: rebuild the index, or point it
 at the right database.
 
+`jigworks backup` takes all of it in one archive while the daemon runs, and
+`jigworks restore` puts it back into an empty home and index (rebuilding the index itself):
+see [Deploying: backups](deploying.md#backups) and [restore](deploying.md#restore), and
+practise with the [restore drill](deploying.md#the-restore-drill).
+
 Results are kept until you remove them; a run's directory can be deleted (then rebuild the
 index). Builds keep the last `build_cache_size` build directories.
 
@@ -460,11 +469,20 @@ records and the audit log only: tokens, agents, secrets and logins come from a b
 
 ## Upgrading
 
+Take a backup first (`jigworks backup`): an upgrade migrates the index forward, and an older
+Jigworks refuses an index a newer one wrote, so going back means restoring.
+
 ```sh
+jigworks backup -o ~/jw-before-upgrade.tgz
 systemctl --user stop jigworks          # running jobs finish their teardown
 pip install -U "jigworks[hardware]"     # in the daemon's environment; then each agent's
 systemctl --user start jigworks
 ```
+
+With the [system unit](deploying.md#a-system-service), `sudo /opt/jigworks/bin/pip install -U
+"jigworks[postgres]"` and `sudo systemctl restart jigworks`. With the
+[image](deploying.md#the-image), pull the new tag and recreate the container on the same
+volume (`docker compose pull && docker compose up -d`). Then check `jigworks health --ready`.
 
 Read the [changelog](changelog.md) first for anything that needs a change to `config.yaml`,
 plans or inventories. Records carry a `schema_version` (`1` so far).

@@ -58,6 +58,9 @@ PUBLIC = {
     "/": "the landing page after a login: who the caller is, as /auth/session",
     "/auth/device": "a CLI's device login, and its approval page",
     "/auth/device/token": "the CLI's poll for its session",
+    # health (decision 0017, section 3.6): probes carry no token; codes only
+    "/healthz": "liveness for a load balancer, container runtime or systemd",
+    "/readyz": "readiness for the same",
 }
 
 

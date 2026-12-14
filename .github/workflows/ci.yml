@@ -69,6 +69,93 @@ jobs:
       - run: uv sync --group dev --extra postgres
       - run: uv run pytest
 
+  image:
+    # The coordinator image (decision 0017, section 3.2), built from this commit's wheel: it
+    # turns healthy with a SQLite home and with PostgreSQL, stops cleanly on SIGTERM; and the
+    # systemd units in deploy/systemd verify.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: jigworks
+          POSTGRES_PASSWORD: jigworks
+          POSTGRES_DB: jigworks
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U jigworks" --health-interval 2s --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # hatch-vcs needs the tags
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv build --wheel
+      - name: the base image is pinned by digest
+        run: |
+          grep -Eq '^ARG BASE=python:3\.12-slim-bookworm@sha256:[0-9a-f]{64}$' deploy/container/Containerfile \
+            || { echo "::error::pin deploy/container/Containerfile's BASE by digest"; exit 1; }
+      - name: build
+        run: |
+          docker build -f deploy/container/Containerfile \
+            --build-arg VERSION="$(ls dist/*.whl | sed -E 's#^dist/jigworks-([^-]+)-.*#\1#')" \
+            --build-arg REVISION="${GITHUB_SHA}" -t jigworks:ci .
+      - name: the version inside, the user, the labels
+        run: |
+          docker run --rm jigworks:ci --version
+          test "$(docker run --rm --entrypoint id jigworks:ci -u)" = 10001
+          docker image inspect jigworks:ci \
+            --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' | grep -qx "${GITHUB_SHA}"
+      - name: healthy with a SQLite home
+        run: |
+          docker run -d --name jw-sqlite -p 127.0.0.1:18470:8470 \
+            --health-interval 2s --health-start-period 5s jigworks:ci
+          for i in $(seq 1 60); do
+            s=$(docker inspect --format '{{.State.Health.Status}}' jw-sqlite)
+            [ "$s" = healthy ] && break
+            sleep 1
+          done
+          docker logs jw-sqlite
+          test "$s" = healthy
+          curl -fsS http://127.0.0.1:18470/healthz
+          curl -fsS http://127.0.0.1:18470/readyz | grep -q '"ready":true'
+          docker exec jw-sqlite jigworks health --ready
+          docker stop -t 60 jw-sqlite
+          test "$(docker inspect --format '{{.State.ExitCode}}' jw-sqlite)" = 0
+      - name: healthy with PostgreSQL
+        run: |
+          docker run -d --name jw-pg --network host \
+            -e JIGWORKS_INDEX_URL=postgresql+psycopg://jigworks:jigworks@127.0.0.1:5432/jigworks \
+            --health-interval 2s --health-start-period 5s \
+            jigworks:ci daemon --listen 127.0.0.1:18471
+          for i in $(seq 1 60); do
+            s=$(docker inspect --format '{{.State.Health.Status}}' jw-pg)
+            [ "$s" = healthy ] && break
+            sleep 1
+          done
+          docker logs jw-pg
+          test "$s" = healthy
+          curl -fsS http://127.0.0.1:18471/readyz | grep -q '"ready":true'
+          PGPASSWORD=jigworks psql -h 127.0.0.1 -U jigworks -d jigworks -tAc \
+            "select count(*) from information_schema.tables where table_name = 'run'" | grep -qx 1
+          docker stop -t 60 jw-pg
+      - name: backup and restore inside the image
+        run: |
+          docker run -d --name jw-src jigworks:ci
+          sleep 3
+          docker exec jw-src jigworks backup -o /tmp/b.tgz
+          docker cp jw-src:/tmp/b.tgz b.tgz
+          docker stop jw-src
+          docker run --rm -i jigworks:ci restore - < b.tgz
+      - name: the systemd units verify
+        run: |
+          sudo python3 -m venv /opt/jigworks
+          sudo /opt/jigworks/bin/pip install dist/*.whl
+          systemd-analyze verify deploy/systemd/jigworks.service \
+            deploy/systemd/jigworks-backup.service deploy/systemd/jigworks-backup.timer
+
   remote:
     # The same suite with every fake-lab station behind a loopback `jigworks agent` (M5),
     # reached at its URL ("1") or through the tunnel it dials out on ("tunnel", D39).
