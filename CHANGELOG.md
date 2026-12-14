@@ -2,7 +2,12 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.16.1 (Phase 3 M6 tools: audit reconcile, the two-lab soak, the fork-PR kit)
+
+Tools for milestone M6 ([decision 0018](docs/decisions/0018-second-lab-and-production-prs.md)):
+`jigworks audit reconcile`, and bench scripts for the two-lab soak, the lab boundary and a live
+fork PR. Runs without a daemon now write the audit log, and a CI job runs the sandbox's
+conformance suite in rootless Podman, which found and fixed two bugs below.
 
 * Fixed: two sandboxed jobs starting at once on a worker could fail `sandbox_setup_failed`
   ("No such file or directory" moving the Jigworks wheel), as both wrote it to the same
