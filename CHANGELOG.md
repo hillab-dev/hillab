@@ -2,6 +2,12 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+* `deploy/systemd/jigworks-admin` runs a command as the system unit's service user with the
+  unit's settings, so an operator can run `status`, `token` or `approve` against a coordinator
+  whose home is private to that user (docs: deploying, "Running commands").
+
 ## 0.16.0 (Phase 3 M5: fair share and the production coordinator)
 
 Phase 3 M5 ([decision 0017](docs/decisions/0017-fair-share-and-production-store.md)): fair

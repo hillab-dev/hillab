@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# jigworks-admin: run a jigworks command as the coordinator's service user, with the system
+# unit's settings (deploy/systemd/jigworks.service), e.g.  jigworks-admin status
+# The home is the service user's only, so commands that read it (status, lab, token, approve,
+# report, backup) run as that user. See docs/deploying.md, "Running commands".
+#
+#   sudo install -m 0755 jigworks-admin /usr/local/bin/
+#   # /etc/jigworks and its env file readable by the service user's group:
+#   sudo chgrp jigworks /etc/jigworks /etc/jigworks/env
+#   sudo chmod 0750 /etc/jigworks && sudo chmod 0640 /etc/jigworks/env
+#   # optional, no password for one operator (only this script, only as jigworks):
+#   echo 'alice ALL=(jigworks) NOPASSWD: /usr/local/bin/jigworks-admin' |
+#     sudo tee /etc/sudoers.d/jigworks-admin && sudo chmod 0440 /etc/sudoers.d/jigworks-admin
+set -euo pipefail
+SELF=/usr/local/bin/jigworks-admin
+if [ "$(id -un)" != jigworks ]; then
+  exec sudo -u jigworks -- "$SELF" "$@"
+fi
+# the unit's EnvironmentFile: KEY=value lines, taken literally (no shell expansion)
+if [ -r /etc/jigworks/env ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in '' | '#'*) continue ;; esac
+    [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && export "$line"
+  done < /etc/jigworks/env
+fi
+export JIGWORKS_HOME=/var/lib/jigworks JIGWORKS_LOCK_DIR=/run/jigworks/locks
+umask 077
+cd "$JIGWORKS_HOME"
+exec /opt/jigworks/bin/jigworks "$@"

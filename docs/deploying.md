@@ -122,6 +122,32 @@ add the serial and USB groups (`SupplementaryGroups=dialout plugdev`), add `AF_N
 fine; toolchains elsewhere need `ReadOnlyPaths=` or `ProtectHome=read-only`. Most such labs are
 better served by the bench guide's user unit.
 
+### Running commands
+
+The home is the service user's only, so commands that read it (`status`, `lab`, `token`,
+`approve`, `report`, `backup`) run as that user, with the unit's environment.
+[`deploy/systemd/jigworks-admin`](https://github.com/jigworks-dev/jigworks/blob/main/deploy/systemd/jigworks-admin)
+does that: it reads `/etc/jigworks/env`, sets the unit's home and lock directory, and runs
+`/opt/jigworks/bin/jigworks` as `jigworks`.
+
+```sh
+sudo install -m 0755 deploy/systemd/jigworks-admin /usr/local/bin/
+sudo chgrp jigworks /etc/jigworks /etc/jigworks/env      # readable by the service user
+sudo chmod 0750 /etc/jigworks && sudo chmod 0640 /etc/jigworks/env
+jigworks-admin status                                     # sudo asks for your password
+```
+
+To spare one operator the password, allow only this script, only as `jigworks`:
+
+```sh
+echo 'alice ALL=(jigworks) NOPASSWD: /usr/local/bin/jigworks-admin' |
+  sudo tee /etc/sudoers.d/jigworks-admin && sudo chmod 0440 /etc/sudoers.d/jigworks-admin
+```
+
+That gives the operator the whole coordinator (tokens, approvals, overrides) without a
+password, which is what running it from their own account gave before. Commands that talk to
+the API (`submit`, `history --url`) need no wrapper, only a token.
+
 ## Health
 
 Two public routes (no token: a load balancer or container runtime asks without one), on the
