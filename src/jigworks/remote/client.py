@@ -365,6 +365,12 @@ class RemoteConsole(Console):
         self.port = f"agent://{lease.client.ref.name}/{role}"  # never a local path
         self._playout = Playout(self._deliver, PLAYOUT_S)
         lease.on_lost.append(self._set_gone)
+        # Silence since a command, judged on the agent's clock: output that left the board
+        # before the command can reach us after it (a late boot banner), and must not count.
+        self._writes = 0  # commands written to the stream
+        self._acks: list[float] = []  # the agent's time each was sent, in order
+        self._expect_from = 0  # the first command since the last expect began
+        self._spoke_at: float | None = None  # the agent's time of the latest non-blank chunk
 
     def _open(self) -> None:
         from websockets.sync.client import connect, unix_connect
@@ -407,8 +413,13 @@ class RemoteConsole(Console):
             for raw in ws:
                 msg = json.loads(raw)
                 if msg.get("t") == "data":
-                    self._playout.push("data", msg["d"], msg.get("at"))
+                    at = msg.get("at")
+                    if at is not None and msg["d"].strip():
+                        self._spoke_at = at if self._spoke_at is None else max(self._spoke_at, at)
+                    self._playout.push("data", msg["d"], at)
                 elif msg.get("t") == "sent":
+                    if msg.get("at") is not None:
+                        self._acks.append(msg["at"])
                     # the agent wrote it then: on the playout's timeline, like the output it answers
                     sent = self._playout.local_time(msg.get("at"))
                     if sent is not None:
@@ -433,17 +444,29 @@ class RemoteConsole(Console):
 
     def expect(self, pattern: str | re.Pattern[str], timeout: str | float = 10) -> re.Match[str]:
         start = time.monotonic()
+        first, self._expect_from = self._expect_from, self._writes
         try:
             return super().expect(pattern, timeout)
         except ExpectTimeout as e:
             # Quiet because the board is, or because the network held its output up?
             trouble = self._lease.link_trouble(start)
             if trouble is None:
+                if not e.silent and e.received_any and self._silent_since(first):
+                    raise ExpectTimeout(
+                        e.pattern, e.timeout, e.received_any, e.tail, silent=True
+                    ) from None
                 raise
             raise AgentUnreachable(
                 f"no {e.pattern!r} on the console of {self._role} within {e.timeout:g}s while "
                 f"{trouble}"
             ) from e
+
+    def _silent_since(self, first: int) -> bool:
+        """Nothing left the board after command ``first`` went out (both on the agent's clock).
+        False when there was no command, or the agent hasn't said when it sent it."""
+        if first >= self._writes or first >= len(self._acks):
+            return False
+        return self._spoke_at is None or self._spoke_at <= self._acks[first]
 
     def mark(self) -> None:
         self._playout.flush()
@@ -461,6 +484,7 @@ class RemoteConsole(Console):
             raise self._lease.lost
         try:
             self._ws.send(data)
+            self._writes += 1
         except Exception as e:
             raise AgentUnreachable(
                 f"sending to the console on agent {self._lease.client.ref.name}: {e}"

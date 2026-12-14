@@ -519,6 +519,56 @@ def test_mark_flushes_buffered_output():
     po.close()
 
 
+def _remote_console():
+    """A RemoteConsole, and a function that feeds it messages as if from the agent, offline."""
+    import json
+    from types import SimpleNamespace
+
+    from jigworks.remote.client import RemoteConsole
+    from jigworks.station.drivers.base import ActionLog
+
+    lease = SimpleNamespace(
+        client=SimpleNamespace(ref=SimpleNamespace(name="a")),
+        on_lost=[],
+        lost=None,
+        link_trouble=lambda start: None,
+    )
+    con = RemoteConsole(lease, "dut", None, ActionLog())  # type: ignore[arg-type]
+    con._opened = True
+    con._ws = SimpleNamespace(send=lambda data: None)
+
+    def stream(items):
+        con._ws = [json.dumps(m) for m in items]
+        con._closed = True  # the list ends; that isn't the agent going away
+        con._read()
+        con._closed = False
+        con._ws = SimpleNamespace(send=lambda data: None)
+        con._playout.flush()
+
+    return con, stream
+
+
+def test_a_late_banner_does_not_hide_a_board_that_went_silent_after_the_command():
+    # CI (remote mode): the boot banner left the board before the test's command but reached
+    # the coordinator after it, so a hung firmware read as "answered something, then timed out"
+    # (expect_timeout, a code failure at once) instead of silence (retried, then hang_confirmed).
+    from jigworks.station.drivers.base import ExpectTimeout
+
+    con, stream = _remote_console()
+    con.send("ping\n")
+    stream([{"t": "sent", "at": 2.0}, {"t": "data", "d": "*** Booting Zephyr\n", "at": 1.0}])
+    with pytest.raises(ExpectTimeout) as e:
+        con.expect("pong", timeout=0.2)
+    assert e.value.silent
+
+    # an answer after the command, however wrong, isn't silence
+    con.send("ping\n")
+    stream([{"t": "sent", "at": 3.0}, {"t": "data", "d": "error: unknown command\n", "at": 3.1}])
+    with pytest.raises(ExpectTimeout) as e:
+        con.expect("pong", timeout=0.2)
+    assert not e.value.silent
+
+
 def test_console_playout_keeps_spacing_when_latency_drops():
     # Tailscale: the first chunks are slow, later ones fast. Re-estimating the clock offset
     # from the fastest chunk mid-stream bunched the ticks together (478 ms for 500 ms).

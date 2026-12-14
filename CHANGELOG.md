@@ -310,6 +310,13 @@ Fresh reviewers checked the fixes above; these closed what they found.
 * A worker killed after an attempt with secrets wrote its record but before the redaction pass
   also has that attempt removed at its next start.
 
+### Fixed
+
+* A firmware that hangs on a station behind an agent is confirmed a hang again
+  (`hang_confirmed`), not failed at once with `expect_timeout`: output that left the board
+  before the test's command but reached the coordinator after it (a late boot banner) no longer
+  counts as an answer. Silence after a command is judged on the agent's clock.
+
 **Upgrading** (from 0.14 or earlier, coordinators):
 
 * Agents and workers registered before this release have no owner, so the coordinator refuses
