@@ -47,7 +47,7 @@ schema. Secrets can be `env:NAME` to read the environment.
 
 ```yaml
 schema_version: "1"
-inventory: /srv/lab            # the lab inventory (file or directory); default: none
+inventory: /srv/lab            # the lab inventory (file or directory; relative: to the home); default: none
 repos:
   - url: https://github.com/acme/fw.git
     poll_interval: 60s

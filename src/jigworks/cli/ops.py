@@ -48,8 +48,7 @@ def backup(
 
     The index isn't in it: a restore rebuilds it. Encrypt it outside Jigworks:
     jigworks backup -o - | age -r age1... > jw.tgz.age"""
-    from jigworks.ops.backup import backup as take
-    from jigworks.ops.backup import default_name, to_file
+    from jigworks.ops.backup import BackupError
 
     h = Home.resolve(home)
     if not h.root.is_dir():
@@ -60,6 +59,24 @@ def backup(
     except Exception as e:
         typer.echo(f"config.yaml: {e}", err=True)
         raise typer.Exit(2) from e
+    try:
+        _backup(h, config, output, with_artifacts, no_secrets, json_out)
+    except BackupError as e:
+        typer.echo(f"no backup: {e}", err=True)
+        raise typer.Exit(2) from e
+
+
+def _backup(
+    h: Home,
+    config: Any,
+    output: str | None,
+    with_artifacts: bool,
+    no_secrets: bool,
+    json_out: bool,
+) -> None:
+    from jigworks.ops.backup import backup as take
+    from jigworks.ops.backup import default_name, to_file
+
     if output == "-":
         if json_out:
             typer.echo("--json needs -o FILE: the archive goes to stdout", err=True)
@@ -99,12 +116,17 @@ def backup(
             "backup",
             {
                 "file": where,
+                "path": where,
                 "files": len(manifest.members),
                 "bytes": size,
                 "runs": manifest.runs,
+                "queued": manifest.queued,
+                "counts": manifest.counts,
+                "counts_before": manifest.counts_before,
                 "created": manifest.created,
                 "settled": manifest.settled,
                 "left_out": manifest.left_out,
+                "notes": manifest.notes,
             },
         )
         return
@@ -116,6 +138,8 @@ def backup(
     )
     for note in manifest.left_out:
         print(f"left out: {note}", file=out)
+    for note in manifest.notes:
+        print(f"warning: {note}", file=sys.stderr)
     if not manifest.settled:
         print("note: runs wrote while it was taken; a restore allows for that", file=out)
 
@@ -137,7 +161,7 @@ def restore(
     Runs that were queued or running end as error; the index is rebuilt, the audit log
     verified and the counts compared with the backup's. Exit 1 if any check fails."""
     from jigworks.ops.manifest import ManifestError
-    from jigworks.ops.restore import BadArchive, RestoreRefused
+    from jigworks.ops.restore import BadArchive, PartiallyRestored, RestoreRefused
     from jigworks.ops.restore import restore as put_back
 
     h = Home.resolve(home)
@@ -156,6 +180,9 @@ def restore(
         raise typer.Exit(2) from e
     except (BadArchive, ManifestError) as e:
         typer.echo(f"not restored: {e}", err=True)
+        raise typer.Exit(1) from e
+    except PartiallyRestored as e:
+        typer.echo(str(e), err=True)
         raise typer.Exit(1) from e
     if json_out:
         emit_json("restore", result.to_json(), ok=result.ok)

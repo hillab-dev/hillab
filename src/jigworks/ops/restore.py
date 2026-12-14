@@ -9,8 +9,10 @@ and verified; the counts are compared with the manifest; ``home.restored`` is re
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
+import re
 import secrets
 import shutil
 import tarfile
@@ -19,12 +21,12 @@ from pathlib import Path, PurePosixPath
 from typing import IO, Any
 
 from jigworks.home import Config, Home
-from jigworks.ops.backup import EXTERNAL
+from jigworks.ops.backup import EXTERNAL, member_name_ok
 from jigworks.ops.manifest import NAME, Manifest, ManifestError
 
 # directories and files that hold credentials or the log: owner only
 PRIVATE_DIRS = ("audit", "secrets", "auth", "agents")
-PRIVATE_FILES = ("tokens.json",)
+PRIVATE_FILES = ("tokens.json", "config.yaml")
 
 
 class RestoreRefused(Exception):
@@ -33,6 +35,12 @@ class RestoreRefused(Exception):
 
 class BadArchive(Exception):
     """The archive is broken, tampered with or unsafe (exit 1): nothing was put in place."""
+
+
+class PartiallyRestored(Exception):
+    """Putting the files in place failed after the home was changed (exit 1): what's there is
+    part of the backup, maybe after ``--force`` emptied the home. Fix the cause and restore
+    again with ``--force``."""
 
 
 @dataclass
@@ -144,15 +152,28 @@ def home_truth(home: Home, config: Config) -> list[Path]:
     return found
 
 
-def _clear_home(home: Home, config: Config, with_artifacts: bool) -> None:
+def _to_clear(home: Home, config: Config, with_artifacts: bool) -> list[Path]:
+    """What ``--force`` removes: the durable paths inside the home (never the home itself, nor
+    a path whose real place is outside it)."""
     from jigworks.store import durable
 
     paths = [d.path for d in durable(home, config)]
     if with_artifacts:
         paths.append(home.artifacts)
+    root = home.root.resolve()
+    out = []
     for p in paths:
         if not p.is_relative_to(home.root):
             continue
+        real = p.parent.resolve() / p.name  # p itself may be a link: that's what goes
+        if real == root or not real.is_relative_to(root):
+            continue
+        out.append(p)
+    return out
+
+
+def _clear_home(paths: list[Path]) -> None:
+    for p in paths:
         if p.is_dir() and not p.is_symlink():
             shutil.rmtree(p)
         else:
@@ -209,9 +230,42 @@ def _write(src: IO[bytes], path: Path, mode: int) -> str:
     return h.hexdigest()
 
 
-def extract(fileobj: IO[bytes], staging: Path, *, use_filter: bool = True) -> Manifest:
+def allowed_roots(manifest: Manifest, home: Home) -> list[str]:
+    """Where a restore may write, by archive names: the durable paths (the fixed ones, and an
+    inventory inside the home that the manifest lists, if it isn't a cache, the index or a lock),
+    ``external/N`` and, with ``with_artifacts``, ``artifacts``. Raises BadArchive."""
+    from jigworks.store import durable, not_durable_name
+
+    roots = [d.path.relative_to(home.root).as_posix() for d in durable(home, Config())]
+    for name in manifest.durable or []:
+        if name in roots:
+            continue
+        top = PurePosixPath(name).parts[0] if member_name_ok(name) else ""
+        if not top or not_durable_name(top):
+            raise BadArchive(
+                f"the manifest lists {name!r} as durable: a restore doesn't write there"
+            )
+        roots.append(name)
+    for prefix in manifest.external:
+        if not re.fullmatch(rf"{EXTERNAL}/[0-9]+", prefix):
+            raise BadArchive(f"the manifest lists {prefix!r} as external: not {EXTERNAL}/N")
+        roots.append(prefix)
+    if manifest.with_artifacts:
+        roots.append(home.artifacts.name)
+    return roots
+
+
+def _under(name: str, roots: list[str]) -> bool:
+    return any(name == r or name.startswith(r + "/") for r in roots)
+
+
+def extract(
+    fileobj: IO[bytes], staging: Path, *, use_filter: bool = True, home: Home | None = None
+) -> Manifest:
     """Every member of the archive into ``staging``, checked against the manifest (its first
-    member). Raises BadArchive or ManifestError."""
+    member) and, given ``home``, against where a restore may write (``allowed_roots``). Raises
+    BadArchive or ManifestError."""
+    roots: list[str] | None = None
     try:
         tar = tarfile.open(fileobj=fileobj, mode="r|gz")  # noqa: SIM115  (closed below)
     except (tarfile.TarError, OSError, EOFError) as e:
@@ -227,10 +281,14 @@ def extract(fileobj: IO[bytes], staging: Path, *, use_filter: bool = True) -> Ma
                     f = tar.extractfile(m)
                     assert f is not None
                     manifest = Manifest.from_bytes(f.read())
+                    if home is not None:
+                        roots = allowed_roots(manifest, home)
                     continue
                 m = checked(m, staging, use_filter=use_filter)
                 if m.isdir():
                     continue
+                if roots is not None and not _under(m.name, roots):
+                    raise BadArchive(f"{m.name}: refused (not a path a backup keeps)")
                 if m.name in seen or m.name == NAME:
                     raise BadArchive(f"{m.name}: twice in the archive")
                 f = tar.extractfile(m)
@@ -274,16 +332,85 @@ def set_modes(home: Home) -> None:
             os.chmod(p, 0o600)
 
 
-def _place(staging: Path, home: Home) -> int:
-    """Move every staged file into the home; returns how many."""
+def _staged(staging: Path) -> list[Path]:
+    """The staged files, by their paths relative to ``staging``."""
+    return sorted(
+        (Path(dirpath) / f).relative_to(staging)
+        for dirpath, _, filenames in os.walk(staging)
+        for f in filenames
+    )
+
+
+def _gone(p: Path, cleared: list[Path]) -> bool:
+    return any(p == c or p.is_relative_to(c) for c in cleared)
+
+
+def preflight(staging: Path, home: Home, files: list[Path], cleared: list[Path]) -> bool:
+    """Before the home changes: nothing that stays (``cleared`` goes first) is in the way of a
+    file to place (a directory where a file goes, a file where a directory goes). Returns
+    whether a file must be copied rather than renamed (a destination on another file system
+    than ``staging``). Raises RestoreRefused."""
+    dev = staging.stat().st_dev
+    copy = False
+    checked_dirs: set[Path] = set()
+    for rel in files:
+        dest = home.root / rel
+        if dest.exists() and not _gone(dest, cleared) and dest.is_dir() and not dest.is_symlink():
+            raise RestoreRefused(f"{dest} is a directory, where the backup has a file")
+        parent = dest.parent
+        if parent in checked_dirs:
+            continue
+        checked_dirs.add(parent)
+        q = parent
+        while not q.exists() or _gone(q, cleared):  # the nearest that stays
+            q = q.parent
+        if not q.is_dir():
+            raise RestoreRefused(f"{q} is a file, where the backup has a directory")
+        copy = copy or q.stat().st_dev != dev
+    return copy
+
+
+def _copy(src: Path, dest: Path) -> None:
+    """``src`` to ``dest`` across file systems: a hidden temporary copy, synced, renamed."""
+    tmp = dest.with_name(f".{dest.name}.{secrets.token_hex(4)}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as out, src.open("rb") as f:
+            shutil.copyfileobj(f, out, 1 << 20)
+            out.flush()
+            os.fsync(out.fileno())
+        shutil.copymode(src, tmp)
+        os.replace(tmp, dest)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+    src.unlink()
+
+
+def _place(staging: Path, home: Home, files: list[Path], *, copy: bool = False) -> int:
+    """Move every staged file into the home (copy: across file systems, as also on EXDEV);
+    returns how many. Raises PartiallyRestored."""
     n = 0
-    for dirpath, _, filenames in os.walk(staging):
-        for f in filenames:
-            src = Path(dirpath) / f
-            dest = home.root / src.relative_to(staging)
+    for rel in files:
+        src, dest = staging / rel, home.root / rel
+        try:
             dest.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(src, dest)
-            n += 1
+            if copy:
+                _copy(src, dest)
+            else:
+                try:
+                    os.replace(src, dest)
+                except OSError as e:
+                    if e.errno != errno.EXDEV:
+                        raise
+                    copy = True
+                    _copy(src, dest)
+        except OSError as e:
+            raise PartiallyRestored(
+                f"home partially restored: {n} of {len(files)} files in place, then "
+                f"{rel.as_posix()}: {e}; fix that and restore again with --force"
+            ) from e
+        n += 1
     return n
 
 
@@ -348,12 +475,20 @@ def _restore_locked(home: Home, fileobj: IO[bytes], *, force: bool) -> Restored:
     staging = home.root / f".restore-{secrets.token_hex(6)}"
     staging.mkdir(mode=0o700)
     try:
-        manifest = extract(fileobj, staging)
+        manifest = extract(fileobj, staging, home=home)
+        staged = _staged(staging)
+        cleared = _to_clear(home, config, manifest.with_artifacts) if force else []
+        copy = preflight(staging, home, staged, cleared)
         # all checked: now the home and the index change
         if force:
-            _clear_home(home, config, manifest.with_artifacts)
+            try:
+                _clear_home(cleared)
+            except OSError as e:
+                raise PartiallyRestored(
+                    f"home partially restored: emptying it failed: {e}; nothing was put in place"
+                ) from e
             drop_all_tables(location)
-        files = _place(staging, home)
+        files = _place(staging, home, staged, copy=copy)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     result = Restored(manifest, files=files)
@@ -428,8 +563,10 @@ __all__ = [
     "EXTERNAL",
     "BadArchive",
     "ManifestError",
+    "PartiallyRestored",
     "RestoreRefused",
     "Restored",
+    "allowed_roots",
     "check_member",
     "checked",
     "drop_all_tables",

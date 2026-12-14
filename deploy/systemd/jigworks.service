@@ -33,8 +33,9 @@ ExecStart=/opt/jigworks/bin/jigworks daemon
 Restart=on-failure
 RestartSec=5s
 TimeoutStartSec=5min
-# SIGTERM: running jobs finish their station teardown (up to 60 s each)
-TimeoutStopSec=120
+# SIGTERM: running jobs finish their station teardown. The daemon waits up to 60 s for each
+# running run in turn, so a busy coordinator needs minutes: 10 covers ten runs at once.
+TimeoutStopSec=10min
 KillMode=mixed
 UMask=0077
 

@@ -42,33 +42,72 @@ def readiness(daemon: Any) -> list[str]:
     return failing
 
 
-def index_ok(daemon: Any, slow_s: float = INDEX_SLOW_S) -> bool:
+class _IndexProbe:
+    """``SELECT 1`` on one index, one at a time: callers meanwhile wait for the probe in flight,
+    and its result serves for ``CACHE_S`` after it ends. A hung database holds one thread, not
+    one per request."""
+
+    def __init__(self, index: Any):
+        self.index = index
+        self.lock = threading.Lock()
+        self.thread: threading.Thread | None = None
+        self.started = 0.0
+        self.result: bool | None = None
+        self.at = float("-inf")  # when the last probe ended
+
+    def _run(self, slow_s: float) -> None:
+        from sqlalchemy import text
+
+        t0 = time.monotonic()
+        try:
+            with self.index.engine.connect() as c:
+                c.execute(text("SELECT 1"))
+            ok = True
+        except Exception as e:
+            log.warning("readiness: the index: %s", e)
+            ok = False
+        with self.lock:
+            self.at = time.monotonic()
+            self.result = ok and self.at - t0 <= slow_s
+            self.thread = None
+
+    def check(self, slow_s: float, cache_s: float) -> bool:
+        with self.lock:
+            now = time.monotonic()
+            if self.thread is None:
+                if self.result is not None and now - self.at <= cache_s:
+                    return self.result
+                self.started = now
+                self.thread = threading.Thread(
+                    target=self._run, args=(slow_s,), name="readyz-index", daemon=True
+                )
+                self.thread.start()
+            t, started = self.thread, self.started
+        t.join(max(0.0, started + slow_s - time.monotonic()))
+        with self.lock:
+            if self.thread is t:  # still running: hung or slow
+                log.warning("readiness: the index didn't answer within %.1fs", slow_s)
+                return False
+            return bool(self.result)
+
+
+CACHE_S = 1.0
+_probes_lock = threading.Lock()
+
+
+def index_ok(daemon: Any, slow_s: float = INDEX_SLOW_S, cache_s: float = CACHE_S) -> bool:
     """``SELECT 1`` answered within ``slow_s``. Run on its own thread, so a hung database
-    makes the check fail in time instead of hanging the probe."""
+    makes the check fail in time instead of hanging the probe; one probe at a time per index,
+    its result reused for ``cache_s`` (``_IndexProbe``)."""
     index = getattr(daemon, "index", None)
     if index is None:
         return False
-    result: list[bool] = []
-
-    def probe() -> None:
-        from sqlalchemy import text
-
-        try:
-            with index.engine.connect() as c:
-                c.execute(text("SELECT 1"))
-            result.append(True)
-        except Exception as e:
-            log.warning("readiness: the index: %s", e)
-            result.append(False)
-
-    t0 = time.monotonic()
-    t = threading.Thread(target=probe, name="readyz-index", daemon=True)
-    t.start()
-    t.join(slow_s)
-    if t.is_alive() or not result:
-        log.warning("readiness: the index didn't answer within %.1fs", slow_s)
-        return False
-    return result[0] and time.monotonic() - t0 <= slow_s
+    with _probes_lock:
+        probe = getattr(daemon, "_readyz_probe", None)
+        if probe is None or probe.index is not index:
+            probe = _IndexProbe(index)
+            daemon._readyz_probe = probe
+    return probe.check(slow_s, cache_s)
 
 
 def audit_ok(daemon: Any) -> bool:

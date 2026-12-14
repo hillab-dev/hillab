@@ -81,14 +81,18 @@ jobs:
 
   image:
     # amd64 and arm64 (QEMU), tags X.Y.Z, X.Y and latest (X.Y and latest not for pre-releases).
-    # Signing and attestations come in M7 (D48).
-    needs: build
+    # After PyPI took the wheel, so `latest` never names a release PyPI refused. X.Y moves only to
+    # the highest X.Y.Z and latest only to the highest release: a backport tagged after a newer
+    # release moves neither backwards. Signing and attestations come in M7 (D48).
+    needs: [build, pypi]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the tags: is this the highest release?
       - uses: actions/download-artifact@v4
         with:
           name: dist
@@ -99,9 +103,17 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           img=ghcr.io/jigworks-dev/jigworks
           tags="$img:$v"
-          if [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            tags="$tags,$img:${v%.*},$img:latest"
+          final='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          if [[ "v$v" =~ $final ]]; then
+            highest() { git tag -l "$1" | grep -E "$final" | sort -V | tail -n 1; }
+            if [ "$(highest "v${v%.*}.*")" = "v$v" ]; then
+              tags="$tags,$img:${v%.*}"
+            fi
+            if [ "$(highest 'v*')" = "v$v" ]; then
+              tags="$tags,$img:latest"
+            fi
           fi
+          echo "image tags: $tags"
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-qemu-action@v3

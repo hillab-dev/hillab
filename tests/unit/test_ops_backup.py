@@ -22,7 +22,7 @@ from jigworks.audit.sink import FileSink
 from jigworks.auth.principal import local
 from jigworks.cli import app
 from jigworks.home import Home
-from jigworks.ops.backup import backup
+from jigworks.ops.backup import BackupError, backup, member_name_ok
 from jigworks.ops.manifest import FORMAT, NAME, AuditTail, Manifest, ManifestError, Member
 from jigworks.ops.restore import (
     BadArchive,
@@ -439,3 +439,260 @@ def test_an_inventory_outside_the_home_comes_back_under_external(tmp_path):
     assert r.ok, r.to_json()
     assert (target.root / "external/0/lab/bench.yaml").read_text().startswith("lab: b")
     assert any(str(lab) in n for n in r.notes)
+
+
+# ------------------------------------------------------------------ M5 review: the inventory
+def test_a_relative_inventory_out_of_the_home_is_external_and_force_leaves_it(tmp_path):
+    """``inventory: ../shared/inv.yaml`` is outside the home: the backup keeps it under
+    ``external/`` (restorable), and ``restore --force`` into such a home never deletes it."""
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    (shared / "inv.yaml").write_text("stations: []\n")
+    h = make_home(tmp_path / "home")
+    h.config_path.write_text("inventory: ../shared/inv.yaml\n")
+    raw, m = take(h)
+    assert m.external == {"external/0": str(shared / "inv.yaml")}
+    assert all(member_name_ok(x.name) for x in m.members)
+    assert "external/0/inv.yaml" in names(raw)
+    assert restore(Home.resolve(tmp_path / "t1"), io.BytesIO(raw)).ok
+    # --force into a home whose config points out of it: the shared file stays
+    _FRESH_INDEX[0]()
+    r = restore(h, io.BytesIO(raw), force=True)
+    assert r.ok, r.to_json()
+    assert (shared / "inv.yaml").read_text() == "stations: []\n"
+
+
+@pytest.mark.parametrize("inv", [".", "./", "..", "results", "work/lab", "index.db"])
+def test_an_inventory_that_would_take_in_the_home_is_left_out(tmp_path, inv):
+    """The home itself, a parent of it, a path holding other durable paths, a cache or the
+    index: never a durable path; the backup says so and ``--force`` keeps the home's staging."""
+    from jigworks.store import durable
+
+    h = make_home(tmp_path / "home")
+    (h.root / "work" / "lab").mkdir(parents=True)
+    h.config_path.write_text(f"inventory: {inv}\n")
+    paths = [d.path for d in durable(h, h.config())]
+    assert len(paths) == len(set(paths)) == 11  # the fixed ones only
+    raw, m = take(h)
+    assert any(x.startswith("inventory:") for x in m.left_out), m.left_out
+    assert "index.db" not in names(raw) and m.external == {}
+    _FRESH_INDEX[0]()
+    r = restore(h, io.BytesIO(raw), force=True)
+    assert r.ok and r.files == len(m.members)
+    assert h.tokens.exists() and (h.results / "runs" / "run-done" / "run.json").exists()
+
+
+def test_an_inventory_inside_the_home_is_relative_to_it_and_restores(tmp_path, monkeypatch):
+    """A relative inventory is relative to the home, for the daemon (the CLI's resolver) as
+    for the backup; it comes back in place."""
+    from jigworks.cli.common import resolve_inventory
+
+    h = make_home(tmp_path / "home")
+    (h.root / "lab").mkdir()
+    (h.root / "lab" / "bench.yaml").write_text("lab: b\nstations: []\n")
+    h.config_path.write_text("inventory: lab\n")
+    elsewhere = tmp_path / "cwd"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    inv = resolve_inventory(None, h, None, with_agents=False)
+    assert inv is not None and inv.sources == [str(h.root.resolve() / "lab" / "bench.yaml")]
+    raw, m = take(h)
+    assert "lab" in (m.durable or []) and "lab/bench.yaml" in names(raw)
+    target = Home.resolve(tmp_path / "target")
+    assert restore(target, io.BytesIO(raw)).ok
+    assert (target.root / "lab" / "bench.yaml").exists()
+
+
+def test_a_member_name_out_of_the_home_fails_the_backup(tmp_path, monkeypatch):
+    from jigworks.ops import backup as backup_mod
+    from jigworks.store import Durable
+
+    h = make_home(tmp_path / "home")
+    (tmp_path / "x").write_text("x")
+    monkeypatch.setattr(
+        backup_mod, "durable", lambda home, cfg: [Durable(h.root / ".." / "x", "state", False)]
+    )
+    with pytest.raises(BackupError, match="out of the home"):
+        backup(h, h.config(), io.BytesIO())
+    r = CliRunner().invoke(app, ["backup", "--home", str(h.root), "-o", str(tmp_path / "b.tgz")])
+    assert r.exit_code == 2 and "out of the home" in r.output
+    assert not (tmp_path / "b.tgz").exists() and not (tmp_path / "b.tgz.partial").exists()
+
+
+# ------------------------------------------------------------------ M5 review: planted members
+def planted(h: Home, extra: dict[str, bytes], **changes) -> bytes:
+    """A backup of ``h`` with ``extra`` members added, the manifest updated to match."""
+    import hashlib
+
+    raw, m = take(h)
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as t:
+        members = {x.name: t.extractfile(x).read() for x in t if x.isreg() and x.name != NAME}  # type: ignore[union-attr]
+    members.update(extra)
+    m.members = [
+        Member(n, hashlib.sha256(b).hexdigest(), len(b), 0o644, "records")
+        for n, b in members.items()
+    ]
+    for k, v in changes.items():
+        setattr(m, k, v)
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as tar:
+        man = m.to_bytes()
+        i = tarfile.TarInfo(NAME)
+        i.size = len(man)
+        tar.addfile(i, io.BytesIO(man))
+        for n, b in members.items():
+            i = tarfile.TarInfo(n)
+            i.size = len(b)
+            tar.addfile(i, io.BytesIO(b))
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("extra", "changes"),
+    [
+        ({"index.db": b"SQLite format 3\0"}, {}),
+        ({"index.db-wal": b"x"}, {}),
+        ({"work/repos/evil/hooks/post-checkout": b"#!/bin/sh\necho pwned\n"}, {}),
+        ({"envs/x/bin/python": b"x"}, {}),
+        ({"artifacts/sha256/ab/x": b"x"}, {}),  # not with_artifacts
+        ({"lab/x.yaml": b"x"}, {}),  # an inventory the manifest doesn't list
+        ({"work/x": b"x"}, {"durable": ["work"]}),  # a manifest listing a cache
+        ({"index.db": b"x"}, {"durable": ["index.db"]}),
+        ({".restore-x/y": b"x"}, {"durable": [".restore-x"]}),
+        ({"external/x/y": b"x"}, {"external": {"external/x": "/etc"}}),
+    ],
+    ids=lambda v: ",".join(v) if isinstance(v, dict) else str(v),
+)
+def test_a_member_outside_the_durable_paths_is_refused(tmp_path, extra, changes):
+    h = make_home(tmp_path / "home")
+    raw = planted(h, extra, **changes)
+    target = Home.resolve(tmp_path / "target")
+    with pytest.raises(BadArchive):
+        restore(target, io.BytesIO(raw))
+    assert not target.index_db.exists() and not (target.root / "work").exists()
+    assert not (target.results / "runs").exists()
+
+
+def test_artifacts_and_a_listed_inventory_are_allowed(tmp_path):
+    h = make_home(tmp_path / "home")
+    raw = planted(
+        h,
+        {"artifacts/sha256/ab/x": b"x", "lab/x.yaml": b"x"},
+        with_artifacts=True,
+        durable=["config.yaml", "lab"],
+    )
+    target = Home.resolve(tmp_path / "target")
+    assert restore(target, io.BytesIO(raw)).ok
+    assert (target.root / "lab" / "x.yaml").exists()
+
+
+# ------------------------------------------------------------------ M5 review: placing files
+def test_placing_across_file_systems_copies(tmp_path, monkeypatch):
+    import errno
+
+    from jigworks.ops import restore as restore_mod
+
+    h = make_home(tmp_path / "home")
+    raw, m = take(h)
+    real = os.replace
+
+    def replace(a, b):
+        if ".restore-" in str(a):
+            raise OSError(errno.EXDEV, "Invalid cross-device link")
+        real(a, b)
+
+    monkeypatch.setattr(restore_mod.os, "replace", replace)
+    target = Home.resolve(tmp_path / "target")
+    r = restore(target, io.BytesIO(raw))
+    assert r.ok and r.files == len(m.members)
+    assert (target.secrets / "p" / "KEY.value").read_text() == "hunter2"
+    assert not [p for p in target.root.rglob(".*") if p.name.startswith(".KEY")]
+
+
+def test_a_failure_while_placing_says_the_home_is_partial(tmp_path, monkeypatch):
+    import errno
+
+    from jigworks.ops import restore as restore_mod
+
+    h = make_home(tmp_path / "home")
+    raw, _ = take(h)
+    real = os.replace
+    calls = []
+
+    def replace(a, b):
+        calls.append(a)
+        if len(calls) > 3:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        real(a, b)
+
+    monkeypatch.setattr(restore_mod.os, "replace", replace)
+    r = CliRunner().invoke(app, ["restore", "--home", str(tmp_path / "t"), "-"], input=raw)
+    assert r.exit_code == 1, r.output
+    assert "home partially restored: 3 of" in r.output and "No space left" in r.output
+    assert r.exception is None or isinstance(r.exception, SystemExit)
+
+
+def test_a_file_in_the_way_of_a_directory_refuses_before_anything_changes(tmp_path):
+    h = make_home(tmp_path / "home")
+    raw, _ = take(h)
+    target = Home.resolve(tmp_path / "target")
+    target.root.mkdir()
+    (target.results).write_text("a file where results/ goes")
+    with pytest.raises(RestoreRefused, match="is a file"):
+        restore(target, io.BytesIO(raw), force=True)
+    assert target.results.read_text().startswith("a file")
+    assert not any(p.name.startswith(".restore-") for p in target.root.iterdir())
+
+
+def test_a_directory_in_the_way_of_a_file_refuses(tmp_path):
+    h = make_home(tmp_path / "home")
+    raw, _ = take(h)
+    target = Home.resolve(tmp_path / "target")
+    (target.results / "runs" / "run-done" / "run.json").mkdir(parents=True)  # empty: no truth
+    with pytest.raises(RestoreRefused, match="is a directory"):
+        restore(target, io.BytesIO(raw))
+    assert not (target.results / "runs" / "run-queued").exists()
+
+
+# ------------------------------------------------------------------ M5 review: secrets, --json
+def test_no_secrets_warns_about_credentials_inline_in_config(tmp_path):
+    h = make_home(tmp_path / "home")
+    h.config_path.write_text(
+        "repos:\n"
+        "  - url: https://github.com/a/b.git\n"
+        "    webhook_secret: s3cret\n"
+        "    forge: { token: env:GH }\n"
+        "notify:\n"
+        "  - url: https://hooks.slack.com/services/T/B/x\n"
+    )
+    _, m = take(h, no_secrets=True)
+    [note] = m.notes
+    assert "repos[0].webhook_secret" in note and "notify[0].url" in note
+    assert "forge" not in note
+    _, plain = take(h)
+    assert plain.notes == []
+    out = tmp_path / "b.tgz"
+    r = CliRunner().invoke(
+        app, ["backup", "--home", str(h.root), "-o", str(out), "--no-secrets", "--json"]
+    )
+    assert r.exit_code == 0 and "webhook_secret" in json.dumps(json.loads(r.stdout)["data"])
+
+
+def test_config_yaml_is_private_after_a_restore(tmp_path):
+    h = make_home(tmp_path / "home")
+    os.chmod(h.config_path, 0o644)
+    raw, _ = take(h)
+    target = Home.resolve(tmp_path / "target")
+    assert restore(target, io.BytesIO(raw)).ok
+    assert stat.S_IMODE(target.config_path.stat().st_mode) == 0o600
+
+
+def test_backup_json_has_the_path_and_counts(tmp_path):
+    h = make_home(tmp_path / "home")
+    out = tmp_path / "b.tgz"
+    r = CliRunner().invoke(app, ["backup", "--home", str(h.root), "-o", str(out), "--json"])
+    assert r.exit_code == 0, r.output
+    data = json.loads(r.stdout)["data"]
+    assert data["path"] == str(out.resolve())
+    assert data["counts"]["run"] == 1 and data["counts_before"]["run"] == 1
+    assert data["queued"] == ["run-queued"]

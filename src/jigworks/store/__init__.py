@@ -23,18 +23,55 @@ DurableKind = Literal["records", "log", "state"]
 @dataclass(frozen=True)
 class Durable:
     """A path a backup must keep: records (``results/``), the log (``audit/``) or state (config,
-    tokens, approvals...). ``sensitive``: holds credentials (``backup --no-secrets`` leaves it
-    out)."""
+    tokens, approvals...). ``sensitive``: holds credentials (``backup --no-secrets`` leaves out
+    the values of ``secrets/``; the other sensitive paths, and ``config.yaml``, stay in)."""
 
     path: Path
     kind: DurableKind
     sensitive: bool
 
 
-def durable(home: Home, config: Config) -> list[Durable]:
-    """Every path of ``home`` that must be kept (decision 0017, section 2.12); everything else
-    is cache or derived. Paths may not exist yet."""
-    out = [
+# names at the top of a home that are caches, the index, locks or a restore's own: never
+# durable, so an inventory there isn't kept, and a restore never writes there
+NOT_DURABLE = frozenset(
+    {
+        "index.db",
+        "work",
+        "envs",
+        "envs-untrusted",
+        "toolchains",
+        "toolchains-untrusted",
+        "artifacts",
+        "report",
+        "cache",
+        "agent",
+        "writer.lock",
+        "daemon.sock",
+        "MANIFEST.json",
+    }
+)
+
+
+def not_durable_name(top: str) -> bool:
+    """``top`` (a name at the top of a home) is never durable: see ``NOT_DURABLE``; also the
+    index's sidecars and hidden names (temporary files, a restore's staging)."""
+    return top in NOT_DURABLE or top.startswith(("index.db", "."))
+
+
+def inventory_path(home: Home, config: Config) -> Path | None:
+    """``config.yaml: inventory``: ``~`` expanded, a relative path taken relative to the home
+    (not the current directory), resolved. The daemon loads it from there and a backup keeps
+    it from there."""
+    if not config.inventory:
+        return None
+    inv = Path(config.inventory).expanduser()
+    if not inv.is_absolute():
+        inv = home.root / inv
+    return inv.resolve()
+
+
+def _fixed(home: Home) -> list[Durable]:
+    return [
         Durable(home.runs, "records", False),
         Durable(home.stations, "records", False),
         Durable(home.store_id_file, "records", False),
@@ -47,12 +84,44 @@ def durable(home: Home, config: Config) -> list[Durable]:
         Durable(home.auth, "state", True),
         Durable(home.secrets, "state", True),
     ]
-    if config.inventory:
-        inv = Path(config.inventory).expanduser()
-        inv = inv if inv.is_absolute() else home.root / inv
-        if not any(inv == d.path or inv.is_relative_to(d.path) for d in out):
-            out.append(Durable(inv, "state", False))
+
+
+def _inventory(home: Home, config: Config, fixed: list[Durable]) -> tuple[Path | None, str | None]:
+    """The inventory as a durable path (spelt from ``home.root`` when inside the home), or why
+    it isn't one."""
+    inv = inventory_path(home, config)
+    if inv is None:
+        return None, None
+    root = home.root.resolve()
+    if inv.is_relative_to(root):
+        rel = inv.relative_to(root)
+        if not rel.parts:
+            return None, f"inventory: {config.inventory} is the home itself"
+        if not_durable_name(rel.parts[0]):
+            return None, f"inventory: {inv} is in the home's {rel.parts[0]}, which isn't kept"
+        inv = home.root / rel
+    if any(inv == d.path or inv.is_relative_to(d.path) for d in fixed):
+        return None, None  # inside a path kept anyway
+    if any(d.path.is_relative_to(inv) for d in fixed) or home.index_db.is_relative_to(inv):
+        return None, f"inventory: {inv} holds the home's own files"
+    return inv, None
+
+
+def durable(home: Home, config: Config) -> list[Durable]:
+    """Every path of ``home`` that must be kept (decision 0017, section 2.12); everything else
+    is cache or derived. Paths may not exist yet. The inventory is in it unless it's inside
+    another of them, or would take in the home itself, another of them, the index or a cache
+    (``inventory_left_out`` says why)."""
+    out = _fixed(home)
+    inv, _ = _inventory(home, config, out)
+    if inv is not None:
+        out.append(Durable(inv, "state", False))
     return out
+
+
+def inventory_left_out(home: Home, config: Config) -> str | None:
+    """Why ``durable()`` leaves the configured inventory out (None: it doesn't)."""
+    return _inventory(home, config, _fixed(home))[1]
 
 
 def store_id(home: Home) -> str:
