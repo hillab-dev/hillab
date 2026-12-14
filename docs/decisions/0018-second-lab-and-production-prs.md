@@ -1,6 +1,6 @@
 # 0018 · The second lab, the soak and a live fork PR
 
-Status: proposed (Dec 14 2026). Settles D47 of the [Phase 3 plan](../phase3_plan.md) for
+Status: accepted by the maintainer (Dec 14 2026), with section 7's defaults. Settles D47 of the [Phase 3 plan](../phase3_plan.md) for
 milestone M6, and how its success criteria 1 and 4 are shown, with the evidence for 2, 3, 6 and
 7 that the same runs give. Builds on [0014](0014-labs.md) (labs), [0015](0015-workers-and-sandbox.md)
 (workers and the sandbox), [0016](0016-identity-secrets-audit.md) (roles, the audit log) and
