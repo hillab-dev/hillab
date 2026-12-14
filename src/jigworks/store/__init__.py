@@ -60,6 +60,14 @@ def store_id(home: Home) -> str:
     return home.ensure_store_id()
 
 
+def read_store_id(home: Home) -> str | None:
+    """The results tree's id if it has one (nothing is made: for readers)."""
+    try:
+        return home.store_id_file.read_text().strip() or None
+    except FileNotFoundError:
+        return None
+
+
 LOST = "lost: the coordinator was restored or its index rebuilt while this run was {state}"
 UNFINISHED = ("queued", "running")
 
@@ -147,7 +155,7 @@ def status(home: Home, index: Index, config: Config, mirror: Any = None) -> dict
         "backend": index.engine.dialect.name,
         "schema_version": schema_version(index.engine),
         "store_id": index.store_id(),
-        "results_store_id": home.ensure_store_id(),
+        "results_store_id": read_store_id(home),
         "counts": index.counts(),
     }
     if mirror is not None:

@@ -60,8 +60,9 @@ def _hmac(key: bytes, msg: str) -> bytes:
 
 
 def uri_encode(value: str, *, slash: bool = False) -> str:
-    """RFC 3986 encoding as SigV4 wants it: unreserved characters stay, ``/`` too in paths."""
-    return quote(value, safe="-_.~/" if slash else "-_.~")
+    """RFC 3986 encoding as SigV4 wants it: unreserved characters stay, ``/`` too in paths. A
+    file name that isn't UTF-8 (its bytes kept as surrogates) is encoded as those bytes."""
+    return quote(value.encode("utf-8", "surrogateescape"), safe="-_.~/" if slash else "-_.~")
 
 
 def canonical_query(params: dict[str, str]) -> str:

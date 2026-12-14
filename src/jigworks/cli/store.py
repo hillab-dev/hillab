@@ -181,5 +181,10 @@ def pull(
         )
         for s in report.skipped:
             typer.echo(f"  skipped {s['run']}: {s['why']}", err=True)
+        for run_id, names in report.not_mirrored.items():
+            typer.echo(
+                f"  {run_id}: restored without {', '.join(names)} (over 5 GiB, never mirrored)",
+                err=True,
+            )
         typer.echo("next: jigworks index rebuild")
     raise typer.Exit(1 if report.skipped else 0)

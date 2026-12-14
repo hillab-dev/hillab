@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-FILE_RE = re.compile(r"^audit-(\d{4})-(\d{2})\.jsonl$")
+FILE_RE = re.compile(r"audit-(\d{4})-(\d{2})\.jsonl\Z")  # \Z: no trailing newline
 LOCK_NAME = ".lock"
 
 
@@ -31,7 +31,7 @@ def files(directory: Path) -> list[Path]:
     """The month files, oldest first."""
     if not directory.is_dir():
         return []
-    return sorted(p for p in directory.iterdir() if FILE_RE.match(p.name) and p.is_file())
+    return sorted(p for p in directory.iterdir() if FILE_RE.fullmatch(p.name) and p.is_file())
 
 
 def line_hash(line: bytes) -> str:
