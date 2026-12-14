@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -40,4 +41,17 @@ def resolve_inventory(
     except InventoryError as e:
         for line in e.errors:
             typer.echo(line, err=True)
+        raise typer.Exit(2) from e
+
+
+def read_index(h: Home) -> Any:
+    """The home's index for a command that only reads: not migrated (a daemon of an older
+    Jigworks may still be using it); exit 2 if it's older, or newer, than this Jigworks."""
+    from jigworks.records.index import Index
+    from jigworks.records.migrations import IndexTooNew, IndexTooOld
+
+    try:
+        return Index(h.index_location, migrate=False)
+    except (IndexTooOld, IndexTooNew) as e:
+        typer.echo(str(e), err=True)
         raise typer.Exit(2) from e

@@ -109,9 +109,9 @@ def _offline_store(h: Home) -> Any:
     from jigworks.audit.store import AuditStore
 
     if h.has_index():
-        from jigworks.records.index import Index
+        from jigworks.cli.common import read_index
 
-        return AuditStore(Index(h.index_location).engine, h.audit)
+        return AuditStore(read_index(h).engine, h.audit)
     engine = create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
@@ -172,7 +172,7 @@ def verify(
             from jigworks.audit.store import AuditStore
             from jigworks.records.index import Index
 
-            tails = AuditStore(Index(h.index_location).engine, h.audit).tails()
+            tails = AuditStore(Index(h.index_location, migrate=False).engine, h.audit).tails()
         except Exception as e:  # the index is a help, not the truth
             typer.echo(f"warning: the index: {e}", err=True)
     w = walk(h.audit, tails)

@@ -4,7 +4,9 @@ Each step brings the index from version ``n - 1`` to ``n``. ``migrate`` runs the
 in order under a lock (PostgreSQL: a transaction-scoped advisory lock; SQLite: ``BEGIN
 IMMEDIATE``), then creates the tables that are new (the index's, the audit log's and sessions':
 every table on the index's engine), then records the version. A reader of a current index takes
-no lock and writes nothing; an index written by a newer Jigworks is refused.
+no lock and writes nothing; an index written by a newer Jigworks is refused. Commands that only
+read don't migrate (``require_current``): an older index is refused, since a daemon of the
+older Jigworks may still be running on it.
 
 Steps are idempotent (a column or index that exists is left alone), so a step interrupted with
 its transaction is simply run again.
@@ -27,6 +29,17 @@ LOCK_KEY = 0x6A696777
 
 class IndexTooNew(RuntimeError):
     """The index's stored schema version is newer than this Jigworks knows."""
+
+
+class IndexTooOld(RuntimeError):
+    """A command that only reads found an index older than this Jigworks: it doesn't migrate
+    it (a daemon of the older Jigworks may still be using it)."""
+
+
+TOO_OLD = (
+    "the index is older than this Jigworks: restart the daemon (or run `jigworks index "
+    "rebuild`) to upgrade it"
+)
 
 
 def _add_column(conn: Connection, table: str, column: str, sql_type: str) -> None:
@@ -133,6 +146,21 @@ def _locked(engine: Engine) -> Iterator[Connection]:
                 {"k": LOCK_KEY},
             )
         yield conn
+
+
+def require_current(engine: Engine) -> int:
+    """For readers: an index at :data:`CURRENT` is used as it is, an older one refused
+    (:class:`IndexTooOld`), a newer one too (:class:`IndexTooNew`). One with none of its
+    tables (fresh) is made, as :func:`migrate` would."""
+    with engine.connect() as conn:
+        stored = _read_version(conn)
+    if stored is None:
+        return migrate(engine)
+    if stored > CURRENT:
+        raise _too_new(stored)
+    if stored < CURRENT:
+        raise IndexTooOld(TOO_OLD)
+    return CURRENT
 
 
 def migrate(engine: Engine) -> int:

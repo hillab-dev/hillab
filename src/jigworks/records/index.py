@@ -340,8 +340,13 @@ class Index:
         *,
         pool_size: int = POOL_SIZE,
         max_overflow: int = MAX_OVERFLOW,
+        migrate: bool = True,
     ):
+        """``migrate``: bring an older index up to date (writers). False (commands that only
+        read): an older index is refused (``IndexTooOld``), as a daemon of the older Jigworks
+        may still be using it; a fresh one is still made."""
         self.path = path
+        self.rebuild_skipped: list[str] = []  # what Index.rebuild couldn't read
         if is_db_url(path):
             self.engine: SAEngine = _db_engine(str(path), pool_size, max_overflow)
         else:
@@ -364,9 +369,12 @@ class Index:
                     _private(Path(path))
 
         self._lock = threading.RLock()
-        from jigworks.records.migrations import migrate
+        from jigworks.records import migrations
 
-        migrate(self.engine)
+        if migrate:
+            migrations.migrate(self.engine)
+        else:
+            migrations.require_current(self.engine)
 
     # ------------------------------------------------------------------ runs & records
     def upsert_run(self, run: RunRecord) -> None:
@@ -1289,21 +1297,42 @@ class Index:
         """Recreate the index from the results tree (records are the source of truth;
         decision 0017, sections 2.7-2.8). Its own tables are dropped and refilled, one
         transaction per run; each station's state comes from the last entry of its history
-        (quarantined and drained stay so, others are ready; health starts over). Sessions are
-        kept; the audit tables are cleared and refilled from ``audit_dir`` (default: the home's
-        ``audit/`` beside ``results/``). The index then belongs to ``store_id`` (default:
-        ``results/.store-id``).
+        (quarantined and drained stay so, others are ready; health starts over). A run.json or
+        record that can't be read is skipped (``rebuild_skipped``). Sessions are kept unless
+        the index belonged to another results tree; the audit tables are always cleared, and
+        refilled from ``audit_dir`` (default: the home's ``audit/`` beside ``results/``) if it
+        exists. The index then belongs to ``store_id`` (default: ``results/.store-id``).
+        ``meta.rebuilding`` is written before anything is dropped and removed last: an index
+        with it was left half built, and writers refuse it (``store.claim_index``).
 
         The caller holds the writer lock; the queue, leases and poll state start empty, so runs
         left queued or running need ``store.settle_unfinished``."""
+        from jigworks.auth.sessions import session_t
         from jigworks.records.writer import ResultsTree
 
-        _drop(path)
+        if store_id is None:
+            sid_file = results_root / ".store-id"
+            store_id = sid_file.read_text().strip() if sid_file.exists() else None
+        previous = _drop(path)
         idx = cls(path)
+        if previous is not None and previous != store_id:
+            with idx._lock, idx.engine.begin() as c:  # another results tree's logins
+                c.execute(delete(session_t))
         tree = ResultsTree(results_root)
         for run_id in tree.run_ids():
-            run = tree.read_run(run_id)
-            records = [tree.read_record(rp) for rp in tree.records(run_id)]
+            try:
+                run = tree.read_run(run_id)
+            except Exception as e:  # a damaged run.json: the rest of the tree still counts
+                log.warning("rebuild: run %s skipped: %s", run_id, e)
+                idx.rebuild_skipped.append(f"{run_id}/run.json: {e}")
+                continue
+            records = []
+            for rp in tree.records(run_id):
+                try:
+                    records.append(tree.read_record(rp))
+                except Exception as e:
+                    log.warning("rebuild: record %s skipped: %s", rp, e)
+                    idx.rebuild_skipped.append(f"{rp}: {e}")
             with idx._lock, idx.engine.begin() as c:
                 _upsert_run(c, run)
                 for rec in records:
@@ -1318,13 +1347,14 @@ class Index:
                     continue
                 try:
                     e = json.loads(line)
-                except ValueError:
+                    kind = e["kind"] if e.get("from") == e.get("to") else f"{e['kind']}->{e['to']}"
+                    at = e["at"]
+                except (ValueError, KeyError, TypeError, AttributeError):
                     continue  # a line cut by a crash
-                kind = e["kind"] if e.get("from") == e.get("to") else f"{e['kind']}->{e['to']}"
                 events.append(
                     {
                         "station_id": sid,
-                        "at": e["at"],
+                        "at": at,
                         "kind": kind,
                         "job_id": e.get("job_id"),
                         "detail": e.get("detail", ""),
@@ -1347,44 +1377,65 @@ class Index:
                         updated_at=iso(),
                     )
                 )
-        audit = audit_dir if audit_dir is not None else results_root.parent / "audit"
-        if audit.is_dir():
-            from jigworks.audit.store import store_for
+        from jigworks.audit.store import store_for
 
-            store = store_for(idx.engine, audit)
-            store.clear()
+        audit = audit_dir if audit_dir is not None else results_root.parent / "audit"
+        store = store_for(idx.engine, audit)
+        store.clear()  # always: rows of another home's log mustn't survive
+        if audit.is_dir():
             for p in store.refill():
                 log.warning("audit log: %s", p)
-        if store_id is None:
-            sid_file = results_root / ".store-id"
-            store_id = sid_file.read_text().strip() if sid_file.exists() else None
         if store_id:
             idx.set_store_id(store_id)
+        with idx._lock, idx.engine.begin() as c:  # last: the index is whole
+            c.execute(delete(meta_t).where(meta_t.c.key == REBUILDING))
         return idx
 
 
-def _drop(path: Path | str) -> None:
-    """The index's own tables gone (the audit log's and sessions' stay). A SQLite file that
-    can't be opened is deleted instead."""
-    from sqlalchemy.exc import DatabaseError
+REBUILDING = "rebuilding"  # meta's row while a rebuild runs: an index with it is half built
 
-    if not is_db_url(path):
-        if str(path) == ":memory:" or not Path(path).exists():
-            return
-        engine = create_engine(f"sqlite:///{path}", connect_args={"timeout": 30})
+
+def _drop(path: Path | str) -> str | None:
+    """Start a rebuild: ``meta.rebuilding`` written first (committed), then the index's own
+    tables gone but ``meta``, which keeps only that row (the audit log's and sessions' tables
+    stay). Returns the store id the index had. A SQLite file that can't be opened is deleted
+    instead."""
+    from sqlalchemy.exc import DatabaseError
+    from sqlalchemy.pool import NullPool
+
+    if str(path) == ":memory:":
+        return None
+    sqlite = not is_db_url(path)
+    if sqlite:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        _private(Path(path))
+        url = f"sqlite:///{path}"
+    else:
+        url = str(path)
+    engine = create_engine(
+        url, poolclass=NullPool, **({"connect_args": {"timeout": 30}} if sqlite else {})
+    )
+    try:
         try:
-            metadata.drop_all(engine)
-            return
+            with engine.begin() as c:
+                meta_t.create(c, checkfirst=True)
+                previous = c.execute(
+                    select(meta_t.c.value).where(meta_t.c.key == "store_id")
+                ).scalar()
+                c.execute(delete(meta_t).where(meta_t.c.key == REBUILDING))
+                c.execute(insert(meta_t).values(key=REBUILDING, value=iso()))
         except DatabaseError as e:
+            if not sqlite:
+                raise
             log.warning("index %s: %s; deleting it", path, e)
+            engine.dispose()
             for suffix in ("", *SQLITE_SIDECARS):
                 Path(str(path) + suffix).unlink(missing_ok=True)
-            return
-        finally:
-            engine.dispose()
-    engine = create_engine(str(path))
-    try:
-        metadata.drop_all(engine)
+            return _drop(path)
+        with engine.begin() as c:
+            metadata.drop_all(c, tables=[t for t in metadata.sorted_tables if t is not meta_t])
+            c.execute(delete(meta_t).where(meta_t.c.key != REBUILDING))
+        return previous
     finally:
         engine.dispose()
 

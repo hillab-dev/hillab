@@ -60,6 +60,14 @@ def store_id(home: Home) -> str:
     return home.ensure_store_id()
 
 
+def read_store_id(home: Home) -> str | None:
+    """The results tree's id if it has one (nothing is made: for readers)."""
+    try:
+        return home.store_id_file.read_text().strip() or None
+    except FileNotFoundError:
+        return None
+
+
 LOST = "lost: the coordinator was restored or its index rebuilt while this run was {state}"
 UNFINISHED = ("queued", "running")
 
@@ -109,15 +117,23 @@ def settle_unfinished(results_root: Path, why: str, *, index: Index | None = Non
 def claim_index(conn: Connection, store_id: str) -> None:
     """The index on ``conn`` belongs to ``store_id``: an index with no store id yet (fresh, or
     older than store ids) takes it; one of another results tree is refused
-    (``StoreMismatch``). An index with no tables yet is left alone."""
+    (``StoreMismatch``), and so is one a rebuild left half built (``RebuildUnfinished``). An
+    index with no tables yet is left alone."""
     from sqlalchemy import insert, select
     from sqlalchemy import inspect as sa_inspect
 
-    from jigworks.records.index import meta_t
-    from jigworks.sched.daemon import MISMATCH, StoreMismatch
+    from jigworks.records.index import REBUILDING, meta_t
+    from jigworks.sched.daemon import (
+        MISMATCH,
+        REBUILD_UNFINISHED,
+        RebuildUnfinished,
+        StoreMismatch,
+    )
 
     if not sa_inspect(conn).has_table(meta_t.name):
         return
+    if conn.execute(select(meta_t.c.value).where(meta_t.c.key == REBUILDING)).first():
+        raise RebuildUnfinished(REBUILD_UNFINISHED)
     have = conn.execute(select(meta_t.c.value).where(meta_t.c.key == "store_id")).scalar()
     if have is None:
         conn.execute(insert(meta_t).values(key="store_id", value=store_id))
@@ -147,7 +163,7 @@ def status(home: Home, index: Index, config: Config, mirror: Any = None) -> dict
         "backend": index.engine.dialect.name,
         "schema_version": schema_version(index.engine),
         "store_id": index.store_id(),
-        "results_store_id": home.ensure_store_id(),
+        "results_store_id": read_store_id(home),
         "counts": index.counts(),
     }
     if mirror is not None:
@@ -171,7 +187,7 @@ def status(home: Home, index: Index, config: Config, mirror: Any = None) -> dict
 def on_start(daemon: Any) -> None:
     """At daemon start, after the index opens (with ``store``'s pool): the store id (an index
     of another results tree is refused), runs lost by a restore or rebuild settled, and the
-    mirror thread. The writer's advisory lock is ``WriterLock``'s."""
+    mirror made (started by :func:`on_ready`). The writer's advisory lock is ``WriterLock``'s."""
     from sqlalchemy.exc import SQLAlchemyError
 
     index = daemon.index
@@ -188,7 +204,15 @@ def on_start(daemon: Any) -> None:
     if cfg.mirror is not None:
         from jigworks.store.mirror import Mirror
 
-        daemon.store_mirror = Mirror(daemon.home, cfg.mirror).start()
+        daemon.store_mirror = Mirror(daemon.home, cfg.mirror)
+
+
+def on_ready(daemon: Any) -> None:
+    """Once the daemon's start has redacted what a stopped daemon left (``secrets.leftovers``):
+    the mirror thread, whose first sweep is at once."""
+    mirror = getattr(daemon, "store_mirror", None)
+    if mirror is not None:
+        mirror.start()
 
 
 def on_stop(daemon: Any) -> None:

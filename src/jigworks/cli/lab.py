@@ -36,13 +36,11 @@ def _inventory(inventory: Path | None, home: Path | None):
 
 def station_states(h: Home) -> dict[str, dict]:
     """Current state per station from the index, if one exists."""
-    try:
-        from jigworks.records.index import Index
-    except ImportError:  # pragma: no cover
-        return {}
     if not h.has_index():
         return {}
-    return Index(h.index_location).station_states()
+    from jigworks.cli.common import read_index
+
+    return read_index(h).station_states()
 
 
 @lab_app.command("list")
@@ -86,9 +84,9 @@ def lab_show(
     state = station_states(h).get(st.qualified_id, {})
     events: list[dict] = []
     if h.has_index():
-        from jigworks.records.index import Index
+        from jigworks.cli.common import read_index
 
-        events = Index(h.index_location).station_events(st.qualified_id, limit=20)
+        events = read_index(h).station_events(st.qualified_id, limit=20)
     data = {"station": st.model_dump(), "state": state, "events": events}
     if json_out:
         emit_json("lab.show", data)

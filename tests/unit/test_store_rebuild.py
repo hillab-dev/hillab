@@ -328,3 +328,174 @@ def test_get_store_from_a_running_daemon(home):
         assert r.exit_code == 0 and json.loads(r.output)["data"]["store_id"] == data["store_id"]
     finally:
         d.stop()
+
+
+# ------------------------------------------------------------------ M5 review
+def test_a_rebuild_cut_short_is_refused_until_rebuilt(home, monkeypatch):
+    from jigworks.records import index as index_mod
+    from jigworks.sched.daemon import RebuildUnfinished
+
+    write_run(home, "r_1")
+    tree = ResultsTree(home.results)
+    tree.append_station_event(
+        "lab/a", {"at": "t", "kind": "quarantine", "from": "ready", "to": "quarantined"}
+    )
+    rebuild_index(home)[0].engine.dispose()
+    WriterLock(home).acquire("jigworks run").release()
+
+    def boom(*a, **k):
+        raise KeyboardInterrupt  # the rebuild stopped half way (a crash, ^C)
+
+    monkeypatch.setattr(index_mod, "_upsert_run", boom)
+    with pytest.raises(KeyboardInterrupt):
+        rebuild_index(home)
+    monkeypatch.undo()
+    with pytest.raises(RebuildUnfinished, match="jigworks index rebuild"):
+        WriterLock(home).acquire("jigworks run")
+    from jigworks.home import Config
+    from jigworks.sched.daemon import Daemon
+
+    d = Daemon(home, Config(), None, poll=False)
+    with pytest.raises(RebuildUnfinished):
+        d.start()
+    assert d.writer.fd is None
+    r = cli("index", "rebuild", "--home", str(home.root))
+    assert r.exit_code == 0, r.output
+    WriterLock(home).acquire("jigworks run").release()
+    idx = Index(home.index_location)
+    assert idx.store_id() == home.ensure_store_id()
+    assert idx.station_states()["lab/a"]["state"] == "quarantined"
+
+
+def test_a_damaged_run_or_record_is_skipped_and_reported(home):
+    write_run(home, "r_1")
+    write_run(home, "r_2", records=2)
+    write_run(home, "r_3")
+    (home.runs / "r_1" / "run.json").write_text("{not json")
+    rec = sorted((home.runs / "r_2").rglob("record.json"))[0]
+    rec.write_text("[]")
+    idx, _ = rebuild_index(home)
+    assert idx.counts()["run"] == 2 and idx.counts()["attempt"] == 2
+    assert len(idx.rebuild_skipped) == 2
+    r = cli("index", "rebuild", "--home", str(home.root), "--json")
+    assert r.exit_code == 0, r.output
+    assert len(json.loads(r.output)["data"]["skipped"]) == 2
+
+
+def test_a_rebuild_clears_audit_rows_and_another_trees_sessions(home, tmp_path):
+    from sqlalchemy import func, insert, select
+
+    from jigworks.audit.store import audit_t
+    from jigworks.auth.sessions import session_t
+
+    with audit.installed(FileSink(home.audit)):
+        audit.emit("station.drained", actor=local("ann"), subject=audit.Subject("station", "b/x"))
+    rebuild_index(home)[0].engine.dispose()
+    idx = Index(home.index_location)
+    with idx.engine.begin() as c:
+        c.execute(insert(session_t).values(id="session_1", sha256="h", kind="web"))
+    idx.engine.dispose()
+    # the same index, rebuilt for another results tree with no audit log
+    other = Home.resolve(tmp_path / "other")
+    other.results.mkdir(parents=True)
+    other.store_id_file.write_text("01OTHERTREE0000000000000000\n")
+    rebuilt = Index.rebuild(home.index_location, other.results)
+    with rebuilt.engine.connect() as c:
+        assert c.execute(select(func.count()).select_from(audit_t)).scalar_one() == 0
+        assert c.execute(select(session_t.c.id)).scalars().all() == []
+    assert rebuilt.store_id() == "01OTHERTREE0000000000000000"
+
+
+def test_read_only_commands_dont_migrate_an_older_index(home):
+    from sqlalchemy import delete, insert
+
+    from jigworks.records.index import meta_t
+    from jigworks.records.migrations import schema_version
+
+    write_run(home, "r_1")
+    rebuild_index(home)[0].engine.dispose()
+    idx = Index(home.index_location)
+    with idx.engine.begin() as c:  # as an older Jigworks left it
+        c.execute(delete(meta_t).where(meta_t.c.key == "schema_version"))
+        c.execute(insert(meta_t).values(key="schema_version", value="2"))
+    for args in (
+        ("store", "status"),
+        ("history", "jobs"),
+        ("report", "--out", str(home.root / "site")),
+        ("index", "rebuild", "--check"),
+        ("status",),
+    ):
+        r = cli(*args, "--home", str(home.root))
+        assert r.exit_code == 2, (args, r.output)
+        assert "the index is older than this Jigworks: restart the daemon" in r.output, args
+    assert schema_version(idx.engine) == 2, "left as it was"
+    Index(home.index_location)  # a writer migrates it
+    assert schema_version(idx.engine) == 3
+    r = cli("store", "status", "--home", str(home.root))
+    assert r.exit_code == 0, r.output
+
+
+def test_the_writer_lock_watch_stops_the_daemon_when_the_lock_is_lost(home):
+    import threading
+
+    class FakeDb:
+        def __init__(self):
+            self.held = 1
+            self.fail: Exception | None = None
+
+        def execute(self, *a, **k):
+            if self.fail:
+                raise self.fail
+            return self
+
+        def scalar(self):
+            return self.held
+
+        def commit(self):
+            pass
+
+        def close(self):
+            pass
+
+    lock = WriterLock(home)
+    stop = threading.Event()
+    lock.watch(stop, interval=0.01)
+    assert lock._watcher is None, "nothing to watch without a database lock"
+    db = FakeDb()
+    lock._db = db
+    assert lock.check() is None
+    db.held = 0
+    assert "no longer held" in (lock.check() or "")
+    db.held = 1
+    db.fail = OSError("server closed the connection unexpectedly\nmore")
+    assert lock.check() == (
+        "the writer's database connection is gone: server closed the connection unexpectedly"
+    )
+    db.fail = None
+    lock.watch(stop, interval=0.01)
+    time.sleep(0.1)
+    assert not stop.is_set() and lock.lost is None
+    db.held = 0
+    assert stop.wait(5) and "no longer held" in (lock.lost or "")
+    lock.release()
+    assert lock._watcher is None and lock._db is None
+
+
+@pytest.mark.skipif(not PG, reason="PostgreSQL: the writer's advisory lock")
+def test_the_writer_notices_its_database_session_ending(home):
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.pool import NullPool
+
+    lock = WriterLock(home).acquire("daemon")
+    try:
+        assert lock.check() is None
+        pid = lock._db.execute(text("SELECT pg_backend_pid()")).scalar()
+        lock._db.commit()
+        admin = create_engine(str(home.index_location), poolclass=NullPool)
+        with admin.connect() as c:
+            c.execute(text("SELECT pg_terminate_backend(:p)"), {"p": pid})
+            c.commit()
+        admin.dispose()
+        assert "connection is gone" in (lock.check() or "")
+    finally:
+        lock.release()
