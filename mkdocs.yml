@@ -66,6 +66,7 @@ nav:
           - decisions/0015-workers-and-sandbox.md
           - decisions/0016-identity-secrets-audit.md
           - decisions/0017-fair-share-and-production-store.md
+          - decisions/0018-second-lab-and-production-prs.md
       - Phase 1 plan: implementation_plan.md
       - Phase 2a plan: phase2a_plan.md
       - Phase 2b plan: phase2b_plan.md
