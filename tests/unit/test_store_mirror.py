@@ -1,0 +1,263 @@
+"""The mirror to S3-compatible storage and ``store pull`` (decision 0017, sections 2.9, 2.11),
+against an in-process fake S3."""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from jigworks.home import Home, MirrorConfig
+from jigworks.records.index import Index
+from jigworks.records.models import RunRecord, TestRecord
+from jigworks.records.writer import ResultsTree
+from jigworks.store.mirror import MANIFEST, MARKER, Mirror, pending_runs, upload_run
+from jigworks.store.pull import PullRefused, pull
+from jigworks.store.s3 import S3
+from tests.helpers.fake_s3 import FakeS3, fake_s3
+
+
+def make_run(home: Home, run_id: str, outcome: str = "passed") -> Path:
+    tree = ResultsTree(home.results)
+    tree.write_run(RunRecord(run_id=run_id, project="demo", event="push", outcome=outcome))
+    rec = TestRecord(
+        test_id="demo/smoke",
+        job_id=f"j_{run_id}",
+        run_id=run_id,
+        status="passed",
+        started_at="2026-12-13T10:00:00Z",
+    )
+    path = tree.write_record(rec)
+    (path.parent / "attachments").mkdir()
+    (path.parent / "attachments" / "console.log").write_bytes(os.urandom(2048))
+    job = tree.job_dir(run_id, rec.job_id)
+    (job / ".record-2").mkdir()
+    (job / ".record-2" / "record.json").write_text("{}")  # pending, not yet redacted
+    (job / ".secrets-2").write_text('{"names": ["k"]}')
+    return tree.run_dir(run_id)
+
+
+def client(s3: FakeS3) -> S3:
+    return S3(
+        f"s3://{s3.bucket}/lab1", access_key="a", secret_key="b", endpoint=s3.url, backoff_s=0.01
+    )
+
+
+def cfg(s3: FakeS3) -> MirrorConfig:
+    return MirrorConfig(
+        url=f"s3://{s3.bucket}/lab1", endpoint=s3.url, access_key="env:K", secret_key="env:S"
+    )
+
+
+def run_keys(s3: FakeS3, run_id: str) -> list[str]:
+    return [k for k in s3.puts() if f"/runs/{run_id}/" in k]
+
+
+def test_a_finished_run_goes_up_with_its_manifest_last(home):
+    run_dir = make_run(home, "r_1")
+    make_run(home, "r_2", outcome="running")
+    assert pending_runs(home.results) == ["r_1"]
+    with fake_s3() as s3:
+        m = Mirror(home, cfg(s3), client(s3))
+        assert m.sweep(histories=True)
+        keys = run_keys(s3, "r_1")
+        assert keys[-1] == f"lab1/results/runs/r_1/{MANIFEST}"
+        assert not run_keys(s3, "r_2"), "an unfinished run waits"
+        rel = {k.split("/r_1/", 1)[1] for k in keys}
+        assert rel == {
+            "run.json",
+            "jobs/j_r_1/attempts/1/record.json",
+            "jobs/j_r_1/attempts/1/attachments/console.log",
+            MANIFEST,
+        }, "no marker, pending record or secrets marker"
+        manifest = json.loads(s3.objects[f"lab1/results/runs/r_1/{MANIFEST}"])
+        assert set(manifest["files"]) == rel - {MANIFEST}
+        assert s3.objects["lab1/store-id"].decode().strip() == home.ensure_store_id()
+        assert (run_dir / MARKER).exists() and pending_runs(home.results) == []
+        assert m.status()["last_success"] and m.status()["runs_pending"] == 0
+
+        # nothing changed: nothing goes up again
+        before = len(s3.puts())
+        assert m.sweep(histories=False)
+        assert len(s3.puts()) == before
+
+
+def test_an_override_uploads_run_json_again_only(home):
+    run_dir = make_run(home, "r_1")
+    with fake_s3() as s3:
+        m = Mirror(home, cfg(s3), client(s3))
+        m.sweep()
+        s3.log.clear()
+        time.sleep(0.01)
+        run = ResultsTree(home.results).read_run("r_1")
+        run.override = {"by": "me", "reason": "flaky rig"}
+        ResultsTree(home.results).write_run(run)
+        assert pending_runs(home.results) == ["r_1"]
+        m.sweep(histories=False)
+        assert [k.split("/r_1/", 1)[1] for k in s3.puts()] == ["run.json", MANIFEST]
+        assert b"flaky rig" in s3.objects["lab1/results/runs/r_1/run.json"]
+        assert json.loads((run_dir / MARKER).read_text())["complete"] is True
+
+
+def test_a_failure_half_way_leaves_no_manifest_and_the_next_sweep_finishes(home):
+    make_run(home, "r_1")
+    with fake_s3() as s3:
+        c = S3(f"s3://{s3.bucket}/lab1", access_key="a", secret_key="b", endpoint=s3.url, retries=0)
+        m = Mirror(home, cfg(s3), c)
+        s3.fail = lambda method, key: 500 if key.endswith("/run.json") else None
+        assert not m.sweep(histories=False)
+        assert f"lab1/results/runs/r_1/{MANIFEST}" not in s3.objects
+        assert "run.json" in (m.status()["last_error"] or "")
+        assert pending_runs(home.results) == ["r_1"]
+        s3.fail = lambda method, key: None
+        s3.log.clear()
+        assert m.sweep(histories=False)
+        assert f"lab1/results/runs/r_1/{MANIFEST}" in s3.objects
+        # what went up the first time isn't sent again
+        assert [k.split("/r_1/", 1)[1] for k in s3.puts()] == ["run.json", MANIFEST]
+
+
+def test_histories_and_audit_files_go_up_when_they_change(home):
+    tree = ResultsTree(home.results)
+    tree.append_station_event(
+        "lab/a", {"at": "t", "kind": "lease", "from": "ready", "to": "leased"}
+    )
+    home.audit.mkdir()
+    (home.audit / "audit-2026-12.jsonl").write_text('{"id": "e1"}\n')
+    (home.audit / "digest.key").write_bytes(b"k" * 32)
+    for p in (home.tokens, home.secrets / "x", home.agents / "a.yaml", home.config_path):
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("secret")
+    with fake_s3() as s3:
+        m = Mirror(home, cfg(s3), client(s3))
+        m.sweep(histories=True)
+        assert set(s3.objects) == {
+            "lab1/store-id",
+            "lab1/results/stations/lab__a/history.jsonl",
+            "lab1/audit/audit-2026-12.jsonl",
+        }, "never the audit key, tokens, secrets, agents or config"
+        s3.log.clear()
+        m.sweep(histories=True)
+        assert s3.puts() == []
+        tree.append_station_event(
+            "lab/a", {"at": "t2", "kind": "x", "from": "leased", "to": "ready"}
+        )
+        m.sweep(histories=True)
+        assert s3.puts() == ["lab1/results/stations/lab__a/history.jsonl"]
+
+
+def test_the_thread_starts_and_stops(home):
+    make_run(home, "r_1")
+    with fake_s3() as s3:
+        m = Mirror(home, cfg(s3), client(s3)).start()
+        deadline = time.monotonic() + 10
+        while m.status()["last_success"] is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert m.status()["running"]
+        m.stop()
+        assert not m.status()["running"] and m.status()["last_success"]
+
+
+# ------------------------------------------------------------------ pull
+def all_files(root: Path) -> dict[str, bytes]:
+    return {
+        str(p.relative_to(root)): p.read_bytes()
+        for p in root.rglob("*")
+        if p.is_file()
+        and p.name != MARKER
+        and ".record-" not in str(p)
+        and ".secrets-" not in p.name
+    }
+
+
+def test_mirror_then_pull_into_an_empty_home_gives_the_same_runs(home, tmp_path):
+    for i in range(3):
+        make_run(home, f"r_{i}")
+    ResultsTree(home.results).append_station_event(
+        "lab/a", {"at": "t", "kind": "quarantine", "from": "ready", "to": "quarantined"}
+    )
+    home.audit.mkdir()
+    (home.audit / "audit-2026-12.jsonl").write_text('{"id": "e1"}\n')
+    with fake_s3() as s3:
+        Mirror(home, cfg(s3), client(s3)).sweep(histories=True)
+        other = Home.resolve(tmp_path / "restored").ensure()
+        assert other.ensure_store_id() != home.ensure_store_id()
+        report = pull(other, client(s3))
+    assert report.runs == ["r_0", "r_1", "r_2"] and not report.skipped
+    assert report.stations == 1 and report.audit_files == 1
+    assert other.ensure_store_id() == home.ensure_store_id()
+    assert all_files(other.runs) == all_files(home.runs)
+    assert (other.stations / "lab__a" / "history.jsonl").read_bytes() == (
+        home.stations / "lab__a" / "history.jsonl"
+    ).read_bytes()
+    assert pending_runs(other.results) == [], "pulled runs needn't go up again"
+    a = Index.rebuild(tmp_path / "a.db", home.results).counts()
+    b = Index.rebuild(tmp_path / "b.db", other.results).counts()
+    assert a == b and a["run"] == 3
+    st = Index(tmp_path / "b.db").station_states()
+    assert st["lab/a"]["state"] == "quarantined"
+
+
+def test_a_corrupt_object_skips_its_run(home, tmp_path):
+    make_run(home, "r_1")
+    make_run(home, "r_2")
+    with fake_s3() as s3:
+        Mirror(home, cfg(s3), client(s3)).sweep()
+        key = "lab1/results/runs/r_1/jobs/j_r_1/attempts/1/attachments/console.log"
+        s3.objects[key] = b"tampered"
+        s3.objects["lab1/results/runs/r_3/run.json"] = b"{}"  # an upload that never finished
+        other = Home.resolve(tmp_path / "restored").ensure()
+        report = pull(other, client(s3))
+    assert report.runs == ["r_2"]
+    whys = {s["run"]: s["why"] for s in report.skipped}
+    assert "console.log" in whys["r_1"] and "manifest" in whys["r_3"]
+    assert not (other.runs / "r_1").exists() and not (other.runs / "r_3").exists()
+    assert [p.name for p in other.runs.iterdir()] == ["r_2"], "no scratch left behind"
+
+
+def test_a_home_with_runs_is_refused_without_merge(home, tmp_path):
+    make_run(home, "r_1")
+    with fake_s3() as s3:
+        Mirror(home, cfg(s3), client(s3)).sweep()
+        other = Home.resolve(tmp_path / "restored").ensure()
+        make_run(other, "r_local")
+        own_id = other.ensure_store_id()
+        with pytest.raises(PullRefused, match="--merge"):
+            pull(other, client(s3))
+        report = pull(other, client(s3), merge=True)
+        assert report.runs == ["r_1"]
+        assert other.ensure_store_id() == own_id, "a merge keeps the home's store id"
+        assert pull(other, client(s3), merge=True).kept == ["r_1"]
+
+
+def test_store_pull_cli(home, tmp_path, monkeypatch):
+    from jigworks.cli import app
+
+    make_run(home, "r_1")
+    monkeypatch.setenv("K", "a")
+    monkeypatch.setenv("S", "b")
+    with fake_s3() as s3:
+        Mirror(home, cfg(s3), client(s3)).sweep()
+        other = Home.resolve(tmp_path / "restored").ensure()
+        other.config_path.write_text(
+            f"store:\n  mirror:\n    url: s3://{s3.bucket}/lab1\n    endpoint: {s3.url}\n"
+            "    access_key: env:K\n    secret_key: env:S\n"
+        )
+        r = CliRunner().invoke(app, ["store", "pull", "--home", str(other.root), "--json"])
+        assert r.exit_code == 0, r.output
+        assert json.loads(r.output)["data"]["runs"] == ["r_1"]
+        r = CliRunner().invoke(app, ["store", "pull", "--home", str(other.root)])
+        assert r.exit_code == 2 and "--merge" in r.output
+
+
+def test_upload_run_counts(home):
+    run_dir = make_run(home, "r_1")
+    with fake_s3() as s3:
+        assert upload_run(client(s3), run_dir) == {"uploaded": 3, "unchanged": 0, "skipped": 0}
+        assert upload_run(client(s3), run_dir) == {"uploaded": 0, "unchanged": 3, "skipped": 0}
+        os.utime(run_dir / "run.json")  # touched, same bytes: hashed, not sent
+        assert upload_run(client(s3), run_dir) == {"uploaded": 0, "unchanged": 3, "skipped": 0}

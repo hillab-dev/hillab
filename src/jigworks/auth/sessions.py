@@ -157,7 +157,6 @@ class SessionStore:
     def __init__(self, daemon: Any):
         self.daemon = daemon
         self._lock = threading.Lock()
-        self._ready: Any = None  # the engine the table was created on
         self._swept = 0.0
         self.logins: dict[str, PendingLogin] = {}  # state -> pending login
         self.devices: dict[str, DeviceCode] = {}  # sha256(device_code) -> device code
@@ -173,12 +172,7 @@ class SessionStore:
         index = self.daemon.index
         if index is None:
             raise RuntimeError("the daemon's index isn't open")
-        engine = index.engine
-        if self._ready is not engine:
-            with self._lock:
-                session_meta.create_all(engine)
-                self._ready = engine
-        return engine
+        return index.engine  # the session table is made by the index's migrations
 
     def create(
         self,

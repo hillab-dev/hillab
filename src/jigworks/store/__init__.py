@@ -1,14 +1,21 @@
 """The production store (decision 0017, section 2): what a home must keep, the store's id, and
-the daemon's hooks for the writer lock, lost runs and the mirror. Stream S fills the hooks."""
+the daemon's hooks for the store id, lost runs and the mirror; rebuilding the index and the
+store's status."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
+    from sqlalchemy.engine import Connection
+
     from jigworks.home import Config, Home
+    from jigworks.records.index import Index
+
+log = logging.getLogger("jigworks.store")
 
 DurableKind = Literal["records", "log", "state"]
 
@@ -53,16 +60,141 @@ def store_id(home: Home) -> str:
     return home.ensure_store_id()
 
 
-def settle_unfinished(results_root: Path, why: str) -> list[str]:
+LOST = "lost: the coordinator was restored or its index rebuilt while this run was {state}"
+UNFINISHED = ("queued", "running")
+
+
+def settle_unfinished(results_root: Path, why: str, *, index: Index | None = None) -> list[str]:
     """Finish as ``error`` the runs whose ``run.json`` is ``queued`` or ``running`` with no
-    queue row, with ``why``; returns their ids. Stream S implements it: nothing yet."""
-    return []
+    queue row in ``index`` (None: no queue at all, as after a rebuild or a restore), with
+    ``why`` (``{state}`` becomes the state it was in); returns their ids. The file first, then
+    the index's row. Nothing is published."""
+    from jigworks.records.writer import ResultsTree
+
+    queued = {q["run_id"] for q in index.queue(("queued", "running", "done"))} if index else set()
+    tree = ResultsTree(results_root)
+    out: list[str] = []
+    for run_id in tree.run_ids():
+        if run_id in queued:
+            continue
+        path = tree.run_dir(run_id) / "run.json"
+        try:
+            raw = path.read_text()
+        except OSError:
+            continue
+        if not any(f'"{s}"' in raw for s in UNFINISHED):  # most runs: no parsing
+            continue
+        try:
+            run = tree.read_run(run_id)
+        except Exception as e:
+            log.warning("run %s: %s", run_id, e)
+            continue
+        if run.outcome not in UNFINISHED:
+            continue
+        state = run.outcome
+        run.outcome = "error"
+        run.message = why.replace("{state}", state)
+        if run.finished_at is None:
+            from jigworks.util.timefmt import iso
+
+            run.finished_at = iso()
+        tree.write_run(run)
+        if index is not None:
+            index.upsert_run(run)
+        log.warning("run %s: %s", run_id, run.message)
+        out.append(run_id)
+    return out
+
+
+def claim_index(conn: Connection, store_id: str) -> None:
+    """The index on ``conn`` belongs to ``store_id``: an index with no store id yet (fresh, or
+    older than store ids) takes it; one of another results tree is refused
+    (``StoreMismatch``). An index with no tables yet is left alone."""
+    from sqlalchemy import insert, select
+    from sqlalchemy import inspect as sa_inspect
+
+    from jigworks.records.index import meta_t
+    from jigworks.sched.daemon import MISMATCH, StoreMismatch
+
+    if not sa_inspect(conn).has_table(meta_t.name):
+        return
+    have = conn.execute(select(meta_t.c.value).where(meta_t.c.key == "store_id")).scalar()
+    if have is None:
+        conn.execute(insert(meta_t).values(key="store_id", value=store_id))
+    elif have != store_id:
+        raise StoreMismatch(MISMATCH)
+
+
+def rebuild_index(home: Home, *, why: str = LOST) -> tuple[Index, list[str]]:
+    """``jigworks index rebuild`` and ``report --rebuild-index`` (the caller holds the writer
+    lock): runs left queued or running finished as ``error`` (the queue doesn't survive), then
+    the index rebuilt from ``results/`` and ``audit/``, belonging to this home's results."""
+    from jigworks.records.index import Index
+
+    settled = settle_unfinished(home.results, why)
+    index = Index.rebuild(
+        home.index_location, home.results, audit_dir=home.audit, store_id=home.ensure_store_id()
+    )
+    return index, settled
+
+
+def status(home: Home, index: Index, config: Config, mirror: Any = None) -> dict[str, Any]:
+    """``GET /store`` and ``jigworks store status``: the backend, schema version, store ids,
+    counts and the mirror's state (``mirror``: the daemon's; None: from the files)."""
+    from jigworks.records.migrations import schema_version
+
+    out: dict[str, Any] = {
+        "backend": index.engine.dialect.name,
+        "schema_version": schema_version(index.engine),
+        "store_id": index.store_id(),
+        "results_store_id": home.ensure_store_id(),
+        "counts": index.counts(),
+    }
+    if mirror is not None:
+        out["mirror"] = mirror.status()
+    elif config.store.mirror is not None:
+        from jigworks.store.mirror import pending_runs
+
+        out["mirror"] = {
+            "configured": True,
+            "url": config.store.mirror.url,
+            "running": False,
+            "runs_pending": len(pending_runs(home.results)),
+            "last_success": None,
+            "last_error": None,
+        }
+    else:
+        out["mirror"] = {"configured": False}
+    return out
 
 
 def on_start(daemon: Any) -> None:
-    """At daemon start, after the index opens: the writer's advisory lock, the store id check,
-    lost runs and the mirror thread. Stream S fills it: nothing yet."""
+    """At daemon start, after the index opens: the pool from ``store``, the store id (an index
+    of another results tree is refused), runs lost by a restore or rebuild settled, and the
+    mirror thread. The writer's advisory lock is ``WriterLock``'s."""
+    from sqlalchemy.exc import SQLAlchemyError
+
+    index = daemon.index
+    cfg = daemon.config.store
+    index.set_pool(cfg.pool_size, cfg.max_overflow)
+    try:
+        with index._lock, index.engine.begin() as conn:
+            claim_index(conn, daemon.home.ensure_store_id())
+    except SQLAlchemyError as e:
+        raise RuntimeError(f"the index's store id: {e}") from e
+    settled = settle_unfinished(daemon.home.results, LOST, index=index)
+    if settled:
+        log.warning("%d runs lost by a restore or a rebuild finished as error", len(settled))
+    daemon.store_mirror = None
+    if cfg.mirror is not None:
+        from jigworks.store.mirror import Mirror
+
+        daemon.store_mirror = Mirror(daemon.home, cfg.mirror).start()
 
 
 def on_stop(daemon: Any) -> None:
-    """At daemon stop: the mirror thread stopped. Stream S fills it: nothing yet."""
+    """At daemon stop: the mirror thread stopped (an upload in flight finishes)."""
+    mirror = getattr(daemon, "store_mirror", None)
+    if mirror is not None:
+        mirror.stop()
+        daemon.store_mirror = None

@@ -18,7 +18,11 @@ def report(
         Path | None, typer.Option("--out", "-o", help="Output directory (default <home>/report).")
     ] = None,
     rebuild_index: Annotated[
-        bool, typer.Option("--rebuild-index", help="Rebuild the index from results/ first.")
+        bool,
+        typer.Option(
+            "--rebuild-index",
+            help="Rebuild the index from results/ first (as `jigworks index rebuild`).",
+        ),
     ] = False,
     home: HomeOpt = None,
     json_out: JsonOpt = False,
@@ -28,7 +32,17 @@ def report(
     from jigworks.report.generate import generate
 
     h = Home.resolve(home).ensure()
-    index = Index.rebuild(h.index_location, h.results) if rebuild_index else Index(h.index_location)
+    if rebuild_index:  # as `jigworks index rebuild`: under the writer lock
+        from jigworks.cli.store import writer_or_exit
+        from jigworks.store import rebuild_index as rebuild
+
+        writer = writer_or_exit(h, "report --rebuild-index")
+        try:
+            index, _ = rebuild(h)
+        finally:
+            writer.release()
+    else:
+        index = Index(h.index_location)
     path = generate(h, index, h.config(), out=out.resolve() if out else None)
     if json_out:
         emit_json("report", {"index": str(path)})

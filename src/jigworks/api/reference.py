@@ -41,6 +41,7 @@ SECTIONS = [
     ("Identity", ("/auth",)),
     ("Secrets", ("/secrets",)),
     ("Audit log", ("/audit",)),
+    ("Store", ("/store",)),
     ("Agents", ("/agents",)),
     ("Webhooks", ("/hooks",)),
     ("Daemon", ("/shutdown",)),

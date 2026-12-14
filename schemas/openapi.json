@@ -1527,6 +1527,62 @@
         "title": "StationOut",
         "type": "object"
       },
+      "StoreStatus": {
+        "properties": {
+          "backend": {
+            "title": "Backend",
+            "type": "string"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Counts",
+            "type": "object"
+          },
+          "mirror": {
+            "additionalProperties": true,
+            "title": "Mirror",
+            "type": "object"
+          },
+          "results_store_id": {
+            "title": "Results Store Id",
+            "type": "string"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
+          }
+        },
+        "required": [
+          "backend",
+          "schema_version",
+          "store_id",
+          "results_store_id",
+          "counts",
+          "mirror"
+        ],
+        "title": "StoreStatus",
+        "type": "object"
+      },
       "SubmitIn": {
         "additionalProperties": false,
         "description": "What a CI job hands over. No event, trigger, trust or requester: the coordinator sets\nthem (an unknown field, ``trust`` included, is refused with 422).",
@@ -3681,6 +3737,27 @@
         "summary": "Status",
         "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
+      }
+    },
+    "/store": {
+      "get": {
+        "description": "The index's backend, schema version and store id, its counts, and the mirror's\nstate (runs pending, last success, last error).",
+        "operationId": "store_store_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Store",
+        "x-jigworks-action": "store.read",
+        "x-jigworks-scope": "admin"
       }
     },
     "/submit": {
