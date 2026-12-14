@@ -55,16 +55,18 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
-      # An S3 server for the mirror's integration test: moto's (MinIO no longer publishes free
-      # images). It accepts any keys; signing is checked by the unit tests' AWS vectors.
+      # An S3 server for the mirror's integration test: RustFS (Apache-2.0, S3-compatible, checks
+      # signatures), pinned by digest. MinIO no longer publishes free images.
       - name: S3 server
         run: |
-          uvx --from "moto[server]>=5,<6" moto_server -H 127.0.0.1 -p 9000 > moto.log 2>&1 &
+          docker run -d --name rustfs -p 127.0.0.1:9000:9000 \
+            -e RUSTFS_ACCESS_KEY=jigworks -e RUSTFS_SECRET_KEY=jigworks-secret \
+            rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
           for i in $(seq 1 60); do
-            curl -s -o /dev/null http://127.0.0.1:9000/ && exit 0
+            curl -sf http://127.0.0.1:9000/health/ready && exit 0
             sleep 1
           done
-          cat moto.log
+          docker logs rustfs
           exit 1
       - run: uv sync --group dev --extra postgres
       - run: uv run pytest

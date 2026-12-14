@@ -88,7 +88,7 @@ schemas and the API reference, fold `changes/`, and write the docs: fair share i
 - **The bench** (each machine step with the maintainer's OK where it changes services):
   - the Lenovo coordinator onto PostgreSQL 16 and the system unit (a backup, then restore into
     `/var/lib/jigworks`); agents reconnect; nightlies and a trusted run with its secret pass;
-  - the mirror to a MinIO bucket on homelab;
+  - the mirror to a RustFS bucket on homelab;
   - fair share: two demo repos' nightlies at once (admission), and a contended board for an
     hour (stations, about 1:1, then 2:1 with `share: 2`);
   - history replacing a soak's script tally; the timeline showing lease-reuse holds;
@@ -100,7 +100,7 @@ schemas and the API reference, fold `changes/`, and write the docs: fair share i
 | --- | --- |
 | Approve decision 0017 (its section 6 defaults, or changes) | Stage 1 |
 | OK to install PostgreSQL 16 on the Lenovo and move the coordinator to a system unit | Stage 4 |
-| OK for a MinIO container on homelab (the mirror) and the drill's containers there | Stage 4 |
+| OK for a RustFS container on homelab (the mirror) and the drill's containers there | Stage 4 |
 
 ## 7. Cost and risk
 

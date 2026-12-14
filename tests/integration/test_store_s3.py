@@ -1,4 +1,4 @@
-"""The mirror and ``store pull`` against a real S3 server (moto's in CI's postgres job; any S3
+"""The mirror and ``store pull`` against a real S3 server (RustFS in CI's postgres job; any S3
 by hand), when ``JIGWORKS_TEST_S3_URL`` is set: ``http://ACCESS:SECRET@host:port/bucket``."""
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def s3_env(monkeypatch):
     return cfg
 
 
-def test_mirror_and_pull_against_minio(home, tmp_path, s3_env):
+def test_mirror_and_pull_against_an_s3_server(home, tmp_path, s3_env):
     for i in range(3):
         make_run(home, f"r_{i}")
     big = home.runs / "r_0" / "big.bin"

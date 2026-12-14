@@ -427,19 +427,19 @@ is refused rather than downgraded.
 
 ### Mirroring records to object storage
 
-The daemon can copy records to an S3-compatible bucket (AWS S3, MinIO, Ceph, Garage...). The
+The daemon can copy records to an S3-compatible bucket (AWS S3, RustFS, Ceph, Garage, MinIO...). The
 records stay on the coordinator's disk; the bucket is an off-site copy.
 
 ```yaml
 store:
   mirror:
     url: s3://jigworks-records/lab1    # bucket and prefix
-    endpoint: https://minio.lan:9000   # leave out for AWS
+    endpoint: https://s3.lan:9000      # leave out for AWS
     region: us-east-1
     path_style: true                   # false: bucket.endpoint addressing
     access_key: env:JIGWORKS_S3_KEY    # env:NAME or file:/path, never the value
     secret_key: file:/etc/jigworks/s3-secret
-    ca_file: /etc/jigworks/minio-ca.pem  # a private CA, if any
+    ca_file: /etc/jigworks/s3-ca.pem   # a private CA, if any
     interval: 1m                       # finished runs
     history_interval: 5m               # station histories and the audit log
 ```

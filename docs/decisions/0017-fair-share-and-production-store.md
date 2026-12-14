@@ -95,7 +95,8 @@ the API's file responses).
    secrets, tokens, pins, agents, config. Deletions aren't mirrored. Serving old runs from the
    bucket (local eviction) is later.
 10. **A small S3 client in the standard library** (`store/s3.py`: SigV4, PUT, GET, HEAD, list;
-    path-style or virtual-host; `ca_file`), tested against AWS's SigV4 vectors and a MinIO in CI.
+    path-style or virtual-host; `ca_file`), tested against AWS's SigV4 vectors and an S3 server in CI (RustFS: MinIO
+    stopped publishing free images; amended at integration).
     No boto3.
 11. **`jigworks store pull [--merge]`** restores a bucket's runs (each only if its manifest's
     hashes match) and audit into a home; `jigworks store status` and `GET /store`
@@ -226,8 +227,9 @@ timeline can't show a station held between jobs. Soaks were tallied by scripts o
 4. **The reference coordinator** stays on the Lenovo, moving from the user unit to the system
    unit with PostgreSQL 16 from Ubuntu's archive on the same machine. The drill restores the
    Lenovo's backup onto homelab, in the container image with its own PostgreSQL container, and
-   tears it down. The S3 mirror's bucket on the bench: a MinIO container on homelab, limited in
-   CPU and memory.
+   tears it down. The S3 mirror's bucket on the bench: a RustFS container on homelab (MinIO
+   stopped publishing free images; the maintainer chose RustFS at integration), limited in CPU
+   and memory.
 5. **Webhooks on the bench** keep polling unless a public name exists; webhooks stay proven by
    CI's signed replays.
 6. **History**: split by policy project; another project's job on a visible station as a

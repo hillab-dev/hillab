@@ -347,7 +347,7 @@ class MirrorConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     url: str = Field(pattern=r"^s3://[^/]+")  # s3://bucket/prefix
-    endpoint: str | None = None  # e.g. https://minio.lan:9000; None: AWS
+    endpoint: str | None = None  # e.g. https://s3.lan:9000; None: AWS
     region: str = "us-east-1"
     path_style: bool = True
     access_key: str  # env:NAME or file:/path; literal values are refused
