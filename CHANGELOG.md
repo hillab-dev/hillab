@@ -112,6 +112,24 @@ stations' timeline.
   empty") when both finished at the same moment. The second build now keeps the first one's
   identical output.
 
+### Fixed (M5 review)
+
+<!-- stream F -->
+* A job that needs several stations (a multi-node topology) could take its second station
+  ahead of a higher-priority job waiting for it, with fair share on or off. It now takes all
+  its stations at once, and only when it would get each of them.
+* A job that failed on a station kept waiting for it while another matching station could
+  still free up, so with fair share it could end another run's lease reuse on a station it
+  would never take. A job now waits only on the stations it would take.
+* `GET /status`'s `share` showed a lab-restricted token the usage of its projects on every
+  lab. It now shows the usage on its labs only, with `usage_s` their total.
+* The canary an idle station runs before a job was counted as the job's project's station
+  time. Canaries count for no one, as documented.
+* Two daemons on one PostgreSQL index could both claim the same queued run. A claim now
+  only succeeds on a run still queued; otherwise the next one is picked.
+* A station's `agent_back` event (its agent answers again) was in the index only, not in its
+  `history.jsonl`, so `jigworks index rebuild` lost it. It is now in both.
+
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 
 Logging in through GitHub, in a browser and from the command line, checked on the reference

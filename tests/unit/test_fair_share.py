@@ -243,6 +243,124 @@ def test_lease_reuse_yields_when_another_project_is_waiting(tmp_path):
     assert not off.contested("L/s1", 20, "a", since=2.0)
 
 
+# ------------------------------------------------------------------ the engine's picks
+NRF_A, NRF_B = "fake-bench/nrf-a", "fake-bench/nrf-b"
+PAIR = [{"role": "central", "board": "nrf52840dk"}, {"role": "peripheral", "board": "nrf52840dk"}]
+
+
+def _picker(book: StationBook, cfg: Config, inventory) -> SimpleNamespace:
+    """What ``Engine._pick_station(s)`` uses of the engine (no lab rules, no holds)."""
+    return SimpleNamespace(
+        inventory=inventory,
+        stations=book,
+        config=cfg,
+        listener=lambda *a: None,
+        recoverable_states=(),
+        _allowed=lambda p, cands: cands,
+        _take_hold=lambda p, js, cands: None,
+        _unrecoverable=lambda js, cands: False,
+        _finish=lambda *a, **k: None,
+    )
+
+
+def _waiting(job_id: str, repo: str, priority: str, requires, since: float = 1.0):
+    p = SimpleNamespace(request=SimpleNamespace(priority=priority, repo=repo, station=None))
+    js = SimpleNamespace(
+        job=SimpleNamespace(
+            key=f"test:{job_id}", requires=requires, target=None, timeout_s=60, kind="test"
+        ),
+        job_id=job_id,
+        queued_at=since,
+        excluded_stations=set(),
+        waiting_since=None,
+        attempts=[],
+    )
+    return p, js
+
+
+@pytest.mark.parametrize("fair", [True, False])
+def test_a_multi_station_job_is_arbitrated_on_every_station(tmp_path, fake_lab, fair):
+    """The review's probe: a two-node nightly J would take nrf-a, then (no longer a waiter)
+    nrf-b, past a PR job Y waiting on nrf-b. All or nothing: it takes neither."""
+    from jigworks.sched.engine import Engine
+
+    cfg = _config(fair=fair)
+    book = StationBook(fake_lab, tmp_path / "locks")
+    book.fair = FairShare(cfg, clock=Clock())
+    eng = _picker(book, cfg, fake_lab)
+    book.want("Y", [NRF_B], 50, since=2.0, project="b")
+    p, js = _waiting("J", A, "nightly", PAIR)
+    assert Engine._pick_stations(eng, p, js, ["central", "peripheral"]) is None  # type: ignore[arg-type]
+    assert book.info[NRF_A].owner is None and book.info[NRF_B].owner is None
+    assert book.state(NRF_A) == "ready" and book.fair.snapshot({}, {})["projects"] == {}
+    assert book.acquire(NRF_B, "Y")
+    # once nothing outranks it: both, leased together
+    book.release(NRF_B)
+    book.info[NRF_B].state = "ready"  # Y's lease over
+    got = Engine._pick_stations(eng, p, js, ["central", "peripheral"])  # type: ignore[arg-type]
+    assert got is not None and {c.station.qualified_id for c in got.values()} == {NRF_A, NRF_B}
+    assert {book.info[s].owner for s in (NRF_A, NRF_B)} == {"J"}
+    assert book.state(NRF_A) == book.state(NRF_B) == "leased"
+
+
+def test_acquire_all_takes_none_when_one_is_busy(tmp_path):
+    book = _book(tmp_path, _config(), Clock(), sids=("L/s1", "L/s2"))
+    assert book.acquire("L/s2", "other", lease=False)
+    book.want("J", ["L/s1", "L/s2"], 20, since=1.0, project="a")
+    assert not book.acquire_all(["L/s1", "L/s2"], "J")
+    assert book.info["L/s1"].owner is None and book.info["L/s1"].lock is None
+    assert book.acquire("L/s1", "x", lease=False)  # its OS lock went back too
+
+
+def test_a_job_waits_only_on_the_stations_it_would_take(tmp_path, fake_lab):
+    """A job that failed on nrf-a waits for nrf-b while nrf-b can free up: no waiter on
+    nrf-a, so another run's hold there isn't ended for a job that won't take it."""
+    from jigworks.sched.engine import Engine
+
+    cfg = _config()
+    book = StationBook(fake_lab, tmp_path / "locks")
+    book.fair = FairShare(cfg, clock=Clock())
+    eng = _picker(book, cfg, fake_lab)
+    book.want("a1", [NRF_A], 20, since=0.5, project="a")
+    assert book.acquire(NRF_A, "a1")
+    book.hold(NRF_A, "hold:ra")  # run a's next job may follow on it
+    assert book.acquire(NRF_B, "other")  # nrf-b busy, but it will free up
+    p, js = _waiting("jb", B, "nightly", {"board": "nrf52840dk"})
+    assert Engine._pick_station(eng, p, js) is None  # type: ignore[arg-type]
+    assert book.contested(NRF_A, 20, "a", since=2.0)  # nrf-a is one it would take
+    js.excluded_stations.add(NRF_A)  # it failed there
+    assert Engine._pick_station(eng, p, js) is None  # type: ignore[arg-type]
+    assert not book.contested(NRF_A, 20, "a", since=2.0)
+    assert "jb" in book._waiters[NRF_B]
+
+
+def test_a_pre_lease_canary_is_charged_to_nobody(project, home, fake_lab, monkeypatch):
+    from jigworks.plan.compile import Filters
+    from jigworks.sched.engine import Engine, RunRequest
+
+    cfg = _config()
+    engine = Engine(home, cfg, inventory=fake_lab)
+    skew = [0.0]
+    engine.stations.fair = FairShare(cfg, clock=lambda: time.monotonic() + skew[0])
+    assert engine.health is not None
+    real = engine.health.pre_lease_canary
+    ran: list[str] = []
+
+    def slow_canary(sid: str):
+        ran.append(sid)
+        skew[0] += 1000  # a canary that took 1000 s
+        return real(sid)
+
+    monkeypatch.setattr(engine.health, "pre_lease_canary", slow_canary)
+    p = engine.prepare(
+        RunRequest(plan_root=project, repo=A, filters=Filters(kinds=["hardware"], tests=["smoke"]))
+    )
+    engine.execute(p)
+    assert ran, "the station was idle: a canary before the lease"
+    used = engine.stations.fair.usage("fake-bench", "a")
+    assert 0 < used < 500, used  # the job's seconds, not the canary's
+
+
 # ------------------------------------------------------------------ admission
 def _daemon(cfg: Config, fair: FairShare, running=()) -> SimpleNamespace:
     return SimpleNamespace(
@@ -292,6 +410,28 @@ def test_admission_breaks_ties_by_usage_then_age(index_location):
     # fair share off: no rank
     assert rank(_daemon(_config(fair=False), FairShare(_config(fair=False)))) is None
     assert rank(SimpleNamespace(stations=SimpleNamespace(fair=None), running={})) is None
+
+
+def test_a_run_claimed_in_between_is_not_claimed_twice(index_location):
+    """Another daemon on the same index claims the run picked here before this claim lands:
+    the claim misses, and the pick is made again."""
+    idx, other = Index(index_location), Index(index_location)
+    idx.enqueue("a1", 20, {"repo": A}, project="a")
+    idx.enqueue("a2", 20, {"repo": A}, project="a")
+    stolen: list[str] = []
+
+    def racing(row):
+        if not stolen:
+            got = other.claim_next()
+            assert got is not None
+            stolen.append(got[0])
+        return (0,)
+
+    got = idx.claim_next(rank=racing)
+    assert stolen == ["a1"]
+    assert got is not None and got[0] == "a2"
+    assert idx.claim_next(rank=racing) is None
+    assert {q["run_id"]: q["state"] for q in idx.queue()} == {"a1": "running", "a2": "running"}
 
 
 def test_station_usage_round_trips_through_rebuild(project, home, fake_lab):

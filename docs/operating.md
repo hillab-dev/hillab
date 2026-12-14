@@ -185,14 +185,16 @@ used a lab least lately goes first:
 
 * on a free station: of the jobs waiting for it, the higher class first; then a project the
   lab lists in `own_projects`; then the project with the least station time on that lab; then
-  the oldest job;
+  the oldest job. A job that needs several stations (a multi-node topology) takes them all at
+  once, and only if it would get each of them; a job waits only on the stations it would take
+  (not on one it failed on while another matching station can still free up);
 * for a free run slot (`daemon --max-runs`): the higher class first; then the project with the
   fewest running runs; then the least station time on all labs; then the oldest run.
 
 A higher class always goes first, and nothing is preempted: a job keeps its station until it
 ends. Station time is counted from when a job takes a station until it is free again, a held
-station (lease reuse) included; canaries, requalification and people's leases count for no
-one. Runs of a local directory count as the project `(local)`. Past time counts less and less:
+station (lease reuse) included; canaries (the one an idle station gets before a job too),
+requalification and people's leases count for no one. Runs of a local directory count as the project `(local)`. Past time counts less and less:
 after one half-life, half as much. Lease reuse gives way: a station held for a run's next job
 goes to another project's waiting job instead, if that one would get it.
 
@@ -211,7 +213,8 @@ labs:
 
 `jigworks status` shows each queued run's project and a table of shares: weight, station
 seconds used (all labs and per lab, after decay), running and queued runs. `GET /status` has
-the same under `share`; a token restricted to projects sees only its projects. A job held
+the same under `share`; a token restricted to projects sees only its projects, and a token
+restricted to labs only their labs' usage. A job held
 back by fair share says why in its run's `waiting` event (`"why": "my-bench/nrf-a goes to
 project esp first (fair share)"`).
 

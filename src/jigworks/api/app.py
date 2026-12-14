@@ -415,6 +415,15 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             req = json.loads(row.get("request") or "{}")
             return policy.may(token, "read", project=daemon.config.project_of(req.get("repo")))
 
+        def share_seen(v: dict[str, Any]) -> dict[str, Any]:
+            """A project's share, on the labs the token sees only (as the stations list)."""
+            labs = {
+                lab: s
+                for lab, s in v["labs"].items()
+                if policy.may(token, "read", lab=lab, config=daemon.config)
+            }
+            return {**v, "labs": labs, "usage_s": round(sum(labs.values()), 1)}
+
         from jigworks.sched.fairshare import LOCAL
 
         queue = [q for q in st["queue"] if run_visible(q)]
@@ -439,7 +448,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             "share": {
                 **st["share"],
                 "projects": {
-                    name: v
+                    name: share_seen(v)
                     for name, v in st["share"]["projects"].items()
                     if policy.may(token, "read", project=None if name == LOCAL else name)
                 },

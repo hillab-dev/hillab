@@ -395,6 +395,30 @@ def test_lost_agent_makes_stations_suspect_until_it_returns(home, local_lab, tmp
             d.stop()
 
 
+def test_agent_back_is_in_the_station_history_and_survives_a_rebuild(home, local_lab, tmp_path):
+    """``agent_back`` (no state change) goes to ``history.jsonl`` too, not only the index."""
+    import json
+
+    from jigworks.records.index import Index
+
+    with loopback_agent(local_lab, tmp_path / "lb") as lb:
+        d = Daemon(home, no_idle_canary(), None, poll=False)
+        d.start()
+        try:
+            body = _registration(lb, local_lab)
+            d.register_agent(body)
+            d.agents[body["name"]].lost = True  # as the watch marks it after LOST_S
+            d.register_agent(body)
+        finally:
+            d.stop()
+    sid = "fake-bench/nrf-a"
+    lines = (home.results / "stations" / "fake-bench__nrf-a" / "history.jsonl").read_text()
+    back = [e for e in map(json.loads, lines.splitlines()) if e["kind"] == "agent_back"]
+    assert back and back[-1]["detail"] == f"agent {body['name']} reachable again"
+    rebuilt = Index.rebuild(tmp_path / "rebuilt.db", home.results)
+    assert "agent_back" in {e["kind"] for e in rebuilt.station_events(sid)}
+
+
 def test_registration_refuses_clashes_and_old_protocols(home, local_lab, tmp_path):
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         d = Daemon(home, no_idle_canary(), local_lab, poll=False)

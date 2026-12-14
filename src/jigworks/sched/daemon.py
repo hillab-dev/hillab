@@ -747,7 +747,7 @@ class Daemon:
             if self.stations is not None:
                 for sid in a.stations:
                     # suspect stations get a canary from the health loop now the agent answers
-                    self.stations.record(sid, "agent_back", f"agent {name} reachable again")
+                    self.stations.note(sid, "agent_back", f"agent {name} reachable again")
         return {"ok": True, "stations": a.stations}
 
     def build_agents(self, project: Any = UNSET) -> list[Any]:

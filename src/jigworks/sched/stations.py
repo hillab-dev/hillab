@@ -96,15 +96,10 @@ class StationBook:
         with self._lock:
             self.info.setdefault(sid, StationInfo())
 
-    def record(self, sid: str, event: str, detail: str) -> None:
-        """Log an event that doesn't change the state."""
-        if self._record_event is not None:
-            self._record_event(sid, event, None, detail)
-
     def note(self, sid: str, event: str, detail: str = "", job_id: str | None = None) -> None:
-        """An event that changes no state (``hold``, ``hold_end``, ``known_good``; decision
-        0017, section 4.7), in the station's ``history.jsonl`` and the index like the others,
-        so a rebuild keeps it."""
+        """An event that changes no state (``hold``, ``hold_end``, ``known_good``, decision
+        0017, section 4.7; ``agent_back``), in the station's ``history.jsonl`` and the index
+        like the others, so a rebuild keeps it."""
         with self._lock:
             state = self.info[sid].state
             entry = {
@@ -137,13 +132,25 @@ class StationBook:
 
     # priority arbitration -----------------------------------------------------------------------
     def want(
-        self, owner: str, sids: list[str], priority: int, since: float, project: str | None = None
+        self,
+        owner: str,
+        sids: list[str],
+        priority: int,
+        since: float,
+        project: str | None = None,
+        *,
+        only: bool = False,
     ) -> None:
         """Register a waiting job so higher-priority (then, with fair share, less-used projects',
         then older) jobs get a free station first. ``project``: the job's run's policy project
-        (``fairshare.project_of``), which its stations' time is charged to."""
+        (``fairshare.project_of``), which its stations' time is charged to. ``only``: it waits
+        on these stations and no others (it no longer waits where an earlier call said)."""
         with self._lock:
             self._waiter_projects[owner] = project
+            if only:
+                for sid, w in self._waiters.items():
+                    if sid not in sids:
+                        w.pop(owner, None)
             for sid in sids:
                 self._waiters.setdefault(sid, {})[owner] = (priority, -since)
 
@@ -247,33 +254,58 @@ class StationBook:
         ``lease=False`` is for maintenance (canaries, requalification): the station is held but
         not moved to ``leased``, since no job will end the lease.
         """
+        return self.acquire_all([sid], owner, allow_states=allow_states, lease=lease)
+
+    def acquire_all(
+        self,
+        sids: list[str],
+        owner: str,
+        *,
+        allow_states: set[str] | None = None,
+        lease: bool = True,
+    ) -> bool:
+        """Take every station in ``sids`` for ``owner``, or none (a multi-station job): each
+        must be free and ``owner`` outranked on none of them, decided before any is taken, so
+        a waiter on a later station isn't passed over because the owner stopped waiting once
+        it had the first."""
         with self._lock:
-            i = self.info[sid]
-            if i.owner is not None or i.state not in (allow_states or SCHEDULABLE):
+            for sid in sids:
+                i = self.info[sid]
+                if i.owner is not None or i.state not in (allow_states or SCHEDULABLE):
+                    return False
+            outranked = [sid for sid in sids if self._outranked(sid, owner)]  # every reason
+            if outranked:
                 return False
-            if self._outranked(sid, owner):
-                return False
-            if not self.free_elsewhere(sid):
-                i.detail = "in use on its agent's host"
-                return False
-            lock = StationLock(self.locks_dir, sid)
-            try:
-                lock.acquire()
-            except StationBusy as e:
-                i.detail = str(e)
-                return False
-            i.owner, i.lock = owner, lock
-            if i.detail.endswith(FAIR) or i.detail.endswith("own project)"):
-                i.detail = ""
-            # a job's station time is its project's (a multi-station job's later stations too:
-            # it's no longer a waiter then); maintenance and interactive owners are nobody's
+            for sid in sids:
+                if not self.free_elsewhere(sid):
+                    self.info[sid].detail = "in use on its agent's host"
+                    return False
+            locks: list[StationLock] = []
+            for sid in sids:
+                lock = StationLock(self.locks_dir, sid)
+                try:
+                    lock.acquire()
+                except StationBusy as e:
+                    self.info[sid].detail = str(e)
+                    for got in locks:
+                        got.release()
+                    return False
+                locks.append(lock)
+            # a job's station time is its project's; maintenance and interactive owners are
+            # nobody's
             if owner in self._waiter_projects:
                 self._charged[owner] = self._waiter_projects[owner]
-            if self.fair is not None and owner in self._charged:
-                self.fair.start(sid, self.lab_of(sid), self._charged[owner])
+            for sid, lock in zip(sids, locks, strict=True):
+                i = self.info[sid]
+                i.owner, i.lock = owner, lock
+                if i.detail.endswith(FAIR) or i.detail.endswith("own project)"):
+                    i.detail = ""
+                if self.fair is not None and owner in self._charged:
+                    self.fair.start(sid, self.lab_of(sid), self._charged[owner])
             self.unwant(owner)
-            if lease and i.state == "ready":
-                self._set(sid, "lease", owner, f"leased to {owner}")
+            for sid in sids:
+                if lease and self.info[sid].state == "ready":
+                    self._set(sid, "lease", owner, f"leased to {owner}")
             return True
 
     def abandon(self, sid: str, owner: str, detail: str) -> None:
@@ -308,13 +340,19 @@ class StationBook:
             if i.state == "ready":
                 self._set(sid, "lease", owner, f"leased to {owner} (lease reused)")
 
-    def mark_leased(self, sid: str, owner: str) -> None:
-        """Lease a station held with ``acquire(lease=False)`` (a multi-station job, once it
-        holds every station it needs)."""
+    def pause_charge(self, sid: str) -> None:
+        """Stop charging a station's time to its owner's project while maintenance runs on it
+        (a pre-lease canary: charged to nobody, decision 0017, section 1.2)."""
         with self._lock:
-            i = self.info[sid]
-            if i.owner == owner and i.state == "ready":
-                self._set(sid, "lease", owner, f"leased to {owner}")
+            if self.fair is not None:
+                self.fair.stop(sid)
+
+    def resume_charge(self, sid: str) -> None:
+        """Charge it again to the project of the job that still owns it."""
+        with self._lock:
+            owner = self.info[sid].owner
+            if self.fair is not None and owner in self._charged:
+                self.fair.start(sid, self.lab_of(sid), self._charged[owner])
 
     def release(self, sid: str) -> None:
         with self._lock:

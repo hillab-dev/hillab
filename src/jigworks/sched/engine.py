@@ -911,13 +911,6 @@ class Engine:
             return held
         from jigworks.sched.fairshare import project_of
 
-        self.stations.want(
-            js.job_id,
-            [c.station.qualified_id for c in cands],
-            PRIORITY_VALUE.get(p.request.priority, 50),
-            js.queued_at,
-            project_of(self.config, p.request.repo),
-        )
         alive = ("ready", "leased", "resetting", *self.recoverable_states)
         # Prefer stations this job hasn't failed on; fall back to the same station once its
         # canary has passed if no other matching station can ever free up.
@@ -928,6 +921,16 @@ class Engine:
             and self.stations.state(c.station.qualified_id) in alive
         ]
         pool = others if others else cands
+        # it waits only where it would take a station: a waiter on one it won't take would
+        # hold others back there (and end another run's hold on it) for nothing
+        self.stations.want(
+            js.job_id,
+            [c.station.qualified_id for c in pool],
+            PRIORITY_VALUE.get(p.request.priority, 50),
+            js.queued_at,
+            project_of(self.config, p.request.repo),
+            only=True,
+        )
         for _ in range(len(pool)):
             c = choose(
                 pool,
@@ -1052,18 +1055,11 @@ class Engine:
             for r, cs in by_role.items()
         }
         plan = assign_in_one_lab(free)
-        picked: dict[str, Candidate] = {}
-        for role, c in (plan or {}).items():
-            # Held, not leased, until every role has one: a partial grab goes back as it was.
-            if not self.stations.acquire(c.station.qualified_id, js.job_id, lease=False):
-                break
-            picked[role] = c
-        if plan is None or len(picked) < len(roles):
-            for got in picked.values():  # all or nothing
-                self.stations.release(got.station.qualified_id)
-            self.stations.want(
-                js.job_id, every, PRIORITY_VALUE.get(p.request.priority, 50), js.queued_at, project
-            )
+        # All or nothing, arbitrated on every station before any is taken (a waiter on the
+        # second station mustn't lose it to a job that stopped waiting once it had the first).
+        if plan is None or not self.stations.acquire_all(
+            [plan[r].station.qualified_id for r in roles], js.job_id
+        ):
             if why := self.stations.held_back(js.job_id):
                 self.listener("waiting", {"job": js.job.key, "for": "stations", "why": why})
             if any(self._unrecoverable(js, by_role[r]) for r in roles):
@@ -1075,11 +1071,8 @@ class Engine:
             elif js.attempts and now - js.waiting_since > js.job.timeout_s:
                 self._finish(p, js, "broken", reason="no healthy stations before the job timeout")
             return None
-        self.stations.unwant(js.job_id)  # it holds what it needs; don't hold others back
-        for c in picked.values():
-            self.stations.mark_leased(c.station.qualified_id, js.job_id)
         js.waiting_since = None
-        return {r: picked[r] for r in roles}
+        return {r: plan[r] for r in roles}
 
     def _unrecoverable(self, js: JobState, cands: list[Candidate]) -> bool:
         """True when no matching station is ready, leased or resetting (so none will free up)."""
@@ -1736,7 +1729,15 @@ class Engine:
             if self.health is not None and self.health.needs_canary(station.qualified_id):
                 js.reuse_image = False  # the canary writes its own image over the held one
                 self.listener("canary", {"station": station.qualified_id, "why": "idle"})
-                res = self.health.pre_lease_canary(station.qualified_id)
+                # the canary is charged to nobody (decision 0017, section 1.2)
+                self.stations.pause_charge(station.qualified_id)
+                try:
+                    res = self.health.pre_lease_canary(station.qualified_id)
+                except BaseException:
+                    self.stations.resume_charge(station.qualified_id)  # still the job's
+                    raise
+                if res.ok:  # the job keeps the station
+                    self.stations.resume_charge(station.qualified_id)
                 if not res.ok:
                     # The station failed its canary before the job touched it: not the job's
                     # attempt. (Every station of a multi-station lease goes back.)

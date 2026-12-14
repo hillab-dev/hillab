@@ -758,33 +758,42 @@ class Index:
     def claim_next(self, rank: AdmissionRank | None = None) -> tuple[str, dict[str, Any]] | None:
         """Highest priority first; FIFO within a priority class. With ``rank`` (fair share,
         decision 0017, section 1.5), the queued run of the top class with the smallest
-        ``rank(row) + (enqueued_at,)`` instead."""
-        with self._lock, self.engine.begin() as c:
-            if rank is None:
-                row = c.execute(
-                    select(queue_t)
-                    .where(queue_t.c.state == "queued")
-                    .order_by(queue_t.c.priority.desc(), queue_t.c.enqueued_at.asc())
-                    .limit(1)
-                ).first()
-            else:
-                top = c.execute(
-                    select(func.max(queue_t.c.priority)).where(queue_t.c.state == "queued")
-                ).scalar()
-                rows = c.execute(
-                    select(queue_t).where(
-                        and_(queue_t.c.state == "queued", queue_t.c.priority == top)
-                    )
-                ).all()
-                row = min(
-                    rows,
-                    key=lambda r: (*rank(dict(r._mapping)), r.enqueued_at, r.run_id),
-                    default=None,
-                )
-            if row is None:
-                return None
-            c.execute(update(queue_t).where(queue_t.c.run_id == row.run_id).values(state="running"))
-            return row.run_id, json.loads(row.request)
+        ``rank(row) + (enqueued_at,)`` instead. A run another process claimed between the pick
+        and the claim isn't claimed again: the pick is made once more."""
+        for _ in range(2):
+            with self._lock, self.engine.begin() as c:
+                row = self._pick_queued(c, rank)
+                if row is None:
+                    return None
+                claimed = c.execute(
+                    update(queue_t)
+                    .where(and_(queue_t.c.run_id == row.run_id, queue_t.c.state == "queued"))
+                    .values(state="running")
+                ).rowcount
+                if claimed:
+                    return row.run_id, json.loads(row.request)
+        return None
+
+    @staticmethod
+    def _pick_queued(c: Connection, rank: AdmissionRank | None) -> Any:
+        if rank is None:
+            return c.execute(
+                select(queue_t)
+                .where(queue_t.c.state == "queued")
+                .order_by(queue_t.c.priority.desc(), queue_t.c.enqueued_at.asc())
+                .limit(1)
+            ).first()
+        top = c.execute(
+            select(func.max(queue_t.c.priority)).where(queue_t.c.state == "queued")
+        ).scalar()
+        rows = c.execute(
+            select(queue_t).where(and_(queue_t.c.state == "queued", queue_t.c.priority == top))
+        ).all()
+        return min(
+            rows,
+            key=lambda r: (*rank(dict(r._mapping)), r.enqueued_at, r.run_id),
+            default=None,
+        )
 
     def queue_done(self, run_id: str) -> None:
         with self._lock, self.engine.begin() as c:
