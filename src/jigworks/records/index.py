@@ -276,6 +276,26 @@ def _private(path: Path) -> None:
             continue
 
 
+def _wal(cur: Any, wait_s: float = 30.0) -> None:
+    """WAL mode. Switching to it needs the file to itself and SQLite answers "database is
+    locked" at once, without its busy timeout, while other processes open it (two migrators
+    of a new index): try again for a while."""
+    import sqlite3
+
+    deadline = time.monotonic() + wait_s
+    delay = 0.01
+    while True:
+        try:
+            if cur.execute("PRAGMA journal_mode").fetchone()[0].lower() != "wal":
+                cur.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as e:
+            if "locked" not in str(e) or time.monotonic() > deadline:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.5)
+
+
 def is_db_url(path: Path | str) -> bool:
     """A SQLAlchemy URL (e.g. ``postgresql+psycopg://...``) rather than a SQLite file path."""
     return "://" in str(path)
@@ -331,7 +351,7 @@ class Index:
             @event.listens_for(self.engine, "connect")
             def _pragmas(dbapi_conn: Any, _: Any) -> None:
                 cur = dbapi_conn.cursor()
-                cur.execute("PRAGMA journal_mode=WAL")
+                _wal(cur)
                 cur.execute("PRAGMA synchronous=NORMAL")
                 cur.execute("PRAGMA foreign_keys=OFF")
                 cur.close()
