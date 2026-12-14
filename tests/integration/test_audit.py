@@ -455,3 +455,39 @@ def test_an_offline_override_finds_a_stations_lab_in_the_inventory(tmp_path):
     assert lab_of("nrf-a") == "fake-bench"
     assert lab_of("fake-bench/nrf-a") == "fake-bench"
     assert lab_of("nope") is None
+
+
+def test_reconcile_matches_a_real_daemons_log_and_records(daemon, home, project):
+    """The audit log and the results tree a real daemon wrote agree (decision 0018, section
+    4); a lease event taken out of the log is a mismatch."""
+    from typer.testing import CliRunner
+
+    from jigworks.audit.reconcile import reconcile
+    from jigworks.cli import app as cli
+
+    run = DaemonClient(home).submit_and_follow(RunRequest(plan_root=project), None)
+    assert run["outcome"] == "passed"
+    api = TestClient(create_app(daemon, tcp=False))
+    assert api.post("/stations/fake-bench~nrf-a/drain", json={"reason": "hub"}).status_code == 200
+    assert api.post("/stations/fake-bench~nrf-a/undrain", json={}).status_code == 200
+    assert daemon.stations is not None
+    daemon.stations.set_state("fake-bench/nrf-b", "health_threshold", "too many failures")
+
+    r = reconcile(home.audit, home.results)
+    assert r.mismatches == [], r.mismatches
+    assert r.checked["lease"] >= 2 and r.checked["station"] == 3
+    granted = [e for e in events(home) if e["kind"] == "lease.granted"]
+    assert granted and all(e["details"]["attempt"] == 1 for e in granted)
+    out = CliRunner().invoke(cli, ["audit", "reconcile", "--home", str(home.root), "--json"])
+    assert out.exit_code == 0, out.output
+    assert json.loads(out.output)["data"]["mismatches"] == []
+
+    # a lease.granted taken out: its attempt has none, its release has no grant
+    path = files(home.audit)[-1]
+    keep = [x for x in path.read_text().splitlines() if granted[0]["id"] not in x]
+    path.write_text("\n".join(keep) + "\n")
+    r = reconcile(home.audit, home.results)
+    assert {m.rule for m in r.mismatches} == {"lease"}
+    assert any("has no lease.granted" in m.message for m in r.mismatches)
+    out = CliRunner().invoke(cli, ["audit", "reconcile", "--home", str(home.root)])
+    assert out.exit_code == 1 and "MISMATCHES" in out.output

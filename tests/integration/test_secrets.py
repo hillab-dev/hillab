@@ -627,3 +627,28 @@ def test_a_workers_redaction_is_audited_by_the_coordinator(project, home, tmp_pa
     assert ev["details"]["worker"] == "w1" and ev["subject"]["id"] == job.job_id
     (rec,) = [r for r in records(home, run.run_id) if r.kind == "test"]
     assert "secrets_redacted" not in rec.environment
+
+
+def test_reconcile_ties_each_delivery_to_its_attempts_record(project, home, tmp_path, probe):
+    """`audit reconcile` (decision 0018, section 4): the record's secrets and the delivery's
+    names agree; a record that says otherwise is a mismatch."""
+    from jigworks.audit.reconcile import reconcile
+    from jigworks.audit.sink import FileSink
+
+    engine = Engine(home, config(tmp_path))
+    with audit.installed(FileSink(home.audit)):
+        run = engine.execute(engine.prepare(request(project)))
+    assert run.outcome == "passed"
+    r = reconcile(home.audit, home.results)
+    assert r.mismatches == [] and r.checked["secret"] == 2
+
+    (path,) = [
+        p
+        for p in (home.results / "runs" / run.run_id).rglob("record.json")
+        if json.loads(p.read_text()).get("environment", {}).get("secrets")
+    ]
+    rec = json.loads(path.read_text())
+    rec["environment"]["secrets"] = ["SIGNING_KEY"]
+    path.write_text(json.dumps(rec))
+    (m,) = reconcile(home.audit, home.results).mismatches
+    assert m.rule == "secret" and "SIGNING_FILE" in m.message

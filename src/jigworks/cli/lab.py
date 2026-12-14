@@ -268,7 +268,8 @@ def lab_requalify(
                 typer.echo(f"{sid} is busy", err=True)
                 raise typer.Exit(2)
             try:
-                r = keeper.requalify(sid, cycles)
+                with _audited(h):  # a canary may quarantine it
+                    r = keeper.requalify(sid, cycles)
             finally:
                 book.release(sid)
             res = {
@@ -317,6 +318,15 @@ def _offline_book(h: Home, inv):
         initial=index.station_states(),
     )
     return index, book, cfg
+
+
+def _audited(h: Home):
+    """This process's events (a canary's quarantine) go to the home's audit log, as the
+    daemon's would (no daemon runs)."""
+    from jigworks import audit
+    from jigworks.audit.sink import offline
+
+    return audit.installed(offline(h))
 
 
 def _audit(
@@ -506,7 +516,8 @@ def lab_lease(
         writer = _writer(h, "lab lease")
         try:
             _, book, cfg = _offline_book(h, inv)
-            taken = take(book, inv, selector, f"lease:{by}")
+            with _audited(h):  # an idle canary may quarantine it
+                taken = take(book, inv, selector, f"lease:{by}")
         except OperatorError as e:
             writer.release()
             typer.echo(str(e), err=True)
@@ -528,13 +539,14 @@ def lab_lease(
             from jigworks.sched.health import HealthKeeper
 
             keeper = HealthKeeper(book, inv, h, cfg.health)
-            state = give_back(
-                book,
-                keeper,
-                taken.station,
-                reflash=cfg.health.reflash_after_job,
-                why="ended by the holder",
-            )
+            with _audited(h):  # the reflash's canary may quarantine it
+                state = give_back(
+                    book,
+                    keeper,
+                    taken.station,
+                    reflash=cfg.health.reflash_after_job,
+                    why="ended by the holder",
+                )
             _audit(h, "lease.released", sid, subject=("lease", lid), station=sid, state=state)
             return state
 

@@ -196,3 +196,47 @@ def verify(
         typer.echo(f"{state}: {w.events} events in {w.files} files")
     if problems:
         raise typer.Exit(1)
+
+
+@audit_app.command("reconcile")
+def reconcile(
+    since: Annotated[
+        str | None, typer.Option("--since", help="Only from then on: 7d, 12h, or an ISO time.")
+    ] = None,
+    home: HomeOpt = None,
+    json_out: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
+) -> None:
+    """Match the audit log against the results tree: leases, approvals, overrides, stations'
+    drains and quarantines, secrets. Files only (a backup's tree too); exit 1 on a mismatch."""
+    from jigworks.audit.query import parse_time
+    from jigworks.audit.reconcile import reconcile as match
+
+    try:
+        start = parse_time(since)
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from e
+    h = Home.resolve(home)
+    r = match(h.audit, h.results, start)
+    if json_out:
+        emit_json("audit.reconcile", r.as_json(), ok=r.ok)
+    else:
+        if r.log_start is None:
+            typer.echo("the audit log is empty: nothing to check", err=True)
+        elif r.pruned or (r.window and r.window != r.log_start):
+            why = "older months were pruned" if r.pruned else "the log's first event"
+            typer.echo(
+                f"the audit log starts at {r.log_start} ({why}); only records from "
+                f"{r.window} on are checked",
+                err=True,
+            )
+        for n in r.notes:
+            typer.echo(esc(f"note: {n.rule}: {n.message}"), err=True)
+        for m in r.mismatches:
+            typer.echo(esc(f"{m.rule}: {m.message}"))
+        total = sum(r.checked.values())
+        counts = ", ".join(f"{k} {v}" for k, v in r.checked.items())
+        state = f"{len(r.mismatches)} MISMATCHES" if r.mismatches else "ok"
+        typer.echo(f"{state}: {total} checks ({counts}), {r.events} events")
+    if not r.ok:
+        raise typer.Exit(1)

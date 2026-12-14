@@ -267,3 +267,27 @@ def test_interrupt_stops_running_tests_and_runs_teardown(project, home, fake_lab
     assert rec.phases[-1].name == "power_off" and rec.phases[-1].result == "continue"
     assert FakeBoard(hw.station_id.split("/")[-1]).read()["powered"] is False
     assert engine.stations.state(hw.station_id) == "ready"
+
+
+def test_a_local_run_audits_its_leases_and_reconciles(project, tmp_path, fake_lab):
+    """`jigworks run` with no daemon writes the home's audit log like the daemon would: its
+    leases (with their attempt), so `audit reconcile` finds them."""
+    from typer.testing import CliRunner
+
+    from jigworks.audit.chain import files
+    from jigworks.audit.reconcile import reconcile
+    from jigworks.cli import app
+    from jigworks.home import Home
+
+    h = tmp_path / "h"
+    r = CliRunner().invoke(
+        app, ["run", str(project), "--local", "--home", str(h), "-i", str(FIXTURES / "fake_lab")]
+    )
+    assert r.exit_code == 0, r.output
+    home = Home.resolve(h)
+    events = [json.loads(x) for p in files(home.audit) for x in p.read_text().splitlines()]
+    granted = [e for e in events if e["kind"] == "lease.granted"]
+    assert granted and all(e["details"]["attempt"] >= 1 for e in granted)
+    assert len([e for e in events if e["kind"] == "lease.released"]) == len(granted)
+    rep = reconcile(home.audit, home.results)
+    assert rep.mismatches == [] and rep.checked["lease"] == 2 * len(granted)
