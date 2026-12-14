@@ -89,12 +89,26 @@ def daemon(
 
 @app.command()
 def enqueue(
-    repo: Annotated[str, typer.Argument(help="Git URL or path.")],
+    repo: Annotated[
+        str | None, typer.Argument(help="Git URL or path (not with --plan-root).")
+    ] = None,
     ref: Annotated[str, typer.Argument(help="Branch, tag or commit.")] = "HEAD",
     event: Annotated[str, typer.Option("--event", "-e")] = "manual",
     priority: Annotated[
         str, typer.Option("--priority", help="release, interactive, pr, nightly or background.")
     ] = "pr",
+    plan_root: Annotated[
+        Path | None,
+        typer.Option(
+            "--plan-root",
+            help="A plan directory on this host, run as it is (no repo; the daemon must be able "
+            "to read it).",
+        ),
+    ] = None,
+    only: Annotated[
+        list[str] | None,
+        typer.Option("--only", help="Only these variant kinds: host, emulated, hardware."),
+    ] = None,
     home: HomeOpt = None,
     json_out: JsonOpt = False,
 ) -> None:
@@ -106,17 +120,23 @@ def enqueue(
     if not client.alive():
         typer.echo("no daemon is running for this home; start one with `jigworks daemon`", err=True)
         raise typer.Exit(2)
-    if Path(repo).exists():
-        repo = str(Path(repo).resolve())
-    run_id = client.submit(
-        {
-            "repo": repo,
-            "ref": ref,
-            "event": event,
-            "trigger": "hook" if event in ("push", "tag") else "manual",
-            "priority": priority,
-        }
-    )
+    if (repo is None) == (plan_root is None):
+        typer.echo("give a repo or --plan-root, not both", err=True)
+        raise typer.Exit(2)
+    body: dict[str, Any] = {
+        "event": event,
+        "trigger": "hook" if event in ("push", "tag") else "manual",
+        "priority": priority,
+    }
+    if plan_root is not None:
+        body["plan_root"] = str(plan_root.resolve())
+    else:
+        assert repo is not None
+        body["repo"] = str(Path(repo).resolve()) if Path(repo).exists() else repo
+        body["ref"] = ref
+    if only:
+        body["filters"] = {"kinds": list(only)}
+    run_id = client.submit(body)
     if json_out:
         emit_json("enqueue", {"run_id": run_id})
     else:

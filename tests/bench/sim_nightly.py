@@ -14,6 +14,10 @@ examples run here instead, nightly::
 * With ``--lab-home`` (the coordinator's home): ``examples/ble-link``'s hardware variants too,
   submitted to that home's daemon, which leases the bench's two nRF52840 DKs. Both tests must
   pass; their stations and measurements are reported.
+* A coordinator under the system unit (its home the service user's only) instead: ``--lab-admin
+  jigworks-admin`` submits through that wrapper (``enqueue --plan-root``), and ``--lab-url`` with
+  ``--lab-token-file`` (a read token) follows the run over HTTP. The daemon must be able to read
+  this checkout (a ``BindReadOnlyPaths=`` drop-in; docs/deploying.md).
 
 The environment needs what the examples' builds and simulators need: ZEPHYR_BASE, the Zephyr
 SDK, BSIM_OUT_PATH and BSIM_COMPONENTS_PATH, and the network helper (``jigworks netns
@@ -65,18 +69,44 @@ def summary(last) -> dict:
     }
 
 
-def run_on_lab(lab_home: Path, plan: Path) -> tuple[dict, bool]:
-    """Submit a plan's hardware tests to the coordinator's daemon and wait for the run."""
-    client = DaemonClient(Home.resolve(lab_home))
-    run_id = client.submit(
-        {
-            "plan_root": str(plan),
-            "event": "manual",
-            "trigger": "manual",
-            "priority": "nightly",
-            "filters": {"kinds": ["hardware"]},
-        }
-    )
+def run_on_lab(
+    lab_home: Path | None,
+    plan: Path,
+    *,
+    admin: str | None = None,
+    url: str | None = None,
+    token: str | None = None,
+) -> tuple[dict, bool]:
+    """Submit a plan's hardware tests to the coordinator's daemon and wait for the run: over its
+    home's socket, or through ``admin`` (``jigworks-admin``) and followed at ``url``."""
+    if admin is not None:
+        import shlex
+        import subprocess
+
+        out = subprocess.run(
+            [
+                *shlex.split(admin),
+                *("enqueue", "--plan-root", str(plan), "--only", "hardware"),
+                *("--priority", "nightly", "--json"),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        run_id = json.loads(out)["data"]["run_id"]
+        client = DaemonClient(None, url=url, token=token)
+    else:
+        assert lab_home is not None
+        client = DaemonClient(Home.resolve(lab_home))
+        run_id = client.submit(
+            {
+                "plan_root": str(plan),
+                "event": "manual",
+                "trigger": "manual",
+                "priority": "nightly",
+                "filters": {"kinds": ["hardware"]},
+            }
+        )
     run = client.follow(run_id, None)
     jobs = [j for j in run["jobs"] if j["kind"] == "test"]
     out: dict = {"run_id": run_id, "outcome": run.get("outcome")}
@@ -105,7 +135,12 @@ def main() -> int:
     ap.add_argument(
         "--lab-home", type=Path, help="the coordinator's home: also run ble-link on the bench"
     )
+    ap.add_argument("--lab-admin", help="submit through this command, e.g. jigworks-admin")
+    ap.add_argument("--lab-url", help="with --lab-admin: the coordinator's API, to follow the run")
+    ap.add_argument("--lab-token-file", type=Path, help="with --lab-url: a read token's file")
     args = ap.parse_args()
+    if args.lab_admin and not (args.lab_url and args.lab_token_file):
+        sys.exit("--lab-admin needs --lab-url and --lab-token-file")
     for var in ("ZEPHYR_BASE", "BSIM_OUT_PATH"):
         if not os.environ.get(var):
             sys.exit(f"{var} is not set (see the docstring)")
@@ -134,9 +169,12 @@ def main() -> int:
         report[f"ip-ping:{variant}"] = summary(last)
         report["ok"] &= bool(last and last[0].status == "passed")
 
-    if args.lab_home is not None:
+    if args.lab_home is not None or args.lab_admin:
         try:
-            report["ble-link:hw"], ok = run_on_lab(args.lab_home, ble)
+            token = args.lab_token_file.read_text().strip() if args.lab_token_file else None
+            report["ble-link:hw"], ok = run_on_lab(
+                args.lab_home, ble, admin=args.lab_admin, url=args.lab_url, token=token
+            )
         except Exception as e:  # the daemon down, say: report it, don't lose the sim results
             report["ble-link:hw"], ok = {"error": f"{type(e).__name__}: {e}"}, False
         report["ok"] &= ok

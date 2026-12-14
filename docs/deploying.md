@@ -148,6 +148,17 @@ That gives the operator the whole coordinator (tokens, approvals, overrides) wit
 password, which is what running it from their own account gave before. Commands that talk to
 the API (`submit`, `history --url`) need no wrapper, only a token.
 
+A plan directory on this host (`jigworks-admin enqueue --plan-root DIR`) must be readable by the
+service, which sees no home directories. A drop-in shows it one, read-only, at the same path (so
+a worker on this host finds it there too):
+
+```ini
+# /etc/systemd/system/jigworks.service.d/plans.conf
+[Service]
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/alice/plans
+```
+
 ## Health
 
 Two public routes (no token: a load balancer or container runtime asks without one), on the
