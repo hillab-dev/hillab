@@ -337,3 +337,14 @@ the process tree, the share and the audit. `soak-<date>.runs.txt` holds the run 
 `--dry-run` checks the bench and prints the plan. Ctrl-C stops submitting and keeps following;
 a second Ctrl-C stops following. The report is written either way. `--resume
 soak-<date>.json` carries on: it follows the runs already submitted and submits the rest.
+
+The live fork PR ([decision 0018](decisions/0018-second-lab-and-production-prs.md), section 3)
+has a kit of its own, `tests/bench/fork_pr/`: a branch of a fork of the demo repo whose plan
+tries to get out of the sandbox, one test per attempt, each passing only when its attempt
+failed. `tests/bench/fork_pr_check.py` then checks the two runs from outside: the approval came
+before any lease and names the commit, a second push waits again, no secret was delivered or
+recorded, nothing was left on the worker hosts (its `--host-check`, on each), and every attempt
+test passed with the PR showing the run's status. The steps are in
+[tests/bench/fork_pr/README.md](https://github.com/jigworks-dev/jigworks/blob/main/tests/bench/fork_pr/README.md).
+CI runs the same attempts against the sandbox, and against one with a hole planted, where the
+matching test fails (`tests/integration/test_fork_pr_kit.py`).
