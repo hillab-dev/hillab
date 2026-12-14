@@ -155,7 +155,21 @@ def status(
         return
     typer.echo(f"daemon: {'running' if data['daemon'] else 'not running'}")
     for q in data.get("queue", []):
-        typer.echo(f"  {q['state']:<8} {q['run_id']}  priority {q['priority']}")
+        project = f"  {q['project']}" if q.get("project") else ""
+        typer.echo(f"  {q['state']:<8} {q['run_id']}  priority {q['priority']}{project}")
+    share = data.get("share") or {}
+    if share.get("projects"):
+        from jigworks.util.timefmt import format_duration
+
+        off = "" if share.get("fair_share", True) else ", fair share off"
+        half = format_duration(share.get("half_life_s", 0))
+        typer.echo(f"  share (half-life {half}{off}):")
+        for name, p in share["projects"].items():
+            labs = ", ".join(f"{lab or '-'} {s:g}s" for lab, s in p["labs"].items())
+            typer.echo(
+                f"    {name:<20} weight {p['weight']:g}  used {p['usage_s']:g}s"
+                f"  running {p['running']}  queued {p['queued']}" + (f"  ({labs})" if labs else "")
+            )
     for sid, st in sorted(data.get("stations", {}).items()):
         typer.echo(
             f"  station {sid:<28} {st['state']:<11} health {st['health']:.2f}"

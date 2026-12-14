@@ -415,6 +415,8 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             req = json.loads(row.get("request") or "{}")
             return policy.may(token, "read", project=daemon.config.project_of(req.get("repo")))
 
+        from jigworks.sched.fairshare import LOCAL
+
         queue = [q for q in st["queue"] if run_visible(q)]
         shown = {q["run_id"] for q in queue}
         return {
@@ -433,6 +435,14 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                 for n, a in st["agents"].items()
                 if token.labs is None
                 or any(visibility.sees_station(daemon, token, s) for s in a["stations"])
+            },
+            "share": {
+                **st["share"],
+                "projects": {
+                    name: v
+                    for name, v in st["share"]["projects"].items()
+                    if policy.may(token, "read", project=None if name == LOCAL else name)
+                },
             },
         }
 

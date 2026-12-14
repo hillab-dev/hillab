@@ -1,0 +1,371 @@
+"""Fair share between projects (decision 0017, section 1): the decaying ledger, station
+arbitration, lease reuse yielding, admission, the usage seed, and criterion 7's simulation."""
+
+from __future__ import annotations
+
+import random
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from jigworks.home import Config, LabConfig, RepoConfig, SchedulingConfig
+from jigworks.records.index import Index
+from jigworks.sched.fairshare import LOCAL, FairShare, rank
+from jigworks.sched.stations import StationBook
+
+A, B = "https://example.com/acme/a.git", "https://example.com/acme/b.git"
+H = 3600.0
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.t = 1000.0
+
+    def __call__(self) -> float:
+        return self.t
+
+
+def _config(*, fair: bool = True, share_a: float = 1.0, labs=None) -> Config:
+    return Config(
+        scheduling=SchedulingConfig(fair_share=fair, half_life="1h"),
+        repos=[RepoConfig(url=A, name="a", share=share_a), RepoConfig(url=B, name="b")],
+        labs=labs or [],
+    )
+
+
+def _book(tmp_path, cfg: Config, clock: Clock, sids=("L/s1",)) -> StationBook:
+    book = StationBook(None, tmp_path / "locks")
+    for sid in sids:
+        book.add(sid)
+    book.fair = FairShare(cfg, clock=clock)
+    return book
+
+
+def _charge(fair: FairShare, clock: Clock, sid: str, project: str, seconds: float) -> None:
+    fair.start(sid, sid.split("/")[0], project)
+    clock.t += seconds
+    fair.stop(sid)
+
+
+# ------------------------------------------------------------------ the ledger
+def test_usage_decays_with_the_half_life():
+    clock = Clock()
+    fair = FairShare(_config(), clock=clock)
+    _charge(fair, clock, "L/s1", "a", 600)
+    assert fair.usage("L", "a") == pytest.approx(600)
+    clock.t += H
+    assert fair.usage("L", "a") == pytest.approx(300)
+    assert fair.usage("M", "a") == 0 and fair.usage("L", "b") == 0
+    # what a project holds now counts too
+    fair.start("L/s2", "L", "a")
+    clock.t += 100
+    assert fair.usage("L", "a") == pytest.approx(300 * 2 ** (-100 / H) + 100)
+    assert fair.total("a") == pytest.approx(fair.usage("L", "a"))
+    fair.stop("L/s2")
+    fair.stop("L/s2")  # nothing open: nothing charged twice
+    assert fair.usage("L", "a") == pytest.approx(300 * 2 ** (-100 / H) + 100)
+
+
+def test_a_weight_divides_the_share():
+    clock = Clock()
+    fair = FairShare(_config(share_a=2), clock=clock)
+    fair.start("L/s1", "L", "a")
+    fair.start("L/s2", "L", "b")
+    clock.t += 600
+    fair.stop("L/s1")
+    fair.stop("L/s2")
+    assert fair.share("L", "a") == pytest.approx(300)
+    assert fair.share("L", "b") == pytest.approx(600)
+    assert fair.weight(LOCAL) == 1 and fair.weight(None) == 1
+
+
+def test_the_snapshot_says_weight_usage_and_runs():
+    clock = Clock()
+    fair = FairShare(_config(share_a=2), clock=clock)
+    _charge(fair, clock, "L/s1", "a", 60)
+    snap = fair.snapshot({"b": 1}, {"a": 2})
+    assert snap["half_life_s"] == H
+    assert snap["projects"] == {
+        "a": {"weight": 2.0, "usage_s": 60.0, "labs": {"L": 60.0}, "running": 0, "queued": 2},
+        "b": {"weight": 1.0, "usage_s": 0.0, "labs": {}, "running": 1, "queued": 0},
+    }
+
+
+def test_the_seed_decays_attempts_from_when_they_ended():
+    clock = Clock()
+    wall = time.time()
+    fair = FairShare(_config(), clock=clock, wall=lambda: wall)
+    from datetime import UTC, datetime
+
+    from jigworks.util.timefmt import iso
+
+    def started(ago: float) -> str:
+        return iso(datetime.fromtimestamp(wall - ago, UTC))
+
+    fair.seed(
+        [
+            # ended exactly one half-life ago: 600 -> 300
+            {"station_id": "L/s1", "started_at": started(H + 600), "duration_ms": 600_000,
+             "project": "a"},
+            {"station_id": "L/s1", "started_at": started(10), "duration_ms": 10_000,
+             "project": None},
+            {"station_id": None, "started_at": started(10), "duration_ms": 10_000,
+             "project": "b"},
+            {"station_id": "L/s1", "started_at": started(10), "duration_ms": None,
+             "project": "b"},
+        ]
+    )  # fmt: skip
+    assert fair.usage("L", "a") == pytest.approx(300, rel=1e-3)
+    assert fair.usage("L", LOCAL) == pytest.approx(10, rel=1e-3)
+    assert fair.usage("L", "b") == 0
+
+
+# ------------------------------------------------------------------ station arbitration
+def test_the_less_used_project_beats_an_older_waiter_in_its_class(tmp_path):
+    clock = Clock()
+    book = _book(tmp_path, _config(), clock)
+    _charge(book.fair, clock, "L/s1", "a", 600)  # type: ignore[arg-type]
+    book.want("ja", ["L/s1"], 20, since=1.0, project="a")
+    book.want("jb", ["L/s1"], 20, since=2.0, project="b")
+    assert not book.acquire("L/s1", "ja")
+    assert book.held_back("ja") == "L/s1 goes to project b first (fair share)"
+    assert book.held_back("ja") is None  # said once
+    assert book.info["L/s1"].detail.endswith("(fair share)")
+    assert book.acquire("L/s1", "jb")
+    assert book.info["L/s1"].detail == ""
+    clock.t += 30
+    book.release("L/s1")
+    assert book.fair.usage("L", "b") == pytest.approx(30)  # type: ignore[union-attr]
+
+
+def test_without_fair_share_the_order_is_todays(tmp_path):
+    """A regression guard: ``fair_share: false`` is priority, then oldest first."""
+    clock = Clock()
+    book = _book(tmp_path, _config(fair=False), clock)
+    _charge(book.fair, clock, "L/s1", "a", 600)  # type: ignore[arg-type]
+    book.want("ja", ["L/s1"], 20, since=1.0, project="a")
+    book.want("jb", ["L/s1"], 20, since=2.0, project="b")
+    assert not book.acquire("L/s1", "jb")
+    assert book.held_back("jb") is None
+    assert book.acquire("L/s1", "ja")
+    # and with no ledger at all
+    book2 = StationBook(None, tmp_path / "locks2")
+    book2.add("L/s1")
+    book2.want("ja", ["L/s1"], 20, since=1.0, project="a")
+    book2.want("jb", ["L/s1"], 20, since=2.0, project="b")
+    assert not book2.acquire("L/s1", "jb") and book2.acquire("L/s1", "ja")
+
+
+def test_a_higher_class_goes_first_whatever_its_usage(tmp_path):
+    clock = Clock()
+    book = _book(tmp_path, _config(), clock)
+    _charge(book.fair, clock, "L/s1", "a", 6000)  # type: ignore[arg-type]
+    book.want("a-pr", ["L/s1"], 50, since=2.0, project="a")
+    book.want("b-nightly", ["L/s1"], 20, since=1.0, project="b")
+    assert not book.acquire("L/s1", "b-nightly")
+    assert book.held_back("b-nightly") is None  # priority, not fair share
+    assert book.acquire("L/s1", "a-pr")
+
+
+def test_a_labs_own_project_goes_first_on_its_stations_only(tmp_path):
+    clock = Clock()
+    cfg = _config(labs=[LabConfig(id="L", own_projects=["a"])])
+    book = _book(tmp_path, cfg, clock, sids=("L/s1", "M/s1"))
+    fair = book.fair
+    assert fair is not None
+    _charge(fair, clock, "L/s1", "a", 600)
+    _charge(fair, clock, "M/s1", "a", 600)
+    for sid in ("L/s1", "M/s1"):
+        book.want("ja", [sid], 20, since=2.0, project="a")
+        book.want("jb", [sid], 20, since=1.0, project="b")
+    # lab L: its own project, though it used more and is newer
+    assert not book.acquire("L/s1", "jb")
+    assert book.held_back("jb") == "L/s1 goes to project a first (lab L's own project)"
+    assert book.acquire("L/s1", "ja")
+    # lab M: the guest with less usage
+    book.want("ja", ["M/s1"], 20, since=2.0, project="a")
+    assert not book.acquire("M/s1", "ja")
+    assert book.acquire("M/s1", "jb")
+    # a higher class still beats a lab's own project
+    book.release("L/s1")
+    book.info["L/s1"].state = "ready"  # its lease over
+    book.want("ja", ["L/s1"], 20, since=2.0, project="a")
+    book.want("jb", ["L/s1"], 50, since=3.0, project="b")
+    assert not book.acquire("L/s1", "ja") and book.acquire("L/s1", "jb")
+
+
+def test_maintenance_and_interactive_owners_are_charged_to_nobody(tmp_path):
+    clock = Clock()
+    book = _book(tmp_path, _config(), clock)
+    assert book.acquire("L/s1", "canary", lease=False)
+    clock.t += 100
+    book.release("L/s1")
+    assert book.fair.snapshot({}, {})["projects"] == {}  # type: ignore[union-attr]
+
+
+def test_a_hold_counts_for_the_project_until_release(tmp_path):
+    clock = Clock()
+    book = _book(tmp_path, _config(), clock)
+    book.want("j1", ["L/s1"], 20, since=1.0, project="a")
+    assert book.acquire("L/s1", "j1")
+    clock.t += 10
+    book.hold("L/s1", "hold:r1")
+    clock.t += 5
+    book.hand_over("L/s1", "j2")
+    clock.t += 10
+    book.release("L/s1")
+    assert book.fair.usage("L", "a") == pytest.approx(25)  # type: ignore[union-attr]
+    assert book._charged == {}
+
+
+def test_lease_reuse_yields_when_another_project_is_waiting(tmp_path):
+    clock = Clock()
+    book = _book(tmp_path, _config(), clock)
+    fair = book.fair
+    assert fair is not None
+    book.want("a1", ["L/s1"], 20, since=1.0, project="a")
+    assert book.acquire("L/s1", "a1")
+    clock.t += 60
+    book.hold("L/s1", "hold:ra")
+    # nobody else waiting: the run's next job may take it
+    assert not book.contested("L/s1", 20, "a", since=2.0)
+    book.want("b1", ["L/s1"], 20, since=3.0, project="b")
+    assert book.contested("L/s1", 20, "a", since=2.0)
+    # a waiter of the same project never contests; a lower class doesn't either
+    assert not book.contested("L/s1", 50, "a", since=2.0)
+    book.unwant("b1")
+    book.want("a9", ["L/s1"], 20, since=0.5, project="a")
+    assert not book.contested("L/s1", 20, "a", since=2.0)
+    # without fair share lease reuse skips arbitration, as before
+    off = _book(tmp_path / "off", _config(fair=False), clock)
+    off.want("b1", ["L/s1"], 80, since=0.0, project="b")
+    assert not off.contested("L/s1", 20, "a", since=2.0)
+
+
+# ------------------------------------------------------------------ admission
+def _daemon(cfg: Config, fair: FairShare, running=()) -> SimpleNamespace:
+    return SimpleNamespace(
+        config=cfg, stations=SimpleNamespace(fair=fair), running={r: None for r in running}
+    )
+
+
+def test_admission_counts_running_runs_then_usage(index_location):
+    cfg = _config()
+    fair = FairShare(cfg, clock=Clock())
+    idx = Index(index_location)
+    d = _daemon(cfg, fair)
+    for r in ("a1", "a2"):
+        idx.enqueue(r, 20, {"repo": A}, project="a")
+        got = idx.claim_next(rank=rank(d))
+        assert got is not None and got[0] == r
+        d.running[r] = None
+    for r in ("a3", "a4", "a5"):
+        idx.enqueue(r, 20, {"repo": A}, project="a")
+    # a row queued before schema 3 has no project: from its request's repo
+    idx.enqueue("b1", 20, {"repo": B}, project=None)
+    claimed = idx.claim_next(rank=rank(d))
+    assert claimed is not None and claimed[0] == "b1"
+    assert fair.runs["b1"] == "b"
+    d.running["b1"] = None
+    # a higher class first, whatever its project's count
+    idx.enqueue("a6", 80, {"repo": A}, project="a")
+    assert idx.claim_next(rank=rank(d))[0] == "a6"  # type: ignore[index]
+    # without a rank: today's order (oldest first)
+    assert idx.claim_next()[0] == "a3"  # type: ignore[index]
+
+
+def test_admission_breaks_ties_by_usage_then_age(index_location):
+    cfg = _config()
+    clock = Clock()
+    fair = FairShare(cfg, clock=clock)
+    _charge(fair, clock, "L/s1", "a", 600)
+    idx = Index(index_location)
+    idx.enqueue("a1", 20, {"repo": A}, project="a")
+    idx.enqueue("b1", 20, {"repo": B}, project="b")
+    idx.enqueue("l1", 20, {"plan_root": "/x"}, project=None)
+    d = _daemon(cfg, fair)
+    assert idx.claim_next(rank=rank(d))[0] == "b1"  # type: ignore[index]
+    assert fair.runs["l1"] == LOCAL
+    d.running["b1"] = None
+    assert idx.claim_next(rank=rank(d))[0] == "l1"  # type: ignore[index]
+    # fair share off: no rank
+    assert rank(_daemon(_config(fair=False), FairShare(_config(fair=False)))) is None
+    assert rank(SimpleNamespace(stations=SimpleNamespace(fair=None), running={})) is None
+
+
+def test_station_usage_round_trips_through_rebuild(project, home, fake_lab):
+    from jigworks.sched.engine import Engine, RunRequest
+
+    idx = Index(home.index_location)
+    engine = Engine(home, inventory=fake_lab, index=idx)
+    engine.execute(engine.prepare(RunRequest(plan_root=project, repo=A)))
+    live = idx.station_usage("2000-01-01T00:00:00.000Z")
+    assert live and all(r["station_id"] and r["repo"] == A for r in live)
+    assert all(r["duration_ms"] is not None for r in live)
+    assert idx.station_usage("2999-01-01T00:00:00.000Z") == []
+    rebuilt = Index.rebuild(home.root / "rebuilt.db", home.results)
+    assert rebuilt.station_usage("2000-01-01T00:00:00.000Z") == live
+
+
+# ------------------------------------------------------------------ criterion 7
+def _simulate(tmp_path, cfg: Config, seconds: int = 200, n: int = 20) -> dict[str, float]:
+    """Two stations, projects a and b with ``n`` (20) queued 10-second jobs each (a's registered
+    first). Each fake second, every waiter tries each free station in a seeded random order.
+    Station-seconds per project after ``seconds``."""
+    clock = Clock()
+    book = _book(tmp_path, cfg, clock, sids=("L/s1", "L/s2"))
+    rng = random.Random(7)
+    sids = ["L/s1", "L/s2"]
+    jobs = [(f"{p}{k}", p, float(i)) for i, (p, k) in enumerate(
+        [("a", i) for i in range(n)] + [("b", i) for i in range(n)]
+    )]  # fmt: skip
+    for job, p, since in jobs:
+        book.want(job, sids, 20, since=since, project=p)
+    waiting = {job: p for job, p, _ in jobs}
+    busy: dict[str, tuple[str, str, float]] = {}  # sid -> job, project, ends
+    held: dict[str, float] = {"a": 0.0, "b": 0.0}
+    for _ in range(seconds):
+        for sid, (_job, _p, ends) in list(busy.items()):
+            if clock.t >= ends:
+                book.release(sid)
+                del busy[sid]
+        progress = True
+        while progress:  # until no one takes a station (engines loop when one frees)
+            progress = False
+            order = list(waiting)
+            rng.shuffle(order)
+            for job in order:
+                free = [s for s in sids if s not in busy]
+                rng.shuffle(free)
+                for sid in free:
+                    if book.acquire(sid, job, lease=False):
+                        busy[sid] = (job, waiting.pop(job), clock.t + 10)
+                        progress = True
+                        break
+        for _job, p, _ends in busy.values():
+            held[p] += 1
+        clock.t += 1
+    return held
+
+
+def test_criterion_7_two_projects_share_the_stations_evenly(tmp_path):
+    held = _simulate(tmp_path, _config())
+    assert held["a"] + held["b"] == 400
+    assert abs(held["a"] - held["b"]) <= 10, held
+
+
+def test_criterion_7_a_weight_of_2_gets_twice_the_time(tmp_path):
+    held = _simulate(tmp_path, _config(share_a=2), n=40)  # a's 20 would run out by 150 s
+    # 2:1 within one job (10 station-seconds)
+    assert held["a"] + held["b"] == 400
+    assert abs(held["a"] - 400 * 2 / 3) <= 10, held
+
+
+def test_criterion_7_without_fair_share_b_waits_for_all_of_a(tmp_path):
+    """Today's behaviour, documented: oldest first, so b gets nothing until a's queue is
+    empty (20 jobs of 10 s on 2 stations: 100 s)."""
+    held = _simulate(tmp_path, _config(fair=False), seconds=100)
+    assert held == {"a": 200, "b": 0}
+    held = _simulate(tmp_path / "again", _config(fair=False), seconds=200)
+    assert held == {"a": 200, "b": 200}

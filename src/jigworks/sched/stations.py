@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from jigworks.records.models import TestRecord
 from jigworks.records.writer import ResultsTree
@@ -20,7 +20,11 @@ from jigworks.station.lock import StationBusy, StationLock
 from jigworks.station.states import StationState, transition
 from jigworks.util.timefmt import iso
 
+if TYPE_CHECKING:
+    from jigworks.sched.fairshare import FairShare
+
 SCHEDULABLE = {"ready"}
+FAIR = "(fair share)"
 
 
 @dataclass
@@ -70,6 +74,11 @@ class StationBook:
         self._waiters: dict[str, dict[str, tuple[int, float]]] = {}
         # each waiter's project (decision 0017, section 1.4): stream F's arbitration key uses it
         self._waiter_projects: dict[str, str | None] = {}
+        # fair share's usage ledger (sched/fairshare.py, set at daemon start); None: today's
+        # order (priority, then oldest first) and nothing charged
+        self.fair: FairShare | None = None
+        self._charged: dict[str, str | None] = {}  # owner -> the project its stations charge
+        self._why: dict[str, tuple[str, bool]] = {}  # waiter -> why it's held back, told yet
         self.info: dict[str, StationInfo] = {}
         for st in inventory.stations if inventory else []:
             init = (initial or {}).get(st.qualified_id, {})
@@ -130,8 +139,9 @@ class StationBook:
     def want(
         self, owner: str, sids: list[str], priority: int, since: float, project: str | None = None
     ) -> None:
-        """Register a waiting job so higher-priority (then older) jobs get a free station first.
-        ``project``: the job's run's policy project, for fair share (stream F; unused yet)."""
+        """Register a waiting job so higher-priority (then, with fair share, less-used projects',
+        then older) jobs get a free station first. ``project``: the job's run's policy project
+        (``fairshare.project_of``), which its stations' time is charged to."""
         with self._lock:
             self._waiter_projects[owner] = project
             for sid in sids:
@@ -140,15 +150,93 @@ class StationBook:
     def unwant(self, owner: str) -> None:
         with self._lock:
             self._waiter_projects.pop(owner, None)
+            self._why.pop(owner, None)
             for w in self._waiters.values():
                 w.pop(owner, None)
+
+    def lab_of(self, sid: str) -> str:
+        """A station's lab: the inventory's, else its qualified id's prefix."""
+        if self.inventory is not None:
+            try:
+                return self.inventory.get(sid).lab
+            except KeyError:
+                pass
+        return sid.split("/", 1)[0] if "/" in sid else ""
+
+    def _fair(self) -> FairShare | None:
+        return self.fair if self.fair is not None and self.fair.enabled else None
+
+    def _key(
+        self,
+        sid: str,
+        priority: int,
+        neg_since: float,
+        project: str | None,
+        seen: dict[str | None, tuple[bool, float]],
+    ) -> tuple[Any, ...]:
+        """Decision 0017, section 1.4: ``(priority, own(L, P), -share(L, P), -since)``; without
+        fair share, today's ``(priority, -since)``. ``seen``: each project's part, computed
+        once per decision (usage grows while stations are held: one project's waiters must
+        compare by age alone)."""
+        fair = self._fair()
+        if fair is None:
+            return (priority, neg_since)
+        if project not in seen:
+            lab = self.lab_of(sid)
+            seen[project] = (fair.own(lab, project), -fair.share(lab, project))
+        return (priority, *seen[project], neg_since)
 
     def _outranked(self, sid: str, owner: str) -> bool:
         waiters = self._waiters.get(sid, {})
         mine = waiters.get(owner)
         if mine is None:
             return False
-        return any(k > mine for o, k in waiters.items() if o != owner)
+        if self._fair() is None:
+            return any(k > mine for o, k in waiters.items() if o != owner)
+        seen: dict[str | None, tuple[bool, float]] = {}
+        keys = {
+            o: self._key(sid, *k, self._waiter_projects.get(o), seen) for o, k in waiters.items()
+        }
+        mk = keys[owner]
+        top = max(((k, o) for o, k in keys.items() if o != owner), default=None)
+        if top is None or top[0] <= mk:
+            return False
+        k, o = top
+        theirs, project = self._waiter_projects.get(o), self._waiter_projects.get(owner)
+        if k[0] == mk[0] and theirs != project and (k[1] != mk[1] or k[2] != mk[2]):
+            # within the class, the project (not the age) decided: say so
+            why = f"{sid} goes to project {theirs} first " + (
+                f"(lab {self.lab_of(sid)}'s own project)" if k[1] != mk[1] else FAIR
+            )
+            self.info[sid].detail = why
+            if self._why.get(owner, ("", False))[0] != why:
+                self._why[owner] = (why, False)
+        return True
+
+    def held_back(self, owner: str) -> str | None:
+        """Why fair share held this waiter back, once per reason (for its run's ``waiting``
+        event)."""
+        with self._lock:
+            why, told = self._why.get(owner, ("", True))
+            if told:
+                return None
+            self._why[owner] = (why, True)
+            return why
+
+    def contested(self, sid: str, priority: int, project: str | None, since: float) -> bool:
+        """Would another project's waiter outrank a job of ``project`` on ``sid``? Then a
+        held station isn't handed to it (lease reuse yields, decision 0017, section 1.6).
+        Without fair share, never: lease reuse skips arbitration, as before."""
+        with self._lock:
+            if self._fair() is None:
+                return False
+            seen: dict[str | None, tuple[bool, float]] = {}
+            mine = self._key(sid, priority, -since, project, seen)
+            return any(
+                self._waiter_projects.get(o) != project
+                and self._key(sid, *k, self._waiter_projects.get(o), seen) > mine
+                for o, k in self._waiters.get(sid, {}).items()
+            )
 
     # ownership ----------------------------------------------------------------------------------
     def acquire(
@@ -175,6 +263,14 @@ class StationBook:
                 i.detail = str(e)
                 return False
             i.owner, i.lock = owner, lock
+            if i.detail.endswith(FAIR) or i.detail.endswith("own project)"):
+                i.detail = ""
+            # a job's station time is its project's (a multi-station job's later stations too:
+            # it's no longer a waiter then); maintenance and interactive owners are nobody's
+            if owner in self._waiter_projects:
+                self._charged[owner] = self._waiter_projects[owner]
+            if self.fair is not None and owner in self._charged:
+                self.fair.start(sid, self.lab_of(sid), self._charged[owner])
             self.unwant(owner)
             if lease and i.state == "ready":
                 self._set(sid, "lease", owner, f"leased to {owner}")
@@ -196,7 +292,8 @@ class StationBook:
         stays owned (``owner`` names the hold), so no one else gets it."""
         with self._lock:
             i = self.info[sid]
-            i.owner = owner
+            old, i.owner = i.owner, owner
+            self._uncharge(old)
             i.detail = "held for the run's next job (lease reuse)"
             self._save(sid)
 
@@ -204,7 +301,8 @@ class StationBook:
         """A held station to the job that reuses its lease."""
         with self._lock:
             i = self.info[sid]
-            i.owner = owner
+            old, i.owner = i.owner, owner
+            self._uncharge(old)
             i.detail = ""
             self.unwant(owner)
             if i.state == "ready":
@@ -223,12 +321,21 @@ class StationBook:
             i = self.info[sid]
             if i.lock is not None:
                 i.lock.release()
+            owner = i.owner
             i.owner, i.lock = None, None
             i.last_used = time.time()
+            if self.fair is not None:
+                self.fair.stop(sid)
+            self._uncharge(owner)
             if i.drain_pending is not None and i.state in ("ready", "suspect", "quarantined"):
                 pending, i.drain_pending = i.drain_pending, None
                 self._set(sid, "drain", None, pending)
             self._save(sid)
+
+    def _uncharge(self, owner: str | None) -> None:
+        """Forget an owner's project once it owns nothing (the open charges stay, by station)."""
+        if owner in self._charged and not any(x.owner == owner for x in self.info.values()):
+            del self._charged[owner]
 
     # outcomes -----------------------------------------------------------------------------------
     def report_job(self, sid: str, record: TestRecord, teardown_ok: bool) -> StationState:

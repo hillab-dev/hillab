@@ -760,16 +760,31 @@ class Index:
             )
 
     def claim_next(self, rank: AdmissionRank | None = None) -> tuple[str, dict[str, Any]] | None:
-        """Highest priority first; FIFO within a priority class. With ``rank`` (fair share), the
-        queued run of the top class with the smallest ``rank(row)`` instead: stream F
-        implements it; until then ``rank`` is ignored."""
+        """Highest priority first; FIFO within a priority class. With ``rank`` (fair share,
+        decision 0017, section 1.5), the queued run of the top class with the smallest
+        ``rank(row) + (enqueued_at,)`` instead."""
         with self._lock, self.engine.begin() as c:
-            row = c.execute(
-                select(queue_t)
-                .where(queue_t.c.state == "queued")
-                .order_by(queue_t.c.priority.desc(), queue_t.c.enqueued_at.asc())
-                .limit(1)
-            ).first()
+            if rank is None:
+                row = c.execute(
+                    select(queue_t)
+                    .where(queue_t.c.state == "queued")
+                    .order_by(queue_t.c.priority.desc(), queue_t.c.enqueued_at.asc())
+                    .limit(1)
+                ).first()
+            else:
+                top = c.execute(
+                    select(func.max(queue_t.c.priority)).where(queue_t.c.state == "queued")
+                ).scalar()
+                rows = c.execute(
+                    select(queue_t).where(
+                        and_(queue_t.c.state == "queued", queue_t.c.priority == top)
+                    )
+                ).all()
+                row = min(
+                    rows,
+                    key=lambda r: (*rank(dict(r._mapping)), r.enqueued_at, r.run_id),
+                    default=None,
+                )
             if row is None:
                 return None
             c.execute(update(queue_t).where(queue_t.c.run_id == row.run_id).values(state="running"))
@@ -789,9 +804,28 @@ class Index:
             return [dict(r._mapping) for r in c.execute(q)]
 
     def station_usage(self, since_iso: str) -> list[dict[str, Any]]:
-        """Attempts started at or after ``since_iso``, for fair share's usage seed (decision
-        0017, section 1.7): station, start, duration and project. Stream F implements it."""
-        return []
+        """Attempts on a station started at or after ``since_iso``, for fair share's usage seed
+        (decision 0017, section 1.7): ``station_id``, ``started_at``, ``duration_ms`` and the
+        run's ``repo`` (its policy project is the config's to say: ``Config.project_of``)."""
+        q = (
+            select(
+                attempt_t.c.station_id,
+                attempt_t.c.started_at,
+                attempt_t.c.duration_ms,
+                run_t.c.repo,
+            )
+            .join(run_t, run_t.c.id == attempt_t.c.run_id)
+            .where(
+                and_(
+                    attempt_t.c.station_id.is_not(None),
+                    attempt_t.c.station_id != "",
+                    attempt_t.c.started_at >= since_iso,
+                )
+            )
+            .order_by(attempt_t.c.started_at)
+        )
+        with self.engine.connect() as c:
+            return [dict(r._mapping) for r in c.execute(q)]
 
     def requeue_running(self) -> int:
         """After a daemon restart, runs left ``running`` go back to the queue."""
