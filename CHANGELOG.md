@@ -2,12 +2,19 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.16.0 (Phase 3 M5: fair share and the production coordinator)
 
 Phase 3 M5 ([decision 0017](docs/decisions/0017-fair-share-and-production-store.md)): fair
 share between projects, PostgreSQL as the reference store with a mirror to object storage, a
 container image, a system unit, health checks, backup and restore, and tests' history and the
-stations' timeline.
+stations' timeline. Four independent reviews' findings are fixed (below).
+
+**Upgrading:** the index migrates itself on the daemon's first start; run every command from
+0.16.0 after that, as an older one refuses the newer index. Fair share is on by default, so
+queued work from several projects no longer runs strictly oldest first
+(`scheduling.fair_share: false` keeps the old order). A relative `inventory:` in `config.yaml`
+is now relative to the home, not the daemon's working directory. To move an index to
+PostgreSQL: stop the daemon, set `JIGWORKS_INDEX_URL`, run `jigworks index rebuild`, start it.
 
 ### Fair share between projects
 

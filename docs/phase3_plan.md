@@ -174,6 +174,12 @@ approved in the browser, fresh-login routes, logout, plain-http refused), after 
 
 ### M5 · Fair share and the production coordinator (4 weeks)
 
+**Status (Dec 14 2026):** built (0.16.0); every part of [decision 0017](decisions/0017-fair-share-and-production-store.md),
+reviewed by four independent reviewers and fixed. Bench-checked: the reference coordinator's index
+on PostgreSQL 18, its records mirrored to an S3-compatible server (RustFS), history and the
+timeline on its data. Still to do: the restore drill on another host, and the coordinator
+under the system unit.
+
 - D45: fair share per project within a class.
 - D46: the reference coordinator on PostgreSQL, records in a directory or object storage,
   backups, a restore drill; a container image.
