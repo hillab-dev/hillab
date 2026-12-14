@@ -112,6 +112,35 @@ stations' timeline.
   empty") when both finished at the same moment. The second build now keeps the first one's
   identical output.
 
+### Fixed (M5 review)
+
+<!-- stream S -->
+* The mirror no longer uploads a run while one of its attempts that had secrets is still
+  unredacted, and the daemon starts the mirror only after it has redacted what a stopped daemon
+  left behind.
+* One run the bucket refuses (a 4xx, a name it won't take) no longer holds up every later run;
+  `store status` lists it with the reason. File names that aren't UTF-8 are mirrored.
+* Files over 5 GiB, which the mirror can't upload, are listed in the run's manifest, and
+  `store pull` reports them per run instead of restoring the run as if whole.
+* A run overridden while its re-upload was cut short can still be restored: its new manifest
+  goes up first, as `MANIFEST.next.json`.
+* The mirror no longer overwrites another results tree's `store-id` in the bucket: it refuses
+  the prefix. `store status` and `GET /store` no longer create a store id.
+* `store pull` without `--merge` refuses a home that has station histories or an audit log, not
+  only runs, and never overwrites a file in the home. A malformed manifest skips its run
+  instead of stopping the pull.
+* An audit month file name with a trailing newline is no longer taken for one.
+* An index rebuild that stopped half way is refused by the daemon and `jigworks run` until
+  `jigworks index rebuild` finishes, instead of being adopted with stations back to ready.
+  A rebuild skips (and lists) a `run.json` or record it can't read, always clears the audit
+  tables, and drops logins of another results tree's index.
+* On PostgreSQL the daemon checks its writer lock every 30 seconds (with TCP keepalives on
+  its connection) and exits non-zero if it was lost, so systemd restarts it. PgBouncer in
+  transaction mode isn't supported.
+* Commands that only read the index (`status`, `history`, `report`, `store status`,
+  `lab list`, `audit`...) no longer migrate it under a running older daemon: they ask you to
+  restart the daemon or rebuild the index.
+
 ## 0.15.1 (Phase 3 M4 closed: GitHub login checked live)
 
 Logging in through GitHub, in a browser and from the command line, checked on the reference

@@ -5,8 +5,11 @@ each finished run (``run.json``'s outcome final) that has no ``.mirrored.json`` 
 ``run.json`` is newer than it (an override): every file of the run, skipping those unchanged
 since the marker (size and mtime, else the SHA-256), then ``MANIFEST.json`` (relative path to
 size and SHA-256) last, then the marker. A run whose upload stopped half way has no manifest in
-the bucket; the next sweep finishes it. Station histories and the audit log's month files are
-uploaded whole when they change, at most every ``history_interval``.
+the bucket; the next sweep finishes it. A run with an attempt not yet redacted waits
+(:func:`held`). A bucket that's down stops a sweep; a run it refuses is recorded and skipped.
+Station histories and the audit log's month files are uploaded whole when they change, at most
+every ``history_interval``. The bucket's ``store-id`` is written if missing and never
+overwritten: another tree's stops the mirror.
 
 Keys: ``<prefix>/results/runs/<run>/...``, ``<prefix>/results/stations/<station>/history.jsonl``,
 ``<prefix>/audit/<month file>``, ``<prefix>/store-id``. Never mirrored: secrets, tokens, pins,

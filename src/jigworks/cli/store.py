@@ -8,6 +8,7 @@ from typing import Annotated, Any
 import typer
 
 from jigworks.cli import HomeOpt, JsonOpt, app
+from jigworks.cli.common import read_index
 from jigworks.cli.output import emit_json
 from jigworks.home import Home
 
@@ -55,7 +56,7 @@ def rebuild(
         import tempfile
         from pathlib import Path
 
-        live = Index(h.index_location).counts()
+        live = read_index(h).counts()
         with tempfile.TemporaryDirectory(prefix="jigworks-check-") as tmp:
             rebuilt = Index.rebuild(
                 Path(tmp) / "index.db", h.results, audit_dir=Path(tmp) / "no-audit"
@@ -84,18 +85,22 @@ def rebuild(
         counts = index.counts()
     finally:
         writer.release()
+    skipped = index.rebuild_skipped
     if json_out:
-        emit_json("index.rebuild", {"counts": counts, "lost": settled})
+        emit_json("index.rebuild", {"counts": counts, "lost": settled, "skipped": skipped})
         return
     typer.echo(f"rebuilt: {counts.get('run', 0)} runs, {counts.get('attempt', 0)} attempts")
     for run_id in settled:
         typer.echo(f"  {run_id}: was queued or running; now error (lost)")
+    if skipped:
+        typer.echo(f"skipped {len(skipped)} files that couldn't be read:", err=True)
+        for why in skipped:
+            typer.echo(f"  {why}", err=True)
 
 
 @store_app.command("status")
 def status(home: HomeOpt = None, json_out: JsonOpt = False) -> None:
     """Backend, schema version, store id, counts and the mirror's lag."""
-    from jigworks.records.index import Index
     from jigworks.sched.client import DaemonClient
     from jigworks.store import status as store_status
 
@@ -108,7 +113,7 @@ def status(home: HomeOpt = None, json_out: JsonOpt = False) -> None:
         except Exception as e:
             typer.echo(f"warning: the daemon: {e}", err=True)
     if data is None:
-        data = store_status(h.ensure(), Index(h.index_location), h.config())
+        data = store_status(h, read_index(h), h.config())
     if json_out:
         emit_json("store.status", data)
         return

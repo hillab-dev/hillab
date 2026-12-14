@@ -117,15 +117,23 @@ def settle_unfinished(results_root: Path, why: str, *, index: Index | None = Non
 def claim_index(conn: Connection, store_id: str) -> None:
     """The index on ``conn`` belongs to ``store_id``: an index with no store id yet (fresh, or
     older than store ids) takes it; one of another results tree is refused
-    (``StoreMismatch``). An index with no tables yet is left alone."""
+    (``StoreMismatch``), and so is one a rebuild left half built (``RebuildUnfinished``). An
+    index with no tables yet is left alone."""
     from sqlalchemy import insert, select
     from sqlalchemy import inspect as sa_inspect
 
-    from jigworks.records.index import meta_t
-    from jigworks.sched.daemon import MISMATCH, StoreMismatch
+    from jigworks.records.index import REBUILDING, meta_t
+    from jigworks.sched.daemon import (
+        MISMATCH,
+        REBUILD_UNFINISHED,
+        RebuildUnfinished,
+        StoreMismatch,
+    )
 
     if not sa_inspect(conn).has_table(meta_t.name):
         return
+    if conn.execute(select(meta_t.c.value).where(meta_t.c.key == REBUILDING)).first():
+        raise RebuildUnfinished(REBUILD_UNFINISHED)
     have = conn.execute(select(meta_t.c.value).where(meta_t.c.key == "store_id")).scalar()
     if have is None:
         conn.execute(insert(meta_t).values(key="store_id", value=store_id))

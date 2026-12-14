@@ -72,6 +72,9 @@ def daemon(
     finally:
         typer.echo("stopping: waiting for running jobs to finish their teardown")
         d.stop()
+    if d.writer.lost:  # non-zero: systemd restarts it
+        typer.echo(f"stopped: {d.writer.lost}", err=True)
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -119,7 +122,6 @@ def status(
     json_out: JsonOpt = False,
 ) -> None:
     """Queue, running jobs, or a run summary."""
-    from jigworks.records.index import Index
     from jigworks.records.writer import ResultsTree
     from jigworks.sched.client import DaemonClient
 
@@ -149,7 +151,9 @@ def status(
     if client.alive():
         data = {"daemon": True, **client.get("/status")}
     if h.has_index():
-        data["recent"] = Index(h.index_location).runs(limit=10)
+        from jigworks.cli.common import read_index
+
+        data["recent"] = read_index(h).runs(limit=10)
     if json_out:
         emit_json("status", data)
         return

@@ -64,12 +64,13 @@ def _many(v: Any) -> list[str]:
 
 def _local(home: Path | None) -> tuple[Any, Any]:
     from jigworks.home import Home
-    from jigworks.records.index import Index
 
     h = Home.resolve(home)
     if not h.root.exists() or not h.has_index():
         _fail(f"no index in {h.root}: run something first, or give --url", 2)
-    return Index(h.index_location), h.config()
+    from jigworks.cli.common import read_index
+
+    return read_index(h), h.config()
 
 
 def _run_ids(path: Path | None) -> list[str] | None:

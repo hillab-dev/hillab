@@ -238,3 +238,16 @@ def test_too_new_says_how_to_rebuild(tmp_path):
         db.execute("UPDATE meta SET value = '99' WHERE key = 'schema_version'")
     with pytest.raises(IndexTooNew, match="jigworks index rebuild"):
         Index(path)
+
+
+def test_a_reader_refuses_an_older_index_and_leaves_it(tmp_path):
+    from jigworks.records.migrations import IndexTooOld
+
+    path = v2_index(tmp_path)
+    with pytest.raises(IndexTooOld, match="restart the daemon"):
+        Index(path, migrate=False)
+    assert stored(path) == "2"
+    fresh = tmp_path / "fresh.db"
+    assert schema_version(Index(fresh, migrate=False).engine) == CURRENT, "a fresh one is made"
+    assert schema_version(Index(path).engine) == CURRENT, "a writer migrates it"
+    Index(path, migrate=False)

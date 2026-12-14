@@ -28,7 +28,6 @@ def report(
     json_out: JsonOpt = False,
 ) -> None:
     """Generate the static report: runs, tests, stations, timeline, size trends."""
-    from jigworks.records.index import Index
     from jigworks.report.generate import generate
 
     h = Home.resolve(home).ensure()
@@ -42,7 +41,9 @@ def report(
         finally:
             writer.release()
     else:
-        index = Index(h.index_location)
+        from jigworks.cli.common import read_index
+
+        index = read_index(h)
     path = generate(h, index, h.config(), out=out.resolve() if out else None)
     if json_out:
         emit_json("report", {"index": str(path)})

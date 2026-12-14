@@ -51,6 +51,13 @@ class StoreMismatch(WriterBusy):
     """The index belongs to another results tree (decision 0017, section 2.4)."""
 
 
+class RebuildUnfinished(WriterBusy):
+    """The index has ``meta.rebuilding``: a rebuild stopped half way (decision 0017, 2.8)."""
+
+
+REBUILD_UNFINISHED = "a rebuild of the index didn't finish: run `jigworks index rebuild`"
+
+
 class StoreUnavailable(WriterBusy):
     """The database didn't answer within ``store.connect_wait``."""
 
@@ -61,6 +68,19 @@ MISMATCH = (
 # The session advisory lock the writer holds on PostgreSQL ("jiwr" in ASCII), with the hash of
 # the schema as its second key: one writer per database (decision 0017, section 2.5).
 WRITER_LOCK_KEY = 0x6A697772
+# the daemon checks that lock this often, on a connection with TCP keepalives; a session lock
+# needs a session of its own: PgBouncer in transaction mode can't keep one
+LOCK_CHECK_S = 30.0
+PG_KEEPALIVES = {
+    "keepalives": 1,
+    "keepalives_idle": 30,
+    "keepalives_interval": 10,
+    "keepalives_count": 3,
+}
+LOCK_HELD = (
+    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid() "
+    "AND granted AND objsubid = 2 AND classid::bigint = :k"
+)
 
 
 class ApprovalError(Exception):
@@ -96,6 +116,9 @@ class WriterLock:
         self.connect_wait = connect_wait
         self._db: Any = None  # the connection holding the advisory lock
         self._engine: Any = None
+        self.lost: str | None = None  # why the database lock was lost (the daemon then stops)
+        self._watch_stop = threading.Event()
+        self._watcher: threading.Thread | None = None
 
     def acquire(self, who: str, *, check_store: bool = True) -> WriterLock:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -142,7 +165,8 @@ class WriterLock:
         from sqlalchemy.exc import OperationalError
         from sqlalchemy.pool import NullPool
 
-        engine = create_engine(url, poolclass=NullPool)
+        # TCP keepalives: a dead server or a cut link is noticed in about a minute, not hours
+        engine = create_engine(url, poolclass=NullPool, connect_args=PG_KEEPALIVES)
         deadline = time.monotonic() + self._wait_s(who)
         while True:
             try:
@@ -168,6 +192,43 @@ class WriterLock:
             raise WriterBusy("another coordinator writes to this database")
         self._db, self._engine = conn, engine
 
+    def check(self) -> str | None:
+        """Why the database's writer lock is gone (its connection dropped, or the session lock
+        not held any more), or None. Nothing to check without one (SQLite)."""
+        from sqlalchemy import text
+
+        db = self._db
+        if db is None:
+            return None
+        try:
+            held = db.execute(text(LOCK_HELD), {"k": WRITER_LOCK_KEY}).scalar()
+            db.commit()
+        except Exception as e:
+            return f"the writer's database connection is gone: {str(e).splitlines()[0]}"
+        if not held:
+            return "the writer's advisory lock on the database is no longer held"
+        return None
+
+    def watch(self, stop: threading.Event, interval: float = LOCK_CHECK_S) -> None:
+        """Check the database lock every ``interval``; if it's lost, log it loudly, set
+        ``lost`` and ``stop`` (the daemon stops and exits non-zero: systemd restarts it, and it
+        takes the lock again or refuses). Nothing to watch without a database lock."""
+        if self._db is None or self._watcher is not None:
+            return
+
+        def loop() -> None:
+            while not self._watch_stop.wait(interval):
+                why = self.check()
+                if why is not None:
+                    self.lost = why
+                    log.critical("%s: stopping, another coordinator may write now", why)
+                    stop.set()
+                    return
+
+        self._watch_stop.clear()
+        self._watcher = threading.Thread(target=loop, name="writer-lock", daemon=True)
+        self._watcher.start()
+
     def _check_store(self, location: Path | str) -> None:
         """Refuse an index of another results tree; give one with none this home's id."""
         from sqlalchemy import create_engine
@@ -192,6 +253,10 @@ class WriterLock:
             engine.dispose()
 
     def release(self) -> None:
+        self._watch_stop.set()
+        if self._watcher is not None and self._watcher is not threading.current_thread():
+            self._watcher.join(timeout=10)
+        self._watcher = None
         if self._db is not None:
             try:
                 self._db.close()  # the session ends: its advisory lock goes with it
@@ -334,6 +399,7 @@ class Daemon:
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
         self.writer.acquire("daemon")
+        self.writer.watch(self.stop_event)  # PostgreSQL: the lock lost stops the daemon
         from jigworks.auth.roles import token_warnings
 
         for w in token_warnings(self.config, self.home.tokens):
