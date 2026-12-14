@@ -4,6 +4,15 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.15.0 (Phase 3 M4: people, roles, secrets and the audit log)
+
+People log in (GitHub or any OIDC provider) and get roles per project and lab; trusted runs get
+named secrets, bound to events, refs and workers, and redacted from what they write; the
+approvals, overrides, secrets, tokens and logins that matter go to a hash-chained audit log that
+fails closed; and `jigworks submit` lets an existing CI job hand HIL work to Jigworks. Two
+security reviews' findings are fixed. **Coordinators: adopt your agents and workers after
+upgrading** (see Upgrading below), or the coordinator refuses their tokens.
+
 ### Identity, roles, secrets and the audit log (Phase 3 M4, decision 0016)
 
 With no `auth:` and no `secrets:` in `config.yaml`, everything works as before: tokens keep
@@ -316,6 +325,10 @@ Fresh reviewers checked the fixes above; these closed what they found.
   (`hang_confirmed`), not failed at once with `expect_timeout`: output that left the board
   before the test's command but reached the coordinator after it (a late boot banner) no longer
   counts as an answer. Silence after a command is judged on the agent's clock.
+* With `execution.local: false`, a test attempt no worker takes (the worker went away, or its
+  token serves only other labs) is `broken` with `no_worker`, never run on the coordinator.
+* `jigworks override` without a daemon names the override's labs from the inventory, as the
+  daemon does.
 
 **Upgrading** (from 0.14 or earlier, coordinators):
 
