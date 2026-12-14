@@ -1,6 +1,6 @@
 # 0017 · Fair share, the production store, operations, history
 
-Status: proposed (Dec 14 2026). Settles D45 and D46 of the [Phase 3 plan](../phase3_plan.md) for
+Status: accepted by the maintainer (Dec 14 2026), with section 6's defaults. Settles D45 and D46 of the [Phase 3 plan](../phase3_plan.md) for
 milestone M5, and its history-and-timeline item (the Allure row of [0013](0013-phase2b-review.md)).
 Builds on [0014](0014-labs.md) (labs and projects), [0015](0015-workers-and-sandbox.md) (the
 coordinator runs no project code) and [0016](0016-identity-secrets-audit.md) (principals, roles,
