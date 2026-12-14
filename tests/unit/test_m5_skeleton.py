@@ -222,9 +222,6 @@ def test_stub_commands_say_they_are_not_built(tmp_path: Path):
         (["index", "rebuild"], "S"),
         (["store", "status"], "S"),
         (["store", "pull"], "S"),
-        (["backup"], "O"),
-        (["restore"], "O"),
-        (["health"], "O"),
         (["history"], "H"),
         (["timeline"], "H"),
     ):

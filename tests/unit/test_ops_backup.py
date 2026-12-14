@@ -1,0 +1,405 @@
+"""``jigworks backup`` and ``restore`` (decision 0017, sections 3.7-3.8), without a daemon."""
+
+from __future__ import annotations
+
+import ast
+import io
+import json
+import os
+import stat
+import sys
+import tarfile
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from typer.testing import CliRunner
+
+from jigworks import audit
+from jigworks.audit.chain import files, verify
+from jigworks.audit.sink import FileSink
+from jigworks.auth.principal import local
+from jigworks.cli import app
+from jigworks.home import Home
+from jigworks.ops.backup import backup
+from jigworks.ops.manifest import FORMAT, NAME, AuditTail, Manifest, ManifestError, Member
+from jigworks.ops.restore import (
+    BadArchive,
+    RestoreRefused,
+    check_member,
+    checked,
+    drop_all_tables,
+    extract,
+    index_tables,
+    jigworks_metadata,
+    restore,
+)
+from jigworks.records.models import RunRecord
+from jigworks.records.writer import ResultsTree
+
+SRC = Path(__file__).resolve().parents[2] / "src" / "jigworks"
+
+
+def make_home(root: Path) -> Home:
+    """A home with a little of everything a backup keeps."""
+    h = Home.resolve(root).ensure()
+    tree = ResultsTree(h.results)
+    tree.write_run(RunRecord(run_id="run-done", project="p", event="manual", outcome="passed"))
+    tree.write_run(RunRecord(run_id="run-queued", project="p", event="manual", outcome="queued"))
+    h.config_path.write_text("audit:\n  enabled: true\n")
+    h.tokens.write_text('{"tokens": []}')
+    h.approvals.write_text("{}\n")
+    s = h.secrets / "p"
+    s.mkdir(parents=True)
+    (s / "KEY.value").write_text("hunter2")
+    (s / "KEY.yaml").write_text("{}\n")
+    (h.auth).mkdir()
+    (h.auth / "state.json").write_text("{}")
+    with audit.installed(FileSink(h.audit)):
+        audit.emit("station.drained", actor=local("ann"), subject=audit.Subject("station", "b/x"))
+    # things a backup never keeps
+    (h.root / "writer.lock").write_text("x")
+    (h.audit / ".lock").touch()
+    (h.results / ".run.json.abcd_123").write_text("half")
+    return h
+
+
+def take(h: Home, **kw) -> tuple[bytes, Manifest]:
+    buf = io.BytesIO()
+    m = backup(h, h.config(), buf, **kw)
+    return buf.getvalue(), m
+
+
+def names(raw: bytes) -> list[str]:
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as t:
+        return t.getnames()
+
+
+# ------------------------------------------------------------------ the manifest
+def test_the_manifest_round_trips():
+    m = Manifest(
+        version="1.2.3",
+        created="2026-12-13T00:00:00Z",
+        hostname="h",
+        home="/var/lib/jigworks",
+        index_backend="postgresql",
+        runs=2,
+        counts={"run": 2},
+        counts_before={"run": 1},
+        audit={"audit-2026-12.jsonl": AuditTail(10, "sha256:ab")},
+        members=[Member("config.yaml", "00", 3, 0o600, "state")],
+        no_secrets=True,
+        left_out=["x"],
+        external={"external/0": "/etc/lab"},
+    )
+    back = Manifest.from_bytes(m.to_bytes())
+    assert back == m and not back.settled
+    assert json.loads(m.to_bytes())["format"] == FORMAT
+    with pytest.raises(ManifestError):
+        Manifest.from_bytes(b'{"format": "something/9"}')
+    with pytest.raises(ManifestError):
+        Manifest.from_bytes(b"not json")
+
+
+def test_a_backup_holds_the_truth_and_nothing_else(tmp_path):
+    from jigworks.records.index import Index
+
+    h = make_home(tmp_path / "home")
+    idx = Index(h.index_location)
+    idx.upsert_run(ResultsTree(h.results).read_run("run-done"))
+    idx.engine.dispose()
+    raw, m = take(h)
+    got = names(raw)
+    assert got[0] == NAME
+    assert set(got[1:]) == {x.name for x in m.members}
+    assert "results/runs/run-done/run.json" in got and "config.yaml" in got
+    assert "secrets/p/KEY.value" in got and "tokens.json" in got
+    assert "results/.store-id" in got
+    assert any(n.startswith("audit/audit-") for n in got)
+    for never in ("writer.lock", "audit/.lock", "index.db", "results/.run.json.abcd_123"):
+        assert never not in got
+    assert m.runs == 2 and m.index_backend in ("sqlite", "postgresql")
+    assert m.counts is not None and m.counts["run"] == 1 and m.settled
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as t:
+        man = t.extractfile(NAME).read()  # type: ignore[union-attr]
+    assert b"://" not in man  # the backend's kind, never its URL
+
+
+def test_no_secrets_leaves_the_values_out_and_says_so(tmp_path):
+    h = make_home(tmp_path / "home")
+    raw, m = take(h, no_secrets=True)
+    got = names(raw)
+    assert "secrets/p/KEY.value" not in got and "secrets/p/KEY.yaml" in got
+    assert m.no_secrets and any("--no-secrets" in x for x in m.left_out)
+    target = Home.resolve(tmp_path / "target")
+    r = restore(target, io.BytesIO(raw))
+    assert any("no secret values" in n for n in r.notes)
+
+
+def test_the_cli_writes_a_private_file_and_refuses_a_terminal(tmp_path, monkeypatch):
+    h = make_home(tmp_path / "home")
+    out = tmp_path / "b.tgz"
+    r = CliRunner().invoke(app, ["backup", "--home", str(h.root), "-o", str(out), "--json"])
+    assert r.exit_code == 0, r.output
+    assert stat.S_IMODE(out.stat().st_mode) == 0o600
+    assert not out.with_name("b.tgz.partial").exists()
+    assert json.loads(r.output)["data"]["runs"] == 2
+    inside = CliRunner().invoke(app, ["backup", "--home", str(h.root), "-o", str(h.root / "x")])
+    assert inside.exit_code == 2
+    from jigworks.cli import ops as cli_ops
+
+    tty = SimpleNamespace(isatty=lambda: True)
+    monkeypatch.setattr(cli_ops, "sys", SimpleNamespace(stdout=tty, stderr=sys.stderr))
+    r = CliRunner().invoke(app, ["backup", "--home", str(h.root), "-o", "-"])
+    assert r.exit_code == 2 and "terminal" in r.output
+
+
+# ------------------------------------------------------------------ online: the audit log
+def test_audit_files_are_cut_at_the_last_complete_line_while_appended(tmp_path):
+    h = make_home(tmp_path / "home")
+    sink = FileSink(h.audit)
+    stop = threading.Event()
+
+    def writer() -> None:
+        while not stop.is_set():
+            sink.write(
+                audit.event("station.drained", actor=local("x"), details={"n": "y" * 300}), False
+            )
+
+    # partial writes, as a crash or a slow writer leaves them, at the moment of the copy
+    t = threading.Thread(target=writer, daemon=True)
+    t.start()
+    try:
+        for i in range(5):
+            raw, m = take(h)
+            d = tmp_path / f"x{i}"
+            with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+                for mem in tar.getmembers()[1:]:
+                    if mem.name.startswith("audit/"):
+                        data = tar.extractfile(mem).read()  # type: ignore[union-attr]
+                        assert data.endswith(b"\n")
+                        (d / "audit").mkdir(parents=True, exist_ok=True)
+                        (d / mem.name).write_bytes(data)
+                        assert m.audit[Path(mem.name).name].length == len(data)
+            assert verify(d / "audit").problems == []
+    finally:
+        stop.set()
+        t.join()
+
+
+def test_a_cut_line_in_a_jsonl_file_is_left_out(tmp_path):
+    h = make_home(tmp_path / "home")
+    [f] = files(h.audit)
+    whole = f.read_bytes()
+    with f.open("ab") as fh:
+        fh.write(b'{"partial": ')
+    raw, m = take(h)
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
+        got = tar.extractfile(f"audit/{f.name}").read()  # type: ignore[union-attr]
+    assert got == whole and m.audit[f.name].length == len(whole)
+
+
+# ------------------------------------------------------------------ unsafe archives
+def member(name: str, kind: bytes = tarfile.REGTYPE, link: str = "") -> tarfile.TarInfo:
+    m = tarfile.TarInfo(name)
+    m.type = kind
+    m.linkname = link
+    return m
+
+
+@pytest.mark.parametrize("use_filter", [True, False])
+@pytest.mark.parametrize(
+    "m",
+    [
+        member("../evil"),
+        member("results/../../evil"),
+        member("/etc/passwd"),
+        member("results/l", tarfile.SYMTYPE, "/etc/passwd"),
+        member("results/l", tarfile.SYMTYPE, "../../../etc/passwd"),
+        member("results/h", tarfile.LNKTYPE, "../../etc/passwd"),
+        member("results/dev", tarfile.CHRTYPE),
+        member("results/blk", tarfile.BLKTYPE),
+        member("results/fifo", tarfile.FIFOTYPE),
+    ],
+    ids=lambda m: f"{m.name}:{m.type!r}" if isinstance(m, tarfile.TarInfo) else str(m),
+)
+def test_unsafe_members_are_refused(tmp_path, m, use_filter):
+    with pytest.raises(BadArchive):
+        checked(m, tmp_path, use_filter=use_filter)
+
+
+def test_the_manual_check_alone_refuses_them_too():
+    assert check_member(member("ok/file")) is None
+    assert check_member(member("ok/dir", tarfile.DIRTYPE)) is None
+    for bad in ("../x", "/x", "a/../../x", ""):
+        assert check_member(member(bad)), bad
+    assert check_member(member("a", tarfile.SYMTYPE, "b"))  # even inside the tree: no links
+
+
+def evil_archive(manifest: Manifest, evil: tarfile.TarInfo, data: bytes = b"x") -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        raw = manifest.to_bytes()
+        info = tarfile.TarInfo(NAME)
+        info.size = len(raw)
+        t.addfile(info, io.BytesIO(raw))
+        if evil.isreg():
+            evil.size = len(data)
+            t.addfile(evil, io.BytesIO(data))
+        else:
+            t.addfile(evil)
+    return buf.getvalue()
+
+
+def test_an_unsafe_archive_puts_nothing_in_place(tmp_path):
+    m = Manifest("1", "t", "h", "/h", None, 0)
+    target = Home.resolve(tmp_path / "home")
+    for evil in (member("../../outside"), member("x", tarfile.SYMTYPE, "/etc")):
+        with pytest.raises(BadArchive):
+            restore(target, io.BytesIO(evil_archive(m, evil)))
+    assert not (tmp_path / "outside").exists()
+    assert not any(p.name.startswith(".restore-") for p in target.root.iterdir())
+
+
+def test_a_tampered_or_incomplete_archive_is_refused(tmp_path):
+    h = make_home(tmp_path / "home")
+    _, m = take(h)
+    # a member whose bytes changed
+    m2 = Manifest.from_bytes(m.to_bytes())
+    m2.members[0].sha256 = "0" * 64
+    with pytest.raises(BadArchive, match="hash mismatch"):
+        extract(io.BytesIO(evil_archive(m2, member(m2.members[0].name))), tmp_path / "s1")
+    # members the manifest lists but the archive lacks
+    with pytest.raises(BadArchive, match="missing"):
+        extract(io.BytesIO(evil_archive(m, member("results/other"))), tmp_path / "s2")
+    with pytest.raises(BadArchive):
+        extract(io.BytesIO(b"not a tarball"), tmp_path / "s3")
+
+
+# ------------------------------------------------------------------ restore
+def test_restore_sets_modes_and_refuses_a_non_empty_home(tmp_path):
+    h = make_home(tmp_path / "home")
+    for p in (h.tokens, h.secrets / "p" / "KEY.value", *files(h.audit)):
+        os.chmod(p, 0o644)
+    for p in (h.secrets, h.secrets / "p", h.audit, h.auth):
+        os.chmod(p, 0o755)
+    raw, _ = take(h)
+    target = Home.resolve(tmp_path / "target")
+    r = restore(target, io.BytesIO(raw))
+    assert r.ok, r.to_json()
+    mode = lambda p: stat.S_IMODE(p.stat().st_mode)  # noqa: E731
+    assert mode(target.tokens) == 0o600
+    assert mode(target.secrets) == 0o700 and mode(target.secrets / "p") == 0o700
+    assert mode(target.secrets / "p" / "KEY.value") == 0o600
+    assert mode(target.audit) == 0o700 and all(mode(f) == 0o600 for f in files(target.audit))
+    assert mode(target.auth) == 0o700 and mode(target.auth / "state.json") == 0o600
+    assert (target.secrets / "p" / "KEY.value").read_text() == "hunter2"
+    # home.restored, after the restored log, and the chain still holds
+    kinds = [json.loads(x)["kind"] for f in files(target.audit) for x in f.read_text().splitlines()]
+    assert kinds[-1] == "home.restored"
+    assert verify(target.audit).problems == []
+    # again: the home and index aren't empty any more
+    with pytest.raises(RestoreRefused, match="isn't empty"):
+        restore(target, io.BytesIO(raw))
+    r2 = restore(target, io.BytesIO(raw), force=True)
+    assert r2.ok, r2.to_json()
+
+
+def test_restore_refuses_an_index_with_jigworks_tables(tmp_path, index_location):
+    from jigworks.records.index import Index
+
+    h = make_home(tmp_path / "home")
+    raw, _ = take(h)
+    target = Home.resolve(tmp_path / "target")
+    target.root.mkdir()
+    Index(target.index_location).engine.dispose()  # its index.db, or the test's PG schema
+    with pytest.raises(RestoreRefused, match="the index has Jigworks tables"):
+        restore(target, io.BytesIO(raw))
+    assert restore(target, io.BytesIO(raw), force=True).ok
+
+
+@pytest.mark.xfail(strict=False, reason="needs stream S (settle_unfinished)")
+def test_restore_settles_unfinished_runs(tmp_path):
+    h = make_home(tmp_path / "home")
+    raw, m = take(h)
+    target = Home.resolve(tmp_path / "target")
+    r = restore(target, io.BytesIO(raw))
+    assert r.settled == ["run-queued"]
+    run = ResultsTree(target.results).read_run("run-queued")
+    assert run.outcome == "error" and m.created in (run.message or "")
+
+
+def test_home_restored_that_cannot_be_written_fails_the_restore(tmp_path, monkeypatch):
+    h = make_home(tmp_path / "home")
+    raw, _ = take(h)
+
+    def broken(self, ev, required):
+        raise audit.AuditUnavailable("disk full")
+
+    monkeypatch.setattr(FileSink, "write", broken)
+    target = Home.resolve(tmp_path / "target")
+    r = CliRunner().invoke(app, ["restore", "--home", str(target.root), "-"], input=raw)
+    assert r.exit_code == 1
+    assert "home is restored" in r.output and "disk full" in r.output
+    assert (target.results / "runs" / "run-done" / "run.json").exists()
+
+
+def test_the_cli_restores_and_reports(tmp_path):
+    h = make_home(tmp_path / "home")
+    out = tmp_path / "b.tgz"
+    assert CliRunner().invoke(app, ["backup", "--home", str(h.root), "-o", str(out)]).exit_code == 0
+    target = tmp_path / "target"
+    r = CliRunner().invoke(app, ["restore", "--home", str(target), str(out), "--json"])
+    assert r.exit_code == 0, r.output
+    data = json.loads(r.output)["data"]
+    assert data["audit_recorded"] and data["backup"]["runs"] == 2
+    again = CliRunner().invoke(app, ["restore", "--home", str(target), str(out)])
+    assert again.exit_code == 2 and "isn't empty" in again.output
+
+
+# ------------------------------------------------------------------ the index's tables
+def test_drop_all_tables_covers_every_jigworks_metadata(index_location):
+    from sqlalchemy import inspect as sa_inspect
+
+    from jigworks.audit.store import AuditStore
+    from jigworks.auth.sessions import session_meta
+    from jigworks.records.index import Index
+
+    idx = Index(index_location)
+    AuditStore(idx.engine, Path("/nonexistent"))
+    session_meta.create_all(idx.engine)
+    known = {t for md in jigworks_metadata() for t in md.tables}
+    assert set(index_tables(index_location)) == known
+    idx.engine.dispose()
+    drop_all_tables(index_location)
+    assert index_tables(index_location) == []
+    if isinstance(index_location, Path):
+        assert not index_location.exists()
+    else:
+        from sqlalchemy import create_engine
+
+        e = create_engine(index_location)
+        assert not set(sa_inspect(e).get_table_names()) & known
+        e.dispose()
+
+
+def test_every_metadata_in_the_source_is_dropped():
+    """A new MetaData() somewhere must join jigworks_metadata(), or --force leaves its tables."""
+    found = []
+    for path in SRC.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.Call)
+                and getattr(node.func, "id", getattr(node.func, "attr", "")) == "MetaData"
+            ):
+                found.append(path.relative_to(SRC).as_posix())
+    assert sorted(found) == ["audit/store.py", "auth/sessions.py", "records/index.py"]
+    assert len(jigworks_metadata()) == len(found)
+
+
+def test_an_empty_home_backs_up_and_restores(tmp_path):
+    h = Home.resolve(tmp_path / "home").ensure()
+    raw, m = take(h)
+    assert m.members and m.runs == 0
+    assert restore(Home.resolve(tmp_path / "t"), io.BytesIO(raw)).ok

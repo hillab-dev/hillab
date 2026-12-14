@@ -12,9 +12,9 @@ INTRO = """\
 # HTTP API reference
 
 The daemon serves this API on its Unix socket (`<home>/daemon.sock`; the CLI uses it, no token)
-and, with `api.listen` in `config.yaml`, on TCP, where every call except `/hooks` needs
-`Authorization: Bearer <token>` with the scope shown. A token with `admin` has every scope.
-Create tokens with `jigworks token create <name> -s <scope>`. Put TLS in front with a reverse
+and, with `api.listen` in `config.yaml`, on TCP, where every call except `/hooks`, `/healthz`
+and `/readyz` needs `Authorization: Bearer <token>` with the scope shown. A token with `admin`
+has every scope. Create tokens with `jigworks token create <name> -s <scope>`. Put TLS in front with a reverse
 proxy ([operating](operating.md)).
 
 Errors are JSON: `{"error": "..."}` with the HTTP status. Over TCP, `POST /runs` accepts only
@@ -43,7 +43,7 @@ SECTIONS = [
     ("Audit log", ("/audit",)),
     ("Agents", ("/agents",)),
     ("Webhooks", ("/hooks",)),
-    ("Daemon", ("/shutdown",)),
+    ("Daemon", ("/shutdown", "/healthz", "/readyz")),
 ]
 
 
