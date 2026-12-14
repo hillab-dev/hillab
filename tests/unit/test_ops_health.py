@@ -155,3 +155,51 @@ def test_health_cli_without_a_daemon_exits_1(tmp_path):
     assert r.exit_code == 1 and "unreachable" in r.output
     r = CliRunner().invoke(app, ["health", "--url", "http://127.0.0.1:9", "--json"])
     assert r.exit_code == 1 and '"status": 0' in r.output
+
+
+class CountingEngine:
+    """Counts its connections; each takes ``delay`` seconds (forever: ``hang`` set)."""
+
+    def __init__(self, delay: float = 0.0, hang: threading.Event | None = None):
+        self.delay = delay
+        self.hang = hang
+        self.n = 0
+        self.lock = threading.Lock()
+
+    def connect(self) -> Any:
+        with self.lock:
+            self.n += 1
+        if self.hang is not None:
+            self.hang.wait(10)
+        time.sleep(self.delay)
+        return Index(":memory:").engine.connect()
+
+
+def test_readyz_runs_one_probe_at_a_time_and_caches_it(tmp_path):
+    eng = CountingEngine(delay=0.2)
+    d = fake_daemon(tmp_path, index=SimpleNamespace(engine=eng))
+    ops.ready(d)
+    results: list[bool] = []
+    threads = [
+        threading.Thread(target=lambda: results.append(health.index_ok(d))) for _ in range(20)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert results == [True] * 20 and eng.n == 1  # concurrent callers share the one in flight
+    assert health.index_ok(d) and eng.n == 1  # cached
+    assert health.index_ok(d, cache_s=0) and eng.n == 2  # expired: a new probe
+
+
+def test_a_hung_index_holds_one_thread_not_one_per_request(tmp_path):
+    hang = threading.Event()
+    eng = CountingEngine(hang=hang)
+    d = fake_daemon(tmp_path, index=SimpleNamespace(engine=eng))
+    before = threading.active_count()
+    try:
+        for _ in range(10):
+            assert not health.index_ok(d, slow_s=0.05)
+        assert eng.n == 1 and threading.active_count() <= before + 1
+    finally:
+        hang.set()
