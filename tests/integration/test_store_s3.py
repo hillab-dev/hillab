@@ -1,5 +1,5 @@
-"""The mirror and ``store pull`` against a real S3 (MinIO in CI's postgres job), when
-``JIGWORKS_TEST_S3_URL`` is set: ``http://ACCESS:SECRET@host:port/bucket``."""
+"""The mirror and ``store pull`` against a real S3 server (moto's in CI's postgres job; any S3
+by hand), when ``JIGWORKS_TEST_S3_URL`` is set: ``http://ACCESS:SECRET@host:port/bucket``."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from jigworks.store.s3 import S3, S3Error
 from tests.unit.test_store_mirror import all_files, make_run
 
 URL = os.environ.get("JIGWORKS_TEST_S3_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="JIGWORKS_TEST_S3_URL isn't set (CI: MinIO)")
+pytestmark = pytest.mark.skipif(not URL, reason="JIGWORKS_TEST_S3_URL isn't set (CI: an S3 server)")
 
 
 @pytest.fixture
