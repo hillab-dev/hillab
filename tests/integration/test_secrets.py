@@ -20,7 +20,7 @@ from jigworks import audit
 from jigworks.home import Config, ExecutionConfig, Home, RepoConfig, SecretConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
-from jigworks.remote.buildclient import BuildAgent
+from jigworks.remote.workerclient import WorkerClient
 from jigworks.sched import attempt_secrets, job_attempts
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.station.inventory import Inventory
@@ -300,9 +300,9 @@ def test_a_rotated_value_applies_to_the_next_retry(project, home, tmp_path, monk
     monkeypatch.setenv("PROBE_OUT", str(out))
     add_probe(project, "[STORED]", retries=1)
     store = home.secrets / "fw"
-    from jigworks.service.secrets.store import SecretStore
+    from jigworks.service.secrets.store import SecretFiles
 
-    SecretStore(home.secrets).set("fw", "STORED", "first-value-0001", {"refs": ["refs/heads/*"]})
+    SecretFiles(home.secrets).set("fw", "STORED", "first-value-0001", {"refs": ["refs/heads/*"]})
     monkeypatch.setenv("PROBE_ROTATE", str(store / "STORED.value"))
     probe_text = (project / "probe.py").read_text().replace('"SIGNING_KEY"', '"STORED"')
     (project / "probe.py").write_text(probe_text)
@@ -371,8 +371,8 @@ def test_a_build_gets_its_secret_and_an_artifact_holding_it_is_flagged(
 
 
 # ------------------------------------------------------------------ on a worker
-def worker_ref(lb, secrets: bool = True) -> BuildAgent:
-    return BuildAgent(lb.agent.name, lb.url, lb.agent.key, [], [], ["sims"], None, False, secrets)
+def worker_ref(lb, secrets: bool = True) -> WorkerClient:
+    return WorkerClient(lb.agent.name, lb.url, lb.agent.key, [], [], ["sims"], None, False, secrets)
 
 
 @pytest.mark.plugin("secrets")
@@ -380,7 +380,7 @@ def test_a_worker_gets_the_values_in_the_body_and_keeps_none(project, home, tmp_
     with loopback_agent(Inventory(), tmp_path / "w", name="w1", tunnel=False, runs=["sims"]) as lb:
         assert lb.agent.info()["secrets"] is True
         ref = worker_ref(lb)
-        engine = Engine(home, config(tmp_path), build_agents=lambda: [ref])
+        engine = Engine(home, config(tmp_path), connected_workers=lambda: [ref])
         with audit.capture() as audited:
             run = engine.execute(engine.prepare(request(project)))
         jobs = lb.agent.jobs
@@ -409,7 +409,7 @@ def test_a_job_with_secrets_goes_only_to_a_worker_that_takes_them(project, home,
         ref = worker_ref(lb, secrets=False)
         cfg = config(tmp_path)
         cfg.execution = ExecutionConfig(local=False, wait="1s")
-        engine = Engine(home, cfg, build_agents=lambda: [ref])
+        engine = Engine(home, cfg, connected_workers=lambda: [ref])
         run = engine.execute(engine.prepare(request(project)))
         assert lb.agent.jobs is not None and lb.agent.jobs.jobs == {}
     (rec,) = [r for r in records(home, run.run_id) if r.kind == "test"]
@@ -423,7 +423,7 @@ def test_a_secret_pinned_to_workers_never_runs_elsewhere(project, home, tmp_path
         ref = worker_ref(lb)
         cfg = config(tmp_path, workers=["w2"])
         cfg.execution = ExecutionConfig(wait="1s")
-        engine = Engine(home, cfg, build_agents=lambda: [ref])
+        engine = Engine(home, cfg, connected_workers=lambda: [ref])
         run = engine.execute(engine.prepare(request(project)))
     (rec,) = [r for r in records(home, run.run_id) if r.kind == "test"]
     assert rec.status == "broken" and "pinned to workers" in rec.diagnoses[0].message
@@ -437,7 +437,7 @@ def test_a_worker_refusing_secrets_breaks_the_job(project, home, tmp_path, probe
         assert lb.agent.jobs is not None
         lb.agent.jobs.no_secrets = True
         assert lb.agent.info()["secrets"] is False
-        engine = Engine(home, config(tmp_path), build_agents=lambda: [worker_ref(lb)])
+        engine = Engine(home, config(tmp_path), connected_workers=lambda: [worker_ref(lb)])
         run = engine.execute(engine.prepare(request(project)))
     (rec,) = [r for r in records(home, run.run_id) if r.kind == "test"]
     assert rec.status == "broken" and rec.diagnoses[0].code == "secrets_refused", rec.diagnoses
@@ -608,7 +608,7 @@ def test_a_test_run_where_its_build_ran_gets_secrets_only_from_a_worker_that_tak
         got = {}
         for takes in (False, True):
             ref = worker_ref(lb, secrets=takes)
-            engine = Engine(home, config(tmp_path), build_agents=lambda ref=ref: [ref])
+            engine = Engine(home, config(tmp_path), connected_workers=lambda ref=ref: [ref])
             p = engine.prepare(request(project))
             (js,) = [j for j in p.jobs.values() if j.job.kind == "test"]
             job_attempts.run_test_remote(engine, p, js, "w1", 1)
@@ -628,7 +628,7 @@ def test_a_workers_redaction_is_audited_by_the_coordinator(project, home, tmp_pa
     """The worker's audit has no sink: it names what it redacted in the job's result, the
     coordinator records secret.redacted (review: audit #8)."""
     with loopback_agent(Inventory(), tmp_path / "w", name="w1", tunnel=False, runs=["sims"]) as lb:
-        engine = Engine(home, config(tmp_path), build_agents=lambda: [worker_ref(lb)])
+        engine = Engine(home, config(tmp_path), connected_workers=lambda: [worker_ref(lb)])
         with audit.capture() as audited:
             run = engine.execute(engine.prepare(request(project)))
     assert run.outcome == "passed"

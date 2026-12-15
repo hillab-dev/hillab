@@ -16,7 +16,7 @@ from typing import Any
 from jigworks.util.fs import atomic_write_bytes, sha256_file
 
 
-class ArtifactStore:
+class ArtifactBlobs:
     def __init__(self, root: Path):
         self.root = root
 

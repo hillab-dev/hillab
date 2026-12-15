@@ -29,7 +29,7 @@ from jigworks.records.models import (
 from jigworks.station.inventory import Station
 
 if TYPE_CHECKING:
-    from jigworks.sched.holds import Hold
+    from jigworks.sched.holds import ImageHold
 
 Priority = Literal["release", "interactive", "pr", "nightly", "background"]
 PRIORITY_VALUE: dict[str, int] = {
@@ -48,7 +48,7 @@ HANG_CODES = {"console_went_silent"}
 CONFIRM_CODES = BOOT_FAILURE_CODES | HANG_CODES
 
 
-# tests that run where their build did, when it ran on a build agent (they use its work dir);
+# tests that run where their build did, when it ran on a worker (they use its work dir);
 # in QEMU only: on a lab station they run here, as any test on a board does
 REMOTE_RUNNERS = ("ptest", "oeqa")
 
@@ -95,7 +95,7 @@ class JobState:
     station_id: str | None = None
     artifact: str | None = None
     build_dir: str | None = None
-    agent: str | None = None  # the build agent it ran on (its build_dir is there)
+    agent: str | None = None  # the worker it ran on (its build_dir is there)
     first_seen_fail: bool = False
     queued_at: float = field(default_factory=time.time)
     waiting_since: float | None = None
@@ -124,7 +124,7 @@ class PreparedRun:
     # decision 0010: each build's environment (key, variables, workspace, SDK)
     envs: Resolution = field(default_factory=lambda: Resolution({}, {}, []))
     # lease reuse (D33): stations kept for the run's next job, and the threads ending holds
-    holds: dict[str, Hold] = field(default_factory=dict)
+    holds: dict[str, ImageHold] = field(default_factory=dict)
     hold_ends: list[threading.Thread] = field(default_factory=list)
     # decision 0016: job id -> why its secrets are refused ("code: message"), from prepare
     secret_refusals: dict[str, str] = field(default_factory=dict)

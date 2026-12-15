@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.home import ApiConfig, Config, HealthConfig
 from jigworks.plan.compile import Filters
 from jigworks.remote import protocol
@@ -145,7 +145,7 @@ def _daemon(home, port: int) -> Daemon:
 def test_a_dialing_out_agent_registers_and_runs_jobs(project, home, local_lab, tmp_path):
     from jigworks.sched.client import DaemonClient
 
-    _, token = TokenStore(home.tokens).create("bench", ["agent"])
+    _, token = TokenRegistry(home.tokens).create("bench", ["agent"])
     port = _free_port()
     coordinator = f"http://127.0.0.1:{port}"
     d = _daemon(home, port)
@@ -184,7 +184,7 @@ def test_the_tunnel_needs_an_agent_token(home):
     from websockets.exceptions import InvalidStatus
     from websockets.sync.client import connect
 
-    store = TokenStore(home.tokens)
+    store = TokenRegistry(home.tokens)
     _, agent = store.create("bench", ["agent"])
     _, reader = store.create("viewer", ["read"])
     port = _free_port()

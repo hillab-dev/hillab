@@ -24,7 +24,7 @@ from typing import Any
 
 from jigworks import placement
 from jigworks.build import provenance as prov
-from jigworks.build.artifacts import ArtifactStore
+from jigworks.build.artifacts import ArtifactBlobs
 from jigworks.build.environments import Resolution
 from jigworks.build.runner import BuildContext
 from jigworks.home import Config, Home
@@ -86,7 +86,7 @@ class Engine:
         listener: Listener | None = None,
         stations: StationBook | None = None,
         health: HealthKeeper | None = None,
-        build_agents: Callable[[], list[Any]] | None = None,
+        connected_workers: Callable[[], list[Any]] | None = None,
         grants: Any = None,
         proxy_url: str | None = None,
     ):
@@ -94,8 +94,8 @@ class Engine:
         # through it with an attempt token (service/workers/grants.py), never with an agent's key.
         self.grants = grants
         self.proxy_url = proxy_url
-        # the build agents connected now (remote/buildclient.BuildAgent; the daemon's)
-        self.build_agents = build_agents or (lambda: [])
+        # the workers connected now (remote/workerclient.WorkerClient; the daemon's)
+        self.connected_workers = connected_workers or (lambda: [])
         self._sources: dict[str, tuple[bytes, str]] = {}  # run id -> its packed plan dir
         self.home = home.ensure()
         self.config = config or Config()
@@ -103,7 +103,7 @@ class Engine:
         self.index = index
         self.state = SchedState(index) if index is not None else None
         self.results = ResultsTree(home.results)
-        self.store = ArtifactStore(home.artifacts)
+        self.store = ArtifactBlobs(home.artifacts)
         self.listener = listener or (lambda kind, data: None)
         # a sandboxed worker's: () -> Builder.sandboxed, the egress sandbox an untrusted run
         # prepares its environments in (decision 0015); None: untrusted runs prepare none

@@ -23,7 +23,7 @@ NOT_PASSING = ("failed", "broken")
 
 
 # ------------------------------------------------------------------ known issues
-class TriageStore:
+class TriageLinks:
     """``<home>/triage.json``: diagnosis code or test id -> issue link."""
 
     def __init__(self, path: Path):

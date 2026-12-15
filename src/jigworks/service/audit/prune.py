@@ -14,7 +14,7 @@ from jigworks.service.audit.chain import files, last_line, line_hash, locked
 from jigworks.util.timefmt import iso
 
 if TYPE_CHECKING:
-    from jigworks.service.audit.store import AuditStore
+    from jigworks.service.audit.store import AuditIndex
 
 log = logging.getLogger("jigworks.audit")
 
@@ -24,7 +24,7 @@ def prune(
     keep_days: int,
     *,
     sink: Sink | None = None,
-    store: AuditStore | None = None,
+    store: AuditIndex | None = None,
     now: datetime | None = None,
 ) -> list[str]:
     """Delete month files whose last event is older than ``keep_days`` (0 keeps all), never the

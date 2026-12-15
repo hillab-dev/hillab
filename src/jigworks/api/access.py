@@ -15,7 +15,7 @@ from fastapi import Depends, HTTPException, Request
 
 from jigworks import plugins, policy
 from jigworks.api import visibility
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.principal import Principal, from_token
 from jigworks.principal import local as local_principal
 
@@ -56,7 +56,7 @@ class Access:
 
 
 def make_access(daemon: Daemon, *, tcp: bool) -> Access:
-    store = TokenStore(daemon.home.tokens)
+    store = TokenRegistry(daemon.home.tokens)
 
     socket_user = local_principal()
 

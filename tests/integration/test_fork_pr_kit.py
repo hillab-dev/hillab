@@ -28,7 +28,7 @@ import pytest
 from jigworks.home import Config, SandboxConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
-from jigworks.remote.buildclient import BuildAgent
+from jigworks.remote.workerclient import WorkerClient
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.service.workers.grants import Grants
 from jigworks.service.workers.sandbox import OciBackend, Sandbox
@@ -276,11 +276,11 @@ def test_the_kits_attempts_in_the_real_sandbox(hole, fails, project, home, tmp_p
             coordinator=url,
             sandbox=sb,
         ) as lb:
-            worker = BuildAgent(
+            worker = WorkerClient(
                 lb.agent.name, lb.url, lb.agent.key, ["command"], [], ["sims"], ENGINE
             )
             engine = Engine(
-                home, Config(), grants=grants, proxy_url=url, build_agents=lambda: [worker]
+                home, Config(), grants=grants, proxy_url=url, connected_workers=lambda: [worker]
             )
             run = engine.execute(
                 engine.prepare(

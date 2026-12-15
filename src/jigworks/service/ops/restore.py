@@ -506,7 +506,7 @@ def _restore_locked(home: Home, fileobj: IO[bytes], *, force: bool) -> Restored:
 def _finish(home: Home, result: Restored) -> None:
     from jigworks.records.index import Index
     from jigworks.service.audit.chain import verify
-    from jigworks.service.audit.store import AuditStore
+    from jigworks.service.audit.store import AuditIndex
     from jigworks.store import settle_unfinished
 
     m = result.manifest
@@ -515,7 +515,7 @@ def _finish(home: Home, result: Restored) -> None:
     )
     idx = Index.rebuild(home.index_location, home.results)
     try:
-        store = AuditStore(idx.engine, home.audit)
+        store = AuditIndex(idx.engine, home.audit)
         problems = [str(p) for p in store.refill()]
         walk = verify(home.audit, store.tails())
         problems += [str(p) for p in walk.problems or [] if str(p) not in problems]

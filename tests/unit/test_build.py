@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from jigworks.build import size
-from jigworks.build.artifacts import ArtifactStore
+from jigworks.build.artifacts import ArtifactBlobs
 from jigworks.build.provenance import check_toolchain
 from jigworks.build.runner import BuildContext, run_build
 from jigworks.plan.models import Build, Plan
@@ -33,7 +33,7 @@ def test_elf_fallback(tmp_path):
 
 
 def test_artifact_store_is_content_addressed(tmp_path):
-    store = ArtifactStore(tmp_path / "artifacts")
+    store = ArtifactBlobs(tmp_path / "artifacts")
     a = tmp_path / "a.bin"
     a.write_bytes(b"hello")
     h1 = store.put_file(a)
@@ -73,7 +73,7 @@ def make_ctx(tmp_path: Path, plan: Plan) -> BuildContext:
     return BuildContext(
         plan=plan,
         plan_root=tmp_path,
-        store=ArtifactStore(tmp_path / "artifacts"),
+        store=ArtifactBlobs(tmp_path / "artifacts"),
         work=tmp_path / "work",
         run_id="r_1",
         job_id="j_1",
@@ -147,7 +147,7 @@ def test_run_build_failure_is_code_failure(tmp_path):
 
 
 def test_materialize_keeps_names_and_store_clean(tmp_path):
-    store = ArtifactStore(tmp_path / "artifacts")
+    store = ArtifactBlobs(tmp_path / "artifacts")
     hexf = tmp_path / "zephyr.hex"
     hexf.write_text(":00000001FF\n")
     art, _ = store.put_build({"zephyr/zephyr.hex": hexf})

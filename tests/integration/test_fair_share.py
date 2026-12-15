@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.home import Config, HealthConfig, RepoConfig
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.daemon import Daemon
@@ -104,7 +104,7 @@ def test_two_projects_share_run_slots_and_stations(home, fake_lab, project):
         assert any(line.split()[:3] == ["a", "weight", "1"] for line in out_cli.splitlines())
 
         # a token for project a sees a's share only
-        _, secret = TokenStore(home.tokens).create("a-reader", ["read"], projects=["a"])
+        _, secret = TokenRegistry(home.tokens).create("a-reader", ["read"], projects=["a"])
         client = TestClient(create_app(d, tcp=True))
         st = client.get("/status", headers={"Authorization": f"Bearer {secret}"}).json()
         assert set(st["share"]["projects"]) == {"a"}
@@ -148,7 +148,7 @@ def test_a_lab_restricted_token_sees_usage_on_its_labs_only(home, fake_lab, monk
             return st
 
         monkeypatch.setattr(d, "status", status)
-        store = TokenStore(home.tokens)
+        store = TokenRegistry(home.tokens)
         _, mine = store.create("bench-a", ["read"], labs=["fake-bench"], projects=["a"])
         _, everywhere = store.create("a-reader", ["read"], projects=["a"])
         client = TestClient(create_app(d, tcp=True))

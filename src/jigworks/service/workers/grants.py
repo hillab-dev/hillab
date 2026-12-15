@@ -30,7 +30,10 @@ def _hash(token: str) -> str:
 
 
 @dataclass
-class Grant:
+class AttemptGrant:
+    """What one attempt's code may call through the station proxy (decision 0015): its
+    stations, by a token of its own, while it runs."""
+
     attempt: str
     token_hash: str
     stations: dict[str, Any]  # station id -> Station (with its real agent)
@@ -64,17 +67,17 @@ class Grants:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._grants: dict[str, Grant] = {}
+        self._grants: dict[str, AttemptGrant] = {}
 
     def grant(self, attempt: str, stations: dict[str, Any], ttl_s: float) -> str:
         token = secrets.token_urlsafe(32)
         with self._lock:
-            self._grants[attempt] = Grant(
+            self._grants[attempt] = AttemptGrant(
                 attempt, _hash(token), dict(stations), time.monotonic() + ttl_s
             )
         return token
 
-    def revoke(self, attempt: str) -> Grant | None:
+    def revoke(self, attempt: str) -> AttemptGrant | None:
         with self._lock:
             g = self._grants.pop(attempt, None)
         if g is not None:
@@ -84,7 +87,7 @@ class Grants:
                     close()
         return g
 
-    def check(self, attempt: str, token: str | None, station: str | None = None) -> Grant:
+    def check(self, attempt: str, token: str | None, station: str | None = None) -> AttemptGrant:
         """The attempt's grant, if ``token`` is its token and it may use ``station``."""
         with self._lock:
             g = self._grants.get(attempt)

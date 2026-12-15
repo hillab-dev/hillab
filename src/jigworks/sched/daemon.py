@@ -269,9 +269,9 @@ class Daemon:
         """See ``agents.register``."""
         return agents.register(self, body, principal)
 
-    def build_agents(self, project: Any = UNSET) -> list[Any]:
-        """See ``agents.build_agents``."""
-        return agents.build_agents(self, project)
+    def connected_workers(self, project: Any = UNSET) -> list[Any]:
+        """See ``agents.connected_workers``."""
+        return agents.connected_workers(self, project)
 
     def agent_free(self, sid: str) -> bool:
         """See ``agents.free``."""

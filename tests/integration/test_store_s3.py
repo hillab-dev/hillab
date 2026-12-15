@@ -11,7 +11,7 @@ import pytest
 
 from jigworks.home import Home, MirrorConfig
 from jigworks.records.index import Index
-from jigworks.service.store.mirror import MANIFEST, Mirror
+from jigworks.service.store.mirror import MANIFEST, S3Mirror
 from jigworks.service.store.pull import pull
 from jigworks.service.store.s3 import S3, S3Error
 from tests.unit.test_store_mirror import all_files, make_run
@@ -50,7 +50,7 @@ def test_mirror_and_pull_against_an_s3_server(home, tmp_path, s3_env):
     big.write_bytes(os.urandom(3 * 1024 * 1024))
     home.audit.mkdir()
     (home.audit / "audit-2026-12.jsonl").write_text('{"id": "e1"}\n')
-    m = Mirror(home, s3_env)
+    m = S3Mirror(home, s3_env)
     assert m.sweep(histories=True), m.status()
     client = S3.from_config(s3_env)
     keys = [o.key for o in client.list(client.key("results", "runs", "r_0") + "/")]

@@ -6,7 +6,7 @@ from typing import Annotated, Any
 
 import typer
 
-from jigworks.api.tokens import SCOPES, TokenEntry, TokenStore
+from jigworks.api.tokens import SCOPES, TokenEntry, TokenRegistry
 from jigworks.audit import AuditUnavailable
 from jigworks.cli import HomeOpt, JsonOpt, app
 from jigworks.cli.output import emit_json
@@ -16,8 +16,8 @@ token_app = typer.Typer(help="API tokens for the daemon's TCP listener.", no_arg
 app.add_typer(token_app, name="token")
 
 
-def _store(home: HomeOpt) -> TokenStore:
-    return TokenStore(Home.resolve(home).ensure().tokens)
+def _store(home: HomeOpt) -> TokenRegistry:
+    return TokenRegistry(Home.resolve(home).ensure().tokens)
 
 
 @token_app.command("create")

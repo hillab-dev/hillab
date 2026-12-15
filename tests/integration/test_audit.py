@@ -13,9 +13,9 @@ from fastapi.testclient import TestClient
 
 from jigworks import audit
 from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.home import Config, RepoConfig
-from jigworks.integrations.trust import ApprovalStore
+from jigworks.integrations.trust import ApprovalLog
 from jigworks.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.client import DaemonClient
@@ -100,7 +100,7 @@ def test_the_daemon_audits_its_start_runs_leases_and_operators(daemon, home, pro
 @pytest.mark.plugin("audit")
 def test_only_admins_read_the_audit_log(daemon):
     api = TestClient(create_app(daemon, tcp=True))
-    store = TokenStore(daemon.home.tokens)
+    store = TokenRegistry(daemon.home.tokens)
     _, lab = store.create("lab", ["lab"])
     _, admin = store.create("root", ["admin"])
     assert api.get("/audit").status_code == 401
@@ -183,7 +183,7 @@ def test_approve_and_override_fail_closed_without_the_audit_log(daemon, home):
     daemon.index.upsert_run(waiting)
     failed = lab_failure(home)
     daemon.index.upsert_run(failed)
-    _, lab = TokenStore(home.tokens).create("lead", ["lab"])
+    _, lab = TokenRegistry(home.tokens).create("lead", ["lab"])
     api = TestClient(create_app(daemon, tcp=True))
     queued = len(daemon.state.queue(("queued", "running", "done")))
 
@@ -192,7 +192,7 @@ def test_approve_and_override_fail_closed_without_the_audit_log(daemon, home):
     home.audit.write_text("in the way")
     r = api.post("/approvals", json={"commit": SHA[:10]}, headers=bearer(lab))
     assert r.status_code == 503 and r.json()["error"].startswith("audit_unavailable")
-    assert ApprovalStore(home.approvals).get(REPO, SHA) is None
+    assert ApprovalLog(home.approvals).get(REPO, SHA) is None
     assert len(daemon.state.queue(("queued", "running", "done"))) == queued
     r = api.post(f"/runs/{failed.run_id}/override", json={"reason": "hub"}, headers=bearer(lab))
     assert r.status_code == 503

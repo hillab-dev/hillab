@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.home import Config, HealthConfig, RepoConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.index import Index
@@ -40,7 +40,7 @@ def runs(project, home, two_labs):  # noqa: F811
 def api(home, two_labs, runs):  # noqa: F811
     d = Daemon(home, _config(), two_labs, poll=False)
     d.start()
-    yield TestClient(create_app(d, tcp=True)), TokenStore(home.tokens)
+    yield TestClient(create_app(d, tcp=True)), TokenRegistry(home.tokens)
     d.stop()
 
 
@@ -192,4 +192,4 @@ def test_an_agent_token_registers_stations_in_its_labs_only(api):
 
 def test_an_admin_token_cant_be_restricted(home):
     with pytest.raises(ValueError, match="admin"):
-        TokenStore(home.tokens).create("x", ["admin"], labs=["a"])
+        TokenRegistry(home.tokens).create("x", ["admin"], labs=["a"])

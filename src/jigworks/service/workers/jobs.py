@@ -1,4 +1,4 @@
-"""Whole jobs on a build agent (decision 0011, section 4): a build, or a test that must run where
+"""Whole jobs on a worker (decision 0011, section 4): a build, or a test that must run where
 its build did (ptest, oeqa).
 
 The coordinator sends the plan's source once (``PUT /artifacts/<sha256>``, a tarball: see
@@ -109,9 +109,9 @@ class AgentJobs:
 
     def artifact(self, digest: str) -> Path | None:
         """A file of a build this agent ran (its store), for the coordinator to fetch."""
-        from jigworks.build.artifacts import ArtifactStore
+        from jigworks.build.artifacts import ArtifactBlobs
 
-        p = ArtifactStore(self.home.artifacts).path(digest)
+        p = ArtifactBlobs(self.home.artifacts).path(digest)
         return p if p.is_file() else None
 
     # ------------------------------------------------------------------ secrets (decision 0016)
@@ -292,7 +292,7 @@ class AgentJobs:
         return clean
 
     def _build(self, job: AgentJob, secrets: list[Any] | None = None) -> TestRecord:
-        from jigworks.build.artifacts import ArtifactStore
+        from jigworks.build.artifacts import ArtifactBlobs
         from jigworks.build.runner import BuildContext, run_build
         from jigworks.plan.loader import load_plan
         from jigworks.records.writer import ResultsTree
@@ -343,7 +343,7 @@ class AgentJobs:
         ctx = BuildContext(
             plan=lp.plan,
             plan_root=root,
-            store=ArtifactStore(self.home.artifacts),
+            store=ArtifactBlobs(self.home.artifacts),
             work=self.home.work,
             run_id=str(body["run_id"]),
             job_id=str(body["job_id"]),
@@ -506,7 +506,7 @@ class AgentJobs:
 
     def _test(self, job: AgentJob, secrets: list[Any] | None = None) -> TestRecord:
         """An attempt laid out in this agent's home: its plan, work dir and images here."""
-        from jigworks.build.artifacts import ArtifactStore
+        from jigworks.build.artifacts import ArtifactBlobs
         from jigworks.records.writer import ResultsTree
         from jigworks.runners.spec import AttemptSpec
         from jigworks.sched.executor import run_attempt
@@ -517,7 +517,7 @@ class AgentJobs:
         results = ResultsTree(self.root)
         job.attempt_dir = results.attempt_dir(spec.run_id, spec.job_id, spec.attempt)
         work = self.home.work / "attempts" / f"{spec.job_id}-{spec.attempt}"
-        store = ArtifactStore(self.home.artifacts)
+        store = ArtifactBlobs(self.home.artifacts)
         for artifact in body.get("artifacts") or []:  # sent by the coordinator (decision 0015)
             self._import_artifact(store, str(artifact))
         multi = len(spec.nodes) > 1

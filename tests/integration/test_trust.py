@@ -379,12 +379,12 @@ def test_a_submitted_pr_head_is_not_trusted(home, fake_lab, fork_pr):
 
 def test_an_untrusted_only_worker_never_gets_trusted_work(project, home, fake_lab):
     """``--untrusted-only``: trusted runs keep running where they did, whatever it offers."""
-    from jigworks.remote.buildclient import BuildAgent
+    from jigworks.remote.workerclient import WorkerClient
 
-    worker = BuildAgent(
+    worker = WorkerClient(
         "sbx", "http://127.0.0.1:9", "k", ["command"], [], ["tests", "sims"], "podman", True
     )
-    engine = Engine(home, Config(), inventory=fake_lab, build_agents=lambda: [worker])
+    engine = Engine(home, Config(), inventory=fake_lab, connected_workers=lambda: [worker])
     record = engine.execute(engine.prepare(RunRequest(plan_root=project, trust="trusted")))
     assert record.outcome == "passed", [(j.key, j.status, j.reason) for j in record.jobs]
     tree = ResultsTree(home.results)

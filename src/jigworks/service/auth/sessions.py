@@ -152,7 +152,7 @@ def require_fresh(principal: Principal, action: str, config: Config) -> None:
         )
 
 
-class SessionStore:
+class SessionTable:
     """Sessions in the daemon's database: only each secret's SHA-256 is kept."""
 
     def __init__(self, daemon: Any):

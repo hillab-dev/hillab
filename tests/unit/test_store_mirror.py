@@ -21,8 +21,8 @@ from jigworks.service.store.mirror import (
     MANIFEST,
     MANIFEST_NEXT,
     MARKER,
-    Mirror,
     RunHeld,
+    S3Mirror,
     pending_runs,
     upload_run,
 )
@@ -75,7 +75,7 @@ def test_a_finished_run_goes_up_with_its_manifest_last(home):
     make_run(home, "r_2", outcome="running")
     assert pending_runs(home.results) == ["r_1"]
     with fake_s3() as s3:
-        m = Mirror(home, cfg(s3), client(s3))
+        m = S3Mirror(home, cfg(s3), client(s3))
         assert m.sweep(histories=True)
         keys = run_keys(s3, "r_1")
         assert keys[-1] == f"lab1/results/runs/r_1/{MANIFEST}"
@@ -104,7 +104,7 @@ def test_a_run_with_unredacted_attempts_goes_up_only_once_they_are_redacted(home
     make_run(home, "r_2")
     assert pending_runs(home.results) == ["r_2"]
     with fake_s3() as s3:
-        m = Mirror(home, cfg(s3), client(s3))
+        m = S3Mirror(home, cfg(s3), client(s3))
         assert m.sweep(histories=False)
         assert not run_keys(s3, "r_1"), "nothing of a run holding an unredacted attempt"
         assert not any(b"SUPERSECRET" in v for v in s3.objects.values())
@@ -135,8 +135,8 @@ def test_the_daemon_starts_the_mirror_after_redacting_leftovers(home, monkeypatc
     monkeypatch.setattr(
         leftovers, "recover", lambda *a: (order.append("recover"), real_recover(*a))[1]
     )
-    monkeypatch.setattr(Mirror, "start", lambda self: (order.append("mirror"), self)[1])
-    monkeypatch.setattr(Mirror, "stop", lambda self, timeout=30.0: None)
+    monkeypatch.setattr(S3Mirror, "start", lambda self: (order.append("mirror"), self)[1])
+    monkeypatch.setattr(S3Mirror, "stop", lambda self, timeout=30.0: None)
     monkeypatch.setenv("K", "a")
     monkeypatch.setenv("S", "b")
     config = Config.model_validate(
@@ -162,7 +162,7 @@ def test_the_daemon_starts_the_mirror_after_redacting_leftovers(home, monkeypatc
 def test_an_override_uploads_run_json_again_only(home):
     run_dir = make_run(home, "r_1")
     with fake_s3() as s3:
-        m = Mirror(home, cfg(s3), client(s3))
+        m = S3Mirror(home, cfg(s3), client(s3))
         m.sweep()
         s3.log.clear()
         time.sleep(0.01)
@@ -181,7 +181,7 @@ def test_a_failure_half_way_leaves_no_manifest_and_the_next_sweep_finishes(home)
     make_run(home, "r_1")
     with fake_s3() as s3:
         c = S3(f"s3://{s3.bucket}/lab1", access_key="a", secret_key="b", endpoint=s3.url, retries=0)
-        m = Mirror(home, cfg(s3), c)
+        m = S3Mirror(home, cfg(s3), c)
         s3.fail = lambda method, key: 500 if key.endswith("/run.json") else None
         assert not m.sweep(histories=False)
         assert f"lab1/results/runs/r_1/{MANIFEST}" not in s3.objects
@@ -207,7 +207,7 @@ def test_histories_and_audit_files_go_up_when_they_change(home):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("secret")
     with fake_s3() as s3:
-        m = Mirror(home, cfg(s3), client(s3))
+        m = S3Mirror(home, cfg(s3), client(s3))
         m.sweep(histories=True)
         assert set(s3.objects) == {
             "lab1/store-id",
@@ -227,7 +227,7 @@ def test_histories_and_audit_files_go_up_when_they_change(home):
 def test_the_thread_starts_and_stops(home):
     make_run(home, "r_1")
     with fake_s3() as s3:
-        m = Mirror(home, cfg(s3), client(s3)).start()
+        m = S3Mirror(home, cfg(s3), client(s3)).start()
         deadline = time.monotonic() + 10
         while m.status()["last_success"] is None and time.monotonic() < deadline:
             time.sleep(0.05)
@@ -257,7 +257,7 @@ def test_mirror_then_pull_into_an_empty_home_gives_the_same_runs(home, tmp_path)
     home.audit.mkdir()
     (home.audit / "audit-2026-12.jsonl").write_text('{"id": "e1"}\n')
     with fake_s3() as s3:
-        Mirror(home, cfg(s3), client(s3)).sweep(histories=True)
+        S3Mirror(home, cfg(s3), client(s3)).sweep(histories=True)
         other = Home.resolve(tmp_path / "restored").ensure()
         assert other.ensure_store_id() != home.ensure_store_id()
         report = pull(other, client(s3))
@@ -280,7 +280,7 @@ def test_a_corrupt_object_skips_its_run(home, tmp_path):
     make_run(home, "r_1")
     make_run(home, "r_2")
     with fake_s3() as s3:
-        Mirror(home, cfg(s3), client(s3)).sweep()
+        S3Mirror(home, cfg(s3), client(s3)).sweep()
         key = "lab1/results/runs/r_1/jobs/j_r_1/attempts/1/attachments/console.log"
         s3.objects[key] = b"tampered"
         s3.objects["lab1/results/runs/r_3/run.json"] = b"{}"  # an upload that never finished
@@ -296,7 +296,7 @@ def test_a_corrupt_object_skips_its_run(home, tmp_path):
 def test_a_home_with_runs_is_refused_without_merge(home, tmp_path):
     make_run(home, "r_1")
     with fake_s3() as s3:
-        Mirror(home, cfg(s3), client(s3)).sweep()
+        S3Mirror(home, cfg(s3), client(s3)).sweep()
         other = Home.resolve(tmp_path / "restored").ensure()
         make_run(other, "r_local")
         own_id = other.ensure_store_id()
@@ -316,7 +316,7 @@ def test_store_pull_cli(home, tmp_path, monkeypatch):
     monkeypatch.setenv("K", "a")
     monkeypatch.setenv("S", "b")
     with fake_s3() as s3:
-        Mirror(home, cfg(s3), client(s3)).sweep()
+        S3Mirror(home, cfg(s3), client(s3)).sweep()
         other = Home.resolve(tmp_path / "restored").ensure()
         other.config_path.write_text(
             f"store:\n  mirror:\n    url: s3://{s3.bucket}/lab1\n    endpoint: {s3.url}\n"
@@ -343,7 +343,7 @@ def test_a_run_the_bucket_refuses_doesnt_block_newer_ones(home):
     make_run(home, "r_1")
     make_run(home, "r_2")
     with fake_s3() as s3:
-        m = Mirror(home, cfg(s3), client(s3))
+        m = S3Mirror(home, cfg(s3), client(s3))
         s3.fail = lambda method, key: 400 if "/r_1/" in key else None
         assert not m.sweep(histories=False)
         assert f"lab1/results/runs/r_2/{MANIFEST}" in s3.objects, "r_2 went up past r_1"
@@ -372,7 +372,7 @@ def test_a_file_name_that_isnt_utf8_is_encoded_as_its_bytes(home, tmp_path):
     except OSError:
         pytest.skip("this file system takes UTF-8 names only")
     with fake_s3() as s3:
-        assert Mirror(home, cfg(s3), client(s3)).sweep(histories=False)
+        assert S3Mirror(home, cfg(s3), client(s3)).sweep(histories=False)
         assert f"lab1/results/runs/r_1/{MANIFEST}" in s3.objects
 
 
@@ -398,7 +398,7 @@ def test_pull_refuses_a_home_with_histories_or_an_audit_log(home, tmp_path):
         "lab/a", {"at": "t", "kind": "quarantine", "from": "ready", "to": "quarantined"}
     )
     with fake_s3() as s3:
-        Mirror(home, cfg(s3), client(s3)).sweep(histories=True)
+        S3Mirror(home, cfg(s3), client(s3)).sweep(histories=True)
         other = Home.resolve(tmp_path / "restored").ensure()
         other.audit.mkdir()
         mine = '{"kind": "audit.started"}\n'
@@ -454,7 +454,7 @@ def test_a_malformed_manifest_skips_its_run_only(home, tmp_path, case):
         "skipped not a list": None,
     }[case]
     with fake_s3() as s3:
-        Mirror(home, cfg(s3), client(s3)).sweep()
+        S3Mirror(home, cfg(s3), client(s3)).sweep()
         _bucket_with(
             s3,
             files,
@@ -487,7 +487,7 @@ def test_an_audit_name_with_a_trailing_newline_isnt_pulled(home, tmp_path):
 def test_an_override_cut_short_still_restores(home, tmp_path):
     make_run(home, "r_1")
     with fake_s3() as s3:
-        m = Mirror(home, cfg(s3), client(s3))
+        m = S3Mirror(home, cfg(s3), client(s3))
         assert m.sweep(histories=False)
         time.sleep(0.01)
         run = ResultsTree(home.results).read_run("r_1")
@@ -505,7 +505,7 @@ def test_an_override_cut_short_still_restores(home, tmp_path):
         # the restored home's mirror sends the manifest the bucket missed, nothing else
         assert pending_runs(other.results) == ["r_1"]
         s3.log.clear()
-        o = Mirror(other, cfg(s3), client(s3))
+        o = S3Mirror(other, cfg(s3), client(s3))
         assert o.sweep(histories=False)
         assert [k for k in s3.puts() if "/runs/" in k] == [f"lab1/results/runs/r_1/{MANIFEST}"]
 
@@ -514,7 +514,7 @@ def test_the_mirror_never_overwrites_another_trees_store_id(home):
     make_run(home, "r_1")
     with fake_s3() as s3:
         s3.objects["lab1/store-id"] = b"01OTHERTREE0000000000000000\n"
-        m = Mirror(home, cfg(s3), client(s3))
+        m = S3Mirror(home, cfg(s3), client(s3))
         assert not m.sweep(histories=True)
         assert s3.objects["lab1/store-id"] == b"01OTHERTREE0000000000000000\n"
         assert "belongs to another results tree" in (m.status()["last_error"] or "")

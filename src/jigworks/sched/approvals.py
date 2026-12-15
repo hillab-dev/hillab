@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 log = logging.getLogger("jigworks.daemon")
 
 
-class ApprovalStore:
+class ApprovalLog:
     def __init__(self, path: Path):
         self.path = path
 
@@ -98,7 +98,7 @@ def approve(
     a commit waiting in more than one repo is refused."""
     from jigworks import audit, policy
     from jigworks.principal import local
-    from jigworks.sched.approvals import ApprovalStore
+    from jigworks.sched.approvals import ApprovalLog
     from jigworks.util.urls import norm_url
 
     actor: Any = principal if principal is not None else local(by)
@@ -154,7 +154,7 @@ def approve(
                 labs=labs,
             )
             raise ApprovalForbidden(refusal)
-        store = ApprovalStore(dm.home.approvals)
+        store = ApprovalLog(dm.home.approvals)
         done = store.get(run.repo, run.commit)
         if done is not None:
             raise ApprovalError(
@@ -199,7 +199,7 @@ def approve(
 
 def pr_body(dm: Daemon, repo: Any, t: Any) -> dict[str, Any] | None:
     """Trust and baseline for a PR head the poller found; None: don't run it."""
-    from jigworks.sched.approvals import ApprovalStore
+    from jigworks.sched.approvals import ApprovalLog
 
     assert dm.index is not None
     d = plugins.decide_pr(dm, repo, t)  # the forge plug-in asks who wrote it
@@ -210,7 +210,7 @@ def pr_body(dm: Daemon, repo: Any, t: Any) -> dict[str, Any] | None:
     if d.base_ref:  # what a trusted PR's secrets' refs match (decision 0016, 5.1)
         body["base_ref"] = d.base_ref
     if d.trust == "untrusted":
-        approved = ApprovalStore(dm.home.approvals).get(repo.url, t.sha)
+        approved = ApprovalLog(dm.home.approvals).get(repo.url, t.sha)
         if approved is not None:
             body["trust"] = "approved"
             body["approval"] = {"by": approved["by"], "at": approved["at"]}

@@ -1,4 +1,4 @@
-"""A build agent (decision 0011, section 4): the coordinator sends a Yocto build to an agent
+"""A worker (decision 0011, section 4): the coordinator sends a Yocto build to an agent
 that offers yocto, gets its record, log and artifacts back, and runs the image's ptest and oeqa
 tests on the same agent, where its work dir is. kas and runqemu are stand-ins; the agent is the
 real HTTP server on loopback."""
@@ -11,10 +11,10 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.build.artifacts import ArtifactStore
+from jigworks.build.artifacts import ArtifactBlobs
 from jigworks.home import Home
 from jigworks.plan.compile import Filters
-from jigworks.remote.buildclient import BuildAgent
+from jigworks.remote.workerclient import WorkerClient
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
@@ -113,9 +113,9 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_a_yocto_build_and_its_tests_run_on_the_build_agent(project: Path, tmp_path: Path):
     with loopback_agent(Inventory(), tmp_path / "agent", builds=["yocto"]) as lb:
-        ref = BuildAgent("homelab", lb.url, lb.agent.key, ["yocto"], [])
+        ref = WorkerClient("homelab", lb.url, lb.agent.key, ["yocto"], [])
         home = Home(tmp_path / "coordinator")
-        engine = Engine(home, build_agents=lambda: [ref])
+        engine = Engine(home, connected_workers=lambda: [ref])
         prepared = engine.prepare(RunRequest(plan_root=project))
         run = engine.execute(prepared)
         jobs = list(prepared.jobs.values())
@@ -130,7 +130,7 @@ def test_a_yocto_build_and_its_tests_run_on_the_build_agent(project: Path, tmp_p
         assert rec.environment["build_dir"].startswith(str(agent_home / "work" / "yocto"))
         assert rec.environment["layer.oe"] == "abc"
         # its artifacts and attachments came home
-        store = ArtifactStore(home.artifacts)
+        store = ArtifactBlobs(home.artifacts)
         manifest = store.manifest(rec.artifact)
         assert "Image" in manifest["files"]
         for digest in manifest["files"].values():
@@ -151,8 +151,8 @@ def test_a_yocto_build_and_its_tests_run_on_the_build_agent(project: Path, tmp_p
 def test_the_same_plan_builds_in_the_same_work_dir_on_the_agent(project: Path, tmp_path: Path):
     """Each run's source unpacks somewhere new; the work dir (hours of TMPDIR) is the plan's."""
     with loopback_agent(Inventory(), tmp_path / "agent", builds=["yocto"]) as lb:
-        ref = BuildAgent("homelab", lb.url, lb.agent.key, ["yocto"], [])
-        engine = Engine(Home(tmp_path / "coordinator"), build_agents=lambda: [ref])
+        ref = WorkerClient("homelab", lb.url, lb.agent.key, ["yocto"], [])
+        engine = Engine(Home(tmp_path / "coordinator"), connected_workers=lambda: [ref])
         dirs = []
         for edit in ("", "# changed\n"):
             (project / "kas" / "image.yml").write_text("header: {version: 14}\n" + edit)
@@ -168,7 +168,7 @@ def test_the_same_plan_builds_in_the_same_work_dir_on_the_agent(project: Path, t
 
 
 def test_with_no_build_agent_connected_the_build_runs_here(project: Path, tmp_path: Path):
-    engine = Engine(Home(tmp_path / "coordinator"), build_agents=lambda: [])
+    engine = Engine(Home(tmp_path / "coordinator"), connected_workers=lambda: [])
     prepared = engine.prepare(RunRequest(plan_root=project, filters=_builds_only()))
     run = engine.execute(prepared)
     assert {j.status for j in run.jobs} == {"passed"}

@@ -30,7 +30,7 @@ from jigworks.service.auth.sessions import (
     LOGIN_COOKIE,
     LOGIN_TTL_S,
     SESSION_PREFIX,
-    SessionStore,
+    SessionTable,
     iso_at,
     require_fresh,
     session_json,
@@ -111,9 +111,9 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         return APIRouter()
     r = APIRouter(route_class=_AuthRoute)
     manage = Depends(need("sessions.manage"))
-    providers: dict[str, tuple[Any, oidc.Provider]] = {}
+    providers: dict[str, tuple[Any, oidc.IdentityProvider]] = {}
 
-    def store() -> SessionStore:
+    def store() -> SessionTable:
         s = getattr(daemon, "sessions", None)
         if s is None:
             raise HTTPException(404, "login isn't configured")
@@ -125,7 +125,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             raise HTTPException(404, "login isn't configured")
         return a
 
-    def provider(name: str) -> oidc.Provider:
+    def provider(name: str) -> oidc.IdentityProvider:
         cfg = next((p for p in auth().providers if p.name == name), None)
         if cfg is None:
             raise HTTPException(404, f"no login provider {name!r}")
@@ -178,9 +178,9 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             row = store().row_for(request, bearer or None)
             return (store().principal(row), row) if row is not None else (None, None)
         if bearer:
-            from jigworks.api.tokens import TokenStore
+            from jigworks.api.tokens import TokenRegistry
 
-            entry = TokenStore(daemon.home.tokens).check(bearer)
+            entry = TokenRegistry(daemon.home.tokens).check(bearer)
             return (from_token(entry), None) if entry is not None else (None, None)
         return None, None
 

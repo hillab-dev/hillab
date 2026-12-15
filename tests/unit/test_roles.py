@@ -271,10 +271,10 @@ def test_warnings():
 
 def test_token_warnings(tmp_path):
     from jigworks.api import tokens as tokens_mod
-    from jigworks.api.tokens import TokenStore
+    from jigworks.api.tokens import TokenRegistry
 
     path = tmp_path / "tokens.json"
-    store = TokenStore(path)
+    store = TokenRegistry(path)
     store.create("ci", ["read"], projects=["fw", "nope"])
     store.create("lab", ["lab"], labs=["guest-bench", "ghost"])
     ws = tokens_mod.token_warnings(config(), path)

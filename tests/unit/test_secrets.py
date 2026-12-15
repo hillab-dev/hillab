@@ -23,7 +23,7 @@ from jigworks.secrets.deliver import CONTAINER_DIR, delivered, mount_args
 from jigworks.secrets.redact import Redactor
 from jigworks.service.secrets import Delivery
 from jigworks.service.secrets.binding import RunFacts, mirror_git, why_not, worker_ok
-from jigworks.service.secrets.store import SecretStore
+from jigworks.service.secrets.store import SecretFiles
 from jigworks.util.env import run_env, secret_names
 
 VALUE = "Tr0ub4dor&3-horse-battery-staple"
@@ -129,7 +129,7 @@ def test_a_secrets_variable_never_reaches_a_run(monkeypatch):
 
 # ------------------------------------------------------------------ store
 def test_the_store_is_private_and_keeps_bindings_apart(tmp_path):
-    store = SecretStore(tmp_path / "secrets")
+    store = SecretFiles(tmp_path / "secrets")
     cfg = store.set("fw", "API_KEY", VALUE, {"refs": ["refs/tags/v*"], "as": "file"})
     value, meta = store.paths("fw", "API_KEY")
     assert stat.S_IMODE(value.stat().st_mode) == 0o600
@@ -386,13 +386,13 @@ def test_a_secret_that_cant_be_audited_isnt_set(tmp_path):
 @pytest.mark.plugin("secrets")
 def test_the_api_lists_sets_and_removes_but_never_returns_a_value(tmp_path, monkeypatch):
     from jigworks.api.app import create_app
-    from jigworks.api.tokens import TokenStore
+    from jigworks.api.tokens import TokenRegistry
 
     monkeypatch.setenv("JW_K", VALUE)
     h = Home(tmp_path / "h").ensure()
     cfg = Config(repos=[RepoConfig(url="https://x/fw.git")], secrets=[secret()])
     daemon = SimpleNamespace(home=h, config=cfg)
-    tokens = TokenStore(h.tokens)
+    tokens = TokenRegistry(h.tokens)
     _, admin = tokens.create("admin", ["admin"])
     _, other = tokens.create("other", ["lab"], projects=["other"])
     api = TestClient(create_app(daemon, tcp=True))  # type: ignore[arg-type]
@@ -608,12 +608,12 @@ def test_a_test_that_runs_where_its_build_ran_waits_for_that_worker_to_take_its_
     """``ptest``/``oeqa`` tests run on their build's worker: with ``execution.local: false``
     that worker's taking the secrets is checked too (review: secrets #4)."""
     from jigworks.home import ExecutionConfig
-    from jigworks.remote.buildclient import BuildAgent
+    from jigworks.remote.workerclient import WorkerClient
     from jigworks.sched.engine import Engine
 
     cfg = Config(execution=ExecutionConfig(local=False))
-    agents = [BuildAgent("w1", "http://x", "k", ["yocto"], [], ["sims"], None, False, False)]
-    engine = Engine(Home(tmp_path / "h").ensure(), cfg, build_agents=lambda: agents)
+    agents = [WorkerClient("w1", "http://x", "k", ["yocto"], [], ["sims"], None, False, False)]
+    engine = Engine(Home(tmp_path / "h").ensure(), cfg, connected_workers=lambda: agents)
     job = SimpleNamespace(
         kind="test", runner="ptest", provider="qemu", depends_on=["b"], variant_kind="emulated"
     )

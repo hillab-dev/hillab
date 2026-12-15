@@ -21,7 +21,7 @@ from typer.testing import CliRunner
 
 from jigworks import audit
 from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.audit import AuditUnavailable
 from jigworks.cli import app as cli_app
 from jigworks.home import (
@@ -638,7 +638,7 @@ def test_an_admin_revoke_takes_effect_on_the_next_request(started, idp, home):
     d = started(auth_config(idp))
     b = browser(d)
     web_login(b, idp)
-    _, admin = TokenStore(home.tokens).create("ops", ["admin"])
+    _, admin = TokenRegistry(home.tokens).create("ops", ["admin"])
     ops = browser(d)
     h = {"Authorization": f"Bearer {admin}"}
     listed = ops.get("/auth/sessions", headers=h).json()
@@ -661,7 +661,7 @@ def test_an_admin_revoke_revokes_and_says_so_without_the_audit_log(started, idp,
     d = started(auth_config(idp))
     b = browser(d)
     web_login(b, idp)
-    _, admin = TokenStore(home.tokens).create("ops", ["admin"])
+    _, admin = TokenRegistry(home.tokens).create("ops", ["admin"])
     h = {"Authorization": f"Bearer {admin}"}
     sid = me(b).json()["session_id"]
 
@@ -684,7 +684,7 @@ def test_an_admin_revoke_revokes_and_says_so_without_the_audit_log(started, idp,
 @pytest.mark.plugin("auth")
 def test_managing_sessions_needs_admin(started, idp, home):
     d = started(auth_config(idp))
-    _, reader = TokenStore(home.tokens).create("r", ["read", "lab"])
+    _, reader = TokenRegistry(home.tokens).create("r", ["read", "lab"])
     r = browser(d).get("/auth/sessions", headers={"Authorization": f"Bearer {reader}"})
     assert r.status_code == 403
 
@@ -735,7 +735,7 @@ def test_managing_sessions_needs_a_fresh_login(started, idp, monkeypatch, clock)
 @pytest.mark.plugin("auth")
 def test_tokens_still_work_with_auth(started, idp, home):
     d = started(auth_config(idp))
-    _, secret = TokenStore(home.tokens).create("ci", ["read"])
+    _, secret = TokenRegistry(home.tokens).create("ci", ["read"])
     c = browser(d)
     h = {"Authorization": f"Bearer {secret}"}
     assert c.get("/status", headers=h).status_code == 200
@@ -747,7 +747,7 @@ def test_tokens_still_work_with_auth(started, idp, home):
 def test_without_auth_there_are_no_auth_routes_and_tokens_work(started, home):
     d = started(Config(api=ApiConfig(listen=f"127.0.0.1:{free_port()}")))
     assert d.sessions is None
-    _, secret = TokenStore(home.tokens).create("ci", ["read"])
+    _, secret = TokenRegistry(home.tokens).create("ci", ["read"])
     c = browser(d)
     for path in ("/auth/login", "/auth/session", "/auth/device", "/auth/sessions"):
         assert c.get(path).status_code == 404, path
@@ -1121,7 +1121,7 @@ def test_cli_session_list_and_revoke(started, idp, xdg, home):
         provider="corp", subject="583231", login="alice", groups=frozenset({("fw-team", "fw-team")})
     )
     victim, row = d.sessions.create(ident, kind="cli", client_addr="10.0.0.9", client_agent="x")
-    _, admin = TokenStore(home.tokens).create("ops", ["admin"])
+    _, admin = TokenRegistry(home.tokens).create("ops", ["admin"])
     runner = CliRunner()
     env = {"JIGWORKS_TOKEN": admin}
     r = runner.invoke(cli_app, ["session", "list", "--url", public], env=env)

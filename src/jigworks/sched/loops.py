@@ -95,7 +95,7 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
             listener=events.add,
             stations=dm.stations if inventory is dm.inventory else None,
             health=dm.health if inventory is dm.inventory else None,
-            build_agents=lambda: agents.build_agents(dm, run_project),
+            connected_workers=lambda: agents.connected_workers(dm, run_project),
             grants=dm.grants,
             proxy_url=unix_url(dm.home.socket),
         )

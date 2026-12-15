@@ -17,7 +17,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
-from jigworks.build.artifacts import ArtifactStore
+from jigworks.build.artifacts import ArtifactBlobs
 from jigworks.records.models import DiagnosisRecord, TestRecord
 from jigworks.records.writer import ResultsTree
 from jigworks.runners.spec import AttemptSpec
@@ -67,7 +67,7 @@ def base_record(spec: AttemptSpec) -> TestRecord:
     )
 
 
-def execute(spec: AttemptSpec, store: ArtifactStore | None = None) -> TestRecord:
+def execute(spec: AttemptSpec, store: ArtifactBlobs | None = None) -> TestRecord:
     t0 = time.monotonic()
     record = base_record(spec)
     attempt_dir = Path(spec.attempt_dir)
@@ -345,7 +345,7 @@ def main(argv: list[str]) -> int:
     spec = AttemptSpec.model_validate_json(Path(argv[1]).read_text())
     signal.signal(signal.SIGTERM, _on_term)
     store_root = os.environ.get("JIGWORKS_ARTIFACTS")
-    record = execute(spec, ArtifactStore(Path(store_root)) if store_root else None)
+    record = execute(spec, ArtifactBlobs(Path(store_root)) if store_root else None)
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     ResultsTree(Path(spec.results_root)).write_record(record)
     return 0

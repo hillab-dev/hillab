@@ -417,7 +417,7 @@ def _owner_change(home: Path | None, name: str, what: str, token: str | None) ->
 def _owner_change_offline(h: Home, name: str, what: str, token: str | None) -> dict[str, Any]:
     """No daemon runs: the owner record on the home itself, audited (required) first."""
     from jigworks import audit
-    from jigworks.api.tokens import TokenStore
+    from jigworks.api.tokens import TokenRegistry
     from jigworks.plugins import offline_audit_sink as offline
     from jigworks.principal import local
     from jigworks.remote.registry import (
@@ -440,7 +440,7 @@ def _owner_change_offline(h: Home, name: str, what: str, token: str | None) -> d
             try:
                 if what == "adopt":
                     assert token is not None
-                    entry = find_token(TokenStore(h.tokens).list(), token)
+                    entry = find_token(TokenRegistry(h.tokens).list(), token)
                     owner = adopt_check(name, entry, current)
                     audit.emit(
                         "agent.adopted",

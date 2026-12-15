@@ -13,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.home import Config, RepoConfig
 from jigworks.principal import Principal
 from jigworks.sched.daemon import Daemon
@@ -81,7 +81,7 @@ def audit_events(home) -> list[dict]:
 def test_refused_station_operations_are_audited_as_refused(daemon, home):
     """A token for another lab may not drain, undrain or requalify: each refusal is recorded
     as the operation's own kind with outcome refused and the reason."""
-    _, other = TokenStore(home.tokens).create("other", ["lab"], labs=["elsewhere"])
+    _, other = TokenRegistry(home.tokens).create("other", ["lab"], labs=["elsewhere"])
     api = TestClient(create_app(daemon, tcp=True))
     h = {"Authorization": f"Bearer {other}"}
     for op, body in (("drain", {"reason": "x"}), ("undrain", {}), ("requalify", None)):
@@ -105,7 +105,7 @@ def test_a_refused_drain_stands_when_the_audit_log_is_down(daemon, home, monkeyp
     def down(*a: Any, **k: Any) -> None:
         raise audit.AuditUnavailable("disk full")
 
-    _, other = TokenStore(home.tokens).create("other", ["lab"], labs=["elsewhere"])
+    _, other = TokenRegistry(home.tokens).create("other", ["lab"], labs=["elsewhere"])
     api = TestClient(create_app(daemon, tcp=True))
     monkeypatch.setattr(audit, "emit", down)
     r = api.post(
@@ -127,7 +127,7 @@ def capture() -> tuple[Any, list[dict]]:
 def test_post_runs_over_tcp_takes_no_event_but_manual(home):
     d, calls = capture()
     d.home = home
-    _, tok = TokenStore(home.tokens).create("ci", ["submit"])
+    _, tok = TokenRegistry(home.tokens).create("ci", ["submit"])
     api = TestClient(create_app(d, tcp=True))
     h = {"Authorization": f"Bearer {tok}"}
     for event in ("push", "tag", "schedule", "pr", "submit"):
@@ -147,7 +147,7 @@ def test_post_runs_over_tcp_takes_no_event_but_manual(home):
 def test_post_runs_validates_ref_and_commit_as_submit_does(home):
     d, calls = capture()
     d.home = home
-    _, tok = TokenStore(home.tokens).create("ci", ["submit"])
+    _, tok = TokenRegistry(home.tokens).create("ci", ["submit"])
     h = {"Authorization": f"Bearer {tok}"}
     for tcp in (True, False):
         api = TestClient(create_app(d, tcp=tcp))
@@ -180,7 +180,7 @@ def test_a_token_override_refused_by_the_route_is_audited(home, fake_lab):
     d = Daemon(home, Config(repos=[RepoConfig(url=REPO)]), fake_lab, poll=False)
     d.start()
     try:
-        _, secret = TokenStore(home.tokens).create("ci", ["lab"], projects=["other"])
+        _, secret = TokenRegistry(home.tokens).create("ci", ["lab"], projects=["other"])
         api = TestClient(create_app(d, tcp=True))
         r = api.post(
             "/runs/r_x1/override",
@@ -209,7 +209,7 @@ def test_a_token_override_refused_by_the_route_is_audited(home, fake_lab):
 def test_need_refusals_of_required_actions_are_audited(daemon, home, method, path, body, kind):
     """A token without the scope (403), or no credential (401), at a route whose action leads
     to a required audit kind: recorded as that kind, refused, with the lab where known."""
-    _, reader = TokenStore(home.tokens).create("reader", ["read"])
+    _, reader = TokenRegistry(home.tokens).create("reader", ["read"])
     api = TestClient(create_app(daemon, tcp=True))
     r = api.request(method, path, json=body, headers={"Authorization": f"Bearer {reader}"})
     assert r.status_code == 403, r.text

@@ -525,11 +525,11 @@ Scope: `admin`.
 
 Returns 200: `StoreStatus`.
 
-## Agents
+## Agents and workers
 
 ### `GET /agents`
 
-Registered remote agents and their link health (those serving the token's labs).
+Registered agents (they serve stations) and their link health: those serving the token's labs. A worker that serves no station is under `/workers`.
 
 Scope: `read`.
 
@@ -590,6 +590,14 @@ Scope: `admin`.
 | Parameter | In | Type | Required | Default |
 | --- | --- | --- | --- | --- |
 | `name` | path | string | yes |  |
+
+Returns 200: object.
+
+### `GET /workers`
+
+Registered workers (they take builds, tests or simulations; decision 0015) and their link health. One that also serves stations is under `/agents` too.
+
+Scope: `read`.
 
 Returns 200: object.
 

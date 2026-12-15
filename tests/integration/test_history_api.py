@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.cli import app as cli
 from jigworks.home import (
     ApiConfig,
@@ -101,7 +101,7 @@ def world(project, home, two_labs):  # noqa: F811
     lease = d.lease_start("fake-bench/nrf-a", by="root", seconds=600)["lease_id"]
     d.lease_end(lease)
     try:
-        yield SimpleNamespace(d=d, cfg=cfg, runs=runs, tokens=TokenStore(home.tokens))
+        yield SimpleNamespace(d=d, cfg=cfg, runs=runs, tokens=TokenRegistry(home.tokens))
     finally:
         d.stop()
 

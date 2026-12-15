@@ -74,6 +74,17 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 - `create_app` (`api/app.py`) is split: every core route is a router's (`api/run_routes.py`,
   `station_routes.py`, `agent_routes.py`), the access checks are `api/access.py`
   (`make_access`) and the models `api/models.py`. The OpenAPI document is unchanged.
+- Renamed (decision 0020, sections 5 and 7): `TokenStore` -> `TokenRegistry`, `TriageStore`
+  -> `TriageLinks`, `SessionStore` -> `SessionTable`, `ArtifactStore` -> `ArtifactBlobs`,
+  `SecretStore` -> `SecretFiles`, `AuditStore` -> `AuditIndex`, `ApprovalStore` ->
+  `ApprovalLog`; the S3 mirror's `Mirror` -> `S3Mirror`; OIDC's `Provider` ->
+  `IdentityProvider`; the agent's `Lease` -> `AgentSession`; `Grant` -> `AttemptGrant`; `Hold`
+  -> `ImageHold`; the MCP server's `Leases` -> `OpenLeases`. "Build agent" is now "worker":
+  `remote/buildclient.py`'s `BuildAgent` is `remote/workerclient.py`'s `WorkerClient`, and
+  `build_agents` is `connected_workers`.
+- `GET /workers` lists the workers (registrations that take builds, tests or simulations);
+  `GET /agents` now lists only those that serve stations or take no jobs. A registration that
+  does both is in each.
 - Core imports no plug-in: the import-linter contract has no exceptions left, and covers every
   core module (a test checks the list).
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020).

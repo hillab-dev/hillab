@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from jigworks.remote import protocol
-from jigworks.remote.buildclient import BuildAgent
+from jigworks.remote.workerclient import WorkerClient
 
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
 
@@ -101,7 +101,7 @@ class AgentState:
 
 
 @dataclass
-class Worker(BuildAgent):
+class Worker(WorkerClient):
     """What the engine sees of a registered agent that runs jobs, with its token's labs (None:
     any lab): a test on stations goes to it only if every station's lab is one of them."""
 

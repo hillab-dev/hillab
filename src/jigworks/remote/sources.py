@@ -1,4 +1,4 @@
-"""A plan's source as a build agent gets it (decision 0011, section 4): the coordinator packs the
+"""A plan's source as a worker gets it (decision 0011, section 4): the coordinator packs the
 plan's directory into a tarball, named by its hash, and sends it once; the agent unpacks it.
 
 In a git checkout the tarball holds the files git knows or would add (tracked, and untracked
@@ -83,7 +83,7 @@ def pack(root: Path) -> tuple[bytes, str]:
             total += len(data)
             if total > MAX_BYTES:
                 raise SourceTooLarge(
-                    f"{root} holds more than {MAX_BYTES // 2**20} MB: too much to send a build agent"
+                    f"{root} holds more than {MAX_BYTES // 2**20} MB: too much to send a worker"
                 )
             info = tarfile.TarInfo(rel)
             info.size = len(data)

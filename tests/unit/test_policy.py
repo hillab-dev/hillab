@@ -432,7 +432,7 @@ def waiting(d, author: str = "mallory") -> RunRecord:
 
 
 def test_daemon_approval_by_a_maintainer_records_by_id(daemon):
-    from jigworks.integrations.trust import ApprovalStore
+    from jigworks.integrations.trust import ApprovalLog
 
     cfg = config()
     d = daemon(cfg)
@@ -442,7 +442,7 @@ def test_daemon_approval_by_a_maintainer_records_by_id(daemon):
         out = d.approve(SHA[:10], by=me.name, via="api", principal=me)
     assert out["run_id"] == "r_new"
     assert d.submitted[0]["approval"]["by_id"] == "github:id/max-id"
-    assert ApprovalStore(d.home.approvals).get(FW, SHA)["by_id"] == "github:id/max-id"
+    assert ApprovalLog(d.home.approvals).get(FW, SHA)["by_id"] == "github:id/max-id"
     [ev] = [e for e in events if e["kind"] == "run.approved"]
     assert ev["outcome"] == "ok" and ev["actor"]["id"] == "github:id/max-id"
 

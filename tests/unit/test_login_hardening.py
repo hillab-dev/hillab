@@ -21,7 +21,7 @@ from jigworks.home import (
 )
 from jigworks.principal import Principal, forge_actor
 from jigworks.service.auth import oidc, roles
-from jigworks.service.auth.sessions import COOKIE, SessionStore
+from jigworks.service.auth.sessions import COOKIE, SessionTable
 from tests.unit import test_login as tl
 from tests.unit.test_login import (
     approve,
@@ -191,7 +191,7 @@ def test_an_empty_bearer_header_is_401_not_the_cookie(started, idp):
 
 
 def test_check_csrf_exempts_only_a_session_from_a_bearer():
-    store = SessionStore(SimpleNamespace(config=None))
+    store = SessionTable(SimpleNamespace(config=None))
     p = Principal(kind="person", id="corp:id/1", name="corp:alice")
 
     def req(auth: str) -> SimpleNamespace:

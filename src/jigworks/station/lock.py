@@ -12,6 +12,10 @@ class StationBusy(Exception):
 
 
 class StationLock:
+    """Host-local exclusion: two processes on one host never open a board at once. Under a
+    lease (the index's, decision 0020 section 5) it stops this host's other users, such as
+    ``jigworks lab shell`` or a second agent, from opening the station; it is not a lease."""
+
     def __init__(self, locks_dir: Path, station_id: str):
         self.path = locks_dir / f"{station_id.replace('/', '__')}.lock"
         self._fd: int | None = None

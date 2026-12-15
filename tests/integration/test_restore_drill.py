@@ -19,10 +19,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.cli import app
 from jigworks.home import Home
-from jigworks.integrations.trust import ApprovalStore
+from jigworks.integrations.trust import ApprovalLog
 from jigworks.records.index import Index
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.daemon import Daemon
@@ -30,7 +30,7 @@ from jigworks.sched.state import SchedState
 from jigworks.service.audit.chain import files
 from jigworks.service.ops.manifest import Manifest
 from jigworks.service.ops.restore import compare_counts
-from jigworks.service.secrets.store import SecretStore
+from jigworks.service.secrets.store import SecretFiles
 
 GIT = ("-c", "user.email=t@example.com", "-c", "user.name=t")
 NRF_A, NRF_B = "fake-bench/nrf-a", "fake-bench/nrf-b"
@@ -131,9 +131,9 @@ def test_the_restore_drill(home, fake_lab, project, tmp_path, monkeypatch, targe
             done.append(rid)
         d.drain(NRF_A, by="ann", reason="drill")
         d.stations.set_state(NRF_B, "health_threshold", "drill")  # type: ignore[union-attr]
-        _, token = TokenStore(home.tokens).create("drill", ["read"])
-        ApprovalStore(home.approvals).add(str(project), sha, by="ann", via="cli", pr=None)
-        SecretStore(home.secrets).set("proj", "API_KEY", "hunter2", {"refs": ["refs/heads/main"]})
+        _, token = TokenRegistry(home.tokens).create("drill", ["read"])
+        ApprovalLog(home.approvals).add(str(project), sha, by="ann", via="cli", pr=None)
+        SecretFiles(home.secrets).set("proj", "API_KEY", "hunter2", {"refs": ["refs/heads/main"]})
         d.max_runs = 0  # the next one stays queued
         queued = d.submit(
             {"repo": str(project), "ref": "main", "event": "manual", "tests": ["unit"]}
@@ -164,7 +164,7 @@ def test_the_restore_drill(home, fake_lab, project, tmp_path, monkeypatch, targe
     assert compare_counts(manifest, idx.counts()) == {}
     assert {r["id"] for r in idx.runs(limit=10)} == {*done, queued}
     idx.engine.dispose()
-    assert ApprovalStore(target.approvals).get(str(project), sha) is not None
+    assert ApprovalLog(target.approvals).get(str(project), sha) is not None
     assert (target.secrets / "proj" / "API_KEY.value").read_text() == "hunter2"
     assert CliRunner().invoke(app, ["audit", "verify", "--home", str(target.root)]).exit_code == 0
     kinds = [json.loads(x)["kind"] for f in files(target.audit) for x in f.read_text().splitlines()]

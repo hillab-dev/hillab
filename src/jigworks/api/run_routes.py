@@ -323,13 +323,28 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         except ApprovalError as e:
             raise HTTPException(409, str(e)) from e
 
-    @r.get("/agents")
-    def agents(token: Principal = read) -> dict[str, Any]:
-        """Registered remote agents and their link health (those serving the token's labs)."""
+    def registered(token: Principal) -> dict[str, dict[str, Any]]:
+        """Every registration the token sees, with its link health: agents and workers."""
         return (
             status(token)["agents"]
             if not token.local
             else {n: a.to_json() for n, a in sorted(daemon.agents.items())}
         )
+
+    @r.get("/agents")
+    def agents(token: Principal = read) -> dict[str, Any]:
+        """Registered agents (they serve stations) and their link health: those serving the
+        token's labs. A worker that serves no station is under ``/workers``."""
+        return {
+            n: a
+            for n, a in registered(token).items()
+            if a.get("stations") or not (a.get("builds") or a.get("runs"))
+        }
+
+    @r.get("/workers")
+    def workers(token: Principal = read) -> dict[str, Any]:
+        """Registered workers (they take builds, tests or simulations; decision 0015) and their
+        link health. One that also serves stations is under ``/agents`` too."""
+        return {n: a for n, a in registered(token).items() if a.get("builds") or a.get("runs")}
 
     return r

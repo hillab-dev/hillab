@@ -29,16 +29,16 @@ from jigworks.service.audit.chain import files, line_hash, verify
 from jigworks.service.audit.prune import prune
 from jigworks.service.audit.query import Filters, parse_time
 from jigworks.service.audit.sink import FileSink, open_sink
-from jigworks.service.audit.store import AuditStore
+from jigworks.service.audit.store import AuditIndex
 
 SRC = Path(__file__).parents[2] / "src" / "jigworks"
 
 
-def memory_store(directory: Path) -> AuditStore:
+def memory_store(directory: Path) -> AuditIndex:
     engine = create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
-    return AuditStore(engine, directory)
+    return AuditIndex(engine, directory)
 
 
 def lines_of(directory: Path) -> list[dict]:
@@ -645,9 +645,9 @@ def test_offline_token_commands_are_audited_and_fail_closed(tmp_path):
     (home / "audit").write_text("in the way")
     r = runner.invoke(cli, ["token", "create", "ci2", "-s", "read", *args])
     assert r.exit_code == 1 and "token not created" in r.output
-    from jigworks.api.tokens import TokenStore
+    from jigworks.api.tokens import TokenRegistry
 
-    assert TokenStore(home / "tokens.json").list() == []
+    assert TokenRegistry(home / "tokens.json").list() == []
     # a revocation still takes access away, and says it wasn't recorded
     os.remove(home / "audit")
     runner.invoke(cli, ["token", "create", "ci3", "-s", "read", *args])
@@ -655,4 +655,4 @@ def test_offline_token_commands_are_audited_and_fail_closed(tmp_path):
     (home / "audit").write_text("in the way")
     r = runner.invoke(cli, ["token", "revoke", "ci3", *args])
     assert r.exit_code == 1 and "isn't in the audit log" in r.output
-    assert TokenStore(home / "tokens.json").list() == []
+    assert TokenRegistry(home / "tokens.json").list() == []

@@ -13,7 +13,7 @@ import shlex
 import subprocess
 from pathlib import Path
 
-from jigworks.build.artifacts import ArtifactStore
+from jigworks.build.artifacts import ArtifactBlobs
 from jigworks.plan.models import Test
 from jigworks.records.models import CaseRecord, DiagnosisRecord, PhaseRecord, TestRecord
 from jigworks.runners.caseutil import rollup
@@ -86,7 +86,7 @@ def parse_report(path: Path) -> tuple[list[CaseRecord], dict[str, str]]:
     return groups, binaries
 
 
-def run(spec: AttemptSpec, record: TestRecord, store: ArtifactStore | None) -> TestRecord:
+def run(spec: AttemptSpec, record: TestRecord, store: ArtifactBlobs | None) -> TestRecord:
     test = Test.model_validate(spec.test)
     attempt_dir = Path(spec.attempt_dir)
     outdir = Path(spec.work_dir or attempt_dir) / "twister-out"

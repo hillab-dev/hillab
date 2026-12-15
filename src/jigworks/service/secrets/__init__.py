@@ -35,7 +35,7 @@ from jigworks.secrets import (  # noqa: F401 (core's, re-exported for the plug-i
 if TYPE_CHECKING:
     from jigworks.home import Config, Home, SecretConfig
     from jigworks.service.secrets.binding import RunFacts
-    from jigworks.service.secrets.store import SecretStore
+    from jigworks.service.secrets.store import SecretFiles
 
 
 class SecretSource(Protocol):
@@ -49,7 +49,7 @@ class SecretSource(Protocol):
 class StaticSource:
     """``config.yaml``'s secrets, then the store's (decision 0016, section 5.1)."""
 
-    def __init__(self, config: Config, store: SecretStore | None):
+    def __init__(self, config: Config, store: SecretFiles | None):
         self.config = config
         self.store = store
 
@@ -83,9 +83,9 @@ class Broker:
     def source(self) -> SecretSource | None:
         if self.config is None:
             return None
-        from jigworks.service.secrets.store import SecretStore
+        from jigworks.service.secrets.store import SecretFiles
 
-        store = SecretStore(self.home.secrets) if self.home is not None else None
+        store = SecretFiles(self.home.secrets) if self.home is not None else None
         return StaticSource(self.config, store)
 
     def facts(self, prepared: Any) -> RunFacts:

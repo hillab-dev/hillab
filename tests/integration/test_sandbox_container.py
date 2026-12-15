@@ -20,7 +20,7 @@ import pytest
 from jigworks.home import Config, SandboxConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
-from jigworks.remote.buildclient import BuildAgent
+from jigworks.remote.workerclient import WorkerClient
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.service.workers.grants import Grants
 from jigworks.service.workers.sandbox import Sandbox
@@ -165,7 +165,7 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(
             coordinator=url,
             sandbox=sb,
         ) as lb:
-            worker = BuildAgent(
+            worker = WorkerClient(
                 lb.agent.name, lb.url, lb.agent.key, ["command"], [], ["sims"], ENGINE
             )
             engine = Engine(
@@ -173,7 +173,7 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(
                 Config(),
                 grants=grants,
                 proxy_url=url,
-                build_agents=lambda: [worker],
+                connected_workers=lambda: [worker],
             )
             run = engine.execute(
                 engine.prepare(
@@ -296,9 +296,11 @@ def test_an_untrusted_plan_asking_for_a_secret_gets_none(
             sandbox=sb,
         ) as lb,
     ):
-        worker = BuildAgent(lb.agent.name, lb.url, lb.agent.key, [], [], ["sims"], ENGINE)
+        worker = WorkerClient(lb.agent.name, lb.url, lb.agent.key, [], [], ["sims"], ENGINE)
         for broker in (None, Wrong()):
-            engine = Engine(home, cfg, grants=grants, proxy_url=url, build_agents=lambda: [worker])
+            engine = Engine(
+                home, cfg, grants=grants, proxy_url=url, connected_workers=lambda: [worker]
+            )
             if broker is not None:
                 engine.secrets = broker
             runs.append(

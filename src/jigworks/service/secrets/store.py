@@ -28,7 +28,7 @@ def check_names(project: str, name: str) -> None:
         raise StoreError(f"bad secret name {name!r}: A-Z, 0-9 and _, starting with a letter")
 
 
-class SecretStore:
+class SecretFiles:
     def __init__(self, root: Path):
         self.root = root
 

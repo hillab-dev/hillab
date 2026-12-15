@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from jigworks.build import systems
-from jigworks.build.artifacts import ArtifactStore
+from jigworks.build.artifacts import ArtifactBlobs
 from jigworks.build.provenance import check_toolchain
 from jigworks.build.runner import BuildContext, run_build
 from jigworks.plan.check import check_plan
@@ -166,7 +166,7 @@ def test_an_esp_idf_build_stores_every_image_and_its_provenance(fake_idf, tmp_pa
     ctx = BuildContext(
         plan=plan,
         plan_root=tmp_path,
-        store=ArtifactStore(tmp_path / "artifacts"),
+        store=ArtifactBlobs(tmp_path / "artifacts"),
         work=tmp_path / "work",
         run_id="r_1",
         job_id="j_1",

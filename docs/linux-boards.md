@@ -31,7 +31,7 @@ builds:
   machine with Docker or Podman. Builds take hours the first time and minutes after: each
   build keeps a work dir per machine, and downloads and sstate are shared by every build on
   the machine.
-* Give Yocto builds a machine of their own if you can: a [build agent](remote-agent.md) with
+* Give Yocto builds a machine of their own if you can: a [worker](remote-agent.md) with
   CPU and memory limits (`builds: {cpus, memory}` in its `config.yaml`), so a build doesn't
   starve the coordinator or the machine's other users.
 * NXP's BSP (meta-imx) is under NXP's EULA: a machine builds it only if its owner accepted it

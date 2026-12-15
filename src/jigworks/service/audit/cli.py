@@ -105,16 +105,16 @@ def _offline_store(h: Home) -> Any:
     from sqlalchemy import create_engine
     from sqlalchemy.pool import StaticPool
 
-    from jigworks.service.audit.store import AuditStore
+    from jigworks.service.audit.store import AuditIndex
 
     if h.has_index():
         from jigworks.cli.common import read_index
 
-        return AuditStore(read_index(h).engine, h.audit)
+        return AuditIndex(read_index(h).engine, h.audit)
     engine = create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
-    return AuditStore(engine, h.audit)
+    return AuditIndex(engine, h.audit)
 
 
 # line and paragraph separators, and bidi controls: they rearrange what a terminal shows
@@ -169,9 +169,9 @@ def verify(
     if h.has_index():
         try:
             from jigworks.records.index import Index
-            from jigworks.service.audit.store import AuditStore
+            from jigworks.service.audit.store import AuditIndex
 
-            tails = AuditStore(Index(h.index_location, migrate=False).engine, h.audit).tails()
+            tails = AuditIndex(Index(h.index_location, migrate=False).engine, h.audit).tails()
         except Exception as e:  # the index is a help, not the truth
             typer.echo(f"warning: the index: {e}", err=True)
     w = walk(h.audit, tails)

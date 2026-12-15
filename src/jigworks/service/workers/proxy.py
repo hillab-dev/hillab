@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse, Response
 
 from jigworks.remote import protocol
 from jigworks.remote.protocol import AgentUnreachable, error_json
-from jigworks.service.workers.grants import UPLOAD_CAP_BYTES, Grant, GrantError, Grants
+from jigworks.service.workers.grants import UPLOAD_CAP_BYTES, AttemptGrant, GrantError, Grants
 
 OP_TIMEOUT_S = 1000.0  # past the client's own (a big image through a slow probe)
 
@@ -85,7 +85,7 @@ def _reply(status: int, body: bytes, ctype: str) -> Response:
 def add_station_proxy(app: FastAPI | APIRouter, grants: Callable[[], Grants | None]) -> None:
     prefix = "/attempts/{attempt}/stations/{station}"
 
-    def check(attempt: str, station: str, token: str | None) -> tuple[Grant, Any]:
+    def check(attempt: str, station: str, token: str | None) -> tuple[AttemptGrant, Any]:
         g = grants()
         if g is None:
             raise GrantError(404, "no_proxy", "this daemon runs no attempts through its proxy")
@@ -93,7 +93,7 @@ def add_station_proxy(app: FastAPI | APIRouter, grants: Callable[[], Grants | No
         grant = g.check(attempt, token, sid)
         return grant, grant.stations[sid]
 
-    def lease_token(grant: Grant, sid: str, lease_id: str) -> str:
+    def lease_token(grant: AttemptGrant, sid: str, lease_id: str) -> str:
         held = grant.leases.get(lease_id)
         if held is None or held[0] != sid:
             grant.note(f"refused: lease {lease_id} is not this attempt's on {sid}")

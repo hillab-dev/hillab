@@ -30,8 +30,9 @@ if TYPE_CHECKING:
 
 
 @dataclass
-class Hold:
-    """A Linux station kept after a job that passed, with its image on the board."""
+class ImageHold:
+    """A Linux station kept after a job that passed, with its image on the board: a scheduling
+    state on the run's lease (D33), not a lease of its own."""
 
     image: tuple[str, ...]  # the build jobs whose artifact is on the board
     last: JobState  # the job that wrote it or last booted it (the known-good write's)
@@ -92,7 +93,7 @@ def hold(eng: Engine, p: PreparedRun, js: JobState, station: Station, record: Te
         follower = find_follower(eng, p, sid, image)
         if follower is None:
             return False
-        p.holds[sid] = Hold(image, js)
+        p.holds[sid] = ImageHold(image, js)
         eng.stations.hold(sid, f"hold:{p.run.run_id}")
         eng.stations.note(
             sid,

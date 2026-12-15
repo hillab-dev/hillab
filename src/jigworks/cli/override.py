@@ -127,21 +127,21 @@ def triage_link(
     home: HomeOpt = None,
 ) -> None:
     """Show this issue next to matching failures in reports and PR comments."""
-    from jigworks.report.summary import TriageStore
+    from jigworks.report.summary import TriageLinks
 
     if not url.startswith(("https://", "http://")):
         typer.echo("the URL must start with https:// or http://", err=True)
         raise typer.Exit(2)
-    TriageStore(Home.resolve(home).ensure().triage).link(key, url, note, getpass.getuser())
+    TriageLinks(Home.resolve(home).ensure().triage).link(key, url, note, getpass.getuser())
     typer.echo(f"{key} -> {url}")
 
 
 @triage_app.command("unlink")
 def triage_unlink(key: str, home: HomeOpt = None) -> None:
     """Remove a known-issue link."""
-    from jigworks.report.summary import TriageStore
+    from jigworks.report.summary import TriageLinks
 
-    if not TriageStore(Home.resolve(home).ensure().triage).unlink(key):
+    if not TriageLinks(Home.resolve(home).ensure().triage).unlink(key):
         typer.echo(f"no link for {key}", err=True)
         raise typer.Exit(1)
     typer.echo(f"unlinked {key}")
@@ -150,9 +150,9 @@ def triage_unlink(key: str, home: HomeOpt = None) -> None:
 @triage_app.command("list")
 def triage_list(home: HomeOpt = None, json_out: JsonOpt = False) -> None:
     """List known-issue links."""
-    from jigworks.report.summary import TriageStore
+    from jigworks.report.summary import TriageLinks
 
-    links = TriageStore(Home.resolve(home).ensure().triage).load()
+    links = TriageLinks(Home.resolve(home).ensure().triage).load()
     if json_out:
         emit_json("triage.list", links)
         return

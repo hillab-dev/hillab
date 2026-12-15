@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.git.schedule import due
 from jigworks.home import ApiConfig, Config, RepoConfig
 from jigworks.plan.models import Plan
@@ -39,7 +39,7 @@ def daemon(home, fake_lab):
 
 @pytest.fixture
 def tokens(home):
-    return TokenStore(home.tokens)
+    return TokenRegistry(home.tokens)
 
 
 def bearer(secret: str) -> dict[str, str]:
@@ -155,7 +155,7 @@ def test_tcp_listener_serves_with_tokens(home, fake_lab):
     d = Daemon(home, cfg, fake_lab, poll=False)
     d.start()
     try:
-        _, secret = TokenStore(home.tokens).create("t", ["read"])
+        _, secret = TokenRegistry(home.tokens).create("t", ["read"])
         url = f"http://127.0.0.1:{port}/stations"
         with pytest.raises(urllib.error.HTTPError) as e:
             urllib.request.urlopen(url, timeout=5)

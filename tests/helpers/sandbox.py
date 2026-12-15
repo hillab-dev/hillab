@@ -17,7 +17,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from jigworks.home import SandboxConfig
-from jigworks.remote.buildclient import BuildAgent
+from jigworks.remote.workerclient import WorkerClient
 from jigworks.service.workers.grants import Grants
 from jigworks.service.workers.proxy import add_station_proxy
 from jigworks.service.workers.sandbox import Prepared, Sandbox
@@ -147,13 +147,13 @@ def engine_kwargs(root: Path) -> Iterator[dict[str, Any]]:
         proxy_server(grants) as url,
         sandboxed_worker(root / "worker", url) as lb,
     ):
-        worker = BuildAgent(
+        worker = WorkerClient(
             lb.agent.name, lb.url, lb.agent.key, ["command"], [], ["tests", "sims"], "fake"
         )
         yield {
             "grants": grants,
             "proxy_url": url,
-            "build_agents": lambda: [worker],
+            "connected_workers": lambda: [worker],
             "worker": lb,
         }
 

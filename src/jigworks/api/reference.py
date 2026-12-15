@@ -43,7 +43,7 @@ SECTIONS = [
     ("Secrets", ("/secrets",)),
     ("Audit log", ("/audit",)),
     ("Store", ("/store",)),
-    ("Agents", ("/agents",)),
+    ("Agents and workers", ("/agents", "/workers")),
     ("Webhooks", ("/hooks",)),
     ("Daemon", ("/shutdown", "/healthz", "/readyz")),
 ]

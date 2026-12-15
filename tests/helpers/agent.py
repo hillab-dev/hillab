@@ -46,7 +46,7 @@ def loopback_agent(
     coordinator: str | None = None,
     sandbox: object | None = None,
 ) -> Iterator[Loopback]:
-    """``builds``: a build agent too, running jobs in the home ``root/agent-jigworks``.
+    """``builds``: a worker too, running jobs in the home ``root/agent-jigworks``.
 
     ``tunnel``: the agent dials out to a tunnel hub (D39) and the coordinator reaches it
     through the hub; by default when the suite runs with JIGWORKS_TEST_REMOTE=tunnel. With

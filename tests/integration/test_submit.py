@@ -15,7 +15,7 @@ from typer.testing import CliRunner
 
 from jigworks.api import submit_routes
 from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.cli import app as cli
 from jigworks.home import ApiConfig, Config, RepoConfig, SecretConfig
 from jigworks.records.writer import ResultsTree
@@ -60,7 +60,7 @@ def coordinator(home, fake_lab, repo, monkeypatch):
 
 @pytest.fixture
 def token(home, monkeypatch):
-    _, secret = TokenStore(home.tokens).create("ci", ["submit", "read"])
+    _, secret = TokenRegistry(home.tokens).create("ci", ["submit", "read"])
     monkeypatch.setenv("JIGWORKS_TOKEN", secret)
     return secret
 
@@ -138,7 +138,7 @@ def test_missing_credentials_exit_2(coordinator, repo, monkeypatch):
 
 
 def test_a_token_without_submit_scope_is_refused(coordinator, repo, home, monkeypatch):
-    _, reader = TokenStore(home.tokens).create("reader", ["read"])
+    _, reader = TokenRegistry(home.tokens).create("reader", ["read"])
     monkeypatch.setenv("JIGWORKS_TOKEN", reader)
     r = submit(url_of(coordinator), "--repo", str(repo))
     assert r.exit_code == 2, r.output
@@ -147,7 +147,9 @@ def test_a_token_without_submit_scope_is_refused(coordinator, repo, home, monkey
 
 
 def test_a_token_for_another_project_is_refused(coordinator, repo, home, monkeypatch):
-    _, other = TokenStore(home.tokens).create("other", ["submit", "read"], projects=["elsewhere"])
+    _, other = TokenRegistry(home.tokens).create(
+        "other", ["submit", "read"], projects=["elsewhere"]
+    )
     monkeypatch.setenv("JIGWORKS_TOKEN", other)
     r = submit(url_of(coordinator), "--repo", str(repo))
     assert r.exit_code == 2 and "403" in r.output, r.output
@@ -238,7 +240,7 @@ def test_plan_must_be_the_configured_one(coordinator, token, repo):
 def test_falls_back_to_post_runs_on_an_older_coordinator(home, fake_lab, repo, monkeypatch):
     """A coordinator without POST /submit: today's POST /runs, event manual."""
     monkeypatch.setattr(submit_routes, "router", lambda *a, **k: APIRouter())
-    _, secret = TokenStore(home.tokens).create("ci", ["submit", "read"])
+    _, secret = TokenRegistry(home.tokens).create("ci", ["submit", "read"])
     monkeypatch.setenv("JIGWORKS_TOKEN", secret)
     port = free_port()
     cfg = Config(repos=[RepoConfig(url=str(repo))], api=ApiConfig(listen=f"127.0.0.1:{port}"))
@@ -304,7 +306,7 @@ def test_post_runs_over_tcp_cannot_choose_push_to_get_a_main_only_secret(
     d = Daemon(home, cfg, fake_lab, poll=False)
     d.start()
     try:
-        _, tok = TokenStore(home.tokens).create("ci", ["submit", "read"])
+        _, tok = TokenRegistry(home.tokens).create("ci", ["submit", "read"])
         api = TestClient(create_app(d, tcp=True))
         res = api.post(
             "/runs",

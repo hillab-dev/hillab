@@ -88,7 +88,7 @@ audit_file_t = Table(
 Visible = tuple[tuple[str, ...] | None, tuple[str, ...] | None, bool]
 
 
-class AuditStore:
+class AuditIndex:
     def __init__(self, engine: Engine, directory: Path):
         self.engine = engine
         self.dir = directory
@@ -310,15 +310,15 @@ def _row(rec: dict[str, Any], name: str, raw: bytes) -> dict[str, Any]:
 
 
 # One store per engine: the daemon's index, or a CLI's.
-_stores: weakref.WeakKeyDictionary[Engine, AuditStore] = weakref.WeakKeyDictionary()
+_stores: weakref.WeakKeyDictionary[Engine, AuditIndex] = weakref.WeakKeyDictionary()
 _stores_lock = threading.Lock()
 
 
-def store_for(engine: Engine, directory: Path) -> AuditStore:
+def store_for(engine: Engine, directory: Path) -> AuditIndex:
     with _stores_lock:
         s = _stores.get(engine)
         if s is None or s.dir != directory:
-            s = AuditStore(engine, directory)
+            s = AuditIndex(engine, directory)
             _stores[engine] = s
         return s
 
@@ -460,7 +460,7 @@ def daemon_started(daemon: Daemon) -> None:
     )
 
 
-def daemon_store(daemon: Any) -> AuditStore:
+def daemon_store(daemon: Any) -> AuditIndex:
     """The daemon's store, refilled (reports a broken chain)."""
     store = store_for(daemon.index.engine, daemon.home.audit)
     report(store.refill())

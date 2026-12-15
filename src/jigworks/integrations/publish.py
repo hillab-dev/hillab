@@ -317,7 +317,7 @@ class Publisher:
                     else self._try("PR lookup", forge.pull_request_for, run.commit)
                 )
                 if pr is not None:
-                    links = S.TriageStore(self.home.triage).load()
+                    links = S.TriageLinks(self.home.triage).load()
                     body = comment(run, ResultsTree(self.home.results), links, url)
                     self._try("PR comment", forge.upsert_comment, pr, marker(run), body)
         if repo_config(self.config, run) is None or run.override is not None:

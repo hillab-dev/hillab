@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.cli import app as cli
 from jigworks.home import (
     Config,
@@ -117,8 +117,8 @@ def test_lab_failure_can_be_overridden_and_republishes(project, home, fake_lab):
 
     d = Daemon(home, config(), fake_lab, poll=False)
     d.publish_http = http
-    _, lab = TokenStore(home.tokens).create("lab-lead", ["lab"])
-    _, reader = TokenStore(home.tokens).create("dash", ["read"])
+    _, lab = TokenRegistry(home.tokens).create("lab-lead", ["lab"])
+    _, reader = TokenRegistry(home.tokens).create("dash", ["read"])
     api = TestClient(create_app(d, tcp=True))
     url = f"/runs/{record.run_id}/override"
     body = {"reason": "both boards unplugged for the hub swap"}

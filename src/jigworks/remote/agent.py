@@ -40,7 +40,11 @@ SHA256 = 64
 
 
 @dataclass
-class Lease:
+class AgentSession:
+    """The agent's end of a coordinator's lease on one of its stations (decision 0020,
+    section 5): the open handle and the station's lock, until the lease ends or its heartbeats
+    stop. ``id`` is the agent's own: one index lease can hold several stations on one agent."""
+
     id: str
     token: str
     station: Station
@@ -101,7 +105,7 @@ class Agent:
         self.name = name
         self.key = key or secrets.token_urlsafe(32)  # the coordinator's key for calling us
         self.lost_s = lost_s
-        self.leases: dict[str, Lease] = {}
+        self.leases: dict[str, AgentSession] = {}
         self._closing: set[str] = set()  # stations whose lease is being torn down
         self._lock = threading.Lock()
         self._stop = threading.Event()
@@ -117,7 +121,7 @@ class Agent:
         if not presented or not hmac.compare_digest(presented, self.key):
             raise AgentError(401, "bad or missing agent key")
 
-    def lease_for(self, lease_id: str, presented: str | None) -> Lease:
+    def lease_for(self, lease_id: str, presented: str | None) -> AgentSession:
         lease = self.leases.get(lease_id)
         if lease is None:
             raise AgentError(
@@ -141,7 +145,7 @@ class Agent:
             "leases": {lid: lz.station.qualified_id for lid, lz in self.leases.items()},
             "busy": self.busy(),
             "profile": self.profile(),
-            # a build agent (decision 0011): the systems it builds, the work dirs it holds
+            # a worker (decision 0011): the systems it builds, the work dirs it holds
             # a worker (decision 0015): the jobs it takes, besides builds
             **(
                 {
@@ -222,13 +226,13 @@ class Agent:
         except Exception as e:
             lock.release()
             raise AgentError(500, f"opening {st.qualified_id}: {e}") from e
-        lease = Lease(lid, secrets.token_urlsafe(24), st, lock, handle, workdir)
+        lease = AgentSession(lid, secrets.token_urlsafe(24), st, lock, handle, workdir)
         with self._lock:
             self.leases[lid] = lease
         log.info("lease %s: %s for %s", lid, st.qualified_id, holder)
         return {"lease_id": lid, "token": lease.token, "station": st.qualified_id}
 
-    def heartbeat(self, lease: Lease) -> None:
+    def heartbeat(self, lease: AgentSession) -> None:
         lease.beat = time.monotonic()
 
     def end(self, lease_id: str, why: str) -> dict[str, Any]:
@@ -245,7 +249,7 @@ class Agent:
         finally:
             self._closing.discard(lease.station.qualified_id)
 
-    def _end(self, lease: Lease, lease_id: str, why: str) -> dict[str, Any]:
+    def _end(self, lease: AgentSession, lease_id: str, why: str) -> dict[str, Any]:
         from jigworks.sched.executor import station_teardown
 
         with lease.ops:  # wait for operations in flight
@@ -306,7 +310,7 @@ class Agent:
         return stale
 
     # ------------------------------------------------------------------ node operations
-    def node_op(self, lease: Lease, role: str, op: str, body: dict[str, Any]) -> Any:
+    def node_op(self, lease: AgentSession, role: str, op: str, body: dict[str, Any]) -> Any:
         try:
             node = lease.handle.node(role)
         except KeyError as e:
@@ -365,7 +369,7 @@ class Agent:
                 lease.beat = time.monotonic()
         raise AgentError(404, f"no operation {op!r}")
 
-    def _image(self, lease: Lease, body: dict[str, Any]) -> FlashImage:
+    def _image(self, lease: AgentSession, body: dict[str, Any]) -> FlashImage:
         files: dict[str, Path] = {}
         dest = lease.workdir / "artifact"
         for rel, digest in (body.get("files") or {}).items():

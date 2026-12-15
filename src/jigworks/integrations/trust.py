@@ -19,7 +19,7 @@ import logging
 import re
 
 from jigworks.integrations.forge import Comment, Forge, PullInfo
-from jigworks.sched.approvals import ApprovalStore, PrDecision  # noqa: F401 (core's)
+from jigworks.sched.approvals import ApprovalLog, PrDecision  # noqa: F401 (core's)
 
 log = logging.getLogger("jigworks.trust")
 

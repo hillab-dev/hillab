@@ -14,9 +14,9 @@ class AuthPlugin:
         return config.auth is not None
 
     def daemon_init(self, daemon: Any) -> None:
-        from jigworks.service.auth.sessions import SessionStore
+        from jigworks.service.auth.sessions import SessionTable
 
-        daemon.sessions = SessionStore(daemon)
+        daemon.sessions = SessionTable(daemon)
 
     def identify(self, daemon: Any, request: Any, bearer: str, caller: list[Any]) -> Any:
         """A session, by ``Authorization: Bearer jwsess_...`` or the browser's cookie (with

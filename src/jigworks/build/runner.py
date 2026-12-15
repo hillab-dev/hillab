@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 
 from jigworks.build import size
-from jigworks.build.artifacts import ArtifactStore
+from jigworks.build.artifacts import ArtifactBlobs
 from jigworks.build.systems import system_for, zephyr_path_maps
 from jigworks.plan.models import Build, ContainerRuntime, Plan
 from jigworks.records.models import (
@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 class BuildContext:
     plan: Plan
     plan_root: Path
-    store: ArtifactStore
+    store: ArtifactBlobs
     work: Path  # home/work
     run_id: str
     job_id: str

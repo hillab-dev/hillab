@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 
 def run_test_remote(eng: Engine, p: PreparedRun, js: JobState, agent_name: str, n: int) -> None:
     """A test that runs where its build did (ptest, oeqa: the build's work dir is there)."""
-    agent = next((a for a in eng.build_agents() if a.name == agent_name), None)
+    agent = next((a for a in eng.connected_workers() if a.name == agent_name), None)
     spec = attempt_spec(eng, p, js, n)
     eng.listener("job_started", {"job": js.job.key, "attempt": n, "agent": agent_name})
     secrets: Any = []
@@ -441,7 +441,7 @@ def worker_for(
     if leased and not proxied:
         return None  # a station on this host: only this host reaches it
     wants = "tests" if leased else "sims"
-    workers = [w for w in eng.build_agents() if wants in w.runs]
+    workers = [w for w in eng.connected_workers() if wants in w.runs]
     if leased:  # a lab-restricted token's worker: only tests on its labs' stations (R-S2)
         labs = {st.lab for st in leased}
         workers = [w for w in workers if getattr(w, "labs", None) is None or labs <= set(w.labs)]
@@ -475,13 +475,13 @@ def needs_worker(eng: Engine, p: PreparedRun, js: JobState) -> str | None:
         and not (job.runner in REMOTE_RUNNERS and job.provider != "lab")
     ):
         wants = "tests" if job.variant_kind == "hardware" else "sims"
-        if any(wants in w.runs and w.sandbox for w in eng.build_agents()):
+        if any(wants in w.runs and w.sandbox for w in eng.connected_workers()):
             return None
         return f"with a sandbox that runs {wants} (the run is untrusted)"
     if (
         not untrusted
         and eng.secrets.pinned(p, js)
-        and not any(attempt_secrets.takes(eng, p, js, w) for w in eng.build_agents())
+        and not any(attempt_secrets.takes(eng, p, js, w) for w in eng.connected_workers())
     ):
         # its secrets go only to the workers they're pinned to: never run here
         return "that takes its secrets (they're pinned to workers)"
@@ -495,14 +495,14 @@ def needs_worker(eng: Engine, p: PreparedRun, js: JobState) -> str | None:
     if job.runner in REMOTE_RUNNERS and job.provider != "lab":
         # it runs where its build did: there, if that worker takes its secrets
         on = next((p.jobs[k].agent for k in job.depends_on if p.jobs[k].agent), None)
-        agent = next((a for a in eng.build_agents() if a.name == on), None)
+        agent = next((a for a in eng.connected_workers() if a.name == on), None)
         if agent is None or attempt_secrets.takes(eng, p, js, agent):
             return None
         return f"that takes its secrets where its build ran ({on})"
     wants = "tests" if job.variant_kind == "hardware" else "sims"
     if any(
         wants in w.runs and not w.untrusted_only and attempt_secrets.takes(eng, p, js, w)
-        for w in eng.build_agents()
+        for w in eng.connected_workers()
     ):
         return None
     return f"that runs {wants}" + (
@@ -552,7 +552,7 @@ def on_worker(
     """The attempt on a worker: its images and the plan's source go there by hash, its
     stations through this daemon's proxy; station teardown stays here, after the token is
     revoked."""
-    from jigworks.remote.buildclient import send_source
+    from jigworks.remote.workerclient import send_source
     from jigworks.station.drivers.base import DriverError
 
     artifacts = sorted({node.artifact for node in spec.nodes.values() if node.artifact})

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from jigworks.service.secrets.store import SecretStore, StoreError, check_names
+from jigworks.service.secrets.store import SecretFiles, StoreError, check_names
 
 if TYPE_CHECKING:
     from jigworks.home import Config, Home, SecretConfig
@@ -44,7 +44,7 @@ def list_secrets(config: Config, home: Home, project: str | None = None) -> list
         for p in projects:
             if project is None or p in (project, "*"):
                 out.append(describe(s, None if p == "*" else p, "config"))
-    for p, cfg in SecretStore(home.secrets).all():
+    for p, cfg in SecretFiles(home.secrets).all():
         if project is None or p == project:
             out.append(describe(cfg, p, "store"))
     return out
@@ -76,7 +76,7 @@ def set_secret(
         raise ConfigDefined(f"{name} is defined in config.yaml for {project}: change it there")
     if not value:
         raise StoreError("an empty value")
-    store = SecretStore(home.secrets)
+    store = SecretFiles(home.secrets)
     # the binding checked before anything is recorded or written
     cfg = SecretConfig.model_validate(
         {**binding, "name": name, "projects": [project], "file": "/dev/null"}
@@ -114,7 +114,7 @@ def remove_secret(
     check_names(project, name)
     if config_defines(config, project, name):
         raise ConfigDefined(f"{name} is defined in config.yaml for {project}: remove it there")
-    store = SecretStore(home.secrets)
+    store = SecretFiles(home.secrets)
     if store.binding(project, name) is None and not store.paths(project, name)[0].exists():
         raise NotFound(f"no secret {name} for {project}")
     audit.emit(

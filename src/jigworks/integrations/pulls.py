@@ -30,7 +30,7 @@ def scan_approvals(daemon: Any, repo: Any) -> None:
     """``/jigworks approve <sha>`` comments by maintainers on PRs that wait for approval."""
     from jigworks.integrations.forge import PullRequest, forge_for
     from jigworks.integrations.trust import approver
-    from jigworks.sched.approvals import ApprovalError, ApprovalStore
+    from jigworks.sched.approvals import ApprovalError, ApprovalLog
     from jigworks.util.urls import norm_url
 
     assert daemon.index is not None
@@ -44,7 +44,7 @@ def scan_approvals(daemon: Any, repo: Any) -> None:
     forge = forge_for(repo, daemon.publish_http)
     if forge is None:
         return
-    store = ApprovalStore(daemon.home.approvals)
+    store = ApprovalLog(daemon.home.approvals)
     tree = ResultsTree(daemon.home.results)
     checked: set[str] = set()
     for row in rows:

@@ -210,7 +210,7 @@ def upload_run(client: S3, run_dir: Path) -> dict[str, int]:
     return counts
 
 
-class Mirror:
+class S3Mirror:
     """The daemon's mirror thread (``store.mirror``)."""
 
     def __init__(self, home: Home, cfg: MirrorConfig, client: S3 | None = None):
@@ -238,7 +238,7 @@ class Mirror:
         return self._client
 
     # -------------------------------------------------------------- the thread
-    def start(self) -> Mirror:
+    def start(self) -> S3Mirror:
         self._thread = threading.Thread(target=self._loop, name="mirror", daemon=True)
         self._thread.start()
         return self

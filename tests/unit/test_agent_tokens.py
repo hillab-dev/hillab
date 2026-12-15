@@ -57,7 +57,7 @@ def test_an_agents_name_belongs_to_the_token_that_first_registered_it(home):
     d.register_agent(worker(), principal=good)
     with pytest.raises(ValueError, match="another token"):
         d.register_agent(worker("http://6.6.6.6:9", "e" * 16), principal=evil)
-    (w,) = d.build_agents()
+    (w,) = d.connected_workers()
     assert (w.url, w.key) == ("http://10.0.0.1:9", "k" * 16)
     d.register_agent(worker(), principal=good)  # its heartbeat: still fine
 
@@ -90,7 +90,9 @@ def test_the_unix_socket_registers_as_before(home):
     d = Daemon(home, config(), None, poll=False)
     d.register_agent(worker())
     d.register_agent(worker("http://10.0.0.2:9"), principal=local())
-    assert d.agents["secure"].token_id is None and d.build_agents()[0].url == "http://10.0.0.2:9"
+    assert (
+        d.agents["secure"].token_id is None and d.connected_workers()[0].url == "http://10.0.0.2:9"
+    )
     # R-S1: no token takes over a name the socket registered; it's adopted (below)
     with pytest.raises(ValueError, match="jigworks agent adopt secure"):
         d.register_agent(worker(), principal=tok("first"))
@@ -111,20 +113,20 @@ def test_the_unix_socket_registers_as_before(home):
 def test_a_restricted_agent_token_takes_only_its_projects_jobs(home, labs, projects, takes):
     d = Daemon(home, config(), None, poll=False)
     d.register_agent(worker(), principal=tok("w", labs=labs, projects=projects))
-    got = {p for p in ("fw", "other", None) if d.build_agents(p)}
+    got = {p for p in ("fw", "other", None) if d.connected_workers(p)}
     assert got == takes
-    assert len(d.build_agents()) == 1  # no project given: the engine's other callers
+    assert len(d.connected_workers()) == 1  # no project given: the engine's other callers
 
 
 def test_the_engine_gets_the_runs_project(home, monkeypatch):
-    """The daemon binds build_agents to the run's project (not the engine's choice)."""
+    """The daemon binds connected_workers to the run's project (not the engine's choice)."""
     import jigworks.sched.daemon as daemon_mod
 
     seen: dict[str, Any] = {}
 
     class Engine:
-        def __init__(self, *a: Any, build_agents: Any = None, **kw: Any):
-            seen["agents"] = build_agents()
+        def __init__(self, *a: Any, connected_workers: Any = None, **kw: Any):
+            seen["agents"] = connected_workers()
 
         def prepare(self, req: Any) -> Any:
             raise loops.RunError("stop here")

@@ -45,7 +45,7 @@ def work_dir(
     work: Path, plan_root: Path, build_id: str, target: str, source: str | None = None
 ) -> Path:
     """A build's work dir: one per plan, build and machine. ``source`` names the plan when
-    its path doesn't (a build agent unpacks each commit's source somewhere new, so the
+    its path doesn't (a worker unpacks each commit's source somewhere new, so the
     coordinator names it: the repo, or its own host and path)."""
     where = source if source is not None else str(plan_root.resolve())
     key = hashlib.sha256(f"{where}\0{build_id}\0{target}".encode()).hexdigest()

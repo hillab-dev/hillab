@@ -15,7 +15,7 @@ from typer.testing import CliRunner
 
 from jigworks import audit
 from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenStore
+from jigworks.api.tokens import TokenRegistry
 from jigworks.cli import app as cli
 from jigworks.home import Config, Home
 from jigworks.principal import from_token
@@ -36,7 +36,7 @@ def _setup(tmp_path: Path) -> tuple[Home, Daemon, str, str]:
     home = Home.resolve(tmp_path / "home").ensure()
     d = Daemon(home, Config(), None, poll=False)
     d.start()
-    ts = TokenStore(home.tokens)
+    ts = TokenRegistry(home.tokens)
     _, good = ts.create("secure-worker", ["agent"])
     _, evil = ts.create("other-lab-agent", ["agent"], labs=["otherlab"])
     return home, d, good, evil
@@ -71,7 +71,7 @@ def test_a_known_name_without_an_owner_is_adopted_not_claimed(tmp_path: Path):
         assert [e["kind"] for e in events] == ["agent.adopted"]
         assert _register(c2, good).status_code == 200
         assert _register(c2, evil, url="http://6.6.6.6:9").status_code == 409
-        (w,) = d2.build_agents()
+        (w,) = d2.connected_workers()
         assert w.url == "http://10.0.0.1:9"
     finally:
         d2.stop()
@@ -85,9 +85,9 @@ def test_a_name_the_unix_socket_registered_is_adopted_not_claimed(tmp_path: Path
         c = TestClient(create_app(d, tcp=True))
         r = _register(c, evil, url="http://6.6.6.6:9", key="e" * 16)
         assert r.status_code == 409, r.text
-        (w,) = d.build_agents()
+        (w,) = d.connected_workers()
         assert w.url == "http://10.0.0.1:9"
-        good_id = next(t.id for t in TokenStore(home.tokens).list() if t.name == "secure-worker")
+        good_id = next(t.id for t in TokenRegistry(home.tokens).list() if t.name == "secure-worker")
         assert local.post("/agents/secure/adopt", json={"token": good_id}).status_code == 200
         assert _register(c, good).status_code == 200
         assert d.agents["secure"].token_id == f"token:{good_id}"
@@ -111,7 +111,7 @@ def test_a_new_name_is_still_claimed_by_its_first_token(tmp_path: Path):
 
 def test_adopt_and_disown_are_unix_socket_only_and_audited(tmp_path: Path):
     home, d, good, _evil = _setup(tmp_path)
-    _, admin = TokenStore(home.tokens).create("root", ["admin"])
+    _, admin = TokenRegistry(home.tokens).create("root", ["admin"])
     try:
         c = TestClient(create_app(d, tcp=True))
         auth = {"Authorization": f"Bearer {admin}"}
@@ -139,7 +139,7 @@ def test_adopt_and_disown_are_unix_socket_only_and_audited(tmp_path: Path):
 
 def test_adopt_needs_a_token_that_can_register(tmp_path: Path):
     home, d, _good, _evil = _setup(tmp_path)
-    TokenStore(home.tokens).create("reader", ["read"])
+    TokenRegistry(home.tokens).create("reader", ["read"])
     try:
         with pytest.raises(ValueError, match="no `agent` scope"):
             d.adopt_agent("secure", "reader")
@@ -150,7 +150,7 @@ def test_adopt_needs_a_token_that_can_register(tmp_path: Path):
 @pytest.mark.plugin("audit")
 def test_adopt_and_disown_offline_write_the_owner_and_audit(tmp_path: Path):
     home = Home.resolve(tmp_path / "home").ensure()
-    entry, _ = TokenStore(home.tokens).create("bench1", ["agent"], projects=["fw"])
+    entry, _ = TokenRegistry(home.tokens).create("bench1", ["agent"], projects=["fw"])
     run = CliRunner()
     r = run.invoke(cli, ["agent", "adopt", "bench1", "--token", "bench1", "--home", str(home.root)])
     assert r.exit_code == 0, r.output
@@ -183,24 +183,24 @@ def test_a_lab_only_worker_takes_no_local_directory_run(tmp_path: Path):
     try:
         c = TestClient(create_app(d, tcp=True))
         assert _register(c, evil, name="labw", url="http://6.6.6.6:9").status_code == 200
-        assert [a.name for a in d.build_agents("someproject")] == ["labw"]  # 0015 section 1
-        assert d.build_agents(None) == []
+        assert [a.name for a in d.connected_workers("someproject")] == ["labw"]  # 0015 section 1
+        assert d.connected_workers(None) == []
     finally:
         d.stop()
 
 
 def _engine(workers: list[Any]) -> Engine:
     e = Engine.__new__(Engine)
-    e.build_agents = lambda: workers
+    e.connected_workers = lambda: workers
     return e
 
 
 def test_a_lab_only_worker_takes_tests_on_its_labs_stations_only(home, monkeypatch):
     monkeypatch.setattr(attempt_secrets, "takes", lambda eng, p, js, w: True)
     d = Daemon(home, Config(), None, poll=False)
-    entry, _ = TokenStore(home.tokens).create("w", ["agent"], labs=["lab-a"])
+    entry, _ = TokenRegistry(home.tokens).create("w", ["agent"], labs=["lab-a"])
     d.register_agent({**BASE, "name": "labw", "url": "http://10.0.0.9:9"}, from_token(entry))
-    workers = d.build_agents("fw")
+    workers = d.connected_workers("fw")
     assert [w.labs for w in workers] == [["lab-a"]]
     e = _engine(workers)
     p = SimpleNamespace(request=SimpleNamespace(trust="trusted"), jobs={})
@@ -213,3 +213,17 @@ def test_a_lab_only_worker_takes_tests_on_its_labs_stations_only(home, monkeypat
     assert job_attempts.worker_for(e, p, js, [st("lab-b")], True) is None  # type: ignore[arg-type]
     assert job_attempts.worker_for(e, p, js, [st("lab-a"), st("lab-b")], True) is None  # type: ignore[arg-type]
     assert job_attempts.worker_for(e, p, js, [], False).name == "labw"  # type: ignore[arg-type]  # a sim
+
+
+def test_agents_serve_stations_and_workers_take_jobs(home):
+    """Decision 0020, section 7: ``/agents`` lists what serves stations, ``/workers`` what takes
+    builds, tests or simulations; a registration that does both is in each."""
+    d = Daemon(home, Config(), None, poll=False)
+    d.register_agent({"name": "bench", "url": "http://10.0.0.1:9", "key": "k" * 16})
+    d.register_agent({**BASE, "name": "sandbox", "url": "http://10.0.0.2:9"})
+    both = {**BASE, "name": "both", "url": "http://10.0.0.3:9"}
+    d.register_agent(both)
+    d.agents["both"].stations = ["lab/x"]
+    c = TestClient(create_app(d, tcp=False))
+    assert sorted(c.get("/agents").json()) == ["bench", "both"]
+    assert sorted(c.get("/workers").json()) == ["both", "sandbox"]

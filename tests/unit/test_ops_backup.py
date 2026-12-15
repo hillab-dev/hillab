@@ -387,11 +387,11 @@ def test_drop_all_tables_covers_every_jigworks_metadata(index_location):
     from sqlalchemy import inspect as sa_inspect
 
     from jigworks.records.index import Index
-    from jigworks.service.audit.store import AuditStore
+    from jigworks.service.audit.store import AuditIndex
     from jigworks.service.auth.sessions import session_meta
 
     idx = Index(index_location)
-    AuditStore(idx.engine, Path("/nonexistent"))
+    AuditIndex(idx.engine, Path("/nonexistent"))
     session_meta.create_all(idx.engine)
     known = {t for md in jigworks_metadata() for t in md.tables}
     assert set(index_tables(index_location)) == known

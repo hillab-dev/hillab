@@ -138,9 +138,9 @@ def test_edge_timeout_is_the_codes_fault():
 def test_agent_runs_instrument_calls_alongside_board_ops():
     import threading
 
-    from jigworks.remote.agent import Lease
+    from jigworks.remote.agent import AgentSession
 
-    lease = Lease.__new__(Lease)  # only the operation bookkeeping
+    lease = AgentSession.__new__(AgentSession)  # only the operation bookkeeping
     lease.ops = threading.Lock()
     lease._inflight = 0
     lease._idle = threading.Condition()

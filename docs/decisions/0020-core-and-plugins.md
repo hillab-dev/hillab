@@ -184,3 +184,16 @@ suite passes with `JIGWORKS_PLUGINS=none`; the full suite passes on SQLite and P
   (`daemon_init`, `routers`) and the worker side of `jigworks agent` (`worker_sandbox`,
   `worker_jobs`). Without it the coordinator serves no station proxy and grants no attempt
   tokens, and `jigworks agent --builds/--runs/--sandbox` says the plug-in isn't loaded.
+* **Dec 15 2026: names (section 7).** The three `*Store` names the section gives are used
+  (`TriageLinks`, `ApprovalLog`, `SessionTable`); the other four are named for what they hold:
+  `TokenRegistry` (tokens), `ArtifactBlobs` (content-addressed build outputs), `SecretFiles`
+  (the secret store's files), `AuditIndex` (the audit log's index tables). `S3Mirror` and
+  `IdentityProvider` as the section says. "Build agent" is gone: `BuildAgent` is
+  `WorkerClient` (`remote/workerclient.py`), `build_agents` is `connected_workers`.
+  `GET /agents` lists registrations that serve stations (or take no jobs), and the new
+  `GET /workers` those that take builds, tests or simulations; one that does both is in each.
+* **Dec 15 2026: leases (section 5).** The renames are as the table says (`AgentSession`,
+  `AttemptGrant`, `ImageHold`, `OpenLeases`), and `StationLock` is documented as host-local
+  exclusion under a lease. One change from the table: an `AgentSession` keeps the agent's own
+  id rather than the index lease's, since one index lease can hold several stations on the
+  same agent (a multi-node job), and matching the ids would change the agent protocol.

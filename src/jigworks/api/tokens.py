@@ -56,7 +56,7 @@ def _hash(secret: str) -> str:
     return hashlib.sha256(secret.encode()).hexdigest()
 
 
-class TokenStore:
+class TokenRegistry:
     def __init__(self, path: Path):
         self.path = path
         self._lock = threading.Lock()

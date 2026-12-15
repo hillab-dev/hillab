@@ -93,7 +93,7 @@ without registering: write such a file yourself with `key: env:NAME`.
 Run the agent with the same `--home` as anything else on that host, so they share its station
 locks (see [Sharing a bench host](#sharing-a-bench-host)).
 
-## Build agents (decision 0011)
+## Workers (decision 0011)
 
 An agent can also run whole build jobs, for builds too heavy for the coordinator (Yocto). Start
 it with the systems it builds; it needs no inventory then:

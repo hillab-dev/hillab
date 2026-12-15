@@ -22,7 +22,7 @@ from jigworks.records.models import MeasurementRecord, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
 from jigworks.report.history import history_rows, timeline
 from jigworks.report.summary import (
-    TriageStore,
+    TriageLinks,
     fmt_bytes,
     fmt_delta,
     read_baseline,
@@ -193,7 +193,7 @@ class ReportBuilder:
         )
         self.env.globals.update(fmt=fmt_value, bounds=fmt_bounds, slug=slug, generated=iso())
         self.depth = config.report.history
-        self.triage = TriageStore(home.triage)
+        self.triage = TriageLinks(home.triage)
         self.links = self.triage.load()
         self._repos: dict[str | None, list[str | None]] | None = None
 

@@ -113,7 +113,7 @@ def _with_query(url: str, params: dict[str, str]) -> str:
 
 
 # ------------------------------------------------------------------ providers
-class Provider:
+class IdentityProvider:
     """One configured provider."""
 
     def __init__(self, config: ProviderConfig):
@@ -127,7 +127,7 @@ class Provider:
         raise NotImplementedError
 
 
-class GitHubProvider(Provider):
+class GitHubProvider(IdentityProvider):
     """GitHub's OAuth 2.0 (not OIDC): a small adapter producing an Identity."""
 
     @property
@@ -192,7 +192,7 @@ class GitHubProvider(Provider):
         )
 
 
-class OIDCProvider(Provider):
+class OIDCProvider(IdentityProvider):
     """Any OpenID Connect issuer, by discovery."""
 
     def __init__(self, config: ProviderConfig):
@@ -317,7 +317,7 @@ class OIDCProvider(Provider):
         return claims
 
 
-def provider(config: ProviderConfig) -> Provider:
+def provider(config: ProviderConfig) -> IdentityProvider:
     return GitHubProvider(config) if config.kind == "github" else OIDCProvider(config)
 
 

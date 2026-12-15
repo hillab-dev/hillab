@@ -1,4 +1,4 @@
-"""The coordinator's side of a build agent (decision 0011, section 4): send a job, wait for it,
+"""The coordinator's side of a worker (decision 0011, section 4): send a job, wait for it,
 bring its record, attachments and artifacts home.
 
 The record is the agent's, with its paths (``environment.build_dir`` is on the agent): a test
@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from jigworks.build.artifacts import ArtifactStore
+from jigworks.build.artifacts import ArtifactBlobs
 from jigworks.remote.client import AgentClient
 from jigworks.remote.protocol import AgentUnreachable
 from jigworks.station.inventory import AgentRef
@@ -33,7 +33,7 @@ UNREACHABLE_S = 600.0
 
 
 @dataclass
-class BuildAgent:
+class WorkerClient:
     """A registered agent that runs builds: what the engine sees of it."""
 
     name: str
@@ -55,7 +55,7 @@ class RemoteJobFailed(Exception):
     """The agent couldn't be asked, or lost the job: a station-kind failure, not the build's."""
 
 
-def send_source(agent: BuildAgent, blob: bytes, digest: str) -> None:
+def send_source(agent: WorkerClient, blob: bytes, digest: str) -> None:
     c = agent.client()
     if c.request("HEAD", f"/artifacts/{digest}") is None:
         return  # sent before
@@ -63,7 +63,7 @@ def send_source(agent: BuildAgent, blob: bytes, digest: str) -> None:
 
 
 def run_job(
-    agent: BuildAgent,
+    agent: WorkerClient,
     body: dict[str, Any],
     deadline: float,
     cancelled: threading.Event | None = None,
@@ -101,7 +101,7 @@ def run_job(
         time.sleep(POLL_S)
 
 
-def fetch_attachments(agent: BuildAgent, jid: str, dest: Path) -> list[str]:
+def fetch_attachments(agent: WorkerClient, jid: str, dest: Path) -> list[str]:
     """Unpack the job's attachments into ``dest``; returns their names."""
     data = _get_bytes(agent, f"/jobs/{jid}/attachments")
     dest.mkdir(parents=True, exist_ok=True)
@@ -110,7 +110,7 @@ def fetch_attachments(agent: BuildAgent, jid: str, dest: Path) -> list[str]:
         return sorted(m.name for m in tar.getmembers() if m.isfile())
 
 
-def fetch_artifact(agent: BuildAgent, artifact: str, store: ArtifactStore) -> None:
+def fetch_artifact(agent: WorkerClient, artifact: str, store: ArtifactBlobs) -> None:
     """The build's manifest and every file it names, into ``store`` (verified by hash)."""
     manifest_digest = artifact.removeprefix("sha256:")
     if not store.path(manifest_digest).exists():
@@ -122,7 +122,7 @@ def fetch_artifact(agent: BuildAgent, artifact: str, store: ArtifactStore) -> No
             _fetch_file(agent, h, store)
 
 
-def _fetch_file(agent: BuildAgent, digest: str, store: ArtifactStore) -> None:
+def _fetch_file(agent: WorkerClient, digest: str, store: ArtifactBlobs) -> None:
     dst = store.path(digest)
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_name(dst.name + ".part")
@@ -145,7 +145,7 @@ def _fetch_file(agent: BuildAgent, digest: str, store: ArtifactStore) -> None:
     tmp.replace(dst)
 
 
-def _get_bytes(agent: BuildAgent, path: str) -> bytes:
+def _get_bytes(agent: WorkerClient, path: str) -> bytes:
     req = urllib.request.Request(
         agent.url.rstrip("/") + path, headers={"Authorization": f"Bearer {agent.key}"}
     )

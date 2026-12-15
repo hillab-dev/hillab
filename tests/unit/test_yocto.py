@@ -11,7 +11,7 @@ import pytest
 from pydantic import ValidationError
 
 from jigworks.build import yocto
-from jigworks.build.artifacts import ArtifactStore
+from jigworks.build.artifacts import ArtifactBlobs
 from jigworks.build.runner import BuildContext, run_build
 from jigworks.plan.compile import compile_plan
 from jigworks.plan.models import KAS_IMAGE, Build, ContainerRuntime, Plan
@@ -137,7 +137,7 @@ def _ctx(tmp_path: Path, build: Build, job: str = "j_1") -> BuildContext:
     return BuildContext(
         plan=plan,
         plan_root=tmp_path / "proj",
-        store=ArtifactStore(tmp_path / "home" / "artifacts"),
+        store=ArtifactBlobs(tmp_path / "home" / "artifacts"),
         work=tmp_path / "home" / "work",
         run_id="r_1",
         job_id=job,

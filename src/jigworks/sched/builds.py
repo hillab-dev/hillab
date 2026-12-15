@@ -87,7 +87,7 @@ def run_job_build(eng: Engine, p: PreparedRun, js: JobState) -> None:
     prune_build_dirs(eng.home.work, eng.config.build_cache_size)
 
 
-# build agents (decision 0011, section 4) ---------------------------------------------------
+# workers (decision 0011, section 4) ---------------------------------------------------
 def source_name(eng: Engine, p: PreparedRun) -> str:
     """What names this plan to an agent's work dirs: its repo, or this host and path."""
     import socket
@@ -99,7 +99,7 @@ def worker_for_build(eng: Engine, p: PreparedRun, build: Build, target: str) -> 
     """A connected agent or worker that builds this build's system (``command`` for a
     plan's own build command), preferring one that holds its work dir; None to build
     here."""
-    offering = [a for a in eng.build_agents() if build_offer(build) in a.builds]
+    offering = [a for a in eng.connected_workers() if build_offer(build) in a.builds]
     if p.request.trust != "trusted":  # untrusted code: in a sandbox, never here
         offering = [a for a in offering if getattr(a, "sandbox", None)]
     else:
@@ -136,7 +136,7 @@ def remote(
 ) -> TestRecord | str:
     """Run a job on ``agent``: its record (with attachments and artifacts fetched), or why
     it couldn't."""
-    from jigworks.remote.buildclient import (
+    from jigworks.remote.workerclient import (
         RemoteJobFailed,
         fetch_artifact,
         fetch_attachments,

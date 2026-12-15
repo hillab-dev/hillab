@@ -36,7 +36,7 @@ runner logs, series CSVs). repro_job reruns a job's commit on the same station.
 HEARTBEAT_S = 15
 
 
-class Leases:
+class OpenLeases:
     """Leases this server took: heartbeats while it runs, ended when it stops."""
 
     def __init__(self, client: DaemonClient):
@@ -78,13 +78,13 @@ def _q(s: str) -> str:
     return quote(s, safe="")
 
 
-def build_server(client: DaemonClient) -> tuple[Any, Leases]:
+def build_server(client: DaemonClient) -> tuple[Any, OpenLeases]:
     from anyio import to_thread
     from mcp.server.mcpserver import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
     from mcp.types import ToolAnnotations
 
-    leases = Leases(client)
+    leases = OpenLeases(client)
     server = MCPServer(name="jigworks", instructions=INSTRUCTIONS)
     read_only = ToolAnnotations(read_only_hint=True, open_world_hint=False)
     writes = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)

@@ -90,11 +90,11 @@ def adopt(dm: Daemon, name: str, token_ref: str, actor: Any = None) -> dict[str,
     """Bind agent ``name`` to a token (``jigworks agent adopt``): its owner record is written
     and only that token may register the name from then on. Audited (required) first."""
     from jigworks import audit
-    from jigworks.api.tokens import TokenStore
+    from jigworks.api.tokens import TokenRegistry
     from jigworks.principal import local
     from jigworks.remote.registry import adopt_check, find_token, write_owner_record
 
-    entry = find_token(TokenStore(dm.home.tokens).list(), token_ref)
+    entry = find_token(TokenRegistry(dm.home.tokens).list(), token_ref)
     with dm._lock:
         current = {"token": owner_token(dm, name)}
         owner = adopt_check(name, entry, current)
@@ -291,7 +291,7 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
     return {"ok": True, "stations": a.stations}
 
 
-def build_agents(dm: Daemon, project: Any = UNSET) -> list[Any]:
+def connected_workers(dm: Daemon, project: Any = UNSET) -> list[Any]:
     """Connected agents that run jobs, for the engine: builds (decision 0011), tests and
     simulations (workers, decision 0015). ``project``: the run's (None: a local
     directory's); an agent whose token is restricted gets only runs it may act for."""
