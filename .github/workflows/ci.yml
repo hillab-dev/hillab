@@ -22,7 +22,7 @@ jobs:
         run: |
           sudo "$(uv run which jigworks)" netns install
           uv run jigworks netns check
-      - name: tests (pipefail: pytest's exit code, not tee's)
+      - name: "tests (pipefail: pytest's exit code, not tee's)"
         shell: bash
         run: uv run pytest -rs | tee pytest.log
       - name: tests skipped for want of a plug-in
