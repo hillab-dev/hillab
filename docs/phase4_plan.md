@@ -1,8 +1,9 @@
 # Jigworks: Phase 4 plan (the hardware loop)
 
-**Status: accepted (Dec 14 2026): scope and milestone order.** Each milestone's defaults (D49–D63) are confirmed when it starts. It answers the [drift audit](audits/2026-12-14-drift.md),
+**Status: accepted (Dec 14 2026): scope and milestone order.** Amended Dec 15 2026: the
+maintainer added M3b (the live dashboard, D64, criterion 10) after M3. Each milestone's defaults (D49–D64) are confirmed when it starts. It answers the [drift audit](audits/2026-12-14-drift.md),
 under the identity set by [decision 0019](decisions/0019-hardware-loop-identity.md). Defaults
-D49–D63 are for the maintainer to accept or change. Milestones run one at a time, and each
+D49–D64 are for the maintainer to accept or change. Milestones run one at a time, and each
 stops for the maintainer's review before the next starts (0019 §5). Each milestone gets its
 detail when it starts, as in the earlier phase plans. There are no week estimates: Phase 3
 showed that build time no longer limits scope. The order and the "done when" lines do.
@@ -44,6 +45,7 @@ What the audit found, in short:
 | 7 | pytest is the primary way to write hardware tests: `dut`, measurements, monitors and attachments as fixtures. `PhaseResult` matches OpenHTF. `t.params`, multi-dimensional measurements and `subtest` work | Unit and integration tests; every example uses pytest or the kit as a library |
 | 8 | The demo runs end to end, three times in a row: GitHub Actions builds and `submit`s to nRF, ESP32 and MCXA153 boards; a power pull is reported `broken` and retried; a muted flaky test; a laptop console; FRDM-IMX93 ptest with `dut.shell` | Scripted demo run on the bench |
 | 9 | The docs claim only what the code does | A docs review at each milestone's end; `jigworks` commands and drivers listed in docs are checked against the code in CI |
+| 10 | An operator sees the lab live in a browser and acts on it: stations, agents and their link quality, the queue, running jobs and recent runs update without a reload; drain, undrain and requalify work from the page, under the same scopes as the API. With no service plug-ins it still works, with a token | On the bench, from the maintainer's laptop: stop an agent and watch its stations go `suspect` and come back; follow a run live; drain and requalify a station. The same pages in the core-only CI job |
 
 ---
 
@@ -68,6 +70,7 @@ Numbered on from Phase 3's D39–D48.
 | D61 | Unbuilt schema | Declared but unbuilt plan values (provider `renode`; media `ieee802154`, `ethernet`, `uart`, `wifi`, `cellular`; `fail_fast`) are removed until built. `fastboot` and PPK2 are marked `experimental`; using an experimental driver prints a warning, and the record says so | M0 |
 | D62 | The record format | Bumped to v2 in M4 (case-level history key, `flaky`, `retried_pass`, `muted`, health scope). Old `results/` trees are not migrated (0019 §4); the index rebuild skips them with a count | M4 |
 | D63 | The demo | Shows: a GitHub Actions workflow in a demo repo that builds Zephyr and ESP-IDF and runs `jigworks submit`; nRF52840/5340 DK, ESP32-C3 and FRDM-MCXA153; a power pull mid-run, reported `broken` and retried on a sibling; a muted flaky test; a console opened from a laptop; FRDM-IMX93 ptest plus a pytest using `dut.shell`; the report and history. It is scripted as `tests/bench/demo.sh` with a checklist | M6 |
+| D64 | The dashboard | A plug-in named `dashboard` in the `jigworks.plugins` group (decision 0020), code under `jigworks.integrations.dashboard`, that the coordinator serves under `/ui`. It uses only the public HTTP API, so anything it shows a script can also get. Server-rendered HTML with a little JavaScript and no Node build step, so the wheel stays pure Python. Live updates from a new event stream on the API (`GET /events`, server-sent events: station, agent, run and job changes), which the CLI can use too; polling until it exists. Login is the service's browser login when that plug-in is installed; otherwise a token, kept in the browser's session. Pages: lab overview (stations by lab, state, health, last events; agents with version, drivers and link quality from D55), queue and running jobs, recent runs with links into the report, one station's history. Actions: drain, undrain, requalify, and cancelling a run (a new API route), each under its existing scope and audited when audit is installed. **Not yet:** a console in the browser (M3's streams make it possible later), leases from the page, editing inventory or config | M3b |
 
 ---
 
@@ -142,6 +145,20 @@ real plug.
 
 **Done when:** criteria 4 and 6's measuring half pass from the maintainer's laptop on a network
 other than the coordinator's.
+
+### M3b · The live dashboard
+
+Added by the maintainer (Dec 15 2026), after M3 so it can show link quality and use M3's
+streams.
+
+- D64: the `dashboard` plug-in served under `/ui`; the API's event stream (`GET /events`); a
+  route to cancel a run.
+- Pages: lab overview, agents, queue and running jobs, recent runs, a station's history.
+- Actions: drain, undrain, requalify, cancel, under the API's scopes.
+- The static report stays; the dashboard links into it rather than replacing it.
+
+**Done when:** criterion 10 passes on the bench from the maintainer's laptop, and the dashboard
+works in the core-only CI job with a token.
 
 ### M4 · Flaky tests, first-class
 
