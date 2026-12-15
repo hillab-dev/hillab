@@ -71,6 +71,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   (`ingest.py`), the history queries (`queries.py`) and the rebuild (`rebuild.py`). The queue,
   leases, station state and the poller's refs moved to `sched/state.py` (`SchedState`, on the
   index's database; `Daemon.state`). `Index` keeps its other methods.
+- `create_app` (`api/app.py`) is split: every core route is a router's (`api/run_routes.py`,
+  `station_routes.py`, `agent_routes.py`), the access checks are `api/access.py`
+  (`make_access`) and the models `api/models.py`. The OpenAPI document is unchanged.
 - Core imports no plug-in: the import-linter contract has no exceptions left, and covers every
   core module (a test checks the list).
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020).

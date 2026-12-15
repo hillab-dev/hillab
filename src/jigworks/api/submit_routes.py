@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from jigworks import policy
-from jigworks.api.app import COMMIT, REF, FiltersIn
+from jigworks.api.models import COMMIT, REF, FiltersIn
 from jigworks.principal import Principal
 from jigworks.util.urls import norm_url
 

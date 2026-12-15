@@ -1205,9 +1205,9 @@ def test_need_asks_a_person_for_a_fresh_login_on_every_sensitive_route():
     """need() itself checks freshness, so no route with a sensitive action can forget it."""
     import inspect
 
-    from jigworks.api import app as app_mod
+    from jigworks.api import access
 
-    src = inspect.getsource(app_mod.create_app)
+    src = inspect.getsource(access.make_access)
     need_src = src[src.index("def need(") : src.index("read = Depends(need(")]
     assert "require_fresh(p, action, daemon.config)" in need_src
 
