@@ -21,11 +21,9 @@ from typer.testing import CliRunner
 
 from jigworks import audit
 from jigworks.api.app import create_app
-from jigworks.api.auth_routes import safe_next
 from jigworks.api.tokens import TokenStore
 from jigworks.audit import AuditUnavailable
 from jigworks.cli import app as cli_app
-from jigworks.cli import login as cli_login
 from jigworks.home import (
     AllowConfig,
     ApiConfig,
@@ -36,8 +34,10 @@ from jigworks.home import (
 )
 from jigworks.principal import Principal, from_token
 from jigworks.sched.daemon import Daemon
+from jigworks.service.auth import cli as cli_login
 from jigworks.service.auth import credentials, oidc, roles
 from jigworks.service.auth import sessions as sessions_mod
+from jigworks.service.auth.routes import safe_next
 from jigworks.service.auth.sessions import COOKIE, CSRF_HEADER, require_fresh, session_t
 from tests.helpers.fake_idp import CLIENT_ID, CLIENT_SECRET, FakeIdP, fake_idp
 
@@ -134,6 +134,7 @@ def writes(b: TestClient) -> dict[str, str]:
 
 
 # ------------------------------------------------------------------ web login
+@pytest.mark.plugin("auth")
 def test_web_login_through_oidc(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -155,6 +156,7 @@ def test_web_login_through_oidc(started, idp):
     assert events[0]["details"]["via"] == "web"
 
 
+@pytest.mark.plugin("auth")
 def test_web_login_through_github(started, idp):
     d = started(auth_config(idp, provider_cfg(idp, "github")))
     b = browser(d)
@@ -171,6 +173,7 @@ def test_web_login_through_github(started, idp):
     assert s["groups"] == ["acme", "acme/fw"]
 
 
+@pytest.mark.plugin("auth")
 def test_the_redirect_uri_comes_from_public_url_not_the_host_header(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -179,6 +182,7 @@ def test_the_redirect_uri_comes_from_public_url_not_the_host_header(started, idp
     assert q["redirect_uri"] == [f"{PUBLIC}/auth/callback/corp"]
 
 
+@pytest.mark.plugin("auth")
 def test_several_providers_get_a_choice(started, idp):
     d = started(auth_config(idp, provider_cfg(idp), provider_cfg(idp, "github")))
     r = browser(d).get("/auth/login", params={"next": "//evil.example"})
@@ -210,12 +214,14 @@ def test_next_keeps_a_local_path():
     assert safe_next("/runs/r_1?x=1") == "/runs/r_1?x=1"
 
 
+@pytest.mark.plugin("auth")
 def test_open_redirect_is_refused_end_to_end(started, idp):
     d = started(auth_config(idp))
     r = web_login(browser(d), idp, nxt="//evil.example/steal")
     assert r.status_code == 302 and r.headers["location"] == "/"
 
 
+@pytest.mark.plugin("auth")
 def test_next_is_never_read_from_the_callback(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -225,6 +231,7 @@ def test_next_is_never_read_from_the_callback(started, idp):
     assert r.headers["location"] == "/mine"
 
 
+@pytest.mark.plugin("auth")
 def test_a_replayed_state_is_refused(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -242,6 +249,7 @@ def test_a_replayed_state_is_refused(started, idp):
     assert events[0]["details"]["reason"] == "bad_state"
 
 
+@pytest.mark.plugin("auth")
 def test_a_state_from_another_browser_is_refused(started, idp):
     """The state is bound to the browser that started the login (its login cookie)."""
     d = started(auth_config(idp))
@@ -253,6 +261,7 @@ def test_a_state_from_another_browser_is_refused(started, idp):
     assert me(other).status_code == 401
 
 
+@pytest.mark.plugin("auth")
 def test_an_expired_state_is_refused(started, idp, clock):
     d = started(auth_config(idp))
     b = browser(d)
@@ -262,6 +271,7 @@ def test_an_expired_state_is_refused(started, idp, clock):
     assert b.get(f"{back.path}?{back.query}").status_code == 403
 
 
+@pytest.mark.plugin("auth")
 @pytest.mark.parametrize(
     ("misbehave", "reason"),
     [
@@ -284,6 +294,7 @@ def test_a_bad_answer_from_the_provider_is_refused(started, idp, misbehave, reas
     assert [(e["kind"], e["details"]["reason"]) for e in events] == [("auth.login_failed", reason)]
 
 
+@pytest.mark.plugin("auth")
 def test_a_reused_code_is_refused(started, idp):
     d = started(auth_config(idp, provider_cfg(idp, "github")))
     b = browser(d)
@@ -301,6 +312,7 @@ def test_a_reused_code_is_refused(started, idp):
     assert events[0]["details"]["reason"] == "code_rejected"
 
 
+@pytest.mark.plugin("auth")
 def test_the_allow_list_is_checked_at_login(started, idp):
     d = started(auth_config(idp, provider_cfg(idp, users=["id/bob"])))
     b = browser(d)
@@ -313,6 +325,7 @@ def test_the_allow_list_is_checked_at_login(started, idp):
     assert events[0]["details"]["reason"] == "not_allowed"
 
 
+@pytest.mark.plugin("auth")
 def test_the_allow_list_is_checked_again_after_a_config_change(started, idp):
     cfg = auth_config(idp)
     d = started(cfg)
@@ -367,6 +380,7 @@ def test_github_teams_and_orgs_allow():
 
 
 # ------------------------------------------------------------------ sessions
+@pytest.mark.plugin("auth")
 def test_only_the_session_hash_is_stored(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -380,6 +394,7 @@ def test_only_the_session_hash_is_stored(started, idp):
     assert rows[0]["sha256"] == sessions_mod.sha256(secret)
 
 
+@pytest.mark.plugin("auth")
 def test_a_person_without_roles_may_do_nothing(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -389,6 +404,7 @@ def test_a_person_without_roles_may_do_nothing(started, idp):
     assert b.get("/auth/sessions").status_code == 403
 
 
+@pytest.mark.plugin("auth")
 def test_a_session_works_as_a_bearer_too(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -402,6 +418,7 @@ def test_a_session_works_as_a_bearer_too(started, idp):
     )
 
 
+@pytest.mark.plugin("auth")
 def test_roles_grants_is_used_when_it_exists(started, idp, monkeypatch):
     """Stream C's ``roles.grants`` fills a person's rights; the session calls it."""
 
@@ -418,6 +435,7 @@ def test_roles_grants_is_used_when_it_exists(started, idp, monkeypatch):
     assert me(b).json()["roles"] == ["viewer:x"]
 
 
+@pytest.mark.plugin("auth")
 def test_web_sessions_expire_when_idle(started, idp, clock):
     d = started(auth_config(idp))
     b = browser(d)
@@ -430,6 +448,7 @@ def test_web_sessions_expire_when_idle(started, idp, clock):
     assert me(b).status_code == 401
 
 
+@pytest.mark.plugin("auth")
 def test_web_sessions_expire_after_their_lifetime_even_in_use(started, idp, clock):
     d = started(auth_config(idp))
     b = browser(d)
@@ -442,6 +461,7 @@ def test_web_sessions_expire_after_their_lifetime_even_in_use(started, idp, cloc
     assert me(b).status_code == 401
 
 
+@pytest.mark.plugin("auth")
 def test_cli_sessions_have_no_idle_limit_but_expire(started, idp, clock):
     d = started(auth_config(idp))
     ident = oidc.Identity(
@@ -457,6 +477,7 @@ def test_cli_sessions_have_no_idle_limit_but_expire(started, idp, clock):
     assert cli.get("/auth/session", headers=h).status_code == 401
 
 
+@pytest.mark.plugin("auth")
 def test_session_lifetimes_come_from_config(started, idp, clock):
     cfg = auth_config(idp)
     cfg = cfg.model_copy(
@@ -469,6 +490,7 @@ def test_session_lifetimes_come_from_config(started, idp, clock):
     assert me(b).status_code == 401
 
 
+@pytest.mark.plugin("auth")
 def test_last_seen_is_written_at_most_once_a_minute(started, idp, clock):
     d = started(auth_config(idp))
     b = browser(d)
@@ -483,6 +505,7 @@ def test_last_seen_is_written_at_most_once_a_minute(started, idp, clock):
     assert d.sessions.get(sid)["last_seen_at"] == clock[0]
 
 
+@pytest.mark.plugin("auth")
 def test_expired_sessions_are_swept(started, idp, clock):
     d = started(auth_config(idp))
     b = browser(d)
@@ -494,6 +517,7 @@ def test_expired_sessions_are_swept(started, idp, clock):
 
 
 # ------------------------------------------------------------------ CSRF
+@pytest.mark.plugin("auth")
 def test_cookie_writes_need_the_csrf_header_and_origin(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -512,6 +536,7 @@ def test_cookie_writes_need_the_csrf_header_and_origin(started, idp):
     assert me(b).status_code == 401
 
 
+@pytest.mark.plugin("auth")
 def test_csrf_is_checked_on_routes_behind_need(started, idp, monkeypatch):
     """The app's ``need()`` calls check_csrf for cookie requests."""
     from dataclasses import replace
@@ -532,6 +557,7 @@ def test_csrf_is_checked_on_routes_behind_need(started, idp, monkeypatch):
     assert me(b).status_code == 401
 
 
+@pytest.mark.plugin("auth")
 def test_bearer_requests_are_exempt_from_csrf(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -542,6 +568,7 @@ def test_bearer_requests_are_exempt_from_csrf(started, idp):
     assert r.status_code == 200
 
 
+@pytest.mark.plugin("auth")
 def test_websocket_upgrades_with_a_cookie_need_csrf(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -559,6 +586,7 @@ def test_websocket_upgrades_with_a_cookie_need_csrf(started, idp):
 
 
 # ------------------------------------------------------------------ logout and revocation
+@pytest.mark.plugin("auth")
 def test_logout_ends_only_this_session_and_all_ends_every_one(started, idp):
     d = started(auth_config(idp))
     one, two, three = browser(d), browser(d), browser(d)
@@ -577,6 +605,7 @@ def test_logout_ends_only_this_session_and_all_ends_every_one(started, idp):
     assert me(two).status_code == 401 and me(three).status_code == 401
 
 
+@pytest.mark.plugin("auth")
 def test_logout_all_revokes_and_says_so_without_the_audit_log(started, idp, caplog):
     """Revocation goes ahead without its audit event (as ``token revoke``): taking access away
     matters more than the record. The answer is an error saying it wasn't recorded."""
@@ -604,6 +633,7 @@ def test_logout_all_revokes_and_says_so_without_the_audit_log(started, idp, capl
     assert any("isn't in the audit log" in m for m in caplog.messages)
 
 
+@pytest.mark.plugin("auth")
 def test_an_admin_revoke_takes_effect_on_the_next_request(started, idp, home):
     d = started(auth_config(idp))
     b = browser(d)
@@ -624,6 +654,7 @@ def test_an_admin_revoke_takes_effect_on_the_next_request(started, idp, home):
     assert ops.get("/auth/sessions", headers=h).json() == []
 
 
+@pytest.mark.plugin("auth")
 def test_an_admin_revoke_revokes_and_says_so_without_the_audit_log(started, idp, home, caplog):
     """If auth.session_revoked can't be written, the session is revoked anyway, and the
     answer is an error saying the revocation isn't recorded."""
@@ -650,6 +681,7 @@ def test_an_admin_revoke_revokes_and_says_so_without_the_audit_log(started, idp,
     assert any("isn't in the audit log" in m for m in caplog.messages)
 
 
+@pytest.mark.plugin("auth")
 def test_managing_sessions_needs_admin(started, idp, home):
     d = started(auth_config(idp))
     _, reader = TokenStore(home.tokens).create("r", ["read", "lab"])
@@ -680,6 +712,7 @@ def test_require_fresh(clock):
         require_fresh(Principal(kind="person", id="x", name="x"), "approve", cfg)
 
 
+@pytest.mark.plugin("auth")
 def test_managing_sessions_needs_a_fresh_login(started, idp, monkeypatch, clock):
     from dataclasses import replace
 
@@ -699,6 +732,7 @@ def test_managing_sessions_needs_a_fresh_login(started, idp, monkeypatch, clock)
 
 
 # ------------------------------------------------------------------ tokens and no auth
+@pytest.mark.plugin("auth")
 def test_tokens_still_work_with_auth(started, idp, home):
     d = started(auth_config(idp))
     _, secret = TokenStore(home.tokens).create("ci", ["read"])
@@ -752,6 +786,7 @@ def poll(c: TestClient, start: dict):
     return c.post("/auth/device/token", json={"device_code": start["device_code"]})
 
 
+@pytest.mark.plugin("auth")
 def test_device_flow(started, idp, clock):
     d = started(auth_config(idp))
     cli = browser(d)
@@ -784,6 +819,7 @@ def test_device_flow(started, idp, clock):
     assert poll(cli, start).json()["error"] == "expired_token"  # used once
 
 
+@pytest.mark.plugin("auth")
 def test_device_flow_denied(started, idp):
     d = started(auth_config(idp))
     cli, b = browser(d), browser(d)
@@ -793,6 +829,7 @@ def test_device_flow_denied(started, idp):
     assert poll(cli, start).json()["error"] == "access_denied"
 
 
+@pytest.mark.plugin("auth")
 def test_device_approval_needs_csrf_and_origin(started, idp):
     d = started(auth_config(idp))
     cli, b = browser(d), browser(d)
@@ -809,6 +846,7 @@ def test_device_approval_needs_csrf_and_origin(started, idp):
     assert poll(cli, start).json()["error"] == "authorization_pending"
 
 
+@pytest.mark.plugin("auth")
 def test_device_codes_expire(started, idp, clock):
     d = started(auth_config(idp))
     cli, b = browser(d), browser(d)
@@ -819,6 +857,7 @@ def test_device_codes_expire(started, idp, clock):
     assert poll(cli, start).json()["error"] == "expired_token"
 
 
+@pytest.mark.plugin("auth")
 def test_device_approval_rechecks_the_approver(started, idp):
     """A session revoked between approval and the CLI's poll gives no session."""
     d = started(auth_config(idp))
@@ -830,6 +869,7 @@ def test_device_approval_rechecks_the_approver(started, idp):
     assert poll(cli, start).json()["error"] == "access_denied"
 
 
+@pytest.mark.plugin("auth")
 def test_an_unknown_user_code_shows_the_form(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -840,6 +880,7 @@ def test_an_unknown_user_code_shows_the_form(started, idp):
 
 
 # ------------------------------------------------------------------ no secret leaks
+@pytest.mark.plugin("auth")
 def test_no_secret_reaches_the_log_or_the_audit_log(started, idp, caplog):
     d = started(auth_config(idp))
     b, cli = browser(d), browser(d)
@@ -903,6 +944,7 @@ def test_a_good_auth_config_passes():
     assert errors_of(public_url="http://localhost:8470/") == ""
 
 
+@pytest.mark.plugin("auth")
 @pytest.mark.parametrize(
     ("auth", "message"),
     [
@@ -1008,6 +1050,7 @@ def test_credentials_file(xdg):
     assert [f for f in os.listdir(p.parent) if f.endswith(".tmp")] == []
 
 
+@pytest.mark.plugin("auth")
 def test_jigworks_token_wins_over_a_session(xdg, monkeypatch):
     from jigworks.sched.client import credential_for
 
@@ -1038,6 +1081,7 @@ def browser_side(d: Daemon, idp: FakeIdP, public: str, done: list) -> None:
         done.append(e)
 
 
+@pytest.mark.plugin("auth")
 def test_cli_login_whoami_logout(started, idp, xdg, monkeypatch):
     port = free_port()
     public = f"http://127.0.0.1:{port}"
@@ -1068,6 +1112,7 @@ def test_cli_login_whoami_logout(started, idp, xdg, monkeypatch):
     assert r.exit_code == 2 and "not logged in" in r.output
 
 
+@pytest.mark.plugin("auth")
 def test_cli_session_list_and_revoke(started, idp, xdg, home):
     port = free_port()
     public = f"http://127.0.0.1:{port}"
@@ -1087,6 +1132,7 @@ def test_cli_session_list_and_revoke(started, idp, xdg, home):
     assert c.get("/auth/session", headers={"Authorization": f"Bearer {victim}"}).status_code == 401
 
 
+@pytest.mark.plugin("auth")
 def test_cli_logout_without_the_server_still_forgets_the_session(xdg):
     url = f"http://127.0.0.1:{free_port()}"
     credentials.save(url, {"session": "jwsess_a", "expires_at": None})
@@ -1096,6 +1142,7 @@ def test_cli_logout_without_the_server_still_forgets_the_session(xdg):
     assert credentials.load(url) is None
 
 
+@pytest.mark.plugin("auth")
 def test_cli_whoami_on_the_socket(xdg):
     import getpass
 
@@ -1103,6 +1150,7 @@ def test_cli_whoami_on_the_socket(xdg):
     assert r.exit_code == 0 and r.output.strip() == f"local ({getpass.getuser()})"
 
 
+@pytest.mark.plugin("auth")
 def test_cli_login_obeys_slow_down(xdg, monkeypatch):
     from jigworks.sched.client import DaemonError
 
@@ -1131,6 +1179,7 @@ def test_cli_login_obeys_slow_down(xdg, monkeypatch):
     assert credentials.load("https://ci") == "jwsess_z"
 
 
+@pytest.mark.plugin("auth")
 def test_cli_login_reports_a_denial(xdg, monkeypatch):
     from jigworks.sched.client import DaemonError
 
@@ -1163,6 +1212,7 @@ def test_need_asks_a_person_for_a_fresh_login_on_every_sensitive_route():
     assert "require_fresh(p, action, daemon.config)" in need_src
 
 
+@pytest.mark.plugin("auth")
 def test_the_root_page_says_who_is_logged_in(started, idp):
     """A login with no ``next`` lands on ``/``: it used to be a 404 (bench, 0.15.0)."""
     d = started(auth_config(idp))

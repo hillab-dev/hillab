@@ -16,12 +16,11 @@ from urllib.parse import urlsplit
 import typer
 
 from jigworks import __version__
-from jigworks.cli import JsonOpt, app
+from jigworks.cli import JsonOpt
 from jigworks.cli.output import emit_json
 from jigworks.service.auth import credentials
 
 session_app = typer.Typer(help="People's sessions on a coordinator.", no_args_is_help=True)
-app.add_typer(session_app, name="session")
 
 UrlOpt = Annotated[
     str | None,
@@ -70,7 +69,6 @@ def _fail(e: Exception) -> typer.Exit:
     return typer.Exit(1)
 
 
-@app.command("login")
 def login(
     url: Annotated[
         str, typer.Option("--url", help="The coordinator, e.g. https://ci.example.com.")
@@ -135,7 +133,6 @@ def login(
     typer.echo(f"Logged in to {url} as {got.get('person')} until {got['expires_at']}.")
 
 
-@app.command("logout")
 def logout(
     url: UrlOpt = None,
     all_: Annotated[
@@ -168,7 +165,6 @@ def logout(
         typer.echo(f"Logged out of {target}.")
 
 
-@app.command("whoami")
 def whoami(url: UrlOpt = None, json_out: JsonOpt = False) -> None:
     """Who the coordinator thinks you are, and your roles. Without ``--url``: this machine's
     daemon, over its Unix socket, where you are its own user."""

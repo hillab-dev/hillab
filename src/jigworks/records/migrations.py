@@ -77,12 +77,11 @@ CURRENT = MIGRATIONS[-1][0]
 
 def _metadatas() -> list[Any]:
     """Every table on the index's engine: the index's own, then installed plug-ins' (the audit
-    log's), then sessions'."""
+    log's, auth's sessions)."""
     from jigworks import plugins
     from jigworks.records.index import metadata
-    from jigworks.service.auth.sessions import session_meta
 
-    return [metadata, *plugins.metadata(), session_meta]
+    return [metadata, *plugins.metadata()]
 
 
 def _read_version(conn: Connection) -> int | None:

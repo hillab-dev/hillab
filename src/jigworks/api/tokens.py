@@ -20,10 +20,12 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import secrets
 import threading
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -146,3 +148,24 @@ def may_project(entry: TokenEntry | None, project: str | None) -> bool:
 
 def restricted(entry: TokenEntry | None) -> bool:
     return entry is not None and (entry.labs is not None or entry.projects is not None)
+
+
+def token_warnings(config: Any, tokens: Path) -> list[str]:
+    """Tokens (``tokens.json``) that name a project or lab the config doesn't know."""
+    from jigworks.home import repo_project
+
+    try:
+        data: dict[str, Any] = json.loads(tokens.read_text())
+    except (FileNotFoundError, ValueError):
+        return []
+    projects = {repo_project(r) for r in config.repos}
+    labs = {lab.id for lab in config.labs}
+    out: list[str] = []
+    for t in data.get("tokens", []):
+        for p in t.get("projects") or []:
+            if p not in projects:
+                out.append(f"token {t.get('name')!r} names project {p!r}, which no repo is")
+        for lab in t.get("labs") or []:
+            if lab not in labs:
+                out.append(f"token {t.get('name')!r} names lab {lab!r}, which labs: doesn't list")
+    return out

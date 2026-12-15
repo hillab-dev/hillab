@@ -57,6 +57,7 @@ def _cli_session(d, b) -> str:
 
 
 # ------------------------------------------------------------------ device approval
+@pytest.mark.plugin("auth")
 def test_only_a_web_session_approves_a_device(started, idp, clock):
     """A CLI session put in the browser's cookie can't approve another CLI (page or POST)."""
     d = started(auth_config(idp))
@@ -75,6 +76,7 @@ def test_only_a_web_session_approves_a_device(started, idp, clock):
     assert d.sessions.device_by_user_code(start["user_code"]).status == "pending"
 
 
+@pytest.mark.plugin("auth")
 def test_a_cli_session_never_outlives_or_refreshes_its_approver(started, idp, clock):
     """The CLI session ends by the approver's expiry and keeps the approver's login time."""
     d = started(auth_config(idp))
@@ -91,6 +93,7 @@ def test_a_cli_session_never_outlives_or_refreshes_its_approver(started, idp, cl
     assert cli["authenticated_at"] == web["authenticated_at"]
 
 
+@pytest.mark.plugin("auth")
 def test_a_device_approval_chain_ends_with_the_first_login(started, idp, clock):
     """The review's chain: each CLI session approving the next. It must stop working."""
     d = started(auth_config(idp))
@@ -177,6 +180,7 @@ def test_github_allow_users_lists_logins_not_emails(idp):
 
 
 # ------------------------------------------------------------------ CSRF and empty bearers
+@pytest.mark.plugin("auth")
 def test_an_empty_bearer_header_is_401_not_the_cookie(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
@@ -289,6 +293,7 @@ def test_allow_list_user_names_are_pinned_to_ids(tmp_path):
     assert not ok("2")
 
 
+@pytest.mark.plugin("auth")
 def test_a_renamed_org_ends_live_sessions(started, idp, home):
     """The allow-list is checked on every request, with the pins."""
     d = started(auth_config(idp, provider_cfg(idp, "github")))
@@ -304,6 +309,7 @@ def test_a_renamed_org_ends_live_sessions(started, idp, home):
 
 
 # ------------------------------------------------------------------ role subjects
+@pytest.mark.plugin("auth")
 def test_an_oidc_login_subject_is_a_config_error():
     cfg = Config.model_construct(
         auth=AuthConfig(
@@ -335,13 +341,14 @@ def test_a_forge_actor_with_an_author_id_is_named_by_it():
 
 
 # ------------------------------------------------------------------ the CLI's login transport
+@pytest.mark.plugin("auth")
 @pytest.mark.parametrize("url", ["http://ci.example.com", "http://10.0.0.5:8470", "ci.example"])
 def test_cli_login_refuses_plain_http_to_another_machine(xdg, monkeypatch, url):
     """The device flow's answer carries a session: refused before anything is sent."""
     from typer.testing import CliRunner
 
     from jigworks.cli import app as cli_app
-    from jigworks.cli import login as cli_login
+    from jigworks.service.auth import cli as cli_login
     from jigworks.service.auth import credentials
 
     sent: list[str] = []
@@ -358,6 +365,7 @@ def test_cli_login_refuses_plain_http_to_another_machine(xdg, monkeypatch, url):
     assert credentials.load(url) is None
 
 
+@pytest.mark.plugin("auth")
 @pytest.mark.parametrize(
     "url", ["https://ci.example.com", "http://127.0.0.1:8470", "http://localhost"]
 )
@@ -365,8 +373,8 @@ def test_cli_login_goes_ahead_over_https_or_loopback(xdg, monkeypatch, url):
     from typer.testing import CliRunner
 
     from jigworks.cli import app as cli_app
-    from jigworks.cli import login as cli_login
     from jigworks.sched.client import DaemonError
+    from jigworks.service.auth import cli as cli_login
 
     sent: list[str] = []
 
@@ -391,6 +399,7 @@ def _oidc_auth(users: list[str], kind: str = "oidc") -> dict:
     }
 
 
+@pytest.mark.plugin("auth")
 def test_oidc_allow_users_lists_verified_emails_or_subjects_not_names():
     """An OIDC provider's preferred_username may be anyone's to set: a bare name in
     allow.users is a config error; an email or id/<sub> is fine (GitHub logins still are)."""

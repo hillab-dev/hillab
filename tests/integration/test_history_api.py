@@ -140,6 +140,7 @@ def seen(client: TestClient, headers: dict[str, str]) -> SimpleNamespace:
     )
 
 
+@pytest.mark.plugin("auth")
 def test_the_socket_and_an_admin_see_everything(world):
     for client, headers in (
         (TestClient(create_app(world.d, tcp=False)), {}),
@@ -161,6 +162,7 @@ def test_the_socket_and_an_admin_see_everything(world):
         assert any(b["state"] == "leased" and b.get("by") == "root" for b in got.bands)
 
 
+@pytest.mark.plugin("auth")
 def test_a_project_viewer_sees_its_series_and_others_as_busy(world):
     got = seen(*as_person(world, "demo-view"))
     assert got.projects == ["demo"] and got.series == {("demo", 1)}
@@ -178,6 +180,7 @@ def test_a_project_viewer_sees_its_series_and_others_as_busy(world):
     assert busy and all(set(b) == {"lane", "start", "end", "status"} for b in busy)
 
 
+@pytest.mark.plugin("auth")
 @pytest.mark.parametrize("who", ["token", "lab-admin"])
 def test_a_lab_restricted_caller_sees_that_labs_lanes_and_jobs(world, who):
     client, headers = (
@@ -194,6 +197,7 @@ def test_a_lab_restricted_caller_sees_that_labs_lanes_and_jobs(world, who):
     assert r["series"][0]["rows"][0]["job_id"] == hw(world.runs["other-b"]).job_id
 
 
+@pytest.mark.plugin("auth")
 def test_an_outsider_gets_404_and_nothing(world):
     got = seen(*as_person(world, "outsider"))  # maintainer of a project with no runs
     assert (
@@ -208,6 +212,7 @@ def test_an_outsider_gets_404_and_nothing(world):
     assert bars and {b["status"] for b in bars} == {"busy"}
 
 
+@pytest.mark.plugin("auth")
 def test_runs_filter_by_policy_project_not_plan_name(world):
     client = TestClient(create_app(world.d, tcp=False))
     ids = lambda p: {r["id"] for r in client.get("/runs", params={"project": p}).json()}  # noqa: E731

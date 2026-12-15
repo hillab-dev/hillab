@@ -322,6 +322,7 @@ def test_post_runs_over_tcp_cannot_choose_push_to_get_a_main_only_secret(
         d.stop()
 
 
+@pytest.mark.plugin("auth")
 def test_submit_needs_a_developer_of_the_project_not_a_viewer(tmp_path):
     from datetime import UTC, datetime
     from types import SimpleNamespace
@@ -443,6 +444,7 @@ def test_the_daemon_client_never_follows_a_redirect_with_its_credential(redirect
     assert seen == {}
 
 
+@pytest.mark.plugin("auth")
 def test_a_session_never_goes_over_plain_http_to_another_machine(monkeypatch, capsys):
     from jigworks.sched.client import DaemonClient, DaemonError, check_transport
 

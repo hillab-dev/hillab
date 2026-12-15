@@ -1308,7 +1308,6 @@ class Index:
         The caller holds the writer lock; the queue, leases and poll state start empty, so runs
         left queued or running need ``store.settle_unfinished``."""
         from jigworks.records.writer import ResultsTree
-        from jigworks.service.auth.sessions import session_t
 
         if store_id is None:
             sid_file = results_root / ".store-id"
@@ -1316,8 +1315,9 @@ class Index:
         previous = _drop(path)
         idx = cls(path)
         if previous is not None and previous != store_id:
-            with idx._lock, idx.engine.begin() as c:  # another results tree's logins
-                c.execute(delete(session_t))
+            from jigworks import plugins
+
+            plugins.index_foreign(idx)  # another results tree's: its logins (auth)
         tree = ResultsTree(results_root)
         for run_id in tree.run_ids():
             try:

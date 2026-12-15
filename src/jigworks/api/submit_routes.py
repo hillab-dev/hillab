@@ -14,10 +14,10 @@ from typing import Any, get_args
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from jigworks import policy
 from jigworks.api.app import COMMIT, REF, FiltersIn
 from jigworks.integrations import webhooks
 from jigworks.principal import Principal
-from jigworks.service.auth import policy
 
 log = logging.getLogger(__name__)
 

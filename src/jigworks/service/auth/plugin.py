@@ -1,0 +1,84 @@
+"""Login and people as a plug-in (decision 0020): OIDC providers, sessions, the roles config
+gives people, ``/auth/*`` and ``jigworks login``. Active with ``auth:`` in ``config.yaml``.
+What a principal may do is core's (``jigworks.policy``)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+class AuthPlugin:
+    name = "auth"
+
+    def configured(self, config: Any) -> bool:
+        return config.auth is not None
+
+    def daemon_init(self, daemon: Any) -> None:
+        from jigworks.service.auth.sessions import SessionStore
+
+        daemon.sessions = SessionStore(daemon)
+
+    def identify(self, daemon: Any, request: Any, bearer: str, caller: list[Any]) -> Any:
+        """A session, by ``Authorization: Bearer jwsess_...`` or the browser's cookie (with
+        its CSRF check); None for any other credential."""
+        from fastapi import HTTPException
+
+        from jigworks.service.auth.sessions import COOKIE, SESSION_PREFIX
+
+        sessions = getattr(daemon, "sessions", None)
+        if sessions is None:
+            return None  # no login here: a session-shaped credential is nobody's
+        if not (bearer.startswith(SESSION_PREFIX) or (not bearer and request.cookies.get(COOKIE))):
+            return None
+        p = sessions.resolve(request, bearer or None)
+        if p is None:
+            raise HTTPException(401, "a valid token is required (Authorization: Bearer ...)")
+        caller.append(p)
+        why = sessions.check_csrf(request, p, via_bearer=bool(bearer))
+        if why:
+            raise HTTPException(403, why)
+        return p
+
+    def require_fresh(self, principal: Any, action: str, config: Any) -> None:
+        from jigworks.service.auth.sessions import require_fresh
+
+        require_fresh(principal, action, config)
+
+    def config_errors(self, config: Any) -> list[str]:
+        from jigworks.service.auth import oidc, roles
+
+        return [*roles.validate_config(config), *oidc.validate_config(config)]
+
+    def metadata(self) -> list[Any]:
+        from jigworks.service.auth.sessions import session_meta
+
+        return [session_meta]
+
+    def index_foreign(self, index: Any) -> None:
+        from sqlalchemy import delete
+
+        from jigworks.service.auth.sessions import session_t
+
+        with index._lock, index.engine.begin() as c:  # another results tree's logins
+            c.execute(delete(session_t))
+
+    def stored_credential(self, url: str) -> str | None:
+        from jigworks.service.auth import credentials
+
+        return credentials.load(url)
+
+    def routers(self, daemon: Any, need: Any, *, tcp: bool) -> list[Any]:
+        from jigworks.service.auth.routes import router
+
+        return [router(daemon, need, tcp=tcp)]
+
+    def commands(self, app: Any) -> None:
+        from jigworks.service.auth.cli import login, logout, session_app, whoami
+
+        app.command("login")(login)
+        app.command("logout")(logout)
+        app.command("whoami")(whoami)
+        app.add_typer(session_app, name="session")
+
+
+plugin = AuthPlugin()

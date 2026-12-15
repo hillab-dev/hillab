@@ -21,18 +21,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from jigworks import __version__
+from jigworks import __version__, plugins, policy
 from jigworks.api import visibility
 from jigworks.api.tokens import TokenStore
 from jigworks.audit import AuditUnavailable
 from jigworks.integrations import webhooks
+from jigworks.policy import restricted
 from jigworks.principal import Principal, from_token
 from jigworks.principal import local as local_principal
 from jigworks.records.models import RunRecord, TestRecord
 from jigworks.remote.tunnel import add_tunnel_route
-from jigworks.service.auth import policy
-from jigworks.service.auth.policy import restricted
-from jigworks.service.auth.sessions import COOKIE, SESSION_PREFIX
 from jigworks.service.workers.proxy import add_station_proxy
 
 if TYPE_CHECKING:
@@ -284,16 +282,9 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                     raise HTTPException(
                         401, "a valid token is required (Authorization: Bearer ...)"
                     )
-            p: Principal | None = None
-            sessions = getattr(daemon, "sessions", None)
-            if bearer.startswith(SESSION_PREFIX) or (not bearer and request.cookies.get(COOKIE)):
-                p = sessions.resolve(request, bearer or None) if sessions is not None else None
-                if p is not None and sessions is not None:
-                    caller.append(p)
-                    why = sessions.check_csrf(request, p, via_bearer=bool(bearer))
-                    if why:
-                        raise HTTPException(403, why)
-            elif bearer:
+            # a plug-in's credential first (auth: a session, by bearer or cookie), then a token
+            p: Principal | None = plugins.identify(daemon, request, bearer, caller)
+            if p is None and bearer:
                 entry = store.check(bearer)
                 p = from_token(entry) if entry is not None else None
             if p is None:
@@ -301,9 +292,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             if not caller:
                 caller.append(p)
             if p.kind == "person":  # sensitive actions need a recent login (0016, 3.3)
-                from jigworks.service.auth.sessions import require_fresh
-
-                require_fresh(p, action, daemon.config)
+                plugins.require_fresh(p, action, daemon.config)
             if not policy.may(p, action):
                 if p.kind == "token":
                     raise HTTPException(403, f"token {p.name!r} lacks scope {scope_name!r}")
@@ -909,9 +898,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return HookResult(action="ignored", repo=repo.url, reason=reason)
 
     # each M4 and M5 stream's routes (decisions 0016, 0017): their own files, included here
-    from jigworks import plugins
     from jigworks.api import (
-        auth_routes,
         history_routes,
         ops_routes,
         store_routes,
@@ -920,7 +907,6 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     _document_scopes(app.routes)
     for routes in (
-        auth_routes,
         submit_routes,
         history_routes,
         store_routes,

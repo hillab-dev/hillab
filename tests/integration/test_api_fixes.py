@@ -50,6 +50,7 @@ def stub(sessions: Any) -> Any:
     )
 
 
+@pytest.mark.plugin("auth")
 @pytest.mark.parametrize("header", ["Bearer ", "Bearer", "Bearer    ", "Basic dXNlcjpwdw==", "x"])
 def test_an_authorization_header_that_is_no_bearer_is_401_not_the_cookie(header):
     """A present Authorization header must carry a bearer: never fall through to the cookie

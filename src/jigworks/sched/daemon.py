@@ -24,6 +24,7 @@ from jigworks import store as store_hooks
 from jigworks.git.mirror import GitError, Mirror
 from jigworks.home import Config, Home
 from jigworks.plan.compile import Filters
+from jigworks.policy import UNSET
 from jigworks.records.index import Index
 from jigworks.records.models import RunRecord
 from jigworks.records.writer import ResultsTree
@@ -35,7 +36,6 @@ from jigworks.sched.health import HealthKeeper
 from jigworks.sched.operator import OperatorError
 from jigworks.sched.projects import row_project
 from jigworks.sched.stations import StationBook
-from jigworks.service.auth.policy import UNSET
 from jigworks.station.inventory import Inventory
 from jigworks.util.ids import new_id
 from jigworks.util.timefmt import parse_duration
@@ -390,18 +390,18 @@ class Daemon:
         self.grants = Grants()  # attempts' tokens for the station proxy (decision 0015)
         # people's sessions and secrets for trusted runs (decision 0016)
         from jigworks.secrets import Broker
-        from jigworks.service.auth.sessions import SessionStore
 
-        self.sessions: SessionStore | None = SessionStore(self) if config.auth else None
+        self.sessions: Any = None  # people's logins: the auth plug-in's (daemon_init)
         self.secrets: Broker = plugins.secrets_broker(config, self.home)
         self.agents_dir = self.home.root / "agents"
         self._load_agent_files()
+        plugins.daemon_init(self)
 
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
         self.writer.acquire("daemon")
         self.writer.watch(self.stop_event)  # PostgreSQL: the lock lost stops the daemon
-        from jigworks.service.auth.roles import token_warnings
+        from jigworks.api.tokens import token_warnings
 
         for w in token_warnings(self.config, self.home.tokens):
             log.warning("tokens: %s", w)
@@ -1078,6 +1078,7 @@ class Daemon:
         (decision 0016), for the audit log; None or local: the Unix socket's user. Only a
         configured repo's run is reproduced over TCP; over the socket a local directory's run
         is too, without secrets."""
+        from jigworks import policy
         from jigworks.sched.repro import (
             ReproError,
             find_job,
@@ -1085,7 +1086,6 @@ class Daemon:
             job_seed,
             request_body,
         )
-        from jigworks.service.auth import policy
 
         tree = ResultsTree(self.home.results)
         run, job = find_job(tree, job_id)
@@ -1181,7 +1181,7 @@ class Daemon:
             engine.publish_http = self.publish_http
             # secrets go to configured repos' runs only, never a local directory's (one cloned
             # by path for a repro, say: decision 0016, section 5.1)
-            from jigworks.service.auth.policy import repo_config
+            from jigworks.policy import repo_config
 
             configured = repo_config(self.config, body.get("repo")) is not None
             engine.secrets = self.secrets if configured else self.secrets.empty()
@@ -1226,10 +1226,9 @@ class Daemon:
         """Record an override and republish the run's statuses and PR comment.
         ``principal``: who asked (decision 0016): checked by ``policy.check_override``, and
         recorded in the audit log and as ``by_id``."""
-        from jigworks import audit
+        from jigworks import audit, policy
         from jigworks.principal import local
         from jigworks.records.override import apply_override
-        from jigworks.service.auth import policy
 
         actor = principal if principal is not None else local(by)
         tree = ResultsTree(self.home.results)
@@ -1297,11 +1296,10 @@ class Daemon:
         the comment's forge author (``author_id``: its immutable forge id); anything else is the
         Unix socket's user. ``repo``: approve the commit's runs of this repo only; without it,
         a commit waiting in more than one repo is refused."""
-        from jigworks import audit
+        from jigworks import audit, policy
         from jigworks.integrations.trust import ApprovalStore
         from jigworks.integrations.webhooks import norm_url
         from jigworks.principal import local
-        from jigworks.service.auth import policy
 
         actor: Any = principal if principal is not None else local(by)
 

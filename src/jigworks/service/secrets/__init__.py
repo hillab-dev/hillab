@@ -119,7 +119,7 @@ class Broker:
         req = prepared.request
         if self.home is None or self.config is None or req.repo is None or req.plan_root is None:
             return False
-        from jigworks.service.auth.policy import repo_config
+        from jigworks.policy import repo_config
 
         if repo_config(self.config, req.repo) is None:
             return False  # a repo config.yaml doesn't list (a local path repro clones, say)

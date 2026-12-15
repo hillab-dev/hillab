@@ -46,6 +46,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 - Liveness and readiness are core (`jigworks.health`: `/healthz`, `/readyz`, sd_notify,
   `jigworks health`); the audit log adds its `audit` readiness check. `jigworks backup` and
   `restore` are the `ops` plug-in's, and `jigworks mcp` the `mcp` plug-in's.
+- Login is a plug-in (`auth`), active with `auth:`: OIDC, sessions, people's roles, `/auth/*`,
+  and `jigworks login`, `logout`, `whoami`, `session`. The access rules stay core
+  (`jigworks.policy`, formerly `jigworks.service.auth.policy`; decision 0020, section 10).
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020). It
   starts with today's imports as recorded exceptions, which the rest of M1 removes.
 - `fastboot` (flash) and `ppk2` (meter) are marked experimental: neither has run on hardware.

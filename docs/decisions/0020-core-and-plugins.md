@@ -169,3 +169,12 @@ suite passes with `JIGWORKS_PLUGINS=none`; the full suite passes on SQLite and P
   lose them. The plug-in's `configured()` returns true. Without the plug-in installed (or with
   `JIGWORKS_PLUGINS` leaving it out), core refuses any job that names a secret with
   `secrets_not_configured`.
+* **Dec 14 2026: the access rules are core; who people are is the auth plug-in's.** Section
+  3's table puts "project policy" in the auth plug-in. As built, `jigworks.policy` (which
+  scope, role and lab may do which action in which project or lab, and the role levels) is
+  core: tokens with scopes and labs need it with no plug-in, and it only reads the roles a
+  `Principal` carries. The auth plug-in (`jigworks.service.auth`) makes people principals and
+  gives them roles: OIDC providers, sessions (`identify`, `require_fresh`, `daemon_init`,
+  `index_foreign`), the roles config and its checks, `/auth/*`, and `jigworks login`, `logout`,
+  `whoami` and `session`. Without it no person principal exists, so the person rows of the
+  table are never reached.

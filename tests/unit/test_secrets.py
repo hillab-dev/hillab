@@ -434,6 +434,7 @@ def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
     that one's secrets, nor read the list beyond where they are a developer."""
     from datetime import UTC, datetime
 
+    from jigworks import policy
     from jigworks.home import (
         ApiConfig,
         AuthConfig,
@@ -443,7 +444,7 @@ def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
         RolesConfig,
     )
     from jigworks.principal import Principal
-    from jigworks.service.auth import policy, roles
+    from jigworks.service.auth import roles
 
     cfg = Config(
         api=ApiConfig(listen="127.0.0.1:8780"),

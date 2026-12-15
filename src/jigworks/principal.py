@@ -16,6 +16,8 @@ if TYPE_CHECKING:
     from jigworks.api.tokens import TokenEntry
 
 SCOPES_ALL = frozenset({"read", "submit", "lab", "agent", "admin"})
+# a person's session secret (the auth plug-in's): the CLI sends one over https only
+SESSION_PREFIX = "jwsess_"
 
 
 @dataclass(frozen=True)

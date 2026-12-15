@@ -18,9 +18,16 @@ def _fresh(monkeypatch):
     plugins.reset()
 
 
-def test_the_built_in_plugins_are_installed(monkeypatch):
+def test_every_registered_plugin_loads(monkeypatch):
+    """Each entry point in the group loads (a plug-in that fails to load is skipped with a
+    log line, so nothing else would notice), and Jigworks's own are all there."""
+    from importlib.metadata import entry_points
+
     monkeypatch.delenv("JIGWORKS_PLUGINS", raising=False)
-    assert "audit" in [p.name for p in plugins.installed()]
+    names = [p.name for p in plugins.installed()]
+    assert names == sorted(ep.name for ep in entry_points(group=plugins.GROUP))
+    own = {"audit", "auth", "fairshare", "gitnotes", "mcp", "mirror", "ops", "publish", "secrets"}
+    assert own <= set(names)
 
 
 def test_none_loads_no_plugin(monkeypatch):

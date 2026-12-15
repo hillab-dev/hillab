@@ -42,7 +42,8 @@ if TYPE_CHECKING:
     from jigworks.principal import Principal
     from jigworks.service.auth.oidc import Identity
 
-SESSION_PREFIX = "jwsess_"
+from jigworks.principal import SESSION_PREFIX
+
 COOKIE = "__Host-jw_session"
 LOGIN_COOKIE = "__Host-jw_login"  # binds a pending web login to the browser that started it
 CSRF_HEADER = "X-Jigworks-CSRF"
@@ -139,7 +140,7 @@ def require_fresh(principal: Principal, action: str, config: Config) -> None:
     ``auth.fresh`` (decision 0016, section 3.3). Tokens and the Unix socket are exempt."""
     from fastapi import HTTPException
 
-    from jigworks.service.auth.policy import FRESH
+    from jigworks.policy import FRESH
 
     if principal.kind != "person" or action not in FRESH or config.auth is None:
         return

@@ -21,7 +21,7 @@ import re
 import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal
 
 from jigworks.principal import SCOPES_ALL, Principal
 from jigworks.util.fs import atomic_write_text
@@ -31,7 +31,8 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("jigworks.roles")
 
-LEVELS: dict[str, int] = {"viewer": 1, "developer": 2, "maintainer": 3}
+from jigworks.policy import LEVELS  # noqa: E402 (core's)
+
 ROLE_OF_LEVEL = {v: k for k, v in LEVELS.items()}
 
 _PROVIDER = r"[a-z][a-z0-9-]{0,31}"
@@ -326,25 +327,4 @@ def config_warnings(config: Config) -> list[str]:
                     f"repos[{i}].policy.{action}: lab-admin, but no lab with admins allows "
                     f"project {project!r}"
                 )
-    return out
-
-
-def token_warnings(config: Config, tokens: Path) -> list[str]:
-    """Tokens (``tokens.json``) that name a project or lab the config doesn't know."""
-    from jigworks.home import repo_project
-
-    try:
-        data: dict[str, Any] = json.loads(tokens.read_text())
-    except (FileNotFoundError, ValueError):
-        return []
-    projects = {repo_project(r) for r in config.repos}
-    labs = {lab.id for lab in config.labs}
-    out: list[str] = []
-    for t in data.get("tokens", []):
-        for p in t.get("projects") or []:
-            if p not in projects:
-                out.append(f"token {t.get('name')!r} names project {p!r}, which no repo is")
-        for lab in t.get("labs") or []:
-            if lab not in labs:
-                out.append(f"token {t.get('name')!r} names lab {lab!r}, which labs: doesn't list")
     return out

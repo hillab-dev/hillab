@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from jigworks import policy
 from jigworks.principal import Principal
-from jigworks.service.auth import policy
 
 
 def project_of(daemon: Any, run: dict[str, Any]) -> str | None:

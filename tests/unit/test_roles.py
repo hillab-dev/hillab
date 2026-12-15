@@ -6,7 +6,7 @@ import stat
 
 import pytest
 
-from jigworks import audit
+from jigworks import audit, policy
 from jigworks.home import (
     ApiConfig,
     AuthConfig,
@@ -18,7 +18,7 @@ from jigworks.home import (
     RolesConfig,
 )
 from jigworks.principal import Principal
-from jigworks.service.auth import policy, roles
+from jigworks.service.auth import roles
 
 FW = "https://github.com/acme/fw"
 DOCS = "https://github.com/acme/docs"
@@ -168,6 +168,7 @@ def test_without_auth_a_person_gets_nothing():
     assert roles.grants(person(), cfg).roles == ()
 
 
+@pytest.mark.plugin("auth")
 def test_email_is_never_a_subject():
     with pytest.raises(ValueError, match="email"):
         Config(
@@ -217,6 +218,7 @@ def _errors(**kw) -> str:
     return str(e.value)
 
 
+@pytest.mark.plugin("auth")
 def test_config_errors_name_the_path():
     err = _errors(
         repos=[
@@ -242,6 +244,7 @@ def test_config_errors_name_the_path():
     assert "repos[1]" in err and "'fw'" in err
 
 
+@pytest.mark.plugin("auth")
 def test_roles_and_lab_admins_need_auth():
     with pytest.raises(ValueError, match=r"repos\[0\]\.roles"):
         Config(repos=[RepoConfig(url=FW, roles=RolesConfig(viewer=["*"]))])
@@ -267,12 +270,13 @@ def test_warnings():
 
 
 def test_token_warnings(tmp_path):
+    from jigworks.api import tokens as tokens_mod
     from jigworks.api.tokens import TokenStore
 
     path = tmp_path / "tokens.json"
     store = TokenStore(path)
     store.create("ci", ["read"], projects=["fw", "nope"])
     store.create("lab", ["lab"], labs=["guest-bench", "ghost"])
-    ws = roles.token_warnings(config(), path)
+    ws = tokens_mod.token_warnings(config(), path)
     assert any("'nope'" in w for w in ws) and any("'ghost'" in w for w in ws)
     assert not any("'fw'" in w or "'guest-bench'" in w for w in ws)

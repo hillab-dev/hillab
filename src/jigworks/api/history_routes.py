@@ -14,11 +14,11 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from jigworks import policy
 from jigworks.api import visibility
 from jigworks.principal import Principal
 from jigworks.records import history
 from jigworks.records.history import HistoryError, Scope, Window
-from jigworks.service.auth import policy
 
 
 # ------------------------------------------------------------------ response models

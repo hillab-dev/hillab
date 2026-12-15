@@ -46,9 +46,10 @@ jigworks = "jigworks.cli:main"
 
 [project.entry-points."jigworks.plugins"]
 audit = "jigworks.service.audit.plugin:plugin"
+auth = "jigworks.service.auth.plugin:plugin"
 fairshare = "jigworks.service.fairshare:plugin"
 mirror = "jigworks.service.store.plugin:plugin"
-ops = "jigworks.service.ops.cli:plugin"
+ops = "jigworks.service.ops.plugin:plugin"
 gitnotes = "jigworks.integrations.plugins:gitnotes"
 mcp = "jigworks.integrations.plugins:mcp"
 publish = "jigworks.integrations.plugins:publish"
@@ -139,33 +140,14 @@ source_modules = [
 forbidden_modules = ["jigworks.service", "jigworks.integrations"]
 ignore_imports = [
     "jigworks.api.app -> jigworks.integrations.webhooks",
-    "jigworks.api.app -> jigworks.service.auth.policy",
-    "jigworks.api.app -> jigworks.service.auth.sessions",
     "jigworks.api.app -> jigworks.service.workers.proxy",
-    "jigworks.api.auth_routes -> jigworks.service.auth.oidc",
-    "jigworks.api.auth_routes -> jigworks.service.auth.sessions",
-    "jigworks.api.history_routes -> jigworks.service.auth.policy",
     "jigworks.api.submit_routes -> jigworks.integrations.webhooks",
-    "jigworks.api.submit_routes -> jigworks.service.auth.policy",
-    "jigworks.api.visibility -> jigworks.service.auth.policy",
     "jigworks.cli.agent -> jigworks.service.workers.jobs",
     "jigworks.cli.agent -> jigworks.service.workers.sandbox",
-    "jigworks.cli.login -> jigworks.service.auth.credentials",
     "jigworks.cli.submit -> jigworks.integrations.webhooks",
-    "jigworks.home -> jigworks.service.auth.oidc",
-    "jigworks.home -> jigworks.service.auth.roles",
-    "jigworks.records.index -> jigworks.service.auth.sessions",
-    "jigworks.records.migrations -> jigworks.service.auth.sessions",
-    "jigworks.records.override -> jigworks.service.auth.policy",
     "jigworks.remote.agent -> jigworks.service.workers.jobs",
-    "jigworks.remote.registry -> jigworks.service.auth.policy",
-    "jigworks.sched.client -> jigworks.service.auth.credentials",
-    "jigworks.sched.client -> jigworks.service.auth.sessions",
     "jigworks.sched.daemon -> jigworks.integrations.forge",
     "jigworks.sched.daemon -> jigworks.integrations.trust",
     "jigworks.sched.daemon -> jigworks.integrations.webhooks",
-    "jigworks.sched.daemon -> jigworks.service.auth.policy",
-    "jigworks.sched.daemon -> jigworks.service.auth.roles",
-    "jigworks.sched.daemon -> jigworks.service.auth.sessions",
     "jigworks.sched.daemon -> jigworks.service.workers.grants",
 ]

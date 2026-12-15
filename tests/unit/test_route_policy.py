@@ -362,6 +362,7 @@ def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
     assert client.post(f"/leases/{world.lease}/heartbeat", headers=h).status_code == 200
 
 
+@pytest.mark.plugin("auth")
 def test_a_person_sees_only_what_its_roles_allow(world):
     client = TestClient(create_app(world.d, tcp=True))
     h = {"Authorization": "Bearer jwsess_x"}
@@ -388,6 +389,7 @@ def test_a_person_sees_only_what_its_roles_allow(world):
     assert len(client.get("/stations", headers=h).json()) == 2
 
 
+@pytest.mark.plugin("auth")
 def test_a_developer_leases_only_in_labs_that_allow_its_project(world):
     cfg = world.cfg.model_copy(
         update={

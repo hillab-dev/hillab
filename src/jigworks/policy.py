@@ -25,6 +25,9 @@ if TYPE_CHECKING:
     from jigworks.records.models import RunRecord
     from jigworks.records.writer import ResultsTree
 
+# a person's role in a project (decision 0016, section 4.1); the auth plug-in gives the roles
+LEVELS: dict[str, int] = {"viewer": 1, "developer": 2, "maintainer": 3}
+
 log = logging.getLogger("jigworks.policy")
 
 Action = Literal[
@@ -167,8 +170,6 @@ def is_admin(p: Principal | Actor) -> bool:
 
 def project_level(p: Principal, project: str | None) -> int:
     """A person's role in a project: 0 none, 1 viewer, 2 developer, 3 maintainer."""
-    from jigworks.service.auth.roles import LEVELS
-
     if project is None:
         return 0
     best = 0
@@ -180,8 +181,6 @@ def project_level(p: Principal, project: str | None) -> int:
 
 
 def project_levels(p: Principal) -> dict[str, int]:
-    from jigworks.service.auth.roles import LEVELS
-
     out: dict[str, int] = {}
     for r in p.roles:
         role, _, proj = r.partition(":")
@@ -196,17 +195,12 @@ def admin_labs(p: Principal) -> frozenset[str]:
 
 
 def _fresh(p: Principal, action: str, config: Config | None) -> None:
-    """Sensitive actions need a recent login (stream B's ``sessions.require_fresh``)."""
+    """Sensitive actions need a recent login (the auth plug-in's ``require_fresh``)."""
     if p.kind != "person" or action not in FRESH:
         return
-    from jigworks.service.auth import sessions
+    from jigworks import plugins
 
-    require = getattr(sessions, "require_fresh", None)
-    if require is None:
-        return
-    got = require(p, action, config)
-    if got is False or isinstance(got, str):
-        raise Forbidden(got or f"{action} needs a recent login: log in again")
+    plugins.require_fresh(p, action, config)
 
 
 def _person_may(p: Principal, action: str, project: Any, lab: Any, config: Config | None) -> bool:
@@ -329,7 +323,7 @@ def visible(
 def repo_config(config: Config, repo: str | None) -> RepoConfig | None:
     if repo is None:
         return None
-    from jigworks.integrations.webhooks import norm_url
+    from jigworks.util.urls import norm_url
 
     for rc in config.repos:
         if rc.url == repo or norm_url(rc.url) == norm_url(repo):

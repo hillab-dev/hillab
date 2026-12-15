@@ -57,7 +57,7 @@ def check_transport(url: str, credential: str | None) -> str | None:
     """Is it safe to send ``credential`` to ``url``? A person's session (``jwsess_``) goes over
     https only, or to this machine: raises DaemonError. A token over plain http to another
     machine: returns the warning to print (stderr)."""
-    from jigworks.service.auth.sessions import SESSION_PREFIX
+    from jigworks.principal import SESSION_PREFIX
 
     parts = urlsplit(url)
     if not credential or parts.scheme == "https" or _loopback(parts.hostname):
@@ -75,9 +75,9 @@ def credential_for(url: str) -> str | None:
     CI), else this machine's session from ``jigworks login`` (decision 0016)."""
     import os
 
-    from jigworks.service.auth import credentials
+    from jigworks import plugins
 
-    return os.environ.get("JIGWORKS_TOKEN") or credentials.load(url)
+    return os.environ.get("JIGWORKS_TOKEN") or plugins.stored_credential(url)
 
 
 def _no_redirect(resp: http.client.HTTPResponse) -> None:

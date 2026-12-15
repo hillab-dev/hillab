@@ -206,6 +206,53 @@ def queue_rank(daemon: Any) -> Any:
     return None
 
 
+def daemon_init(daemon: Any) -> None:
+    """A daemon was made (not started: tests build apps from one): each active plug-in's
+    ``daemon_init(daemon)`` (auth: ``daemon.sessions``, people's logins)."""
+    for fn in implementing("daemon_init", active(daemon.config)):
+        fn(daemon)
+
+
+def identify(daemon: Any, request: Any, bearer: str, caller: list[Any]) -> Any:
+    """Who sent an API request whose credential isn't a token: the first installed plug-in's
+    ``identify(daemon, request, bearer, caller)`` that knows it (auth: a session, by bearer or
+    cookie, when the daemon has a session store). A plug-in appends whoever it found to
+    ``caller`` before refusing them (an audit of the refusal names them), and raises
+    HTTPException to refuse. None: nobody."""
+    for fn in implementing("identify", installed()):
+        p = fn(daemon, request, bearer, caller)
+        if p is not None:
+            return p
+    return None
+
+
+def require_fresh(principal: Any, action: str, config: Any) -> None:
+    """A person's sensitive action needs a recent login: each installed plug-in's
+    ``require_fresh(principal, action, config)``, which raises to refuse (a person exists
+    only where a plug-in logged them in)."""
+    if config is None:
+        return
+    for fn in implementing("require_fresh", installed()):
+        fn(principal, action, config)
+
+
+def index_foreign(index: Any) -> None:
+    """A rebuilt index belonged to another results tree: each installed plug-in's
+    ``index_foreign(index)`` drops what was that tree's (auth: its logins)."""
+    for fn in implementing("index_foreign", installed()):
+        fn(index)
+
+
+def stored_credential(url: str) -> str | None:
+    """What this machine keeps for a coordinator at ``url`` (``jigworks login``'s session): the
+    first installed plug-in's ``stored_credential(url)``; None: nothing."""
+    for fn in implementing("stored_credential", installed()):
+        got = fn(url)
+        if got:
+            return got
+    return None
+
+
 def on_start(daemon: Any) -> None:
     """The daemon has its index and writer lock: each active plug-in's ``start(daemon)``."""
     for fn in implementing("start", active(daemon.config)):

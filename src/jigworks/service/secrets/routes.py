@@ -11,8 +11,8 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from jigworks import policy
 from jigworks.principal import Principal
-from jigworks.service.auth import policy
 
 Event = Literal["push", "tag", "pr", "schedule", "manual", "submit"]
 

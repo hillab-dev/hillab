@@ -206,19 +206,3 @@ def restore(
         typer.echo("ok" if result.ok else "FAILED: see above")
     if not result.ok:
         raise typer.Exit(1)
-
-
-class OpsPlugin:
-    """Backup and restore as a plug-in (decision 0020): commands only, so always active."""
-
-    name = "ops"
-
-    def configured(self, config: Any) -> bool:
-        return True
-
-    def commands(self, app: Any) -> None:
-        app.command("backup")(backup)
-        app.command("restore")(restore)
-
-
-plugin = OpsPlugin()

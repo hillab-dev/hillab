@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from jigworks import audit
+from jigworks import audit, policy
 from jigworks.api.tokens import TokenEntry
 from jigworks.home import (
     ApiConfig,
@@ -23,7 +23,7 @@ from jigworks.home import (
 from jigworks.principal import Principal, forge_actor, from_token, local
 from jigworks.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
-from jigworks.service.auth import policy, roles
+from jigworks.service.auth import roles
 
 FW = "https://github.com/acme/fw"
 OTHER = "https://github.com/acme/other"
@@ -317,6 +317,7 @@ def test_a_token_approves_for_its_projects_as_before():
         policy.check_approve(token(["lab"], projects=["other"]), pr_run(), config())
 
 
+@pytest.mark.plugin("auth")
 def test_sensitive_actions_need_a_fresh_login(monkeypatch):
     from jigworks.service.auth import sessions
 
