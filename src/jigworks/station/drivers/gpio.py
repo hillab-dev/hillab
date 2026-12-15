@@ -229,7 +229,6 @@ class GpiodGpio(_Gpio):
         lines: dict[str, Any],
         chip: str = "gpiochip0",
         actions: ActionLog | None = None,
-        **_: object,
     ):
         super().__init__(lines, actions)
         self.chip = chip if chip.startswith("/") else f"/dev/{chip}"

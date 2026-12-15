@@ -42,7 +42,6 @@ class EsptoolFlash(ToolFlash):
         offset: str = "0x0",
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
-        **_: object,
     ):
         super().__init__(actions, exec_)
         self.port = port

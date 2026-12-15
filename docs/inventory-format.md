@@ -36,6 +36,11 @@ below; other packages add theirs (decision 0021), and `jigworks lab drivers` lis
 installed on a host. A driver kept in a lab's own repository can be named by its `module:Class`
 path until it is packaged.
 
+Settings are checked when the inventory loads, for the drivers installed on that host. A bad
+value or a missing setting stops the inventory loading, with the station, the driver and the
+setting named. A setting the driver doesn't have is ignored with a warning, in the agent's log
+and in `jigworks lab check`: notes such as a hub port's `label` are fine, and a typo shows up.
+
 | Capability | Driver | Settings |
 | --- | --- | --- |
 | power | `uhubctl` | `hub`, `port`, `sudo` (bool), `off_time` (seconds off in a power cycle, default 5; shorter can leave on-board probes such as the nRF DK J-Link booting in the wrong mode), `powers_console` (default true; false when the console's USB-serial bridge has its own power, like the FRDM-IMX93's debug port: the console then keeps reading through a power cycle, so the boot's first lines aren't missed) |

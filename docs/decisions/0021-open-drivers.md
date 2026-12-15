@@ -68,8 +68,9 @@ log), `exec_` (runs tools; tests replace it), `log_path` (a console's log) and `
 device's serial number) its constructor names. A missing or unknown setting is `bad_config`. A
 driver may implement `self_check()`.
 
-* **Settings** are validated by `lab check` and when the inventory loads: a bad or unknown
-  setting is `bad_config` with the field's name, before any job leases the station.
+* **Settings** are checked when the inventory loads (so `lab check` and the agent see them):
+  a bad value or a missing setting stops it loading, naming the field, before any job leases
+  the station. A setting the driver doesn't have is ignored with a warning (section 9).
 * **Maturity** replaces `EXPERIMENTAL`. An external driver says what it is; the warning and the
   action-log line stay as M0 built them.
 * **Diagnoses** add to `STATION_CODES`. A driver may not redefine a core code: the registry
@@ -176,3 +177,11 @@ simulated plug through a real agent on the bench, and recorded as such.
 * **Dec 15 2026: the plug.** The maintainer is buying a Shelly Plug US Gen4 (Gen2+ RPC, a
   `switch:0` with a power meter). Until it arrives the package is tested against a simulated
   plug.
+* **Dec 15 2026: settings models.** A driver's settings model is its `Settings` if it has one,
+  otherwise one made from its constructor's parameters and annotations: one source of truth
+  for the built-in drivers, which need no model written. The real drivers lose their `**_`
+  catch-alls, so the model knows every setting; the fakes keep theirs and take anything.
+  **An unknown setting is a warning, not an error.** The reference bench's inventory (and the
+  v1 compatibility fixture copied from it, which must keep loading) gives `uhubctl` a
+  `label`, a note for people naming the hub port. It is ignored, and `lab check` and the agent
+  name it, so a typo is still seen.

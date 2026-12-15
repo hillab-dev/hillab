@@ -175,6 +175,8 @@ def lab_check(
             "checks": [],
             "canary": None,
             "experimental": experimental_drivers(st),
+            # settings its drivers don't have (decision 0021): ignored, maybe a typo
+            "ignored_settings": [w for w in inv.warnings if f": station {st.id}: " in w],
         }
         try:
             with StationLock(h.locks, st.qualified_id):
@@ -249,6 +251,8 @@ def lab_check(
                 typer.echo("  [--] canary: none configured")
             for line in res["experimental"]:
                 typer.echo(f"  [--] warning: {line}")
+            for line in res["ignored_settings"]:
+                typer.echo(f"  [--] warning: {line.split(': ', 1)[-1]}")
     if json_out:
         emit_json("lab.check", results, ok=all_ok)
     raise typer.Exit(0 if all_ok else 1)

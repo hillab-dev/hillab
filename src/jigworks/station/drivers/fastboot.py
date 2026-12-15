@@ -92,7 +92,6 @@ class FastbootFlash(ToolFlash):
         device_timeout: float = 30,
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
-        **_: object,
     ):
         super().__init__(actions, exec_, timeout=float(timeout))
         self.usb = str(usb) if usb else None  # uuu's USB path (`uuu -lsusb`), to pick the board

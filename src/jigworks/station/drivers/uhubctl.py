@@ -36,7 +36,6 @@ class UhubctlPower:
         # port): its port stays while the board is off, so it's never let go of and the boot's
         # first lines aren't missed
         powers_console: bool = True,
-        **_: object,
     ):
         self.powers_console = bool(powers_console)
         self.hub = str(hub)

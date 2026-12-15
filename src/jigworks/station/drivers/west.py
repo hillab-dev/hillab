@@ -52,7 +52,6 @@ class WestFlash(ToolFlash):
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
         extra_args: list[str] | None = None,
-        **_: object,
     ):
         super().__init__(actions, exec_)
         self.runner = runner

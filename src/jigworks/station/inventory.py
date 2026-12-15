@@ -209,6 +209,8 @@ class InventoryError(Exception):
 class Inventory(BaseModel):
     stations: list[Station] = Field(default_factory=list)
     sources: list[str] = Field(default_factory=list)
+    # settings a station's drivers don't have (decision 0021): shown by `lab check`
+    warnings: list[str] = Field(default_factory=list)
 
     def get(self, station_id: str) -> Station:
         for s in self.stations:
@@ -223,6 +225,7 @@ class Inventory(BaseModel):
             part = cls.load(p)
             inv.stations += part.stations
             inv.sources += part.sources
+            inv.warnings += part.warnings
         return inv
 
     @classmethod
@@ -252,12 +255,42 @@ class Inventory(BaseModel):
                 s._agent = parsed.agent
                 inv.stations.append(s)
             inv.sources.append(str(f))
+        bad, inv.warnings = check_driver_settings(inv.stations)
+        errors.extend(bad)
         ids = [s.qualified_id for s in inv.stations]
         dupes = {i for i in ids if ids.count(i) > 1}
         errors.extend(f"duplicate station id {d!r}" for d in sorted(dupes))
         if errors:
             raise InventoryError(errors)
         return inv
+
+
+def check_driver_settings(stations: list[Station]) -> tuple[list[str], list[str]]:
+    """Drivers' settings checked against their drivers, for drivers installed here (decision
+    0021): errors (a bad value, a missing setting) and warnings (settings a driver ignores)."""
+    from jigworks.station.drivers.registry import check_settings
+
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    def one(where: str, slot: str, driver: str, settings: dict[str, Any]) -> None:
+        checked = check_settings(slot, driver, settings)
+        errors.extend(f"{where} ({driver}): {msg}" for msg in checked.errors)
+        warnings.extend(
+            f"{where} ({driver}): {k!r} is not one of its settings; ignored"
+            for k in checked.ignored
+        )
+
+    for st in stations:
+        at = f"{st._source or 'inventory'}: station {st.id}"
+        for d in st.devices:
+            for slot in ("power", "console", "flash", "gpio"):
+                cfg = getattr(d, slot)
+                if cfg is not None and cfg.driver != "none":
+                    one(f"{at}: {d.role}.{slot}", slot, cfg.driver, cfg.settings)
+        for inst in st.instruments:
+            one(f"{at}: instrument {inst.id}", inst.kind, inst.driver, dict(inst.model_extra or {}))
+    return errors, warnings
 
 
 def format_validation_error(err: ValidationError, loaded: LoadedYaml) -> list[str]:

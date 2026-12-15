@@ -11,7 +11,10 @@ A driver class says what it is with attributes, read without opening anything:
 * ``maturity``: ``proven`` (it has run on the reference bench) or ``experimental`` (the
   default when it doesn't say);
 * ``requires(settings)`` (optional): what it needs from the host (decision 0009);
-* ``files(files)`` (optional, flash): which of an image's files it reads.
+* ``files(files)`` (optional, flash): which of an image's files it reads;
+* ``Settings`` (optional): a pydantic model of its settings. Without one, the model is made
+  from its constructor's parameters and their annotations. Either way an unknown setting is an
+  error, unless the constructor takes ``**kwargs`` (the fakes do).
 
 It is opened with its settings as keyword arguments, plus whichever of these its constructor
 names: ``actions`` (the action log), ``exec_`` (runs tools; tests replace it), ``log_path``
@@ -25,10 +28,13 @@ from __future__ import annotations
 import importlib
 import inspect
 import logging
+import typing
 from dataclasses import dataclass
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
+
+from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 
 from jigworks.station.drivers.base import Action, ActionLog, DriverError, Exec, default_exec
 from jigworks.util.timefmt import iso
@@ -152,6 +158,77 @@ def find(slot: str, name: str) -> type:
     return info.cls
 
 
+# Constructor parameters that are not settings: what ``make`` passes itself.
+_PASSED = frozenset({"actions", "exec_", "log_path"})
+_models: dict[type, type[BaseModel]] = {}
+
+
+def settings_model(cls: type) -> type[BaseModel]:
+    """The driver's settings as a pydantic model: its ``Settings``, else one made from its
+    constructor."""
+    explicit = getattr(cls, "Settings", None)
+    if isinstance(explicit, type) and issubclass(explicit, BaseModel):
+        return explicit
+    if cls in _models:
+        return _models[cls]
+    try:
+        hints = typing.get_type_hints(cls.__init__)
+    except Exception:  # an annotation that doesn't resolve: check names, not types
+        hints = {}
+    fields: dict[str, Any] = {}
+    extra = "forbid"
+    for p in inspect.signature(cls).parameters.values():
+        if p.kind is p.VAR_KEYWORD:
+            extra = "allow"
+        elif p.kind is not p.VAR_POSITIONAL and p.name not in _PASSED:
+            default = ... if p.default is p.empty else p.default
+            fields[p.name] = (hints.get(p.name, Any), default)
+    model = create_model(
+        f"{cls.__name__}Settings",
+        __config__=ConfigDict(extra=extra, arbitrary_types_allowed=True),  # type: ignore[arg-type]
+        **fields,
+    )
+    _models[cls] = model
+    return model
+
+
+@dataclass(frozen=True)
+class SettingsCheck:
+    """A driver's settings, checked: ``errors`` it would refuse (a bad value, a missing
+    setting), ``ignored`` settings it doesn't have (a typo, or a note such as a hub port's
+    ``label``), and ``given``: the settings it is opened with."""
+
+    errors: list[str]
+    ignored: list[str]
+    given: dict[str, Any]
+
+
+def check_settings(slot: str, name: str | None, settings: dict[str, Any]) -> SettingsCheck:
+    """Check a driver's settings against its model. A driver not installed here passes (an
+    agent may have it)."""
+    cls = lookup(slot, name)
+    given = dict(settings)
+    if cls is None:
+        return SettingsCheck([], [], given)
+    model = settings_model(cls)
+    if "serial" not in model.model_fields:
+        given.pop("serial", None)  # a device's serial number goes only to drivers that take it
+    ignored: list[str] = []
+    if model.model_config.get("extra") == "forbid":
+        ignored = sorted(k for k in given if k not in model.model_fields)
+        for k in ignored:
+            given.pop(k)
+    try:
+        model.model_validate(given)
+    except ValidationError as e:
+        errors = [
+            f"{'.'.join(str(p) for p in err['loc']) or 'settings'}: {err['msg']}"
+            for err in e.errors()
+        ]
+        return SettingsCheck(errors, ignored, given)
+    return SettingsCheck([], ignored, given)
+
+
 def make(
     slot: str,
     name: str,
@@ -164,13 +241,17 @@ def make(
 ) -> Any:
     """Open driver ``name`` for ``slot`` with ``settings`` (see the module's docstring)."""
     cls = find(slot, name)
-    kwargs = dict(settings)
+    checked = check_settings(slot, name, settings)
+    if checked.errors:
+        raise DriverError(
+            f"{slot} driver {name!r}: " + "; ".join(checked.errors), code="bad_config"
+        )
+    if checked.ignored:
+        log.info("%s driver %s ignores settings %s", slot, name, ", ".join(checked.ignored))
+    kwargs = dict(checked.given)
     params = inspect.signature(cls).parameters
-    if "serial" in params:
-        if serial and "serial" not in kwargs:
-            kwargs["serial"] = serial
-    else:
-        kwargs.pop("serial", None)
+    if "serial" in params and serial and "serial" not in kwargs:
+        kwargs["serial"] = serial
     if "exec_" in params:
         kwargs["exec_"] = exec_
     if "log_path" in params:

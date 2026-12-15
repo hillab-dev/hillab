@@ -203,7 +203,6 @@ class Ppk2Meter(_Meter):
         mode: str = "ampere",
         voltage: str | float = "3.0V",
         actions: ActionLog | None = None,
-        **_: object,
     ):
         super().__init__(actions)
         if mode not in ("ampere", "source"):
@@ -418,7 +417,6 @@ class Ina219Meter(_Meter):
         average: int = 1,
         offset: str | float = 0.0,
         actions: ActionLog | None = None,
-        **_: object,
     ):
         super().__init__(actions)
         self.shunt = _ohms(shunt)

@@ -100,6 +100,8 @@ class Agent:
         jobs: Any = None,  # AgentJobs: whole jobs, for an agent that offers builds
     ):
         self.inventory = inventory
+        for line in getattr(inventory, "warnings", []):
+            log.warning("inventory: %s", line)
         self.home = home
         self.locks = locks
         self.name = name

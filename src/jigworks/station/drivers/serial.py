@@ -35,12 +35,13 @@ class SerialConsole(Console):
         baud: int = 115200,
         log_path: Path | None = None,
         actions: ActionLog | None = None,
-        **settings: Any,
+        dtr: bool | None = None,
+        rts: bool | None = None,
     ):
         super().__init__(log_path, actions)
         self.port = port
         self.baud = int(baud)
-        self.settings = settings
+        self.dtr, self.rts = dtr, rts
         self._serial: Any = None
         self._thread: threading.Thread | None = None
         self._gen = 0
@@ -83,10 +84,10 @@ class SerialConsole(Console):
             ser = serial.serial_for_url(device, baudrate=self.baud, timeout=0.1, do_not_open=True)
             # Boards like ESP32 DevKitC wire DTR/RTS to reset and boot-mode pins: set them before
             # opening so opening the console doesn't glitch the chip into reset.
-            if self.settings.get("dtr") is not None:
-                ser.dtr = bool(self.settings["dtr"])
-            if self.settings.get("rts") is not None:
-                ser.rts = bool(self.settings["rts"])
+            if self.dtr is not None:
+                ser.dtr = bool(self.dtr)
+            if self.rts is not None:
+                ser.rts = bool(self.rts)
             ser.open()
             self._serial = ser
         except serial.SerialException as e:

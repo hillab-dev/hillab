@@ -21,7 +21,6 @@ class PyocdFlash(ToolFlash):
         serial: str | None = None,
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
-        **_: object,
     ):
         super().__init__(actions, exec_)
         self.target = target

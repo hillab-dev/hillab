@@ -75,7 +75,6 @@ class RecoveryFlash(ToolFlash):
         timeout: float = 900,
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
-        **_: object,
     ):
         super().__init__(actions, exec_, timeout=float(timeout))
         self.usb = str(usb)  # the bench host's USB path of the board's device port, e.g. 1-1.2

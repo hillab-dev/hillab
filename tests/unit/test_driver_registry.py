@@ -119,3 +119,58 @@ def test_a_missing_setting_is_bad_config():
         make("console", dev.console, dev, ActionLog())
     assert e.value.code == "bad_config"
     assert "port" in str(e.value)
+
+
+def test_a_bad_value_is_bad_config_and_names_the_setting():
+    dev = _device(power={"driver": "uhubctl", "hub": "1-1", "port": 2, "off_time": "soon"})
+    with pytest.raises(DriverError) as e:
+        make("power", dev.power, dev, ActionLog())
+    assert e.value.code == "bad_config"
+    assert "off_time" in str(e.value)
+
+
+def test_a_setting_the_driver_lacks_is_ignored_not_passed():
+    dev = _device(power={"driver": "uhubctl", "hub": "1-1", "port": 2, "label": "4"})
+    power = make("power", dev.power, dev, ActionLog())  # uhubctl takes no **kwargs
+    assert power.port == "2"  # uhubctl keeps its port as text
+    checked = registry.check_settings("power", "uhubctl", dev.power.settings)
+    assert (checked.errors, checked.ignored) == ([], ["label"])
+
+
+def test_the_fakes_take_any_setting():
+    checked = registry.check_settings("power", "fake", {"board": "b", "anything": 1})
+    assert (checked.errors, checked.ignored) == ([], [])
+
+
+def test_an_explicit_settings_model_wins():
+    from pydantic import BaseModel
+
+    class Settings(BaseModel):
+        outlet: int
+
+    class Strict(LabPower):
+        pass
+
+    Strict.Settings = Settings  # type: ignore[attr-defined]
+    assert registry.settings_model(Strict) is Settings
+    assert registry.settings_model(LabPower).model_fields.keys() == {"outlet", "serial"}
+
+
+def test_an_inventory_with_a_bad_setting_does_not_load_and_one_it_lacks_warns(tmp_path):
+    from jigworks.station.inventory import Inventory, InventoryError
+
+    def write(power: str) -> None:
+        (tmp_path / "s.yaml").write_text(
+            "lab: l\nstations:\n  - id: a\n    devices:\n      - role: dut\n        target: t\n"
+            f"        power: {power}\n"
+        )
+
+    write('{driver: uhubctl, hub: "1-1", port: 3, label: "4"}')
+    inv = Inventory.load(tmp_path)
+    assert len(inv.warnings) == 1 and "'label'" in inv.warnings[0]
+    write("{driver: uhubctl, port: 3}")  # no hub
+    with pytest.raises(InventoryError) as e:
+        Inventory.load(tmp_path)
+    assert "station a: dut.power (uhubctl): hub" in str(e.value)
+    write("{driver: not-installed-here, anything: 1}")  # an agent may have it
+    assert Inventory.load(tmp_path).warnings == []
