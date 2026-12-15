@@ -43,6 +43,7 @@ nav:
   - Reference:
       - Plan format: plan-format.md
       - Inventory format: inventory-format.md
+      - Writing drivers: writing-drivers.md
       - Record format: record-format.md
       - HTTP API: api.md
       - Concept mapping: concept-mapping.md

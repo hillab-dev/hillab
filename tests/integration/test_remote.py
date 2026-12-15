@@ -742,3 +742,32 @@ def test_instruments_and_slots_go_through_the_generic_call(local_lab, tmp_path):
             assert "agent:fake.cycle ok" in "\n".join(a.line() for a in h.actions.entries)
         finally:
             h.close()
+
+
+def test_a_station_whose_agent_lacks_its_driver_is_not_leased(project, home, local_lab, tmp_path):
+    """Decision 0021: the agent's profile says which drivers it has. A station naming one it
+    lacks gets no job: the job is unschedulable (the lab's fault), naming the driver, instead
+    of failing on the agent as the test's."""
+    from jigworks.sched.client import DaemonClient
+
+    with loopback_agent(local_lab, tmp_path / "lb") as lb:
+        d = Daemon(home, no_idle_canary(), None, poll=False)
+        d.start()
+        try:
+            profile = lb.agent.profile()
+            lacking = {**profile, "drivers": [x for x in profile["drivers"] if x != "power.fake"]}
+            d.register_agent({**_registration(lb, local_lab), "profile": lacking})
+            run = DaemonClient(home).submit_and_follow(
+                RunRequest(plan_root=project, filters=Filters(kinds=["hardware"])),
+                lambda k, d: None,
+            )
+            assert run["outcome"] != "failed", run  # not the test's fault
+            rec = next(
+                r
+                for p in ResultsTree(home.results).records(run["run_id"])
+                if (r := ResultsTree(home.results).read_record(p)).status == "broken"
+            )
+            (diag,) = [x for x in rec.diagnoses if x.code == "unschedulable"]
+            assert "agent bench1 has no power.fake driver installed" in diag.message
+        finally:
+            d.stop()

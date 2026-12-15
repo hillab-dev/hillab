@@ -24,6 +24,13 @@ on another network.
 
 ## Set it up
 
+The agent opens its stations' drivers itself, so a driver package (an outside one, like
+`examples/driver-shelly`) is installed on the agent's host, not the coordinator's. The agent
+tells the coordinator which drivers it has; a station naming one it lacks isn't given jobs
+([writing drivers](writing-drivers.md)). Coordinator and agents run the same Jigworks version:
+the agent protocol changes between versions, and a coordinator refuses an agent that speaks
+another.
+
 On the coordinator, listen on the network and make a token with the `agent` scope:
 
 ```yaml

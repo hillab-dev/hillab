@@ -117,8 +117,10 @@ which operations exist.
   as its first kind. M3 adds TCP forwarding as a second kind over the same route.
 * **Unknown drivers.** The agent's host profile lists the drivers it has (`slot.name`, and the
   `module:Class` drivers its inventory names that load). Each station requires its drivers as
-  it requires tools (decision 0009), so a station naming a driver its agent lacks doesn't fit
-  there, with the driver named, instead of failing its first lease (section 9).
+  it requires tools (decision 0009). The scheduler leases no station whose agent lacks one
+  of its drivers: a job with no other station is `unschedulable` (the lab's fault), naming the
+  driver, instead of failing on the agent as `unknown_driver` (the test's). `jigworks check`
+  warns of it too (section 9).
 * **Cutover.** `PROTOCOL_VERSION` goes to 2. The coordinator already refuses an agent of
   another version at registration, saying to run the same version on both; the worker's proxy
   follows the new routes.
@@ -194,7 +196,8 @@ simulated plug through a real agent on the bench, and recorded as such.
 * **Dec 15 2026: unknown drivers through placement.** Section 5 first had the agent list
   such a station as not ready. Built instead: a station's drivers are requirements on the
   `driver` axis, and the agent's profile says which it has, so the placement checks that
-  already explain a missing `uhubctl` explain a missing driver the same way. A profile from an
-  agent that sends no drivers is "not known", not refused. Positional and keyword arguments
+  already explain a missing `uhubctl` explain a missing driver the same way. Those checks
+  only warn, so the scheduler also filters on the driver axis alone, beside the lab's
+  project check. A profile from an agent that sends no drivers is "not known", not refused. Positional and keyword arguments
   cross as given (`args`, `kwargs`), so the agent's driver sees the call the test made. A plain
   instrument's remote methods are its `remote` attribute, or else its public methods.

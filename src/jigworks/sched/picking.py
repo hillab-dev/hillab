@@ -48,18 +48,57 @@ def blocked(eng: Engine, p: PreparedRun, js: JobState) -> str | None:
 
 # ------------------------------------------------------------------ labs (decision 0014)
 def allowed(eng: Engine, p: PreparedRun, cands: list[Candidate]) -> list[Candidate]:
-    """The candidates in labs that allow this run's project."""
+    """The candidates in labs that allow this run's project, served by a host that has their
+    drivers."""
     project = eng.config.project_of(p.request.repo)
-    return [c for c in cands if eng.config.lab_allows(c.station.lab, project)]
+    lacking = missing_drivers(eng, cands)
+    return [
+        c
+        for c in cands
+        if eng.config.lab_allows(c.station.lab, project) and c.station.qualified_id not in lacking
+    ]
 
 
 def not_allowed(eng: Engine, p: PreparedRun, cands: list[Candidate]) -> str:
-    labs = sorted({c.station.lab for c in cands})
     project = eng.config.project_of(p.request.repo)
-    return (
+    lacking = missing_drivers(eng, cands)
+    labs = sorted({c.station.lab for c in cands})
+    if lacking:  # only the labs that refuse, when drivers are also why
+        labs = [lab for lab in labs if not eng.config.lab_allows(lab, project)]
+    refused = (
         f"stations in lab(s) {', '.join(labs)} match, but "
         f"{'they don' if len(labs) > 1 else 'it doesn'}'t allow project {project!r}"
     )
+    if not lacking:
+        return refused
+    why = "; ".join(f"{sid}: {msg}" for sid, msg in sorted(lacking.items()))
+    return f"{refused}; {why}" if labs else f"stations match, but {why}"
+
+
+def missing_drivers(eng: Engine, cands: list[Candidate]) -> dict[str, str]:
+    """Stations whose agent lacks one of their drivers, by its last profile (decision 0021):
+    what it lacks. An agent that sent no drivers, or none yet, isn't held against them."""
+    remote = [c for c in cands if c.station.agent is not None]
+    if not remote:
+        return {}
+    from jigworks import placement
+    from jigworks.remote.registry import read_profiles
+    from jigworks.station.drivers import station_requirements
+
+    profiles = read_profiles(eng.home.root / "agents")
+    out: dict[str, str] = {}
+    for c in remote:
+        agent = c.station.agent
+        assert agent is not None
+        if agent.name not in profiles:
+            continue
+        place = placement.place_from_profile(f"agent {agent.name}", profiles[agent.name])
+        needs = [r for r in station_requirements(c.station) if r.axis == "driver"]
+        unmet = placement.fit(needs, place).unmet
+        if unmet:
+            names = ", ".join(r.value for r in unmet)
+            out[c.station.qualified_id] = f"agent {agent.name} has no {names} driver installed"
+    return out
 
 
 def pick_station(eng: Engine, p: PreparedRun, js: JobState) -> Candidate | None:

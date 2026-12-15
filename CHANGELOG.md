@@ -9,6 +9,14 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Changed (breaking)
 
+- The agent protocol is version 2 (decision 0021): one generic call per slot and per
+  instrument replaces the per-operation routes, and the console moves to
+  `/leases/{id}/streams/console/{role}`. Upgrade the coordinator and every agent together.
+- An inventory whose driver settings are wrong (a bad value, a missing setting) no longer
+  loads; a setting a driver doesn't have is a warning. An instrument's `kind` other than
+  `meter` or `instrument` no longer loads (it was ignored).
+- `make_power`, `make_flash`, `make_gpio`, `make_meter`, `make_console` and `EXPERIMENTAL` are
+  gone: `jigworks.station.drivers.make(slot, ...)` and the registry replace them.
 - Modules moved (decision 0020, Phase 4 M1): the optional service under `jigworks.service`
   (`auth`, `audit`, `secrets`, `store`, `ops`, `fairshare`, and `workers`: the old
   `remote.jobs`/`sandbox`/`egress`/`relay`, `sched.grants`, `api.proxy`); integrations under
@@ -25,6 +33,15 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Added
 
+- Open drivers (decision 0021, Phase 4 M2): drivers register in the `jigworks.drivers`
+  entry-point group as `<slot>.<name>`, Jigworks's own included, so any installed package can
+  add one; an inventory may also name a `module:Class` path. A driver declares its slot,
+  maturity, settings (checked when the inventory loads) and its own diagnosis codes.
+  `jigworks lab drivers` lists what's installed. [Writing drivers](https://jigworks-dev.github.io/jigworks/writing-drivers/).
+- Instruments by id: `dut.instruments["id"]`; an instrument's `kind` is `meter` or `instrument`
+  (any other bench instrument, calling what its driver offers).
+- `examples/driver-shelly`: the first outside driver package, power and a meter for a Shelly
+  Gen2+ smart plug.
 - Plug-ins (decision 0020): the `jigworks.plugins` entry-point group, active when installed
   and configured; `JIGWORKS_PLUGINS` (`none`, or a list of names) limits which load. The audit
   log is the first: core emits events through `jigworks.audit`, and the `audit` plug-in keeps

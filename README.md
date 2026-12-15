@@ -21,9 +21,10 @@ coordinator and no other services.
 > **Status: pre-1.0, Phase 4 (the hardware loop) starting.** Zephyr, ESP-IDF and Yocto (kas).
 > Proven on a reference bench: nRF52840 DK, nRF5340 DK, ESP32-C3, FRDM-MCXA153 and one Linux
 > board (FRDM-IMX93), with power cuts, cable pulls and network cuts mid-test each reported
-> `broken`, and a 100-run soak across two labs. Not built yet: SD mux, PDU or relay power,
-> boot-mode control, drivers from outside Jigworks, laptop access to lab boards, muting flaky
-> tests. `fastboot` and PPK2 are experimental (never run on hardware). An optional service layer
+> `broken`, and a 100-run soak across two labs. Drivers come from any installed package
+> ([writing drivers](https://jigworks-dev.github.io/jigworks/writing-drivers/)); the first outside one,
+> for a Shelly smart plug, is tested against a simulated plug. Not built yet: SD mux, boot-mode
+> control, laptop access to lab boards, muting flaky tests. `fastboot` and PPK2 are experimental (never run on hardware). An optional service layer
 > (login and roles, secrets, audit log, fair share, S3, sandboxed workers) is in the box but not
 > needed. Anything may change before 1.0 ([decision 0019](https://jigworks-dev.github.io/jigworks/decisions/0019-hardware-loop-identity/),
 > [Phase 4 plan](https://jigworks-dev.github.io/jigworks/phase4_plan/)). Documentation:

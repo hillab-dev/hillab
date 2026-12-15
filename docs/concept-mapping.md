@@ -9,7 +9,7 @@ this page says so.
 | --- | --- | --- | --- | --- | --- |
 | Station | Exporter's devices | Place / target | Station | – | A schedulable fixture: device slots plus instruments, served by one host |
 | Station agent | Exporter | Exporter | – | – | A daemon per bench host; it dials out to the coordinator, so the bench needs no inbound connections (Labgrid's exporter needs SSH reachability) |
-| Driver | Driver | Driver | Plug | – | One capability (`power`, `flash`, `console`, `gpio`, `meter`). **Today a fixed list**, with no way to add one outside Jigworks; plug-ins arrive in Phase 4's M2 |
+| Driver | Driver | Driver | Plug | – | One slot (`power`, `flash`, `console`, `gpio`, `meter`, or a plain `instrument`), from any installed package's `jigworks.drivers` entry points ([writing drivers](writing-drivers.md)) |
 | Boot sequence | – | Strategy | – | – | **Narrower than Labgrid:** one fixed U-Boot sequence for Linux stations, no per-board strategies and no `transition()` for tests (Phase 4's M8) |
 | Label / selector | Labels / selectors | Matches | – | – | Same idea; selectors add revision comparison |
 | Lease | Lease | Acquire / reserve | – | – | Exclusive, time-bounded, heartbeated; always ends in station teardown. Interactive leases work only on the coordinator host today (laptop access: Phase 4's M3) |

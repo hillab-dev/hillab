@@ -96,10 +96,16 @@ def test_docs_name_only_existing_commands():
     assert not missing, "docs name commands that don't exist:\n" + "\n".join(sorted(set(missing)))
 
 
+# Pages whose examples name drivers a reader would write, not Jigworks's own.
+HYPOTHETICAL_DRIVERS = {"writing-drivers.md"}
+
+
 def test_docs_name_only_existing_drivers():
     known = _driver_names()
     missing = []
     for p in _doc_files():
+        if p.name in HYPOTHETICAL_DRIVERS:
+            continue
         for m in re.finditer(r"\bdriver:\s*([a-z0-9_]+)", _code(p.read_text())):
             if m.group(1) not in known:
                 missing.append(f"{p.relative_to(ROOT)}: driver {m.group(1)}")
