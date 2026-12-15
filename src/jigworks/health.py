@@ -1,45 +1,70 @@
-"""Liveness and readiness (decision 0017, section 3.6): what ``/healthz`` and ``/readyz`` say.
+"""Liveness and readiness (decision 0017, section 3.6): what ``/healthz`` and ``/readyz`` say,
+and what systemd is told (``Type=notify``).
 
-Codes only, never messages: the routes are public.
+The daemon calls ``ready`` at the end of ``start()`` and ``stopping`` at the start of
+``stop()``. Codes only, never messages: the routes are public.
 
 * ``starting``: ``Daemon.start()`` hasn't finished.
 * ``stopping``: the daemon is stopping (SIGTERM, ``/shutdown``).
 * ``index``: ``SELECT 1`` on the index failed or took longer than ``INDEX_SLOW_S``.
-* ``audit``: the audit log is on but its directory can't be written.
+* ``audit``: the audit log is on but its directory can't be written (the audit plug-in's
+  ``readiness`` check).
 """
 
 from __future__ import annotations
 
 import logging
-import os
 import threading
 import time
 from typing import Any
 
-from jigworks.service import ops
+from jigworks.util.sdnotify import notify
 
 log = logging.getLogger("jigworks.health")
+
+# set on the daemon: "starting" until ready(), "ready", then "stopping" from stopping()
+PHASE_ATTR = "ops_phase"
 
 INDEX_SLOW_S = 2.0
 CODES = ("starting", "stopping", "index", "audit")
 
 
+def phase(daemon: Any) -> str:
+    """``starting``, ``ready`` or ``stopping``."""
+    if daemon.stop_event.is_set():
+        return "stopping"
+    return getattr(daemon, PHASE_ATTR, "starting")
+
+
+def ready(daemon: Any) -> None:
+    """At the end of ``Daemon.start()``: ``READY=1``, and ``/readyz`` may say ready."""
+    setattr(daemon, PHASE_ATTR, "ready")
+    notify("READY=1")
+
+
+def stopping(daemon: Any) -> None:
+    """At the start of ``Daemon.stop()``: ``STOPPING=1``, and health checks fail."""
+    setattr(daemon, PHASE_ATTR, "stopping")
+    notify("STOPPING=1")
+
+
 def healthy(daemon: Any) -> bool:
     """Serving and not stopping (a request reached us, so we're serving)."""
-    return ops.phase(daemon) != "stopping"
+    return phase(daemon) != "stopping"
 
 
 def readiness(daemon: Any) -> list[str]:
     """The failing checks, in ``CODES`` order; empty: ready."""
     failing: list[str] = []
-    p = ops.phase(daemon)
+    from jigworks import plugins
+
+    p = phase(daemon)
     if p != "ready":
         failing.append(p)
     if not index_ok(daemon):
         failing.append("index")
-    if not audit_ok(daemon):
-        failing.append("audit")
-    return failing
+    failing += plugins.readiness(daemon)  # the audit log's
+    return [c for c in CODES if c in failing]
 
 
 class _IndexProbe:
@@ -108,28 +133,3 @@ def index_ok(daemon: Any, slow_s: float = INDEX_SLOW_S, cache_s: float = CACHE_S
             probe = _IndexProbe(index)
             daemon._readyz_probe = probe
     return probe.check(slow_s, cache_s)
-
-
-def audit_ok(daemon: Any) -> bool:
-    """With the audit log on: its sink is installed and can write its directory (and this
-    month's file, if there is one)."""
-    config = getattr(daemon, "config", None)
-    if config is None or not config.audit.enabled:
-        return True
-    from jigworks import audit
-    from jigworks.service.audit.chain import file_name
-    from jigworks.service.audit.sink import FileSink
-    from jigworks.util.timefmt import iso
-
-    sink = audit.current()
-    if not isinstance(sink, FileSink):
-        return False  # on, but nothing installed: every required event would be refused
-    d = sink.dir
-    if d.is_dir():
-        if not os.access(d, os.W_OK | os.X_OK):
-            return False
-        month = d / file_name(iso())
-        return not month.exists() or os.access(month, os.W_OK)
-    # not made yet: its parent must let the sink make it
-    parent = d.parent
-    return parent.is_dir() and os.access(parent, os.W_OK | os.X_OK)

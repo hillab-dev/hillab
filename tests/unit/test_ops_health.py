@@ -16,14 +16,12 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from jigworks import audit
+from jigworks import audit, health
 from jigworks.api.app import create_app
 from jigworks.cli import app
 from jigworks.home import AuditConfig, Config
 from jigworks.records.index import Index
-from jigworks.service import ops
 from jigworks.service.audit.sink import FileSink
-from jigworks.service.ops import health
 from jigworks.util import sdnotify
 
 
@@ -40,12 +38,12 @@ def fake_daemon(tmp_path: Path, *, audit_on: bool = False, index: Any = None) ->
 def test_starting_ready_and_stopping(tmp_path):
     d = fake_daemon(tmp_path)
     assert health.readiness(d) == ["starting"] and health.healthy(d)
-    ops.ready(d)
+    health.ready(d)
     assert health.readiness(d) == [] and health.healthy(d)
     d.stop_event.set()  # SIGTERM, before stop() runs
     assert health.readiness(d) == ["stopping"] and not health.healthy(d)
     d.stop_event.clear()
-    ops.stopping(d)
+    health.stopping(d)
     assert health.readiness(d) == ["stopping"] and not health.healthy(d)
 
 
@@ -62,7 +60,7 @@ class SlowEngine:
 
 def test_a_broken_or_slow_index_is_not_ready(tmp_path):
     d = fake_daemon(tmp_path, index=SimpleNamespace(engine=BrokenEngine()))
-    ops.ready(d)
+    health.ready(d)
     assert health.readiness(d) == ["index"]
     d.index = SimpleNamespace(engine=SlowEngine())
     t0 = time.monotonic()
@@ -72,9 +70,10 @@ def test_a_broken_or_slow_index_is_not_ready(tmp_path):
     assert health.readiness(d) == ["index"]
 
 
+@pytest.mark.plugin("audit")
 def test_an_audit_sink_that_cannot_write_is_not_ready(tmp_path):
     d = fake_daemon(tmp_path, audit_on=True)
-    ops.ready(d)
+    health.ready(d)
     assert health.readiness(d) == ["audit"]  # on, but nothing installed
     adir = tmp_path / "audit"
     with audit.installed(FileSink(adir)):
@@ -99,9 +98,9 @@ def test_sd_notify_sends_a_datagram(tmp_path, monkeypatch):
         s.settimeout(5)
         monkeypatch.setenv("NOTIFY_SOCKET", str(path))
         d = fake_daemon(tmp_path)
-        ops.ready(d)
+        health.ready(d)
         assert s.recv(100) == b"READY=1"
-        ops.stopping(d)
+        health.stopping(d)
         assert s.recv(100) == b"STOPPING=1"
         assert sdnotify.notify("STATUS=hi")
         assert s.recv(100) == b"STATUS=hi"
@@ -138,7 +137,7 @@ def test_the_health_routes_are_public_with_codes_only(tmp_path, tcp):
     assert r.status_code == 200 and r.json() == {"ok": True}
     r = c.get("/readyz")
     assert r.status_code == 503 and r.json() == {"ready": False, "failing": ["starting"]}
-    ops.ready(d)
+    health.ready(d)
     r = c.get("/readyz")
     assert r.status_code == 200 and r.json() == {"ready": True, "failing": []}
     d.index = SimpleNamespace(engine=BrokenEngine())
@@ -179,7 +178,7 @@ class CountingEngine:
 def test_readyz_runs_one_probe_at_a_time_and_caches_it(tmp_path):
     eng = CountingEngine(delay=0.2)
     d = fake_daemon(tmp_path, index=SimpleNamespace(engine=eng))
-    ops.ready(d)
+    health.ready(d)
     results: list[bool] = []
     threads = [
         threading.Thread(target=lambda: results.append(health.index_ok(d))) for _ in range(20)

@@ -3,6 +3,7 @@
 * ``publish``: forge statuses, the PR comment and chat rooms, for a configured repo with a
   ``forge:`` or when ``notify:`` names rooms.
 * ``gitnotes``: a run summary on ``refs/notes/jigworks``, with ``adapters: {git_notes: true}``.
+* ``mcp``: ``jigworks mcp``, the daemon's API as MCP tools (needs the ``mcp`` extra).
 """
 
 from __future__ import annotations
@@ -35,5 +36,18 @@ class GitNotesPlugin:
         publish(root, run)
 
 
+class McpPlugin:
+    name = "mcp"
+
+    def configured(self, config: Any) -> bool:
+        return True  # a command only
+
+    def commands(self, app: Any) -> None:
+        from jigworks.integrations.mcp_cli import mcp
+
+        app.command("mcp")(mcp)
+
+
 publish = PublishPlugin()
 gitnotes = GitNotesPlugin()
+mcp = McpPlugin()

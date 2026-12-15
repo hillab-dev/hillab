@@ -157,6 +157,7 @@ def test_no_secrets_leaves_the_values_out_and_says_so(tmp_path):
     assert any("no secret values" in n for n in r.notes)
 
 
+@pytest.mark.plugin("ops")
 def test_the_cli_writes_a_private_file_and_refuses_a_terminal(tmp_path, monkeypatch):
     h = make_home(tmp_path / "home")
     out = tmp_path / "b.tgz"
@@ -167,7 +168,7 @@ def test_the_cli_writes_a_private_file_and_refuses_a_terminal(tmp_path, monkeypa
     assert json.loads(r.output)["data"]["runs"] == 2
     inside = CliRunner().invoke(app, ["backup", "--home", str(h.root), "-o", str(h.root / "x")])
     assert inside.exit_code == 2
-    from jigworks.cli import ops as cli_ops
+    from jigworks.service.ops import cli as cli_ops
 
     tty = SimpleNamespace(isatty=lambda: True)
     monkeypatch.setattr(cli_ops, "sys", SimpleNamespace(stdout=tty, stderr=sys.stderr))
@@ -511,6 +512,7 @@ def test_an_inventory_inside_the_home_is_relative_to_it_and_restores(tmp_path, m
     assert (target.root / "lab" / "bench.yaml").exists()
 
 
+@pytest.mark.plugin("ops")
 def test_a_member_name_out_of_the_home_fails_the_backup(tmp_path, monkeypatch):
     from jigworks.service.ops import backup as backup_mod
     from jigworks.store import Durable
@@ -617,6 +619,7 @@ def test_placing_across_file_systems_copies(tmp_path, monkeypatch):
     assert not [p for p in target.root.rglob(".*") if p.name.startswith(".KEY")]
 
 
+@pytest.mark.plugin("ops")
 def test_a_failure_while_placing_says_the_home_is_partial(tmp_path, monkeypatch):
     import errno
 
@@ -663,6 +666,7 @@ def test_a_directory_in_the_way_of_a_file_refuses(tmp_path):
 
 
 # ------------------------------------------------------------------ M5 review: secrets, --json
+@pytest.mark.plugin("ops")
 def test_no_secrets_warns_about_credentials_inline_in_config(tmp_path):
     h = make_home(tmp_path / "home")
     h.config_path.write_text(
@@ -695,6 +699,7 @@ def test_config_yaml_is_private_after_a_restore(tmp_path):
     assert stat.S_IMODE(target.config_path.stat().st_mode) == 0o600
 
 
+@pytest.mark.plugin("ops")
 def test_backup_json_has_the_path_and_counts(tmp_path):
     h = make_home(tmp_path / "home")
     out = tmp_path / "b.tgz"

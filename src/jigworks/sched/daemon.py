@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from jigworks import health as liveness
 from jigworks import plugins
 from jigworks import store as store_hooks
 from jigworks.git.mirror import GitError, Mirror
@@ -34,7 +35,6 @@ from jigworks.sched.health import HealthKeeper
 from jigworks.sched.operator import OperatorError
 from jigworks.sched.projects import row_project
 from jigworks.sched.stations import StationBook
-from jigworks.service import ops
 from jigworks.service.auth.policy import UNSET
 from jigworks.station.inventory import Inventory
 from jigworks.util.ids import new_id
@@ -460,10 +460,10 @@ class Daemon:
             t = threading.Thread(target=target, name=name, daemon=True)
             t.start()
             self._threads.append(t)
-        ops.ready(self)
+        liveness.ready(self)  # READY=1; /readyz may say ready
 
     def stop(self) -> None:
-        ops.stopping(self)
+        liveness.stopping(self)  # STOPPING=1; health checks fail
         self.stop_event.set()
         for eng in list(self.engines.values()):
             eng.cancel()

@@ -229,6 +229,15 @@ def mirror_status(home: Any, config: Any, daemon: Any = None) -> dict[str, Any]:
     return {"configured": False}
 
 
+def readiness(daemon: Any) -> list[str]:
+    """``/readyz``'s codes from plug-ins: each active plug-in's ``readiness(daemon)`` (the
+    audit log: ``audit`` when its directory can't be written)."""
+    out: list[str] = []
+    for fn in implementing("readiness", active(daemon.config)):
+        out += fn(daemon)
+    return out
+
+
 def on_stop(daemon: Any) -> None:
     """The daemon is stopping: each active plug-in's ``stop(daemon)``, in reverse order."""
     for fn in reversed(list(implementing("stop", active(daemon.config)))):

@@ -27,6 +27,11 @@ class AuditPlugin:
 
         return {"audit": status(daemon.home)}
 
+    def readiness(self, daemon: Any) -> list[str]:
+        from jigworks.service.audit.health import audit_ok
+
+        return [] if audit_ok(daemon) else ["audit"]
+
     def routers(self, daemon: Any, need: Any, *, tcp: bool) -> list[Any]:
         from jigworks.service.audit.routes import router
 

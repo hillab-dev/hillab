@@ -48,7 +48,6 @@ from jigworks.cli import history as _history  # noqa: E402,F401
 from jigworks.cli import init as _init  # noqa: E402,F401
 from jigworks.cli import lab as _lab  # noqa: E402,F401
 from jigworks.cli import login as _login  # noqa: E402,F401
-from jigworks.cli import mcp as _mcp  # noqa: E402,F401
 from jigworks.cli import netns as _netns  # noqa: E402,F401
 from jigworks.cli import ops as _ops  # noqa: E402,F401
 from jigworks.cli import override as _override  # noqa: E402,F401

@@ -6,11 +6,10 @@ from typing import Annotated
 
 import typer
 
-from jigworks.cli import HomeOpt, app
+from jigworks.cli import HomeOpt
 from jigworks.home import Home
 
 
-@app.command("mcp")
 def mcp(
     url: Annotated[
         str | None,

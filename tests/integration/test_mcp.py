@@ -146,6 +146,7 @@ def test_mcp_tools(daemon, home, project):
     leases.close()
 
 
+@pytest.mark.plugin("mcp")
 def test_mcp_command_without_a_daemon(home):
     from typer.testing import CliRunner
 
