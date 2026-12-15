@@ -31,7 +31,6 @@ from jigworks.principal import Principal, from_token
 from jigworks.principal import local as local_principal
 from jigworks.records.models import RunRecord, TestRecord
 from jigworks.remote.tunnel import add_tunnel_route
-from jigworks.service.workers.proxy import add_station_proxy
 
 if TYPE_CHECKING:
     from jigworks.sched.daemon import Daemon
@@ -809,8 +808,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         return None
 
     add_tunnel_route(app, lambda: daemon.tunnels, authorize_tunnel)
-    # attempts reach their stations through here, with their attempt tokens (decision 0015)
-    add_station_proxy(app, lambda: getattr(daemon, "grants", None))
+    # attempts reach their stations through the workers plug-in's station proxy (its routers)
 
     @app.post("/agents/register")
     def register_agent(body: AgentRegistration, token: Principal = agent_scope) -> dict[str, Any]:

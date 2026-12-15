@@ -385,9 +385,8 @@ class Daemon:
         from jigworks.remote.tunnel import TunnelHub
 
         self.tunnels = TunnelHub()  # agents that dial out (D39)
-        from jigworks.service.workers.grants import Grants
-
-        self.grants = Grants()  # attempts' tokens for the station proxy (decision 0015)
+        # attempts' tokens for the station proxy (decision 0015): the workers plug-in's
+        self.grants: Any = None
         # people's sessions and secrets for trusted runs (decision 0016)
         from jigworks.secrets import Broker
 

@@ -564,7 +564,7 @@ def create_agent_app(agent: Agent) -> Any:
         return agent.jobs
 
     def _job_call(fn: Any, *args: Any) -> Any:
-        from jigworks.service.workers.jobs import JobError
+        from jigworks.remote.protocol import JobError
 
         try:
             return fn(*args)

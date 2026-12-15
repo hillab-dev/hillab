@@ -88,3 +88,13 @@ class AgentUnreachable(DriverError):
 # Secrets for one attempt (decision 0016, section 5.2): the job body's own field, never in
 # ``env`` or the spec; a worker takes it out of the body before storing the job.
 SECRETS = "secrets"
+
+
+class JobError(Exception):
+    """A worker refused or failed a job request (``status``: the HTTP status; ``code``: a
+    stable code the coordinator acts on, ``secrets_refused`` say)."""
+
+    def __init__(self, status: int, message: str, code: str | None = None):
+        super().__init__(message)
+        self.status = status
+        self.code = code

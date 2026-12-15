@@ -98,6 +98,7 @@ def add_prying_test(project: Path) -> None:
     )
 
 
+@pytest.mark.plugin("workers")
 def test_attempts_reach_only_their_stations_and_only_while_they_run(
     project, home, local_lab, tmp_path, monkeypatch
 ):

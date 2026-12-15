@@ -685,6 +685,7 @@ def test_a_workers_start_removes_an_attempt_killed_between_its_record_and_redact
     assert not list((jobs.root / ".secrets-pending").glob("*.json"))
 
 
+@pytest.mark.plugin("workers")
 def test_the_worker_command_recovers_before_it_takes_jobs(tmp_path, monkeypatch):
     """R-S3: ``jigworks worker`` runs the start-up recovery (before serving anything)."""
     from jigworks.cli import app

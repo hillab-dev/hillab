@@ -58,9 +58,9 @@ Two calls the plan left open, settled here:
   is present (`auth:`, `secrets:`, `audit:`, `store:`, `fair_share:`, `workers:`, `repos[].forge`,
   `notify:` ...). With none configured, behaviour is today's local-first behaviour (decision
   0016's rule, kept).
-  One exception: **secrets** is active whenever it is installed. A project's secrets can be
-  in the home's store (`jigworks secret set`) with no `secrets:` section, and they must still
-  reach the jobs that name them (section 10).
+  Two exceptions: **secrets** and **workers** are active whenever they are installed. A
+  project's secrets can be in the home's store (`jigworks secret set`) with no `secrets:`
+  section, and workers register themselves with no section at all (section 10).
 * **Hooks are small Protocols in `jigworks/plugins.py`,** each with a core default:
 
 | Hook | Called by | Core default | Plug-in |
@@ -178,3 +178,9 @@ suite passes with `JIGWORKS_PLUGINS=none`; the full suite passes on SQLite and P
   `index_foreign`), the roles config and its checks, `/auth/*`, and `jigworks login`, `logout`,
   `whoami` and `session`. Without it no person principal exists, so the person rows of the
   table are never reached.
+* **Dec 14 2026: the workers plug-in is active whenever it is installed.** Workers register
+  themselves; no config section switches them on (`workers:` is the daemon's own
+  concurrency). The plug-in keeps the coordinator's station proxy and attempt grants
+  (`daemon_init`, `routers`) and the worker side of `jigworks agent` (`worker_sandbox`,
+  `worker_jobs`). Without it the coordinator serves no station proxy and grants no attempt
+  tokens, and `jigworks agent --builds/--runs/--sandbox` says the plug-in isn't loaded.

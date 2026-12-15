@@ -63,6 +63,7 @@ def _daemon(home, port: int, **execution) -> Daemon:
     return Daemon(home, cfg, None, poll=False)
 
 
+@pytest.mark.plugin("workers")
 def test_a_worker_runs_lab_tests_through_the_station_proxy(project, home, local_lab, tmp_path):
     from jigworks.sched.client import DaemonClient
 
@@ -185,6 +186,7 @@ def test_without_local_runs_an_attempt_no_worker_takes_never_runs_here(
         d.stop()
 
 
+@pytest.mark.plugin("workers")
 def test_without_local_runs_a_whole_run_goes_to_workers(project, home, local_lab, tmp_path):
     """Builds too (decision 0015): the daemon runs no build, test or simulation itself."""
     from jigworks.sched.client import DaemonClient

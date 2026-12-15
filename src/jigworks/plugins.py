@@ -253,6 +253,23 @@ def stored_credential(url: str) -> str | None:
     return None
 
 
+def worker_sandbox(kind: str, config: Any, root: Any) -> Any:
+    """A sandbox of ``kind`` for this worker's untrusted attempts: the first installed
+    plug-in's ``worker_sandbox(kind, config, root)`` (ValueError: it can't run here). None:
+    no plug-in runs workers."""
+    for fn in implementing("worker_sandbox", installed()):
+        return fn(kind, config, root)
+    return None
+
+
+def worker_jobs(home: Any, offers: Any, artifact_path: Any, **kw: Any) -> Any:
+    """The jobs a worker takes from its coordinator: the first installed plug-in's
+    ``worker_jobs(home, offers, artifact_path, **kw)``. None: no plug-in runs workers."""
+    for fn in implementing("worker_jobs", installed()):
+        return fn(home, offers, artifact_path, **kw)
+    return None
+
+
 def on_start(daemon: Any) -> None:
     """The daemon has its index and writer lock: each active plug-in's ``start(daemon)``."""
     for fn in implementing("start", active(daemon.config)):

@@ -27,6 +27,7 @@ def test_every_registered_plugin_loads(monkeypatch):
     names = [p.name for p in plugins.installed()]
     assert names == sorted(ep.name for ep in entry_points(group=plugins.GROUP))
     own = {"audit", "auth", "fairshare", "gitnotes", "mcp", "mirror", "ops", "publish", "secrets"}
+    own.add("workers")
     assert own <= set(names)
 
 

@@ -27,18 +27,12 @@ from typing import Any
 
 from jigworks.home import Home
 from jigworks.records.models import DiagnosisRecord, TestRecord
+from jigworks.remote.protocol import JobError
 from jigworks.util.timefmt import iso
 
 log = logging.getLogger("jigworks.agent.jobs")
 
 KEEP_JOBS = 100  # finished jobs whose results the agent keeps for the coordinator
-
-
-class JobError(Exception):
-    def __init__(self, status: int, message: str, code: str | None = None):
-        super().__init__(message)
-        self.status = status
-        self.code = code
 
 
 @dataclass

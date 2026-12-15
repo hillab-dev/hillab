@@ -202,21 +202,22 @@ def _serve(
     if untrusted_only and sandbox is None:
         typer.echo("--untrusted-only needs --sandbox", err=True)
         raise typer.Exit(2)
+    from jigworks import plugins
+
+    no_workers = "needs the workers plug-in, which isn't loaded (JIGWORKS_PLUGINS)"
     sb = None
     if sandbox is not None:
-        from jigworks.service.workers.sandbox import Sandbox, SandboxError
-
         try:
-            sb = Sandbox(sandbox, h.config().sandbox, h.root)
-            sb.check()
-        except SandboxError as e:
+            sb = plugins.worker_sandbox(sandbox, h.config().sandbox, h.root)
+        except ValueError as e:
             typer.echo(f"--sandbox {sandbox}: {e}", err=True)
             raise typer.Exit(2) from e
+        if sb is None:
+            typer.echo(f"--sandbox {no_workers}", err=True)
+            raise typer.Exit(2)
     if offers or takes:
-        from jigworks.service.workers.jobs import AgentJobs
-
         limits = h.config().builds
-        jobs = AgentJobs(
+        jobs = plugins.worker_jobs(
             h,
             offers,
             lambda d: a.artifact_path(d),
@@ -229,6 +230,9 @@ def _serve(
             untrusted_only=untrusted_only,
             no_secrets=no_secrets,
         )
+        if jobs is None:
+            typer.echo(f"--builds and --runs {no_workers}", err=True)
+            raise typer.Exit(2)
         jobs.recover()  # before it takes a job: a killed worker's unredacted leftovers go
     a = Agent(inv, h.root / "agent", h.locks, name=agent_name, key=_key(h), jobs=jobs)
     a.start_expiry()

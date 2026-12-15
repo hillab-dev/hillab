@@ -19,7 +19,7 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 
 from jigworks.remote import protocol
@@ -82,7 +82,7 @@ def _reply(status: int, body: bytes, ctype: str) -> Response:
     return Response(body, status_code=status, media_type=ctype or None)
 
 
-def add_station_proxy(app: FastAPI, grants: Callable[[], Grants | None]) -> None:
+def add_station_proxy(app: FastAPI | APIRouter, grants: Callable[[], Grants | None]) -> None:
     prefix = "/attempts/{attempt}/stations/{station}"
 
     def check(attempt: str, station: str, token: str | None) -> tuple[Grant, Any]:
