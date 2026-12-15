@@ -17,12 +17,12 @@ from fastapi.testclient import TestClient
 
 from jigworks.api.app import create_app
 from jigworks.api.tokens import TokenStore
+from jigworks.git.schedule import due
 from jigworks.home import ApiConfig, Config, RepoConfig
 from jigworks.plan.models import Plan
 from jigworks.sched.client import DaemonClient
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import RunRequest
-from jigworks.triggers.schedule import due
 
 REPO = "https://github.com/acme/fw.git"
 SECRET = "s3cret"
@@ -252,7 +252,7 @@ def test_cron_events_fire_once_per_passed_time():
 def test_daemon_starts_scheduled_runs(home, fake_lab, project, monkeypatch):
     import subprocess
 
-    from jigworks.triggers import schedule
+    from jigworks.git import schedule
 
     def git(*a):
         subprocess.run(["git", *a], cwd=project, check=True, capture_output=True)

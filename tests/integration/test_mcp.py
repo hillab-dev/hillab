@@ -14,7 +14,7 @@ pytest.importorskip("mcp")
 from mcp import Client
 
 from jigworks.home import Config
-from jigworks.mcpserver import build_server
+from jigworks.integrations.mcp import build_server
 from jigworks.sched.client import DaemonClient
 from jigworks.sched.daemon import Daemon
 

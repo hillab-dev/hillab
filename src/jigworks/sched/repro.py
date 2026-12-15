@@ -287,7 +287,7 @@ def _place(p: dict[str, Any]) -> str:
 
 def checkout_for(home_work: Path, run: RunRecord, name: str) -> tuple[Any, Path]:
     """A worktree of the run's commit (for reruns without a daemon). Caller removes it."""
-    from jigworks.triggers.git import Mirror
+    from jigworks.git.mirror import Mirror
 
     assert run.repo and run.commit
     mirror = Mirror(home_work / "repos", run.repo).fetch(pull_requests=run.pr is not None)

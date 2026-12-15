@@ -20,16 +20,16 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 from typer.testing import CliRunner
 
-from jigworks import audit
-from jigworks.audit.chain import files, line_hash, verify
-from jigworks.audit.events import FORBIDDEN_KEYS, KINDS
-from jigworks.audit.prune import prune
-from jigworks.audit.query import Filters, parse_time
-from jigworks.audit.sink import FileSink, open_sink
-from jigworks.audit.store import AuditStore
-from jigworks.auth.principal import SYSTEM, local
 from jigworks.cli import app as cli
 from jigworks.home import AuditConfig, Config
+from jigworks.principal import SYSTEM, local
+from jigworks.service import audit
+from jigworks.service.audit.chain import files, line_hash, verify
+from jigworks.service.audit.events import FORBIDDEN_KEYS, KINDS
+from jigworks.service.audit.prune import prune
+from jigworks.service.audit.query import Filters, parse_time
+from jigworks.service.audit.sink import FileSink, open_sink
+from jigworks.service.audit.store import AuditStore
 
 SRC = Path(__file__).parents[2] / "src" / "jigworks"
 
@@ -53,7 +53,7 @@ def at_month(monkeypatch, when: datetime) -> None:
         def now(cls, tz=None):  # type: ignore[override]
             return when
 
-    monkeypatch.setattr("jigworks.audit.sink.datetime", Fixed)
+    monkeypatch.setattr("jigworks.service.audit.sink.datetime", Fixed)
 
 
 # ------------------------------------------------------------------ the file sink
@@ -171,7 +171,7 @@ def test_refused_attempts_at_required_kinds_are_rate_limited_and_not_fsynced(tmp
     synced: list[int] = []
     real_fsync = os.fsync
     monkeypatch.setattr(
-        "jigworks.audit.sink.os.fsync", lambda fd: (synced.append(fd), real_fsync(fd))
+        "jigworks.service.audit.sink.os.fsync", lambda fd: (synced.append(fd), real_fsync(fd))
     )
     ann = local("ann")
     with audit.installed(sink):
@@ -279,7 +279,7 @@ def test_a_line_cut_short_is_cut_off_before_the_next_append(tmp_path):
 def test_a_failed_append_after_a_cut_puts_the_fragment_back(tmp_path, monkeypatch):
     import errno
 
-    from jigworks.audit import sink as sinkmod
+    from jigworks.service.audit import sink as sinkmod
 
     d = tmp_path / "audit"
     with audit.installed(FileSink(d)):
@@ -431,9 +431,9 @@ def test_two_processes_appending_never_interleave(tmp_path):
     code = textwrap.dedent(
         f"""
         from pathlib import Path
-        from jigworks import audit
-        from jigworks.audit.sink import FileSink
-        from jigworks.auth.principal import SYSTEM
+        from jigworks.service import audit
+        from jigworks.service.audit.sink import FileSink
+        from jigworks.principal import SYSTEM
         sink = FileSink(Path({str(d)!r}), rate_limit=10_000)
         for i in range(150):
             sink.write(audit.event("station.drained", actor=SYSTEM,

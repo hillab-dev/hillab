@@ -48,7 +48,7 @@ def backup(
 
     The index isn't in it: a restore rebuilds it. Encrypt it outside Jigworks:
     jigworks backup -o - | age -r age1... > jw.tgz.age"""
-    from jigworks.ops.backup import BackupError
+    from jigworks.service.ops.backup import BackupError
 
     h = Home.resolve(home)
     if not h.root.is_dir():
@@ -74,8 +74,8 @@ def _backup(
     no_secrets: bool,
     json_out: bool,
 ) -> None:
-    from jigworks.ops.backup import backup as take
-    from jigworks.ops.backup import default_name, to_file
+    from jigworks.service.ops.backup import backup as take
+    from jigworks.service.ops.backup import default_name, to_file
 
     if output == "-":
         if json_out:
@@ -160,9 +160,9 @@ def restore(
 
     Runs that were queued or running end as error; the index is rebuilt, the audit log
     verified and the counts compared with the backup's. Exit 1 if any check fails."""
-    from jigworks.ops.manifest import ManifestError
-    from jigworks.ops.restore import BadArchive, PartiallyRestored, RestoreRefused
-    from jigworks.ops.restore import restore as put_back
+    from jigworks.service.ops.manifest import ManifestError
+    from jigworks.service.ops.restore import BadArchive, PartiallyRestored, RestoreRefused
+    from jigworks.service.ops.restore import restore as put_back
 
     h = Home.resolve(home)
     try:

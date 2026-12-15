@@ -94,7 +94,7 @@ def source_defaults(env: Mapping[str, str], cwd: Path) -> dict[str, str | None]:
 
 
 def _same_repo(a: str, b: str) -> bool:
-    from jigworks.api.webhooks import norm_url
+    from jigworks.integrations.webhooks import norm_url
 
     return norm_url(a) == norm_url(b)
 

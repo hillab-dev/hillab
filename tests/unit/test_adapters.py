@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from jigworks.adapters import chat
-from jigworks.adapters.forge import ForgeError, Gitea, GitHub, GitLab, PullRequest, forge_for
-from jigworks.adapters.publish import chat_event, chat_message, comment, statuses
 from jigworks.home import ForgeConfig, NotifyConfig, RepoConfig
+from jigworks.integrations import chat
+from jigworks.integrations.forge import ForgeError, Gitea, GitHub, GitLab, PullRequest, forge_for
+from jigworks.integrations.publish import chat_event, chat_message, comment, statuses
 from jigworks.records.models import GateRecord, JobSummary, RunRecord
 from tests.helpers.replay import Replay
 
@@ -288,7 +288,7 @@ def test_sizes_compare_with_the_size_gates_baseline(tmp_path):
 
 # ------------------------------------------------------------------ trust (M4)
 def test_pull_info_and_write_access_per_forge():
-    from jigworks.adapters.forge import Comment, Gitea, GitLab
+    from jigworks.integrations.forge import Comment, Gitea, GitLab
 
     gl = GitLab(
         "https://gitlab.example/api/v4",
@@ -332,14 +332,14 @@ def test_pull_info_and_write_access_per_forge():
         ),
     )
     assert gt.can_write("owner") and not gt.can_write("r") and not gt.can_write("nobody")
-    from jigworks.adapters.forge import PullRequest
+    from jigworks.integrations.forge import PullRequest
 
     assert gt.comments(PullRequest(4)) == [Comment(1, "owner", 1, "/jigworks approve abcdef1")]
 
 
 def test_approve_commands_name_the_commit():
-    from jigworks.adapters.forge import Comment
-    from jigworks.triggers.trust import approve_commands
+    from jigworks.integrations.forge import Comment
+    from jigworks.integrations.trust import approve_commands
 
     sha = "abcdef1234567890"
     cs = [

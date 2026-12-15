@@ -21,9 +21,9 @@ from jigworks.home import Config, SandboxConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
 from jigworks.remote.buildclient import BuildAgent
-from jigworks.remote.sandbox import Sandbox
 from jigworks.sched.engine import Engine, RunRequest
-from jigworks.sched.grants import Grants
+from jigworks.service.workers.grants import Grants
+from jigworks.service.workers.sandbox import Sandbox
 from jigworks.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
 from tests.helpers.sandbox import proxy_server
@@ -236,7 +236,7 @@ def test_an_untrusted_plan_asking_for_a_secret_gets_none(
     coordinator; and if a coordinator got it wrong, the sandboxed worker refuses the values
     (defence in depth). Either way the test never runs with them and nothing keeps them."""
     from jigworks.home import RepoConfig, SecretConfig
-    from jigworks.secrets import Broker, Delivery
+    from jigworks.service.secrets import Broker, Delivery
 
     monkeypatch.setenv("JW_SANDBOX_SECRET", SECRET_VALUE)
     cfg = Config(

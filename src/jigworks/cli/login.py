@@ -16,9 +16,9 @@ from urllib.parse import urlsplit
 import typer
 
 from jigworks import __version__
-from jigworks.auth import credentials
 from jigworks.cli import JsonOpt, app
 from jigworks.cli.output import emit_json
+from jigworks.service.auth import credentials
 
 session_app = typer.Typer(help="People's sessions on a coordinator.", no_args_is_help=True)
 app.add_typer(session_app, name="session")

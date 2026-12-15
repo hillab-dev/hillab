@@ -60,8 +60,8 @@ class AgentState:
             return True
         if project is None and (self.token_labs is not None or self.token_projects is not None):
             return False
-        from jigworks.auth import policy
-        from jigworks.auth.principal import Principal
+        from jigworks.principal import Principal
+        from jigworks.service.auth import policy
 
         if self.token_projects is not None:
             as_token = Principal(

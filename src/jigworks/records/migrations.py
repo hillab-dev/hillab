@@ -77,9 +77,9 @@ CURRENT = MIGRATIONS[-1][0]
 
 def _metadatas() -> list[Any]:
     """Every table on the index's engine: the index's own, the audit log's and sessions'."""
-    from jigworks.audit.store import metadata as audit_metadata
-    from jigworks.auth.sessions import session_meta
     from jigworks.records.index import metadata
+    from jigworks.service.audit.store import metadata as audit_metadata
+    from jigworks.service.auth.sessions import session_meta
 
     return [metadata, audit_metadata, session_meta]
 

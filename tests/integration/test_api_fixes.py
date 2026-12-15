@@ -14,11 +14,11 @@ from fastapi.testclient import TestClient
 
 from jigworks.api.app import create_app
 from jigworks.api.tokens import TokenStore
-from jigworks.audit.chain import files
-from jigworks.auth.principal import Principal
-from jigworks.auth.sessions import COOKIE
 from jigworks.home import Config, RepoConfig
+from jigworks.principal import Principal
 from jigworks.sched.daemon import Daemon
+from jigworks.service.audit.chain import files
+from jigworks.service.auth.sessions import COOKIE
 
 REPO = "https://github.com/acme/fw.git"
 
@@ -98,7 +98,7 @@ def test_refused_station_operations_are_audited_as_refused(daemon, home):
 
 
 def test_a_refused_drain_stands_when_the_audit_log_is_down(daemon, home, monkeypatch):
-    from jigworks import audit
+    from jigworks.service import audit
 
     def down(*a: Any, **k: Any) -> None:
         raise audit.AuditUnavailable("disk full")

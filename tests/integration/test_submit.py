@@ -326,9 +326,9 @@ def test_submit_needs_a_developer_of_the_project_not_a_viewer(tmp_path):
     from datetime import UTC, datetime
     from types import SimpleNamespace
 
-    from jigworks.auth import roles
-    from jigworks.auth.principal import Principal
     from jigworks.home import AuthConfig, ProviderConfig, RolesConfig
+    from jigworks.principal import Principal
+    from jigworks.service.auth import roles
 
     a, b = "https://github.com/acme/a", "https://github.com/acme/b"
     cfg = Config(
@@ -465,6 +465,6 @@ def test_a_session_never_goes_over_plain_http_to_another_machine(monkeypatch, ca
 
     # jigworks submit refuses a session the same way (exit 2), before sending anything
     monkeypatch.delenv("JIGWORKS_TOKEN", raising=False)
-    monkeypatch.setattr("jigworks.auth.credentials.load", lambda url: "jwsess_abc")
+    monkeypatch.setattr("jigworks.service.auth.credentials.load", lambda url: "jwsess_abc")
     r = submit("http://ci.example:8780", "--repo", "https://example.com/x.git", "--ref", "main")
     assert r.exit_code == 2 and "https" in r.output, r.output

@@ -343,8 +343,8 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
 
 
 def test_pr_from_a_branch_in_the_repo_is_trusted(home, fake_lab, fork_pr, monkeypatch):
-    from jigworks.adapters.forge import GitHub
-    from jigworks.triggers.trust import decide_pr
+    from jigworks.integrations.forge import GitHub
+    from jigworks.integrations.trust import decide_pr
 
     head = pull("abc")
     head["head"]["repo"]["full_name"] = "acme/fw"

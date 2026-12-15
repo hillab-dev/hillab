@@ -9,8 +9,8 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from jigworks.audit.query import MAX_LIMIT, Filters, parse_time
-from jigworks.auth.principal import Principal
+from jigworks.principal import Principal
+from jigworks.service.audit.query import MAX_LIMIT, Filters, parse_time
 
 
 class AuditPage(BaseModel):
@@ -62,7 +62,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     ) -> AuditPage:
         """Audit events, oldest first, with the filters given; ``next`` continues the page.
         Only the events the caller may read."""
-        from jigworks.audit.store import daemon_store
+        from jigworks.service.audit.store import daemon_store
 
         try:
             f = Filters(

@@ -8,10 +8,7 @@ from typing import Any
 
 import pytest
 
-from jigworks import audit
 from jigworks.api.tokens import TokenEntry
-from jigworks.auth import policy, roles
-from jigworks.auth.principal import Principal, forge_actor, from_token, local
 from jigworks.home import (
     ApiConfig,
     AuthConfig,
@@ -22,8 +19,11 @@ from jigworks.home import (
     RepoConfig,
     RolesConfig,
 )
+from jigworks.principal import Principal, forge_actor, from_token, local
 from jigworks.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
+from jigworks.service import audit
+from jigworks.service.auth import policy, roles
 
 FW = "https://github.com/acme/fw"
 OTHER = "https://github.com/acme/other"
@@ -318,7 +318,7 @@ def test_a_token_approves_for_its_projects_as_before():
 
 
 def test_sensitive_actions_need_a_fresh_login(monkeypatch):
-    from jigworks.auth import sessions
+    from jigworks.service.auth import sessions
 
     calls = []
 
@@ -431,7 +431,7 @@ def waiting(d, author: str = "mallory") -> RunRecord:
 
 
 def test_daemon_approval_by_a_maintainer_records_by_id(daemon):
-    from jigworks.triggers.trust import ApprovalStore
+    from jigworks.integrations.trust import ApprovalStore
 
     cfg = config()
     d = daemon(cfg)
@@ -532,8 +532,8 @@ def test_daemon_override_from_the_socket_is_unchanged(daemon):
 def test_a_comment_counts_only_by_policy_and_never_from_the_prs_author():
     from types import SimpleNamespace
 
-    from jigworks.adapters.forge import Comment
-    from jigworks.triggers.trust import approver
+    from jigworks.integrations.forge import Comment
+    from jigworks.integrations.trust import approver
 
     forge: Any = SimpleNamespace(can_write=lambda login, uid: True)
     comments = [
@@ -560,8 +560,8 @@ def test_a_pr_comment_approves_only_its_own_repos_runs(daemon, monkeypatch):
     must stay waiting."""
     from types import SimpleNamespace
 
-    import jigworks.adapters.forge as forge_mod
-    from jigworks.adapters.forge import Comment
+    import jigworks.integrations.forge as forge_mod
+    from jigworks.integrations.forge import Comment
 
     cfg = config()
     d = daemon(cfg)
@@ -596,8 +596,8 @@ def test_approving_a_commit_waiting_in_two_repos_needs_the_repo(daemon):
 
 def test_a_pr_comment_approval_is_by_the_authors_immutable_id(daemon, monkeypatch):
     """Roles review #6: the audit actor and by_id come from the comment's author_id."""
-    import jigworks.auth.principal as principal_mod
-    from jigworks.auth.principal import Actor
+    import jigworks.principal as principal_mod
+    from jigworks.principal import Actor
 
     seen: list[Any] = []
 

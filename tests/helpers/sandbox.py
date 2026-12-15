@@ -16,11 +16,11 @@ from typing import Any
 import uvicorn
 from fastapi import FastAPI
 
-from jigworks.api.proxy import add_station_proxy
 from jigworks.home import SandboxConfig
 from jigworks.remote.buildclient import BuildAgent
-from jigworks.remote.sandbox import Prepared, Sandbox
-from jigworks.sched.grants import Grants
+from jigworks.service.workers.grants import Grants
+from jigworks.service.workers.proxy import add_station_proxy
+from jigworks.service.workers.sandbox import Prepared, Sandbox
 from jigworks.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
 

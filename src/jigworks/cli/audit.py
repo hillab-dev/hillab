@@ -41,7 +41,7 @@ def audit(
     """List audit events, oldest first (the newest --limit of those that match)."""
     if ctx.invoked_subcommand is not None:
         return
-    from jigworks.audit.query import MAX_LIMIT, Filters, parse_time
+    from jigworks.service.audit.query import MAX_LIMIT, Filters, parse_time
 
     try:
         f = Filters(
@@ -83,8 +83,8 @@ def audit(
 def _read(h: Home, f: Any, limit: int) -> list[str]:
     """The newest ``limit`` matching lines, oldest first: from the daemon if it runs, else from
     the home's files (through the index if there is one)."""
-    from jigworks.audit.chain import encode
     from jigworks.sched.client import DaemonClient, DaemonError
+    from jigworks.service.audit.chain import encode
 
     client = DaemonClient(h)
     if client.alive():
@@ -106,7 +106,7 @@ def _offline_store(h: Home) -> Any:
     from sqlalchemy import create_engine
     from sqlalchemy.pool import StaticPool
 
-    from jigworks.audit.store import AuditStore
+    from jigworks.service.audit.store import AuditStore
 
     if h.has_index():
         from jigworks.cli.common import read_index
@@ -163,14 +163,14 @@ def verify(
     json_out: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
 ) -> None:
     """Walk the whole hash chain; exit 1 where it breaks (an edited, cut or missing part)."""
-    from jigworks.audit.chain import verify as walk
+    from jigworks.service.audit.chain import verify as walk
 
     h = Home.resolve(home)
     tails = None
     if h.has_index():
         try:
-            from jigworks.audit.store import AuditStore
             from jigworks.records.index import Index
+            from jigworks.service.audit.store import AuditStore
 
             tails = AuditStore(Index(h.index_location, migrate=False).engine, h.audit).tails()
         except Exception as e:  # the index is a help, not the truth
@@ -208,8 +208,8 @@ def reconcile(
 ) -> None:
     """Match the audit log against the results tree: leases, approvals, overrides, stations'
     drains and quarantines, secrets. Files only (a backup's tree too); exit 1 on a mismatch."""
-    from jigworks.audit.query import parse_time
-    from jigworks.audit.reconcile import reconcile as match
+    from jigworks.service.audit.query import parse_time
+    from jigworks.service.audit.reconcile import reconcile as match
 
     try:
         start = parse_time(since)

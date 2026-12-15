@@ -11,8 +11,8 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from jigworks.auth import policy
-from jigworks.auth.principal import Principal
+from jigworks.principal import Principal
+from jigworks.service.auth import policy
 
 Event = Literal["push", "tag", "pr", "schedule", "manual", "submit"]
 
@@ -52,7 +52,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         # the action, not just the project: a viewer of a project may not manage its secrets
         if not policy.may(p, "secrets.manage", project=project, config=daemon.config):
             why = f"{p.kind} {p.name!r} may not act on project {project!r}"
-            from jigworks import audit
+            from jigworks.service import audit
 
             # the refusal stands whether or not it can be recorded
             policy.audit_refused(
@@ -61,8 +61,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             raise HTTPException(403, why)
 
     def errors(fn: Callable[[], Any]) -> Any:
-        from jigworks.secrets.manage import ConfigDefined, NotFound
-        from jigworks.secrets.store import StoreError
+        from jigworks.service.secrets.manage import ConfigDefined, NotFound
+        from jigworks.service.secrets.store import StoreError
 
         try:
             return fn()
@@ -77,7 +77,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     def secrets(project: str | None = Query(None), token: Principal = read) -> list[dict[str, Any]]:
         """Secrets' names and bindings (never a value): those of the projects the caller acts
         for."""
-        from jigworks.secrets.manage import list_secrets
+        from jigworks.service.secrets.manage import list_secrets
 
         rows = list_secrets(daemon.config, daemon.home, project)
         if token.kind != "person" and not policy.restricted(token):
@@ -94,7 +94,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         project: str, name: str, body: SecretIn, token: Principal = manage
     ) -> dict[str, Any]:
         """Set a stored secret's value and binding (audited). Config secrets: 409."""
-        from jigworks.secrets.manage import set_secret
+        from jigworks.service.secrets.manage import set_secret
 
         check(token, project, name, "secret.set")
         binding = body.model_dump(by_alias=True, exclude={"value"})
@@ -107,7 +107,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     @api.delete("/secrets/{project}/{name}")
     def secret_remove(project: str, name: str, token: Principal = manage) -> dict[str, Any]:
         """Remove a stored secret (audited). Config secrets: 409."""
-        from jigworks.secrets.manage import remove_secret
+        from jigworks.service.secrets.manage import remove_secret
 
         check(token, project, name, "secret.removed")
         errors(lambda: remove_secret(daemon.config, daemon.home, project, name, token, via="api"))

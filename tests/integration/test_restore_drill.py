@@ -20,16 +20,16 @@ import pytest
 from typer.testing import CliRunner
 
 from jigworks.api.tokens import TokenStore
-from jigworks.audit.chain import files
 from jigworks.cli import app
 from jigworks.home import Home
-from jigworks.ops.manifest import Manifest
-from jigworks.ops.restore import compare_counts
+from jigworks.integrations.trust import ApprovalStore
 from jigworks.records.index import Index
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.daemon import Daemon
-from jigworks.secrets.store import SecretStore
-from jigworks.triggers.trust import ApprovalStore
+from jigworks.service.audit.chain import files
+from jigworks.service.ops.manifest import Manifest
+from jigworks.service.ops.restore import compare_counts
+from jigworks.service.secrets.store import SecretStore
 
 GIT = ("-c", "user.email=t@example.com", "-c", "user.name=t")
 NRF_A, NRF_B = "fake-bench/nrf-a", "fake-bench/nrf-b"

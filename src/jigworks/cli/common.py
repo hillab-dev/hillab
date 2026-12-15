@@ -17,7 +17,7 @@ def resolve_inventory(
     """``--inventory``, else ``config.yaml: inventory`` (a relative path: relative to the home,
     as a backup takes it), else ``./lab`` (decision D2); plus the stations of agents registered
     with this home's daemon (``<home>/agents``)."""
-    from jigworks.store import inventory_path
+    from jigworks.service.store import inventory_path
 
     candidate: Path | None = path
     if candidate is None and home is not None and home.config_path.exists():

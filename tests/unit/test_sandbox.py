@@ -11,9 +11,9 @@ from fastapi.testclient import TestClient
 
 from jigworks.home import SandboxConfig
 from jigworks.records.models import DiagnosisRecord, TestRecord
-from jigworks.remote.relay import relay_app
-from jigworks.remote.sandbox import INSIDE_SOCKET_DIR, Prepared, Sandbox, own_wheel
 from jigworks.sched.engine import Engine
+from jigworks.service.workers.relay import relay_app
+from jigworks.service.workers.sandbox import INSIDE_SOCKET_DIR, Prepared, Sandbox, own_wheel
 
 
 def _prep(maps_user: bool = False) -> Prepared:
@@ -172,7 +172,7 @@ def test_a_sandbox_refuses_images_from_other_registries(tmp_path):
     import pytest
 
     from jigworks.plan.models import ContainerRuntime
-    from jigworks.remote.sandbox import SandboxError
+    from jigworks.service.workers.sandbox import SandboxError
 
     sb = Sandbox("podman", SandboxConfig(registries=["ghcr.io/ok/"]), tmp_path)
     with pytest.raises(SandboxError) as e:
@@ -230,7 +230,7 @@ def test_a_build_gets_its_systems_image_then_the_default(tmp_path):
     assert sb.image_for("ghcr.io/plan/img:2", "esp-idf") == "ghcr.io/plan/img:2"
     import pytest
 
-    from jigworks.remote.sandbox import SandboxError
+    from jigworks.service.workers.sandbox import SandboxError
 
     strict = Sandbox("podman", cfg.model_copy(update={"registries": ["ghcr.io/"]}), tmp_path)
     with pytest.raises(SandboxError) as e:
@@ -251,7 +251,7 @@ def test_the_oci_backend_keeps_the_entrypoint_and_takes_a_runtime(tmp_path):
 def test_backends_are_named_and_the_network_policy_is_explicit(tmp_path):
     import pytest
 
-    from jigworks.remote.sandbox import OciBackend, SandboxError
+    from jigworks.service.workers.sandbox import OciBackend, SandboxError
 
     assert isinstance(Sandbox("docker", SandboxConfig(), tmp_path).backend, OciBackend)
     with pytest.raises(SandboxError) as e:
@@ -276,7 +276,7 @@ def test_backends_are_named_and_the_network_policy_is_explicit(tmp_path):
 def test_a_yocto_sandbox_runs_as_the_workers_own_user_on_podman_only(tmp_path):
     import pytest
 
-    from jigworks.remote.sandbox import SandboxError
+    from jigworks.service.workers.sandbox import SandboxError
 
     sb = Sandbox("podman", SandboxConfig(), tmp_path)
     argv = sb.argv(
@@ -308,8 +308,8 @@ def test_an_untrusted_yocto_build_on_a_worker_runs_in_its_sandbox(tmp_path, monk
     """A worker's Yocto builds take their own path: an untrusted one still gets the sandbox
     (and its mirrors), never this worker's own engine."""
     from jigworks.home import Home
-    from jigworks.remote.jobs import AgentJob, AgentJobs, JobError
     from jigworks.remote.sources import pack
+    from jigworks.service.workers.jobs import AgentJob, AgentJobs, JobError
     from tests.helpers.sandbox import FakeSandbox
 
     proj = tmp_path / "proj"
@@ -369,7 +369,7 @@ def test_own_wheel_written_by_several_sandboxes_at_once(tmp_path):
     import threading
     import zipfile
 
-    from jigworks.remote.sandbox import own_wheel
+    from jigworks.service.workers.sandbox import own_wheel
 
     errors: list[BaseException] = []
     outs: list[Path] = []

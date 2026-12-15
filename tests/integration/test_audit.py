@@ -11,19 +11,19 @@ import stat
 import pytest
 from fastapi.testclient import TestClient
 
-from jigworks import audit
 from jigworks.api.app import create_app
 from jigworks.api.tokens import TokenStore
-from jigworks.audit.chain import files, verify
-from jigworks.audit.query import Filters
-from jigworks.audit.sink import FileSink
 from jigworks.home import Config, RepoConfig
+from jigworks.integrations.trust import ApprovalStore
 from jigworks.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.client import DaemonClient
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import RunRequest
-from jigworks.triggers.trust import ApprovalStore
+from jigworks.service import audit
+from jigworks.service.audit.chain import files, verify
+from jigworks.service.audit.query import Filters
+from jigworks.service.audit.sink import FileSink
 from jigworks.util.ids import new_id
 
 REPO = "https://github.com/acme/fw.git"
@@ -110,7 +110,7 @@ def test_only_admins_read_the_audit_log(daemon):
 def test_visible_filter():
     from jigworks.api.audit_routes import visible_filter
     from jigworks.api.tokens import TokenEntry
-    from jigworks.auth.principal import Principal, from_token, local
+    from jigworks.principal import Principal, from_token, local
 
     def tok(scopes):
         return from_token(
@@ -265,8 +265,8 @@ def test_the_index_holding_audit_lines_is_private(home, fake_lab):
 
 
 def test_the_config_digest_hmacs_literal_secrets_with_a_private_key(tmp_path):
-    from jigworks.audit.store import config_digest, digest_key
     from jigworks.home import ForgeConfig, NotifyConfig
+    from jigworks.service.audit.store import config_digest, digest_key
 
     def cfg(secret: str, token: str, url: str, ntfy: str) -> Config:
         return Config(
@@ -317,9 +317,9 @@ def test_a_swapped_literal_secret_is_a_config_change_at_start(home, fake_lab):
 
 
 def test_override_and_approval_events_carry_the_runs_labs(home, fake_lab):
-    from jigworks.audit.store import daemon_store
     from jigworks.home import LabConfig
     from jigworks.records.override import OverrideRefused, apply_override
+    from jigworks.service.audit.store import daemon_store
 
     labs = [LabConfig(id="east"), LabConfig(id="west", projects=["fw"])]
     d = Daemon(home, config(labs=labs), fake_lab, poll=False)
@@ -368,7 +368,7 @@ def test_override_and_approval_events_carry_the_runs_labs(home, fake_lab):
 
 def test_visible_filter_for_people_with_roles():
     from jigworks.api.audit_routes import visible_filter
-    from jigworks.auth.principal import Principal
+    from jigworks.principal import Principal
 
     def person(*roles: str) -> Principal:
         return Principal(kind="person", id="gh:id/1", name="gh:a", roles=roles)
@@ -462,8 +462,8 @@ def test_reconcile_matches_a_real_daemons_log_and_records(daemon, home, project)
     4); a lease event taken out of the log is a mismatch."""
     from typer.testing import CliRunner
 
-    from jigworks.audit.reconcile import reconcile
     from jigworks.cli import app as cli
+    from jigworks.service.audit.reconcile import reconcile
 
     run = DaemonClient(home).submit_and_follow(RunRequest(plan_root=project), None)
     assert run["outcome"] == "passed"

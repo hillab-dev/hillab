@@ -43,7 +43,9 @@ def experimental_drivers(station: Station) -> list[str]:
     for d in station.devices:
         for kind in ("flash", "console", "power", "gpio"):
             cfg = getattr(d, kind)
-            why = EXPERIMENTAL.get((kind, cfg.driver)) if cfg is not None else None
+            if cfg is None:
+                continue
+            why = EXPERIMENTAL.get((kind, cfg.driver))
             if why is not None:
                 out.append(f"{d.role}.{kind}: {cfg.driver} is experimental ({why})")
     for inst in station.instruments:

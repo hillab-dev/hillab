@@ -32,8 +32,8 @@ def _home(home: Path | None) -> Home:
 @contextlib.contextmanager
 def _audited(h: Home) -> Iterator[None]:
     """Changes are audited like the daemon's (required events: no record, no change)."""
-    from jigworks import audit
-    from jigworks.audit.sink import open_sink
+    from jigworks.service import audit
+    from jigworks.service.audit.sink import open_sink
 
     cfg = h.config()
     before = getattr(audit, "_sink")  # noqa: B009  (put back: tests run commands in-process)
@@ -52,7 +52,7 @@ def list_(
     json_out: JsonOpt = False,
 ) -> None:
     """Secrets' names and bindings (never their values)."""
-    from jigworks.secrets.manage import list_secrets
+    from jigworks.service.secrets.manage import list_secrets
 
     h = _home(home)
     rows = list_secrets(h.config(), h, project)
@@ -100,10 +100,10 @@ def set_(
     json_out: JsonOpt = False,
 ) -> None:
     """Set a secret's value (from stdin or --from-file, never an argument) and binding."""
-    from jigworks.audit import AuditUnavailable
-    from jigworks.auth.principal import local
-    from jigworks.secrets.manage import set_secret
-    from jigworks.secrets.store import StoreError
+    from jigworks.principal import local
+    from jigworks.service.audit import AuditUnavailable
+    from jigworks.service.secrets.manage import set_secret
+    from jigworks.service.secrets.store import StoreError
 
     if from_file is not None:
         try:
@@ -146,10 +146,10 @@ def rm(
     home: HomeOpt = None,
 ) -> None:
     """Remove a stored secret (one in config.yaml is removed there)."""
-    from jigworks.audit import AuditUnavailable
-    from jigworks.auth.principal import local
-    from jigworks.secrets.manage import remove_secret
-    from jigworks.secrets.store import StoreError
+    from jigworks.principal import local
+    from jigworks.service.audit import AuditUnavailable
+    from jigworks.service.secrets.manage import remove_secret
+    from jigworks.service.secrets.store import StoreError
 
     h = _home(home)
     try:

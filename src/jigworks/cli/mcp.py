@@ -31,7 +31,7 @@ def mcp(
     except ImportError as e:
         typer.echo("jigworks mcp needs the mcp extra: pip install 'jigworks[mcp]'", err=True)
         raise typer.Exit(2) from e
-    from jigworks.mcpserver import serve
+    from jigworks.integrations.mcp import serve
     from jigworks.sched.client import DaemonClient
 
     if url:

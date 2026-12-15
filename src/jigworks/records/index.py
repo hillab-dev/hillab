@@ -1307,8 +1307,8 @@ class Index:
 
         The caller holds the writer lock; the queue, leases and poll state start empty, so runs
         left queued or running need ``store.settle_unfinished``."""
-        from jigworks.auth.sessions import session_t
         from jigworks.records.writer import ResultsTree
+        from jigworks.service.auth.sessions import session_t
 
         if store_id is None:
             sid_file = results_root / ".store-id"
@@ -1377,7 +1377,7 @@ class Index:
                         updated_at=iso(),
                     )
                 )
-        from jigworks.audit.store import store_for
+        from jigworks.service.audit.store import store_for
 
         audit = audit_dir if audit_dir is not None else results_root.parent / "audit"
         store = store_for(idx.engine, audit)

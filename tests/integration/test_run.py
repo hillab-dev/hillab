@@ -274,10 +274,10 @@ def test_a_local_run_audits_its_leases_and_reconciles(project, tmp_path, fake_la
     leases (with their attempt), so `audit reconcile` finds them."""
     from typer.testing import CliRunner
 
-    from jigworks.audit.chain import files
-    from jigworks.audit.reconcile import reconcile
     from jigworks.cli import app
     from jigworks.home import Home
+    from jigworks.service.audit.chain import files
+    from jigworks.service.audit.reconcile import reconcile
 
     h = tmp_path / "h"
     r = CliRunner().invoke(

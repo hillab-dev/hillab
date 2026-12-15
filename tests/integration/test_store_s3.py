@@ -11,9 +11,9 @@ import pytest
 
 from jigworks.home import Home, MirrorConfig
 from jigworks.records.index import Index
-from jigworks.store.mirror import MANIFEST, Mirror
-from jigworks.store.pull import pull
-from jigworks.store.s3 import S3, S3Error
+from jigworks.service.store.mirror import MANIFEST, Mirror
+from jigworks.service.store.pull import pull
+from jigworks.service.store.s3 import S3, S3Error
 from tests.unit.test_store_mirror import all_files, make_run
 
 URL = os.environ.get("JIGWORKS_TEST_S3_URL")

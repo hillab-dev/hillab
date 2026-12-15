@@ -16,7 +16,7 @@ from jigworks.home import Home, MirrorConfig
 from jigworks.records.index import Index
 from jigworks.records.models import RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
-from jigworks.store.mirror import (
+from jigworks.service.store.mirror import (
     MANIFEST,
     MANIFEST_NEXT,
     MARKER,
@@ -25,8 +25,8 @@ from jigworks.store.mirror import (
     pending_runs,
     upload_run,
 )
-from jigworks.store.pull import PullRefused, pull
-from jigworks.store.s3 import S3
+from jigworks.service.store.pull import PullRefused, pull
+from jigworks.service.store.s3 import S3
 from tests.helpers.fake_s3 import FakeS3, fake_s3
 
 
@@ -126,7 +126,7 @@ def test_a_run_with_unredacted_attempts_goes_up_only_once_they_are_redacted(home
 def test_the_daemon_starts_the_mirror_after_redacting_leftovers(home, monkeypatch):
     from jigworks.home import Config
     from jigworks.sched.daemon import Daemon
-    from jigworks.secrets import leftovers
+    from jigworks.service.secrets import leftovers
 
     order: list[str] = []
     real_recover = leftovers.recover
@@ -359,7 +359,7 @@ def test_a_run_the_bucket_refuses_doesnt_block_newer_ones(home):
 
 
 def test_a_file_name_that_isnt_utf8_is_encoded_as_its_bytes(home, tmp_path):
-    from jigworks.store.s3 import uri_encode
+    from jigworks.service.store.s3 import uri_encode
 
     name = os.fsdecode(b"log-\xff.txt")
     assert uri_encode(name) == "log-%FF.txt"
@@ -374,7 +374,7 @@ def test_a_file_name_that_isnt_utf8_is_encoded_as_its_bytes(home, tmp_path):
 
 
 def test_a_file_over_the_put_limit_is_listed_as_skipped(home, tmp_path, monkeypatch):
-    from jigworks.store import mirror
+    from jigworks.service.store import mirror
 
     run_dir = make_run(home, "r_1")
     (run_dir / "big.bin").write_bytes(b"b" * 5000)
@@ -470,7 +470,7 @@ def test_a_malformed_manifest_skips_its_run_only(home, tmp_path, case):
 
 
 def test_an_audit_name_with_a_trailing_newline_isnt_pulled(home, tmp_path):
-    from jigworks.audit.chain import FILE_RE
+    from jigworks.service.audit.chain import FILE_RE
 
     assert FILE_RE.match("audit-2026-12.jsonl\n") is None
     with fake_s3() as s3:
@@ -522,7 +522,7 @@ def test_the_mirror_never_overwrites_another_trees_store_id(home):
 
 def test_store_status_reads_the_store_id_without_making_it(tmp_path):
     from jigworks.home import Config
-    from jigworks.store import status
+    from jigworks.service.store import status
 
     h = Home.resolve(tmp_path / "h")
     idx = Index(tmp_path / "i.db")

@@ -16,15 +16,17 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from jigworks import audit
-from jigworks.audit.chain import files, verify
-from jigworks.audit.sink import FileSink
-from jigworks.auth.principal import local
 from jigworks.cli import app
 from jigworks.home import Home
-from jigworks.ops.backup import BackupError, backup, member_name_ok
-from jigworks.ops.manifest import FORMAT, NAME, AuditTail, Manifest, ManifestError, Member
-from jigworks.ops.restore import (
+from jigworks.principal import local
+from jigworks.records.models import RunRecord
+from jigworks.records.writer import ResultsTree
+from jigworks.service import audit
+from jigworks.service.audit.chain import files, verify
+from jigworks.service.audit.sink import FileSink
+from jigworks.service.ops.backup import BackupError, backup, member_name_ok
+from jigworks.service.ops.manifest import FORMAT, NAME, AuditTail, Manifest, ManifestError, Member
+from jigworks.service.ops.restore import (
     BadArchive,
     RestoreRefused,
     check_member,
@@ -35,8 +37,6 @@ from jigworks.ops.restore import (
     jigworks_metadata,
     restore,
 )
-from jigworks.records.models import RunRecord
-from jigworks.records.writer import ResultsTree
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "jigworks"
 
@@ -382,9 +382,9 @@ def test_the_cli_restores_and_reports(tmp_path):
 def test_drop_all_tables_covers_every_jigworks_metadata(index_location):
     from sqlalchemy import inspect as sa_inspect
 
-    from jigworks.audit.store import AuditStore
-    from jigworks.auth.sessions import session_meta
     from jigworks.records.index import Index
+    from jigworks.service.audit.store import AuditStore
+    from jigworks.service.auth.sessions import session_meta
 
     idx = Index(index_location)
     AuditStore(idx.engine, Path("/nonexistent"))
@@ -414,7 +414,7 @@ def test_every_metadata_in_the_source_is_dropped():
                 and getattr(node.func, "id", getattr(node.func, "attr", "")) == "MetaData"
             ):
                 found.append(path.relative_to(SRC).as_posix())
-    assert sorted(found) == ["audit/store.py", "auth/sessions.py", "records/index.py"]
+    assert sorted(found) == ["records/index.py", "service/audit/store.py", "service/auth/sessions.py"]
     assert len(jigworks_metadata()) == len(found)
 
 
@@ -466,7 +466,7 @@ def test_a_relative_inventory_out_of_the_home_is_external_and_force_leaves_it(tm
 def test_an_inventory_that_would_take_in_the_home_is_left_out(tmp_path, inv):
     """The home itself, a parent of it, a path holding other durable paths, a cache or the
     index: never a durable path; the backup says so and ``--force`` keeps the home's staging."""
-    from jigworks.store import durable
+    from jigworks.service.store import durable
 
     h = make_home(tmp_path / "home")
     (h.root / "work" / "lab").mkdir(parents=True)
@@ -504,8 +504,8 @@ def test_an_inventory_inside_the_home_is_relative_to_it_and_restores(tmp_path, m
 
 
 def test_a_member_name_out_of_the_home_fails_the_backup(tmp_path, monkeypatch):
-    from jigworks.ops import backup as backup_mod
-    from jigworks.store import Durable
+    from jigworks.service.ops import backup as backup_mod
+    from jigworks.service.store import Durable
 
     h = make_home(tmp_path / "home")
     (tmp_path / "x").write_text("x")
@@ -590,7 +590,7 @@ def test_artifacts_and_a_listed_inventory_are_allowed(tmp_path):
 def test_placing_across_file_systems_copies(tmp_path, monkeypatch):
     import errno
 
-    from jigworks.ops import restore as restore_mod
+    from jigworks.service.ops import restore as restore_mod
 
     h = make_home(tmp_path / "home")
     raw, m = take(h)
@@ -612,7 +612,7 @@ def test_placing_across_file_systems_copies(tmp_path, monkeypatch):
 def test_a_failure_while_placing_says_the_home_is_partial(tmp_path, monkeypatch):
     import errno
 
-    from jigworks.ops import restore as restore_mod
+    from jigworks.service.ops import restore as restore_mod
 
     h = make_home(tmp_path / "home")
     raw, _ = take(h)

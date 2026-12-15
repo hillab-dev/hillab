@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 
-from jigworks import audit
 from jigworks.home import Config, ExecutionConfig, Home, RepoConfig, SecretConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
 from jigworks.remote.buildclient import BuildAgent
 from jigworks.sched.engine import Engine, RunRequest
+from jigworks.service import audit
 from jigworks.station.inventory import Inventory
 from jigworks.util.ids import new_id
 from tests.helpers.agent import loopback_agent
@@ -138,7 +138,7 @@ def probe(project, tmp_path, monkeypatch):
 
 def mirror_main(home: Home, url: str = URL) -> str:
     """The coordinator's mirror of ``url`` (made once per home) and its main's commit."""
-    from jigworks.triggers.git import Mirror
+    from jigworks.git.mirror import Mirror
 
     path = Mirror(home.work / "repos", url).path
     env = {
@@ -293,7 +293,7 @@ def test_a_rotated_value_applies_to_the_next_retry(project, home, tmp_path, monk
     monkeypatch.setenv("PROBE_OUT", str(out))
     add_probe(project, "[STORED]", retries=1)
     store = home.secrets / "fw"
-    from jigworks.secrets.store import SecretStore
+    from jigworks.service.secrets.store import SecretStore
 
     SecretStore(home.secrets).set("fw", "STORED", "first-value-0001", {"refs": ["refs/heads/*"]})
     monkeypatch.setenv("PROBE_ROTATE", str(store / "STORED.value"))
@@ -448,7 +448,7 @@ def test_a_sandboxed_worker_refuses_secrets_a_wrong_coordinator_sends(
 ):
     """Defence in depth, with the test suite's fake sandbox (the real one: the conformance
     suite, tests/integration/test_sandbox_container.py)."""
-    from jigworks.secrets import Broker, Delivery
+    from jigworks.service.secrets import Broker, Delivery
     from tests.helpers.sandbox import engine_kwargs
 
     class Wrong(Broker):
@@ -517,7 +517,7 @@ def test_an_attempts_files_are_redacted_before_its_record_exists(
     """The API serves an attempt's files once its record.json exists: never before the
     redaction pass, and the test process's own record isn't written there (review: secrets
     #3)."""
-    from jigworks.secrets.leftovers import marker
+    from jigworks.service.secrets.leftovers import marker
 
     seen: list = []
     after, write = Engine._after_secrets, ResultsTree.write_record
@@ -554,7 +554,7 @@ def test_a_killed_daemons_unredacted_attempt_is_redacted_when_it_starts(
     values, or removed if one can't be read, before the daemon serves anything (review:
     secrets #3, #7b)."""
     from jigworks.sched.daemon import Daemon
-    from jigworks.secrets.leftovers import mark
+    from jigworks.service.secrets.leftovers import mark
 
     monkeypatch.setenv(ENV_VAR, VALUE)
     tree = ResultsTree(home.results)
@@ -632,8 +632,8 @@ def test_a_workers_redaction_is_audited_by_the_coordinator(project, home, tmp_pa
 def test_reconcile_ties_each_delivery_to_its_attempts_record(project, home, tmp_path, probe):
     """`audit reconcile` (decision 0018, section 4): the record's secrets and the delivery's
     names agree; a record that says otherwise is a mismatch."""
-    from jigworks.audit.reconcile import reconcile
-    from jigworks.audit.sink import FileSink
+    from jigworks.service.audit.reconcile import reconcile
+    from jigworks.service.audit.sink import FileSink
 
     engine = Engine(home, config(tmp_path))
     with audit.installed(FileSink(home.audit)):

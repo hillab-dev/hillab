@@ -22,17 +22,18 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from jigworks import __version__
-from jigworks.api import visibility, webhooks
-from jigworks.api.proxy import add_station_proxy
+from jigworks.api import visibility
 from jigworks.api.tokens import TokenStore
-from jigworks.audit import AuditUnavailable
-from jigworks.auth import policy
-from jigworks.auth.policy import restricted
-from jigworks.auth.principal import Principal, from_token
-from jigworks.auth.principal import local as local_principal
-from jigworks.auth.sessions import COOKIE, SESSION_PREFIX
+from jigworks.integrations import webhooks
+from jigworks.principal import Principal, from_token
+from jigworks.principal import local as local_principal
 from jigworks.records.models import RunRecord, TestRecord
 from jigworks.remote.tunnel import add_tunnel_route
+from jigworks.service.audit import AuditUnavailable
+from jigworks.service.auth import policy
+from jigworks.service.auth.policy import restricted
+from jigworks.service.auth.sessions import COOKIE, SESSION_PREFIX
+from jigworks.service.workers.proxy import add_station_proxy
 
 if TYPE_CHECKING:
     from jigworks.sched.daemon import Daemon
@@ -215,7 +216,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
     def refused_at(request: Request) -> tuple[Any, str | None, str | None]:
         """The audit subject, lab and project a refused request names in its path, if any."""
-        from jigworks.audit import Subject
+        from jigworks.service.audit import Subject
 
         params = request.path_params
         lab: str | None = None
@@ -257,7 +258,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             except HTTPException as e:
                 kind = policy.refused_as(action, request.method) if refused == "" else refused
                 if kind:
-                    from jigworks.audit import SYSTEM
+                    from jigworks.service.audit import SYSTEM
 
                     subject, lab, project = refused_at(request)
                     policy.audit_refused(
@@ -300,7 +301,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             if not caller:
                 caller.append(p)
             if p.kind == "person":  # sensitive actions need a recent login (0016, 3.3)
-                from jigworks.auth.sessions import require_fresh
+                from jigworks.service.auth.sessions import require_fresh
 
                 require_fresh(p, action, daemon.config)
             if not policy.may(p, action):
@@ -362,7 +363,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         if not policy.may(token, action, lab=lab, config=daemon.config):
             err = forbid(token, f"lab {lab!r}")
             if audit:
-                from jigworks.audit import Subject
+                from jigworks.service.audit import Subject
 
                 policy.audit_refused(
                     audit, token, Subject("station", sid), None, str(err.detail), lab=lab
@@ -424,7 +425,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             }
             return {**v, "labs": labs, "usage_s": round(sum(labs.values()), 1)}
 
-        from jigworks.sched.fairshare import LOCAL
+        from jigworks.service.fairshare import LOCAL
 
         queue = [q for q in st["queue"] if run_visible(q)]
         shown = {q["run_id"] for q in queue}
@@ -762,7 +763,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
 
         run_rec = run_json(run_id)  # 404 for unknown (or malformed) ids
         if not policy.may_override(token, run_rec, daemon.config):
-            from jigworks.audit import Subject
+            from jigworks.service.audit import Subject
 
             project = visibility.project_of(daemon, run_rec)
             err = forbid(token, f"project {project!r}" if project else "a local directory's runs")

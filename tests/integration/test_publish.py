@@ -252,7 +252,7 @@ def test_quarantine_goes_to_chat(project, home, fake_lab):
 
 
 def test_an_unreachable_forge_is_tried_once_per_publish(home):
-    from jigworks.adapters.publish import Publisher
+    from jigworks.integrations.publish import Publisher
 
     calls = []
 

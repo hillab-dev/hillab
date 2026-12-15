@@ -10,15 +10,15 @@ from typing import Any
 
 import pytest
 
-from jigworks import audit
 from jigworks.api.tokens import TokenEntry
-from jigworks.auth.principal import from_token
 from jigworks.home import Config, HealthConfig, RepoConfig
 from jigworks.plan.compile import Filters
+from jigworks.principal import from_token
 from jigworks.records.index import Index
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.sched.repro import ReproError
+from jigworks.service import audit
 from tests.integration.test_operator import git
 
 TOKEN = from_token(
@@ -104,7 +104,7 @@ def test_a_run_of_an_unconfigured_repo_gets_no_secrets(home, project, monkeypatc
 
 def test_the_commit_is_resolved_to_a_full_sha_before_trust(home, project, monkeypatch):
     import jigworks.sched.daemon as daemon_mod
-    from jigworks.triggers.git import Mirror
+    from jigworks.git.mirror import Mirror
 
     sha = committed(project)
     seen: dict[str, Any] = {"trust": [], "checkout": []}

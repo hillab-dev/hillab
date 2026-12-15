@@ -288,8 +288,8 @@ def githook(
     home: HomeOpt = None,
 ) -> None:
     """Print (or install) a post-receive hook that enqueues a run for each pushed branch or tag."""
-    from jigworks.triggers.githook import install as do_install
-    from jigworks.triggers.githook import render
+    from jigworks.git.githook import install as do_install
+    from jigworks.git.githook import render
 
     if install is None:
         typer.echo(render(home), nl=False)

@@ -138,10 +138,7 @@ def test_check_reports_line_numbers(tmp_path):
 
 
 def test_check_ambiguous_scalar_and_anchor(tmp_path):
-    text = (
-        BASE
-        + "events:\n  push:\n    branches: &b [main]\n  tag:\n    tags: *b\n    cron: yes\n"
-    )
+    text = BASE + "events:\n  push:\n    branches: &b [main]\n  tag:\n    tags: *b\n    cron: yes\n"
     lp = load_plan(write_plan(tmp_path, text))
     msgs = " ".join(d.message for d in lp.diagnostics)
     assert "anchors" in msgs and "ambiguous" in msgs
@@ -295,7 +292,7 @@ def test_example_project_checks_clean():
 def test_githook_enqueues(tmp_path):
     import subprocess
 
-    from jigworks.triggers.githook import install
+    from jigworks.git.githook import install
 
     bare = tmp_path / "repo.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)

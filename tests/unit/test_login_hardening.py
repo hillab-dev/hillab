@@ -11,9 +11,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from jigworks.auth import oidc, roles
-from jigworks.auth.principal import Principal, forge_actor
-from jigworks.auth.sessions import COOKIE, SessionStore
 from jigworks.home import (
     AllowConfig,
     AuthConfig,
@@ -22,6 +19,9 @@ from jigworks.home import (
     RepoConfig,
     RolesConfig,
 )
+from jigworks.principal import Principal, forge_actor
+from jigworks.service.auth import oidc, roles
+from jigworks.service.auth.sessions import COOKIE, SessionStore
 from tests.unit import test_login as tl
 from tests.unit.test_login import (
     approve,
@@ -340,9 +340,9 @@ def test_cli_login_refuses_plain_http_to_another_machine(xdg, monkeypatch, url):
     """The device flow's answer carries a session: refused before anything is sent."""
     from typer.testing import CliRunner
 
-    from jigworks.auth import credentials
     from jigworks.cli import app as cli_app
     from jigworks.cli import login as cli_login
+    from jigworks.service.auth import credentials
 
     sent: list[str] = []
 

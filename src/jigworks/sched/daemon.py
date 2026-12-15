@@ -18,10 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from jigworks import ops
-from jigworks import store as store_hooks
-from jigworks.audit.sink import status as audit_status
-from jigworks.auth.policy import UNSET
+from jigworks.git.mirror import GitError, Mirror
 from jigworks.home import Config, Home
 from jigworks.plan.compile import Filters
 from jigworks.records.index import Index
@@ -30,13 +27,15 @@ from jigworks.records.writer import ResultsTree
 from jigworks.remote import protocol
 from jigworks.remote.client import unix_url
 from jigworks.remote.registry import AgentState
-from jigworks.sched import fairshare
 from jigworks.sched.engine import PRIORITY_VALUE, Engine, RunError, RunRequest
 from jigworks.sched.health import HealthKeeper
 from jigworks.sched.operator import OperatorError
 from jigworks.sched.stations import StationBook
+from jigworks.service import fairshare, ops
+from jigworks.service import store as store_hooks
+from jigworks.service.audit.sink import status as audit_status
+from jigworks.service.auth.policy import UNSET
 from jigworks.station.inventory import Inventory
-from jigworks.triggers.git import GitError, Mirror
 from jigworks.util.ids import new_id
 from jigworks.util.timefmt import parse_duration
 
@@ -94,7 +93,7 @@ class ApprovalForbidden(ApprovalError):
 def _forge_actor(provider: str, login: str, author_id: int | str | None) -> Any:
     """A PR comment's author as an audit actor, by the forge's immutable id when there is one
     (decision 0016, section 4.3)."""
-    from jigworks.auth.principal import forge_actor
+    from jigworks.principal import forge_actor
 
     return forge_actor(provider, login, author_id=author_id)
 
@@ -234,7 +233,7 @@ class WriterLock:
         from sqlalchemy import create_engine
         from sqlalchemy.pool import NullPool
 
-        from jigworks import store
+        from jigworks.service import store
 
         if self._db is not None:
             store.claim_index(self._db, self.home.ensure_store_id())
@@ -384,12 +383,12 @@ class Daemon:
         from jigworks.remote.tunnel import TunnelHub
 
         self.tunnels = TunnelHub()  # agents that dial out (D39)
-        from jigworks.sched.grants import Grants
+        from jigworks.service.workers.grants import Grants
 
         self.grants = Grants()  # attempts' tokens for the station proxy (decision 0015)
         # people's sessions and secrets for trusted runs (decision 0016)
-        from jigworks.auth.sessions import SessionStore
-        from jigworks.secrets import Broker
+        from jigworks.service.auth.sessions import SessionStore
+        from jigworks.service.secrets import Broker
 
         self.sessions: SessionStore | None = SessionStore(self) if config.auth else None
         self.secrets: Broker = Broker(config, self.home)
@@ -400,13 +399,13 @@ class Daemon:
     def start(self) -> None:
         self.writer.acquire("daemon")
         self.writer.watch(self.stop_event)  # PostgreSQL: the lock lost stops the daemon
-        from jigworks.auth.roles import token_warnings
+        from jigworks.service.auth.roles import token_warnings
 
         for w in token_warnings(self.config, self.home.tokens):
             log.warning("tokens: %s", w)
         if self.config.audit.enabled:
-            from jigworks import audit
-            from jigworks.audit.sink import open_sink
+            from jigworks.service import audit
+            from jigworks.service.audit.sink import open_sink
 
             self._audit_sink = open_sink(self.home, self.config)
             audit.install(self._audit_sink)
@@ -418,10 +417,10 @@ class Daemon:
         # the writer's advisory lock, the store id, lost runs, the mirror (stream S)
         store_hooks.on_start(self)
         if self.config.audit.enabled:
-            from jigworks.audit.store import daemon_started
+            from jigworks.service.audit.store import daemon_started
 
             daemon_started(self)  # the chain's tail checked, old months pruned, audit.started
-        from jigworks.secrets.leftovers import recover
+        from jigworks.service.secrets.leftovers import recover
 
         recover(self.home, self.config)  # before anything serves or reruns them (0016, 5.3)
         store_hooks.on_ready(self)  # the mirror: only once leftovers are redacted
@@ -481,7 +480,7 @@ class Daemon:
             server.should_exit = True
         self.home.socket.unlink(missing_ok=True)
         if getattr(self, "_audit_sink", None) is not None:
-            from jigworks import audit
+            from jigworks.service import audit
 
             audit.uninstall(self._audit_sink)
         self.writer.release()
@@ -531,8 +530,8 @@ class Daemon:
             project=self.config.project_of(body.get("repo")),
         )
         if principal is not None or body.get("trigger") not in ("poller", "schedule", "approval"):
-            from jigworks import audit
-            from jigworks.auth.principal import local
+            from jigworks.principal import local
+            from jigworks.service import audit
 
             audit.emit(
                 "run.submitted",
@@ -614,10 +613,10 @@ class Daemon:
     def adopt_agent(self, name: str, token_ref: str, actor: Any = None) -> dict[str, Any]:
         """Bind agent ``name`` to a token (``jigworks agent adopt``): its owner record is written
         and only that token may register the name from then on. Audited (required) first."""
-        from jigworks import audit
         from jigworks.api.tokens import TokenStore
-        from jigworks.auth.principal import local
+        from jigworks.principal import local
         from jigworks.remote.registry import adopt_check, find_token, write_owner_record
+        from jigworks.service import audit
 
         entry = find_token(TokenStore(self.home.tokens).list(), token_ref)
         with self._lock:
@@ -642,9 +641,9 @@ class Daemon:
     def disown_agent(self, name: str, actor: Any = None) -> dict[str, Any]:
         """Unbind agent ``name`` from its token (``jigworks agent disown``): no token may then
         register it until it's adopted again. Audited (required) first."""
-        from jigworks import audit
-        from jigworks.auth.principal import local
+        from jigworks.principal import local
         from jigworks.remote.registry import remove_owner
+        from jigworks.service import audit
 
         with self._lock:
             held = self._owner_token(name)
@@ -771,7 +770,7 @@ class Daemon:
                     for sid in ids:
                         self.stations.add(sid)
                 if added:
-                    from jigworks import audit
+                    from jigworks.service import audit
 
                     for sid in added:
                         audit.emit(
@@ -927,8 +926,8 @@ class Daemon:
             res = self.health.requalify(sid)
         finally:
             self.stations.release(sid)
-        from jigworks import audit
-        from jigworks.auth.principal import local
+        from jigworks.principal import local
+        from jigworks.service import audit
 
         audit.emit(
             "station.requalified",
@@ -949,8 +948,8 @@ class Daemon:
     def drain(
         self, station: str, *, by: str, reason: str = "", principal: Any = None
     ) -> dict[str, Any]:
-        from jigworks import audit
-        from jigworks.auth.principal import local
+        from jigworks.principal import local
+        from jigworks.service import audit
 
         assert self.stations is not None and self.inventory is not None
         sid = self.inventory.get(station).qualified_id
@@ -968,8 +967,8 @@ class Daemon:
         return {"station": sid, "state": state, "pending": pending}
 
     def undrain(self, station: str, *, by: str, principal: Any = None) -> dict[str, Any]:
-        from jigworks import audit
-        from jigworks.auth.principal import local
+        from jigworks.principal import local
+        from jigworks.service import audit
 
         assert self.stations is not None and self.inventory is not None
         sid = self.inventory.get(station).qualified_id
@@ -1004,8 +1003,8 @@ class Daemon:
         with self._lock:
             self._interactive[lid] = taken.sid
         log.info("station %s leased to %s for %.0fs (lease %s)", taken.sid, by, seconds, lid)
-        from jigworks import audit
-        from jigworks.auth.principal import local
+        from jigworks.principal import local
+        from jigworks.service import audit
 
         audit.emit(
             "lease.granted",
@@ -1060,7 +1059,7 @@ class Daemon:
             why=why,
         )
         log.info("lease %s on %s ended (%s): %s", lease_id, sid, why, state)
-        from jigworks import audit
+        from jigworks.service import audit
 
         audit.emit(
             "lease.released",
@@ -1086,7 +1085,6 @@ class Daemon:
         (decision 0016), for the audit log; None or local: the Unix socket's user. Only a
         configured repo's run is reproduced over TCP; over the socket a local directory's run
         is too, without secrets."""
-        from jigworks.auth import policy
         from jigworks.sched.repro import (
             ReproError,
             find_job,
@@ -1094,6 +1092,7 @@ class Daemon:
             job_seed,
             request_body,
         )
+        from jigworks.service.auth import policy
 
         tree = ResultsTree(self.home.results)
         run, job = find_job(tree, job_id)
@@ -1189,8 +1188,8 @@ class Daemon:
             engine.publish_http = self.publish_http
             # secrets go to configured repos' runs only, never a local directory's (one cloned
             # by path for a repro, say: decision 0016, section 5.1)
-            from jigworks.auth.policy import repo_config
-            from jigworks.secrets import Broker
+            from jigworks.service.auth.policy import repo_config
+            from jigworks.service.secrets import Broker
 
             configured = repo_config(self.config, body.get("repo")) is not None
             engine.secrets = self.secrets if configured else Broker()
@@ -1235,10 +1234,10 @@ class Daemon:
         """Record an override and republish the run's statuses and PR comment.
         ``principal``: who asked (decision 0016): checked by ``policy.check_override``, and
         recorded in the audit log and as ``by_id``."""
-        from jigworks import audit
-        from jigworks.auth import policy
-        from jigworks.auth.principal import local
+        from jigworks.principal import local
         from jigworks.records.override import apply_override
+        from jigworks.service import audit
+        from jigworks.service.auth import policy
 
         actor = principal if principal is not None else local(by)
         tree = ResultsTree(self.home.results)
@@ -1285,7 +1284,7 @@ class Daemon:
         return run
 
     def publisher(self) -> Any:
-        from jigworks.adapters.publish import Publisher
+        from jigworks.integrations.publish import Publisher
 
         return Publisher(self.home, self.config, self.publish_http)
 
@@ -1308,11 +1307,11 @@ class Daemon:
         the comment's forge author (``author_id``: its immutable forge id); anything else is the
         Unix socket's user. ``repo``: approve the commit's runs of this repo only; without it,
         a commit waiting in more than one repo is refused."""
-        from jigworks import audit
-        from jigworks.api.webhooks import norm_url
-        from jigworks.auth import policy
-        from jigworks.auth.principal import local
-        from jigworks.triggers.trust import ApprovalStore
+        from jigworks.integrations.trust import ApprovalStore
+        from jigworks.integrations.webhooks import norm_url
+        from jigworks.principal import local
+        from jigworks.service import audit
+        from jigworks.service.auth import policy
 
         actor: Any = principal if principal is not None else local(by)
 
@@ -1411,8 +1410,8 @@ class Daemon:
 
     def _pr_body(self, repo: Any, t: Any) -> dict[str, Any] | None:
         """Trust and baseline for a PR head the poller found; None: don't run it."""
-        from jigworks.adapters.forge import ForgeError, forge_for
-        from jigworks.triggers.trust import ApprovalStore, decide_pr
+        from jigworks.integrations.forge import ForgeError, forge_for
+        from jigworks.integrations.trust import ApprovalStore, decide_pr
 
         assert self.index is not None
         forge = None
@@ -1442,9 +1441,9 @@ class Daemon:
 
     def _scan_approvals(self, repo: Any) -> None:
         """``/jigworks approve <sha>`` comments by maintainers on PRs that wait for approval."""
-        from jigworks.adapters.forge import PullRequest, forge_for
-        from jigworks.api.webhooks import norm_url
-        from jigworks.triggers.trust import ApprovalStore, approver
+        from jigworks.integrations.forge import PullRequest, forge_for
+        from jigworks.integrations.trust import ApprovalStore, approver
+        from jigworks.integrations.webhooks import norm_url
 
         assert self.index is not None
         rows = [
@@ -1492,7 +1491,7 @@ class Daemon:
             for lid in self.index.revoke_stale_leases():
                 log.warning("lease %s revoked: no heartbeat or out of time", lid)
                 if lid not in self._interactive:  # a job's: the interactive ones in lease_end
-                    from jigworks import audit
+                    from jigworks.service import audit
 
                     audit.emit(
                         "lease.released",
@@ -1510,8 +1509,8 @@ class Daemon:
         """Start runs for plan events with ``cron`` (triggers/schedule.py)."""
         from datetime import datetime
 
+        from jigworks.git.schedule import due
         from jigworks.plan.models import Plan
-        from jigworks.triggers.schedule import due
         from jigworks.util.yamlio import load_yaml
 
         since = datetime.now().astimezone()
@@ -1545,7 +1544,7 @@ class Daemon:
             since = now
 
     def _poll_loop(self) -> None:
-        from jigworks.triggers.poller import poll_repo
+        from jigworks.git.poller import poll_repo
 
         assert self.index is not None
         next_poll = self._next_poll

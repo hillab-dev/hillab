@@ -204,7 +204,7 @@ def _serve(
         raise typer.Exit(2)
     sb = None
     if sandbox is not None:
-        from jigworks.remote.sandbox import Sandbox, SandboxError
+        from jigworks.service.workers.sandbox import Sandbox, SandboxError
 
         try:
             sb = Sandbox(sandbox, h.config().sandbox, h.root)
@@ -213,7 +213,7 @@ def _serve(
             typer.echo(f"--sandbox {sandbox}: {e}", err=True)
             raise typer.Exit(2) from e
     if offers or takes:
-        from jigworks.remote.jobs import AgentJobs
+        from jigworks.service.workers.jobs import AgentJobs
 
         limits = h.config().builds
         jobs = AgentJobs(
@@ -412,10 +412,8 @@ def _owner_change(home: Path | None, name: str, what: str, token: str | None) ->
 
 def _owner_change_offline(h: Home, name: str, what: str, token: str | None) -> dict[str, Any]:
     """No daemon runs: the owner record on the home itself, audited (required) first."""
-    from jigworks import audit
     from jigworks.api.tokens import TokenStore
-    from jigworks.audit.sink import offline
-    from jigworks.auth.principal import local
+    from jigworks.principal import local
     from jigworks.remote.registry import (
         adopt_check,
         find_token,
@@ -424,6 +422,8 @@ def _owner_change_offline(h: Home, name: str, what: str, token: str | None) -> d
         write_owner_record,
     )
     from jigworks.sched.daemon import WriterBusy, WriterLock
+    from jigworks.service import audit
+    from jigworks.service.audit.sink import offline
 
     try:
         writer = WriterLock(h).acquire(f"agent {what}")

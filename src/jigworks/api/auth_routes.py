@@ -19,12 +19,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 
-from jigworks import audit
-from jigworks.audit import AuditUnavailable, Subject
-from jigworks.auth import oidc
-from jigworks.auth import sessions as sessions_mod
-from jigworks.auth.principal import Principal, from_token
-from jigworks.auth.sessions import (
+from jigworks.principal import Principal, from_token
+from jigworks.service import audit
+from jigworks.service.audit import AuditUnavailable, Subject
+from jigworks.service.auth import oidc
+from jigworks.service.auth import sessions as sessions_mod
+from jigworks.service.auth.sessions import (
     COOKIE,
     DEVICE_TTL_S,
     LOGIN_COOKIE,
@@ -36,7 +36,7 @@ from jigworks.auth.sessions import (
     session_json,
 )
 
-log = logging.getLogger("jigworks.auth")
+log = logging.getLogger("jigworks.service.auth")
 
 # same-origin, not no-referrer: under no-referrer a browser sends "Origin: null" with the
 # approval page's own form, and the Origin check refuses it

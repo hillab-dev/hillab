@@ -16,13 +16,13 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from jigworks import audit, ops
 from jigworks.api.app import create_app
-from jigworks.audit.sink import FileSink
 from jigworks.cli import app
 from jigworks.home import AuditConfig, Config
-from jigworks.ops import health
 from jigworks.records.index import Index
+from jigworks.service import audit, ops
+from jigworks.service.audit.sink import FileSink
+from jigworks.service.ops import health
 from jigworks.util import sdnotify
 
 

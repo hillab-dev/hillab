@@ -10,11 +10,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from jigworks import audit
-from jigworks.audit.sink import FileSink
-from jigworks.auth.principal import SYSTEM, local
 from jigworks.cli import app
 from jigworks.home import Home
+from jigworks.principal import SYSTEM, local
 from jigworks.records.index import Index
 from jigworks.records.models import JobSummary, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
@@ -25,7 +23,9 @@ from jigworks.sched.daemon import (
     WriterLock,
 )
 from jigworks.sched.stations import StationBook
-from jigworks.store import LOST, rebuild_index, settle_unfinished
+from jigworks.service import audit
+from jigworks.service.audit.sink import FileSink
+from jigworks.service.store import LOST, rebuild_index, settle_unfinished
 
 PG = bool(os.environ.get("JIGWORKS_TEST_PG_URL"))
 
@@ -232,8 +232,8 @@ def test_the_daemon_adopts_and_settles_at_start(home, monkeypatch):
 def test_rebuild_refills_the_audit_tables_and_keeps_sessions(home):
     from sqlalchemy import func, insert, select
 
-    from jigworks.audit.store import audit_t, store_for
-    from jigworks.auth.sessions import session_t
+    from jigworks.service.audit.store import audit_t, store_for
+    from jigworks.service.auth.sessions import session_t
 
     with audit.installed(FileSink(home.audit)):
         audit.emit("station.drained", actor=local("ann"), subject=audit.Subject("station", "b/x"))
@@ -387,8 +387,8 @@ def test_a_damaged_run_or_record_is_skipped_and_reported(home):
 def test_a_rebuild_clears_audit_rows_and_another_trees_sessions(home, tmp_path):
     from sqlalchemy import func, insert, select
 
-    from jigworks.audit.store import audit_t
-    from jigworks.auth.sessions import session_t
+    from jigworks.service.audit.store import audit_t
+    from jigworks.service.auth.sessions import session_t
 
     with audit.installed(FileSink(home.audit)):
         audit.emit("station.drained", actor=local("ann"), subject=audit.Subject("station", "b/x"))

@@ -59,7 +59,7 @@ from jigworks.sched.matcher import (
     role_candidates,
 )
 from jigworks.sched.stations import StationBook
-from jigworks.secrets import WORKER_REDACTED
+from jigworks.service.secrets import WORKER_REDACTED
 from jigworks.station.canary import CanaryResult
 from jigworks.station.inventory import Inventory, Station, apply_lab_labels
 from jigworks.util.env import run_env
@@ -205,7 +205,7 @@ class Engine:
         proxy_url: str | None = None,
     ):
         # The station proxy (decision 0015): with a daemon, attempts reach agents' stations
-        # through it with an attempt token (sched/grants.py), never with an agent's key.
+        # through it with an attempt token (service/workers/grants.py), never with an agent's key.
         self.grants = grants
         self.proxy_url = proxy_url
         # the build agents connected now (remote/buildclient.BuildAgent; the daemon's)
@@ -237,7 +237,7 @@ class Engine:
         # With a health keeper, suspect stations come back (or go to quarantine) on their own.
         self._own_health = health is None and stations is None and inventory is not None
         self.publish_http: Any = None  # tests replay recorded forge/chat responses here
-        from jigworks.secrets import Broker
+        from jigworks.service.secrets import Broker
 
         # secrets for trusted runs (decision 0016); the daemon sets its own (one for every run)
         self.secrets: Broker = Broker(self.config, self.home)
@@ -837,7 +837,7 @@ class Engine:
                     self._finish(p, js, "skipped", reason="pending_approval")
                     refused.setdefault("pending_approval", []).append(j.key)
         if refused:
-            from jigworks import audit
+            from jigworks.service import audit
 
             audit.emit(
                 "run.untrusted_refused",
@@ -909,7 +909,7 @@ class Engine:
         held = self._take_hold(p, js, cands)
         if held is not None:
             return held
-        from jigworks.sched.fairshare import project_of
+        from jigworks.service.fairshare import project_of
 
         alive = ("ready", "leased", "resetting", *self.recoverable_states)
         # Prefer stations this job hasn't failed on; fall back to the same station once its
@@ -1035,7 +1035,7 @@ class Engine:
             )
             return None
         every = sorted({c.station.qualified_id for cs in by_role.values() for c in cs})
-        from jigworks.sched.fairshare import project_of
+        from jigworks.service.fairshare import project_of
 
         project = project_of(self.config, p.request.repo)
         self.stations.want(
@@ -1155,7 +1155,7 @@ class Engine:
             runtime=js.job.runtime,
             trusted=p.request.trust == "trusted",
         )
-        from jigworks.secrets.deliver import delivered
+        from jigworks.service.secrets.deliver import delivered
 
         with delivered(secrets) as ctx.secrets:
             record = run_build(ctx, build, js.job.target)
@@ -1413,7 +1413,7 @@ class Engine:
             got: TestRecord | str = f"agent {agent_name}, which built the image, isn't connected"
         elif not self._takes_secrets(p, js, agent):
             # it can run only there (the build's work dir is there): no other worker will do
-            from jigworks.secrets import NOT_BOUND
+            from jigworks.service.secrets import NOT_BOUND
 
             got = self._secret_broken(
                 p,
@@ -1544,7 +1544,7 @@ class Engine:
         """A station held for this run, if this job may follow on it (caller holds _cv)."""
         if not p.holds or not self._shares(p, js):
             return None
-        from jigworks.sched.fairshare import project_of
+        from jigworks.service.fairshare import project_of
 
         image = self._image_of(p, js)
         priority = PRIORITY_VALUE.get(p.request.priority, 50)
@@ -1829,7 +1829,7 @@ class Engine:
                 self.results.write_record(record)
                 result = AttemptResult(record)
             else:
-                from jigworks.secrets.deliver import delivered
+                from jigworks.service.secrets.deliver import delivered
 
                 with delivered(secrets) as given:
                     result = run_attempt(
@@ -2105,7 +2105,7 @@ class Engine:
 
     # secrets (decision 0016, section 5) -------------------------------------------------------
     def _job_secrets(self, p: PreparedRun, js: JobState) -> list[str]:
-        from jigworks.secrets import job_secrets
+        from jigworks.service.secrets import job_secrets
 
         return job_secrets(p, js)
 
@@ -2145,8 +2145,8 @@ class Engine:
         the binding checked again, the value read now, the delivery audited."""
         if not self._job_secrets(p, js):
             return []
-        from jigworks.audit import AuditUnavailable
-        from jigworks.secrets import SecretRefused
+        from jigworks.service.audit import AuditUnavailable
+        from jigworks.service.secrets import SecretRefused
 
         try:
             got = self.secrets.deliveries(p, js, n, worker)
@@ -2159,7 +2159,7 @@ class Engine:
                 message=f"its secrets' delivery couldn't be audited, so none was given: {e}",
             )
         if got:  # until the redaction pass: a start-up after a crash redacts it (leftovers.py)
-            from jigworks.secrets.leftovers import mark
+            from jigworks.service.secrets.leftovers import mark
 
             mark(
                 self.results.attempt_dir(p.run.run_id, js.job_id, n),
@@ -2182,7 +2182,7 @@ class Engine:
         return got
 
     def _redactor(self) -> Any:
-        from jigworks.secrets.redact import Redactor
+        from jigworks.service.secrets.redact import Redactor
 
         with self._secret_lock:
             if self._redactor_cache is None:
@@ -2245,7 +2245,7 @@ class Engine:
                 )
                 self.listener("warning", {"job": js.job.key, "message": msg})
         if found or in_artifacts:
-            from jigworks.secrets import best_effort
+            from jigworks.service.secrets import best_effort
 
             best_effort(
                 "secret.redacted",
@@ -2261,7 +2261,7 @@ class Engine:
         if isinstance(on_worker, list) and (
             reported := sorted({x for x in on_worker if isinstance(x, str) and x in names})
         ):
-            from jigworks.secrets import best_effort
+            from jigworks.service.secrets import best_effort
 
             best_effort(
                 "secret.redacted",
@@ -2275,7 +2275,7 @@ class Engine:
                     record.environment.get("worker") or record.environment.get("agent") or ""
                 ),
             )
-        from jigworks.secrets.leftovers import unmark
+        from jigworks.service.secrets.leftovers import unmark
 
         unmark(self.results.attempt_dir(p.run.run_id, js.job_id, n))
         self.secrets.ended(p.run.run_id, js.job_id, n)
@@ -2449,13 +2449,13 @@ class Engine:
         self._after_run(p)
 
     def publisher(self) -> Any:
-        from jigworks.adapters.publish import Publisher
+        from jigworks.integrations.publish import Publisher
 
         return Publisher(self.home, self.config, self.publish_http)
 
     def _publish(self, p: PreparedRun, *, started: bool) -> None:
         """Forge statuses, the PR comment and chat; only for configured repos."""
-        from jigworks.adapters.publish import repo_config
+        from jigworks.integrations.publish import repo_config
 
         run = p.run
         cfg = repo_config(self.config, run)
@@ -2489,7 +2489,7 @@ class Engine:
             self.listener("error", {"error": f"publish: {e}"})
         if self.config.adapters.git_notes:
             try:
-                from jigworks.adapters.gitnotes import publish
+                from jigworks.integrations.gitnotes import publish
 
                 publish(p.loaded.root, p.run)
             except Exception as e:
@@ -2544,7 +2544,7 @@ def _audit_lease(
 ) -> None:
     """A job's lease, granted or released (best effort, decision 0016). ``attempt`` ties it to
     its attempt's record (``jigworks audit reconcile``)."""
-    from jigworks import audit
+    from jigworks.service import audit
 
     sids = [st.qualified_id for st in leased]
     audit.emit(

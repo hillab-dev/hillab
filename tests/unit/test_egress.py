@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.remote.egress import EgressProxy, inside, public
+from jigworks.service.workers.egress import EgressProxy, inside, public
 
 
 def _listener() -> tuple[socket.socket, int]:
@@ -199,7 +199,7 @@ def test_the_oci_egress_sandbox_has_no_network_of_its_own(tmp_path):
     from types import SimpleNamespace
 
     from jigworks.home import SandboxConfig
-    from jigworks.remote.sandbox import Prepared, Sandbox
+    from jigworks.service.workers.sandbox import Prepared, Sandbox
 
     sb = Sandbox("podman", SandboxConfig(), tmp_path)
     prep = Prepared(

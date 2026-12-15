@@ -11,8 +11,8 @@ import pytest
 
 from jigworks.home import Config, LabConfig, RepoConfig, SchedulingConfig
 from jigworks.records.index import Index
-from jigworks.sched.fairshare import LOCAL, FairShare, rank
 from jigworks.sched.stations import StationBook
+from jigworks.service.fairshare import LOCAL, FairShare, rank
 
 A, B = "https://example.com/acme/a.git", "https://example.com/acme/b.git"
 H = 3600.0

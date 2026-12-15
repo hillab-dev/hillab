@@ -21,7 +21,7 @@ from jigworks.station.states import StationState, transition
 from jigworks.util.timefmt import iso
 
 if TYPE_CHECKING:
-    from jigworks.sched.fairshare import FairShare
+    from jigworks.service.fairshare import FairShare
 
 SCHEDULABLE = {"ready"}
 FAIR = "(fair share)"
@@ -74,7 +74,7 @@ class StationBook:
         self._waiters: dict[str, dict[str, tuple[int, float]]] = {}
         # each waiter's project (decision 0017, section 1.4): stream F's arbitration key uses it
         self._waiter_projects: dict[str, str | None] = {}
-        # fair share's usage ledger (sched/fairshare.py, set at daemon start); None: today's
+        # fair share's usage ledger (service/fairshare.py, set at daemon start); None: today's
         # order (priority, then oldest first) and nothing charged
         self.fair: FairShare | None = None
         self._charged: dict[str, str | None] = {}  # owner -> the project its stations charge
@@ -469,7 +469,7 @@ class StationBook:
             if self.on_state_change is not None and old != new:
                 self.on_state_change(sid, old, new, detail)
             if new == "quarantined" and old != new:
-                from jigworks import audit
+                from jigworks.service import audit
 
                 audit.emit(
                     "station.quarantined",

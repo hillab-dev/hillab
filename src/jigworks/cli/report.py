@@ -33,7 +33,7 @@ def report(
     h = Home.resolve(home).ensure()
     if rebuild_index:  # as `jigworks index rebuild`: under the writer lock
         from jigworks.cli.store import writer_or_exit
-        from jigworks.store import rebuild_index as rebuild
+        from jigworks.service.store import rebuild_index as rebuild
 
         writer = writer_or_exit(h, "report --rebuild-index")
         try:

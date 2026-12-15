@@ -11,12 +11,12 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from jigworks.audit.chain import encode, file_name, line_hash
-from jigworks.audit.reconcile import Report, reconcile
 from jigworks.cli import app as cli
 from jigworks.home import Home
 from jigworks.records.models import RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
+from jigworks.service.audit.chain import encode, file_name, line_hash
+from jigworks.service.audit.reconcile import Report, reconcile
 from jigworks.util.ids import new_id
 from jigworks.util.timefmt import iso
 

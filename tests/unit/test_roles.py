@@ -6,9 +6,6 @@ import stat
 
 import pytest
 
-from jigworks import audit
-from jigworks.auth import policy, roles
-from jigworks.auth.principal import Principal
 from jigworks.home import (
     ApiConfig,
     AuthConfig,
@@ -19,6 +16,9 @@ from jigworks.home import (
     RepoConfig,
     RolesConfig,
 )
+from jigworks.principal import Principal
+from jigworks.service import audit
+from jigworks.service.auth import policy, roles
 
 FW = "https://github.com/acme/fw"
 DOCS = "https://github.com/acme/docs"
@@ -115,7 +115,7 @@ def test_malformed_subjects_are_refused(text):
 
 # ------------------------------------------------------------------ grants
 def test_tokens_and_the_socket_are_unchanged():
-    from jigworks.auth.principal import local
+    from jigworks.principal import local
 
     p = local("me")
     assert roles.grants(p, config()) is p

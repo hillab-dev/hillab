@@ -56,7 +56,7 @@ def loopback_agent(
     jobs = None
     if builds or runs:
         from jigworks.home import Home
-        from jigworks.remote.jobs import AgentJobs
+        from jigworks.service.workers.jobs import AgentJobs
 
         jobs = AgentJobs(
             Home(root / "agent-jigworks").ensure(),

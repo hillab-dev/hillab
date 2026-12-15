@@ -448,7 +448,7 @@ class Agent:
         self, coordinator: str, token: str, advertise: str, http: Any = None
     ) -> None:
         """Register with the coordinator now and every HEARTBEAT_S (that's the agent's heartbeat)."""
-        from jigworks.adapters.http import call, urllib_http
+        from jigworks.util.http import call, urllib_http
 
         send = http or urllib_http
         url = coordinator.rstrip("/") + "/agents/register"
@@ -564,7 +564,7 @@ def create_agent_app(agent: Agent) -> Any:
         return agent.jobs
 
     def _job_call(fn: Any, *args: Any) -> Any:
-        from jigworks.remote.jobs import JobError
+        from jigworks.service.workers.jobs import JobError
 
         try:
             return fn(*args)

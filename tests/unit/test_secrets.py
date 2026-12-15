@@ -16,13 +16,13 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from jigworks import audit
 from jigworks.home import Config, Home, RepoConfig, SecretConfig
-from jigworks.secrets import Delivery
-from jigworks.secrets.binding import RunFacts, mirror_git, why_not, worker_ok
-from jigworks.secrets.deliver import CONTAINER_DIR, delivered, mount_args
-from jigworks.secrets.redact import Redactor
-from jigworks.secrets.store import SecretStore
+from jigworks.service import audit
+from jigworks.service.secrets import Delivery
+from jigworks.service.secrets.binding import RunFacts, mirror_git, why_not, worker_ok
+from jigworks.service.secrets.deliver import CONTAINER_DIR, delivered, mount_args
+from jigworks.service.secrets.redact import Redactor
+from jigworks.service.secrets.store import SecretStore
 from jigworks.util.env import run_env, secret_names
 
 VALUE = "Tr0ub4dor&3-horse-battery-staple"
@@ -193,7 +193,7 @@ def _git(*args: str, cwd: Path) -> str:
 @pytest.fixture
 def mirror(tmp_path, monkeypatch):
     """The coordinator's mirror of a repo with main, a feature branch and a PR head only."""
-    from jigworks.triggers.git import Mirror
+    from jigworks.git.mirror import Mirror
 
     url = "https://x/fw.git"
     path = Mirror(tmp_path / "repos", url).path
@@ -265,7 +265,7 @@ def test_files_are_private_and_wiped_and_containers_get_names_only():
 
 # ------------------------------------------------------------------ the worker's own check
 def worker_jobs(tmp_path, **kw):
-    from jigworks.remote.jobs import AgentJobs
+    from jigworks.service.workers.jobs import AgentJobs
 
     return AgentJobs(
         Home(tmp_path / "wh").ensure(), [], lambda d: tmp_path / d, runs=["sims"], **kw
@@ -295,7 +295,7 @@ BODY = {
     ],
 )
 def test_a_worker_refuses_secrets_for_an_untrusted_or_sandboxed_job(tmp_path, body, kw, why):
-    from jigworks.remote.jobs import JobError
+    from jigworks.service.workers.jobs import JobError
 
     jobs = worker_jobs(tmp_path, **kw)
     with pytest.raises(JobError) as e:
@@ -359,8 +359,8 @@ def test_secret_set_reads_stdin_never_an_argument_and_is_audited(tmp_path):
 
 
 def test_a_secret_that_cant_be_audited_isnt_set(tmp_path):
-    from jigworks.auth.principal import local
-    from jigworks.secrets.manage import set_secret
+    from jigworks.principal import local
+    from jigworks.service.secrets.manage import set_secret
 
     class Down:
         def write(self, event, required):
@@ -431,8 +431,6 @@ def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
     that one's secrets, nor read the list beyond where they are a developer."""
     from datetime import UTC, datetime
 
-    from jigworks.auth import policy, roles
-    from jigworks.auth.principal import Principal
     from jigworks.home import (
         ApiConfig,
         AuthConfig,
@@ -441,6 +439,8 @@ def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
         RepoConfig,
         RolesConfig,
     )
+    from jigworks.principal import Principal
+    from jigworks.service.auth import policy, roles
 
     cfg = Config(
         api=ApiConfig(listen="127.0.0.1:8780"),
@@ -503,9 +503,9 @@ def test_a_refused_secret_set_or_remove_is_audited_as_refused(tmp_path):
     from fastapi import FastAPI
 
     from jigworks.api import secrets_routes
-    from jigworks.auth import roles
-    from jigworks.auth.principal import Principal
     from jigworks.home import ApiConfig, AuthConfig, ProviderConfig, RolesConfig
+    from jigworks.principal import Principal
+    from jigworks.service.auth import roles
 
     cfg = Config(
         api=ApiConfig(listen="127.0.0.1:8780"),
@@ -580,7 +580,7 @@ def test_a_killed_daemons_secrets_dirs_are_swept_and_a_live_ones_kept(tmp_path):
     import os
     import time
 
-    from jigworks.secrets.leftovers import sweep_temp
+    from jigworks.service.secrets.leftovers import sweep_temp
 
     with delivered([Delivery("CERT", VALUE, "file")]) as given:
         assert given.dir is not None and given.dir.name.startswith(f"jw-secrets-{os.getpid()}-")
@@ -637,7 +637,7 @@ def test_a_workers_start_removes_its_recordless_attempts_and_dead_secrets_dirs(
     secrets' directories outlive it. Both go when the worker starts again."""
     import tempfile
 
-    from jigworks.remote.jobs import AgentJobs
+    from jigworks.service.workers.jobs import AgentJobs
 
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
     (tmp_path / "tmp").mkdir()
@@ -661,8 +661,8 @@ def test_a_workers_start_removes_its_recordless_attempts_and_dead_secrets_dirs(
 def test_a_workers_start_removes_an_attempt_killed_between_its_record_and_redaction(tmp_path):
     """A worker killed after the test wrote record.json but before the redaction pass: the
     attempt has a record, but its mark is still there, so the next start removes it."""
-    from jigworks.remote.jobs import AgentJobs
-    from jigworks.secrets.leftovers import mark_worker_attempt
+    from jigworks.service.secrets.leftovers import mark_worker_attempt
+    from jigworks.service.workers.jobs import AgentJobs
 
     home = Home.resolve(tmp_path / "home").ensure()
     jobs = AgentJobs(home, [], lambda d: None, runs=["sims"])
@@ -684,7 +684,7 @@ def test_a_workers_start_removes_an_attempt_killed_between_its_record_and_redact
 def test_the_worker_command_recovers_before_it_takes_jobs(tmp_path, monkeypatch):
     """R-S3: ``jigworks worker`` runs the start-up recovery (before serving anything)."""
     from jigworks.cli import app
-    from jigworks.remote.jobs import AgentJobs
+    from jigworks.service.workers.jobs import AgentJobs
 
     called = []
     monkeypatch.setattr(AgentJobs, "recover", lambda self: called.append(self.root) or [])
@@ -706,7 +706,7 @@ def test_a_secrets_refs_must_be_full_ref_patterns(pattern):
 
 
 def test_a_short_ref_pattern_matches_nothing_and_a_runs_ref_is_one_full_ref():
-    from jigworks.secrets.binding import full_refs, ref_matches
+    from jigworks.service.secrets.binding import full_refs, ref_matches
 
     assert not ref_matches(["main"], "refs/tags/main")
     assert not ref_matches(["main"], "refs/heads/main")
@@ -723,10 +723,10 @@ def test_a_short_ref_pattern_matches_nothing_and_a_runs_ref_is_one_full_ref():
 
 def test_secret_set_refuses_a_short_ref(tmp_path):
     """R-S4: ``jigworks secret set --ref main`` (and the API's set) is refused."""
-    from jigworks.auth.principal import local
     from jigworks.cli import app
-    from jigworks.secrets.manage import set_secret
-    from jigworks.secrets.store import StoreError
+    from jigworks.principal import local
+    from jigworks.service.secrets.manage import set_secret
+    from jigworks.service.secrets.store import StoreError
 
     h = Home.resolve(tmp_path / "home").ensure()
     with pytest.raises(StoreError, match="isn't a full ref"):

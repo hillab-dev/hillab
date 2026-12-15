@@ -9,12 +9,21 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Changed (breaking)
 
+- Modules moved (decision 0020, Phase 4 M1): the optional service under `jigworks.service`
+  (`auth`, `audit`, `secrets`, `store`, `ops`, `fairshare`, and `workers`: the old
+  `remote.jobs`/`sandbox`/`egress`/`relay`, `sched.grants`, `api.proxy`); integrations under
+  `jigworks.integrations` (the old `adapters`, `triggers.trust`, `api.webhooks`, and
+  `mcpserver` as `integrations.mcp`). The git mirror, poller, schedules and githook are core in
+  `jigworks.git`; `auth.principal` is `jigworks.principal`; `adapters.http` is `util.http`.
+  Code that imports Jigworks modules must follow; the CLI, config and API don't change.
 - The plan schema no longer accepts what was declared but never built: provider `renode`;
   media `ieee802154`, `uart`, `wifi` and `cellular`; `events.<event>.fail_fast`. A plan using
   one now fails `jigworks check` with a schema error instead of a warning or a later refusal.
 
 ### Added
 
+- CI checks that core never imports the optional plug-ins (import-linter; decision 0020). It
+  starts with today's imports as recorded exceptions, which the rest of M1 removes.
 - `fastboot` (flash) and `ppk2` (meter) are marked experimental: neither has run on hardware.
   `jigworks lab show` and `lab check` (and their `--json`) list a station's experimental
   drivers, and opening one writes an `experimental` entry to the attempt's action log.

@@ -18,7 +18,7 @@ from jigworks.remote.agent import station_json
 from jigworks.remote.client import AgentClient, split_unix_url, unix_url
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import RunRequest
-from jigworks.sched.grants import GrantError, Grants
+from jigworks.service.workers.grants import GrantError, Grants
 from jigworks.station.drivers.base import DriverError
 from jigworks.station.inventory import AgentRef, Inventory
 from tests.conftest import FIXTURES

@@ -25,8 +25,6 @@ from fastapi.routing import APIRoute, APIWebSocketRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 
 from jigworks.api.app import create_app
-from jigworks.auth import roles
-from jigworks.auth.principal import Principal
 from jigworks.home import (
     ApiConfig,
     AuthConfig,
@@ -38,9 +36,11 @@ from jigworks.home import (
     RolesConfig,
 )
 from jigworks.plan.compile import Filters
+from jigworks.principal import Principal
 from jigworks.records.index import Index
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import Engine, RunRequest
+from jigworks.service.auth import roles
 from tests.integration.test_labs import two_labs  # noqa: F401  (a fixture)
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "jigworks"
@@ -421,7 +421,7 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
     actions are in the audit log."""
     import json
 
-    from jigworks.audit.chain import files
+    from jigworks.service.audit.chain import files
 
     cfg = Config(
         health=HealthConfig(canary_idle=None),

@@ -340,8 +340,8 @@ def _offline_book(h: Home, inv):
 def _audited(h: Home):
     """This process's events (a canary's quarantine) go to the home's audit log, as the
     daemon's would (no daemon runs)."""
-    from jigworks import audit
-    from jigworks.audit.sink import offline
+    from jigworks.service import audit
+    from jigworks.service.audit.sink import offline
 
     return audit.installed(offline(h))
 
@@ -357,9 +357,9 @@ def _audit(
 ) -> None:
     """An audit event from this process (no daemon runs). A required one that can't be
     written stops the command before its change."""
-    from jigworks import audit
-    from jigworks.audit.sink import offline
-    from jigworks.auth.principal import local
+    from jigworks.principal import local
+    from jigworks.service import audit
+    from jigworks.service.audit.sink import offline
 
     with audit.installed(offline(h)):
         try:

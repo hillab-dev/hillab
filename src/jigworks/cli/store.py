@@ -77,7 +77,7 @@ def rebuild(
             typer.echo("the index matches the records")
         raise typer.Exit(1 if diff else 0)
 
-    from jigworks.store import rebuild_index
+    from jigworks.service.store import rebuild_index
 
     writer = writer_or_exit(h, "index rebuild")
     try:
@@ -102,7 +102,7 @@ def rebuild(
 def status(home: HomeOpt = None, json_out: JsonOpt = False) -> None:
     """Backend, schema version, store id, counts and the mirror's lag."""
     from jigworks.sched.client import DaemonClient
-    from jigworks.store import status as store_status
+    from jigworks.service.store import status as store_status
 
     h = Home.resolve(home)
     data: dict[str, Any] | None = None
@@ -156,9 +156,9 @@ def pull(
 
     Uses store.mirror from config.yaml (endpoint, credentials). A run is restored only if its
     manifest's hashes match; then run `jigworks index rebuild`."""
-    from jigworks.store.pull import PullRefused
-    from jigworks.store.pull import pull as do_pull
-    from jigworks.store.s3 import S3, S3Error
+    from jigworks.service.store.pull import PullRefused
+    from jigworks.service.store.pull import pull as do_pull
+    from jigworks.service.store.s3 import S3, S3Error
 
     h = Home.resolve(home).ensure()
     cfg = h.config().store.mirror

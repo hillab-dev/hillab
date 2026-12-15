@@ -29,9 +29,9 @@ from jigworks.home import Config, SandboxConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
 from jigworks.remote.buildclient import BuildAgent
-from jigworks.remote.sandbox import OciBackend, Sandbox
 from jigworks.sched.engine import Engine, RunRequest
-from jigworks.sched.grants import Grants
+from jigworks.service.workers.grants import Grants
+from jigworks.service.workers.sandbox import OciBackend, Sandbox
 from jigworks.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
 from tests.helpers.sandbox import engine_kwargs, proxy_server

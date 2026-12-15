@@ -69,7 +69,7 @@ def _secret_env(ctx: BuildContext, container: bool) -> dict[str, str]:
     sec = ctx.secrets
     if sec is None or ctx.sandbox is not None:
         return {}
-    from jigworks.secrets.deliver import CONTAINER_DIR, ENV_DIR
+    from jigworks.service.secrets.deliver import CONTAINER_DIR, ENV_DIR
 
     env = dict(sec.env)
     if container and sec.dir is not None:
@@ -82,13 +82,13 @@ def _secret_mounts(ctx: BuildContext) -> dict[str, Any]:
     sec = ctx.secrets
     if sec is None or ctx.sandbox is not None or not sec.names:
         return {}
-    from jigworks.secrets.deliver import mount_args
+    from jigworks.service.secrets.deliver import mount_args
 
     return mount_args(sec)
 
 
 def _preexec(ctx: BuildContext) -> Any:
-    from jigworks.secrets.deliver import no_core_dumps
+    from jigworks.service.secrets.deliver import no_core_dumps
 
     return no_core_dumps if ctx.secrets is not None and ctx.secrets.names else None
 

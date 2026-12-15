@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 
 from jigworks.api.tokens import TokenEntry
-from jigworks.auth.principal import Principal, from_token, local
 from jigworks.home import Config, LabConfig, RepoConfig
+from jigworks.principal import Principal, from_token, local
 from jigworks.sched.daemon import Daemon
 
 FW = "https://github.com/acme/fw"
