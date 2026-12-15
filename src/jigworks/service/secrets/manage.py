@@ -68,8 +68,8 @@ def set_secret(
     via: str,
 ) -> dict[str, Any]:
     """Store a value and its binding; audited (required) before it's written."""
+    from jigworks import audit
     from jigworks.home import SecretConfig
-    from jigworks.service import audit
 
     check_names(project, name)
     if config_defines(config, project, name):
@@ -109,7 +109,7 @@ def set_secret(
 def remove_secret(
     config: Config, home: Home, project: str, name: str, actor: Principal | Actor, *, via: str
 ) -> None:
-    from jigworks.service import audit
+    from jigworks import audit
 
     check_names(project, name)
     if config_defines(config, project, name):

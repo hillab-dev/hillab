@@ -218,7 +218,10 @@ def rebuild_index(home: Home, *, why: str = LOST) -> tuple[Index, list[str]]:
 
     settled = settle_unfinished(home.results, why)
     index = Index.rebuild(
-        home.index_location, home.results, audit_dir=home.audit, store_id=home.ensure_store_id()
+        home.index_location,
+        home.results,
+        plugin_dirs={"audit": home.audit},
+        store_id=home.ensure_store_id(),
     )
     return index, settled
 

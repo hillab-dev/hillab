@@ -59,7 +59,7 @@ def rebuild(
         live = read_index(h).counts()
         with tempfile.TemporaryDirectory(prefix="jigworks-check-") as tmp:
             rebuilt = Index.rebuild(
-                Path(tmp) / "index.db", h.results, audit_dir=Path(tmp) / "no-audit"
+                Path(tmp) / "index.db", h.results, plugin_dirs={"audit": Path(tmp) / "no-audit"}
             )
             counts = rebuilt.counts()
             rebuilt.engine.dispose()

@@ -19,9 +19,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
 
+from jigworks import audit
+from jigworks.audit import AuditUnavailable, Subject
 from jigworks.principal import Principal, from_token
-from jigworks.service import audit
-from jigworks.service.audit import AuditUnavailable, Subject
 from jigworks.service.auth import oidc
 from jigworks.service.auth import sessions as sessions_mod
 from jigworks.service.auth.sessions import (

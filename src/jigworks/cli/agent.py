@@ -412,7 +412,9 @@ def _owner_change(home: Path | None, name: str, what: str, token: str | None) ->
 
 def _owner_change_offline(h: Home, name: str, what: str, token: str | None) -> dict[str, Any]:
     """No daemon runs: the owner record on the home itself, audited (required) first."""
+    from jigworks import audit
     from jigworks.api.tokens import TokenStore
+    from jigworks.plugins import offline_audit_sink as offline
     from jigworks.principal import local
     from jigworks.remote.registry import (
         adopt_check,
@@ -422,8 +424,6 @@ def _owner_change_offline(h: Home, name: str, what: str, token: str | None) -> d
         write_owner_record,
     )
     from jigworks.sched.daemon import WriterBusy, WriterLock
-    from jigworks.service import audit
-    from jigworks.service.audit.sink import offline
 
     try:
         writer = WriterLock(h).acquire(f"agent {what}")

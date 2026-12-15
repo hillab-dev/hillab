@@ -27,7 +27,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from jigworks.service.audit import SYSTEM, AuditUnavailable, NullSink, Sink, current, event
+from jigworks.audit import SYSTEM, AuditUnavailable, NullSink, Sink, current, event
 from jigworks.service.audit.chain import encode, file_name, files, last_line, line_hash, locked
 from jigworks.util.ids import new_id
 from jigworks.util.timefmt import iso
@@ -35,7 +35,7 @@ from jigworks.util.timefmt import iso
 if TYPE_CHECKING:
     from jigworks.home import Config, Home
 
-log = logging.getLogger("jigworks.service.audit")
+log = logging.getLogger("jigworks.audit")
 
 WINDOW_S = 60.0
 # details that say who's behind a system-actor event: its rate limit's key

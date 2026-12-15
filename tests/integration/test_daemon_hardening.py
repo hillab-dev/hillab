@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+from jigworks import audit
 from jigworks.api.tokens import TokenEntry
 from jigworks.home import Config, HealthConfig, RepoConfig
 from jigworks.plan.compile import Filters
@@ -18,7 +19,6 @@ from jigworks.records.index import Index
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.sched.repro import ReproError
-from jigworks.service import audit
 from tests.integration.test_operator import git
 
 TOKEN = from_token(

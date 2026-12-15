@@ -74,8 +74,8 @@ def apply_override(
     without it, a qualified station id's lab). A refusal is audited too (``outcome: refused``,
     best effort: the refusal stands if it can't be recorded). The event carries the labs its
     failed jobs ran in, so their lab-admins read it."""
+    from jigworks import audit
     from jigworks.principal import local
-    from jigworks.service import audit
     from jigworks.service.auth.policy import override_labs
 
     actor = principal if principal is not None else local(by)

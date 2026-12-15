@@ -355,7 +355,7 @@ def audit_refused(
 ) -> None:
     """A refused attempt at an audited action (an approval, an override, a drain...): the same
     audit kind, ``outcome: refused``. The refusal stands even if it can't be recorded."""
-    from jigworks.service import audit
+    from jigworks import audit
 
     try:
         audit.emit(

@@ -1,0 +1,188 @@
+"""Plug-ins (decision 0020): how the optional service and integrations attach to core.
+
+A plug-in is an object registered in the ``jigworks.plugins`` entry-point group. It implements
+any of the hooks below; core calls each hook through this module and falls back to its own
+default when no active plug-in implements it. Core never imports a plug-in's package.
+
+A plug-in is **active** when it is installed and its ``configured(config)`` says yes (usually:
+its section of ``config.yaml`` is present). With none configured, Jigworks behaves as the simple
+setup: tokens, no audit log, no secrets, priority-then-age scheduling, test code in the
+coordinator's process.
+
+``JIGWORKS_PLUGINS`` limits which plug-ins load: ``none``, or a comma-separated list of names.
+CI runs the core suite with ``none``.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from collections.abc import Iterator
+from importlib.metadata import entry_points
+from typing import Any, Protocol, runtime_checkable
+
+log = logging.getLogger(__name__)
+
+GROUP = "jigworks.plugins"
+
+
+@runtime_checkable
+class Plugin(Protocol):
+    """The one required part of a plug-in. Hooks are optional methods, found by name."""
+
+    name: str
+
+    def configured(self, config: Any) -> bool: ...
+
+
+def _allowed() -> set[str] | None:
+    """Names ``JIGWORKS_PLUGINS`` allows; None: no limit."""
+    raw = os.environ.get("JIGWORKS_PLUGINS")
+    if raw is None:
+        return None
+    raw = raw.strip()
+    if raw in ("", "none"):
+        return set()
+    return {n.strip() for n in raw.split(",") if n.strip()}
+
+
+_installed: list[Plugin] | None = None
+
+
+def installed() -> list[Plugin]:
+    """Every plug-in installed and allowed by ``JIGWORKS_PLUGINS``, in name order. Loaded once."""
+    global _installed
+    if _installed is None:
+        allowed = _allowed()
+        found: list[Plugin] = []
+        for ep in entry_points(group=GROUP):
+            if allowed is not None and ep.name not in allowed:
+                continue
+            try:
+                obj = ep.load()
+            except Exception:  # a broken plug-in must not stop core
+                log.exception("plug-in %s failed to load", ep.name)
+                continue
+            if not isinstance(obj, Plugin):
+                log.error("plug-in %s is not a jigworks Plugin (needs name, configured())", ep.name)
+                continue
+            found.append(obj)
+        _installed = sorted(found, key=lambda p: p.name)
+    return _installed
+
+
+def reset() -> None:
+    """Forget what was loaded (tests, and after ``JIGWORKS_PLUGINS`` changes)."""
+    global _installed
+    _installed = None
+
+
+def active(config: Any) -> list[Plugin]:
+    """The installed plug-ins this config turns on."""
+    out = []
+    for p in installed():
+        try:
+            if p.configured(config):
+                out.append(p)
+        except Exception:
+            log.exception("plug-in %s: configured() failed; treated as off", p.name)
+    return out
+
+
+def implementing(hook: str, plugins: list[Plugin]) -> Iterator[Any]:
+    """The bound ``hook`` method of each plug-in that has one."""
+    for p in plugins:
+        fn = getattr(p, hook, None)
+        if callable(fn):
+            yield fn
+
+
+def get(name: str) -> Plugin | None:
+    """An installed plug-in by name (for commands that belong to it)."""
+    return next((p for p in installed() if p.name == name), None)
+
+
+# ------------------------------------------------------------------ hooks, with core defaults
+# Each function below is what core calls. A plug-in implements the hook of the same name.
+
+
+def audit_sink(home: Any, config: Any) -> Any:
+    """The sink audit events go to: the first active plug-in's ``audit_sink(home, config)``;
+    core's default keeps nothing."""
+    from jigworks.audit import NullSink
+
+    for fn in implementing("audit_sink", active(config)):
+        sink = fn(home, config)
+        if sink is not None:
+            return sink
+    return NullSink()
+
+
+def on_start(daemon: Any) -> None:
+    """The daemon has its index and writer lock: each active plug-in's ``start(daemon)``."""
+    for fn in implementing("start", active(daemon.config)):
+        fn(daemon)
+
+
+def on_stop(daemon: Any) -> None:
+    """The daemon is stopping: each active plug-in's ``stop(daemon)``, in reverse order."""
+    for fn in reversed(list(implementing("stop", active(daemon.config)))):
+        fn(daemon)
+
+
+def status(daemon: Any) -> dict[str, Any]:
+    """Entries for ``/status``: each active plug-in's ``status(daemon)``, merged."""
+    out: dict[str, Any] = {}
+    for fn in implementing("status", active(daemon.config)):
+        out.update(fn(daemon))
+    return out
+
+
+def metadata() -> list[Any]:
+    """SQLAlchemy MetaData of plug-ins' tables in the index's database. Every installed
+    plug-in's, configured or not, so the database's tables don't depend on config."""
+    out: list[Any] = []
+    for fn in implementing("metadata", installed()):
+        out += fn()
+    return out
+
+
+def rebuild_index(index: Any, results_root: Any, dirs: dict[str, Any]) -> None:
+    """The index was rebuilt from the results tree: each installed plug-in's
+    ``rebuild_index(index, results_root, dirs)`` refills its own tables. ``dirs`` may name a
+    plug-in's own directory (``{"audit": path}``); a plug-in picks its default otherwise."""
+    for fn in implementing("rebuild_index", installed()):
+        fn(index, results_root, dirs)
+
+
+def offline_audit_sink(home: Any) -> Any:
+    """The audit sink for a CLI command that changes state with no daemon running: the home's
+    config decides, as for the daemon (a broken config.yaml: the defaults)."""
+    try:
+        config = home.config()
+    except Exception:
+        from jigworks.home import Config
+
+        config = Config()
+    return audit_sink(home, config)
+
+
+def routers(daemon: Any, need: Any, *, tcp: bool) -> list[Any]:
+    """FastAPI routers of the active plug-ins: each one's ``routers(daemon, need, tcp=tcp)``.
+    ``need(scope)`` is the API's permission dependency, as for core's routes."""
+    config = getattr(daemon, "config", None)
+    plugs = active(config) if config is not None else installed()
+    out: list[Any] = []
+    for fn in implementing("routers", plugs):
+        out += fn(daemon, need, tcp=tcp)
+    return out
+
+
+def register_commands(app: Any) -> None:
+    """Each installed plug-in's ``commands(app)`` adds its commands to the CLI. Commands are
+    there whether or not the plug-in is configured: they say so when it isn't."""
+    for fn in implementing("commands", installed()):
+        try:
+            fn(app)
+        except Exception:
+            log.exception("plug-in commands failed to register")

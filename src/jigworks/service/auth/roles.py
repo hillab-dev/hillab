@@ -167,7 +167,7 @@ class _Matcher:
             ident,
         )
         try:
-            from jigworks.service import audit
+            from jigworks import audit
 
             audit.emit(
                 "auth.pin_mismatch",

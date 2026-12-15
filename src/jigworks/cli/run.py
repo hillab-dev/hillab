@@ -126,8 +126,8 @@ def run(
     except WriterBusy as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
-    from jigworks.service import audit
-    from jigworks.service.audit.sink import offline
+    from jigworks import audit
+    from jigworks.plugins import offline_audit_sink as offline
 
     # audited like the daemon's runs: its leases, secrets and quarantines (decision 0016)
     try:

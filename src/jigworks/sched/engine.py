@@ -837,7 +837,7 @@ class Engine:
                     self._finish(p, js, "skipped", reason="pending_approval")
                     refused.setdefault("pending_approval", []).append(j.key)
         if refused:
-            from jigworks.service import audit
+            from jigworks import audit
 
             audit.emit(
                 "run.untrusted_refused",
@@ -2145,7 +2145,7 @@ class Engine:
         the binding checked again, the value read now, the delivery audited."""
         if not self._job_secrets(p, js):
             return []
-        from jigworks.service.audit import AuditUnavailable
+        from jigworks.audit import AuditUnavailable
         from jigworks.service.secrets import SecretRefused
 
         try:
@@ -2544,7 +2544,7 @@ def _audit_lease(
 ) -> None:
     """A job's lease, granted or released (best effort, decision 0016). ``attempt`` ties it to
     its attempt's record (``jigworks audit reconcile``)."""
-    from jigworks.service import audit
+    from jigworks import audit
 
     sids = [st.qualified_id for st in leased]
     audit.emit(

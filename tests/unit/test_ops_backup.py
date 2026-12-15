@@ -16,12 +16,12 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
+from jigworks import audit
 from jigworks.cli import app
 from jigworks.home import Home
 from jigworks.principal import local
 from jigworks.records.models import RunRecord
 from jigworks.records.writer import ResultsTree
-from jigworks.service import audit
 from jigworks.service.audit.chain import files, verify
 from jigworks.service.audit.sink import FileSink
 from jigworks.service.ops.backup import BackupError, backup, member_name_ok
@@ -414,7 +414,11 @@ def test_every_metadata_in_the_source_is_dropped():
                 and getattr(node.func, "id", getattr(node.func, "attr", "")) == "MetaData"
             ):
                 found.append(path.relative_to(SRC).as_posix())
-    assert sorted(found) == ["records/index.py", "service/audit/store.py", "service/auth/sessions.py"]
+    assert sorted(found) == [
+        "records/index.py",
+        "service/audit/store.py",
+        "service/auth/sessions.py",
+    ]
     assert len(jigworks_metadata()) == len(found)
 
 

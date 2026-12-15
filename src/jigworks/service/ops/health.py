@@ -116,7 +116,7 @@ def audit_ok(daemon: Any) -> bool:
     config = getattr(daemon, "config", None)
     if config is None or not config.audit.enabled:
         return True
-    from jigworks.service import audit
+    from jigworks import audit
     from jigworks.service.audit.chain import file_name
     from jigworks.service.audit.sink import FileSink
     from jigworks.util.timefmt import iso

@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from jigworks import audit
 from jigworks.api.tokens import TokenEntry
 from jigworks.home import (
     ApiConfig,
@@ -22,7 +23,6 @@ from jigworks.home import (
 from jigworks.principal import Principal, forge_actor, from_token, local
 from jigworks.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
-from jigworks.service import audit
 from jigworks.service.auth import policy, roles
 
 FW = "https://github.com/acme/fw"

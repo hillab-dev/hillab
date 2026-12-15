@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from jigworks import audit
 from jigworks.cli import app
 from jigworks.home import Home
 from jigworks.principal import SYSTEM, local
@@ -23,7 +24,6 @@ from jigworks.sched.daemon import (
     WriterLock,
 )
 from jigworks.sched.stations import StationBook
-from jigworks.service import audit
 from jigworks.service.audit.sink import FileSink
 from jigworks.service.store import LOST, rebuild_index, settle_unfinished
 

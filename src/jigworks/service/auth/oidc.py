@@ -407,8 +407,8 @@ def _pin_mismatch(
         seen,
     )
     try:
+        from jigworks import audit
         from jigworks.principal import Principal
-        from jigworks.service import audit
 
         who = Principal(
             kind="person",

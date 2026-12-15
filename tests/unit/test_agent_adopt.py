@@ -13,6 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
+from jigworks import audit
 from jigworks.api.app import create_app
 from jigworks.api.tokens import TokenStore
 from jigworks.cli import app as cli
@@ -20,7 +21,6 @@ from jigworks.home import Config, Home
 from jigworks.principal import from_token
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import Engine
-from jigworks.service import audit
 
 BASE = {
     "name": "secure",

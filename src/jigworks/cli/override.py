@@ -25,12 +25,12 @@ def override(
     Refused unless every failed or broken job has only station diagnoses: a code or test
     diagnosis, a job without one, or a failed size gate is about the code.
     """
+    from jigworks.audit import AuditUnavailable
     from jigworks.records.index import Index
     from jigworks.records.override import OverrideRefused, apply_override
     from jigworks.records.writer import ResultsTree
     from jigworks.sched.client import DaemonClient, DaemonError
     from jigworks.sched.daemon import WriterBusy, WriterLock
-    from jigworks.service.audit import AuditUnavailable
 
     h = Home.resolve(home).ensure()
     by = getpass.getuser()
@@ -45,9 +45,9 @@ def override(
                 typer.echo(str(e), err=True)
                 raise typer.Exit(2) from e
             try:
+                from jigworks import audit
                 from jigworks.integrations.publish import Publisher
-                from jigworks.service import audit
-                from jigworks.service.audit.sink import offline
+                from jigworks.plugins import offline_audit_sink as offline
 
                 index = Index(h.index_location) if h.has_index() else None
                 with audit.installed(offline(h)):

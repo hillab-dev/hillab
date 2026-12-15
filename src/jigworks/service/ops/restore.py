@@ -85,11 +85,9 @@ class Restored:
 def jigworks_metadata() -> list[Any]:
     """Every MetaData whose tables Jigworks keeps in the index's database: the index's own,
     the audit log's and people's sessions'."""
-    from jigworks.records.index import metadata as index_md
-    from jigworks.service.audit.store import metadata as audit_md
-    from jigworks.service.auth.sessions import session_meta
+    from jigworks.records.migrations import _metadatas
 
-    return [index_md, audit_md, session_meta]
+    return _metadatas()
 
 
 def _table_names() -> set[str]:
@@ -532,9 +530,9 @@ def _finish(home: Home, result: Restored) -> None:
 def _record(home: Home, result: Restored) -> None:
     """``home.restored``, required: the home stays restored if it can't be written, but the
     command fails and says so."""
+    from jigworks import audit
+    from jigworks.plugins import offline_audit_sink as offline
     from jigworks.principal import local
-    from jigworks.service import audit
-    from jigworks.service.audit.sink import offline
 
     m = result.manifest
     with audit.installed(offline(home)) as sink:

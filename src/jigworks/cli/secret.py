@@ -32,13 +32,13 @@ def _home(home: Path | None) -> Home:
 @contextlib.contextmanager
 def _audited(h: Home) -> Iterator[None]:
     """Changes are audited like the daemon's (required events: no record, no change)."""
-    from jigworks.service import audit
-    from jigworks.service.audit.sink import open_sink
+    from jigworks import audit, plugins
 
     cfg = h.config()
     before = getattr(audit, "_sink")  # noqa: B009  (put back: tests run commands in-process)
-    if cfg.audit.enabled:
-        audit.install(open_sink(h, cfg))
+    sink = plugins.audit_sink(h, cfg)
+    if not isinstance(sink, audit.NullSink):  # no audit log: leave what's installed (tests)
+        audit.install(sink)
     try:
         yield
     finally:
@@ -100,8 +100,8 @@ def set_(
     json_out: JsonOpt = False,
 ) -> None:
     """Set a secret's value (from stdin or --from-file, never an argument) and binding."""
+    from jigworks.audit import AuditUnavailable
     from jigworks.principal import local
-    from jigworks.service.audit import AuditUnavailable
     from jigworks.service.secrets.manage import set_secret
     from jigworks.service.secrets.store import StoreError
 
@@ -146,8 +146,8 @@ def rm(
     home: HomeOpt = None,
 ) -> None:
     """Remove a stored secret (one in config.yaml is removed there)."""
+    from jigworks.audit import AuditUnavailable
     from jigworks.principal import local
-    from jigworks.service.audit import AuditUnavailable
     from jigworks.service.secrets.manage import remove_secret
     from jigworks.service.secrets.store import StoreError
 

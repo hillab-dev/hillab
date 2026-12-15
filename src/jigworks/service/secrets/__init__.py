@@ -258,7 +258,7 @@ class Broker:
         the delivery can't be recorded (then nothing is handed over)."""
         if not job_secrets(prepared, job):
             return []
-        from jigworks.service import audit
+        from jigworks import audit
         from jigworks.service.secrets.binding import worker_ok
 
         try:
@@ -323,7 +323,7 @@ class Broker:
 def best_effort(kind: str, *, subject_id: str, **fields: Any) -> None:
     """A best-effort audit event about a job (``secret.refused``, ``secret.redacted``): never
     raises."""
-    from jigworks.service import audit
+    from jigworks import audit
 
     with contextlib.suppress(Exception):
         audit.emit(kind, actor=audit.SYSTEM, subject=audit.Subject("job", subject_id), **fields)

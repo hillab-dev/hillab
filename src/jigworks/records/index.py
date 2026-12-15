@@ -1291,7 +1291,7 @@ class Index:
         path: Path | str,
         results_root: Path,
         *,
-        audit_dir: Path | None = None,
+        plugin_dirs: dict[str, Path] | None = None,
         store_id: str | None = None,
     ) -> Index:
         """Recreate the index from the results tree (records are the source of truth;
@@ -1299,9 +1299,9 @@ class Index:
         transaction per run; each station's state comes from the last entry of its history
         (quarantined and drained stay so, others are ready; health starts over). A run.json or
         record that can't be read is skipped (``rebuild_skipped``). Sessions are kept unless
-        the index belonged to another results tree; the audit tables are always cleared, and
-        refilled from ``audit_dir`` (default: the home's ``audit/`` beside ``results/``) if it
-        exists. The index then belongs to ``store_id`` (default: ``results/.store-id``).
+        the index belonged to another results tree. Plug-ins refill their own tables
+        (``plugins.rebuild_index``); ``plugin_dirs`` may point one at its directory (the audit
+        log's: ``{"audit": path}``; default: the home's ``audit/`` beside ``results/``). The index then belongs to ``store_id`` (default: ``results/.store-id``).
         ``meta.rebuilding`` is written before anything is dropped and removed last: an index
         with it was left half built, and writers refuse it (``store.claim_index``).
 
@@ -1377,14 +1377,9 @@ class Index:
                         updated_at=iso(),
                     )
                 )
-        from jigworks.service.audit.store import store_for
+        from jigworks import plugins
 
-        audit = audit_dir if audit_dir is not None else results_root.parent / "audit"
-        store = store_for(idx.engine, audit)
-        store.clear()  # always: rows of another home's log mustn't survive
-        if audit.is_dir():
-            for p in store.refill():
-                log.warning("audit log: %s", p)
+        plugins.rebuild_index(idx, results_root, dict(plugin_dirs or {}))
         if store_id:
             idx.set_store_id(store_id)
         with idx._lock, idx.engine.begin() as c:  # last: the index is whole

@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from jigworks import plugins
 from jigworks.git.mirror import GitError, Mirror
 from jigworks.home import Config, Home
 from jigworks.plan.compile import Filters
@@ -33,7 +34,6 @@ from jigworks.sched.operator import OperatorError
 from jigworks.sched.stations import StationBook
 from jigworks.service import fairshare, ops
 from jigworks.service import store as store_hooks
-from jigworks.service.audit.sink import status as audit_status
 from jigworks.service.auth.policy import UNSET
 from jigworks.station.inventory import Inventory
 from jigworks.util.ids import new_id
@@ -403,12 +403,10 @@ class Daemon:
 
         for w in token_warnings(self.config, self.home.tokens):
             log.warning("tokens: %s", w)
-        if self.config.audit.enabled:
-            from jigworks.service import audit
-            from jigworks.service.audit.sink import open_sink
+        from jigworks import audit
 
-            self._audit_sink = open_sink(self.home, self.config)
-            audit.install(self._audit_sink)
+        self._audit_sink = plugins.audit_sink(self.home, self.config)
+        audit.install(self._audit_sink)
         self.index = Index(
             self.home.index_location,
             pool_size=self.config.store.pool_size,
@@ -416,10 +414,7 @@ class Daemon:
         )
         # the writer's advisory lock, the store id, lost runs, the mirror (stream S)
         store_hooks.on_start(self)
-        if self.config.audit.enabled:
-            from jigworks.service.audit.store import daemon_started
-
-            daemon_started(self)  # the chain's tail checked, old months pruned, audit.started
+        plugins.on_start(self)  # audit: the chain's tail checked, old months pruned, audit.started
         from jigworks.service.secrets.leftovers import recover
 
         recover(self.home, self.config)  # before anything serves or reruns them (0016, 5.3)
@@ -475,12 +470,13 @@ class Daemon:
                 t.join(timeout=60)
         if self.health is not None:
             self.health.stop()
+        plugins.on_stop(self)
         store_hooks.on_stop(self)
         for server in self._servers:
             server.should_exit = True
         self.home.socket.unlink(missing_ok=True)
         if getattr(self, "_audit_sink", None) is not None:
-            from jigworks.service import audit
+            from jigworks import audit
 
             audit.uninstall(self._audit_sink)
         self.writer.release()
@@ -530,8 +526,8 @@ class Daemon:
             project=self.config.project_of(body.get("repo")),
         )
         if principal is not None or body.get("trigger") not in ("poller", "schedule", "approval"):
+            from jigworks import audit
             from jigworks.principal import local
-            from jigworks.service import audit
 
             audit.emit(
                 "run.submitted",
@@ -613,10 +609,10 @@ class Daemon:
     def adopt_agent(self, name: str, token_ref: str, actor: Any = None) -> dict[str, Any]:
         """Bind agent ``name`` to a token (``jigworks agent adopt``): its owner record is written
         and only that token may register the name from then on. Audited (required) first."""
+        from jigworks import audit
         from jigworks.api.tokens import TokenStore
         from jigworks.principal import local
         from jigworks.remote.registry import adopt_check, find_token, write_owner_record
-        from jigworks.service import audit
 
         entry = find_token(TokenStore(self.home.tokens).list(), token_ref)
         with self._lock:
@@ -641,9 +637,9 @@ class Daemon:
     def disown_agent(self, name: str, actor: Any = None) -> dict[str, Any]:
         """Unbind agent ``name`` from its token (``jigworks agent disown``): no token may then
         register it until it's adopted again. Audited (required) first."""
+        from jigworks import audit
         from jigworks.principal import local
         from jigworks.remote.registry import remove_owner
-        from jigworks.service import audit
 
         with self._lock:
             held = self._owner_token(name)
@@ -770,7 +766,7 @@ class Daemon:
                     for sid in ids:
                         self.stations.add(sid)
                 if added:
-                    from jigworks.service import audit
+                    from jigworks import audit
 
                     for sid in added:
                         audit.emit(
@@ -908,7 +904,7 @@ class Daemon:
             },
             "leases": self.index.active_leases(),
             "agents": {n: a.to_json() for n, a in sorted(self.agents.items())},
-            "audit": audit_status(self.home),
+            **plugins.status(self),
             "share": fair.snapshot(count["running"], count["queued"]),
         }
 
@@ -926,8 +922,8 @@ class Daemon:
             res = self.health.requalify(sid)
         finally:
             self.stations.release(sid)
+        from jigworks import audit
         from jigworks.principal import local
-        from jigworks.service import audit
 
         audit.emit(
             "station.requalified",
@@ -948,8 +944,8 @@ class Daemon:
     def drain(
         self, station: str, *, by: str, reason: str = "", principal: Any = None
     ) -> dict[str, Any]:
+        from jigworks import audit
         from jigworks.principal import local
-        from jigworks.service import audit
 
         assert self.stations is not None and self.inventory is not None
         sid = self.inventory.get(station).qualified_id
@@ -967,8 +963,8 @@ class Daemon:
         return {"station": sid, "state": state, "pending": pending}
 
     def undrain(self, station: str, *, by: str, principal: Any = None) -> dict[str, Any]:
+        from jigworks import audit
         from jigworks.principal import local
-        from jigworks.service import audit
 
         assert self.stations is not None and self.inventory is not None
         sid = self.inventory.get(station).qualified_id
@@ -1003,8 +999,8 @@ class Daemon:
         with self._lock:
             self._interactive[lid] = taken.sid
         log.info("station %s leased to %s for %.0fs (lease %s)", taken.sid, by, seconds, lid)
+        from jigworks import audit
         from jigworks.principal import local
-        from jigworks.service import audit
 
         audit.emit(
             "lease.granted",
@@ -1059,7 +1055,7 @@ class Daemon:
             why=why,
         )
         log.info("lease %s on %s ended (%s): %s", lease_id, sid, why, state)
-        from jigworks.service import audit
+        from jigworks import audit
 
         audit.emit(
             "lease.released",
@@ -1234,9 +1230,9 @@ class Daemon:
         """Record an override and republish the run's statuses and PR comment.
         ``principal``: who asked (decision 0016): checked by ``policy.check_override``, and
         recorded in the audit log and as ``by_id``."""
+        from jigworks import audit
         from jigworks.principal import local
         from jigworks.records.override import apply_override
-        from jigworks.service import audit
         from jigworks.service.auth import policy
 
         actor = principal if principal is not None else local(by)
@@ -1307,10 +1303,10 @@ class Daemon:
         the comment's forge author (``author_id``: its immutable forge id); anything else is the
         Unix socket's user. ``repo``: approve the commit's runs of this repo only; without it,
         a commit waiting in more than one repo is refused."""
+        from jigworks import audit
         from jigworks.integrations.trust import ApprovalStore
         from jigworks.integrations.webhooks import norm_url
         from jigworks.principal import local
-        from jigworks.service import audit
         from jigworks.service.auth import policy
 
         actor: Any = principal if principal is not None else local(by)
@@ -1491,7 +1487,7 @@ class Daemon:
             for lid in self.index.revoke_stale_leases():
                 log.warning("lease %s revoked: no heartbeat or out of time", lid)
                 if lid not in self._interactive:  # a job's: the interactive ones in lease_end
-                    from jigworks.service import audit
+                    from jigworks import audit
 
                     audit.emit(
                         "lease.released",

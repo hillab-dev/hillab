@@ -154,8 +154,8 @@ def _offline(
             seed=body["seed"],
             environments=body["environments"],
         )
-        from jigworks.service import audit
-        from jigworks.service.audit.sink import offline
+        from jigworks import audit
+        from jigworks.plugins import offline_audit_sink as offline
 
         try:  # audited like the daemon's runs: its leases, secrets and quarantines
             with audit.installed(offline(h)):

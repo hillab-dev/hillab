@@ -6,6 +6,7 @@ import stat
 
 import pytest
 
+from jigworks import audit
 from jigworks.home import (
     ApiConfig,
     AuthConfig,
@@ -17,7 +18,6 @@ from jigworks.home import (
     RolesConfig,
 )
 from jigworks.principal import Principal
-from jigworks.service import audit
 from jigworks.service.auth import policy, roles
 
 FW = "https://github.com/acme/fw"

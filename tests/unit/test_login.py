@@ -19,9 +19,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from typer.testing import CliRunner
 
+from jigworks import audit
 from jigworks.api.app import create_app
 from jigworks.api.auth_routes import safe_next
 from jigworks.api.tokens import TokenStore
+from jigworks.audit import AuditUnavailable
 from jigworks.cli import app as cli_app
 from jigworks.cli import login as cli_login
 from jigworks.home import (
@@ -34,8 +36,6 @@ from jigworks.home import (
 )
 from jigworks.principal import Principal, from_token
 from jigworks.sched.daemon import Daemon
-from jigworks.service import audit
-from jigworks.service.audit import AuditUnavailable
 from jigworks.service.auth import credentials, oidc, roles
 from jigworks.service.auth import sessions as sessions_mod
 from jigworks.service.auth.sessions import COOKIE, CSRF_HEADER, require_fresh, session_t

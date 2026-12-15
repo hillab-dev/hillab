@@ -469,7 +469,7 @@ class StationBook:
             if self.on_state_change is not None and old != new:
                 self.on_state_change(sid, old, new, detail)
             if new == "quarantined" and old != new:
-                from jigworks.service import audit
+                from jigworks import audit
 
                 audit.emit(
                     "station.quarantined",

@@ -52,7 +52,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         # the action, not just the project: a viewer of a project may not manage its secrets
         if not policy.may(p, "secrets.manage", project=project, config=daemon.config):
             why = f"{p.kind} {p.name!r} may not act on project {project!r}"
-            from jigworks.service import audit
+            from jigworks import audit
 
             # the refusal stands whether or not it can be recorded
             policy.audit_refused(

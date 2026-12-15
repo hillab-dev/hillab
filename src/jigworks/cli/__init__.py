@@ -39,8 +39,8 @@ def _root(
     pass
 
 
+from jigworks import plugins as _plugins  # noqa: E402
 from jigworks.cli import agent as _agent  # noqa: E402,F401
-from jigworks.cli import audit as _audit  # noqa: E402,F401
 from jigworks.cli import check as _check  # noqa: E402,F401
 from jigworks.cli import daemon as _daemon  # noqa: E402,F401
 from jigworks.cli import env as _env  # noqa: E402,F401
@@ -59,6 +59,8 @@ from jigworks.cli import secret as _secret  # noqa: E402,F401
 from jigworks.cli import store as _store  # noqa: E402,F401
 from jigworks.cli import submit as _submit  # noqa: E402,F401
 from jigworks.cli import token as _token  # noqa: E402,F401
+
+_plugins.register_commands(app)  # each installed plug-in's commands (decision 0020)
 
 
 def main() -> None:

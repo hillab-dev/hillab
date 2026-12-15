@@ -9,14 +9,14 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from jigworks.service.audit import SYSTEM, Sink, current, event
+from jigworks.audit import SYSTEM, Sink, current, event
 from jigworks.service.audit.chain import files, last_line, line_hash, locked
 from jigworks.util.timefmt import iso
 
 if TYPE_CHECKING:
     from jigworks.service.audit.store import AuditStore
 
-log = logging.getLogger("jigworks.service.audit")
+log = logging.getLogger("jigworks.audit")
 
 
 def prune(

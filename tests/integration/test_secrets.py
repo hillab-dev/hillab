@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 
+from jigworks import audit
 from jigworks.home import Config, ExecutionConfig, Home, RepoConfig, SecretConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
 from jigworks.remote.buildclient import BuildAgent
 from jigworks.sched.engine import Engine, RunRequest
-from jigworks.service import audit
 from jigworks.station.inventory import Inventory
 from jigworks.util.ids import new_id
 from tests.helpers.agent import loopback_agent

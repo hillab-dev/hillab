@@ -39,7 +39,7 @@ from jigworks.service.audit.query import MAX_LIMIT, Filters, like, run_of, stati
 if TYPE_CHECKING:
     from jigworks.sched.daemon import Daemon
 
-log = logging.getLogger("jigworks.service.audit")
+log = logging.getLogger("jigworks.audit")
 
 metadata = MetaData()
 
@@ -327,7 +327,7 @@ def report(problems: list[Problem]) -> None:
     """A broken chain found while refilling: an ``audit.chain_broken`` event (best effort)."""
     if not problems:
         return
-    from jigworks.service import audit
+    from jigworks import audit
 
     for p in problems:
         log.warning("audit log: %s", p)
@@ -423,8 +423,7 @@ def daemon_started(daemon: Daemon) -> None:
     config, prune old months and emit ``audit.started``."""
     import os
 
-    from jigworks import __version__
-    from jigworks.service import audit
+    from jigworks import __version__, audit
     from jigworks.service.audit.prune import prune
 
     assert daemon.index is not None

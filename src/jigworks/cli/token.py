@@ -7,10 +7,10 @@ from typing import Annotated, Any
 import typer
 
 from jigworks.api.tokens import SCOPES, TokenEntry, TokenStore
+from jigworks.audit import AuditUnavailable
 from jigworks.cli import HomeOpt, JsonOpt, app
 from jigworks.cli.output import emit_json
 from jigworks.home import Home
-from jigworks.service.audit import AuditUnavailable
 
 token_app = typer.Typer(help="API tokens for the daemon's TCP listener.", no_args_is_help=True)
 app.add_typer(token_app, name="token")
@@ -120,9 +120,9 @@ def revoke(
 
 def _audit(home: HomeOpt, kind: str, entry: TokenEntry, **details: Any) -> None:
     """A required event, written from this process (the daemon may not run)."""
+    from jigworks import audit
+    from jigworks.plugins import offline_audit_sink as offline
     from jigworks.principal import local
-    from jigworks.service import audit
-    from jigworks.service.audit.sink import offline
 
     with audit.installed(offline(Home.resolve(home))):
         audit.emit(

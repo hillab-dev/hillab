@@ -9,12 +9,11 @@ from typing import Annotated, Any
 
 import typer
 
-from jigworks.cli import HomeOpt, app
+from jigworks.cli import HomeOpt
 from jigworks.cli.output import emit_json
 from jigworks.home import Home
 
 audit_app = typer.Typer(help="The audit log: who did what.")
-app.add_typer(audit_app, name="audit")
 
 
 @audit_app.callback(invoke_without_command=True)

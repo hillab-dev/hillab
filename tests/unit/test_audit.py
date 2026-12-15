@@ -20,12 +20,12 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 from typer.testing import CliRunner
 
+from jigworks import audit
+from jigworks.audit.events import FORBIDDEN_KEYS, KINDS
 from jigworks.cli import app as cli
 from jigworks.home import AuditConfig, Config
 from jigworks.principal import SYSTEM, local
-from jigworks.service import audit
 from jigworks.service.audit.chain import files, line_hash, verify
-from jigworks.service.audit.events import FORBIDDEN_KEYS, KINDS
 from jigworks.service.audit.prune import prune
 from jigworks.service.audit.query import Filters, parse_time
 from jigworks.service.audit.sink import FileSink, open_sink
@@ -431,7 +431,7 @@ def test_two_processes_appending_never_interleave(tmp_path):
     code = textwrap.dedent(
         f"""
         from pathlib import Path
-        from jigworks.service import audit
+        from jigworks import audit
         from jigworks.service.audit.sink import FileSink
         from jigworks.principal import SYSTEM
         sink = FileSink(Path({str(d)!r}), rate_limit=10_000)

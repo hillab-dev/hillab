@@ -11,6 +11,7 @@ import stat
 import pytest
 from fastapi.testclient import TestClient
 
+from jigworks import audit
 from jigworks.api.app import create_app
 from jigworks.api.tokens import TokenStore
 from jigworks.home import Config, RepoConfig
@@ -20,7 +21,6 @@ from jigworks.records.writer import ResultsTree
 from jigworks.sched.client import DaemonClient
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import RunRequest
-from jigworks.service import audit
 from jigworks.service.audit.chain import files, verify
 from jigworks.service.audit.query import Filters
 from jigworks.service.audit.sink import FileSink
@@ -108,9 +108,9 @@ def test_only_admins_read_the_audit_log(daemon):
 
 
 def test_visible_filter():
-    from jigworks.api.audit_routes import visible_filter
     from jigworks.api.tokens import TokenEntry
     from jigworks.principal import Principal, from_token, local
+    from jigworks.service.audit.routes import visible_filter
 
     def tok(scopes):
         return from_token(
@@ -367,8 +367,8 @@ def test_override_and_approval_events_carry_the_runs_labs(home, fake_lab):
 
 
 def test_visible_filter_for_people_with_roles():
-    from jigworks.api.audit_routes import visible_filter
     from jigworks.principal import Principal
+    from jigworks.service.audit.routes import visible_filter
 
     def person(*roles: str) -> Principal:
         return Principal(kind="person", id="gh:id/1", name="gh:a", roles=roles)

@@ -16,8 +16,8 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
+from jigworks import audit
 from jigworks.home import Config, Home, RepoConfig, SecretConfig
-from jigworks.service import audit
 from jigworks.service.secrets import Delivery
 from jigworks.service.secrets.binding import RunFacts, mirror_git, why_not, worker_ok
 from jigworks.service.secrets.deliver import CONTAINER_DIR, delivered, mount_args

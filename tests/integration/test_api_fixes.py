@@ -98,7 +98,7 @@ def test_refused_station_operations_are_audited_as_refused(daemon, home):
 
 
 def test_a_refused_drain_stands_when_the_audit_log_is_down(daemon, home, monkeypatch):
-    from jigworks.service import audit
+    from jigworks import audit
 
     def down(*a: Any, **k: Any) -> None:
         raise audit.AuditUnavailable("disk full")
