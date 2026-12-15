@@ -84,8 +84,9 @@ def flash_files(driver: str | None, files: dict[str, Any]) -> dict[str, Any]:
     return pick(files) if pick is not None else files
 
 
-def meter_role(station: Station, inst: Instrument) -> str:
-    """The role of the device a meter measures: ``wired_to``, else the dut (or only device)."""
+def instrument_role(station: Station, inst: Instrument) -> str:
+    """The role of the device an instrument is wired to: ``wired_to``, else the dut (or the
+    only device)."""
     return inst.wired_to or station.device().role
 
 

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from jigworks.station import ports
-from jigworks.station.drivers import make, make_instrument, meter_role
+from jigworks.station.drivers import instrument_role, make, make_instrument
 from jigworks.station.drivers.base import ActionLog, Console, DriverError, FlashImage
 from jigworks.station.inventory import Device, Station
 
@@ -108,10 +108,14 @@ class Node:
         allow_protection_writes: bool = False,
         gpio: Any = None,
         meter: Any = None,
+        instruments: dict[str, Any] | None = None,
     ):
         self.role = role
         self._gpio = gpio
-        self._meter = meter
+        # The station's instruments wired to this device, by id (decision 0021); its meter is
+        # the first of kind meter, or ``meter`` when one is given alone.
+        self.instruments: dict[str, Any] = dict(instruments or {})
+        self._meter = meter if meter is not None else _first_meter(self.instruments)
         self.allow_protection_writes = allow_protection_writes
         self.target = target
         self.labels = labels
@@ -256,17 +260,20 @@ class Node:
             self._console.close()
         if self._gpio is not None:
             self._gpio.close()
-        if self._meter is not None:
-            self._meter.close()
+        for inst in {id(i): i for i in (self._meter, *self.instruments.values())}.values():
+            if inst is not None and hasattr(inst, "close"):
+                inst.close()
 
     def self_check(self) -> list[tuple[str, bool, str]]:
         out = []
+        instruments = [(i, d) for i, d in self.instruments.items() if d is not self._meter]
         for cap, drv in (
             ("power", self.power),
             ("flash", self._flash),
             ("console", self._console),
             ("gpio", self._gpio),
             ("meter", self._meter),
+            *instruments,
         ):
             if drv is None:
                 continue
@@ -279,6 +286,13 @@ class Node:
             except Exception as e:  # a self-check must never crash `lab check`
                 out.append((cap, False, f"self-check error: {e}"))
         return out
+
+
+def _first_meter(instruments: dict[str, Any]) -> Any:
+    for inst in instruments.values():
+        if getattr(inst, "slot", None) == "meter":
+            return inst
+    return None
 
 
 @dataclass
@@ -375,11 +389,11 @@ def open_station(
         )
     actions = actions or ActionLog(path=attachments / "driver-actions.log" if attachments else None)
     nodes: dict[str, Node] = {}
-    meters = {
-        meter_role(station, inst): make_instrument(inst, actions)
-        for inst in station.instruments
-        if inst.kind == "meter"
-    }
+    instruments: dict[str, dict[str, Any]] = {}  # role -> id -> driver
+    for inst in station.instruments:
+        instruments.setdefault(instrument_role(station, inst), {})[inst.id] = make_instrument(
+            inst, actions
+        )
     for role, device in (roles or {d.role: d for d in station.devices}).items():
         log_role = (log_names or {}).get(role, role)
         log = attachments / f"console-{log_role}.log" if attachments else None
@@ -393,7 +407,7 @@ def open_station(
             actions=actions,
             allow_protection_writes=device.allow_protection_writes,
             gpio=make("gpio", device.gpio, device, actions),
-            meter=meters.get(device.role),
+            instruments=instruments.get(device.role),
         )
     handle = StationHandle(
         id=station.qualified_id,

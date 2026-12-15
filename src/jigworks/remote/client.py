@@ -28,7 +28,7 @@ from typing import Any
 
 from jigworks.remote import protocol
 from jigworks.remote.protocol import AgentUnreachable, raise_error
-from jigworks.station.drivers import meter_role
+from jigworks.station.drivers import instrument_role
 from jigworks.station.drivers.base import (
     ActionLog,
     Console,
@@ -622,6 +622,7 @@ class RemoteNode:
         self._dut_id: str | None = None
         self._gpio = _RemoteGpio(self) if device.gpio and device.gpio.driver != "none" else None
         self._meter: _RemoteMeter | None = None  # set by open_remote_station
+        self.instruments: dict[str, Any] = {}  # by id, as Node's
 
     @property
     def meter(self) -> Any:
@@ -752,9 +753,13 @@ def open_remote_station(
         log = attachments / f"console-{log_role}.log" if attachments else None
         nodes[role] = RemoteNode(lease, role, device, station.device_labels(device), actions, log)
     for inst in station.instruments:
-        if inst.kind == "meter" and meter_role(station, inst) in nodes:
-            node = nodes[meter_role(station, inst)]
+        if instrument_role(station, inst) not in nodes:
+            continue
+        node = nodes[instrument_role(station, inst)]
+        if inst.kind == "meter":
             node._meter = _RemoteMeter(node, inst.driver)
+            node.instruments[inst.id] = node._meter
+        # other instruments are reached through the generic call (decision 0021, step 5)
     handle = RemoteStationHandle(
         id=station.qualified_id,
         nodes=nodes,

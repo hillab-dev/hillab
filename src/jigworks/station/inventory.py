@@ -82,12 +82,24 @@ def device_chip(device: Device) -> str | None:
     return None
 
 
+# What an instrument can be (decision 0021): a meter (``dut.meter``, ``measure``), or any
+# other bench instrument, reached by id as ``dut.instruments["id"]``.
+INSTRUMENT_KINDS = ("meter", "instrument")
+
+
 class Instrument(_Model):
     model_config = ConfigDict(extra="allow")
     id: str
     kind: str
     driver: str
     wired_to: str | None = None
+
+    @field_validator("kind")
+    @classmethod
+    def _known_kind(cls, v: str) -> str:
+        if v not in INSTRUMENT_KINDS:
+            raise ValueError(f"kind {v!r} is not one of {', '.join(INSTRUMENT_KINDS)}")
+        return v
 
 
 class AgentRef(_Model):

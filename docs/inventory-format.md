@@ -118,6 +118,14 @@ A `port` (serial console, esptool) can be:
 check` shows what each port resolved to.
 
 
+### Instruments
+
+A station's `instruments:` are its bench instruments, each wired to one device (`wired_to`,
+by default the dut). `kind` is `meter`, below, or `instrument`: anything else on the bench, with
+no interface of its own, such as a temperature probe or a relay board. A test reaches each one
+by id from its device, `dut.instruments["temp"]`, and calls what its driver offers. Other
+packages provide instrument drivers (decision 0021).
+
 ### Meters
 
 A meter is a station instrument, measuring the device named by `wired_to` (by default the dut):
