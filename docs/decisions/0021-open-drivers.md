@@ -211,6 +211,13 @@ simulated plug through a real agent on the bench, and recorded as such.
   agent lacked its driver showed `ready` with no reason (`lab show` and `lab check` now name
   the missing drivers, from the same helper the scheduler uses); `lab requalify --cycles` was
   dropped when a daemon ran (older than M2). Criterion 3 waits for the real plug: the package
-  stays `experimental` until it has run on one. Positional and keyword arguments
+  stays `experimental` until it has run on one.
+* **Dec 15 2026: reviewed.** The maintainer approved M2 for main. A code review found, and
+  this fixed: a string setting written as a YAML number (`offset: 0x10000`) failed the
+  settings check; a `module:Class` driver whose import raised anything but `ImportError`
+  stopped the whole inventory loading; a meter was found by its class's `slot`, not the
+  inventory's `kind`; and `actions` was passed to a driver that doesn't take it. Kept: a job
+  whose only stations' agent lacks a driver is unschedulable at once, not held, since an agent
+  sees a new package only after a restart, which sends its new profile. Positional and keyword arguments
   cross as given (`args`, `kwargs`), so the agent's driver sees the call the test made. A plain
   instrument's remote methods are its `remote` attribute, or else its public methods.

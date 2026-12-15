@@ -390,10 +390,12 @@ def open_station(
     actions = actions or ActionLog(path=attachments / "driver-actions.log" if attachments else None)
     nodes: dict[str, Node] = {}
     instruments: dict[str, dict[str, Any]] = {}  # role -> id -> driver
+    meters: dict[str, Any] = {}  # role -> its first instrument of kind meter (the inventory says)
     for inst in station.instruments:
-        instruments.setdefault(instrument_role(station, inst), {})[inst.id] = make_instrument(
-            inst, actions
-        )
+        role = instrument_role(station, inst)
+        drv = instruments.setdefault(role, {})[inst.id] = make_instrument(inst, actions)
+        if inst.kind == "meter":
+            meters.setdefault(role, drv)
     for role, device in (roles or {d.role: d for d in station.devices}).items():
         log_role = (log_names or {}).get(role, role)
         log = attachments / f"console-{log_role}.log" if attachments else None
@@ -408,6 +410,7 @@ def open_station(
             allow_protection_writes=device.allow_protection_writes,
             gpio=make("gpio", device.gpio, device, actions),
             instruments=instruments.get(device.role),
+            meter=meters.get(device.role),
         )
     handle = StationHandle(
         id=station.qualified_id,

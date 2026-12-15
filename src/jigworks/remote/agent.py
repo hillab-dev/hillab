@@ -406,7 +406,9 @@ class Agent:
             raise AgentError(404, f"no instrument {inst_id!r} on this station")
         inst = found[0]
         op = str(body.get("op"))
-        allowed = REMOTE["meter"] if getattr(inst, "slot", None) == "meter" else ()
+        # its kind is the inventory's, not the class's (a module:Class meter may not declare one)
+        kind = next((i.kind for i in lease.station.instruments if i.id == inst_id), "instrument")
+        allowed = REMOTE["meter"] if kind == "meter" else ()
         allowed = allowed or instrument_ops(type(inst))
         if op not in allowed:
             raise AgentError(404, f"instrument {inst_id!r} has no remote operation {op!r}")

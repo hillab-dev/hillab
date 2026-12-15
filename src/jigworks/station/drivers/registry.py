@@ -185,7 +185,7 @@ def find(slot: str, name: str) -> type:
         module, _, attr = name.partition(":")
         try:
             cls = getattr(importlib.import_module(module), attr)
-        except (ImportError, AttributeError) as e:
+        except Exception as e:  # any import failure is this driver's, never the inventory's load
             raise DriverError(
                 f"{slot} driver {name!r} did not load: {e}", code="unknown_driver"
             ) from e
@@ -237,7 +237,13 @@ def settings_model(cls: type) -> type[BaseModel]:
             fields[p.name] = (hints.get(p.name, Any), default)
     model = create_model(
         f"{cls.__name__}Settings",
-        __config__=ConfigDict(extra=extra, arbitrary_types_allowed=True),  # type: ignore[arg-type]
+        __config__=ConfigDict(
+            extra=extra,
+            arbitrary_types_allowed=True,
+            # a string setting written as a YAML number (`offset: 0x10000`, `serial: 683123456`)
+            # loads, as it did when drivers took str() of their settings themselves
+            coerce_numbers_to_str=True,
+        ),  # type: ignore[arg-type]
         **fields,
     )
     _models[cls] = model
@@ -308,7 +314,9 @@ def make(
         kwargs["exec_"] = exec_
     if "log_path" in params:
         kwargs["log_path"] = log_path
-    kwargs["actions"] = actions
+    takes_any = any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values())
+    if "actions" in params or takes_any:
+        kwargs["actions"] = actions
     try:
         bound = inspect.signature(cls).bind(**kwargs)
     except TypeError as e:  # a missing or unknown setting: the inventory's fault

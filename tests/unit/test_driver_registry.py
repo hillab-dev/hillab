@@ -233,3 +233,53 @@ def test_an_agents_mapping_crosses_the_wire():
         raise_error(wire)
     d = diagnose_exception(e.value, "p", "test", True)
     assert (d.code, d.kind) == ("bad_config", "test")
+
+
+def test_a_string_setting_written_as_a_number_loads():
+    """Review finding: `offset: 0x10000` is the int 65536 in YAML; drivers took str() of it
+    themselves before their settings were checked, so it must still load."""
+    check = registry.check_settings(
+        "flash", "esptool", {"port": "/dev/ttyUSB0", "offset": 0x10000, "chip": "esp32c3"}
+    )
+    assert check.errors == []  # the driver gets it as written, as before
+
+
+def test_a_module_class_path_that_fails_to_import_is_unknown_driver(tmp_path, monkeypatch):
+    """Review finding: any import failure (not only ImportError) is that driver's, so one
+    station fails instead of the whole inventory's load."""
+    (tmp_path / "brokendriver.py").write_text("raise RuntimeError('no license server')\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    with pytest.raises(DriverError) as e:
+        registry.find("power", "brokendriver:Relay")
+    assert e.value.code == "unknown_driver" and "no license server" in str(e.value)
+    assert registry.lookup("power", "brokendriver:Relay") is None
+
+
+def test_a_meter_is_the_inventorys_kind_not_the_classs(tmp_path, monkeypatch):
+    """Review finding: a module:Class meter with no `slot` attribute is still `dut.meter`."""
+    from jigworks.station.handle import open_station
+    from jigworks.station.inventory import Inventory
+
+    (tmp_path / "labmeter.py").write_text(
+        "class Meter:\n"
+        "    def __init__(self, amps: float = 0.5):\n"
+        "        self.amps = amps\n"
+        "    def read(self, duration='10ms'):\n"
+        "        return self.amps\n"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    (tmp_path / "lab").mkdir()
+    (tmp_path / "lab" / "stations.yaml").write_text(
+        "lab: bench\n"
+        "stations:\n"
+        "  - id: m\n"
+        "    devices:\n"
+        "      - { role: dut, target: t/none }\n"
+        "    instruments:\n"
+        "      - { id: m1, kind: meter, driver: 'labmeter:Meter', amps: 0.25 }\n"
+    )
+    h = open_station(Inventory.load(tmp_path / "lab").get("m"), open_consoles=False)
+    try:
+        assert h.dut.meter is h.dut.instruments["m1"] and h.dut.meter.read() == 0.25
+    finally:
+        h.close()
