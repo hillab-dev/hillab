@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from jigworks import plugins
+from jigworks import store as store_hooks
 from jigworks.git.mirror import GitError, Mirror
 from jigworks.home import Config, Home
 from jigworks.plan.compile import Filters
@@ -34,7 +35,6 @@ from jigworks.sched.operator import OperatorError
 from jigworks.sched.projects import row_project
 from jigworks.sched.stations import StationBook
 from jigworks.service import ops
-from jigworks.service import store as store_hooks
 from jigworks.service.auth.policy import UNSET
 from jigworks.station.inventory import Inventory
 from jigworks.util.ids import new_id
@@ -234,7 +234,7 @@ class WriterLock:
         from sqlalchemy import create_engine
         from sqlalchemy.pool import NullPool
 
-        from jigworks.service import store
+        from jigworks import store
 
         if self._db is not None:
             store.claim_index(self._db, self.home.ensure_store_id())
@@ -371,6 +371,7 @@ class Daemon:
         self._next_poll: dict[str, float] = {}
         self.schedule_tick_s = 20.0
         self.publish_http: Any = None  # tests replay recorded forge/chat responses here
+        self.store_mirror: Any = None  # the mirror plug-in's, made at start
         self._approve_lock = threading.Lock()
         self._interactive: dict[str, str] = {}  # interactive lease id -> station
         self.lease_sweep_s = 5.0
@@ -413,15 +414,15 @@ class Daemon:
             pool_size=self.config.store.pool_size,
             max_overflow=self.config.store.max_overflow,
         )
-        # the writer's advisory lock, the store id, lost runs, the mirror (stream S)
+        # the writer's advisory lock, the store id, lost runs (stream S)
         store_hooks.on_start(self)
-        plugins.on_start(self)  # audit: the chain's tail checked, old months pruned, audit.started
+        plugins.on_start(self)  # audit: its chain checked, audit.started; the mirror made
         from jigworks.secrets.leftovers import recover
 
         recover(
             self.home, self.secrets.source()
         )  # before anything serves or reruns them (0016, 5.3)
-        store_hooks.on_ready(self)  # the mirror: only once leftovers are redacted
+        plugins.on_ready(self)  # the mirror: only once leftovers are redacted
         n = self.index.requeue_running()
         if n:
             log.info("requeued %d runs left running by a previous daemon", n)
@@ -473,8 +474,7 @@ class Daemon:
                 t.join(timeout=60)
         if self.health is not None:
             self.health.stop()
-        plugins.on_stop(self)
-        store_hooks.on_stop(self)
+        plugins.on_stop(self)  # the mirror stopped, among others
         for server in self._servers:
             server.should_exit = True
         self.home.socket.unlink(missing_ok=True)

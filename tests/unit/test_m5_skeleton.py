@@ -14,7 +14,7 @@ from jigworks.home import Config, Home
 from jigworks.records.index import Index
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.stations import StationBook
-from jigworks.service.store import durable, store_id
+from jigworks.store import durable, store_id
 
 REPOS = [
     {"url": "https://example.com/acme/fw.git"},

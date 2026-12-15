@@ -40,6 +40,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 - Fair share is a plug-in (`fairshare`), active with `scheduling.fair_share` (the default).
   Without it, runs are admitted by priority, then oldest first. With `fair_share: false`,
   `/status` no longer has a `share` entry.
+- The store's S3 mirror is a plug-in (`mirror`), active with `store.mirror`; it adds
+  `jigworks store pull`. What a home keeps, its store id and rebuilding the index stay core
+  (`jigworks.store`, formerly `jigworks.service.store`).
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020). It
   starts with today's imports as recorded exceptions, which the rest of M1 removes.
 - `fastboot` (flash) and `ppk2` (meter) are marked experimental: neither has run on hardware.

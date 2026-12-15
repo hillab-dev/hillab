@@ -138,7 +138,7 @@ def drop_all_tables(location: Path | str) -> None:
 def home_truth(home: Home, config: Config) -> list[Path]:
     """The truth paths inside the home that hold a file (``results/.store-id`` aside: a new
     home makes one)."""
-    from jigworks.service.store import durable
+    from jigworks.store import durable
 
     found = []
     for d in durable(home, config):
@@ -153,7 +153,7 @@ def home_truth(home: Home, config: Config) -> list[Path]:
 def _to_clear(home: Home, config: Config, with_artifacts: bool) -> list[Path]:
     """What ``--force`` removes: the durable paths inside the home (never the home itself, nor
     a path whose real place is outside it)."""
-    from jigworks.service.store import durable
+    from jigworks.store import durable
 
     paths = [d.path for d in durable(home, config)]
     if with_artifacts:
@@ -232,7 +232,7 @@ def allowed_roots(manifest: Manifest, home: Home) -> list[str]:
     """Where a restore may write, by archive names: the durable paths (the fixed ones, and an
     inventory inside the home that the manifest lists, if it isn't a cache, the index or a lock),
     ``external/N`` and, with ``with_artifacts``, ``artifacts``. Raises BadArchive."""
-    from jigworks.service.store import durable, not_durable_name
+    from jigworks.store import durable, not_durable_name
 
     roots = [d.path.relative_to(home.root).as_posix() for d in durable(home, Config())]
     for name in manifest.durable or []:
@@ -507,7 +507,7 @@ def _finish(home: Home, result: Restored) -> None:
     from jigworks.records.index import Index
     from jigworks.service.audit.chain import verify
     from jigworks.service.audit.store import AuditStore
-    from jigworks.service.store import settle_unfinished
+    from jigworks.store import settle_unfinished
 
     m = result.manifest
     result.settled = settle_unfinished(

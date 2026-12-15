@@ -474,7 +474,7 @@ def test_a_relative_inventory_out_of_the_home_is_external_and_force_leaves_it(tm
 def test_an_inventory_that_would_take_in_the_home_is_left_out(tmp_path, inv):
     """The home itself, a parent of it, a path holding other durable paths, a cache or the
     index: never a durable path; the backup says so and ``--force`` keeps the home's staging."""
-    from jigworks.service.store import durable
+    from jigworks.store import durable
 
     h = make_home(tmp_path / "home")
     (h.root / "work" / "lab").mkdir(parents=True)
@@ -513,7 +513,7 @@ def test_an_inventory_inside_the_home_is_relative_to_it_and_restores(tmp_path, m
 
 def test_a_member_name_out_of_the_home_fails_the_backup(tmp_path, monkeypatch):
     from jigworks.service.ops import backup as backup_mod
-    from jigworks.service.store import Durable
+    from jigworks.store import Durable
 
     h = make_home(tmp_path / "home")
     (tmp_path / "x").write_text("x")

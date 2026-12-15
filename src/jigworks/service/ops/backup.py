@@ -33,7 +33,7 @@ from jigworks import __version__
 from jigworks.home import Config, Home
 from jigworks.service.audit.chain import FILE_RE, last_line, line_hash
 from jigworks.service.ops.manifest import NAME, AuditTail, Manifest, Member
-from jigworks.service.store import Durable, durable, inventory_left_out
+from jigworks.store import Durable, durable, inventory_left_out
 from jigworks.util.timefmt import iso
 
 # util.fs.atomic_write_bytes's temporary files (".NAME.xxxxxxxx"), and other writers' leftovers

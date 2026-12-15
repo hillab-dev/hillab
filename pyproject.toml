@@ -47,6 +47,7 @@ jigworks = "jigworks.cli:main"
 [project.entry-points."jigworks.plugins"]
 audit = "jigworks.service.audit.plugin:plugin"
 fairshare = "jigworks.service.fairshare:plugin"
+mirror = "jigworks.service.store.plugin:plugin"
 gitnotes = "jigworks.integrations.plugins:gitnotes"
 publish = "jigworks.integrations.plugins:publish"
 secrets = "jigworks.service.secrets.plugin:plugin"
@@ -143,22 +144,16 @@ ignore_imports = [
     "jigworks.api.auth_routes -> jigworks.service.auth.sessions",
     "jigworks.api.history_routes -> jigworks.service.auth.policy",
     "jigworks.api.ops_routes -> jigworks.service.ops.health",
-    "jigworks.api.store_routes -> jigworks.service.store",
     "jigworks.api.submit_routes -> jigworks.integrations.webhooks",
     "jigworks.api.submit_routes -> jigworks.service.auth.policy",
     "jigworks.api.visibility -> jigworks.service.auth.policy",
     "jigworks.cli.agent -> jigworks.service.workers.jobs",
     "jigworks.cli.agent -> jigworks.service.workers.sandbox",
-    "jigworks.cli.common -> jigworks.service.store",
     "jigworks.cli.login -> jigworks.service.auth.credentials",
     "jigworks.cli.mcp -> jigworks.integrations.mcp",
     "jigworks.cli.ops -> jigworks.service.ops.backup",
     "jigworks.cli.ops -> jigworks.service.ops.manifest",
     "jigworks.cli.ops -> jigworks.service.ops.restore",
-    "jigworks.cli.report -> jigworks.service.store",
-    "jigworks.cli.store -> jigworks.service.store",
-    "jigworks.cli.store -> jigworks.service.store.pull",
-    "jigworks.cli.store -> jigworks.service.store.s3",
     "jigworks.cli.submit -> jigworks.integrations.webhooks",
     "jigworks.home -> jigworks.service.auth.oidc",
     "jigworks.home -> jigworks.service.auth.roles",
@@ -176,6 +171,5 @@ ignore_imports = [
     "jigworks.sched.daemon -> jigworks.service.auth.roles",
     "jigworks.sched.daemon -> jigworks.service.auth.sessions",
     "jigworks.sched.daemon -> jigworks.service.ops",
-    "jigworks.sched.daemon -> jigworks.service.store",
     "jigworks.sched.daemon -> jigworks.service.workers.grants",
 ]

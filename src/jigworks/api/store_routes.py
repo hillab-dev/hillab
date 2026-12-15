@@ -27,12 +27,10 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     def store() -> dict[str, Any]:
         """The index's backend, schema version and store id, its counts, and the mirror's
         state (runs pending, last success, last error)."""
-        from jigworks.service.store import status
+        from jigworks.store import status
 
         if getattr(daemon, "index", None) is None:
             raise HTTPException(503, "the daemon's index isn't open")
-        return status(
-            daemon.home, daemon.index, daemon.config, getattr(daemon, "store_mirror", None)
-        )
+        return status(daemon.home, daemon.index, daemon.config, daemon)
 
     return r

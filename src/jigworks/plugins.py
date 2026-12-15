@@ -212,6 +212,23 @@ def on_start(daemon: Any) -> None:
         fn(daemon)
 
 
+def on_ready(daemon: Any) -> None:
+    """The daemon's start has redacted what a stopped daemon left: each active plug-in's
+    ``ready(daemon)`` (the mirror starts uploading)."""
+    for fn in implementing("ready", active(daemon.config)):
+        fn(daemon)
+
+
+def mirror_status(home: Any, config: Any, daemon: Any = None) -> dict[str, Any]:
+    """The store mirror's state for ``GET /store``: the first active plug-in's
+    ``mirror_status(home, config, daemon)``; core's default has none."""
+    for fn in implementing("mirror_status", active(config)):
+        got = fn(home, config, daemon)
+        if got is not None:
+            return got
+    return {"configured": False}
+
+
 def on_stop(daemon: Any) -> None:
     """The daemon is stopping: each active plug-in's ``stop(daemon)``, in reverse order."""
     for fn in reversed(list(implementing("stop", active(daemon.config)))):

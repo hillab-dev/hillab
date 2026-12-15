@@ -25,7 +25,7 @@ from jigworks.sched.daemon import (
 )
 from jigworks.sched.stations import StationBook
 from jigworks.service.audit.sink import FileSink
-from jigworks.service.store import LOST, rebuild_index, settle_unfinished
+from jigworks.store import LOST, rebuild_index, settle_unfinished
 
 PG = bool(os.environ.get("JIGWORKS_TEST_PG_URL"))
 

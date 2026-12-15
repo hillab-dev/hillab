@@ -123,6 +123,7 @@ def test_a_run_with_unredacted_attempts_goes_up_only_once_they_are_redacted(home
         assert not any(b"SUPERSECRET" in v for v in s3.objects.values())
 
 
+@pytest.mark.plugin("mirror")
 def test_the_daemon_starts_the_mirror_after_redacting_leftovers(home, monkeypatch):
     from jigworks.home import Config
     from jigworks.sched.daemon import Daemon
@@ -306,6 +307,7 @@ def test_a_home_with_runs_is_refused_without_merge(home, tmp_path):
         assert pull(other, client(s3), merge=True).kept == ["r_1"]
 
 
+@pytest.mark.plugin("mirror")
 def test_store_pull_cli(home, tmp_path, monkeypatch):
     from jigworks.cli import app
 
@@ -522,7 +524,7 @@ def test_the_mirror_never_overwrites_another_trees_store_id(home):
 
 def test_store_status_reads_the_store_id_without_making_it(tmp_path):
     from jigworks.home import Config
-    from jigworks.service.store import status
+    from jigworks.store import status
 
     h = Home.resolve(tmp_path / "h")
     idx = Index(tmp_path / "i.db")
