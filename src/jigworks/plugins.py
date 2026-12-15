@@ -270,6 +270,34 @@ def worker_jobs(home: Any, offers: Any, artifact_path: Any, **kw: Any) -> Any:
     return None
 
 
+def decide_pr(daemon: Any, repo: Any, trigger: Any) -> Any:
+    """Whether to run a PR head the poller found, and its trust: the first active plug-in's
+    ``decide_pr(daemon, repo, trigger)`` (the forge's: who wrote it). Core's default runs it
+    untrusted: it waits for ``jigworks approve`` before any hardware job."""
+    from jigworks.sched.approvals import PrDecision
+
+    for fn in implementing("decide_pr", active(daemon.config)):
+        d = fn(daemon, repo, trigger)
+        if d is not None:
+            return d
+    return PrDecision(True, "untrusted", why="no forge plug-in: PR authors can't be checked")
+
+
+def after_poll(daemon: Any, repo: Any) -> list[str]:
+    """A repo was polled: each active plug-in's ``after_poll(daemon, repo)`` (the forge's:
+    ``/jigworks approve`` comments). Returns the errors, one per plug-in that failed."""
+    errors: list[str] = []
+    for p in active(daemon.config):
+        fn = getattr(p, "after_poll", None)
+        if fn is None:
+            continue
+        try:
+            fn(daemon, repo)
+        except Exception as e:
+            errors.append(f"{p.name}: {e}")
+    return errors
+
+
 def on_start(daemon: Any) -> None:
     """The daemon has its index and writer lock: each active plug-in's ``start(daemon)``."""
     for fn in implementing("start", active(daemon.config)):

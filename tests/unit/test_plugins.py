@@ -27,7 +27,7 @@ def test_every_registered_plugin_loads(monkeypatch):
     names = [p.name for p in plugins.installed()]
     assert names == sorted(ep.name for ep in entry_points(group=plugins.GROUP))
     own = {"audit", "auth", "fairshare", "gitnotes", "mcp", "mirror", "ops", "publish", "secrets"}
-    own.add("workers")
+    own |= {"forge", "workers"}
     assert own <= set(names)
 
 
@@ -171,3 +171,24 @@ def test_after_run_reports_each_failing_plug_in_and_runs_the_rest():
     plugins._installed = [Fails(), Works()]
     assert plugins.after_run(Config(), None, "r_1") == ["fails: no such repo"]
     assert ran == ["r_1"]
+
+
+def test_the_import_contract_covers_every_core_module():
+    """Decision 0020's import-linter contract names each core package and module: a new one
+    left out could import a plug-in unchecked."""
+    import tomllib
+    from pathlib import Path
+
+    import jigworks
+
+    root = Path(jigworks.__file__).parent
+    top = {
+        p.stem
+        for p in root.iterdir()
+        if (p.suffix == ".py" or (p.is_dir() and (p / "__init__.py").exists()))
+        and p.stem not in ("__init__", "service", "integrations")
+    }
+    pyproject = tomllib.loads((root.parents[1] / "pyproject.toml").read_text())
+    [contract] = pyproject["tool"]["importlinter"]["contracts"]
+    assert {m.removeprefix("jigworks.") for m in contract["source_modules"]} == top
+    assert "ignore_imports" not in contract

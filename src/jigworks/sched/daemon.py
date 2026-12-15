@@ -1296,9 +1296,9 @@ class Daemon:
         Unix socket's user. ``repo``: approve the commit's runs of this repo only; without it,
         a commit waiting in more than one repo is refused."""
         from jigworks import audit, policy
-        from jigworks.integrations.trust import ApprovalStore
-        from jigworks.integrations.webhooks import norm_url
         from jigworks.principal import local
+        from jigworks.sched.approvals import ApprovalStore
+        from jigworks.util.urls import norm_url
 
         actor: Any = principal if principal is not None else local(by)
 
@@ -1397,17 +1397,10 @@ class Daemon:
 
     def _pr_body(self, repo: Any, t: Any) -> dict[str, Any] | None:
         """Trust and baseline for a PR head the poller found; None: don't run it."""
-        from jigworks.integrations.forge import ForgeError, forge_for
-        from jigworks.integrations.trust import ApprovalStore, decide_pr
+        from jigworks.sched.approvals import ApprovalStore
 
         assert self.index is not None
-        forge = None
-        if repo.forge is not None:
-            try:
-                forge = forge_for(repo, self.publish_http)
-            except ForgeError as e:
-                log.warning("%s: %s", repo.url, e)
-        d = decide_pr(forge, t.pr, t.sha, t.base_branches)
+        d = plugins.decide_pr(self, repo, t)  # the forge plug-in asks who wrote it
         if not d.run:
             log.info("PR %s@%s not run: %s", t.pr, t.sha[:10], d.why)
             return None
@@ -1425,52 +1418,6 @@ class Daemon:
                 body["baseline_run"] = rows[0]["id"]
         log.info("PR %s@%s: %s (%s)", t.pr, t.sha[:10], body["trust"], d.why)
         return body
-
-    def _scan_approvals(self, repo: Any) -> None:
-        """``/jigworks approve <sha>`` comments by maintainers on PRs that wait for approval."""
-        from jigworks.integrations.forge import PullRequest, forge_for
-        from jigworks.integrations.trust import ApprovalStore, approver
-        from jigworks.integrations.webhooks import norm_url
-
-        assert self.index is not None
-        rows = [
-            r
-            for r in self.index.awaiting_approval()
-            if r["repo"] and norm_url(r["repo"]) == norm_url(repo.url)
-        ]
-        if not rows:
-            return
-        forge = forge_for(repo, self.publish_http)
-        if forge is None:
-            return
-        store = ApprovalStore(self.home.approvals)
-        tree = ResultsTree(self.home.results)
-        checked: set[str] = set()
-        for row in rows:
-            run = tree.read_run(row["id"])
-            if run.pr is None or not run.commit or run.commit in checked:
-                continue
-            checked.add(run.commit)
-            if store.get(repo.url, run.commit) is not None:
-                continue
-            c = approver(
-                forge,
-                forge.comments(PullRequest(run.pr)),
-                run.commit,
-                author=run.author,  # never the PR's own author (decision 0016, section 4.3)
-                maintainers_approve="maintainer" in repo.policy.approve,
-            )
-            if c is not None:
-                try:
-                    self.approve(
-                        run.commit,
-                        by=c.author,
-                        via=f"PR comment {c.id}",
-                        repo=repo.url,  # this repo's runs only: the comment's on its PR
-                        author_id=c.author_id,
-                    )
-                except ApprovalError as e:
-                    log.info("approval comment %s: %s", c.id, e)
 
     def _lease_sweeper(self) -> None:
         assert self.index is not None
@@ -1573,11 +1520,8 @@ class Daemon:
                         body.update(extra)
                     rid = self.submit(body)
                     log.info("%s %s@%s -> run %s (%s)", t.event, t.ref, t.sha[:10], rid, t.priority)
-                if repo.pull_requests and repo.forge is not None:
-                    try:
-                        self._scan_approvals(repo)
-                    except Exception:
-                        log.error("approvals %s: %s", repo.url, traceback.format_exc())
+                for err in plugins.after_poll(self, repo):  # forge: /jigworks approve comments
+                    log.error("after polling %s: %s", repo.url, err)
 
     # ------------------------------------------------------------------ HTTP API
     def _start_server(self) -> None:

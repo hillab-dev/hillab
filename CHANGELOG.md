@@ -52,8 +52,13 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 - Workers are a plug-in (`workers`, active whenever installed): the station proxy and attempt
   grants, and `jigworks agent --builds/--runs/--sandbox`. `JobError` is core's
   (`jigworks.remote.protocol`).
-- CI checks that core never imports the optional plug-ins (import-linter; decision 0020). It
-  starts with today's imports as recorded exceptions, which the rest of M1 removes.
+- Pull requests and webhooks are a plug-in (`forge`), active when `config.yaml` lists repos:
+  who wrote a PR head, `/jigworks approve` comments, and `POST /hooks`. Without it a PR head runs untrusted and waits for `jigworks approve`.
+  Approvals stay core (`jigworks.sched.approvals`), and so does `norm_url`
+  (`jigworks.util.urls`).
+- Core imports no plug-in: the import-linter contract has no exceptions left, and covers every
+  core module (a test checks the list).
+- CI checks that core never imports the optional plug-ins (import-linter; decision 0020).
 - `fastboot` (flash) and `ppk2` (meter) are marked experimental: neither has run on hardware.
   `jigworks lab show` and `lab check` (and their `--json`) list a station's experimental
   drivers, and opening one writes an `experimental` entry to the attempt's action log.

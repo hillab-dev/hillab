@@ -16,8 +16,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from jigworks import policy
 from jigworks.api.app import COMMIT, REF, FiltersIn
-from jigworks.integrations import webhooks
 from jigworks.principal import Principal
+from jigworks.util.urls import norm_url
 
 log = logging.getLogger(__name__)
 
@@ -72,11 +72,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         """Start a run for a CI job (``jigworks submit``): one of the coordinator's repos at a
         ref or commit. The coordinator sets the event, trigger and trust."""
         repo = next(
-            (
-                c
-                for c in daemon.config.repos
-                if webhooks.norm_url(c.url) == webhooks.norm_url(body.repo)
-            ),
+            (c for c in daemon.config.repos if norm_url(c.url) == norm_url(body.repo)),
             None,
         )
         if repo is None:

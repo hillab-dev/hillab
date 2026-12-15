@@ -556,6 +556,7 @@ def waiting_in_both(d) -> None:
         d.index.upsert_run(run)
 
 
+@pytest.mark.plugin("forge")
 def test_a_pr_comment_approves_only_its_own_repos_runs(daemon, monkeypatch):
     """Roles review #2: a writer on FW comments on FW's PR; OTHER's run of the same commit
     must stay waiting."""
@@ -574,10 +575,12 @@ def test_a_pr_comment_approves_only_its_own_repos_runs(daemon, monkeypatch):
         can_write=lambda login, uid: login == "fwwriter",
     )
     monkeypatch.setattr(forge_mod, "forge_for", lambda repo, http: fake)
-    d._scan_approvals(next(r for r in cfg.repos if r.url == FW))
+    from jigworks.integrations.pulls import scan_approvals
+
+    scan_approvals(d, next(r for r in cfg.repos if r.url == FW))
     assert [b["repo"] for b in d.submitted] == [FW]
     d.submitted.clear()
-    d._scan_approvals(next(r for r in cfg.repos if r.url == OTHER))  # nobody wrote on PR 9
+    scan_approvals(d, next(r for r in cfg.repos if r.url == OTHER))  # nobody wrote on PR 9
     assert d.submitted == []
 
 

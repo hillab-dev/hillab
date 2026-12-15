@@ -15,58 +15,15 @@ Approvals live in ``<home>/approvals.json``, keyed by repo and full commit SHA.
 from __future__ import annotations
 
 import fnmatch
-import json
 import logging
 import re
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Any
 
 from jigworks.integrations.forge import Comment, Forge, PullInfo
-from jigworks.integrations.webhooks import norm_url
-from jigworks.util.fs import atomic_write_text
-from jigworks.util.timefmt import iso
+from jigworks.sched.approvals import ApprovalStore, PrDecision  # noqa: F401 (core's)
 
 log = logging.getLogger("jigworks.trust")
 
 APPROVE = re.compile(r"^\s*/jigworks\s+approve\s+([0-9a-fA-F]{7,40})\b", re.MULTILINE)
-
-
-class ApprovalStore:
-    def __init__(self, path: Path):
-        self.path = path
-
-    def load(self) -> dict[str, dict[str, dict[str, Any]]]:
-        if not self.path.exists():
-            return {}
-        return json.loads(self.path.read_text())
-
-    def get(self, repo: str, sha: str) -> dict[str, Any] | None:
-        return self.load().get(norm_url(repo), {}).get(sha)
-
-    def add(
-        self, repo: str, sha: str, *, by: str, via: str, pr: int | None, by_id: str | None = None
-    ) -> dict[str, Any]:
-        """``by_id``: the approver's stable id (decision 0016), so a rename can't hide who."""
-        data = self.load()
-        entry: dict[str, Any] = {"by": by, "at": iso(), "via": via}
-        if by_id:
-            entry["by_id"] = by_id
-        if pr is not None:
-            entry["pr"] = pr
-        data.setdefault(norm_url(repo), {})[sha] = entry
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(self.path, json.dumps(data, indent=2, sort_keys=True) + "\n")
-        return entry
-
-
-@dataclass
-class PrDecision:
-    run: bool
-    trust: str = "untrusted"
-    author: str | None = None
-    base_ref: str | None = None
-    why: str = ""
 
 
 def decide_pr(

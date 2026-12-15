@@ -183,6 +183,7 @@ def github(event: str, payload: dict, secret: str = SECRET) -> tuple[bytes, dict
 GH_REPO = {"repository": {"clone_url": REPO, "ssh_url": "git@github.com:acme/fw.git"}}
 
 
+@pytest.mark.plugin("forge")
 def test_github_push_webhook_polls_now(daemon):
     api = TestClient(create_app(daemon, tcp=True))  # webhooks need no token, only the HMAC
     body, headers = github("push", {"ref": "refs/heads/main", **GH_REPO})
@@ -205,6 +206,7 @@ def test_github_push_webhook_polls_now(daemon):
     assert api.post("/hooks", content=body, headers=headers).status_code == 404
 
 
+@pytest.mark.plugin("forge")
 def test_gitlab_and_forgejo_webhooks(daemon):
     api = TestClient(create_app(daemon, tcp=True))
     gl = {"project": {"git_http_url": "https://github.com/acme/fw.git"}}
@@ -219,6 +221,7 @@ def test_gitlab_and_forgejo_webhooks(daemon):
     assert api.post("/hooks", content=body, headers=headers).json()["action"] == "poll"
 
 
+@pytest.mark.plugin("forge")
 def test_webhook_without_a_configured_secret_is_refused(home, fake_lab):
     d = Daemon(home, Config(repos=[RepoConfig(url=REPO)]), fake_lab, poll=False)
     api = TestClient(create_app(d, tcp=True))

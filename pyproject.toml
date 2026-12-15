@@ -48,6 +48,7 @@ jigworks = "jigworks.cli:main"
 audit = "jigworks.service.audit.plugin:plugin"
 auth = "jigworks.service.auth.plugin:plugin"
 fairshare = "jigworks.service.fairshare:plugin"
+forge = "jigworks.integrations.plugins:forge"
 mirror = "jigworks.service.store.plugin:plugin"
 ops = "jigworks.service.ops.plugin:plugin"
 gitnotes = "jigworks.integrations.plugins:gitnotes"
@@ -116,34 +117,31 @@ root_package = "jigworks"
 
 [[tool.importlinter.contracts]]
 # Decision 0020: core never imports the optional plug-ins; it calls them through jigworks.plugins.
-# ignore_imports lists today's direct imports. Phase 4 M1 removes them, one hook at a time,
-# until the list is empty. Don't add to it.
+# Every core package and module is listed here (a new one too), with no exceptions.
 name = "Core never imports plug-ins"
 type = "forbidden"
 source_modules = [
     "jigworks.api",
+    "jigworks.audit",
     "jigworks.build",
     "jigworks.cli",
     "jigworks.git",
+    "jigworks.health",
     "jigworks.home",
     "jigworks.placement",
     "jigworks.plan",
+    "jigworks.plugins",
+    "jigworks.policy",
     "jigworks.principal",
     "jigworks.records",
     "jigworks.remote",
     "jigworks.report",
     "jigworks.runners",
     "jigworks.sched",
+    "jigworks.secrets",
     "jigworks.station",
+    "jigworks.store",
     "jigworks.testkit",
     "jigworks.util",
 ]
 forbidden_modules = ["jigworks.service", "jigworks.integrations"]
-ignore_imports = [
-    "jigworks.api.app -> jigworks.integrations.webhooks",
-    "jigworks.api.submit_routes -> jigworks.integrations.webhooks",
-    "jigworks.cli.submit -> jigworks.integrations.webhooks",
-    "jigworks.sched.daemon -> jigworks.integrations.forge",
-    "jigworks.sched.daemon -> jigworks.integrations.trust",
-    "jigworks.sched.daemon -> jigworks.integrations.webhooks",
-]

@@ -25,12 +25,12 @@ from jigworks import __version__, plugins, policy
 from jigworks.api import visibility
 from jigworks.api.tokens import TokenStore
 from jigworks.audit import AuditUnavailable
-from jigworks.integrations import webhooks
 from jigworks.policy import restricted
 from jigworks.principal import Principal, from_token
 from jigworks.principal import local as local_principal
 from jigworks.records.models import RunRecord, TestRecord
 from jigworks.remote.tunnel import add_tunnel_route
+from jigworks.util.urls import norm_url
 
 if TYPE_CHECKING:
     from jigworks.sched.daemon import Daemon
@@ -120,12 +120,6 @@ class StationOut(BaseModel):
     health: float | None = None
     owner: str | None = None
     labels: dict[str, Any] = Field(default_factory=dict)
-
-
-class HookResult(BaseModel):
-    action: Literal["poll", "ignored", "pong"]
-    repo: str | None = None
-    reason: str | None = None
 
 
 class ByRequest(BaseModel):
@@ -596,7 +590,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                 (
                     r
                     for r in daemon.config.repos
-                    if body.repo and webhooks.norm_url(r.url) == webhooks.norm_url(body.repo)
+                    if body.repo and norm_url(r.url) == norm_url(body.repo)
                 ),
                 None,
             )
@@ -865,35 +859,6 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         """Stop the daemon (running jobs finish their teardown)."""
         daemon.stop_event.set()
         return Ok()
-
-    # -------------------------------------------------------------- webhooks
-    @app.post("/hooks", response_model=HookResult)
-    async def hooks(request: Request) -> HookResult:
-        """Forge webhooks (GitHub, GitLab, Forgejo/Gitea), verified by the repo's shared secret
-        instead of a token: a push makes the daemon poll that repo now."""
-        body = await request.body()
-        hook = webhooks.parse(dict(request.headers), body)
-        if hook is None:
-            raise HTTPException(400, "not a GitHub, GitLab or Forgejo/Gitea webhook")
-        repo = webhooks.match_repo(hook, daemon.config.repos)
-        if repo is None:
-            raise HTTPException(404, "no configured repo matches this webhook")
-        secret = repo.secret()
-        if not secret:
-            raise HTTPException(403, f"set webhook_secret for {repo.url} in config.yaml")
-        if not webhooks.verify(hook, secret, body):
-            raise HTTPException(401, "bad webhook signature")
-        if hook.kind == "ping":
-            return HookResult(action="pong", repo=repo.url)
-        if hook.kind in ("push", "tag"):
-            daemon.poll_now(repo.url)
-            return HookResult(action="poll", repo=repo.url)
-        reason = (
-            "pull request runs need trust levels and approval (not yet supported)"
-            if hook.kind == "pull_request"
-            else "event not used"
-        )
-        return HookResult(action="ignored", repo=repo.url, reason=reason)
 
     # each M4 and M5 stream's routes (decisions 0016, 0017): their own files, included here
     from jigworks.api import (

@@ -202,7 +202,11 @@ def config() -> Config:
             ],
         ),
         repos=[
-            RepoConfig(url=REPO, roles=RolesConfig(maintainer=["github:demo-max"])),
+            RepoConfig(
+                url=REPO,
+                roles=RolesConfig(maintainer=["github:demo-max"]),
+                webhook_secret="env:JW_TEST_UNSET",  # the forge plug-in's /hooks is mounted
+            ),
             RepoConfig(url=OTHER, roles=RolesConfig(maintainer=["github:outsider"])),
         ],
         labs=[
