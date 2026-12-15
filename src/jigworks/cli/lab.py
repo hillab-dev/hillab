@@ -115,6 +115,7 @@ def lab_show(
         "state": state,
         "events": events,
         "experimental": experimental_drivers(st),
+        "missing_drivers": (lacks := _lacking_drivers(h, st)),
     }
     if json_out:
         emit_json("lab.show", data)
@@ -135,8 +136,30 @@ def lab_show(
         typer.echo(f"  canary: {st.canary.image} expects {st.canary.expect!r}")
     for line in experimental_drivers(st):
         typer.echo(f"  warning: {line}")
+    if lacks:
+        typer.echo(f"  warning: {lacks}")
     for ev in events:
         typer.echo(f"  {ev['at']}  {ev['kind']:<12} {ev.get('detail') or ''}")
+
+
+class _StationDone(Exception):
+    """lab check: nothing more to check on this station."""
+
+
+def _lacking_drivers(h: Any, st: Any) -> str | None:
+    """What a remote station's agent lacks of its drivers, by the agent's last profile
+    (decision 0021): the scheduler gives such a station no jobs."""
+    from jigworks.remote.registry import read_profiles
+    from jigworks.station.drivers import missing_on_agent
+
+    lacks = missing_on_agent(st, read_profiles(h.root / "agents"))
+    if not lacks:
+        return None
+    assert st.agent is not None
+    return (
+        f"agent {st.agent.name} has no {', '.join(lacks)} driver installed: "
+        "the station gets no jobs until it has"
+    )
 
 
 @lab_app.command("check")
@@ -180,7 +203,15 @@ def lab_check(
         }
         try:
             with StationLock(h.locks, st.qualified_id):
-                handle = open_station(st, open_consoles=False)
+                try:
+                    handle = open_station(st, open_consoles=False)
+                except DriverError as e:
+                    # one station's driver that won't open (not installed, unreachable) fails
+                    # that station; the others are still checked
+                    res["checks"].append(
+                        {"node": "-", "capability": "open", "ok": False, "message": str(e)}
+                    )
+                    raise _StationDone from None
                 try:
                     for node in handle.nodes.values():
                         # A board left off by station teardown has no console port until powered.
@@ -231,6 +262,12 @@ def lab_check(
         except StationBusy as e:
             res["checks"].append(
                 {"node": "-", "capability": "lock", "ok": False, "message": str(e)}
+            )
+        except _StationDone:
+            pass
+        if lacks := _lacking_drivers(h, st):
+            res["checks"].append(
+                {"node": "-", "capability": "drivers", "ok": False, "message": lacks}
             )
         ok = all(c["ok"] for c in res["checks"]) and (res["canary"] is None or res["canary"]["ok"])
         res["ok"] = ok
@@ -283,7 +320,11 @@ def lab_requalify(
     client = DaemonClient(h)
     if client.alive():
         # 3 canary cycles; through an agent each is ~20 s (hub power cycle, upload, flash)
-        res = client.post(f"/stations/{sid.replace('/', '~')}/requalify", {}, timeout=CANARY_WAIT_S)
+        res = client.post(
+            f"/stations/{sid.replace('/', '~')}/requalify",
+            {"cycles": cycles} if cycles else {},
+            timeout=CANARY_WAIT_S * max(1.0, (cycles or 3) / 3),
+        )
     else:
         try:
             writer = WriterLock(h).acquire("lab requalify")

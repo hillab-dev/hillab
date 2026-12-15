@@ -2007,6 +2007,38 @@
         "title": "ReproRequest",
         "type": "object"
       },
+      "RequalifyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By"
+          },
+          "cycles": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Canary cycles; the config's default if unset",
+            "title": "Cycles"
+          }
+        },
+        "title": "RequalifyRequest",
+        "type": "object"
+      },
       "RunEvents": {
         "properties": {
           "done": {
@@ -5113,6 +5145,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequalifyRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

@@ -78,26 +78,20 @@ def not_allowed(eng: Engine, p: PreparedRun, cands: list[Candidate]) -> str:
 def missing_drivers(eng: Engine, cands: list[Candidate]) -> dict[str, str]:
     """Stations whose agent lacks one of their drivers, by its last profile (decision 0021):
     what it lacks. An agent that sent no drivers, or none yet, isn't held against them."""
-    remote = [c for c in cands if c.station.agent is not None]
-    if not remote:
+    if not any(c.station.agent is not None for c in cands):
         return {}
-    from jigworks import placement
     from jigworks.remote.registry import read_profiles
-    from jigworks.station.drivers import station_requirements
+    from jigworks.station.drivers import missing_on_agent
 
     profiles = read_profiles(eng.home.root / "agents")
     out: dict[str, str] = {}
-    for c in remote:
-        agent = c.station.agent
-        assert agent is not None
-        if agent.name not in profiles:
-            continue
-        place = placement.place_from_profile(f"agent {agent.name}", profiles[agent.name])
-        needs = [r for r in station_requirements(c.station) if r.axis == "driver"]
-        unmet = placement.fit(needs, place).unmet
-        if unmet:
-            names = ", ".join(r.value for r in unmet)
-            out[c.station.qualified_id] = f"agent {agent.name} has no {names} driver installed"
+    for c in cands:
+        if lacks := missing_on_agent(c.station, profiles):
+            agent = c.station.agent
+            assert agent is not None
+            out[c.station.qualified_id] = (
+                f"agent {agent.name} has no {', '.join(lacks)} driver installed"
+            )
     return out
 
 

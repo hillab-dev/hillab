@@ -297,7 +297,9 @@ class Daemon:
             **plugins.status(self),  # audit; fair share's "share"
         }
 
-    def requalify(self, station: str, *, principal: Any = None) -> dict[str, Any]:
+    def requalify(
+        self, station: str, *, cycles: int | None = None, principal: Any = None
+    ) -> dict[str, Any]:
         assert self.stations is not None and self.health is not None and self.inventory is not None
         sid = self.inventory.get(station).qualified_id
         if not self.stations.acquire(
@@ -308,7 +310,7 @@ class Daemon:
         ):
             return {"ok": False, "message": f"{sid} is busy"}
         try:
-            res = self.health.requalify(sid)
+            res = self.health.requalify(sid, cycles)
         finally:
             self.stations.release(sid)
         from jigworks import audit

@@ -120,3 +120,17 @@ def station_requirements(station: Station) -> list[Any]:
     for inst in station.instruments:
         out += of(inst.kind, inst.driver, dict(inst.model_extra or {}), f"instrument {inst.id}")
     return list(dict.fromkeys(out))  # Requirement is frozen: duplicates go
+
+
+def missing_on_agent(station: Station, profiles: dict[str, dict[str, Any]]) -> list[str]:
+    """The drivers a remote station names that its agent's last profile doesn't list
+    (decision 0021), as ``slot.name``. Empty for a local station, an agent with no profile yet,
+    or one that reported no drivers (not known, so not held against it)."""
+    from jigworks import placement
+
+    agent = station.agent
+    if agent is None or agent.name not in profiles:
+        return []
+    place = placement.place_from_profile(f"agent {agent.name}", profiles[agent.name])
+    needs = [r for r in station_requirements(station) if r.axis == "driver"]
+    return [r.value for r in placement.fit(needs, place).unmet]

@@ -98,6 +98,12 @@ class ByRequest(BaseModel):
     by: str | None = None  # Unix socket only; over TCP it's the token's name
 
 
+class RequalifyRequest(ByRequest):
+    cycles: int | None = Field(
+        None, ge=1, le=20, description="Canary cycles; the config's default if unset"
+    )
+
+
 class DrainRequest(ByRequest):
     reason: str = Field("", max_length=500)
 

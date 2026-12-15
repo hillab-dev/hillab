@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from jigworks import policy
 from jigworks.api import visibility
 from jigworks.api.access import Access
-from jigworks.api.models import ByRequest, DrainRequest, LeaseRequest, StationOut
+from jigworks.api.models import ByRequest, DrainRequest, LeaseRequest, RequalifyRequest, StationOut
 from jigworks.principal import Principal
 
 if TYPE_CHECKING:
@@ -64,11 +64,13 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         ]
 
     @r.post("/stations/{station_id}/requalify")
-    def requalify(station_id: str, token: Principal = requalify_scope) -> dict[str, Any]:
+    def requalify(
+        station_id: str, body: RequalifyRequest | None = None, token: Principal = requalify_scope
+    ) -> dict[str, Any]:
         """Return a quarantined or suspect station to ready after repeated canary cycles pass."""
         sid = station_lab(token, station_id, "station.operate", "station.requalified")
         try:
-            return daemon.requalify(sid, principal=token)
+            return daemon.requalify(sid, cycles=body.cycles if body else None, principal=token)
         except KeyError as e:
             raise HTTPException(404, f"no station {station_id}") from e
 

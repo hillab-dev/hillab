@@ -246,3 +246,27 @@ def test_after_a_power_cycle_on_macos_the_console_waits_for_the_new_device(monke
     node = Node("dut", None, {}, Switch(), None, Console(), ActionLog())  # type: ignore[arg-type]
     node.power.cycle()
     assert Console.resumed_with == "0x100000cee"
+
+
+def test_lab_check_reports_a_driver_that_wont_open_and_goes_on(tmp_path):
+    """Bench finding (M2): a station naming a driver this host doesn't have made `lab check`
+    end in a traceback; it fails that station and checks the rest."""
+    lab = tmp_path / "lab"
+    lab.mkdir()
+    text = (FIXTURES / "fake_lab" / "stations.yaml").read_text()
+    (lab / "stations.yaml").write_text(
+        text
+        + """  - id: plug-a
+    devices:
+      - target: plug/none
+        power: { driver: not-installed, host: 127.0.0.1 }
+"""
+    )
+    (lab / "canaries").symlink_to(FIXTURES / "fake_lab" / "canaries")
+    r = CliRunner().invoke(
+        app, ["lab", "check", "-i", str(lab), "--home", str(tmp_path / "home"), "--no-canary"]
+    )
+    assert r.exit_code == 1 and isinstance(r.exception, SystemExit), r.output  # no traceback
+    assert "fake-bench/nrf-a: ok" in r.output and "fake-bench/nrf-b: ok" in r.output
+    assert "fake-bench/plug-a: FAILED" in r.output
+    assert "-.open:" in r.output and "not-installed" in r.output

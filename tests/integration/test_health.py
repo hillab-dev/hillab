@@ -113,6 +113,10 @@ def test_daemon_requalify_endpoint(home, fake_lab):
         d.stations.set_state("fake-bench/nrf-b", "canary_fail_twice", "test")
         res = DaemonClient(home).post("/stations/fake-bench~nrf-b/requalify", {})
         assert res["ok"] and res["state"] == "ready"
+        assert len(res["cycles"]) == 3  # the config's requalify_cycles
+        # `lab requalify --cycles` reaches the daemon (it was dropped: the bench ran 3)
+        res = DaemonClient(home).post("/stations/fake-bench~nrf-b/requalify", {"cycles": 1})
+        assert res["ok"] and len(res["cycles"]) == 1
     finally:
         d.stop()
 

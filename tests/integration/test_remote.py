@@ -769,5 +769,13 @@ def test_a_station_whose_agent_lacks_its_driver_is_not_leased(project, home, loc
             )
             (diag,) = [x for x in rec.diagnoses if x.code == "unschedulable"]
             assert "agent bench1 has no power.fake driver installed" in diag.message
+            # what `lab show` and `lab check` say of it on the coordinator
+            from jigworks.remote.registry import read_profiles
+            from jigworks.station.drivers import missing_on_agent
+
+            assert d.inventory is not None
+            st = d.inventory.get("fake-bench/nrf-a")
+            assert missing_on_agent(st, read_profiles(home.root / "agents")) == ["power.fake"]
+            assert missing_on_agent(st, {}) == []  # no profile yet: not held against it
         finally:
             d.stop()
