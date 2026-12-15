@@ -262,6 +262,16 @@ class Publisher:
                 self.forge_down = True
             return None
 
+    def wants(self, run: RunRecord) -> bool:
+        """Does a finished or started run publish: a configured repo's, with a forge or chat
+        rooms, and not a partial run (a ``--only`` subset)?"""
+        cfg = repo_config(self.config, run)
+        return (
+            cfg is not None
+            and (cfg.forge is not None or bool(self.config.notify))
+            and not (run.partial)
+        )
+
     def started(self, run: RunRecord, gate_ids: list[str]) -> None:
         if run.partial:  # some jobs only: says nothing about the commit
             return

@@ -140,6 +140,54 @@ def config_errors(config: Any) -> list[str]:
     return out
 
 
+class NullPublisher:
+    """Core's publisher: a run is published nowhere."""
+
+    errors: list[str]
+
+    def __init__(self) -> None:
+        self.errors = []
+
+    def wants(self, run: Any) -> bool:
+        return False
+
+    def started(self, run: Any, gate_ids: list[str]) -> None:
+        pass
+
+    def finished(self, run: Any, previous_outcome: str | None = None) -> None:
+        pass
+
+    def quarantined(self, station: str, detail: str) -> None:
+        pass
+
+
+def publisher(home: Any, config: Any, http: Any = None) -> Any:
+    """Where a run's statuses, PR comment and chat messages go: the first active plug-in's
+    ``publisher(home, config, http)`` (``started``, ``finished``, ``quarantined``, and the
+    ``errors`` it met); core's default publishes nowhere. ``http``: tests' recorded replies."""
+    for fn in implementing("publisher", active(config)):
+        pub = fn(home, config, http)
+        if pub is not None:
+            return pub
+    return NullPublisher()
+
+
+def after_run(config: Any, root: Any, run: Any) -> list[str]:
+    """A run is finished and recorded: each active plug-in's ``after_run(config, root, run)``
+    (``root``: the checkout the plan came from). Returns the errors, one per plug-in that
+    failed: none of them changes the run's outcome."""
+    errors: list[str] = []
+    for p in active(config):
+        fn = getattr(p, "after_run", None)
+        if fn is None:
+            continue
+        try:
+            fn(config, root, run)
+        except Exception as e:
+            errors.append(f"{p.name}: {e}")
+    return errors
+
+
 def on_start(daemon: Any) -> None:
     """The daemon has its index and writer lock: each active plug-in's ``start(daemon)``."""
     for fn in implementing("start", active(daemon.config)):

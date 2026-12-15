@@ -3,6 +3,9 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
+
+from jigworks import plugins
 from jigworks.home import Config, HealthConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.index import Index
@@ -69,9 +72,13 @@ def test_rom_growth_gate_and_report(project, home, fake_lab, monkeypatch):
     assert rom.result == "failed" and "delta_pct=+2.01%" in rom.details[0], rom.details
     assert second.outcome == "failed"
 
-    # git notes travel with the commit
-    note = git(project, "notes", "--ref=jigworks", "show", "HEAD")
-    assert "jigworks failed" in note and "gate rom-growth: failed" in note
+    # git notes travel with the commit (the gitnotes plug-in's; without it, none is written)
+    if plugins.get("gitnotes") is not None:
+        note = git(project, "notes", "--ref=jigworks", "show", "HEAD")
+        assert "jigworks failed" in note and "gate rom-growth: failed" in note
+    else:
+        with pytest.raises(subprocess.CalledProcessError):
+            git(project, "notes", "--ref=jigworks", "show", "HEAD")
 
     # the report shows why
     report = home.report_dir

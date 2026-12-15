@@ -71,6 +71,7 @@ def run(project: Path, home: Home, fake_lab, http: Replay, cfg: Config | None = 
     return record
 
 
+@pytest.mark.plugin("publish")
 def test_passing_run_publishes_pending_then_success_and_one_pr_comment(project, home, fake_lab):
     http = forge_http()
     record = run(project, home, fake_lab, http)
@@ -87,6 +88,7 @@ def test_passing_run_publishes_pending_then_success_and_one_pr_comment(project, 
     assert not http.sent("POST", "slack")  # passing on main after nothing: no chat
 
 
+@pytest.mark.plugin("publish")
 def test_failure_on_main_goes_to_chat(project, home, fake_lab):
     plan = project / "jigworks.yaml"
     plan.write_text(
@@ -103,6 +105,7 @@ def test_failure_on_main_goes_to_chat(project, home, fake_lab):
     assert msg.body["text"].startswith("*demo*: `main` @ `0f3c2a9d1b` *failed*")
 
 
+@pytest.mark.plugin("publish")
 def test_lab_failure_can_be_overridden_and_republishes(project, home, fake_lab):
     for b in ("nrf-a", "nrf-b"):
         FakeBoard(b).update(plugged=False)
@@ -220,6 +223,7 @@ def test_override_and_triage_cli_offline(home):
     assert cli_runner.invoke(cli, ["triage", "unlink", "console_silent", *args]).exit_code == 1
 
 
+@pytest.mark.plugin("publish")
 def test_publish_errors_never_change_the_outcome(project, home, fake_lab):
     http = Replay()  # every forge call 404s
     engine = Engine(home, config(), inventory=fake_lab)
@@ -240,6 +244,7 @@ def test_local_runs_publish_nothing(project, home, fake_lab):
     assert http.calls == []
 
 
+@pytest.mark.plugin("publish")
 def test_quarantine_goes_to_chat(project, home, fake_lab):
     FakeBoard("nrf-a").update(plugged=False)
     cfg = config()

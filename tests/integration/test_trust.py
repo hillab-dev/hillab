@@ -229,6 +229,7 @@ def pull(sha: str) -> dict:
     }
 
 
+@pytest.mark.plugin("publish")
 def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_pr, monkeypatch):
     monkeypatch.setenv("GH_TOKEN_TEST", "tok")
     repo = RepoConfig(

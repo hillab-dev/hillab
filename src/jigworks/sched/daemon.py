@@ -1281,9 +1281,7 @@ class Daemon:
         return run
 
     def publisher(self) -> Any:
-        from jigworks.integrations.publish import Publisher
-
-        return Publisher(self.home, self.config, self.publish_http)
+        return plugins.publisher(self.home, self.config, self.publish_http)
 
     # ------------------------------------------------------------------ trust (D17)
     def approve(

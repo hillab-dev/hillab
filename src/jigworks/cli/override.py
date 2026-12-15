@@ -45,8 +45,7 @@ def override(
                 typer.echo(str(e), err=True)
                 raise typer.Exit(2) from e
             try:
-                from jigworks import audit
-                from jigworks.integrations.publish import Publisher
+                from jigworks import audit, plugins
                 from jigworks.plugins import offline_audit_sink as offline
 
                 index = Index(h.index_location) if h.has_index() else None
@@ -60,7 +59,7 @@ def override(
                         project_of=h.config().project_of,
                         lab_of=_offline_lab_of(h),
                     )
-                pub = Publisher(h, h.config())
+                pub = plugins.publisher(h, h.config())
                 pub.finished(rec)
                 for err in pub.errors:
                     typer.echo(f"warning: publish: {err}", err=True)

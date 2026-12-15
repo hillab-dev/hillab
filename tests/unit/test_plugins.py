@@ -128,3 +128,38 @@ def test_without_the_secrets_plug_in_a_dead_daemons_marked_attempt_is_removed(tm
     leftovers.mark(attempt, "fw", ["API_KEY"])
     assert leftovers.recover(home, None) == [str(attempt)]
     assert not attempt.exists() and not leftovers.marker(attempt).exists()
+
+
+def test_without_a_publisher_a_run_is_published_nowhere(monkeypatch):
+    monkeypatch.setenv("JIGWORKS_PLUGINS", "none")
+    pub = plugins.publisher(object(), Config())
+    assert isinstance(pub, plugins.NullPublisher)
+    assert not pub.wants(object()) and pub.errors == []
+
+
+def test_after_run_reports_each_failing_plug_in_and_runs_the_rest():
+    """after_run's plug-ins never change a run's outcome: a failure is an error message, and
+    the next plug-in still runs."""
+    ran: list[str] = []
+
+    class Fails:
+        name = "fails"
+
+        def configured(self, config):
+            return True
+
+        def after_run(self, config, root, run):
+            raise OSError("no such repo")
+
+    class Works:
+        name = "works"
+
+        def configured(self, config):
+            return True
+
+        def after_run(self, config, root, run):
+            ran.append(run)
+
+    plugins._installed = [Fails(), Works()]
+    assert plugins.after_run(Config(), None, "r_1") == ["fails: no such repo"]
+    assert ran == ["r_1"]

@@ -2450,19 +2450,17 @@ class Engine:
         self._after_run(p)
 
     def publisher(self) -> Any:
-        from jigworks.integrations.publish import Publisher
+        from jigworks import plugins
 
-        return Publisher(self.home, self.config, self.publish_http)
+        return plugins.publisher(self.home, self.config, self.publish_http)
 
     def _publish(self, p: PreparedRun, *, started: bool) -> None:
-        """Forge statuses, the PR comment and chat; only for configured repos."""
-        from jigworks.integrations.publish import repo_config
-
+        """Forge statuses, the PR comment and chat (the publish plug-in's); only for
+        configured repos."""
         run = p.run
-        cfg = repo_config(self.config, run)
-        if cfg is None or (cfg.forge is None and not self.config.notify) or run.partial:
-            return
         pub = self.publisher()
+        if not pub.wants(run):
+            return
         if started:
             pub.started(run, [g.id for g in p.plan.gates] or ["all-jobs"])
         else:
@@ -2488,13 +2486,10 @@ class Engine:
             self._publish(p, started=False)
         except Exception as e:
             self.listener("error", {"error": f"publish: {e}"})
-        if self.config.adapters.git_notes:
-            try:
-                from jigworks.integrations.gitnotes import publish
+        from jigworks import plugins
 
-                publish(p.loaded.root, p.run)
-            except Exception as e:
-                self.listener("error", {"error": f"git notes adapter: {e}"})
+        for err in plugins.after_run(self.config, p.loaded.root, p.run):  # git notes, say
+            self.listener("error", {"error": f"after the run: {err}"})
         if self.config.report.auto and self.index is not None:
             try:
                 from jigworks.report.generate import generate

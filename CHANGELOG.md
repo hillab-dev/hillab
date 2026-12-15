@@ -34,6 +34,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   them (store, bindings, `/secrets`, `jigworks secret`). Without it, a job that names a secret
   is broken with `secrets_not_configured`, and an attempt a stopped daemon left unredacted is
   removed at start.
+- Publishing is a plug-in as well: `publish` (forge statuses, the PR comment, chat), active when
+  a repo has `forge:` or `notify:` names rooms, and `gitnotes` (`adapters: {git_notes: true}`).
+  Core publishes nowhere without them.
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020). It
   starts with today's imports as recorded exceptions, which the rest of M1 removes.
 - `fastboot` (flash) and `ppk2` (meter) are marked experimental: neither has run on hardware.

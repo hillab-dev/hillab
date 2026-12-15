@@ -46,6 +46,8 @@ jigworks = "jigworks.cli:main"
 
 [project.entry-points."jigworks.plugins"]
 audit = "jigworks.service.audit.plugin:plugin"
+gitnotes = "jigworks.integrations.plugins:gitnotes"
+publish = "jigworks.integrations.plugins:publish"
 secrets = "jigworks.service.secrets.plugin:plugin"
 
 [dependency-groups]
@@ -153,7 +155,6 @@ ignore_imports = [
     "jigworks.cli.ops -> jigworks.service.ops.backup",
     "jigworks.cli.ops -> jigworks.service.ops.manifest",
     "jigworks.cli.ops -> jigworks.service.ops.restore",
-    "jigworks.cli.override -> jigworks.integrations.publish",
     "jigworks.cli.report -> jigworks.service.store",
     "jigworks.cli.store -> jigworks.service.store",
     "jigworks.cli.store -> jigworks.service.store.pull",
@@ -169,7 +170,6 @@ ignore_imports = [
     "jigworks.sched.client -> jigworks.service.auth.credentials",
     "jigworks.sched.client -> jigworks.service.auth.sessions",
     "jigworks.sched.daemon -> jigworks.integrations.forge",
-    "jigworks.sched.daemon -> jigworks.integrations.publish",
     "jigworks.sched.daemon -> jigworks.integrations.trust",
     "jigworks.sched.daemon -> jigworks.integrations.webhooks",
     "jigworks.sched.daemon -> jigworks.service.auth.policy",
@@ -179,8 +179,6 @@ ignore_imports = [
     "jigworks.sched.daemon -> jigworks.service.ops",
     "jigworks.sched.daemon -> jigworks.service.store",
     "jigworks.sched.daemon -> jigworks.service.workers.grants",
-    "jigworks.sched.engine -> jigworks.integrations.gitnotes",
-    "jigworks.sched.engine -> jigworks.integrations.publish",
     "jigworks.sched.engine -> jigworks.service.fairshare",
     "jigworks.sched.stations -> jigworks.service.fairshare",
 ]
