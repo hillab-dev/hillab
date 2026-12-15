@@ -41,6 +41,14 @@ def _refusal(e: GrantError) -> JSONResponse:
     )
 
 
+async def _refused(e: GrantError, request: Request) -> JSONResponse:
+    """A refusal, once the request's body is read: a socket closed with a body unread is reset,
+    and a reset can lose the refusal's own body (its code) on the way to the caller."""
+    with contextlib.suppress(Exception):
+        await request.body()
+    return _refusal(e)
+
+
 def _unreachable(e: AgentUnreachable) -> JSONResponse:
     return JSONResponse({"error": error_json(e)}, status_code=502)
 
@@ -106,7 +114,7 @@ def add_station_proxy(app: FastAPI, grants: Callable[[], Grants | None]) -> None
                 forward, st.agent, "POST", "/leases", payload, st.agent.resolved_key(), 120
             )
         except GrantError as e:
-            return _refusal(e)
+            return await _refused(e, request)
         except AgentUnreachable as e:
             return _unreachable(e)
         if status != 201:
@@ -135,7 +143,7 @@ def add_station_proxy(app: FastAPI, grants: Callable[[], Grants | None]) -> None
                 timeout,
             )
         except GrantError as e:
-            return _refusal(e)
+            return await _refused(e, request)
         except AgentUnreachable as e:
             grant.saw("agent_unreachable")
             return _unreachable(e)
@@ -184,7 +192,7 @@ def add_station_proxy(app: FastAPI, grants: Callable[[], Grants | None]) -> None
                 forward, st.agent, "PUT", f"/artifacts/{digest}", data, token, 300
             )
         except GrantError as e:
-            return _refusal(e)
+            return await _refused(e, request)
         except AgentUnreachable as e:
             return _unreachable(e)
         return _reply(status, raw, ctype)
