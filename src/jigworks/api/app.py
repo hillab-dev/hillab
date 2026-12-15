@@ -425,11 +425,11 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             }
             return {**v, "labs": labs, "usage_s": round(sum(labs.values()), 1)}
 
-        from jigworks.service.fairshare import LOCAL
+        from jigworks.sched.projects import LOCAL
 
         queue = [q for q in st["queue"] if run_visible(q)]
         shown = {q["run_id"] for q in queue}
-        return {
+        out: dict[str, Any] = {
             "queue": queue,
             "running": [r for r in st["running"] if r in shown],
             "stations": {
@@ -446,15 +446,17 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
                 if token.labs is None
                 or any(visibility.sees_station(daemon, token, s) for s in a["stations"])
             },
-            "share": {
+        }
+        if "share" in st:  # the fairshare plug-in's
+            out["share"] = {
                 **st["share"],
                 "projects": {
                     name: share_seen(v)
                     for name, v in st["share"]["projects"].items()
                     if policy.may(token, "read", project=None if name == LOCAL else name)
                 },
-            },
-        }
+            }
+        return out
 
     @app.get("/runs")
     def runs(

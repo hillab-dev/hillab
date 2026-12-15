@@ -13,7 +13,6 @@ is today's: priority, then oldest first.
 
 from __future__ import annotations
 
-import json
 import os
 import threading
 import time
@@ -22,26 +21,10 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from jigworks.home import Config, repo_project
+from jigworks.sched.projects import LOCAL, project_of, row_project
 from jigworks.util.timefmt import iso, parse_duration
 
-LOCAL = "(local)"  # runs of a local directory: the daemon's own user's
 SEED_HALF_LIVES = 8  # how far back the seed looks; older usage is under 1/256 of what it was
-
-
-def project_of(config: Config, repo: str | None) -> str:
-    """The project fair share counts a run under: its repo's policy project, else ``(local)``."""
-    return config.project_of(repo) or LOCAL
-
-
-def row_project(config: Config, row: dict[str, Any]) -> str:
-    """A queue row's project; rows queued before schema 3 have none: from their request."""
-    if row.get("project"):
-        return row["project"]
-    try:
-        repo = json.loads(row.get("request") or "{}").get("repo")
-    except ValueError:
-        repo = None
-    return project_of(config, repo)
 
 
 def station_lab(sid: str) -> str:
@@ -225,3 +208,37 @@ def rank(daemon: Any) -> Any:
         return (counts.get(p, 0) / fair.weight(p), totals[p])
 
     return key
+
+
+def snapshot(daemon: Any) -> dict[str, Any]:
+    """``/status``'s ``share``: each project's running and queued runs, usage and share."""
+    count: dict[str, dict[str, int]] = {"running": {}, "queued": {}}
+    for q in daemon.index.queue():
+        by = count.get(q["state"])
+        if by is not None:
+            p = row_project(daemon.config, q)
+            by[p] = by.get(p, 0) + 1
+    fair = daemon.stations.fair or FairShare(daemon.config)
+    return fair.snapshot(count["running"], count["queued"])
+
+
+class FairSharePlugin:
+    """Fair share as a plug-in (decision 0020): active with ``scheduling.fair_share`` (the
+    default). Without it: priority, then oldest first, whatever the project."""
+
+    name = "fairshare"
+
+    def configured(self, config: Any) -> bool:
+        return bool(config.scheduling.fair_share)
+
+    def stations_ready(self, daemon: Any) -> None:
+        attach(daemon)
+
+    def queue_rank(self, daemon: Any) -> Any:
+        return rank(daemon)
+
+    def status(self, daemon: Any) -> dict[str, Any]:
+        return {"share": snapshot(daemon)}
+
+
+plugin = FairSharePlugin()

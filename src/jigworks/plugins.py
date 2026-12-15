@@ -188,6 +188,24 @@ def after_run(config: Any, root: Any, run: Any) -> list[str]:
     return errors
 
 
+def stations_ready(daemon: Any) -> None:
+    """The daemon's station book exists: each active plug-in's ``stations_ready(daemon)``
+    (fair share sets ``daemon.stations.fair``, its usage ledger)."""
+    for fn in implementing("stations_ready", active(daemon.config)):
+        fn(daemon)
+
+
+def queue_rank(daemon: Any) -> Any:
+    """The admission rank for ``Index.claim_next(rank=...)``: the first active plug-in's
+    ``queue_rank(daemon)`` that gives one; core's default (None) is priority, then oldest
+    first."""
+    for fn in implementing("queue_rank", active(daemon.config)):
+        key = fn(daemon)
+        if key is not None:
+            return key
+    return None
+
+
 def on_start(daemon: Any) -> None:
     """The daemon has its index and writer lock: each active plug-in's ``start(daemon)``."""
     for fn in implementing("start", active(daemon.config)):

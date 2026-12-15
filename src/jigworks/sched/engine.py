@@ -910,7 +910,7 @@ class Engine:
         held = self._take_hold(p, js, cands)
         if held is not None:
             return held
-        from jigworks.service.fairshare import project_of
+        from jigworks.sched.projects import project_of
 
         alive = ("ready", "leased", "resetting", *self.recoverable_states)
         # Prefer stations this job hasn't failed on; fall back to the same station once its
@@ -1036,7 +1036,7 @@ class Engine:
             )
             return None
         every = sorted({c.station.qualified_id for cs in by_role.values() for c in cs})
-        from jigworks.service.fairshare import project_of
+        from jigworks.sched.projects import project_of
 
         project = project_of(self.config, p.request.repo)
         self.stations.want(
@@ -1545,7 +1545,7 @@ class Engine:
         """A station held for this run, if this job may follow on it (caller holds _cv)."""
         if not p.holds or not self._shares(p, js):
             return None
-        from jigworks.service.fairshare import project_of
+        from jigworks.sched.projects import project_of
 
         image = self._image_of(p, js)
         priority = PRIORITY_VALUE.get(p.request.priority, 50)

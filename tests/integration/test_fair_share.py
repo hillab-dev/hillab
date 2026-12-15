@@ -7,6 +7,7 @@ from __future__ import annotations
 import shutil
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from jigworks.api.app import create_app
@@ -51,6 +52,7 @@ def _hw_start(home, run_id: str) -> str:
     return min(r.started_at for r in records(home, run_id) if r.station_id)
 
 
+@pytest.mark.plugin("fairshare")
 def test_two_projects_share_run_slots_and_stations(home, fake_lab, project):
     d = Daemon(home, _config(), fake_lab, max_runs=2, poll=False)
     d.start()
@@ -123,6 +125,7 @@ def test_two_projects_share_run_slots_and_stations(home, fake_lab, project):
         d.stop()
 
 
+@pytest.mark.plugin("fairshare")
 def test_a_lab_restricted_token_sees_usage_on_its_labs_only(home, fake_lab, monkeypatch):
     """``/status``'s share: of a project it sees, the usage on the labs it sees, and the total
     of those (as the stations list)."""

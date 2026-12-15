@@ -37,6 +37,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 - Publishing is a plug-in as well: `publish` (forge statuses, the PR comment, chat), active when
   a repo has `forge:` or `notify:` names rooms, and `gitnotes` (`adapters: {git_notes: true}`).
   Core publishes nowhere without them.
+- Fair share is a plug-in (`fairshare`), active with `scheduling.fair_share` (the default).
+  Without it, runs are admitted by priority, then oldest first. With `fair_share: false`,
+  `/status` no longer has a `share` entry.
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020). It
   starts with today's imports as recorded exceptions, which the rest of M1 removes.
 - `fastboot` (flash) and `ppk2` (meter) are marked experimental: neither has run on hardware.

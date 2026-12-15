@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any, Protocol
 
 from jigworks.records.models import TestRecord
 from jigworks.records.writer import ResultsTree
@@ -20,10 +20,23 @@ from jigworks.station.lock import StationBusy, StationLock
 from jigworks.station.states import StationState, transition
 from jigworks.util.timefmt import iso
 
-if TYPE_CHECKING:
-    from jigworks.service.fairshare import FairShare
-
 SCHEDULABLE = {"ready"}
+
+
+class Ledger(Protocol):
+    """Fair share's usage ledger, as the station book uses it (``service/fairshare.py``)."""
+
+    enabled: bool
+
+    def own(self, lab: str, project: str | None) -> bool: ...
+
+    def share(self, lab: str, project: str | None) -> float: ...
+
+    def start(self, sid: str, lab: str, project: str | None) -> None: ...
+
+    def stop(self, sid: str) -> None: ...
+
+
 FAIR = "(fair share)"
 
 
@@ -74,9 +87,9 @@ class StationBook:
         self._waiters: dict[str, dict[str, tuple[int, float]]] = {}
         # each waiter's project (decision 0017, section 1.4): stream F's arbitration key uses it
         self._waiter_projects: dict[str, str | None] = {}
-        # fair share's usage ledger (service/fairshare.py, set at daemon start); None: today's
+        # fair share's usage ledger (the fairshare plug-in's, set at daemon start); None: today's
         # order (priority, then oldest first) and nothing charged
-        self.fair: FairShare | None = None
+        self.fair: Ledger | None = None
         self._charged: dict[str, str | None] = {}  # owner -> the project its stations charge
         self._why: dict[str, tuple[str, bool]] = {}  # waiter -> why it's held back, told yet
         self.info: dict[str, StationInfo] = {}
@@ -143,7 +156,7 @@ class StationBook:
     ) -> None:
         """Register a waiting job so higher-priority (then, with fair share, less-used projects',
         then older) jobs get a free station first. ``project``: the job's run's policy project
-        (``fairshare.project_of``), which its stations' time is charged to. ``only``: it waits
+        (``projects.project_of``), which its stations' time is charged to. ``only``: it waits
         on these stations and no others (it no longer waits where an earlier call said)."""
         with self._lock:
             self._waiter_projects[owner] = project
@@ -170,7 +183,7 @@ class StationBook:
                 pass
         return sid.split("/", 1)[0] if "/" in sid else ""
 
-    def _fair(self) -> FairShare | None:
+    def _fair(self) -> Ledger | None:
         return self.fair if self.fair is not None and self.fair.enabled else None
 
     def _key(

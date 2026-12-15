@@ -46,6 +46,7 @@ jigworks = "jigworks.cli:main"
 
 [project.entry-points."jigworks.plugins"]
 audit = "jigworks.service.audit.plugin:plugin"
+fairshare = "jigworks.service.fairshare:plugin"
 gitnotes = "jigworks.integrations.plugins:gitnotes"
 publish = "jigworks.integrations.plugins:publish"
 secrets = "jigworks.service.secrets.plugin:plugin"
@@ -137,7 +138,6 @@ ignore_imports = [
     "jigworks.api.app -> jigworks.integrations.webhooks",
     "jigworks.api.app -> jigworks.service.auth.policy",
     "jigworks.api.app -> jigworks.service.auth.sessions",
-    "jigworks.api.app -> jigworks.service.fairshare",
     "jigworks.api.app -> jigworks.service.workers.proxy",
     "jigworks.api.auth_routes -> jigworks.service.auth.oidc",
     "jigworks.api.auth_routes -> jigworks.service.auth.sessions",
@@ -175,10 +175,7 @@ ignore_imports = [
     "jigworks.sched.daemon -> jigworks.service.auth.policy",
     "jigworks.sched.daemon -> jigworks.service.auth.roles",
     "jigworks.sched.daemon -> jigworks.service.auth.sessions",
-    "jigworks.sched.daemon -> jigworks.service.fairshare",
     "jigworks.sched.daemon -> jigworks.service.ops",
     "jigworks.sched.daemon -> jigworks.service.store",
     "jigworks.sched.daemon -> jigworks.service.workers.grants",
-    "jigworks.sched.engine -> jigworks.service.fairshare",
-    "jigworks.sched.stations -> jigworks.service.fairshare",
 ]

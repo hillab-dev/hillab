@@ -31,8 +31,9 @@ from jigworks.remote.registry import AgentState
 from jigworks.sched.engine import PRIORITY_VALUE, Engine, RunError, RunRequest
 from jigworks.sched.health import HealthKeeper
 from jigworks.sched.operator import OperatorError
+from jigworks.sched.projects import row_project
 from jigworks.sched.stations import StationBook
-from jigworks.service import fairshare, ops
+from jigworks.service import ops
 from jigworks.service import store as store_hooks
 from jigworks.service.auth.policy import UNSET
 from jigworks.station.inventory import Inventory
@@ -438,7 +439,7 @@ class Daemon:
         )
         self.stations.reachable = self.agent_reachable
         self.stations.free_elsewhere = self.agent_free
-        fairshare.attach(self)
+        plugins.stations_ready(self)  # fair share: its ledger, seeded from the index
         self.health = HealthKeeper(
             self.stations,
             self.inventory,
@@ -890,13 +891,8 @@ class Daemon:
     def status(self) -> dict[str, Any]:
         assert self.index is not None and self.stations is not None
         queue = self.index.queue()
-        count: dict[str, dict[str, int]] = {"running": {}, "queued": {}}
         for q in queue:
-            q["project"] = fairshare.row_project(self.config, q)
-            if q["state"] in count:
-                by = count[q["state"]]
-                by[q["project"]] = by.get(q["project"], 0) + 1
-        fair = self.stations.fair or fairshare.FairShare(self.config)
+            q["project"] = row_project(self.config, q)
         return {
             "queue": queue,
             "running": sorted(self.running),
@@ -906,8 +902,7 @@ class Daemon:
             },
             "leases": self.index.active_leases(),
             "agents": {n: a.to_json() for n, a in sorted(self.agents.items())},
-            **plugins.status(self),
-            "share": fair.snapshot(count["running"], count["queued"]),
+            **plugins.status(self),  # audit; fair share's "share"
         }
 
     def requalify(self, station: str, *, principal: Any = None) -> dict[str, Any]:
@@ -1121,7 +1116,7 @@ class Daemon:
                 self.running = {k: t for k, t in self.running.items() if t.is_alive()}
                 free = self.max_runs - len(self.running)
             if free > 0:
-                claimed = self.index.claim_next(rank=fairshare.rank(self))
+                claimed = self.index.claim_next(rank=plugins.queue_rank(self))
                 if claimed is not None:
                     run_id, body = claimed
                     with self._lock:
