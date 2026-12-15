@@ -197,7 +197,7 @@ def add_station_proxy(app: FastAPI | APIRouter, grants: Callable[[], Grants | No
             return _unreachable(e)
         return _reply(status, raw, ctype)
 
-    @app.websocket(prefix + "/leases/{lease_id}/nodes/{role}/console")
+    @app.websocket(prefix + "/leases/{lease_id}/streams/console/{role}")
     async def console(ws: WebSocket, attempt: str, station: str, lease_id: str, role: str) -> None:
         from websockets.asyncio.client import connect
 
@@ -210,7 +210,7 @@ def add_station_proxy(app: FastAPI | APIRouter, grants: Callable[[], Grants | No
         url = st.agent.url.rstrip("/").replace("http", "ws", 1)
         try:
             upstream = await connect(
-                f"{url}/leases/{lease_id}/nodes/{role}/console",
+                f"{url}/leases/{lease_id}/streams/console/{role}",
                 additional_headers={"Authorization": f"Bearer {token}"},
                 open_timeout=15,
                 max_size=None,

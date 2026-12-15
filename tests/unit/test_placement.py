@@ -279,7 +279,20 @@ def test_station_requirements_come_from_its_configuration():
     assert got == {
         ("access", "probe"), ("tool", "JLinkExe"),  # jlink flashes directly: no west
         ("access", "serial"), ("access", "usb"), ("tool", "uhubctl"),
+        # the drivers themselves (decision 0021)
+        ("driver", "flash.west"), ("driver", "console.serial"), ("driver", "power.uhubctl"),
     }  # fmt: skip
+
+
+def test_a_station_does_not_fit_an_agent_without_its_driver():
+    pi = {"os": "linux", "arch": "aarch64", "access": ["usb", "probe", "serial"],
+          "tools": {"JLinkExe": "", "uhubctl": "2.6"},
+          "drivers": ["flash.west", "console.serial"]}  # fmt: skip
+    f = placement.station_fit(_station("pi"), {"pi": pi})
+    assert [r.value for r in f.unmet] == ["power.uhubctl"]
+    assert "the power.uhubctl driver installed" in placement.explain_lab([f])
+    del pi["drivers"]  # an agent from before decision 0021: not known, not refused
+    assert placement.station_fit(_station("pi"), {"pi": pi}).ok
 
 
 def test_a_station_against_its_agents_profile():

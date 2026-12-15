@@ -251,7 +251,10 @@ def test_a_worker_registers_what_it_takes_through_the_api(home):
     d.start()
     try:
         _, secret = TokenRegistry(home.tokens).create("w", ["agent"])
+        from jigworks.remote.protocol import PROTOCOL_VERSION
+
         body = {
+            "protocol": PROTOCOL_VERSION,
             "name": "sbx",
             "url": "http://127.0.0.1:9",
             "key": "k" * 16,

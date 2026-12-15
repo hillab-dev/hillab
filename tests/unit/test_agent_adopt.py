@@ -24,6 +24,7 @@ from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import Engine
 
 BASE = {
+    "protocol": __import__("jigworks.remote.protocol").remote.protocol.PROTOCOL_VERSION,
     "name": "secure",
     "key": "k" * 16,
     "builds": ["command"],
@@ -219,7 +220,9 @@ def test_agents_serve_stations_and_workers_take_jobs(home):
     """Decision 0020, section 7: ``/agents`` lists what serves stations, ``/workers`` what takes
     builds, tests or simulations; a registration that does both is in each."""
     d = Daemon(home, Config(), None, poll=False)
-    d.register_agent({"name": "bench", "url": "http://10.0.0.1:9", "key": "k" * 16})
+    d.register_agent(
+        {"protocol": BASE["protocol"], "name": "bench", "url": "http://10.0.0.1:9", "key": "k" * 16}
+    )
     d.register_agent({**BASE, "name": "sandbox", "url": "http://10.0.0.2:9"})
     both = {**BASE, "name": "both", "url": "http://10.0.0.3:9"}
     d.register_agent(both)

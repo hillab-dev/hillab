@@ -99,8 +99,8 @@ Drivers register in the entry-point group `jigworks.drivers`, named `<slot>.<nam
 The agent loads the same registry and opens the same drivers; the coordinator stops knowing
 which operations exist.
 
-* **One call route.** `POST /leases/{id}/nodes/{role}/call` with `{"slot", "op", "args"}`, and
-  `POST /leases/{id}/instruments/{inst}/call` with `{"op", "args"}`. The agent calls the method
+* **One call route.** `POST /leases/{id}/nodes/{role}/call` with `{"slot", "op", "args",
+  "kwargs"}`, and `POST /leases/{id}/instruments/{inst}/call` with `{"op", "args", "kwargs"}`. The agent calls the method
   on the opened driver if the slot's Protocol (or, for a plain `instrument`, the driver class)
   lists it as remote-callable, and returns its result as JSON. A `DriverError` comes back with
   its code, as now.
@@ -115,9 +115,10 @@ which operations exist.
   instrument. `_RemotePower`, `_RemoteGpio` and `_RemoteMeter` go.
 * **Streams.** The console WebSocket becomes `/leases/{id}/streams/{kind}/{name}`, with `console`
   as its first kind. M3 adds TCP forwarding as a second kind over the same route.
-* **Unknown drivers.** At registration the agent reports which drivers it has (slot, name,
-  package version). A station whose inventory names a driver the agent lacks is listed but not
-  ready, with `unknown_driver` and the name, instead of failing its first lease.
+* **Unknown drivers.** The agent's host profile lists the drivers it has (`slot.name`, and the
+  `module:Class` drivers its inventory names that load). Each station requires its drivers as
+  it requires tools (decision 0009), so a station naming a driver its agent lacks doesn't fit
+  there, with the driver named, instead of failing its first lease (section 9).
 * **Cutover.** `PROTOCOL_VERSION` goes to 2. The coordinator already refuses an agent of
   another version at registration, saying to run the same version on both; the worker's proxy
   follows the new routes.
@@ -190,3 +191,10 @@ simulated plug through a real agent on the bench, and recorded as such.
   without that driver installed still diagnoses it right. A driver that gives a core code
   (`STATION_CODES`, and the codes the diagnoser gives meaning itself) another meaning, or one
   another driver already uses differently, doesn't load.
+* **Dec 15 2026: unknown drivers through placement.** Section 5 first had the agent list
+  such a station as not ready. Built instead: a station's drivers are requirements on the
+  `driver` axis, and the agent's profile says which it has, so the placement checks that
+  already explain a missing `uhubctl` explain a missing driver the same way. A profile from an
+  agent that sends no drivers is "not known", not refused. Positional and keyword arguments
+  cross as given (`args`, `kwargs`), so the agent's driver sees the call the test made. A plain
+  instrument's remote methods are its `remote` attribute, or else its public methods.

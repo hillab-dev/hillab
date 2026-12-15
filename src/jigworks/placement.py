@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-Axis = Literal["os", "arch", "access", "tool"]
+Axis = Literal["os", "arch", "access", "tool", "driver"]
 
 _ARCH_NAMES = {
     "x86_64": "x86_64",
@@ -77,6 +77,8 @@ def _what(axis: str, value: str) -> str:
         return _arch_name(value)
     if axis == "access":
         return {"net_admin": "NET_ADMIN", "tun": "/dev/net/tun"}.get(value, f"{value} access")
+    if axis == "driver":
+        return f"the {value} driver installed"
     return f"{value} on PATH"
 
 
@@ -103,6 +105,8 @@ class Place:
     tools: Callable[[str], bool | None] | None = None
     engine: str | None = None  # a container's: docker or podman
     agent: str | None = None  # a lab station's host, when an agent serves it
+    # True/False: it has driver ``slot.name`` or not (decision 0021); None: not known
+    drivers: Callable[[str], bool | None] | None = None
 
     def describe(self) -> str:
         bits = f"{self.os or '?'}/{self.arch or '?'}"
@@ -188,6 +192,12 @@ def fit(reqs: list[Requirement], place: Place) -> Fit:
                 out.unknown.append(r)
             elif not has:
                 out.unmet.append(r)
+        elif r.axis == "driver":
+            has = place.drivers(r.value) if place.drivers is not None else None
+            if has is None:
+                out.unknown.append(r)
+            elif not has:
+                out.unmet.append(r)
     return out
 
 
@@ -232,7 +242,16 @@ def host_place() -> Place:
         emulates=_host_emulates(os_, arch),
         access=frozenset(access),
         tools=lambda name: _find_tool(name) is not None,
+        drivers=_has_driver,
     )
+
+
+def _has_driver(value: str) -> bool:
+    """This host has driver ``slot.name`` (or ``slot.module:Class``) (decision 0021)."""
+    from jigworks.station.drivers.registry import lookup
+
+    slot, _, name = value.partition(".")
+    return lookup(slot, name) is not None
 
 
 # ------------------------------------------------------------------------ agents' profiles
@@ -316,6 +335,7 @@ def _can_open_ttys() -> bool:
 def place_from_profile(name: str, profile: dict[str, Any]) -> Place:
     """An agent's host, as its profile describes it."""
     tools = profile.get("tools") or {}
+    drivers = set(profile["drivers"]) if isinstance(profile.get("drivers"), list) else None
     return Place(
         name,
         "host",
@@ -324,6 +344,8 @@ def place_from_profile(name: str, profile: dict[str, Any]) -> Place:
         emulates=frozenset(profile.get("emulates") or ()),
         access=frozenset(profile.get("access") or ()),
         tools=lambda t: None if t not in tools else tools[t] is not None,
+        # an agent from before decision 0021 sends no drivers: not known
+        drivers=(lambda d: d in drivers) if drivers is not None else None,
     )
 
 

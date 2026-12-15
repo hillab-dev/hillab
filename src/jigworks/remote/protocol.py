@@ -1,18 +1,24 @@
-"""The remote agent protocol (decision D18), shared by ``jigworks agent`` and the coordinator.
+"""The remote agent protocol (decisions D18, 0021), shared by ``jigworks agent`` and the
+coordinator.
 
-* **HTTP, one call per node operation**: ``POST /leases/{lease}/nodes/{role}/power/on``,
-  ``.../flash``, ``.../reset``. The agent runs its own :class:`~jigworks.station.handle.Node`, so
-  guardrails, console handover around power cycles and the shared-port dance happen where the
-  board is.
-* **A WebSocket per console** (``/leases/{lease}/nodes/{role}/console``): console text from the
-  agent (everything since the lease began, then live), bytes to send from the coordinator. The
-  coordinator's console keeps the buffer, so ``expect`` and the console log work as locally.
+* **One generic call per slot** (decision 0021): ``POST /leases/{lease}/nodes/{role}/call``
+  with ``{"slot", "op", "args", "kwargs"}`` runs a slot's method (``slots.REMOTE``) on the
+  agent's own :class:`~jigworks.station.handle.Node`, so guardrails, console handover around
+  power cycles and the shared-port dance happen where the board is.
+  ``POST /leases/{lease}/instruments/{id}/call`` with ``{"op", "args", "kwargs"}`` does the
+  same for an instrument. Results are JSON; meter samples cross as float32.
+  The node's own operations keep their routes: ``.../nodes/{role}/oeqa``, ``.../self_check``.
+* **Streams** (``/leases/{lease}/streams/{kind}/{name}``), a WebSocket each; ``console`` is the
+  first kind: console text from the agent (everything since the lease began, then live), bytes
+  to send from the coordinator. The coordinator's console keeps the buffer, so ``expect`` and
+  the console log work as locally.
 * **Artifacts by hash**: ``HEAD``/``PUT /artifacts/{sha256}``; a flash names files by hash, and the
   agent keeps a cache.
 * **Leases and heartbeats**: the coordinator leases a station for a job and heartbeats it every
   :data:`HEARTBEAT_S`. With no heartbeat for :data:`LOST_S` the agent runs station teardown and
   frees the station on its own (D19). The agent registers with the coordinator (an ``agent``
-  token) and re-registers every :data:`HEARTBEAT_S` as its own heartbeat.
+  token) and re-registers every :data:`HEARTBEAT_S` as its own heartbeat; its profile lists the
+  drivers it has, and a station naming one it lacks doesn't fit there (decision 0021).
 
 Driver errors cross the wire as ``{"error": {"type", "code", "message", "detail", ...}}`` and are
 raised again on the coordinator as the same exception types, so diagnoses don't change. A
@@ -31,7 +37,7 @@ from jigworks.station.drivers.base import (
     NotSupported,
 )
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2  # 2: the generic call and streams (decision 0021)
 # D19: no heartbeat for LOST_S and the other side is gone. JIGWORKS_AGENT_LOST_S shortens it for
 # tests (the test process is a child of the coordinator, so it has to be the environment).
 LOST_S = float(os.environ.get("JIGWORKS_AGENT_LOST_S") or 15.0)

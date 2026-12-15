@@ -702,8 +702,43 @@ def test_agents_send_their_host_profile(home, local_lab, tmp_path, monkeypatch):
             body = {**_registration(lb, local_lab), "profile": lb.agent.profile()}
             assert api.post("/agents/register", json=body).status_code == 200
             assert d.agents["bench1"].to_json()["profile"]["arch"] == "aarch64"
-            assert read_profiles(home.root / "agents") == {"bench1": pi}
+            sent = {**pi, "drivers": lb.agent.profile()["drivers"]}  # decision 0021
+            assert {"power.fake", "flash.west", "meter.ppk2"} <= set(sent["drivers"])
+            assert read_profiles(home.root / "agents") == {"bench1": sent}
             d.register_agent(_registration(lb, local_lab))  # an older agent: kept as it was
-            assert d.agents["bench1"].profile == pi
+            assert d.agents["bench1"].profile == sent
         finally:
             d.stop()
+
+
+def test_instruments_and_slots_go_through_the_generic_call(local_lab, tmp_path):
+    """Decision 0021: an instrument the coordinator has no class for, called on the agent."""
+    from jigworks.station.inventory import Instrument
+
+    st = local_lab.get("fake-bench/nrf-a")
+    st.instruments.append(
+        Instrument.model_validate(
+            {
+                "id": "temp",
+                "kind": "instrument",
+                "driver": "tests.helpers.instruments:Thermometer",
+                "celsius": 30,
+            }
+        )
+    )
+    with loopback_agent(local_lab, tmp_path / "lb") as lb:
+        h = open_station(lb.inventory.get("fake-bench/nrf-a"))
+        try:
+            temp = h.dut.instruments["temp"]
+            assert temp.read() == 30.0
+            temp.set_offset(-2.5)
+            assert temp.read() == 27.5
+            with pytest.raises(DriverError) as e:  # not in its `remote`: refused there
+                temp.unplug()
+            assert "no remote operation 'unplug'" in str(e.value)
+            with pytest.raises(AttributeError):  # not a power method: refused here
+                h.dut.power.format_disk()
+            h.dut.power.cycle()  # a slot's method through the same call
+            assert "agent:fake.cycle ok" in "\n".join(a.line() for a in h.actions.entries)
+        finally:
+            h.close()

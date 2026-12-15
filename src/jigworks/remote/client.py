@@ -38,7 +38,6 @@ from jigworks.station.drivers.base import (
 )
 from jigworks.station.handle import StationHandle
 from jigworks.station.inventory import AgentRef, Device, Station
-from jigworks.util.timefmt import parse_duration
 
 # Console replay delay (D20): absorbs this much network jitter. JIGWORKS_CONSOLE_PLAYOUT_S tunes it.
 PLAYOUT_S = float(os.environ.get("JIGWORKS_CONSOLE_PLAYOUT_S") or 0.25)
@@ -376,7 +375,7 @@ class RemoteConsole(Console):
         from websockets.sync.client import connect, unix_connect
 
         client = self._lease.client
-        path = f"/leases/{self._lease.id}/nodes/{self._role}/console"
+        path = f"/leases/{self._lease.id}/streams/console/{self._role}"
         # through the station proxy the lease has no token of its own: the attempt's key
         headers = {"Authorization": f"Bearer {self._lease.token or client.ref.resolved_key()}"}
         try:
@@ -497,95 +496,57 @@ class RemoteConsole(Console):
                 self._stack.close()
 
 
-class _RemotePower:
-    def __init__(self, node: RemoteNode, driver: str):
-        self._node = node
-        self.name = driver
+class RemoteSlot:
+    """A slot's driver, or an instrument, on the agent (decision 0021): any method the agent
+    runs for it (``slots.REMOTE``, or a plain instrument's) is forwarded to its generic call.
+    ``gpio.set`` and ``wait_edge`` return times on the agent's clock, so their differences
+    measure the board, not the network (D20). Meter samples come back whole."""
 
-    def _op(self, op: str) -> None:
-        with self._node.actions.track(f"agent:{self.name}", op):
-            self._node._lease.call(f"nodes/{self._node.role}/power/{op}")
-
-    def on(self) -> None:
-        self._op("on")
-
-    def off(self) -> None:
-        self._op("off")
-
-    def cycle(self) -> None:
-        self._op("cycle")
-
-
-class _RemoteGpio:
-    """A node's gpio on the agent. Each call runs there; ``set`` and ``wait_edge`` return times
-    on the agent's clock, so their differences measure the board, not the network (D20)."""
-
-    def __init__(self, node: RemoteNode):
-        self._node = node
-
-    def _call(self, op: str, body: dict[str, Any], timeout: float = OP_TIMEOUT_S) -> Any:
-        return self._node._lease.call(f"nodes/{self._node.role}/gpio/{op}", body, timeout)
-
-    def set(self, name: str, value: int | bool) -> float:
-        with self._node.actions.track("agent:gpio", "set", f"{name}={int(bool(value))}"):
-            return float(self._call("set", {"line": name, "value": int(bool(value))}))
-
-    def get(self, name: str) -> int:
-        with self._node.actions.track("agent:gpio", "get", name):
-            return int(self._call("get", {"line": name}))
-
-    def wait_edge(
+    def __init__(
         self,
-        name: str,
-        edge: str = "both",
-        timeout: str | float = 1.0,
-        after: float | None = None,
-    ) -> float:
-        seconds = parse_duration(timeout)
-        with self._node.actions.track("agent:gpio", "wait_edge", f"{name} {edge}"):
-            return float(
-                self._call(
-                    "wait_edge",
-                    {"line": name, "edge": edge, "timeout": seconds, "after": after},
-                    timeout=seconds + OP_TIMEOUT_S,
-                )
-            )
-
-    def close(self) -> None:
-        pass  # the agent releases the lines when the lease ends
-
-
-class _RemoteMeter:
-    """A node's meter on the agent: ``sample`` runs there and the series comes back whole."""
-
-    def __init__(self, node: RemoteNode, driver: str):
+        node: RemoteNode,
+        slot: str,
+        driver: str,
+        *,
+        instrument: str | None = None,
+    ):
         self._node = node
+        self.slot = slot
         self.name = driver
+        self._instrument = instrument
 
-    def sample(self, rate: str | float = "10kHz", duration: str | float = "1s") -> Any:
-        from jigworks.station.drivers.meter import Series
+    def __getattr__(self, op: str) -> Any:
+        if op.startswith("_"):
+            raise AttributeError(op)
+        from jigworks.station.drivers.slots import REMOTE
 
-        seconds = parse_duration(duration)
-        with self._node.actions.track("agent:meter", "sample", f"{rate} {seconds:g}s"):
-            wire = self._node._lease.call(
-                f"nodes/{self._node.role}/meter/sample",
-                {"rate": rate, "duration": seconds},
-                seconds + OP_TIMEOUT_S,
-            )
-        return Series.from_wire(wire)
+        if self._instrument is None and op not in REMOTE.get(self.slot, ()):
+            raise AttributeError(f"{self.slot} has no remote operation {op!r}")
+        return lambda *args, **kwargs: self._call(op, list(args), kwargs)
 
-    def read(self, duration: str | float = "10ms") -> float:
-        seconds = parse_duration(duration)
-        return float(
-            self._node._lease.call(
-                f"nodes/{self._node.role}/meter/read",
-                {"duration": seconds},
-                seconds + OP_TIMEOUT_S,
-            )
-        )
+    def _call(self, op: str, args: list[Any], kwargs: dict[str, Any]) -> Any:
+        from jigworks.station.drivers.slots import wait_of
+
+        node = self._node
+        timeout = OP_TIMEOUT_S + wait_of(self.slot, op, args, kwargs)
+        if self._instrument is not None:
+            path, body = f"instruments/{self._instrument}/call", {}
+            label = f"agent:{self._instrument}"
+        else:
+            path, body = f"nodes/{node.role}/call", {"slot": self.slot}
+            label = f"agent:{self.name}"
+        body |= {"op": op, "args": args, "kwargs": kwargs}
+        detail = " ".join(str(a) for a in [*args, *kwargs.values()])[:80]
+        with node.actions.track(label, op, detail):
+            result = node._lease.call(path, body, timeout)
+        if self.slot == "meter" and op == "sample":
+            from jigworks.station.drivers.meter import Series
+
+            return Series.from_wire(result)
+        return result
 
     def close(self) -> None:
-        pass
+        pass  # the agent releases its drivers when the lease ends
 
 
 class RemoteNode:
@@ -613,15 +574,19 @@ class RemoteNode:
         self.flash_driver = device.flash.driver if device.flash is not None else None
         self.bootloader = self.flash_driver in BOOTLOADER_FLASH
         driver = device.power.driver if device.power else "none"
-        self.power: Any = _RemotePower(self, driver)
+        self.power: Any = RemoteSlot(self, "power", driver)
         self._console = (
             RemoteConsole(lease, role, log_path, actions)
             if device.console and device.console.driver != "none"
             else None
         )
         self._dut_id: str | None = None
-        self._gpio = _RemoteGpio(self) if device.gpio and device.gpio.driver != "none" else None
-        self._meter: _RemoteMeter | None = None  # set by open_remote_station
+        self._gpio = (
+            RemoteSlot(self, "gpio", device.gpio.driver)
+            if device.gpio and device.gpio.driver != "none"
+            else None
+        )
+        self._meter: RemoteSlot | None = None  # set by open_remote_station
         self.instruments: dict[str, Any] = {}  # by id, as Node's
 
     @property
@@ -662,9 +627,7 @@ class RemoteNode:
         if self._console is not None and self._console.is_open:
             self._console.mark()
         with self.actions.track("agent:flash", "flash", image.artifact or ""):
-            self._lease.call(
-                f"nodes/{self.role}/flash", {"artifact": image.artifact, "files": files}
-            )
+            self._flash_call("flash", {"artifact": image.artifact, "files": files})
 
     def _upload(self, image: FlashImage) -> dict[str, str]:
         files = {}
@@ -693,21 +656,26 @@ class RemoteNode:
                 timeout=timeout + 120,
             )
 
+    def _flash_call(self, op: str, kwargs: dict[str, Any] | None = None) -> Any:
+        return self._lease.call(
+            f"nodes/{self.role}/call", {"slot": "flash", "op": op, "kwargs": kwargs or {}}
+        )
+
     def erase(self) -> None:
         with self.actions.track("agent:flash", "erase"):
-            self._lease.call(f"nodes/{self.role}/erase")
+            self._flash_call("erase")
 
     def reset(self) -> None:
         if self._console is not None and self._console.is_open:
             self._console.mark()
         with self.actions.track("agent:flash", "reset"):
-            self._lease.call(f"nodes/{self.role}/reset")
+            self._flash_call("reset")
 
     @property
     def dut_id(self) -> str | None:
         if self._dut_id is None:
             try:
-                self._dut_id = self._lease.call(f"nodes/{self.role}/device_id")
+                self._dut_id = self._flash_call("device_id")
             except DriverError:
                 return None
         return self._dut_id
@@ -756,10 +724,10 @@ def open_remote_station(
         if instrument_role(station, inst) not in nodes:
             continue
         node = nodes[instrument_role(station, inst)]
-        if inst.kind == "meter":
-            node._meter = _RemoteMeter(node, inst.driver)
-            node.instruments[inst.id] = node._meter
-        # other instruments are reached through the generic call (decision 0021, step 5)
+        proxy = RemoteSlot(node, inst.kind, inst.driver, instrument=inst.id)
+        node.instruments[inst.id] = proxy
+        if inst.kind == "meter" and node._meter is None:
+            node._meter = proxy
     handle = RemoteStationHandle(
         id=station.qualified_id,
         nodes=nodes,

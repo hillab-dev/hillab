@@ -28,7 +28,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 
 from jigworks.remote.protocol import HEARTBEAT_S, LOST_S, PROTOCOL_VERSION, error_json
-from jigworks.station.drivers.base import ActionLog, DriverError, FlashImage
+from jigworks.station.drivers.base import ActionLog, DriverError, FlashImage, NotSupported
 from jigworks.station.handle import StationHandle, open_station
 from jigworks.station.inventory import Inventory, Station
 from jigworks.station.lock import StationBusy, StationLock
@@ -186,8 +186,23 @@ class Agent:
             except Exception as e:  # a probe must never stop registration
                 log.warning("can't probe this host's profile: %s", e)
                 self._profile = self._profile or {}
+            # the drivers it has (decision 0021): a station naming another doesn't fit here
+            self._profile = {**self._profile, "drivers": self._drivers()}
             self._profiled_at = time.monotonic()
         return self._profile
+
+    def _drivers(self) -> list[str]:
+        """``slot.name`` of every driver installed here, and of the ``module:Class`` drivers its
+        inventory names that load."""
+        from jigworks.station.drivers import registry, station_requirements
+
+        have = {f"{d.slot}.{d.name}" for d in registry.drivers()}
+        for st in self.inventory.stations:
+            for r in station_requirements(st):
+                slot, _, name = r.value.partition(".")
+                if r.axis == "driver" and ":" in name and registry.lookup(slot, name) is not None:
+                    have.add(r.value)
+        return sorted(have)
 
     def busy(self) -> list[str]:
         """Stations locked by something else on this host (its own daemon, `lab lease`)."""
@@ -313,6 +328,8 @@ class Agent:
 
     # ------------------------------------------------------------------ node operations
     def node_op(self, lease: AgentSession, role: str, op: str, body: dict[str, Any]) -> Any:
+        """The node's own operations, beside the slots' generic call: Yocto's exported tests
+        and the self-check."""
         try:
             node = lease.handle.node(role)
         except KeyError as e:
@@ -320,20 +337,6 @@ class Agent:
         with lease.operation(op):
             lease.beat = time.monotonic()  # an operation is as good as a heartbeat
             try:
-                if op in ("power/on", "power/off", "power/cycle"):
-                    getattr(node.power, op.split("/")[1])()
-                    return None
-                if op == "flash":
-                    node.flash(self._image(lease, body))
-                    return None
-                if op == "erase":
-                    node.erase()
-                    return None
-                if op == "reset":
-                    node.reset()
-                    return None
-                if op == "device_id":
-                    return node.dut_id
                 if op == "oeqa":  # Yocto's exported tests, run here: the board's link is here
                     image = self._image(lease, body)
                     export = image.files.get("testexport.tar.gz")
@@ -347,29 +350,77 @@ class Agent:
                     )
                 if op == "self_check":
                     return [list(c) for c in node.self_check()]
-                # gpio runs here, next to the board: times are this host's clock (D20)
-                if op == "gpio/set":
-                    return node.gpio.set(str(body["line"]), int(body.get("value", 1)))
-                if op == "gpio/get":
-                    return node.gpio.get(str(body["line"]))
-                if op == "meter/sample":  # sampled here; samples cross as float32
-                    return node.meter.sample(
-                        body.get("rate", "10kHz"), body.get("duration", 1.0)
-                    ).to_wire()
-                if op == "meter/read":
-                    return node.meter.read(body.get("duration", "10ms"))
-                if op == "gpio/wait_edge":
-                    return node.gpio.wait_edge(
-                        str(body["line"]),
-                        str(body.get("edge", "both")),
-                        body.get("timeout", 1.0),
-                        body.get("after"),
-                    )
             except DriverError as e:
                 raise AgentError(424, str(e), error_json(e)) from e
             finally:
                 lease.beat = time.monotonic()
         raise AgentError(404, f"no operation {op!r}")
+
+    def call(self, lease: AgentSession, role: str, body: dict[str, Any]) -> Any:
+        """A slot's method on a node (decision 0021): ``{"slot", "op", "args", "kwargs"}``.
+        Only the methods ``slots.REMOTE`` lists run. The node, not the bare driver, takes them:
+        guardrails, the console's handover around power cycles and the shared-port dance
+        happen here, where the board is."""
+        from jigworks.station.drivers.slots import REMOTE
+
+        slot, op = str(body.get("slot")), str(body.get("op"))
+        if op not in REMOTE.get(slot, ()):
+            raise AgentError(404, f"no remote operation {slot}.{op}")
+        try:
+            node = lease.handle.node(role)
+        except KeyError as e:
+            raise AgentError(404, str(e)) from e
+        args, kwargs = list(body.get("args") or []), dict(body.get("kwargs") or {})
+        with lease.operation(f"{slot}/{op}"):
+            lease.beat = time.monotonic()
+            try:
+                if slot == "flash":
+                    if op == "flash":  # the image crosses as digests of files uploaded first
+                        node.flash(self._image(lease, kwargs))
+                        return None
+                    if op == "device_id":
+                        return node.dut_id
+                    return getattr(node, op)()
+                target = {"power": lambda: node.power, "gpio": lambda: node.gpio}.get(
+                    slot, lambda: node.meter
+                )()
+                return _wire(getattr(target, op)(*args, **kwargs))
+            except DriverError as e:
+                raise AgentError(424, str(e), error_json(e)) from e
+            except TypeError as e:  # arguments the method doesn't take
+                raise AgentError(400, f"{slot}.{op}: {e}") from e
+            finally:
+                lease.beat = time.monotonic()
+
+    def instrument_call(self, lease: AgentSession, inst_id: str, body: dict[str, Any]) -> Any:
+        """An instrument's method (decision 0021): a meter's, or what a plain instrument's
+        driver offers (``slots.instrument_ops``)."""
+        from jigworks.station.drivers.slots import REMOTE, instrument_ops
+
+        found = [
+            n.instruments[inst_id]
+            for n in lease.handle.nodes.values()
+            if inst_id in getattr(n, "instruments", {})
+        ]
+        if not found:
+            raise AgentError(404, f"no instrument {inst_id!r} on this station")
+        inst = found[0]
+        op = str(body.get("op"))
+        allowed = REMOTE["meter"] if getattr(inst, "slot", None) == "meter" else ()
+        allowed = allowed or instrument_ops(type(inst))
+        if op not in allowed:
+            raise AgentError(404, f"instrument {inst_id!r} has no remote operation {op!r}")
+        args, kwargs = list(body.get("args") or []), dict(body.get("kwargs") or {})
+        with lease.operation(f"instrument/{inst_id}/{op}"):
+            lease.beat = time.monotonic()
+            try:
+                return _wire(getattr(inst, op)(*args, **kwargs))
+            except DriverError as e:
+                raise AgentError(424, str(e), error_json(e)) from e
+            except TypeError as e:
+                raise AgentError(400, f"{inst_id}.{op}: {e}") from e
+            finally:
+                lease.beat = time.monotonic()
 
     def _image(self, lease: AgentSession, body: dict[str, Any]) -> FlashImage:
         files: dict[str, Path] = {}
@@ -534,6 +585,20 @@ def create_agent_app(agent: Agent) -> Any:
         agent.lease_for(lease_id, bearer(request))
         return agent.end(lease_id, "ended by the coordinator")
 
+    @app.post("/leases/{lease_id}/nodes/{role}/call")
+    async def call(lease_id: str, role: str, request: Request) -> dict[str, Any]:
+        lease = agent.lease_for(lease_id, bearer(request))
+        raw = await request.body()
+        body = json.loads(raw) if raw else {}
+        return {"result": await asyncio.to_thread(agent.call, lease, role, body)}
+
+    @app.post("/leases/{lease_id}/instruments/{inst_id}/call")
+    async def instrument_call(lease_id: str, inst_id: str, request: Request) -> dict[str, Any]:
+        lease = agent.lease_for(lease_id, bearer(request))
+        raw = await request.body()
+        body = json.loads(raw) if raw else {}
+        return {"result": await asyncio.to_thread(agent.instrument_call, lease, inst_id, body)}
+
     @app.post("/leases/{lease_id}/nodes/{role}/{op:path}")
     async def node_op(lease_id: str, role: str, op: str, request: Request) -> dict[str, Any]:
         lease = agent.lease_for(lease_id, bearer(request))
@@ -614,7 +679,7 @@ def create_agent_app(agent: Agent) -> Any:
         agent.check_key(bearer(request))
         return await asyncio.to_thread(agent.teardown_station, station_id.replace("~", "/"))
 
-    @app.websocket("/leases/{lease_id}/nodes/{role}/console")
+    @app.websocket("/leases/{lease_id}/streams/console/{role}")
     async def console(ws: WebSocket, lease_id: str, role: str) -> None:
         try:
             lease = agent.lease_for(lease_id, bearer(ws))
@@ -658,6 +723,21 @@ def create_agent_app(agent: Agent) -> Any:
             sender.cancel()
 
     return app
+
+
+def _wire(result: Any) -> Any:
+    """A driver method's result as JSON: meter samples as their float32 wire form; anything
+    else must already be JSON."""
+    to_wire = getattr(result, "to_wire", None)
+    if to_wire is not None:
+        return to_wire()
+    try:
+        json.dumps(result)
+    except (TypeError, ValueError) as e:
+        raise NotSupported(
+            f"the result ({type(result).__name__}) can't cross to the coordinator: {e}"
+        ) from e
+    return result
 
 
 def _send(con: Any, data: bytes) -> float | None:

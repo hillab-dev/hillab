@@ -33,7 +33,10 @@ def tok(tid: str, labs: list[str] | None = None, projects: list[str] | None = No
 
 
 def worker(url: str = "http://10.0.0.1:9", key: str = "k" * 16, **kw: Any) -> dict[str, Any]:
+    from jigworks.remote.protocol import PROTOCOL_VERSION
+
     return {
+        "protocol": PROTOCOL_VERSION,
         "name": "secure",
         "url": url,
         "key": key,

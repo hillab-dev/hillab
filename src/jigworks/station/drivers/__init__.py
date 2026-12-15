@@ -93,18 +93,30 @@ def instrument_role(station: Station, inst: Instrument) -> str:
 def station_requirements(station: Station) -> list[Any]:
     """What the station's drivers need from its host, from its configuration alone: nothing is
     opened (decision 0009)."""
+    from jigworks.placement import Requirement
     from jigworks.station.drivers import registry
 
-    def of(kind: str, driver: str | None, settings: dict[str, Any]) -> list[Any]:
+    def of(kind: str, driver: str | None, settings: dict[str, Any], who: str) -> list[Any]:
+        if not driver or driver == "none":
+            return []
+        # the driver itself (decision 0021): a host without it doesn't serve the station
+        out = [
+            Requirement(
+                "driver",
+                f"{kind}.{driver}",
+                by=f"{station.qualified_id} {who}",
+                hint="install the package that provides it there (`jigworks lab drivers`)",
+            )
+        ]
         requires = getattr(registry.lookup(kind, driver), "requires", None)
-        return requires(settings) if requires is not None else []
+        return out + (requires(settings) if requires is not None else [])
 
     out: list[Any] = []
     for d in station.devices:
         for kind in ("flash", "console", "power", "gpio"):
             cfg = getattr(d, kind)
             if cfg is not None:
-                out += of(kind, cfg.driver, dict(cfg.settings))
+                out += of(kind, cfg.driver, dict(cfg.settings), f"{d.role}.{kind}")
     for inst in station.instruments:
-        out += of(inst.kind, inst.driver, dict(inst.model_extra or {}))
+        out += of(inst.kind, inst.driver, dict(inst.model_extra or {}), f"instrument {inst.id}")
     return list(dict.fromkeys(out))  # Requirement is frozen: duplicates go
