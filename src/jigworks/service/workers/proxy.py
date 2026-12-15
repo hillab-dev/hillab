@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -59,7 +60,11 @@ def forward(
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, resp.read(), resp.headers.get("content-type", "")
     except urllib.error.HTTPError as e:
-        return e.code, e.read(), e.headers.get("content-type", "")
+        try:
+            data = e.read()
+        except (OSError, http.client.HTTPException):  # the agent closed after its status line
+            data = b""
+        return e.code, data, e.headers.get("content-type", "") if data else ""
     except (TimeoutError, urllib.error.URLError, OSError) as e:
         who = getattr(agent, "label", None) or f"agent {agent.name}, from the coordinator,"
         raise AgentUnreachable(f"{who} unreachable: {getattr(e, 'reason', e)}") from None
