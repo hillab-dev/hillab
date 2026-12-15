@@ -1,0 +1,169 @@
+# 0021 · Open drivers
+
+Status: accepted by the maintainer (Dec 15 2026), with section 8's answers: the external
+driver targets a Shelly plug; only slots with a driver get a Protocol; the agent protocol has
+a hard cutover. Settles D52 and D53 of the [Phase 4 plan](../phase4_plan.md) for milestone M2,
+on the plug-in mechanism of [decision 0020](0020-core-and-plugins.md).
+
+## 1. What the code looks like today
+
+At `325752f`:
+
+* **Closed factories.** `station/drivers/__init__.py` has one `make_*` function per capability
+  (power, flash, gpio, meter, console), each an `if cfg.driver ==` chain over the built-in
+  drivers. A name it doesn't know raises `unknown_driver`. Settings are keyword arguments, so a
+  misspelled setting is a `TypeError` when the station opens, not an error from `lab check`.
+* **Facts about drivers live in tables beside them.** `EXPERIMENTAL` (maturity),
+  `_REQUIRES` (which class declares the host's requirements), `flash_files` (which files a
+  remote flash driver reads) and `STATION_CODES` in `testkit/diagnosers.py` (error code to
+  diagnosis and blame). A new driver means editing all four.
+* **One instrument kind.** `Instrument.kind` is free text but only `meter` is built, and a test
+  reaches it as `dut.meter`. Nothing else on a station is reachable from a test.
+* **Per-operation remote calls.** The agent serves `POST /leases/{id}/nodes/{role}/{op}` for 14
+  fixed operations (`remote/agent.py:node_op`), and the coordinator has a class per capability
+  (`_RemotePower`, `_RemoteGpio`, `_RemoteMeter`, `RemoteNode.flash`/`erase`/`reset`/...) in
+  `remote/client.py`. The console is a WebSocket per node. A new capability means changing both
+  ends and the worker's proxy.
+
+## 2. Slots and their Protocols (D52)
+
+A **slot** is one thing a device can do. Each has a small Protocol in `station/drivers/slots.py`:
+
+| Slot | Protocol | Built-in drivers |
+| --- | --- | --- |
+| `power` | `on()`, `off()`, `cycle()` | `none`, `uhubctl`, `fake` |
+| `console` | the `Console` engine (`expect`, `send`, ...); a driver supplies `_open`, `_close`, `_write` and feeds bytes | `serial`, `fake` |
+| `flash` | `flash(image)`, `erase()`, `reset()`, `device_id()`; optional `files(files)`: what it reads of an image | `west`, `esptool`, `pyocd`, `recovery`, `fastboot`, `none`, `fake` |
+| `gpio` | `set(line, value)`, `get(line)`, `wait_edge(line, edge, timeout, after)` | `gpiod`, `fake` |
+| `meter` | `read(duration)`, `sample(rate, duration) -> Samples` | `ppk2`, `ina219`, `fake` |
+
+`storage` (SD mux, USB mass storage) and `bootmode` get their Protocol with their first driver,
+not before, as D61 removed other unbuilt values.
+
+**Instruments.** A station's `instruments:` entries keep `id`, `kind` and `driver`. Their kind
+is a slot (`meter` today) or `instrument`: anything else a bench has, with no Protocol of its own
+(a temperature probe, a relay board, a signal generator). A test reaches every instrument by id
+as `dut.instruments["id"]`, and `dut.meter` stays as a shorthand for the meter wired to it.
+
+## 3. A driver declares itself
+
+A driver is a class with these attributes, read without opening anything:
+
+```python
+class ShellyPower:
+    slot = "power"
+    name = "shelly"
+    maturity = "experimental"       # or "proven": it has run on the reference bench
+    Settings = ShellySettings       # a pydantic model: the inventory's settings for it
+    diagnoses = {"plug_unreachable": ("power_failed", "station")}   # its codes -> diagnosis
+
+    @classmethod
+    def requires(cls, settings) -> list[Requirement]: ...   # tools, device access (0009)
+
+    def __init__(self, settings: ShellySettings, ctx: DriverContext): ...
+```
+
+`DriverContext` carries what the factories pass today: the action log, the `exec_` hook, the
+device (its serial number and target) and the console log path. A driver may implement
+`self_check()`.
+
+* **Settings** are validated by `lab check` and when the inventory loads: a bad or unknown
+  setting is `bad_config` with the field's name, before any job leases the station.
+* **Maturity** replaces `EXPERIMENTAL`. An external driver says what it is; the warning and the
+  action-log line stay as M0 built them.
+* **Diagnoses** add to `STATION_CODES`. A driver may not redefine a core code: the registry
+  refuses it when it loads, naming both.
+* **`files()`** replaces `flash_files`: a remote flash uploads only what the driver reads.
+
+## 4. The registry
+
+Drivers register in the entry-point group `jigworks.drivers`, named `<slot>.<name>`
+(`power.uhubctl`, `meter.ppk2`). The built-in drivers register in Jigworks's own
+`pyproject.toml` in the same way, so nothing is special. An inventory's `driver:` may also be a
+`module:Class` path, for a driver kept in a lab's own repository before it is packaged.
+
+* `station/drivers/registry.py` loads the group once (lazily, as `plugins.installed`), checks
+  each class's `slot` and `name` against its entry name, and offers `driver(slot, name)`,
+  `drivers()` and one `make(slot, cfg, ctx)`. The five `make_*` functions, `_REQUIRES`,
+  `EXPERIMENTAL` and `flash_files` go.
+* `JIGWORKS_PLUGINS` does not limit drivers: a driver is part of a bench, not of the service.
+  One that fails to import is logged and left out; an inventory naming it gets `unknown_driver`
+  with the import error as detail.
+* `jigworks lab drivers` lists the installed drivers: slot, name, maturity, the package and
+  version that provides them, and whether the host has what each requires.
+
+## 5. Remote calls (D53)
+
+The agent loads the same registry and opens the same drivers; the coordinator stops knowing
+which operations exist.
+
+* **One call route.** `POST /leases/{id}/nodes/{role}/call` with `{"slot", "op", "args"}`, and
+  `POST /leases/{id}/instruments/{inst}/call` with `{"op", "args"}`. The agent calls the method
+  on the opened driver if the slot's Protocol (or, for a plain `instrument`, the driver class)
+  lists it as remote-callable, and returns its result as JSON. A `DriverError` comes back with
+  its code, as now.
+* **Node operations stay.** `oeqa` (Yocto's exported tests, run beside the board) and
+  `self_check` are about the node, not one driver: they keep their own routes.
+* **Wire types.** Arguments and results are JSON. The two that aren't, a flash image and meter
+  samples, keep their codecs: images are uploaded by digest first (as now), and `Samples`
+  crosses as float32 (as now). A driver whose method returns anything else declares a codec,
+  or it can't be called remotely; the registry says so in `lab drivers`.
+* **One proxy.** On the coordinator, `RemoteSlot(lease, role, slot)` forwards any Protocol
+  method to the call route; `RemoteNode` and `dut.instruments` build one per slot or
+  instrument. `_RemotePower`, `_RemoteGpio` and `_RemoteMeter` go.
+* **Streams.** The console WebSocket becomes `/leases/{id}/streams/{kind}/{name}`, with `console`
+  as its first kind. M3 adds TCP forwarding as a second kind over the same route.
+* **Unknown drivers.** At registration the agent reports which drivers it has (slot, name,
+  package version). A station whose inventory names a driver the agent lacks is listed but not
+  ready, with `unknown_driver` and the name, instead of failing its first lease.
+* **Cutover.** `PROTOCOL_VERSION` goes to 2. The coordinator already refuses an agent of
+  another version at registration, saying to run the same version on both; the worker's proxy
+  follows the new routes.
+
+## 6. The first external driver
+
+`examples/driver-shelly/`: its own `pyproject.toml`, package `jigworks_shelly`, installed from
+its directory. It talks to a Shelly Gen2+ plug's local RPC API (`Switch.Set`,
+`Switch.GetStatus`; digest auth when the plug has a password), with no cloud account.
+
+* `power.shelly`: on, off, and cycle with a configurable off time.
+* `meter.shelly`: `read()` from the plug's `apower`, `voltage` and `current`, so a test can
+  check what a board draws through `dut.instruments["plug"]`. `sample()` polls the plug and
+  says it is slow (about 2 Hz), in the samples' metadata.
+* Its tests run against a small simulated plug (an HTTP server in the test), in Jigworks's CI:
+  locally, and through an agent running the registry, with the package installed into the
+  agent's environment only.
+* Marked `experimental` until it has run on the bench, then `proven`.
+
+## 7. Order of work
+
+Each step leaves the suite green and is its own commit, as in M1.
+
+1. **Slots and the registry.** `slots.py`, `registry.py`, `DriverContext`; the built-in drivers
+   gain their attributes and register in `pyproject.toml`; `make()` replaces the factories,
+   with no change in behaviour. `lab drivers`.
+2. **Settings.** A `Settings` model for each built-in driver; `lab check` and the inventory
+   loader validate them. The `module:Class` path.
+3. **Diagnoses and maturity** from the classes; `STATION_CODES` gains drivers' codes; the
+   `EXPERIMENTAL` and `_REQUIRES` tables go.
+4. **Instruments.** `dut.instruments`; the `instrument` kind.
+5. **Remote calls.** The call route and `RemoteSlot`; streams; drivers reported at
+   registration; protocol 2. The per-operation routes and classes go.
+6. **The Shelly package**, its simulated plug and its tests, local and through an agent.
+7. **`docs/writing-drivers.md`**; the inventory, agents and concept-mapping docs updated.
+8. **The bench.** Dev build on every machine; the demos as in M1; the Shelly plug on one
+   station when it arrives (criterion 3).
+
+**Done when** (plan): criterion 3 passes on the bench; the fake-driver suite passes through an
+agent running the plug-in registry. Until the plug arrives, the first half is shown with the
+simulated plug through a real agent on the bench, and recorded as such.
+
+## 8. Questions for the maintainer (answered Dec 15 2026)
+
+1. The external driver's device: **a Shelly plug** (local RPC, reports watts).
+2. Slots with no driver (`storage`, `bootmode`): **not until their first driver.**
+3. Older agents: **hard cutover**, refused at registration with the version message.
+
+## 9. Decisions made during the work
+
+(None yet.)

@@ -211,3 +211,7 @@ suite passes with `JIGWORKS_PLUGINS=none`; the full suite passes on SQLite and P
   count as configured (an audit log in the home; `scheduling.fair_share` defaults to true), and
   mcp and ops always add their commands. Whether audit and fair share should default off is
   left to the maintainer.
+* **Dec 15 2026: reviewed.** The maintainer approved M1 as built: the names (including
+  `TokenRegistry`, `ArtifactBlobs`, `SecretFiles`, `AuditIndex`), the agent session keeping its
+  own id, `GET /agents` narrowed beside `GET /workers`, and audit and fair share staying active
+  under their defaults.

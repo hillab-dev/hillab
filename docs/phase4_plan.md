@@ -108,7 +108,7 @@ README and docs against the code. Also fixed: the docs site's strict build had f
 **Done when:** criteria 1 and 2 pass; an import-linter contract keeps core from importing
 plug-ins; the full suite passes on both SQLite and PostgreSQL.
 
-**Status (Dec 15 2026): built, awaiting the maintainer's review.** Decision 0020 as built
+**Status (Dec 15 2026): done; the maintainer approved it.** Decision 0020 as built
 (section 10 records what changed and the bench). The import-linter contract has no
 exceptions; the suite passes with plug-ins (1595), with `JIGWORKS_PLUGINS=none` (1405) and on
 PostgreSQL 16 (1596); both demos passed on the bench with the full config and with none.
@@ -125,6 +125,10 @@ PostgreSQL 16 (1596); both demos passed on the bench with the full config and wi
 
 **Done when:** criterion 3 passes on the bench; the fake-driver suite passes through an agent
 running the plug-in registry.
+
+**Status (Dec 15 2026): started.** [Decision 0021](decisions/0021-open-drivers.md) settles D52
+and D53: the external driver targets a Shelly plug; `storage` and `bootmode` wait for a driver;
+agents cut over to protocol 2.
 
 ### M3 · Remote access and link quality
 
