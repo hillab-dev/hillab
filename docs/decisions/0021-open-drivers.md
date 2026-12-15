@@ -185,3 +185,8 @@ simulated plug through a real agent on the bench, and recorded as such.
   v1 compatibility fixture copied from it, which must keep loading) gives `uhubctl` a
   `label`, a note for people naming the hub port. It is ignored, and `lab check` and the agent
   name it, so a typo is still seen.
+* **Dec 15 2026: diagnoses across the tunnel.** A driver's table is read where the driver is.
+  An agent's error carries the `(diagnosis, kind)` its driver gave the code, so a coordinator
+  without that driver installed still diagnoses it right. A driver that gives a core code
+  (`STATION_CODES`, and the codes the diagnoser gives meaning itself) another meaning, or one
+  another driver already uses differently, doesn't load.

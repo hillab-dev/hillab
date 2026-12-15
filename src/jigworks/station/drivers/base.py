@@ -25,6 +25,9 @@ class DriverError(Exception):
     """A driver failure. ``code`` is stable and drives diagnoses, e.g. ``flash_failed``."""
 
     code = "driver_error"
+    # (diagnosis code, kind) when the side that raised it knew it from a driver's table
+    # (decision 0021): an agent's driver the coordinator doesn't have
+    diagnosis: tuple[str, str] | None = None
 
     def __init__(self, message: str, code: str | None = None, detail: str | None = None):
         super().__init__(message)

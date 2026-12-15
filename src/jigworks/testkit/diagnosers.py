@@ -50,6 +50,33 @@ STATION_CODES: dict[str, tuple[str, str]] = {
 }
 
 
+# Codes the diagnoser itself gives a meaning (below); a driver may not redefine them either.
+CORE_CODES = frozenset(
+    {
+        *STATION_CODES,
+        "driver_error",
+        "expect_timeout",
+        "boot_banner_missing",
+        "console_went_silent",
+        "assertion_failed",
+        "timeout",
+        "test_error",
+    }
+)
+
+
+def _driver_diagnosis(err: DriverError) -> tuple[str, str]:
+    """A driver error's (diagnosis, kind): core codes first, then the raising driver's own table
+    (decision 0021), carried by the error from an agent or looked up here; else the station's."""
+    if err.code in STATION_CODES:
+        return STATION_CODES[err.code]
+    if err.diagnosis is not None:
+        return err.diagnosis
+    from jigworks.station.drivers.registry import diagnosis_for
+
+    return diagnosis_for(err.code) or (err.code, "station")
+
+
 @dataclass
 class Diagnosis:
     """What a project diagnoser returns."""
@@ -86,7 +113,7 @@ def diagnose_exception(
     if isinstance(err, DeviceGone):
         return DiagnosisRecord(code=err.code, kind="station", message=str(err), phase=phase)
     if isinstance(err, DriverError):
-        code, kind = STATION_CODES.get(err.code, (err.code, "station"))
+        code, kind = _driver_diagnosis(err)
         msg = str(err) + (f"\n{err.detail}" if err.detail else "")
         return DiagnosisRecord(code=code, kind=kind, message=msg, phase=phase)  # type: ignore[arg-type]
     if isinstance(err, AssertionError):

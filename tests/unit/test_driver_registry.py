@@ -174,3 +174,56 @@ def test_an_inventory_with_a_bad_setting_does_not_load_and_one_it_lacks_warns(tm
     assert "station a: dut.power (uhubctl): hub" in str(e.value)
     write("{driver: not-installed-here, anything: 1}")  # an agent may have it
     assert Inventory.load(tmp_path).warnings == []
+
+
+class PlugPower(LabPower):
+    diagnoses = {
+        "plug_unreachable": ("power_failed", "station"),
+        "plug_password_wrong": ("bad_config", "test"),
+    }
+
+
+class Rebrander(LabPower):
+    diagnoses = {"device_gone": ("device_gone", "code")}  # a core code, made the code's fault
+
+
+def test_a_drivers_own_codes_are_diagnosed_by_its_table():
+    from jigworks.testkit.diagnosers import diagnose_exception
+
+    registry.reset()
+    try:
+        registry.find("power", f"{__name__}:PlugPower")
+        d = diagnose_exception(
+            DriverError("wrong password", code="plug_password_wrong"), "p", "test", True
+        )
+        assert (d.code, d.kind) == ("bad_config", "test")
+        d = diagnose_exception(DriverError("no answer", code="plug_unreachable"), "p", "test", True)
+        assert (d.code, d.kind) == ("power_failed", "station")
+        d = diagnose_exception(DriverError("??", code="nobody_knows"), "p", "test", True)
+        assert (d.code, d.kind) == ("nobody_knows", "station")
+    finally:
+        registry.reset()
+
+
+def test_a_driver_may_not_redefine_a_core_code():
+    with pytest.raises(DriverError) as e:
+        registry.find("power", f"{__name__}:Rebrander")
+    assert e.value.code == "bad_config" and "device_gone" in str(e.value)
+
+
+def test_an_agents_mapping_crosses_the_wire():
+    """The coordinator may not have the agent's driver: the error carries its diagnosis."""
+    from jigworks.remote.protocol import error_json, raise_error
+    from jigworks.testkit.diagnosers import diagnose_exception
+
+    registry.reset()
+    try:
+        registry.find("power", f"{__name__}:PlugPower")
+        wire = error_json(DriverError("wrong password", code="plug_password_wrong"))
+    finally:
+        registry.reset()  # the coordinator's side: no such driver here
+    assert wire["diagnosis"] == ["bad_config", "test"]
+    with pytest.raises(DriverError) as e:
+        raise_error(wire)
+    d = diagnose_exception(e.value, "p", "test", True)
+    assert (d.code, d.kind) == ("bad_config", "test")

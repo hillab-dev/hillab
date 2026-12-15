@@ -51,12 +51,21 @@ def error_json(err: BaseException) -> dict[str, Any]:
         kind = "DriverError"
     else:
         kind = "Exception"
-    return {
+    out = {
         "type": kind,
         "code": getattr(err, "code", "agent_error"),
         "message": str(err),
         "detail": getattr(err, "detail", None),
     }
+    if isinstance(err, DriverError):
+        # a driver's own code, mapped here where the driver is (decision 0021): the
+        # coordinator may not have it installed
+        from jigworks.station.drivers.registry import diagnosis_for
+
+        diagnosis = err.diagnosis or diagnosis_for(err.code)
+        if diagnosis is not None:
+            out["diagnosis"] = list(diagnosis)
+    return out
 
 
 def raise_error(e: dict[str, Any]) -> None:
@@ -73,7 +82,11 @@ def raise_error(e: dict[str, Any]) -> None:
     if kind == "NotSupported":
         raise NotSupported(message)
     if kind in ("DriverError", "ExpectTimeout"):
-        raise DriverError(message, code=code, detail=detail)
+        err = DriverError(message, code=code, detail=detail)
+        mapped = e.get("diagnosis")
+        if isinstance(mapped, list) and len(mapped) == 2:
+            err.diagnosis = (str(mapped[0]), str(mapped[1]))
+        raise err
     # An agent bug: not the station's fault, not the code's.
     raise DriverError(f"agent error: {message}", code="agent_error", detail=detail)
 

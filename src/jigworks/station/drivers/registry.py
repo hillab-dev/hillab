@@ -12,6 +12,9 @@ A driver class says what it is with attributes, read without opening anything:
   default when it doesn't say);
 * ``requires(settings)`` (optional): what it needs from the host (decision 0009);
 * ``files(files)`` (optional, flash): which of an image's files it reads;
+* ``diagnoses`` (optional): its own error codes, ``{code: (diagnosis, kind)}`` with a kind of
+  ``station``, ``code``, ``test`` or ``info``. A driver that gives a core code another meaning
+  doesn't load;
 * ``Settings`` (optional): a pydantic model of its settings. Without one, the model is made
   from its constructor's parameters and their annotations. Either way an unknown setting is an
   error, unless the constructor takes ``**kwargs`` (the fakes do).
@@ -98,9 +101,53 @@ def _load() -> dict[tuple[str, str], DriverInfo]:
         if key in found:
             log.warning("driver %s: %s and %s both provide it", ep.name, found[key].source, source)
             continue
+        clash = _diagnoses_clash(cls, found.values())
+        if clash:
+            _failed[key] = clash
+            log.warning("driver %s (%s): %s", ep.name, source, clash)
+            continue
         found[key] = DriverInfo(slot, name, cls, source)
     _loaded = found
+    _codes.clear()
+    for info in found.values():
+        _codes.update(_table(info.cls))
     return found
+
+
+KINDS = ("station", "code", "test", "info")
+_codes: dict[str, tuple[str, str]] = {}
+
+
+def _table(cls: type) -> dict[str, tuple[str, str]]:
+    raw = getattr(cls, "diagnoses", None) or {}
+    return {str(k): (str(v[0]), str(v[1])) for k, v in dict(raw).items()}
+
+
+def _diagnoses_clash(cls: type, others: Any) -> str | None:
+    """Why a driver's ``diagnoses`` can't be taken, or None."""
+    from jigworks.testkit.diagnosers import CORE_CODES, STATION_CODES
+
+    try:
+        table = _table(cls)
+    except (TypeError, ValueError, IndexError):
+        return "its diagnoses are not {code: (diagnosis, kind)}"
+    for code, (diag, kind) in table.items():
+        if kind not in KINDS:
+            return f"diagnosis {code!r} has kind {kind!r}, not one of {KINDS}"
+        core = STATION_CODES.get(code) or ((code, "station") if code in CORE_CODES else None)
+        if core is not None and core != (diag, kind):
+            return f"it gives the core code {code!r} another meaning ({diag}, {kind})"
+        for other in others:
+            theirs = _table(other.cls).get(code)
+            if theirs is not None and theirs != (diag, kind):
+                return f"driver {other.slot}.{other.name} gives {code!r} another meaning"
+    return None
+
+
+def diagnosis_for(code: str) -> tuple[str, str] | None:
+    """An installed driver's ``(diagnosis, kind)`` for an error code, or None."""
+    _load()
+    return _codes.get(code)
 
 
 def reset() -> None:
@@ -108,6 +155,7 @@ def reset() -> None:
     global _loaded
     _loaded = None
     _failed.clear()
+    _codes.clear()
 
 
 def drivers() -> list[DriverInfo]:
@@ -146,6 +194,10 @@ def find(slot: str, name: str) -> type:
             raise DriverError(
                 f"{name} is a {declared} driver, not a {slot} driver", code="bad_config"
             )
+        clash = _diagnoses_clash(cls, _load().values())
+        if clash:
+            raise DriverError(f"{slot} driver {name!r}: {clash}", code="bad_config")
+        _codes.update(_table(cls))
         return cls
     info = _load().get((slot, name))
     if info is None:
