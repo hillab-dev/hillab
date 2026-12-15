@@ -12,7 +12,7 @@ from sqlalchemy import insert
 
 from jigworks.home import Config, RepoConfig
 from jigworks.records import history as h
-from jigworks.records.history import HistoryError, Scope, Window
+from jigworks.records.history import HistoryError, HistoryView, Window
 from jigworks.records.index import Index
 from jigworks.records.models import (
     DiagnosisRecord,
@@ -369,7 +369,7 @@ def test_a_lab_sees_a_job_by_its_final_station_in_history_and_timeline_alike(idx
     s.run(BETA, 0, [{"tries": [("broken", "lab_a/s1", 1000), ("passed", "lab_b/s1", 1000)]}])
     s.run(BETA, 30, [{"tries": [("broken", "lab_b/s1", 1000), ("passed", "lab_a/s1", 1000)]}])
     s.run(BETA, 40, [{"tries": [("broken", "lab_c/s1", 1000), ("passed", "lab_a/s1", 1000)]}])
-    scope = Scope(
+    scope = HistoryView(
         repos=frozenset({ALPHA}),
         job_stations=frozenset({"lab_a/s1"}),
         lanes=frozenset({"lab_a/s1", "lab_b/s1"}),  # lab_b: a public lab
@@ -395,25 +395,25 @@ def test_a_lab_sees_a_job_by_its_final_station_in_history_and_timeline_alike(idx
     fails = h.test_summary(idx, CONFIG, Window(since="1d"), scope, failures=True, now=NOW)
     assert fails["failures"] == []
     # its own project's rows are whole
-    assert h.test_history(idx, CONFIG, "smoke", Window(), Scope.ALL, now=NOW)["series"][0]["rows"][
-        0
-    ]["stations"] == ["lab_c/s1", "lab_a/s1"]
+    assert h.test_history(idx, CONFIG, "smoke", Window(), HistoryView.ALL, now=NOW)["series"][0][
+        "rows"
+    ][0]["stations"] == ["lab_c/s1", "lab_a/s1"]
 
 
 def test_a_scope_with_one_field_set_is_restricted(idx):
     s = Seed(idx)
     s.run(ALPHA, 0, [{"station": "lab/a"}])
     s.run(BETA, 5, [{"station": "lab/a"}])
-    only_repos = Scope(repos=frozenset({ALPHA}))
+    only_repos = HistoryView(repos=frozenset({ALPHA}))
     assert only_repos.restricted
     got = h.test_history(idx, CONFIG, "smoke", scope=only_repos, now=NOW)
     assert [x["project"] for x in got["series"]] == ["alpha"]  # no station: none through a lab
-    only_stations = Scope(job_stations=frozenset({"lab/b"}))
+    only_stations = HistoryView(job_stations=frozenset({"lab/b"}))
     assert only_stations.restricted
     assert h.test_history(idx, CONFIG, "smoke", scope=only_stations, now=NOW)["found"] is False
     tl = h.timeline_data(idx, Window(since=at(0), until=at(30)), only_stations, now=NOW)
     assert {b["status"] for b in tl["attempts"]} == {"busy"}
-    assert not Scope.ALL.restricted and not Scope(lanes=frozenset()).restricted
+    assert not HistoryView.ALL.restricted and not HistoryView(lanes=frozenset()).restricted
 
 
 # ------------------------------------------------------------------ visibility
@@ -422,13 +422,17 @@ def test_scope_shows_projects_whole_and_lab_jobs(idx):
     s.run(ALPHA, 0, [{"station": "lab/a"}])
     s.run(BETA, 5, [{"station": "lab/a"}])
     s.run(BETA, 10, [{"station": "other/x"}])
-    viewer = Scope(repos=frozenset({ALPHA}), job_stations=frozenset(), lanes=frozenset({"lab/a"}))
+    viewer = HistoryView(
+        repos=frozenset({ALPHA}), job_stations=frozenset(), lanes=frozenset({"lab/a"})
+    )
     got = h.test_history(idx, CONFIG, "smoke", scope=viewer, now=NOW)
     assert [x["project"] for x in got["series"]] == ["alpha"]
-    lab = Scope(repos=frozenset(), job_stations=frozenset({"lab/a"}), lanes=frozenset({"lab/a"}))
+    lab = HistoryView(
+        repos=frozenset(), job_stations=frozenset({"lab/a"}), lanes=frozenset({"lab/a"})
+    )
     got = h.test_history(idx, CONFIG, "smoke", scope=lab, now=NOW)
     assert sorted(r["run_id"] for x in got["series"] for r in x["rows"]) == ["r_001", "r_002"]
-    nobody = Scope(repos=frozenset(), job_stations=frozenset(), lanes=frozenset())
+    nobody = HistoryView(repos=frozenset(), job_stations=frozenset(), lanes=frozenset())
     assert h.test_history(idx, CONFIG, "smoke", scope=nobody, now=NOW)["found"] is False
     assert h.test_summary(idx, CONFIG, scope=nobody, now=NOW)["series"] == []
     assert h.test_summary(idx, CONFIG, scope=nobody, now=NOW)["runs"]["total"] == 0
@@ -518,7 +522,9 @@ def test_timeline_bars_lanes_and_redaction(idx):
     whole = h.timeline_data(idx, Window(since=at(0), until=at(30)), config=CONFIG, now=NOW)
     assert [lane["name"] for lane in whole["lanes"]] == ["lab/a", "lab/b", "emulated"]
     assert {b["project"] for b in whole["attempts"]} == {"alpha", "beta"}
-    viewer = Scope(repos=frozenset({ALPHA}), job_stations=frozenset(), lanes=frozenset({"lab/a"}))
+    viewer = HistoryView(
+        repos=frozenset({ALPHA}), job_stations=frozenset(), lanes=frozenset({"lab/a"})
+    )
     seen = h.timeline_data(idx, Window(since=at(0), until=at(30)), viewer, config=CONFIG, now=NOW)
     assert [lane["name"] for lane in seen["lanes"]] == ["lab/a"]
     mine, theirs = seen["attempts"]
@@ -550,7 +556,7 @@ def test_timeline_project_filter_does_not_label_redacted_bars(idx):
     s.run(BETA, 25, [{"station": "lab_a/s2"}])
     event(idx, "lab_a/s1", 21, "lease->leased", "j_002_0")
     event(idx, "lab_a/s2", 26, "lease->leased", "j_003_0")
-    scope = Scope(
+    scope = HistoryView(
         repos=frozenset({ALPHA}),
         job_stations=frozenset(),
         lanes=frozenset({"lab_a/s1", "lab_a/s2"}),
@@ -577,7 +583,7 @@ def test_timeline_project_filter_does_not_label_redacted_bars(idx):
     whole = h.timeline_data(idx, window, scope, config=CONFIG, now=NOW)
     assert [b["status"] for b in whole["attempts"]] == ["passed", "busy", "busy"]
     # a lab's member sees beta's job on its lab's station whole, under the filter too
-    lab = Scope(
+    lab = HistoryView(
         repos=frozenset(),
         job_stations=frozenset({"lab_a/s1"}),
         lanes=frozenset({"lab_a/s1", "lab_a/s2"}),

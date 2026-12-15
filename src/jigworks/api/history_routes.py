@@ -1,7 +1,7 @@
 """The per-test history and the station timeline over HTTP: GET /tests,
 GET /tests/{test_id}/history, GET /timeline (decision 0017, section 4).
 
-Every route reads through ``records/history.py`` with the caller's :class:`Scope`: its projects'
+Every route reads through ``records/history.py`` with the caller's :class:`HistoryView`: its projects'
 runs whole, other projects' jobs that ran on its labs' stations, and the use of the stations it
 sees (another project's attempt there is a redacted ``busy`` bar). Admins and the Unix socket
 see everything."""
@@ -18,7 +18,7 @@ from jigworks import policy
 from jigworks.api import visibility
 from jigworks.principal import Principal
 from jigworks.records import history
-from jigworks.records.history import HistoryError, Scope, Window
+from jigworks.records.history import HistoryError, HistoryView, Window
 
 
 # ------------------------------------------------------------------ response models
@@ -215,10 +215,10 @@ class TimelineOut(BaseModel):
 
 
 # ------------------------------------------------------------------ scope
-def scope_for(daemon: Any, principal: Principal) -> Scope:
+def scope_for(daemon: Any, principal: Principal) -> HistoryView:
     """What ``principal`` sees, as the queries take it (decisions 0014, 0016)."""
     if not policy.restricted(principal):
-        return Scope.ALL
+        return HistoryView.ALL
     index, config = daemon.index, daemon.config
     repos = frozenset(
         r
@@ -229,7 +229,7 @@ def scope_for(daemon: Any, principal: Principal) -> Scope:
     book = getattr(daemon, "stations", None)
     if book is not None:
         stations |= set(book.info)
-    return Scope(
+    return HistoryView(
         repos=repos,
         job_stations=frozenset(
             s for s in stations if visibility.sees_job_on_station(daemon, principal, s)

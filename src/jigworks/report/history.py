@@ -195,7 +195,7 @@ def timeline(index: Index, limit: int = 2000, config: Any = None) -> list[dict[s
 
     Whole and unfiltered (the operator's view): the week up to the newest attempt, at most
     ``limit`` attempts, through ``records.history.timeline_data``."""
-    from jigworks.records.history import Scope, Window, timeline_data
+    from jigworks.records.history import HistoryView, Window, timeline_data
 
     newest = index.recent_attempts(1)
     anchor = _when(newest[0]["started_at"]) if newest else None
@@ -203,7 +203,9 @@ def timeline(index: Index, limit: int = 2000, config: Any = None) -> list[dict[s
         return []
     until = anchor + timedelta(days=1)
     window = Window(since=iso(until - timedelta(days=7)), until=iso(until))
-    data = timeline_data(index, window, Scope.ALL, config=config, max_attempts=limit, now=until)
+    data = timeline_data(
+        index, window, HistoryView.ALL, config=config, max_attempts=limit, now=until
+    )
     sessions = _sessions(data["attempts"])
     if data["truncated"] and len(sessions) > 1:
         sessions = sessions[1:]  # the oldest one may be cut off by the limit

@@ -81,7 +81,7 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   `IdentityProvider`; the agent's `Lease` -> `AgentSession`; `Grant` -> `AttemptGrant`; `Hold`
   -> `ImageHold`; the MCP server's `Leases` -> `OpenLeases`. "Build agent" is now "worker":
   `remote/buildclient.py`'s `BuildAgent` is `remote/workerclient.py`'s `WorkerClient`, and
-  `build_agents` is `connected_workers`.
+  `build_agents` is `connected_workers`; history's `Scope` is `HistoryView`.
 - `GET /workers` lists the workers (registrations that take builds, tests or simulations);
   `GET /agents` now lists only those that serve stations or take no jobs. A registration that
   does both is in each.

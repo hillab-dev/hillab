@@ -16,7 +16,7 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from jigworks.home import Config, Home
-from jigworks.records.history import Scope, Window, test_history
+from jigworks.records.history import HistoryView, Window, test_history
 from jigworks.records.index import Index
 from jigworks.records.models import MeasurementRecord, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
@@ -357,7 +357,7 @@ class ReportBuilder:
                 self.config,
                 ident,
                 Window(limit=self.depth),
-                Scope.ALL,
+                HistoryView.ALL,
                 measurement_cap=None,
             )
             for series in got["series"]:

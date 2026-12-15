@@ -108,6 +108,11 @@ README and docs against the code. Also fixed: the docs site's strict build had f
 **Done when:** criteria 1 and 2 pass; an import-linter contract keeps core from importing
 plug-ins; the full suite passes on both SQLite and PostgreSQL.
 
+**Status (Dec 15 2026): built, awaiting the maintainer's review.** Decision 0020 as built
+(section 10 records what changed and the bench). The import-linter contract has no
+exceptions; the suite passes with plug-ins (1595), with `JIGWORKS_PLUGINS=none` (1405) and on
+PostgreSQL 16 (1596); both demos passed on the bench with the full config and with none.
+
 ### M2 · Open drivers
 
 - D52: slots, Protocols, maturity, a settings schema per driver; built-in drivers moved to the

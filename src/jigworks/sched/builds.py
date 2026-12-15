@@ -136,6 +136,8 @@ def remote(
 ) -> TestRecord | str:
     """Run a job on ``agent``: its record (with attachments and artifacts fetched), or why
     it couldn't."""
+    from jigworks.remote.protocol import AgentUnreachable
+    from jigworks.remote.sources import SourceTooLarge
     from jigworks.remote.workerclient import (
         RemoteJobFailed,
         fetch_artifact,
@@ -143,8 +145,6 @@ def remote(
         run_job,
         send_source,
     )
-    from jigworks.remote.protocol import AgentUnreachable
-    from jigworks.remote.sources import SourceTooLarge
     from jigworks.station.drivers.base import DriverError
 
     try:

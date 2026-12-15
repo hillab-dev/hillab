@@ -399,14 +399,14 @@ def history_cmd(
         )
         try:
             if test is None:
-                data = h.test_summary(index, config, window, h.Scope.ALL, failures)
+                data = h.test_summary(index, config, window, h.HistoryView.ALL, failures)
             else:
                 data = h.test_history(
                     index,
                     config,
                     test,
                     window,
-                    h.Scope.ALL,
+                    h.HistoryView.ALL,
                     variant=variant,
                     target=target,
                     measurements=measurement or (),
@@ -453,7 +453,7 @@ def timeline_cmd(
         index, config = _local(home)
         try:
             window = h.Window(since=since, until=until, lab=lab, station=station, project=project)
-            data = h.timeline_data(index, window, h.Scope.ALL, config=config)
+            data = h.timeline_data(index, window, h.HistoryView.ALL, config=config)
         except h.HistoryError as e:
             _fail(str(e), 2)
     if json_out:

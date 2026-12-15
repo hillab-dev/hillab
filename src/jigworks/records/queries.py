@@ -290,7 +290,7 @@ def attempts_between(
     """Attempts started in ``[since_iso, until_iso)``, newest first, for the timeline: each
     with its job's kind, variant kind and build, its run's repo and plan, and ``visible``.
 
-    Scope: ``lanes`` (None: all) are the stations the caller sees; an attempt on another
+    View: ``lanes`` (None: all) are the stations the caller sees; an attempt on another
     station isn't returned, nor one on no station (a build, host or emulated job) unless
     its job is visible. ``visible``: its run's repo is in ``visible_repos`` or its job's
     (final) station in ``visible_stations`` (both None: every attempt is visible). Filters: ``repos`` (a

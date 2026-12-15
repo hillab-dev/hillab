@@ -192,8 +192,22 @@ suite passes with `JIGWORKS_PLUGINS=none`; the full suite passes on SQLite and P
   `WorkerClient` (`remote/workerclient.py`), `build_agents` is `connected_workers`.
   `GET /agents` lists registrations that serve stations (or take no jobs), and the new
   `GET /workers` those that take builds, tests or simulations; one that does both is in each.
+  The plan's fourth name, `Scope`, is history's "what a caller sees": it is `HistoryView`, so
+  "scope" means only a token's.
 * **Dec 15 2026: leases (section 5).** The renames are as the table says (`AgentSession`,
   `AttemptGrant`, `ImageHold`, `OpenLeases`), and `StationLock` is documented as host-local
   exclusion under a lease. One change from the table: an `AgentSession` keeps the agent's own
   id rather than the index lease's, since one index lease can hold several stations on the
   same agent (a multi-node job), and matching the ids would change the agent protocol.
+* **Dec 15 2026: the bench (step 7).** Dev build 0.16.2.dev25 on the Lenovo coordinator, its
+  workers and all four agents. With its config (login, secrets, audit, S3 mirror, fair share,
+  workers, forge), the Zephyr demo (nRF52840 DK on `my-bench`, nRF5340 DK on `guest-bench`)
+  and the ESP-IDF demo (both ESP32-C3s) passed with every gate; the audit chain verified and
+  reconciled, the mirror was current and fair share charged both projects. A second
+  coordinator with a default config (API, labs, `execution.local: false`; a scratch home on
+  the same port, the Pi, the Beelink and the trusted worker given its tokens) ran both demos
+  to the same results: no login, no mirror, no forge, publish or git notes.
+  **Found:** "no plug-ins configured" still runs audit and fair share, because their defaults
+  count as configured (an audit log in the home; `scheduling.fair_share` defaults to true), and
+  mcp and ops always add their commands. Whether audit and fair share should default off is
+  left to the maintainer.

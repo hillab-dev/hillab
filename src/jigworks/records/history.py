@@ -8,7 +8,7 @@ CLI, the MCP server and the static report all use.
 
 Everything returned is plain data: ISO times, milliseconds and seconds, numbers. History is
 keyed by the policy project (``config.project_of(run.repo)``), never the plan's name, which a
-pull request can change. What a caller sees is a :class:`Scope`, applied in SQL.
+pull request can change. What a caller sees is a :class:`HistoryView`, applied in SQL.
 """
 
 from __future__ import annotations
@@ -44,13 +44,13 @@ _CHUNK = 500  # ids per IN (...) list
 
 
 @dataclass(frozen=True)
-class Scope:
+class HistoryView:
     """What a caller sees (decisions 0014, 0016): None in a field is everything.
 
     ``repos``: the repos whose runs it sees whole (None in it: runs with no repo);
     ``job_stations``: the stations on which it sees other projects' jobs (a lab's);
     ``lanes``: the stations whose use it sees (another project's job there: a redacted
-    ``busy`` bar). Admins and the Unix socket: ``Scope.ALL``.
+    ``busy`` bar). Admins and the Unix socket: ``HistoryView.ALL``.
 
     A scope with ``repos`` or ``job_stations`` set is restricted; then the other one, if
     None, is empty (it fails closed)."""
@@ -59,7 +59,7 @@ class Scope:
     job_stations: frozenset[str] | None = None
     lanes: frozenset[str] | None = None
 
-    ALL: ClassVar[Scope]
+    ALL: ClassVar[HistoryView]
 
     @property
     def restricted(self) -> bool:
@@ -80,7 +80,7 @@ class Scope:
         return self.job_stations if self.job_stations is not None else frozenset()
 
 
-Scope.ALL = Scope()
+HistoryView.ALL = HistoryView()
 
 
 @dataclass(frozen=True)
@@ -170,7 +170,7 @@ def _filters(
     index: Index,
     config: Config | None,
     window: Window,
-    scope: Scope,
+    scope: HistoryView,
     since: str | None,
     until: str | None,
 ) -> dict[str, Any]:
@@ -204,7 +204,7 @@ def _rows(
     measurements: Sequence[str] = (),
     cap: int | None = MAX_MEASUREMENTS,
     with_values: bool = True,
-    scope: Scope = Scope.ALL,
+    scope: HistoryView = HistoryView.ALL,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """History rows for these jobs (newest first, as given), and the measurement names their
     ``values`` carry (``phase.name``, with unit; the most frequent first).
@@ -379,7 +379,7 @@ def test_history(
     config: Config | None,
     test_id: str,
     window: Window = Window(),
-    scope: Scope = Scope.ALL,
+    scope: HistoryView = HistoryView.ALL,
     variant: str | None = None,
     target: str | None = None,
     measurements: Sequence[str] = (),
@@ -449,7 +449,7 @@ def test_summary(
     index: Index,
     config: Config | None,
     window: Window = Window(),
-    scope: Scope = Scope.ALL,
+    scope: HistoryView = HistoryView.ALL,
     failures: bool = False,
     *,
     now: datetime | None = None,
@@ -601,7 +601,7 @@ def covered_s(spans: Iterable[tuple[datetime, datetime]]) -> float:
 def timeline_data(
     index: Index,
     window: Window = Window(),
-    scope: Scope = Scope.ALL,
+    scope: HistoryView = HistoryView.ALL,
     *,
     config: Config | None = None,
     now: datetime | None = None,
