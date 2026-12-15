@@ -254,6 +254,7 @@ def _serve(
     )
 
     def on_signal(signum: int, frame: Any) -> None:
+        a.stopping.set()  # before in-flight requests finish: a canary failing now is the stop's
         server.should_exit = True
 
     signal.signal(signal.SIGTERM, on_signal)

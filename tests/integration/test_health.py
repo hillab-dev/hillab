@@ -172,3 +172,49 @@ def test_firmware_that_answers_wrongly_fails_at_once(project, home, fake_lab):
     record, _ = run(project, home, fake_lab, filters=Filters(kinds=["hardware"]))
     hw = job(record, "test:smoke:hw")
     assert hw.status == "failed" and hw.attempts == 1 and "expect_timeout" in hw.diagnoses
+
+
+def test_a_canary_the_link_failed_does_not_count_against_the_board(home, fake_lab, monkeypatch):
+    """Bench finding: an agent restart mid-canary (its SIGTERM killed the flash tool) and a
+    protocol cutover (agent unreachable) each quarantined a healthy board. Such a failure
+    leaves the station as it was; a real failure still counts."""
+    from jigworks.sched import health
+    from jigworks.sched.health import HealthKeeper
+    from jigworks.sched.stations import StationBook
+    from jigworks.station.canary import CanaryResult
+
+    book = StationBook(fake_lab, home.locks)
+    keeper = HealthKeeper(book, fake_lab, home, HealthConfig())
+    sid = "fake-bench/nrf-a"
+    book.set_state(sid, "station_diagnosis", "agent pi unreachable")
+    assert book.state(sid) == "suspect"
+    for code in ("agent_unreachable", "agent_stopping"):
+        monkeypatch.setattr(
+            health, "run_canary", lambda *a, c=code, **k: CanaryResult(False, c, 1.0, c)
+        )
+        keeper.background_canary(sid)
+        assert book.state(sid) == "suspect"
+    book.set_state(sid, "canary_fail_twice", "for the requalify below")
+    assert book.state(sid) == "quarantined"
+    r = keeper.requalify(sid, 1)
+    assert not r.ok and book.state(sid) == "quarantined"  # no verdict on the board
+    book.set_state(sid, "requalify_pass", "reset")
+    book.set_state(sid, "station_diagnosis", "suspect again")
+    monkeypatch.setattr(
+        health,
+        "run_canary",
+        lambda *a, **k: CanaryResult(False, "no banner", 1.0, "expect_timeout"),
+    )
+    keeper.background_canary(sid)
+    assert book.state(sid) == "quarantined"  # the board's own failure still counts
+
+
+def test_an_agent_stopping_marks_a_failed_canary_as_the_stops(fake_lab, tmp_path):
+    from tests.helpers.agent import loopback_agent
+
+    with loopback_agent(fake_lab, tmp_path / "lb") as lb:
+        FakeBoard("nrf-a").update(console_silent=True)  # fails, as a killed flash tool would
+        assert lb.agent.canary("fake-bench/nrf-a")["code"] == "expect_timeout"
+        lb.agent.stopping.set()
+        res = lb.agent.canary("fake-bench/nrf-a")
+        assert res["code"] == "agent_stopping" and "stopped during the canary" in res["message"]

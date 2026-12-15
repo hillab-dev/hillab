@@ -111,6 +111,8 @@ class Agent:
         self._closing: set[str] = set()  # stations whose lease is being torn down
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        # set by the service's signal handler on SIGTERM, before in-flight requests finish
+        self.stopping = threading.Event()
         self.artifacts = home / "artifacts"
         self.artifacts.mkdir(parents=True, exist_ok=True)
         self.started_at = time.time()
@@ -458,7 +460,7 @@ class Agent:
     def canary(self, station: str) -> dict[str, Any]:
         """Run the canary (and station teardown) on a free station."""
         from jigworks.sched.executor import station_teardown
-        from jigworks.station.canary import run_canary
+        from jigworks.station.canary import CanaryResult, run_canary
 
         try:
             st = self.inventory.get(station)
@@ -476,6 +478,15 @@ class Agent:
                 / str(int(time.time() * 1000))
             )
             res = run_canary(st, workdir)
+            if not res.ok and (self.stopping.is_set() or self._stop.is_set()):
+                # stopping: the service's SIGTERM reached the flash tool too, so the failure
+                # is the restart's, not the board's (the coordinator doesn't count it)
+                res = CanaryResult(
+                    False,
+                    f"agent {self.name} stopped during the canary ({res.message})",
+                    res.duration_s,
+                    "agent_stopping",
+                )
             station_teardown(st, workdir)
             actions = ""
             for name in ("driver-actions.log", "station-teardown.log"):

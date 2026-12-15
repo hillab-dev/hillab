@@ -29,6 +29,13 @@ log = logging.getLogger("jigworks.health")
 
 CANARY_OWNER = "canary"
 
+# A canary that failed on these says nothing about the board: its agent was unreachable, or
+# stopped (a restart's SIGTERM kills the flash tool mid-write). Not counted against the station;
+# it runs again once the agent is back. Bench finding: an upgrade restart mid-canary quarantined
+# a healthy FRDM-IMX93 (Dec 13 2026), and a protocol cutover three nRF boards (Dec 15).
+LINK_CODES = frozenset({"agent_unreachable", "agent_stopping"})
+LINK_RETRY_S = 30.0  # a suspect station's next background canary after one the link failed
+
 
 @dataclass
 class RequalifyResult:
@@ -57,6 +64,8 @@ class HealthKeeper:
         self.idle_s = None if config.canary_idle is None else parse_duration(config.canary_idle)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
+        # station -> monotonic time before which no background canary runs (the link failed)
+        self._link_wait: dict[str, float] = {}
         book.on_state_change = self._on_change
 
     # ------------------------------------------------------------------ background
@@ -74,7 +83,12 @@ class HealthKeeper:
     def _loop(self) -> None:
         while not self._stop.wait(0.2):
             for sid, info in list(self.book.info.items()):
-                if info.state == "suspect" and info.owner is None and self.reachable(sid):
+                if (
+                    info.state == "suspect"
+                    and info.owner is None
+                    and self.reachable(sid)
+                    and time.monotonic() >= self._link_wait.get(sid, 0.0)
+                ):
                     self.background_canary(sid)
 
     def background_canary(self, sid: str) -> CanaryResult | None:
@@ -82,7 +96,7 @@ class HealthKeeper:
             return None
         try:
             res = self._canary(sid, "suspect")
-            self.book.report_canary(sid, res.ok, res.message)
+            self._report(sid, res)
             return res
         finally:
             self.book.release(sid)
@@ -100,14 +114,14 @@ class HealthKeeper:
     def pre_lease_canary(self, sid: str) -> CanaryResult:
         """Run the canary on a station the caller already owns."""
         res = self._canary(sid, "idle")
-        self.book.report_canary(sid, res.ok, res.message)
+        self._report(sid, res)
         return res
 
     def teardown_reflash(self, sid: str, why: str = "teardown") -> CanaryResult:
         """After a job or lease: put the station's canary back on the board, so the next job
         starts from known firmware (and the station proves it still works). Caller owns it."""
         res = self._canary(sid, why)
-        self.book.report_canary(sid, res.ok, res.message)
+        self._report(sid, res)
         return res
 
     # ------------------------------------------------------------------ requalify
@@ -121,6 +135,8 @@ class HealthKeeper:
             if not res.ok:
                 break
         ok = len(results) == n and all(r.ok for r in results)
+        if not ok and results and results[-1].code in LINK_CODES:
+            return RequalifyResult(False, results)  # the link failed, not the board: no verdict
         if ok:
             self.book.set_state(sid, "requalify_pass", f"{n} canary cycles passed")
         else:
@@ -130,6 +146,19 @@ class HealthKeeper:
         return RequalifyResult(ok, results)
 
     # ------------------------------------------------------------------ internals
+    def link_down(self, sid: str) -> bool:
+        """The station's last canary failed on its agent's link, not its board: a job
+        shouldn't wait for it (it isn't counted against the station either)."""
+        return time.monotonic() < self._link_wait.get(sid, 0.0)
+
+    def _report(self, sid: str, res: CanaryResult) -> None:
+        if not res.ok and res.code in LINK_CODES:
+            log.warning("canary %s: not counted (%s): %s", sid, res.code, res.message)
+            self._link_wait[sid] = time.monotonic() + LINK_RETRY_S
+            return
+        self._link_wait.pop(sid, None)
+        self.book.report_canary(sid, res.ok, res.message)
+
     def _canary(self, sid: str, why: str) -> CanaryResult:
         assert self.inventory is not None
         st = self.inventory.get(sid)

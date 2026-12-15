@@ -124,6 +124,11 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Fixed
 
+- A canary that failed because its agent was unreachable, or was stopping (a restart's SIGTERM
+  kills the flash tool mid-write), counted against the board and could quarantine a healthy
+  one. It isn't counted now: the station stays as it was, its next background canary waits
+  30 s, and a job doesn't wait for it. Found on the bench: an FRDM-IMX93 quarantined by an
+  upgrade restart (Dec 13) and three nRF boards by the protocol-2 cutover (Dec 15).
 - `lab requalify --cycles` was ignored when a daemon ran; it ran the configured count.
 - `tests/bench/fork_pr_check.py`: a job the coordinator refused when it made the waiting run
   (`broken`, `secret_not_bound`, no attempt) no longer counts as having run before the approval.

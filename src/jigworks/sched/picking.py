@@ -289,6 +289,11 @@ def pick_stations(
 
 
 def unrecoverable(eng: Engine, js: JobState, cands: list[Candidate]) -> bool:
-    """True when no matching station is ready, leased or resetting (so none will free up)."""
+    """True when no matching station is ready, leased or resetting (so none will free up). A
+    suspect station whose canary just failed on its agent's link won't free up soon either."""
     waiting = ("ready", "leased", "resetting", *eng.recoverable_states)
-    return not any(eng.stations.state(c.station.qualified_id) in waiting for c in cands)
+    link_down = eng.health.link_down if eng.health is not None else (lambda sid: False)
+    return not any(
+        eng.stations.state(sid) in waiting and not link_down(sid)
+        for sid in (c.station.qualified_id for c in cands)
+    )

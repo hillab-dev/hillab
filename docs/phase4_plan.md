@@ -146,6 +146,8 @@ other than the coordinator's.
 ### M4 · Flaky tests, first-class
 
 - D56: health by scope (board, bench, link); the EWMA scenario from audit 6.1 becomes a test.
+  (Begun early, Dec 15 2026: a canary that failed on its agent's link or an agent's restart no
+  longer counts against the board. A job's own link faults still do, until D56.)
 - D57: the stored cross-run flaky definition and `retried_pass`; the case-level history key.
 - D58: `known_issues:` in the plan; gates honour mutes; expiry.
 - Report: flaky-rate and retry trend per test; all attempts rendered, not only the latest.
