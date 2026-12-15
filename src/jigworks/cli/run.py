@@ -116,7 +116,7 @@ def run(
             raise typer.Exit(_exit_code(outcome.get("outcome")))
 
     from jigworks.sched.client import DaemonClient
-    from jigworks.sched.daemon import WriterBusy, WriterLock
+    from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
     if local and DaemonClient(h).alive():
         typer.echo("a daemon is running for this home; drop --local to submit to it", err=True)

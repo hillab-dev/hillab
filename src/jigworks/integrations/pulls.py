@@ -30,8 +30,7 @@ def scan_approvals(daemon: Any, repo: Any) -> None:
     """``/jigworks approve <sha>`` comments by maintainers on PRs that wait for approval."""
     from jigworks.integrations.forge import PullRequest, forge_for
     from jigworks.integrations.trust import approver
-    from jigworks.sched.approvals import ApprovalStore
-    from jigworks.sched.daemon import ApprovalError
+    from jigworks.sched.approvals import ApprovalError, ApprovalStore
     from jigworks.util.urls import norm_url
 
     assert daemon.index is not None

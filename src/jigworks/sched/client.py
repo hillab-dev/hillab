@@ -201,7 +201,7 @@ class DaemonClient:
         listener: Callable[[str, dict[str, Any]], None] | None,
         inventory: Path | None = None,
     ) -> dict[str, Any]:
-        from jigworks.sched.daemon import request_to_json
+        from jigworks.sched.runstate import request_to_json
 
         body = request_to_json(req, inventory=str(inventory.resolve()) if inventory else None)
         body["trigger"] = "manual"

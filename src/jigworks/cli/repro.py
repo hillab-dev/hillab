@@ -107,7 +107,6 @@ def _offline(
     from jigworks.cli.common import resolve_inventory
     from jigworks.plan.compile import Filters
     from jigworks.records.writer import ResultsTree
-    from jigworks.sched.daemon import WriterBusy, WriterLock
     from jigworks.sched.engine import Engine, RunError, RunRequest
     from jigworks.sched.repro import (
         ReproError,
@@ -116,6 +115,7 @@ def _offline(
         job_seed,
         request_body,
     )
+    from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
     body = request_body(
         original,

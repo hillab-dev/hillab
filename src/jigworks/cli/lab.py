@@ -247,9 +247,9 @@ def lab_requalify(
     from jigworks.records.index import Index
     from jigworks.records.writer import ResultsTree
     from jigworks.sched.client import DaemonClient
-    from jigworks.sched.daemon import WriterBusy, WriterLock
     from jigworks.sched.health import HealthKeeper
     from jigworks.sched.stations import StationBook
+    from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
     h, inv = _inventory(inventory, home)
     h.ensure()
@@ -377,7 +377,7 @@ def _audit(
 
 
 def _writer(h: Home, who: str):
-    from jigworks.sched.daemon import WriterBusy, WriterLock
+    from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
     try:
         return WriterLock(h).acquire(who)

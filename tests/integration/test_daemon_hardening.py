@@ -16,9 +16,11 @@ from jigworks.home import Config, HealthConfig, RepoConfig
 from jigworks.plan.compile import Filters
 from jigworks.principal import from_token
 from jigworks.records.index import Index
+from jigworks.sched import loops
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.sched.repro import ReproError
+from jigworks.sched.runstate import EventLog
 from tests.integration.test_operator import git
 
 TOKEN = from_token(
@@ -81,7 +83,6 @@ def test_only_a_configured_repos_run_is_reproduced_over_tcp(home, fake_lab, proj
 
 @pytest.mark.plugin("secrets")
 def test_a_run_of_an_unconfigured_repo_gets_no_secrets(home, project, monkeypatch):
-    import jigworks.sched.daemon as daemon_mod
 
     sha = committed(project)
     seen: dict[str, Any] = {}
@@ -92,19 +93,18 @@ def test_a_run_of_an_unconfigured_repo_gets_no_secrets(home, project, monkeypatc
 
         def prepare(self, req: Any) -> Any:
             seen["secrets"] = self.secrets  # type: ignore[attr-defined]
-            raise daemon_mod.RunError("stop")
+            raise loops.RunError("stop")
 
-    monkeypatch.setattr(daemon_mod, "Engine", FakeEngine)
+    monkeypatch.setattr(loops, "Engine", FakeEngine)
     for cfg, has in ((Config(), False), (Config(repos=[RepoConfig(url=str(project))]), True)):
         d = Daemon(home, cfg, None, poll=False)
         d.index = Index(home.index_location)
-        d.logs["r_1"] = daemon_mod.EventLog()
-        d._run("r_1", {"repo": str(project), "commit": sha})
+        d.logs["r_1"] = EventLog()
+        loops.run_one(d, "r_1", {"repo": str(project), "commit": sha})
         assert (seen["secrets"] is d.secrets) is has
 
 
 def test_the_commit_is_resolved_to_a_full_sha_before_trust(home, project, monkeypatch):
-    import jigworks.sched.daemon as daemon_mod
     from jigworks.git.mirror import Mirror
 
     sha = committed(project)
@@ -125,18 +125,18 @@ def test_the_commit_is_resolved_to_a_full_sha_before_trust(home, project, monkey
 
         def prepare(self, req: Any) -> Any:
             seen["request"] = req.commit
-            raise daemon_mod.RunError("stop")
+            raise loops.RunError("stop")
 
     monkeypatch.setattr(Mirror, "on_branch_or_tag", spy_trust)
     monkeypatch.setattr(Mirror, "checkout", spy_checkout)
-    monkeypatch.setattr(daemon_mod, "Engine", FakeEngine)
+    monkeypatch.setattr(loops, "Engine", FakeEngine)
     d = Daemon(home, Config(repos=[RepoConfig(url=str(project))]), None, poll=False)
     d.index = Index(home.index_location)
     for given in (sha[:8], "main"):
         seen["trust"].clear()
         seen["checkout"].clear()
-        d.logs["r_1"] = daemon_mod.EventLog()
+        d.logs["r_1"] = EventLog()
         body = {"repo": str(project), "commit": given}
-        d._run("r_1", body)
+        loops.run_one(d, "r_1", body)
         assert seen["trust"] == [sha] and seen["checkout"] == [sha]
         assert seen["request"] == sha and body["commit"] == sha

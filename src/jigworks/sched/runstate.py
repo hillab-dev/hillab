@@ -181,3 +181,74 @@ def audit_lease(
         attempt=attempt,
         stations=sids,
     )
+
+
+@dataclass
+class EventLog:
+    events: list[dict[str, Any]] = field(default_factory=list)
+    done: bool = False
+    cond: threading.Condition = field(default_factory=threading.Condition)
+
+    def add(self, kind: str, data: dict[str, Any]) -> None:
+        with self.cond:
+            self.events.append({"seq": len(self.events), "kind": kind, "data": data})
+            if kind == "run_finished":
+                self.done = True
+            self.cond.notify_all()
+
+    def since(self, after: int, wait: float) -> tuple[list[dict[str, Any]], bool]:
+        deadline = time.monotonic() + wait
+        with self.cond:
+            while len(self.events) <= after and not self.done:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                self.cond.wait(remaining)
+            return self.events[after:], self.done
+
+
+def request_to_json(req: RunRequest, **extra: Any) -> dict[str, Any]:
+    f = req.filters
+    return {
+        "plan_root": str(req.plan_root) if req.plan_root else None,
+        "event": req.event,
+        "filters": {
+            "tests": f.tests,
+            "variants": f.variants,
+            "kinds": f.kinds,
+            "targets": f.targets,
+            "builds_only": f.builds_only,
+        },
+        "station": req.station,
+        "trigger": req.trigger,
+        "priority": req.priority,
+        "repo": req.repo,
+        "ref": req.ref,
+        "commit": req.commit,
+        "requested_by": req.requested_by,
+        # No seed (repro sets it inside the daemon) and no trust fields: clients never choose a run's trust; the daemon sets it (D17).
+        **extra,
+    }
+
+
+def request_from_json(d: dict[str, Any], plan_root: Path) -> RunRequest:
+    return RunRequest(
+        plan_root=plan_root,
+        event=d.get("event") or "manual",
+        filters=Filters(**(d.get("filters") or {})),
+        station=d.get("station"),
+        trigger=d.get("trigger") or "api",
+        priority=d.get("priority") or "interactive",
+        repo=d.get("repo"),
+        ref=d.get("ref"),
+        commit=d.get("commit"),
+        requested_by=d.get("requested_by"),
+        trust=d.get("trust") or "trusted",
+        pr=d.get("pr"),
+        author=d.get("author"),
+        approval=d.get("approval"),
+        baseline_run=d.get("baseline_run"),
+        seed=d.get("seed"),
+        environments=d.get("environments"),
+        base_ref=d.get("base_ref"),
+    )

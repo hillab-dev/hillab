@@ -427,7 +427,7 @@ def _owner_change_offline(h: Home, name: str, what: str, token: str | None) -> d
         remove_owner,
         write_owner_record,
     )
-    from jigworks.sched.daemon import WriterBusy, WriterLock
+    from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
     try:
         writer = WriterLock(h).acquire(f"agent {what}")

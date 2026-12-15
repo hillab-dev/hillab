@@ -62,6 +62,11 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   `attempt_secrets.py`, `holds.py`); the run's state is in `sched/runstate.py`.
   `jigworks.sched.engine` still exports `Engine`, `RunRequest`, `RunError` and the other types
   imported from it.
+- `sched/daemon.py` is split the same way: agents and tunnels (`sched/agents.py`), interactive
+  leases (`leasing.py`), the dispatch, schedule and poll loops (`loops.py`), approvals
+  (`approvals.py`), and the index's writer lock (`writer_lock.py`). `Daemon` keeps its public
+  methods. `WriterBusy` and the other writer-lock errors are imported from
+  `jigworks.sched.writer_lock`, `ApprovalError` from `jigworks.sched.approvals`.
 - Core imports no plug-in: the import-linter contract has no exceptions left, and covers every
   core module (a test checks the list).
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020).

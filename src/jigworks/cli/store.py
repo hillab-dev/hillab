@@ -23,7 +23,7 @@ app.add_typer(store_app, name="store")
 def writer_or_exit(h: Home, who: str) -> Any:
     """The writer lock (the home's and, on PostgreSQL, the database's), not checking the store
     id (a rebuild is how an index of another results tree is fixed); exit 2 if it's held."""
-    from jigworks.sched.daemon import WriterBusy, WriterLock
+    from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
     try:
         return WriterLock(h).acquire(who, check_store=False)

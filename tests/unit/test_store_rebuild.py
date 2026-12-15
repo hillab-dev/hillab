@@ -17,13 +17,8 @@ from jigworks.principal import SYSTEM, local
 from jigworks.records.index import Index
 from jigworks.records.models import JobSummary, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
-from jigworks.sched.daemon import (
-    MISMATCH,
-    StoreMismatch,
-    WriterBusy,
-    WriterLock,
-)
 from jigworks.sched.stations import StationBook
+from jigworks.sched.writer_lock import MISMATCH, StoreMismatch, WriterBusy, WriterLock
 from jigworks.service.audit.sink import FileSink
 from jigworks.store import LOST, rebuild_index, settle_unfinished
 
@@ -175,7 +170,7 @@ def test_a_second_coordinator_on_the_same_database_is_refused(tmp_path):
 
 @pytest.mark.skipif(not PG, reason="PostgreSQL's connect wait")
 def test_an_unreachable_database_is_waited_for_then_refused(tmp_path, monkeypatch):
-    from jigworks.sched.daemon import StoreUnavailable
+    from jigworks.sched.writer_lock import StoreUnavailable
 
     home = Home.resolve(tmp_path / "h").ensure()
     monkeypatch.setenv("JIGWORKS_INDEX_URL", "postgresql+psycopg://x:y@127.0.0.1:9/none")
@@ -334,7 +329,7 @@ def test_get_store_from_a_running_daemon(home):
 # ------------------------------------------------------------------ M5 review
 def test_a_rebuild_cut_short_is_refused_until_rebuilt(home, monkeypatch):
     from jigworks.records import index as index_mod
-    from jigworks.sched.daemon import RebuildUnfinished
+    from jigworks.sched.writer_lock import RebuildUnfinished
 
     write_run(home, "r_1")
     tree = ResultsTree(home.results)

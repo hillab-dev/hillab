@@ -47,7 +47,8 @@ def daemon(
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
     """Start the queue, poller, scheduler and workers (foreground)."""
-    from jigworks.sched.daemon import Daemon, WriterBusy
+    from jigworks.sched.daemon import Daemon
+    from jigworks.sched.writer_lock import WriterBusy
 
     logging.basicConfig(
         level=logging.DEBUG if verbose else logging.INFO,

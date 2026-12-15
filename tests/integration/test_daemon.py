@@ -10,8 +10,9 @@ from jigworks.home import Config, RepoConfig
 from jigworks.records.index import Index
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.client import DaemonClient
-from jigworks.sched.daemon import Daemon, WriterBusy, WriterLock
+from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import RunRequest
+from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
 
 @pytest.fixture

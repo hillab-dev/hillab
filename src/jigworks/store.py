@@ -192,7 +192,7 @@ def claim_index(conn: Connection, store_id: str) -> None:
     from sqlalchemy import inspect as sa_inspect
 
     from jigworks.records.index import REBUILDING, meta_t
-    from jigworks.sched.daemon import (
+    from jigworks.sched.writer_lock import (
         MISMATCH,
         REBUILD_UNFINISHED,
         RebuildUnfinished,

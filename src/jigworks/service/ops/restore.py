@@ -435,7 +435,7 @@ def compare_counts(manifest: Manifest, got: dict[str, int]) -> dict[str, tuple[A
 def restore(home: Home, fileobj: IO[bytes], *, force: bool = False) -> Restored:
     """Restore the archive in ``fileobj`` into ``home`` and its index. Raises RestoreRefused
     (nothing changed) or BadArchive (nothing put in place)."""
-    from jigworks.sched.daemon import WriterBusy, WriterLock
+    from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
     home.root.mkdir(parents=True, exist_ok=True)
     try:

@@ -17,7 +17,8 @@ from jigworks.records.index import Index
 from jigworks.records.writer import ResultsTree
 from jigworks.remote import protocol
 from jigworks.remote.agent import station_json
-from jigworks.sched.daemon import ApprovalError, Daemon
+from jigworks.sched.approvals import ApprovalError
+from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.station.drivers.fake import FakeBoard
 from jigworks.util.env import run_env

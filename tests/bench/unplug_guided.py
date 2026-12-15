@@ -352,7 +352,7 @@ def main() -> int:
         return 0
     # One drill at a time, and nothing else writing to this Jigworks home (a second copy of
     # this script, a soak, a daemon): every run it started would exit at once.
-    from jigworks.sched.daemon import WriterBusy, WriterLock
+    from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
     try:
         if not daemon:  # with a daemon, the runs go through it

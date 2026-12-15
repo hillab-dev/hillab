@@ -767,7 +767,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         """Approve an untrusted commit (a fork PR head): its hardware jobs run (D17)."""
         import getpass
 
-        from jigworks.sched.daemon import ApprovalError, ApprovalForbidden
+        from jigworks.sched.approvals import ApprovalError, ApprovalForbidden
 
         by = token.name if tcp else (body.by or getpass.getuser())
         try:

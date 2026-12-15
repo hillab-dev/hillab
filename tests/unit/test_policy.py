@@ -458,7 +458,7 @@ def test_daemon_approval_by_a_maintainer_records_by_id(daemon):
     ],
 )
 def test_daemon_approval_follows_the_policy(daemon, role, author, pol, ok):
-    from jigworks.sched.daemon import ApprovalForbidden
+    from jigworks.sched.approvals import ApprovalForbidden
 
     cfg = config(pol)
     d = daemon(cfg)
@@ -477,7 +477,7 @@ def test_daemon_approval_follows_the_policy(daemon, role, author, pol, ok):
 
 
 def test_daemon_approval_by_pr_comment(daemon):
-    from jigworks.sched.daemon import ApprovalForbidden
+    from jigworks.sched.approvals import ApprovalForbidden
 
     d = daemon(config())
     waiting(d)
@@ -585,7 +585,7 @@ def test_a_pr_comment_approves_only_its_own_repos_runs(daemon, monkeypatch):
 
 
 def test_approving_a_commit_waiting_in_two_repos_needs_the_repo(daemon):
-    from jigworks.sched.daemon import ApprovalError
+    from jigworks.sched.approvals import ApprovalError
 
     d = daemon(config())
     waiting_in_both(d)

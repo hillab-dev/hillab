@@ -30,7 +30,7 @@ def override(
     from jigworks.records.override import OverrideRefused, apply_override
     from jigworks.records.writer import ResultsTree
     from jigworks.sched.client import DaemonClient, DaemonError
-    from jigworks.sched.daemon import WriterBusy, WriterLock
+    from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
     h = Home.resolve(home).ensure()
     by = getpass.getuser()

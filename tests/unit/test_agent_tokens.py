@@ -10,7 +10,9 @@ import pytest
 from jigworks.api.tokens import TokenEntry
 from jigworks.home import Config, LabConfig, RepoConfig
 from jigworks.principal import Principal, from_token, local
+from jigworks.sched import loops
 from jigworks.sched.daemon import Daemon
+from jigworks.sched.runstate import EventLog
 
 FW = "https://github.com/acme/fw"
 OTHER = "https://github.com/acme/other"
@@ -125,14 +127,14 @@ def test_the_engine_gets_the_runs_project(home, monkeypatch):
             seen["agents"] = build_agents()
 
         def prepare(self, req: Any) -> Any:
-            raise daemon_mod.RunError("stop here")
+            raise loops.RunError("stop here")
 
-    monkeypatch.setattr(daemon_mod, "Engine", Engine)
+    monkeypatch.setattr(loops, "Engine", Engine)
     d = Daemon(home, config(), None, poll=False)
     d.index = daemon_mod.Index(home.index_location)
     d.register_agent(worker(), principal=tok("w", projects=["fw"]))
     plan = home.root / "plan"
     plan.mkdir()
-    d.logs["r_1"] = daemon_mod.EventLog()
-    d._run("r_1", {"plan_root": str(plan), "repo": FW})  # a local directory: no project
+    d.logs["r_1"] = EventLog()
+    loops.run_one(d, "r_1", {"plan_root": str(plan), "repo": FW})  # a local directory: no project
     assert seen["agents"] == []
