@@ -105,6 +105,7 @@ def config_yaml(repo: Path, port: int) -> str:
     )
 
 
+@pytest.mark.plugin("audit")
 def test_the_restore_drill(home, fake_lab, project, tmp_path, monkeypatch, target_index):
     plan = project / "jigworks.yaml"
     plan.write_text(plan.read_text() + "events:\n  push:\n    branches: [main]\n    run: [unit]\n")

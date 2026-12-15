@@ -54,6 +54,7 @@ def bearer(secret: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {secret}"}
 
 
+@pytest.mark.plugin("audit")
 def test_the_daemon_audits_its_start_runs_leases_and_operators(daemon, home, project):
     assert kinds(home)[0] == "audit.started"
     assert isinstance(audit.current(), FileSink)
@@ -95,6 +96,7 @@ def test_the_daemon_audits_its_start_runs_leases_and_operators(daemon, home, pro
     assert verify(home.audit).problems == []
 
 
+@pytest.mark.plugin("audit")
 def test_only_admins_read_the_audit_log(daemon):
     api = TestClient(create_app(daemon, tcp=True))
     store = TokenStore(daemon.home.tokens)
@@ -173,6 +175,7 @@ def lab_failure(home) -> RunRecord:
     return run
 
 
+@pytest.mark.plugin("audit")
 def test_approve_and_override_fail_closed_without_the_audit_log(daemon, home):
     assert daemon.index is not None
     waiting = awaiting(home)
@@ -212,6 +215,7 @@ def test_approve_and_override_fail_closed_without_the_audit_log(daemon, home):
     assert overridden["project"] == daemon.config.project_of(REPO) != "plan-name"
 
 
+@pytest.mark.plugin("audit")
 def test_a_cut_log_is_noticed_at_start_and_a_changed_config_recorded(home, fake_lab):
     d = Daemon(home, config(), fake_lab, poll=False)
     d.start()
@@ -303,6 +307,7 @@ def test_the_config_digest_hmacs_literal_secrets_with_a_private_key(tmp_path):
     ) != config_digest(Config(repos=[RepoConfig(url=REPO, webhook_secret="hunter2")]), key)
 
 
+@pytest.mark.plugin("audit")
 def test_a_swapped_literal_secret_is_a_config_change_at_start(home, fake_lab):
     for secret in ("hunter2", "hunter3"):
         d = Daemon(
@@ -316,6 +321,7 @@ def test_a_swapped_literal_secret_is_a_config_change_at_start(home, fake_lab):
     assert stat.S_IMODE((home.audit / "digest.key").stat().st_mode) == 0o600
 
 
+@pytest.mark.plugin("audit")
 def test_override_and_approval_events_carry_the_runs_labs(home, fake_lab):
     from jigworks.home import LabConfig
     from jigworks.records.override import OverrideRefused, apply_override
@@ -389,6 +395,7 @@ def _blocked(home) -> None:
     home.audit.write_text("in the way")
 
 
+@pytest.mark.plugin("audit")
 def test_undrain_fails_closed_without_the_audit_log(daemon, home):
     api = TestClient(create_app(daemon, tcp=False))
     assert api.post("/stations/fake-bench~nrf-a/drain", json={"reason": "x"}).status_code == 200
@@ -400,6 +407,7 @@ def test_undrain_fails_closed_without_the_audit_log(daemon, home):
     assert daemon.stations.state("fake-bench/nrf-a") == "drained"
 
 
+@pytest.mark.plugin("audit")
 def test_offline_drain_undrain_override_and_secret_set_fail_closed(home, fake_lab):
     from typer.testing import CliRunner
 
@@ -457,6 +465,7 @@ def test_an_offline_override_finds_a_stations_lab_in_the_inventory(tmp_path):
     assert lab_of("nope") is None
 
 
+@pytest.mark.plugin("audit")
 def test_reconcile_matches_a_real_daemons_log_and_records(daemon, home, project):
     """The audit log and the results tree a real daemon wrote agree (decision 0018, section
     4); a lease event taken out of the log is a mismatch."""

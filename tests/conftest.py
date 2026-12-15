@@ -149,3 +149,16 @@ def project(tmp_path: Path, monkeypatch, fake_lab):
     for name in ("nrf-a", "nrf-b"):
         FakeBoard(name).update(boot_lines=["app ready"], responses={"ping": "pong"})
     return root
+
+
+def pytest_collection_modifyitems(config, items):
+    """``@pytest.mark.plugin("audit")``: skip when that plug-in isn't loaded (the core-only CI
+    job runs with ``JIGWORKS_PLUGINS=none``; decision 0020)."""
+    from jigworks import plugins
+
+    loaded = {p.name for p in plugins.installed()}
+    for item in items:
+        for mark in item.iter_markers("plugin"):
+            name = mark.args[0]
+            if name not in loaded:
+                item.add_marker(pytest.mark.skip(reason=f"needs the {name} plug-in"))

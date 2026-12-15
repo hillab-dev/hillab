@@ -146,6 +146,7 @@ def test_adopt_needs_a_token_that_can_register(tmp_path: Path):
         d.stop()
 
 
+@pytest.mark.plugin("audit")
 def test_adopt_and_disown_offline_write_the_owner_and_audit(tmp_path: Path):
     home = Home.resolve(tmp_path / "home").ensure()
     entry, _ = TokenStore(home.tokens).create("bench1", ["agent"], projects=["fw"])

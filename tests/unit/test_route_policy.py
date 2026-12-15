@@ -98,6 +98,7 @@ def stub_app():
 
 
 # ------------------------------------------------------------------ (a)
+@pytest.mark.plugin("audit")
 def test_every_route_declares_exactly_one_need():
     app = stub_app()
     seen: set[str] = set()
@@ -124,6 +125,7 @@ def test_every_route_declares_exactly_one_need():
             assert path in seen, f"{path} isn't among the routes walked"
 
 
+@pytest.mark.plugin("audit")
 def test_included_routes_name_their_scope_in_the_openapi_document():
     doc = stub_app().openapi()
     for path, method, action in (
@@ -300,6 +302,7 @@ BODY_CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
 }
 
 
+@pytest.mark.plugin("audit")
 def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
     out = person("outsider", world.cfg)
     # every action, but in project "other" and lab "other-bench" only
@@ -413,6 +416,7 @@ DEVELOPER_MAY = {("POST", "/jobs/{job_id}/repro"), ("POST", "/leases/{lease_id}/
 DEVELOPER_MAY |= {("POST", "/leases/{lease_id}/end")}
 
 
+@pytest.mark.plugin("audit")
 @pytest.mark.parametrize("role", ["viewer", "developer"])
 def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, home, role):
     """A viewer (or developer) of "demo" who is maintainer of "other" and lab-admin of

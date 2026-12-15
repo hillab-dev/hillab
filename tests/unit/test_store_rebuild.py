@@ -229,6 +229,7 @@ def test_the_daemon_adopts_and_settles_at_start(home, monkeypatch):
 
 
 # ------------------------------------------------------------------ audit, sessions, --check
+@pytest.mark.plugin("audit")
 def test_rebuild_refills_the_audit_tables_and_keeps_sessions(home):
     from sqlalchemy import func, insert, select
 
@@ -384,6 +385,7 @@ def test_a_damaged_run_or_record_is_skipped_and_reported(home):
     assert len(json.loads(r.output)["data"]["skipped"]) == 2
 
 
+@pytest.mark.plugin("audit")
 def test_a_rebuild_clears_audit_rows_and_another_trees_sessions(home, tmp_path):
     from sqlalchemy import func, insert, select
 

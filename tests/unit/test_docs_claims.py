@@ -80,6 +80,7 @@ def _commands() -> list[tuple[str, str, str | None]]:
     return out
 
 
+@pytest.mark.plugin("audit")
 def test_docs_name_only_existing_commands():
     tree = _cli_tree()
     missing = []

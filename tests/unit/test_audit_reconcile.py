@@ -341,6 +341,7 @@ def test_since_limits_both_sides(lab):
     assert r.window == at(3600) and r.checked["lease"] == 2 and r.checked["secret"] == 0
 
 
+@pytest.mark.plugin("audit")
 def test_a_pruned_log_counts_nothing_before_it_as_missing(tmp_path):
     lab = Lab(tmp_path / "home", first_prev="sha256:" + "0" * 64)  # its months before: gone
     lab.run("r0", -86400, trust="approved", commit=SHA, approval={"by": "a", "at": at(-86400)})
@@ -361,6 +362,7 @@ def test_a_pruned_log_counts_nothing_before_it_as_missing(tmp_path):
     assert "older months were pruned" in out.output and f"starts at {at(0)}" in out.output
 
 
+@pytest.mark.plugin("audit")
 def test_an_empty_log_checks_nothing(tmp_path):
     lab = Lab(tmp_path / "home")
     lab.run("r1", 10)
@@ -372,6 +374,7 @@ def test_an_empty_log_checks_nothing(tmp_path):
 
 
 # ---------------------------------------------------------------------- the command
+@pytest.mark.plugin("audit")
 def test_the_command_lists_mismatches_and_exits_1_and_its_json(lab):
     lab.run("r1", 10)
     lab.attempt("r1", "j1", 11)

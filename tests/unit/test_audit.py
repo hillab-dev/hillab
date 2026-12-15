@@ -582,6 +582,7 @@ def test_every_kind_is_emitted_somewhere():
 
 
 # ------------------------------------------------------------------ jigworks audit
+@pytest.mark.plugin("audit")
 def test_the_cli_lists_filters_and_escapes(tmp_path):
     home = tmp_path / "home"
     d = home / "audit"
@@ -623,6 +624,7 @@ def test_the_cli_lists_filters_and_escapes(tmp_path):
     assert r.exit_code == 1 and "BROKEN" in r.stdout
 
 
+@pytest.mark.plugin("audit")
 def test_offline_token_commands_are_audited_and_fail_closed(tmp_path):
     home = tmp_path / "home"
     runner = CliRunner()

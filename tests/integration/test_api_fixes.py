@@ -76,6 +76,7 @@ def audit_events(home) -> list[dict]:
     return [json.loads(x) for p in files(home.audit) for x in p.read_text().splitlines()]
 
 
+@pytest.mark.plugin("audit")
 def test_refused_station_operations_are_audited_as_refused(daemon, home):
     """A token for another lab may not drain, undrain or requalify: each refusal is recorded
     as the operation's own kind with outcome refused and the reason."""
@@ -165,6 +166,7 @@ def test_post_runs_validates_ref_and_commit_as_submit_does(home):
 
 
 # ------------------------------------------------------------------ refused required actions
+@pytest.mark.plugin("audit")
 def test_a_token_override_refused_by_the_route_is_audited(home, fake_lab):
     """The override route's own check (a token for another project) records run.overridden,
     refused, with the run's project."""
@@ -193,6 +195,7 @@ def test_a_token_override_refused_by_the_route_is_audited(home, fake_lab):
     ]
 
 
+@pytest.mark.plugin("audit")
 @pytest.mark.parametrize(
     ("method", "path", "body", "kind"),
     [

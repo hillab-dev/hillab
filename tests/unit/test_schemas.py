@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from jigworks.plan.schema import SCHEMAS, render
 
 SCHEMA_DIR = Path(__file__).parents[2] / "schemas"
@@ -17,6 +19,7 @@ def test_committed_schemas_are_fresh():
     assert not stale, f"regenerate with: python -m jigworks.plan.schema  (stale: {stale})"
 
 
+@pytest.mark.plugin("audit")
 def test_committed_openapi_is_fresh():
     from jigworks.api.app import openapi_document
 
@@ -25,6 +28,7 @@ def test_committed_openapi_is_fresh():
     )
 
 
+@pytest.mark.plugin("audit")
 def test_api_reference_is_fresh():
     from jigworks.api.reference import api_reference
 

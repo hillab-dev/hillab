@@ -269,6 +269,7 @@ def test_interrupt_stops_running_tests_and_runs_teardown(project, home, fake_lab
     assert engine.stations.state(hw.station_id) == "ready"
 
 
+@pytest.mark.plugin("audit")
 def test_a_local_run_audits_its_leases_and_reconciles(project, tmp_path, fake_lab):
     """`jigworks run` with no daemon writes the home's audit log like the daemon would: its
     leases (with their attempt), so `audit reconcile` finds them."""

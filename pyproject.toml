@@ -90,6 +90,7 @@ timeout = 60
 markers = [
   "e2e_qemu: needs a Zephyr SDK, west and QEMU",
   "bench: needs the reference bench hardware",
+  "plugin(name): needs that plug-in loaded; skipped under JIGWORKS_PLUGINS without it (decision 0020)",
 ]
 addopts = "-m 'not e2e_qemu and not bench'"
 

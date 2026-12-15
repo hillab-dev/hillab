@@ -6,6 +6,27 @@ on:
   pull_request:
 
 jobs:
+  core-only:
+    # Decision 0020: core works with no plug-in loaded. Tests marked plugin("name") skip here
+    # and run in the other jobs; the skip count is printed so a jump shows in review.
+    runs-on: ubuntu-latest
+    env:
+      JIGWORKS_PLUGINS: none
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv sync --group dev --extra mcp
+      - name: simulated networks (the netns helper, D30)
+        run: |
+          sudo "$(uv run which jigworks)" netns install
+          uv run jigworks netns check
+      - name: tests (pipefail: pytest's exit code, not tee's)
+        shell: bash
+        run: uv run pytest -rs | tee pytest.log
+      - name: tests skipped for want of a plug-in
+        run: grep -c "needs the .* plug-in" pytest.log || true
   test:
     runs-on: ubuntu-latest
     strategy:

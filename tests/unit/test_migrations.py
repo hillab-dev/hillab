@@ -153,12 +153,14 @@ def test_a_version_1_index_is_migrated_on_either_backend(index_location):
     assert "emulated" in {c["name"] for c in sa_inspect(idx.engine).get_columns("attempt")}
 
 
+@pytest.mark.plugin("audit")
 def test_every_table_on_the_index_engine_is_made_by_migrate(index_location):
     idx = Index(index_location)
     names = set(sa_inspect(idx.engine).get_table_names())
     assert {"audit", "audit_lab", "audit_file", "session", "run", "meta"} <= names
 
 
+@pytest.mark.plugin("audit")
 def test_a_v2_index_gains_the_audit_and_session_tables(tmp_path):
     path = v2_index(tmp_path)
     idx = Index(path)

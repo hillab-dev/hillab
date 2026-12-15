@@ -298,6 +298,7 @@ def test_a_tampered_or_incomplete_archive_is_refused(tmp_path):
 
 
 # ------------------------------------------------------------------ restore
+@pytest.mark.plugin("audit")
 def test_restore_sets_modes_and_refuses_a_non_empty_home(tmp_path):
     h = make_home(tmp_path / "home")
     for p in (h.tokens, h.secrets / "p" / "KEY.value", *files(h.audit)):
@@ -349,6 +350,7 @@ def test_restore_settles_unfinished_runs(tmp_path):
     assert run.outcome == "error" and m.created in (run.message or "")
 
 
+@pytest.mark.plugin("audit")
 def test_home_restored_that_cannot_be_written_fails_the_restore(tmp_path, monkeypatch):
     h = make_home(tmp_path / "home")
     raw, _ = take(h)
@@ -364,6 +366,7 @@ def test_home_restored_that_cannot_be_written_fails_the_restore(tmp_path, monkey
     assert (target.results / "runs" / "run-done" / "run.json").exists()
 
 
+@pytest.mark.plugin("audit")
 def test_the_cli_restores_and_reports(tmp_path):
     h = make_home(tmp_path / "home")
     out = tmp_path / "b.tgz"
@@ -404,6 +407,7 @@ def test_drop_all_tables_covers_every_jigworks_metadata(index_location):
         e.dispose()
 
 
+@pytest.mark.plugin("audit")
 def test_every_metadata_in_the_source_is_dropped():
     """A new MetaData() somewhere must join jigworks_metadata(), or --force leaves its tables."""
     found = []
