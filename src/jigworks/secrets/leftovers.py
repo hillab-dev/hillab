@@ -26,7 +26,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from jigworks.home import Config, Home
+    from jigworks.home import Home
+    from jigworks.secrets import Source
 
 log = logging.getLogger(__name__)
 
@@ -52,13 +53,14 @@ def unmark(attempt_dir: Path) -> None:
     marker(attempt_dir).unlink(missing_ok=True)
 
 
-def recover(home: Home, config: Config) -> list[str]:
+def recover(home: Home, source: Source | None) -> list[str]:
     """At daemon start: every attempt a dead daemon left with secrets and no redaction, redacted
-    (or its files removed); stale pending records and secrets' directories removed. Returns the
-    attempt directories handled. Never raises."""
+    with the values ``source`` (the secrets plug-in's) reads now, or its files removed (no
+    source: no secrets plug-in loaded); stale pending records and secrets' directories removed.
+    Returns the attempt directories handled. Never raises."""
     done: list[str] = []
     try:
-        done = _attempts(home, config)
+        done = _attempts(home, source)
     except Exception as e:  # pragma: no cover - start-up goes on; logged
         log.warning("secrets: checking attempts left by a stopped daemon failed: %s", e)
     with contextlib.suppress(Exception):
@@ -66,14 +68,13 @@ def recover(home: Home, config: Config) -> list[str]:
     return done
 
 
-def _attempts(home: Home, config: Config) -> list[str]:
-    from jigworks.service.secrets import Broker, best_effort
-    from jigworks.service.secrets.redact import Redactor
+def _attempts(home: Home, src: Source | None) -> list[str]:
+    from jigworks.secrets import best_effort
+    from jigworks.secrets.redact import Redactor
 
     runs = home.results / "runs"
     if not runs.is_dir():
         return []
-    src = Broker(config, home).source()
     done: list[str] = []
     for m in sorted(runs.glob(f"*/jobs/*/{MARKER}*")):
         n = m.name.removeprefix(MARKER)
@@ -179,7 +180,7 @@ _TEMP = re.compile(re.escape(TEMP_PREFIX) + r"(\d+)-")
 def sweep_temp(root: Path | None = None) -> list[Path]:
     """Secrets' directories (deliver.py) of processes that are gone (a killed daemon or
     worker): overwritten and removed. A live process's are kept."""
-    from jigworks.service.secrets.deliver import wipe
+    from jigworks.secrets.deliver import wipe
 
     root = Path(root or tempfile.gettempdir())
     gone: list[Path] = []

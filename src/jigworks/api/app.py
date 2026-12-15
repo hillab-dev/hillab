@@ -912,7 +912,6 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         auth_routes,
         history_routes,
         ops_routes,
-        secrets_routes,
         store_routes,
         submit_routes,
     )
@@ -920,7 +919,6 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     _document_scopes(app.routes)
     for routes in (
         auth_routes,
-        secrets_routes,
         submit_routes,
         history_routes,
         store_routes,

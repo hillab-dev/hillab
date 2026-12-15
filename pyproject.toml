@@ -46,6 +46,7 @@ jigworks = "jigworks.cli:main"
 
 [project.entry-points."jigworks.plugins"]
 audit = "jigworks.service.audit.plugin:plugin"
+secrets = "jigworks.service.secrets.plugin:plugin"
 
 [dependency-groups]
 dev = [
@@ -140,14 +141,10 @@ ignore_imports = [
     "jigworks.api.auth_routes -> jigworks.service.auth.sessions",
     "jigworks.api.history_routes -> jigworks.service.auth.policy",
     "jigworks.api.ops_routes -> jigworks.service.ops.health",
-    "jigworks.api.secrets_routes -> jigworks.service.auth.policy",
-    "jigworks.api.secrets_routes -> jigworks.service.secrets.manage",
-    "jigworks.api.secrets_routes -> jigworks.service.secrets.store",
     "jigworks.api.store_routes -> jigworks.service.store",
     "jigworks.api.submit_routes -> jigworks.integrations.webhooks",
     "jigworks.api.submit_routes -> jigworks.service.auth.policy",
     "jigworks.api.visibility -> jigworks.service.auth.policy",
-    "jigworks.build.runner -> jigworks.service.secrets.deliver",
     "jigworks.cli.agent -> jigworks.service.workers.jobs",
     "jigworks.cli.agent -> jigworks.service.workers.sandbox",
     "jigworks.cli.common -> jigworks.service.store",
@@ -158,15 +155,12 @@ ignore_imports = [
     "jigworks.cli.ops -> jigworks.service.ops.restore",
     "jigworks.cli.override -> jigworks.integrations.publish",
     "jigworks.cli.report -> jigworks.service.store",
-    "jigworks.cli.secret -> jigworks.service.secrets.manage",
-    "jigworks.cli.secret -> jigworks.service.secrets.store",
     "jigworks.cli.store -> jigworks.service.store",
     "jigworks.cli.store -> jigworks.service.store.pull",
     "jigworks.cli.store -> jigworks.service.store.s3",
     "jigworks.cli.submit -> jigworks.integrations.webhooks",
     "jigworks.home -> jigworks.service.auth.oidc",
     "jigworks.home -> jigworks.service.auth.roles",
-    "jigworks.home -> jigworks.service.secrets",
     "jigworks.records.index -> jigworks.service.auth.sessions",
     "jigworks.records.migrations -> jigworks.service.auth.sessions",
     "jigworks.records.override -> jigworks.service.auth.policy",
@@ -183,17 +177,10 @@ ignore_imports = [
     "jigworks.sched.daemon -> jigworks.service.auth.sessions",
     "jigworks.sched.daemon -> jigworks.service.fairshare",
     "jigworks.sched.daemon -> jigworks.service.ops",
-    "jigworks.sched.daemon -> jigworks.service.secrets",
-    "jigworks.sched.daemon -> jigworks.service.secrets.leftovers",
     "jigworks.sched.daemon -> jigworks.service.store",
     "jigworks.sched.daemon -> jigworks.service.workers.grants",
     "jigworks.sched.engine -> jigworks.integrations.gitnotes",
     "jigworks.sched.engine -> jigworks.integrations.publish",
     "jigworks.sched.engine -> jigworks.service.fairshare",
-    "jigworks.sched.engine -> jigworks.service.secrets",
-    "jigworks.sched.engine -> jigworks.service.secrets.deliver",
-    "jigworks.sched.engine -> jigworks.service.secrets.leftovers",
-    "jigworks.sched.engine -> jigworks.service.secrets.redact",
-    "jigworks.sched.executor -> jigworks.service.secrets.deliver",
     "jigworks.sched.stations -> jigworks.service.fairshare",
 ]

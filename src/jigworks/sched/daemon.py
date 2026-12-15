@@ -387,11 +387,11 @@ class Daemon:
 
         self.grants = Grants()  # attempts' tokens for the station proxy (decision 0015)
         # people's sessions and secrets for trusted runs (decision 0016)
+        from jigworks.secrets import Broker
         from jigworks.service.auth.sessions import SessionStore
-        from jigworks.service.secrets import Broker
 
         self.sessions: SessionStore | None = SessionStore(self) if config.auth else None
-        self.secrets: Broker = Broker(config, self.home)
+        self.secrets: Broker = plugins.secrets_broker(config, self.home)
         self.agents_dir = self.home.root / "agents"
         self._load_agent_files()
 
@@ -415,9 +415,11 @@ class Daemon:
         # the writer's advisory lock, the store id, lost runs, the mirror (stream S)
         store_hooks.on_start(self)
         plugins.on_start(self)  # audit: the chain's tail checked, old months pruned, audit.started
-        from jigworks.service.secrets.leftovers import recover
+        from jigworks.secrets.leftovers import recover
 
-        recover(self.home, self.config)  # before anything serves or reruns them (0016, 5.3)
+        recover(
+            self.home, self.secrets.source()
+        )  # before anything serves or reruns them (0016, 5.3)
         store_hooks.on_ready(self)  # the mirror: only once leftovers are redacted
         n = self.index.requeue_running()
         if n:
@@ -1185,10 +1187,9 @@ class Daemon:
             # secrets go to configured repos' runs only, never a local directory's (one cloned
             # by path for a repro, say: decision 0016, section 5.1)
             from jigworks.service.auth.policy import repo_config
-            from jigworks.service.secrets import Broker
 
             configured = repo_config(self.config, body.get("repo")) is not None
-            engine.secrets = self.secrets if configured else Broker()
+            engine.secrets = self.secrets if configured else self.secrets.empty()
             self.engines[run_id] = engine
             prepared = engine.prepare(req)
             engine.execute(prepared)

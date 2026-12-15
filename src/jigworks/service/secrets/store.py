@@ -12,8 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from jigworks.home import SecretConfig
+from jigworks.secrets import NAME
 
-NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 PROJECT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 
 

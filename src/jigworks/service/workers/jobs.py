@@ -102,7 +102,7 @@ class AgentJobs:
         """At start: what a killed worker left (secrets/leftovers.recover_worker): attempt
         directories with no record, which may hold unredacted output, and its secrets' temporary
         directories."""
-        from jigworks.service.secrets.leftovers import recover_worker
+        from jigworks.secrets.leftovers import recover_worker
 
         return recover_worker(self.root)
 
@@ -132,7 +132,7 @@ class AgentJobs:
         spec, a traceback); refused (409 secrets_refused) for an untrusted or sandboxed job,
         whatever the coordinator decided."""
         from jigworks.remote.protocol import SECRETS
-        from jigworks.service.secrets import REFUSED, Delivery
+        from jigworks.secrets import REFUSED, Delivery
 
         raw = body.pop(SECRETS, None)
         if not raw:
@@ -227,7 +227,7 @@ class AgentJobs:
         if secrets:
             # until the redaction pass ends: a worker killed in between has its attempt
             # removed at its next start (secrets.leftovers.recover_worker), record or not
-            from jigworks.service.secrets.leftovers import mark_worker_attempt
+            from jigworks.secrets.leftovers import mark_worker_attempt
 
             pending = mark_worker_attempt(
                 self.root, str(body.get("run_id")), str(body.get("job_id")), job.id
@@ -269,8 +269,8 @@ class AgentJobs:
     def _redact(self, job: AgentJob, record: TestRecord, secrets: list[Any]) -> TestRecord:
         """The worker's redaction pass (decision 0016, section 5.3): its attachments and the
         record, before the coordinator fetches them; the record names the secrets it got."""
-        from jigworks.service.secrets import best_effort
-        from jigworks.service.secrets.redact import Redactor
+        from jigworks.secrets import best_effort
+        from jigworks.secrets.redact import Redactor
 
         r = Redactor([(d.name, d.value) for d in secrets])
         found: set[str] = set()
@@ -284,7 +284,7 @@ class AgentJobs:
 
             atomic_write_text(job.attempt_dir / "record.json", clean.model_dump_json(indent=2))
         # in the job's result: this worker's audit has no sink, the coordinator's records it
-        from jigworks.service.secrets import WORKER_REDACTED
+        from jigworks.secrets import WORKER_REDACTED
 
         clean.environment[WORKER_REDACTED] = sorted(found)
         if found:
@@ -369,7 +369,7 @@ class AgentJobs:
             ctx.sandbox = wrap
             if self.sandbox is not None and self.sandbox.cfg.yocto_mirrors:
                 ctx.yocto_mirrors = Path(self.sandbox.cfg.yocto_mirrors).expanduser()
-        from jigworks.service.secrets.deliver import delivered
+        from jigworks.secrets.deliver import delivered
 
         # never with a sandbox: secrets were refused at start for such a job
         with delivered([] if wrap is not None else list(secrets or [])) as ctx.secrets:
@@ -494,7 +494,7 @@ class AgentJobs:
         # the coordinator's provenance of the source (toolchain pin, its tools) beside this
         # machine's own, which the build ran with
         ctx.environment = {**dict(body.get("environment") or {}), **ctx.environment}
-        from jigworks.service.secrets.deliver import delivered
+        from jigworks.secrets.deliver import delivered
 
         # never with a sandbox: secrets were refused at start for such a job
         with delivered([] if wrap is not None else secrets) as ctx.secrets:
@@ -558,11 +558,11 @@ class AgentJobs:
                 raise JobError(409, "an untrusted attempt needs a worker with a sandbox")
             # nothing secret reaches a sandbox (refused at start; checked again here)
             if secrets:
-                from jigworks.service.secrets import REFUSED
+                from jigworks.secrets import REFUSED
 
                 raise JobError(409, "secrets refused: the attempt would be sandboxed", REFUSED)
             return self._sandboxed(job, spec, results, env, Path(str(root)))
-        from jigworks.service.secrets.deliver import delivered
+        from jigworks.secrets.deliver import delivered
         from jigworks.util.env import run_env
 
         # this machine's secrets (its own token to the coordinator) stay out, as on the daemon

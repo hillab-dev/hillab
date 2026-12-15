@@ -18,10 +18,10 @@ from typer.testing import CliRunner
 
 from jigworks import audit
 from jigworks.home import Config, Home, RepoConfig, SecretConfig
+from jigworks.secrets.deliver import CONTAINER_DIR, delivered, mount_args
+from jigworks.secrets.redact import Redactor
 from jigworks.service.secrets import Delivery
 from jigworks.service.secrets.binding import RunFacts, mirror_git, why_not, worker_ok
-from jigworks.service.secrets.deliver import CONTAINER_DIR, delivered, mount_args
-from jigworks.service.secrets.redact import Redactor
 from jigworks.service.secrets.store import SecretStore
 from jigworks.util.env import run_env, secret_names
 
@@ -94,6 +94,7 @@ def test_scanning_finds_without_changing(tmp_path):
 
 
 # ------------------------------------------------------------------ config
+@pytest.mark.plugin("secrets")
 def test_config_refuses_literal_values_open_files_and_unbound_secrets(tmp_path):
     loose = tmp_path / "k.pem"
     loose.write_text("x")
@@ -331,6 +332,7 @@ def test_a_worker_takes_the_values_out_of_the_body(tmp_path):
 
 
 # ------------------------------------------------------------------ jigworks secret
+@pytest.mark.plugin("secrets")
 def test_secret_set_reads_stdin_never_an_argument_and_is_audited(tmp_path):
     from jigworks.cli import app
 
@@ -380,6 +382,7 @@ def test_a_secret_that_cant_be_audited_isnt_set(tmp_path):
 
 
 # ------------------------------------------------------------------ the API
+@pytest.mark.plugin("secrets")
 def test_the_api_lists_sets_and_removes_but_never_returns_a_value(tmp_path, monkeypatch):
     from jigworks.api.app import create_app
     from jigworks.api.tokens import TokenStore
@@ -502,10 +505,10 @@ def test_a_refused_secret_set_or_remove_is_audited_as_refused(tmp_path):
 
     from fastapi import FastAPI
 
-    from jigworks.api import secrets_routes
     from jigworks.home import ApiConfig, AuthConfig, ProviderConfig, RolesConfig
     from jigworks.principal import Principal
     from jigworks.service.auth import roles
+    from jigworks.service.secrets import routes as secrets_routes
 
     cfg = Config(
         api=ApiConfig(listen="127.0.0.1:8780"),
@@ -580,7 +583,7 @@ def test_a_killed_daemons_secrets_dirs_are_swept_and_a_live_ones_kept(tmp_path):
     import os
     import time
 
-    from jigworks.service.secrets.leftovers import sweep_temp
+    from jigworks.secrets.leftovers import sweep_temp
 
     with delivered([Delivery("CERT", VALUE, "file")]) as given:
         assert given.dir is not None and given.dir.name.startswith(f"jw-secrets-{os.getpid()}-")
@@ -661,7 +664,7 @@ def test_a_workers_start_removes_its_recordless_attempts_and_dead_secrets_dirs(
 def test_a_workers_start_removes_an_attempt_killed_between_its_record_and_redaction(tmp_path):
     """A worker killed after the test wrote record.json but before the redaction pass: the
     attempt has a record, but its mark is still there, so the next start removes it."""
-    from jigworks.service.secrets.leftovers import mark_worker_attempt
+    from jigworks.secrets.leftovers import mark_worker_attempt
     from jigworks.service.workers.jobs import AgentJobs
 
     home = Home.resolve(tmp_path / "home").ensure()
@@ -697,6 +700,7 @@ def test_the_worker_command_recovers_before_it_takes_jobs(tmp_path, monkeypatch)
     assert called == [home.resolve() / "agent" / "jobs"]
 
 
+@pytest.mark.plugin("secrets")
 @pytest.mark.parametrize("pattern", ["main", "v*", "*", "refs/heads/", "refs/*", "heads/main"])
 def test_a_secrets_refs_must_be_full_ref_patterns(pattern):
     """R-S4: a short pattern (``main``) matched a tag named ``main`` as well as the branch."""
@@ -721,6 +725,7 @@ def test_a_short_ref_pattern_matches_nothing_and_a_runs_ref_is_one_full_ref():
     assert why is not None and "matches none of its refs" in why
 
 
+@pytest.mark.plugin("secrets")
 def test_secret_set_refuses_a_short_ref(tmp_path):
     """R-S4: ``jigworks secret set --ref main`` (and the API's set) is refused."""
     from jigworks.cli import app

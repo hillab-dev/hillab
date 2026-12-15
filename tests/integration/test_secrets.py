@@ -203,6 +203,7 @@ def leaks(root: Path, values: list[str]) -> list[str]:
 
 
 # ------------------------------------------------------------------ here, on the coordinator
+@pytest.mark.plugin("secrets")
 def test_a_trusted_run_gets_its_secrets_and_nothing_keeps_them(project, home, tmp_path, probe):
     engine = Engine(home, config(tmp_path))
     events: list = []
@@ -235,6 +236,7 @@ def test_a_trusted_run_gets_its_secrets_and_nothing_keeps_them(project, home, tm
     assert engine.secrets.live() == []
 
 
+@pytest.mark.plugin("secrets")
 @pytest.mark.parametrize("trust", ["untrusted", "approved"])
 def test_an_untrusted_or_approved_run_asking_for_a_secret_is_broken(
     trust, project, home, tmp_path, probe
@@ -252,6 +254,7 @@ def test_an_untrusted_or_approved_run_asking_for_a_secret_is_broken(
     assert [e["outcome"] for e in audited if e["kind"] == "secret.refused"] == ["refused"]
 
 
+@pytest.mark.plugin("secrets")
 def test_a_local_directorys_run_gets_no_secret(project, home, tmp_path, probe):
     engine = Engine(home, config(tmp_path))
     run = engine.execute(engine.prepare(request(project, repo=None)))
@@ -260,6 +263,7 @@ def test_a_local_directorys_run_gets_no_secret(project, home, tmp_path, probe):
     assert not probe.exists()
 
 
+@pytest.mark.plugin("secrets")
 def test_a_binding_mismatch_names_the_condition(project, home, tmp_path, probe):
     engine = Engine(home, config(tmp_path))
     run = engine.execute(engine.prepare(request(project, event="manual")))
@@ -273,6 +277,7 @@ def test_a_binding_mismatch_names_the_condition(project, home, tmp_path, probe):
     assert not probe.exists()
 
 
+@pytest.mark.plugin("secrets")
 def test_an_unknown_or_missing_secret_breaks_the_job(project, home, tmp_path, monkeypatch, probe):
     add_probe(project, "[NOPE]")
     engine = Engine(home, config(tmp_path))
@@ -288,6 +293,7 @@ def test_an_unknown_or_missing_secret_breaks_the_job(project, home, tmp_path, mo
     assert ENV_VAR in rec.diagnoses[0].message
 
 
+@pytest.mark.plugin("secrets")
 def test_a_rotated_value_applies_to_the_next_retry(project, home, tmp_path, monkeypatch):
     out = tmp_path / "probe-out.json"
     monkeypatch.setenv("PROBE_OUT", str(out))
@@ -307,6 +313,7 @@ def test_a_rotated_value_applies_to_the_next_retry(project, home, tmp_path, monk
     assert second["env"] == sha("rotated-value-for-the-next-try-42")
 
 
+@pytest.mark.plugin("secrets")
 def test_an_audit_that_cant_be_written_gives_no_secret(project, home, tmp_path, probe):
     class Down:
         def write(self, event, required):
@@ -325,6 +332,7 @@ def test_an_audit_that_cant_be_written_gives_no_secret(project, home, tmp_path, 
     assert not probe.exists()
 
 
+@pytest.mark.plugin("secrets")
 def test_a_build_gets_its_secret_and_an_artifact_holding_it_is_flagged(
     project, home, tmp_path, monkeypatch
 ):
@@ -366,6 +374,7 @@ def worker_ref(lb, secrets: bool = True) -> BuildAgent:
     return BuildAgent(lb.agent.name, lb.url, lb.agent.key, [], [], ["sims"], None, False, secrets)
 
 
+@pytest.mark.plugin("secrets")
 def test_a_worker_gets_the_values_in_the_body_and_keeps_none(project, home, tmp_path, probe):
     with loopback_agent(Inventory(), tmp_path / "w", name="w1", tunnel=False, runs=["sims"]) as lb:
         assert lb.agent.info()["secrets"] is True
@@ -393,6 +402,7 @@ def test_a_worker_gets_the_values_in_the_body_and_keeps_none(project, home, tmp_
     assert delivered["details"]["worker"] == "w1"
 
 
+@pytest.mark.plugin("secrets")
 def test_a_job_with_secrets_goes_only_to_a_worker_that_takes_them(project, home, tmp_path, probe):
     with loopback_agent(Inventory(), tmp_path / "w", name="w1", tunnel=False, runs=["sims"]) as lb:
         ref = worker_ref(lb, secrets=False)
@@ -406,6 +416,7 @@ def test_a_job_with_secrets_goes_only_to_a_worker_that_takes_them(project, home,
     assert "takes secrets" in rec.diagnoses[0].message
 
 
+@pytest.mark.plugin("secrets")
 def test_a_secret_pinned_to_workers_never_runs_elsewhere(project, home, tmp_path, probe):
     with loopback_agent(Inventory(), tmp_path / "w", name="w1", tunnel=False, runs=["sims"]) as lb:
         ref = worker_ref(lb)
@@ -418,6 +429,7 @@ def test_a_secret_pinned_to_workers_never_runs_elsewhere(project, home, tmp_path
     assert not probe.exists()
 
 
+@pytest.mark.plugin("secrets")
 def test_a_worker_refusing_secrets_breaks_the_job(project, home, tmp_path, probe):
     """Defence in depth: the coordinator thinks it takes them; it was started --no-secrets."""
     with loopback_agent(Inventory(), tmp_path / "w", name="w1", tunnel=False, runs=["sims"]) as lb:
@@ -471,6 +483,7 @@ def test_a_sandboxed_worker_refuses_secrets_a_wrong_coordinator_sends(
 
 
 # ------------------------------------------------------------------ review fixes (M4)
+@pytest.mark.plugin("secrets")
 def test_a_run_claiming_push_with_a_commit_not_on_the_ref_gets_no_secret(
     project, home, tmp_path, probe
 ):
@@ -484,6 +497,7 @@ def test_a_run_claiming_push_with_a_commit_not_on_the_ref_gets_no_secret(
     assert not probe.exists()
 
 
+@pytest.mark.plugin("secrets")
 def test_a_plan_root_run_is_a_local_directorys_whatever_repo_it_names(
     project, home, tmp_path, probe
 ):
@@ -498,6 +512,7 @@ def test_a_plan_root_run_is_a_local_directorys_whatever_repo_it_names(
     assert not probe.exists()
 
 
+@pytest.mark.plugin("secrets")
 def test_a_run_of_a_repo_config_doesnt_list_gets_no_secret(project, home, tmp_path, probe):
     """Not even a secret for every project (``projects: "*"``): a repo of the requester's
     choosing, or a local path ``jigworks repro`` clones, isn't a configured repo's (review:
@@ -511,13 +526,14 @@ def test_a_run_of_a_repo_config_doesnt_list_gets_no_secret(project, home, tmp_pa
     assert not probe.exists()
 
 
+@pytest.mark.plugin("secrets")
 def test_an_attempts_files_are_redacted_before_its_record_exists(
     project, home, tmp_path, probe, monkeypatch
 ):
     """The API serves an attempt's files once its record.json exists: never before the
     redaction pass, and the test process's own record isn't written there (review: secrets
     #3)."""
-    from jigworks.service.secrets.leftovers import marker
+    from jigworks.secrets.leftovers import marker
 
     seen: list = []
     after, write = Engine._after_secrets, ResultsTree.write_record
@@ -547,6 +563,7 @@ def test_an_attempts_files_are_redacted_before_its_record_exists(
     assert "***SIGNING_KEY***" in next(job_dir.rglob("command.log")).read_text()
 
 
+@pytest.mark.plugin("secrets")
 def test_a_killed_daemons_unredacted_attempt_is_redacted_when_it_starts(
     home, tmp_path, monkeypatch
 ):
@@ -554,7 +571,7 @@ def test_a_killed_daemons_unredacted_attempt_is_redacted_when_it_starts(
     values, or removed if one can't be read, before the daemon serves anything (review:
     secrets #3, #7b)."""
     from jigworks.sched.daemon import Daemon
-    from jigworks.service.secrets.leftovers import mark
+    from jigworks.secrets.leftovers import mark
 
     monkeypatch.setenv(ENV_VAR, VALUE)
     tree = ResultsTree(home.results)
@@ -579,6 +596,7 @@ def test_a_killed_daemons_unredacted_attempt_is_redacted_when_it_starts(
         daemon.stop()
 
 
+@pytest.mark.plugin("secrets")
 def test_a_test_run_where_its_build_ran_gets_secrets_only_from_a_worker_that_takes_them(
     project, home, tmp_path, probe
 ):
@@ -604,6 +622,7 @@ def test_a_test_run_where_its_build_ran_gets_secrets_only_from_a_worker_that_tak
     assert report["env"] == sha(VALUE)
 
 
+@pytest.mark.plugin("secrets")
 def test_a_workers_redaction_is_audited_by_the_coordinator(project, home, tmp_path, probe):
     """The worker's audit has no sink: it names what it redacted in the job's result, the
     coordinator records secret.redacted (review: audit #8)."""
@@ -629,6 +648,7 @@ def test_a_workers_redaction_is_audited_by_the_coordinator(project, home, tmp_pa
     assert "secrets_redacted" not in rec.environment
 
 
+@pytest.mark.plugin("secrets")
 def test_reconcile_ties_each_delivery_to_its_attempts_record(project, home, tmp_path, probe):
     """`audit reconcile` (decision 0018, section 4): the record's secrets and the delivery's
     names agree; a record that says otherwise is a mismatch."""

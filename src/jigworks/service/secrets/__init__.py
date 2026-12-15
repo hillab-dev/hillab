@@ -13,68 +13,29 @@ can be another source later.
 
 from __future__ import annotations
 
-import contextlib
 import os
 import stat
 import threading
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+from jigworks.secrets import (  # noqa: F401 (core's, re-exported for the plug-in's callers)
+    MISSING,
+    NOT_BOUND,
+    NOT_CONFIGURED,
+    REFUSED,
+    UNKNOWN,
+    WORKER_REDACTED,
+    Delivery,
+    SecretRefused,
+    best_effort,
+    job_secrets,
+)
 
 if TYPE_CHECKING:
     from jigworks.home import Config, Home, SecretConfig
     from jigworks.service.secrets.binding import RunFacts
     from jigworks.service.secrets.store import SecretStore
-
-# why a job can't have its secrets: the job is broken with this code
-UNKNOWN = "secret_unknown"
-NOT_BOUND = "secret_not_bound"
-MISSING = "secret_missing"
-REFUSED = "secrets_refused"  # a worker refused them (409)
-# a worker's record: the names its redaction pass found, for the coordinator's secret.redacted
-# (a worker's audit has no sink); taken off the record before it's kept
-WORKER_REDACTED = "secrets_redacted"
-
-
-@dataclass(frozen=True)
-class Delivery:
-    """One secret for one attempt. ``value`` is never logged, recorded or put in a spec."""
-
-    name: str
-    value: str
-    as_: Literal["env", "file"] = "env"
-
-    def __repr__(self) -> str:
-        return f"Delivery({self.name!r}, value=***, as_={self.as_!r})"
-
-    def to_body(self) -> dict[str, str]:
-        """For the job body's ``secrets`` field (remote/protocol.SECRETS)."""
-        return {"name": self.name, "value": self.value, "as": self.as_}
-
-    @classmethod
-    def from_body(cls, d: Any) -> Delivery:
-        if not isinstance(d, dict):
-            raise ValueError("a secret must be an object")
-        name, value, as_ = d.get("name"), d.get("value"), d.get("as", "env")
-        if not isinstance(name, str) or not isinstance(value, str) or as_ not in ("env", "file"):
-            raise ValueError("a secret needs a name, a value and as: env or file")
-        from jigworks.service.secrets.store import NAME
-
-        if not NAME.match(name):
-            raise ValueError(f"bad secret name {name!r}")
-        return cls(name, value, as_)
-
-
-class SecretRefused(Exception):
-    """A job may not have a secret it names: ``code`` is UNKNOWN, NOT_BOUND or MISSING."""
-
-    def __init__(self, code: str, message: str):
-        super().__init__(message)
-        self.code = code
-        self.message = message
-
-    def __str__(self) -> str:
-        return f"{self.code}: {self.message}"
 
 
 class SecretSource(Protocol):
@@ -107,17 +68,6 @@ class StaticSource:
         from jigworks.service.secrets.store import read_value
 
         return read_value(cfg)
-
-
-def job_secrets(prepared: Any, job: Any) -> list[str]:
-    """The secrets a job's plan entry names (``Build.secrets``, ``Test.secrets``)."""
-    j = job.job if hasattr(job, "job") else job
-    plan = prepared.plan
-    if j.kind == "build":
-        b = plan.build_by_id(j.build_id or "")
-        return list(b.secrets) if b is not None else []
-    t = plan.test_by_id(j.test_id or "")
-    return list(t.secrets) if t is not None else []
 
 
 class Broker:
@@ -154,6 +104,12 @@ class Broker:
             base_ref=req.base_ref,
             pr=req.pr,
         )
+
+    def empty(self) -> Broker:
+        return Broker()
+
+    def project(self, prepared: Any) -> str | None:
+        return self.facts(prepared).project
 
     def from_checkout(self, prepared: Any) -> bool:
         """Was the run's plan read from a checkout this coordinator made of a configured repo
@@ -318,15 +274,6 @@ class Broker:
             run=prepared.run.run_id,
             **({"attempt": attempt} if attempt is not None else {}),
         )
-
-
-def best_effort(kind: str, *, subject_id: str, **fields: Any) -> None:
-    """A best-effort audit event about a job (``secret.refused``, ``secret.redacted``): never
-    raises."""
-    from jigworks import audit
-
-    with contextlib.suppress(Exception):
-        audit.emit(kind, actor=audit.SYSTEM, subject=audit.Subject("job", subject_id), **fields)
 
 
 def _where(c: SecretConfig) -> str:

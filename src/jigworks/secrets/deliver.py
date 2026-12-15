@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from jigworks.service.secrets import Delivery
+    from jigworks.secrets import Delivery
 
 ENV_DIR = "JIGWORKS_SECRETS_DIR"
 CONTAINER_DIR = "/run/jigworks/secrets"  # where a container sees the directory, read-only
@@ -43,7 +43,7 @@ class Delivered:
         """A ``Redactor`` of these values, or None with none."""
         if not self.values:
             return None
-        from jigworks.service.secrets.redact import Redactor
+        from jigworks.secrets.redact import Redactor
 
         return Redactor(self.values)
 

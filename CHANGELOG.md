@@ -17,6 +17,8 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   `jigworks.git`; `auth.principal` is `jigworks.principal`; `adapters.http` is `util.http`.
   Code that imports Jigworks modules must follow; the CLI, config and API don't change.
 - `Index.rebuild(audit_dir=...)` is now `plugin_dirs={"audit": ...}`.
+- `secrets.deliver`, `secrets.redact` and `secrets.leftovers` are core (`jigworks.secrets`);
+  `leftovers.recover(home, source)` takes the broker's source instead of the config.
 - The plan schema no longer accepts what was declared but never built: provider `renode`;
   media `ieee802154`, `uart`, `wifi` and `cellular`; `events.<event>.fail_fast`. A plan using
   one now fails `jigworks check` with a schema error instead of a warning or a later refusal.
@@ -27,6 +29,11 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   and configured; `JIGWORKS_PLUGINS` (`none`, or a list of names) limits which load. The audit
   log is the first: core emits events through `jigworks.audit`, and the `audit` plug-in keeps
   them (its sink, tables, `GET /audit`, `jigworks audit`).
+- Secrets are a plug-in too. Core keeps how a value reaches a process and is redacted
+  (`jigworks.secrets`); the `secrets` plug-in keeps where values come from and who may have
+  them (store, bindings, `/secrets`, `jigworks secret`). Without it, a job that names a secret
+  is broken with `secrets_not_configured`, and an attempt a stopped daemon left unredacted is
+  removed at start.
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020). It
   starts with today's imports as recorded exceptions, which the rest of M1 removes.
 - `fastboot` (flash) and `ppk2` (meter) are marked experimental: neither has run on hardware.

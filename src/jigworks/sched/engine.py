@@ -59,7 +59,7 @@ from jigworks.sched.matcher import (
     role_candidates,
 )
 from jigworks.sched.stations import StationBook
-from jigworks.service.secrets import WORKER_REDACTED
+from jigworks.secrets import WORKER_REDACTED
 from jigworks.station.canary import CanaryResult
 from jigworks.station.inventory import Inventory, Station, apply_lab_labels
 from jigworks.util.env import run_env
@@ -237,10 +237,11 @@ class Engine:
         # With a health keeper, suspect stations come back (or go to quarantine) on their own.
         self._own_health = health is None and stations is None and inventory is not None
         self.publish_http: Any = None  # tests replay recorded forge/chat responses here
-        from jigworks.service.secrets import Broker
+        from jigworks import plugins
+        from jigworks.secrets import Broker
 
         # secrets for trusted runs (decision 0016); the daemon sets its own (one for every run)
-        self.secrets: Broker = Broker(self.config, self.home)
+        self.secrets: Broker = plugins.secrets_broker(self.config, self.home)
         self._secret_values: set[tuple[str, str]] = set()  # this run's, for redaction
         self._secret_lock = threading.Lock()
         self._redacting = False
@@ -1155,7 +1156,7 @@ class Engine:
             runtime=js.job.runtime,
             trusted=p.request.trust == "trusted",
         )
-        from jigworks.service.secrets.deliver import delivered
+        from jigworks.secrets.deliver import delivered
 
         with delivered(secrets) as ctx.secrets:
             record = run_build(ctx, build, js.job.target)
@@ -1413,7 +1414,7 @@ class Engine:
             got: TestRecord | str = f"agent {agent_name}, which built the image, isn't connected"
         elif not self._takes_secrets(p, js, agent):
             # it can run only there (the build's work dir is there): no other worker will do
-            from jigworks.service.secrets import NOT_BOUND
+            from jigworks.secrets import NOT_BOUND
 
             got = self._secret_broken(
                 p,
@@ -1829,7 +1830,7 @@ class Engine:
                 self.results.write_record(record)
                 result = AttemptResult(record)
             else:
-                from jigworks.service.secrets.deliver import delivered
+                from jigworks.secrets.deliver import delivered
 
                 with delivered(secrets) as given:
                     result = run_attempt(
@@ -2105,7 +2106,7 @@ class Engine:
 
     # secrets (decision 0016, section 5) -------------------------------------------------------
     def _job_secrets(self, p: PreparedRun, js: JobState) -> list[str]:
-        from jigworks.service.secrets import job_secrets
+        from jigworks.secrets import job_secrets
 
         return job_secrets(p, js)
 
@@ -2146,7 +2147,7 @@ class Engine:
         if not self._job_secrets(p, js):
             return []
         from jigworks.audit import AuditUnavailable
-        from jigworks.service.secrets import SecretRefused
+        from jigworks.secrets import SecretRefused
 
         try:
             got = self.secrets.deliveries(p, js, n, worker)
@@ -2159,11 +2160,11 @@ class Engine:
                 message=f"its secrets' delivery couldn't be audited, so none was given: {e}",
             )
         if got:  # until the redaction pass: a start-up after a crash redacts it (leftovers.py)
-            from jigworks.service.secrets.leftovers import mark
+            from jigworks.secrets.leftovers import mark
 
             mark(
                 self.results.attempt_dir(p.run.run_id, js.job_id, n),
-                self.secrets.facts(p).project,
+                self.secrets.project(p),
                 [d.name for d in got],
             )
         with self._secret_lock:
@@ -2182,7 +2183,7 @@ class Engine:
         return got
 
     def _redactor(self) -> Any:
-        from jigworks.service.secrets.redact import Redactor
+        from jigworks.secrets.redact import Redactor
 
         with self._secret_lock:
             if self._redactor_cache is None:
@@ -2245,7 +2246,7 @@ class Engine:
                 )
                 self.listener("warning", {"job": js.job.key, "message": msg})
         if found or in_artifacts:
-            from jigworks.service.secrets import best_effort
+            from jigworks.secrets import best_effort
 
             best_effort(
                 "secret.redacted",
@@ -2261,7 +2262,7 @@ class Engine:
         if isinstance(on_worker, list) and (
             reported := sorted({x for x in on_worker if isinstance(x, str) and x in names})
         ):
-            from jigworks.service.secrets import best_effort
+            from jigworks.secrets import best_effort
 
             best_effort(
                 "secret.redacted",
@@ -2275,7 +2276,7 @@ class Engine:
                     record.environment.get("worker") or record.environment.get("agent") or ""
                 ),
             )
-        from jigworks.service.secrets.leftovers import unmark
+        from jigworks.secrets.leftovers import unmark
 
         unmark(self.results.attempt_dir(p.run.run_id, js.job_id, n))
         self.secrets.ended(p.run.run_id, js.job_id, n)

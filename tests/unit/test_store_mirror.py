@@ -126,7 +126,7 @@ def test_a_run_with_unredacted_attempts_goes_up_only_once_they_are_redacted(home
 def test_the_daemon_starts_the_mirror_after_redacting_leftovers(home, monkeypatch):
     from jigworks.home import Config
     from jigworks.sched.daemon import Daemon
-    from jigworks.service.secrets import leftovers
+    from jigworks.secrets import leftovers
 
     order: list[str] = []
     real_recover = leftovers.recover

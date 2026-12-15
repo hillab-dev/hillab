@@ -118,6 +118,28 @@ def audit_sink(home: Any, config: Any) -> Any:
     return NullSink()
 
 
+def secrets_broker(config: Any, home: Any) -> Any:
+    """Who answers the engine's questions about secrets: the first active plug-in's
+    ``secrets_broker(config, home)``; core's default has none, so a job that names a secret
+    is refused (``secrets_not_configured``)."""
+    from jigworks.secrets import NoSecrets
+
+    for fn in implementing("secrets_broker", active(config)):
+        broker = fn(config, home)
+        if broker is not None:
+            return broker
+    return NoSecrets()
+
+
+def config_errors(config: Any) -> list[str]:
+    """Errors in plug-ins' config sections (``secrets:``, say): each installed plug-in's
+    ``config_errors(config)``, so a mistake is found whether the plug-in is active or not."""
+    out: list[str] = []
+    for fn in implementing("config_errors", installed()):
+        out += fn(config)
+    return out
+
+
 def on_start(daemon: Any) -> None:
     """The daemon has its index and writer lock: each active plug-in's ``start(daemon)``."""
     for fn in implementing("start", active(daemon.config)):

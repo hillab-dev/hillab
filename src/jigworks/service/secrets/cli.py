@@ -15,12 +15,11 @@ from typing import Annotated
 
 import typer
 
-from jigworks.cli import HomeOpt, JsonOpt, app
+from jigworks.cli import HomeOpt, JsonOpt
 from jigworks.cli.output import emit_json
 from jigworks.home import Home
 
 secret_app = typer.Typer(help="Secrets for trusted runs.", no_args_is_help=True)
-app.add_typer(secret_app, name="secret")
 
 EVENTS = ("push", "tag", "pr", "schedule", "manual", "submit")
 

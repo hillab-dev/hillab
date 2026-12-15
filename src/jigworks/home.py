@@ -409,7 +409,6 @@ class Config(BaseModel):
     @model_validator(mode="after")
     def _m4_checks(self) -> Config:
         """Decision 0016's config checks, one per stream: roles, login, secrets."""
-        from jigworks.service import secrets
         from jigworks.service.auth import oidc, roles
 
         errors = self._unique_names()  # first: the checks below rely on unique names
@@ -417,7 +416,9 @@ class Config(BaseModel):
         if errors:
             raise ValueError("; ".join(errors))
         errors = [*roles.validate_config(self), *oidc.validate_config(self)]
-        errors += secrets.validate_config(self)
+        from jigworks import plugins
+
+        errors += plugins.config_errors(self)
         if errors:
             raise ValueError("; ".join(errors))
         return self

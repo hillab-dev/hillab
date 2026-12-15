@@ -79,6 +79,7 @@ def test_only_a_configured_repos_run_is_reproduced_over_tcp(home, fake_lab, proj
     assert d.repro(job_id, by="me")["run_id"]  # the socket's user still may
 
 
+@pytest.mark.plugin("secrets")
 def test_a_run_of_an_unconfigured_repo_gets_no_secrets(home, project, monkeypatch):
     import jigworks.sched.daemon as daemon_mod
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from jigworks import plugins
@@ -79,3 +81,50 @@ def test_hooks_are_found_by_name():
 
     plugins._installed = [P(), Q()]
     assert plugins.status(D()) == {"p": 1}
+
+
+def test_without_the_secrets_plug_in_a_job_naming_a_secret_is_refused(monkeypatch):
+    """Core's broker (decision 0020): no secrets, so a job that names one is refused with
+    secrets_not_configured and never given a value; a job that names none is untouched."""
+    from types import SimpleNamespace
+
+    from jigworks.secrets import NOT_CONFIGURED, NoSecrets, SecretRefused
+
+    monkeypatch.setenv("JIGWORKS_PLUGINS", "none")
+    plugins.reset()
+    broker = plugins.secrets_broker(Config(), None)
+    assert isinstance(broker, NoSecrets)
+
+    def test(test_id: str, secrets: list[str]) -> Any:
+        return SimpleNamespace(test_id=test_id, secrets=secrets)
+
+    tests = {"t/a": test("t/a", ["API_KEY"]), "t/b": test("t/b", [])}
+    plan = SimpleNamespace(test_by_id=tests.get, build_by_id=lambda _: None)
+    jobs = {
+        k: SimpleNamespace(job_id=k, job=SimpleNamespace(kind="test", test_id=k, build_id=None))
+        for k in tests
+    }
+    prepared = SimpleNamespace(plan=plan, jobs=jobs)
+    refused = broker.check_run(prepared)
+    assert list(refused) == ["t/a"] and refused["t/a"].startswith(NOT_CONFIGURED + ": API_KEY")
+    with pytest.raises(SecretRefused) as e:
+        broker.deliveries(prepared, jobs["t/a"], 1, None)
+    assert e.value.code == NOT_CONFIGURED
+    assert broker.deliveries(prepared, jobs["t/b"], 1, None) == []
+    assert broker.empty() is broker and broker.source() is None
+
+
+def test_without_the_secrets_plug_in_a_dead_daemons_marked_attempt_is_removed(tmp_path):
+    """No source to read values from (no secrets plug-in): an attempt a stopped daemon left
+    with secrets and no redaction can't be redacted, so its files go (decision 0016, 5.3)."""
+    from jigworks.home import Home
+    from jigworks.secrets import leftovers
+
+    home = Home(tmp_path / "home")
+    job = home.results / "runs" / "r_1" / "jobs" / "j_1"
+    attempt = job / "attempts" / "1"
+    attempt.mkdir(parents=True)
+    (attempt / "console.log").write_text("the value was here\n")
+    leftovers.mark(attempt, "fw", ["API_KEY"])
+    assert leftovers.recover(home, None) == [str(attempt)]
+    assert not attempt.exists() and not leftovers.marker(attempt).exists()

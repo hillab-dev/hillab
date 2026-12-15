@@ -23,7 +23,7 @@ from jigworks.records.models import DiagnosisRecord, TestRecord
 from jigworks.records.writer import ResultsTree
 from jigworks.runners.spec import AttemptSpec
 from jigworks.sched.attempt import base_record
-from jigworks.service.secrets.deliver import no_core_dumps
+from jigworks.secrets.deliver import no_core_dumps
 from jigworks.station.drivers.base import ActionLog, DriverError
 from jigworks.station.inventory import Station
 from jigworks.util.fs import atomic_write_text

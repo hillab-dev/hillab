@@ -55,7 +55,6 @@ from jigworks.cli import override as _override  # noqa: E402,F401
 from jigworks.cli import report as _report  # noqa: E402,F401
 from jigworks.cli import repro as _repro  # noqa: E402,F401
 from jigworks.cli import run as _run  # noqa: E402,F401
-from jigworks.cli import secret as _secret  # noqa: E402,F401
 from jigworks.cli import store as _store  # noqa: E402,F401
 from jigworks.cli import submit as _submit  # noqa: E402,F401
 from jigworks.cli import token as _token  # noqa: E402,F401
