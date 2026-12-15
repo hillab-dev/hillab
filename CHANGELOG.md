@@ -40,6 +40,8 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   `jigworks lab drivers` lists what's installed. [Writing drivers](https://jigworks-dev.github.io/jigworks/writing-drivers/).
 - Instruments by id: `dut.instruments["id"]`; an instrument's `kind` is `meter` or `instrument`
   (any other bench instrument, calling what its driver offers).
+- `lab show` and `lab check` name the drivers a remote station's agent lacks; `lab check`
+  fails a station whose driver won't open and checks the rest (it ended in a traceback).
 - `examples/driver-shelly`: the first outside driver package, power and a meter for a Shelly
   Gen2+ smart plug.
 - Plug-ins (decision 0020): the `jigworks.plugins` entry-point group, active when installed
@@ -122,6 +124,7 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Fixed
 
+- `lab requalify --cycles` was ignored when a daemon ran; it ran the configured count.
 - `tests/bench/fork_pr_check.py`: a job the coordinator refused when it made the waiting run
   (`broken`, `secret_not_bound`, no attempt) no longer counts as having run before the approval.
 - The fork-PR kit's README: the second push adds `tests/escape/push.txt` (new the first time).

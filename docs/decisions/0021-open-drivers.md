@@ -198,6 +198,19 @@ simulated plug through a real agent on the bench, and recorded as such.
   `driver` axis, and the agent's profile says which it has, so the placement checks that
   already explain a missing `uhubctl` explain a missing driver the same way. Those checks
   only warn, so the scheduler also filters on the driver axis alone, beside the lab's
-  project check. A profile from an agent that sends no drivers is "not known", not refused. Positional and keyword arguments
+  project check. A profile from an agent that sends no drivers is "not known", not refused.
+* **Dec 15 2026: the bench (step 8).** Dev build 0.16.2.dev36 on the Lenovo coordinator, its
+  workers and all five agents, cut over to protocol 2 together. The three nRF stations a canary
+  had quarantined mid-cutover (the agents had restarted on protocol 2 before the coordinator)
+  requalified through the generic call, and the Zephyr and ESP-IDF demos passed in both labs.
+  The Shelly package, installed on the Pi only, served a station `my-bench/shelly-sim` against
+  the simulated plug: `lab check`, and a lease from the coordinator that cycled the plug, read
+  and sampled its meter and reached it by id; with the plug down, the lease failed with its
+  `plug_unreachable`. **Found and fixed:** `lab check` ended in a traceback when a station's
+  driver wouldn't open (now that station fails and the rest are checked); a station whose
+  agent lacked its driver showed `ready` with no reason (`lab show` and `lab check` now name
+  the missing drivers, from the same helper the scheduler uses); `lab requalify --cycles` was
+  dropped when a daemon ran (older than M2). Criterion 3 waits for the real plug: the package
+  stays `experimental` until it has run on one. Positional and keyword arguments
   cross as given (`args`, `kwargs`), so the agent's driver sees the call the test made. A plain
   instrument's remote methods are its `remote` attribute, or else its public methods.

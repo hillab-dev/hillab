@@ -126,9 +126,11 @@ PostgreSQL 16 (1596); both demos passed on the bench with the full config and wi
 **Done when:** criterion 3 passes on the bench; the fake-driver suite passes through an agent
 running the plug-in registry.
 
-**Status (Dec 15 2026): started.** [Decision 0021](decisions/0021-open-drivers.md) settles D52
+**Status (Dec 15 2026): built and benched, awaiting review.** [Decision 0021](decisions/0021-open-drivers.md) settles D52
 and D53: the external driver targets a Shelly plug; `storage` and `bootmode` wait for a driver;
-agents cut over to protocol 2.
+agents cut over to protocol 2. Every step is built; the reference bench runs protocol 2 and the
+Shelly package against a simulated plug (0021 section 9). Criterion 3 on hardware waits for the
+real plug.
 
 ### M3 · Remote access and link quality
 
