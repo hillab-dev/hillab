@@ -20,6 +20,7 @@ from jigworks.remote.agent import station_json
 from jigworks.sched.approvals import ApprovalError
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import Engine, RunRequest
+from jigworks.sched.state import SchedState
 from jigworks.station.drivers.fake import FakeBoard
 from jigworks.util.env import run_env
 from tests.helpers.agent import loopback_agent
@@ -274,7 +275,7 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
         }
     )
     try:
-        wait_for(lambda: idx.poll_seen(str(fork_pr)))  # first poll: record refs only
+        wait_for(lambda: SchedState(idx).poll_seen(str(fork_pr)))  # first poll: record refs only
         sha = pr_head(fork_pr, 7, "evil")
         head["head"]["sha"] = sha
         rows = wait_for(lambda: idx.awaiting_approval())

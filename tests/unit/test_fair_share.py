@@ -12,6 +12,7 @@ import pytest
 from jigworks.home import Config, LabConfig, RepoConfig, SchedulingConfig
 from jigworks.records.index import Index
 from jigworks.sched import holds, picking
+from jigworks.sched.state import SchedState
 from jigworks.sched.stations import StationBook
 from jigworks.service.fairshare import LOCAL, FairShare, rank
 
@@ -373,23 +374,23 @@ def test_admission_counts_running_runs_then_usage(index_location):
     idx = Index(index_location)
     d = _daemon(cfg, fair)
     for r in ("a1", "a2"):
-        idx.enqueue(r, 20, {"repo": A}, project="a")
-        got = idx.claim_next(rank=rank(d))
+        SchedState(idx).enqueue(r, 20, {"repo": A}, project="a")
+        got = SchedState(idx).claim_next(rank=rank(d))
         assert got is not None and got[0] == r
         d.running[r] = None
     for r in ("a3", "a4", "a5"):
-        idx.enqueue(r, 20, {"repo": A}, project="a")
+        SchedState(idx).enqueue(r, 20, {"repo": A}, project="a")
     # a row queued before schema 3 has no project: from its request's repo
-    idx.enqueue("b1", 20, {"repo": B}, project=None)
-    claimed = idx.claim_next(rank=rank(d))
+    SchedState(idx).enqueue("b1", 20, {"repo": B}, project=None)
+    claimed = SchedState(idx).claim_next(rank=rank(d))
     assert claimed is not None and claimed[0] == "b1"
     assert fair.runs["b1"] == "b"
     d.running["b1"] = None
     # a higher class first, whatever its project's count
-    idx.enqueue("a6", 80, {"repo": A}, project="a")
-    assert idx.claim_next(rank=rank(d))[0] == "a6"  # type: ignore[index]
+    SchedState(idx).enqueue("a6", 80, {"repo": A}, project="a")
+    assert SchedState(idx).claim_next(rank=rank(d))[0] == "a6"  # type: ignore[index]
     # without a rank: today's order (oldest first)
-    assert idx.claim_next()[0] == "a3"  # type: ignore[index]
+    assert SchedState(idx).claim_next()[0] == "a3"  # type: ignore[index]
 
 
 def test_admission_breaks_ties_by_usage_then_age(index_location):
@@ -398,14 +399,14 @@ def test_admission_breaks_ties_by_usage_then_age(index_location):
     fair = FairShare(cfg, clock=clock)
     _charge(fair, clock, "L/s1", "a", 600)
     idx = Index(index_location)
-    idx.enqueue("a1", 20, {"repo": A}, project="a")
-    idx.enqueue("b1", 20, {"repo": B}, project="b")
-    idx.enqueue("l1", 20, {"plan_root": "/x"}, project=None)
+    SchedState(idx).enqueue("a1", 20, {"repo": A}, project="a")
+    SchedState(idx).enqueue("b1", 20, {"repo": B}, project="b")
+    SchedState(idx).enqueue("l1", 20, {"plan_root": "/x"}, project=None)
     d = _daemon(cfg, fair)
-    assert idx.claim_next(rank=rank(d))[0] == "b1"  # type: ignore[index]
+    assert SchedState(idx).claim_next(rank=rank(d))[0] == "b1"  # type: ignore[index]
     assert fair.runs["l1"] == LOCAL
     d.running["b1"] = None
-    assert idx.claim_next(rank=rank(d))[0] == "l1"  # type: ignore[index]
+    assert SchedState(idx).claim_next(rank=rank(d))[0] == "l1"  # type: ignore[index]
     # fair share off: no rank
     assert rank(_daemon(_config(fair=False), FairShare(_config(fair=False)))) is None
     assert rank(SimpleNamespace(stations=SimpleNamespace(fair=None), running={})) is None
@@ -415,22 +416,25 @@ def test_a_run_claimed_in_between_is_not_claimed_twice(index_location):
     """Another daemon on the same index claims the run picked here before this claim lands:
     the claim misses, and the pick is made again."""
     idx, other = Index(index_location), Index(index_location)
-    idx.enqueue("a1", 20, {"repo": A}, project="a")
-    idx.enqueue("a2", 20, {"repo": A}, project="a")
+    SchedState(idx).enqueue("a1", 20, {"repo": A}, project="a")
+    SchedState(idx).enqueue("a2", 20, {"repo": A}, project="a")
     stolen: list[str] = []
 
     def racing(row):
         if not stolen:
-            got = other.claim_next()
+            got = SchedState(other).claim_next()
             assert got is not None
             stolen.append(got[0])
         return (0,)
 
-    got = idx.claim_next(rank=racing)
+    got = SchedState(idx).claim_next(rank=racing)
     assert stolen == ["a1"]
     assert got is not None and got[0] == "a2"
-    assert idx.claim_next(rank=racing) is None
-    assert {q["run_id"]: q["state"] for q in idx.queue()} == {"a1": "running", "a2": "running"}
+    assert SchedState(idx).claim_next(rank=racing) is None
+    assert {q["run_id"]: q["state"] for q in SchedState(idx).queue()} == {
+        "a1": "running",
+        "a2": "running",
+    }
 
 
 def test_station_usage_round_trips_through_rebuild(project, home, fake_lab):
@@ -439,12 +443,12 @@ def test_station_usage_round_trips_through_rebuild(project, home, fake_lab):
     idx = Index(home.index_location)
     engine = Engine(home, inventory=fake_lab, index=idx)
     engine.execute(engine.prepare(RunRequest(plan_root=project, repo=A)))
-    live = idx.station_usage("2000-01-01T00:00:00.000Z")
+    live = SchedState(idx).station_usage("2000-01-01T00:00:00.000Z")
     assert live and all(r["station_id"] and r["repo"] == A for r in live)
     assert all(r["duration_ms"] is not None for r in live)
-    assert idx.station_usage("2999-01-01T00:00:00.000Z") == []
+    assert SchedState(idx).station_usage("2999-01-01T00:00:00.000Z") == []
     rebuilt = Index.rebuild(home.root / "rebuilt.db", home.results)
-    assert rebuilt.station_usage("2000-01-01T00:00:00.000Z") == live
+    assert SchedState(rebuilt).station_usage("2000-01-01T00:00:00.000Z") == live
 
 
 # ------------------------------------------------------------------ criterion 7

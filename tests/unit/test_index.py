@@ -11,6 +11,7 @@ from jigworks.records.models import (
     RunRecord,
     TestRecord,
 )
+from jigworks.sched.state import SchedState
 from jigworks.sched.stations import StationBook
 
 
@@ -64,26 +65,26 @@ def test_ingest_and_query(index_location):
 
 def test_leases_expire_without_heartbeat(index_location):
     idx = Index(index_location)
-    lid = idx.grant_lease("j_1", ["lab/a"], owner="t", ttl_s=600)
-    assert idx.heartbeat(lid)
-    assert idx.revoke_stale_leases(now=time.time() + 30) == []
-    assert idx.revoke_stale_leases(now=time.time() + 61) == [lid]
-    assert not idx.heartbeat(lid)
-    lid2 = idx.grant_lease("j_2", ["lab/a"], owner="t", ttl_s=1)
-    assert idx.revoke_stale_leases(now=time.time() + 2) == [lid2]
+    lid = SchedState(idx).grant_lease("j_1", ["lab/a"], owner="t", ttl_s=600)
+    assert SchedState(idx).heartbeat(lid)
+    assert SchedState(idx).revoke_stale_leases(now=time.time() + 30) == []
+    assert SchedState(idx).revoke_stale_leases(now=time.time() + 61) == [lid]
+    assert not SchedState(idx).heartbeat(lid)
+    lid2 = SchedState(idx).grant_lease("j_2", ["lab/a"], owner="t", ttl_s=1)
+    assert SchedState(idx).revoke_stale_leases(now=time.time() + 2) == [lid2]
 
 
 def test_queue_priority_then_fifo(index_location):
     idx = Index(index_location)
-    idx.enqueue("r_a", 50, {"n": "a"})
+    SchedState(idx).enqueue("r_a", 50, {"n": "a"})
     time.sleep(0.01)
-    idx.enqueue("r_b", 80, {"n": "b"})
+    SchedState(idx).enqueue("r_b", 80, {"n": "b"})
     time.sleep(0.01)
-    idx.enqueue("r_c", 50, {"n": "c"})
-    order = [idx.claim_next()[0] for _ in range(3)]  # type: ignore[index]
+    SchedState(idx).enqueue("r_c", 50, {"n": "c"})
+    order = [SchedState(idx).claim_next()[0] for _ in range(3)]  # type: ignore[index]
     assert order == ["r_b", "r_a", "r_c"]
-    assert idx.claim_next() is None
-    assert idx.requeue_running() == 3
+    assert SchedState(idx).claim_next() is None
+    assert SchedState(idx).requeue_running() == 3
 
 
 def test_station_priority_arbitration(tmp_path, fake_lab):

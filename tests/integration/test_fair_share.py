@@ -59,7 +59,7 @@ def test_two_projects_share_run_slots_and_stations(home, fake_lab, project):
     try:
         assert d.index is not None
         claimed: list[str] = []
-        claim = d.index.claim_next
+        claim = d.state.claim_next
 
         def logged(rank=None):
             got = claim(rank=rank)
@@ -67,7 +67,7 @@ def test_two_projects_share_run_slots_and_stations(home, fake_lab, project):
                 claimed.append(got[0])
             return got
 
-        d.index.claim_next = logged  # type: ignore[method-assign]
+        d.state.claim_next = logged  # type: ignore[method-assign]
         runs_a = [d.submit(_body(project, A, i)) for i in range(4)]
         wait_for(lambda: len(claimed) >= 2)  # a's first two take both run slots
         runs_b = [d.submit(_body(project, B, i)) for i in range(4)]

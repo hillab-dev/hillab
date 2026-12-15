@@ -420,7 +420,7 @@ def test_every_metadata_in_the_source_is_dropped():
             ):
                 found.append(path.relative_to(SRC).as_posix())
     assert sorted(found) == [
-        "records/index.py",
+        "records/schema.py",
         "service/audit/store.py",
         "service/auth/sessions.py",
     ]

@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy import insert
 
 from jigworks.records.history import Window, lane_of, test_history
-from jigworks.records.index import Index, station_event_t
+from jigworks.records.index import Index
 from jigworks.records.models import (
     DiagnosisRecord,
     JobSummary,
@@ -14,6 +14,7 @@ from jigworks.records.models import (
     RunRecord,
     TestRecord,
 )
+from jigworks.records.schema import station_event_t
 from jigworks.report.history import _busy_s, _sessions, fmt_ms, history_rows, timeline
 
 

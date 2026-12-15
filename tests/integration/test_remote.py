@@ -400,6 +400,7 @@ def test_agent_back_is_in_the_station_history_and_survives_a_rebuild(home, local
     import json
 
     from jigworks.records.index import Index
+    from jigworks.sched.state import SchedState
 
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         d = Daemon(home, no_idle_canary(), None, poll=False)
@@ -416,7 +417,7 @@ def test_agent_back_is_in_the_station_history_and_survives_a_rebuild(home, local
     back = [e for e in map(json.loads, lines.splitlines()) if e["kind"] == "agent_back"]
     assert back and back[-1]["detail"] == f"agent {body['name']} reachable again"
     rebuilt = Index.rebuild(tmp_path / "rebuilt.db", home.results)
-    assert "agent_back" in {e["kind"] for e in rebuilt.station_events(sid)}
+    assert "agent_back" in {e["kind"] for e in SchedState(rebuilt).station_events(sid)}
 
 
 def test_registration_refuses_clashes_and_old_protocols(home, local_lab, tmp_path):

@@ -30,6 +30,7 @@ from jigworks.report.summary import (
 from jigworks.report.summary import categories as run_categories
 from jigworks.report.summary import sizes as run_sizes
 from jigworks.report.trace import traces
+from jigworks.sched.state import SchedState
 from jigworks.util.quantity import parse_unit
 from jigworks.util.timefmt import iso
 
@@ -183,6 +184,7 @@ class ReportBuilder:
     def __init__(self, home: Home, index: Index, config: Config, out: Path):
         self.home = home
         self.index = index
+        self.state = SchedState(index)
         self.config = config
         self.out = out
         self.tree = ResultsTree(home.results)
@@ -467,10 +469,10 @@ class ReportBuilder:
         }
 
     def build_stations(self) -> None:
-        states = self.index.station_states()
+        states = self.state.station_states()
         rows = []
         for sid, st in sorted(states.items()):
-            events = self.index.station_events(sid, limit=100)
+            events = self.state.station_events(sid, limit=100)
             page = f"stations/{slug(sid)}.html"
             info = {
                 "id": sid,

@@ -39,8 +39,9 @@ def station_states(h: Home) -> dict[str, dict]:
     if not h.has_index():
         return {}
     from jigworks.cli.common import read_index
+    from jigworks.sched.state import SchedState
 
-    return read_index(h).station_states()
+    return SchedState(read_index(h)).station_states()
 
 
 @lab_app.command("list")
@@ -85,8 +86,9 @@ def lab_show(
     events: list[dict] = []
     if h.has_index():
         from jigworks.cli.common import read_index
+        from jigworks.sched.state import SchedState
 
-        events = read_index(h).station_events(st.qualified_id, limit=20)
+        events = SchedState(read_index(h)).station_events(st.qualified_id, limit=20)
     from jigworks.station.drivers import experimental_drivers
 
     data = {
@@ -248,6 +250,7 @@ def lab_requalify(
     from jigworks.records.writer import ResultsTree
     from jigworks.sched.client import DaemonClient
     from jigworks.sched.health import HealthKeeper
+    from jigworks.sched.state import SchedState
     from jigworks.sched.stations import StationBook
     from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
@@ -267,13 +270,14 @@ def lab_requalify(
         try:
             cfg = h.config()
             index = Index(h.index_location)
+            state = SchedState(index)
             book = StationBook(
                 inv,
                 h.locks,
                 ResultsTree(h.results),
-                persist=index.save_station,
-                record_event=index.station_event,
-                initial=index.station_states(),
+                persist=state.save_station,
+                record_event=state.station_event,
+                initial=state.station_states(),
             )
             keeper = HealthKeeper(book, inv, h, cfg.health)
             if not book.acquire(
@@ -319,9 +323,11 @@ def _offline_book(h: Home, inv):
     """A station book over the index, for commands run while no daemon is up."""
     from jigworks.records.index import Index
     from jigworks.records.writer import ResultsTree
+    from jigworks.sched.state import SchedState
     from jigworks.sched.stations import StationBook
 
     index = Index(h.index_location)
+    state = SchedState(index)
     cfg = h.config()
     book = StationBook(
         inv,
@@ -330,9 +336,9 @@ def _offline_book(h: Home, inv):
         ewma_alpha=cfg.health.ewma_alpha,
         quarantine_threshold=cfg.health.quarantine_threshold,
         quarantine_min_jobs=cfg.health.quarantine_min_jobs,
-        persist=index.save_station,
-        record_event=index.station_event,
-        initial=index.station_states(),
+        persist=state.save_station,
+        record_event=state.station_event,
+        initial=state.station_states(),
     )
     return index, book, cfg
 

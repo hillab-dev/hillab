@@ -10,6 +10,7 @@ from sqlalchemy import inspect as sa_inspect
 from jigworks.records import migrations
 from jigworks.records.index import Index
 from jigworks.records.migrations import CURRENT, IndexTooNew, migrate, schema_version
+from jigworks.sched.state import SchedState
 
 # The index as 0.15 wrote it (schema version 2): no queue.project, none of history's indexes.
 V2 = """
@@ -64,9 +65,9 @@ def test_a_v2_index_gains_queue_project_and_the_indexes(tmp_path):
     assert "ix_station_event_at" in names["station_event"]
     assert "ix_measurement_series" in names["measurement"]
     # the queued run is still there, with no project; a new one keeps its project
-    assert idx.claim_next() == ("r_old", {"n": "old"})
-    idx.enqueue("r_new", 50, {"n": "new"}, project="demo")
-    assert [q["project"] for q in idx.queue() if q["run_id"] == "r_new"] == ["demo"]
+    assert SchedState(idx).claim_next() == ("r_old", {"n": "old"})
+    SchedState(idx).enqueue("r_new", 50, {"n": "new"}, project="demo")
+    assert [q["project"] for q in SchedState(idx).queue() if q["run_id"] == "r_new"] == ["demo"]
 
 
 def test_a_version_1_index_runs_every_step(tmp_path):
@@ -134,7 +135,7 @@ def test_a_v2_index_is_migrated_on_either_backend(index_location):
     have = sa_inspect(idx.engine)
     assert "project" in {c["name"] for c in have.get_columns("queue")}
     assert "ix_attempt_started" in {ix["name"] for ix in have.get_indexes("attempt")}
-    assert idx.claim_next() == ("r_old", {"n": "old"})
+    assert SchedState(idx).claim_next() == ("r_old", {"n": "old"})
 
 
 def test_a_version_1_index_is_migrated_on_either_backend(index_location):

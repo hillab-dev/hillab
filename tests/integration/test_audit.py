@@ -21,6 +21,7 @@ from jigworks.records.writer import ResultsTree
 from jigworks.sched.client import DaemonClient
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import RunRequest
+from jigworks.sched.state import SchedState
 from jigworks.service.audit.chain import files, verify
 from jigworks.service.audit.query import Filters
 from jigworks.service.audit.sink import FileSink
@@ -184,7 +185,7 @@ def test_approve_and_override_fail_closed_without_the_audit_log(daemon, home):
     daemon.index.upsert_run(failed)
     _, lab = TokenStore(home.tokens).create("lead", ["lab"])
     api = TestClient(create_app(daemon, tcp=True))
-    queued = len(daemon.index.queue(("queued", "running", "done")))
+    queued = len(daemon.state.queue(("queued", "running", "done")))
 
     # the audit directory can't be written
     shutil.rmtree(home.audit)
@@ -192,7 +193,7 @@ def test_approve_and_override_fail_closed_without_the_audit_log(daemon, home):
     r = api.post("/approvals", json={"commit": SHA[:10]}, headers=bearer(lab))
     assert r.status_code == 503 and r.json()["error"].startswith("audit_unavailable")
     assert ApprovalStore(home.approvals).get(REPO, SHA) is None
-    assert len(daemon.index.queue(("queued", "running", "done"))) == queued
+    assert len(daemon.state.queue(("queued", "running", "done"))) == queued
     r = api.post(f"/runs/{failed.run_id}/override", json={"reason": "hub"}, headers=bearer(lab))
     assert r.status_code == 503
     assert ResultsTree(home.results).read_run(failed.run_id).override is None
@@ -422,7 +423,12 @@ def test_offline_drain_undrain_override_and_secret_set_fail_closed(home, fake_la
         return run.invoke(cli, [*args, "--home", str(home.root)], **kw)
 
     def state() -> str | None:
-        return Index(home.index_location).station_states().get("fake-bench/nrf-a", {}).get("state")
+        return (
+            SchedState(Index(home.index_location))
+            .station_states()
+            .get("fake-bench/nrf-a", {})
+            .get("state")
+        )
 
     _blocked(home)
     r = invoke("lab", "drain", "nrf-a", "-r", "x", *lab)

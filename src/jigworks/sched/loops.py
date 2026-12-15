@@ -37,7 +37,7 @@ def dispatch_loop(dm: Daemon) -> None:
             dm.running = {k: t for k, t in dm.running.items() if t.is_alive()}
             free = dm.max_runs - len(dm.running)
         if free > 0:
-            claimed = dm.index.claim_next(rank=plugins.queue_rank(dm))
+            claimed = dm.state.claim_next(rank=plugins.queue_rank(dm))
             if claimed is not None:
                 run_id, body = claimed
                 with dm._lock:
@@ -121,7 +121,7 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
         events.add("run_finished", {"run_id": run_id, "outcome": "error"})
     finally:
         dm.engines.pop(run_id, None)
-        dm.index.queue_done(run_id)
+        dm.state.queue_done(run_id)
         if mirror is not None and checkout is not None:
             mirror.remove_checkout(checkout)
 
@@ -197,14 +197,14 @@ def poll_loop(dm: Daemon) -> None:
             if now < next_poll.get(repo.url, 0):
                 continue
             next_poll[repo.url] = now + parse_duration(repo.poll_interval)
-            seen = dm.index.poll_seen(repo.url)
-            idx = dm.index
+            seen = dm.state.poll_seen(repo.url)
+            sched_state = dm.state
             try:
                 triggers = poll_repo(
                     repo,
                     dm.home.work / "repos",
                     seen,
-                    lambda ref, sha, u=repo.url, i=idx: i.poll_set(u, ref, sha),
+                    lambda ref, sha, u=repo.url, st=sched_state: st.poll_set(u, ref, sha),
                     first_poll=not seen,
                 )
             except Exception:

@@ -20,6 +20,7 @@ from jigworks.cli import app as cli
 from jigworks.home import ApiConfig, Config, RepoConfig, SecretConfig
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.daemon import Daemon
+from jigworks.sched.state import SchedState
 
 GIT = ["-c", "user.email=t@example.com", "-c", "user.name=t"]
 
@@ -133,7 +134,7 @@ def test_missing_credentials_exit_2(coordinator, repo, monkeypatch):
     r = submit(url_of(coordinator), "--repo", str(repo))
     assert r.exit_code == 2, r.output
     assert "JIGWORKS_TOKEN" in r.output
-    assert coordinator.index.queue(("queued", "running", "done")) == []
+    assert SchedState(coordinator.index).queue(("queued", "running", "done")) == []
 
 
 def test_a_token_without_submit_scope_is_refused(coordinator, repo, home, monkeypatch):
@@ -142,7 +143,7 @@ def test_a_token_without_submit_scope_is_refused(coordinator, repo, home, monkey
     r = submit(url_of(coordinator), "--repo", str(repo))
     assert r.exit_code == 2, r.output
     assert "403" in r.output and "submit" in r.output
-    assert coordinator.index.queue(("queued", "running", "done")) == []
+    assert SchedState(coordinator.index).queue(("queued", "running", "done")) == []
 
 
 def test_a_token_for_another_project_is_refused(coordinator, repo, home, monkeypatch):
@@ -150,7 +151,7 @@ def test_a_token_for_another_project_is_refused(coordinator, repo, home, monkeyp
     monkeypatch.setenv("JIGWORKS_TOKEN", other)
     r = submit(url_of(coordinator), "--repo", str(repo))
     assert r.exit_code == 2 and "403" in r.output, r.output
-    assert coordinator.index.queue(("queued", "running", "done")) == []
+    assert SchedState(coordinator.index).queue(("queued", "running", "done")) == []
 
 
 def test_only_the_coordinators_repos(coordinator, token):

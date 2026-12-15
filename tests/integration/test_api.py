@@ -54,7 +54,7 @@ def test_a_run_claimed_as_soon_as_it_is_queued_is_followed(daemon, home, project
     """The dispatch loop may claim a run before ``submit()`` returns. Its client must still
     follow the events the run writes (a log created after the claim was one nobody wrote to,
     and following it hung), and its record mustn't be reset to the queued placeholder."""
-    real_enqueue = daemon.index.enqueue
+    real_enqueue = daemon.state.enqueue
 
     def enqueue_and_wait_for_the_claim(run_id, priority, body, project=None):
         real_enqueue(run_id, priority, body, project=project)
@@ -63,7 +63,7 @@ def test_a_run_claimed_as_soon_as_it_is_queued_is_followed(daemon, home, project
             time.sleep(0.01)
         assert run_id in daemon.running
 
-    daemon.index.enqueue = enqueue_and_wait_for_the_claim
+    daemon.state.enqueue = enqueue_and_wait_for_the_claim
     run = DaemonClient(home).submit_and_follow(RunRequest(plan_root=project), None)
     assert run["outcome"] == "passed"
 
@@ -112,7 +112,7 @@ def test_tcp_needs_a_token_with_the_right_scope(daemon, tokens, project):
     assert r.status_code == 403
     r = api.post("/runs", json={"repo": "git@github.com:acme/fw.git"}, headers=bearer(ci))
     assert r.status_code == 201
-    queued = daemon.index.queue(("queued", "running", "done"))
+    queued = daemon.state.queue(("queued", "running", "done"))
     body = json.loads(next(q for q in queued if q["run_id"] == r.json()["run_id"])["request"])
     assert body["repo"] == REPO and body["trigger"] == "api" and body["requested_by"] == "ci"
 
@@ -133,7 +133,7 @@ def test_enqueue_from_a_git_hook_is_accepted_locally(daemon, home, tmp_path):
         cli, ["enqueue", str(repo), "main", "--event", "push", "--home", str(home.root)]
     )
     assert "literal_error" not in r.output, r.output
-    queued = daemon.index.queue(("queued", "running", "done"))
+    queued = daemon.state.queue(("queued", "running", "done"))
     assert json.loads(queued[-1]["request"])["trigger"] == "hook"
 
 
@@ -283,7 +283,7 @@ def test_daemon_starts_scheduled_runs(home, fake_lab, project, monkeypatch):
     try:
         t0 = time.monotonic()
         while time.monotonic() - t0 < 30:
-            q = d.index.queue(("queued", "running", "done"))
+            q = d.state.queue(("queued", "running", "done"))
             if q:
                 break
             time.sleep(0.2)

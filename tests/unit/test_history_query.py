@@ -13,7 +13,7 @@ from sqlalchemy import insert
 from jigworks.home import Config, RepoConfig
 from jigworks.records import history as h
 from jigworks.records.history import HistoryError, Scope, Window
-from jigworks.records.index import Index, station_event_t
+from jigworks.records.index import Index
 from jigworks.records.models import (
     DiagnosisRecord,
     JobSummary,
@@ -22,6 +22,7 @@ from jigworks.records.models import (
     RunRecord,
     TestRecord,
 )
+from jigworks.records.schema import station_event_t
 
 ALPHA = "https://example.com/acme/alpha.git"
 BETA = "https://example.com/acme/beta.git"

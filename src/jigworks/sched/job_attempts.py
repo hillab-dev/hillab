@@ -277,9 +277,9 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
     env = {"JIGWORKS_ARTIFACTS": str(eng.home.artifacts)}
     heartbeat: Callable[[], bool] | None = None
     lease_id = None
-    index = eng.index
-    if leased and index is not None:
-        lease_id = index.grant_lease(
+    sched_state = eng.state
+    if leased and sched_state is not None:
+        lease_id = sched_state.grant_lease(
             js.job_id,
             [st.qualified_id for st in leased],
             owner=f"run {p.run.run_id}",
@@ -288,7 +288,7 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
         audit_lease("lease.granted", lease_id, leased, p, js, n, eng.config)
 
         def beat() -> bool:
-            return index.heartbeat(lease_id)
+            return sched_state.heartbeat(lease_id)
 
         heartbeat = beat
 
@@ -377,8 +377,8 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
     finally:
         if proxied:
             end_grant(eng, spec, attempt_key)
-        if lease_id is not None and index is not None:
-            index.end_lease(lease_id)
+        if lease_id is not None and sched_state is not None:
+            sched_state.end_lease(lease_id)
             audit_lease("lease.released", lease_id, leased, p, js, n, eng.config)
     record = result.record
     writes = [

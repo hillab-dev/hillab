@@ -196,7 +196,7 @@ def stations_ready(daemon: Any) -> None:
 
 
 def queue_rank(daemon: Any) -> Any:
-    """The admission rank for ``Index.claim_next(rank=...)``: the first active plug-in's
+    """The admission rank for ``SchedState.claim_next(rank=...)``: the first active plug-in's
     ``queue_rank(daemon)`` that gives one; core's default (None) is priority, then oldest
     first."""
     for fn in implementing("queue_rank", active(daemon.config)):

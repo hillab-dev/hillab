@@ -79,7 +79,7 @@ def _metadatas() -> list[Any]:
     """Every table on the index's engine: the index's own, then installed plug-ins' (the audit
     log's, auth's sessions)."""
     from jigworks import plugins
-    from jigworks.records.index import metadata
+    from jigworks.records.schema import metadata
 
     return [metadata, *plugins.metadata()]
 
@@ -87,7 +87,7 @@ def _metadatas() -> list[Any]:
 def _read_version(conn: Connection) -> int | None:
     """The stored version: None if the index has none of its tables (fresh), 1 if it has tables
     but no version (older than versions)."""
-    from jigworks.records.index import meta_t, metadata
+    from jigworks.records.schema import meta_t, metadata
 
     have = sa_inspect(conn)
     if have.has_table(meta_t.name):
@@ -170,7 +170,7 @@ def migrate(engine: Engine) -> int:
     A current index is only read (no lock, no write): readers never wait on a busy daemon.
     Otherwise the steps run under the lock; a second migrator waits for the first, then finds
     the index current and does nothing."""
-    from jigworks.records.index import meta_t
+    from jigworks.records.schema import meta_t
 
     with engine.connect() as conn:
         if _is_current(conn):

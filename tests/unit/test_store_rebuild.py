@@ -14,9 +14,11 @@ from jigworks import audit
 from jigworks.cli import app
 from jigworks.home import Home
 from jigworks.principal import SYSTEM, local
+from jigworks.records import ingest
 from jigworks.records.index import Index
 from jigworks.records.models import JobSummary, RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
+from jigworks.sched.state import SchedState
 from jigworks.sched.stations import StationBook
 from jigworks.sched.writer_lock import MISMATCH, StoreMismatch, WriterBusy, WriterLock
 from jigworks.service.audit.sink import FileSink
@@ -56,9 +58,9 @@ def test_rebuild_keeps_quarantined_and_drained_stations(home, fake_lab):
         fake_lab,
         home.locks,
         ResultsTree(home.results),
-        persist=idx.save_station,
-        record_event=idx.station_event,
-        initial=idx.station_states(),
+        persist=SchedState(idx).save_station,
+        record_event=SchedState(idx).station_event,
+        initial=SchedState(idx).station_states(),
     )
     a, b = "fake-bench/nrf-a", "fake-bench/nrf-b"
     book.set_state(a, "lease")
@@ -66,20 +68,20 @@ def test_rebuild_keeps_quarantined_and_drained_stations(home, fake_lab):
     book.set_state(a, "reset_ok")
     book.set_state(a, "health_threshold", "health 0.2")
     book.set_state(b, "drain", "rework")
-    live = {sid: s["state"] for sid, s in idx.station_states().items()}
+    live = {sid: s["state"] for sid, s in SchedState(idx).station_states().items()}
     assert live == {a: "quarantined", b: "drained"}
-    events = len(idx.station_events(a))
+    events = len(SchedState(idx).station_events(a))
     idx.engine.dispose()
 
     rebuilt, _ = rebuild_index(home)
-    states = rebuilt.station_states()
+    states = SchedState(rebuilt).station_states()
     assert {sid: s["state"] for sid, s in states.items()} == live
     assert states[a]["health"] == 0.0 and states[a]["jobs_seen"] == 0
-    assert len(rebuilt.station_events(a)) == events
+    assert len(SchedState(rebuilt).station_events(a)) == events
     # back in service: a later rebuild brings it back ready
     book.set_state(b, "undrain")
     rebuilt.engine.dispose()
-    assert rebuild_index(home)[0].station_states()[b]["state"] == "ready"
+    assert SchedState(rebuild_index(home)[0]).station_states()[b]["state"] == "ready"
 
 
 def test_a_station_left_leased_comes_back_ready(home):
@@ -88,7 +90,7 @@ def test_a_station_left_leased_comes_back_ready(home):
         "lab/a", {"at": "t1", "kind": "lease", "from": "ready", "to": "leased"}
     )
     idx, _ = rebuild_index(home)
-    assert idx.station_states()["lab/a"]["state"] == "ready"
+    assert SchedState(idx).station_states()["lab/a"]["state"] == "ready"
 
 
 # ------------------------------------------------------------------ lost runs
@@ -99,7 +101,7 @@ def test_settle_unfinished_finishes_lost_runs_file_first(home):
     write_run(home, "r_in_queue", outcome="queued")
     write_run(home, "r_waiting", outcome="awaiting_approval")
     idx = Index(home.index_location)
-    idx.enqueue("r_in_queue", 50, {})
+    SchedState(idx).enqueue("r_in_queue", 50, {})
     got = settle_unfinished(home.results, LOST, index=idx)
     assert got == ["r_queued", "r_running"]
     tree = ResultsTree(home.results)
@@ -254,7 +256,7 @@ def test_check_finds_a_missing_row(home):
     rebuild_index(home)[0].engine.dispose()
     r = cli("index", "rebuild", "--check", "--home", str(home.root))
     assert r.exit_code == 0 and "matches" in r.output, r.output
-    from jigworks.records.index import run_t
+    from jigworks.records.schema import run_t
 
     idx = Index(home.index_location)
     with idx.engine.begin() as c:
@@ -328,7 +330,6 @@ def test_get_store_from_a_running_daemon(home):
 
 # ------------------------------------------------------------------ M5 review
 def test_a_rebuild_cut_short_is_refused_until_rebuilt(home, monkeypatch):
-    from jigworks.records import index as index_mod
     from jigworks.sched.writer_lock import RebuildUnfinished
 
     write_run(home, "r_1")
@@ -345,7 +346,7 @@ def test_a_rebuild_cut_short_is_refused_until_rebuilt(home, monkeypatch):
     # a context of its own: monkeypatch.undo() would also undo the PostgreSQL fixture's
     # JIGWORKS_INDEX_URL, and the rest of the test would look at an empty SQLite file
     with monkeypatch.context() as m:
-        m.setattr(index_mod, "_upsert_run", boom)
+        m.setattr(ingest, "upsert_run", boom)
         with pytest.raises(KeyboardInterrupt):
             rebuild_index(home)
     with pytest.raises(RebuildUnfinished, match="jigworks index rebuild"):
@@ -362,7 +363,7 @@ def test_a_rebuild_cut_short_is_refused_until_rebuilt(home, monkeypatch):
     WriterLock(home).acquire("jigworks run").release()
     idx = Index(home.index_location)
     assert idx.store_id() == home.ensure_store_id()
-    assert idx.station_states()["lab/a"]["state"] == "quarantined"
+    assert SchedState(idx).station_states()["lab/a"]["state"] == "quarantined"
 
 
 def test_a_damaged_run_or_record_is_skipped_and_reported(home):
@@ -408,8 +409,8 @@ def test_a_rebuild_clears_audit_rows_and_another_trees_sessions(home, tmp_path):
 def test_read_only_commands_dont_migrate_an_older_index(home):
     from sqlalchemy import delete, insert
 
-    from jigworks.records.index import meta_t
     from jigworks.records.migrations import schema_version
+    from jigworks.records.schema import meta_t
 
     write_run(home, "r_1")
     rebuild_index(home)[0].engine.dispose()

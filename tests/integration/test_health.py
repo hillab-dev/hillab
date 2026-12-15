@@ -8,6 +8,7 @@ from jigworks.plan.compile import Filters
 from jigworks.records.index import Index
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.engine import Engine, RunRequest
+from jigworks.sched.state import SchedState
 from jigworks.station.drivers.fake import FakeBoard
 from tests.conftest import FIXTURES
 
@@ -68,7 +69,10 @@ def test_quarantine_notifies_and_requalify_restores(project, home, fake_lab, tmp
     FakeBoard("nrf-a").update(plugged=True)
     r = runner.invoke(app, ["lab", "requalify", "nrf-a", "-i", inv, "--home", str(home.root)])
     assert r.exit_code == 0, r.output
-    assert Index(home.index_location).station_states()["fake-bench/nrf-a"]["state"] == "ready"
+    assert (
+        SchedState(Index(home.index_location)).station_states()["fake-bench/nrf-a"]["state"]
+        == "ready"
+    )
 
 
 def test_health_threshold_quarantines(tmp_path, fake_lab):
@@ -119,7 +123,10 @@ def test_requalify_leaves_a_ready_station_ready(home, fake_lab):
     r = runner.invoke(app, ["lab", "requalify", "nrf-a", "-i", inv, "--home", str(home.root)])
     assert r.exit_code == 0, r.output
     assert "now ready" in r.output
-    assert Index(home.index_location).station_states()["fake-bench/nrf-a"]["state"] == "ready"
+    assert (
+        SchedState(Index(home.index_location)).station_states()["fake-bench/nrf-a"]["state"]
+        == "ready"
+    )
 
 
 def test_board_that_goes_silent_mid_test_is_retried_on_the_sibling(project, home, fake_lab):

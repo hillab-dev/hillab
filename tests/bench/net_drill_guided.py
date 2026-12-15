@@ -44,6 +44,7 @@ from unplug_guided import BOLD, GREEN, RED, RESET, YELLOW, ask, say, shout
 from jigworks.home import Home
 from jigworks.records.index import Index
 from jigworks.records.writer import ResultsTree
+from jigworks.sched.state import SchedState
 
 PULL_WINDOW_S = 150.0  # to walk to the bench host and pull its cable
 BACK_WITHIN_S = 900.0  # for the cable to go back in and the station to requalify itself
@@ -85,7 +86,7 @@ def wait_for_cut(url: str, attempt: Path, window: float) -> str:
 
 
 def state_of(home: Home, sid: str) -> str:
-    return Index(home.index_location).station_states().get(sid, {}).get("state", "?")
+    return SchedState(Index(home.index_location)).station_states().get(sid, {}).get("state", "?")
 
 
 def one_pull(args: argparse.Namespace, home: Home, n: int) -> dict:
@@ -161,7 +162,7 @@ def one_pull(args: argparse.Namespace, home: Home, n: int) -> dict:
         time.sleep(2)
 
     since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(out["cut"] - 1))
-    events = Index(home.index_location).station_events(sid, limit=50)
+    events = SchedState(Index(home.index_location)).station_events(sid, limit=50)
     checks = {
         "broken_not_failed": first.status == "broken",
         "station_diagnosis": bool(diags),

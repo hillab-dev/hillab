@@ -566,7 +566,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         assert daemon.index is not None
         if not visibility.sees_station(daemon, token, station_id.replace("~", "/")):
             raise HTTPException(404, f"no station {station_id}")
-        return daemon.index.station_events(station_id.replace("~", "/"), limit=limit)
+        return daemon.state.station_events(station_id.replace("~", "/"), limit=limit)
 
     @app.get("/leases")
     def leases(token: Principal = read) -> list[dict[str, Any]]:
@@ -574,7 +574,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         assert daemon.index is not None
         return [
             x
-            for x in daemon.index.active_leases()
+            for x in daemon.state.active_leases()
             if visibility.sees_station(daemon, token, x.get("station_id"))
         ]
 

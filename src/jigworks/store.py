@@ -147,8 +147,13 @@ def settle_unfinished(results_root: Path, why: str, *, index: Index | None = Non
     ``why`` (``{state}`` becomes the state it was in); returns their ids. The file first, then
     the index's row. Nothing is published."""
     from jigworks.records.writer import ResultsTree
+    from jigworks.sched.state import SchedState
 
-    queued = {q["run_id"] for q in index.queue(("queued", "running", "done"))} if index else set()
+    queued = (
+        {q["run_id"] for q in SchedState(index).queue(("queued", "running", "done"))}
+        if index
+        else set()
+    )
     tree = ResultsTree(results_root)
     out: list[str] = []
     for run_id in tree.run_ids():
@@ -191,7 +196,8 @@ def claim_index(conn: Connection, store_id: str) -> None:
     from sqlalchemy import insert, select
     from sqlalchemy import inspect as sa_inspect
 
-    from jigworks.records.index import REBUILDING, meta_t
+    from jigworks.records.rebuild import REBUILDING
+    from jigworks.records.schema import meta_t
     from jigworks.sched.writer_lock import (
         MISMATCH,
         REBUILD_UNFINISHED,

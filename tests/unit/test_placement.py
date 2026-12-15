@@ -198,7 +198,7 @@ def test_index_gets_the_emulated_column(tmp_path):
     )  # fmt: skip
     old = tmp_path / "old.db"
     eng = sa.create_engine(f"sqlite:///{old}")
-    from jigworks.records.index import attempt_t
+    from jigworks.records.schema import attempt_t
 
     cols = [sa.Column(c.name, c.type) for c in attempt_t.columns if c.name != "emulated"]
     sa.Table("attempt", sa.MetaData(), *cols).create(eng)

@@ -67,6 +67,10 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   (`approvals.py`), and the index's writer lock (`writer_lock.py`). `Daemon` keeps its public
   methods. `WriterBusy` and the other writer-lock errors are imported from
   `jigworks.sched.writer_lock`, `ApprovalError` from `jigworks.sched.approvals`.
+- `records/index.py` is split: the tables (`records/schema.py`), writing records
+  (`ingest.py`), the history queries (`queries.py`) and the rebuild (`rebuild.py`). The queue,
+  leases, station state and the poller's refs moved to `sched/state.py` (`SchedState`, on the
+  index's database; `Daemon.state`). `Index` keeps its other methods.
 - Core imports no plug-in: the import-linter contract has no exceptions left, and covers every
   core module (a test checks the list).
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020).

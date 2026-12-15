@@ -16,6 +16,7 @@ from jigworks.home import Home, MirrorConfig
 from jigworks.records.index import Index
 from jigworks.records.models import RunRecord, TestRecord
 from jigworks.records.writer import ResultsTree
+from jigworks.sched.state import SchedState
 from jigworks.service.store.mirror import (
     MANIFEST,
     MANIFEST_NEXT,
@@ -271,7 +272,7 @@ def test_mirror_then_pull_into_an_empty_home_gives_the_same_runs(home, tmp_path)
     a = Index.rebuild(tmp_path / "a.db", home.results).counts()
     b = Index.rebuild(tmp_path / "b.db", other.results).counts()
     assert a == b and a["run"] == 3
-    st = Index(tmp_path / "b.db").station_states()
+    st = SchedState(Index(tmp_path / "b.db")).station_states()
     assert st["lab/a"]["state"] == "quarantined"
 
 

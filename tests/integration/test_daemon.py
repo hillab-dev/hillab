@@ -12,6 +12,7 @@ from jigworks.records.writer import ResultsTree
 from jigworks.sched.client import DaemonClient
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import RunRequest
+from jigworks.sched.state import SchedState
 from jigworks.sched.writer_lock import WriterBusy, WriterLock
 
 
@@ -67,14 +68,14 @@ def test_poller_triggers_on_push(home, fake_lab, project, tmp_path):
     d.start()
     try:
         idx = Index(home.index_location)
-        wait_for(lambda: idx.poll_seen(str(project)))  # first poll records, no run
+        wait_for(lambda: SchedState(idx).poll_seen(str(project)))  # first poll records, no run
         time.sleep(1.5)
-        assert idx.queue(("queued", "running", "done")) == []
+        assert SchedState(idx).queue(("queued", "running", "done")) == []
         (project / "README").write_text("x")
         git(project, "-c", "user.email=t@example.com", "-c", "user.name=t", "add", "-A")
         git(project, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "two")
         sha = git(project, "rev-parse", "HEAD")
-        q = wait_for(lambda: idx.queue(("queued", "running", "done")))
+        q = wait_for(lambda: SchedState(idx).queue(("queued", "running", "done")))
         run_id = q[0]["run_id"]
         run = wait_for(
             lambda: (

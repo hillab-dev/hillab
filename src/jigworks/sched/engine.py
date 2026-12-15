@@ -56,6 +56,7 @@ from jigworks.sched.runstate import (
     RunRequest,
     partial_filters,
 )
+from jigworks.sched.state import SchedState
 from jigworks.sched.stations import StationBook
 from jigworks.station.inventory import Inventory, apply_lab_labels
 from jigworks.util.env import run_env
@@ -100,6 +101,7 @@ class Engine:
         self.config = config or Config()
         self.inventory = inventory
         self.index = index
+        self.state = SchedState(index) if index is not None else None
         self.results = ResultsTree(home.results)
         self.store = ArtifactStore(home.artifacts)
         self.listener = listener or (lambda kind, data: None)
@@ -114,9 +116,9 @@ class Engine:
             ewma_alpha=h.ewma_alpha,
             quarantine_threshold=h.quarantine_threshold,
             quarantine_min_jobs=h.quarantine_min_jobs,
-            persist=getattr(index, "save_station", None),
-            record_event=getattr(index, "station_event", None),
-            initial=index.station_states() if index is not None else None,
+            persist=getattr(self.state, "save_station", None),
+            record_event=getattr(self.state, "station_event", None),
+            initial=self.state.station_states() if self.state is not None else None,
         )
         self._cv = threading.Condition()
         # With a health keeper, suspect stations come back (or go to quarantine) on their own.

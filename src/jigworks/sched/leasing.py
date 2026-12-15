@@ -31,7 +31,7 @@ def start(
     assert dm.stations is not None and dm.inventory is not None
     assert dm.index is not None
     taken = take(dm.stations, dm.inventory, selector, f"lease:{by}", labs)
-    lid = dm.index.grant_lease(f"interactive:{by}", [taken.sid], by, ttl_s=seconds)
+    lid = dm.state.grant_lease(f"interactive:{by}", [taken.sid], by, ttl_s=seconds)
     with dm._lock:
         dm._interactive[lid] = taken.sid
     log.info("station %s leased to %s for %.0fs (lease %s)", taken.sid, by, seconds, lid)
@@ -72,7 +72,7 @@ def station_lab(dm: Daemon, station: str) -> str | None:
 
 def heartbeat(dm: Daemon, lease_id: str) -> bool:
     assert dm.index is not None
-    return lease_id in dm._interactive and dm.index.heartbeat(lease_id)
+    return lease_id in dm._interactive and dm.state.heartbeat(lease_id)
 
 
 def end(
@@ -86,7 +86,7 @@ def end(
         sid = dm._interactive.pop(lease_id, None)
     if sid is None:
         raise OperatorError(f"no interactive lease {lease_id}")
-    dm.index.end_lease(lease_id)
+    dm.state.end_lease(lease_id)
     state = give_back(
         dm.stations,
         dm.health,
@@ -112,7 +112,7 @@ def end(
 def sweeper(dm: Daemon) -> None:
     assert dm.index is not None
     while not dm.stop_event.wait(dm.lease_sweep_s):
-        for lid in dm.index.revoke_stale_leases():
+        for lid in dm.state.revoke_stale_leases():
             log.warning("lease %s revoked: no heartbeat or out of time", lid)
             if lid not in dm._interactive:  # a job's: the interactive ones in lease_end
                 from jigworks import audit

@@ -29,6 +29,7 @@ from jigworks.sched.health import HealthKeeper
 from jigworks.sched.operator import OperatorError
 from jigworks.sched.projects import row_project
 from jigworks.sched.runstate import EventLog
+from jigworks.sched.state import SchedState
 from jigworks.sched.stations import StationBook
 from jigworks.sched.writer_lock import (
     WriterLock,
@@ -56,6 +57,7 @@ class Daemon:
         self.max_runs = max_runs
         self.poll_enabled = poll
         self.index: Index | None = None
+        self._state: SchedState | None = None
         self.writer = WriterLock(home, connect_wait=parse_duration(config.store.connect_wait))
         self.stop_event = threading.Event()
         self.logs: dict[str, EventLog] = {}
@@ -119,7 +121,7 @@ class Daemon:
             self.home, self.secrets.source()
         )  # before anything serves or reruns them (0016, 5.3)
         plugins.on_ready(self)  # the mirror: only once leftovers are redacted
-        n = self.index.requeue_running()
+        n = self.state.requeue_running()
         if n:
             log.info("requeued %d runs left running by a previous daemon", n)
         h = self.config.health
@@ -130,9 +132,9 @@ class Daemon:
             ewma_alpha=h.ewma_alpha,
             quarantine_threshold=h.quarantine_threshold,
             quarantine_min_jobs=h.quarantine_min_jobs,
-            persist=self.index.save_station,
-            record_event=self.index.station_event,
-            initial=self.index.station_states(),
+            persist=self.state.save_station,
+            record_event=self.state.station_event,
+            initial=self.state.station_states(),
         )
         self.stations.reachable = self.agent_reachable
         self.stations.free_elsewhere = self.agent_free
@@ -180,6 +182,15 @@ class Daemon:
             audit.uninstall(self._audit_sink)
         self.writer.release()
 
+    @property
+    def state(self) -> SchedState:
+        """The queue, leases and station state, on the index's database (``sched/state.py``)."""
+        if self.index is None:
+            raise RuntimeError("the daemon hasn't opened its index")
+        if self._state is None or self._state.index is not self.index:
+            self._state = SchedState(self.index)
+        return self._state
+
     def serve_forever(self) -> None:
         self.start()
         try:
@@ -218,7 +229,7 @@ class Daemon:
                 author=body.get("author"),
             )
         )
-        self.index.enqueue(
+        self.state.enqueue(
             run_id,
             PRIORITY_VALUE.get(priority, 50),
             body,
@@ -271,7 +282,7 @@ class Daemon:
 
     def status(self) -> dict[str, Any]:
         assert self.index is not None and self.stations is not None
-        queue = self.index.queue()
+        queue = self.state.queue()
         for q in queue:
             q["project"] = row_project(self.config, q)
         return {
@@ -281,7 +292,7 @@ class Daemon:
                 sid: {"state": i.state, "health": round(i.health, 3), "owner": i.owner}
                 for sid, i in self.stations.info.items()
             },
-            "leases": self.index.active_leases(),
+            "leases": self.state.active_leases(),
             "agents": {n: a.to_json() for n, a in sorted(self.agents.items())},
             **plugins.status(self),  # audit; fair share's "share"
         }

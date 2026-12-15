@@ -6,7 +6,7 @@ that took the station (a hold for lease reuse included); canaries, requalificati
 interactive leases are charged to nobody. Usage decays with half-life
 ``scheduling.half_life``. A project's share on a lab is its usage there over its weight
 (``repos[].share``). Within a priority class, the less-used project goes first: on a free
-station (``StationBook``) and for a free run slot (``Index.claim_next``). With
+station (``StationBook``) and for a free run slot (``SchedState.claim_next``). With
 ``scheduling.fair_share: false`` the ledger is still kept (``/status`` shows it), but the order
 is today's: priority, then oldest first.
 """
@@ -172,7 +172,7 @@ def attach(daemon: Any) -> None:
     since = datetime.fromtimestamp(fair.wall(), UTC) - timedelta(
         seconds=SEED_HALF_LIVES * fair.half_life
     )
-    rows = daemon.index.station_usage(iso(since))
+    rows = daemon.state.station_usage(iso(since))
     fair.seed(
         {
             **r,
@@ -185,7 +185,7 @@ def attach(daemon: Any) -> None:
 
 
 def rank(daemon: Any) -> Any:
-    """The admission rank for ``Index.claim_next(rank=...)``: a queued row's
+    """The admission rank for ``SchedState.claim_next(rank=...)``: a queued row's
     ``(running runs of its project / weight, its usage on every lab / weight)``; None keeps
     today's order (priority, then FIFO), as with ``fair_share: false``."""
     fair: FairShare | None = getattr(daemon.stations, "fair", None)
@@ -213,7 +213,7 @@ def rank(daemon: Any) -> Any:
 def snapshot(daemon: Any) -> dict[str, Any]:
     """``/status``'s ``share``: each project's running and queued runs, usage and share."""
     count: dict[str, dict[str, int]] = {"running": {}, "queued": {}}
-    for q in daemon.index.queue():
+    for q in daemon.state.queue():
         by = count.get(q["state"])
         if by is not None:
             p = row_project(daemon.config, q)

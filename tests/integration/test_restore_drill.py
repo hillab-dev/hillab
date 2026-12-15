@@ -26,6 +26,7 @@ from jigworks.integrations.trust import ApprovalStore
 from jigworks.records.index import Index
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.daemon import Daemon
+from jigworks.sched.state import SchedState
 from jigworks.service.audit.chain import files
 from jigworks.service.ops.manifest import Manifest
 from jigworks.service.ops.restore import compare_counts
@@ -196,9 +197,9 @@ def test_the_restore_drill(home, fake_lab, project, tmp_path, monkeypatch, targe
         assert status == 200  # the token authenticates over TCP
         assert get(f"{url}/status", "jw_wrong")[0] == 401
         idx2 = Index(target.index_location)
-        wait_for(lambda: idx2.poll_seen(str(project)))  # the first poll records, no run
+        wait_for(lambda: SchedState(idx2).poll_seen(str(project)))  # the first poll records, no run
         time.sleep(1.5)
-        assert idx2.queue(("queued", "running", "done")) == []
+        assert SchedState(idx2).queue(("queued", "running", "done")) == []
         # the rebuild keeps station states; the queued run is settled as error
         states = {sid: d2.stations.state(sid) for sid in (NRF_A, NRF_B)}  # type: ignore[union-attr]
         assert states == {NRF_A: "drained", NRF_B: "quarantined"}
