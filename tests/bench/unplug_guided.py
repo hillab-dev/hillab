@@ -47,7 +47,7 @@ from power_drill import (
 )
 
 from jigworks.home import Home
-from jigworks.station.drivers import make_power
+from jigworks.station.drivers import make
 from jigworks.station.drivers.base import ActionLog
 from jigworks.station.inventory import Inventory, Station
 from jigworks.station.lock import StationBusy, StationLock
@@ -133,7 +133,7 @@ def map_labels(inventory_path: Path, home: Home) -> None:
         assert dev.power is not None
         try:
             with StationLock(home.locks, st.qualified_id):
-                power = make_power(dev.power, dev, ActionLog())
+                power = make("power", dev.power, dev, ActionLog())
                 power.on()  # teardown leaves boards off; it has to be lit to go dark
                 ask(f"Ready for {st.qualified_id} ({board_name(dev.target)})? Press Enter")
                 power.off()

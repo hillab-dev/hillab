@@ -13,14 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from jigworks.station import ports
-from jigworks.station.drivers import (
-    make_console,
-    make_flash,
-    make_gpio,
-    make_meter,
-    make_power,
-    meter_role,
-)
+from jigworks.station.drivers import make, make_instrument, meter_role
 from jigworks.station.drivers.base import ActionLog, Console, DriverError, FlashImage
 from jigworks.station.inventory import Device, Station
 
@@ -383,7 +376,7 @@ def open_station(
     actions = actions or ActionLog(path=attachments / "driver-actions.log" if attachments else None)
     nodes: dict[str, Node] = {}
     meters = {
-        meter_role(station, inst): make_meter(inst, actions)
+        meter_role(station, inst): make_instrument(inst, actions)
         for inst in station.instruments
         if inst.kind == "meter"
     }
@@ -394,12 +387,12 @@ def open_station(
             role=role,
             target=device.target,
             labels=station.device_labels(device),
-            power=make_power(device.power, device, actions),
-            flash_driver=make_flash(device.flash, device, actions),
-            console=make_console(device.console, device, actions, log),
+            power=make("power", device.power, device, actions),
+            flash_driver=make("flash", device.flash, device, actions),
+            console=make("console", device.console, device, actions, log_path=log),
             actions=actions,
             allow_protection_writes=device.allow_protection_writes,
-            gpio=make_gpio(device.gpio, device, actions),
+            gpio=make("gpio", device.gpio, device, actions),
             meter=meters.get(device.role),
         )
     handle = StationHandle(

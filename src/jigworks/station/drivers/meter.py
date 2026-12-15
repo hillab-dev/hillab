@@ -192,6 +192,9 @@ class Ppk2Meter(_Meter):
     """Nordic PPK2 through ``ppk2-api``. Samples at 100 kHz and averages down to the rate asked."""
 
     name = "ppk2"
+    slot = "meter"
+    maturity = "experimental"
+    experimental_because = "never run on a PPK2"
     NATIVE_HZ = 100_000.0
 
     def __init__(
@@ -320,6 +323,8 @@ class FakeMeter(_Meter):
     """
 
     name = "fake"
+    slot = "meter"
+    maturity = "proven"
 
     def __init__(
         self,
@@ -387,6 +392,8 @@ class Ina219Meter(_Meter):
     """
 
     name = "ina219"
+    slot = "meter"
+    maturity = "proven"
     RANGES = {"40mV": 0b00, "80mV": 0b01, "160mV": 0b10, "320mV": 0b11}
     AVERAGES = {
         1: 0b0011,

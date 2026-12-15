@@ -1,0 +1,121 @@
+"""The driver registry (decision 0021): entry points, module:Class paths, how drivers open."""
+
+from __future__ import annotations
+
+from importlib.metadata import EntryPoint
+from typing import Any
+
+import pytest
+
+from jigworks.station.drivers import make, registry
+from jigworks.station.drivers.base import ActionLog, DriverError, ExecResult
+from jigworks.station.inventory import Device
+
+
+class LabPower:
+    """A driver kept in a lab's repository, named by module:Class."""
+
+    slot = "power"
+    name = "labpower"
+
+    def __init__(self, outlet: int, actions: ActionLog, serial: str | None = None):
+        self.outlet, self.actions, self.serial = outlet, actions, serial
+
+    def on(self) -> None: ...
+    def off(self) -> None: ...
+    def cycle(self) -> None: ...
+
+
+class Mislabelled:
+    slot = "gpio"
+    name = "other"
+
+
+def _device(**caps: Any) -> Device:
+    return Device.model_validate({"role": "dut", "target": "t", "serial": "SN1", **caps})
+
+
+def test_every_builtin_driver_is_registered_under_its_own_slot_and_name():
+    found = {(d.slot, d.name) for d in registry.drivers()}
+    assert {("power", "uhubctl"), ("console", "serial"), ("flash", "west")} <= found
+    assert {("gpio", "gpiod"), ("meter", "ppk2"), ("power", "none")} <= found
+    for d in registry.drivers():
+        assert (d.cls.slot, d.cls.name) == (d.slot, d.name)
+        assert d.source.startswith("jigworks ")
+    assert registry.failed() == {}
+
+
+def test_a_module_class_path_opens_a_driver_not_installed():
+    path = f"{__name__}:LabPower"
+    dev = _device(power={"driver": path, "outlet": 3})
+    power = make("power", dev.power, dev, ActionLog())
+    assert isinstance(power, LabPower)
+    assert (power.outlet, power.serial) == (3, "SN1")  # serial: it names it, so it gets it
+    # an unmarked class is experimental, and its use is logged
+    log = ActionLog()
+    make("power", dev.power, dev, log)
+    assert [a.action for a in log.entries] == ["experimental"]
+
+
+def test_a_class_for_another_slot_is_refused():
+    with pytest.raises(DriverError) as e:
+        registry.find("power", f"{__name__}:Mislabelled")
+    assert e.value.code == "bad_config"
+
+
+def test_unknown_drivers_and_paths_are_unknown_driver():
+    for name in ("nosuch", "nosuch.module:Thing", f"{__name__}:Nothing"):
+        with pytest.raises(DriverError) as e:
+            registry.find("power", name)
+        assert e.value.code == "unknown_driver"
+    assert registry.lookup("power", "nosuch") is None
+
+
+def test_only_what_the_constructor_names_is_passed():
+    def exec_(argv, timeout):
+        return ExecResult(0, "")
+
+    dev = _device(power={"driver": "uhubctl", "hub": "1-1", "port": 2})
+    power = make("power", dev.power, dev, ActionLog(), exec_=exec_)
+    assert power.exec is exec_  # uhubctl names exec_
+    # serial: west names it; esptool doesn't, and a serial in its settings is dropped
+    dev = _device(flash={"driver": "west"})
+    assert make("flash", dev.flash, dev, ActionLog()).serial == "SN1"
+    dev = _device(flash={"driver": "esptool", "port": "/dev/ttyUSB0", "serial": "x"})
+    assert make("flash", dev.flash, dev, ActionLog()).port == "/dev/ttyUSB0"
+
+
+def test_absent_slots():
+    dev = _device()
+    assert make("power", None, dev, ActionLog()).name == "none"
+    assert make("flash", None, dev, ActionLog()).name == "none"
+    assert make("console", None, dev, ActionLog()) is None
+    assert make("gpio", None, dev, ActionLog()) is None
+
+
+def test_broken_and_mislabelled_entry_points_are_left_out(monkeypatch):
+    eps = [
+        EntryPoint("power.broken", "no.such.module:Thing", registry.GROUP),
+        EntryPoint("gpio.other", f"{__name__}:LabPower", registry.GROUP),
+        EntryPoint("nonsense", f"{__name__}:LabPower", registry.GROUP),
+        EntryPoint("power.labpower", f"{__name__}:LabPower", registry.GROUP),
+    ]
+    monkeypatch.setattr(registry, "entry_points", lambda group: eps)
+    registry.reset()
+    try:
+        assert [(d.slot, d.name) for d in registry.drivers()] == [("power", "labpower")]
+        failed = registry.failed()
+        assert set(failed) == {"power.broken", "gpio.other", "nonsense."}
+        with pytest.raises(DriverError) as e:
+            registry.find("power", "broken")
+        assert "did not load" in str(e.value)
+    finally:
+        registry.reset()
+
+
+def test_a_missing_setting_is_bad_config():
+    dev = _device(console={"driver": "serial"})
+    with pytest.raises(DriverError) as e:
+        make("console", dev.console, dev, ActionLog())
+    assert e.value.code == "bad_config"
+    assert "port" in str(e.value)

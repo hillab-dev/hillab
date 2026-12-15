@@ -70,7 +70,7 @@ from jigworks.home import Home
 from jigworks.records.index import Index
 from jigworks.records.writer import ResultsTree
 from jigworks.sched.state import SchedState
-from jigworks.station.drivers import make_power
+from jigworks.station.drivers import make
 from jigworks.station.drivers.base import ActionLog
 from jigworks.station.inventory import Inventory, Station
 
@@ -112,7 +112,7 @@ def set_power(st: Station, on: bool, ssh: str | None = None) -> None:
     if dev.power is None:
         raise SystemExit(f"{st.qualified_id} has no power control to cut")
     if st.agent is None:
-        power = make_power(dev.power, dev, ActionLog())
+        power = make("power", dev.power, dev, ActionLog())
         power.on() if on else power.off()
         return
     s = dev.power.settings

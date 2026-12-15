@@ -53,19 +53,20 @@ A driver is a class with these attributes, read without opening anything:
 class ShellyPower:
     slot = "power"
     name = "shelly"
-    maturity = "experimental"       # or "proven": it has run on the reference bench
-    Settings = ShellySettings       # a pydantic model: the inventory's settings for it
-    diagnoses = {"plug_unreachable": ("power_failed", "station")}   # its codes -> diagnosis
+    maturity = "experimental"  # or "proven": it has run on the reference bench
+    Settings = ShellySettings  # a pydantic model: the inventory's settings for it
+    diagnoses = {"plug_unreachable": ("power_failed", "station")}  # its codes -> diagnosis
 
     @classmethod
-    def requires(cls, settings) -> list[Requirement]: ...   # tools, device access (0009)
+    def requires(cls, settings) -> list[Requirement]: ...  # tools, device access (0009)
 
-    def __init__(self, settings: ShellySettings, ctx: DriverContext): ...
+    def __init__(self, host: str, off_time: float = 5.0, actions: ActionLog = ...): ...
 ```
 
-`DriverContext` carries what the factories pass today: the action log, the `exec_` hook, the
-device (its serial number and target) and the console log path. A driver may implement
-`self_check()`.
+It is opened with its settings as keyword arguments, plus whichever of `actions` (the action
+log), `exec_` (runs tools; tests replace it), `log_path` (a console's log) and `serial` (the
+device's serial number) its constructor names. A missing or unknown setting is `bad_config`. A
+driver may implement `self_check()`.
 
 * **Settings** are validated by `lab check` and when the inventory loads: a bad or unknown
   setting is `bad_config` with the field's name, before any job leases the station.
@@ -89,8 +90,8 @@ Drivers register in the entry-point group `jigworks.drivers`, named `<slot>.<nam
 * `JIGWORKS_PLUGINS` does not limit drivers: a driver is part of a bench, not of the service.
   One that fails to import is logged and left out; an inventory naming it gets `unknown_driver`
   with the import error as detail.
-* `jigworks lab drivers` lists the installed drivers: slot, name, maturity, the package and
-  version that provides them, and whether the host has what each requires.
+* `jigworks lab drivers` lists the installed drivers: slot, name, maturity, and the package and
+  version that provide them, then any that did not load and why.
 
 ## 5. Remote calls (D53)
 
@@ -139,16 +140,17 @@ its directory. It talks to a Shelly Gen2+ plug's local RPC API (`Switch.Set`,
 
 Each step leaves the suite green and is its own commit, as in M1.
 
-1. **Slots and the registry.** `slots.py`, `registry.py`, `DriverContext`; the built-in drivers
-   gain their attributes and register in `pyproject.toml`; `make()` replaces the factories,
-   with no change in behaviour. `lab drivers`.
+1. **The registry.** `registry.py`; the built-in drivers gain their attributes (slot, name,
+   maturity, and `files()` for flash drivers) and register in `pyproject.toml`; `make()`
+   replaces the factories, with no change in behaviour; the `module:Class` path; `lab drivers`.
+   The `EXPERIMENTAL` and `_REQUIRES` tables go.
 2. **Settings.** A `Settings` model for each built-in driver; `lab check` and the inventory
-   loader validate them. The `module:Class` path.
-3. **Diagnoses and maturity** from the classes; `STATION_CODES` gains drivers' codes; the
-   `EXPERIMENTAL` and `_REQUIRES` tables go.
+   loader validate them.
+3. **Diagnoses** from the classes; `STATION_CODES` gains drivers' codes.
 4. **Instruments.** `dut.instruments`; the `instrument` kind.
-5. **Remote calls.** The call route and `RemoteSlot`; streams; drivers reported at
-   registration; protocol 2. The per-operation routes and classes go.
+5. **Remote calls.** `slots.py` (the proxy needs each slot's methods); the call route and
+   `RemoteSlot`; streams; drivers reported at registration; protocol 2. The per-operation
+   routes and classes go.
 6. **The Shelly package**, its simulated plug and its tests, local and through an agent.
 7. **`docs/writing-drivers.md`**; the inventory, agents and concept-mapping docs updated.
 8. **The bench.** Dev build on every machine; the demos as in M1; the Shelly plug on one
@@ -166,4 +168,11 @@ simulated plug through a real agent on the bench, and recorded as such.
 
 ## 9. Decisions made during the work
 
-(None yet.)
+* **Dec 15 2026: how a driver opens.** Section 3 first had `__init__(settings, ctx)` with a
+  `DriverContext`. Built instead: settings as keyword arguments, plus whichever of `actions`,
+  `exec_`, `log_path` and `serial` the constructor names. Every built-in driver already took
+  that shape, so none changed, and a driver is a plain class with no Jigworks type to import.
+  `lab drivers` does not check host requirements: most need a station's settings to say.
+* **Dec 15 2026: the plug.** The maintainer is buying a Shelly Plug US Gen4 (Gen2+ RPC, a
+  `switch:0` with a power meter). Until it arrives the package is tested against a simulated
+  plug.

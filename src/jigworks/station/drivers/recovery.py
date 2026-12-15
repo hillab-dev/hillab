@@ -52,6 +52,16 @@ BLOCK = 512
 
 class RecoveryFlash(ToolFlash):
     name = "recovery"
+    slot = "flash"
+    maturity = "proven"
+
+    @classmethod
+    def files(cls, files: dict[str, Any]) -> dict[str, Any]:
+        """What it reads of an image: the disk image and its .bmap (a Linux artifact's kernels,
+        device trees and FIT images are ~115 MB it never reads)."""
+        wanted = (*DISK_SUFFIXES, ".wic.bmap")
+        return {k: v for k, v in files.items() if str(k).endswith(wanted)}
+
     READY_TIMEOUT_S = 90.0
     LINK_TIMEOUT_S = 30.0
 

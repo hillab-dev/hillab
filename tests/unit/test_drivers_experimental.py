@@ -1,12 +1,8 @@
-"""Experimental drivers are named as such (decision 0019, Phase 4 D61)."""
+"""Experimental drivers are named as such (decision 0019, Phase 4 D61; 0021: from the class)."""
 
 from __future__ import annotations
 
-from jigworks.station.drivers import (
-    EXPERIMENTAL,
-    _note_experimental,
-    experimental_drivers,
-)
+from jigworks.station.drivers import experimental_drivers, registry
 from jigworks.station.drivers.base import ActionLog
 from jigworks.station.inventory import Station
 
@@ -23,20 +19,21 @@ def _station(flash: str, meter: str | None = None) -> Station:
 
 
 def test_fastboot_and_ppk2_are_experimental():
-    assert ("flash", "fastboot") in EXPERIMENTAL
-    assert ("meter", "ppk2") in EXPERIMENTAL
+    assert registry.maturity(registry.find("flash", "fastboot")) == "experimental"
+    assert registry.maturity(registry.find("meter", "ppk2")) == "experimental"
+    assert registry.maturity(registry.find("flash", "west")) == "proven"
 
 
 def test_station_lists_its_experimental_drivers():
     lines = experimental_drivers(_station("fastboot", "ppk2"))
-    assert any(line.startswith("dut.flash: fastboot") for line in lines)
+    assert "dut.flash: fastboot is experimental (never run on a board)" in lines
     assert any(line.startswith("m1: ppk2") for line in lines)
     assert experimental_drivers(_station("west", "ina219")) == []
 
 
 def test_action_log_records_experimental_use():
     log = ActionLog()
-    _note_experimental("flash", "fastboot", log)
-    _note_experimental("flash", "west", log)
+    registry.make("flash", "fastboot", {}, actions=log)
+    registry.make("flash", "none", {}, actions=log)
     assert [a.action for a in log.entries] == ["experimental"]
     assert "fastboot" in log.entries[0].detail

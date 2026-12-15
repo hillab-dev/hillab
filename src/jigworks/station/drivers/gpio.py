@@ -221,6 +221,8 @@ class GpiodGpio(_Gpio):
     """libgpiod v2 (``pip install gpiod``; the kernel's GPIO character device)."""
 
     name = "gpiod"
+    slot = "gpio"
+    maturity = "proven"
 
     def __init__(
         self,
@@ -351,6 +353,8 @@ class FakeGpio(_Gpio):
     output to an input after ``echo_delay`` (default 2 ms)."""
 
     name = "fake"
+    slot = "gpio"
+    maturity = "proven"
 
     def __init__(
         self,

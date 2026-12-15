@@ -7,6 +7,8 @@ from jigworks.station.drivers.base import ActionLog, FlashImage, NotSupported
 
 class NonePower:
     name = "none"
+    slot = "power"
+    maturity = "proven"
 
     def __init__(self, actions: ActionLog | None = None, **_: object):
         self.actions = actions or ActionLog()
@@ -29,6 +31,8 @@ class NonePower:
 
 class NoneFlash:
     name = "none"
+    slot = "flash"
+    maturity = "proven"
 
     def __init__(self, actions: ActionLog | None = None, **_: object):
         self.actions = actions or ActionLog()

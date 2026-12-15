@@ -20,6 +20,8 @@ def uhubctl_path() -> str | None:
 
 class UhubctlPower:
     name = "uhubctl"
+    slot = "power"
+    maturity = "proven"
 
     def __init__(
         self,

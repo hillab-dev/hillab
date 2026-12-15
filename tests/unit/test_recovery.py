@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from jigworks.station import linux
-from jigworks.station.drivers import make_flash
+from jigworks.station.drivers import make
 from jigworks.station.drivers import recovery as rec
 from jigworks.station.drivers.base import ActionLog, DriverError, ExecResult, FlashImage
 from jigworks.station.drivers.recovery import RecoveryFlash, read_bmap
@@ -234,7 +234,7 @@ def test_the_driver_comes_from_inventory():
             "flash": {"driver": "recovery", "usb": "1-1.2", "recovery_block": "0x39BE000"},
         }
     )
-    flash = make_flash(dev.flash, dev, ActionLog())
+    flash = make("flash", dev.flash, dev, ActionLog())
     assert isinstance(flash, RecoveryFlash) and flash.recovery_block == 0x39BE000
 
 

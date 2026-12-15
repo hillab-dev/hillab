@@ -42,6 +42,8 @@ RUNNER_TOOLS = {
 
 class WestFlash(ToolFlash):
     name = "west"
+    slot = "flash"
+    maturity = "proven"
 
     def __init__(
         self,

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from jigworks.station import linux
-from jigworks.station.drivers import make_flash, station_requirements
+from jigworks.station.drivers import make, station_requirements
 from jigworks.station.drivers.base import ActionLog, DeviceGone, DriverError, ExecResult, FlashImage
 from jigworks.station.drivers.fastboot import FastbootFlash, uuu_script
 from jigworks.station.handle import Node
@@ -155,7 +155,7 @@ def test_the_driver_comes_from_inventory_and_declares_uuu():
     dev = Device.model_validate(
         {"role": "dut", "target": "imx93", "flash": {"driver": "fastboot", "usb": "3:12"}}
     )
-    flash = make_flash(dev.flash, dev, ActionLog())
+    flash = make("flash", dev.flash, dev, ActionLog())
     assert isinstance(flash, FastbootFlash) and flash.usb == "3:12" and not flash.bootloader
     reqs = FastbootFlash.requires()
     assert {(r.axis, r.value) for r in reqs} == {("access", "usb"), ("tool", "uuu")}

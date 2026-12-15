@@ -66,6 +66,19 @@ def uuu_script(disk: Path | None, bootloader: Path | None, mmc: int) -> str:
 
 class FastbootFlash(ToolFlash):
     name = "fastboot"
+    slot = "flash"
+    maturity = "experimental"
+    experimental_because = "never run on a board"
+
+    @classmethod
+    def files(cls, files: dict[str, Any]) -> dict[str, Any]:
+        """What it reads of an image: the disk image and the bootloader."""
+        return {
+            k: v
+            for k, v in files.items()
+            if str(k).endswith(DISK_SUFFIXES) or Path(str(k)).name.startswith(BOOTLOADER_NAMES)
+        }
+
     SETTLE_S = 2.0  # how long U-Boot gets to refuse "fastboot" before uuu looks for the device
 
     def __init__(

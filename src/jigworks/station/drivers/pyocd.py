@@ -12,6 +12,8 @@ from jigworks.station.drivers.base import ActionLog, DriverError, Exec, FlashIma
 
 class PyocdFlash(ToolFlash):
     name = "pyocd"
+    slot = "flash"
+    maturity = "proven"
 
     def __init__(
         self,

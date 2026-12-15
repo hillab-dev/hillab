@@ -31,6 +31,8 @@ def esptool_argv() -> list[str]:
 
 class EsptoolFlash(ToolFlash):
     name = "esptool"
+    slot = "flash"
+    maturity = "proven"
 
     def __init__(
         self,

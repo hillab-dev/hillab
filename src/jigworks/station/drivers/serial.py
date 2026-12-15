@@ -26,6 +26,8 @@ STALE_ERRNOS = (errno.EBUSY, errno.EINVAL, errno.ENXIO, errno.ENODEV)
 
 class SerialConsole(Console):
     name = "serial"
+    slot = "console"
+    maturity = "proven"
 
     def __init__(
         self,

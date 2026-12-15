@@ -57,6 +57,26 @@ publish = "jigworks.integrations.plugins:publish"
 secrets = "jigworks.service.secrets.plugin:plugin"
 workers = "jigworks.service.workers.plugin:plugin"
 
+# Decision 0021: every driver, Jigworks's own too, registers here as <slot>.<name>.
+[project.entry-points."jigworks.drivers"]
+"power.fake" = "jigworks.station.drivers.fake:FakePower"
+"power.none" = "jigworks.station.drivers.none:NonePower"
+"power.uhubctl" = "jigworks.station.drivers.uhubctl:UhubctlPower"
+"console.fake" = "jigworks.station.drivers.fake:FakeConsole"
+"console.serial" = "jigworks.station.drivers.serial:SerialConsole"
+"flash.esptool" = "jigworks.station.drivers.esptool:EsptoolFlash"
+"flash.fake" = "jigworks.station.drivers.fake:FakeFlash"
+"flash.fastboot" = "jigworks.station.drivers.fastboot:FastbootFlash"
+"flash.none" = "jigworks.station.drivers.none:NoneFlash"
+"flash.pyocd" = "jigworks.station.drivers.pyocd:PyocdFlash"
+"flash.recovery" = "jigworks.station.drivers.recovery:RecoveryFlash"
+"flash.west" = "jigworks.station.drivers.west:WestFlash"
+"gpio.fake" = "jigworks.station.drivers.gpio:FakeGpio"
+"gpio.gpiod" = "jigworks.station.drivers.gpio:GpiodGpio"
+"meter.fake" = "jigworks.station.drivers.meter:FakeMeter"
+"meter.ina219" = "jigworks.station.drivers.meter:Ina219Meter"
+"meter.ppk2" = "jigworks.station.drivers.meter:Ppk2Meter"
+
 [dependency-groups]
 dev = [
   "pytest>=8",

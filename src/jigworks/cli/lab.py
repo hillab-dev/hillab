@@ -71,6 +71,25 @@ def lab_list(inventory: InvOpt = None, home: HomeOpt = None, json_out: JsonOpt =
         typer.echo(f"{r['id']:<{width}}  {r['state']:<11}  {', '.join(r['targets'])}  {labels}")
 
 
+@lab_app.command("drivers")
+def lab_drivers(json_out: JsonOpt = False) -> None:
+    """The drivers installed here, Jigworks's own and other packages' (decision 0021)."""
+    from jigworks.station.drivers import registry
+
+    rows = [
+        {"slot": d.slot, "name": d.name, "maturity": d.maturity, "source": d.source}
+        for d in registry.drivers()
+    ]
+    failed = registry.failed()
+    if json_out:
+        emit_json("lab.drivers", {"drivers": rows, "failed": failed})
+        return
+    for r in rows:
+        typer.echo(f"{r['slot']:<10} {r['name']:<12} {r['maturity']:<12} {r['source']}")
+    for name, why in failed.items():
+        typer.echo(f"{name}: did not load ({why})", err=True)
+
+
 @lab_app.command("show")
 def lab_show(
     station: str, inventory: InvOpt = None, home: HomeOpt = None, json_out: JsonOpt = False

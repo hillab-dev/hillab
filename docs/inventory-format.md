@@ -31,6 +31,11 @@ eFuse settings, which the flash guardrails otherwise refuse
 
 ## Drivers
 
+Each capability names its driver, as in `{driver: west, runner: nrfutil}`. Jigworks's own are
+below; other packages add theirs (decision 0021), and `jigworks lab drivers` lists every driver
+installed on a host. A driver kept in a lab's own repository can be named by its `module:Class`
+path until it is packaged.
+
 | Capability | Driver | Settings |
 | --- | --- | --- |
 | power | `uhubctl` | `hub`, `port`, `sudo` (bool), `off_time` (seconds off in a power cycle, default 5; shorter can leave on-board probes such as the nRF DK J-Link booting in the wrong mode), `powers_console` (default true; false when the console's USB-serial bridge has its own power, like the FRDM-IMX93's debug port: the console then keeps reading through a power cycle, so the boot's first lines aren't missed) |

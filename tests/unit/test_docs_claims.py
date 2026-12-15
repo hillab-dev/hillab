@@ -57,9 +57,9 @@ def _cli_tree() -> dict[str, set[str] | None]:
 
 
 def _driver_names() -> set[str]:
-    src = (ROOT / "src/jigworks/station/drivers/__init__.py").read_text()
-    names = set(re.findall(r'\.driver == "([a-z0-9_]+)"', src))
-    return names | {"none"}
+    from jigworks.station.drivers import registry
+
+    return {d.name for d in registry.drivers()}
 
 
 WORD = r"[a-z][a-z0-9-]*"

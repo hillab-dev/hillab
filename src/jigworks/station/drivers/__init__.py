@@ -1,180 +1,87 @@
-"""Driver registry: inventory ``{driver: name, ...}`` -> driver instance."""
+"""Opening a station's drivers from its inventory, through the registry (decision 0021)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
-from jigworks.station.drivers.base import (
-    Action,
-    ActionLog,
-    Console,
-    DriverError,
-    Exec,
-    default_exec,
-)
+from jigworks.station.drivers.base import ActionLog, Exec, default_exec
 from jigworks.station.inventory import Device, DriverConfig, Instrument, Station
-from jigworks.util.timefmt import iso
-
-# Drivers that have never run on real hardware (decision 0019, Phase 4 D61). Using one is
-# allowed; `lab show` and `lab check` say so, and every action log that opens one records it.
-EXPERIMENTAL: dict[tuple[str, str], str] = {
-    ("flash", "fastboot"): "never run on a board",
-    ("meter", "ppk2"): "never run on a PPK2",
-}
-
-
-def _note_experimental(kind: str, driver: str, actions: ActionLog) -> None:
-    why = EXPERIMENTAL.get((kind, driver))
-    if why is not None:
-        actions.add(
-            Action(
-                at=iso(),
-                driver=driver,
-                action="experimental",
-                detail=f"{kind} driver {driver!r} is experimental: {why}",
-            )
-        )
 
 
 def experimental_drivers(station: Station) -> list[str]:
     """One line per experimental driver the station uses, e.g. ``dut.flash: fastboot (...)``."""
+    from jigworks.station.drivers import registry
+
+    def why(slot: str, driver: str | None) -> str | None:
+        cls = registry.lookup(slot, driver)
+        if cls is None or registry.maturity(cls) != "experimental":
+            return None
+        return getattr(cls, "experimental_because", "not yet proven on the reference bench")
+
     out = []
     for d in station.devices:
         for kind in ("flash", "console", "power", "gpio"):
             cfg = getattr(d, kind)
             if cfg is None:
                 continue
-            why = EXPERIMENTAL.get((kind, cfg.driver))
-            if why is not None:
-                out.append(f"{d.role}.{kind}: {cfg.driver} is experimental ({why})")
+            reason = why(kind, cfg.driver)
+            if reason is not None:
+                out.append(f"{d.role}.{kind}: {cfg.driver} is experimental ({reason})")
     for inst in station.instruments:
-        why = EXPERIMENTAL.get((inst.kind, inst.driver or ""))
-        if why is not None:
-            out.append(f"{inst.id}: {inst.driver} is experimental ({why})")
+        reason = why(inst.kind, inst.driver)
+        if reason is not None:
+            out.append(f"{inst.id}: {inst.driver} is experimental ({reason})")
     return out
 
 
-def _settings(cfg: DriverConfig, device: Device) -> dict[str, Any]:
-    s = dict(cfg.settings)
-    if device.serial and "serial" not in s:
-        s["serial"] = device.serial
-    return s
+# A device's slot with no driver: power and flash get the ``none`` driver (they are always
+# called); a console or gpio is simply absent.
+_ABSENT_IS_NONE_DRIVER = ("power", "flash")
 
 
-def make_power(
-    cfg: DriverConfig | None, device: Device, actions: ActionLog, exec_: Exec = default_exec
+def make(
+    slot: str,
+    cfg: DriverConfig | None,
+    device: Device,
+    actions: ActionLog,
+    *,
+    exec_: Exec = default_exec,
+    log_path: Path | None = None,
 ) -> Any:
-    from jigworks.station.drivers.none import NonePower
+    """Open a device's driver for ``slot`` from its inventory entry (decision 0021)."""
+    from jigworks.station.drivers import registry
 
     if cfg is None or cfg.driver == "none":
-        return NonePower(actions=actions)
-    s = _settings(cfg, device)
-    s.pop("serial", None)
-    if cfg.driver == "uhubctl":
-        from jigworks.station.drivers.uhubctl import UhubctlPower
+        if slot not in _ABSENT_IS_NONE_DRIVER:
+            return None
+        return registry.make(slot, "none", {}, actions=actions)
+    return registry.make(
+        slot,
+        cfg.driver,
+        dict(cfg.settings),
+        actions=actions,
+        exec_=exec_,
+        serial=device.serial,
+        log_path=log_path,
+    )
 
-        return UhubctlPower(actions=actions, exec_=exec_, **s)
-    if cfg.driver == "fake":
-        from jigworks.station.drivers.fake import FakePower
 
-        return FakePower(actions=actions, **s)
-    raise DriverError(f"unknown power driver {cfg.driver!r}", code="unknown_driver")
+def make_instrument(inst: Instrument, actions: ActionLog) -> Any:
+    """Open a station's instrument: its kind is the slot (``meter``, or ``instrument``)."""
+    from jigworks.station.drivers import registry
 
-
-def make_flash(
-    cfg: DriverConfig | None, device: Device, actions: ActionLog, exec_: Exec = default_exec
-) -> Any:
-    from jigworks.station.drivers.none import NoneFlash
-
-    if cfg is None or cfg.driver == "none":
-        return NoneFlash(actions=actions)
-    s = _settings(cfg, device)
-    if cfg.driver == "west":
-        from jigworks.station.drivers.west import WestFlash
-
-        return WestFlash(actions=actions, exec_=exec_, **s)
-    if cfg.driver == "esptool":
-        from jigworks.station.drivers.esptool import EsptoolFlash
-
-        s.pop("serial", None)
-        return EsptoolFlash(actions=actions, exec_=exec_, **s)
-    if cfg.driver == "fastboot":
-        from jigworks.station.drivers.fastboot import FastbootFlash
-
-        s.pop("serial", None)
-        _note_experimental("flash", "fastboot", actions)
-        return FastbootFlash(actions=actions, exec_=exec_, **s)
-    if cfg.driver == "recovery":
-        from jigworks.station.drivers.recovery import RecoveryFlash
-
-        s.pop("serial", None)
-        return RecoveryFlash(actions=actions, exec_=exec_, **s)
-    if cfg.driver == "pyocd":
-        from jigworks.station.drivers.pyocd import PyocdFlash
-
-        return PyocdFlash(actions=actions, exec_=exec_, **s)
-    if cfg.driver == "fake":
-        from jigworks.station.drivers.fake import FakeFlash
-
-        s.pop("serial", None)
-        return FakeFlash(actions=actions, **s)
-    raise DriverError(f"unknown flash driver {cfg.driver!r}", code="unknown_driver")
+    return registry.make(inst.kind, inst.driver, dict(inst.model_extra or {}), actions=actions)
 
 
 def flash_files(driver: str | None, files: dict[str, Any]) -> dict[str, Any]:
     """The image files a flash driver reads: what a remote station's agent needs uploaded.
-    Linux boards' artifacts carry kernels, device trees and FIT images their driver never
-    reads (the FRDM's: ~115 MB, of which the disk image and its .bmap are ~29 MB). Other
-    drivers get every file."""
-    if driver == "recovery":
-        from jigworks.station.drivers.recovery import DISK_SUFFIXES as disks
+    A driver says with a ``files(files)`` classmethod; one that doesn't reads every file."""
+    from jigworks.station.drivers import registry
 
-        wanted = (*disks, ".wic.bmap")
-        return {k: v for k, v in files.items() if str(k).endswith(wanted)}
-    if driver == "fastboot":
-        from jigworks.station.drivers.fastboot import BOOTLOADER_NAMES, DISK_SUFFIXES
-
-        return {
-            k: v
-            for k, v in files.items()
-            if str(k).endswith(DISK_SUFFIXES) or Path(str(k)).name.startswith(BOOTLOADER_NAMES)
-        }
-    return files
-
-
-def make_gpio(cfg: DriverConfig | None, device: Device, actions: ActionLog) -> Any:
-    if cfg is None or cfg.driver == "none":
-        return None
-    s = _settings(cfg, device)
-    s.pop("serial", None)
-    if cfg.driver == "gpiod":
-        from jigworks.station.drivers.gpio import GpiodGpio
-
-        return GpiodGpio(actions=actions, **s)
-    if cfg.driver == "fake":
-        from jigworks.station.drivers.gpio import FakeGpio
-
-        return FakeGpio(actions=actions, **s)
-    raise DriverError(f"unknown gpio driver {cfg.driver!r}", code="unknown_driver")
-
-
-def make_meter(inst: Instrument, actions: ActionLog) -> Any:
-    s = dict(inst.model_extra or {})
-    if inst.driver == "ppk2":
-        from jigworks.station.drivers.meter import Ppk2Meter
-
-        _note_experimental("meter", "ppk2", actions)
-        return Ppk2Meter(actions=actions, **s)
-    if inst.driver == "ina219":
-        from jigworks.station.drivers.meter import Ina219Meter
-
-        return Ina219Meter(actions=actions, **s)
-    if inst.driver == "fake":
-        from jigworks.station.drivers.meter import FakeMeter
-
-        return FakeMeter(actions=actions, **s)
-    raise DriverError(f"unknown meter driver {inst.driver!r}", code="unknown_driver")
+    cls = registry.lookup("flash", driver)
+    pick = getattr(cls, "files", None)
+    return pick(files) if pick is not None else files
 
 
 def meter_role(station: Station, inst: Instrument) -> str:
@@ -182,52 +89,14 @@ def meter_role(station: Station, inst: Instrument) -> str:
     return inst.wired_to or station.device().role
 
 
-def make_console(
-    cfg: DriverConfig | None, device: Device, actions: ActionLog, log_path: Path | None
-) -> Console | None:
-    if cfg is None or cfg.driver == "none":
-        return None
-    s = _settings(cfg, device)
-    s.pop("serial", None)
-    if cfg.driver == "serial":
-        from jigworks.station.drivers.serial import SerialConsole
-
-        if "port" not in s:
-            raise DriverError("serial console needs 'port'", code="bad_config")
-        return SerialConsole(log_path=log_path, actions=actions, **s)
-    if cfg.driver == "fake":
-        from jigworks.station.drivers.fake import FakeConsole
-
-        return FakeConsole(log_path=log_path, actions=actions, **s)
-    raise DriverError(f"unknown console driver {cfg.driver!r}", code="unknown_driver")
-
-
-# driver name -> (module, class) of the drivers that declare requirements (decision 0009)
-_REQUIRES = {
-    ("flash", "west"): ("west", "WestFlash"),
-    ("flash", "esptool"): ("esptool", "EsptoolFlash"),
-    ("flash", "pyocd"): ("pyocd", "PyocdFlash"),
-    ("flash", "fastboot"): ("fastboot", "FastbootFlash"),
-    ("flash", "recovery"): ("recovery", "RecoveryFlash"),
-    ("console", "serial"): ("serial", "SerialConsole"),
-    ("power", "uhubctl"): ("uhubctl", "UhubctlPower"),
-    ("gpio", "gpiod"): ("gpio", "GpiodGpio"),
-    ("meter", "ppk2"): ("meter", "Ppk2Meter"),
-    ("meter", "ina219"): ("meter", "Ina219Meter"),
-}
-
-
 def station_requirements(station: Station) -> list[Any]:
     """What the station's drivers need from its host, from its configuration alone: nothing is
     opened (decision 0009)."""
-    import importlib
+    from jigworks.station.drivers import registry
 
     def of(kind: str, driver: str | None, settings: dict[str, Any]) -> list[Any]:
-        where = _REQUIRES.get((kind, driver or ""))
-        if where is None:
-            return []
-        cls = getattr(importlib.import_module(f"jigworks.station.drivers.{where[0]}"), where[1])
-        return cls.requires(settings)
+        requires = getattr(registry.lookup(kind, driver), "requires", None)
+        return requires(settings) if requires is not None else []
 
     out: list[Any] = []
     for d in station.devices:
@@ -236,5 +105,5 @@ def station_requirements(station: Station) -> list[Any]:
             if cfg is not None:
                 out += of(kind, cfg.driver, dict(cfg.settings))
     for inst in station.instruments:
-        out += of("meter", inst.driver, dict(inst.model_extra or {}))
+        out += of(inst.kind, inst.driver, dict(inst.model_extra or {}))
     return list(dict.fromkeys(out))  # Requirement is frozen: duplicates go

@@ -115,6 +115,8 @@ def _plugged(state: dict[str, Any]) -> bool:
 
 class FakePower:
     name = "fake"
+    slot = "power"
+    maturity = "proven"
 
     def __init__(
         self,
@@ -151,6 +153,8 @@ class FakePower:
 
 class FakeFlash:
     name = "fake"
+    slot = "flash"
+    maturity = "proven"
 
     def __init__(
         self,
@@ -201,6 +205,8 @@ class FakeFlash:
 
 class FakeConsole(Console):
     name = "fake"
+    slot = "console"
+    maturity = "proven"
     poll_s = 0.02  # how often the poller looks for boots (a test can slow it)
 
     def __init__(
