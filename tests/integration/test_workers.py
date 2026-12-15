@@ -18,6 +18,7 @@ from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
 from jigworks.remote import protocol
 from jigworks.remote.agent import station_json
+from jigworks.sched import job_attempts
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import RunRequest
 from jigworks.station.inventory import Inventory
@@ -158,9 +159,8 @@ def test_without_local_runs_an_attempt_no_worker_takes_never_runs_here(
     """A worker was there when the job was scheduled, but none takes the attempt (it went away,
     or serves only other labs): the attempt is broken, never run on the coordinator."""
     from jigworks.sched.client import DaemonClient
-    from jigworks.sched.engine import Engine
 
-    monkeypatch.setattr(Engine, "_worker_for", lambda self, p, js, leased, proxied: None)
+    monkeypatch.setattr(job_attempts, "worker_for", lambda eng, p, js, leased, proxied: None)
     port = _free_port()
     d = _daemon(home, port, local=False, wait="30s")
     d.start()

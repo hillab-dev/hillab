@@ -258,6 +258,7 @@ def prune(
     """Delete environments (and SDKs) Jigworks built that haven't been used for a while, except
     those a release run built against. Adopted and ambient ones are never touched."""
     from jigworks.build import instances
+    from jigworks.sched import environments
     from jigworks.sched.engine import Engine
 
     h = Home.resolve(home).ensure()
@@ -267,7 +268,7 @@ def prune(
         h.envs,
         h.toolchains,
         keep_days=cfg.environments.keep_days if days is None else days,
-        protected=engine._protected_environments(),
+        protected=environments.protected(engine),
         in_use=set(),
     )
     if not removals:

@@ -14,6 +14,7 @@ from jigworks.build import instances
 from jigworks.build.instances import Builder, InstanceError
 from jigworks.plan.models import Plan, ZephyrEnv
 from jigworks.records.models import EnvironmentRecord, TestRecord
+from jigworks.sched import environments
 from tests.unit.test_environments import freeze, git, make_zephyr
 
 FAKE_WEST = r"""#!/bin/sh
@@ -408,7 +409,7 @@ def test_engine_puts_a_built_environments_python_first(tmp_path):
     p = PreparedRun.__new__(PreparedRun)
     p.envs = Resolution({}, {}, [], env_vars={"a": {"JIGWORKS_VENV": "/v", "ZEPHYR_BASE": "/z"}})
     p.request = type("R", (), {"trust": "trusted"})()
-    env = engine._build_env(p, ["a"])
+    env = environments.build_env(engine, p, ["a"])
     assert env["PATH"].startswith(f"/v/bin{os.pathsep}") and env["JIGWORKS_WEST"] == "/v/bin/west"
     assert env["VIRTUAL_ENV"] == "/v" and "JIGWORKS_VENV" not in env
 

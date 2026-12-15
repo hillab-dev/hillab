@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 from jigworks.build import environments as envs
 from jigworks.plan.models import Build, Defaults, Plan, ZephyrEnv, zephyr_env
 from jigworks.records.models import EnvironmentRecord, Provenance
+from jigworks.sched import environments
 
 
 def git(repo: Path, *args: str) -> str:
@@ -411,7 +412,7 @@ def test_a_test_gets_its_builds_environment(two, tmp_path):
     p = PreparedRun.__new__(PreparedRun)
     p.envs = res
     p.request = type("R", (), {"trust": "trusted"})()
-    env = engine._build_env(p, ["old"])
+    env = environments.build_env(engine, p, ["old"])
     assert env["BSIM_OUT_PATH"] == res.env_vars["old"]["BSIM_OUT_PATH"]
 
 

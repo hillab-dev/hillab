@@ -28,7 +28,7 @@ from jigworks.home import (
 from jigworks.plan.compile import Filters
 from jigworks.records import history as h
 from jigworks.records.index import Index
-from jigworks.sched import engine as engine_mod
+from jigworks.sched import holds
 from jigworks.sched.client import DaemonClient, DaemonError
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import Engine, RunRequest
@@ -305,9 +305,9 @@ def test_a_lease_reuse_shows_as_held_then_restoring(
     engine told they write whole images): the station is held between them. When the hold
     ends instead of being taken (no follower soon enough), the known-good image is written
     back: a restoring band."""
-    monkeypatch.setattr(engine_mod, "writes_images", lambda station: True)
+    monkeypatch.setattr(holds, "writes_images", lambda station: True)
     if hold_ends:
-        monkeypatch.setattr(engine_mod, "HOLD_WAIT_S", 0.0)
+        monkeypatch.setattr(holds, "HOLD_WAIT_S", 0.0)
     _plan(project)
     index = Index(home.index_location)
     engine = Engine(

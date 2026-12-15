@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 
 from jigworks import audit
 from jigworks.home import Config, Home, RepoConfig, SecretConfig
+from jigworks.sched import attempt_secrets, job_attempts
 from jigworks.secrets.deliver import CONTAINER_DIR, delivered, mount_args
 from jigworks.secrets.redact import Redactor
 from jigworks.service.secrets import Delivery
@@ -602,7 +603,7 @@ def test_a_killed_daemons_secrets_dirs_are_swept_and_a_live_ones_kept(tmp_path):
 
 
 def test_a_test_that_runs_where_its_build_ran_waits_for_that_worker_to_take_its_secrets(
-    tmp_path,
+    tmp_path, monkeypatch
 ):
     """``ptest``/``oeqa`` tests run on their build's worker: with ``execution.local: false``
     that worker's taking the secrets is checked too (review: secrets #4)."""
@@ -624,13 +625,16 @@ def test_a_test_that_runs_where_its_build_ran_waits_for_that_worker_to_take_its_
     engine.secrets = SimpleNamespace(  # type: ignore[assignment]
         pinned=lambda p, js: False, worker_ok=lambda p, js, w: True
     )
-    engine._job_secrets = lambda p, js: ["KEY"]  # type: ignore[method-assign]
-    assert engine._needs_worker(p, js) == "that takes its secrets where its build ran (w1)"  # type: ignore[arg-type]
+    monkeypatch.setattr(attempt_secrets, "job_secrets", lambda eng, p, js: ["KEY"])
+    assert (
+        job_attempts.needs_worker(engine, p, js)
+        == "that takes its secrets where its build ran (w1)"
+    )  # type: ignore[arg-type]
     agents[0].secrets = True
-    assert engine._needs_worker(p, js) is None  # type: ignore[arg-type]
-    engine._job_secrets = lambda p, js: []  # type: ignore[method-assign]
+    assert job_attempts.needs_worker(engine, p, js) is None  # type: ignore[arg-type]
+    monkeypatch.setattr(attempt_secrets, "job_secrets", lambda eng, p, js: [])
     agents[0].secrets = False
-    assert engine._needs_worker(p, js) is None  # type: ignore[arg-type]
+    assert job_attempts.needs_worker(engine, p, js) is None  # type: ignore[arg-type]
 
 
 # ------------------------------------------------------------------ second re-review (R-S3, R-S4)

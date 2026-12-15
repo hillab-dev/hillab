@@ -21,6 +21,7 @@ from jigworks.home import Config, ExecutionConfig, Home, RepoConfig, SecretConfi
 from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
 from jigworks.remote.buildclient import BuildAgent
+from jigworks.sched import attempt_secrets, job_attempts
 from jigworks.sched.engine import Engine, RunRequest
 from jigworks.station.inventory import Inventory
 from jigworks.util.ids import new_id
@@ -536,7 +537,7 @@ def test_an_attempts_files_are_redacted_before_its_record_exists(
     from jigworks.secrets.leftovers import marker
 
     seen: list = []
-    after, write = Engine._after_secrets, ResultsTree.write_record
+    after, write = attempt_secrets.after, ResultsTree.write_record
 
     def checked_after(self, p, js, n, secrets, record):
         d = self.results.attempt_dir(p.run.run_id, js.job_id, n)
@@ -549,7 +550,7 @@ def test_an_attempts_files_are_redacted_before_its_record_exists(
         seen.append(("leaks when its record is written", leaks(d, [VALUE, FILE_VALUE])))
         return write(self, record)
 
-    monkeypatch.setattr(Engine, "_after_secrets", checked_after)
+    monkeypatch.setattr(attempt_secrets, "after", checked_after)
     monkeypatch.setattr(ResultsTree, "write_record", checked_write)
     engine = Engine(home, config(tmp_path))
     run = engine.execute(engine.prepare(request(project)))
@@ -610,7 +611,7 @@ def test_a_test_run_where_its_build_ran_gets_secrets_only_from_a_worker_that_tak
             engine = Engine(home, config(tmp_path), build_agents=lambda ref=ref: [ref])
             p = engine.prepare(request(project))
             (js,) = [j for j in p.jobs.values() if j.job.kind == "test"]
-            engine._run_test_remote(p, js, "w1", 1)
+            job_attempts.run_test_remote(engine, p, js, "w1", 1)
             got[takes] = js.attempts[-1]
             if not takes:
                 assert lb.agent.jobs.jobs == {}  # nothing sent

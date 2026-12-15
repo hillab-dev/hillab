@@ -11,6 +11,7 @@ import pytest
 
 from jigworks.home import Config, LabConfig, RepoConfig, SchedulingConfig
 from jigworks.records.index import Index
+from jigworks.sched import holds, picking
 from jigworks.sched.stations import StationBook
 from jigworks.service.fairshare import LOCAL, FairShare, rank
 
@@ -248,17 +249,17 @@ NRF_A, NRF_B = "fake-bench/nrf-a", "fake-bench/nrf-b"
 PAIR = [{"role": "central", "board": "nrf52840dk"}, {"role": "peripheral", "board": "nrf52840dk"}]
 
 
-def _picker(book: StationBook, cfg: Config, inventory) -> SimpleNamespace:
-    """What ``Engine._pick_station(s)`` uses of the engine (no lab rules, no holds)."""
+def _picker(book: StationBook, cfg: Config, inventory, monkeypatch) -> SimpleNamespace:
+    """What ``picking.pick_station(s)`` uses of the engine (no lab rules, no holds)."""
+    monkeypatch.setattr(picking, "allowed", lambda eng, p, cands: cands)
+    monkeypatch.setattr(holds, "take", lambda eng, p, js, cands: None)
+    monkeypatch.setattr(picking, "unrecoverable", lambda eng, js, cands: False)
     return SimpleNamespace(
         inventory=inventory,
         stations=book,
         config=cfg,
         listener=lambda *a: None,
         recoverable_states=(),
-        _allowed=lambda p, cands: cands,
-        _take_hold=lambda p, js, cands: None,
-        _unrecoverable=lambda js, cands: False,
         _finish=lambda *a, **k: None,
     )
 
@@ -279,25 +280,24 @@ def _waiting(job_id: str, repo: str, priority: str, requires, since: float = 1.0
 
 
 @pytest.mark.parametrize("fair", [True, False])
-def test_a_multi_station_job_is_arbitrated_on_every_station(tmp_path, fake_lab, fair):
+def test_a_multi_station_job_is_arbitrated_on_every_station(tmp_path, fake_lab, fair, monkeypatch):
     """The review's probe: a two-node nightly J would take nrf-a, then (no longer a waiter)
     nrf-b, past a PR job Y waiting on nrf-b. All or nothing: it takes neither."""
-    from jigworks.sched.engine import Engine
 
     cfg = _config(fair=fair)
     book = StationBook(fake_lab, tmp_path / "locks")
     book.fair = FairShare(cfg, clock=Clock())
-    eng = _picker(book, cfg, fake_lab)
+    eng = _picker(book, cfg, fake_lab, monkeypatch)
     book.want("Y", [NRF_B], 50, since=2.0, project="b")
     p, js = _waiting("J", A, "nightly", PAIR)
-    assert Engine._pick_stations(eng, p, js, ["central", "peripheral"]) is None  # type: ignore[arg-type]
+    assert picking.pick_stations(eng, p, js, ["central", "peripheral"]) is None  # type: ignore[arg-type]
     assert book.info[NRF_A].owner is None and book.info[NRF_B].owner is None
     assert book.state(NRF_A) == "ready" and book.fair.snapshot({}, {})["projects"] == {}
     assert book.acquire(NRF_B, "Y")
     # once nothing outranks it: both, leased together
     book.release(NRF_B)
     book.info[NRF_B].state = "ready"  # Y's lease over
-    got = Engine._pick_stations(eng, p, js, ["central", "peripheral"])  # type: ignore[arg-type]
+    got = picking.pick_stations(eng, p, js, ["central", "peripheral"])  # type: ignore[arg-type]
     assert got is not None and {c.station.qualified_id for c in got.values()} == {NRF_A, NRF_B}
     assert {book.info[s].owner for s in (NRF_A, NRF_B)} == {"J"}
     assert book.state(NRF_A) == book.state(NRF_B) == "leased"
@@ -312,24 +312,23 @@ def test_acquire_all_takes_none_when_one_is_busy(tmp_path):
     assert book.acquire("L/s1", "x", lease=False)  # its OS lock went back too
 
 
-def test_a_job_waits_only_on_the_stations_it_would_take(tmp_path, fake_lab):
+def test_a_job_waits_only_on_the_stations_it_would_take(tmp_path, fake_lab, monkeypatch):
     """A job that failed on nrf-a waits for nrf-b while nrf-b can free up: no waiter on
     nrf-a, so another run's hold there isn't ended for a job that won't take it."""
-    from jigworks.sched.engine import Engine
 
     cfg = _config()
     book = StationBook(fake_lab, tmp_path / "locks")
     book.fair = FairShare(cfg, clock=Clock())
-    eng = _picker(book, cfg, fake_lab)
+    eng = _picker(book, cfg, fake_lab, monkeypatch)
     book.want("a1", [NRF_A], 20, since=0.5, project="a")
     assert book.acquire(NRF_A, "a1")
     book.hold(NRF_A, "hold:ra")  # run a's next job may follow on it
     assert book.acquire(NRF_B, "other")  # nrf-b busy, but it will free up
     p, js = _waiting("jb", B, "nightly", {"board": "nrf52840dk"})
-    assert Engine._pick_station(eng, p, js) is None  # type: ignore[arg-type]
+    assert picking.pick_station(eng, p, js) is None  # type: ignore[arg-type]
     assert book.contested(NRF_A, 20, "a", since=2.0)  # nrf-a is one it would take
     js.excluded_stations.add(NRF_A)  # it failed there
-    assert Engine._pick_station(eng, p, js) is None  # type: ignore[arg-type]
+    assert picking.pick_station(eng, p, js) is None  # type: ignore[arg-type]
     assert not book.contested(NRF_A, 20, "a", since=2.0)
     assert "jb" in book._waiters[NRF_B]
 

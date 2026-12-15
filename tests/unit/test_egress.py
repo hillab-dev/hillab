@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from jigworks.sched import environments
 from jigworks.service.workers.egress import EgressProxy, inside, public
 
 
@@ -185,12 +186,12 @@ def test_untrusted_environments_stay_apart(tmp_path, monkeypatch):
     )
     engine = Engine(home)
     engine.env_sandbox = lambda: lambda *a: 0
-    monkeypatch.setattr(engine, "_prune_environments", lambda **k: [])
-    seen_trusted = {i.path for i in engine._maker(trusted=True).built()}
-    seen_untrusted = {i.path for i in engine._maker(trusted=False).built()}
+    monkeypatch.setattr(environments, "prune", lambda *a, **k: [])
+    seen_trusted = {i.path for i in environments.env_maker(engine, trusted=True).built()}
+    seen_untrusted = {i.path for i in environments.env_maker(engine, trusted=False).built()}
     assert seen_trusted == {trusted}
     assert seen_untrusted == {trusted, untrusted}
-    b = engine._maker(trusted=False).builder
+    b = environments.env_maker(engine, trusted=False).builder
     assert b.envs_dir == home.envs_untrusted and b.toolchains == home.toolchains_untrusted
     assert b.inside and instances.built(b.envs_dir) == [("zephyr", untrusted)]
 

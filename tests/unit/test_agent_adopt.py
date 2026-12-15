@@ -19,6 +19,7 @@ from jigworks.api.tokens import TokenStore
 from jigworks.cli import app as cli
 from jigworks.home import Config, Home
 from jigworks.principal import from_token
+from jigworks.sched import attempt_secrets, job_attempts
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import Engine
 
@@ -191,11 +192,11 @@ def test_a_lab_only_worker_takes_no_local_directory_run(tmp_path: Path):
 def _engine(workers: list[Any]) -> Engine:
     e = Engine.__new__(Engine)
     e.build_agents = lambda: workers
-    e._takes_secrets = lambda p, js, w: True  # type: ignore[method-assign]
     return e
 
 
-def test_a_lab_only_worker_takes_tests_on_its_labs_stations_only(home):
+def test_a_lab_only_worker_takes_tests_on_its_labs_stations_only(home, monkeypatch):
+    monkeypatch.setattr(attempt_secrets, "takes", lambda eng, p, js, w: True)
     d = Daemon(home, Config(), None, poll=False)
     entry, _ = TokenStore(home.tokens).create("w", ["agent"], labs=["lab-a"])
     d.register_agent({**BASE, "name": "labw", "url": "http://10.0.0.9:9"}, from_token(entry))
@@ -208,7 +209,7 @@ def test_a_lab_only_worker_takes_tests_on_its_labs_stations_only(home):
     def st(lab: str) -> Any:
         return SimpleNamespace(lab=lab, agent=None)
 
-    assert e._worker_for(p, js, [st("lab-a")], True).name == "labw"  # type: ignore[arg-type]
-    assert e._worker_for(p, js, [st("lab-b")], True) is None  # type: ignore[arg-type]
-    assert e._worker_for(p, js, [st("lab-a"), st("lab-b")], True) is None  # type: ignore[arg-type]
-    assert e._worker_for(p, js, [], False).name == "labw"  # type: ignore[arg-type]  # a sim
+    assert job_attempts.worker_for(e, p, js, [st("lab-a")], True).name == "labw"  # type: ignore[arg-type]
+    assert job_attempts.worker_for(e, p, js, [st("lab-b")], True) is None  # type: ignore[arg-type]
+    assert job_attempts.worker_for(e, p, js, [st("lab-a"), st("lab-b")], True) is None  # type: ignore[arg-type]
+    assert job_attempts.worker_for(e, p, js, [], False).name == "labw"  # type: ignore[arg-type]  # a sim

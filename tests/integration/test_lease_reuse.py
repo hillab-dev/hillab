@@ -15,7 +15,8 @@ import pytest
 
 from jigworks.home import Config, HealthConfig
 from jigworks.plan.compile import Filters
-from jigworks.sched import engine as engine_mod
+from jigworks.sched import holds
+from jigworks.sched import job_attempts as attempts_mod
 from jigworks.sched.engine import Engine, RunRequest
 from tests.conftest import REMOTE
 from tests.helpers.sandbox import engine_kwargs
@@ -45,19 +46,19 @@ test = test("fails", phases=[fails])
 
 @pytest.fixture
 def linux_like(monkeypatch):
-    monkeypatch.setattr(engine_mod, "writes_images", lambda station: True)
+    monkeypatch.setattr(holds, "writes_images", lambda station: True)
 
 
 @pytest.fixture
 def attempts(monkeypatch):
     seen: list[tuple[str, bool]] = []
-    real = engine_mod.run_attempt
+    real = attempts_mod.run_attempt
 
     def spy(spec, *a, **kw):
         seen.append((spec.test["id"], spec.reuse_image))
         return real(spec, *a, **kw)
 
-    monkeypatch.setattr(engine_mod, "run_attempt", spy)
+    monkeypatch.setattr(attempts_mod, "run_attempt", spy)
     return seen
 
 
@@ -156,7 +157,7 @@ def test_no_reuse_unless_every_condition_holds(
     project, home, fake_lab, attempts, monkeypatch, share, trust, linux_station
 ):
     if linux_station:
-        monkeypatch.setattr(engine_mod, "writes_images", lambda station: True)
+        monkeypatch.setattr(holds, "writes_images", lambda station: True)
 
     _plan(project, share=share)
     _, jobs, leases, _ = _run(project, home, fake_lab, trust=trust)
@@ -169,7 +170,7 @@ def test_an_engine_error_mid_job_releases_its_station(project, home, fake_lab, m
     # found writing these tests: a job's station was never released after an engine error, so
     # the next job waiting for it (one station: nrf-a) hung the run
     _plan(project, share=False)
-    real, calls = engine_mod.run_attempt, []
+    real, calls = attempts_mod.run_attempt, []
 
     def first_one_breaks(spec, *a, **kw):
         calls.append(spec.test["id"])
@@ -177,7 +178,7 @@ def test_an_engine_error_mid_job_releases_its_station(project, home, fake_lab, m
             raise RuntimeError("an engine bug")
         return real(spec, *a, **kw)
 
-    monkeypatch.setattr(engine_mod, "run_attempt", first_one_breaks)
+    monkeypatch.setattr(attempts_mod, "run_attempt", first_one_breaks)
     _, jobs, _, engine = _run(project, home, fake_lab)
     first, second = calls
     assert (jobs[first].status, jobs[first].reason) == ("broken", "engine_error")
@@ -192,7 +193,7 @@ def test_an_approved_run_never_reuses_a_lease(project, home, fake_lab, monkeypat
 
     from tests.helpers.agent import loopback_agent
 
-    monkeypatch.setattr(engine_mod, "writes_images", lambda station: True)
+    monkeypatch.setattr(holds, "writes_images", lambda station: True)
     _plan(project, share=True)
     with contextlib.ExitStack() as stack:
         bench = stack.enter_context(

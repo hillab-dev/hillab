@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from jigworks.home import SandboxConfig
 from jigworks.records.models import DiagnosisRecord, TestRecord
-from jigworks.sched.engine import Engine
+from jigworks.sched import job_attempts
 from jigworks.service.workers.relay import relay_app
 from jigworks.service.workers.sandbox import INSIDE_SOCKET_DIR, Prepared, Sandbox, own_wheel
 
@@ -98,7 +98,7 @@ def test_a_sandboxed_record_cant_blame_a_station_the_proxy_never_saw_fail():
             DiagnosisRecord(code="agent_unreachable", kind="station", message="lost"),
         ],
     )
-    Engine._as_data(p, js, 2, rec, seen={"agent_unreachable"})  # type: ignore[arg-type]
+    job_attempts.as_data(p, js, 2, rec, seen={"agent_unreachable"})  # type: ignore[arg-type]
     assert (rec.run_id, rec.job_id, rec.attempt) == ("r_real", "j_real", 2)
     kinds = {d.code: d.kind for d in rec.diagnoses}
     assert kinds == {"device_gone": "test", "agent_unreachable": "station"}

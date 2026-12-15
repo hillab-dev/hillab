@@ -10,6 +10,7 @@ from jigworks.plan.check import check_plan
 from jigworks.plan.compile import compile_plan
 from jigworks.plan.loader import load_plan
 from jigworks.plan.models import ContainerRuntime
+from jigworks.sched import environments
 
 LINUX = Requirement("os", "linux", "bsim", hint="a container runtime runs it")
 X86_64 = Requirement("arch", "x86_64", "BabbleSim", hint="use an amd64 image")
@@ -344,7 +345,7 @@ def test_a_container_builds_with_its_images_sdk(monkeypatch):
         )
         job = NS(kind="build", build_id="app", runtime=ContainerRuntime(image=image))
         plan = NS(defaults=NS(toolchain=toolchain))
-        eng.Engine._check_image_sdks(None, plan, NS(jobs=[job]), res)  # type: ignore[arg-type]
+        environments.check_image_sdks(None, plan, NS(jobs=[job]), res)  # type: ignore[arg-type]
         return res.sdks.get("app")
 
     assert check("img:sdk0") == "0.17.2"  # same major: the record names the image's SDK

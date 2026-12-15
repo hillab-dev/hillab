@@ -56,6 +56,12 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   who wrote a PR head, `/jigworks approve` comments, and `POST /hooks`. Without it a PR head runs untrusted and waits for `jigworks approve`.
   Approvals stay core (`jigworks.sched.approvals`), and so does `norm_url`
   (`jigworks.util.urls`).
+- `sched/engine.py` is split (decision 0020, section 6): the run loop stays, and environments,
+  station picking, builds, attempts, attempt secrets and lease reuse are modules of functions
+  taking the engine (`sched/environments.py`, `picking.py`, `builds.py`, `job_attempts.py`,
+  `attempt_secrets.py`, `holds.py`); the run's state is in `sched/runstate.py`.
+  `jigworks.sched.engine` still exports `Engine`, `RunRequest`, `RunError` and the other types
+  imported from it.
 - Core imports no plug-in: the import-linter contract has no exceptions left, and covers every
   core module (a test checks the list).
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020).
