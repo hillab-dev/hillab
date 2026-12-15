@@ -58,6 +58,9 @@ Two calls the plan left open, settled here:
   is present (`auth:`, `secrets:`, `audit:`, `store:`, `fair_share:`, `workers:`, `repos[].forge`,
   `notify:` ...). With none configured, behaviour is today's local-first behaviour (decision
   0016's rule, kept).
+  One exception: **secrets** is active whenever it is installed. A project's secrets can be
+  in the home's store (`jigworks secret set`) with no `secrets:` section, and they must still
+  reach the jobs that name them (section 10).
 * **Hooks are small Protocols in `jigworks/plugins.py`,** each with a core default:
 
 | Hook | Called by | Core default | Plug-in |
@@ -157,3 +160,12 @@ suite passes with `JIGWORKS_PLUGINS=none`; the full suite passes on SQLite and P
 3. Leases as section 5 (renames and moves), not "one lease model": **yes**.
 4. Config keys stay at the top level of `config.yaml`; each plug-in contributes its section's
    schema: **yes**.
+
+## 10. Decisions made during the work
+
+* **Dec 14 2026: the secrets plug-in is active whenever it is installed.** Section 3's rule
+  would leave it inactive in a home with no `secrets:` section in `config.yaml`, but secrets
+  set with `jigworks secret set` live in the home's store, not in the config, so jobs would
+  lose them. The plug-in's `configured()` returns true. Without the plug-in installed (or with
+  `JIGWORKS_PLUGINS` leaving it out), core refuses any job that names a secret with
+  `secrets_not_configured`.
