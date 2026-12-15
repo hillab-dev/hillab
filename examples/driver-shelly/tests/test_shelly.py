@@ -1,0 +1,147 @@
+"""The Shelly drivers against a simulated plug: on their own, through Jigworks's registry, and
+through an agent (decision 0021). Run from the repository's root, with the package installed:
+
+    uv pip install -e examples/driver-shelly
+    uv run pytest examples/driver-shelly/tests
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+from jigworks_shelly import ShellyMeter, ShellyPower
+
+from jigworks.station.drivers import registry
+from jigworks.station.drivers.base import ActionLog, DriverError
+from jigworks.station.handle import open_station
+from jigworks.station.inventory import Inventory
+from jigworks.testkit.diagnosers import diagnose_exception
+
+sys.path.insert(0, str(Path(__file__).parent))
+from simplug import SimPlug
+
+
+@pytest.fixture
+def plug():
+    with SimPlug() as p:
+        yield p
+
+
+def test_installed_drivers_register_under_their_slots():
+    found = {(d.slot, d.name): d for d in registry.drivers()}
+    if ("power", "shelly") not in found:
+        pytest.skip("the package isn't installed (uv pip install -e examples/driver-shelly)")
+    assert found[("power", "shelly")].cls is ShellyPower
+    assert found[("meter", "shelly")].cls is ShellyMeter
+    assert found[("power", "shelly")].source.startswith("jigworks-shelly ")
+    assert found[("power", "shelly")].maturity == "experimental"
+
+
+def test_power_switches_the_plug_and_cycles_it(plug):
+    power = ShellyPower(plug.host, off_time=0.2, actions=ActionLog())
+    power.off()
+    assert plug.output is False
+    power.on()
+    power.cycle()
+    assert plug.output is True
+    (t_off, off), (t_on, on) = plug.changes[-2:]
+    assert (off, on) == (False, True) and t_on - t_off >= 0.2
+    assert power.self_check()[0][0] is True
+    assert "S4PL-00116US gen4" in power.self_check()[0][1]
+
+
+def test_a_password_protected_plug(tmp_path, monkeypatch):
+    with SimPlug(password="hunter22") as p:
+        monkeypatch.setenv("PLUG_PW", "hunter22")
+        ShellyPower(p.host, password="env:PLUG_PW").off()
+        assert p.output is False
+        for pw in (None, "wrong"):
+            with pytest.raises(DriverError) as e:
+                ShellyPower(p.host, password=pw).on()
+            assert e.value.code == "plug_auth_failed"
+        d = diagnose_exception(e.value, "setup", "setup", False)
+        assert (d.code, d.kind) == ("plug_auth_failed", "test")  # the inventory's fault
+
+
+def test_an_unreachable_plug_is_the_benchs_fault():
+    with SimPlug() as p:
+        host = p.host
+    with pytest.raises(DriverError) as e:
+        ShellyPower(host, timeout=1).cycle()
+    assert e.value.code == "plug_unreachable"
+    d = diagnose_exception(e.value, "setup", "setup", False)
+    assert (d.code, d.kind) == ("power_failed", "station")
+
+
+def test_the_meter_reads_the_sockets_current(plug):
+    meter = ShellyMeter(plug.host)
+    assert meter.read() == pytest.approx(0.042)
+    series = meter.sample("2Hz", "1s")
+    assert len(series) == 2 and series.mean() == pytest.approx(0.042)
+    plug.output = False
+    assert meter.read() == 0.0
+    with pytest.raises(DriverError) as e:
+        meter.sample("10kHz", "1s")
+    assert e.value.code == "bad_config"
+
+
+def _inventory(tmp_path: Path, host: str) -> Path:
+    (tmp_path / "lab").mkdir()
+    (tmp_path / "lab" / "stations.yaml").write_text(
+        f"""\
+lab: bench
+stations:
+  - id: plug-a
+    devices:
+      - role: dut
+        target: nrf52840dk/nrf52840
+        power: {{ driver: shelly, host: "{host}", off_time: 0.1 }}
+    instruments:
+      - {{ id: plug, kind: meter, driver: shelly, host: "{host}" }}
+"""
+    )
+    return tmp_path / "lab"
+
+
+def test_a_station_with_the_plug(plug, tmp_path):
+    if registry.lookup("power", "shelly") is None:
+        pytest.skip("the package isn't installed")
+    inv = Inventory.load(_inventory(tmp_path, plug.host))
+    h = open_station(inv.get("plug-a"), open_consoles=False)
+    try:
+        h.dut.power.cycle()
+        assert h.dut.meter is h.dut.instruments["plug"]
+        assert h.dut.meter.read() == pytest.approx(0.042)
+        assert any(c[1] and "shelly" in c[2] for c in h.dut.self_check())
+    finally:
+        h.close()
+
+
+def test_through_an_agent(plug, tmp_path):
+    """The coordinator calls the plug through the agent's generic call; an error the agent's
+    driver raises keeps its diagnosis."""
+    if registry.lookup("power", "shelly") is None:
+        pytest.skip("the package isn't installed")
+    try:
+        from tests.helpers.agent import loopback_agent
+    except ImportError:
+        pytest.skip("run from the Jigworks repository's root")
+    inv = Inventory.load(_inventory(tmp_path, plug.host))
+    with loopback_agent(inv, tmp_path / "lb") as lb:
+        assert {"power.shelly", "meter.shelly"} <= set(lb.agent.profile()["drivers"])
+        h = open_station(lb.inventory.get("bench/plug-a"), open_consoles=False)
+        try:
+            h.dut.power.cycle()
+            assert plug.changes[-1][1] is True
+            assert h.dut.instruments["plug"].read() == pytest.approx(0.042)
+            assert len(h.dut.meter.sample("2Hz", "1s")) == 2
+            plug.server.shutdown()  # the plug drops off the network mid-lease
+            plug.server.server_close()
+            with pytest.raises(DriverError) as e:
+                h.dut.power.off()
+            assert e.value.code == "plug_unreachable"
+            assert e.value.diagnosis == ("power_failed", "station")
+        finally:
+            h.close()

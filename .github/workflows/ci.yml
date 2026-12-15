@@ -48,6 +48,12 @@ jobs:
           sudo "$(uv run which jigworks)" netns install
           uv run jigworks netns check
       - run: uv run pytest
+      - name: a driver package from outside Jigworks (decision 0021)
+        run: |
+          uv pip install -e examples/driver-shelly
+          uv run --no-sync jigworks lab drivers | grep -q "power      shelly"
+          uv run --no-sync pytest examples/driver-shelly/tests
+          JIGWORKS_TEST_REMOTE=tunnel uv run --no-sync pytest examples/driver-shelly/tests
       - name: wheel builds and installs on its own
         run: |
           uv build

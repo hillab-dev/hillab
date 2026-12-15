@@ -41,7 +41,13 @@ def test_every_builtin_driver_is_registered_under_its_own_slot_and_name():
     assert {("gpio", "gpiod"), ("meter", "ppk2"), ("power", "none")} <= found
     for d in registry.drivers():
         assert (d.cls.slot, d.cls.name) == (d.slot, d.name)
-        assert d.source.startswith("jigworks ")
+    # Jigworks's own come from its distribution (another package's may be installed too:
+    # examples/driver-shelly in CI)
+    assert all(
+        d.source.startswith("jigworks ")
+        for d in registry.drivers()
+        if d.cls.__module__.startswith("jigworks.")
+    )
     assert registry.failed() == {}
 
 
