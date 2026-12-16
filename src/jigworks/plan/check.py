@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from datetime import UTC, date, datetime, timedelta
+from fnmatch import fnmatchcase
 from typing import Any
 
 from jigworks.plan.compile import CompileError, compile_plan, parse_selection, variant_targets
@@ -140,6 +142,7 @@ def check_plan(
     _check_selectors(lp, plan)
     _check_events(lp, plan)
     _check_gates(lp, plan)
+    _check_known_issues(lp, plan)
     if inventory is not None:
         _check_inventory_revisions(lp, plan, inventory)
         _check_lab_expansion(lp, plan, inventory)
@@ -658,6 +661,38 @@ def _check_events(lp: LoadedPlan, plan: Plan) -> None:
                         *loc,
                         "run",
                     )
+
+
+MUTE_WARN_DAYS = 7
+
+
+def _check_known_issues(lp: LoadedPlan, plan: Plan, today: date | None = None) -> None:
+    """Mutes (decision 0024, section 3): one that has expired mutes nothing, so its test gates
+    again; one about to is said a week ahead; one that names no test of the plan mutes nothing."""
+    today = today or datetime.now(UTC).date()
+    ids = [t.id for t in plan.tests]
+    for i, ki in enumerate(plan.known_issues):
+        loc = ("known_issues", i)
+        what = f"known issue {ki.issue} ({ki.test}, owner {ki.owner})"
+        if ki.expired(today):
+            lp.diag(
+                "warning",
+                "mute_expired",
+                f"{what} expired on {ki.expires}: its failures count again; fix it, "
+                "renew the date or remove the entry",
+                *loc,
+            )
+        elif ki.expires - today < timedelta(days=MUTE_WARN_DAYS):
+            left = (ki.expires - today).days
+            lp.diag(
+                "warning",
+                "mute_expiring",
+                f"{what} expires on {ki.expires} ({'today' if left == 0 else f'in {left} days'})",
+                *loc,
+            )
+        test_pat = ki.test.partition("::")[0]
+        if not any(fnmatchcase(t, test_pat) for t in ids):
+            lp.diag("warning", "mute_unused", f"{what}: no test of the plan matches", *loc)
 
 
 def _check_gates(lp: LoadedPlan, plan: Plan) -> None:

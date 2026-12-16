@@ -8,6 +8,7 @@ rejected by the schema.
 from __future__ import annotations
 
 import re
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -302,6 +303,40 @@ class FlakyWindow(StrictModel):
     days: int = Field(default=14, ge=1, le=365)
 
 
+MUTE_MAX_DAYS = 90
+
+
+class KnownIssue(StrictModel):
+    """A mute (decision 0024, section 3): a failure that matches is still recorded ``failed``,
+    with ``muted: <issue>``, and gates count it neither way until ``expires``."""
+
+    test: str = Field(
+        description="A test id, a test::case path, or a glob of either (blink*, ptest::net-*)"
+    )
+    issue: str = Field(description="Where it is tracked: a link or an id")
+    owner: str
+    expires: date = Field(
+        strict=False, description=f"The last day it mutes; at most {MUTE_MAX_DAYS} days ahead"
+    )
+    match: str | None = Field(None, description="Only failures whose message contains this")
+    variant: str | None = None
+    target: str | None = None
+    station: str | None = None
+
+    @field_validator("expires")
+    @classmethod
+    def _not_too_far(cls, v: date) -> date:
+        if v > datetime.now(UTC).date() + timedelta(days=MUTE_MAX_DAYS):
+            raise ValueError(
+                f"expires {v} is more than {MUTE_MAX_DAYS} days ahead: a mute is for a known "
+                "issue being fixed, so set a nearer date and renew it if need be"
+            )
+        return v
+
+    def expired(self, today: date | None = None) -> bool:
+        return (today or datetime.now(UTC).date()) > self.expires
+
+
 class Test(StrictModel):
     id: Ident
     build: Ident | None = None
@@ -380,6 +415,7 @@ class Plan(StrictModel):
     gates: list[Gate] = Field(default_factory=list)
     events: dict[Ident, Event] = Field(default_factory=dict)
     flaky: FlakyWindow = Field(default_factory=FlakyWindow)
+    known_issues: list[KnownIssue] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _unique_ids(self) -> Plan:

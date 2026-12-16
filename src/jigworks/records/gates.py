@@ -57,13 +57,23 @@ HELD_REASONS = ("pending_approval", "trusted_only")
 
 
 def _effective(js: JobState, jobs: dict[str, JobState]) -> str:
-    """A job's status for gates: skipped jobs take the blame of what blocked them."""
+    """A job's status for gates: skipped jobs take the blame of what blocked them; a muted
+    failure is ``muted`` (decision 0024: counted neither way)."""
+    if js.status == "failed" and js.summary.muted:
+        return "muted"
     if js.status != "skipped":
         return js.status
     reason = js.summary.reason or ""
     if reason in ("build_failed", "needs_not_met", "dependency_failed"):
         dep_statuses = {jobs[d].status for d in js.job.depends_on if d in jobs}
         if "failed" in dep_statuses:
+            # behind a muted failure only: it didn't run, and the failure isn't counted
+            if all(
+                jobs[d].summary.muted
+                for d in js.job.depends_on
+                if jobs.get(d) and jobs[d].status == "failed"
+            ):
+                return "unknown"
             return "failed"
         return "unknown"
     if reason in ("cancelled", *HELD_REASONS):
@@ -88,20 +98,32 @@ def evaluate_tests_gate(
     results = {js.job.key: _effective(js, jobs) for js in scoped}
     failed = [k for k, v in results.items() if v == "failed"]
     unknown = [k for k, v in results.items() if v in ("broken", "unknown")]
+    muted = [
+        f"{js.job.key} ({js.summary.muted})" for js in scoped if results[js.job.key] == "muted"
+    ]
+    said = [f"muted: {', '.join(muted)}"] if muted else []
     if failed:
         return GateRecord(
             id=gate_id,
             result="failed",
             details=[f"failed: {', '.join(failed)}"]
-            + ([f"broken: {', '.join(unknown)}"] if unknown else []),
+            + ([f"broken: {', '.join(unknown)}"] if unknown else [])
+            + said,
+            muted=muted,
         )
     if unknown:
         return GateRecord(
-            id=gate_id, result="unknown", details=[f"broken or not run: {', '.join(unknown)}"]
+            id=gate_id,
+            result="unknown",
+            details=[f"broken or not run: {', '.join(unknown)}", *said],
+            muted=muted,
         )
     if not scoped:
         return GateRecord(id=gate_id, result="passed", notes=["no jobs in scope"])
-    return GateRecord(id=gate_id, result="passed", details=[f"{len(scoped)} jobs passed"])
+    passed = len(scoped) - len(muted)
+    return GateRecord(
+        id=gate_id, result="passed", details=[f"{passed} jobs passed", *said], muted=muted
+    )
 
 
 def _build_value(

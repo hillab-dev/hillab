@@ -596,6 +596,89 @@
       "title": "Impairment",
       "type": "object"
     },
+    "KnownIssue": {
+      "additionalProperties": false,
+      "description": "A mute (decision 0024, section 3): a failure that matches is still recorded ``failed``,\nwith ``muted: <issue>``, and gates count it neither way until ``expires``.",
+      "properties": {
+        "expires": {
+          "description": "The last day it mutes; at most 90 days ahead",
+          "format": "date",
+          "title": "Expires",
+          "type": "string"
+        },
+        "issue": {
+          "description": "Where it is tracked: a link or an id",
+          "title": "Issue",
+          "type": "string"
+        },
+        "match": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only failures whose message contains this",
+          "title": "Match"
+        },
+        "owner": {
+          "title": "Owner",
+          "type": "string"
+        },
+        "station": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Station"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "test": {
+          "description": "A test id, a test::case path, or a glob of either (blink*, ptest::net-*)",
+          "title": "Test",
+          "type": "string"
+        },
+        "variant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Variant"
+        }
+      },
+      "required": [
+        "test",
+        "issue",
+        "owner",
+        "expires"
+      ],
+      "title": "KnownIssue",
+      "type": "object"
+    },
     "Limit": {
       "additionalProperties": false,
       "properties": {
@@ -1273,6 +1356,13 @@
         "type": "string"
       },
       "title": "Include",
+      "type": "array"
+    },
+    "known_issues": {
+      "items": {
+        "$ref": "#/$defs/KnownIssue"
+      },
+      "title": "Known Issues",
       "type": "array"
     },
     "name": {

@@ -719,9 +719,29 @@ def after_attempt(eng: Engine, p: PreparedRun, js: JobState, record: TestRecord)
         js.first_seen_fail = True
         eng._requeue(p, js, "retry after failure (test sets retries)")
         return
-    if js.job.kind == "test" and judge_flaky(eng, p, js, record):
+    if js.job.kind == "test" and (judge_flaky(eng, p, js, record) | apply_mute(p, js, record)):
         eng.results.write_record(record)
     eng._finish(p, js, record.status, record=record)
+
+
+def apply_mute(p: PreparedRun, js: JobState, record: TestRecord) -> bool:
+    """Mark a failure the plan's known_issues: mutes (decision 0024, section 3); True if the
+    record changed. It stays ``failed``: gates count it neither way."""
+    from jigworks.records.mutes import find_mute
+
+    issue = find_mute(
+        p.plan.known_issues,
+        record,
+        test_id=js.job.test_id or "",
+        variant=js.job.variant,
+        target=record.target or js.job.target,
+        station=record.station_id,
+    )
+    muted = issue.issue if issue is not None else None
+    if muted == record.muted:
+        return False
+    record.muted = muted
+    return True
 
 
 def judge_flaky(eng: Engine, p: PreparedRun, js: JobState, record: TestRecord) -> bool:

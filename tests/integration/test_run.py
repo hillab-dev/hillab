@@ -345,3 +345,49 @@ def test_a_retried_pass_is_flaky_with_its_attempt_as_evidence(project, home, fak
     u = job(record, "test:unit")
     assert u.status == "passed" and u.flaky and u.retried_pass
     assert u.flaky_evidence == ["attempt 1"]
+
+
+# ------------------------------------------------------------------ mutes (decision 0024)
+def mute(project: Path, expires: str, extra: str = "") -> None:
+    plan = project / "jigworks.yaml"
+    plan.write_text(
+        plan.read_text()
+        + "known_issues:\n"
+        + f"  - {{ test: unit, issue: 'acme#42', owner: alice, expires: '{expires}'{extra} }}\n"
+    )
+
+
+def test_a_muted_failure_is_recorded_and_gates_neither_way(project, home, fake_lab, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    mute(project, (datetime.now(UTC).date() + timedelta(days=7)).isoformat())
+    monkeypatch.setenv("FAKE_UNIT_FAIL", "1")
+    record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["unit"]))
+    u = job(record, "test:unit")
+    assert u.status == "failed" and u.muted == "acme#42"
+    assert record.outcome == "passed", [(g.id, g.result, g.details) for g in record.gates]
+    gate = record.gates[0]
+    assert gate.muted == [f"{u.key} (acme#42)"] and any("muted:" in d for d in gate.details)
+    rec = next(r for r in records(home, record.run_id) if r.job_id == u.job_id)
+    assert rec.status == "failed" and rec.muted == "acme#42"
+
+
+def test_an_expired_mute_turns_the_gate_red_again(project, home, fake_lab, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    mute(project, (datetime.now(UTC).date() - timedelta(days=1)).isoformat())
+    monkeypatch.setenv("FAKE_UNIT_FAIL", "1")
+    record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["unit"]))
+    u = job(record, "test:unit")
+    assert u.status == "failed" and u.muted is None
+    assert record.outcome == "failed"
+
+
+def test_a_mute_with_match_mutes_only_that_failure(project, home, fake_lab, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    when = (datetime.now(UTC).date() + timedelta(days=7)).isoformat()
+    mute(project, when, ", match: 'a message this failure never has'")
+    monkeypatch.setenv("FAKE_UNIT_FAIL", "1")
+    record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["unit"]))
+    assert job(record, "test:unit").muted is None and record.outcome == "failed"
