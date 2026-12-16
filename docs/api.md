@@ -23,6 +23,14 @@ with `python -m jigworks.plan.schema` and `python -m jigworks.api.reference > do
 
 ## Runs
 
+### `GET /events`
+
+The lab's changes as server-sent events (decision 0023): a `snapshot` first, then `station`, `agent`, `queue`, `run` and `job` events, each showing what the route it comes from would show the token. Reconnecting starts with a new snapshot.
+
+Scope: `read`.
+
+Returns 200: a file.
+
 ### `GET /runs`
 
 Recent runs, newest first (those the token sees). `project`: a policy project's runs (its repos'), not a plan's name.

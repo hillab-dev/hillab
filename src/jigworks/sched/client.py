@@ -5,7 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import socket
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -174,6 +174,39 @@ class DaemonClient:
 
     def get(self, path: str, timeout: float = 60) -> Any:
         return self._request("GET", path, timeout=timeout)
+
+    def stream(self, path: str, timeout: float = 60) -> Iterator[tuple[str, Any]]:
+        """A server-sent event stream (``GET /events``): ``(event, data)`` as each arrives.
+        ``timeout``: the longest quiet spell (the server sends a keep-alive every 15 s)."""
+        conn = self._connection(timeout)
+        try:
+            headers = {"Accept": "text/event-stream"}
+            if self.token:
+                headers["Authorization"] = f"Bearer {self.token}"
+            if self.url is not None:
+                path = self.url.path.rstrip("/") + path
+            conn.request("GET", path, headers=headers)
+            resp = conn.getresponse()
+            _no_redirect(resp)
+            if resp.status >= 400:
+                try:
+                    msg = json.loads(resp.read()).get("error")
+                except ValueError:
+                    msg = None
+                raise DaemonError(msg or f"HTTP {resp.status}")
+            kind, data = "message", []
+            for raw in resp:
+                line = raw.decode("utf-8").rstrip("\r\n")
+                if not line:  # an event ends at a blank line
+                    if data:
+                        yield kind, json.loads("\n".join(data))
+                    kind, data = "message", []
+                elif line.startswith("event:"):
+                    kind = line[6:].strip()
+                elif line.startswith("data:"):
+                    data.append(line[5:].lstrip())
+        finally:
+            conn.close()
 
     def post(self, path: str, body: dict[str, Any], timeout: float = 60) -> Any:
         return self._request("POST", path, body, timeout=timeout)

@@ -228,3 +228,33 @@ def test_repro_through_the_daemon(project, home, fake_lab):
         assert '"reproduced": true' in r.output
     finally:
         d.stop()
+
+
+# ------------------------------------------------------------------ the event stream (0023)
+def test_the_event_stream_shows_a_drain_as_it_happens(daemon, home):
+    import queue
+    import threading
+
+    got: queue.Queue = queue.Queue()
+
+    def follow() -> None:
+        try:
+            for kind, data in DaemonClient(home).stream("/events", timeout=30):
+                got.put((kind, data))
+        except Exception as e:  # the daemon stopping at the end
+            got.put(("closed", str(e)))
+
+    threading.Thread(target=follow, daemon=True).start()
+    kind, snap = got.get(timeout=10)
+    assert kind == "snapshot"
+    sid = sorted(snap["status"]["stations"])[0]
+    assert snap["status"]["stations"][sid]["state"] == "ready"
+    DaemonClient(home).post(f"/stations/{sid.replace('/', '~')}/drain", {"reason": "test"})
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        kind, data = got.get(timeout=10)
+        if kind == "station" and data["id"] == sid:
+            assert data["station"]["state"] == "drained"
+            break
+    else:
+        raise AssertionError("no station event for the drain")

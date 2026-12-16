@@ -145,6 +145,44 @@ def enqueue(
 
 
 @app.command()
+def events(
+    url: Annotated[
+        str | None,
+        typer.Option(
+            "--url",
+            help="A coordinator's API (JIGWORKS_TOKEN or `jigworks login`). Default: this "
+            "machine's daemon.",
+        ),
+    ] = None,
+    home: HomeOpt = None,
+) -> None:
+    """Follow the lab's changes live: one JSON line per event (decision 0023). Ctrl-C stops."""
+    import json
+
+    from jigworks.sched.client import DaemonClient, DaemonError, credential_for
+
+    if url is not None:
+        credential = credential_for(url)
+        if not credential:
+            typer.echo(
+                f"no credentials for {url}: set JIGWORKS_TOKEN or run `jigworks login --url {url}`",
+                err=True,
+            )
+            raise typer.Exit(2)
+        client = DaemonClient(None, url=url, token=credential)
+    else:
+        client = DaemonClient(Home.resolve(home))
+    try:
+        for kind, data in client.stream("/events"):
+            typer.echo(json.dumps({"event": kind, "data": data}, default=str))
+    except KeyboardInterrupt:
+        pass
+    except (OSError, DaemonError) as e:
+        typer.echo(f"events: {e}", err=True)
+        raise typer.Exit(1) from None
+
+
+@app.command()
 def status(
     run_id: Annotated[
         str | None, typer.Argument(help="A run id; default: queue and recent runs.")

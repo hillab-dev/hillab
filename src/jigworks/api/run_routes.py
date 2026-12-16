@@ -1,12 +1,13 @@
-"""Status (and the agents it shows), runs and jobs: the run list, a run's jobs, events, records and attachments; submitting, reproducing, overriding and approving."""
+"""Status (and the agents it shows), the live event stream, runs and jobs: the run list, a run's jobs, events, records and attachments; submitting, reproducing, overriding and approving."""
 
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import FileResponse, StreamingResponse
 
 from jigworks import policy
 from jigworks.api import visibility
@@ -346,5 +347,54 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         """Registered workers (they take builds, tests or simulations; decision 0015) and their
         link health. One that also serves stations is under ``/agents`` too."""
         return {n: a for n, a in registered(token).items() if a.get("builds") or a.get("runs")}
+
+    @r.get("/events", response_class=StreamingResponse)
+    async def events(request: Request, token: Principal = read) -> StreamingResponse:
+        """The lab's changes as server-sent events (decision 0023): a ``snapshot`` first, then
+        ``station``, ``agent``, ``queue``, ``run`` and ``job`` events, each showing what the
+        route it comes from would show the token. Reconnecting starts with a new snapshot."""
+        import asyncio
+        import time
+
+        from jigworks.api import events as ev
+
+        def snapshot() -> dict[str, Any]:
+            st = status(token)
+            jobs: dict[str, list[dict[str, Any]]] = {}
+            for run_id in st["running"]:
+                log = daemon.logs.get(run_id)
+                if log is None:
+                    continue
+                if restricted(token):
+                    try:
+                        if visible_jobs(token, run_json(run_id)) is not None:
+                            continue  # part of the run: its finished jobs come with /runs
+                    except HTTPException:
+                        continue
+                jobs[run_id] = ev.live_jobs(list(log.events))
+            recent = runs(limit=ev.RECENT_RUNS, project=None, token=token)
+            return {"status": st, "runs": recent, "jobs": jobs}
+
+        async def stream() -> AsyncIterator[str]:
+            differ = ev.Differ()
+            seq = 0
+            quiet = 0.0
+            yield "retry: 3000\n\n"
+            while not daemon.stop_event.is_set() and not await request.is_disconnected():
+                changes = differ.changes(await asyncio.to_thread(snapshot), time.monotonic())
+                for kind, data in changes:
+                    seq += 1
+                    yield ev.frame(kind, data, seq)
+                quiet = 0.0 if changes else quiet + ev.TICK_S
+                if quiet >= ev.KEEPALIVE_S:
+                    quiet = 0.0
+                    yield ev.keepalive()
+                await asyncio.sleep(ev.TICK_S)
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
 
     return r
