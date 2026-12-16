@@ -46,7 +46,7 @@ Ctrl-C to give it back: its canary runs if you flashed it.
 The station is yours: the scheduler gives it no jobs until the lease ends. Leave this terminal
 open; it keeps the lease alive. Ctrl-C (or closing the terminal) gives the station back.
 
-Without `--hold`, in a terminal, you get a Python shell with the station's handle instead, as on
+Without `--hold` you get a Python shell with the station's handle instead, as on
 the coordinator's own host (`station`, `dut`, `flash(path)`). With `-c CODE` it runs that code
 and gives the station back.
 

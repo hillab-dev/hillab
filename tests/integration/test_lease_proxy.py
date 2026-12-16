@@ -400,3 +400,56 @@ def test_lab_flash_sends_a_disk_images_block_map(tmp_path):
     hexfile = tmp_path / "zephyr.hex"
     hexfile.write_text(":00000001FF\n")
     assert sorted(_image(hexfile).files) == ["zephyr.hex"]
+
+
+# ------------------------------------------------------------------ from the M3 review
+def test_what_counts_as_changing_the_board():
+    from jigworks.remote.proxy import _changes
+
+    def call(slot, op):
+        return json.dumps({"slot": slot, "op": op}).encode()
+
+    assert _changes("nodes/dut/call", call("flash", "flash"))
+    assert _changes("nodes/dut/call", call("flash", "erase"))
+    assert not _changes("nodes/dut/call", call("flash", "reset"))
+    assert not _changes("nodes/dut/call", call("power", "cycle"))
+    assert _changes("nodes/dut/oeqa", b"{}")  # installs and writes on the board
+    assert not _changes("nodes/dut/self_check", b"{}")
+    assert not _changes("instruments/meter-a/call", b"{}")
+    assert not _changes("heartbeat", b"{}")
+
+
+def test_a_bad_idle_setting_is_refused_when_the_config_loads():
+    from pydantic import ValidationError
+
+    from jigworks.home import LeasesConfig
+
+    assert LeasesConfig(idle="45m").idle == "45m"
+    assert LeasesConfig(idle=None).idle is None
+    with pytest.raises(ValidationError):
+        LeasesConfig(idle="30 min")
+
+
+def test_hold_needs_a_daemon_and_piped_code_runs_in_the_shell(home, fake_lab, tmp_path):
+    from typer.testing import CliRunner
+
+    from jigworks.cli import app as cli
+
+    inv = ["--inventory", str(FIXTURES / "fake_lab"), "--home", str(home.root)]
+    r = CliRunner().invoke(cli, ["lab", "lease", "nrf-a", "--hold", *inv])
+    assert r.exit_code == 2 and "--hold needs a daemon" in r.output
+    out = tmp_path / "ran"
+    code = f"open({str(out)!r}, 'w').write('yes')\n"
+    r = CliRunner().invoke(cli, ["lab", "lease", "nrf-a", *inv], input=code)
+    assert r.exit_code == 0, r.output
+    assert out.read_text() == "yes" and "lease ended" in r.output
+
+
+def test_a_station_open_in_a_shell_isnt_driven_from_another_terminal(tmp_path):
+    import typer
+
+    from jigworks.cli.lab_drive import _open_held
+
+    rec = {"station": "lab/a", "coordinator": "unix:/x.sock", "agent": False, "shell": True}
+    with pytest.raises(typer.Exit):
+        _open_held(rec, None, tmp_path, "me", False)

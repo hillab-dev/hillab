@@ -173,19 +173,26 @@ def add_station_proxy(
                 return JSONResponse({"ok": True, "message": "kept for the lease", "actions": ""})
             timeout = protocol.HEARTBEAT_S if op == "heartbeat" else OP_TIMEOUT_S
             payload = await request.body() or b"{}"
-            if op != "heartbeat":
+            busy = op != "heartbeat"
+            if busy:
                 grant.touch()
-            if op.endswith("/call") and _flashes(payload):
+                grant.streams += 1  # in flight: a long flash or oeqa run isn't idle
+            if _changes(op, payload):
                 grant.changed = True  # the station's canary runs when a lease ends
-            status, raw, ctype, _ = await asyncio.to_thread(
-                forward,
-                st.agent,
-                "POST",
-                f"/leases/{lease_id}/{op}",
-                payload,
-                token,
-                timeout,
-            )
+            try:
+                status, raw, ctype, _ = await asyncio.to_thread(
+                    forward,
+                    st.agent,
+                    "POST",
+                    f"/leases/{lease_id}/{op}",
+                    payload,
+                    token,
+                    timeout,
+                )
+            finally:
+                if busy:
+                    grant.streams -= 1
+                    grant.touch()
         except GrantError as e:
             return await _refused(e, request)
         except AgentUnreachable as e:
@@ -241,9 +248,22 @@ def add_station_proxy(
             headers = {"Content-Length": str(length), "Content-Type": "application/octet-stream"}
             if rng := request.headers.get("content-range"):
                 headers["Content-Range"] = rng
-            status, raw, ctype, kept = await asyncio.to_thread(
-                forward, st.agent, "PUT", f"/artifacts/{digest}", body, token, 60, headers
-            )
+            grant.streams += 1  # in flight: a long upload isn't idle
+            try:
+                # its reply comes after the agent checks the whole image's digest
+                status, raw, ctype, kept = await asyncio.to_thread(
+                    forward,
+                    st.agent,
+                    "PUT",
+                    f"/artifacts/{digest}",
+                    body,
+                    token,
+                    OP_TIMEOUT_S,
+                    headers,
+                )
+            finally:
+                grant.streams -= 1
+                grant.touch()
         except GrantError as e:
             return await _refused(e, request)
         except AgentUnreachable as e:
@@ -371,10 +391,28 @@ def add_station_proxy(
                 await ws.close()
 
 
-def _flashes(payload: bytes) -> bool:
-    """A generic call that writes the board (``flash.flash``, ``flash.erase``)."""
+# node operations that only read: anything else a lease's holder runs (an oeqa suite installs
+# and writes on the board) gets the station's canary when the lease ends
+READ_ONLY_OPS = frozenset({"self_check", "network_host"})
+
+
+def _changes(op: str, payload: bytes) -> bool:
+    """Whether a proxied operation can change the board: a flash or erase through the generic
+    call, or a node operation other than a read."""
+    if op in ("heartbeat", "end") or op.startswith("instruments/"):
+        return False
+    if not op.endswith("/call"):
+        return op.rsplit("/", 1)[-1] not in READ_ONLY_OPS
     try:
         body = json.loads(payload)
     except ValueError:
         return False
-    return isinstance(body, dict) and body.get("slot") == "flash"
+    return (
+        isinstance(body, dict)
+        and body.get("slot") == "flash"
+        and body.get("op")
+        in (
+            "flash",
+            "erase",
+        )
+    )

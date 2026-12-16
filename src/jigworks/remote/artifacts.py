@@ -8,7 +8,9 @@ to ``<digest>.part``, moving the file into place once its digest checks out.
   the bytes of a partial upload it holds (0 for none).
 * ``PUT /artifacts/{digest}`` with ``Content-Range: bytes <start>-<end>/<total>`` sends the
   rest from ``start``, which must be the agent's offset (else 409 with ``Upload-Offset``).
-  Without ``Content-Range`` the body is the whole file.
+  Without ``Content-Range`` the body is the whole file. ``bytes */<total>`` with an empty body
+  finishes an upload whose bytes all arrived but which wasn't checked yet (its sender was cut
+  off at the last byte).
 * A partial upload is kept for :data:`PART_KEEP_S`. An upload fails when no bytes have moved
   for :data:`STALL_S`, not after a fixed time.
 """
@@ -33,6 +35,7 @@ PART_KEEP_S = 24 * 3600.0
 RESUMES = 5  # attempts at one upload, each going on from where the last stopped
 OFFSET_HEADER = "Upload-Offset"
 _RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+)$")
+_FINISH = re.compile(r"bytes \*/(\d+)$")
 
 
 class UploadError(Exception):
@@ -58,6 +61,9 @@ def parse_range(header: str | None, length: int | None) -> tuple[int, int | None
     file (``total`` is its length when known)."""
     if not header:
         return 0, length
+    if fin := _FINISH.match(header.strip()):  # every byte is there: check and finish
+        total = int(fin.group(1))
+        return total, total
     m = _RANGE.match(header.strip())
     if not m:
         raise UploadError(400, f"bad Content-Range {header!r}: use bytes <start>-<end>/<total>")
@@ -133,22 +139,36 @@ class Store:
         part = self.part(digest)
         part.parent.mkdir(parents=True, exist_ok=True)
         have = part.stat().st_size if part.exists() else 0
+        if total is not None and have > total:  # a part longer than the file: start over
+            part.unlink(missing_ok=True)
+            have = 0
         if start != have:
             raise UploadError(
                 409, f"artifact {digest[:12]}: resume from byte {have}, not {start}", have
             )
         from starlette.requests import ClientDisconnect
 
+        cut = False
         with open(part, "ab") as f:
             try:
-                async for chunk in chunks:
+                it = chunks.__aiter__()
+                while True:
+                    try:  # a sender gone quiet frees the digest's lock after STALL_S
+                        chunk = await asyncio.wait_for(it.__anext__(), STALL_S)
+                    except StopAsyncIteration:
+                        break
                     f.write(chunk)
                     if total is not None and f.tell() > total:
+                        f.close()
+                        part.unlink(missing_ok=True)
                         raise UploadError(400, "more bytes than Content-Range's total")
-            except (ClientDisconnect, ConnectionError):  # keep what came, for a resume
+            except (ClientDisconnect, ConnectionError, TimeoutError):  # keep it, for a resume
+                cut = True
+            if not f.closed:
                 f.flush()
-                return f.tell()
-            size = f.tell()
+            size = f.tell() if not f.closed else 0
+        if total is None and cut:
+            return size
         if total is not None and size < total:
             return size
         got = await asyncio.to_thread(_digest_of, part)
@@ -176,8 +196,12 @@ def upload(client: Any, path: Path, token: str | None) -> str:
         have = client.artifact_offset(digest, token)
         if have is None:
             return digest
+        if have > size:  # not this file's: the agent starts it over
+            have = 0
         headers = {"Content-Type": "application/octet-stream", "Content-Length": str(size - have)}
-        if size:
+        if size and have == size:  # all there, not yet checked: ask the agent to finish it
+            headers["Content-Range"] = f"bytes */{size}"
+        elif size:
             headers["Content-Range"] = f"bytes {have}-{size - 1}/{size}"
         try:
             with open(path, "rb") as f:
@@ -219,7 +243,11 @@ class BodyReader(io.RawIOBase):
     def readinto(self, b: Any) -> int:
         while not self._buf and not self._done:
             fut = asyncio.run_coroutine_threadsafe(_next(self._chunks), self._loop)
-            chunk = fut.result()
+            try:
+                chunk = fut.result(STALL_S)
+            except TimeoutError:  # the sender went quiet: drop the upload (it resumes)
+                fut.cancel()
+                raise ConnectionError(f"upload stalled: no bytes for {STALL_S:g}s") from None
             if chunk is None:
                 self._done = True
             else:

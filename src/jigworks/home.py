@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from jigworks.util.yamlio import load_yaml
 
@@ -124,6 +124,15 @@ class LeasesConfig(BaseModel):
     # a lease driven through the station proxy ends after this long with no operation and no
     # open stream; null: only its time and its heartbeats end it
     idle: str | int | None = "30m"
+
+    @field_validator("idle")
+    @classmethod
+    def _idle(cls, v: str | int | None) -> str | int | None:
+        from jigworks.util.timefmt import parse_duration
+
+        if v is not None:
+            parse_duration(v)  # ValueError: "leases.idle: invalid duration ..."
+        return v
 
 
 class WorkerConfig(BaseModel):

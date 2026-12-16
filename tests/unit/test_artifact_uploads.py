@@ -160,3 +160,62 @@ def test_two_uploads_of_one_image_at_once_both_succeed(tmp_path):
 
     assert asyncio.run(both()) == [None, None]
     assert store.path(digest).read_bytes() == data and not store._locks
+
+
+# ------------------------------------------------------------------ from the M3 review
+def test_a_sender_cut_off_at_the_last_byte_still_finishes(tmp_path):
+    from starlette.requests import ClientDisconnect
+
+    data = os.urandom(2000)
+    digest = hashlib.sha256(data).hexdigest()
+    store = Store(tmp_path)
+
+    async def then_cut():
+        yield data
+        raise ClientDisconnect()
+
+    assert asyncio.run(store.receive(digest, 0, 2000, then_cut())) is None
+    assert store.path(digest).read_bytes() == data
+
+
+def test_a_full_part_left_unchecked_is_finished_by_an_empty_put(tmp_path):
+    data = os.urandom(1500)
+    digest = hashlib.sha256(data).hexdigest()
+    store = Store(tmp_path)
+    store.part(digest).parent.mkdir(parents=True)
+    store.part(digest).write_bytes(data)  # every byte arrived; it was never checked
+    assert store.offset(digest) == 1500
+    start, total = parse_range("bytes */1500", 0)
+    assert (start, total) == (1500, 1500)
+    assert _receive(store, digest, start, total) is None
+    assert store.path(digest).read_bytes() == data
+
+
+def test_too_many_bytes_leave_no_part_behind(tmp_path):
+    store = Store(tmp_path)
+    digest = hashlib.sha256(b"abc").hexdigest()
+    with pytest.raises(UploadError) as e:
+        _receive(store, digest, 0, 3, b"abcdef")
+    assert e.value.status == 400 and store.offset(digest) == 0
+    # and a part longer than the file (left by an older agent) is started over
+    store.part(digest).parent.mkdir(parents=True, exist_ok=True)
+    store.part(digest).write_bytes(b"abcdef")
+    with pytest.raises(UploadError) as e:
+        _receive(store, digest, 6, 3, b"")
+    assert (e.value.status, e.value.offset) == (409, 0)
+    assert _receive(store, digest, 0, 3, b"abc") is None
+
+
+def test_a_stalled_sender_frees_the_digest(tmp_path, monkeypatch):
+    monkeypatch.setattr(artifacts, "STALL_S", 0.2)
+    data = os.urandom(1000)
+    digest = hashlib.sha256(data).hexdigest()
+    store = Store(tmp_path)
+
+    async def stalls():
+        yield data[:400]
+        await asyncio.sleep(5)
+        yield data[400:]
+
+    assert asyncio.run(store.receive(digest, 0, 1000, stalls())) == 400  # kept, for a resume
+    assert not store._locks

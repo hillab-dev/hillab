@@ -66,7 +66,8 @@ class Grant:
         self.last_used = time.monotonic()
 
     def idle_s(self) -> float:
-        """Seconds with no operation and no open stream (0 while a stream is open)."""
+        """Seconds with no operation and no open stream (0 while a stream is open or an
+        operation, an upload, is in flight)."""
         return 0.0 if self.streams else time.monotonic() - self.last_used
 
     def saw(self, code: str) -> None:

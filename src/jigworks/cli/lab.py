@@ -592,10 +592,12 @@ def _leased(
     inventory: Path | None,
     home: Path | None,
     record: bool,
+    shell: bool = False,
 ):
     """Lease a station for the ``with`` block: through a coordinator (``url``), this machine's
     daemon, or with no daemon the inventory itself. ``record``: note it in the held leases
-    (decision 0022), for ``lab console|power|flash|reset`` from other terminals."""
+    (decision 0022), for ``lab console|power|flash|reset`` from other terminals; ``shell``:
+    this terminal opens the station itself (a Python shell), not only holds it."""
     import getpass
     import threading
     import time
@@ -643,6 +645,7 @@ def _leased(
             "token": res.get("token", ""),
             "proxy": res.get("proxy", ""),
             "agent": res.get("agent", True),
+            "shell": shell,
             "station_config": res.get("station_config", {}),
             "until": time.time() + seconds,
         }
@@ -672,6 +675,13 @@ def _leased(
         writer = None
     else:
         assert inv is not None
+        if record and not shell:
+            typer.echo(
+                "--hold needs a daemon (or --url): with none, other terminals can't share the "
+                "lease. Start the daemon, or use the shell.",
+                err=True,
+            )
+            raise typer.Exit(2)
         writer = _writer(h, "lab lease")
         try:
             _, book, cfg = _offline_book(h, inv)
@@ -712,10 +722,11 @@ def _leased(
     def opener(open_consoles: bool = True):
         attachments = h.work / "leases" / lid
         attachments.mkdir(parents=True, exist_ok=True)
-        if url is not None:
+        if rec is not None and rec.get("agent", True) and rec.get("token"):
+            # through the station proxy (a coordinator's, or this machine's daemon's), so every
+            # terminal on this lease shares its one agent lease
             from jigworks.remote.client import open_remote_station
 
-            assert rec is not None
             return open_remote_station(
                 held.station(rec), attachments=attachments, holder=by, open_consoles=open_consoles
             )
@@ -754,7 +765,7 @@ def lab_lease(
         typer.Option(
             "--hold",
             help="Hold the lease with no shell, for `jigworks lab console|power|flash|reset` "
-            "from other terminals (the default without a terminal).",
+            "from other terminals.",
         ),
     ] = False,
     url: UrlOpt = None,
@@ -767,14 +778,14 @@ def lab_lease(
     proxy: its canary runs at the end only if the lease flashed it, and the lease ends after
     the coordinator's leases.idle (30 minutes) unused.
     """
-    import sys
 
     from jigworks.util.timefmt import parse_duration
 
     seconds = parse_duration(duration)
-    hold = hold or (command is None and not sys.stdin.isatty())
     failed = False
-    with _leased(selector, seconds, url=url, inventory=inventory, home=home, record=True) as s:
+    with _leased(
+        selector, seconds, url=url, inventory=inventory, home=home, record=True, shell=not hold
+    ) as s:
         try:
             if hold:
                 _hold(s.lid, s.sid, seconds, s.after, s.lost)

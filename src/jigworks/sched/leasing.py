@@ -188,7 +188,12 @@ def keeper(dm: Daemon) -> None:
 def sweeper(dm: Daemon) -> None:
     assert dm.index is not None
     while not dm.stop_event.wait(dm.lease_sweep_s):
-        for lid in idle_leases(dm):
+        try:
+            idle = idle_leases(dm)
+        except Exception:  # never stop sweeping stale leases over it
+            log.error("finding idle leases: %s", traceback.format_exc())
+            idle = []
+        for lid in idle:
             log.warning("lease %s ended: idle for %s", lid, dm.config.leases.idle)
             try:
                 end(dm, lid, f"revoked: idle for {dm.config.leases.idle}")

@@ -188,7 +188,7 @@ maintainer's laptop on a network other than the coordinator's.
   message saying to lease it on the coordinator's host. The proxy forwards to agents only.
 * **Heartbeats don't count as use** for the idle timeout, neither the lease's nor the agent
   lease's; an open console stream does. A `lab lease` shell opens its consoles, so it isn't
-  idle while it runs; `--hold` (the default with no terminal) opens nothing.
+  idle while it runs; `--hold` opens nothing. An upload or operation in flight counts as use.
 * **The MCP server's `lease_station` drops the token** from what it returns: the lease is for a
   person at the bench, and the token has no business in a conversation.
 * **One agent lease for the whole interactive lease.** Ending an agent lease runs station
@@ -205,5 +205,11 @@ maintainer's laptop on a network other than the coordinator's.
   `x.wic.bmap`), or the FRDM-IMX93's write went unverified; and a board flashed through its
   recovery Linux stays there until `lab reset` boots the new image, as the recovery driver
   always did (the guide says so).
+* **From the review:** a node operation other than a read (`oeqa`, say) counts as changing the
+  board, like a flash or erase; reset and power don't. `lab lease` holds only with `--hold`
+  (piped stdin still runs in its shell), and `--hold` needs a daemon or `--url`. A lease taken
+  on the coordinator's host opens an agent's station through the proxy too, so its shell and
+  other terminals share one agent lease; a station the coordinator serves itself can't be
+  driven from another terminal while a shell has it open.
 * **A second upload of the same image waits for the first** (step 1's fix): two attempts send
   one image to one agent at once in a fan-out, and the store refusing the second broke it.
