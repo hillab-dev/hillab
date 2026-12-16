@@ -387,3 +387,16 @@ def test_forward_settings_are_checked():
     for bad in ({"ports": []}, {"ports": [0]}, {"address": "board.local", "ports": [22]}):
         with pytest.raises(ValidationError):
             Forward.model_validate(bad)
+
+
+def test_lab_flash_sends_a_disk_images_block_map(tmp_path):
+    from jigworks.cli.lab_drive import _image
+
+    disk = tmp_path / "core-image.wic.zst"
+    disk.write_bytes(b"x")
+    assert sorted(_image(disk).files) == ["core-image.wic.zst"]
+    (tmp_path / "core-image.wic.bmap").write_text("<bmap/>")
+    assert sorted(_image(disk).files) == ["core-image.wic.bmap", "core-image.wic.zst"]
+    hexfile = tmp_path / "zephyr.hex"
+    hexfile.write_text(":00000001FF\n")
+    assert sorted(_image(hexfile).files) == ["zephyr.hex"]

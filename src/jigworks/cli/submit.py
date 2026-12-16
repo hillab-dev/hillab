@@ -178,7 +178,8 @@ def submit(
     credential = credential_for(url)
     if not credential:
         finish(
-            BROKEN, f"no credentials for {url}: set JIGWORKS_TOKEN or run `jigworks login {url}`"
+            BROKEN,
+            f"no credentials for {url}: set JIGWORKS_TOKEN or run `jigworks login --url {url}`",
         )
     try:
         warning = check_transport(url, credential)

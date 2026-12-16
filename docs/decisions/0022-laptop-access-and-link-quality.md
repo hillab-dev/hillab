@@ -201,5 +201,9 @@ maintainer's laptop on a network other than the coordinator's.
   `link_jitter` note compares `jitter_max_ms` with the console's playout buffer (250 ms).
 * **Only tunnels are measured.** The ping frame rides the tunnel; an agent the coordinator
   reaches at a URL shows "not measured". Every agent in this lab dials out.
+* **From the bench:** `lab flash` sends a disk image's `.bmap` with it (`x.wic.zst` takes
+  `x.wic.bmap`), or the FRDM-IMX93's write went unverified; and a board flashed through its
+  recovery Linux stays there until `lab reset` boots the new image, as the recovery driver
+  always did (the guide says so).
 * **A second upload of the same image waits for the first** (step 1's fix): two attempts send
   one image to one agent at once in a fan-out, and the store refusing the second broke it.

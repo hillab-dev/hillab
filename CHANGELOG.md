@@ -9,6 +9,11 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Changed (breaking)
 
+- The agent protocol is version 3 (decision 0022, Phase 4 M3): uploads are streamed and
+  resumable (`Upload-Offset`, `Content-Range`), the tunnel carries ping frames, and agents serve
+  TCP forwards. Upgrade the coordinator and every agent together.
+- The station proxy and its grants moved from the `workers` plug-in to core
+  (`jigworks.remote.proxy`, `jigworks.remote.grants`); the old names are gone.
 - The agent protocol is version 2 (decision 0021): one generic call per slot and per
   instrument replaces the per-operation routes, and the console moves to
   `/leases/{id}/streams/console/{role}`. Upgrade the coordinator and every agent together.
@@ -33,6 +38,22 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Added
 
+- Working on a board from your laptop (decision 0022, Phase 4 M3):
+  `jigworks lab lease <station> --url <coordinator>` leases a coordinator's station from any
+  machine (`jigworks login` or a `lab` token) and drives it through the coordinator's station
+  proxy with the lease's own token; `--hold` keeps it for other terminals. New commands use the
+  held lease: `jigworks lab power|reset|console|flash|forward <station>`. `lab console` is
+  interactive (Ctrl-] leaves, `--log FILE`); `lab flash` uploads the image (with a disk image's
+  `.bmap`); `lab forward 2222:22` carries a local port to a port the inventory's new
+  `forward: {address, ports}` allows. Such a lease runs its station's canary at the end only if
+  it flashed or forwarded, and ends after `leases.idle` (30m) unused.
+  [Working from your laptop](https://jigworks-dev.github.io/jigworks/remote-access/).
+- Link quality (decision 0022): the coordinator pings each agent's tunnel every 2 s and keeps
+  RTT, jitter and loss, shown in `jigworks status` and `GET /agents`. Each hardware attempt's
+  record has `environment.link` (per agent, over the attempt), and a `link_jitter` note when
+  jitter went over the console's playout buffer; the report's test page shows it.
+- Uploads to agents stream from disk and resume after a dropped link, instead of being held in
+  memory (audit 6.3).
 - Open drivers (decision 0021, Phase 4 M2): drivers register in the `jigworks.drivers`
   entry-point group as `<slot>.<name>`, Jigworks's own included, so any installed package can
   add one; an inventory may also name a `module:Class` path. A driver declares its slot,
@@ -124,6 +145,8 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Fixed
 
+- The "no credentials" messages of `history`, `submit` and `lab lease` said
+  `jigworks login <url>`; it's `jigworks login --url <url>`.
 - A canary that failed because its agent was unreachable, or was stopping (a restart's SIGTERM
   kills the flash tool mid-write), counted against the board and could quarantine a healthy
   one. It isn't counted now: the station stays as it was, its next background canary waits

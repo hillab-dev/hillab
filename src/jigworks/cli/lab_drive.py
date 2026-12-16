@@ -151,7 +151,7 @@ def lab_flash(
     home: HomeOpt = None,
 ) -> None:
     """Flash an image on a station you hold a lease on (`jigworks lab lease --hold`)."""
-    from jigworks.station.drivers.base import DriverError, FlashImage
+    from jigworks.station.drivers.base import DriverError
 
     path = image.expanduser()
     if not path.is_file():
@@ -161,10 +161,24 @@ def lab_flash(
         station, url=url, inventory=inventory, home=home, open_consoles=False, short=False
     ) as h:
         try:
-            _node(h, role).flash(FlashImage.from_file(path))
+            _node(h, role).flash(_image(path))
         except DriverError as e:
             raise _fail(e) from e
     typer.echo(f"{station} {role}: flashed {path.name}")
+
+
+def _image(path: Path) -> Any:
+    """The image with its sidecars: a disk image's ``.bmap`` (``x.wic.zst`` -> ``x.wic.bmap``),
+    which the recovery driver uses to write only mapped blocks and check them."""
+    from jigworks.station.drivers.base import FlashImage
+
+    files = {path.name: path}
+    name = path.name
+    if ".wic" in name:
+        bmap = path.with_name(name[: name.index(".wic") + 4] + ".bmap")
+        if bmap.is_file() and bmap != path:
+            files[bmap.name] = bmap
+    return FlashImage(artifact=None, files=files)
 
 
 @lab_app.command("console")

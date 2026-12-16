@@ -146,10 +146,17 @@ real plug.
 **Done when:** criteria 4 and 6's measuring half pass from the maintainer's laptop on a network
 other than the coordinator's.
 
-**Status (Dec 15 2026): started.** [Decision 0022](decisions/0022-laptop-access-and-link-quality.md)
-settles D54 and D55: a held lease, with the station proxy moved into core; forwarding only to
-addresses a device declares; uploads streamed and resumable; protocol 3. The off-network test
-runs from the guest Wi-Fi.
+**Status (Dec 15 2026): built and benched, awaiting the maintainer's review.**
+[Decision 0022](decisions/0022-laptop-access-and-link-quality.md) settles D54 and D55: a held
+lease, with the station proxy moved into core; forwarding only to addresses a device declares;
+uploads streamed and resumable; protocol 3. On the bench (every machine on the protocol-3 build),
+from the maintainer's Mac on a network with no route to the lab's LAN: a lease on the
+FRDM-IMX93 through the coordinator's URL, power cycle, the 29 MB Yocto image flashed and
+verified block by block, the console to `login:`, and `ssh` through `lab forward 2222:22`; the
+lease's end ran the canary (it had flashed) and the station came back `ready`. **Criterion 4
+passes.** Every agent's link is measured in `status` (RTT, jitter, loss), and two hardware
+reruns' records carry `environment.link` (the Pi: 20 ms RTT, 8.8 ms peak jitter; the Beelink
+on Wi-Fi: 51 ms, 90 ms): **criterion 6's measuring half passes.**
 
 ### M3b · The live dashboard
 

@@ -37,7 +37,9 @@ def _remote(url: str, path: str, params: dict[str, Any]) -> Any:
 
     credential = credential_for(url)
     if not credential:
-        _fail(f"no credentials for {url}: set JIGWORKS_TOKEN or run `jigworks login {url}`", 2)
+        _fail(
+            f"no credentials for {url}: set JIGWORKS_TOKEN or run `jigworks login --url {url}`", 2
+        )
     try:
         warning = check_transport(url, credential)
         if warning:

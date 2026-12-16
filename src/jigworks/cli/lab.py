@@ -564,7 +564,8 @@ def _coordinator(url: str):
     credential = credential_for(url)
     if not credential:
         typer.echo(
-            f"no credentials for {url}: set JIGWORKS_TOKEN or run `jigworks login {url}`", err=True
+            f"no credentials for {url}: set JIGWORKS_TOKEN or run `jigworks login --url {url}`",
+            err=True,
         )
         raise typer.Exit(2)
     warning = check_transport(url, credential)

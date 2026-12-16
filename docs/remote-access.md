@@ -19,7 +19,7 @@ bench host listens on its network (decision 0022).
 ## What you need
 
 - The coordinator's URL, reachable from where you are (`https://ci.example`).
-- A credential that may lease stations: run `jigworks login https://ci.example` (developer
+- A credential that may lease stations: run `jigworks login --url https://ci.example` (developer
   role or above), or set `JIGWORKS_TOKEN` to a token made with
   `jigworks token create alice --scope lab`.
 - The station's id: `jigworks lab list` on the coordinator, or `GET /stations`.
@@ -28,7 +28,7 @@ Set `JIGWORKS_URL` once and every command below uses it; `--url` on a command ov
 
 ```sh
 export JIGWORKS_URL=https://ci.example
-jigworks login $JIGWORKS_URL
+jigworks login --url $JIGWORKS_URL
 ```
 
 ## Hold a lease
@@ -68,6 +68,9 @@ jigworks lab console frdm-imx93 --log console.txt
 - `lab flash` uses the station's own flash driver and guardrails ([security](security.md)), and
   uploads the image to the bench host in pieces. A dropped connection resumes where it stopped;
   an image already there isn't sent again.
+  A disk image's block map goes with it (`x.wic.zst` takes `x.wic.bmap` from the same folder),
+  so a Linux board's write is checked block by block. A Linux board flashed through its recovery
+  Linux stays there: `lab reset` (or `lab power ... cycle`) boots the new image.
 - `lab console` is interactive: what you type goes to the board. Ctrl-] leaves. Without a
   terminal it sends its standard input, so `echo help | jigworks lab console frdm-imx93` works
   in a script.
