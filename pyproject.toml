@@ -24,6 +24,8 @@ dependencies = [
   "uvicorn>=0.30",
   "croniter>=2.0",
   "websockets>=13",
+  # runner: pytest, the primary way to write hardware tests (decision 0025)
+  "pytest>=8",
 ]
 
 [project.urls]

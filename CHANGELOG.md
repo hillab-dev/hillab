@@ -70,6 +70,7 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   kills what they started too.
 - A gate's `measurement` with `test:` may be a name alone (`measurement: idle_current`), and
   splits at the last dot, so pytest phases (`test_power.py::test_idle_current`) work.
+- pytest is a dependency: `runner: pytest` used to need it installed separately.
 - Flaky tests, first-class (decision 0024, Phase 4 M4): a test that passed and failed on the
   same commit within the plan's window (`flaky: { runs: 20, days: 14 }`, per test too) is
   stored `flaky` with the runs that disagree, and so is each case that did (`flaky_cases`); a

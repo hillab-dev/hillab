@@ -152,3 +152,6 @@ or in-process), under the same timeout, diagnosis and record rules.
 12. **The examples:** every hardware test is pytest, with the booted board in a `conftest.py`
     fixture; the test ids the bench drills use (`stability`, `hold`, `listen`) are kept. The
     Zephyr demo's `smoke` is pytest and `smoke-kit` the kit; `smoke-pytest` is gone.
+13. **pytest is a dependency of Jigworks.** It never was: `runner: pytest` worked only where
+    the development tools had installed it, and a plain install answered
+    `No module named 'pytest'` (found on the bench).
