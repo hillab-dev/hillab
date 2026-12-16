@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import threading
 import time
@@ -790,3 +791,20 @@ def test_a_station_whose_agent_lacks_its_driver_is_not_leased(project, home, loc
             assert missing_on_agent(st, {}) == []  # no profile yet: not held against it
         finally:
             d.stop()
+
+
+def test_a_canary_ends_a_lease_whose_heartbeats_stopped(local_lab, tmp_path, short_lost):
+    """Bench, Dec 16 2026 (decision 0024's link drill): after a frozen agent resumed, the
+    coordinator's canary arrived before the agent's expiry loop and found the station held by
+    the dead job's lease; the canary failed and the board was quarantined. The canary ends
+    such a lease first."""
+    FakeBoard("nrf-a").update(banners={"canaries/": "canary ok"})
+    with loopback_agent(local_lab, tmp_path / "lb", lost_s=LOST) as lb:
+        h = open_station(lb.inventory.get("fake-bench/nrf-a"))
+        (lid,) = lb.agent.leases
+        lb.agent.leases[lid].beat -= LOST * 10  # its heartbeats stopped long ago
+        res = lb.agent.canary("fake-bench/nrf-a")
+        assert res["ok"], res
+        assert not lb.agent.leases
+        with contextlib.suppress(DriverError):
+            h.close()

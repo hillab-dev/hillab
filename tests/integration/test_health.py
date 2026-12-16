@@ -188,7 +188,8 @@ def test_a_canary_the_link_failed_does_not_count_against_the_board(home, fake_la
     sid = "fake-bench/nrf-a"
     book.set_state(sid, "station_diagnosis", "agent pi unreachable")
     assert book.state(sid) == "suspect"
-    for code in ("agent_unreachable", "agent_stopping"):
+    # station_busy: a lease from before an outage still held it on the agent (bench, Dec 16)
+    for code in ("agent_unreachable", "agent_stopping", "station_busy"):
         monkeypatch.setattr(
             health, "run_canary", lambda *a, c=code, **k: CanaryResult(False, c, 1.0, c)
         )

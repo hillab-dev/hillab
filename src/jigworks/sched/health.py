@@ -35,6 +35,8 @@ CANARY_OWNER = "canary"
 # it runs again once the agent is back. Bench finding: an upgrade restart mid-canary quarantined
 # a healthy FRDM-IMX93 (Dec 13 2026), and a protocol cutover three nRF boards (Dec 15).
 # (LINK_CODES, from records.models: one list for health and the station book, decision 0024)
+# Nor do these: the station was busy on its agent (a lease from before an outage, still ending)
+NO_VERDICT = LINK_CODES | {"station_busy"}
 LINK_RETRY_S = 30.0  # a suspect station's next background canary after one the link failed
 
 
@@ -136,7 +138,7 @@ class HealthKeeper:
             if not res.ok:
                 break
         ok = len(results) == n and all(r.ok for r in results)
-        if not ok and results and results[-1].code in LINK_CODES:
+        if not ok and results and results[-1].code in NO_VERDICT:
             return RequalifyResult(False, results)  # the link failed, not the board: no verdict
         if ok:
             self.book.set_state(sid, "requalify_pass", f"{n} canary cycles passed")
@@ -153,7 +155,7 @@ class HealthKeeper:
         return time.monotonic() < self._link_wait.get(sid, 0.0)
 
     def _report(self, sid: str, res: CanaryResult) -> None:
-        if not res.ok and res.code in LINK_CODES:
+        if not res.ok and res.code in NO_VERDICT:
             log.warning("canary %s: not counted (%s): %s", sid, res.code, res.message)
             self._link_wait[sid] = time.monotonic() + LINK_RETRY_S
             return

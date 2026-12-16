@@ -470,6 +470,10 @@ class Agent:
             st = self.inventory.get(station)
         except KeyError as e:
             raise AgentError(404, str(e)) from e
+        # A lease whose heartbeats stopped still holds the lock until the expiry loop runs: after
+        # a link outage the coordinator's canary can arrive first (bench, Dec 16 2026: it found
+        # the station "held by" this agent and the board was quarantined). End those first.
+        self.expire()
         try:
             lock = StationLock(self.locks, st.qualified_id).acquire()
         except StationBusy as e:

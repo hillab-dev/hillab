@@ -798,7 +798,9 @@ def remote_canary(station: Station, workdir: Path) -> tuple[bool, str, float, st
             "POST", f"/stations/{station.qualified_id.replace('/', '~')}/canary", {}, timeout=600
         )
     except DriverError as e:
-        return False, str(e), 0.0, e.code
+        # 409: the station is held on the agent (a lease still ending): no verdict on the board
+        busy = getattr(e, "http_status", None) == 409
+        return False, str(e), 0.0, "station_busy" if busy else e.code
     workdir.mkdir(parents=True, exist_ok=True)
     (workdir / "driver-actions.log").write_text(r.get("actions") or "")
     return bool(r["ok"]), r["message"], float(r["duration_s"]), r.get("code")
