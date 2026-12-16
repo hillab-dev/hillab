@@ -11,7 +11,6 @@ A heartbeat thread keeps the lease; if the agent can't be reached for
 from __future__ import annotations
 
 import contextlib
-import hashlib
 import http.client
 import io
 import json
@@ -80,7 +79,7 @@ class _UnixConnection(http.client.HTTPConnection):
 
 
 def _unix_request(
-    sock: str, method: str, path: str, data: bytes | None, headers: dict[str, str], timeout: float
+    sock: str, method: str, path: str, data: Any, headers: dict[str, str], timeout: float
 ) -> bytes:
     """One request over a Unix socket, failing as urllib would (HTTPError, OSError)."""
     conn = _UnixConnection(sock, timeout)
@@ -109,11 +108,13 @@ class AgentClient:
         body: Any = None,
         *,
         token: str | None = None,
-        raw: bytes | None = None,
+        raw: Any = None,
         timeout: float | None = None,
+        headers: dict[str, str] | None = None,
     ) -> Any:
+        """``raw``: bytes, or a file to stream (give its ``Content-Length`` in ``headers``)."""
         data = raw if raw is not None else (None if body is None else json.dumps(body).encode())
-        headers = {"Authorization": f"Bearer {token or self.ref.resolved_key()}"}
+        headers = {"Authorization": f"Bearer {token or self.ref.resolved_key()}", **(headers or {})}
         if body is not None:
             headers["Content-Type"] = "application/json"
         try:
@@ -143,10 +144,12 @@ class AgentClient:
                 ) from None
             if err.get("type"):
                 raise_error(err)
-            raise DriverError(
+            failed = DriverError(
                 f"agent {self.ref.name}: HTTP {e.code} on {path}: {err.get('message', '')}",
                 code="agent_error",
-            ) from None
+            )
+            failed.http_status = e.code  # type: ignore[attr-defined]  # an upload resumes on 409
+            raise failed from None
         except (TimeoutError, urllib.error.URLError, OSError) as e:
             reason = getattr(e, "reason", e)
             raise AgentUnreachable(
@@ -154,7 +157,36 @@ class AgentClient:
             ) from None
 
     def has(self, digest: str, token: str) -> bool:
-        return self.request("HEAD", f"/artifacts/{digest}", token=token) is None
+        return self.artifact_offset(digest, token) is None
+
+    def artifact_offset(self, digest: str, token: str | None) -> int | None:
+        """None when the agent has the artifact; else the bytes of a partial upload it holds
+        (decision 0022, section 5)."""
+        from jigworks.remote.artifacts import OFFSET_HEADER
+
+        headers = {"Authorization": f"Bearer {token or self.ref.resolved_key()}"}
+        try:
+            if self.unix is not None:
+                sock, prefix = self.unix
+                _unix_request(sock, "HEAD", prefix + f"/artifacts/{digest}", None, headers, 60)
+            else:
+                req = urllib.request.Request(
+                    self.base + f"/artifacts/{digest}", headers=headers, method="HEAD"
+                )
+                with urllib.request.urlopen(req, timeout=60):
+                    pass
+            return None
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise DriverError(
+                    f"agent {self.ref.name}: HTTP {e.code} asking for artifact {digest[:12]}",
+                    code="agent_error",
+                ) from None
+            return int(e.headers.get(OFFSET_HEADER) or 0)
+        except (TimeoutError, urllib.error.URLError, OSError) as e:
+            raise AgentUnreachable(
+                f"agent {self.ref.name} at {self.base} unreachable: {getattr(e, 'reason', e)}"
+            ) from None
 
     def info(self) -> dict[str, Any]:
         return self.request("GET", "/info")
@@ -630,20 +662,13 @@ class RemoteNode:
             self._flash_call("flash", {"artifact": image.artifact, "files": files})
 
     def _upload(self, image: FlashImage) -> dict[str, str]:
+        from jigworks.remote.artifacts import upload
+
         files = {}
         with self.actions.track("agent", "upload", image.artifact or ""):
             for rel, path in image.files.items():
-                data = Path(path).read_bytes()
-                digest = hashlib.sha256(data).hexdigest()
-                if not self._lease.client.has(digest, self._lease.token):
-                    self._lease.client.request(
-                        "PUT",
-                        f"/artifacts/{digest}",
-                        raw=data,
-                        token=self._lease.token,
-                        timeout=300,
-                    )
-                files[rel] = digest
+                # streamed from disk, resumed after a dropped link (decision 0022)
+                files[rel] = upload(self._lease.client, Path(path), self._lease.token)
         return files
 
     def oeqa(self, export: Path, suites: list[str], timeout: float) -> dict[str, Any]:

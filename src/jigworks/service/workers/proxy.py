@@ -12,10 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import http.client
 import json
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from typing import Any
 
@@ -23,6 +20,7 @@ from fastapi import APIRouter, FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 
 from jigworks.remote import protocol
+from jigworks.remote.artifacts import BodyReader, forward
 from jigworks.remote.protocol import AgentUnreachable, error_json
 from jigworks.service.workers.grants import UPLOAD_CAP_BYTES, AttemptGrant, GrantError, Grants
 
@@ -51,31 +49,6 @@ async def _refused(e: GrantError, request: Request) -> JSONResponse:
 
 def _unreachable(e: AgentUnreachable) -> JSONResponse:
     return JSONResponse({"error": error_json(e)}, status_code=502)
-
-
-def forward(
-    agent: Any, method: str, path: str, body: bytes | None, token: str, timeout: float
-) -> tuple[int, bytes, str]:
-    """One call to the agent: (status, body, content type); AgentUnreachable if it can't be
-    reached. The agent's errors pass through as they are."""
-    headers = {"Authorization": f"Bearer {token}"}
-    if body is not None and method != "PUT":
-        headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(
-        agent.url.rstrip("/") + path, data=body, headers=headers, method=method
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, resp.read(), resp.headers.get("content-type", "")
-    except urllib.error.HTTPError as e:
-        try:
-            data = e.read()
-        except (OSError, http.client.HTTPException):  # the agent closed after its status line
-            data = b""
-        return e.code, data, e.headers.get("content-type", "") if data else ""
-    except (TimeoutError, urllib.error.URLError, OSError) as e:
-        who = getattr(agent, "label", None) or f"agent {agent.name}, from the coordinator,"
-        raise AgentUnreachable(f"{who} unreachable: {getattr(e, 'reason', e)}") from None
 
 
 def _reply(status: int, body: bytes, ctype: str) -> Response:
@@ -110,7 +83,7 @@ def add_station_proxy(app: FastAPI | APIRouter, grants: Callable[[], Grants | No
             payload = json.dumps(
                 {"station": st.qualified_id, "holder": f"attempt {attempt}"}
             ).encode()
-            status, raw, ctype = await asyncio.to_thread(
+            status, raw, ctype, _ = await asyncio.to_thread(
                 forward, st.agent, "POST", "/leases", payload, st.agent.resolved_key(), 120
             )
         except GrantError as e:
@@ -133,7 +106,7 @@ def add_station_proxy(app: FastAPI | APIRouter, grants: Callable[[], Grants | No
             grant, st = check(attempt, station, _bearer(request.headers))
             token = lease_token(grant, st.qualified_id, lease_id)
             timeout = protocol.HEARTBEAT_S if op == "heartbeat" else OP_TIMEOUT_S
-            status, raw, ctype = await asyncio.to_thread(
+            status, raw, ctype, _ = await asyncio.to_thread(
                 forward,
                 st.agent,
                 "POST",
@@ -163,14 +136,14 @@ def add_station_proxy(app: FastAPI | APIRouter, grants: Callable[[], Grants | No
             token = next((t for s, t in grant.leases.values() if s == st.qualified_id), None)
             if token is None:
                 raise GrantError(403, "not_leased", "lease the station before uploading to it")
-            status, _, _ = await asyncio.to_thread(
+            status, _, _, kept = await asyncio.to_thread(
                 forward, st.agent, "HEAD", f"/artifacts/{digest}", None, token, 60
             )
         except GrantError as e:
             return Response(status_code=e.status)
         except AgentUnreachable:
             return Response(status_code=502)
-        return Response(status_code=status)
+        return Response(status_code=status, headers=kept)  # a partial upload's Upload-Offset
 
     @app.put(prefix + "/artifacts/{digest}", include_in_schema=False)
     async def put_artifact(attempt: str, station: str, digest: str, request: Request) -> Response:
@@ -179,23 +152,30 @@ def add_station_proxy(app: FastAPI | APIRouter, grants: Callable[[], Grants | No
             token = next((t for s, t in grant.leases.values() if s == st.qualified_id), None)
             if token is None:
                 raise GrantError(403, "not_leased", "lease the station before uploading to it")
-            data = await request.body()
-            if grant.uploaded + len(data) > UPLOAD_CAP_BYTES:
-                grant.note(f"refused: upload of {len(data)} bytes past the attempt's cap")
+            length = int(request.headers.get("content-length") or -1)
+            if length < 0:
+                raise GrantError(411, "length_required", "an upload must give its Content-Length")
+            if grant.uploaded + length > UPLOAD_CAP_BYTES:
+                grant.note(f"refused: upload of {length} bytes past the attempt's cap")
                 raise GrantError(
                     413,
                     "upload_cap",
                     f"attempt {attempt} may upload {UPLOAD_CAP_BYTES >> 20} MiB to its stations",
                 )
-            grant.uploaded += len(data)
-            status, raw, ctype = await asyncio.to_thread(
-                forward, st.agent, "PUT", f"/artifacts/{digest}", data, token, 300
+            grant.uploaded += length
+            # streamed on as it arrives, never held (decision 0022, section 5)
+            body = BodyReader(request.stream(), asyncio.get_running_loop())
+            headers = {"Content-Length": str(length), "Content-Type": "application/octet-stream"}
+            if rng := request.headers.get("content-range"):
+                headers["Content-Range"] = rng
+            status, raw, ctype, kept = await asyncio.to_thread(
+                forward, st.agent, "PUT", f"/artifacts/{digest}", body, token, 60, headers
             )
         except GrantError as e:
             return await _refused(e, request)
         except AgentUnreachable as e:
             return _unreachable(e)
-        return _reply(status, raw, ctype)
+        return Response(raw, status_code=status, media_type=ctype or None, headers=kept)
 
     @app.websocket(prefix + "/leases/{lease_id}/streams/console/{role}")
     async def console(ws: WebSocket, attempt: str, station: str, lease_id: str, role: str) -> None:

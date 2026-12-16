@@ -37,7 +37,8 @@ from jigworks.station.drivers.base import (
     NotSupported,
 )
 
-PROTOCOL_VERSION = 2  # 2: the generic call and streams (decision 0021)
+PROTOCOL_VERSION = 3  # 2: the generic call and streams (0021); 3: streamed, resumable uploads
+# and the tunnel's ping frame (0022)
 # D19: no heartbeat for LOST_S and the other side is gone. JIGWORKS_AGENT_LOST_S shortens it for
 # tests (the test process is a child of the coordinator, so it has to be the environment).
 LOST_S = float(os.environ.get("JIGWORKS_AGENT_LOST_S") or 15.0)

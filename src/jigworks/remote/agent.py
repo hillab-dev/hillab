@@ -114,6 +114,9 @@ class Agent:
         # set by the service's signal handler on SIGTERM, before in-flight requests finish
         self.stopping = threading.Event()
         self.artifacts = home / "artifacts"
+        from jigworks.remote.artifacts import Store
+
+        self.store = Store(self.artifacts)  # streamed, resumable uploads (decision 0022)
         self.artifacts.mkdir(parents=True, exist_ok=True)
         self.started_at = time.time()
         self._profile: dict[str, Any] | None = None
@@ -448,6 +451,7 @@ class Agent:
         return self.artifacts / digest[:2] / digest
 
     def put_artifact(self, digest: str, data: bytes) -> None:
+        """A whole artifact at once (tests, small files); uploads go through ``store``."""
         if hashlib.sha256(data).hexdigest() != digest:
             raise AgentError(400, "content doesn't match its sha256")
         path = self.artifact_path(digest)
@@ -622,15 +626,42 @@ def create_agent_app(agent: Agent) -> Any:
 
     @app.head("/artifacts/{digest}")
     def has_artifact(digest: str, request: Request) -> Response:
+        from jigworks.remote.artifacts import OFFSET_HEADER
+
         agent.check_key(bearer(request)) if not _lease_token_ok(agent, bearer(request)) else None
-        return Response(status_code=200 if agent.artifact_path(digest).exists() else 404)
+        agent.artifact_path(digest)  # checks the name
+        have = agent.store.offset(digest)
+        if have is None:
+            return Response(status_code=200)
+        return Response(status_code=404, headers={OFFSET_HEADER: str(have)})
 
     @app.put("/artifacts/{digest}", status_code=201)
-    async def put_artifact(digest: str, request: Request) -> dict[str, Any]:
+    async def put_artifact(digest: str, request: Request) -> Response:
+        """Streamed to disk; resumable with ``Content-Range`` (decision 0022, section 5)."""
+        from jigworks.remote.artifacts import OFFSET_HEADER, UploadError, parse_range
+
         if not _lease_token_ok(agent, bearer(request)):
             agent.check_key(bearer(request))
-        agent.put_artifact(digest, await request.body())
-        return {"ok": True}
+        agent.artifact_path(digest)  # checks the name
+        length = request.headers.get("content-length")
+        try:
+            start, total = parse_range(
+                request.headers.get("content-range"), int(length) if length else None
+            )
+            agent.store.prune()
+            left = await agent.store.receive(digest, start, total, request.stream())
+        except UploadError as e:
+            headers = {OFFSET_HEADER: str(e.offset)} if e.offset is not None else {}
+            return JSONResponse(
+                {"error": {"message": str(e)}}, status_code=e.status, headers=headers
+            )
+        if left is not None:  # the sender stopped early: where to go on from
+            return JSONResponse(
+                {"error": {"message": f"incomplete: resume from byte {left}"}},
+                status_code=409,
+                headers={OFFSET_HEADER: str(left)},
+            )
+        return JSONResponse({"ok": True}, status_code=201)
 
     @app.get("/artifacts/{digest}")
     def get_artifact(digest: str, request: Request) -> Response:

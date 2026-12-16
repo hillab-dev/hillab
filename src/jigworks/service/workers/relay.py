@@ -19,8 +19,8 @@ from typing import Any
 from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 
+from jigworks.remote.artifacts import BodyReader, forward
 from jigworks.remote.protocol import AgentUnreachable, error_json
-from jigworks.service.workers.proxy import forward
 
 
 def _refused(message: str) -> JSONResponse:
@@ -42,14 +42,22 @@ def relay_app(coordinator: str, attempt: str, token: str) -> FastAPI:
         full = "/" + path
         if not full.startswith(prefix) or ".." in full:
             return _refused(f"the sandbox reaches only its attempt's stations, not {full}")
-        body = await request.body() if request.method in ("POST", "PUT") else None
+        headers: dict[str, str] = {}
+        body: Any = None
+        if request.method == "PUT":  # an upload: streamed through, not held (decision 0022)
+            body = BodyReader(request.stream(), asyncio.get_running_loop())
+            for h in ("content-length", "content-range", "content-type"):
+                if v := request.headers.get(h):
+                    headers[h.title()] = v
+        elif request.method == "POST":
+            body = await request.body()
         try:
-            status, raw, ctype = await asyncio.to_thread(
-                forward, upstream, request.method, full, body, token, 1000.0
+            status, raw, ctype, kept = await asyncio.to_thread(
+                forward, upstream, request.method, full, body, token, 1000.0, headers
             )
         except AgentUnreachable as e:
             return JSONResponse({"error": error_json(e)}, status_code=502)
-        return Response(raw, status_code=status, media_type=ctype or None)
+        return Response(raw, status_code=status, media_type=ctype or None, headers=kept)
 
     @app.websocket("/{path:path}")
     async def ws(socket: WebSocket, path: str) -> None:

@@ -1,0 +1,140 @@
+"""Streamed, resumable uploads to an agent (decision 0022, section 5)."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+import socket
+import time
+import urllib.parse
+from pathlib import Path
+
+import pytest
+
+from jigworks.remote import artifacts
+from jigworks.remote.artifacts import Store, UploadError, file_digest, parse_range, upload
+from jigworks.remote.client import AgentClient
+from tests.helpers.agent import loopback_agent
+
+
+async def _chunks(*parts: bytes):
+    for p in parts:
+        yield p
+
+
+def _receive(store: Store, digest: str, start: int, total: int | None, *parts: bytes):
+    return asyncio.run(store.receive(digest, start, total, _chunks(*parts)))
+
+
+def test_the_store_takes_an_upload_in_pieces_and_checks_it(tmp_path):
+    data = os.urandom(3000)
+    digest = hashlib.sha256(data).hexdigest()
+    store = Store(tmp_path)
+    assert store.offset(digest) == 0
+    assert _receive(store, digest, 0, 3000, data[:1000], data[1000:1200]) == 1200  # stopped early
+    assert store.offset(digest) == 1200
+    with pytest.raises(UploadError) as e:  # not where it stopped
+        _receive(store, digest, 0, 3000, data)
+    assert (e.value.status, e.value.offset) == (409, 1200)
+    assert _receive(store, digest, 1200, 3000, data[1200:]) is None
+    assert store.offset(digest) is None and store.path(digest).read_bytes() == data
+    assert not store.part(digest).exists()
+
+
+def test_a_wrong_digest_is_refused_and_its_part_dropped(tmp_path):
+    store = Store(tmp_path)
+    digest = "0" * 64
+    with pytest.raises(UploadError) as e:
+        _receive(store, digest, 0, 3, b"abc")
+    assert e.value.status == 400 and store.offset(digest) == 0
+
+
+def test_old_parts_are_pruned(tmp_path):
+    store = Store(tmp_path)
+    digest = hashlib.sha256(b"abcdef").hexdigest()
+    _receive(store, digest, 0, 6, b"abc")
+    store.prune(now=time.time() + artifacts.PART_KEEP_S + 1)
+    assert store.offset(digest) == 0
+
+
+def test_content_range():
+    assert parse_range(None, 10) == (0, 10)
+    assert parse_range("bytes 5-9/10", 5) == (5, 10)
+    for bad in ("bytes 9-5/10", "bytes 0-10/10", "5-9/10"):
+        with pytest.raises(UploadError):
+            parse_range(bad, None)
+
+
+def _client(lb) -> AgentClient:
+    ref = lb.inventory.stations[0].agent
+    assert ref is not None
+    return AgentClient(ref)
+
+
+def test_an_upload_streams_and_resumes_where_it_stopped(fake_lab, tmp_path, monkeypatch):
+    image = tmp_path / "image.bin"
+    image.write_bytes(os.urandom(3 * artifacts.CHUNK + 123))
+    digest, size = file_digest(image)
+    with loopback_agent(fake_lab, tmp_path / "lb") as lb:
+        client = _client(lb)
+        # a link that dropped earlier left the first 2 MiB on the agent
+        part = lb.agent.store.part(digest)
+        part.parent.mkdir(parents=True, exist_ok=True)
+        part.write_bytes(image.read_bytes()[: 2 * artifacts.CHUNK])
+        sent: list[dict] = []
+        real = client.request
+
+        def spy(method, path, *a, **kw):
+            if method == "PUT":
+                sent.append(dict(kw.get("headers") or {}))
+            return real(method, path, *a, **kw)
+
+        monkeypatch.setattr(client, "request", spy)
+        assert upload(client, image, None) == digest
+        assert lb.agent.store.path(digest).read_bytes() == image.read_bytes()
+        # only the rest went
+        assert sent == [
+            {
+                "Content-Type": "application/octet-stream",
+                "Content-Length": str(size - 2 * artifacts.CHUNK),
+                "Content-Range": f"bytes {2 * artifacts.CHUNK}-{size - 1}/{size}",
+            }
+        ]
+        sent.clear()
+        assert upload(client, image, None) == digest and sent == []  # it has it: nothing sent
+
+
+def test_a_sender_that_disconnects_leaves_a_part_to_resume(fake_lab, tmp_path):
+    data = os.urandom(200_000)
+    digest = hashlib.sha256(data).hexdigest()
+    with loopback_agent(fake_lab, tmp_path / "lb", tunnel=False) as lb:
+        u = urllib.parse.urlsplit(lb.url)
+        with socket.create_connection((u.hostname, u.port)) as s:
+            s.sendall(
+                (
+                    f"PUT /artifacts/{digest} HTTP/1.1\r\nHost: x\r\n"
+                    f"Authorization: Bearer {lb.agent.key}\r\n"
+                    f"Content-Length: {len(data)}\r\n\r\n"
+                ).encode()
+                + data[:120_000]
+            )
+            time.sleep(0.3)
+        deadline = time.monotonic() + 5
+        while lb.agent.store.offset(digest) != 120_000 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert lb.agent.store.offset(digest) == 120_000
+        client = _client(lb)
+        assert client.artifact_offset(digest, None) == 120_000
+        image = tmp_path / "image.bin"
+        image.write_bytes(data)
+        assert upload(client, image, None) == digest
+        assert lb.agent.store.path(digest).read_bytes() == data
+
+
+def test_an_empty_file_uploads(fake_lab, tmp_path):
+    empty = tmp_path / "empty.bin"
+    empty.write_bytes(b"")
+    with loopback_agent(fake_lab, tmp_path / "lb") as lb:
+        digest = upload(_client(lb), empty, None)
+        assert Path(lb.agent.store.path(digest)).read_bytes() == b""

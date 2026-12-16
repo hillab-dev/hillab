@@ -1,4 +1,4 @@
-"""The station proxy's call to an agent (service/workers/proxy.forward)."""
+"""The station proxy's call to an agent (remote/artifacts.forward, decision 0022)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import struct
 import threading
 from types import SimpleNamespace
 
-from jigworks.service.workers.proxy import forward
+from jigworks.remote.artifacts import forward
 
 
 def test_an_agents_refusal_stands_when_it_closes_before_its_body_is_read():
@@ -33,7 +33,7 @@ def test_an_agents_refusal_stands_when_it_closes_before_its_body_is_read():
     t.start()
     port = srv.getsockname()[1]
     a = SimpleNamespace(url=f"http://127.0.0.1:{port}", name="a1", label=None)
-    status, body, ctype = forward(a, "POST", "/stations/x/power", b"{}", "tok", 5)
+    status, body, ctype, _ = forward(a, "POST", "/stations/x/power", b"{}", "tok", 5)
     t.join(5)
     srv.close()
     assert status == 403
