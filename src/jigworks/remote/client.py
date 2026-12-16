@@ -150,7 +150,9 @@ class AgentClient:
             )
             failed.http_status = e.code  # type: ignore[attr-defined]  # an upload resumes on 409
             raise failed from None
-        except (TimeoutError, urllib.error.URLError, OSError) as e:
+        except (TimeoutError, urllib.error.URLError, OSError, http.client.HTTPException) as e:
+            # HTTPException: the connection dropped mid-response (IncompleteRead, a bad status
+            # line), as when an agent restarts: the link's fault, like a refused connection
             reason = getattr(e, "reason", e)
             raise AgentUnreachable(
                 f"agent {self.ref.name} at {self.base} unreachable: {reason}"

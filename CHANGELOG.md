@@ -200,6 +200,10 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Fixed
 
+- A response from an agent cut off mid-body (`IncompleteRead`, as when the agent restarts)
+  is `agent_unreachable`, the link's fault, instead of escaping as an `engine_error` that broke
+  the job without a retry (found on the bench, M5: a pre-lease canary just after the Pi agent
+  restarted).
 - The "no credentials" messages of `history`, `submit` and `lab lease` said
   `jigworks login <url>`; it's `jigworks login --url <url>`.
 - A canary that failed because its agent was unreachable, or was stopping (a restart's SIGTERM
