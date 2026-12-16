@@ -808,3 +808,51 @@ def test_a_canary_ends_a_lease_whose_heartbeats_stopped(local_lab, tmp_path, sho
         assert not lb.agent.leases
         with contextlib.suppress(DriverError):
             h.close()
+
+
+def test_dut_shell_runs_on_the_agent(local_lab, tmp_path, monkeypatch):
+    """Decision 0025: the agent has the board's link, so the shell's calls run there; files
+    go up as artifacts and come back as bytes; a driver error keeps its code."""
+    from jigworks.station.handle import Node
+    from jigworks.station.linux import Result
+
+    calls = []
+
+    class AgentSideShell:  # what Node.shell is on the agent's host
+        via = "ssh"
+
+        def run(self, command, timeout):
+            calls.append(("run", command, timeout))
+            if command == "down":
+                raise DriverError("ssh 169.254.7.2: No route to host", code="ssh_unreachable")
+            return Result(3 if command == "false" else 0, f"ran {command}\n")
+
+        def put(self, local, remote, timeout):
+            calls.append(("put", local.read_bytes(), remote))
+
+        def get(self, remote, timeout):
+            calls.append(("get", remote))
+            return b"\x00log"
+
+    shell = AgentSideShell()
+    monkeypatch.setattr(Node, "shell", property(lambda self: shell))
+    with loopback_agent(local_lab, tmp_path / "lb") as lb:
+        h = open_station(lb.inventory.get("fake-bench/nrf-a"))
+        try:
+            rc, out = h.dut.shell.run("uname -r", timeout="7s")
+            assert (rc, out) == (0, "ran uname -r\n") and h.dut.shell.via == "ssh"
+            assert h.dut.shell.run("false").rc == 3
+            with pytest.raises(DriverError) as e:
+                h.dut.shell.run_ok("false")
+            assert e.value.code == "command_failed"
+            (tmp_path / "fixture.bin").write_bytes(b"\x01\x02")
+            h.dut.shell.put(tmp_path / "fixture.bin", "/tmp/fixture.bin")
+            assert h.dut.shell.get("/var/log/app.log") == b"\x00log"
+            with pytest.raises(DriverError) as e:
+                h.dut.shell.run("down")
+            assert e.value.code == "ssh_unreachable"
+        finally:
+            h.close()
+    assert calls[0] == ("run", "uname -r", 7.0)
+    assert ("put", b"\x01\x02", "/tmp/fixture.bin") in calls
+    assert ("get", "/var/log/app.log") in calls

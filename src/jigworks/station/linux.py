@@ -26,10 +26,12 @@ output can be cut out reliably.
 from __future__ import annotations
 
 import base64
+import contextlib
 import re
 import shlex
 import subprocess
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -239,6 +241,13 @@ class Result:
     rc: int
     output: str
 
+    def __iter__(self) -> Iterator[Any]:  # rc, out = shell.run(...)
+        return iter((self.rc, self.output))
+
+    @property
+    def out(self) -> str:
+        return self.output
+
 
 class ConsoleShell:
     """Commands and small files over a logged-in console (after ``BootSequence.to_shell``).
@@ -319,6 +328,26 @@ SSH_OPTIONS = (
 )  # fmt: skip
 
 
+def run_group(argv: list[str], timeout_s: float, **kw: Any) -> subprocess.CompletedProcess[str]:
+    """``subprocess.run`` whose timeout kills the whole process group: what the command started
+    too (ssh's ProxyCommand, oe-test's ssh and scp), not only the command, so nothing is left
+    holding the board's link after a timeout."""
+    import os
+    import signal
+
+    kw.setdefault("stdout", subprocess.PIPE)
+    kw.setdefault("stderr", subprocess.PIPE)
+    with subprocess.Popen(argv, text=True, errors="replace", start_new_session=True, **kw) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout_s)
+        except subprocess.TimeoutExpired as e:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            out, err = proc.communicate()
+            raise subprocess.TimeoutExpired(argv, timeout_s, output=out, stderr=err) from e
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+
+
 class SshShell:
     """Commands and files over SSH (decision 0012, section 5): for targets with a network."""
 
@@ -332,9 +361,7 @@ class SshShell:
 
     def run(self, command: str, timeout_s: float = 60) -> Result:
         try:
-            p = subprocess.run(
-                [*self._ssh(), command], capture_output=True, text=True, timeout=timeout_s
-            )
+            p = run_group([*self._ssh(), command], timeout_s)
         except subprocess.TimeoutExpired as e:
             raise ShellError(
                 "shell_timeout", f"no answer to {command!r} within {timeout_s:.0f}s"
@@ -364,7 +391,7 @@ class SshShell:
         # -O: the scp protocol; dropbear has no sftp server for scp's default
         cmd = ["scp", "-O", *SSH_OPTIONS, "-P", str(self.port), *args]
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_s)
+            p = run_group(cmd, timeout_s)
         except subprocess.TimeoutExpired as e:
             raise ShellError("shell_timeout", f"scp didn't finish within {timeout_s:.0f}s") from e
         if p.returncode != 0:

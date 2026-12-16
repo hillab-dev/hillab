@@ -355,11 +355,33 @@ class Agent:
                     )
                 if op == "self_check":
                     return [list(c) for c in node.self_check()]
+                if op == "shell":  # dut.shell (decision 0025): the board's link is here
+                    return self._shell(lease, node, body)
             except DriverError as e:
                 raise AgentError(424, str(e), error_json(e)) from e
             finally:
                 lease.beat = time.monotonic()
         raise AgentError(404, f"no operation {op!r}")
+
+    def _shell(self, lease: AgentSession, node: Any, body: dict[str, Any]) -> Any:
+        action = str(body.get("action"))
+        timeout = float(body.get("timeout") or 60)
+        if action == "run":
+            r = node.shell.run(str(body.get("command")), timeout)
+            return {"rc": r.rc, "output": r.output, "via": node.shell.via}
+        if action == "put":
+            image = self._image(lease, body)
+            local = image.files.get("file")
+            if local is None:
+                raise AgentError(400, "shell put needs its file")
+            node.shell.put(local, str(body.get("remote")), timeout)
+            return {"via": node.shell.via}
+        if action == "get":
+            import base64
+
+            data = node.shell.get(str(body.get("remote")), timeout)
+            return {"data": base64.b64encode(data).decode(), "via": node.shell.via}
+        raise AgentError(404, f"no shell action {action!r}")
 
     def call(self, lease: AgentSession, role: str, body: dict[str, Any]) -> Any:
         """A slot's method on a node (decision 0021): ``{"slot", "op", "args", "kwargs"}``.

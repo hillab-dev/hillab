@@ -61,6 +61,10 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   `equals`, `matches`, `dims`), `attach`, `monitor` (`with monitor("vbus", read, min=4.75):`),
   `subtest` (`with subtest("wifi"):`, a failure inside fails the test and it goes on),
   `params` and `node`, beside `dut`, `station` and `jigworks`.
+- `dut.shell` on Linux nodes (decision 0025): `rc, out = dut.shell.run("uname -r")`,
+  `run_ok`, `put` and `get`, over SSH when the station has a network link to the board, else
+  over the console; on a remote station the agent runs it. An ssh, scp or oe-test timeout now
+  kills what they started too.
 - Flaky tests, first-class (decision 0024, Phase 4 M4): a test that passed and failed on the
   same commit within the plan's window (`flaky: { runs: 20, days: 14 }`, per test too) is
   stored `flaky` with the runs that disagree, and so is each case that did (`flaky_cases`); a

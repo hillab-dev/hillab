@@ -221,6 +221,15 @@ class Node:
                 raise
             raise DriverError(str(e), code="network_setup_failed", detail=e.detail) from e
 
+    @property
+    def shell(self) -> Any:
+        """Commands and files on a Linux node, over SSH or the console (``station/shell.py``)."""
+        if getattr(self, "_shell", None) is None:
+            from jigworks.station.shell import NodeShell
+
+            self._shell = NodeShell(self)
+        return self._shell
+
     def oeqa(
         self, export: Path, suites: list[str], timeout: float, workdir: Path | None = None
     ) -> dict[str, Any]:

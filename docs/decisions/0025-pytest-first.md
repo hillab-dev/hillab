@@ -129,3 +129,14 @@ or in-process), under the same timeout, diagnosis and record rules.
    fixtures in scope already.
 4. **A subtest's diagnosis names the test's phase** and starts with `subtest <path>:`, so the
    test's case is broken or failed by the same rule as an error outside a subtest.
+5. **Which nodes have `dut.shell`.** One whose flash driver gives a network link (SSH), else
+   one with a console; with neither, `no_shell` (the test's). Jigworks can't tell a Linux
+   console from a microcontroller's, so on a Zephyr console a command times out as
+   `shell_timeout`. A console shell needs the board booted to a logged-in shell first.
+6. **The shell on a remote station runs on its agent** (a `shell` node operation beside
+   `oeqa`): the board's link is there. An agent older than this answers "no operation"; the
+   protocol stays at 3, since nothing already there changed.
+7. **Errors:** `ssh_unreachable` the station's; `shell_timeout` and `command_failed` (from
+   `run_ok`) the code's. `rc, out = shell.run(...)` unpacks; a non-zero exit isn't an error.
+8. **Timeouts kill the process group** (`station.linux.run_group`): ssh, scp and oe-test start
+   in their own session, and a timeout kills what they started too.

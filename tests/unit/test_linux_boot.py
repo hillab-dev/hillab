@@ -110,7 +110,7 @@ def test_ssh_that_never_answers_is_ssh_unreachable(monkeypatch):
             a[0], 255, "", "ssh: connect to host x port 22: Connection refused"
         )
 
-    monkeypatch.setattr(subprocess, "run", refuse)
+    monkeypatch.setattr(linux, "run_group", refuse)
     monkeypatch.setattr("time.sleep", lambda s: None)
     with pytest.raises(BootFailed) as e:
         linux.SshShell("192.0.2.1").wait_reachable(timeout_s=0.05)
@@ -122,11 +122,11 @@ def test_ssh_runs_commands_as_root_without_host_key_checks(monkeypatch):
 
     seen = {}
 
-    def ok(argv, **k):
+    def ok(argv, *a, **k):
         seen["argv"] = argv
         return subprocess.CompletedProcess(argv, 0, "hi\n", "")
 
-    monkeypatch.setattr(subprocess, "run", ok)
+    monkeypatch.setattr(linux, "run_group", ok)
     r = linux.SshShell("169.254.7.2").run("echo hi")
     assert (r.rc, r.output) == (0, "hi\n")
     assert "root@169.254.7.2" in seen["argv"] and "StrictHostKeyChecking=no" in seen["argv"]
@@ -148,3 +148,110 @@ def test_a_boot_only_reads_what_came_after_its_power_on():
     b.say(UBOOT + "\r\nStarting kernel ...\r\n" + KERNEL + "JW-RECOVERY-READY\r\n")
     r = BootSequence(b.console, b.power, bootloader=True).to_shell()
     assert b.state == "shell" and set(r.reached) >= {"bootloader", "kernel", "login"}
+
+
+# ------------------------------------------------------------------ dut.shell (decision 0025)
+def test_a_timeout_kills_what_the_command_started(tmp_path):
+    """D60: ssh's and oe-test's own children die with them, not only the direct child."""
+    import os
+    import subprocess
+    import time
+
+    pidfile = tmp_path / "pid"
+    t0 = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        linux.run_group(["sh", "-c", f"sleep 30 & echo $! > {pidfile}; wait"], 0.5)
+    assert time.monotonic() - t0 < 5
+    pid = int(pidfile.read_text())
+    for _ in range(50):  # the kill is asynchronous
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
+        time.sleep(0.05)
+    else:
+        pytest.fail(f"the grandchild {pid} outlived the timeout")
+
+
+def test_run_group_returns_like_subprocess_run():
+    r = linux.run_group(["sh", "-c", "echo out; echo err >&2; exit 3"], 5)
+    assert (r.returncode, r.stdout, r.stderr) == (3, "out\n", "err\n")
+
+
+def _console_node(b):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(role="dut", has_console=True, console=b.console, _flash=None)
+
+
+def test_node_shell_over_the_console(tmp_path):
+    from jigworks.station.drivers.base import DriverError
+    from jigworks.station.shell import NodeShell
+
+    b = FakeBoard()
+    BootSequence(b.console, b.power).to_shell()
+    sh = NodeShell(_console_node(b))
+    rc, out = sh.run("uname")
+    assert (rc, out, sh.via) == (0, "Linux\n", "console")
+    assert sh.run("false").rc == 1  # an exit code is an answer, not an error
+    assert sh.run_ok("uname") == "Linux\n"
+    with pytest.raises(DriverError) as e:
+        sh.run_ok("nosuchtool")
+    assert e.value.code == "command_failed" and "exited 127" in str(e.value)
+    (tmp_path / "f").write_bytes(b"\x00\x01jigworks")
+    sh.put(tmp_path / "f", "/tmp/f")
+    assert sh.get("/tmp/f") == b"\x00\x01jigworks"
+
+
+def test_node_shell_over_ssh_when_the_board_has_a_link(monkeypatch):
+    import subprocess
+    from types import SimpleNamespace
+
+    from jigworks.station.drivers.base import DriverError
+    from jigworks.station.shell import NodeShell
+    from jigworks.testkit.diagnosers import diagnose_exception
+
+    class LinkedFlash:
+        def ssh_host(self):
+            return "169.254.7.2"
+
+    node = SimpleNamespace(
+        role="dut", has_console=True, _flash=LinkedFlash(), network_host=lambda: "169.254.7.2"
+    )
+    seen = []
+
+    def fake(argv, timeout_s, **k):
+        seen.append((argv, timeout_s))
+        if argv[-1] == "down":
+            return subprocess.CompletedProcess(argv, 255, "", "No route to host")
+        if argv[-1] == "hang":
+            raise subprocess.TimeoutExpired(argv, timeout_s)
+        return subprocess.CompletedProcess(argv, 0, "6.18.54\n", "")
+
+    monkeypatch.setattr(linux, "run_group", fake)
+    sh = NodeShell(node)
+    assert tuple(sh.run("uname -r", timeout="5s")) == (0, "6.18.54\n") and sh.via == "ssh"
+    assert "root@169.254.7.2" in seen[0][0] and seen[0][1] == 5.0
+    with pytest.raises(DriverError) as e:
+        sh.run("down")
+    assert e.value.code == "ssh_unreachable"
+    assert diagnose_exception(e.value, "p", "main", True).kind == "station"
+    with pytest.raises(DriverError) as e:
+        sh.run("hang", timeout=1)
+    assert e.value.code == "shell_timeout"
+    assert diagnose_exception(e.value, "p", "main", True).kind == "code"
+
+
+def test_a_node_without_link_or_console_has_no_shell():
+    from types import SimpleNamespace
+
+    from jigworks.station.drivers.base import DriverError
+    from jigworks.station.shell import NodeShell
+    from jigworks.testkit.diagnosers import diagnose_exception
+
+    sh = NodeShell(SimpleNamespace(role="dut", has_console=False, _flash=None))
+    with pytest.raises(DriverError) as e:
+        sh.run("true")
+    assert e.value.code == "no_shell"
+    d = diagnose_exception(e.value, "p", "main", False)
+    assert (d.code, d.kind) == ("no_shell", "test")

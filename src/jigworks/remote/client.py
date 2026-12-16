@@ -581,6 +581,54 @@ class RemoteSlot:
         pass  # the agent releases its drivers when the lease ends
 
 
+class RemoteShell:
+    """``station.shell.NodeShell``'s interface, each call made by the agent."""
+
+    def __init__(self, node: RemoteNode):
+        self._node = node
+        self.via: str | None = None
+
+    def _call(self, body: dict[str, Any], timeout_s: float) -> dict[str, Any]:
+        n = self._node
+        with n.actions.track(
+            "agent:shell", str(body["action"]), str(body.get("command") or body.get("remote") or "")
+        ):
+            r = n._lease.call(
+                f"nodes/{n.role}/shell", {**body, "timeout": timeout_s}, timeout=timeout_s + 30
+            )
+        self.via = r.get("via", self.via)
+        return r
+
+    def run(self, command: str, timeout: str | float = "60s") -> Any:
+        from jigworks.station.linux import Result
+        from jigworks.station.shell import _seconds
+
+        r = self._call({"action": "run", "command": command}, _seconds(timeout))
+        return Result(int(r["rc"]), str(r["output"]))
+
+    def run_ok(self, command: str, timeout: str | float = "60s") -> str:
+        r = self.run(command, timeout)
+        if r.rc != 0:
+            raise DriverError(
+                f"{command!r} exited {r.rc}: {r.output.strip()[-500:]}", code="command_failed"
+            )
+        return r.output
+
+    def put(self, local: Path | str, remote: str, timeout: str | float = "300s") -> None:
+        from jigworks.station.shell import _seconds
+
+        files = self._node._upload(FlashImage(None, {"file": Path(local)}))
+        self._call({"action": "put", "remote": remote, "files": files}, _seconds(timeout))
+
+    def get(self, remote: str, timeout: str | float = "300s") -> bytes:
+        import base64
+
+        from jigworks.station.shell import _seconds
+
+        r = self._call({"action": "get", "remote": remote}, _seconds(timeout))
+        return base64.b64decode(r["data"])
+
+
 class RemoteNode:
     """A node on an agent: the interface of :class:`~jigworks.station.handle.Node`."""
 
@@ -680,6 +728,13 @@ class RemoteNode:
                 {"files": files, "suites": suites, "timeout": timeout},
                 timeout=timeout + 120,
             )
+
+    @property
+    def shell(self) -> RemoteShell:
+        """``dut.shell`` on the agent, which has the link to the board (decision 0025)."""
+        if getattr(self, "_shell", None) is None:
+            self._shell = RemoteShell(self)
+        return self._shell
 
     def _flash_call(self, op: str, kwargs: dict[str, Any] | None = None) -> Any:
         return self._lease.call(

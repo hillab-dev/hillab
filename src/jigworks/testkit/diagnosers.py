@@ -35,6 +35,12 @@ STATION_CODES: dict[str, tuple[str, str]] = {
     "station_busy": ("station_busy", "station"),
     "sim_setup_failed": ("sim_setup_failed", "station"),
     "network_setup_failed": ("network_setup_failed", "station"),
+    # dut.shell (decision 0025): the link to the board is the station's; a command that
+    # doesn't finish or fails, the code's; asking a node with no shell, the test's
+    "ssh_unreachable": ("ssh_unreachable", "station"),
+    "shell_timeout": ("shell_timeout", "code"),
+    "command_failed": ("command_failed", "code"),
+    "no_shell": ("no_shell", "test"),
     "unknown_driver": ("unknown_driver", "test"),
     "bad_config": ("bad_config", "test"),
     "not_supported": ("unsupported_driver_call", "test"),

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from jigworks.station.drivers.base import DriverError
+from jigworks.station.linux import run_group
 
 SSH_PORT = 22
 
@@ -138,15 +139,8 @@ def run_oe_test(
         argv += ["--run-tests", *suites]
     t0 = time.monotonic()
     try:
-        proc = subprocess.run(
-            argv,
-            cwd=root,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-            timeout=timeout,
-        )
+        # its ssh and scp children die with it on a timeout (D60)
+        proc = run_group(argv, timeout, cwd=root, stderr=subprocess.STDOUT)
         rc, text = proc.returncode, proc.stdout
     except subprocess.TimeoutExpired as e:
         partial = (
