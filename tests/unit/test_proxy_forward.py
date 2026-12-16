@@ -6,6 +6,7 @@ import json
 import socket
 import struct
 import threading
+import time
 from types import SimpleNamespace
 
 from jigworks.remote.artifacts import forward
@@ -25,6 +26,9 @@ def test_an_agents_refusal_stands_when_it_closes_before_its_body_is_read():
             b"HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\n"
             b'Content-Length: 1000\r\n\r\n{"error"'
         )
+        # once the caller has the status line and waits for the body (a reset that comes first
+        # can drop unread bytes on Linux, status line and all: a different failure)
+        time.sleep(0.5)
         # a reset, not a clean close: SO_LINGER with a zero timeout
         conn.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         conn.close()
