@@ -9,6 +9,11 @@ a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; 
 a:hover { background: var(--aisle); color: var(--on-aisle); }
 :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 svg.g { width: 16px; height: 16px; flex: none; }
+/* Cursors say what a thing does: a hand for what acts or opens, a question mark for what explains */
+[title] { cursor: help; }
+a, button, select, summary, label:has(> select) { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+a [title] { cursor: pointer; }  /* inside a link, the hand wins */
 .mono { font: var(--text-mono); white-space: nowrap; }
 .muted { color: var(--ink-muted); }
 .small { font-size: 13px; }

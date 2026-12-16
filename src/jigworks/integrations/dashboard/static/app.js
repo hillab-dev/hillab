@@ -402,14 +402,20 @@ async function act(button, method, path, data, done) {
   }
 }
 // An inline confirmation in place of the control (no browser dialogs)
-function confirmInline(cell, question, yes, danger, withReason, run) {
+const DO = {
+  drain: "Take it out of use. A job running on it finishes first.",
+  undrain: "Put it back in use.",
+  requalify: "Run its canary several times in a row. If every run passes it goes back into use; if one fails it is quarantined.",
+  cancel: "Stop this run. Queued: it leaves the queue. Running: its jobs stop and their stations run their canaries.",
+};
+function confirmInline(cell, question, yes, danger, withReason, run, no) {
   const keep = Array.from(cell.childNodes);
   const reason = withReason ? h("input", { class: "input", placeholder: "why (shown in its history)", maxlength: 500, "aria-label": "Reason" }) : null;
   const back = () => cell.replaceChildren(...keep);
   const ok = h("button", { class: "btn btn-small" + (danger ? " btn-danger" : ""), type: "button" }, yes);
   ok.addEventListener("click", () => { back(); run(reason ? reason.value.trim() : ""); });
   cell.replaceChildren(h("span", { class: "row confirming" }, h("span", { class: "small" }, question), reason, ok,
-    h("button", { class: "btn btn-small btn-secondary", type: "button", onclick: back }, "Keep")));
+    h("button", { class: "btn btn-small btn-secondary", type: "button", onclick: back }, no || "Back")));
   (reason || ok).focus();
 }
 function stationActions(id, st, wrapper) {
@@ -418,16 +424,18 @@ function stationActions(id, st, wrapper) {
   const path = "/stations/" + sid(id);
   if (st.state === "drained") {
     const b = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !allowed }, "Undrain");
+    b.title = DO.undrain;
     b.addEventListener("click", () => act(b, "POST", path + "/undrain", {}, (r) => short(id) + ": " + (r.state || "back")));
     cell.append(b);
   } else {
-    const b = h("button", { class: "btn btn-small btn-danger", type: "button", disabled: !allowed }, "Drain");
+    const b = h("button", { class: "btn btn-small btn-danger", type: "button", disabled: !allowed, title: DO.drain }, "Drain");
     b.addEventListener("click", () => confirmInline(cell, "Drain " + short(id) + "?", "Drain", true, true,
-      (why) => act(b, "POST", path + "/drain", { reason: why }, (r) => short(id) + ": " + (r.state === "drained" ? "drained" : "drains after its job"))));
+      (why) => act(b, "POST", path + "/drain", { reason: why }, (r) => short(id) + ": " + (r.state === "drained" ? "drained" : "drains after its job")), "Keep in use"));
     cell.append(b);
   }
   if (["suspect", "quarantined", "drained", "ready"].includes(st.state)) {
     const q = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !allowed }, "Requalify");
+    q.title = DO.requalify;
     q.addEventListener("click", () => act(q, "POST", path + "/requalify", undefined,
       (r) => short(id) + ": " + (r.ok === false ? "requalify failed: " + (r.message || "") : "requalified, " + (r.state || "ready"))));
     cell.append(q);
@@ -437,10 +445,11 @@ function stationActions(id, st, wrapper) {
 function cancelButton(runId, project) {
   const cell = h("td", { class: "actions" });
   const b = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !may("submit", { project }) }, "Cancel");
+  b.title = DO.cancel;
   b.addEventListener("click", (e) => {
     e.stopPropagation();
     confirmInline(cell, "Cancel " + runId + "? Running jobs stop.", "Cancel run", false, false,
-      () => act(b, "POST", "/runs/" + encodeURIComponent(runId) + "/cancel", {}, (r) => runId + ": " + (r.result === "dequeued" ? "taken out of the queue" : "stopping")));
+      () => act(b, "POST", "/runs/" + encodeURIComponent(runId) + "/cancel", {}, (r) => runId + ": " + (r.result === "dequeued" ? "taken out of the queue" : "stopping")), "Keep running");
   });
   cell.append(b);
   return cell;
