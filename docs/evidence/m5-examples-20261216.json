@@ -1,0 +1,54 @@
+{
+  "what": "Decision 0025 (Phase 4 M5) on the reference bench: every example in examples/ runs on the bench or in simulation, its tests in pytest (one test-kit example kept)",
+  "date": "2026-12-16",
+  "coordinator": "lenovo-ubuntu, 0.16.2.dev84+g1fa72e0c4 (index on PostgreSQL); trusted worker, Pi, homelab agents on the same; beelink and sharedmac agents on dev54 (protocol 3)",
+  "bench": {
+    "zephyr-hil-demo": {
+      "run": "r_01MA08315YGV69A2JZHZ0QJE94", "outcome": "passed",
+      "passed": [
+        "smoke on nrf52840dk-b and esp32c3-a (pytest)",
+        "smoke-kit on nrf52840dk-a (test kit)",
+        "stability on nrf52840dk-a and esp32c3-b",
+        "hold on nrf52840dk-b and esp32c3-a",
+        "timing on nrf52840dk-a (GPIO loopback)"
+      ],
+      "broken": {
+        "job": "smoke-kit on esp32c3-b", "reason": "engine_error",
+        "message": "IncompleteRead(0 bytes read, 11 more expected)",
+        "cause": "the Pi agent restarted moments before; a response cut off mid-body escaped the agent client as an engine error",
+        "fix": "414615b: it is agent_unreachable, the link's fault, and the job is retried"
+      },
+      "rerun": {"run": "r_01MA08PQ57H80QG3QJKHJVVXGW", "only": "smoke-kit", "passed": ["nrf52840dk-a", "esp32c3-a"]}
+    },
+    "esp-idf-demo": {
+      "run": "r_01MA0831EZTPCW10YQPYG0BXPJ", "outcome": "passed",
+      "passed": ["smoke on esp32c3-b (pytest)", "unit on esp32c3-b (Unity cases through unity.run, nested under the pytest item)"]
+    },
+    "mcx-ticker": {
+      "run": "r_01MA0A2TXHEG95EW8DZJVX4KAA", "outcome": "passed",
+      "station": "my-bench/frdm-mcxa153-a: new, on the Pi; pyOCD through the on-board MCU-Link, uhubctl hub 1-1.2.4 port 2",
+      "passed": ["tick", "listen"]
+    },
+    "yocto-qemu": {
+      "first_run": {
+        "run": "r_01MA08VK32ZWZNMSC829HMJWXN",
+        "passed": ["ptest-frdm on frdm-imx93-a", "oeqa-frdm on frdm-imx93-a"],
+        "broken": "ptest and oeqa on qemuarm64: runner_error, the homelab agent (dev54) refused the test's params: {} and flaky: null",
+        "fix": "f3698e9: an attempt's spec leaves out fields at their defaults; and the homelab agent upgraded to dev84"
+      },
+      "run": "r_01MA0A3PWAX87Z68G4X9P2T275", "outcome": "passed",
+      "passed": ["ptest on qemuarm64", "oeqa on qemuarm64", "ptest-frdm on frdm-imx93-a", "oeqa-frdm on frdm-imx93-a"]
+    }
+  },
+  "simulation": {
+    "where": "the Lenovo, jigworks run --local with 0.16.2.dev84 in a scratch venv",
+    "ip-ping": ["clean: passed, 20 replies, rtt 35 ms", "lossy: passed, 14 replies, rtt 155 ms"],
+    "ble-link": ["hr-link: passed (BabbleSim)", "throughput: passed (BabbleSim)"],
+    "zephyr-hil-demo": ["unit (twister): passed", "smoke emu (pytest): passed", "smoke-kit emu (test kit): passed"]
+  },
+  "not_test_plans": {
+    "ci": "a GitHub Actions workflow file",
+    "driver-shelly": "a driver plug-in; its station my-bench/shelly-sim passed its canaries on the Pi throughout"
+  },
+  "suite": "1714 passed, 20 skipped (macOS, after both fixes)"
+}

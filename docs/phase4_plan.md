@@ -204,8 +204,9 @@ shows up as flaky, gets muted, and turns red again when the mute expires.
 
 ### M5 · pytest first, and the test kit finished
 
-**Status (Dec 16 2026): started.** [Decision 0025](decisions/0025-pytest-first.md) settles D59
-and D60: `PhaseResult` as OpenHTF; the pytest plugin under `jigworks run` only, and runners open
+**Status (Dec 16 2026): built and benched, awaiting review.** Criterion 7 passes, and every
+example runs on the bench or in simulation ([evidence](evidence/m5-examples-20261216.json)).
+[Decision 0025](decisions/0025-pytest-first.md) settles D59 and D60: `PhaseResult` as OpenHTF; the pytest plugin under `jigworks run` only, and runners open
 to plug-ins; the examples in pytest with one test-kit example; params from test and variant.
 
 - D59: the pytest plugin as the primary model; the test kit as a library; `PhaseResult`

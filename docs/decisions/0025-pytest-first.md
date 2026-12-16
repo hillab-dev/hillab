@@ -1,6 +1,8 @@
 # 0025 · pytest first, and the test kit finished
 
-Status: accepted by the maintainer (Dec 16 2026), with section 9's answers: `PhaseResult`
+Status: built and benched (Dec 16 2026): criterion 7 passes, and every example runs on the
+bench or in simulation ([evidence](../evidence/m5-examples-20261216.json)). Accepted by the
+maintainer (Dec 16 2026), with section 9's answers: `PhaseResult`
 matches OpenHTF (STOP fails the test; FAIL stays as Jigworks' own); the pytest plugin works under
 `jigworks run` only, and runners open to plug-ins like drivers; the examples move to pytest with
 one test-kit example kept; params come from the test and its variant. Settles D59 and D60 of the
