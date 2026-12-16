@@ -816,7 +816,34 @@
             "type": "integer"
           },
           "flaky": {
+            "description": "Stored flaky (decision 0024): passed and failed on the same commit within the plan's window",
             "title": "Flaky",
+            "type": "integer"
+          },
+          "flaky_cases": {
+            "description": "Cases stored flaky, the most often first",
+            "items": {
+              "$ref": "#/components/schemas/FlakyCase"
+            },
+            "title": "Flaky Cases",
+            "type": "array"
+          },
+          "flaky_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "flaky / (passed + failed), 0 to 1",
+            "title": "Flaky Rate"
+          },
+          "muted": {
+            "default": 0,
+            "description": "Failures a plan known_issues: entry muted",
+            "title": "Muted",
             "type": "integer"
           },
           "other": {
@@ -843,6 +870,12 @@
           "retried": {
             "description": "Took more than one attempt",
             "title": "Retried",
+            "type": "integer"
+          },
+          "retried_pass": {
+            "default": 0,
+            "description": "Passed only on a retry within the job",
+            "title": "Retried Pass",
             "type": "integer"
           },
           "runs": {
@@ -938,6 +971,26 @@
           }
         },
         "title": "FiltersIn",
+        "type": "object"
+      },
+      "FlakyCase": {
+        "properties": {
+          "case": {
+            "description": "The case's path in the test's results tree",
+            "title": "Case",
+            "type": "string"
+          },
+          "flaky": {
+            "description": "Runs that found it flaky",
+            "title": "Flaky",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "case",
+          "flaky"
+        ],
+        "title": "FlakyCase",
         "type": "object"
       },
       "GateRecord": {
@@ -1166,6 +1219,13 @@
             "title": "Flaky",
             "type": "boolean"
           },
+          "flaky_cases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flaky Cases",
+            "type": "array"
+          },
           "job_id": {
             "title": "Job Id",
             "type": "string"
@@ -1180,6 +1240,18 @@
               }
             ],
             "title": "Key"
+          },
+          "muted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The known issue that muted its failure",
+            "title": "Muted"
           },
           "plan": {
             "anyOf": [
@@ -1214,6 +1286,11 @@
               }
             ],
             "title": "Ref"
+          },
+          "retried_pass": {
+            "default": false,
+            "title": "Retried Pass",
+            "type": "boolean"
           },
           "run_id": {
             "title": "Run Id",
@@ -2175,6 +2252,11 @@
             ],
             "title": "Commit"
           },
+          "dirty": {
+            "default": false,
+            "title": "Dirty",
+            "type": "boolean"
+          },
           "event": {
             "title": "Event",
             "type": "string"
@@ -2961,7 +3043,34 @@
             "type": "integer"
           },
           "flaky": {
+            "description": "Stored flaky (decision 0024): passed and failed on the same commit within the plan's window",
             "title": "Flaky",
+            "type": "integer"
+          },
+          "flaky_cases": {
+            "description": "Cases stored flaky, the most often first",
+            "items": {
+              "$ref": "#/components/schemas/FlakyCase"
+            },
+            "title": "Flaky Cases",
+            "type": "array"
+          },
+          "flaky_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "flaky / (passed + failed), 0 to 1",
+            "title": "Flaky Rate"
+          },
+          "muted": {
+            "default": 0,
+            "description": "Failures a plan known_issues: entry muted",
+            "title": "Muted",
             "type": "integer"
           },
           "other": {
@@ -2988,6 +3097,12 @@
           "retried": {
             "description": "Took more than one attempt",
             "title": "Retried",
+            "type": "integer"
+          },
+          "retried_pass": {
+            "default": 0,
+            "description": "Passed only on a retry within the job",
+            "title": "Retried Pass",
             "type": "integer"
           },
           "runs": {

@@ -251,6 +251,8 @@ class Engine:
             requested_by=req.requested_by,
             priority=req.priority,
             plan_hash=lp.plan_hash,
+            # a commit given to the run is checked out clean; else the tree's own state
+            dirty=req.commit is None and provenance.dirty,
             outcome="queued",
             trust=req.trust,
             pr=req.pr,
@@ -649,6 +651,10 @@ class Engine:
         s.reason = reason
         if record is not None:
             s.flaky = record.flaky
+            s.flaky_evidence = list(record.flaky_evidence)
+            s.flaky_cases = list(record.flaky_cases)
+            s.retried_pass = record.retried_pass
+            s.muted = record.muted
             s.marginal = record.marginal
             s.diagnoses = sorted({d.code for d in record.diagnoses})
             s.station_id = record.station_id or s.station_id

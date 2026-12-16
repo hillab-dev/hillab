@@ -294,6 +294,14 @@ class Limit(StrictModel):
         return v
 
 
+class FlakyWindow(StrictModel):
+    """How far back a test's history counts as evidence of flakiness (decision 0024): the last
+    ``runs`` runs of the test, and no older than ``days``; whichever ends the window first."""
+
+    runs: int = Field(default=20, ge=1, le=500)
+    days: int = Field(default=14, ge=1, le=365)
+
+
 class Test(StrictModel):
     id: Ident
     build: Ident | None = None
@@ -309,6 +317,7 @@ class Test(StrictModel):
     targets: list[str] = Field(default_factory=list)
     timeout: Duration | None = None
     retries: int = Field(default=0, ge=0, le=10)
+    flaky: FlakyWindow | None = None  # the plan's window when unset
     owner: str | None = None
     severity: Literal["blocker", "critical", "normal", "minor", "trivial"] | None = None
     limits: dict[str, Limit] = Field(default_factory=dict)
@@ -370,6 +379,7 @@ class Plan(StrictModel):
     tests: list[Test] = Field(default_factory=list)
     gates: list[Gate] = Field(default_factory=list)
     events: dict[Ident, Event] = Field(default_factory=dict)
+    flaky: FlakyWindow = Field(default_factory=FlakyWindow)
 
     @model_validator(mode="after")
     def _unique_ids(self) -> Plan:

@@ -44,6 +44,7 @@ run_t = Table(
     Column("trigger", String),
     Column("priority", String),
     Column("plan_hash", String),
+    Column("dirty", Boolean),  # decision 0024: not evidence of flakiness on its commit
     Column("outcome", String, index=True),
     Column("override", Text),
     Column("started_at", String, index=True),
@@ -70,6 +71,7 @@ job_t = Table(
     Column("status", String),
     Column("flaky", Boolean),
     Column("retried_pass", Boolean),  # decision 0024: passed only on a retry
+    Column("flaky_cases", Text),  # decision 0024: JSON list of case paths, or NULL
     Column("muted", String),  # decision 0024: the known issue that muted its failure
     Column("marginal", Boolean),
     Column("attempts", Integer),

@@ -37,6 +37,11 @@ class Durations(BaseModel):
     max: float
 
 
+class FlakyCase(BaseModel):
+    case: str = Field(description="The case's path in the test's results tree")
+    flaky: int = Field(description="Runs that found it flaky")
+
+
 class Figures(BaseModel):
     runs: int = Field(description="Jobs counted (one per run)")
     passed: int
@@ -46,7 +51,16 @@ class Figures(BaseModel):
     pass_rate: float | None = Field(None, description="passed / (passed + failed), 0 to 1")
     first_try: int = Field(description="Passed on their first attempt")
     retried: int = Field(description="Took more than one attempt")
-    flaky: int
+    flaky: int = Field(
+        description="Stored flaky (decision 0024): passed and failed on the same commit within "
+        "the plan's window"
+    )
+    flaky_rate: float | None = Field(None, description="flaky / (passed + failed), 0 to 1")
+    retried_pass: int = Field(0, description="Passed only on a retry within the job")
+    muted: int = Field(0, description="Failures a plan known_issues: entry muted")
+    flaky_cases: list[FlakyCase] = Field(
+        default_factory=list, description="Cases stored flaky, the most often first"
+    )
     duration_ms: Durations | None = Field(None, description="Of the passing jobs' final attempts")
     stations: list[StationFigures]
 
@@ -80,6 +94,9 @@ class HistoryRow(BaseModel):
     reason: str | None
     attempts: int
     flaky: bool
+    retried_pass: bool = False
+    flaky_cases: list[str] = Field(default_factory=list)
+    muted: str | None = Field(None, description="The known issue that muted its failure")
     artifact: str | None
     station: str | None = Field(description="Where its final attempt ran")
     stations: list[str]

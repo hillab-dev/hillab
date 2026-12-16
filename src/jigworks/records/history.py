@@ -13,6 +13,7 @@ pull request can change. What a caller sees is a :class:`HistoryView`, applied i
 
 from __future__ import annotations
 
+import json
 import statistics
 from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
@@ -268,6 +269,9 @@ def _rows(
                 "reason": j.get("reason"),
                 "attempts": j["attempts"] or len(ts),
                 "flaky": bool(j.get("flaky")),
+                "retried_pass": bool(j.get("retried_pass")),
+                "flaky_cases": json.loads(j["flaky_cases"]) if j.get("flaky_cases") else [],
+                "muted": j.get("muted"),
                 "artifact": j.get("artifact"),
                 "station": j.get("station_id"),
                 "stations": stations,
@@ -294,6 +298,13 @@ def _rows(
     return rows, meta
 
 
+def _flaky_cases(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The cases stored flaky in these rows, the most often first: each with how many of the
+    rows found it flaky (decision 0024: a case's own history key, ``<test>::<path>``)."""
+    n: Counter[str] = Counter(c for r in rows for c in r["flaky_cases"])
+    return [{"case": c, "flaky": k} for c, k in sorted(n.items(), key=lambda x: (-x[1], x[0]))]
+
+
 def figures(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Pass rate, retries, flakiness, durations and per-station counts over these rows (one
     kind: native, or emulated)."""
@@ -317,7 +328,12 @@ def figures(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "pass_rate": round(status["passed"] / decided, 4) if decided else None,
         "first_try": sum(1 for r in rows if r["status"] == "passed" and r["attempts"] <= 1),
         "retried": sum(1 for r in rows if r["attempts"] > 1),
+        # decision 0024: stored at record time; the rate over the runs that passed or failed
         "flaky": sum(1 for r in rows if r["flaky"]),
+        "flaky_rate": round(sum(1 for r in rows if r["flaky"]) / decided, 4) if decided else None,
+        "retried_pass": sum(1 for r in rows if r["retried_pass"]),
+        "muted": sum(1 for r in rows if r["muted"]),
+        "flaky_cases": _flaky_cases(rows),
         "duration_ms": {
             "median": statistics.median(durations),
             "min": min(durations),

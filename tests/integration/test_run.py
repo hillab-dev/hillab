@@ -292,3 +292,56 @@ def test_a_local_run_audits_its_leases_and_reconciles(project, tmp_path, fake_la
     assert len([e for e in events if e["kind"] == "lease.released"]) == len(granted)
     rep = reconcile(home.audit, home.results)
     assert rep.mismatches == [] and rep.checked["lease"] == 2 * len(granted)
+
+
+# ------------------------------------------------------------------ flaky, stored (decision 0024)
+def run_indexed(project: Path, home: Home, fake_lab, **kw):
+    from jigworks.records.index import Index
+
+    engine = Engine(home, no_idle_canary(), inventory=fake_lab, index=Index(home.index_location))
+    return engine.execute(engine.prepare(RunRequest(plan_root=project, **kw)))
+
+
+def test_a_pass_and_a_fail_on_one_commit_is_flaky_across_runs(project, home, fake_lab, monkeypatch):
+    """Two runs of one commit: the second disagrees, so it's stored flaky with the first as
+    evidence. Another commit's runs, and a dirty tree's, are no evidence."""
+    only = Filters(tests=["unit"])
+    first = run_indexed(project, home, fake_lab, filters=only, commit="c1")
+    assert job(first, "test:unit").status == "passed" and not job(first, "test:unit").flaky
+    monkeypatch.setenv("FAKE_UNIT_FAIL", "1")
+    other = run_indexed(project, home, fake_lab, filters=only, commit="c2")
+    assert not job(other, "test:unit").flaky  # a different commit: a change, not a flake
+    second = run_indexed(project, home, fake_lab, filters=only, commit="c1")
+    u = job(second, "test:unit")
+    assert u.status == "failed" and u.flaky and u.flaky_evidence == [first.run_id]
+    assert not u.retried_pass
+    rec = next(r for r in records(home, second.run_id) if r.job_id == u.job_id)
+    assert rec.flaky and rec.flaky_evidence == [first.run_id] and rec.schema_version == "2"
+
+
+def test_the_window_ends_the_evidence(project, home, fake_lab, monkeypatch):
+    plan = project / "jigworks.yaml"
+    plan.write_text(plan.read_text() + "flaky: { runs: 1 }\n")
+    only = Filters(tests=["unit"])
+    run_indexed(project, home, fake_lab, filters=only, commit="c1")  # passed, 2 runs back
+    run_indexed(project, home, fake_lab, filters=Filters(tests=["unit"]), commit="c9")
+    monkeypatch.setenv("FAKE_UNIT_FAIL", "1")
+    last = run_indexed(project, home, fake_lab, filters=only, commit="c1")
+    assert not job(last, "test:unit").flaky  # the c1 pass is outside the last 1 run
+
+
+def test_a_retried_pass_is_flaky_with_its_attempt_as_evidence(project, home, fake_lab, tmp_path):
+    marker = tmp_path / "first-run-done"
+    unit = project / "unit.py"
+    unit.write_text(
+        unit.read_text().replace(
+            'fail = os.environ.get("FAKE_UNIT_FAIL")',
+            f"fail = not Path({str(marker)!r}).exists()\nPath({str(marker)!r}).touch()",
+        )
+    )
+    plan = project / "jigworks.yaml"
+    plan.write_text(plan.read_text().replace('args: ["', 'retries: 1\n    args: ["', 1))
+    record = run_indexed(project, home, fake_lab, filters=Filters(tests=["unit"]), commit="c1")
+    u = job(record, "test:unit")
+    assert u.status == "passed" and u.flaky and u.retried_pass
+    assert u.flaky_evidence == ["attempt 1"]

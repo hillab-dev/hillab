@@ -268,6 +268,9 @@ class RunRecord(_Model):
     requested_by: str | None = None  # the API token's name for runs started over TCP
     priority: str = "interactive"
     plan_hash: str = ""
+    # ran from a working tree with changes to the commit: its code isn't the commit's, so its
+    # results are no evidence of flakiness on that commit (decision 0024)
+    dirty: bool = False
     outcome: RunOutcome = "queued"
     started_at: str | None = None
     finished_at: str | None = None

@@ -5,6 +5,7 @@ Functions of the engine (``eng``), split from ``engine.py`` (decision 0020, sect
 
 from __future__ import annotations
 
+import logging
 import shutil
 import time
 from collections.abc import Callable
@@ -34,6 +35,8 @@ from jigworks.sched.runstate import (
 from jigworks.station.canary import CanaryResult
 from jigworks.station.inventory import Station
 from jigworks.util.timefmt import parse_duration
+
+log = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
     from jigworks.sched.engine import Engine
@@ -716,8 +719,33 @@ def after_attempt(eng: Engine, p: PreparedRun, js: JobState, record: TestRecord)
         js.first_seen_fail = True
         eng._requeue(p, js, "retry after failure (test sets retries)")
         return
-    flaky = record.status == "passed" and any(a.status == "failed" for a in js.attempts[:-1])
-    if flaky:
-        record.flaky = True
+    if js.job.kind == "test" and judge_flaky(eng, p, js, record):
         eng.results.write_record(record)
     eng._finish(p, js, record.status, record=record)
+
+
+def judge_flaky(eng: Engine, p: PreparedRun, js: JobState, record: TestRecord) -> bool:
+    """Store the flaky verdict on the job's last attempt (decision 0024, section 2); True if
+    the record changed. A history the index can't give is no evidence: the in-job one stays."""
+    from jigworks.records.flaky import assess
+
+    test = p.plan.test_by_id(js.job.test_id or "")
+    window = test.flaky if test is not None and test.flaky is not None else p.plan.flaky
+    kw: dict[str, Any] = {
+        "plan": p.plan.name,
+        "test_id": js.job.test_id or "",
+        "repo": p.run.repo,
+        "commit": p.run.commit,
+        "dirty": p.run.dirty,
+        "window": window,
+    }
+    earlier = js.attempts[:-1]
+    try:
+        v = assess(record, earlier, index=eng.index, results=eng.results, **kw)
+    except Exception:  # pragma: no cover - a broken index read must not fail the job
+        log.warning("flaky look-back for %s failed", js.job.key, exc_info=True)
+        v = assess(record, earlier, index=None, **kw)
+    before = (record.flaky, record.flaky_evidence, record.flaky_cases, record.retried_pass)
+    record.flaky, record.flaky_evidence = v.flaky, v.evidence
+    record.flaky_cases, record.retried_pass = v.cases, v.retried_pass
+    return before != (record.flaky, record.flaky_evidence, record.flaky_cases, v.retried_pass)

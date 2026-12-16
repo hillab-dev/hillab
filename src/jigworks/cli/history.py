@@ -121,11 +121,20 @@ def _figures_line(sm: dict[str, Any]) -> str:
         f"pass rate {_pct(sm['pass_rate'])}",
         f"{sm['first_try']} first try",
         f"{sm['retried']} retried",
-        f"{sm['flaky']} flaky",
+        f"{sm['flaky']} flaky" + (f" ({_pct(sm['flaky_rate'])})" if sm.get("flaky") else ""),
     ]
+    if sm.get("muted"):
+        parts.append(f"{sm['muted']} muted")
     if d:
         parts.append(f"median {_ms(d['median'])} ({_ms(d['min'])}-{_ms(d['max'])})")
-    return ", ".join(parts)
+    line = ", ".join(parts)
+    cases = sm.get("flaky_cases") or []
+    if cases:
+        shown = ", ".join(f"{c['case']} ({c['flaky']})" for c in cases[:5])
+        line += f"\n  flaky cases: {shown}" + (
+            f" and {len(cases) - 5} more" if len(cases) > 5 else ""
+        )
+    return line
 
 
 def _print_summary(data: dict[str, Any]) -> None:

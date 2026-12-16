@@ -386,6 +386,28 @@
       "title": "Event",
       "type": "object"
     },
+    "FlakyWindow": {
+      "additionalProperties": false,
+      "description": "How far back a test's history counts as evidence of flakiness (decision 0024): the last\n``runs`` runs of the test, and no older than ``days``; whichever ends the window first.",
+      "properties": {
+        "days": {
+          "default": 14,
+          "maximum": 365,
+          "minimum": 1,
+          "title": "Days",
+          "type": "integer"
+        },
+        "runs": {
+          "default": 20,
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Runs",
+          "type": "integer"
+        }
+      },
+      "title": "FlakyWindow",
+      "type": "object"
+    },
     "Gate": {
       "additionalProperties": false,
       "properties": {
@@ -754,6 +776,17 @@
           ],
           "default": null,
           "title": "Entry"
+        },
+        "flaky": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlakyWindow"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "id": {
           "maxLength": 64,
@@ -1224,6 +1257,9 @@
       },
       "title": "Events",
       "type": "object"
+    },
+    "flaky": {
+      "$ref": "#/$defs/FlakyWindow"
     },
     "gates": {
       "items": {

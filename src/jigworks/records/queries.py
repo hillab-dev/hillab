@@ -183,6 +183,7 @@ def history_jobs(
         run_t.c.repo,
         run_t.c.project.label("plan"),
         run_t.c.commit,
+        run_t.c.dirty,
         run_t.c.ref,
         run_t.c.event,
         run_t.c.started_at,

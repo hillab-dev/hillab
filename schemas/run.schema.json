@@ -364,6 +364,11 @@
       "default": null,
       "title": "Commit"
     },
+    "dirty": {
+      "default": false,
+      "title": "Dirty",
+      "type": "boolean"
+    },
     "event": {
       "title": "Event",
       "type": "string"
