@@ -14,8 +14,8 @@ this page says so.
 | Label / selector | Labels / selectors | Matches | – | – | Same idea; selectors add revision comparison |
 | Lease | Lease | Acquire / reserve | – | – | Exclusive, time-bounded, heartbeated; always ends in station teardown. Interactive leases work only on the coordinator host today (laptop access: Phase 4's M3) |
 | DUT | DUT | – | DUT | – | `dut_id` is board-intrinsic when readable |
-| Test, phase | – | – | Test, phase | Test, step | **Phase results differ from OpenHTF:** Jigworks's `stop` ends the test as passed (OpenHTF's STOP is a failure), and `fail` skips the remaining phases (OpenHTF's FAIL_AND_CONTINUE continues). Phase 4's M5 changes them to OpenHTF's meanings |
-| Measurement, validator | – | – | Measurement, validator | – | Values stored in SI base units; marginal limits as in OpenHTF. `t.measure` takes a scalar; multi-dimensional measurements are a stub (M5) |
+| Test, phase | – | – | Test, phase | Test, step | A pytest test is one phase of the record. The test kit's phase results are OpenHTF's (`STOP` ends the test and fails it; `FAIL_AND_CONTINUE` goes on), plus Jigworks' own `FAIL`, which skips the rest of its scope |
+| Measurement, validator | – | – | Measurement, validator | – | Values stored in SI base units; marginal limits as in OpenHTF. A measurement with dimensions takes a value per point (`dims=` in pytest), each judged by the limits |
 | Diagnosis | – | – | Diagnosis | – | Adds a **kind** (station/code/test/info) that decides `broken` vs `failed` |
 | Attachment | – | – | Attachment | Attachment | Console logs and driver actions are attached automatically |
 | Test record | – | – | Test record | Result | Own JSON format, one per attempt. No import or export |

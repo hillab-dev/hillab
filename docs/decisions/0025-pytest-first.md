@@ -140,3 +140,15 @@ or in-process), under the same timeout, diagnosis and record rules.
    `run_ok`) the code's. `rc, out = shell.run(...)` unpacks; a non-zero exit isn't an error.
 8. **Timeouts kill the process group** (`station.linux.run_group`): ssh, scp and oe-test start
    in their own session, and a timeout kills what they started too.
+9. **A gate's measurement splits at the last dot**, since a pytest phase has dots
+   (`test_power.py::test_idle_current.idle_current`); with `test:`, a name alone
+   (`measurement: idle_current`) matches it in whichever phase has it. A measurement name can't
+   hold a dot in a gate.
+10. **pytest is a node runner like the kit**: a simulator's host needs, a container runtime for
+    native_sim and bsim, and "needs a build" apply to `runner: pytest` too
+    (`plan.models.NODE_RUNNERS`).
+11. **Cases a pytest test collects itself** (`unity.run`, `jigworks.add_cases`) go under that
+    test's case, beside its subtests: one shape for the kit's subtests, pytest's and Unity's.
+12. **The examples:** every hardware test is pytest, with the booted board in a `conftest.py`
+    fixture; the test ids the bench drills use (`stability`, `hold`, `listen`) are kept. The
+    Zephyr demo's `smoke` is pytest and `smoke-kit` the kit; `smoke-pytest` is gone.

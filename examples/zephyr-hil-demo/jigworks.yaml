@@ -1,5 +1,6 @@
 # Jigworks plan for the HIL demo: unit tests on native_sim, a smoke test on QEMU and on boards,
-# and a hardware-only timing test with limits.
+# and a hardware-only timing test with limits. The hardware tests are pytest (tests/hil/test_*.py,
+# with the booted board from tests/hil/conftest.py); smoke-kit is the test kit used as a library.
 schema_version: "1"
 name: zephyr-hil-demo
 
@@ -22,8 +23,8 @@ tests:
 
   - id: smoke
     build: app
-    runner: jigworks
-    entry: tests/hil/smoke.py:test
+    runner: pytest
+    entry: tests/hil/test_smoke.py
     owner: firmware-team
     severity: critical
     timeout: 3m
@@ -31,10 +32,10 @@ tests:
       emu: { provider: qemu, target: qemu_cortex_m3 }
       hw: { provider: lab, requires: { board: [nrf52840dk, esp32c3_devkitc] } }
 
-  - id: smoke-pytest   # the same checks, written in pytest (tests/hil/test_smoke.py)
+  - id: smoke-kit   # the same checks in the test kit: phases and declared measurements
     build: app
-    runner: pytest
-    entry: tests/hil/test_smoke.py
+    runner: jigworks
+    entry: tests/hil/smoke.py:test
     timeout: 3m
     variants:
       emu: { provider: qemu, target: qemu_cortex_m3 }
@@ -42,24 +43,24 @@ tests:
 
   - id: stability   # hardware only; not on push. The unplug drill cuts power during this one.
     build: app
-    runner: jigworks
-    entry: tests/hil/stability.py:test
+    runner: pytest
+    entry: tests/hil/test_stability.py
     timeout: 3m
     variants:
       hw: { provider: lab, requires: { board: [nrf52840dk, esp32c3_devkitc] } }
 
   - id: hold        # hardware only: the guided drills pull cables during this one (~3 min)
     build: app
-    runner: jigworks
-    entry: tests/hil/hold.py:test
+    runner: pytest
+    entry: tests/hil/test_hold.py
     timeout: 8m
     variants:
       hw: { provider: lab, requires: { board: [nrf52840dk, esp32c3_devkitc] } }
 
   - id: timing
     build: app
-    runner: jigworks
-    entry: tests/hil/timing.py:test
+    runner: pytest
+    entry: tests/hil/test_timing.py
     needs: [smoke]
     timeout: 3m
     retries: 1
@@ -68,13 +69,13 @@ tests:
     limits:
       ping_rtt_p50: { max: 30ms }
 
-  # The power test (tests/hil/power.py: idle current behind a power gate) needs a station
+  # The power test (tests/hil/test_power.py: idle current behind a power gate) needs a station
   # with a meter. When the bench has one, add it to lab/stations.yaml and add here:
   #
   #   - id: power
   #     build: app
-  #     runner: jigworks
-  #     entry: tests/hil/power.py:test
+  #     runner: pytest
+  #     entry: tests/hil/test_power.py
   #     timeout: 3m
   #     variants:
   #       hw: { provider: lab, requires: { board: nrf52840dk, meter: true } }
@@ -85,16 +86,16 @@ tests:
   #
   # with `power` in events.push.run and two gates: { id: power, tests: [power], rule: passed }
   # and, for idle current creeping up while still inside the limit, { id: idle-drift,
-  # measurement: idle_current.idle_current, test: power, rule: "delta_pct <= 10" }.
+  # measurement: idle_current, test: power, rule: "delta_pct <= 10" }.
   # tests/integration/test_power_example.py runs exactly this on the fake lab.
   #
-  # The response test (tests/hil/response.py: button to LED, timed from the bench host) needs
+  # The response test (tests/hil/test_response.py: button to LED, timed from the bench host) needs
   # gpio lines to the board: the bench guide's "Wiring a button and an LED". Then add here:
   #
   #   - id: response
   #     build: app
-  #     runner: jigworks
-  #     entry: tests/hil/response.py:test
+  #     runner: pytest
+  #     entry: tests/hil/test_response.py
   #     timeout: 3m
   #     variants:
   #       hw: { provider: lab, requires: { board: nrf52840dk, gpio: true } }

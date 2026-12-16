@@ -187,9 +187,10 @@ class TestRecord(_Model):
     environment: dict[str, Any] = Field(default_factory=dict)
     artifacts: dict[str, str] = Field(default_factory=dict)  # build records: relpath -> sha256:
 
-    def measurement(self, phase: str, name: str) -> MeasurementRecord | None:
+    def measurement(self, phase: str | None, name: str) -> MeasurementRecord | None:
+        """The measurement ``name`` of ``phase`` (None: the first phase that has one)."""
         for p in self.phases:
-            if p.name == phase:
+            if phase is None or p.name == phase:
                 for m in p.measurements:
                     if m.name == name:
                         return m

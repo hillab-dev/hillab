@@ -374,7 +374,7 @@ instrument kind wired to it.
 ## `topologies`
 
 A test asks for a topology, not a station: the nodes it needs, by role, and the medium that
-connects them. Tests address nodes by role (`t.node("client")`), so the same test can run with
+connects them. Tests address nodes by role (`node("client")`; `t.node` in the test kit), so the same test can run with
 a simulated variant and a hardware one.
 
 ```yaml
@@ -405,8 +405,8 @@ tests:
 | `medium.impairments` | `{ link, delay, jitter, loss, duplicate, reorder, rate }`; `link` is two roles joined by `-` (`client-server`), or `*` for every link |
 
 A test without `topology` gets an implicit one-node topology, `dut`, with the test's `build`:
-every existing plan keeps working. In a test, the only node is also `t.dut`, and each node's
-image is `t.node(role).image` (`t.artifact` is the first node's). A one-node topology runs on a
+every existing plan keeps working. In a test, the only node is also `dut`, and each node's
+image is `node(role).image` (`jigworks.artifact` is the first node's). A one-node topology runs on a
 station's device whatever the device's role in the inventory, and the record notes the topology
 in its `environment`.
 
@@ -432,7 +432,7 @@ variants:
 ```
 
 Each node is the matching device of its station, flashed with its role's image
-(`t.node("central").image`) and logged as `console-<role>.log`; the record's `environment`
+(`node("central").image`) and logged as `console-<role>.log`; the record's `environment`
 lists the stations by role. A role no device matches stops the run at `jigworks check`
 (`lab_no_target`); roles that can't each have a station of their own are `unschedulable`. The
 canary, teardown and health accounting run per station; a station diagnosis on such an attempt
@@ -441,7 +441,7 @@ counts against all of its stations, since the record doesn't say which board mis
 ### native_sim nodes
 
 Each node of a `native_sim` test is its build's `zephyr.exe`, started when the test powers it
-on (`t.node(role).power.on()`, after `flash(t.node(role).image)`), with its UART on the node's
+on (`node(role).power.on()`, after `flash(node(role).image)`), with its UART on the node's
 console (`-uart_stdinout`) and logged as `console-<role>.log`. Node `i` (in role order) gets
 the attempt's seed plus `i` (`-seed`, when the app has native_sim's entropy driver), so nodes
 draw different random values (a random MAC, for one) and the same ones on a rerun; the
@@ -471,14 +471,14 @@ the host instead of Zephyr's network stack (failing with errno 93, or blocking t
 simulation in a host `accept()`), and the node never answers on the network. Apps that use
 Zephyr's own APIs (`zsock_*`, the net shell) are unaffected.
 
-In a test, `t.network` has
-`address(role)`, `host_address` (`192.0.2.254`), `host_address6` and `run(argv)`, which runs a command on the
-network (`ping`, `nc`, a test server):
+In a test, `jigworks.network` (`t.network` in the test kit) has `address(role)`, `host_address`
+(`192.0.2.254`), `host_address6` and `run(argv)`, which runs a command on the network (`ping`,
+`nc`, a test server):
 
 ```python
-@phase
-def reachable(t):
-    res = t.network.run(["ping", "-c", "3", t.network.address("server")])
+def test_reachable(jigworks):
+    net = jigworks.network
+    res = net.run(["ping", "-c", "3", net.address("server")])
     assert res.returncode == 0, res.stdout
 ```
 
@@ -499,7 +499,8 @@ topologies:
 tests:
   - id: hr-link
     topology: hr
-    entry: tests/hr.py:test
+    runner: pytest
+    entry: tests/test_hr.py
     variants:
       sim: { provider: bsim, sim_length: 10s }
 ```

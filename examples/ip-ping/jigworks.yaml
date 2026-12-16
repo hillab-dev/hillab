@@ -20,7 +20,8 @@ topologies:
 tests:
   - id: ping
     topology: pair
-    entry: tests/ping.py:test
+    runner: pytest
+    entry: tests/test_ping.py
     timeout: 3m
     variants:
       clean: { provider: native_sim }

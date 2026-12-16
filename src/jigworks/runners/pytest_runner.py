@@ -358,10 +358,12 @@ class JigworksPlugin:
                 message=rec.message,
                 measurements=rec.measurements,
                 attachments=rec.attachments,
-                children=cur["subcases"],
+                # its subtests, then what it collected itself (unity.run's cases)
+                children=[*cur["subcases"], *t._cases],
             )
         )
         group.duration_ms += rec.duration_ms
+        t._cases = []
 
 
 def _assert_message(err: BaseException | None, longrepr: str) -> str:

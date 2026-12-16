@@ -493,7 +493,9 @@ def job_requirements(job: Any, plan: Any = None) -> list[Requirement]:
         from jigworks.build.yocto import qemu_requirements
 
         return qemu_requirements()
-    if job.runner != "jigworks":
+    from jigworks.plan.models import NODE_RUNNERS
+
+    if job.runner not in NODE_RUNNERS:
         return []
     reqs = provider_requirements(job.provider, job.target)
     if plan is not None and job.test_id:

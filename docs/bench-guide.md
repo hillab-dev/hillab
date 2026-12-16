@@ -160,7 +160,7 @@ hits the wrong board. `--no-wiring` skips this.
 
 ## A current meter
 
-Idle-current tests (the demo's `tests/hil/power.py`) need a meter in series with the board's
+Idle-current tests (the demo's `tests/hil/test_power.py`) need a meter in series with the board's
 supply. A Nordic PPK2 needs no preparation (`driver: ppk2`). An INA219 module on the bench
 host's I2C bus is the cheap alternative (`driver: ina219`), with two changes:
 
@@ -204,7 +204,7 @@ read 0) and put that reading in `offset`, which is subtracted from every sample.
 
 ## Wiring a button and an LED
 
-The demo's `response` test (`tests/hil/response.py`) presses a board's button from the bench
+The demo's `response` test (`tests/hil/test_response.py`) presses a board's button from the bench
 host and times its LED, with two wires from the host's GPIO header. On an nRF52840 DK and a
 Raspberry Pi:
 

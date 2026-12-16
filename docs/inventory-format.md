@@ -96,7 +96,7 @@ button whose pin has a pull-up, and to stay out of a board running below the hos
 Lines are requested for the length of a job and released afterwards. A device with `gpio`
 matches `requires: { gpio: true }`.
 
-Tests call `t.dut.gpio.set(name, value)`, `get(name)` and `wait_edge(name, "rising" | "falling"
+Tests call `dut.gpio.set(name, value)` (`t.dut.gpio` in the test kit), `get(name)` and `wait_edge(name, "rising" | "falling"
 | "both", timeout)`. `set` returns when it started driving the line and `wait_edge` the kernel's timestamp of
 the edge, both on the bench host's clock, so `wait_edge(...) - set(...)` is the board's response
 time even through a remote agent. `wait_edge` sees an edge that came before it was called (after

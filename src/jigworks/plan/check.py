@@ -10,7 +10,15 @@ from typing import Any
 
 from jigworks.plan.compile import CompileError, compile_plan, parse_selection, variant_targets
 from jigworks.plan.loader import LoadedPlan
-from jigworks.plan.models import BUILTIN_EVENTS, Build, ContainerRuntime, Plan, Test, Topology
+from jigworks.plan.models import (
+    BUILTIN_EVENTS,
+    NODE_RUNNERS,
+    Build,
+    ContainerRuntime,
+    Plan,
+    Test,
+    Topology,
+)
 from jigworks.plan.selectors import SelectorError, board_name, parse_requires, revision_scheme
 from jigworks.records.gate_rules import RuleError, parse_rule
 from jigworks.station.inventory import Inventory
@@ -45,7 +53,7 @@ def _check_runtimes(lp: LoadedPlan, plan: Plan) -> None:
             )
     for i, t in enumerate(plan.tests):
         for name, v in t.variants.items():
-            if t.runner != "jigworks" or v.provider not in BUILT_BINARY_PROVIDERS:
+            if t.runner not in NODE_RUNNERS or v.provider not in BUILT_BINARY_PROVIDERS:
                 continue
             here = plan.variant_runtime(v)
             for bid in plan.test_builds(t):
@@ -402,11 +410,11 @@ def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
                 i,
                 "build",
             )
-        if t.runner == "jigworks" and not plan.test_builds(t):
+        if t.runner in NODE_RUNNERS and not plan.test_builds(t):
             lp.diag(
                 "error",
                 "no_build",
-                f"test {t.id!r}: runner 'jigworks' needs 'build' (or a topology whose nodes "
+                f"test {t.id!r}: runner {t.runner!r} needs 'build' (or a topology whose nodes "
                 "have builds)",
                 "tests",
                 i,
@@ -760,7 +768,7 @@ def _check_gates(lp: LoadedPlan, plan: Plan) -> None:
                     *loc,
                     "rule",
                 )
-            phase = g.measurement.split(".", 1)[0]
+            phase = g.measurement_ref[0]
             if g.test is None and phase != "build":
                 lp.diag(
                     "error",

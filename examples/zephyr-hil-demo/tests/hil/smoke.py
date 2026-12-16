@@ -1,6 +1,9 @@
 """Smoke: the image boots, the shell answers, and a CRC computed on target matches the host's.
 
-Runs on QEMU (emu) and on hardware (hw) unchanged: the test only addresses ``t.dut``.
+Written with the test kit as a library: phases (setup, main, teardown) and declared
+measurements with their limits. The plan's ``smoke-kit`` runs it; ``smoke`` runs the same checks
+written in pytest (test_smoke.py), the way the other tests here are written. Runs on QEMU (emu)
+and on hardware (hw) unchanged: the test only addresses ``t.dut``.
 """
 
 from jigworks import Measurement, measures, phase, test, units

@@ -46,7 +46,8 @@ topologies:
 tests:
   - id: ping
     topology: pair
-    entry: tests/ping.py:test
+    runner: pytest
+    entry: tests/test_ping.py
     variants:
       clean: { provider: native_sim }
       lossy:
@@ -63,29 +64,28 @@ A test without `topology` has one node, `dut`, as before: every existing plan ke
 
 ## Writing the test
 
-Tests address nodes by role. A node joins when the test powers it on after flashing its image:
+Tests address nodes by role (the `node` fixture; `t.node(role)` in the test kit). A node joins
+when the test powers it on after flashing its image:
 
 ```python
-from jigworks import phase, test
+import pytest
 
 
-@phase(kind="setup")
-def start(t):
+@pytest.fixture(scope="module")
+def nodes(node):
     for role in ("server", "client"):
-        node = t.node(role)
-        node.flash(node.image)
-        node.power.on()
-        node.console.expect("ipnode ready", timeout="10s")
+        n = node(role)
+        n.flash(n.image)
+        n.power.on()
+        n.console.expect("ipnode ready", timeout="10s")
+    return node
 
 
-@phase
-def host_reaches_both(t):
+def test_host_reaches_both(nodes, jigworks):
+    net = jigworks.network
     for role in ("server", "client"):
-        res = t.network.run(["ping", "-c", "2", "-W", "2", t.network.address(role)])
+        res = net.run(["ping", "-c", "2", "-W", "2", net.address(role)])
         assert res.returncode == 0, res.stdout
-
-
-test = test("ping", phases=[start, host_reaches_both])
 ```
 
 (Abridged from `examples/ip-ping`, whose test then pings the server from the client's own net
@@ -93,7 +93,7 @@ shell and measures replies and round trips.)
 
 * On an `ip` network each node gets a TAP, a MAC and an address (`192.0.2.1`, `.2`, ... in role
   order) from Jigworks, so builds need `CONFIG_ETH_NATIVE_TAP` but no addresses of their own.
-  `t.network.run()` runs a command on the network (`ping`, `nc`, a test server).
+  `jigworks.network.run()` runs a command on the network (`ping`, `nc`, a test server).
 * On BabbleSim, simulated time runs far faster than real time (ten seconds of a BLE connection
   take ~0.1 s), so a variant's `sim_length` bounds the simulation and the consoles hold the
   whole run when it ends. Time behaviour from the simulated timestamps in each line

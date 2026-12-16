@@ -191,7 +191,7 @@ def evaluate_test_measurement_gate(
     the same test, variant and target. A value decides even if the test failed (a limit it
     broke is still a value); a job with no value is ``unknown``, or ``failed`` if it failed."""
     assert gate.measurement is not None and gate.test is not None
-    phase, name = gate.measurement.split(".", 1)
+    phase, name = gate.measurement_ref
     test, _, variant = gate.test.partition(":")
 
     def jobs(r: RunRecord) -> list[Any]:
@@ -266,7 +266,8 @@ def evaluate_measurement_gate(
     assert gate.measurement is not None
     if gate.test is not None:
         return evaluate_test_measurement_gate(gate, rule, run, baseline, tree)
-    phase, name = gate.measurement.split(".", 1)
+    ref_phase, name = gate.measurement_ref
+    phase = ref_phase or "build"  # without 'test:' the model requires 'phase.name'
     targets = gate.targets or sorted({j.target for j in run.jobs if j.kind == "build" and j.target})
     builds = [b.id for b in plan.builds] or [None]
     result: GateResult = "passed"

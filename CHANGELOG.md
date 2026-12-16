@@ -12,6 +12,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 - The test kit's `PhaseResult` matches OpenHTF's (decision 0025, Phase 4 M5): `STOP` ends the
   test **and fails it** (it used to end it quietly), and `FAIL_AND_CONTINUE` fails a phase and
   goes on. `FAIL` stays: the phase fails and the rest of its scope is skipped.
+- The examples' hardware tests are pytest (decision 0025). In `examples/zephyr-hil-demo`,
+  `smoke` is the pytest test and `smoke-kit` the test kit's; `smoke-pytest` is gone. Gates that
+  named a kit phase (`idle_current.idle_current`) name the measurement alone.
 - A plan's `runner:` is any registered runner's name; one that isn't installed is a
   `jigworks check` error (`unknown_runner`, was `unsupported`).
 - Records are format v2 and the index is at version 4 (decision 0024, Phase 4 M4): v1 records
@@ -65,6 +68,8 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   `run_ok`, `put` and `get`, over SSH when the station has a network link to the board, else
   over the console; on a remote station the agent runs it. An ssh, scp or oe-test timeout now
   kills what they started too.
+- A gate's `measurement` with `test:` may be a name alone (`measurement: idle_current`), and
+  splits at the last dot, so pytest phases (`test_power.py::test_idle_current`) work.
 - Flaky tests, first-class (decision 0024, Phase 4 M4): a test that passed and failed on the
   same commit within the plan's window (`flaky: { runs: 20, days: 14 }`, per test too) is
   stored `flaky` with the runs that disagree, and so is each case that did (`flaky_cases`); a

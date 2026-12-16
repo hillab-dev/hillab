@@ -21,13 +21,13 @@ Each test runs on
 * **`hw`**: two nRF52840 DKs, one station each, leased together; the medium is the air between
   them.
 
-`hr-link` (`tests/hr.py`) flashes both nodes, waits for the connection and the subscription,
+`hr-link` (`tests/test_hr.py`) flashes both nodes, waits for the connection and the subscription,
 and measures the notification rate: from BabbleSim's simulated-time stamps on `sim`, from when
 the lines arrived on `hw`. On the boards, console lines can reach the host in pairs (3 ms
 apart, every 2 s: the serial path, not the radio, since the throughput test's once-a-second
 rates arrive the same way), so the rate is taken over eight intervals.
 
-`throughput` (`tests/throughput.py`) has both sides write without response as fast as they can
+`throughput` (`tests/test_throughput.py`) has both sides write without response as fast as they can
 and takes the median of five one-second rates on each side, after the first.
 
 ```sh

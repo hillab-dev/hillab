@@ -88,6 +88,15 @@ def test_parts_broken(subtest):
         raise RuntimeError("helper misconfigured")
 
 
+def test_collected(jigworks):
+    # what unity.run records: the cases a test collected itself, under its own case
+    from jigworks.records.models import CaseRecord
+
+    jigworks.add_cases(
+        "unity", [CaseRecord(name="crc_ok", status="passed"), CaseRecord(name="crc_bad", status="failed")]
+    )
+
+
 def test_sagging(monitor):
     with monitor("vbus", lambda: 4.2, every="10ms", unit="V", min=4.75):
         time.sleep(0.05)
@@ -120,7 +129,7 @@ TESTS = {
     "pt-helper": entry("pt-helper", "helper"),
     "pt-none": entry("pt-none", "nothing_matches"),
     "pt-emu": entry("pt-emu", "ping", provider="emu"),
-    "pt-fixtures": entry("pt-fixtures", "told or watched", file="test_fixtures.py")
+    "pt-fixtures": entry("pt-fixtures", "told or watched or collected", file="test_fixtures.py")
     + "    params: { baud: 115200 }\n",
     "pt-subtests": entry("pt-subtests", "test_parts and not broken", file="test_fixtures.py"),
     "pt-subbroken": entry("pt-subbroken", "parts_broken", file="test_fixtures.py"),
@@ -227,6 +236,15 @@ def check_the_fixtures(records):
     vbus = rec.measurement("test_fixtures.py::test_watched", "vbus")
     assert vbus is not None and vbus.outcome == "pass" and (vbus.samples or 0) >= 3
     assert vbus.series and vbus.series.endswith("vbus.csv")
+    collected = next(c for c in rec.cases[0].children if c.name == "test_collected")
+    [unity] = collected.children
+    assert unity.name == "unity"
+    assert [(c.name, c.status) for c in unity.children] == [
+        ("crc_ok", "passed"),
+        ("crc_bad", "failed"),
+    ]
+    told = next(c for c in rec.cases[0].children if c.name == "test_told")
+    assert told.children == []  # one test's cases don't leak into the next
 
 
 def check_a_failing_subtest_fails_the_test_which_goes_on(records):

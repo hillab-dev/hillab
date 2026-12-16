@@ -35,8 +35,8 @@ builds:
 tests:
   - id: smoke
     build: app
-    runner: jigworks
-    entry: tests/hil/smoke.py:test
+    runner: pytest
+    entry: tests/hil/test_smoke.py
     variants:
       hw: { provider: lab }        # a station whose chip is the build's target
 ```
@@ -78,32 +78,25 @@ the esptool flash driver's `chip` setting, so a station written for Zephyr alrea
 
 With `chip: auto`, add the label yourself: `labels: { chip: esp32c3 }`.
 
-`t.dut.flash(t.artifact)` writes every image at its offset, with the build's flash mode, size
+`dut.flash(jigworks.artifact)` writes every image at its offset, with the build's flash mode, size
 and frequency. esptool resets the chip afterwards, so a test can expect the boot output next.
 
 ## Unity test apps
 
 ESP-IDF's unit test apps (`unity_run_menu()`) wait on the console for a selection.
-`jigworks.testkit.unity` makes it, records each Unity test as a case in the test record, and
-fails the phase if any fails:
+`jigworks.testkit.unity` makes it, records each Unity test as a case under the test that ran it,
+and fails that test if any fails:
 
 ```python
-from jigworks import phase, test
 from jigworks.testkit import unity
 
 
-@phase(kind="setup")
-def flash(t):
-    t.dut.flash(t.artifact)
-
-
-@phase
-def checksum(t):
-    unity.run(t, "[checksum]", timeout="30s")  # "*" for all, '"name"' for one
-
-
-test = test("unit", phases=[flash, checksum])
+def test_checksum(dut, jigworks):
+    dut.flash(jigworks.artifact)
+    unity.run(jigworks, "[checksum]", timeout="30s")  # "*" for all, '"name"' for one
 ```
+
+In the test kit it's the same call from a phase: `unity.run(t, "[checksum]")`.
 
 * `timeout` is per Unity test: the longest wait for the next result.
 * A crash (Guru Meditation, abort, stack overflow) fails the test that was running, with the
@@ -122,8 +115,8 @@ Jigworks provides the flashing, console and lab handling it would otherwise do. 
 
 | pytest-embedded | Jigworks |
 | --- | --- |
-| `dut.expect("...")` | `t.dut.console.expect("...")` in a test kit phase, or `dut.console.expect` with the [pytest runner](writing-tests.md) |
-| `dut.write("...")` | `t.dut.console.send("...\r")` |
-| `dut.run_all_single_board_cases()` | `unity.run(t, "*")` |
+| `dut.expect("...")` | `dut.console.expect("...")` |
+| `dut.write("...")` | `dut.console.send("...\r")` |
+| `dut.run_all_single_board_cases()` | `unity.run(jigworks, "*")` |
 | `@pytest.mark.esp32c3`, `--target` | the build's `targets` and the variant's `requires` |
 | `@idf_parametrize`, `sdkconfig.ci.*` | one build per configuration, with `extra_args: ["-DSDKCONFIG_DEFAULTS=..."]` |

@@ -21,15 +21,15 @@ builds:
 tests:
   - id: smoke
     build: app
-    runner: jigworks
-    entry: tests/hil/smoke.py:test
+    runner: pytest
+    entry: tests/hil/test_smoke.py
     variants:
       hw: { provider: lab }
 
   - id: unit
     build: unit
-    runner: jigworks
-    entry: tests/hil/unit.py:test
+    runner: pytest
+    entry: tests/hil/test_unit.py
     variants:
       hw: { provider: lab }
 

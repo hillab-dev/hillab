@@ -35,7 +35,7 @@ from jigworks.plan.compile import (
     parse_selection,
 )
 from jigworks.plan.loader import load_plan
-from jigworks.plan.models import Build, Plan
+from jigworks.plan.models import NODE_RUNNERS, Build, Plan
 from jigworks.records.models import (
     DiagnosisRecord,
     JobSummary,
@@ -199,7 +199,7 @@ class Engine:
         # where each simulated test runs, against what its simulator needs (decision 0009)
         cannot = []
         for j in graph.jobs:
-            if j.kind != "test" or j.runner != "jigworks":
+            if j.kind != "test" or j.runner not in NODE_RUNNERS:
                 continue
             f = placement.job_fit(j, plan)
             if f is not None and f.unmet:
@@ -216,7 +216,7 @@ class Engine:
             for j in graph.jobs
             if j.runtime is not None
             and j.kind == "test"
-            and not (j.provider in ("native_sim", "bsim") and j.runner == "jigworks")
+            and not (j.provider in ("native_sim", "bsim") and j.runner in NODE_RUNNERS)
             and j.runner != "oeqa"
         )
         if in_container:

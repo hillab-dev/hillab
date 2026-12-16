@@ -46,6 +46,9 @@ Provider = Literal["lab", "qemu", "native_sim", "bsim"]
 # A registered runner's name (decision 0025): the built-ins (jigworks, twister, pytest, command,
 # ptest, oeqa) or a plug-in's; `jigworks check` reports one that isn't installed.
 Runner = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
+# Runners whose test code drives the attempt's nodes from the host (decision 0025: pytest as the
+# test kit): what a simulator needs, where it runs and its runtime apply to them alike.
+NODE_RUNNERS = frozenset({"jigworks", "pytest"})
 VariantKind = Literal["host", "emulated", "hardware"]
 
 PROVIDER_KIND: dict[str, VariantKind] = {
@@ -394,13 +397,22 @@ class Gate(StrictModel):
     def _one_scope(self) -> Gate:
         if (self.measurement is None) == (self.tests is None):
             raise ValueError("a gate needs exactly one of 'measurement' or 'tests'")
-        if self.measurement is not None and "." not in self.measurement:
+        if self.measurement is not None and "." not in self.measurement and self.test is None:
             raise ValueError(
-                "'measurement' must be 'phase.name', e.g. build.rom_bytes or idle.idle_current"
+                "'measurement' must be 'phase.name', e.g. build.rom_bytes or idle.idle_current "
+                "(a test's measurement may be its name alone, with 'test:')"
             )
         if self.test is not None and self.measurement is None:
             raise ValueError("'test' goes with 'measurement' (a 'tests' gate lists its tests)")
         return self
+
+    @property
+    def measurement_ref(self) -> tuple[str | None, str]:
+        """``(phase, name)``: split at the last dot, since a pytest phase has dots
+        (``test_power.py::test_idle.idle_current``); a name alone matches any phase."""
+        assert self.measurement is not None
+        phase, _, name = self.measurement.rpartition(".")
+        return (phase or None), name
 
 
 class Event(StrictModel):

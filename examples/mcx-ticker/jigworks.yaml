@@ -17,8 +17,8 @@ builds:
 tests:
   - id: tick
     build: app
-    runner: jigworks
-    entry: tests/hil/tick.py:test
+    runner: pytest
+    entry: tests/hil/test_tick.py
     variants:
       hw:
         provider: lab
@@ -26,8 +26,8 @@ tests:
 
   - id: listen
     build: app
-    runner: jigworks
-    entry: tests/hil/listen.py:test
+    runner: pytest
+    entry: tests/hil/test_listen.py
     timeout: 8m
     variants:
       hw:

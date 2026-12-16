@@ -34,7 +34,8 @@ topologies:
 tests:
   - id: hr-link
     topology: hr
-    entry: tests/hr.py:test
+    runner: pytest
+    entry: tests/test_hr.py
     variants:
       sim: { provider: bsim, sim_length: 10s }
       hw:
@@ -44,7 +45,8 @@ tests:
           - { role: peripheral, board: nrf52840dk }
   - id: throughput
     topology: write
-    entry: tests/throughput.py:test
+    runner: pytest
+    entry: tests/test_throughput.py
     variants:
       sim: { provider: bsim, sim_length: 15s }
       hw:

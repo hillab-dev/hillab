@@ -153,8 +153,136 @@ stability test, a timing test with limits, a ROM-growth gate) is in
 
 <!-- --8<-- [start:writing-tests] -->
 
+Hardware tests are pytest tests (`runner: pytest` in the plan). Jigworks leases the station,
+gives the tests its nodes through fixtures, and turns each test into a phase of the record:
+
 ```python
-from jigworks import Measurement, measures, phase, test, units
+import pytest
+
+
+@pytest.fixture(scope="module")
+def booted(dut, jigworks):
+    dut.power.cycle()
+    dut.flash(jigworks.artifact)
+    dut.console.expect(r"\*\*\* Booting Zephyr", timeout="10s")
+    yield dut
+    dut.power.off()
+
+
+def test_pair(booted, measure):
+    con = booted.console
+    con.send(b"ble pair\n")
+    con.expect("Connected", timeout="10s")
+    # from the send to the reply's arrival, both stamped next to the board (seconds, SI)
+    measure("pair_time", con.matched_at - con.sent_at, "s", max="2s")
+```
+
+```yaml
+tests:
+  - id: ble
+    build: app
+    runner: pytest
+    entry: tests/hil/test_ble.py      # a file, a directory or a node id; args: ["-k", ...]
+    variants:
+      hw: { provider: lab, requires: { board: nrf52840dk } }
+    limits:
+      pair_time: { max: 1500ms }      # the plan's limits replace the test's
+```
+
+The fixtures exist under `jigworks run` (plain `pytest` reports them as not found):
+
+| Fixture | What |
+| --- | --- |
+| `dut`, `node(role)`, `station` | The device under test, another node of the topology, the station |
+| `measure(name, value, unit="", *, min=, max=, marginal_min=, marginal_max=, equals=, matches=, dims=)` | A measurement of the current test, judged by its limits |
+| `attach(name, data, mime=None)` | A file (path, bytes or text) on the current test |
+| `monitor(name, sample, every="100ms", unit="", **limits)` | `with monitor(...):` samples `sample()` while the block runs |
+| `subtest(name)` | `with subtest("wifi"):` a failure inside fails the test, which goes on |
+| `params` | The plan's `params:`, the variant's over the test's |
+| `jigworks` | The rest: `artifact`, `clock()`, `sleep()`, `meter`, `network`, `variant`, `target` |
+
+A bare number is in SI base units (seconds, amperes); the unit is how it's shown and what the
+limits are in. `measure("boot", 0.012, "ms")` and `measure("boot", "12ms", "ms")` are the same.
+
+**Subtests** report parts of a test on their own: each is a case under the test's, and a failure
+inside one fails it and the test, while the test goes on to the next:
+
+```python
+def test_radios(booted, subtest, measure):
+    with subtest("wifi"):
+        booted.console.send(b"wifi connect\n")
+        booted.console.expect("connected", timeout="15s")
+    with subtest("ble"):
+        booted.console.send(b"ble adv\n")
+        booted.console.expect("advertising", timeout="5s")
+```
+
+A **monitor** samples a value while a block runs; its limits apply to every sample, and the
+whole series is attached as a CSV. The sampling function runs on its own thread, so it should
+read something the test isn't using at that moment (a meter, a gpio, a sysfs file), not the
+console:
+
+```python
+def test_soak(booted, monitor, jigworks):
+    with monitor("vbus", read_vbus, every="500ms", unit="V", min=4.75, max=5.25):
+        jigworks.sleep(60)
+```
+
+A **measurement with dimensions** takes a value per point; each point is judged by the limits,
+and the report tables them:
+
+```python
+def test_rssi(booted, measure):
+    for ch in (11, 18, 26):
+        measure("rssi", read_rssi(booted, ch), "dBm", min=-90, dims={"channel": ch})
+```
+
+To time output against output, use when the matched text arrived, not when `expect()`
+returned (a line may already be waiting in the buffer): `console.matched_at` is on the same
+clock as `jigworks.clock()`, and so is `console.sent_at` (when the last `send()` went out).
+Both are stamped on the bench host, so for a remote station the network between it and the
+coordinator doesn't count.
+
+Stations with a **meter** (an INA219; a Nordic PPK2 is supported but experimental) or **gpio**
+lines wired to the board give tests current and timing on hardware. Both run next to the
+board, on the agent for a remote station, so the network doesn't blur them:
+
+```python
+def test_idle(booted, jigworks, measure):
+    series = jigworks.meter.sample(rate="10kHz", duration="5s")  # attached as meter-1.csv
+    measure("idle_current", series.mean(), "uA", max="20uA")  # also p99(), max(), charge()
+
+
+def test_response(booted, measure):
+    t0 = booted.gpio.set("button", 1)  # lines named in the inventory
+    t1 = booted.gpio.wait_edge("led", "rising", timeout="100ms")
+    measure("button_to_led", t1 - t0, "ms", max="10ms")  # times on the bench host's clock
+```
+
+A **Linux node** has a shell, over SSH when the station has a network link to the board, else
+over its console:
+
+```python
+def test_service(booted):
+    rc, out = booted.shell.run("systemctl is-active app")
+    assert rc == 0, out
+    booted.shell.put("fixtures/config.json", "/etc/app/config.json")
+    log = booted.shell.get("/var/log/app.log")
+```
+
+Driver errors become **diagnoses** (`flash_failed`, `device_gone`, `console_silent`, ...) that
+mark the result `broken` instead of `failed`, retry it on a sibling station and send the
+station for a canary. An `assert` is the code's fault (`failed`); an error in a fixture or the
+test's own code is the test's (`broken`).
+
+### The test kit, as a library
+
+The same building blocks without pytest (`runner: jigworks`, `entry: path.py:name`): phases
+with a kind, declared measurements, and OpenHTF's phase results. `examples/zephyr-hil-demo`'s
+`smoke-kit` is one:
+
+```python
+from jigworks import Measurement, measures, phase, subtest, test, units
 
 
 @phase(kind="setup")
@@ -164,13 +292,12 @@ def flash_and_boot(t):
     t.dut.console.expect(r"\*\*\* Booting Zephyr", timeout="10s")
 
 
-@phase
+@phase(timeout="30s")
 @measures(Measurement("pair_time").with_unit(units.SECOND).in_range(maximum="2s"))
 def pair(t):
     con = t.dut.console
     con.send(b"ble pair\n")
     con.expect("Connected", timeout="10s")
-    # from the send to the reply's arrival, both stamped next to the board (seconds, SI)
     t.measure("pair_time", con.matched_at - con.sent_at)
 
 
@@ -179,83 +306,15 @@ def power_off(t):
     t.dut.power.off()
 
 
-ble = test("ble", phases=[flash_and_boot, pair, power_off])
+ble = test("ble", phases=[flash_and_boot, subtest("radio", [pair]), power_off])
 ```
 
-Group main phases into **subtests** to report them separately: a failure stops the rest of its
-subtest, not the test. A **checkpoint** stops the test if anything before it failed.
-
-```python
-from jigworks import checkpoint, subtest
-
-radio = test(
-    "radio",
-    phases=[
-        flash_and_boot,
-        subtest("wifi", [wifi_connect, wifi_throughput]),
-        subtest("ble", [ble_advertise, ble_pair]),
-        checkpoint(),  # both radios must pass before the soak
-        soak,
-        power_off,
-    ],
-)
-```
-
-A **monitor** samples a value while a phase runs; its limits apply to every sample, and the
-whole series is attached as a CSV:
-
-```python
-from jigworks import monitors
-
-
-@phase
-@monitors(
-    Measurement("die_temp").with_unit(units.CELSIUS).in_range(maximum="85C"),
-    read_die_temp,
-    period="500ms",
-)
-def soak(t): ...
-```
-
-The sampling function runs on its own thread, so it should read something the phase isn't
-using at that moment (a meter, a gpio, a sysfs file), not the console the phase talks to.
-
-To time output against output, use when the matched text arrived, not when `expect()`
-returned (a line may already be waiting in the buffer): `t.dut.console.matched_at` is on the
-same clock as `t.clock()`, and so is `t.dut.console.sent_at` (when the last `send()` went out).
-Both are stamped on the bench host, so for a remote station the network between it and the
-coordinator doesn't count.
-
-```python
-    t.dut.console.expect(r"tick \d+")
-    t0 = t.dut.console.matched_at
-    t.dut.console.expect(r"tick \d+")
-    t.measure("tick_period", t.dut.console.matched_at - t0)
-```
-
-Stations with a **meter** (an INA219; a Nordic PPK2 is supported but experimental) or **gpio** lines wired to the board give tests
-current and timing on hardware. Both run next to the board, on the agent for a remote station,
-so the network doesn't blur them:
-
-```python
-@phase
-@measures(Measurement("idle_current").with_unit(units.MICROAMP).in_range(maximum="20uA"))
-def idle(t):
-    series = t.meter.sample(rate="10kHz", duration="5s")  # attached as meter-1.csv
-    t.measure("idle_current", series.mean())  # also p99(), max(), charge()
-
-
-@phase
-@measures(Measurement("button_to_led").with_unit(units.MILLISECOND).in_range(maximum="10ms"))
-def response(t):
-    t0 = t.dut.gpio.set("button", 1)  # lines named in the inventory
-    t1 = t.dut.gpio.wait_edge("led", "rising", timeout="100ms")
-    t.measure("button_to_led", t1 - t0)  # times on the bench host's clock
-```
-
-Teardown phases run whenever setup completed, even after failures and timeouts. Driver errors
-become **diagnoses** (`flash_failed`, `device_gone`, `console_silent`, ...) that mark the result
-`broken` instead of `failed`, retry it on a sibling station and send the station for a canary.
+A phase returns a `PhaseResult`: `CONTINUE` (or nothing), `FAIL_AND_CONTINUE` (it failed, the
+next phase runs), `REPEAT` (up to its `repeat_limit`), `SKIP`, `STOP` (the test ends, and
+fails), or `FAIL` (it failed and the rest of its scope is skipped, as after an exception or a
+measurement out of limits). Teardown phases run whenever setup completed, even after failures
+and timeouts. `t.params`, `@monitors(...)`, `checkpoint()` and `Measurement(...)
+.with_dimensions(...)` with `t.measure(name, value, channel=11)` are there too.
 
 <!-- --8<-- [end:writing-tests] -->
 

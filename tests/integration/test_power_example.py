@@ -49,16 +49,16 @@ def local_lab(fake_lab):
 @pytest.fixture
 def demo_project(project: Path) -> Path:
     (project / "tests" / "hil").mkdir(parents=True)
-    for name in ("power.py", "response.py"):
+    for name in ("conftest.py", "test_power.py", "test_response.py"):
         shutil.copy(DEMO / "tests" / "hil" / name, project / "tests" / "hil" / name)
     # The same for the script's 100 ms wait for the LED edge: a CI runner can stall that long.
-    script = project / "tests" / "hil" / "response.py"
+    script = project / "tests" / "hil" / "test_response.py"
     text = script.read_text()
     assert 'timeout="100ms"' in text
     script.write_text(text.replace('timeout="100ms"', 'timeout="2s"'))
     gates = (
         "gates:\n  - id: power\n    tests: [power]\n    rule: passed\n"
-        "  - id: idle-drift\n    measurement: idle_current.idle_current\n    test: power\n"
+        "  - id: idle-drift\n    measurement: idle_current\n    test: power\n"
         '    rule: "delta_pct <= 10"\n'
     )
     # The demo's 10 ms response limit is for a board; the fake lab's 5 ms echo takes thread
@@ -104,7 +104,7 @@ def run(project: Path, home, inventory, current: str):
 def check(project: Path, home, inventory) -> None:
     _, ok, gate = run(project, home, inventory, "5uA")
     assert ok.status == "passed", (ok.status, ok.diagnoses, ok.message)
-    m = ok.measurement("idle_current", "idle_current")
+    m = ok.measurement(None, "idle_current")
     assert m is not None and m.value == pytest.approx(5e-6, rel=0.05)
     assert m.limit_source == "plan" and not m.is_marginal
     assert gate.result == "passed"
@@ -123,7 +123,10 @@ def check(project: Path, home, inventory) -> None:
     generate(home, Index.rebuild(home.index_location, home.results), home.config())
     page = (home.report_dir / "runs" / f"{run_rec.run_id}.html").read_text()
     assert "<h2>Traces</h2>" in page and "<polygon" in page and "&lt;= 30uA" in page
-    assert re.search(r'href="[^"]*attachments/idle_current/meter-1\.csv">meter-1\.csv', page)
+    assert re.search(
+        r'href="[^"]*attachments/test_power\.py_test_idle_current/meter-1\.csv">meter-1\.csv',
+        page,
+    )
 
 
 def test_power_example_on_a_local_station(demo_project, home, local_lab):
@@ -176,8 +179,8 @@ def check_response(project: Path, home, inventory) -> None:
     the 1 ms marginal line."""
     _, rec = run_test(project, home, inventory, "response")
     assert rec.status == "passed", (rec.status, rec.diagnoses, rec.message)
-    m = rec.measurement("button_to_led", "button_to_led_max")
-    p50 = rec.measurement("button_to_led", "button_to_led_p50")
+    m = rec.measurement(None, "button_to_led_max")
+    p50 = rec.measurement(None, "button_to_led_p50")
     assert m is not None and p50 is not None and m.limit_source == "plan" and m.is_marginal
     assert 0.004 < p50.value < 0.5, p50.value  # 5 ms, plus thread wake-ups
     assert any(a.endswith("button_to_led.csv") for p in rec.phases for a in p.attachments)
