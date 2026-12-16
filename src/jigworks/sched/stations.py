@@ -393,16 +393,20 @@ class StationBook:
         """Update health and state after a job's station teardown."""
         with self._lock:
             i = self.info[sid]
+            # Board and bench faults count against the station; a link fault is the agent's
+            # (decision 0024, section 4): the board stays as healthy as it was.
             station_diag = any(d.kind == "station" for d in record.diagnoses)
+            own = any(d.kind == "station" and d.scope != "link" for d in record.diagnoses)
             i.jobs_seen += 1
-            i.health = self.alpha * (1.0 if station_diag else 0.0) + (1 - self.alpha) * i.health
+            if own or not station_diag:
+                i.health = self.alpha * (1.0 if own else 0.0) + (1 - self.alpha) * i.health
             if i.state == "leased":
                 self._set(sid, "end_lease", record.job_id, "teardown running")
             if not teardown_ok:
                 self._set(sid, "reset_failed", record.job_id, "station teardown failed")
             elif station_diag:
                 codes = ",".join(sorted({d.code for d in record.diagnoses if d.kind == "station"}))
-                if i.jobs_seen >= self.q_min_jobs and i.health > self.q_threshold:
+                if own and i.jobs_seen >= self.q_min_jobs and i.health > self.q_threshold:
                     self._set(
                         sid,
                         "health_threshold",

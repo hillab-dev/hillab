@@ -772,7 +772,9 @@ def open_remote_station(
     return handle
 
 
-def remote_teardown(station: Station, attachments: Path | None = None) -> tuple[bool, str]:
+def remote_teardown(
+    station: Station, attachments: Path | None = None
+) -> tuple[bool, str, str | None]:
     """Station teardown through the agent: ends any lease the coordinator left, then tears down."""
     assert station.agent is not None
     try:
@@ -781,11 +783,11 @@ def remote_teardown(station: Station, attachments: Path | None = None) -> tuple[
         )
     except DriverError as e:
         # Unreachable: the agent tears down on its own when the lease's heartbeats stop (D19).
-        return False, str(e)
+        return False, str(e), e.code
     if attachments is not None and r.get("actions"):
         attachments.mkdir(parents=True, exist_ok=True)
         (attachments / "station-teardown.log").write_text(r["actions"])
-    return bool(r.get("ok")), r.get("message", "")
+    return bool(r.get("ok")), r.get("message", ""), r.get("code")
 
 
 def remote_canary(station: Station, workdir: Path) -> tuple[bool, str, float, str | None]:

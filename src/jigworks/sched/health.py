@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from jigworks.home import HealthConfig, Home
+from jigworks.records.models import LINK_CODES
 from jigworks.sched.stations import StationBook
 from jigworks.station.canary import CanaryResult, run_canary
 from jigworks.station.inventory import Inventory
@@ -33,7 +34,7 @@ CANARY_OWNER = "canary"
 # stopped (a restart's SIGTERM kills the flash tool mid-write). Not counted against the station;
 # it runs again once the agent is back. Bench finding: an upgrade restart mid-canary quarantined
 # a healthy FRDM-IMX93 (Dec 13 2026), and a protocol cutover three nRF boards (Dec 15).
-LINK_CODES = frozenset({"agent_unreachable", "agent_stopping"})
+# (LINK_CODES, from records.models: one list for health and the station book, decision 0024)
 LINK_RETRY_S = 30.0  # a suspect station's next background canary after one the link failed
 
 

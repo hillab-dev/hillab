@@ -392,6 +392,9 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
     ]
     if writes:
         count(js, "image_writes", sum(writes))
+    if eng.link_fault is not None and any(d.scope == "link" for d in record.diagnoses):
+        for name in {st.agent.name for st in leased if st.agent is not None}:
+            eng.link_fault(name)
     for station in leased:
         sid = station.qualified_id
         # A station diagnosis on a multi-station attempt counts against every station in

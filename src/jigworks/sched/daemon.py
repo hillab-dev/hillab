@@ -63,6 +63,9 @@ class Daemon:
         self.logs: dict[str, EventLog] = {}
         self.running: dict[str, threading.Thread] = {}
         self.cancelled: dict[str, str] = {}  # run id -> who cancelled it, before its engine began
+        # jobs broken by an agent's link, by agent: when (decision 0024, section 4). They count
+        # against the agent, shown beside its link health, never against its stations.
+        self.link_faults: dict[str, list[float]] = {}
         self.engines: dict[str, Engine] = {}
         self.stations: StationBook | None = None
         self.health: HealthKeeper | None = None
@@ -305,9 +308,26 @@ class Daemon:
         }
 
     def agent_json(self, name: str, agent: Any) -> dict[str, Any]:
-        """A registration with its link quality (decision 0022): measured on a tunnel only."""
+        """A registration with its link quality (decision 0022): measured on a tunnel only; and
+        how many jobs its link broke in the last day (decision 0024)."""
         stats = self.tunnels.link(name)
-        return {**agent.to_json(), "quality": stats.to_json() if stats else {"measured": False}}
+        return {
+            **agent.to_json(),
+            "quality": stats.to_json() if stats else {"measured": False},
+            "link_faults": self.recent_link_faults(name),
+        }
+
+    LINK_FAULT_WINDOW_S = 86400.0
+
+    def note_link_fault(self, agent: str) -> None:
+        with self._lock:
+            cut = time.time() - self.LINK_FAULT_WINDOW_S
+            seen = [t for t in self.link_faults.get(agent, []) if t > cut]
+            self.link_faults[agent] = [*seen, time.time()]
+
+    def recent_link_faults(self, agent: str) -> int:
+        cut = time.time() - self.LINK_FAULT_WINDOW_S
+        return sum(1 for t in self.link_faults.get(agent, []) if t > cut)
 
     def requalify(
         self, station: str, *, cycles: int | None = None, principal: Any = None

@@ -565,6 +565,22 @@
               }
             ],
             "title": "Phase"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "board",
+                  "bench",
+                  "link"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
           }
         },
         "required": [

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 RECORD_SCHEMA_VERSION = "1"
 
@@ -15,6 +15,34 @@ Status = Literal["passed", "failed", "broken", "skipped"]
 PhaseResult = Literal["continue", "stop", "repeat", "skip", "fail", "error"]
 Outcome = Literal["pass", "fail", "unset"]
 DiagnosisKind = Literal["station", "code", "test", "info"]
+# What a station-kind diagnosis is about (decision 0024, section 4): the device, what connects it
+# (hub, cable, host, tools), or the way to its agent. Link faults don't count against the board.
+DiagnosisScope = Literal["board", "bench", "link"]
+BOARD_CODES = frozenset(
+    {
+        "flash_failed",
+        "image_write_failed",
+        "bootloader_timeout",
+        "recovery_timeout",
+        "unexpected_reset",
+        "reset_failed",
+        "gpio_failed",
+        "boot_banner_missing",
+        "console_went_silent",
+        "hang_confirmed",
+        "boot_failure_confirmed",
+    }
+)
+LINK_CODES = frozenset({"agent_unreachable", "agent_stopping"})
+
+
+def scope_of(code: str) -> DiagnosisScope:
+    """A station diagnosis's scope from its code; codes not known here are the bench's."""
+    if code in LINK_CODES:
+        return "link"
+    return "board" if code in BOARD_CODES else "bench"
+
+
 # awaiting_approval: an untrusted run (a fork PR) whose jobs wait for a maintainer (D17)
 RunOutcome = Literal[
     "passed", "failed", "incomplete", "awaiting_approval", "running", "queued", "error"
@@ -55,6 +83,16 @@ class DiagnosisRecord(_Model):
     kind: DiagnosisKind
     message: str = ""
     phase: str | None = None
+    scope: DiagnosisScope | None = None  # station-kind only; from the code unless a driver says
+
+    @model_validator(mode="after")
+    def _scope(self) -> DiagnosisRecord:
+        # v1 records have no scope: theirs comes from the code, as a new record's does
+        if self.kind == "station" and self.scope is None:
+            self.scope = scope_of(self.code)
+        elif self.kind != "station":
+            self.scope = None
+        return self
 
 
 class PhaseRecord(_Model):

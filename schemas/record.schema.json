@@ -141,6 +141,23 @@
           ],
           "default": null,
           "title": "Phase"
+        },
+        "scope": {
+          "anyOf": [
+            {
+              "enum": [
+                "board",
+                "bench",
+                "link"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scope"
         }
       },
       "required": [

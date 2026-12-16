@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from jigworks.records.models import DiagnosisRecord, TestRecord
+from jigworks.records.models import LINK_CODES, DiagnosisRecord, TestRecord
 from jigworks.records.writer import ResultsTree
 from jigworks.runners.spec import AttemptSpec
 from jigworks.sched.attempt import base_record
@@ -39,8 +39,9 @@ class AttemptResult:
     teardown: dict[str, bool] = field(default_factory=dict)  # station -> its teardown worked
 
 
-def station_teardown(station: Station, attachments: Path | None) -> tuple[bool, str]:
-    """Stop captures, power off (or reset when there's no power control), release handles."""
+def station_teardown(station: Station, attachments: Path | None) -> tuple[bool, str, str | None]:
+    """Stop captures, power off (or reset when there's no power control), release handles.
+    (ok, message, the error code when it failed on one: ``agent_unreachable`` is the link's)."""
     from jigworks.station.handle import open_station
 
     if station.agent is not None:
@@ -52,8 +53,9 @@ def station_teardown(station: Station, attachments: Path | None) -> tuple[bool, 
     try:
         handle = open_station(station, actions=actions, open_consoles=False)
     except DriverError as e:
-        return False, f"teardown could not open station: {e}"
+        return False, f"teardown could not open station: {e}", e.code
     errors = []
+    code = None
     try:
         for node in handle.nodes.values():
             power_driver = getattr(node.power, "name", "none")
@@ -64,9 +66,10 @@ def station_teardown(station: Station, attachments: Path | None) -> tuple[bool, 
                     node.reset()
             except DriverError as e:
                 errors.append(f"{node.role}: {e}")
+                code = code or e.code
     finally:
         handle.close()
-    return (not errors), "; ".join(errors) or "station powered off"
+    return (not errors), "; ".join(errors) or "station powered off", code
 
 
 def run_attempt(
@@ -256,15 +259,17 @@ def teardown_stations(
     """Station teardown after an attempt, here or on a worker: its failures go on the record."""
     result = AttemptResult(record)
     for st in stations:
-        ok, msg = station_teardown(st, attempt_dir / "attachments")
+        ok, msg, code = station_teardown(st, attempt_dir / "attachments")
         if len(stations) > 1:
             msg = f"{st.qualified_id}: {msg}"
         result.teardown[st.qualified_id] = ok
         if not ok:
             result.teardown_ok = False
             result.teardown_message = "; ".join(filter(None, [result.teardown_message, msg]))
+            # a teardown the link stopped says nothing about the board (decision 0024)
+            scope = "link" if code in LINK_CODES else None
             record.diagnoses.append(
-                DiagnosisRecord(code="teardown_failed", kind="station", message=msg)
+                DiagnosisRecord(code="teardown_failed", kind="station", message=msg, scope=scope)
             )
             record.status = "broken"
         elif result.teardown_ok and not result.teardown_message:

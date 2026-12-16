@@ -90,12 +90,15 @@ class Engine:
         grants: Any = None,
         links: Any = None,
         proxy_url: str | None = None,
+        link_fault: Callable[[str], None] | None = None,
     ):
         # The station proxy (decision 0015): with a daemon, attempts reach agents' stations
         # through it with an attempt token (remote/grants.py), never with an agent's key.
         self.grants = grants
         # an agent's link quality by name (remote/link.LinkStats, or None: not measured)
         self.links = links
+        # a job its agent's link broke: told to the daemon, which counts it against the agent
+        self.link_fault = link_fault
         self.proxy_url = proxy_url
         # the workers connected now (remote/workerclient.WorkerClient; the daemon's)
         self.connected_workers = connected_workers or (lambda: [])

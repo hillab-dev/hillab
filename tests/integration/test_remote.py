@@ -42,8 +42,10 @@ def no_idle_canary() -> Config:
     return Config(health=HealthConfig(canary_idle=None))
 
 
-def run_hw(project: Path, home, inventory: Inventory, tests: list[str] | None = None, **kw):
-    engine = Engine(home, no_idle_canary(), inventory=inventory)
+def run_hw(
+    project: Path, home, inventory: Inventory, tests: list[str] | None = None, link_fault=None, **kw
+):
+    engine = Engine(home, no_idle_canary(), inventory=inventory, link_fault=link_fault)
     filters = Filters(kinds=["hardware"], tests=tests)
     rec = engine.execute(engine.prepare(RunRequest(plan_root=project, filters=filters, **kw)))
     tree = ResultsTree(home.results)
@@ -233,7 +235,10 @@ def test_network_cut_mid_test_is_broken_never_failed(
 
         threading.Thread(target=cut, daemon=True).start()
         t0 = time.monotonic()
-        rec, recs, _ = run_hw(project, home, lb.inventory, station="nrf-a", tests=["netcut"])
+        faults: list[str] = []
+        rec, recs, engine = run_hw(
+            project, home, lb.inventory, station="nrf-a", tests=["netcut"], link_fault=faults.append
+        )
         took = time.monotonic() - t0
         hw = next(r for r in recs if r.test_id.endswith("/netcut"))
         assert hw.status == "broken", (hw.status, hw.diagnoses)
@@ -242,6 +247,12 @@ def test_network_cut_mid_test_is_broken_never_failed(
         ), hw.diagnoses
         assert rec.outcome == "incomplete"
         assert took < 25, f"gave up after {took:.0f}s, not after LOST_S"
+        # decision 0024: the link's fault is the agent's, never the board's
+        assert {d.scope for d in hw.diagnoses if d.code == "agent_unreachable"} == {"link"}
+        assert faults and set(faults) == {lb.agent.name}
+        assert engine.stations.info["fake-bench/nrf-a"].health == 0.0, [
+            (d.code, d.scope, d.message[:80]) for d in hw.diagnoses
+        ]
         # D19: the agent tore the station down on its own once the heartbeats stopped
         deadline = time.monotonic() + LOST * 3
         # the lease is dropped first, then torn down: wait for the power-off itself

@@ -280,7 +280,7 @@ class Agent:
                 lease.handle.close()
             except Exception:  # pragma: no cover - closing must not stop teardown
                 log.warning("lease %s: close: %s", lease_id, traceback.format_exc())
-            ok, message = station_teardown(lease.station, lease.workdir)
+            ok, message, code = station_teardown(lease.station, lease.workdir)
             lease.lock.release()
         log.info(
             "lease %s on %s ended (%s): teardown %s",
@@ -294,7 +294,7 @@ class Agent:
             with contextlib.suppress(OSError):
                 actions += (lease.workdir / name).read_text(errors="replace")
         shutil.rmtree(lease.workdir, ignore_errors=True)
-        return {"ok": ok, "message": message, "actions": actions}
+        return {"ok": ok, "message": message, "actions": actions, "code": code}
 
     def teardown_station(self, station: str) -> dict[str, Any]:
         """End whatever lease holds the station (the coordinator gave up on it), or tear it down."""
@@ -313,14 +313,14 @@ class Agent:
             raise AgentError(409, str(e)) from e
         workdir = self.home / "teardown" / new_id("lease")
         try:
-            ok, message = station_teardown(st, workdir)
+            ok, message, code = station_teardown(st, workdir)
             actions = ""
             with contextlib.suppress(OSError):
                 actions = (workdir / "station-teardown.log").read_text(errors="replace")
         finally:
             lock.release()
             shutil.rmtree(workdir, ignore_errors=True)
-        return {"ok": ok, "message": message, "actions": actions}
+        return {"ok": ok, "message": message, "actions": actions, "code": code}
 
     def expire(self) -> list[str]:
         now = time.monotonic()
