@@ -150,6 +150,7 @@ class Engine:
         )
         self.recoverable_states: tuple[str, ...] = ("suspect",) if self.health is not None else ()
         self._cancel = threading.Event()
+        self.cancelled_by: str | None = None
         # Simulators and the like left by an attempt whose process died with an earlier engine.
         from jigworks.station.children import sweep_stale
 
@@ -376,7 +377,12 @@ class Engine:
         path.write_text(text)
 
     # ------------------------------------------------------------------ execute
-    def cancel(self) -> None:
+    def cancel(self, by: str | None = None) -> None:
+        """Stop the run: queued jobs are skipped, running ones stopped (``cancelled``).
+        ``by``: someone cancelled it (decision 0023), not the daemon stopping: the record names
+        them, and each station still gets its known-good image back after its job."""
+        if by is not None:
+            self.cancelled_by = by
         self._cancel.set()
         with self._cv:
             self._cv.notify_all()
@@ -713,7 +719,7 @@ class Engine:
         if self._cancel.is_set() and any(
             js.summary.reason == "cancelled" for js in p.jobs.values()
         ):
-            run.message = "cancelled"
+            run.message = f"cancelled by {self.cancelled_by}" if self.cancelled_by else "cancelled"
         evaluate_gates(self, p)
         self._save_run(p)
         if self.index is not None:

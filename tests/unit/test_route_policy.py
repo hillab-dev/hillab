@@ -271,6 +271,7 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/runs/{run_id}/jobs": ("GET", None),
     "/runs/{run_id}/events": ("GET", None),
     "/runs/{run_id}/override": ("POST", {"reason": "lab trouble"}),
+    "/runs/{run_id}/cancel": ("POST", None),
     "/jobs/{job_id}": ("GET", None),
     "/jobs/{job_id}/record": ("GET", None),
     "/jobs/{job_id}/attachments": ("GET", None),
@@ -421,6 +422,7 @@ def test_a_developer_leases_only_in_labs_that_allow_its_project(world):
 # Write routes a developer of the project may call (its own actions): rerun and lease
 DEVELOPER_MAY = {("POST", "/jobs/{job_id}/repro"), ("POST", "/leases/{lease_id}/heartbeat")}
 DEVELOPER_MAY |= {("POST", "/leases/{lease_id}/end")}
+DEVELOPER_MAY |= {("POST", "/runs/{run_id}/cancel")}  # as submitting it (decision 0023)
 
 
 @pytest.mark.plugin("audit")

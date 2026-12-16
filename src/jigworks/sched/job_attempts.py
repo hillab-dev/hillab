@@ -109,7 +109,8 @@ def reflash(
         station.canary is None
         or eng.health is None
         or not eng.config.health.reflash_after_job
-        or eng._cancel.is_set()
+        # the daemon stopping: no time for it (a person's cancel keeps it: decision 0023)
+        or (eng._cancel.is_set() and eng.cancelled_by is None)
     ):
         return None
     eng.listener("canary", {"station": sid, "why": "teardown"})

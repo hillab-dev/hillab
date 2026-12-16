@@ -228,6 +228,17 @@ class SchedState:
             default=None,
         )
 
+    def queue_cancel(self, run_id: str) -> bool:
+        """Take a run out of the queue if nothing has claimed it yet."""
+        with self._lock, self.engine.begin() as c:
+            return bool(
+                c.execute(
+                    update(queue_t)
+                    .where(and_(queue_t.c.run_id == run_id, queue_t.c.state == "queued"))
+                    .values(state="done")
+                ).rowcount
+            )
+
     def queue_done(self, run_id: str) -> None:
         with self._lock, self.engine.begin() as c:
             c.execute(update(queue_t).where(queue_t.c.run_id == run_id).values(state="done"))

@@ -3984,6 +3984,20 @@
         "x-jigworks-scope": "admin"
       }
     },
+    "/events": {
+      "get": {
+        "description": "The lab's changes as server-sent events (decision 0023): a ``snapshot`` first, then\n``station``, ``agent``, ``queue``, ``run`` and ``job`` events, each showing what the\nroute it comes from would show the token. Reconnecting starts with a new snapshot.",
+        "operationId": "events_events_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Events",
+        "x-jigworks-action": "read",
+        "x-jigworks-scope": "read"
+      }
+    },
     "/healthz": {
       "get": {
         "description": "Liveness: 200 while the daemon serves and isn't stopping, else 503. Public.",
@@ -4647,6 +4661,50 @@
         "summary": "Run",
         "x-jigworks-action": "read",
         "x-jigworks-scope": "read"
+      }
+    },
+    "/runs/{run_id}/cancel": {
+      "post": {
+        "description": "Cancel a queued or running run (decision 0023): queued, it leaves the queue; running,\nits jobs stop and end ``skipped`` (``cancelled``), and each station gets its known-good\nimage back. The run ends ``incomplete``. 409 when it has already finished.",
+        "operationId": "cancel_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Cancel Runs  Run Id  Cancel Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel",
+        "x-jigworks-action": "submit",
+        "x-jigworks-scope": "submit"
       }
     },
     "/runs/{run_id}/events": {

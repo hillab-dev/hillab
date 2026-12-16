@@ -13,6 +13,7 @@ Class = Literal["required", "best_effort"]
 KINDS: dict[str, Class] = {
     "run.approved": "required",
     "run.overridden": "required",
+    "run.cancelled": "required",  # decision 0023
     "station.drained": "required",
     "station.returned": "required",
     "token.created": "required",

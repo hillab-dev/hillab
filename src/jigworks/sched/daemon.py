@@ -62,6 +62,7 @@ class Daemon:
         self.stop_event = threading.Event()
         self.logs: dict[str, EventLog] = {}
         self.running: dict[str, threading.Thread] = {}
+        self.cancelled: dict[str, str] = {}  # run id -> who cancelled it, before its engine began
         self.engines: dict[str, Engine] = {}
         self.stations: StationBook | None = None
         self.health: HealthKeeper | None = None
@@ -461,6 +462,46 @@ class Daemon:
         rid = self.submit(body, principal=principal)
         log.info("repro of %s (run %s) -> run %s", job_id, run.run_id, rid)
         return {"run_id": rid, "original_run": run.run_id, "job_id": job_id}
+
+    def cancel_run(self, run_id: str, *, by: str, principal: Any = None) -> str:
+        """Cancel a queued or running run (decision 0023): ``"dequeued"`` (it never started;
+        its record ends ``incomplete``), ``"stopping"`` (its engine stops its jobs) or
+        ``"finished"`` (nothing to do). KeyError: no such run."""
+        from jigworks import audit
+        from jigworks.principal import local
+        from jigworks.util.timefmt import iso
+
+        tree = ResultsTree(self.home.results)
+        try:
+            run = tree.read_run(run_id)
+        except FileNotFoundError:
+            raise KeyError(run_id) from None
+        if run.outcome not in ("queued", "running", "awaiting_approval"):
+            return "finished"  # its record is final (its thread may still be tidying up)
+        audit.emit(  # required: no record of it, no cancel
+            "run.cancelled",
+            actor=principal or local(),
+            subject=audit.Subject("run", run_id),
+            project=self.config.project_of(run.repo),
+            by=by,
+        )
+        if self.state.queue_cancel(run_id):
+            run.outcome = "incomplete"
+            run.message = f"cancelled by {by} before it started"
+            run.finished_at = iso()
+            tree.write_run(run)
+            assert self.index is not None
+            self.index.upsert_run(run)
+            log = self.logs.get(run_id)
+            if log is not None:
+                log.add("run_finished", {"run_id": run_id, "outcome": run.outcome})
+            return "dequeued"
+        with self._lock:
+            self.cancelled[run_id] = by  # claimed, its engine not made yet: run_one sees it
+            eng = self.engines.get(run_id)
+        if eng is not None:
+            eng.cancel(by=by)
+        return "stopping"
 
     def override(self, run_id: str, *, by: str, reason: str, principal: Any = None) -> RunRecord:
         """Record an override and republish the run's statuses and PR comment.

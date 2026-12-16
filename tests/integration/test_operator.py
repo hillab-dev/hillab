@@ -258,3 +258,47 @@ def test_the_event_stream_shows_a_drain_as_it_happens(daemon, home):
             break
     else:
         raise AssertionError("no station event for the drain")
+
+
+# ------------------------------------------------------------------ cancelling a run (0023)
+def test_cancelling_a_running_run_stops_it_and_restores_the_board(
+    daemon, home, project, monkeypatch
+):
+    from jigworks.sched.client import DaemonError
+
+    monkeypatch.setenv("FAKE_HANG", "1")  # the hardware test would sleep 60 s
+    client = DaemonClient(home)
+    rid = client.submit(
+        {"plan_root": str(project), "filters": {"kinds": ["hardware"]}, "station": "nrf-a"}
+    )
+    deadline = time.monotonic() + 60
+    while time.monotonic() < deadline:  # until the hardware test is under way
+        log = daemon.logs.get(rid)
+        if log and any(e["kind"] == "job_started" and e["data"].get("station") for e in log.events):
+            break
+        time.sleep(0.1)
+    time.sleep(2)
+    t0 = time.monotonic()
+    assert client.post(f"/runs/{rid}/cancel", {})["result"] == "stopping"
+    run = client.follow(rid, None)
+    assert time.monotonic() - t0 < 40
+    assert run["outcome"] == "incomplete" and run["message"].startswith("cancelled by ")
+    hw = next(j for j in run["jobs"] if j["kind"] == "test" and j.get("station_id"))
+    assert hw["status"] == "skipped" and hw["reason"] == "cancelled"
+    assert image("nrf-a").endswith(CANARY)  # its known-good image back, as after any job
+    assert DaemonClient(home).get("/status")["stations"]["fake-bench/nrf-a"]["state"] == "ready"
+    with pytest.raises(DaemonError, match="already finished"):
+        client.post(f"/runs/{rid}/cancel", {})
+    with pytest.raises(DaemonError):
+        client.post("/runs/r_nosuchrun/cancel", {})
+
+
+def test_cancelling_a_queued_run_takes_it_out_of_the_queue(daemon, home, project, monkeypatch):
+    monkeypatch.setattr(daemon.state, "claim_next", lambda rank=None: None)  # nothing starts
+    client = DaemonClient(home)
+    rid = client.submit({"plan_root": str(project), "filters": {"kinds": ["hardware"]}})
+    assert [q["run_id"] for q in client.get("/status")["queue"]] == [rid]
+    assert client.post(f"/runs/{rid}/cancel", {})["result"] == "dequeued"
+    assert client.get("/status")["queue"] == []
+    run = client.get(f"/runs/{rid}")
+    assert run["outcome"] == "incomplete" and "before it started" in run["message"]

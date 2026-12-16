@@ -91,6 +91,18 @@ Scope: `read`.
 
 Returns 200: `RunRecord`.
 
+### `POST /runs/{run_id}/cancel`
+
+Cancel a queued or running run (decision 0023): queued, it leaves the queue; running, its jobs stop and end `skipped` (`cancelled`), and each station gets its known-good image back. The run ends `incomplete`. 409 when it has already finished.
+
+Scope: `submit`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `run_id` | path | string | yes |  |
+
+Returns 200: object.
+
 ### `GET /runs/{run_id}/events`
 
 A run's events after `after`; waits up to `wait` seconds for new ones (long poll). The whole run's: a token must see its project.

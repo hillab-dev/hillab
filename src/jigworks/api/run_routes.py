@@ -6,7 +6,7 @@ import json
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
 
 from jigworks import policy
@@ -46,6 +46,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
     rerun_scope = acc.rerun_scope
     approve_scope = acc.approve_scope
     override_scope = acc.override_scope
+    cancel_scope = Depends(acc.need("submit", refused="run.cancelled"))
 
     # -------------------------------------------------------------- reads
     @r.get("/status")
@@ -274,6 +275,33 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             )
         except ReproError as e:
             raise HTTPException(409 if "approve" in str(e) else 404, str(e)) from e
+
+    @r.post("/runs/{run_id}/cancel")
+    def cancel(run_id: str, token: Principal = cancel_scope) -> dict[str, Any]:
+        """Cancel a queued or running run (decision 0023): queued, it leaves the queue; running,
+        its jobs stop and end ``skipped`` (``cancelled``), and each station gets its known-good
+        image back. The run ends ``incomplete``. 409 when it has already finished."""
+        run_rec = run_json(run_id)  # 404 for unknown (or malformed) ids
+        try:
+            check_project(token, run_rec, "submit")
+        except HTTPException as e:
+            from jigworks.audit import Subject
+
+            policy.audit_refused(
+                "run.cancelled",
+                token,
+                Subject("run", run_id),
+                visibility.project_of(daemon, run_rec),
+                str(e.detail),
+            )
+            raise
+        try:
+            result = daemon.cancel_run(run_id, by=who(token, None), principal=token)
+        except KeyError:
+            raise HTTPException(404, "no such run") from None
+        if result == "finished":
+            raise HTTPException(409, f"run {run_id} has already finished")
+        return {"ok": True, "run_id": run_id, "result": result}
 
     @r.post("/runs/{run_id}/override")
     def override(

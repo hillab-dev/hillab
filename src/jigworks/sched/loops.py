@@ -107,7 +107,11 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
 
         configured = repo_config(dm.config, body.get("repo")) is not None
         engine.secrets = dm.secrets if configured else dm.secrets.empty()
-        dm.engines[run_id] = engine
+        with dm._lock:
+            dm.engines[run_id] = engine
+            by = dm.cancelled.pop(run_id, None)
+        if by is not None:  # cancelled while it was being set up: its jobs end skipped
+            engine.cancel(by=by)
         prepared = engine.prepare(req)
         engine.execute(prepared)
     except (RunError, GitError) as e:
