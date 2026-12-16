@@ -123,6 +123,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
                 body.selector,
                 by=who(token, body.by),
                 seconds=body.seconds,
+                via_proxy=body.via_proxy,
                 labs=list(labs) if labs is not None else None,
                 principal=token,
             )

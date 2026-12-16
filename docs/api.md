@@ -233,6 +233,7 @@ Body: `LeaseRequest`
 | `by` | string |  |  |  |
 | `seconds` | number |  | `1800` | How long; at most a day |
 | `selector` | string | yes |  | A station id, or labels: board=nrf52840dk[,k=v] |
+| `via_proxy` | boolean |  | `false` | The holder drives the station only through the station proxy, with the lease's token (from any machine): the canary runs at the end only if it flashed, and the lease ends after leases.idle without use (decision 0022) |
 
 Returns 201: object.
 

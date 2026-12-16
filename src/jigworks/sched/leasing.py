@@ -22,20 +22,34 @@ def start(
     *,
     by: str,
     seconds: float,
+    via_proxy: bool = False,
     labs: list[str] | None = None,
     principal: Any = None,
 ) -> dict[str, Any]:
-    """Lease a station to a person (``jigworks lab lease``) for up to ``seconds``."""
-    from jigworks.sched.operator import take
+    """Lease a station to a person (``jigworks lab lease``) for up to ``seconds``.
+
+    ``via_proxy``: the holder drives it only through the station proxy, from any machine
+    (decision 0022): the canary runs at the end only if the lease flashed, and the lease ends
+    after ``leases.idle`` unused."""
+    from jigworks.sched.operator import give_back, take
 
     assert dm.stations is not None and dm.inventory is not None
     assert dm.index is not None
     taken = take(dm.stations, dm.inventory, selector, f"lease:{by}", labs)
+    if via_proxy and taken.station.agent is None:
+        give_back(dm.stations, dm.health, taken.station, reflash=False, why="refused")
+        raise OperatorError(
+            f"station {taken.sid} is served by the coordinator itself, not an agent: lease it "
+            "on the coordinator's host (`jigworks lab lease` there, without --url)"
+        )
     lid = dm.state.grant_lease(f"interactive:{by}", [taken.sid], by, ttl_s=seconds)
     with dm._lock:
         dm._interactive[lid] = taken.sid
     # the holder's token on the station proxy, for this station until the lease ends (0022)
     token = dm.lease_grants.grant(lid, {taken.sid: taken.station}, ttl_s=seconds)
+    grant = dm.lease_grants.get(lid)
+    if grant is not None:
+        grant.via_proxy = via_proxy
     log.info("station %s leased to %s for %.0fs (lease %s)", taken.sid, by, seconds, lid)
     from jigworks import audit
     from jigworks.principal import local
@@ -48,6 +62,7 @@ def start(
         station=taken.sid,
         seconds=seconds,
         by=by,
+        via_proxy=via_proxy,
     )
     return {
         "lease_id": lid,
@@ -118,13 +133,12 @@ def end(
         from jigworks.remote.proxy import end_agent_leases
 
         end_agent_leases(grant)
-    state = give_back(
-        dm.stations,
-        dm.health,
-        dm.inventory.get(sid),
-        reflash=dm.config.health.reflash_after_job,
-        why=why,
+    # the canary: after any lease its holder could drive directly; after one driven only
+    # through the proxy, only if it flashed or forwarded (decision 0022, section 2)
+    reflash = dm.config.health.reflash_after_job and (
+        grant is None or not grant.via_proxy or grant.changed
     )
+    state = give_back(dm.stations, dm.health, dm.inventory.get(sid), reflash=reflash, why=why)
     log.info("lease %s on %s ended (%s): %s", lease_id, sid, why, state)
     from jigworks import audit
 
@@ -140,9 +154,32 @@ def end(
     return {"lease_id": lease_id, "station": sid, "state": state}
 
 
+def idle_leases(dm: Daemon) -> list[str]:
+    """Leases driven through the proxy that have gone unused for ``leases.idle``."""
+    from jigworks.util.timefmt import parse_duration
+
+    if dm.config.leases.idle is None:
+        return []
+    limit = parse_duration(dm.config.leases.idle)
+    with dm._lock:
+        held = list(dm._interactive)
+    out = []
+    for lid in held:
+        g = dm.lease_grants.get(lid)
+        if g is not None and g.via_proxy and g.idle_s() > limit:
+            out.append(lid)
+    return out
+
+
 def sweeper(dm: Daemon) -> None:
     assert dm.index is not None
     while not dm.stop_event.wait(dm.lease_sweep_s):
+        for lid in idle_leases(dm):
+            log.warning("lease %s ended: idle for %s", lid, dm.config.leases.idle)
+            try:
+                end(dm, lid, f"revoked: idle for {dm.config.leases.idle}")
+            except Exception:
+                log.error("ending lease %s: %s", lid, traceback.format_exc())
         for lid in dm.state.revoke_stale_leases():
             log.warning("lease %s revoked: no heartbeat or out of time", lid)
             if lid not in dm._interactive:  # a job's: the interactive ones in lease_end

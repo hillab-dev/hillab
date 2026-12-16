@@ -111,6 +111,12 @@ class DrainRequest(ByRequest):
 class LeaseRequest(ByRequest):
     selector: str = Field(description="A station id, or labels: board=nrf52840dk[,k=v]")
     seconds: float = Field(1800, gt=0, le=24 * 3600, description="How long; at most a day")
+    via_proxy: bool = Field(
+        False,
+        description="The holder drives the station only through the station proxy, with the "
+        "lease's token (from any machine): the canary runs at the end only if it flashed, and "
+        "the lease ends after leases.idle without use (decision 0022)",
+    )
 
 
 class ReproRequest(ByRequest):

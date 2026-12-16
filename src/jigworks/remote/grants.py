@@ -56,6 +56,15 @@ class Grant:
     changed: bool = False
     last_used: float = field(default_factory=time.monotonic)
     streams: int = 0
+    via_proxy: bool = False  # its holder promised to use only the proxy (a laptop)
+
+    def touch(self) -> None:
+        """An operation through the proxy: the lease isn't idle."""
+        self.last_used = time.monotonic()
+
+    def idle_s(self) -> float:
+        """Seconds with no operation and no open stream (0 while a stream is open)."""
+        return 0.0 if self.streams else time.monotonic() - self.last_used
 
     def saw(self, code: str) -> None:
         self.seen_errors.add(code)
@@ -120,7 +129,6 @@ class Grants:
         if station is not None and station not in g.stations:
             g.note(f"refused: station {station} is not leased to this {k}")
             raise GrantError(403, "not_leased", f"station {station} is not leased to {k} {attempt}")
-        g.last_used = time.monotonic()
         return g
 
     def active(self) -> list[str]:

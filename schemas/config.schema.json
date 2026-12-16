@@ -409,6 +409,29 @@
       "title": "LabConfig",
       "type": "object"
     },
+    "LeasesConfig": {
+      "additionalProperties": false,
+      "description": "Interactive leases (decision 0022).",
+      "properties": {
+        "idle": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "30m",
+          "title": "Idle"
+        }
+      },
+      "title": "LeasesConfig",
+      "type": "object"
+    },
     "MirrorConfig": {
       "additionalProperties": false,
       "description": "Records mirrored to S3-compatible storage (decision 0017, section 2.9).",
@@ -1231,6 +1254,9 @@
       },
       "title": "Labs",
       "type": "array"
+    },
+    "leases": {
+      "$ref": "#/$defs/LeasesConfig"
     },
     "notify": {
       "items": {

@@ -63,6 +63,7 @@ health:
   retry_budget: 2              # station-failure retries per job, on other stations
   requalify_cycles: 3
   reflash_after_job: true      # the canary goes back on after every job and lease
+leases: { idle: 30m }          # a lease from another machine ends after this long unused (null: never)
 report: { auto: true, url: https://bench.example.com/jigworks, history: 20 }
 api: { listen: 127.0.0.1:8780 }
 notify:

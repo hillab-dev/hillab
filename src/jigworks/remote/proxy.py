@@ -14,7 +14,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import time
 from collections.abc import Callable
 from typing import Any
 
@@ -109,6 +108,7 @@ def add_station_proxy(
             body = await request.json()
             if str(body.get("station", "")).replace("~", "/") != st.qualified_id:
                 raise GrantError(403, "not_leased", "the lease must be for the URL's station")
+            grant.touch()
             payload = json.dumps(
                 {"station": st.qualified_id, "holder": f"{grant.kind} {attempt}"}
             ).encode()
@@ -136,6 +136,8 @@ def add_station_proxy(
             token = lease_token(grant, st.qualified_id, lease_id)
             timeout = protocol.HEARTBEAT_S if op == "heartbeat" else OP_TIMEOUT_S
             payload = await request.body() or b"{}"
+            if op != "heartbeat":
+                grant.touch()
             if op.endswith("/call") and _flashes(payload):
                 grant.changed = True  # the station's canary runs when a lease ends
             status, raw, ctype, _ = await asyncio.to_thread(
@@ -196,6 +198,7 @@ def add_station_proxy(
                     "stations",
                 )
             grant.uploaded += length
+            grant.touch()
             # streamed on as it arrives, never held (decision 0022, section 5)
             body = BodyReader(request.stream(), asyncio.get_running_loop())
             headers = {"Content-Length": str(length), "Content-Type": "application/octet-stream"}
@@ -257,7 +260,7 @@ def add_station_proxy(
             pass
         finally:
             grant.streams -= 1
-            grant.last_used = time.monotonic()
+            grant.touch()
             with contextlib.suppress(ValueError):
                 grant.on_revoke.remove(cut)
             for t in tasks:

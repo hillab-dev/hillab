@@ -178,4 +178,18 @@ maintainer's laptop on a network other than the coordinator's.
 
 ## 9. Decisions made during the work
 
-(None yet.)
+* **A lease says whether it is driven only through the proxy** (`via_proxy` on `POST /leases`;
+  `lab lease --url` sets it). Only such a lease skips the canary when it didn't flash, and only
+  it has the idle timeout: a lease taken on the coordinator's own host (`lab lease` without
+  `--url`, the MCP server's `lease_station` for someone at the bench) can drive the station
+  without the proxy, so the proxy can't tell what it did. Those keep the canary after every
+  lease, as before.
+* **A station the coordinator serves itself** (no agent) is refused a `via_proxy` lease, with a
+  message saying to lease it on the coordinator's host. The proxy forwards to agents only.
+* **Heartbeats don't count as use** for the idle timeout, neither the lease's nor the agent
+  lease's; an open console stream does. A `lab lease` shell opens its consoles, so it isn't
+  idle while it runs; `--hold` (the default with no terminal) opens nothing.
+* **The MCP server's `lease_station` drops the token** from what it returns: the lease is for a
+  person at the bench, and the token has no business in a conversation.
+* **A second upload of the same image waits for the first** (step 1's fix): two attempts send
+  one image to one agent at once in a fan-out, and the store refusing the second broke it.

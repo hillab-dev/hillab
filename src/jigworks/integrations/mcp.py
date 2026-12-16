@@ -309,7 +309,8 @@ def build_server(client: DaemonClient) -> tuple[Any, OpenLeases]:
             body["by"] = f"{getpass.getuser()} (mcp)"
         res = await call(client.post, "/leases", body, timeout=300)
         leases.add(res["lease_id"], res["station"])
-        return res
+        # the proxy's token stays out of the conversation: this lease is for the bench
+        return {k: v for k, v in res.items() if k not in ("token", "proxy", "station_config")}
 
     @server.tool(annotations=writes)
     async def end_lease(lease_id: str) -> dict[str, Any]:

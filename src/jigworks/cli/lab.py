@@ -538,7 +538,38 @@ Station {sid} is yours until {until} (lease {lid}).
   station      the station handle; station.dut, station.node("role")
   dut          the dut node: dut.power.cycle(), dut.console.expect("..."), dut.reset()
   flash(path)  flash a .hex/.bin/.elf on the dut (guardrails apply)
-Exit (Ctrl-D) to give it back; it's reflashed with its canary before the next job."""
+Exit (Ctrl-D) to give it back{after}."""
+
+HOLD_BANNER = """\
+Station {sid} is yours until {until} (lease {lid}).
+From another terminal: jigworks lab console|power|flash|reset {short}
+Ctrl-C to give it back{after}."""
+
+UrlOpt = Annotated[
+    str | None,
+    typer.Option(
+        "--url",
+        envvar="JIGWORKS_URL",
+        help="A coordinator's API, to lease one of its stations from this machine "
+        "(JIGWORKS_TOKEN or `jigworks login`). Default: this machine's daemon.",
+    ),
+]
+
+
+def _coordinator(url: str):
+    """A client for the coordinator at ``url``, with this machine's credential for it."""
+    from jigworks.sched.client import DaemonClient, check_transport, credential_for
+
+    credential = credential_for(url)
+    if not credential:
+        typer.echo(
+            f"no credentials for {url}: set JIGWORKS_TOKEN or run `jigworks login {url}`", err=True
+        )
+        raise typer.Exit(2)
+    warning = check_transport(url, credential)
+    if warning:
+        typer.echo(warning, err=True)
+    return DaemonClient(None, url=url, token=credential)
 
 
 @lab_app.command("lease")
@@ -548,37 +579,79 @@ def lab_lease(
     command: Annotated[
         str | None, typer.Option("--command", "-c", help="Run this Python instead of a shell.")
     ] = None,
+    hold: Annotated[
+        bool,
+        typer.Option(
+            "--hold",
+            help="Hold the lease with no shell, for `jigworks lab console|power|flash|reset` "
+            "from other terminals (the default without a terminal).",
+        ),
+    ] = False,
+    url: UrlOpt = None,
     inventory: InvOpt = None,
     home: HomeOpt = None,
 ) -> None:
-    """Lease a station and drop into a Python shell with its handle."""
+    """Lease a station and drop into a Python shell with its handle, or hold it.
+
+    With --url the station is a coordinator's, driven from this machine through its station
+    proxy: its canary runs at the end only if the lease flashed it, and the lease ends after
+    the coordinator's leases.idle (30 minutes) unused.
+    """
     import getpass
+    import sys
     import threading
     import time
 
+    from jigworks.remote import held
     from jigworks.sched.client import DaemonClient, DaemonError
     from jigworks.sched.operator import OperatorError, give_back, take
     from jigworks.util.timefmt import parse_duration
 
-    h, inv = _inventory(inventory, home)
-    h.ensure()
     seconds = parse_duration(duration)
     by = getpass.getuser()
-    client = DaemonClient(h)
     stop = threading.Event()
     lost = threading.Event()
+    hold = hold or (command is None and not sys.stdin.isatty())
+    if url is not None:
+        h = Home.resolve(home)
+        client = _coordinator(url)
+        coordinator = url.rstrip("/")
+        inv = None
+    else:
+        h, inv = _inventory(inventory, home)
+        h.ensure()
+        client = DaemonClient(h)
+        coordinator = f"unix:{h.socket}"
+    through_daemon = url is not None or client.alive()
+    record: dict[str, Any] | None = None
 
-    if client.alive():
+    if through_daemon:
+        body: dict[str, Any] = {
+            "selector": selector,
+            "seconds": seconds,
+            "via_proxy": url is not None,
+        }
+        if url is None:
+            body["by"] = by
         try:
-            res = client.post(  # may run an idle canary first
-                "/leases",
-                {"selector": selector, "seconds": seconds, "by": by},
-                timeout=CANARY_WAIT_S,
-            )
+            res = client.post("/leases", body, timeout=CANARY_WAIT_S)  # may run a canary first
         except DaemonError as e:
             typer.echo(str(e), err=True)
             raise typer.Exit(1) from e
+        except OSError as e:
+            typer.echo(f"can't reach {url}: {e}", err=True)
+            raise typer.Exit(2) from e
         lid, sid = res["lease_id"], res["station"]
+        record = {
+            "lease_id": lid,
+            "station": sid,
+            "coordinator": coordinator,
+            "token": res.get("token", ""),
+            "proxy": res.get("proxy", ""),
+            "station_config": res.get("station_config", {}),
+            "until": time.time() + seconds,
+        }
+        held.record(record)
 
         def beat() -> None:
             while not stop.wait(15):
@@ -586,8 +659,10 @@ def lab_lease(
                     client.post(f"/leases/{lid}/heartbeat", {})
                 except DaemonError:
                     lost.set()
-                    typer.echo(f"\nlease {lid} ended (out of time or revoked)", err=True)
+                    typer.echo(f"\nlease {lid} ended (out of time, idle or revoked)", err=True)
                     return
+                except OSError:
+                    continue  # the coordinator's out of reach: its sweeper decides
 
         def end() -> str:
             try:
@@ -595,11 +670,12 @@ def lab_lease(
                 return client.post(f"/leases/{lid}/end", {}, timeout=CANARY_WAIT_S).get(
                     "state", "?"
                 )
-            except DaemonError as e:
+            except (DaemonError, OSError) as e:
                 return f"? ({e})"
 
         writer = None
     else:
+        assert inv is not None
         writer = _writer(h, "lab lease")
         try:
             _, book, cfg = _offline_book(h, inv)
@@ -639,13 +715,39 @@ def lab_lease(
 
     threading.Thread(target=beat, daemon=True).start()
     failed = False
+    after = (
+        ": its canary runs if you flashed it"
+        if url is not None
+        else "; it's reflashed with its canary before the next job"
+    )
     try:
-        _lease_shell(h, inv.get(sid), lid, sid, seconds, command)
+        if hold:
+            _hold(lid, sid, seconds, after, lost)
+        else:
+
+            def opener():
+                from jigworks.station.handle import open_station
+
+                attachments = h.work / "leases" / lid
+                attachments.mkdir(parents=True, exist_ok=True)
+                if url is not None:
+                    from jigworks.remote.client import open_remote_station
+
+                    assert record is not None
+                    return open_remote_station(
+                        held.station(record), attachments=attachments, holder=by
+                    )
+                assert inv is not None
+                return open_station(inv.get(sid), attachments=attachments)
+
+            _lease_shell(opener, lid, sid, seconds, command, after)
     except Exception as e:  # -c code, or the station wouldn't open: still give it back
         typer.echo(f"error: {type(e).__name__}: {e}", err=True)
         failed = True
     finally:
         stop.set()
+        if record is not None:
+            held.forget(lid)
         state = end()
         if writer is not None:
             writer.release()
@@ -654,16 +756,35 @@ def lab_lease(
         raise typer.Exit(1)
 
 
-def _lease_shell(h: Home, station, lid: str, sid: str, seconds: float, command) -> None:
+def _hold(lid: str, sid: str, seconds: float, after: str, lost) -> None:
+    """Hold the lease until Ctrl-C, a SIGTERM, or its end."""
+    import signal
+    from datetime import datetime, timedelta
+
+    def interrupt(*_: Any) -> None:
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGTERM, interrupt)
+    until = (datetime.now() + timedelta(seconds=seconds)).strftime("%H:%M")
+    typer.echo(
+        HOLD_BANNER.format(sid=sid, until=until, lid=lid, short=sid.split("/", 1)[-1], after=after)
+    )
+    try:
+        while not lost.wait(1):
+            pass
+    except KeyboardInterrupt:
+        typer.echo("")
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+def _lease_shell(opener, lid: str, sid: str, seconds: float, command, after: str) -> None:
     import code
     from datetime import datetime, timedelta
 
     from jigworks.station.drivers.base import FlashImage
-    from jigworks.station.handle import open_station
 
-    attachments = h.work / "leases" / lid
-    attachments.mkdir(parents=True, exist_ok=True)
-    handle = open_station(station, attachments=attachments)
+    handle = opener()
     try:
         try:
             dut = handle.dut
@@ -681,7 +802,9 @@ def _lease_shell(h: Home, station, lid: str, sid: str, seconds: float, command) 
             return
         until = (datetime.now() + timedelta(seconds=seconds)).strftime("%H:%M")
         code.interact(
-            banner=LEASE_BANNER.format(sid=sid, until=until, lid=lid), local=ns, exitmsg=""
+            banner=LEASE_BANNER.format(sid=sid, until=until, lid=lid, after=after),
+            local=ns,
+            exitmsg="",
         )
     finally:
         handle.close()

@@ -117,6 +117,15 @@ class HealthConfig(BaseModel):
     notify_command: str | None = None
 
 
+class LeasesConfig(BaseModel):
+    """Interactive leases (decision 0022)."""
+
+    model_config = ConfigDict(extra="forbid")
+    # a lease driven through the station proxy ends after this long with no operation and no
+    # open stream; null: only its time and its heartbeats end it
+    idle: str | int | None = "30m"
+
+
 class WorkerConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     host: int = 2
@@ -389,6 +398,7 @@ class Config(BaseModel):
     repos: list[RepoConfig] = Field(default_factory=list)
     workers: WorkerConfig = Field(default_factory=WorkerConfig)
     health: HealthConfig = Field(default_factory=HealthConfig)
+    leases: LeasesConfig = Field(default_factory=LeasesConfig)
     adapters: AdaptersConfig = Field(default_factory=AdaptersConfig)
     report: ReportConfig = Field(default_factory=ReportConfig)
     api: ApiConfig = Field(default_factory=ApiConfig)

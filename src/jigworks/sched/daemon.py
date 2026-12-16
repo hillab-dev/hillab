@@ -382,11 +382,20 @@ class Daemon:
         *,
         by: str,
         seconds: float,
+        via_proxy: bool = False,
         labs: list[str] | None = None,
         principal: Any = None,
     ) -> dict[str, Any]:
         """See ``leasing.start``."""
-        return leasing.start(self, selector, by=by, seconds=seconds, labs=labs, principal=principal)
+        return leasing.start(
+            self,
+            selector,
+            by=by,
+            seconds=seconds,
+            via_proxy=via_proxy,
+            labs=labs,
+            principal=principal,
+        )
 
     def lease_station(self, lease_id: str) -> str | None:
         """See ``leasing.leased_station``."""
