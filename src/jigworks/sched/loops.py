@@ -97,6 +97,7 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
             health=dm.health if inventory is dm.inventory else None,
             connected_workers=lambda: agents.connected_workers(dm, run_project),
             grants=dm.grants,
+            links=dm.tunnels.link,
             proxy_url=unix_url(dm.home.socket),
         )
         engine.publish_http = dm.publish_http

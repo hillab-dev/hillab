@@ -299,9 +299,14 @@ class Daemon:
                 for sid, i in self.stations.info.items()
             },
             "leases": self.state.active_leases(),
-            "agents": {n: a.to_json() for n, a in sorted(self.agents.items())},
+            "agents": {n: self.agent_json(n, a) for n, a in sorted(self.agents.items())},
             **plugins.status(self),  # audit; fair share's "share"
         }
+
+    def agent_json(self, name: str, agent: Any) -> dict[str, Any]:
+        """A registration with its link quality (decision 0022): measured on a tunnel only."""
+        stats = self.tunnels.link(name)
+        return {**agent.to_json(), "quality": stats.to_json() if stats else {"measured": False}}
 
     def requalify(
         self, station: str, *, cycles: int | None = None, principal: Any = None

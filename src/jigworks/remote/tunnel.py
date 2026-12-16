@@ -9,6 +9,10 @@ network, and the messages don't change: only the transport turns around.
 Over the WebSocket, binary messages carry streams: a 5-byte header (kind, stream id) and data.
 The coordinator opens a stream for each connection it accepts (``OPEN``); either side sends
 ``DATA``, then ``EOF`` when its side has nothing more to send; ``CLOSE`` aborts a stream.
+
+``PING`` (protocol 3): the coordinator sends one every ``link.PING_S`` with a sequence number
+in the stream id's place; the agent answers ``PONG`` with the same number at once. The echoes
+give the link's RTT, jitter and loss (``remote/link.py``, decision 0022).
 """
 
 from __future__ import annotations
@@ -26,7 +30,7 @@ from fastapi import WebSocket  # at module level: FastAPI resolves the route's a
 
 log = logging.getLogger(__name__)
 
-OPEN, DATA, EOF, CLOSE = 1, 2, 3, 4
+OPEN, DATA, EOF, CLOSE, PING, PONG = 1, 2, 3, 4, 5, 6
 HEADER = struct.Struct(">BI")
 CHUNK = 64 * 1024
 QUEUE = 64  # chunks buffered per stream before the tunnel waits for that stream's reader
@@ -115,6 +119,7 @@ class Mux:
         self._lock = asyncio.Lock()
         self.streams: dict[int, Stream] = {}
         self._spawned: set[asyncio.Task[Any]] = set()
+        self.on_pong: Callable[[int], None] | None = None
 
     async def send(self, kind: int, sid: int, data: bytes = b"") -> None:
         async with self._lock:
@@ -133,6 +138,13 @@ class Mux:
         if len(msg) < HEADER.size:
             return
         kind, sid = HEADER.unpack_from(msg)
+        if kind == PING:  # echoed at once: its time is the link's
+            await self.send(PONG, sid)
+            return
+        if kind == PONG:
+            if self.on_pong is not None:
+                self.on_pong(sid)
+            return
         if kind == OPEN:
             self.on_open(sid)
             return
@@ -161,7 +173,10 @@ class _Endpoint:
     """An agent's port on the coordinator's localhost; kept across the agent's reconnects."""
 
     def __init__(self, name: str):
+        from jigworks.remote.link import LinkStats
+
         self.name = name
+        self.link = LinkStats()  # across reconnects: a dropped tunnel's pings count as lost
         self.port = 0
         self.mux: Mux | None = None
         self._close_ws: Callable[[], Awaitable[None]] | None = None
@@ -204,16 +219,30 @@ class _Endpoint:
             with contextlib.suppress(Exception):
                 await old()
         mux = self.mux = Mux(send)
+        mux.on_pong = self.link.echoed
         self._close_ws = close
         log.info("agent %s: tunnel connected (%s)", self.name, self.url)
+        pinger = asyncio.create_task(self._ping(mux))
         try:
             while (msg := await recv()) is not None:
                 await mux.dispatch(msg)
         finally:
+            pinger.cancel()
             if self.mux is mux:
                 self.mux, self._close_ws = None, None
                 log.info("agent %s: tunnel closed", self.name)
             mux.close_all()
+
+    async def _ping(self, mux: Mux) -> None:
+        from jigworks.remote.link import PING_S
+
+        while True:
+            seq = self.link.sent()
+            try:
+                await mux.send(PING, seq & 0xFFFFFFFF)
+            except Exception:
+                return
+            await asyncio.sleep(PING_S)
 
     def close(self) -> None:
         if self._server is not None:
@@ -233,6 +262,12 @@ class TunnelHub:
         """The agent's URL on this host while its tunnel is connected, else None."""
         ep = self._endpoints.get(name)
         return ep.url if ep is not None and ep.mux is not None else None
+
+    def link(self, name: str) -> Any:
+        """The agent's ``LinkStats``; None for an agent that never dialed out (its link isn't
+        measured)."""
+        ep = self._endpoints.get(name)
+        return ep.link if ep is not None else None
 
     async def serve(
         self,

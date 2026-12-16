@@ -328,7 +328,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         return (
             status(token)["agents"]
             if not token.local
-            else {n: a.to_json() for n, a in sorted(daemon.agents.items())}
+            else {n: daemon.agent_json(n, a) for n, a in sorted(daemon.agents.items())}
         )
 
     @r.get("/agents")

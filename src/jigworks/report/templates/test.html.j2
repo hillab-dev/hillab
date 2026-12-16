@@ -29,7 +29,7 @@
 {% if latest %}
 <h2>Latest attempt · run <a href="../runs/{{ latest.run_id }}.html" class="mono">{{ latest.run_id }}</a> · attempt {{ latest.attempt }} · {{ status(latest.status) }}</h2>
 <div class="card">
-  <div class="muted">{% if latest.station_id %}station {{ latest.station_id }} · {% endif %}{% if latest.dut_id %}DUT {{ latest.dut_id }} · {% endif %}{{ latest.target or '' }} · {{ latest.duration_ms }} ms{% if latest.artifact %} · <span class="mono">{{ latest.artifact[:19] }}</span>{% endif %}</div>
+  <div class="muted">{% if latest.station_id %}station {{ latest.station_id }} · {% endif %}{% if latest.dut_id %}DUT {{ latest.dut_id }} · {% endif %}{{ latest.target or '' }} · {{ latest.duration_ms }} ms{% if latest.artifact %} · <span class="mono">{{ latest.artifact[:19] }}</span>{% endif %}{% for agent, l in ((latest.environment or {}).get('link') or {}).items() %} · link to {{ agent }}: rtt {{ l.rtt_ms }} ms (max {{ l.rtt_max_ms }}), jitter up to {{ l.jitter_max_ms }} ms, loss {{ ((l.loss or 0) * 100)|round(1) }}%{% endfor %}</div>
   {% if latest.message %}<pre class="mono">{{ latest.message }}</pre>{% endif %}
   {% if repro %}<div class="muted">Reproduce: <span class="mono">{{ repro }}</span></div>{% endif %}
 </div>

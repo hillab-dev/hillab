@@ -9,6 +9,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 
@@ -26,6 +27,7 @@ class Loopback:
     inventory_dir: Path  # the coordinator's view: stations with an `agent:` block
     server: uvicorn.Server
     net: NetFault | None = None  # between the coordinator and the agent, when asked for
+    hub: Any = None  # the tunnel's hub (a TunnelHub), when the agent dials out
 
     @property
     def inventory(self) -> Inventory:
@@ -106,7 +108,7 @@ def loopback_agent(
         },
     )
     try:
-        yield Loopback(agent, url, out, server, net)
+        yield Loopback(agent, url, out, server, net, hub.hub if hub is not None else None)
     finally:
         if net is not None:
             net.close()

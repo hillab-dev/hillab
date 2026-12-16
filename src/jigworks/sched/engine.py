@@ -88,11 +88,14 @@ class Engine:
         health: HealthKeeper | None = None,
         connected_workers: Callable[[], list[Any]] | None = None,
         grants: Any = None,
+        links: Any = None,
         proxy_url: str | None = None,
     ):
         # The station proxy (decision 0015): with a daemon, attempts reach agents' stations
         # through it with an attempt token (remote/grants.py), never with an agent's key.
         self.grants = grants
+        # an agent's link quality by name (remote/link.LinkStats, or None: not measured)
+        self.links = links
         self.proxy_url = proxy_url
         # the workers connected now (remote/workerclient.WorkerClient; the daemon's)
         self.connected_workers = connected_workers or (lambda: [])

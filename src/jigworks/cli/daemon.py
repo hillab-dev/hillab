@@ -214,7 +214,7 @@ def status(
         typer.echo(
             f"  agent   {n:<28} {ag['link']:<11} "
             f"{'tunnel' if ag.get('tunnel') else ag['url']}  seen {ag['last_seen_s']:g}s ago"
-            f"  {len(ag['stations'])} stations"
+            f"  {len(ag['stations'])} stations" + _quality(ag.get("quality"))
         )
         if ag.get("profile"):
             from jigworks.placement import describe_profile
@@ -311,3 +311,15 @@ def with_listen(config: Config, listen: str) -> Config:
 def without_mirror(config: Config) -> Config:
     """``config`` with no ``store.mirror`` (``daemon --no-mirror``)."""
     return config.model_copy(update={"store": config.store.model_copy(update={"mirror": None})})
+
+
+def _quality(q: dict[str, Any] | None) -> str:
+    """An agent's link quality for `jigworks status` (decision 0022)."""
+    if not q:
+        return ""
+    if not q.get("measured"):
+        return "  link not measured"
+    return (
+        f"  rtt {q['rtt_ewma_ms']:g} ms (max {q['rtt_max_ms'] or 0:g})"
+        f"  jitter {q['jitter_ms']:g} ms  loss {q['loss'] * 100:g}%"
+    )

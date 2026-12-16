@@ -381,6 +381,8 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
             sched_state.end_lease(lease_id)
             audit_lease("lease.released", lease_id, leased, p, js, n, eng.config)
     record = result.record
+    if stamp_link(eng, record, leased):
+        eng.results.write_record(record)
     writes = [
         m.value
         for ph in record.phases
@@ -403,6 +405,35 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
     with eng._cv:
         js.attempts.append(record)
         after_attempt(eng, p, js, record)
+
+
+def stamp_link(eng: Engine, record: TestRecord, leased: list[Station]) -> bool:
+    """The links to the attempt's agents while it ran, in ``environment.link`` (by agent), and
+    a ``link_jitter`` note when one jittered past the console's playout buffer (decision 0022,
+    section 4: a note, the verdict stands). False if no link was measured."""
+    if eng.links is None:
+        return False
+    from jigworks.remote.client import PLAYOUT_S
+    from jigworks.remote.link import jitter_note
+
+    start = time.monotonic() - record.duration_ms / 1000
+    seen: dict[str, Any] = {}
+    for st in leased:
+        if st.agent is None or st.agent.name in seen:
+            continue
+        stats = eng.links(st.agent.name)
+        got = stats.since(start) if stats is not None else None
+        if got is not None:
+            seen[st.agent.name] = got
+    if not seen:
+        return False
+    record.environment["link"] = seen
+    for name, got in seen.items():
+        if (note := jitter_note(got, PLAYOUT_S)) is not None:
+            record.diagnoses.append(
+                DiagnosisRecord(code="link_jitter", kind="info", message=f"agent {name}: {note}")
+            )
+    return True
 
 
 def proxy(

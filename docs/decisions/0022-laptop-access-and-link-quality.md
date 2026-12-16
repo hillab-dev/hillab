@@ -196,5 +196,10 @@ maintainer's laptop on a network other than the coordinator's.
   its own, `lab power on` would undo itself. The proxy keeps the first agent lease a lease grant
   opens, hands it to every later command, ignores their `end`, and the coordinator heartbeats it
   between commands (the agent gives up after `LOST_S`). It ends with the interactive lease.
+* **`environment.link` is keyed by agent** (`{"bench1": {"rtt_ms", "rtt_max_ms", "jitter_ms",
+  "jitter_max_ms", "loss", "pings"}}`): an attempt on several stations can span agents. The
+  `link_jitter` note compares `jitter_max_ms` with the console's playout buffer (250 ms).
+* **Only tunnels are measured.** The ping frame rides the tunnel; an agent the coordinator
+  reaches at a URL shows "not measured". Every agent in this lab dials out.
 * **A second upload of the same image waits for the first** (step 1's fix): two attempts send
   one image to one agent at once in a fan-out, and the store refusing the second broke it.
