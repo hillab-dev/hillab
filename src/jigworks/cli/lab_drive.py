@@ -70,17 +70,18 @@ def _open_held(rec: dict[str, Any], inventory: Path | None, home: Path | None, b
     from jigworks.remote.client import open_remote_station
     from jigworks.station.handle import open_station
 
+    if rec.get("shell") and str(rec.get("coordinator", "")).startswith("unix:"):
+        # a local shell lease opened the station itself (its serial port, its own agent lease)
+        typer.echo(
+            f"{rec['station']} is open in the shell of `jigworks lab lease`: use it there, "
+            "or hold the lease with --hold to drive it from other terminals",
+            err=True,
+        )
+        raise typer.Exit(1)
     if not rec.get("agent", True):
         # a station this machine's daemon serves itself: open it here, as its holder would
         if not str(rec.get("coordinator", "")).startswith("unix:"):
             typer.echo(f"{rec['station']} isn't reachable from this machine", err=True)
-            raise typer.Exit(1)
-        if rec.get("shell"):  # its drivers (a serial port) are open in the holder's shell
-            typer.echo(
-                f"{rec['station']} is open in the shell of `jigworks lab lease`: use it there, "
-                "or hold the lease with --hold to drive it from other terminals",
-                err=True,
-            )
             raise typer.Exit(1)
         from jigworks.cli.lab import _inventory
 

@@ -207,9 +207,9 @@ maintainer's laptop on a network other than the coordinator's.
   always did (the guide says so).
 * **From the review:** a node operation other than a read (`oeqa`, say) counts as changing the
   board, like a flash or erase; reset and power don't. `lab lease` holds only with `--hold`
-  (piped stdin still runs in its shell), and `--hold` needs a daemon or `--url`. A lease taken
-  on the coordinator's host opens an agent's station through the proxy too, so its shell and
-  other terminals share one agent lease; a station the coordinator serves itself can't be
-  driven from another terminal while a shell has it open.
+  (piped stdin still runs in its shell), and `--hold` needs a daemon or `--url`. A shell lease
+  taken on the coordinator's host opens the station itself, so other terminals can't drive it
+  while the shell is open (they'd need a second agent lease or the same serial port); with
+  `--hold` they share the lease's one agent lease through the proxy.
 * **A second upload of the same image waits for the first** (step 1's fix): two attempts send
   one image to one agent at once in a fan-out, and the store refusing the second broke it.

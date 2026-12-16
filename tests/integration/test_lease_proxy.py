@@ -327,15 +327,16 @@ def echo():
 @pytest.fixture
 def forwarding(home, fake_lab, echo, tmp_path, monkeypatch):
     """The coordinator, its nrf-a allowing forwards to the echo server's port."""
+    import json
     import shutil
 
-    import yaml
+    from jigworks.util.yamlio import load_yaml
 
     lab = tmp_path / "fwd_lab"
     shutil.copytree(FIXTURES / "fake_lab", lab)
-    doc = yaml.safe_load((lab / "stations.yaml").read_text())
+    doc = load_yaml(lab / "stations.yaml").data
     doc["stations"][0]["devices"][0]["forward"] = {"address": "127.0.0.1", "ports": [echo]}
-    (lab / "stations.yaml").write_text(yaml.safe_dump(doc))
+    (lab / "stations.yaml").write_text(json.dumps(doc))  # JSON is YAML
     with _serve(home, Inventory.load(lab), tmp_path, monkeypatch) as got:
         yield got
 
@@ -450,6 +451,7 @@ def test_a_station_open_in_a_shell_isnt_driven_from_another_terminal(tmp_path):
 
     from jigworks.cli.lab_drive import _open_held
 
-    rec = {"station": "lab/a", "coordinator": "unix:/x.sock", "agent": False, "shell": True}
-    with pytest.raises(typer.Exit):
-        _open_held(rec, None, tmp_path, "me", False)
+    for agent in (False, True):
+        rec = {"station": "lab/a", "coordinator": "unix:/x.sock", "agent": agent, "shell": True}
+        with pytest.raises(typer.Exit):
+            _open_held(rec, None, tmp_path, "me", False)

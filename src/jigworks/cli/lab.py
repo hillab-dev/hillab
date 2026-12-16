@@ -722,11 +722,10 @@ def _leased(
     def opener(open_consoles: bool = True):
         attachments = h.work / "leases" / lid
         attachments.mkdir(parents=True, exist_ok=True)
-        if rec is not None and rec.get("agent", True) and rec.get("token"):
-            # through the station proxy (a coordinator's, or this machine's daemon's), so every
-            # terminal on this lease shares its one agent lease
+        if url is not None:
             from jigworks.remote.client import open_remote_station
 
+            assert rec is not None
             return open_remote_station(
                 held.station(rec), attachments=attachments, holder=by, open_consoles=open_consoles
             )
