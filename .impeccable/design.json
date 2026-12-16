@@ -1,0 +1,861 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T00:05:33+00:00",
+  "title": "Design System: Jigworks",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Aisle Yellow",
+        "canonical": "#ffd400",
+        "cssVar": "--aisle",
+        "tonalRamp": [
+          "#0f0b00",
+          "#2e2400",
+          "#4f4108",
+          "#745f05",
+          "#9a8018",
+          "#c0a333",
+          "#dec97e",
+          "#fcefbf"
+        ]
+      },
+      "on-primary": {
+        "role": "primary",
+        "displayName": "Ink on Aisle",
+        "canonical": "#141414",
+        "cssVar": "--on-aisle",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "aisle-soft": {
+        "role": "primary",
+        "displayName": "Aisle Soft",
+        "canonical": "#fff3b0",
+        "cssVar": "--aisle-soft",
+        "tonalRamp": [
+          "#0e0b00",
+          "#2b2507",
+          "#4a4218",
+          "#6c6229",
+          "#8e834b",
+          "#aea679",
+          "#d0caa8",
+          "#f3efd9"
+        ],
+        "dark": "#3a3410"
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Swept Concrete",
+        "canonical": "#f4f4f1",
+        "cssVar": "--ground",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#61615f",
+          "#828280",
+          "#a5a5a3",
+          "#c9c9c8",
+          "#eeeeed"
+        ],
+        "dark": "#121211"
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#ffffff",
+        "cssVar": "--surface",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ],
+        "dark": "#1c1c1a"
+      },
+      "surface-sunk": {
+        "role": "neutral",
+        "displayName": "Sunk",
+        "canonical": "#ecece8",
+        "cssVar": "--surface-sunk",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#61615e",
+          "#82827f",
+          "#a5a5a2",
+          "#c9c9c7",
+          "#eeeeed"
+        ],
+        "dark": "#262624"
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#dcdcd8",
+        "cssVar": "--rule",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#61615e",
+          "#82827f",
+          "#a5a5a2",
+          "#c9c9c7",
+          "#eeeeed"
+        ],
+        "dark": "#34342f"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#141414",
+        "cssVar": "--ink",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ],
+        "dark": "#f2f2ee"
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#55555a",
+        "cssVar": "--ink-muted",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#252527",
+          "#424245",
+          "#616165",
+          "#828287",
+          "#a4a4a9",
+          "#c9c9cc",
+          "#eeeef0"
+        ],
+        "dark": "#a3a39c"
+      },
+      "tape-passed": {
+        "role": "status",
+        "displayName": "Finished Green",
+        "canonical": "#00a651",
+        "cssVar": "--tape-passed",
+        "tonalRamp": [
+          "#001004",
+          "#002e12",
+          "#0a5026",
+          "#047538",
+          "#1b9b4f",
+          "#66bb7d",
+          "#9ddbab",
+          "#d2fbdb"
+        ]
+      },
+      "tape-failed": {
+        "role": "status",
+        "displayName": "Rework Red",
+        "canonical": "#e4002b",
+        "cssVar": "--tape-failed",
+        "tonalRamp": [
+          "#1e0002",
+          "#4d0008",
+          "#7d0d18",
+          "#b60922",
+          "#e6343e",
+          "#fd7470",
+          "#ffb2ad",
+          "#fee9e7"
+        ]
+      },
+      "tape-broken": {
+        "role": "status",
+        "displayName": "Lab Blue",
+        "canonical": "#0062e0",
+        "cssVar": "--tape-broken",
+        "tonalRamp": [
+          "#000924",
+          "#002155",
+          "#093d89",
+          "#0759c9",
+          "#337df0",
+          "#6fa5fa",
+          "#aacbfd",
+          "#e6effe"
+        ]
+      },
+      "tape-suspect": {
+        "role": "status",
+        "displayName": "Inspection Orange",
+        "canonical": "#ff7a00",
+        "cssVar": "--tape-suspect",
+        "tonalRamp": [
+          "#180600",
+          "#3e1901",
+          "#692f02",
+          "#96480d",
+          "#ca6003",
+          "#e88950",
+          "#fbb892",
+          "#feeadf"
+        ]
+      },
+      "tape-neutral": {
+        "role": "status",
+        "displayName": "Idle Grey",
+        "canonical": "#8c8c88",
+        "cssVar": "--tape-neutral",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252523",
+          "#424240",
+          "#61615e",
+          "#82827f",
+          "#a5a5a2",
+          "#c9c9c7",
+          "#eeeeed"
+        ]
+      },
+      "tape-error": {
+        "role": "status",
+        "displayName": "Error Ink",
+        "canonical": "#141414",
+        "cssVar": "--tape-error",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ],
+        "dark": "#f2f2ee"
+      },
+      "on-tape-error": {
+        "role": "status",
+        "displayName": "Label on Error Ink",
+        "canonical": "#ffffff",
+        "cssVar": "--on-tape-error",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ],
+        "dark": "#141414"
+      },
+      "on-tape-bright": {
+        "role": "status",
+        "displayName": "Ink Label on Bright Tape",
+        "canonical": "#141414",
+        "cssVar": "--on-tape-bright",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "on-tape-deep": {
+        "role": "status",
+        "displayName": "White Label on Deep Tape",
+        "canonical": "#ffffff",
+        "cssVar": "--on-tape-deep",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "text-passed": {
+        "role": "status-text",
+        "displayName": "Finished Green, text",
+        "canonical": "#00703a",
+        "cssVar": "--text-passed",
+        "tonalRamp": [
+          "#001004",
+          "#022e15",
+          "#0e4f2a",
+          "#1f7342",
+          "#469562",
+          "#79b68b",
+          "#a9d6b5",
+          "#daf7e1"
+        ],
+        "dark": "#3fd38a"
+      },
+      "text-failed": {
+        "role": "status-text",
+        "displayName": "Rework Red, text",
+        "canonical": "#c8001f",
+        "cssVar": "--text-failed",
+        "tonalRamp": [
+          "#1e0101",
+          "#4c0207",
+          "#800010",
+          "#b50f1f",
+          "#de4242",
+          "#f67a73",
+          "#feb3ac",
+          "#fee9e7"
+        ],
+        "dark": "#ff6b78"
+      },
+      "text-broken": {
+        "role": "status-text",
+        "displayName": "Lab Blue, text",
+        "canonical": "#0055c4",
+        "cssVar": "--text-broken",
+        "tonalRamp": [
+          "#000924",
+          "#012154",
+          "#0a3d88",
+          "#195cbf",
+          "#3d7fe6",
+          "#70a5f9",
+          "#abcbfd",
+          "#e6effe"
+        ],
+        "dark": "#6ea8ff"
+      },
+      "text-suspect": {
+        "role": "status-text",
+        "displayName": "Inspection Orange, text",
+        "canonical": "#a84a00",
+        "cssVar": "--text-suspect",
+        "tonalRamp": [
+          "#190500",
+          "#3f1801",
+          "#6b2d00",
+          "#99450a",
+          "#bf6836",
+          "#da916b",
+          "#f3bb9e",
+          "#feeae0"
+        ],
+        "dark": "#ff9d4d"
+      },
+      "text-neutral": {
+        "role": "status-text",
+        "displayName": "Idle Grey, text",
+        "canonical": "#6b6b66",
+        "cssVar": "--text-neutral",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252523",
+          "#42423f",
+          "#61615d",
+          "#83837e",
+          "#a5a5a1",
+          "#c9c9c6",
+          "#eeeeec"
+        ],
+        "dark": "#a3a39c"
+      },
+      "dark.aisle-soft": {
+        "role": "primary",
+        "displayName": "Aisle Soft (dark)",
+        "canonical": "#3a3410",
+        "cssVar": "--aisle-soft",
+        "tonalRamp": [
+          "#0d0b04",
+          "#282515",
+          "#47432a",
+          "#686242",
+          "#898362",
+          "#aaa68b",
+          "#cdcab5",
+          "#f1efe1"
+        ]
+      },
+      "dark.ground": {
+        "role": "neutral",
+        "displayName": "Swept Concrete (dark)",
+        "canonical": "#121211",
+        "cssVar": "--ground",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252524",
+          "#424241",
+          "#616160",
+          "#828281",
+          "#a5a5a4",
+          "#c9c9c8",
+          "#eeeeee"
+        ]
+      },
+      "dark.surface": {
+        "role": "neutral",
+        "displayName": "Surface (dark)",
+        "canonical": "#1c1c1a",
+        "cssVar": "--surface",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252524",
+          "#424240",
+          "#61615f",
+          "#828280",
+          "#a5a5a3",
+          "#c9c9c8",
+          "#eeeeed"
+        ]
+      },
+      "dark.surface-sunk": {
+        "role": "neutral",
+        "displayName": "Sunk (dark)",
+        "canonical": "#262624",
+        "cssVar": "--surface-sunk",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252524",
+          "#424240",
+          "#61615f",
+          "#828280",
+          "#a5a5a3",
+          "#c9c9c8",
+          "#eeeeed"
+        ]
+      },
+      "dark.rule": {
+        "role": "neutral",
+        "displayName": "Rule (dark)",
+        "canonical": "#34342f",
+        "cssVar": "--rule",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252523",
+          "#42423e",
+          "#62625d",
+          "#83837d",
+          "#a5a5a1",
+          "#c9c9c6",
+          "#eeefec"
+        ]
+      },
+      "dark.ink": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "#f2f2ee",
+        "cssVar": "--ink",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#61615e",
+          "#82827f",
+          "#a5a5a2",
+          "#c9c9c7",
+          "#eeeeed"
+        ]
+      },
+      "dark.ink-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink (dark)",
+        "canonical": "#a3a39c",
+        "cssVar": "--ink-muted",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252522",
+          "#42423e",
+          "#62625c",
+          "#83837d",
+          "#a5a5a0",
+          "#c9c9c5",
+          "#efefec"
+        ]
+      },
+      "dark.tape-error": {
+        "role": "status",
+        "displayName": "Error Ink (dark)",
+        "canonical": "#f2f2ee",
+        "cssVar": "--tape-error",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252524",
+          "#424240",
+          "#61615e",
+          "#82827f",
+          "#a5a5a2",
+          "#c9c9c7",
+          "#eeeeed"
+        ]
+      },
+      "dark.on-tape-error": {
+        "role": "status",
+        "displayName": "Label on Error Ink (dark)",
+        "canonical": "#141414",
+        "cssVar": "--on-tape-error",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#252525",
+          "#424242",
+          "#616161",
+          "#828282",
+          "#a5a5a5",
+          "#c9c9c9",
+          "#eeeeee"
+        ]
+      },
+      "dark.text-passed": {
+        "role": "status-text",
+        "displayName": "Finished Green, text (dark)",
+        "canonical": "#3fd38a",
+        "cssVar": "--text-passed",
+        "tonalRamp": [
+          "#000f06",
+          "#002e18",
+          "#0b4f2f",
+          "#077446",
+          "#1e9a60",
+          "#5fbb87",
+          "#99dbb3",
+          "#d0fbdf"
+        ]
+      },
+      "dark.text-failed": {
+        "role": "status-text",
+        "displayName": "Rework Red, text (dark)",
+        "canonical": "#ff6b78",
+        "cssVar": "--text-failed",
+        "tonalRamp": [
+          "#1e0003",
+          "#490613",
+          "#781727",
+          "#aa2a3d",
+          "#d2505d",
+          "#eb8187",
+          "#feb2b4",
+          "#fee9e9"
+        ]
+      },
+      "dark.text-broken": {
+        "role": "status-text",
+        "displayName": "Lab Blue, text (dark)",
+        "canonical": "#6ea8ff",
+        "cssVar": "--text-broken",
+        "tonalRamp": [
+          "#010a1f",
+          "#0b2449",
+          "#1c4177",
+          "#2f60a8",
+          "#5082ce",
+          "#7da7e5",
+          "#abcbfb",
+          "#e5efff"
+        ]
+      },
+      "dark.text-suspect": {
+        "role": "status-text",
+        "displayName": "Inspection Orange, text (dark)",
+        "canonical": "#ff9d4d",
+        "cssVar": "--text-suspect",
+        "tonalRamp": [
+          "#170700",
+          "#3b1c01",
+          "#653300",
+          "#914d09",
+          "#be6a1c",
+          "#d8935f",
+          "#f2bd96",
+          "#ffeadc"
+        ]
+      },
+      "dark.text-neutral": {
+        "role": "status-text",
+        "displayName": "Idle Grey, text (dark)",
+        "canonical": "#a3a39c",
+        "cssVar": "--text-neutral",
+        "tonalRamp": [
+          "#0b0b0a",
+          "#252522",
+          "#42423e",
+          "#62625c",
+          "#83837d",
+          "#a5a5a0",
+          "#c9c9c5",
+          "#efefec"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display-lg": {
+        "displayName": "Display Large",
+        "purpose": "Docs h1 and specimen titles; 34px under 640px."
+      },
+      "display": {
+        "displayName": "Display",
+        "purpose": "App page titles."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headings, docs h2."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Zone legends, panel headings, h3."
+      },
+      "nav": {
+        "displayName": "Nav",
+        "purpose": "Header navigation tabs."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "App and report text; 72ch measure."
+      },
+      "body-docs": {
+        "displayName": "Body, docs",
+        "purpose": "Docs reading register; 68ch measure."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Tags, field labels, metadata."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Buttons, page tabs, admonition titles."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Identifiers, evidence, durations and counts."
+      }
+    },
+    "shadows": [],
+    "shadowsNote": "none: the system is flat. The focus ring is the only box-shadow and is a drawn line, recorded under focusRing.",
+    "focusRing": {
+      "value": "0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 0 0 7px var(--aisle)",
+      "purpose": "An ink line inside an aisle-yellow band, on :focus-visible with outline: none."
+    },
+    "stripes": [
+      {
+        "name": "stripe-quarantined",
+        "value": "repeating-linear-gradient(-45deg, var(--tape-failed) 0 6px, var(--surface) 6px 12px)",
+        "purpose": "quarantined station state"
+      },
+      {
+        "name": "stripe-drained",
+        "value": "repeating-linear-gradient(-45deg, var(--ink) 0 6px, var(--surface) 6px 12px)",
+        "purpose": "drained station state"
+      }
+    ],
+    "lineWeights": [
+      {
+        "name": "hairline",
+        "value": "1px"
+      },
+      {
+        "name": "outline",
+        "value": "2px"
+      },
+      {
+        "name": "tape",
+        "value": "5px"
+      },
+      {
+        "name": "tape-wide",
+        "value": "7px"
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-change",
+        "value": "160ms cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Button and link background and colour changes."
+      },
+      {
+        "name": "surface-enter",
+        "value": "200ms cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Surfaces entering."
+      },
+      {
+        "name": "tape-lay",
+        "value": "1200ms linear infinite",
+        "purpose": "The running tag's dashed border travelling; stands still under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "1000px"
+      }
+    ],
+    "sources": {
+      "tokens": "design/tokens.css",
+      "specimen": "design/specimen.html",
+      "glyphs": "design/icons/status.svg",
+      "logo": "design/logo/",
+      "fonts": "design/fonts/"
+    }
+  },
+  "components": [
+    {
+      "name": "Header with navigation",
+      "kind": "nav",
+      "refersTo": "header",
+      "description": "The aisle-yellow field in both themes, with the ink mark and Archivo nav tabs; active tab is a 5px ink underline.",
+      "html": "<header class=\"ds-header\"><span class=\"ds-brand\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M0 0 L7 0 L7 3 L3 3 L3 7 L0 7 Z M24 0 L17 0 L17 3 L21 3 L21 7 L24 7 Z M24 24 L17 24 L17 21 L21 21 L21 17 L24 17 Z M0 24 L7 24 L7 21 L3 21 L3 17 L0 17 Z M6 6 L18 6 L18 18 L6 18 Z\"/></svg><b>jigworks</b></span><nav class=\"ds-nav\"><a href=\"#\">Runs</a><a href=\"#\" aria-current=\"page\">Tests</a><a href=\"#\">Stations</a></nav></header>",
+      "css": ".ds-header { height: 56px; background: var(--aisle); color: var(--on-aisle); display: flex; align-items: stretch; gap: 32px; padding: 0 24px; } .ds-brand { display: flex; align-items: center; gap: 8px; font: 800 20px/1 var(--font-display); font-stretch: 118%; } .ds-nav { display: flex; } .ds-nav a { display: flex; align-items: center; padding: 5px 16px 0; font: 700 14px/1 var(--font-display); font-stretch: 118%; color: inherit; text-decoration: none; border-bottom: 5px solid transparent; } .ds-nav a:hover, .ds-nav a[aria-current] { border-bottom-color: currentColor; } .ds-nav a:focus-visible { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 0 0 7px var(--aisle); outline: none; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ink fill, square, 2px ink outline; hover turns aisle yellow.",
+      "html": "<button class=\"ds-btn\" type=\"button\">Re-run</button>",
+      "css": ".ds-btn { font: 700 14px/1 var(--font-text); padding: 10px 16px; border: 2px solid var(--ink); background: var(--ink); color: var(--ground); border-radius: 0; cursor: pointer; transition: background 160ms cubic-bezier(0.2,0,0,1), color 160ms cubic-bezier(0.2,0,0,1); } .ds-btn:hover { background: var(--aisle); color: var(--on-aisle); border-color: var(--on-aisle); } .ds-btn:active { background: var(--aisle-soft); color: var(--ink); } .ds-btn:focus-visible { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 0 0 7px var(--aisle); outline: none; } @media (prefers-reduced-motion: reduce) { .ds-btn { transition: none; } }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Surface fill, ink text and outline; hovers to aisle yellow.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Download logs</button>",
+      "css": ".ds-btn-secondary { font: 700 14px/1 var(--font-text); padding: 10px 16px; border: 2px solid var(--ink); background: var(--surface); color: var(--ink); border-radius: 0; cursor: pointer; transition: background 160ms cubic-bezier(0.2,0,0,1); } .ds-btn-secondary:hover { background: var(--aisle); color: var(--on-aisle); border-color: var(--on-aisle); } .ds-btn-secondary:active { background: var(--aisle-soft); } .ds-btn-secondary:focus-visible { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 0 0 7px var(--aisle); outline: none; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Rework red, only for actions that take boards out of service.",
+      "html": "<button class=\"ds-btn-danger\" type=\"button\">Drain station</button>",
+      "css": ".ds-btn-danger { font: 700 14px/1 var(--font-text); padding: 10px 16px; border: 2px solid var(--tape-failed); background: var(--tape-failed); color: var(--on-tape-deep); border-radius: 0; cursor: pointer; } .ds-btn-danger:hover { background: var(--surface); color: var(--text-failed); } .ds-btn-danger:active { background: var(--surface-sunk); color: var(--text-failed); } .ds-btn-danger:focus-visible { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 0 0 7px var(--aisle); outline: none; } .ds-btn-danger:disabled { background: transparent; color: var(--text-neutral); border: 2px dashed var(--tape-neutral); cursor: not-allowed; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Surface, 2px ink outline, 2px radius, 38px tall; error turns the border red with a message below.",
+      "html": "<label class=\"ds-field\">Filter tests<input class=\"ds-input\" placeholder=\"hil/ble_*\"></label><label class=\"ds-field\">Limit (ms)<input class=\"ds-input ds-input-error\" value=\"95…105ms\"><span class=\"ds-err\">Write it as 95 … 105, units in the unit field.</span></label>",
+      "css": ".ds-field { display: inline-grid; gap: 4px; font: var(--text-label); color: var(--ink); margin-right: 12px; vertical-align: top; } .ds-input { font: var(--text-body); color: var(--ink); background: var(--surface); border: 2px solid var(--ink); border-radius: 2px; height: 38px; padding: 0 12px; min-width: 220px; } .ds-input::placeholder { color: var(--ink-muted); } .ds-input:hover { background: var(--aisle-soft); } .ds-input:focus-visible { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 0 0 7px var(--aisle); outline: none; } .ds-input:active { border-color: var(--ink); } .ds-input-error { border-color: var(--tape-failed); } .ds-err { color: var(--text-failed); font-weight: 400; font-size: 13px; }"
+    },
+    {
+      "name": "Status Tags",
+      "kind": "chip",
+      "refersTo": "tag-failed",
+      "description": "Glyph plus word on tape: filled for failed, broken, passed, suspect; outline for incomplete; stripe frame for quarantined.",
+      "html": "<span class=\"ds-tag ds-t-failed\"><svg class=\"ds-g\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M3.5 3.5l9 9M12.5 3.5l-9 9\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"square\"/></svg>failed</span> <span class=\"ds-tag ds-t-broken\"><svg class=\"ds-g\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M1 8h4.5M10.5 8H15M5.5 11.5l5-7\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"square\"/></svg>broken</span> <span class=\"ds-tag ds-t-passed\"><svg class=\"ds-g\" viewBox=\"0 0 16 16\" aria-hidden=\"true\"><path d=\"M2.5 8.5 6.5 12.5 13.5 4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"square\"/></svg>passed</span> <span class=\"ds-tag ds-t-suspect\">suspect</span> <span class=\"ds-tag ds-t-incomplete\">incomplete</span> <span class=\"ds-tag ds-t-quarantined\"><span>quarantined</span></span>",
+      "css": ".ds-g { width: 16px; height: 16px; flex: none; } .ds-tag { display: inline-flex; align-items: center; gap: 6px; font: var(--text-label); padding: 3px 9px 3px 7px; border: 2px solid transparent; white-space: nowrap; } .ds-t-failed { background: var(--tape-failed); color: var(--on-tape-deep); } .ds-t-broken { background: var(--tape-broken); color: var(--on-tape-deep); } .ds-t-passed { background: var(--tape-passed); color: var(--on-tape-bright); } .ds-t-suspect { background: var(--tape-suspect); color: var(--on-tape-bright); } .ds-t-incomplete { border-color: var(--tape-broken); color: var(--text-broken); } .ds-t-quarantined { padding: 0; border: 0; background: repeating-linear-gradient(-45deg, var(--tape-failed) 0 6px, var(--surface) 6px 12px); } .ds-t-quarantined > span { display: inline-flex; margin: 3px; padding: 2px 7px 2px 5px; background: var(--surface); color: var(--text-failed); } .ds-tag:focus-visible { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 0 0 7px var(--aisle); outline: none; }"
+    },
+    {
+      "name": "Status Zone with Evidence",
+      "kind": "card",
+      "refersTo": "zone-legend-failed",
+      "description": "Signature component: a 7px tape-bordered zone whose legend is a tape title tab, with the evidence inside.",
+      "html": "<section class=\"ds-zone\"><h3 class=\"ds-zone-legend\">Rework · your code <small>1 failed</small></h3><b>hil/ble_adv_interval</b><pre class=\"ds-evidence\">adv_interval_ms  <mark>62.4</mark>  limit 95 … 105</pre></section>",
+      "css": ".ds-zone { background: var(--surface); color: var(--ink); border: 7px solid var(--tape-failed); padding: 12px 16px 16px; font: var(--text-body); } .ds-zone-legend { font: var(--text-title); font-stretch: 118%; display: flex; width: fit-content; gap: 12px; align-items: baseline; margin: -19px 0 12px -23px; padding: 4px 12px 7px 16px; background: var(--tape-failed); color: var(--on-tape-deep); } .ds-zone-legend small { font: var(--text-label); } .ds-evidence { background: var(--surface-sunk); padding: 8px 12px; margin: 6px 0 0; font: var(--text-mono); white-space: pre-wrap; } .ds-evidence mark { background: var(--tape-failed); color: var(--on-tape-deep); padding: 0 4px; }"
+    },
+    {
+      "name": "Station Plate",
+      "kind": "custom",
+      "refersTo": "station-plate",
+      "description": "Name, lab, place, state in mono cells, always in that order; the state cell takes its tape.",
+      "html": "<span class=\"ds-plate\"><span>nrf5340dk-2</span><span>bench-a</span><span><a href=\"#\">hub 1 port 3</a></span><span class=\"ds-plate-suspect\">suspect</span></span>",
+      "css": ".ds-plate { display: inline-flex; border: 2px solid var(--ink); font: var(--text-mono); color: var(--ink); background: var(--surface); } .ds-plate > span { padding: 3px 9px; border-right: 2px solid var(--ink); } .ds-plate > span:last-child { border-right: 0; } .ds-plate a { color: inherit; text-underline-offset: 3px; } .ds-plate a:hover { background: var(--aisle); color: var(--on-aisle); } .ds-plate a:focus-visible { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 0 0 7px var(--aisle); outline: none; } .ds-plate-suspect { background: var(--tape-suspect); color: var(--on-tape-bright); }"
+    },
+    {
+      "name": "Admonitions",
+      "kind": "card",
+      "refersTo": "admonition-warning",
+      "description": "Docs callouts: 2px ink box with a filled title strip; note ink, warning orange, danger red.",
+      "html": "<div class=\"ds-adm ds-adm-note\"><b>Note</b><span>A lab failure is retried on a sibling board.</span></div><div class=\"ds-adm ds-adm-warning\"><b>Warning</b><span>PPK2 support is experimental and has never run on hardware.</span></div><div class=\"ds-adm ds-adm-danger\"><b>Danger</b><span>Draining takes the station out of scheduling.</span></div>",
+      "css": ".ds-adm { border: 2px solid var(--ink); margin: 0 0 16px; font: 400 16px/1.6 var(--font-text); background: var(--surface); color: var(--ink); } .ds-adm b { display: block; font: 700 14px/1.6 var(--font-text); padding: 3px 12px; } .ds-adm > span { display: block; padding: 8px 12px 12px; } .ds-adm-note b { background: var(--ink); color: var(--surface); } .ds-adm-warning b { background: var(--tape-suspect); color: var(--on-tape-bright); } .ds-adm-danger b { background: var(--tape-failed); color: var(--on-tape-deep); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Taped Floor",
+    "overview": "Jigworks is marked out like a lean factory floor. Coloured tape says what each thing is and where it may go: red is your code, blue is the lab, green is done, and yellow is where you walk. The system refuses the category default of a grey console with one blue accent and red-amber-green pills; colour here is vivid, flat and full strength, and every colour has exactly one job.\n\nThe world is built from three materials: aisle-yellow paint for the places you move through (header, navigation, focus, selection), flat status tape laid in borders and fills, and ink outlines on swept-concrete ground. There are no shadows, no gradients other than keep-out stripes, and no rounded corners except a 2px softening on text inputs. Dark mode is the same floor after hours: the ground darkens, the header stays aisle yellow, and tape keeps its full strength.\n\nIt serves firmware engineers and lab operators equally, across the static report, the docs site, the coordinator's HTML pages and a future live web UI. The report must stay self-contained and offline, so every face is self-hosted and nothing is fetched from a CDN. Light and dark follow the system. The canonical CSS form of these tokens is `@design/tokens.css`; the living specimen is `@design/specimen.html`. Keep DESIGN.md and tokens.css in step.",
+    "keyCharacteristics": [
+      "Aisle yellow (#ffd400) owns the header field, navigation, focus and selection, and is never a status.",
+      "Status is flat tape: one colour, one meaning, always with its glyph and its word.",
+      "Evidence sits inside the tape: a status zone contains the log line, measurement or diagnosis that set it.",
+      "Square corners, 2px ink outlines, 5 to 7px tape borders, no shadows.",
+      "Archivo at expanded width (wdth 118) for display; Atkinson Hyperlegible Next and Mono for text and identifiers."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "Each tape colour has one meaning on every surface and always arrives with its glyph and its word. Nothing decorative may use a tape colour. Colour never stands alone, so the key works in greyscale and for colour-blind readers.",
+        "section": "colors"
+      },
+      {
+        "name": "The Walking Yellow Rule",
+        "body": "Aisle yellow marks where you move: header, navigation, focus, selection, hover. It is never a status, never a chart series, and never laid in diagonal stripes with black.",
+        "section": "colors"
+      },
+      {
+        "name": "The Your Code or the Lab Rule",
+        "body": "Red and blue never stand in for each other. Lab trouble is always blue (or orange or stripes at the station level) and never borrows red.",
+        "section": "colors"
+      },
+      {
+        "name": "The Wide Display Rule",
+        "body": "Archivo is never set at its default width. Every Archivo role carries wdth 118; the wordmark is never retyped in Archivo at default width.",
+        "section": "typography"
+      },
+      {
+        "name": "The Painted Not Lifted Rule",
+        "body": "Nothing floats. If an element needs emphasis, give it tape or an ink outline, never a shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** pair every status colour with its glyph and its word, every time.",
+      "**Do** keep the header the aisle-yellow field (#ffd400) with the ink lockup in both light and dark.",
+      "**Do** put the evidence (log line, measurement, diagnosis) inside the status zone it explains.",
+      "**Do** use the text form of a status (`text-failed` and so on) for status set as text, and the full-strength tape for fills; labels on green, orange, grey and yellow are #141414, on red and blue white.",
+      "**Do** order keys by urgency: failed, broken, suspect, quarantined, then the rest.",
+      "**Do** keep corners square (inputs alone at 2px) and lines on the 1/2/5/7px set.",
+      "**Do** self-host every font and asset; the report must open offline from disk.",
+      "**Do** set Archivo at wdth 118 in every display role."
+    ],
+    "donts": [
+      "**Don't** use aisle yellow as a status, a chart series, or in diagonal stripes with black; never black-and-yellow hazard stripes anywhere.",
+      "**Don't** use a tape colour for decoration, branding or emphasis; red, blue, green or orange on the logo reads as a status.",
+      "**Don't** let lab trouble look like a code failure: `broken` is never red.",
+      "**Don't** add shadows, gradients (other than keep-out stripes) or rounded cards.",
+      "**Don't** add a lightning bolt, plug, ring or check-mark motif to the logo or any brand mark (labgrid, Jumpstarter, OpenHTF, Allure). The check stays only as the `passed` status glyph.",
+      "**Don't** build the near-black page with a single yellow accent look (Jumpstarter, OpenHTF); yellow is a field, not an accent on black.",
+      "**Don't** use a blue documentation sidebar in the Read the Docs style (labgrid), a lime header (LAVA), or violet call-to-action buttons (Allure).",
+      "**Don't** set the bare yellow mark on black; on dark grounds the mark sits on its yellow tile.",
+      "**Don't** rotate, outline, shadow or round the corners of the mark, or set the wordmark in another face.",
+      "**Don't** fetch fonts or assets from a CDN."
+    ]
+  }
+}
