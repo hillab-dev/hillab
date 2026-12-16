@@ -57,6 +57,10 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   dimensions (`Measurement("rssi").with_dimensions("channel")`,
   `t.measure("rssi", -61, channel=11)`), each point judged by the limits and tabled in the
   report; `params:` on a test and its variants, read as `t.params` and kept on the record.
+- pytest fixtures for hardware tests (decision 0025): `measure` (limits, marginal bands,
+  `equals`, `matches`, `dims`), `attach`, `monitor` (`with monitor("vbus", read, min=4.75):`),
+  `subtest` (`with subtest("wifi"):`, a failure inside fails the test and it goes on),
+  `params` and `node`, beside `dut`, `station` and `jigworks`.
 - Flaky tests, first-class (decision 0024, Phase 4 M4): a test that passed and failed on the
   same commit within the plan's window (`flaky: { runs: 20, days: 14 }`, per test too) is
   stored `flaky` with the runs that disagree, and so is each case that did (`flaky_cases`); a

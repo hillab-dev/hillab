@@ -58,7 +58,45 @@ def test_uses_helper(helper):
 """
 
 
-def entry(tid: str, k: str, provider: str = "hw", limits: str = "") -> str:
+FIXTURE_TESTS = """\
+import time
+
+
+def test_told(params, measure):
+    measure("baud", params["baud"])
+    for ch, v in ((11, -61), (26, -70)):
+        measure("rssi", v, "dBm", min=-90, dims={"channel": ch})
+
+
+def test_watched(monitor, node):
+    assert node("dut") is not None
+    with monitor("vbus", lambda: 5.0, every="10ms", unit="V", min=4.75, max=5.25):
+        time.sleep(0.1)
+
+
+def test_parts(subtest, measure):
+    with subtest("wifi"):
+        assert 1 + 1 == 3, "wifi is down"
+    with subtest("ble"):
+        with subtest("adv"):
+            measure("adv_ms", "100ms", "ms", max="200ms")  # bare numbers are SI
+    measure("after", 1)  # the test went on
+
+
+def test_parts_broken(subtest):
+    with subtest("radio"):
+        raise RuntimeError("helper misconfigured")
+
+
+def test_sagging(monitor):
+    with monitor("vbus", lambda: 4.2, every="10ms", unit="V", min=4.75):
+        time.sleep(0.05)
+"""
+
+
+def entry(
+    tid: str, k: str, provider: str = "hw", limits: str = "", file: str = "test_board.py"
+) -> str:
     variant = (
         "emu: { provider: qemu }"
         if provider == "emu"
@@ -68,7 +106,7 @@ def entry(tid: str, k: str, provider: str = "hw", limits: str = "") -> str:
         f"  - id: {tid}\n"
         "    build: app\n"
         "    runner: pytest\n"
-        "    entry: tests/pt/test_board.py\n"
+        f"    entry: tests/pt/{file}\n"
         f'    args: ["-k", "{k}"]\n'
         "    retries: 0\n"
         f"    variants:\n      {variant}\n" + limits
@@ -82,6 +120,11 @@ TESTS = {
     "pt-helper": entry("pt-helper", "helper"),
     "pt-none": entry("pt-none", "nothing_matches"),
     "pt-emu": entry("pt-emu", "ping", provider="emu"),
+    "pt-fixtures": entry("pt-fixtures", "told or watched", file="test_fixtures.py")
+    + "    params: { baud: 115200 }\n",
+    "pt-subtests": entry("pt-subtests", "test_parts and not broken", file="test_fixtures.py"),
+    "pt-subbroken": entry("pt-subbroken", "parts_broken", file="test_fixtures.py"),
+    "pt-sagging": entry("pt-sagging", "sagging", file="test_fixtures.py"),
 }
 
 
@@ -94,6 +137,7 @@ def local_lab(fake_lab):
 def records(project, home, local_lab):
     (project / "tests" / "pt").mkdir()
     (project / "tests" / "pt" / "test_board.py").write_text(BOARD_TESTS)
+    (project / "tests" / "pt" / "test_fixtures.py").write_text(FIXTURE_TESTS)
     plan = project / "jigworks.yaml"
     plan.write_text(plan.read_text().replace("tests:\n", "tests:\n" + "".join(TESTS.values()), 1))
     engine = Engine(home, no_idle_canary(), inventory=local_lab)
@@ -168,11 +212,64 @@ def check_pytest_on_qemu(records):
     assert [p.name for p in rec.phases] == ["test_board.py::test_ping"]
 
 
+def check_the_fixtures(records):
+    rec = records["pt-fixtures"]
+    assert rec.status == "passed", (rec.status, rec.diagnoses, rec.message)
+    assert rec.params == {"baud": 115200}
+    baud = rec.measurement("test_fixtures.py::test_told", "baud")
+    assert baud is not None and baud.value == 115200
+    rssi = rec.measurement("test_fixtures.py::test_told", "rssi")
+    assert rssi is not None and rssi.dimensions == ["channel"]
+    assert [(p.at, p.value, p.outcome) for p in rssi.points] == [
+        ({"channel": 11}, -61, "pass"),
+        ({"channel": 26}, -70, "pass"),
+    ]
+    vbus = rec.measurement("test_fixtures.py::test_watched", "vbus")
+    assert vbus is not None and vbus.outcome == "pass" and (vbus.samples or 0) >= 3
+    assert vbus.series and vbus.series.endswith("vbus.csv")
+
+
+def check_a_failing_subtest_fails_the_test_which_goes_on(records):
+    rec = records["pt-subtests"]
+    assert rec.status == "failed", (rec.diagnoses, rec.message)
+    [d] = rec.diagnoses
+    assert (d.code, d.kind) == ("assertion_failed", "code")
+    assert d.message.startswith("subtest wifi: wifi is down"), d.message
+    assert rec.measurement("test_fixtures.py::test_parts", "after") is not None
+    [group] = rec.cases
+    [case] = group.children
+    assert case.status == "failed"
+    assert [(c.name, c.status) for c in case.children] == [("wifi", "failed"), ("ble", "passed")]
+    assert [(c.name, c.status) for c in case.children[1].children] == [("adv", "passed")]
+    assert rec.message and "subtest wifi: wifi is down" in rec.message
+
+
+def check_a_subtests_test_error_is_broken(records):
+    rec = records["pt-subbroken"]
+    assert rec.status == "broken"
+    [d] = rec.diagnoses
+    assert (d.code, d.kind) == ("test_error", "test")
+    assert d.message.startswith("subtest radio: RuntimeError: helper misconfigured")
+    assert rec.cases[0].children[0].status == "broken"
+
+
+def check_a_monitor_out_of_limits_fails(records):
+    rec = records["pt-sagging"]
+    assert rec.status == "failed"
+    assert [(d.code, d.kind) for d in rec.diagnoses] == [("limit_exceeded", "code")]
+    vbus = rec.measurement("test_fixtures.py::test_sagging", "vbus")
+    assert vbus is not None and vbus.outcome == "fail"
+
+
 def test_pytest_runner(records):
-    """One run of all six (each needs a build and a lease); a check per behaviour."""
+    """One run of them all (each needs a build and a lease); a check per behaviour."""
     check_pytest_tests_become_records(records)
     check_plan_limits_apply(records)
     check_an_assert_is_the_codes_fault(records)
     check_a_fixture_error_is_the_tests_fault(records)
     check_nothing_selected_is_broken(records)
     check_pytest_on_qemu(records)
+    check_the_fixtures(records)
+    check_a_failing_subtest_fails_the_test_which_goes_on(records)
+    check_a_subtests_test_error_is_broken(records)
+    check_a_monitor_out_of_limits_fails(records)

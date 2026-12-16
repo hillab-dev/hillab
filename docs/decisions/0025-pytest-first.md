@@ -39,9 +39,9 @@ one test-kit example kept; params come from the test and its variant. Settles D5
   teardown are where flashing and powering off go; cases per file; diagnosis by the same rules
   (`assert` the code's, a driver error the station's, a fixture or collection error the test's).
 * **Under `jigworks` only.** The fixtures come from `jigworks run` (local or through a
-  coordinator), which owns the lease, the record and the diagnosis. A plain `pytest` run of a
-  file that uses them fails at the fixture with "run it with `jigworks run --test <id>`". No
-  `pytest11` plug-in: nothing appears in other projects' pytest.
+  coordinator), which owns the lease, the record and the diagnosis. No `pytest11` plug-in:
+  nothing appears in other projects' pytest, and a plain `pytest` run of a file that uses them
+  stops at pytest's own "fixture 'dut' not found" (section 10, item 1).
 
 ## 3. The test kit, finished (D59)
 
@@ -119,4 +119,13 @@ or in-process), under the same timeout, diagnosis and record rules.
 
 ## 10. Decisions made during the work
 
-(Filled in as M5 is built.)
+1. **Plain pytest says "fixture not found".** Section 2 first promised a message pointing at
+   `jigworks run`; only a `pytest11` plug-in could print it, and answer 2 rules one out. The
+   docs say how to run the tests instead.
+2. **A bare number is in SI base units** in the pytest `measure` as in the kit:
+   `measure("boot", 0.012, "ms")` is 12 ms, shown in ms; `measure("boot", "12ms", "ms")` says
+   the same. The unit argument is how the value is shown and what the limits are in.
+3. **`monitor`'s `sample` takes no arguments** (the kit's takes `t`): a pytest test has its
+   fixtures in scope already.
+4. **A subtest's diagnosis names the test's phase** and starts with `subtest <path>:`, so the
+   test's case is broken or failed by the same rule as an error outside a subtest.

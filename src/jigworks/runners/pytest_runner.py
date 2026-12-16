@@ -8,18 +8,27 @@ extra pytest arguments::
       entry: tests/hil/test_smoke.py
       args: ["-k", "not slow"]
 
-Tests get the node through fixtures (session-scoped: one lease for the whole attempt):
+Tests get the node and the record through fixtures (decision 0025). One lease serves the whole
+attempt:
 
-* ``jigworks``: the test context, as ``t`` in the test kit (``artifact``, ``measure``,
-  ``attach``, ``meter``, ``clock``, ``node(role)``);
-* ``dut``: the device under test (``jigworks.dut``);
-* ``station``: the station handle, for multi-node topologies.
+* ``dut``: the device under test; ``node(role)``: another node; ``station``: the handle;
+* ``measure(name, value, unit="", *, min=, max=, marginal_min=, marginal_max=, equals=,
+  matches=, dims=None)``: a measurement of the current test, judged by its limits (the plan's
+  ``limits`` for that name win, as in the test kit); ``dims={"channel": 11}`` for one point of a
+  measurement with dimensions;
+* ``attach(name, data, mime=None)``: a file on the current test;
+* ``monitor(name, sample, every="100ms", unit="", **limits)``: ``with monitor(...):`` samples
+  ``sample()`` while its block runs, every sample judged by the limits, as the kit's monitors;
+* ``subtest(name)``: ``with subtest("wifi"):`` a failure inside fails that subtest and the
+  test, and the test goes on; each subtest is a case under the test's;
+* ``params``: the test's params (the plan's ``params:``, its variant's over them);
+* ``jigworks``: the test kit's ``t`` (``artifact``, ``clock``, ``meter``, ...).
 
-Each collected test becomes a phase of the record, and a case under its file. Measurements are
-recorded with ``jigworks.measure(name, value, unit, min=..., max=...)``; the plan's ``limits``
-for that name win, as in the test kit. Failures are diagnosed by the same rules: an ``assert``
-or ``pytest.fail`` is the code's fault (``failed``), a driver error the station's or the test's
-(``broken``), a fixture or collection error the test's (``broken``).
+Each collected test becomes a phase of the record, and a case under its file. Failures are
+diagnosed by the kit's rules: an ``assert`` or ``pytest.fail`` is the code's fault
+(``failed``), a driver error the station's or the test's (``broken``), a fixture or collection
+error the test's (``broken``). The fixtures exist only under ``jigworks run``: plain ``pytest``
+reports them as not found.
 """
 
 from __future__ import annotations
@@ -27,6 +36,7 @@ from __future__ import annotations
 import contextlib
 import re
 import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -40,7 +50,14 @@ from jigworks.station.handle import StationHandle
 from jigworks.testkit.context import TestContext
 from jigworks.testkit.diagnosers import diagnose_exception, status_from
 from jigworks.testkit.measurement import Measurement
-from jigworks.testkit.runner import TestOutcome, TestTimeout, _case_status, _record_measurements
+from jigworks.testkit.monitor import MonitorRun, as_monitor
+from jigworks.testkit.runner import (
+    TestOutcome,
+    TestTimeout,
+    _case_status,
+    _record_measurements,
+    _record_monitors,
+)
 from jigworks.util.quantity import parse_unit
 from jigworks.util.timefmt import iso
 
@@ -58,16 +75,29 @@ class PytestContext(TestContext):
         *,
         min: Any = None,
         max: Any = None,
+        marginal_min: Any = None,
+        marginal_max: Any = None,
+        equals: Any = None,
+        matches: str | None = None,
+        dims: dict[str, Any] | None = None,
     ) -> None:
         """Record a measurement: numbers in SI base units, or strings with a unit (``"12uA"``).
-        ``min``/``max`` are the test's limits; the plan's limits for ``name`` replace them."""
+        The keywords are the test's limits; the plan's limits for ``name`` replace them.
+        ``dims`` places the value at a point of a measurement with dimensions."""
+        limits = (min, max, marginal_min, marginal_max, equals, matches)
         m = self._declared.get(name)
-        if m is None or unit or min is not None or max is not None:
+        if m is None or unit or any(v is not None for v in limits):
             m = Measurement(name).with_unit(parse_unit(unit))
-            if min is not None or max is not None:
-                m.in_range(min, max)
+            if dims:
+                m.with_dimensions(*dims)
+            if any(v is not None for v in (min, max, marginal_min, marginal_max)):
+                m.in_range(min, max, marginal_min=marginal_min, marginal_max=marginal_max)
+            if equals is not None:
+                m.equals(equals)
+            if matches is not None:
+                m.matches(matches)
             self._declared[name] = m
-        self._values[name] = value
+        self._put(m, value, dict(dims or {}))
 
     def _folder(self) -> str:
         return re.sub(r"[^\w.\-\[\]]+", "_", self._phase or "test")
@@ -104,6 +134,97 @@ class JigworksPlugin:
     def station(self) -> StationHandle:
         return self.t.station
 
+    @pytest.fixture(scope="session")
+    def node(self) -> Callable[[str], Any]:
+        return self.t.node
+
+    @pytest.fixture(scope="session")
+    def params(self) -> dict[str, Any]:
+        return self.t.params
+
+    @pytest.fixture(scope="session")
+    def measure(self) -> Callable[..., None]:
+        return self.t.measure
+
+    @pytest.fixture(scope="session")
+    def attach(self) -> Callable[..., str]:
+        return self.t.attach
+
+    @pytest.fixture(scope="session")
+    def monitor(self) -> Callable[..., contextlib.AbstractContextManager[MonitorRun]]:
+        return self._monitor
+
+    @pytest.fixture(scope="session")
+    def subtest(self) -> Callable[[str], contextlib.AbstractContextManager[None]]:
+        return self._subtest
+
+    @contextlib.contextmanager
+    def _monitor(
+        self,
+        name: str,
+        sample: Callable[[], Any],
+        every: str | float = "100ms",
+        unit: str = "",
+        **limits: Any,
+    ) -> Iterator[MonitorRun]:
+        """Sample ``sample()`` every ``every`` while the block runs."""
+        cur = self._item
+        if cur is None:
+            raise RuntimeError("monitor(): use it inside a test")
+        m = Measurement(name).with_unit(parse_unit(unit))
+        bounds = {k: limits.pop(k, None) for k in ("min", "max", "marginal_min", "marginal_max")}
+        if any(v is not None for v in bounds.values()):
+            m.in_range(
+                bounds["min"],
+                bounds["max"],
+                marginal_min=bounds["marginal_min"],
+                marginal_max=bounds["marginal_max"],
+            )
+        if limits:
+            raise TypeError(f"monitor(): unknown limits {sorted(limits)}")
+        run = MonitorRun(as_monitor(m, lambda _t: sample(), every), self.t).start()
+        cur["monitors"].append(run)
+        try:
+            yield run
+        finally:
+            run.stop()
+
+    @contextlib.contextmanager
+    def _subtest(self, name: str) -> Iterator[None]:
+        """A named part of the test: what fails inside is recorded, fails the test, and the
+        test goes on after the block."""
+        cur = self._item
+        if cur is None:
+            raise RuntimeError("subtest(): use it inside a test")
+        if not name or "/" in name:
+            raise ValueError(f"subtest name {name!r}: must be non-empty, without '/'")
+        parent = cur["subtests"][-1] if cur["subtests"] else None
+        case = CaseRecord(name=name)
+        (parent.children if parent is not None else cur["subcases"]).append(case)
+        cur["subtests"].append(case)
+        path = "/".join(c.name for c in cur["subtests"])
+        t0 = time.monotonic()
+        try:
+            yield
+            inner = {c.status for c in case.children}  # nested subtests
+            case.status = (
+                "broken" if "broken" in inner else "failed" if "failed" in inner else "passed"
+            )
+        except (pytest.skip.Exception, KeyboardInterrupt, TestTimeout):
+            raise  # a skip, an interrupt or the test's timeout isn't the subtest's
+        except Exception as e:
+            diag = diagnose_exception(e, cur["name"], "main", self._console_spoke())
+            if isinstance(e, pytest.fail.Exception):
+                diag.code, diag.kind = "assertion_failed", "code"
+            diag.message = f"subtest {path}: {diag.message or type(e).__name__}"
+            self.outcome.diagnoses.append(diag)
+            case.status = "broken" if diag.kind in ("station", "test") else "failed"
+            case.message = diag.message.splitlines()[0]
+            cur["subtest_failures"].append(case.message)
+        finally:
+            case.duration_ms = int((time.monotonic() - t0) * 1000)
+            cur["subtests"].pop()
+
     # collection
     def pytest_collectreport(self, report: pytest.CollectReport) -> None:
         if report.failed:
@@ -132,6 +253,10 @@ class JigworksPlugin:
             "when": None,
             "skipped": None,
             "failed_report": None,
+            "monitors": [],
+            "subtests": [],  # the open subtests, outermost first
+            "subcases": [],  # the test's subtests, as cases
+            "subtest_failures": [],
         }
 
     @pytest.hookimpl(hookwrapper=True)
@@ -181,6 +306,17 @@ class JigworksPlugin:
             out,
             allow_unset=True,
         )
+        monitor_failure = _record_monitors(
+            SimpleNamespace(name=name),  # type: ignore[arg-type]
+            cur["monitors"],
+            t,
+            rec,
+            self.limits,
+            out,
+        )
+        failure = failure or monitor_failure
+        if cur["subtest_failures"] and not failure:
+            failure = cur["subtest_failures"][0]
         rec.attachments = list(t._attachments)
         if err is not None:
             if isinstance(err, pytest.fail.Exception):
@@ -222,6 +358,7 @@ class JigworksPlugin:
                 message=rec.message,
                 measurements=rec.measurements,
                 attachments=rec.attachments,
+                children=cur["subcases"],
             )
         )
         group.duration_ms += rec.duration_ms
