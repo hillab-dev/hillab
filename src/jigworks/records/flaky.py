@@ -92,6 +92,8 @@ def _case_statuses(results: ResultsTree, jobs: Sequence[dict[str, Any]]) -> dict
                 rec = results.read_record(path)
             except (OSError, ValueError):
                 continue  # a record unreadable now is no evidence
+            if rec.status not in DECIDED:
+                continue  # broken: the lab's, its cases' results aren't evidence either
             for case, status in _leaves(rec).items():
                 seen.setdefault(case, set()).add(status)
     return seen
@@ -146,6 +148,8 @@ def assess(
     if mine:
         seen = _case_statuses(results, jobs) if results is not None else {}
         for a in earlier:
+            if a.status not in DECIDED:
+                continue
             for path, status in _leaves(a).items():
                 seen.setdefault(path, set()).add(status)
         v.cases = sorted(p for p, s in mine.items() if other(s) in seen.get(p, set()))

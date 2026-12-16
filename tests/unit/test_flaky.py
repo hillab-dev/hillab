@@ -59,3 +59,10 @@ def test_a_dirty_tree_is_no_evidence_across_runs(tmp_path):
     idx = Index(tmp_path / "i.db")
     v = assess(rec("failed"), [], index=idx, dirty=True, **KW)
     assert not v.flaky
+
+
+def test_a_broken_attempts_cases_are_no_evidence():
+    broken = rec("broken", 1, {"tcp": "failed"})
+    last = rec("passed", 2, {"tcp": "passed"})
+    v = assess(last, [broken], index=None, dirty=False, **KW)
+    assert v.cases == [] and not v.flaky
