@@ -16,9 +16,9 @@ from jigworks.records.writer import ResultsTree
 from jigworks.remote import protocol
 from jigworks.remote.agent import station_json
 from jigworks.remote.client import AgentClient, split_unix_url, unix_url
+from jigworks.remote.grants import GrantError, Grants
 from jigworks.sched.daemon import Daemon
 from jigworks.sched.engine import RunRequest
-from jigworks.service.workers.grants import GrantError, Grants
 from jigworks.station.drivers.base import DriverError
 from jigworks.station.inventory import AgentRef, Inventory
 from tests.conftest import FIXTURES
@@ -161,7 +161,7 @@ def test_station_defs_carry_no_agent_key(local_lab):
 def test_grants_check_token_station_and_expiry():
     g = Grants()
     token = g.grant("j1-1", {"lab/a": object()}, ttl_s=60)
-    assert g.check("j1-1", token, "lab/a").attempt == "j1-1"
+    assert g.check("j1-1", token, "lab/a").id == "j1-1"
     for bad_token, station, status, code in [
         ("nope", "lab/a", 401, "bad_token"),
         (None, "lab/a", 401, "bad_token"),

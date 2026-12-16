@@ -135,6 +135,15 @@ class Station(_Model):
         """The remote agent serving this station, or None for a station on this host."""
         return self._agent
 
+    def with_agent(self, ref: AgentRef) -> Station:
+        """A copy reached through ``ref``: an agent, or a coordinator's station proxy with a
+        lease's token (decision 0022)."""
+        out = self.model_copy(deep=True)
+        out._agent = ref
+        out._source = self._source
+        out._lab_labels = dict(self._lab_labels)
+        return out
+
     @property
     def source_dir(self) -> Path:
         """Directory of the inventory file that declared this station (canary paths are relative)."""

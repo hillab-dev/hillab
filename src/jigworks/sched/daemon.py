@@ -73,6 +73,11 @@ class Daemon:
         self.store_mirror: Any = None  # the mirror plug-in's, made at start
         self._approve_lock = threading.Lock()
         self._interactive: dict[str, str] = {}  # interactive lease id -> station
+        from jigworks.remote.grants import Grants
+
+        # each interactive lease's grant on the station proxy (decision 0022): its holder drives
+        # the station from any machine, through /leases/{lease}/stations/{station}
+        self.lease_grants = Grants("lease")
         self.lease_sweep_s = 5.0
         self._threads: list[threading.Thread] = []
         # Remote agents (M5): their stations live in <home>/agents/*.yaml inventory files.

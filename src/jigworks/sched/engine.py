@@ -91,7 +91,7 @@ class Engine:
         proxy_url: str | None = None,
     ):
         # The station proxy (decision 0015): with a daemon, attempts reach agents' stations
-        # through it with an attempt token (service/workers/grants.py), never with an agent's key.
+        # through it with an attempt token (remote/grants.py), never with an agent's key.
         self.grants = grants
         self.proxy_url = proxy_url
         # the workers connected now (remote/workerclient.WorkerClient; the daemon's)

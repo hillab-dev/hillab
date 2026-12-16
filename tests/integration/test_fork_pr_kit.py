@@ -28,9 +28,9 @@ import pytest
 from jigworks.home import Config, SandboxConfig
 from jigworks.plan.compile import Filters
 from jigworks.records.writer import ResultsTree
+from jigworks.remote.grants import Grants
 from jigworks.remote.workerclient import WorkerClient
 from jigworks.sched.engine import Engine, RunRequest
-from jigworks.service.workers.grants import Grants
 from jigworks.service.workers.sandbox import OciBackend, Sandbox
 from jigworks.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent

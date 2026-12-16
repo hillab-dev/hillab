@@ -18,14 +18,14 @@ class WorkersPlugin:
         return True
 
     def daemon_init(self, daemon: Any) -> None:
-        from jigworks.service.workers.grants import Grants
+        from jigworks.remote.grants import Grants
 
         daemon.grants = Grants()
 
     def routers(self, daemon: Any, need: Any, *, tcp: bool) -> list[Any]:
         from fastapi import APIRouter
 
-        from jigworks.service.workers.proxy import add_station_proxy
+        from jigworks.remote.proxy import add_station_proxy
 
         r = APIRouter()
         add_station_proxy(r, lambda: getattr(daemon, "grants", None))

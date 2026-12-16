@@ -50,6 +50,7 @@ PUBLIC = {
     "/hooks": "a forge webhook: checked by the repo's shared secret",
     "/agents/{name}/tunnel": "an agent's tunnel: token-only, checked by authorize_tunnel",
     "/attempts/{attempt}/stations/": "the station proxy: an attempt's own token (decision 0015)",
+    "/leases/{attempt}/stations/": "the station proxy: a lease's own token (decision 0022)",
     # login and logout: before there is anyone to check (stream B); each by its exact path
     "/auth/login": "starts a login",
     "/auth/callback/{provider_name}": "the provider's redirect back",

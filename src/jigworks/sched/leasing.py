@@ -34,6 +34,8 @@ def start(
     lid = dm.state.grant_lease(f"interactive:{by}", [taken.sid], by, ttl_s=seconds)
     with dm._lock:
         dm._interactive[lid] = taken.sid
+    # the holder's token on the station proxy, for this station until the lease ends (0022)
+    token = dm.lease_grants.grant(lid, {taken.sid: taken.station}, ttl_s=seconds)
     log.info("station %s leased to %s for %.0fs (lease %s)", taken.sid, by, seconds, lid)
     from jigworks import audit
     from jigworks.principal import local
@@ -52,7 +54,29 @@ def start(
         "station": taken.sid,
         "seconds": seconds,
         "inventory": [str(s) for s in dm.inventory.sources],
+        "token": token,
+        # where the holder drives it from, and what it is (roles, drivers by name)
+        "proxy": f"/leases/{lid}/stations/{taken.sid.replace('/', '~')}",
+        "station_config": _station_view(taken.station),
     }
+
+
+def _station_view(st: Any) -> dict[str, Any]:
+    """The station as a lease's holder sees it: devices and instruments with their drivers'
+    names, no driver settings (a plug's password, a probe's serial stay on the coordinator)."""
+    from jigworks.remote.agent import station_json
+
+    d = station_json(st)
+    for dev in d.get("devices", []):
+        for slot in ("flash", "console", "power", "gpio"):
+            if isinstance(dev.get(slot), dict):
+                dev[slot] = {"driver": dev[slot].get("driver")}
+    d["instruments"] = [
+        {k: v for k, v in i.items() if k in ("id", "kind", "driver", "wired_to")}
+        for i in d.get("instruments", [])
+    ]
+    d.pop("agent", None)
+    return d
 
 
 def leased_station(dm: Daemon, lease_id: str) -> str | None:
@@ -87,6 +111,13 @@ def end(
     if sid is None:
         raise OperatorError(f"no interactive lease {lease_id}")
     dm.state.end_lease(lease_id)
+    # its token stops working, its streams close, and agent leases it opened end, so the
+    # teardown and canary below find the station free (decision 0022)
+    grant = dm.lease_grants.revoke(lease_id)
+    if grant is not None:
+        from jigworks.remote.proxy import end_agent_leases
+
+        end_agent_leases(grant)
     state = give_back(
         dm.stations,
         dm.health,

@@ -17,9 +17,9 @@ import uvicorn
 from fastapi import FastAPI
 
 from jigworks.home import SandboxConfig
+from jigworks.remote.grants import Grants
+from jigworks.remote.proxy import add_station_proxy
 from jigworks.remote.workerclient import WorkerClient
-from jigworks.service.workers.grants import Grants
-from jigworks.service.workers.proxy import add_station_proxy
 from jigworks.service.workers.sandbox import Prepared, Sandbox
 from jigworks.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent

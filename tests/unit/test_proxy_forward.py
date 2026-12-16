@@ -47,8 +47,8 @@ def test_the_station_proxy_reads_a_refused_requests_body():
 
     from fastapi import FastAPI
 
-    from jigworks.service.workers.grants import Grants
-    from jigworks.service.workers.proxy import add_station_proxy
+    from jigworks.remote.grants import Grants
+    from jigworks.remote.proxy import add_station_proxy
 
     app = FastAPI()
     add_station_proxy(app, lambda: Grants())

@@ -18,6 +18,10 @@ if TYPE_CHECKING:
 
 def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
     r = APIRouter()
+    from jigworks.remote.proxy import LEASES, add_station_proxy
+
+    # a lease's holder drives its station from any machine, with the lease's token (0022)
+    add_station_proxy(r, lambda: daemon.lease_grants, LEASES)
     who = acc.who
     station_lab = acc.station_lab
     read = acc.read
