@@ -43,7 +43,9 @@ Duration = Annotated[str | int, AfterValidator(_check_duration)]
 QuantityValue = Annotated[str | int | float, AfterValidator(_check_quantity)]
 
 Provider = Literal["lab", "qemu", "native_sim", "bsim"]
-Runner = Literal["jigworks", "twister", "pytest", "command", "ptest", "oeqa"]
+# A registered runner's name (decision 0025): the built-ins (jigworks, twister, pytest, command,
+# ptest, oeqa) or a plug-in's; `jigworks check` reports one that isn't installed.
+Runner = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
 VariantKind = Literal["host", "emulated", "hardware"]
 
 PROVIDER_KIND: dict[str, VariantKind] = {

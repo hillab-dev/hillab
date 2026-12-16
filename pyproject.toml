@@ -59,6 +59,14 @@ secrets = "jigworks.service.secrets.plugin:plugin"
 workers = "jigworks.service.workers.plugin:plugin"
 
 # Decision 0021: every driver, Jigworks's own too, registers here as <slot>.<name>.
+[project.entry-points."jigworks.runners"]
+jigworks = "jigworks.runners.builtin:JigworksRunner"
+pytest = "jigworks.runners.builtin:PytestRunner"
+ptest = "jigworks.runners.builtin:PtestRunner"
+oeqa = "jigworks.runners.builtin:OeqaRunner"
+twister = "jigworks.runners.builtin:TwisterRunner"
+command = "jigworks.runners.builtin:CommandRunner"
+
 [project.entry-points."jigworks.drivers"]
 "power.fake" = "jigworks.station.drivers.fake:FakePower"
 "power.none" = "jigworks.station.drivers.none:NonePower"

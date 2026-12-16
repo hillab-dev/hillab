@@ -921,14 +921,7 @@
         },
         "runner": {
           "default": "jigworks",
-          "enum": [
-            "jigworks",
-            "twister",
-            "pytest",
-            "command",
-            "ptest",
-            "oeqa"
-          ],
+          "pattern": "^[a-z][a-z0-9_-]*$",
           "title": "Runner",
           "type": "string"
         },

@@ -68,7 +68,7 @@ def _runtime_name(rt: ContainerRuntime | None) -> str:
     return f"the container {rt.image}" if rt else "the host"
 
 
-SUPPORTED_RUNNERS = {"jigworks", "twister", "command", "pytest", "ptest", "oeqa"}
+BUILTIN_RUNNERS = {"jigworks", "twister", "command", "pytest", "ptest", "oeqa"}
 
 
 _NXP_LAYERS = re.compile(r"^\s*(meta-freescale|meta-imx)\s*:", re.M)
@@ -326,6 +326,13 @@ def _check_esp_idf(lp: LoadedPlan, b: Build, i: int) -> None:
             )
 
 
+def _runner_needs_entry(name: str) -> bool:
+    from jigworks.runners import registry
+
+    r = registry.get(name)
+    return bool(getattr(r, "needs_entry", False))
+
+
 def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
     for i, b in enumerate(plan.builds):
         if b.system == "esp-idf":
@@ -340,15 +347,28 @@ def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
                 "builds",
                 i,
             )
+    from jigworks.runners import registry
+
+    installed = registry.names()
     for i, t in enumerate(plan.tests):
-        if t.runner not in SUPPORTED_RUNNERS:
+        if t.runner not in installed:
             lp.diag(
                 "error",
-                "unsupported",
-                f"test {t.id!r}: runner {t.runner!r} is not supported yet",
+                "unknown_runner",
+                f"test {t.id!r}: runner {t.runner!r} is not installed (installed: "
+                f"{', '.join(installed)}); a plug-in adds one under the jigworks.runners entry "
+                "point group",
                 "tests",
                 i,
                 "runner",
+            )
+        elif t.runner not in BUILTIN_RUNNERS and _runner_needs_entry(t.runner) and not t.entry:
+            lp.diag(
+                "error",
+                "entry_missing",
+                f"test {t.id!r}: runner {t.runner!r} needs 'entry'",
+                "tests",
+                i,
             )
         if t.runner in ("ptest", "oeqa"):
             _check_yocto_test(lp, plan, t, i)

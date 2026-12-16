@@ -73,43 +73,30 @@ def execute(spec: AttemptSpec, store: ArtifactBlobs | None = None) -> TestRecord
     attempt_dir = Path(spec.attempt_dir)
     attachments = attempt_dir / "attachments"
     attachments.mkdir(parents=True, exist_ok=True)
-    runner = spec.test.get("runner", "jigworks")
+    name = spec.test.get("runner", "jigworks")
     try:
-        if runner == "twister":
-            from jigworks.runners import twister
+        from jigworks.runners import registry
 
-            record = twister.run(spec, record, store)
-        elif runner == "command":
-            from jigworks.runners import command
-
-            record = command.run(spec, record)
-        elif runner == "jigworks":
-            from jigworks.runners import jigworks as kit
-
-            record = _run_on_node(kit.run, spec, record, attachments)
-        elif runner == "pytest":
-            from jigworks.runners import pytest_runner
-
-            record = _run_on_node(pytest_runner.run, spec, record, attachments)
-        elif runner == "oeqa":
-            from jigworks.runners import oeqa
-
-            if spec.provider == "lab":  # on a board: its host runs the exported tests
-                record = _run_on_node(oeqa.run_on_board, spec, record, attachments)
-            else:
-                record = oeqa.run(spec, record)
-        elif runner == "ptest":
-            from jigworks.runners import ptest
-
-            record = _run_on_node(ptest.run, spec, record, attachments)
-        else:
+        runner = registry.get(name)
+        if runner is None:
             record.diagnoses.append(
                 DiagnosisRecord(
                     code="unsupported_runner",
                     kind="test",
-                    message=f"runner {runner!r} is not supported",
+                    message=f"runner {name!r} is not installed here"
+                    + (f" (installed: {', '.join(registry.names())})" if registry.names() else ""),
                 )
             )
+        else:
+            needs = runner.needs_station
+            if callable(needs):
+                needs = needs(spec)
+            if needs:
+                record = _run_on_node(runner.run, spec, record, attachments)
+            elif getattr(runner, "wants_store", False):
+                record = runner.run(spec, None, record, store)  # type: ignore[call-arg]
+            else:
+                record = runner.run(spec, None, record)
     except TestTimeout as e:
         record.status = "failed"
         record.diagnoses.append(DiagnosisRecord(code="timeout", kind="code", message=str(e)))
