@@ -132,6 +132,26 @@ def test_ssh_runs_commands_as_root_without_host_key_checks(monkeypatch):
     assert "root@169.254.7.2" in seen["argv"] and "StrictHostKeyChecking=no" in seen["argv"]
 
 
+def test_scp_puts_an_ipv6_address_in_brackets(monkeypatch, tmp_path):
+    """The recovery link is IPv6 link-local: scp read ``root@fe80::1%usb0:/tmp/f`` as host
+    ``fe80`` (found on the bench, M6)."""
+    import subprocess
+
+    seen = []
+
+    def ok(argv, *a, **k):
+        seen.append(argv)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(linux, "run_group", ok)
+    linux.SshShell("fe80::4a:57ff:fe00:1%usb0").put(tmp_path / "f", "/tmp/f")
+    linux.SshShell("fe80::4a:57ff:fe00:1%usb0").get("/tmp/f", tmp_path / "g")
+    linux.SshShell("169.254.7.2").put(tmp_path / "f", "/tmp/f")
+    assert seen[0][-1] == "root@[fe80::4a:57ff:fe00:1%usb0]:/tmp/f"
+    assert seen[1][-2] == "root@[fe80::4a:57ff:fe00:1%usb0]:/tmp/f"
+    assert seen[2][-1] == "root@169.254.7.2:/tmp/f"
+
+
 def test_qemu_has_no_bootloader_banner_to_take_for_a_reset():
     b = FakeBoard(fail_at="reset", uboot=False)  # the kernel twice, no U-Boot
     BootSequence(b.console, b.power, bootloader=False).to_shell()

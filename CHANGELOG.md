@@ -218,6 +218,8 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   and answered `413`: FastAPI read a whole JSON body before checking the caller's token. The
   station proxy reads at most 1 MiB of a body it refuses. Its artifact uploads keep their own
   cap and are streamed (decision 0027).
+- `dut.shell.put` and `get` over SSH work with an IPv6 address (the FRDM-IMX93's recovery link
+  is link-local): scp took `fe80` for the host (found on the bench, M6).
 - A full table of pending logins or device codes drops the oldest instead of refusing new
   ones: anyone could start a thousand and block every login for ten minutes.
 - An attempt's spec leaves out the test's fields that are at their defaults, so an agent a

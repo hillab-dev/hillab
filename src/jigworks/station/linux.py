@@ -398,8 +398,14 @@ class SshShell:
             code = "ssh_unreachable" if p.returncode == 255 else "command_failed"
             raise ShellError(code, f"scp: {p.stderr.strip()[:200]}")
 
+    def _target(self, remote: str) -> str:
+        # an IPv6 address (the recovery link's fe80::...%usb0) in brackets, or scp takes the
+        # first colon for the end of the host
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        return f"{self.user}@{host}:{remote}"
+
     def put(self, local: Path, remote: str, timeout_s: float = 300) -> None:
-        self._scp([str(local), f"{self.user}@{self.host}:{remote}"], timeout_s)
+        self._scp([str(local), self._target(remote)], timeout_s)
 
     def get(self, remote: str, local: Path, timeout_s: float = 300) -> None:
-        self._scp([f"{self.user}@{self.host}:{remote}", str(local)], timeout_s)
+        self._scp([self._target(remote), str(local)], timeout_s)
