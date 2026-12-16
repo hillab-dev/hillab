@@ -91,7 +91,7 @@ No design choices, only corrections (0019, audit Q23):
 
 **Done when:** the audit's section 8.3 list is empty, and the CI check passes.
 
-**Status (Dec 14 2026): built, awaiting the maintainer's review.** Every item of the audit's
+**Status (Dec 14 2026): done.** Reviewed and pushed. Every item of the audit's
 8.3 list is fixed; `tests/unit/test_docs_claims.py` checks commands and drivers named in the
 README and docs against the code. Also fixed: the docs site's strict build had failed since
 0.16.1 on four changelog links. Full suite: 1581 passed, 20 skipped.
@@ -129,7 +129,7 @@ PostgreSQL 16 (1596); both demos passed on the bench with the full config and wi
 **Done when:** criterion 3 passes on the bench; the fake-driver suite passes through an agent
 running the plug-in registry.
 
-**Status (Dec 15 2026): built and benched, awaiting review.** [Decision 0021](decisions/0021-open-drivers.md) settles D52
+**Status (Dec 15 2026): done**, reviewed and pushed, except criterion 3 on a real Shelly plug (run when it arrives). [Decision 0021](decisions/0021-open-drivers.md) settles D52
 and D53: the external driver targets a Shelly plug; `storage` and `bootmode` wait for a driver;
 agents cut over to protocol 2. Every step is built; the reference bench runs protocol 2 and the
 Shelly package against a simulated plug (0021 section 9). Criterion 3 on hardware waits for the
@@ -184,7 +184,7 @@ works in the core-only CI job with a token.
 
 ### M4 · Flaky tests, first-class
 
-**Status (Dec 16 2026): built and benched, awaiting review.** Criterion 5 and criterion 6's
+**Status (Dec 16 2026): done.** Reviewed, pushed (CI green on `f7047b7`) and on the bench. Criterion 5 and criterion 6's
 health half pass on the bench ([evidence](evidence/m4-flaky-and-link-20261216.json)).
 [Decision 0024](decisions/0024-flaky-tests.md) settles D56,
 D57, D58 and D62: flaky means it passed and failed on the same commit within the plan's window
