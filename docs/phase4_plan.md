@@ -1,9 +1,10 @@
 # Jigworks: Phase 4 plan (the hardware loop)
 
 **Status: accepted (Dec 14 2026): scope and milestone order.** Amended Dec 15 2026: the
-maintainer added M3b (the live dashboard, D64, criterion 10) after M3. Each milestone's defaults (D49–D64) are confirmed when it starts. It answers the [drift audit](audits/2026-12-14-drift.md),
+maintainer added M3b (the live dashboard, D64, criterion 10) after M3; Dec 16 2026, M5b
+(workers and their virtual runs in the lab view, D65) after M5. Each milestone's defaults (D49–D65) are confirmed when it starts. It answers the [drift audit](audits/2026-12-14-drift.md),
 under the identity set by [decision 0019](decisions/0019-hardware-loop-identity.md). Defaults
-D49–D64 are for the maintainer to accept or change. Milestones run one at a time, and each
+D49–D65 are for the maintainer to accept or change. Milestones run one at a time, and each
 stops for the maintainer's review before the next starts (0019 §5). Each milestone gets its
 detail when it starts, as in the earlier phase plans. There are no week estimates: Phase 3
 showed that build time no longer limits scope. The order and the "done when" lines do.
@@ -71,6 +72,7 @@ Numbered on from Phase 3's D39–D48.
 | D62 | The record format | Bumped to v2 in M4 (case-level history key, `flaky`, `retried_pass`, `muted`, health scope). Old `results/` trees are not migrated (0019 §4); the index rebuild skips them with a count | M4 |
 | D63 | The demo | Shows: a GitHub Actions workflow in a demo repo that builds Zephyr and ESP-IDF and runs `jigworks submit`; nRF52840/5340 DK, ESP32-C3 and FRDM-MCXA153; a power pull mid-run, reported `broken` and retried on a sibling; a muted flaky test; a console opened from a laptop; FRDM-IMX93 ptest plus a pytest using `dut.shell`; the report and history. It is scripted as `tests/bench/demo.sh` with a checklist | M6 |
 | D64 | The dashboard | A plug-in named `dashboard` in the `jigworks.plugins` group (decision 0020), code under `jigworks.integrations.dashboard`, that the coordinator serves under `/ui`. It uses only the public HTTP API, so anything it shows a script can also get. Server-rendered HTML with a little JavaScript and no Node build step, so the wheel stays pure Python. Live updates from a new event stream on the API (`GET /events`, server-sent events: station, agent, run and job changes), which the CLI can use too; polling until it exists. Login is the service's browser login when that plug-in is installed; otherwise a token, kept in the browser's session. Pages: lab overview (stations by lab, state, health, last events; agents with version, drivers and link quality from D55), queue and running jobs, recent runs with links into the report, one station's history. Actions: drain, undrain, requalify, and cancelling a run (a new API route), each under its existing scope and audited when audit is installed. **Not yet:** a console in the browser (M3's streams make it possible later), leases from the page, editing inventory or config | M3b |
+| D65 | Workers in the lab view | The dashboard's lab view (graph and table) shows the machines that build and run tests (workers: trusted, sandboxed, Yocto builders) beside the agents that serve stations: what each takes (builds, sims, tests, sandbox) and its link health. Each running build or test shows as a chip on its worker, linked to its run, until it ends. The coordinator publishes each worker's current jobs in its status and on `GET /events`, from where it already dispatched them; no agent protocol change. Virtual runs are not drawn as stations: they have no health, canary or quarantine, and "running" takes no status colour. **Not yet:** a worker's queue or history page | M5b |
 
 ---
 
@@ -204,7 +206,7 @@ shows up as flaky, gets muted, and turns red again when the mute expires.
 
 ### M5 · pytest first, and the test kit finished
 
-**Status (Dec 16 2026): built and benched, awaiting review.** Criterion 7 passes, and every
+**Status (Dec 16 2026): done.** Reviewed and pushed. Criterion 7 passes, and every
 example runs on the bench or in simulation ([evidence](evidence/m5-examples-20261216.json)).
 [Decision 0025](decisions/0025-pytest-first.md) settles D59 and D60: `PhaseResult` as OpenHTF; the pytest plugin under `jigworks run` only, and runners open
 to plug-ins; the examples in pytest with one test-kit example; params from test and variant.
@@ -217,6 +219,20 @@ to plug-ins; the examples in pytest with one test-kit example; params from test 
 
 **Done when:** criterion 7 passes; every example in `examples/` runs on the bench or in
 simulation.
+
+### M5b · Workers and virtual runs in the lab view
+
+Added by the maintainer (Dec 16 2026), after M5: a QEMU, `native_sim` or BabbleSim test takes
+no station, so the lab view showed nothing while one ran.
+
+- D65: workers in the lab graph and table, with what they take and their link health; running
+  builds and tests as chips on the worker running them; each worker's current jobs in the
+  status feed and the event stream.
+- DESIGN.md and the specimen, if the worker node or job chip needs a new component.
+
+**Done when:** on the bench, from the maintainer's laptop, a Yocto run's QEMU tests show on the
+homelab worker while they run and disappear when they end, without a reload; a Zephyr run's
+builds show on the Lenovo worker; the stations' view is unchanged.
 
 ### M6 · Demo-ready
 

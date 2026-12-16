@@ -1,6 +1,6 @@
 # 0025 · pytest first, and the test kit finished
 
-Status: built and benched (Dec 16 2026): criterion 7 passes, and every example runs on the
+Status: built, benched and reviewed (Dec 16 2026): criterion 7 passes, and every example runs on the
 bench or in simulation ([evidence](../evidence/m5-examples-20261216.json)). Accepted by the
 maintainer (Dec 16 2026), with section 9's answers: `PhaseResult`
 matches OpenHTF (STOP fails the test; FAIL stays as Jigworks' own); the pytest plugin works under
