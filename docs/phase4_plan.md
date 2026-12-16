@@ -146,7 +146,7 @@ real plug.
 **Done when:** criteria 4 and 6's measuring half pass from the maintainer's laptop on a network
 other than the coordinator's.
 
-**Status (Dec 15 2026): built and benched, awaiting the maintainer's review.**
+**Status (Dec 16 2026): done.** Reviewed, pushed and on the bench.
 [Decision 0022](decisions/0022-laptop-access-and-link-quality.md) settles D54 and D55: a held
 lease, with the station proxy moved into core; forwarding only to addresses a device declares;
 uploads streamed and resumable; protocol 3. On the bench (every machine on the protocol-3 build),
@@ -162,6 +162,10 @@ on Wi-Fi: 51 ms, 90 ms): **criterion 6's measuring half passes.**
 
 Added by the maintainer (Dec 15 2026), after M3 so it can show link quality and use M3's
 streams.
+
+**Status (Dec 16 2026): started.** [Decision 0023](decisions/0023-live-dashboard.md) settles
+D64: server-sent events (`GET /events`); plain HTML and our own JavaScript, no Node; Floor tape
+on the dashboard only; cancel stops running jobs too.
 
 - D64: the `dashboard` plug-in served under `/ui`; the API's event stream (`GET /events`); a
   route to cancel a run.
