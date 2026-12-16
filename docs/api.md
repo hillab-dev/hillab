@@ -31,6 +31,14 @@ Scope: `read`.
 
 Returns 200: a file.
 
+### `GET /me`
+
+Who the caller is and where it may act: for each action the dashboard offers (`submit`: cancel a run; `station.operate`: drain, undrain, requalify), whether it may anywhere, and the projects and labs it may in (null: all).
+
+Scope: `read`.
+
+Returns 200: object.
+
 ### `GET /runs`
 
 Recent runs, newest first (those the token sees). `project`: a policy project's runs (its repos'), not a plan's name.

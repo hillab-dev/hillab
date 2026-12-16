@@ -4485,6 +4485,29 @@
         "x-jigworks-scope": "lab"
       }
     },
+    "/me": {
+      "get": {
+        "description": "Who the caller is and where it may act: for each action the dashboard offers\n(``submit``: cancel a run; ``station.operate``: drain, undrain, requalify), whether it\nmay anywhere, and the projects and labs it may in (null: all).",
+        "operationId": "me_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Me Me Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Me",
+        "x-jigworks-action": "read",
+        "x-jigworks-scope": "read"
+      }
+    },
     "/readyz": {
       "get": {
         "description": "Readiness: 200 once started, with the index answering and the audit log writable;\nelse 503 and the failing checks' codes (``starting``, ``stopping``, ``index``,\n``audit``). Public.",

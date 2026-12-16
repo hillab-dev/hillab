@@ -1,0 +1,82 @@
+"""The live dashboard plug-in (decision 0023): its pages, files and look."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from jigworks.api.app import create_app
+from jigworks.api.tokens import TokenRegistry
+from jigworks.home import Config, DashboardConfig, HealthConfig
+from jigworks.sched.daemon import Daemon
+
+pytestmark = pytest.mark.plugin("dashboard")
+
+REPO = Path(__file__).resolve().parents[2]
+STATIC = REPO / "src" / "jigworks" / "integrations" / "dashboard" / "static"
+
+
+@pytest.fixture
+def daemon(home, fake_lab):
+    d = Daemon(home, Config(health=HealthConfig(canary_idle=None)), fake_lab, poll=False)
+    d.start()
+    yield d
+    d.stop()
+
+
+def bearer(secret: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {secret}"}
+
+
+def test_the_copies_of_the_design_are_the_design():
+    """DESIGN.md's assets have one source, design/: the package's copies must match it."""
+    pairs = {"tokens.css": "tokens.css", "icons/status.svg": "icons/status.svg"}
+    pairs |= {f"fonts/{p.name}": f"fonts/{p.name}" for p in (REPO / "design" / "fonts").iterdir()}
+    pairs |= {f"logo/{p.name}": f"logo/{p.name}" for p in (STATIC / "logo").iterdir()}
+    for copy, original in pairs.items():
+        a, b = STATIC / copy, REPO / "design" / original
+        assert a.is_file(), f"{copy}: copy design/{original} into the dashboard's static/"
+        digest = hashlib.sha256
+        assert digest(a.read_bytes()).digest() == digest(b.read_bytes()).digest(), (
+            f"static/{copy} differs from design/{original}: copy it again"
+        )
+
+
+def test_pages_are_frames_served_to_anyone(daemon):
+    api = TestClient(create_app(daemon, tcp=True))
+    for path in ("/ui", "/ui/queue", "/ui/runs", "/ui/stations/fake-bench~nrf-a"):
+        r = api.get(path)
+        assert r.status_code == 200, path
+        assert "default-src 'self'" in r.headers["content-security-policy"]
+        assert 'id="g-passed"' in r.text  # the glyphs, inline
+        assert "fake-bench/nrf-a" not in r.text or path.endswith("nrf-a")  # no data in a frame
+    assert 'data-station="fake-bench/nrf-a"' in api.get("/ui/stations/fake-bench~nrf-a").text
+    js = api.get("/ui/static/app.js")
+    assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
+    assert api.get("/ui/static/fonts/archivo-latin.woff2").headers["content-type"] == "font/woff2"
+    for bad in ("/ui/static/../routes.py", "/ui/static/%2e%2e/routes.py", "/ui/static/nope.css"):
+        assert api.get(bad).status_code == 404, bad
+    assert ".innerHTML" not in js.text and "insertAdjacentHTML" not in js.text  # text only
+
+
+def test_not_on_the_unix_socket_and_off_when_disabled(home, fake_lab):
+    d = Daemon(home, Config(dashboard=DashboardConfig(enabled=False)), fake_lab, poll=False)
+    assert TestClient(create_app(d, tcp=True)).get("/ui").status_code == 404
+    d.config = Config()
+    assert TestClient(create_app(d, tcp=False)).get("/ui").status_code == 404
+
+
+def test_me_says_where_a_token_may_act(daemon, home):
+    api = TestClient(create_app(daemon, tcp=True))
+    tokens = TokenRegistry(home.tokens)
+    _, reader = tokens.create("viewer", ["read"])
+    _, operator = tokens.create("bench", ["read", "lab"], labs=["fake-bench"])
+    me = api.get("/me", headers=bearer(reader)).json()
+    assert me["name"] == "viewer"
+    assert me["may"]["station.operate"]["any"] is False and me["may"]["submit"]["any"] is False
+    me = api.get("/me", headers=bearer(operator)).json()
+    assert me["may"]["station.operate"] == {"any": True, "projects": None, "labs": ["fake-bench"]}
+    assert api.get("/me").status_code == 401

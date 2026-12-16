@@ -34,7 +34,7 @@ with `python -m jigworks.plan.schema` and `python -m jigworks.api.reference > do
 """
 
 SECTIONS = [
-    ("Runs", ("/runs", "/status", "/events")),
+    ("Runs", ("/runs", "/status", "/events", "/me")),
     ("Jobs and records", ("/jobs",)),
     ("Stations and leases", ("/stations", "/leases")),
     ("History", ("/tests", "/timeline")),

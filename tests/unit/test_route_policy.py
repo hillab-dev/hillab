@@ -61,6 +61,9 @@ PUBLIC = {
     "/auth/device/token": "the CLI's poll for its session",
     # health (decision 0017, section 3.6): probes carry no token; codes only
     "/healthz": "liveness for a load balancer, container runtime or systemd",
+    # the dashboard (decision 0023): frames and files with no data; the data is the API's
+    "/ui": "the dashboard's lab page",
+    "/ui/": "the dashboard's other pages and its files",
     "/readyz": "readiness for the same",
 }
 

@@ -102,6 +102,25 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             }
         return out
 
+    @r.get("/me")
+    def me(token: Principal = read) -> dict[str, Any]:
+        """Who the caller is and where it may act: for each action the dashboard offers
+        (``submit``: cancel a run; ``station.operate``: drain, undrain, requalify), whether it
+        may anywhere, and the projects and labs it may in (null: all)."""
+        labs = sorted(
+            {daemon.station_lab(s) or "" for s in (daemon.stations.info if daemon.stations else {})}
+            - {""}
+        )
+        may: dict[str, Any] = {}
+        for action in ("submit", "station.operate"):
+            v = policy.visible(token, action, config=daemon.config, labs=labs)
+            may[action] = {
+                "any": policy.may(token, action),
+                "projects": list(v.projects) if v.projects is not None else None,
+                "labs": list(v.labs) if v.labs is not None else None,
+            }
+        return {"kind": token.kind, "name": token.name, "may": may}
+
     @r.get("/runs")
     def runs(
         limit: int = Query(50, le=500),

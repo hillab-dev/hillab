@@ -47,6 +47,7 @@ jigworks = "jigworks.cli:main"
 [project.entry-points."jigworks.plugins"]
 audit = "jigworks.service.audit.plugin:plugin"
 auth = "jigworks.service.auth.plugin:plugin"
+dashboard = "jigworks.integrations.dashboard.plugin:plugin"
 fairshare = "jigworks.service.fairshare:plugin"
 forge = "jigworks.integrations.plugins:forge"
 mirror = "jigworks.service.store.plugin:plugin"

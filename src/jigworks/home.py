@@ -157,6 +157,13 @@ class ReportConfig(BaseModel):
     url: str | None = None
 
 
+class DashboardConfig(BaseModel):
+    """The live dashboard under ``/ui`` (decision 0023): on whenever its plug-in is installed."""
+
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = True
+
+
 class TrustConfig(BaseModel):
     """What untrusted code (PRs from forks, by authors without write access) may do (D17)."""
 
@@ -410,6 +417,7 @@ class Config(BaseModel):
     leases: LeasesConfig = Field(default_factory=LeasesConfig)
     adapters: AdaptersConfig = Field(default_factory=AdaptersConfig)
     report: ReportConfig = Field(default_factory=ReportConfig)
+    dashboard: DashboardConfig = Field(default_factory=DashboardConfig)
     api: ApiConfig = Field(default_factory=ApiConfig)
     notify: list[NotifyConfig] = Field(default_factory=list)
     trust: TrustConfig = Field(default_factory=TrustConfig)

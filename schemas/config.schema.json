@@ -176,6 +176,19 @@
       "title": "BuildsConfig",
       "type": "object"
     },
+    "DashboardConfig": {
+      "additionalProperties": false,
+      "description": "The live dashboard under ``/ui`` (decision 0023): on whenever its plug-in is installed.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        }
+      },
+      "title": "DashboardConfig",
+      "type": "object"
+    },
     "EnvironmentsConfig": {
       "additionalProperties": false,
       "description": "Environments Jigworks builds itself (decision 0010).",
@@ -1226,6 +1239,9 @@
     },
     "builds": {
       "$ref": "#/$defs/BuildsConfig"
+    },
+    "dashboard": {
+      "$ref": "#/$defs/DashboardConfig"
     },
     "environments": {
       "$ref": "#/$defs/EnvironmentsConfig"
