@@ -71,6 +71,7 @@ nav:
           - decisions/0019-hardware-loop-identity.md
           - decisions/0020-core-and-plugins.md
           - decisions/0021-open-drivers.md
+          - decisions/0022-laptop-access-and-link-quality.md
       - Phase 1 plan: implementation_plan.md
       - Phase 2a plan: phase2a_plan.md
       - Phase 2b plan: phase2b_plan.md

@@ -146,6 +146,11 @@ real plug.
 **Done when:** criteria 4 and 6's measuring half pass from the maintainer's laptop on a network
 other than the coordinator's.
 
+**Status (Dec 15 2026): started.** [Decision 0022](decisions/0022-laptop-access-and-link-quality.md)
+settles D54 and D55: a held lease, with the station proxy moved into core; forwarding only to
+addresses a device declares; uploads streamed and resumable; protocol 3. The off-network test
+runs from the guest Wi-Fi.
+
 ### M3b · The live dashboard
 
 Added by the maintainer (Dec 15 2026), after M3 so it can show link quality and use M3's
