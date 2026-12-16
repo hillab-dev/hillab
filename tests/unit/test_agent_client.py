@@ -3,6 +3,7 @@ the link's fault (agent_unreachable, retried elsewhere), never an engine error."
 
 from __future__ import annotations
 
+import re
 import socket
 import threading
 
@@ -23,10 +24,19 @@ def _cut_off_server() -> tuple[socket.socket, int]:
 
     def serve() -> None:
         conn, _ = srv.accept()
-        conn.recv(65536)
+        # the whole request first: closing with bytes unread sends a reset, and the client
+        # sees ECONNRESET instead of a body cut short
+        got = b""
+        while b"\r\n\r\n" not in got:
+            got += conn.recv(65536)
+        head, _, body = got.partition(b"\r\n\r\n")
+        m = re.search(rb"(?i)content-length: *(\d+)", head)
+        while m and len(body) < int(m.group(1)):
+            body += conn.recv(65536)
         conn.sendall(
             b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 11\r\n\r\n"
         )
+        conn.shutdown(socket.SHUT_WR)  # a clean end of stream, 11 bytes short
         conn.close()
 
     threading.Thread(target=serve, daemon=True).start()
