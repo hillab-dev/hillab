@@ -93,6 +93,11 @@ def _formatted(f: dict[str, Any]) -> dict[str, Any]:
         **{k: f[k] for k in ("runs", "passed", "failed", "broken", "other", "first_try")},
         "retried": f["retried"],
         "flaky": f["flaky"],
+        # stored at record time (decision 0024); older figures may lack them
+        "flaky_rate": f"{f['flaky_rate']:.0%}" if f.get("flaky_rate") is not None else "",
+        "retried_pass": f.get("retried_pass", 0),
+        "muted": f.get("muted", 0),
+        "flaky_cases": f.get("flaky_cases", []),
         "pass_rate": f"{f['pass_rate']:.0%}" if f["pass_rate"] is not None else "",
         "median": fmt_ms(d.get("median")),
         "slowest": fmt_ms(d.get("max")),

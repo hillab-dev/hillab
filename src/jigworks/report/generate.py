@@ -10,6 +10,7 @@ import json
 import os
 import re
 from collections import Counter
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -158,6 +159,34 @@ def line_chart(
     }
 
 
+def flaky_trend(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The flaky rate by week (decision 0024: stored verdicts), oldest first; None under two
+    weeks. ``rows``: a series' rows, newest first."""
+    weeks: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        if r["status"] not in ("passed", "failed") or not r.get("started_at"):
+            continue
+        try:
+            when = datetime.fromisoformat(r["started_at"].replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        y, w, _ = when.isocalendar()
+        weeks.setdefault(f"{y}-W{w:02d}", []).append(r)
+    if len(weeks) < 2:
+        return None
+    points = [
+        {
+            "run_id": f"week {k}: {len(rs)} runs, {sum(1 for r in rs if r.get('retried_pass'))} passed on retry",
+            "commit": "",
+            "rate": 100 * sum(1 for r in rs if r["flaky"]) / len(rs),
+        }
+        for k, rs in sorted(weeks.items())
+    ]
+    return line_chart(
+        "Flaky rate by week (native runs)", "flaky", points, "rate", lambda v: f"{v:.0f}%"
+    )
+
+
 def _fmt_number(value: float, unit: str, display_unit: str | None) -> str:
     return fmt_value(
         MeasurementRecord(name="", value=value, unit=unit, display_unit=display_unit or unit)
@@ -245,31 +274,44 @@ class ReportBuilder:
         return self.tree.read_record(attempts[-1]) if attempts else None
 
     def flaky_note(self, history: list[dict[str, Any]]) -> str | None:
-        """Both passed and failed on the same artifact within the window (broken never counts).
-        ``history``: a series' rows (``records.history``)."""
-        by_artifact: dict[str, set[str]] = {}
+        """What the stored verdicts say (decision 0024: judged when each job ended, not
+        here): how many of these runs were flaky, how many passed only on a retry, and where
+        the failures were if they cluster on one station. ``history``: a series' rows."""
+        flaky = sum(1 for h in history if h["flaky"])
+        if not flaky:
+            return None
+        decided = sum(1 for h in history if h["status"] in ("passed", "failed"))
+        note = (
+            f"flaky in {flaky} of the last {decided} decided runs ({flaky / max(1, decided):.0%}):"
+            " it passed and failed on the same commit"
+        )
+        retried = sum(1 for h in history if h.get("retried_pass"))
+        if retried:
+            note += f"; {retried} passed only on a retry"
         stations_failed: Counter[str] = Counter()
         stations_passed: set[str] = set()
         for h in history:
-            if h["flaky"]:
-                by_artifact.setdefault(h["artifact"] or h["run_id"], set()).update(
-                    {"passed", "failed"}
-                )
-            by_artifact.setdefault(h["artifact"] or h["run_id"], set()).add(h["status"])
             if h["status"] == "failed" and h["station"]:
                 stations_failed[h["station"]] += 1
             if h["status"] == "passed" and h["station"]:
                 stations_passed.add(h["station"])
-        flaky = [a for a, s in by_artifact.items() if {"passed", "failed"} <= s]
-        if not flaky:
-            return None
-        rate = sum(1 for h in history if h["status"] == "failed") / max(
-            1, sum(1 for h in history if h["status"] in ("passed", "failed"))
-        )
-        note = f"failed {rate:.0%} of the last {len(history)} runs on artifacts that also passed"
         if len(stations_failed) == 1 and stations_passed - set(stations_failed):
             note += f"; failures cluster on {next(iter(stations_failed))}: likely a station problem"
         return note
+
+    def attempts_of(self, run_id: str, job_id: str) -> list[TestRecord]:
+        """Every attempt of a job, oldest first."""
+        paths = sorted(
+            (self.tree.job_dir(run_id, job_id) / "attempts").glob("*/record.json"),
+            key=lambda p: int(p.parent.name),
+        )
+        out = []
+        for p in paths:
+            try:
+                out.append(self.tree.read_record(p))
+            except (OSError, ValueError):
+                continue
+        return out
 
     # ------------------------------------------------------------------ pages
     def build(self) -> Path:
@@ -403,6 +445,16 @@ class ReportBuilder:
         # flakiness over native runs: emulation's timing can fail a test natives pass
         native = [r for r in newest if not r["emulated"]]
         flaky = self.flaky_note(native)
+        trend = flaky_trend(native)
+        if trend is not None:
+            charts.append(trend)
+        earlier = []
+        if latest is not None:
+            for a in self.attempts_of(last["run_id"], last["job_id"]):
+                if a.attempt == latest.attempt:
+                    continue
+                adir = self.tree.attempt_dir(last["run_id"], last["job_id"], a.attempt)
+                earlier.append({"rec": a, "href": os.path.relpath(adir, self.out / "tests") + "/"})
         label = f"{ident}:{variant}" + (f" @ {target}" if target else "")
         leaves = [leaf for c in latest.cases for leaf in c.leaves()] if latest else []
         repro_path = self.tree.job_dir(last["run_id"], last["job_id"]) / "repro.sh"
@@ -454,6 +506,7 @@ class ReportBuilder:
             latest=latest,
             charts=charts,
             leaves=leaves,
+            earlier=earlier,
             repro=str(repro_path) if repro else None,
             attach_root=attach_root,
             traces=test_traces,

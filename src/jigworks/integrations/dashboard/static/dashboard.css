@@ -75,6 +75,7 @@ p { margin: 0 0 var(--space-md); max-width: 72ch; }
 
 /* Tags: glyph then word; one meaning per tape */
 .tag { display: inline-flex; align-items: center; gap: 6px; font: var(--text-label); padding: 3px 9px 3px 7px; border: var(--outline) solid transparent; white-space: nowrap; }
+.tag + .tag { margin-left: 4px; }
 .t-passed { background: var(--tape-passed); color: var(--on-tape-bright); }
 .t-failed { background: var(--tape-failed); color: var(--on-tape-deep); }
 .t-broken { background: var(--tape-broken); color: var(--on-tape-deep); }

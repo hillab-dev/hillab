@@ -618,10 +618,21 @@ function drawEdges() {
 }
 window.addEventListener("resize", () => { if (PAGE === "lab" && labMode() === "graph") drawEdges(); });
 
+// Facts beside a job's status (decision 0024): neutral tags, never a status colour.
+function jobNotes(j) {
+  const out = [];
+  if (j.muted) out.push(h("span", { class: "tag t-plain", title: `A known issue in the plan (${j.muted}). Recorded as failed; gates count it neither way until the entry expires.` }, "muted"));
+  if (j.flaky) {
+    const ev = (j.flaky_evidence || []).map((e) => e.startsWith("attempt") ? e : "run " + e.slice(-8)).join(", ");
+    out.push(h("span", { class: "tag t-plain", title: "Passed and failed on the same commit" + (ev ? ": " + ev : "") + "." }, "flaky"));
+  }
+  if (j.retried_pass) out.push(h("span", { class: "tag t-plain", title: "Failed, then passed when the test's retries ran it again." }, "passed on retry"));
+  return out;
+}
 function jobRows(jobs) {
   return jobs.map((j) => h("tr", {},
     h("td", { class: "mono" }, j.key || j.id),
-    h("td", {}, tag(j.state || j.status || "queued")),
+    h("td", {}, tag(j.state || j.status || "queued"), ...jobNotes(j)),
     h("td", { class: "mono small" }, j.station || j.station_id || j.agent || ""),
     h("td", { class: "num" }, j.attempt ?? j.attempts ?? ""),
     h("td", { class: "small muted" }, j.reason || j.detail || j.retry || "")));

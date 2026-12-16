@@ -128,3 +128,39 @@ def test_report_cli_rebuilds_index(project, home, fake_lab, tmp_path):
     )
     assert r.exit_code == 0, r.output
     assert (out / "index.html").read_text().count("runs/r_") == 1
+
+
+def test_the_report_shows_stored_flakiness_mutes_and_every_attempt(
+    project, home, fake_lab, tmp_path, monkeypatch
+):
+    """Decision 0024: the report reads the stored verdict (no computation of its own), marks
+    a muted failure, and renders the earlier attempts of a retried job."""
+    from datetime import UTC, datetime, timedelta
+
+    from jigworks.report.generate import generate
+
+    setup(project)
+    plan = project / "jigworks.yaml"
+    until = (datetime.now(UTC).date() + timedelta(days=7)).isoformat()
+    plan.write_text(
+        plan.read_text().replace('args: ["', 'retries: 1\n    args: ["', 1)
+        + f"known_issues:\n  - {{ test: unit, issue: 'acme#7', owner: bo, expires: '{until}' }}\n"
+    )
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "retries and a mute")
+    only = Filters(tests=["unit"])
+    passed = run(project, home, fake_lab, filters=only)
+    monkeypatch.setenv("FAKE_UNIT_FAIL", "1")
+    failed = run(project, home, fake_lab, filters=only)  # same commit: flaky, and muted
+    u = next(j for j in failed.jobs if j.key.startswith("test:unit"))
+    assert u.status == "failed" and u.muted == "acme#7" and u.attempts == 2
+    assert u.flaky and u.flaky_evidence[0] == passed.run_id
+    out = generate(home, Index(home.index_location), Config(), tmp_path / "site")
+    site = out.parent
+    page = next((site / "tests").glob("unit*.html")).read_text()
+    assert "muted: acme#7" in page
+    assert "flaky in 1 of the last 2 decided runs" in page
+    assert "Earlier attempts" in page
+    assert passed.run_id[-8:] in page  # the evidence links the other run
+    run_page = (site / "runs" / f"{failed.run_id}.html").read_text()
+    assert "muted: acme#7" in run_page and "muted: test:unit" in run_page
