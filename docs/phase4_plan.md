@@ -184,7 +184,9 @@ works in the core-only CI job with a token.
 
 ### M4 · Flaky tests, first-class
 
-**Status (Dec 16 2026): started.** [Decision 0024](decisions/0024-flaky-tests.md) settles D56,
+**Status (Dec 16 2026): built and benched, awaiting review.** Criterion 5 and criterion 6's
+health half pass on the bench ([evidence](evidence/m4-flaky-and-link-20261216.json)).
+[Decision 0024](decisions/0024-flaky-tests.md) settles D56,
 D57, D58 and D62: flaky means it passed and failed on the same commit within the plan's window
 (`flaky:`, default 20 runs or 14 days); a muted failure counts as neither pass nor fail; plan
 mutes and `jigworks triage` stay separate; v1 records are read as v2.

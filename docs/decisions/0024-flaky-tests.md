@@ -1,6 +1,8 @@
 # 0024 · Flaky tests, first-class
 
-Status: accepted by the maintainer (Dec 16 2026), with section 9's answers: flaky means it both
+Status: built and benched (Dec 16 2026): criterion 5 and criterion 6's health half pass on the
+reference bench ([evidence](../evidence/m4-flaky-and-link-20261216.json)). Accepted by the
+maintainer (Dec 16 2026), with section 9's answers: flaky means it both
 passed and failed on the same commit within a window the plan sets (20 runs or 14 days unless
 it says otherwise); a muted failure counts as neither pass nor fail; plan mutes and
 `jigworks triage` stay separate; v1 records are read as v2. Settles D56, D57, D58 and D62 of the
@@ -165,6 +167,14 @@ known_issues:
    result is `unknown`, not `failed`.
 7. **The failure message is left alone.** A muted record says so in `muted`, not by appending
    to its message, which triage rules and `match:` read.
-8. **The index is version 4**: `run.dirty`; `job.retried_pass`, `job.flaky_cases` (JSON) and
+8. **A canary after a link outage first ends the agent's dead leases.** The bench's link drill
+   (the Pi agent frozen for 60 s during a job) left the board's fault rate at 0 and gave the
+   agent the fault, but still quarantined the board: the coordinator's canary arrived 8 s after
+   the agent resumed, before its expiry loop had ended the dead job's lease, and failed on the
+   agent's own station lock. The agent's canary now ends leases whose heartbeats stopped before
+   it takes the lock, and a canary refused as busy (409, `station_busy`) gives no verdict on the
+   board, like a link fault. Rerun after the fix: both boards back to ready, fault rate 0
+   ([evidence](../evidence/m4-flaky-and-link-20261216.json)).
+9. **The index is version 4**: `run.dirty`; `job.retried_pass`, `job.flaky_cases` (JSON) and
    `job.muted`; `diagnosis.scope`; an index on case paths. Rows from before read as clean, not
    retried, not muted, with a scope from the code.

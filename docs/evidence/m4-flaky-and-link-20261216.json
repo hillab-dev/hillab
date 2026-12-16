@@ -1,0 +1,48 @@
+{
+  "what": "Decision 0024 (Phase 4 M4) on the reference bench: criterion 5 and criterion 6's health half",
+  "date": "2026-12-16",
+  "coordinator": "lenovo-ubuntu, 0.16.2.dev73+gf54aea550 (index schema 4 on PostgreSQL)",
+  "project": "flaky-demo: the Zephyr HIL demo app on nrf52840dk/nrf52840, one test 'radio' that boots, then fails an assertion about half the time; gate must-pass: [radio]",
+  "criterion_5": {
+    "flaky_on_one_commit_0511fb8": [
+      {"run": "r_01M9ZYSHD52EWWCHDDP0346FQZ", "status": "passed", "flaky": false},
+      {"run": "r_01M9ZYXBDZBWAYWK8JXNPC3JAW", "status": "passed", "flaky": false},
+      {"run": "r_01M9ZYXBPKJB85HQBHKFHM45MG", "status": "failed", "flaky": true,
+       "evidence": ["r_01M9ZYXBDZBWAYWK8JXNPC3JAW", "r_01M9ZYSHD52EWWCHDDP0346FQZ"], "outcome": "failed"},
+      {"run": "r_01M9ZYXBZZX3CZX6S2RY83MQ97", "status": "passed", "flaky": true,
+       "evidence": ["r_01M9ZYXBPKJB85HQBHKFHM45MG"]}
+    ],
+    "muted_commit_5a29550": {
+      "known_issue": {"test": "radio", "issue": "bench-demo#1", "owner": "jberi", "expires": "+7 days", "match": "link never came up"},
+      "run": "r_01M9ZZ50HKST4NHT8E5JTN3179", "status": "failed", "muted": "bench-demo#1",
+      "outcome": "passed", "gate": ["0 jobs passed", "muted: test:radio:hw:nrf52840dk/nrf52840 (bench-demo#1)"]
+    },
+    "expired_commit": {
+      "known_issue_expires": "2026-12-15 (the day before: what the plan reads once the date passes)",
+      "check": "warning: known issue bench-demo#1 (radio, owner jberi) expired on 2026-12-15: its failures count again [mute_expired]",
+      "runs": [
+        {"run": "r_01M9ZZEH6CB59TCFB4EBD8MY2D", "status": "failed", "muted": null, "outcome": "failed"},
+        {"run": "r_01M9ZZEHG7SM5NCFFQSPWC7GPH", "status": "failed", "muted": null, "outcome": "failed"}
+      ]
+    },
+    "result": "pass"
+  },
+  "criterion_6_health": {
+    "drill": "the Pi agent (SIGSTOP) frozen for 60 s while a radio job held an nRF52840 DK, then resumed (SIGCONT)",
+    "first_try": {
+      "run": "r_01M9ZZRJJFXEJB0GZ8141DJWN6",
+      "board_fault_rate": "0.00 before and after", "pi_link_faults": 1,
+      "but": "nrf52840dk-a was quarantined: 8 s after the resume the coordinator's canary found the station still held by the dead job's lease ('station lock ... held by pid 103547'), and a suspect station whose canary fails is quarantined",
+      "fixed_by": "e6328be: the agent's canary ends leases whose heartbeats stopped first; a 409 canary is station_busy, no verdict on the board",
+      "result": "fail"
+    },
+    "after_fix": {
+      "pi_agent": "0.16.2.dev74+ge6328bef3",
+      "run": "r_01MA00DXVS405S6WC6HP9GENB6",
+      "outcome": "passed (broken on nrf52840dk-b by the outage, retried on nrf52840dk-a, passed)",
+      "stations": "both suspect while the agent was unreachable, then ready after their canaries; fault rate 0.00 on both",
+      "pi_link_faults": 2,
+      "result": "pass"
+    }
+  }
+}
