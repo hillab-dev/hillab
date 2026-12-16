@@ -58,7 +58,7 @@ repos:
 workers: { host: 2, emulated: 2, build: 1 } # concurrent jobs of each kind
 health:
   canary_idle: 30m             # canary before a lease on a station idle this long (null: never)
-  quarantine_threshold: 0.5    # health (EWMA of job outcomes) below which a station is quarantined
+  quarantine_threshold: 0.5    # station-fault rate (EWMA of jobs) above which a station is quarantined
   quarantine_min_jobs: 4
   retry_budget: 2              # station-failure retries per job, on other stations
   requalify_cycles: 3

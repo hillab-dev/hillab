@@ -56,7 +56,11 @@ def test_pages_are_frames_served_to_anyone(daemon):
     assert 'data-station="fake-bench/nrf-a"' in api.get("/ui/stations/fake-bench~nrf-a").text
     js = api.get("/ui/static/app.js")
     assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
-    assert api.get("/ui/static/fonts/archivo-latin.woff2").headers["content-type"] == "font/woff2"
+    font = api.get("/ui/static/fonts/archivo-latin.woff2")
+    assert font.headers["content-type"] == "font/woff2"
+    assert "max-age" in font.headers["cache-control"]  # no refetch, no flash, between pages
+    assert js.headers["cache-control"] == "no-cache"  # the script is checked every time
+    assert api.get("/ui/static/theme.js").status_code == 200
     for bad in ("/ui/static/../routes.py", "/ui/static/%2e%2e/routes.py", "/ui/static/nope.css"):
         assert api.get(bad).status_code == 404, bad
     assert ".innerHTML" not in js.text and "insertAdjacentHTML" not in js.text  # text only

@@ -12,6 +12,7 @@ const TOKEN_KEY = "jigworks-token";
 const auth = { token: null, csrf: null, me: null };
 const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {} };
 let stream = null;
+let everLive = false;  // this page has had the live stream: a drop is a reconnect
 
 // ------------------------------------------------------------------ small helpers
 function h(tag, attrs, ...kids) {
@@ -63,13 +64,62 @@ const TAGS = {
   // stations
   leased: ["t-held", "held"], resetting: ["t-restoring", "restoring"], suspect: ["t-suspect", "suspect"],
 };
+// One line on what a state or outcome means, shown on hover; nothing more
+const HELP = {
+  ready: "Free for the next job.",
+  leased: "Held by a job, a check or a person.",
+  resetting: "Putting its known-good image back after a job.",
+  suspect: "Something went wrong on it once. Its canary runs before it takes another job.",
+  quarantined: "Failed its checks repeatedly. Out of use until it is requalified.",
+  drained: "Taken out of use by an operator.",
+  passed: "Every gate passed.",
+  failed: "A test failed: the code under test.",
+  broken: "The lab failed (a station, tool or link), not the code under test.",
+  incomplete: "Stopped before every job ran: cancelled, or the lab couldn't finish it.",
+  error: "Jigworks couldn't run it, e.g. its plan didn't load.",
+  awaiting_approval: "Waiting for a maintainer to approve it (a fork's pull request).",
+  skipped: "Not run.",
+  queued: "Waiting for its turn.",
+  waiting: "Waiting for a free station.",
+  running: "Running now.",
+  unknown: "No result recorded.",
+  lost: "The coordinator can't reach this agent. Its stations are suspect until it is back.",
+};
 function tag(status, word) {
+  const title = HELP[status] || null;
   if (status === "quarantined" || status === "drained") {
-    return h("span", { class: "tag t-" + status }, h("span", {}, glyph(status), word || status));
+    return h("span", { class: "tag t-" + status, title }, h("span", {}, glyph(status), word || status));
   }
-  if (status === "ready") return h("span", { class: "tag t-plain" }, word || "ready");
+  if (status === "ready") return h("span", { class: "tag t-plain", title }, word || "ready");
   const [cls, g] = TAGS[status] || ["t-plain", null];
-  return h("span", { class: "tag " + cls }, g ? glyph(g) : null, word || status.replace("_", " "));
+  return h("span", { class: "tag " + cls, title }, g ? glyph(g) : null, word || status.replace("_", " "));
+}
+const pct = (x) => Math.round(x * 100) + "%";
+// The book keeps each station's rate of station faults (0 best); people read health (100% best)
+const stationHealth = (s) => pct(1 - (s.health ?? 0));
+const STATION_HEALTH_HELP = "Recent jobs with no fault of the station's own, the latest weighing most. Below 50% (by default) it is quarantined.";
+
+// An agent's link in one word: lost, or good, fair or poor from its round trips, jitter and loss
+function agentHealth(a) {
+  if (a.link !== "ok") return { word: "lost", bars: 0 };
+  const q = a.quality || {};
+  if (!q.measured) return { word: "measuring", bars: null };
+  const rtt = q.rtt_ewma_ms ?? q.rtt_ms ?? 0, jit = q.jitter_ms ?? 0, loss = q.loss ?? 0;
+  if (loss >= 0.05 || rtt >= 300 || jit >= 150) return { word: "poor", bars: 1 };
+  if (loss >= 0.01 || rtt >= 100 || jit >= 50) return { word: "fair", bars: 2 };
+  return { word: "good", bars: 3 };
+}
+function linkNumbers(a) {
+  const q = a.quality || {};
+  return q.measured ? "round trip " + ms(q.rtt_ewma_ms) + ", jitter " + ms(q.jitter_ms) + ", loss " + pct(q.loss || 0) : "not measured yet";
+}
+const AGENT_HEALTH_HELP = "The link from the coordinator to the agent. Good: round trip under 100 ms, jitter under 50 ms, no loss. Poor: 300 ms, 150 ms or 5% loss and worse.";
+function agentHealthCell(a) {
+  const hlth = agentHealth(a);
+  if (hlth.word === "lost") return tag("broken", "lost");
+  const meter = hlth.bars === null ? null
+    : h("span", { class: "meter", "aria-hidden": "true" }, [1, 2, 3].map((i) => h("i", { class: i <= hlth.bars ? "on" : null })));
+  return h("span", { class: "health", title: linkNumbers(a) }, meter, hlth.word);
 }
 
 function toast(text, bad) {
@@ -110,8 +160,50 @@ async function api(method, path, data) {
   return payload;
 }
 
+// ------------------------------------------------------------------ this tab's last view
+// Moving between pages loads a new page; drawing the last view at once, then the live one,
+// keeps the page from flashing empty. Kept in this tab only, and dropped on signing out.
+const VIEW_KEY = "jigworks-view";
+let saveTimer = null;
+function saveView() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    if (!auth.me || !state.status) return;
+    try {
+      sessionStorage.setItem(VIEW_KEY, JSON.stringify({ me: auth.me, status: state.status, runs: state.runs,
+        jobs: state.jobs, labels: state.labels, last: state.last }));
+    } catch (e) { /* full: the next page waits for the stream */ }
+  }, 500);
+}
+function restoreView() {
+  let v = null;
+  try { v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"); } catch (e) { v = null; }
+  if (!v || !v.status) return;
+  auth.me = v.me;
+  Object.assign(state, { status: v.status, runs: v.runs || [], jobs: v.jobs || {}, labels: v.labels || {}, last: v.last || {} });
+  showView();
+  render(new Set(["all"]));
+}
+
+// ------------------------------------------------------------------ the colour theme
+function themeControl() {
+  const sel = document.getElementById("theme");
+  let t = null;
+  try { t = localStorage.getItem("jigworks-theme"); } catch (e) { t = null; }
+  sel.value = t === "light" || t === "dark" ? t : "auto";
+  sel.addEventListener("change", () => {
+    const v = sel.value;
+    try { if (v === "auto") localStorage.removeItem("jigworks-theme"); else localStorage.setItem("jigworks-theme", v); } catch (e) { /* this page only */ }
+    if (v === "auto") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", v);
+  });
+}
+
 // ------------------------------------------------------------------ signing in
 async function start() {
+  themeControl();
+  restoreView();
   document.getElementById("token-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const input = document.getElementById("token");
@@ -141,10 +233,12 @@ function showSignIn(message) {
   const err = document.getElementById("signin-error");
   err.hidden = !message;
   err.textContent = message || "";
-  setLive("signed out");
+  setLive(null);
 }
 function signOut(message) {
   sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(VIEW_KEY);
+  state.status = null;
   auth.token = null;
   auth.csrf = null;
   auth.me = null;
@@ -161,14 +255,18 @@ async function begin() {
     if (e.status !== 401) showSignIn("The coordinator refused: " + e.message);
     return;
   }
+  showView();
+  follow();
+  try {
+    for (const s of await api("GET", "/stations")) state.labels[s.id] = s.labels || {};
+    render(new Set(["all"]));
+  } catch (e) { /* labels are a nicety */ }
+}
+function showView() {
   document.getElementById("signin").hidden = true;
   document.getElementById("view").hidden = false;
   document.getElementById("who").textContent = auth.me.name;
   document.getElementById("signout").hidden = false;
-  try {
-    for (const s of await api("GET", "/stations")) state.labels[s.id] = s.labels || {};
-  } catch (e) { /* labels are a nicety */ }
-  follow();
 }
 
 // What the caller may do here: the API refuses anyway; this only draws the control disabled
@@ -181,10 +279,18 @@ function may(action, where) {
 }
 
 // ------------------------------------------------------------------ the event stream
-function setLive(text) {
+const LIVE = {
+  live: ["Live", "Updates as the lab changes: no need to reload."],
+  connecting: ["Connecting…", "Connecting to the coordinator."],
+  reconnecting: ["Reconnecting…", "Lost the connection to the coordinator. What you see may be out of date."],
+};
+function setLive(which) {
   const el = document.getElementById("live");
+  const [text, title] = LIVE[which] || ["", ""];
   el.textContent = text;
-  el.dataset.state = text === "live" ? "live" : "off";
+  el.title = title;
+  el.dataset.state = which === "live" ? "live" : text ? "off" : "none";
+  body.classList.toggle("stale", which === "reconnecting");
 }
 async function follow() {
   let wait = 1000;
@@ -192,7 +298,7 @@ async function follow() {
     const ctl = new AbortController();
     stream = ctl;
     try {
-      setLive(state.status ? "reconnecting" : "connecting");
+      setLive(everLive ? "reconnecting" : "connecting");
       const res = await fetch("/events", { headers: headers(false), credentials: "same-origin", signal: ctl.signal, cache: "no-store" });
       if (res.status === 401) { signOut("Your sign-in is no longer valid."); return; }
       if (!res.ok) throw new Error("HTTP " + res.status);
@@ -232,6 +338,7 @@ function apply(kind, data) {
     state.runs = data.runs;
     state.jobs = data.jobs;
     setLive("live");
+    everLive = true;
     changed.add("all");
     if (PAGE === "lab") for (const id of Object.keys(data.status.stations)) lastEvent(id);
   } else if (!state.status) {
@@ -344,7 +451,10 @@ const view = () => document.getElementById("view");
 function table(head, rows, empty) {
   if (!rows.length) return h("p", { class: "empty" }, empty);
   return h("div", { class: "wrap" }, h("table", {},
-    h("thead", {}, h("tr", {}, head.map((c) => h("th", { class: c.startsWith("#") ? "num" : null }, c.replace(/^#/, ""))))),
+    h("thead", {}, h("tr", {}, head.map((c) => {
+      const [label, hint] = c.replace(/^#/, "").split("|");
+      return h("th", { class: c.startsWith("#") ? "num" : null }, hint ? h("span", { class: "hint", title: hint }, label) : label);
+    }))),
     h("tbody", {}, rows)));
 }
 function runLink(id) {
@@ -369,7 +479,12 @@ function renderLab(changed) {
   for (const s of Object.values(st.stations)) counts[s.state] = (counts[s.state] || 0) + 1;
   const key = h("div", { class: "keyrow", "aria-label": "Stations by state" },
     URGENCY.filter((k) => counts[k]).map((k) => h("span", {}, tag(k), " ", h("b", {}, counts[k]))));
-  const zones = Object.keys(byLab).sort().map((name) => {
+  const mode = labMode();
+  const switcher = h("div", { class: "seg", role: "group", "aria-label": "Show the lab as" },
+    ["table", "graph"].map((m) => h("button", { type: "button", class: "btn btn-small" + (m === mode ? "" : " btn-secondary"), "aria-pressed": m === mode ? "true" : "false",
+      onclick: () => { try { localStorage.setItem("jigworks-lab-view", m); } catch (e) { /* this page only */ } renderLab(new Set(["all"])); } },
+      m === "table" ? "Table" : "Graph")));
+  const zones = mode === "graph" ? [labGraph(st)] : Object.keys(byLab).sort().map((name) => {
     const rows = byLab[name].sort((a, b) => a[0].localeCompare(b[0])).map(([id, s]) => {
       const last = (state.last[id] || [])[0];
       const labels = state.labels[id] || {};
@@ -377,36 +492,121 @@ function renderLab(changed) {
         h("td", {}, h("a", { href: "/ui/stations/" + sid(id), class: "mono" }, short(id))),
         h("td", {}, tag(s.state)),
         h("td", { class: "small muted" }, labels.board || ""),
-        h("td", { class: "num mono" }, (s.health ?? 0).toFixed(2)),
+        h("td", { class: "num mono" }, stationHealth(s)),
         h("td", { class: "small" }, s.owner || ""),
         h("td", { class: "small muted" }, last ? [last.kind, " · ", ago(last.at)] : ""),
         stationActions(id, s));
     });
     return h("section", { class: "zone", "aria-label": "Lab " + name },
       h("h2", {}, name, h("small", {}, byLab[name].length + " stations")),
-      table(["Station", "State", "Board", "#Health", "Held by", "Last event", ""], rows, "No stations."));
+      table(["Station", "State|Hover a state for what it means.", "Board", "#Health|" + STATION_HEALTH_HELP, "Held by|The job, check (canary, requalify) or person using it now.", "Last event", ""], rows, "No stations."));
   });
   view().replaceChildren(
-    h("div", { class: "title-row" }, h("h1", {}, "The lab")), key, ...zones,
-    h("h2", {}, "Agents"), h("div", { id: "agents" }, agentsTable(st)));
+    h("div", { class: "title-row" }, h("h1", {}, "The lab"), switcher), key, ...zones,
+    h("div", { class: "title-row h2-row" }, h("h2", {}, "Agents"), detailsToggle()),
+    h("div", { id: "agents" }, agentsTable(st)));
+  if (mode === "graph") drawEdges();
+}
+function labMode() {
+  try { return localStorage.getItem("jigworks-lab-view") === "graph" ? "graph" : "table"; } catch (e) { return "table"; }
+}
+function linkDetails() {
+  try { return localStorage.getItem("jigworks-link-details") === "1"; } catch (e) { return false; }
+}
+function detailsToggle() {
+  const on = linkDetails();
+  return h("button", { type: "button", class: "linkish small", "aria-pressed": on ? "true" : "false",
+    onclick: () => {
+      try { if (on) localStorage.removeItem("jigworks-link-details"); else localStorage.setItem("jigworks-link-details", "1"); } catch (e) { /* this page only */ }
+      renderLab(new Set(["all"]));
+    } }, on ? "Hide link details" : "Link details");
 }
 
+const stationAgents = (st) => Object.entries(st.agents || {}).filter(([, a]) => (a.stations || []).length || !(a.builds || a.runs))
+  .sort((a, b) => a[0].localeCompare(b[0]));
 function agentsTable(st) {
-  const agents = Object.entries(st.agents || {}).filter(([, a]) => (a.stations || []).length || !(a.builds || a.runs))
-    .sort((a, b) => a[0].localeCompare(b[0])).map(([name, a]) => {
-      const q = a.quality || {};
-      return h("tr", {},
-        h("td", { class: "mono" }, name),
-        h("td", {}, a.link === "ok" ? h("span", { class: "tag t-plain" }, "connected") : tag("broken", a.link || "lost")),
-        h("td", { class: "mono small" }, a.version || ""),
-        h("td", { class: "num" }, (a.stations || []).length),
+  const more = linkDetails();
+  const agents = stationAgents(st).map(([name, a]) => {
+    const q = a.quality || {};
+    return h("tr", {},
+      h("td", { class: "mono" }, name),
+      h("td", {}, agentHealthCell(a)),
+      h("td", { class: "num" }, (a.stations || []).length),
+      h("td", { class: "small muted" }, a.last_seen_s !== undefined ? Math.round(a.last_seen_s) + " s ago" : ""),
+      more ? [
         h("td", { class: "num mono" }, q.measured ? ms(q.rtt_ewma_ms) : "—"),
         h("td", { class: "num mono" }, q.measured ? ms(q.jitter_ms) : "—"),
-        h("td", { class: "num mono" }, q.measured ? Math.round((q.loss || 0) * 100) + "%" : "—"),
-        h("td", { class: "small muted" }, a.last_seen_s !== undefined ? a.last_seen_s + " s ago" : ""));
-    });
-  return table(["Agent", "Link", "Version", "#Stations", "#RTT", "#Jitter", "#Loss", "Last contact"], agents, "No agents registered.");
+        h("td", { class: "num mono" }, q.measured ? pct(q.loss || 0) : "—"),
+        h("td", { class: "mono small" }, a.version || ""),
+      ] : null);
+  });
+  const head = ["Agent|A machine that serves stations to this coordinator.", "Health|" + AGENT_HEALTH_HELP, "#Stations", "Last contact"];
+  if (more) head.push("#Round trip|Smoothed time for a ping to the agent and back.", "#Jitter|How much the round trip varies.", "#Loss|Pings with no answer, recently.", "Version");
+  return table(head, agents, "No agents registered.");
 }
+
+// ------------------------------------------------------------------ the lab as a graph
+// The coordinator, the agents it reaches and the stations each serves, joined by their links.
+function labGraph(st) {
+  const served = new Set();
+  const groups = stationAgents(st).map(([name, a]) => {
+    const ids = (a.stations || []).filter((id) => st.stations[id]).sort();
+    ids.forEach((id) => served.add(id));
+    return { name, a, ids };
+  });
+  const local = Object.keys(st.stations).filter((id) => !served.has(id)).sort();
+  const stationNode = (id) => {
+    const s = st.stations[id];
+    return h("a", { class: "node station st-" + s.state, href: "/ui/stations/" + sid(id) },
+      h("span", { class: "mono" }, short(id)), h("span", { class: "small muted" }, (state.labels[id] || {}).board || lab(id)), tag(s.state));
+  };
+  // an agent, then a box of the stations it serves, labelled with their lab
+  const box = (ids, from, lost) => h("div", { class: "node group" + (lost ? " lost" : ""), "data-from": from },
+    h("span", { class: "small muted" }, [...new Set(ids.map(lab))].join(", ") || "no stations"),
+    h("div", { class: "g-stations" }, ids.map(stationNode)));
+  const rows = groups.map((g) => h("div", { class: "g-row" },
+    h("div", { class: "node agent" + (g.a.link === "ok" ? "" : " lost"), "data-from": "coordinator", "data-id": "agent:" + g.name, title: linkNumbers(g.a) },
+      h("span", { class: "small muted" }, "Agent"), h("span", { class: "mono" }, g.name), agentHealthCell(g.a)),
+    box(g.ids, "agent:" + g.name, g.a.link !== "ok")));
+  if (local.length) {
+    rows.push(h("div", { class: "g-row" },
+      h("div", { class: "node agent ghost", "data-from": "coordinator", "data-id": "agent:", title: "Stations wired to the coordinator's own machine." }, h("span", { class: "small muted" }, "On the coordinator")),
+      box(local, "agent:", false)));
+  }
+  return h("section", { class: "graph", "aria-label": "The lab as a graph" },
+    h("div", { class: "node coord", "data-id": "coordinator" }, h("span", { class: "small muted" }, "Coordinator"), h("span", { class: "mono" }, location.host)),
+    h("div", { class: "g-rows" }, rows));
+}
+function drawEdges() {
+  const g = view().querySelector(".graph");
+  if (!g) return;
+  g.querySelector("svg.edges")?.remove();
+  const box = g.getBoundingClientRect();
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "edges");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("width", box.width);
+  svg.setAttribute("height", box.height);
+  const nodes = {};
+  for (const n of g.querySelectorAll(".node")) nodes[n.dataset.id] = n;
+  for (const n of g.querySelectorAll(".node[data-from]")) {
+    const src = nodes[n.dataset.from];
+    if (!src) continue;
+    const a = src.getBoundingClientRect(), b = n.getBoundingClientRect();
+    if (a.right > b.left) continue;  // stacked (narrow screens): the order says it
+    const x1 = a.right - box.left, y1 = a.top + a.height / 2 - box.top;
+    const x2 = b.left - box.left, y2 = b.top + b.height / 2 - box.top;
+    const mid = (x1 + x2) / 2;
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`);
+    const lost = n.classList.contains("lost") || src.classList.contains("lost");
+    path.setAttribute("class", lost ? "edge lost" : "edge");
+    svg.append(path);
+  }
+  g.prepend(svg);
+}
+window.addEventListener("resize", () => { if (PAGE === "lab" && labMode() === "graph") drawEdges(); });
 
 function jobRows(jobs) {
   return jobs.map((j) => h("tr", {},
@@ -428,7 +628,7 @@ function renderQueue() {
     cancelButton(q.run_id, projectOf(q))));
   const live = Object.entries(state.jobs).filter(([r]) => running.has(r)).map(([runId, jobs]) =>
     h("div", { class: "panel" }, h("h3", {}, runLink(runId)),
-      table(["Job", "State", "Where", "#Attempt", "Note"], jobRows(jobs), "No jobs started yet.")));
+      table(["Job", "State", "Where|The station, agent or worker it runs on.", "#Attempt|A job a station failed is retried on another station.", "Note"], jobRows(jobs), "No jobs started yet.")));
   const leases = (st.leases || []).map((l) => h("tr", {},
     h("td", { class: "mono" }, l.station_id),
     h("td", { class: "small" }, l.owner || ""),
@@ -437,10 +637,10 @@ function renderQueue() {
     h("td", { class: "small muted" }, l.expires_at ? "until " + new Date(l.expires_at * 1000).toLocaleTimeString() : "")));
   view().replaceChildren(
     h("div", { class: "title-row" }, h("h1", {}, "Queue")),
-    table(["Run", "State", "Project", "#Priority", "Queued", ""], rows, "Nothing queued or running."),
+    table(["Run", "State", "Project", "#Priority|Higher runs first: release, interactive, pr, nightly, background.", "Queued", ""], rows, "Nothing queued or running."),
     h("h2", {}, "Running jobs"), ...(live.length ? live : [h("p", { class: "empty" }, "No run is going.")]),
     h("h2", {}, "Leases"),
-    table(["Station", "Held by", "Job", "Granted", "Ends"], leases, "No station is leased."));
+    table(["Station", "Held by", "Job", "Granted", "Ends"], leases, "No station is leased by a person."));
 }
 
 function renderRuns() {
@@ -468,14 +668,14 @@ function renderRuns() {
       const jobs = state.runJobs[r.id];
       const inner = !jobs ? h("p", { class: "empty" }, "Loading…")
         : jobs.error ? h("p", { class: "err" }, jobs.error)
-        : table(["Job", "Status", "Station", "#Attempts", "Reason"], jobRows(jobs), "No jobs recorded yet.");
+        : table(["Job", "Status", "Station", "#Attempts|A job a station failed is retried on another station.", "Reason"], jobRows(jobs), "No jobs recorded yet.");
       rows.push(h("tr", { class: "detail" }, h("td", { colspan: 7 }, inner)));
     }
   }
   view().replaceChildren(
     h("div", { class: "title-row" }, h("h1", {}, "Recent runs")),
     REPORT ? null : h("p", { class: "muted small" }, "Set report.url in the coordinator's config to link each run to its report."),
-    table(["Run", "Outcome", "Project", "Ref", "Event", "Started", ""], rows, "No runs yet."));
+    table(["Run", "Outcome|Hover an outcome for what it means.", "Project", "Ref|The branch or pull request, @ the commit.", "Event|What started it: push, pr, nightly, manual.", "Started", ""], rows, "No runs yet."));
 }
 
 function renderStation() {
@@ -499,7 +699,7 @@ function renderStation() {
     h("div", { class: "title-row" }, h("h1", {}, short(id)), tag(s.state)),
     h("div", { class: "plate", "aria-label": "Station plate" }, h("span", {}, short(id)), h("span", {}, lab(id)), h("span", {}, labels.board || "—"), stateCell),
     h("div", { class: "facts" },
-      h("div", {}, h("b", {}, "Health"), (s.health ?? 0).toFixed(3)),
+      h("div", {}, h("b", { class: "hint", title: STATION_HEALTH_HELP }, "Health"), stationHealth(s)),
       h("div", {}, h("b", {}, "Held by"), s.owner || "nobody"),
       ...Object.entries(labels).map(([k, v]) => h("div", {}, h("b", {}, k), v))),
     acts,
@@ -534,6 +734,7 @@ function render(changed) {
   const active = document.activeElement;
   if (active && view().contains(active) && active.closest(".confirming") && !changed.has("all")) return;
   RENDER[PAGE](changed);
+  saveView();
 }
 setInterval(() => { if (state.status) render(new Set(["tick"])); }, 15000);  // "s ago" ages
 

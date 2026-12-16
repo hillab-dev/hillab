@@ -25,8 +25,9 @@ The dashboard shows only what your credential may read, and offers only the acti
 ## The pages
 
 * **Lab**: each lab's stations with their state, board, health, who holds them and their latest
-  event, and the remote agents with their link quality (round-trip time, jitter, loss) and last
-  contact. The counts at the top are stations by state.
+  event, as a table or as a graph (the coordinator, its agents and the stations each serves).
+  Below them, the agents with the health of their link and their last contact; **Link details**
+  adds the round trip, jitter, loss and version. The counts at the top are stations by state.
 * **Queue**: queued and running runs, each running run's jobs as they start, wait, retry and
   finish, and the leases held.
 * **Runs**: the recent runs with their outcomes. Open a row to see its jobs. With `report.url`
@@ -36,10 +37,19 @@ The dashboard shows only what your credential may read, and offers only the acti
 
 States and outcomes use the same colours, glyphs and words everywhere: `failed` is your code,
 `broken` is the lab, `suspect` and `quarantined` are a station the health checks doubt, and
-`drained` is a station an operator took out of scheduling.
+`drained` is a station an operator took out of scheduling. Hover a state, or a column heading
+with a dotted underline, for a line on what it means.
 
-The indicator at the top right says **live** while the page is connected. If the connection
-drops, it says so and reconnects; the page then catches up with everything that changed.
+**Health.** A station's health is the share of its recent jobs with no fault of its own, the
+latest weighing most; below 50% it is quarantined (by default: the cut is 1 minus
+`health.quarantine_threshold`, a rate of station faults). An agent's
+health is its link's: **good** (round trip under 100 ms, jitter under 50 ms, no loss), **fair**,
+**poor** (300 ms, 150 ms or 5% loss and worse) or **lost**.
+
+**Live** at the top right means the page shows changes as they happen; there is no need to
+reload. If the connection drops it says **Reconnecting…**, dims the page until it is back, and
+then catches up with everything that changed. **Theme** follows your system, or stays light or
+dark; the choice is kept in this browser.
 
 ## Actions
 

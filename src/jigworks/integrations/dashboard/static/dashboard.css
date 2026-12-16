@@ -26,9 +26,15 @@ svg.g { width: 16px; height: 16px; flex: none; }
 .site-header nav a:hover { background: transparent; color: inherit; border-bottom-color: currentColor; }
 .site-header nav a[aria-current] { border-bottom-color: currentColor; }
 .site-header .meta { margin-left: auto; display: flex; align-items: center; gap: var(--space-lg); font: var(--text-label); white-space: nowrap; }
-.live { display: inline-flex; align-items: center; gap: 6px; }
-.live::before { content: ""; width: 10px; height: 10px; border: var(--outline) solid currentColor; }
+/* Live: a filled dot while the page follows the lab, hollow while it doesn't */
+.live { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
+.live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: var(--outline) solid currentColor; }
 .live[data-state="live"]::before { background: currentColor; }
+.live[data-state="none"] { display: none; }
+body.stale #view { opacity: 0.55; transition: opacity var(--dur-state) var(--ease-out); }
+.theme { display: inline-flex; align-items: center; gap: 6px; }
+.theme select { font: var(--text-label); color: inherit; background: transparent; border: var(--hairline) solid currentColor; border-radius: 0; padding: 2px 4px; }
+.theme select option { color: var(--ink); background: var(--surface); }
 .linkish { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .linkish:hover { background: var(--ink); color: var(--aisle); }
 
@@ -40,6 +46,19 @@ h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 
 p { margin: 0 0 var(--space-md); max-width: 72ch; }
 .title-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-md) var(--space-lg); margin-bottom: var(--space-lg); }
 .title-row h1 { margin: 0; }
+.title-row .seg { margin-left: auto; }
+.h2-row { margin: var(--space-3xl) 0 var(--space-md); }
+.h2-row h2 { margin: 0; }
+.seg { display: inline-flex; }
+.seg .btn + .btn { margin-left: calc(-1 * var(--outline)); }
+/* A term explained on hover: a dotted underline, no more */
+.hint { text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-thickness: 1px; cursor: help; }
+/* An agent's link health: three bars in ink, never a status colour */
+.health { display: inline-flex; align-items: center; gap: 6px; font: var(--text-label); cursor: help; }
+.meter { display: inline-flex; align-items: end; gap: 2px; height: 12px; }
+.meter i { width: 4px; border: 1px solid currentColor; }
+.meter i:nth-child(1) { height: 5px; } .meter i:nth-child(2) { height: 8px; } .meter i:nth-child(3) { height: 12px; }
+.meter i.on { background: currentColor; }
 .crumb { color: var(--ink-muted); font-size: 13px; margin-bottom: 2px; }
 
 /* Panels and the key */
@@ -99,6 +118,28 @@ tr.detail table { background: var(--surface); }
 .zone > h2 small { font: var(--text-label); }
 .zone .wrap { margin-bottom: 0; }
 
+/* The lab as a graph: coordinator, agents, stations; edges drawn behind the nodes */
+.graph { position: relative; display: grid; grid-template-columns: max-content 1fr; gap: var(--space-2xl); align-items: center; margin-top: var(--space-xl);
+  padding: var(--space-xl); background: var(--surface); border: var(--hairline) solid var(--rule); }
+.graph svg.edges { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.graph .edge { fill: none; stroke: var(--ink-muted); stroke-width: 1.5; }
+.graph .edge.lost { stroke: var(--tape-broken); stroke-dasharray: 5 4; stroke-width: 2; }
+.g-rows { display: grid; gap: var(--space-xl); }
+.g-row { display: grid; grid-template-columns: 180px 1fr; gap: var(--space-2xl); align-items: center; }
+.g-stations { display: flex; flex-wrap: wrap; gap: var(--space-md); }
+.node.group { justify-self: start; border: var(--hairline) solid var(--rule); background: var(--surface-sunk); padding: var(--space-sm) var(--space-md) var(--space-md); }
+.node.group.lost { border: var(--outline) dashed var(--tape-broken); }
+.node { position: relative; display: grid; gap: 4px; justify-items: start; padding: var(--space-sm) var(--space-md); background: var(--surface); border: var(--outline) solid var(--ink); text-decoration: none; }
+a.node:hover { background: var(--aisle-soft); color: inherit; }
+.node.coord { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+.node.coord .muted { color: inherit; opacity: 0.75; }
+.node.agent.lost { border-style: dashed; border-color: var(--tape-broken); }
+.node.ghost { border-style: dashed; border-color: var(--rule); }
+.node.station { min-width: 150px; }
+.node.st-suspect { border-color: var(--tape-suspect); border-width: var(--tape); }
+.node.st-quarantined { border: var(--tape) solid transparent; border-image: var(--stripe-quarantined) 1; }
+.node.st-drained { border: var(--tape) solid transparent; border-image: var(--stripe-drained) 1; }
+
 /* Buttons: square, ink outline; danger only for taking boards out of service */
 .btn { font: 700 14px/1 var(--font-text); padding: 10px var(--space-lg); border: var(--outline) solid var(--ink); background: var(--ink); color: var(--ground); cursor: pointer; border-radius: 0;
   transition: background var(--dur-state) var(--ease-out), color var(--dur-state) var(--ease-out); display: inline-flex; align-items: center; gap: var(--space-sm); text-decoration: none; }
@@ -135,6 +176,7 @@ tr.detail table { background: var(--surface); }
   .site-header nav a { padding: 10px 10px 6px; }
   .site-header .meta { width: 100%; padding: 6px 0; }
   .input { min-width: 0; width: 100%; }
+  .graph, .g-row { grid-template-columns: 1fr; gap: var(--space-md); }
 }
 @media (prefers-reduced-motion: reduce) {
   .t-running, .flash { animation: none; }

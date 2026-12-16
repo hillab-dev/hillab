@@ -96,10 +96,12 @@ def router(daemon: Any) -> APIRouter:
         target = (STATIC / path).resolve()
         if not target.is_relative_to(STATIC.resolve()) or not target.is_file():
             raise HTTPException(404, "no such file")
+        # fonts and the logo change only with a release; script and styles are checked each time
+        cache = "public, max-age=86400" if target.suffix in (".woff2", ".svg") else "no-cache"
         return FileResponse(
             target,
             media_type=TYPES.get(target.suffix, "application/octet-stream"),
-            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"},
+            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": cache},
         )
 
     return r

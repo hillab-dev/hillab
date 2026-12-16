@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% if page == "station" %}{{ station }} · {% elif page in pages %}{{ pages[page] }} · {% endif %}Jigworks</title>
 <link rel="icon" href="/ui/static/logo/favicon.svg" type="image/svg+xml">
+<script src="/ui/static/theme.js"></script>
+<link rel="preload" href="/ui/static/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/ui/static/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/ui/static/fonts/atkinson-hyperlegible-mono-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/ui/static/tokens.css">
 <link rel="stylesheet" href="/ui/static/dashboard.css">
 <script src="/ui/static/app.js" defer></script>
@@ -16,7 +20,8 @@
   <nav aria-label="Dashboard">
     {% for key, label in pages.items() %}<a href="/ui{% if key != 'lab' %}/{{ key }}{% endif %}"{% if key == page or (page == "station" and key == "lab") %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
   </nav>
-  <div class="meta"><span id="live" class="live" data-state="connecting">connecting</span><span id="who" class="who"></span><button id="signout" class="linkish" type="button" hidden>Sign out</button></div>
+  <div class="meta"><span id="live" class="live" data-state="off" role="status"></span>
+    <label class="theme" title="Colour theme: your system's, or always light or dark">Theme <select id="theme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label><span id="who" class="who"></span><button id="signout" class="linkish" type="button" hidden>Sign out</button></div>
 </header>
 <main id="main">
   <section id="signin" class="panel signin" hidden>
