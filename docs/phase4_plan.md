@@ -163,9 +163,15 @@ on Wi-Fi: 51 ms, 90 ms): **criterion 6's measuring half passes.**
 Added by the maintainer (Dec 15 2026), after M3 so it can show link quality and use M3's
 streams.
 
-**Status (Dec 16 2026): started.** [Decision 0023](decisions/0023-live-dashboard.md) settles
+**Status (Dec 16 2026): built and benched, awaiting review.** [Decision 0023](decisions/0023-live-dashboard.md) settles
 D64: server-sent events (`GET /events`); plain HTML and our own JavaScript, no Node; Floor tape
-on the dashboard only; cancel stops running jobs too.
+on the dashboard only; cancel stops running jobs too. Criterion 10 passed on the bench from the
+maintainer's laptop (Dec 16), through the Lenovo coordinator's HTTPS proxy with a GitHub login:
+stopping the Pi's agent showed it `lost` and its five stations `suspect`, then each back to
+`ready` as its canary passed, without a reload; a Zephyr demo run was followed from its builds
+to its two hardware tests and `passed`; `my-bench/nrf52840dk-a` was drained (the history names
+who and why) and requalified to `ready` from its page. The core-only CI job runs the dashboard's
+tests with only that plug-in loaded.
 
 - D64: the `dashboard` plug-in served under `/ui`; the API's event stream (`GET /events`); a
   route to cancel a run.

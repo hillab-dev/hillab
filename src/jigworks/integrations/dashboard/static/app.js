@@ -512,8 +512,8 @@ const RENDER = { lab: renderLab, queue: renderQueue, runs: renderRuns, station: 
 const SHOWS = {
   lab: (c) => c.startsWith("station:") || c === "agent" || c === "tick",
   queue: (c) => c === "queue" || c === "job" || c === "tick",
-  runs: (c) => c === "run",
-  station: (c) => c === "station:" + STATION,
+  runs: (c) => c === "run" || c === "tick",
+  station: (c) => c === "station:" + STATION || c === "tick",
 };
 let pressed = false;
 let pending = null;
