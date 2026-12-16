@@ -91,7 +91,8 @@ coordinator to reach every bench host.
 The coordinator keeps the last profile in `<home>/agents/<agent>.profile.json`; `jigworks check`
 uses it to say which stations a lab job can run on ([decision
 0009](decisions/0009-tool-placement.md)).
-`jigworks lab lease`, `lab requalify`, `run` and `repro` on the coordinator use remote stations too.
+`jigworks lab lease`, `lab requalify`, `run` and `repro` on the coordinator use remote stations too. To work on a remote station from your own machine, see
+[working from your laptop](remote-access.md).
 
 The agent keeps its key in `<home>/agent/key` (0600) across restarts; the coordinator keeps each
 agent's stations and key in `<home>/agents/<agent>--<lab>.yaml` (0600). An agent can also be used

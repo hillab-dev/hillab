@@ -283,7 +283,9 @@ become **diagnoses** (`flash_failed`, `device_gone`, `console_silent`, ...) that
 | `jigworks timeline [--since 24h] [--lab L] [--url URL]` | Stations' use over time: busy and held share, states and attempts |
 | `jigworks lab list \| show \| check \| requalify \| drivers` | Inventory, state, self-checks, requalification; the drivers installed |
 | `jigworks lab drain \| undrain <station>` | Take a station out of scheduling (after its current job), or return it |
-| `jigworks lab lease <station\|labels> [--for 30m]` | A Python shell with a station's handle, on the coordinator's host; it's reflashed with its canary afterwards |
+| `jigworks lab lease <station\|labels> [--for 30m] [--hold] [--url URL]` | Lease a station: a Python shell with its handle, or `--hold` it for the commands below. With `--url`, a coordinator's station from your laptop (see the "Working from your laptop" guide) |
+| `jigworks lab power\|reset\|console <station>` | Drive a leased station from any terminal (`power on\|off\|cycle`; `console`: Ctrl-] leaves) |
+| `jigworks lab flash <station> <image>` · `lab forward <station> 2222:22` | Flash, or forward a local port to a device's port, on a station you hold a lease on |
 | `jigworks repro <job-id> [--station S]` | Rebuild a job's commit, rerun it on the same station, compare outcome, toolchain and environment |
 | `jigworks env show \| list \| diff A B \| adopt PATH \| forget PATH \| prune` | Environments: what a project's builds resolve to here, by key; what changed between two (keys or run ids); register a workspace so plans naming it can use it; delete built ones unused for 90 days |
 | `jigworks netns install \| uninstall \| check` | The helper behind simulated IP networks for `native_sim` topologies (install with sudo) |

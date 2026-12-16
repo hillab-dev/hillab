@@ -33,6 +33,7 @@ nav:
       - Running a lab: operating.md
       - Deploying a coordinator: deploying.md
       - Remote stations: remote-agent.md
+      - Working from your laptop: remote-access.md
       - Security: security.md
       - Logging in and roles: identity.md
       - Secrets: secrets.md
