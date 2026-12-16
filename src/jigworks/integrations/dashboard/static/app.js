@@ -481,6 +481,7 @@ function renderLab(changed) {
   const agentsOnly = changed && !changed.has("all") && [...changed].every((c) => c === "agent");
   if (agentsOnly && document.getElementById("agents")) {
     document.getElementById("agents").replaceChildren(agentsTable(st));
+    document.getElementById("workers")?.replaceChildren(workersTable(st));
     return;
   }
   const byLab = {};
@@ -514,7 +515,9 @@ function renderLab(changed) {
   view().replaceChildren(
     h("div", { class: "title-row" }, h("h1", {}, "The lab"), switcher), key, ...zones,
     h("div", { class: "title-row h2-row" }, h("h2", {}, "Agents"), detailsToggle()),
-    h("div", { id: "agents" }, agentsTable(st)));
+    h("div", { id: "agents" }, agentsTable(st)),
+    h("h2", {}, "Workers"),
+    h("div", { id: "workers" }, workersTable(st)));
   if (mode === "graph") drawEdges();
 }
 function labMode() {
@@ -552,7 +555,65 @@ function agentsTable(st) {
   });
   const head = ["Agent|A machine that serves stations to this coordinator.", "Health|" + AGENT_HEALTH_HELP, "#Stations", "Last contact"];
   if (more) head.push("#Round trip|Smoothed time for a ping to the agent and back.", "#Jitter|How much the round trip varies.", "#Loss|Pings with no answer, recently.", "Version");
-  return table(head, agents, "No agents registered.");
+  return table(head, agents, "No agents: every station is wired to the coordinator.");
+}
+
+// Workers (decision 0026): machines that build and run tests and simulations but serve no
+// station. What runs on them takes no station, so the lab shows it on the worker instead.
+const workerAgents = (st) => Object.entries(st.agents || {}).filter(([, a]) => !(a.stations || []).length && (a.builds || a.runs))
+  .sort((a, b) => a[0].localeCompare(b[0]));
+function takes(a) {
+  const out = [];
+  if ((a.builds || []).length) out.push("builds " + a.builds.join(", "));
+  if ((a.runs || []).length) out.push("runs " + a.runs.join(", "));
+  if (a.sandbox) out.push(a.sandbox + " sandbox");
+  if (a.untrusted_only) out.push("untrusted only");
+  return out.join(" · ");
+}
+// The jobs running now, by where their code runs: a worker or build agent by name, "" for the
+// coordinator itself. A hardware test run by the coordinator shows on its station instead.
+function runningWork() {
+  const running = new Set(state.status.running || []);
+  const by = {};
+  for (const [runId, jobs] of Object.entries(state.jobs || {})) {
+    if (!running.has(runId)) continue;
+    for (const j of jobs) {
+      if (j.state !== "running" || (j.station && !j.agent)) continue;
+      (by[j.agent || ""] ||= []).push([runId, j]);
+    }
+  }
+  for (const list of Object.values(by)) list.sort((a, b) => (a[0] + a[1].id).localeCompare(b[0] + b[1].id));
+  return by;
+}
+function jobLabel(runId, j) {
+  const [kind, ...rest] = (j.id || "").split(":");
+  const run = (state.runs || []).find((r) => r.id === runId);
+  return { name: rest.join(":") || j.id, about: [kind, run && projectOf(run)].filter(Boolean).join(" · ") };
+}
+const runHref = (id) => (REPORT ? REPORT + "/runs/" + encodeURIComponent(id) + ".html" : null);
+function jobNode(runId, j) {
+  const { name, about } = jobLabel(runId, j);
+  const title = j.id + " in run " + runId + (j.station ? ", on " + j.station : "");
+  const href = runHref(runId);
+  return h(href ? "a" : "div", { class: "node job", href, title },
+    h("span", { class: "mono" }, name), h("span", { class: "small muted" }, about), tag("running"));
+}
+function workersTable(st) {
+  const work = runningWork();
+  const rows = workerAgents(st).map(([name, a]) => h("tr", {},
+    h("td", { class: "mono" }, name),
+    h("td", {}, agentHealthCell(a)),
+    h("td", { class: "small muted" }, takes(a)),
+    h("td", { class: "small" }, (work[name] || []).length
+      ? h("ul", { class: "jobs" }, work[name].map(([runId, j]) => {
+        const { name: n, about } = jobLabel(runId, j);
+        const href = runHref(runId);
+        return h("li", {}, tag("running"), " ", h(href ? "a" : "span", { href, class: "mono", title: j.id + " in run " + runId }, n), " ", h("span", { class: "muted" }, about));
+      }))
+      : h("span", { class: "muted" }, "idle")),
+    h("td", { class: "small muted" }, a.last_seen_s !== undefined ? Math.round(a.last_seen_s) + " s ago" : "")));
+  return table(["Worker|A machine that builds, or runs tests and simulations, for this coordinator. It serves no station.", "Health|" + AGENT_HEALTH_HELP,
+    "Takes|The builds and jobs it accepts.", "Running now|Builds and tests running on it, linked to their runs.", "Last contact"], rows, "No workers registered: the coordinator builds and runs tests itself.");
 }
 
 // ------------------------------------------------------------------ the lab as a graph
@@ -565,23 +626,34 @@ function labGraph(st) {
     return { name, a, ids };
   });
   const local = Object.keys(st.stations).filter((id) => !served.has(id)).sort();
+  const work = runningWork();
   const stationNode = (id) => {
     const s = st.stations[id];
     return h("a", { class: "node station st-" + s.state, href: "/ui/stations/" + sid(id) },
       h("span", { class: "mono" }, short(id)), h("span", { class: "small muted" }, (state.labels[id] || {}).board || lab(id)), tag(s.state));
   };
   // an agent, then a box of the stations it serves, labelled with their lab
-  const box = (ids, from, lost) => h("div", { class: "node group" + (lost ? " lost" : ""), "data-from": from },
+  const box = (ids, from, lost, jobs) => h("div", { class: "node group" + (lost ? " lost" : ""), "data-from": from },
     h("span", { class: "small muted" }, [...new Set(ids.map(lab))].join(", ") || "no stations"),
-    h("div", { class: "g-stations" }, ids.map(stationNode)));
+    h("div", { class: "g-stations" }, ids.map(stationNode), (jobs || []).map(([r, j]) => jobNode(r, j))));
+  // a worker: what it takes, then the builds and tests running on it
+  const workBox = (name, a, jobs) => h("div", { class: "node group work" + (a && a.link !== "ok" ? " lost" : ""), "data-from": "agent:" + name },
+    h("span", { class: "small muted" }, a ? takes(a) : "builds and tests the coordinator runs itself"),
+    h("div", { class: "g-stations" }, jobs.length ? jobs.map(([r, j]) => jobNode(r, j)) : h("span", { class: "small muted idle" }, "idle")));
   const rows = groups.map((g) => h("div", { class: "g-row" },
     h("div", { class: "node agent" + (g.a.link === "ok" ? "" : " lost"), "data-from": "coordinator", "data-id": "agent:" + g.name, title: linkNumbers(g.a) },
       h("span", { class: "small muted" }, "Agent"), h("span", { class: "mono" }, g.name), agentHealthCell(g.a)),
-    box(g.ids, "agent:" + g.name, g.a.link !== "ok")));
-  if (local.length) {
+    box(g.ids, "agent:" + g.name, g.a.link !== "ok", work[g.name])));
+  if (local.length || work[""]) {
     rows.push(h("div", { class: "g-row" },
-      h("div", { class: "node agent ghost", "data-from": "coordinator", "data-id": "agent:", title: "Stations wired to the coordinator's own machine." }, h("span", { class: "small muted" }, "On the coordinator")),
-      box(local, "agent:", false)));
+      h("div", { class: "node agent ghost", "data-from": "coordinator", "data-id": "agent:", title: "Stations wired to the coordinator's own machine, and work it runs itself." }, h("span", { class: "small muted" }, "On the coordinator")),
+      local.length ? box(local, "agent:", false, work[""]) : workBox("", null, work[""])));
+  }
+  for (const [name, a] of workerAgents(st)) {
+    rows.push(h("div", { class: "g-row" },
+      h("div", { class: "node agent" + (a.link === "ok" ? "" : " lost"), "data-from": "coordinator", "data-id": "agent:" + name, title: linkNumbers(a) },
+        h("span", { class: "small muted" }, "Worker"), h("span", { class: "mono" }, name), agentHealthCell(a)),
+      workBox(name, a, work[name] || [])));
   }
   return h("section", { class: "graph", "aria-label": "The lab as a graph" },
     h("div", { class: "node coord", "data-id": "coordinator" }, h("span", { class: "small muted" }, "Coordinator"), h("span", { class: "mono" }, location.host)),
@@ -782,7 +854,7 @@ window.addEventListener("scroll", hideTip, true);
 const RENDER = { lab: renderLab, queue: renderQueue, runs: renderRuns, station: renderStation };
 // what each page shows: other changes don't redraw it
 const SHOWS = {
-  lab: (c) => c.startsWith("station:") || c === "agent" || c === "tick",
+  lab: (c) => c.startsWith("station:") || c === "agent" || c === "job" || c === "queue" || c === "tick",
   queue: (c) => c === "queue" || c === "job" || c === "tick",
   runs: (c) => c === "run" || c === "tick",
   station: (c) => c === "station:" + STATION || c === "tick",

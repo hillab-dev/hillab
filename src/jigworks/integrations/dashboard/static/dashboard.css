@@ -145,6 +145,10 @@ a.node:hover { background: var(--aisle-soft); color: inherit; }
 .node.agent.lost { border-style: dashed; border-color: var(--tape-broken); }
 .node.ghost { border-style: dashed; border-color: var(--rule); }
 .node.station { min-width: 150px; }
+/* A job running on a worker (decision 0026): no station, so no station state; the running tag says it */
+.node.job { min-width: 150px; border-width: var(--hairline); }
+.node.group.work .idle { padding: var(--space-sm) 0; }
+ul.jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .node.st-suspect { border-color: var(--tape-suspect); border-width: var(--tape); }
 .node.st-quarantined { border: var(--tape) solid transparent; border-image: var(--stripe-quarantined) 1; }
 .node.st-drained { border: var(--tape) solid transparent; border-image: var(--stripe-drained) 1; }

@@ -78,6 +78,7 @@ nav:
           - decisions/0023-live-dashboard.md
           - decisions/0024-flaky-tests.md
           - decisions/0025-pytest-first.md
+          - decisions/0026-workers-in-the-lab-view.md
       - Phase 1 plan: implementation_plan.md
       - Phase 2a plan: phase2a_plan.md
       - Phase 2b plan: phase2b_plan.md

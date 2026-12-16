@@ -53,6 +53,11 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Added
 
+- The dashboard's lab view shows workers, the machines that build and run tests but serve no
+  station: in the graph and in a **Workers** table, with what each takes, its link and the
+  builds and tests running on it now. A QEMU, `native_sim` or BabbleSim test, which takes no
+  station, shows on its worker while it runs. A run's log names the worker a test went to
+  (`job_worker`), and the event stream's jobs carry it as `agent` (decision 0026, M5b).
 - Runners open to plug-ins (decision 0025): a package registers a class under the
   `jigworks.runners` entry point group, and the plan names it as `runner:`. The built-ins
   register the same way.

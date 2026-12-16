@@ -72,7 +72,7 @@ Numbered on from Phase 3's D39–D48.
 | D62 | The record format | Bumped to v2 in M4 (case-level history key, `flaky`, `retried_pass`, `muted`, health scope). Old `results/` trees are not migrated (0019 §4); the index rebuild skips them with a count | M4 |
 | D63 | The demo | Shows: a GitHub Actions workflow in a demo repo that builds Zephyr and ESP-IDF and runs `jigworks submit`; nRF52840/5340 DK, ESP32-C3 and FRDM-MCXA153; a power pull mid-run, reported `broken` and retried on a sibling; a muted flaky test; a console opened from a laptop; FRDM-IMX93 ptest plus a pytest using `dut.shell`; the report and history. It is scripted as `tests/bench/demo.sh` with a checklist | M6 |
 | D64 | The dashboard | A plug-in named `dashboard` in the `jigworks.plugins` group (decision 0020), code under `jigworks.integrations.dashboard`, that the coordinator serves under `/ui`. It uses only the public HTTP API, so anything it shows a script can also get. Server-rendered HTML with a little JavaScript and no Node build step, so the wheel stays pure Python. Live updates from a new event stream on the API (`GET /events`, server-sent events: station, agent, run and job changes), which the CLI can use too; polling until it exists. Login is the service's browser login when that plug-in is installed; otherwise a token, kept in the browser's session. Pages: lab overview (stations by lab, state, health, last events; agents with version, drivers and link quality from D55), queue and running jobs, recent runs with links into the report, one station's history. Actions: drain, undrain, requalify, and cancelling a run (a new API route), each under its existing scope and audited when audit is installed. **Not yet:** a console in the browser (M3's streams make it possible later), leases from the page, editing inventory or config | M3b |
-| D65 | Workers in the lab view | The dashboard's lab view (graph and table) shows the machines that build and run tests (workers: trusted, sandboxed, Yocto builders) beside the agents that serve stations: what each takes (builds, sims, tests, sandbox) and its link health. Each running build or test shows as a chip on its worker, linked to its run, until it ends. The coordinator publishes each worker's current jobs in its status and on `GET /events`, from where it already dispatched them; no agent protocol change. Virtual runs are not drawn as stations: they have no health, canary or quarantine, and "running" takes no status colour. **Not yet:** a worker's queue or history page | M5b |
+| D65 | Workers in the lab view | The dashboard's lab view (graph and table) shows the machines that build and run tests (workers: trusted, sandboxed, Yocto builders) beside the agents that serve stations: what each takes (builds, sims, tests, sandbox) and its link health. Each running build or test shows as a chip on its worker, linked to its run, until it ends. A run's log names the worker each test went to, so a running run's jobs on `GET /events` say where they run; `/status` and the agent protocol don't change. Virtual runs are not drawn as stations: they have no health, canary or quarantine, and "running" takes no status colour. **Not yet:** a worker's queue or history page | M5b |
 
 ---
 
@@ -225,9 +225,12 @@ simulation.
 Added by the maintainer (Dec 16 2026), after M5: a QEMU, `native_sim` or BabbleSim test takes
 no station, so the lab view showed nothing while one ran.
 
+**Status (Dec 16 2026): built, awaiting the bench.** [Decision 0026](decisions/0026-workers-in-the-lab-view.md)
+settles D65.
+
 - D65: workers in the lab graph and table, with what they take and their link health; running
-  builds and tests as chips on the worker running them; each worker's current jobs in the
-  status feed and the event stream.
+  builds and tests as nodes on the worker running them, from the running runs' jobs on the
+  event stream.
 - DESIGN.md and the specimen, if the worker node or job chip needs a new component.
 
 **Done when:** on the bench, from the maintainer's laptop, a Yocto run's QEMU tests show on the

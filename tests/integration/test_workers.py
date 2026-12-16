@@ -85,12 +85,16 @@ def test_a_worker_runs_lab_tests_through_the_station_proxy(project, home, local_
         ):
             _register(d, bench, local_lab)
             _register(d, worker, runs=["tests", "sims"])
+            seen: list[tuple[str, dict]] = []
             run = DaemonClient(home).submit_and_follow(
                 RunRequest(plan_root=project, filters=Filters(kinds=["hardware", "emulated"])),
-                lambda k, data: None,
+                lambda k, data: seen.append((k, data)),
             )
             assert run["outcome"] == "passed", run
             tests = [r for r in _records(home, run) if r.kind == "test"]
+            # each names the worker its code went to, for the lab view (decision 0026)
+            on = [d for k, d in seen if k == "job_worker"]
+            assert len(on) == len(tests) and {d["agent"] for d in on} == {"w1"}, seen
             assert {r.provider for r in tests} == {"lab", "qemu"}
             assert all(r.environment.get("worker") == "w1" for r in tests), [
                 r.environment for r in tests

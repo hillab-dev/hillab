@@ -16,7 +16,8 @@ Events, each a JSON object:
 * ``run``: ``{"run"}``, a recent run's row, new or changed.
 * ``job``: ``{"run_id", "job"}``, a running run's job, new or changed: ``id`` (the plan's job
   key), ``state`` (``running``, ``waiting``, then its status), ``attempt``, ``station`` or
-  ``agent``, and once finished ``reason`` and ``flaky``. From the run's live log (``GET
+  ``agent`` (the worker or build agent its code runs on, decision 0026; a hardware test on a
+  worker has both), and once finished ``reason`` and ``flaky``. From the run's live log (``GET
   /runs/{id}/events``), so only for a caller who sees the whole run.
 """
 
@@ -112,6 +113,8 @@ def live_jobs(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             for k in ("station", "agent"):
                 if data.get(k):
                     j[k] = data[k]
+        elif kind == "job_worker":  # the worker its test code went to (decision 0026)
+            j["agent"] = data.get("agent")
         elif kind == "waiting":
             j.update(state="waiting", detail=data.get("for"))
         elif kind == "job_retry":

@@ -84,5 +84,25 @@ def test_a_running_runs_jobs_come_from_its_log():
     ]
 
 
+def test_a_job_names_the_worker_its_code_went_to():
+    """Decision 0026: a test sent to a worker names it, beside any station it holds."""
+    log = [
+        {"kind": "job_started", "data": {"job": "t1", "attempt": 1, "station": "lab/a"}},
+        {"kind": "job_worker", "data": {"job": "t1", "attempt": 1, "agent": "lenovo-trusted"}},
+        {"kind": "job_started", "data": {"job": "t2", "attempt": 1}},
+        {"kind": "job_worker", "data": {"job": "t2", "attempt": 1, "agent": "homelab"}},
+    ]
+    assert live_jobs(log) == [
+        {
+            "id": "t1",
+            "state": "running",
+            "attempt": 1,
+            "station": "lab/a",
+            "agent": "lenovo-trusted",
+        },
+        {"id": "t2", "state": "running", "attempt": 1, "agent": "homelab"},
+    ]
+
+
 def test_frames():
     assert frame("station", {"id": "a"}, 7) == 'id: 7\nevent: station\ndata: {"id":"a"}\n\n'

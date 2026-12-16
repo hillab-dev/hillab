@@ -308,6 +308,8 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
     attempt_key = f"{js.job_id}-{n}"
     proxied = bool(leased) and proxy(eng, spec, env, attempt_key, leased)
     worker = worker_for(eng, p, js, leased, proxied)
+    if worker is not None:  # where its code runs (decision 0026): the lab view shows it there
+        eng.listener("job_worker", {"job": js.job.key, "attempt": n, "agent": worker.name})
     try:
         if worker is not None:
             result = on_worker(eng, p, js, worker, spec, n, leased, env, attempt_key)

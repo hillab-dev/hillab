@@ -28,6 +28,10 @@ The dashboard shows only what your credential may read, and offers only the acti
   event, as a graph (the coordinator, its agents and the stations each serves) or as a table.
   Below them, the agents with the health of their link and their last contact; **Link details**
   adds the round trip, jitter, loss and version. The counts at the top are stations by state.
+  **Workers**, the machines that build and run tests and simulations but serve no station, show
+  in the graph and in their own table: what each takes, its link, and the builds and tests
+  running on it now (a QEMU or BabbleSim test, which takes no station, shows here). Work the
+  coordinator runs itself shows on *On the coordinator*.
 * **Queue**: queued and running runs, each running run's jobs as they start, wait, retry and
   finish, and the leases held.
 * **Runs**: the recent runs with their outcomes. Open a row to see its jobs. With `report.url`

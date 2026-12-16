@@ -491,7 +491,7 @@ Every status has a tape treatment, a glyph and a word. Order any key by urgency:
 | `incomplete` | No gate failed, but some results are unknown | Lab blue outline |
 | `unknown` | The result could not be determined | Lab blue dashed outline |
 | `error` | Jigworks could not run the job | Ink fill |
-| `running` | On a board now | Ink dashes, moving (tape-lay) |
+| `running` | Running now, on a board or a worker | Ink dashes, moving (tape-lay) |
 | `queued` | Waiting for a station | Grey dashed outline |
 | `skipped` | Not run | Grey outline |
 | `passed` | Every gate passed | Finished green fill |
