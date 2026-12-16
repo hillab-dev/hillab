@@ -163,7 +163,7 @@ on Wi-Fi: 51 ms, 90 ms): **criterion 6's measuring half passes.**
 Added by the maintainer (Dec 15 2026), after M3 so it can show link quality and use M3's
 streams.
 
-**Status (Dec 16 2026): built and benched, awaiting review.** [Decision 0023](decisions/0023-live-dashboard.md) settles
+**Status (Dec 16 2026): done.** Reviewed, pushed (CI green on `615e4c3`) and on the bench. [Decision 0023](decisions/0023-live-dashboard.md) settles
 D64: server-sent events (`GET /events`); plain HTML and our own JavaScript, no Node; Floor tape
 on the dashboard only; cancel stops running jobs too. Criterion 10 passed on the bench from the
 maintainer's laptop (Dec 16), through the Lenovo coordinator's HTTPS proxy with a GitHub login:
@@ -183,6 +183,11 @@ tests with only that plug-in loaded.
 works in the core-only CI job with a token.
 
 ### M4 · Flaky tests, first-class
+
+**Status (Dec 16 2026): started.** [Decision 0024](decisions/0024-flaky-tests.md) settles D56,
+D57, D58 and D62: flaky means it passed and failed on the same commit within the plan's window
+(`flaky:`, default 20 runs or 14 days); a muted failure counts as neither pass nor fail; plan
+mutes and `jigworks triage` stay separate; v1 records are read as v2.
 
 - D56: health by scope (board, bench, link); the EWMA scenario from audit 6.1 becomes a test.
   (Begun early, Dec 15 2026: a canary that failed on its agent's link or an agent's restart no
