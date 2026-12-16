@@ -20,6 +20,8 @@ YAML 1.2, safe loader. Anchors and aliases are rejected. Unquoted `yes`, `no`, `
 | `include` | Local YAML fragments merged into the plan (`builds`, `topologies`, `tests`, `gates`, `events`, `defaults`). Git refs: not yet |
 | `defaults` | `toolchain`, `zephyr`, `esp-idf`, `manifest`, `timeout` (default `10m`), `env`, `runtime` |
 | `builds`, `topologies`, `tests`, `gates`, `events` | Below |
+| `flaky` | The window flakiness is judged over: `{ runs: 20, days: 14 }` (the defaults), the last `runs` runs of a test and none older than `days`. A test may set its own. See [flaky tests](flaky-tests.md) |
+| `known_issues` | Mutes: failures that still run and are recorded, but don't turn a gate red until the entry expires. Below |
 
 `runtime` is where builds and simulated tests run ([decision 0008](decisions/0008-runtimes.md)):
 `host` (the default), or a container image pinned by digest, `{ image:
@@ -247,7 +249,8 @@ builds:
 | `variants` | Map of name → variant (below); at least one |
 | `needs` | Tests that must pass first (each of their selected variants) |
 | `targets` | Narrow the targets this test runs on |
-| `timeout`, `retries` | Per attempt; `retries` re-runs `failed` attempts (pass after fail = flaky) |
+| `timeout`, `retries` | Per attempt; `retries` re-runs `failed` attempts (a pass after a fail is stored `flaky` and `retried_pass`) |
+| `flaky` | This test's own window (`runs`, `days`), instead of the plan's |
 | `share_lease` | Linux stations only (lease reuse, [decision 0012](decisions/0012-linux-stations.md) section 7): after this test passes, the run's next test of the same build that also shares boots the image already on the board, without writing it; the known-good image goes back after the last. Never for untrusted runs. The run record counts each job's `image_writes` and `known_good_writes` |
 | `owner`, `severity` | Labels on the record (`blocker`, `critical`, `normal`, `minor`, `trivial`) |
 | `limits` | Measurement name → `min`, `max`, `marginal_min`, `marginal_max`, `equals`, `regex`. Overrides the test's own limits; units in the values (`15uA`, `2s`) must match the declared unit |
@@ -528,7 +531,32 @@ covered by the same ledger as native_sim's nodes.
 | `baseline` | A ref, commit or run id to compare with (default: last completed run on the same branch) |
 
 Run outcome: `failed` if any gate failed, `incomplete` if any is `unknown`, otherwise `passed`.
-Without gates, one implicit gate covers every job.
+Without gates, one implicit gate covers every job. A failure a `known_issues:` entry mutes counts
+neither way: the gate's result comes from the other jobs, and it lists the muted ones.
+
+## `known_issues[]`
+
+```yaml
+known_issues:
+  - test: blink                 # a test id, test::case, or a glob of either (blink*, ptest::net-*)
+    issue: https://github.com/acme/fw/issues/42
+    owner: alice
+    expires: 2027-01-15         # the last day it mutes; at most 90 days ahead
+    match: "timeout waiting for 'LED on'"   # optional
+    variant: hw                 # optional, as are target and station (globs)
+```
+
+| Key | Meaning |
+| --- | --- |
+| `test` | A test id, or `test::case` for a case in its results tree (`ptest::net/tcp-*`). Globs allowed. With a case, every failing case of the job must match, so another failure in the same suite still counts |
+| `issue`, `owner` | Where it is tracked, and who is fixing it (required) |
+| `expires` | Required, at most 90 days ahead. From the day after, the entry mutes nothing: the test gates again by itself. `jigworks check` warns a week before, and once it has expired |
+| `match` | Only failures whose message, code diagnoses or failing cases' messages contain this text |
+| `variant`, `target`, `station` | Narrow it to these (globs) |
+
+Only `failed` is muted; `broken` is the lab's and already counts apart. A muted failure is
+recorded `failed` with `muted: <issue>`. `jigworks triage link` is different: a note shown next
+to failures, which never changes a gate.
 
 ## `events`
 

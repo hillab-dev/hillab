@@ -110,7 +110,10 @@ eFuse MAC), otherwise the probe serial.
 `ready` → `leased` → `resetting` → `ready`. A station diagnosis or failed reset makes it
 `suspect`; a suspect station runs its canary as soon as it's free (pass → `ready`, fail →
 `quarantined`). Two failed canaries in a row, or a station-diagnosis rate above
-`health.quarantine_threshold`, quarantines it. `jigworks lab requalify <station>` runs
+`health.quarantine_threshold`, quarantines it. Only the station's own faults count toward that
+rate: a diagnosis's scope is `board` (the device) or `bench` (power, hub, cable, tools); a
+`link` fault (its agent unreachable or stopping) counts against the agent instead, so a dropped
+network can't quarantine a healthy board ([decision 0024](decisions/0024-flaky-tests.md)). `jigworks lab requalify <station>` runs
 `health.requalify_cycles` canary cycles that must all pass to return it to `ready`.
 
 After every job and lease, a station with a canary is reflashed with it

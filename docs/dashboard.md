@@ -44,7 +44,12 @@ with a dotted underline, for a line on what it means.
 latest weighing most; below 50% it is quarantined (by default: the cut is 1 minus
 `health.quarantine_threshold`, a rate of station faults). An agent's
 health is its link's: **good** (round trip under 100 ms, jitter under 50 ms, no loss), **fair**,
-**poor** (300 ms, 150 ms or 5% loss and worse) or **lost**.
+**poor** (300 ms, 150 ms or 5% loss and worse) or **lost**. Jobs its link broke count against
+the agent, not its stations.
+
+**Beside a job's status**, plain tags say more: **flaky** (it passed and failed on the same
+commit; hover for where), **passed on retry**, and **muted** (a known issue in the plan: still
+`failed`, not counted by gates). See [flaky tests](flaky-tests.md).
 
 **Live** at the top right means the page shows changes as they happen; there is no need to
 reload. If the connection drops it says **Reconnecting…**, dims the page until it is back, and

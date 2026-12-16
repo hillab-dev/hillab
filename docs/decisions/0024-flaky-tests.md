@@ -42,9 +42,10 @@ it says otherwise); a muted failure counts as neither pass nor fail; plan mutes 
   Gates, the API, the dashboard and the report read the stored value; the report's own
   computation goes. Being flaky changes no gate by itself: it is evidence, shown wherever the
   test is, and the input to a mute (section 3).
-* **The history key gains the case.** A test's cases (ptest, oeqa, Unity, and pytest
-  `subtest` in M5) get their own history key, `<test>::<case path>`, so one flaky case in a
-  suite of 400 is visible as that case. The test's own key stays for the whole.
+* **The history key gains the case.** A test's cases (whatever its runner records in
+  `cases[]`: ptest, oeqa, pytest, twister, JUnit, the test kit's subtests) get their own history
+  key, `<test>::<case path>`, so one flaky case in a suite of 400 is visible as that case. The
+  test's own key stays for the whole.
 * **Flaky rate.** Per key over the window: runs, passes, fails, flaky pairs, retried passes.
   `jigworks history`, `GET /tests`, the report's test pages and the dashboard show it.
 
@@ -140,4 +141,30 @@ known_issues:
 
 ## 10. Decisions made during the work
 
-(Filled in as M4 is built.)
+1. **A teardown the link stopped is the link's.** The bench case of audit 6.1 showed it: a
+   network cut gives `agent_unreachable` and then `teardown_failed` (the teardown couldn't
+   reach the agent either). Teardowns now return their error code, through the agent too, and
+   `teardown_failed` takes the `link` scope when the code was a link code.
+2. **Link faults per agent are a count, not a score.** The daemon counts jobs a link broke per
+   agent over the last day (`link_faults` in `GET /status`), beside the link health decision
+   0023 measures. A station whose job its link broke still goes `suspect` and runs its canary
+   (it may have been left powered), but its fault rate doesn't move.
+3. **A dirty tree is recorded.** "Same commit" means nothing for a run of a working tree with
+   changes, so a run records `dirty` (in the run record and the index) and such runs are no
+   evidence either way. A run given a commit is checked out clean.
+4. **Case evidence comes from the records.** The index keeps only the cases that didn't pass
+   (a ptest suite has thousands), so a case's past passes aren't in it. The look-back reads the
+   window's records of the same commit instead: re-runs of one commit are few.
+5. **A flaky failure is flaky too.** The verdict is stored on whichever side comes last: a
+   failure on a commit that passed earlier is `flaky`, as is a pass after a failure.
+   `retried_pass` is only the in-job case.
+6. **Mutes match failed only, and a case mute needs every failing case.** `broken` is the lab's
+   and already counts apart. A `test::case` entry mutes a job only when each failing case
+   matches it, so a different failure in the same suite still turns the gate red. `expires` is
+   the last day it mutes, in UTC. A job behind a muted failure (`needs:`) didn't run: its gate
+   result is `unknown`, not `failed`.
+7. **The failure message is left alone.** A muted record says so in `muted`, not by appending
+   to its message, which triage rules and `match:` read.
+8. **The index is version 4**: `run.dirty`; `job.retried_pass`, `job.flaky_cases` (JSON) and
+   `job.muted`; `diagnosis.scope`; an index on case paths. Rows from before read as clean, not
+   retried, not muted, with a scope from the code.

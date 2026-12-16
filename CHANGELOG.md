@@ -9,6 +9,13 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Changed (breaking)
 
+- Records are format v2 and the index is at version 4 (decision 0024, Phase 4 M4): v1 records
+  are still read, with the new fields at their defaults; a daemon migrates its index on start.
+  The report no longer judges flakiness itself (passed and failed on the same artifact): it
+  shows the verdict stored when each job ended.
+- A station's fault rate counts only its own faults (board and bench). A job its agent's link
+  broke (`agent_unreachable`, `agent_stopping`, or a teardown that couldn't reach the agent)
+  counts against the agent instead, so a network drop no longer quarantines a healthy board.
 - The agent protocol is version 3 (decision 0022, Phase 4 M3): uploads are streamed and
   resumable (`Upload-Offset`, `Content-Range`), the tunnel carries ping frames, and agents serve
   TCP forwards. Upgrade the coordinator and every agent together.
@@ -38,6 +45,17 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Added
 
+- Flaky tests, first-class (decision 0024, Phase 4 M4): a test that passed and failed on the
+  same commit within the plan's window (`flaky: { runs: 20, days: 14 }`, per test too) is
+  stored `flaky` with the runs that disagree, and so is each case that did (`flaky_cases`); a
+  pass on retry is `retried_pass`. `jigworks history`, `GET /history`, the report (a flaky rate
+  by week, every attempt of a job) and the dashboard show it.
+  [Flaky tests](https://jigworks-dev.github.io/jigworks/flaky-tests/).
+- `known_issues:` in the plan mutes a failure with an issue, an owner and an expiry (at most 90
+  days): it still runs and is recorded `failed` with `muted: <issue>`, and gates count it
+  neither way until the date passes. `jigworks check` warns a week before.
+- A station diagnosis has a `scope`: `board`, `bench` or `link`. `GET /status` gives each agent
+  its `link_faults` over the last day.
 - The live dashboard (decision 0023, Phase 4 M3b): the coordinator serves `/ui` on its API
   listener, with the lab, the queue, recent runs and each station kept up to date, and drain,
   undrain, requalify and cancel where your credential allows. Sign in with your login or a

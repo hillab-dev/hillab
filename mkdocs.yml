@@ -40,6 +40,7 @@ nav:
       - Secrets: secrets.md
       - Running from another CI: ci-submit.md
       - History and the timeline: history.md
+      - Flaky tests: flaky-tests.md
       - macOS: macos.md
       - Agents and MCP: mcp.md
   - Reference:
