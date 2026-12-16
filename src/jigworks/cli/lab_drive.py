@@ -255,3 +255,101 @@ def _attach(console: Any, copy: Any) -> None:
             out.write("\r\n")
     finally:
         console.unsubscribe(tap)
+
+
+@lab_app.command("forward")
+def lab_forward(
+    station: StationArg,
+    ports: Annotated[str, typer.Argument(help="LOCAL:DEVICE, e.g. 2222:22")],
+    role: RoleOpt = "dut",
+    url: UrlOpt = None,
+    inventory: InvOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Forward a local port to a port on a leased station's device (one its inventory entry's
+    `forward` allows), until Ctrl-C: `jigworks lab forward frdm 2222:22`, then
+    `ssh -p 2222 root@127.0.0.1`. Hold a lease first; its canary runs when it ends."""
+    import asyncio
+
+    try:
+        local_s, remote_s = ports.split(":")
+        local, remote = int(local_s), int(remote_s)
+    except ValueError:
+        typer.echo("forward: LOCAL:DEVICE ports, e.g. 2222:22", err=True)
+        raise typer.Exit(2) from None
+    with _station(
+        station, url=url, inventory=inventory, home=home, open_consoles=False, short=False
+    ) as h:
+        lease = getattr(h, "lease", None)
+        if lease is None:
+            typer.echo(f"{h.id} isn't served by an agent: nothing to forward to", err=True)
+            raise typer.Exit(1)
+        _node(h, role)
+
+        async def run() -> None:
+            server = await serve_forward(lease.client, lease.id, role, remote, local)
+            typer.echo(
+                f"forwarding 127.0.0.1:{local} to {h.id} {role} port {remote}; Ctrl-C to stop",
+                err=True,
+            )
+            async with server:
+                await server.serve_forever()
+
+        try:
+            asyncio.run(run())
+        except KeyboardInterrupt:
+            pass
+        except OSError as e:
+            typer.echo(f"can't listen on 127.0.0.1:{local}: {e}", err=True)
+            raise typer.Exit(1) from e
+
+
+async def serve_forward(client: Any, lease_id: str, role: str, port: int, local: int) -> Any:
+    """Listen on 127.0.0.1:``local``; carry each connection to ``role``'s ``port`` through
+    the lease's stream (``/leases/{lease}/streams/tcp/{role}/{port}``)."""
+    import asyncio
+
+    async def bridge(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            ws = await _connect(client, f"/leases/{lease_id}/streams/tcp/{role}/{port}")
+        except Exception as e:
+            reason = getattr(getattr(e, "rcvd", None), "reason", "") or str(e)
+            typer.echo(f"forward refused: {reason}", err=True)
+            writer.close()
+            return
+
+        async def up() -> None:
+            while data := await reader.read(64 * 1024):
+                await ws.send(data)
+
+        async def down() -> None:
+            async for msg in ws:
+                writer.write(msg if isinstance(msg, bytes) else msg.encode())
+                await writer.drain()
+
+        tasks = [asyncio.create_task(up()), asyncio.create_task(down())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for t in tasks:
+                t.cancel()
+            with contextlib.suppress(Exception):
+                await ws.close()
+            with contextlib.suppress(Exception):
+                writer.close()
+
+    return await asyncio.start_server(bridge, "127.0.0.1", local)
+
+
+async def _connect(client: Any, path: str) -> Any:
+    from websockets.asyncio.client import connect, unix_connect
+
+    headers = {"Authorization": f"Bearer {client.ref.resolved_key()}"}
+    if client.unix is not None:  # this machine's daemon
+        sock, prefix = client.unix
+        return await unix_connect(
+            sock, "ws://localhost" + prefix + path, additional_headers=headers, max_size=None
+        )
+    return await connect(
+        client.base.replace("http", "ws", 1) + path, additional_headers=headers, max_size=None
+    )

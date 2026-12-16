@@ -29,6 +29,23 @@ A device may set `allow_protection_writes: true` to let images write debug-lock,
 eFuse settings, which the flash guardrails otherwise refuse
 ([security](security.md#boards-flash-guardrails)). Only for boards you're willing to lose.
 
+A device may set `forward` to let a lease's holder reach some of its TCP ports from their own
+machine (`jigworks lab forward`):
+
+```yaml
+devices:
+  - role: dut
+    target: imx93-11x11-lpddr4x-frdm
+    forward: { ports: [22] }                       # at the board's address on the agent's link
+  - role: gateway
+    target: ...
+    forward: { address: 192.168.50.2, ports: [22, 80] }   # an address the agent can reach
+```
+
+`address` is `link` (the default: the board's address on the agent's own link to it, as for
+Linux boards) or an IP address. Only the listed ports are forwarded; a device without `forward`
+refuses every forward. A lease that forwarded gets its station's canary when it ends.
+
 ## Drivers
 
 Each capability names its driver, as in `{driver: west, runner: nrfutil}`. Jigworks's own are

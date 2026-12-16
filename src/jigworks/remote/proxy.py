@@ -250,6 +250,69 @@ def add_station_proxy(
             return _unreachable(e)
         return Response(raw, status_code=status, media_type=ctype or None, headers=kept)
 
+    @app.websocket(prefix + "/leases/{lease_id}/streams/tcp/{role}/{port}")
+    async def tcp(
+        ws: WebSocket, attempt: str, station: str, lease_id: str, role: str, port: int
+    ) -> None:
+        from websockets.asyncio.client import connect
+
+        try:
+            grant, st = check(attempt, station, _bearer(ws.headers))
+            token = lease_token(grant, st.qualified_id, lease_id)
+        except GrantError as e:
+            await ws.close(code=4403, reason=str(e)[:120])
+            return
+        url = st.agent.url.rstrip("/").replace("http", "ws", 1)
+        try:
+            upstream = await connect(
+                f"{url}/leases/{lease_id}/streams/tcp/{role}/{port}",
+                additional_headers={"Authorization": f"Bearer {token}"},
+                open_timeout=30,
+                max_size=None,
+            )
+        except Exception as e:  # the agent refused it (not forwarded) or can't reach it
+            reason = getattr(getattr(e, "rcvd", None), "reason", "") or str(e)
+            await ws.close(code=4502, reason=f"agent {st.agent.name}: {reason}"[:120])
+            return
+        # a forward can change the board (ssh in, write files): the canary runs at the end
+        grant.changed = True
+        grant.touch()
+        await ws.accept()
+        loop = asyncio.get_running_loop()
+
+        def cut() -> None:
+            asyncio.run_coroutine_threadsafe(upstream.close(), loop)
+
+        grant.on_revoke.append(cut)
+        grant.streams += 1
+        if grant.revoked:
+            cut()
+
+        async def down() -> None:
+            async for msg in upstream:
+                await ws.send_bytes(msg if isinstance(msg, bytes) else msg.encode())
+
+        async def up() -> None:
+            while True:
+                await upstream.send(await ws.receive_bytes())
+
+        tasks = [asyncio.create_task(down()), asyncio.create_task(up())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            grant.streams -= 1
+            grant.touch()
+            with contextlib.suppress(ValueError):
+                grant.on_revoke.remove(cut)
+            for t in tasks:
+                t.cancel()
+            with contextlib.suppress(Exception):
+                await upstream.close()
+            with contextlib.suppress(Exception):
+                await ws.close()
+
     @app.websocket(prefix + "/leases/{lease_id}/streams/console/{role}")
     async def console(ws: WebSocket, attempt: str, station: str, lease_id: str, role: str) -> None:
         from websockets.asyncio.client import connect

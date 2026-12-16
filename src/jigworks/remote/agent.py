@@ -766,7 +766,63 @@ def create_agent_app(agent: Agent) -> Any:
             con.unsubscribe(tap)
             sender.cancel()
 
+    @app.websocket("/leases/{lease_id}/streams/tcp/{role}/{port}")
+    async def tcp(ws: WebSocket, lease_id: str, role: str, port: int) -> None:
+        """A TCP connection to a device's forwarded port (decision 0022, section 3): only a
+        port its ``forward`` lists, at its address; bytes pass unchanged."""
+        try:
+            lease = agent.lease_for(lease_id, bearer(ws))
+            host = await forward_target(lease, role, port)
+            reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 15)
+        except (AgentError, DriverError) as e:
+            await ws.close(code=4403, reason=str(e)[:120])
+            return
+        except (OSError, TimeoutError) as e:
+            await ws.close(code=4502, reason=f"{role} port {port}: {e or 'timed out'}"[:120])
+            return
+        await ws.accept()
+
+        async def up() -> None:  # the laptop's bytes, to the board
+            while True:
+                writer.write(await ws.receive_bytes())
+                lease.beat = time.monotonic()
+                await writer.drain()
+
+        async def down() -> None:  # the board's, to the laptop
+            while data := await reader.read(64 * 1024):
+                await ws.send_bytes(data)
+
+        tasks = [asyncio.create_task(up()), asyncio.create_task(down())]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for t in tasks:
+                t.cancel()
+            with contextlib.suppress(Exception):
+                writer.close()
+            with contextlib.suppress(Exception):
+                await ws.close()
+
     return app
+
+
+async def forward_target(lease: AgentSession, role: str, port: int) -> str:
+    """Where a forward to ``role``'s ``port`` goes; AgentError when the inventory doesn't
+    allow it."""
+    device = next((d for d in lease.station.devices if d.role == role), None)
+    if device is None:
+        raise AgentError(404, f"{lease.station.qualified_id} has no device {role!r}")
+    fwd = device.forward
+    if fwd is None or port not in fwd.ports:
+        allowed = ", ".join(map(str, fwd.ports)) if fwd else "none"
+        raise AgentError(
+            403,
+            f"{lease.station.qualified_id} {role}: port {port} isn't forwarded (the inventory's "
+            f"forward allows: {allowed})",
+        )
+    if fwd.address != "link":
+        return fwd.address
+    return await asyncio.to_thread(lease.handle.node(role).network_host)
 
 
 def _wire(result: Any) -> Any:

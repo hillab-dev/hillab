@@ -4,6 +4,7 @@ nothing once the lease has ended."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 
@@ -101,6 +102,12 @@ def _free_port() -> int:
 @pytest.fixture
 def coordinator(home, local_lab, tmp_path, monkeypatch):
     """A coordinator on TCP whose stations an agent serves, and a token that may lease."""
+    with _serve(home, local_lab, tmp_path, monkeypatch) as got:
+        yield got
+
+
+@contextlib.contextmanager
+def _serve(home, local_lab, tmp_path, monkeypatch):
     from jigworks.api.tokens import TokenRegistry
     from jigworks.home import ApiConfig
 
@@ -285,3 +292,98 @@ def test_without_a_held_lease_flash_refuses_and_power_takes_a_short_one(coordina
     assert "lease ended, now ready" in r.output and canaries == []
     assert d.stations.state("fake-bench/nrf-a") == "ready"
     assert not d.test_agent.agent.leases
+
+
+# ------------------------------------------------------------------ step 5: forwarding
+@pytest.fixture
+def echo():
+    """A TCP echo server, standing in for the board's sshd; yields its port."""
+    import socket
+    import threading
+
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen()
+
+    def serve() -> None:
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+
+            def one(c=conn) -> None:
+                with c:
+                    while data := c.recv(4096):
+                        c.sendall(data)
+
+            threading.Thread(target=one, daemon=True).start()
+
+    threading.Thread(target=serve, daemon=True).start()
+    yield srv.getsockname()[1]
+    srv.close()
+
+
+@pytest.fixture
+def forwarding(home, fake_lab, echo, tmp_path, monkeypatch):
+    """The coordinator, its nrf-a allowing forwards to the echo server's port."""
+    import shutil
+
+    import yaml
+
+    lab = tmp_path / "fwd_lab"
+    shutil.copytree(FIXTURES / "fake_lab", lab)
+    doc = yaml.safe_load((lab / "stations.yaml").read_text())
+    doc["stations"][0]["devices"][0]["forward"] = {"address": "127.0.0.1", "ports": [echo]}
+    (lab / "stations.yaml").write_text(yaml.safe_dump(doc))
+    with _serve(home, Inventory.load(lab), tmp_path, monkeypatch) as got:
+        yield got
+
+
+def test_a_forward_carries_tcp_to_an_allowed_port_and_nothing_else(forwarding, echo):
+    import asyncio
+    import socket
+    import threading
+
+    from jigworks.cli.lab_drive import serve_forward
+    from jigworks.remote import held
+    from jigworks.remote.client import open_remote_station
+
+    d, url, canaries = forwarding
+    rec = _hold(url)
+    h = open_remote_station(held.station(rec), open_consoles=False, holder="dev")
+    loop = asyncio.new_event_loop()
+    threading.Thread(target=loop.run_forever, daemon=True).start()
+    try:
+        ok, bad = _free_port(), _free_port()
+        for remote, local in ((echo, ok), (echo + 1, bad)):
+            asyncio.run_coroutine_threadsafe(
+                serve_forward(h.lease.client, h.lease.id, "dut", remote, local), loop
+            ).result(10)
+        with socket.create_connection(("127.0.0.1", ok), timeout=10) as c:
+            c.sendall(b"hello board")
+            assert c.recv(100) == b"hello board"
+        with socket.create_connection(("127.0.0.1", bad), timeout=10) as c:
+            assert c.recv(100) == b""  # refused: the port isn't in the inventory's forward
+        grant = d.lease_grants.get(rec["lease_id"])
+        assert grant is not None and grant.changed  # forwarded: the canary runs at the end
+    finally:
+        h.close()
+        loop.call_soon_threadsafe(loop.stop)
+    from jigworks.sched.client import DaemonClient
+
+    c = DaemonClient(None, url=url, token=os.environ["JIGWORKS_TOKEN"])
+    c.post(f"/leases/{rec['lease_id']}/end", {})
+    assert canaries == ["fake-bench/nrf-a"]
+
+
+def test_forward_settings_are_checked():
+    from pydantic import ValidationError
+
+    from jigworks.station.inventory import Forward
+
+    assert Forward.model_validate({"ports": [22]}).address == "link"
+    assert Forward.model_validate({"address": "fe80::1%usb0", "ports": [22]})
+    for bad in ({"ports": []}, {"ports": [0]}, {"address": "board.local", "ports": [22]}):
+        with pytest.raises(ValidationError):
+            Forward.model_validate(bad)

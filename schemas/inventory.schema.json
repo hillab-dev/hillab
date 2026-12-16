@@ -86,6 +86,17 @@
           ],
           "default": null
         },
+        "forward": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Forward"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "gpio": {
           "anyOf": [
             {
@@ -156,6 +167,30 @@
         "driver"
       ],
       "title": "DriverConfig",
+      "type": "object"
+    },
+    "Forward": {
+      "additionalProperties": false,
+      "description": "What a lease's holder may forward to a device (``jigworks lab forward``, decision 0022):\nthese TCP ports, at ``address``. ``link`` (the default) is the board's address on the\nagent's own link to it (``network_host()``: the FRDM-IMX93's USB network); else an IP\naddress the agent can reach.",
+      "properties": {
+        "address": {
+          "default": "link",
+          "title": "Address",
+          "type": "string"
+        },
+        "ports": {
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Ports",
+          "type": "array"
+        }
+      },
+      "required": [
+        "ports"
+      ],
+      "title": "Forward",
       "type": "object"
     },
     "Instrument": {

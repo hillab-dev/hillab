@@ -52,6 +52,36 @@ class Canary(_Model):
     timeout: str | int = "30s"
 
 
+class Forward(_Model):
+    """What a lease's holder may forward to a device (``jigworks lab forward``, decision 0022):
+    these TCP ports, at ``address``. ``link`` (the default) is the board's address on the
+    agent's own link to it (``network_host()``: the FRDM-IMX93's USB network); else an IP
+    address the agent can reach."""
+
+    address: str = "link"
+    ports: list[int] = Field(min_length=1)
+
+    @field_validator("address")
+    @classmethod
+    def _address(cls, v: str) -> str:
+        import ipaddress
+
+        if v != "link":
+            try:
+                ipaddress.ip_address(v)
+            except ValueError as e:
+                raise ValueError(f"forward address: `link` or an IP address, not {v!r}") from e
+        return v
+
+    @field_validator("ports")
+    @classmethod
+    def _ports(cls, v: list[int]) -> list[int]:
+        bad = [p for p in v if not 0 < p < 65536]
+        if bad:
+            raise ValueError(f"forward ports must be 1-65535 (got {bad})")
+        return v
+
+
 class Device(_Model):
     role: str = "dut"
     target: str
@@ -61,6 +91,7 @@ class Device(_Model):
     console: DriverConfig | None = None
     power: DriverConfig | None = None
     gpio: DriverConfig | None = None
+    forward: Forward | None = None  # none: every forward to it is refused
     # Let images write debug-lock / option-byte / eFuse settings (station/guard.py). Only for
     # boards the lab is willing to lose.
     allow_protection_writes: bool = False
