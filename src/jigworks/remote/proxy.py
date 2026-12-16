@@ -40,11 +40,19 @@ def _refusal(e: GrantError) -> JSONResponse:
     )
 
 
+DRAIN_CAP = 1 << 20  # a refused body read this far, no further (decision 0027)
+
+
 async def _refused(e: GrantError, request: Request) -> JSONResponse:
     """A refusal, once the request's body is read: a socket closed with a body unread is reset,
-    and a reset can lose the refusal's own body (its code) on the way to the caller."""
+    and a reset can lose the refusal's own body (its code) on the way to the caller. Read up to
+    :data:`DRAIN_CAP` only: a refused caller may be anyone, and its body is never held."""
     with contextlib.suppress(Exception):
-        await request.body()
+        got = 0
+        async for chunk in request.stream():
+            got += len(chunk)
+            if got > DRAIN_CAP:
+                break
     return _refusal(e)
 
 

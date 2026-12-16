@@ -9,6 +9,11 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Changed (breaking)
 
+- Over TCP the API has no `/docs`, `/redoc` or `/openapi.json` (decision 0027, Phase 4 M6): it
+  may face the internet. The document is still `schemas/openapi.json`.
+- `POST /hooks` answers `401` with one message whether the repo is unknown (was `404`), has no
+  `webhook_secret` (was `403`) or the signature is wrong; the coordinator's log says which.
+
 - The test kit's `PhaseResult` matches OpenHTF's (decision 0025, Phase 4 M5): `STOP` ends the
   test **and fails it** (it used to end it quietly), and `FAIL_AND_CONTINUE` fails a phase and
   goes on. `FAIL` stays: the phase fails and the rest of its scope is skipped.
@@ -52,6 +57,10 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   one now fails `jigworks check` with a schema error instead of a warning or a later refusal.
 
 ### Added
+
+- `dut.boot_to_shell()` for pytest tests on a Linux node: powers it on and boots it to a root
+  shell, as the `ptest` runner does, then `dut.shell` (decision 0027, Phase 4 M6).
+- `tests/bench/demo.py`: the demo, run and checked end to end from a laptop (decision 0027).
 
 - The dashboard's lab view shows workers, the machines that build and run tests but serve no
   station: in the graph and in a **Workers** table, with what each takes, its link and the
@@ -205,6 +214,12 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Fixed
 
+- Over TCP, request bodies are capped (1 MiB; 5 MiB for `/hooks`) before anything reads them,
+  and answered `413`: FastAPI read a whole JSON body before checking the caller's token. The
+  station proxy reads at most 1 MiB of a body it refuses. Its artifact uploads keep their own
+  cap and are streamed (decision 0027).
+- A full table of pending logins or device codes drops the oldest instead of refusing new
+  ones: anyone could start a thousand and block every login for ten minutes.
 - An attempt's spec leaves out the test's fields that are at their defaults, so an agent a
   version behind on the same protocol still takes it: a dev54 agent refused Yocto QEMU tests
   over an empty `params` and `flaky` it didn't know (found on the bench, M5).

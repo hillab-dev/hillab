@@ -51,7 +51,16 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
             "The Jigworks daemon API. Over TCP, send `Authorization: Bearer <token>`. "
             f"Served by jigworks {__version__}."
         ),
+        # Over TCP the API may face the internet (decision 0027): no route map or version for
+        # anyone who asks. The document is committed under schemas/ (openapi_document).
+        docs_url=None if tcp else "/docs",
+        redoc_url=None if tcp else "/redoc",
+        openapi_url=None if tcp else "/openapi.json",
     )
+    if tcp:
+        from jigworks.api.limits import BodyLimit
+
+        app.add_middleware(BodyLimit)
 
     @app.exception_handler(HTTPException)
     async def _http_error(_: Request, exc: HTTPException) -> JSONResponse:

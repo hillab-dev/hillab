@@ -231,6 +231,38 @@ server {
 A verified push only makes the daemon poll the repo sooner, so a webhook can't start anything
 polling wouldn't.
 
+### Exposing the whole API
+
+A CI on the internet that runs `jigworks submit` (GitHub-hosted Actions, say), or developers
+off your network, need the API itself on a public name. Every route then answers anyone, so
+this is what the coordinator does about callers it doesn't know (decision 0027):
+
+* **Every route needs a credential** except `/healthz` and `/readyz` (up or down), the
+  dashboard's empty page frames and files under `/ui`, the login pages (with `auth:`), the
+  station proxy's refusals and `/hooks` (its signature). There is no `/docs`, `/redoc` or
+  `/openapi.json` over TCP: the document is in the repository.
+* **Bodies are capped before anything reads them**: 1 MiB, 5 MiB for `/hooks`, answered `413`.
+  The station proxy's artifact uploads check their grant and their size cap instead, and are
+  streamed, never held. Your proxy may cap them too (`request_body` in Caddy,
+  `client_max_body_size` in nginx), as long as uploads to the proxy's `.../artifacts/...`
+  paths fit: images go there.
+* **`/hooks` refuses with one answer** whether the repo is unknown, has no `webhook_secret` or
+  the signature is wrong; the coordinator's log says which.
+* **Tokens, sessions, grants and device codes are 256-bit random**, compared in constant time.
+  There's no rate limit: guessing one isn't feasible.
+* **Starting a login needs no credential**, so a full table of pending logins drops the oldest
+  rather than refusing new ones.
+
+Set `auth.public_url` to the public name, or logins and the browser's CSRF check fail. The
+device login (`jigworks login`) can be used for phishing, like every device flow: someone
+starts one and sends you its link. Its page says to approve only a code you just saw in your
+own terminal; tell your users the same.
+
+The reference bench uses [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) for its
+public name (`sudo tailscale funnel --bg 8780`; to go back to the tailnet only, `sudo tailscale
+funnel reset`, which clears the shared serve configuration too, then `sudo tailscale serve --bg
+8780`): one way to get a name and a certificate, not a requirement.
+
 ## Backups
 
 ```sh

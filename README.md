@@ -260,9 +260,20 @@ def test_response(booted, measure):
 ```
 
 A **Linux node** has a shell, over SSH when the station has a network link to the board, else
-over its console:
+over its console. `dut.boot_to_shell()` powers it on and boots it to a root shell (through
+U-Boot on a board, straight to the kernel in QEMU), as the `ptest` runner does, and returns the
+seconds it took; a boot that stops raises, naming the step (`bootloader_timeout`,
+`kernel_panic`, `login_timeout`, ...):
 
 ```python
+@pytest.fixture(scope="module")
+def booted(dut, jigworks, measure):
+    dut.flash(jigworks.artifact)  # the image on the board's storage
+    measure("boot_to_shell", dut.boot_to_shell(), "s", max=120)
+    yield dut
+    dut.power.off()
+
+
 def test_service(booted):
     rc, out = booted.shell.run("systemctl is-active app")
     assert rc == 0, out

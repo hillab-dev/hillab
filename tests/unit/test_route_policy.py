@@ -493,3 +493,16 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
         "secret.removed",
         "auth.session_revoked",
     } <= refused, refused
+
+
+def test_a_full_table_of_pending_logins_drops_the_oldest(monkeypatch):
+    """Starting a login needs no credential: a full table must never refuse everyone
+    (decision 0027). The oldest pending login goes instead."""
+    from types import SimpleNamespace
+
+    from jigworks.service.auth import sessions
+
+    monkeypatch.setattr(sessions, "MAX_PENDING", 3)
+    table = {k: SimpleNamespace(created=sessions.now() - 10 + i) for i, k in enumerate("abc")}
+    sessions.SessionTable._room(table, ttl=3600)
+    assert sorted(table) == ["b", "c"]

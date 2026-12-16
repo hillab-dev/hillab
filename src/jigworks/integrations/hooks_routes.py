@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from typing import Any, Literal
 
@@ -9,6 +10,14 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from jigworks.integrations import webhooks
+
+log = logging.getLogger("jigworks.hooks")
+
+# One answer whatever is wrong (decision 0027): a caller can't learn which repos the
+# coordinator runs, or which have no secret. The log says which.
+REFUSED = (
+    "webhook refused: no configured repo with that secret signs it (the coordinator's log says why)"
+)
 
 
 class HookResult(BaseModel):
@@ -31,12 +40,17 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             raise HTTPException(400, "not a GitHub, GitLab or Forgejo/Gitea webhook")
         repo = webhooks.match_repo(hook, daemon.config.repos)
         if repo is None:
-            raise HTTPException(404, "no configured repo matches this webhook")
+            log.warning("webhook refused: no configured repo matches it")
+            raise HTTPException(401, REFUSED)
         secret = repo.secret()
         if not secret:
-            raise HTTPException(403, f"set webhook_secret for {repo.url} in config.yaml")
+            log.warning(
+                "webhook for %s refused: set webhook_secret for it in config.yaml", repo.url
+            )
+            raise HTTPException(401, REFUSED)
         if not webhooks.verify(hook, secret, body):
-            raise HTTPException(401, "bad webhook signature")
+            log.warning("webhook for %s refused: bad signature", repo.url)
+            raise HTTPException(401, REFUSED)
         if hook.kind == "ping":
             return HookResult(action="pong", repo=repo.url)
         if hook.kind in ("push", "tag"):

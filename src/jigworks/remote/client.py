@@ -731,6 +731,14 @@ class RemoteNode:
                 timeout=timeout + 120,
             )
 
+    def boot_to_shell(self) -> float:
+        """Power on a Linux node and boot it to a root shell on its console: through U-Boot on
+        a board, straight to the kernel in QEMU (``station/linux.py``). Write its image first
+        (``flash``). Returns the seconds to the shell; raises ``BootFailed`` naming the step."""
+        from jigworks.station.linux import BootSequence
+
+        return BootSequence(self.console, self.power, bootloader=self.bootloader).to_shell().total_s
+
     @property
     def shell(self) -> RemoteShell:
         """``dut.shell`` on the agent, which has the link to the board (decision 0025)."""

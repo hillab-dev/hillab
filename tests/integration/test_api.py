@@ -201,9 +201,11 @@ def test_github_push_webhook_polls_now(daemon):
     body, headers = github("ping", GH_REPO)
     assert api.post("/hooks", content=body, headers=headers).json()["action"] == "pong"
 
+    # an unknown repo gets the same answer as a bad signature (decision 0027)
     other = {"repository": {"clone_url": "https://github.com/acme/other.git"}}
     body, headers = github("push", other)
-    assert api.post("/hooks", content=body, headers=headers).status_code == 404
+    r = api.post("/hooks", content=body, headers=headers)
+    assert r.status_code == 401 and "other" not in r.text
 
 
 @pytest.mark.plugin("forge")
@@ -222,12 +224,15 @@ def test_gitlab_and_forgejo_webhooks(daemon):
 
 
 @pytest.mark.plugin("forge")
-def test_webhook_without_a_configured_secret_is_refused(home, fake_lab):
+def test_webhook_without_a_configured_secret_is_refused(home, fake_lab, caplog):
     d = Daemon(home, Config(repos=[RepoConfig(url=REPO)]), fake_lab, poll=False)
     api = TestClient(create_app(d, tcp=True))
     body, headers = github("push", {"ref": "refs/heads/main", **GH_REPO})
-    r = api.post("/hooks", content=body, headers=headers)
-    assert r.status_code == 403 and "webhook_secret" in r.json()["error"]
+    with caplog.at_level("WARNING", logger="jigworks.hooks"):
+        r = api.post("/hooks", content=body, headers=headers)
+    # the caller isn't told the repo is configured, or that it has no secret: the log is
+    assert r.status_code == 401 and REPO not in r.text
+    assert "set webhook_secret" in caplog.text
 
 
 # ---------------------------------------------------------------- schedules

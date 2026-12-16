@@ -32,7 +32,7 @@ from jigworks.runners.caseutil import rollup
 from jigworks.runners.spec import AttemptSpec, node_images
 from jigworks.station.drivers.base import DriverError, ExpectTimeout
 from jigworks.station.handle import StationHandle
-from jigworks.station.linux import BootFailed, BootSequence
+from jigworks.station.linux import BootFailed
 from jigworks.util.timefmt import iso
 
 RC_RX = r"JW-PTEST-RC=(\d+)"
@@ -42,9 +42,7 @@ def boot_to_shell(station: StationHandle, role: str = "dut") -> float:
     """Power the node on and boot it to a root shell (``station/linux.py``): through U-Boot on
     a board, straight to the kernel in QEMU. Returns the seconds to the shell; raises
     ``BootFailed`` naming the step."""
-    node = station.nodes[role]
-    bootloader = bool(getattr(node, "bootloader", False))
-    return BootSequence(node.console, node.power, bootloader=bootloader).to_shell().total_s
+    return station.nodes[role].boot_to_shell()
 
 
 _LINE_RX = re.compile(r"^(BEGIN|END|PASS|FAIL|SKIP|DURATION|TIMEOUT|ERROR): ?(.*)$")

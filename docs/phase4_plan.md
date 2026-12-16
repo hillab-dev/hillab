@@ -70,7 +70,7 @@ Numbered on from Phase 3's D39–D48.
 | D60 | `dut.shell` | Linux stations expose `dut.shell`: `run(cmd, timeout) -> (rc, out)`, over SSH when the station has a link, otherwise over the console (`ConsoleShell`). `oetest` uses the same class. The `oetest` timeout kills child ssh/scp processes | M5 |
 | D61 | Unbuilt schema | Declared but unbuilt plan values (provider `renode`; media `ieee802154`, `ethernet`, `uart`, `wifi`, `cellular`; `fail_fast`) are removed until built. `fastboot` and PPK2 are marked `experimental`; using an experimental driver prints a warning, and the record says so | M0 |
 | D62 | The record format | Bumped to v2 in M4 (case-level history key, `flaky`, `retried_pass`, `muted`, health scope). Old `results/` trees are not migrated (0019 §4); the index rebuild skips them with a count | M4 |
-| D63 | The demo | Shows: a GitHub Actions workflow in a demo repo that builds Zephyr and ESP-IDF and runs `jigworks submit`; nRF52840/5340 DK, ESP32-C3 and FRDM-MCXA153; a power pull mid-run, reported `broken` and retried on a sibling; a muted flaky test; a console opened from a laptop; FRDM-IMX93 ptest plus a pytest using `dut.shell`; the report and history. It is scripted as `tests/bench/demo.sh` with a checklist | M6 |
+| D63 | The demo | Shows: a GitHub Actions workflow in a demo repo that builds Zephyr and ESP-IDF and runs `jigworks submit`; nRF52840/5340 DK, ESP32-C3 and FRDM-MCXA153; a power pull mid-run, reported `broken` and retried on a sibling; a muted flaky test; a console opened from a laptop; FRDM-IMX93 ptest plus a pytest using `dut.shell`; the report and history. It is scripted as `tests/bench/demo.py` with a checklist | M6 |
 | D64 | The dashboard | A plug-in named `dashboard` in the `jigworks.plugins` group (decision 0020), code under `jigworks.integrations.dashboard`, that the coordinator serves under `/ui`. It uses only the public HTTP API, so anything it shows a script can also get. Server-rendered HTML with a little JavaScript and no Node build step, so the wheel stays pure Python. Live updates from a new event stream on the API (`GET /events`, server-sent events: station, agent, run and job changes), which the CLI can use too; polling until it exists. Login is the service's browser login when that plug-in is installed; otherwise a token, kept in the browser's session. Pages: lab overview (stations by lab, state, health, last events; agents with version, drivers and link quality from D55), queue and running jobs, recent runs with links into the report, one station's history. Actions: drain, undrain, requalify, and cancelling a run (a new API route), each under its existing scope and audited when audit is installed. **Not yet:** a console in the browser (M3's streams make it possible later), leases from the page, editing inventory or config | M3b |
 | D65 | Workers in the lab view | The dashboard's lab view (graph and table) shows the machines that build and run tests (workers: trusted, sandboxed, Yocto builders) beside the agents that serve stations: what each takes (builds, sims, tests, sandbox) and its link health. Each running build or test shows as a chip on its worker, linked to its run, until it ends. A run's log names the worker each test went to, so a running run's jobs on `GET /events` say where they run; `/status` and the agent protocol don't change. Virtual runs are not drawn as stations: they have no health, canary or quarantine, and "running" takes no status colour. **Not yet:** a worker's queue or history page | M5b |
 
@@ -241,7 +241,11 @@ builds show on the Lenovo worker; the stations' view is unchanged.
 
 ### M6 · Demo-ready
 
-- D63: the demo repo's GitHub Actions workflow, `tests/bench/demo.sh` and its checklist.
+**Status (Dec 16 2026): started.** [Decision 0027](decisions/0027-the-demo.md) settles D63: a
+public HTTPS address for the coordinator (Tailscale Funnel on the bench, after a review of what
+it exposes); one new demo repository; the script cuts the power through the hub.
+
+- D63: the demo repo's GitHub Actions workflow, `tests/bench/demo.py` and its checklist.
 - `docs/quickstart.md` walked through from a clean machine, with only what the simple setup needs.
 - Fix whatever the dry runs find.
 

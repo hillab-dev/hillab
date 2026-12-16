@@ -255,3 +255,25 @@ def test_a_node_without_link_or_console_has_no_shell():
     assert e.value.code == "no_shell"
     d = diagnose_exception(e.value, "p", "main", False)
     assert (d.code, d.kind) == ("no_shell", "test")
+
+
+@pytest.mark.parametrize("where", ["local", "remote"])
+def test_a_node_boots_to_its_shell_from_a_test(where):
+    """``dut.boot_to_shell()``: what the ptest runner does, for a pytest test (decision 0027),
+    on a station here and on one an agent serves alike."""
+    from types import SimpleNamespace
+
+    from jigworks.remote.client import RemoteNode
+    from jigworks.station.handle import Node
+
+    cls = Node if where == "local" else RemoteNode
+    b = FakeBoard()
+    took = cls.boot_to_shell(SimpleNamespace(console=b.console, power=b.power, bootloader=True))  # type: ignore[arg-type]
+    assert b.state == "shell" and took >= 0
+    b = FakeBoard(uboot=False)
+    cls.boot_to_shell(SimpleNamespace(console=b.console, power=b.power, bootloader=False))  # type: ignore[arg-type]
+    assert b.state == "shell"
+    b = FakeBoard(fail_at="login")
+    with pytest.raises(BootFailed) as e:
+        cls.boot_to_shell(SimpleNamespace(console=b.console, power=b.power, bootloader=True))  # type: ignore[arg-type]
+    assert e.value.code == "login_timeout"

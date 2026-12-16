@@ -29,6 +29,7 @@ nav:
       - Commands: commands.md
       - Adopting Jigworks: adopting.md
       - Building a bench: bench-guide.md
+      - The demo: demo.md
   - Operate:
       - Running a lab: operating.md
       - The live dashboard: dashboard.md
@@ -79,6 +80,7 @@ nav:
           - decisions/0024-flaky-tests.md
           - decisions/0025-pytest-first.md
           - decisions/0026-workers-in-the-lab-view.md
+          - decisions/0027-the-demo.md
       - Phase 1 plan: implementation_plan.md
       - Phase 2a plan: phase2a_plan.md
       - Phase 2b plan: phase2b_plan.md

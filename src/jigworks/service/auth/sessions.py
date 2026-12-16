@@ -52,7 +52,7 @@ DEVICE_TTL_S = 600.0
 DEVICE_INTERVAL_S = 5
 SEEN_EVERY_S = 60.0  # last_seen_at is written at most once a minute
 SWEEP_EVERY_S = 3600.0
-MAX_PENDING = 1000  # pending logins or device codes at once
+MAX_PENDING = 10_000  # pending logins or device codes at once; past it, the oldest goes
 USER_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ"  # no vowels, no look-alikes (RFC 8628 6.1)
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -439,10 +439,11 @@ class SessionTable:
         for k, v in list(table.items()):
             if t - v.created > ttl:
                 table.pop(k, None)
-        if len(table) >= MAX_PENDING:
-            from fastapi import HTTPException
-
-            raise HTTPException(503, "too many logins in progress; try again in a few minutes")
+        # Full: the oldest pending one goes, never a refusal. Starting a login needs no
+        # credential, so a refusal here would let anyone block everyone's logins (decision
+        # 0027); now they'd have to start logins faster than a person finishes one.
+        while len(table) >= MAX_PENDING:
+            table.pop(min(table, key=lambda k: table[k].created))
 
     # -------------------------------------------------------------- device codes
     def start_device(self, request: Any, client: str | None) -> tuple[str, DeviceCode]:

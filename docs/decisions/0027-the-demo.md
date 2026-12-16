@@ -1,0 +1,125 @@
+# 0027 · The demo, scripted
+
+Status: accepted by the maintainer (Dec 16 2026), with section 8's answers: the coordinator gets
+a public HTTPS address (Tailscale Funnel on the bench); one new demo repository; the script cuts
+the power through the hub. Settles D63 of the [Phase 4 plan](../phase4_plan.md) for milestone
+M6 and criterion 8.
+
+## 1. What exists
+
+* **Every piece, apart.** The examples build and test each board family (M5's
+  [evidence](../evidence/m5-examples-20261216.json)): Zephyr on nRF52840, ESP32-C3 and
+  FRDM-MCXA153; ESP-IDF on ESP32-C3; Yocto ptest and oeqa on the FRDM-IMX93. M4's flaky demo
+  showed a muted test. `tests/bench/power_drill.py` cuts a station's hub port mid-test. `jigworks
+  lab console` works from a laptop through the coordinator (criterion 4), and reads stdin when
+  there's no terminal.
+* **`jigworks submit` from another CI**, with a copyable Actions workflow
+  (`examples/ci/github-actions.yml`) and [docs](../ci-submit.md).
+* **No one place runs them together**, and the coordinator is reachable only on the
+  maintainer's tailnet: a GitHub-hosted runner can't submit to it.
+* **No test uses `dut.shell`** outside the unit and integration tests.
+
+## 2. The demo repository
+
+A new public repository, `jigworks-dev/jigworks-demo`, with one plan:
+
+* **Zephyr**: the HIL demo app on nRF52840 DK (two boards, so a pulled one has a sibling),
+  nRF5340 DK and ESP32-C3; the ticker app on FRDM-MCXA153. pytest tests: `smoke`, `stability`.
+* **ESP-IDF**: the demo app on ESP32-C3, its smoke test and Unity tests.
+* **Yocto**: the FRDM-IMX93 image (kas, cached downloads and sstate on the homelab), its ptest,
+  and a pytest test that logs in over `dut.shell` and checks the running system (kernel, a
+  service, a file written and read back).
+* **A flaky test**, failing about half the time, muted in the plan's `known_issues:` with an
+  owner and an expiry.
+* **`.github/workflows/hil.yml`**: on push and by hand, `jigworks submit` to the coordinator's
+  public address; the job fails when the gate does. It needs `JIGWORKS_URL` (a variable) and
+  `JIGWORKS_TOKEN` (a secret) in the repository's settings: the maintainer creates the token
+  (`submit`, `read`, this project only) and sets the secret; Claude never handles it.
+* Until the next release reaches PyPI, the workflow installs Jigworks from this repository at a
+  pinned commit.
+
+## 3. The public address
+
+* **The bench**: Tailscale Funnel on the Lenovo, in front of the coordinator's API
+  (`https://lenovo-ubuntu.tail4fde9.ts.net`), set by the maintainer. On for the dry runs and the
+  demo; the checklist says how to turn it off. The docs keep leading with a reverse proxy
+  (Caddy, nginx) and a normal certificate: Funnel is one way to get a public name, not a
+  requirement.
+* **Before it goes on**, the public surface is reviewed: every route that answers without
+  credentials, brute force on tokens, the agent tunnel before authentication, webhooks, trust
+  given to loopback (behind a local proxy every caller looks like 127.0.0.1), request sizes and
+  long polls, cookies. Whatever the review finds that matters is fixed first.
+
+What the review found (Dec 16 2026), and what changed:
+
+* **Bodies were read before credentials were checked**, with no size limit: FastAPI parses a
+  JSON body before a route's dependencies run, and the station proxy read a refused request's
+  whole body. Now a middleware caps every TCP request at 1 MiB (5 MiB for `/hooks`) before
+  anything reads it, answered `413`, and a refusal reads at most 1 MiB. The proxy's artifact
+  uploads are exempt: they check their grant, need a `Content-Length`, have their own cap and
+  are streamed.
+* **Anyone could block logins**: a thousand pending logins or device codes refused the next
+  for ten minutes. Now a full table drops the oldest.
+* **`/docs`, `/redoc` and `/openapi.json` answered anyone**: off over TCP.
+* **`/hooks` said which repos the coordinator runs** (`404` for an unknown one, `403` naming
+  one with no secret): one `401` for every refusal, the reason in the log.
+* **Sound as it was**: 256-bit tokens, sessions, grants and device codes compared in constant
+  time (no rate limit needed); `__Host-` cookies, Secure, HttpOnly, SameSite=Lax; CSRF checked
+  against `auth.public_url`, which must be set to the public name. The agent tunnel needs its
+  token before it upgrades.
+* **Left as it is**: forwarded headers from loopback are trusted by uvicorn (they only change
+  the address shown in the audit log and on the device page); `tokens.json` is read on every
+  request; no per-caller limit on long polls and event streams. None lets a caller without a
+  credential do more than the above.
+* **The device login can be used for phishing**, like every device flow (RFC 8628 section
+  5.4): starting one needs no credential, so someone can start one and send a user its link.
+  The approval page names the client and says to approve only a code just seen in one's own
+  terminal; `docs/deploying.md` says the same.
+
+## 4. `tests/bench/demo.py`
+
+Run from the maintainer's laptop, logged in to the coordinator (`jigworks login --url`), with
+`gh` and SSH to the bench hosts. One run:
+
+1. Starts the workflow on the demo repository (`gh workflow run`) and finds the coordinator
+   run it submits.
+2. When the nRF52840 `stability` test is in its main phase, cuts that station's hub port over
+   SSH, as `power_drill.py` does. Checks: that attempt is `broken` with a station diagnosis,
+   the job is retried on the sibling and passes, the station goes `suspect`.
+3. Checks the flaky test is recorded and muted, and the gate passes either way.
+4. Opens a station's console from the laptop through the coordinator (`jigworks lab console`
+   on a free station, without a terminal) and checks the board answers.
+5. Checks the FRDM-IMX93 ptest and the `dut.shell` test passed, and the other boards' tests.
+6. Checks the Actions job passed, prints the report's link and the test history.
+7. Requalifies the station it cut, so the next run starts clean.
+
+It is Python, not shell: it follows the run's events through the API and reuses the CLI's
+client. It exits non-zero on any miss and writes the run's facts to a JSON file. Criterion 8 is three
+such runs in a row. `docs/demo.md` is the checklist for showing it to people: the setup, what
+to say at each step, and where to pull the cable by hand instead.
+
+## 5. The quickstart, from a clean machine
+
+`docs/quickstart.md` (included from the README) is followed literally on a clean Ubuntu machine
+(a fresh VM or container) and on a clean macOS user, with only what the simple setup needs. What
+breaks or isn't said gets fixed in the docs or the code.
+
+## 6. Criterion 9
+
+A docs review at the end: every command, option, driver and route the docs name exists, and
+nothing claims what the code doesn't do. The CI check that compares documented commands and
+drivers with the code runs as today.
+
+## 7. Not in M6
+
+* A release. Cutting 0.17.0 (PyPI, the image) is the maintainer's call after M6's review.
+* Hosting the demo anywhere but the bench.
+
+## 8. Answers (Dec 16 2026)
+
+1. **How GitHub Actions reaches the coordinator**: a public HTTPS endpoint (chosen over joining
+   the tailnet from the job, a self-hosted runner, or polling only). The way: Tailscale Funnel
+   (chosen over a Cloudflare Tunnel or Caddy with a port forward).
+2. **The repository**: one new demo repository (chosen over reusing the existing demo repos).
+3. **The power pull**: the script cuts the hub port; by hand is the live option (chosen over by
+   hand in every run).
