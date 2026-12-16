@@ -200,6 +200,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Fixed
 
+- An attempt's spec leaves out the test's fields that are at their defaults, so an agent a
+  version behind on the same protocol still takes it: a dev54 agent refused Yocto QEMU tests
+  over an empty `params` and `flaky` it didn't know (found on the bench, M5).
 - A response from an agent cut off mid-body (`IncompleteRead`, as when the agent restarts)
   is `agent_unreachable`, the link's fault, instead of escaping as an `engine_error` that broke
   the job without a retry (found on the bench, M5: a pre-lease canary just after the Pi agent

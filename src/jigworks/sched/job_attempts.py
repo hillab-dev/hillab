@@ -193,7 +193,13 @@ def attempt_spec(eng: Engine, p: PreparedRun, js: JobState, n: int) -> AttemptSp
         results_root=str(eng.results.root),
         plan_root=str(p.loaded.root),
         plan_name=p.plan.name,
-        test=test.model_dump(mode="json"),
+        # Fields left at their defaults stay out: an agent or worker a version behind, on the
+        # same protocol, forbids fields it doesn't know (params, flaky) even when empty.
+        test={
+            **test.model_dump(mode="json", exclude_defaults=True),
+            "id": test.id,
+            "runner": test.runner,
+        },
         variant=js.job.variant or "",
         provider=variant.provider,
         target=target,

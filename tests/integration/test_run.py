@@ -434,6 +434,32 @@ def test_params_come_from_the_test_and_its_variant(project, home, fake_lab):
     }
 
 
+def test_a_specs_test_leaves_out_fields_at_their_defaults(project, home, fake_lab):
+    """An agent or worker a version behind (same protocol) forbids fields it doesn't know, even
+    empty ones: found on the bench (M5), a dev54 agent refused ``params: {}`` and ``flaky: null``.
+    """
+    (project / "tests" / "params.py").write_text(PARAMS_TEST)
+    plan = project / "jigworks.yaml"
+    plan.write_text(
+        plan.read_text() + "  - id: params\n"
+        "    build: app\n"
+        "    entry: tests/params.py:test\n"
+        "    params: { baud: 115200, frames: 1000 }\n"
+        "    variants:\n"
+        "      emu: { provider: qemu }\n"
+    )
+    run(project, home, fake_lab, filters=Filters(variants=["emu"]))
+    specs = {}
+    for path in home.results.rglob("attempt-spec.json"):
+        spec = json.loads(path.read_text())
+        specs[spec["test"]["id"]] = spec["test"]
+    smoke, params = specs["smoke"], specs["params"]
+    assert "params" not in smoke and "flaky" not in smoke
+    assert "params" not in smoke["variants"]["emu"]
+    assert smoke["runner"] == "jigworks"  # always there, default or not
+    assert params["params"] == {"baud": 115200, "frames": 1000}
+
+
 def test_params_must_be_plain_values(project):
     from jigworks.plan.loader import load_plan
 
