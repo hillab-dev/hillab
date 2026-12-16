@@ -138,3 +138,25 @@ def test_an_empty_file_uploads(fake_lab, tmp_path):
     with loopback_agent(fake_lab, tmp_path / "lb") as lb:
         digest = upload(_client(lb), empty, None)
         assert Path(lb.agent.store.path(digest)).read_bytes() == b""
+
+
+def test_two_uploads_of_one_image_at_once_both_succeed(tmp_path):
+    """Two attempts sending the same image to one agent at once (seen in test_fork_pr_kit):
+    the second waits for the first, then finds it complete."""
+    data = os.urandom(5000)
+    digest = hashlib.sha256(data).hexdigest()
+    store = Store(tmp_path)
+
+    async def slow(*parts: bytes):
+        for p in parts:
+            await asyncio.sleep(0.05)
+            yield p
+
+    async def both():
+        return await asyncio.gather(
+            store.receive(digest, 0, 5000, slow(data[:2500], data[2500:])),
+            store.receive(digest, 0, 5000, slow(data)),
+        )
+
+    assert asyncio.run(both()) == [None, None]
+    assert store.path(digest).read_bytes() == data and not store._locks

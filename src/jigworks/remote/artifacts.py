@@ -73,7 +73,9 @@ class Store:
 
     def __init__(self, root: Path):
         self.root = root
-        self._busy: set[str] = set()  # digests being uploaded (the agent's one event loop)
+        # one upload of a digest at a time; another waits for it (two attempts sending the same
+        # image at once), then finds it complete or goes on from its offset
+        self._locks: dict[str, tuple[asyncio.Lock, list[int]]] = {}  # digest -> (lock, [users])
 
     def path(self, digest: str) -> Path:
         return self.root / digest[:2] / digest
@@ -109,41 +111,52 @@ class Store:
     ) -> int | None:
         """Append ``chunks`` at ``start``; None once the artifact is complete and checked,
         else the offset the next request must start at (the sender stopped early)."""
+        lock, users = self._locks.setdefault(digest, (asyncio.Lock(), [0]))
+        users[0] += 1
+        try:
+            async with lock:
+                return await self._receive(digest, start, total, chunks)
+        finally:
+            users[0] -= 1
+            if not users[0]:
+                self._locks.pop(digest, None)
+
+    async def _receive(
+        self,
+        digest: str,
+        start: int,
+        total: int | None,
+        chunks: AsyncIterator[bytes],
+    ) -> int | None:
         if self.path(digest).exists():
             return None
-        if digest in self._busy:
-            raise UploadError(409, f"artifact {digest[:12]} is being uploaded", self.offset(digest))
-        self._busy.add(digest)
-        try:
-            part = self.part(digest)
-            part.parent.mkdir(parents=True, exist_ok=True)
-            have = part.stat().st_size if part.exists() else 0
-            if start != have:
-                raise UploadError(
-                    409, f"artifact {digest[:12]}: resume from byte {have}, not {start}", have
-                )
-            from starlette.requests import ClientDisconnect
+        part = self.part(digest)
+        part.parent.mkdir(parents=True, exist_ok=True)
+        have = part.stat().st_size if part.exists() else 0
+        if start != have:
+            raise UploadError(
+                409, f"artifact {digest[:12]}: resume from byte {have}, not {start}", have
+            )
+        from starlette.requests import ClientDisconnect
 
-            with open(part, "ab") as f:
-                try:
-                    async for chunk in chunks:
-                        f.write(chunk)
-                        if total is not None and f.tell() > total:
-                            raise UploadError(400, "more bytes than Content-Range's total")
-                except (ClientDisconnect, ConnectionError):  # keep what came, for a resume
-                    f.flush()
-                    return f.tell()
-                size = f.tell()
-            if total is not None and size < total:
-                return size
-            got = await asyncio.to_thread(_digest_of, part)
-            if got != digest:
-                part.unlink(missing_ok=True)
-                raise UploadError(400, "content doesn't match its sha256")
-            part.replace(self.path(digest))
-            return None
-        finally:
-            self._busy.discard(digest)
+        with open(part, "ab") as f:
+            try:
+                async for chunk in chunks:
+                    f.write(chunk)
+                    if total is not None and f.tell() > total:
+                        raise UploadError(400, "more bytes than Content-Range's total")
+            except (ClientDisconnect, ConnectionError):  # keep what came, for a resume
+                f.flush()
+                return f.tell()
+            size = f.tell()
+        if total is not None and size < total:
+            return size
+        got = await asyncio.to_thread(_digest_of, part)
+        if got != digest:
+            part.unlink(missing_ok=True)
+            raise UploadError(400, "content doesn't match its sha256")
+        part.replace(self.path(digest))
+        return None
 
 
 def _digest_of(path: Path) -> str:
