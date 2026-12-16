@@ -49,6 +49,7 @@ def base_record(spec: AttemptSpec) -> TestRecord:
         provider=spec.provider,
         runner=test.get("runner"),
         seed=spec.seed,
+        params=dict(spec.params),
         target=spec.target,
         artifact=spec.artifact,
         station_id=spec.station_id,

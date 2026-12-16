@@ -242,7 +242,7 @@ builds:
 | `id` | Test id |
 | `build` | The build whose artifact the test uses (required for `runner: jigworks` without a `topology`) |
 | `topology` | The topology (below) whose nodes the test runs on; its nodes carry the builds |
-| `runner` | `jigworks` (test kit), `pytest` (pytest tests, below), `twister` (native_sim), `command` (JUnit XML in `$JIGWORKS_OUT`), `ptest` (a Yocto image's ptests, below), `oeqa` (Yocto's `testimage`, below) |
+| `runner` | `jigworks` (test kit), `pytest` (pytest tests, below), `twister` (native_sim), `command` (JUnit XML in `$JIGWORKS_OUT`), `ptest` (a Yocto image's ptests, below), `oeqa` (Yocto's `testimage`, below), or one a plug-in registers ([decision 0025](decisions/0025-pytest-first.md)); `jigworks check` reports a runner that isn't installed |
 | `entry` | `path/to/file.py:name` for the test kit; a file, directory or node id (`file.py::test_x`) for pytest |
 | `args` | Twister, pytest or `ptest-runner` arguments (`["-k", "not slow"]`), oeqa's suites (`TEST_SUITES`), or the command to run |
 | `packages` | `ptest` only: the packages whose ptests run (default: every installed one) |
@@ -253,7 +253,8 @@ builds:
 | `flaky` | This test's own window (`runs`, `days`), instead of the plan's |
 | `share_lease` | Linux stations only (lease reuse, [decision 0012](decisions/0012-linux-stations.md) section 7): after this test passes, the run's next test of the same build that also shares boots the image already on the board, without writing it; the known-good image goes back after the last. Never for untrusted runs. The run record counts each job's `image_writes` and `known_good_writes` |
 | `owner`, `severity` | Labels on the record (`blocker`, `critical`, `normal`, `minor`, `trivial`) |
-| `limits` | Measurement name → `min`, `max`, `marginal_min`, `marginal_max`, `equals`, `regex`. Overrides the test's own limits; units in the values (`15uA`, `2s`) must match the declared unit |
+| `limits` | Measurement name → `min`, `max`, `marginal_min`, `marginal_max`, `equals`, `regex`. Overrides the test's own limits; units in the values (`15uA`, `2s`) must match the declared unit. A measurement with dimensions applies them to every point |
+| `params` | Name → a plain value (string, number, boolean, or a list of them) the test reads as `t.params` or the pytest `params` fixture. A variant's own `params:` override these key by key (`hw: { provider: lab, params: { baud: 1000000 } }`); the merged params are on the record |
 
 ### ptest tests
 

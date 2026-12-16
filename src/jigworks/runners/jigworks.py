@@ -5,7 +5,6 @@ from __future__ import annotations
 import importlib.util
 import sys
 from pathlib import Path
-from typing import Any
 
 from jigworks.plan.models import Test
 from jigworks.records.models import DiagnosisRecord, TestRecord
@@ -60,7 +59,6 @@ def run(spec: AttemptSpec, station: StationHandle, record: TestRecord) -> TestRe
         record.diagnoses.append(DiagnosisRecord(code="entry_error", kind="test", message=str(e)))
         return record
     image = node_images(spec, station)
-    params: dict[str, Any] = {}
     t = TestContext(
         station,
         image,
@@ -70,7 +68,7 @@ def run(spec: AttemptSpec, station: StationHandle, record: TestRecord) -> TestRe
         provider=spec.provider,
         test_id=test.id,
         seed=spec.seed,
-        params=params,
+        params=dict(spec.params),
     )
     outcome = run_test(testdef, t, test.limits)
     record.phases = outcome.phases

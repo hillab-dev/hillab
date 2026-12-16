@@ -9,6 +9,11 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Changed (breaking)
 
+- The test kit's `PhaseResult` matches OpenHTF's (decision 0025, Phase 4 M5): `STOP` ends the
+  test **and fails it** (it used to end it quietly), and `FAIL_AND_CONTINUE` fails a phase and
+  goes on. `FAIL` stays: the phase fails and the rest of its scope is skipped.
+- A plan's `runner:` is any registered runner's name; one that isn't installed is a
+  `jigworks check` error (`unknown_runner`, was `unsupported`).
 - Records are format v2 and the index is at version 4 (decision 0024, Phase 4 M4): v1 records
   are still read, with the new fields at their defaults; a daemon migrates its index on start.
   The report no longer judges flakiness itself (passed and failed on the same artifact): it
@@ -45,6 +50,13 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Added
 
+- Runners open to plug-ins (decision 0025): a package registers a class under the
+  `jigworks.runners` entry point group, and the plan names it as `runner:`. The built-ins
+  register the same way.
+- The test kit, finished (decision 0025): `@phase(timeout="30s")`; measurements with
+  dimensions (`Measurement("rssi").with_dimensions("channel")`,
+  `t.measure("rssi", -61, channel=11)`), each point judged by the limits and tabled in the
+  report; `params:` on a test and its variants, read as `t.params` and kept on the record.
 - Flaky tests, first-class (decision 0024, Phase 4 M4): a test that passed and failed on the
   same commit within the plan's window (`flaky: { runs: 20, days: 14 }`, per test too) is
   stored `flaky` with the runs that disagree, and so is each case that did (`flaky_cases`); a

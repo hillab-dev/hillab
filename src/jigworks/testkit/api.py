@@ -28,9 +28,20 @@ PhaseKind = Literal["setup", "main", "teardown"]
 
 
 class PhaseResult:
-    """Return one of these from a phase (``None`` means CONTINUE)."""
+    """Return one of these from a phase (``None`` means CONTINUE). As OpenHTF's:
+
+    * ``CONTINUE``: the phase passed (if its measurements did); the next one runs.
+    * ``FAIL_AND_CONTINUE``: the phase failed; the next one runs anyway.
+    * ``REPEAT``: run the phase again, up to its ``repeat_limit`` (then it fails).
+    * ``SKIP``: the phase is recorded as skipped; its measurements aren't judged.
+    * ``STOP``: the test ends here and fails; teardown still runs.
+
+    And Jigworks' own: ``FAIL``, the phase failed and the rest of its scope (the test's main
+    part, or the subtest it's in) is skipped: what an exception or a failed measurement does.
+    """
 
     CONTINUE = "continue"
+    FAIL_AND_CONTINUE = "fail_and_continue"
     STOP = "stop"
     REPEAT = "repeat"
     SKIP = "skip"
@@ -49,6 +60,7 @@ class Phase:
     diagnosers: list[Diagnoser] = field(default_factory=list)
     monitors: list[Monitor] = field(default_factory=list)
     repeat_limit: int = 3
+    timeout_s: float | None = None  # the phase fails with `timeout` past it
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         return self.func(*args, **kwargs)
@@ -68,7 +80,11 @@ def _as_phase(obj: Callable[..., Any] | Phase) -> Phase:
 def phase(func: Callable[..., Any], /) -> Phase: ...
 @overload
 def phase(
-    *, kind: PhaseKind = "main", name: str | None = None, repeat_limit: int = 3
+    *,
+    kind: PhaseKind = "main",
+    name: str | None = None,
+    repeat_limit: int = 3,
+    timeout: str | float | None = None,
 ) -> Callable[[Callable[..., Any]], Phase]: ...
 
 
@@ -79,13 +95,24 @@ def phase(
     kind: PhaseKind = "main",
     name: str | None = None,
     repeat_limit: int = 3,
+    timeout: str | float | None = None,
 ) -> Phase | Callable[[Callable[..., Any]], Phase]:
-    """Mark a function as a phase. Usable bare (``@phase``) or with arguments."""
+    """Mark a function as a phase. Usable bare (``@phase``) or with arguments. ``timeout``
+    (``"30s"``, or seconds): past it the phase fails with ``timeout``, the code's fault, and what
+    follows runs as after any failure (teardown always)."""
+    timeout_s = None
+    if timeout is not None:
+        from jigworks.util.timefmt import parse_duration
+
+        timeout_s = parse_duration(timeout)
+        if timeout_s <= 0:
+            raise ValueError(f"phase timeout must be positive, not {timeout!r}")
 
     def wrap(f: Callable[..., Any]) -> Phase:
         p = _as_phase(f)
         p.kind = kind
         p.repeat_limit = repeat_limit
+        p.timeout_s = timeout_s
         if name:
             p.name = name
         return p

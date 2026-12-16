@@ -180,6 +180,9 @@ class Build(StrictModel):
 
 # A selector constraint: exact value, set of values, revision comparison (">=B"), or presence.
 SelectorValue = str | int | bool | list[str | int]
+# a test's params (decision 0025): plain values a test reads as t.params / the params fixture
+ParamValue = str | int | float | bool | list[str | int | float | bool]
+Params = dict[Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")], ParamValue]
 
 
 class NodeRequirement(StrictModel):
@@ -275,6 +278,7 @@ class Variant(StrictModel):
     # Overrides the topology medium's impairments (e.g. a lossy nightly variant).
     impairments: list[Impairment] | None = None
     runtime: RuntimeSpec | None = None  # default: defaults.runtime
+    params: Params = Field(default_factory=dict)  # over the test's, key by key
 
     @property
     def kind(self) -> VariantKind:
@@ -358,6 +362,7 @@ class Test(StrictModel):
     owner: str | None = None
     severity: Literal["blocker", "critical", "normal", "minor", "trivial"] | None = None
     limits: dict[str, Limit] = Field(default_factory=dict)
+    params: Params = Field(default_factory=dict)  # each variant's params override these
     share_lease: bool = False
 
     @model_validator(mode="after")

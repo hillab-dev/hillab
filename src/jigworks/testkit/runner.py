@@ -3,18 +3,25 @@
 Rules:
 
 * Phases run in order: setup, main, teardown (by ``kind``; order within a kind is kept).
-* A phase returns ``None``/``continue``, ``stop``, ``repeat`` (bounded), ``skip`` or ``fail``.
-* An exception is diagnosed (built-in diagnosers, then the phase's and the test's own).
+* A phase returns a ``PhaseResult`` (``None`` is CONTINUE), as OpenHTF's: ``fail_and_continue``
+  fails the phase and goes on; ``repeat`` runs it again (bounded); ``skip``; ``stop`` ends the
+  test and fails it. And ``fail``: the phase fails and the rest of its scope is skipped.
+* An exception is diagnosed (built-in diagnosers, then the phase's and the test's own). A phase
+  past its own ``timeout`` fails with ``timeout`` (the code's).
 * A declared measurement left unset fails the phase.
 * After a failure, the rest of its scope is skipped: the test's remaining main phases, or the
   rest of the subtest it happened in. A subtest's failure doesn't stop what follows it; a
-  ``checkpoint()`` stops its scope if anything earlier in it failed. ``stop`` ends the test.
+  ``checkpoint()`` stops its scope if anything earlier in it failed.
 * Teardown phases run whenever every setup phase completed, even after failures or timeouts.
 """
 
 from __future__ import annotations
 
+import contextlib
+import signal
+import threading
 import time
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -27,9 +34,11 @@ from jigworks.testkit.measurement import (
     Measurement,
     ValidatorError,
     evaluate,
+    evaluate_points,
     shown,
     to_si,
     validators_from_limit,
+    worst_point,
 )
 from jigworks.testkit.monitor import MonitorRun, monitor_error
 from jigworks.util.timefmt import iso
@@ -37,6 +46,34 @@ from jigworks.util.timefmt import iso
 
 class TestTimeout(TimeoutError):
     """Raised in the test process when the parent asks it to stop (SIGTERM)."""
+
+
+class PhaseTimeout(TimeoutError):
+    """A phase ran past its own ``timeout``."""
+
+
+RESULTS = ("continue", "fail_and_continue", "stop", "repeat", "skip", "fail")
+
+
+@contextlib.contextmanager
+def phase_deadline(seconds: float | None, name: str) -> Iterator[None]:
+    """Raise ``PhaseTimeout`` in this (the main) thread after ``seconds``. A phase timeout needs
+    the attempt's main thread, where tests run; elsewhere (an embedding that runs the kit in a
+    thread) it isn't enforced, and the test's own timeout still is."""
+    if not seconds or threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def fire(signum: int, frame: Any) -> None:
+        raise PhaseTimeout(f"phase {name!r} exceeded its timeout ({seconds:g}s)")
+
+    old = signal.signal(signal.SIGALRM, fire)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old)
 
 
 @dataclass
@@ -108,9 +145,10 @@ def run_test(
             result: str = PhaseResult.CONTINUE
             running = [MonitorRun(mon, t).start() for mon in p.monitors]
             try:
-                ret = p.func(t)
+                with phase_deadline(p.timeout_s, p.name):
+                    ret = p.func(t)
                 result = ret if isinstance(ret, str) else PhaseResult.CONTINUE
-                if result not in ("continue", "stop", "repeat", "skip", "fail"):
+                if result not in RESULTS:
                     raise ValueError(f"phase returned unknown result {ret!r}")
             except TestTimeout as e:
                 err = e
@@ -137,6 +175,8 @@ def run_test(
                 if failed_measurement:
                     result = "fail"
                     rec.message = rec.message or failed_measurement
+                elif result == "stop":
+                    rec.message = "stopped the test"
             elif result == "skip":
                 pass
             else:
@@ -153,23 +193,22 @@ def run_test(
             elif result == "fail" or p.diagnosers:
                 outcome.diagnoses += _run_project_diagnosers(p.diagnosers, t, rec, None, p.name)
 
-            rec.result = result  # type: ignore[assignment]
+            if result == "fail_and_continue":
+                rec.message = rec.message or "failed (FAIL_AND_CONTINUE)"
+                # its measurements are recorded, judged, but don't change what happens next
+                _record_measurements(p, declared, t, rec, plan_limits, outcome, allow_unset=True)
+                if monitor_failure:
+                    rec.message = monitor_failure
+            rec.result = "fail" if result == "fail_and_continue" else result  # type: ignore[assignment]
             outcome.phases.append(rec)
-            if result in ("fail", "error"):
+            if result in ("fail", "error", "fail_and_continue", "stop"):
                 outcome.any_failure = True
                 outcome.message = outcome.message or f"{p.name}: {rec.message or result}"
             return result
 
-    setup_ok = True
-    for p in setup:
-        r = run_phase(p)
-        if r in ("fail", "error"):
-            setup_ok = False
-            break
-        if r == "stop":
-            break
+    ended = [False]  # a phase returned STOP: the whole test ends (and has failed)
 
-    def skip(items: list[Item], path: list[str], why: str) -> None:
+    def skip(items: Sequence[Item], path: list[str], why: str) -> None:
         for it in items:
             if isinstance(it, Phase):
                 outcome.phases.append(
@@ -183,8 +222,6 @@ def run_test(
                 )
             elif isinstance(it, Subtest):
                 skip(it.items, [*path, it.name], why)
-
-    ended = [False]  # a phase returned STOP: the whole test ends
 
     def run_scope(items: list[Item], path: list[str]) -> bool:
         """Run a scope (the test's main part or a subtest); True if anything in it failed."""
@@ -204,6 +241,8 @@ def run_test(
             r = run_phase(it, "/".join(path) or None)
             if r == "stop":
                 ended[0] = True
+            elif r == "fail_and_continue":
+                failed = True  # a later checkpoint sees it; the next phase runs
             elif r in ("fail", "error"):
                 failed = True
                 where = f"subtest {path[-1]!r}" if path else "the test"
@@ -211,7 +250,18 @@ def run_test(
                 break
         return failed
 
-    if setup_ok:
+    setup_ok = True
+    for i, p in enumerate(setup):
+        r = run_phase(p)
+        if r in ("fail", "error"):
+            setup_ok = False
+            break
+        if r == "stop":
+            ended[0] = True
+            skip(setup[i + 1 :], [], "an earlier phase stopped the test")
+            break
+
+    if setup_ok:  # after a STOP in setup, main is skipped and teardown still runs
         run_scope(main, [])
         for p in teardown:
             run_phase(p)
@@ -239,12 +289,15 @@ def _record_measurements(
     for name, m in declared.items():
         raw = t._values.get(name)
         try:
-            value = None if raw is None else to_si(raw, m.unit)
             if name in plan_limits:
                 validators, source = validators_from_limit(plan_limits[name]), "plan"
             else:
                 validators, source = m.validators, "test"
-            mrec = evaluate(m, value, validators, source)
+            if m.dimensions:
+                mrec = evaluate_points(m, list(raw or []), validators, source)
+            else:
+                value = None if raw is None else to_si(raw, m.unit)
+                mrec = evaluate(m, value, validators, source)
         except ValidatorError as e:
             outcome.diagnoses.append(
                 DiagnosisRecord(
@@ -257,7 +310,11 @@ def _record_measurements(
         if mrec.outcome == "unset" and not allow_unset:
             failure = failure or f"measurement {name!r} was not set"
         elif mrec.outcome == "fail":
-            value_shown = shown(mrec.value, m.unit)
+            value_shown = (
+                worst_point(mrec, m.unit).partition("=")[2]
+                if m.dimensions
+                else shown(mrec.value, m.unit)
+            )
             failure = failure or f"{name}={value_shown} outside limits"
             # A code diagnosis keeps the status failed, and names what was out of limits.
             outcome.diagnoses.append(
@@ -308,8 +365,10 @@ def _subtest_cases(
 def _case_status(rec: PhaseRecord, outcome: TestOutcome) -> Status:
     if rec.result == "skip":
         return "skipped"
-    if rec.result in ("continue", "stop"):
+    if rec.result == "continue":
         return "passed"
+    if rec.result == "stop":
+        return "failed"  # it ended the test, and STOP fails it
     kinds = {d.kind for d in outcome.diagnoses if d.phase == rec.name}
     return "broken" if kinds & {"station", "test"} else "failed"
 

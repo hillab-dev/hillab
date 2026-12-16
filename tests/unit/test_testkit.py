@@ -137,7 +137,9 @@ def test_skip_and_stop(tmp_path):
         ("after", "skip"),
         ("teardown", "continue"),
     ]
-    assert status == "passed"
+    # as OpenHTF: STOP ends the test and fails it (decision 0025)
+    assert status == "failed"
+    assert out.message == "stopper: stopped the test"
 
 
 def test_measurements_and_limits(tmp_path):
@@ -322,6 +324,7 @@ def test_nested_subtests_and_stop(tmp_path):
     ]
     (radio,) = out.cases
     assert [g.name for g in radio.children] == ["wifi", "ble"]
+    assert radio.children[0].children[1].status == "failed"  # the phase that stopped it
 
 
 def test_subtests_hold_main_phases_only():
@@ -485,3 +488,165 @@ def test_monitors_count_as_declared_for_plan_limits():
         pass
 
     assert test("t", [soak]).measurement_decls()["vbus"].unit.base == "V"
+
+
+# decision 0025: the kit finished
+
+
+def test_fail_and_continue_fails_the_phase_and_goes_on(tmp_path):
+    @phase
+    def soft(t):
+        return PhaseResult.FAIL_AND_CONTINUE
+
+    out, status = run(tmp_path, ok_setup, soft, after, teardown)
+    assert results(out) == [
+        ("ok_setup", "continue"),
+        ("soft", "fail"),
+        ("after", "continue"),
+        ("teardown", "continue"),
+    ]
+    assert status == "failed" and out.message == "soft: failed (FAIL_AND_CONTINUE)"
+
+
+def test_a_checkpoint_sees_a_fail_and_continue(tmp_path):
+    from jigworks import checkpoint
+
+    @phase
+    def soft(t):
+        return PhaseResult.FAIL_AND_CONTINUE
+
+    out, _ = run(tmp_path, soft, checkpoint(), after)
+    assert results(out) == [("soft", "fail"), ("after", "skip")]
+
+
+def test_stop_in_setup_skips_main_and_runs_teardown(tmp_path):
+    @phase(kind="setup")
+    def no_board(t):
+        return PhaseResult.STOP
+
+    out, status = run(tmp_path, no_board, ok_setup, after, teardown)
+    assert results(out) == [
+        ("no_board", "stop"),
+        ("ok_setup", "skip"),
+        ("after", "skip"),
+        ("teardown", "continue"),
+    ]
+    assert status == "failed"
+
+
+def test_a_phase_past_its_timeout_fails_and_teardown_runs(tmp_path):
+    import time
+
+    @phase(timeout="50ms")
+    def hangs(t):
+        time.sleep(5)
+
+    t0 = time.monotonic()
+    out, status = run(tmp_path, hangs, after, teardown)
+    assert time.monotonic() - t0 < 2
+    assert results(out) == [("hangs", "error"), ("after", "skip"), ("teardown", "continue")]
+    assert status == "failed"
+    (d,) = out.diagnoses
+    assert (d.code, d.kind, d.phase) == ("timeout", "code", "hangs")
+    assert "exceeded its timeout (0.05s)" in d.message
+
+
+def test_a_phase_within_its_timeout_passes_and_the_alarm_is_cleared(tmp_path):
+    import signal
+    import time
+
+    @phase(timeout="2s")
+    def quick(t):
+        pass
+
+    @phase
+    def slow(t):
+        time.sleep(0.1)
+
+    before = signal.getsignal(signal.SIGALRM)
+    _out, status = run(tmp_path, quick, slow)
+    assert status == "passed"
+    assert signal.getitimer(signal.ITIMER_REAL) == (0.0, 0.0)
+    assert signal.getsignal(signal.SIGALRM) is before
+
+
+def test_phase_timeout_must_be_a_duration():
+    with pytest.raises(ValueError):
+        phase(timeout="soon")
+    with pytest.raises(ValueError, match="positive"):
+        phase(timeout=0)
+
+
+def test_dimensioned_measurement_judges_each_point(tmp_path):
+    @phase
+    @measures(
+        Measurement("rssi").with_unit("dBm").with_dimensions("channel", "power").in_range(-90, None)
+    )
+    def sweep(t):
+        for ch, v in ((11, -61), (18, -70), (26, -95)):
+            t.measure("rssi", v, channel=ch, power="0dBm")
+
+    out, status = run(tmp_path, sweep)
+    (m,) = out.phases[0].measurements
+    assert m.dimensions == ["channel", "power"] and m.value is None and m.outcome == "fail"
+    assert [(p.at["channel"], p.value, p.outcome) for p in m.points] == [
+        (11, -61, "pass"),
+        (18, -70, "pass"),
+        (26, -95, "fail"),
+    ]
+    assert status == "failed"
+    assert "-95dBm at channel=26, power=0dBm" in (out.message or "")
+
+
+def test_dimensioned_measurement_plan_limits_and_repeats(tmp_path):
+    @phase
+    @measures(Measurement("gain").with_dimensions("band"))
+    def sweep(t):
+        t.measure("gain", 3, band="low")
+        t.measure("gain", 9, band="low")  # the last value at a coordinate wins
+        t.measure("gain", 4, band="high")
+
+    out, status = run(tmp_path, sweep, limits={"gain": Limit(max=5)})
+    (m,) = out.phases[0].measurements
+    assert [(p.at, p.value) for p in m.points] == [({"band": "low"}, 9), ({"band": "high"}, 4)]
+    assert m.limit_source == "plan" and status == "failed"
+
+
+def test_dimensioned_measurement_unset_and_wrong_coordinates(tmp_path):
+    @phase
+    @measures(Measurement("rssi").with_dimensions("channel"))
+    def nothing(t):
+        pass
+
+    out, status = run(tmp_path, nothing)
+    assert out.phases[0].measurements[0].outcome == "unset" and status == "failed"
+
+    @phase
+    @measures(Measurement("rssi").with_dimensions("channel"))
+    def wrong(t):
+        t.measure("rssi", -60, chan=11)
+
+    out, status = run(tmp_path, wrong)
+    assert status == "broken"
+    assert "measured at channel; got chan" in out.diagnoses[0].message
+
+    @phase
+    @measures(Measurement("rssi"))
+    def extra(t):
+        t.measure("rssi", -60, channel=11)
+
+    out, status = run(tmp_path, extra)
+    assert status == "broken" and "has no dimensions" in out.diagnoses[0].message
+
+
+def test_params_reach_the_phase(tmp_path):
+    seen = {}
+
+    @phase
+    def p(t):
+        seen.update(t.params)
+
+    c = ctx(tmp_path)
+    c.params = {"baud": 115200}
+    run_test(test("t", [p]), c)
+    assert seen == {"baud": 115200}

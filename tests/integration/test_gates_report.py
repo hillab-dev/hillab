@@ -164,3 +164,45 @@ def test_the_report_shows_stored_flakiness_mutes_and_every_attempt(
     assert passed.run_id[-8:] in page  # the evidence links the other run
     run_page = (site / "runs" / f"{failed.run_id}.html").read_text()
     assert "muted: acme#7" in run_page and "muted: test:unit" in run_page
+
+
+SWEEP_TEST = """\
+from jigworks import Measurement, measures, phase, test
+
+
+@phase
+@measures(Measurement("rssi").with_unit("dBm").with_dimensions("channel").in_range(-90, None))
+def sweep(t):
+    for ch, v in ((11, -61), (26, -95)):
+        t.measure("rssi", v, channel=ch)
+
+
+test = test("sweep", [sweep])
+"""
+
+
+def test_the_report_tables_a_dimensioned_measurement(project, home, fake_lab, tmp_path):
+    """Decision 0025: one row per point, each with its verdict."""
+    from jigworks.report.generate import generate
+
+    setup(project)
+    (project / "tests" / "sweep.py").write_text(SWEEP_TEST)
+    plan = project / "jigworks.yaml"
+    plan.write_text(
+        plan.read_text().replace(
+            "tests:\n",
+            "tests:\n  - id: sweep\n    build: app\n    entry: tests/sweep.py:test\n"
+            "    variants:\n      emu: { provider: qemu }\n",
+            1,
+        )
+    )
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "sweep")
+    record = run(project, home, fake_lab, filters=Filters(tests=["sweep"]))
+    j = next(j for j in record.jobs if j.key.startswith("test:sweep"))
+    assert j.status == "failed"
+    out = generate(home, Index(home.index_location), Config(), tmp_path / "site")
+    page = next((out.parent / "tests").glob("sweep*.html")).read_text()
+    assert "2 points, -95dBm..-61dBm" in page
+    assert '<table class="points"><tr><th>channel</th><th class="num">rssi</th>' in page
+    assert '<td class="mono">26</td><td class="num">-95dBm</td>' in page

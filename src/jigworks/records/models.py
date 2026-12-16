@@ -61,6 +61,15 @@ class Bound(_Model):
     of: float | None = None  # within_pct reference
 
 
+class MeasurementPoint(_Model):
+    """One value of a measurement with dimensions (decision 0025): where, what, and its verdict."""
+
+    at: dict[str, Any]  # dimension -> coordinate, e.g. {"channel": 11, "power": "0dBm"}
+    value: Any = None  # as `value` below: SI base for numbers
+    outcome: Outcome = "unset"
+    is_marginal: bool = False
+
+
 class MeasurementRecord(_Model):
     name: str
     value: Any = None  # SI base for numbers; strings/bools as-is; None when unset
@@ -72,6 +81,9 @@ class MeasurementRecord(_Model):
     is_marginal: bool = False
     limit_source: Literal["test", "plan", "none"] = "none"
     dimensions: list[str] = Field(default_factory=list)
+    # with dimensions: one point per value, each judged by the limits; value stays None and
+    # outcome is the worst point's (fail if any fails)
+    points: list[MeasurementPoint] = Field(default_factory=list)
     # monitors: limits apply to every sample; value stays None, the series is an attachment
     samples: int | None = None
     summary: dict[str, float] = Field(default_factory=dict)  # min, max, mean, p99 (SI)
@@ -149,6 +161,8 @@ class TestRecord(_Model):
     provider: str | None = None
     runner: str | None = None
     seed: int | None = None
+    # the test's params with its variant's over them (decision 0025): what the test was told
+    params: dict[str, Any] = Field(default_factory=dict)
     dut_id: str | None = None
     station_id: str | None = None
     target: str | None = None

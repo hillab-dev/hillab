@@ -62,10 +62,21 @@ def fmt_value(m: MeasurementRecord) -> str:
             f"{_num(s['min'], unit)}..{_num(s['max'], unit)} "
             f"(mean {_num(s['mean'], unit)}, {m.samples} samples)"
         )
+    if m.points:  # dimensioned: its range; the points are a table under it
+        nums = [p.value for p in m.points if isinstance(p.value, int | float)]
+        span = f", {_num(min(nums), unit)}..{_num(max(nums), unit)}" if nums else ""
+        return f"{len(m.points)} points{span}"
     v = m.value
     if not isinstance(v, int | float) or isinstance(v, bool):
         return "unset" if v is None else str(v)
     return _num(v, unit)
+
+
+def fmt_point(m: MeasurementRecord, value: object) -> str:
+    """One point of a dimensioned measurement, in its unit."""
+    if not isinstance(value, int | float) or isinstance(value, bool):
+        return "unset" if value is None else str(value)
+    return _num(value, m.display_unit or m.unit)
 
 
 def fmt_bounds(m: MeasurementRecord) -> str:
@@ -220,7 +231,9 @@ class ReportBuilder:
         self.env = Environment(
             loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html", "j2"])
         )
-        self.env.globals.update(fmt=fmt_value, bounds=fmt_bounds, slug=slug, generated=iso())
+        self.env.globals.update(
+            fmt=fmt_value, fmt_point=fmt_point, bounds=fmt_bounds, slug=slug, generated=iso()
+        )
         self.depth = config.report.history
         self.triage = TriageLinks(home.triage)
         self.links = self.triage.load()

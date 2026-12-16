@@ -210,6 +210,7 @@ def attempt_spec(eng: Engine, p: PreparedRun, js: JobState, n: int) -> AttemptSp
         timeout_s=js.job.timeout_s,
         env=dict(p.plan.defaults.env),
         seed=first_set(p.request.seed, variant.seed, sim_seed(variant.provider)),
+        params={**test.params, **variant.params},
         sim_length_s=parse_duration(variant.sim_length) if variant.sim_length else None,
         runtime_image=js.job.runtime.image if js.job.runtime else None,
         runtime_engine=js.job.runtime.engine if js.job.runtime else None,

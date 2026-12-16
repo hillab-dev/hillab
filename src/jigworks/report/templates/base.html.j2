@@ -44,6 +44,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .st-broken, .st-incomplete, .st-unknown { color: var(--warning); } .st-broken::before, .st-incomplete::before, .st-unknown::before { content: "⚠"; }
 .st-skipped, .st-queued, .st-running, .st-error { color: var(--neutral); } .st-skipped::before { content: "–"; } .st-running::before { content: "…"; }
 .tag { display: inline-block; border: 1px solid var(--border); border-radius: 10px; padding: 0 7px; font-size: 12px; color: var(--text-secondary); margin: 1px 2px 1px 0; }
+table.points { width: auto; margin: 4px 0 8px; font-size: 13px; }
+table.points th, table.points td { padding: 2px 10px 2px 0; }
 .counts { display: flex; gap: 16px; flex-wrap: wrap; }
 .counts div { min-width: 90px; } .counts b { font-size: 22px; display: block; }
 .strip { display: inline-flex; gap: 2px; vertical-align: middle; }

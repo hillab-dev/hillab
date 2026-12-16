@@ -19,6 +19,19 @@ class MeasurementError(KeyError):
     pass
 
 
+class Points(list[tuple[dict[str, Any], Any]]):
+    """A dimensioned measurement's values so far: ``[(at, value), ...]``; one per coordinate,
+    the last value for a repeated coordinate winning."""
+
+    def append(self, item: tuple[dict[str, Any], Any]) -> None:
+        at, _ = item
+        for i, (old, _v) in enumerate(self):
+            if old == at:
+                self[i] = item
+                return
+        super().append(item)
+
+
 class TestContext:
     __test__ = False
 
@@ -82,13 +95,33 @@ class TestContext:
         time.sleep(seconds)
 
     # measurements
-    def measure(self, name: str, value: Any) -> None:
-        """Record a declared measurement. Numbers are SI base units; strings may carry units."""
-        if name not in self._declared:
+    def measure(self, name: str, value: Any, **at: Any) -> None:
+        """Record a declared measurement. Numbers are SI base units; strings may carry units.
+        One with dimensions takes a value per point: ``t.measure("rssi", -61, channel=11)``."""
+        m = self._declared.get(name)
+        if m is None:
             raise MeasurementError(
                 f"measurement {name!r} is not declared on phase {self._phase!r}; add @measures(Measurement({name!r}))"
             )
-        self._values[name] = value
+        self._put(m, value, at)
+
+    def _put(self, m: Any, value: Any, at: dict[str, Any]) -> None:
+        dims: tuple[str, ...] = tuple(getattr(m, "dimensions", None) or ())
+        if not dims:
+            if at:
+                raise MeasurementError(
+                    f"measurement {m.name!r} has no dimensions; declare them with "
+                    f".with_dimensions({', '.join(map(repr, at))})"
+                )
+            self._values[m.name] = value
+            return
+        if set(at) != set(dims):
+            raise MeasurementError(
+                f"measurement {m.name!r} is measured at {', '.join(dims)}; got "
+                f"{', '.join(at) or 'none'}"
+            )
+        points = self._values.setdefault(m.name, Points())
+        points.append(({d: at[d] for d in dims}, value))
 
     # attachments
     def add_cases(self, group: str, cases: list[CaseRecord]) -> None:

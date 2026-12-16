@@ -167,6 +167,41 @@
       "title": "DiagnosisRecord",
       "type": "object"
     },
+    "MeasurementPoint": {
+      "additionalProperties": false,
+      "description": "One value of a measurement with dimensions (decision 0025): where, what, and its verdict.",
+      "properties": {
+        "at": {
+          "additionalProperties": true,
+          "title": "At",
+          "type": "object"
+        },
+        "is_marginal": {
+          "default": false,
+          "title": "Is Marginal",
+          "type": "boolean"
+        },
+        "outcome": {
+          "default": "unset",
+          "enum": [
+            "pass",
+            "fail",
+            "unset"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "value": {
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "title": "MeasurementPoint",
+      "type": "object"
+    },
     "MeasurementRecord": {
       "additionalProperties": false,
       "properties": {
@@ -217,6 +252,13 @@
           ],
           "title": "Outcome",
           "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/$defs/MeasurementPoint"
+          },
+          "title": "Points",
+          "type": "array"
         },
         "samples": {
           "anyOf": [
@@ -504,6 +546,11 @@
       ],
       "default": null,
       "title": "Muted"
+    },
+    "params": {
+      "additionalProperties": true,
+      "title": "Params",
+      "type": "object"
     },
     "phases": {
       "items": {

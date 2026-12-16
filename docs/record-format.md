@@ -30,6 +30,7 @@ artifacts/sha256/<ab>/<hash>  # content-addressed files; a build's artifact id h
 | `test_id` | `<plan>/<test>` (builds: `<plan>/build:<build>`) |
 | `job_id`, `attempt`, `run_id` | Identity; every attempt keeps its own record |
 | `variant`, `provider`, `runner`, `target`, `seed` | Where and how it ran |
+| `params` | The test's `params:` with its variant's over them: what the test was told |
 | `station_id`, `dut_id`, `artifact` | What it ran on, and what it ran |
 | `status` | `passed`, `failed` (the code), `broken` (station, infrastructure or test defect), `skipped` |
 | `marginal` | Passed within marginal limits |
@@ -37,8 +38,9 @@ artifacts/sha256/<ab>/<hash>  # content-addressed files; a build's artifact id h
 | `flaky_cases[]` | Case paths flaky on the same terms (a ptest, oeqa or Unity case, a subtest) |
 | `retried_pass` | Passed only on a retry (`retries:`) after failing in the same job |
 | `muted` | A failure a plan `known_issues:` entry mutes: the entry's issue. Still `failed`; gates count it neither way |
-| `phases[]` | `name`, `kind` (setup/main/teardown), `subtest` (`wifi`, or `radio/wifi` when nested; absent outside subtests), `result` (continue/stop/repeat/skip/fail/error), `duration_ms`, `measurements[]`, `attachments[]` |
+| `phases[]` | `name`, `kind` (setup/main/teardown), `subtest` (`wifi`, or `radio/wifi` when nested; absent outside subtests), `result` (continue/stop/repeat/skip/fail/error; a phase that returned `FAIL_AND_CONTINUE` is `fail`; `stop` ended the test and failed it), `duration_ms`, `measurements[]`, `attachments[]` |
 | `measurements[]` | `value` in SI base units (`unit`), `display_unit`, `validators`, `marginal`, `outcome`, `limit_source` (test/plan) |
+| `measurements[]` with `dimensions` | `points[]`: `at` (dimension → coordinate), `value`, `outcome`, `is_marginal`, one per coordinate measured. `value` is empty; `outcome` is `fail` if any point is |
 | `phases[].measurements[]` from a monitor | `samples` (count), `summary` (`min`, `max`, `mean`, `p99`, SI), `series` (attachment path of a `t_s,<name>_<unit>` CSV). `value` is empty; `outcome` is `fail` if any sample broke a limit |
 | `cases[]` | Runner results tree: groups → leaves with `status`, `duration_ms`, `message`. For the Jigworks test kit, one group per subtest with its phases as leaves |
 | `diagnoses[]` | `code`, `kind` (station/code/test/info), `message`, `phase`; a station diagnosis's `scope`: `board` (the device), `bench` (what connects it) or `link` (the way to its agent, counted against the agent, not the station) |

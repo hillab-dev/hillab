@@ -391,3 +391,58 @@ def test_a_mute_with_match_mutes_only_that_failure(project, home, fake_lab, monk
     monkeypatch.setenv("FAKE_UNIT_FAIL", "1")
     record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["unit"]))
     assert job(record, "test:unit").muted is None and record.outcome == "failed"
+
+
+# ------------------------------------------------------------------ params (decision 0025)
+PARAMS_TEST = """\
+from jigworks import Measurement, measures, phase, test
+
+
+@phase
+@measures(Measurement("baud"), Measurement("frames"))
+def told(t):
+    t.measure("baud", t.params["baud"])
+    t.measure("frames", t.params["frames"])
+
+
+test = test("params", [told])
+"""
+
+
+def test_params_come_from_the_test_and_its_variant(project, home, fake_lab):
+    (project / "tests" / "params.py").write_text(PARAMS_TEST)
+    plan = project / "jigworks.yaml"
+    plan.write_text(
+        plan.read_text() + "  - id: params\n"
+        "    build: app\n"
+        "    entry: tests/params.py:test\n"
+        "    params: { baud: 115200, frames: 1000 }\n"
+        "    variants:\n"
+        "      emu: { provider: qemu }\n"
+        "      hw: { provider: lab, requires: { board: nrf52840dk }, params: { baud: 1000000 } }\n"
+    )
+    record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["params"]))
+    got = {}
+    for r in records(home, record.run_id):
+        if r.kind == "test":
+            assert r.status == "passed", (r.variant, r.message, r.diagnoses)
+            m = {x.name: x.value for x in r.phases[0].measurements}
+            got[r.variant] = (r.params, m)
+    assert got == {
+        "emu": ({"baud": 115200, "frames": 1000}, {"baud": 115200, "frames": 1000}),
+        "hw": ({"baud": 1000000, "frames": 1000}, {"baud": 1000000, "frames": 1000}),
+    }
+
+
+def test_params_must_be_plain_values(project):
+    from jigworks.plan.loader import load_plan
+
+    plan = project / "jigworks.yaml"
+    plan.write_text(
+        plan.read_text().replace(
+            "entry: tests/smoke.py:test\n",
+            "entry: tests/smoke.py:test\n    params: { a: { b: 1 } }\n",
+        )
+    )
+    lp = load_plan(plan)
+    assert lp.plan is None and any("params" in str(d) for d in lp.diagnostics)

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from jigworks.plan.models import Limit
-from jigworks.records.models import Bound, MeasurementRecord
+from jigworks.records.models import Bound, MeasurementPoint, MeasurementRecord
 from jigworks.util.quantity import Quantity, Unit, parse_quantity, parse_unit
 
 
@@ -247,3 +247,36 @@ def evaluate(
     rec.outcome = "pass" if ok_all else "fail"
     rec.is_marginal = ok_all and marginal_any
     return rec
+
+
+def evaluate_points(
+    m: Measurement,
+    points: list[tuple[dict[str, Any], Any]],
+    validators: list[Validator],
+    source: str,
+) -> MeasurementRecord:
+    """A measurement with dimensions: each point judged by ``validators``; the record's outcome
+    is the worst point's, ``unset`` when none was measured."""
+    rec = evaluate(m, None, validators, source)
+    if not points:
+        return rec
+    for at, raw in points:
+        one = evaluate(m, None if raw is None else to_si(raw, m.unit), validators, source)
+        rec.points.append(
+            MeasurementPoint(
+                at=at, value=one.value, outcome=one.outcome, is_marginal=one.is_marginal
+            )
+        )
+    outcomes = {p.outcome for p in rec.points}
+    rec.outcome = "fail" if "fail" in outcomes else "unset" if outcomes == {"unset"} else "pass"
+    rec.is_marginal = rec.outcome == "pass" and any(p.is_marginal for p in rec.points)
+    return rec
+
+
+def worst_point(rec: MeasurementRecord, unit: Unit) -> str:
+    """``rssi=-91dBm at channel=26`` for a failed dimensioned measurement's message."""
+    bad = next((p for p in rec.points if p.outcome == "fail"), None)
+    if bad is None:
+        return rec.name
+    where = ", ".join(f"{k}={v}" for k, v in bad.at.items())
+    return f"{rec.name}={shown(bad.value, unit)} at {where}"

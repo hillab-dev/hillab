@@ -255,6 +255,7 @@ def run(spec: AttemptSpec, station: StationHandle, record: TestRecord) -> TestRe
         provider=spec.provider,
         test_id=test.id,
         seed=spec.seed,
+        params=dict(spec.params),
     )
     plugin = JigworksPlugin(t, test.limits)
     entry = entry_args(plan_root, test.entry or "")
