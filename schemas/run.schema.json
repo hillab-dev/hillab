@@ -42,6 +42,13 @@
           "default": null,
           "title": "Kind"
         },
+        "muted": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Muted",
+          "type": "array"
+        },
         "notes": {
           "items": {
             "type": "string"
@@ -110,6 +117,20 @@
           "title": "Flaky",
           "type": "boolean"
         },
+        "flaky_cases": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Flaky Cases",
+          "type": "array"
+        },
+        "flaky_evidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Flaky Evidence",
+          "type": "array"
+        },
         "image_writes": {
           "anyOf": [
             {
@@ -155,6 +176,18 @@
           "title": "Marginal",
           "type": "boolean"
         },
+        "muted": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Muted"
+        },
         "novelty": {
           "anyOf": [
             {
@@ -178,6 +211,11 @@
           ],
           "default": null,
           "title": "Reason"
+        },
+        "retried_pass": {
+          "default": false,
+          "title": "Retried Pass",
+          "type": "boolean"
         },
         "station_id": {
           "anyOf": [
@@ -469,8 +507,11 @@
       "type": "string"
     },
     "schema_version": {
-      "const": "1",
-      "default": "1",
+      "default": "2",
+      "enum": [
+        "1",
+        "2"
+      ],
       "title": "Schema Version",
       "type": "string"
     },

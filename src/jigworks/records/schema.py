@@ -69,6 +69,8 @@ job_t = Table(
     Column("artifact", String),
     Column("status", String),
     Column("flaky", Boolean),
+    Column("retried_pass", Boolean),  # decision 0024: passed only on a retry
+    Column("muted", String),  # decision 0024: the known issue that muted its failure
     Column("marginal", Boolean),
     Column("attempts", Integer),
     Column("reason", Text),
@@ -127,6 +129,7 @@ diagnosis_t = Table(
     Column("phase", String),
     Column("code", String, index=True),
     Column("kind", String),
+    Column("scope", String),  # station-kind: board | bench | link (decision 0024)
     Column("message", Text),
 )
 
@@ -152,6 +155,7 @@ case_t = Table(
     Column("status", String),
     Column("duration_ms", Integer),
     Column("message", Text),
+    SAIndex("ix_case_path", "path"),  # a case's history (decision 0024)
 )
 
 

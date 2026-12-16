@@ -541,4 +541,5 @@ With the [system unit](deploying.md#a-system-service), `sudo /opt/jigworks/bin/p
 volume (`docker compose pull && docker compose up -d`). Then check `jigworks health --ready`.
 
 Read the [changelog](changelog.md) first for anything that needs a change to `config.yaml`,
-plans or inventories. Records carry a `schema_version` (`1` so far).
+plans or inventories. Records carry a `schema_version`: `2` after 0.16 ([record formats](record-format.md)); `1`
+records are still read.

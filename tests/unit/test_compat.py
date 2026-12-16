@@ -32,6 +32,10 @@ def test_results_v1_read_and_index(tmp_path, index_location):
     assert by_status == [(1, "broken"), (2, "passed")]
     broken = next(r for r in records if r.status == "broken")
     assert "device_gone" in {d.code for d in broken.diagnoses}
+    # read as v2 (decision 0024, section 5): the new facts at their defaults
+    assert {r.schema_version for r in records} == {"1"} and run.schema_version == "1"
+    assert [d.scope for d in broken.diagnoses if d.code == "device_gone"] == ["bench"]
+    assert not any(r.retried_pass or r.muted or r.flaky_evidence for r in records)
 
     results = tmp_path / "results"
     shutil.copytree(V1 / "results", results)

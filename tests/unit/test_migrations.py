@@ -44,7 +44,7 @@ def stored(path) -> str | None:
 
 def test_a_fresh_index_is_current(index_location):
     idx = Index(index_location)
-    assert CURRENT == 3
+    assert CURRENT == 4
     assert schema_version(idx.engine) == CURRENT
     have = sa_inspect(idx.engine)
     assert "project" in {c["name"] for c in have.get_columns("queue")}
@@ -136,6 +136,11 @@ def test_a_v2_index_is_migrated_on_either_backend(index_location):
     assert "project" in {c["name"] for c in have.get_columns("queue")}
     assert "ix_attempt_started" in {ix["name"] for ix in have.get_indexes("attempt")}
     assert SchedState(idx).claim_next() == ("r_old", {"n": "old"})
+    # step 4 (decision 0024): the flaky and mute columns, a diagnosis's scope, the case index
+    assert {"retried_pass", "muted"} <= {c["name"] for c in have.get_columns("job")}
+    assert "scope" in {c["name"] for c in have.get_columns("diagnosis")}
+    if have.has_table("case"):
+        assert "ix_case_path" in {ix["name"] for ix in have.get_indexes("case")}
 
 
 def test_a_version_1_index_is_migrated_on_either_backend(index_location):
@@ -254,3 +259,33 @@ def test_a_reader_refuses_an_older_index_and_leaves_it(tmp_path):
     assert schema_version(Index(fresh, migrate=False).engine) == CURRENT, "a fresh one is made"
     assert schema_version(Index(path).engine) == CURRENT, "a writer migrates it"
     Index(path, migrate=False)
+
+
+def test_a_v3_index_gains_the_flaky_columns(tmp_path):
+    """Step 4 (decision 0024) on tables that exist: old rows keep NULLs, read as not retried,
+    not muted."""
+    path = tmp_path / "v3.db"
+    with sqlite3.connect(path) as db:
+        db.executescript(
+            """
+            CREATE TABLE meta (key VARCHAR PRIMARY KEY, value TEXT);
+            INSERT INTO meta VALUES ('schema_version', '3');
+            CREATE TABLE job (id VARCHAR PRIMARY KEY, run_id VARCHAR, "key" VARCHAR,
+              kind VARCHAR, test_id VARCHAR, build_id VARCHAR, variant VARCHAR,
+              variant_kind VARCHAR, target VARCHAR, station_id VARCHAR, artifact VARCHAR,
+              status VARCHAR, flaky BOOLEAN, marginal BOOLEAN, attempts INTEGER, reason TEXT);
+            INSERT INTO job (id, run_id, status) VALUES ('j_old', 'r_old', 'failed');
+            CREATE TABLE diagnosis (job_id VARCHAR, attempt INTEGER, phase VARCHAR,
+              code VARCHAR, kind VARCHAR, message TEXT);
+            CREATE TABLE "case" (job_id VARCHAR, attempt INTEGER, path VARCHAR,
+              status VARCHAR, duration_ms INTEGER, message TEXT);
+            """
+        )
+    idx = Index(path)
+    assert stored(path) == str(CURRENT)
+    have = sa_inspect(idx.engine)
+    assert {"retried_pass", "muted"} <= {c["name"] for c in have.get_columns("job")}
+    assert "scope" in {c["name"] for c in have.get_columns("diagnosis")}
+    assert "ix_case_path" in {ix["name"] for ix in have.get_indexes("case")}
+    with sqlite3.connect(path) as db:
+        assert db.execute("SELECT muted, retried_pass FROM job").fetchall() == [(None, None)]

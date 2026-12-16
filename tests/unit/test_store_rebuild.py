@@ -292,7 +292,7 @@ def test_store_status(home):
     assert r.exit_code == 0, r.output
     data = json.loads(r.output)["data"]
     assert data["backend"] == ("postgresql" if PG else "sqlite")
-    assert data["schema_version"] == 3
+    assert data["schema_version"] == 4
     assert data["store_id"] == data["results_store_id"] == home.ensure_store_id()
     assert data["counts"]["run"] == 1 and data["mirror"] == {"configured": False}
     r = cli("store", "status", "--home", str(home.root))
@@ -321,7 +321,7 @@ def test_get_store_from_a_running_daemon(home):
             time.sleep(0.05)
         data = client.get("/store")
         assert data["store_id"] == home.ensure_store_id()
-        assert data["schema_version"] == 3 and data["mirror"] == {"configured": False}
+        assert data["schema_version"] == 4 and data["mirror"] == {"configured": False}
         r = cli("store", "status", "--home", str(home.root), "--json")
         assert r.exit_code == 0 and json.loads(r.output)["data"]["store_id"] == data["store_id"]
     finally:
@@ -430,7 +430,7 @@ def test_read_only_commands_dont_migrate_an_older_index(home):
         assert "the index is older than this Jigworks: restart the daemon" in r.output, args
     assert schema_version(idx.engine) == 2, "left as it was"
     Index(home.index_location)  # a writer migrates it
-    assert schema_version(idx.engine) == 3
+    assert schema_version(idx.engine) == 4
     r = cli("store", "status", "--home", str(home.root))
     assert r.exit_code == 0, r.output
 

@@ -980,6 +980,13 @@
             ],
             "title": "Kind"
           },
+          "muted": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Muted",
+            "type": "array"
+          },
           "notes": {
             "items": {
               "type": "string"
@@ -1473,6 +1480,20 @@
             "title": "Flaky",
             "type": "boolean"
           },
+          "flaky_cases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flaky Cases",
+            "type": "array"
+          },
+          "flaky_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flaky Evidence",
+            "type": "array"
+          },
           "image_writes": {
             "anyOf": [
               {
@@ -1516,6 +1537,17 @@
             "title": "Marginal",
             "type": "boolean"
           },
+          "muted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muted"
+          },
           "novelty": {
             "anyOf": [
               {
@@ -1537,6 +1569,11 @@
               }
             ],
             "title": "Reason"
+          },
+          "retried_pass": {
+            "default": false,
+            "title": "Retried Pass",
+            "type": "boolean"
           },
           "station_id": {
             "anyOf": [
@@ -2274,8 +2311,11 @@
             "type": "string"
           },
           "schema_version": {
-            "const": "1",
-            "default": "1",
+            "default": "2",
+            "enum": [
+              "1",
+              "2"
+            ],
             "title": "Schema Version",
             "type": "string"
           },
@@ -3231,6 +3271,20 @@
             "title": "Flaky",
             "type": "boolean"
           },
+          "flaky_cases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flaky Cases",
+            "type": "array"
+          },
+          "flaky_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Flaky Evidence",
+            "type": "array"
+          },
           "job_id": {
             "title": "Job Id",
             "type": "string"
@@ -3267,6 +3321,17 @@
             ],
             "title": "Message"
           },
+          "muted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muted"
+          },
           "phases": {
             "items": {
               "$ref": "#/components/schemas/PhaseRecord"
@@ -3285,6 +3350,11 @@
             ],
             "title": "Provider"
           },
+          "retried_pass": {
+            "default": false,
+            "title": "Retried Pass",
+            "type": "boolean"
+          },
           "run_id": {
             "title": "Run Id",
             "type": "string"
@@ -3301,8 +3371,11 @@
             "title": "Runner"
           },
           "schema_version": {
-            "const": "1",
-            "default": "1",
+            "default": "2",
+            "enum": [
+              "1",
+              "2"
+            ],
             "title": "Schema Version",
             "type": "string"
           },

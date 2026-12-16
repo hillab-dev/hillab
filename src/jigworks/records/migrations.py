@@ -68,9 +68,24 @@ def _m3_fair_share_and_history(conn: Connection, dialect: str) -> None:
                 ix.create(conn, checkfirst=True)
 
 
+def _m4_flaky(conn: Connection, dialect: str) -> None:
+    """``job.retried_pass``, ``job.muted``, ``diagnosis.scope`` and the case-path index
+    (decision 0024). Rows from before keep NULLs: read as not retried, not muted, and a scope
+    from the code."""
+    _add_column(conn, "job", "retried_pass", "BOOLEAN")
+    _add_column(conn, "job", "muted", "VARCHAR")
+    _add_column(conn, "diagnosis", "scope", "VARCHAR")
+    from jigworks.records.schema import case_t
+
+    if sa_inspect(conn).has_table(case_t.name):
+        for ix in case_t.indexes:
+            ix.create(conn, checkfirst=True)
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[Connection, str], None]]] = [
     (2, "attempt.emulated", _m2_attempt_emulated),
     (3, "queue.project; history's indexes; meta.store_id", _m3_fair_share_and_history),
+    (4, "job.retried_pass, job.muted, diagnosis.scope; case-path index", _m4_flaky),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

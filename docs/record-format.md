@@ -1,4 +1,9 @@
-# Record formats (v1)
+# Record formats (v2)
+
+v2 ([decision 0024](decisions/0024-flaky-tests.md)) adds what makes flaky tests first-class:
+`flaky_evidence`, `flaky_cases`, `retried_pass`, `muted`, and a station diagnosis's `scope`.
+Every new field is optional: v1 records (`schema_version: "1"`) are read as they are, with the
+new fields at their defaults and a diagnosis's scope taken from its code.
 
 Results are files; the SQLite index (`index.db`) is rebuilt from them with
 `jigworks index rebuild`. Schemas: [`schemas/`](https://github.com/jigworks-dev/jigworks/tree/main/schemas).
@@ -27,12 +32,16 @@ artifacts/sha256/<ab>/<hash>  # content-addressed files; a build's artifact id h
 | `variant`, `provider`, `runner`, `target`, `seed` | Where and how it ran |
 | `station_id`, `dut_id`, `artifact` | What it ran on, and what it ran |
 | `status` | `passed`, `failed` (the code), `broken` (station, infrastructure or test defect), `skipped` |
-| `marginal`, `flaky` | Passed within marginal limits; passed after failing on the same artifact |
+| `marginal` | Passed within marginal limits |
+| `flaky`, `flaky_evidence` | The test both passed and failed on the same commit within the plan's `flaky:` window, this attempt included; the evidence names the other side (run ids, or `attempt N`) |
+| `flaky_cases[]` | Case paths flaky on the same terms (a ptest, oeqa or Unity case, a subtest) |
+| `retried_pass` | Passed only on a retry (`retries:`) after failing in the same job |
+| `muted` | A failure a plan `known_issues:` entry mutes: the entry's issue. Still `failed`; gates count it neither way |
 | `phases[]` | `name`, `kind` (setup/main/teardown), `subtest` (`wifi`, or `radio/wifi` when nested; absent outside subtests), `result` (continue/stop/repeat/skip/fail/error), `duration_ms`, `measurements[]`, `attachments[]` |
 | `measurements[]` | `value` in SI base units (`unit`), `display_unit`, `validators`, `marginal`, `outcome`, `limit_source` (test/plan) |
 | `phases[].measurements[]` from a monitor | `samples` (count), `summary` (`min`, `max`, `mean`, `p99`, SI), `series` (attachment path of a `t_s,<name>_<unit>` CSV). `value` is empty; `outcome` is `fail` if any sample broke a limit |
 | `cases[]` | Runner results tree: groups → leaves with `status`, `duration_ms`, `message`. For the Jigworks test kit, one group per subtest with its phases as leaves |
-| `diagnoses[]` | `code`, `kind` (station/code/test/info), `message`, `phase` |
+| `diagnoses[]` | `code`, `kind` (station/code/test/info), `message`, `phase`; a station diagnosis's `scope`: `board` (the device), `bench` (what connects it) or `link` (the way to its agent, counted against the agent, not the station) |
 | `labels`, `environment` | Owner/severity; toolchain, host, lab; `place`, where it ran ([decision 0009](decisions/0009-tool-placement.md)): `kind` (`host` or `container`), `os`, `arch`, and for a run under emulation `emulated: true`, `host_arch` and `emulator` (the container engine). A lab test has none: it ran on its station's host |
 
 Status rules: any `station` or `test` diagnosis → `broken`; else any failed phase, measurement or
@@ -42,8 +51,10 @@ Status rules: any `station` or `test` diagnosis → `broken`; else any failed ph
 
 `outcome` is `passed`, `failed` or `incomplete` (no gate failed, some unknown); `queued`,
 `running` and `error` while not finished. `jobs[]` summarises each job (status, attempts,
-station, diagnoses, `novelty`: `new`, `persistent` or `new (no baseline)`); `gates[]` holds each
-gate's result and reasons; `baseline_run` names the comparison run.
+station, diagnoses, `novelty`: `new`, `persistent` or `new (no baseline)`; `flaky`,
+`flaky_evidence`, `flaky_cases`, `retried_pass` and `muted` as on its last attempt); `gates[]`
+holds each gate's result, reasons and `muted` (the muted failures it counted neither way);
+`baseline_run` names the comparison run.
 
 ## Station history
 

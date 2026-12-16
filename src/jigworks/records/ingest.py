@@ -66,6 +66,8 @@ def upsert_run(c: Connection, run: RunRecord) -> None:
                     "artifact": j.artifact,
                     "status": j.status,
                     "flaky": j.flaky,
+                    "retried_pass": j.retried_pass,
+                    "muted": j.muted,
                     "marginal": j.marginal,
                     "attempts": j.attempts,
                     "reason": j.reason,
@@ -138,6 +140,7 @@ def ingest_record(c: Connection, rec: TestRecord, commit: str | None) -> None:
                     "phase": d.phase,
                     "code": d.code,
                     "kind": d.kind,
+                    "scope": d.scope,
                     "message": d.message,
                 }
                 for d in rec.diagnoses

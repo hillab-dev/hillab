@@ -137,7 +137,9 @@ class TestRecord(_Model):
 
     __test__ = False  # not a pytest class
 
-    schema_version: Literal["1"] = "1"
+    # "2" (decision 0024): adds the flaky evidence, retried_pass, muted and diagnosis scopes.
+    # v1 records load with those at their defaults.
+    schema_version: Literal["1", "2"] = "2"
     kind: Literal["test", "build"] = "test"
     test_id: str  # "<plan>/<test id>" or "<plan>/build:<build id>"
     job_id: str
@@ -153,7 +155,13 @@ class TestRecord(_Model):
     artifact: str | None = None
     status: Status
     marginal: bool = False
+    # passed and failed on the same commit within the plan's window, this attempt included
+    # (decision 0024, section 2); the evidence names the other side: run ids, or "attempt N"
     flaky: bool = False
+    flaky_evidence: list[str] = Field(default_factory=list)
+    flaky_cases: list[str] = Field(default_factory=list)  # case paths flaky on the same terms
+    retried_pass: bool = False  # passed only on a retry of this job
+    muted: str | None = None  # a failure a plan known_issues: entry mutes: its issue
     started_at: str
     duration_ms: int = 0
     message: str | None = None
@@ -206,6 +214,7 @@ class GateRecord(_Model):
     baseline_run: str | None = None  # measurement gates: the run compared against
     details: list[str] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    muted: list[str] = Field(default_factory=list)  # "<test> (<issue>)": counted neither way
 
 
 class JobSummary(_Model):
@@ -221,6 +230,10 @@ class JobSummary(_Model):
     artifact: str | None = None
     status: Status | Literal["queued", "running"] = "queued"
     flaky: bool = False
+    flaky_evidence: list[str] = Field(default_factory=list)
+    flaky_cases: list[str] = Field(default_factory=list)
+    retried_pass: bool = False
+    muted: str | None = None
     marginal: bool = False
     attempts: int = 0
     reason: str | None = None
@@ -233,7 +246,7 @@ class JobSummary(_Model):
 
 
 class RunRecord(_Model):
-    schema_version: Literal["1"] = "1"
+    schema_version: Literal["1", "2"] = "2"  # decision 0024: v1 runs load as they are
     run_id: str
     project: str
     repo: str | None = None
