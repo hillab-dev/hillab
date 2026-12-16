@@ -25,7 +25,7 @@ The dashboard shows only what your credential may read, and offers only the acti
 ## The pages
 
 * **Lab**: each lab's stations with their state, board, health, who holds them and their latest
-  event, as a table or as a graph (the coordinator, its agents and the stations each serves).
+  event, as a graph (the coordinator, its agents and the stations each serves) or as a table.
   Below them, the agents with the health of their link and their last contact; **Link details**
   adds the round trip, jitter, loss and version. The counts at the top are stations by state.
 * **Queue**: queued and running runs, each running run's jobs as they start, wait, retry and

@@ -508,7 +508,7 @@ function renderLab(changed) {
   if (mode === "graph") drawEdges();
 }
 function labMode() {
-  try { return localStorage.getItem("jigworks-lab-view") === "graph" ? "graph" : "table"; } catch (e) { return "table"; }
+  try { return localStorage.getItem("jigworks-lab-view") === "table" ? "table" : "graph"; } catch (e) { return "graph"; }
 }
 function linkDetails() {
   try { return localStorage.getItem("jigworks-link-details") === "1"; } catch (e) { return false; }
