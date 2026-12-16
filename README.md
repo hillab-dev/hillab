@@ -340,6 +340,11 @@ python -m jigworks.plan.schema   # regenerate schemas/ after changing a model
 Jigworks tests itself with fake drivers (`driver: fake` in an inventory) whose state lives in
 files, so faults (unplugged board, flash failures, silent console) can be injected from tests.
 
+The web UI, report, docs site and logo follow the design language in
+[DESIGN.md](https://github.com/jigworks-dev/jigworks/blob/main/DESIGN.md) (tokens in
+`design/tokens.css`, everything rendered in `design/specimen.html`). Check it with
+`npx @google/design.md lint DESIGN.md`.
+
 Apache-2.0.
 
 <!-- --8<-- [end:developing] -->
