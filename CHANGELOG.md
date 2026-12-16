@@ -38,6 +38,17 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Added
 
+- The live dashboard (decision 0023, Phase 4 M3b): the coordinator serves `/ui` on its API
+  listener, with the lab, the queue, recent runs and each station kept up to date, and drain,
+  undrain, requalify and cancel where your credential allows. Sign in with your login or a
+  token; `dashboard: {enabled: false}` turns it off.
+  [The live dashboard](https://jigworks-dev.github.io/jigworks/dashboard/).
+- `GET /events`: the lab's changes as server-sent events (a snapshot, then station, agent,
+  queue, run and job events), and `jigworks events [--url]` to print them.
+- `POST /runs/{id}/cancel` (scope `submit`): a queued run leaves the queue; a running run's jobs
+  stop and end `skipped` (`cancelled`), and its stations run their canaries. Audited as
+  `run.cancelled`.
+- `GET /me`: who the credential is and where it may submit and operate stations.
 - Working on a board from your laptop (decision 0022, Phase 4 M3):
   `jigworks lab lease <station> --url <coordinator>` leases a coordinator's station from any
   machine (`jigworks login` or a `lab` token) and drives it through the coordinator's station

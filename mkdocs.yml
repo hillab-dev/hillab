@@ -31,6 +31,7 @@ nav:
       - Building a bench: bench-guide.md
   - Operate:
       - Running a lab: operating.md
+      - The live dashboard: dashboard.md
       - Deploying a coordinator: deploying.md
       - Remote stations: remote-agent.md
       - Working from your laptop: remote-access.md

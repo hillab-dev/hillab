@@ -27,6 +27,10 @@ jobs:
         run: uv run pytest -rs | tee pytest.log
       - name: tests skipped for want of a plug-in
         run: grep -c "needs the .* plug-in" pytest.log || true
+      - name: the dashboard on a core with no other plug-in (decision 0023)
+        env:
+          JIGWORKS_PLUGINS: dashboard
+        run: uv run pytest tests/integration/test_dashboard.py tests/unit/test_event_stream.py
   test:
     runs-on: ubuntu-latest
     strategy:

@@ -66,6 +66,7 @@ health:
 leases: { idle: 30m }          # a lease from another machine ends after this long unused (null: never)
 report: { auto: true, url: https://bench.example.com/jigworks, history: 20 }
 api: { listen: 127.0.0.1:8780 }
+dashboard: { enabled: true }  # the live dashboard at /ui on the API listener
 notify:
   - { kind: slack, url: env:SLACK_WEBHOOK }  # also matrix, zulip, ntfy
 trust: { untrusted: wait }     # or build: fork PRs build and run host/QEMU tests before approval

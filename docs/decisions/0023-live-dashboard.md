@@ -116,4 +116,37 @@ and criterion 10.
 
 ## 10. Decisions made during the work
 
-(Filled in as M3b is built.)
+* **No hub; each connection compares snapshots** (section 3). The change points a hub would
+  need are spread across the scheduler, health checks, agents and leases, and a missed one would
+  be a silent gap. Instead each `/events` connection reads what its caller may see once a
+  second, through the same functions as `/status`, `/runs` and `/runs/{id}/jobs`, and sends the
+  differences (`api/events.py`). Visibility is then the routes' own by construction. The cost is
+  a read per connection per second, small for a lab's handful of viewers.
+* **A reconnect gets a new snapshot, not a replay.** With no ring there is nothing to replay
+  from; the first event of every connection is a `snapshot`, and the page redraws from it.
+  Events still carry an `id`.
+* **Agents' link quality and last contact** change every ping; they are sent at most every
+  5 s, while an agent's other changes are sent at once.
+* **Running jobs come from the run's live log** (`GET /runs/{id}/events`), folded into one row
+  per job. A token that sees only part of a run (a lab-restricted token) gets no job events for
+  it, as that route refuses it too.
+* **`GET /me`** (scope `read`) was added so a page can know which actions to offer: the
+  credential's name and kind, and for `submit` and `station.operate` whether it may act at all
+  and on which projects and labs. Controls the credential may not use are left out rather than
+  drawn disabled (section 2): a disabled button with no way to say why was noise in a
+  read-only view. The API refuses them regardless.
+* **A person's cancel keeps the canary.** The engine already skipped a station's reflash when
+  cancelled, because the only cancel was the daemon stopping. Now `Engine.cancel(by)` records
+  who; the reflash is skipped only for the daemon's own stop (no `by`), so a cancelled run's
+  stations run their canaries (section 4).
+* **Cancel is decided by the record**: a run whose outcome is no longer queued, running or
+  awaiting approval is finished (409), even if its thread has not exited yet.
+* **The page redraws only what a change touches, and never while a control is pressed.**
+  Redrawing a whole table every second swapped buttons out from under clicks on the bench
+  check. Each page now names the changes it shows; the lab page replaces only the agents table
+  for agent changes; a redraw waits while a pointer is down or a confirmation is open.
+* **Copies of the design assets.** The wheel can't reach `design/`, so `tokens.css`, the fonts,
+  the glyph sprite and the logo files are copied into the plug-in's `static/`, and a test fails
+  when a copy differs from `design/`.
+* **Runs link to the static report only with `report.url`**; without it the runs page says how
+  to set it. The run's jobs open in place, from `/runs/{id}/jobs`.
