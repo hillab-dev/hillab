@@ -10,10 +10,12 @@ a:hover { background: var(--aisle); color: var(--on-aisle); }
 :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 svg.g { width: 16px; height: 16px; flex: none; }
 /* Cursors say what a thing does: a hand for what acts or opens, a question mark for what explains */
-[title] { cursor: help; }
+[data-tip] { cursor: help; }
 a, button, select, summary, label:has(> select) { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
-a [title] { cursor: pointer; }  /* inside a link, the hand wins */
+a [data-tip] { cursor: pointer; }  /* inside a link, the hand wins */
+.tip { position: fixed; z-index: 20; max-width: 340px; pointer-events: none; background: var(--ink); color: var(--ground);
+  font: 13px/1.4 var(--font-text); padding: 6px 10px; border: var(--hairline) solid var(--ink); }
 .mono { font: var(--text-mono); white-space: nowrap; }
 .muted { color: var(--ink-muted); }
 .small { font-size: 13px; }

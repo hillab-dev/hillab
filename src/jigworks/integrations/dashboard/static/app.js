@@ -20,6 +20,7 @@ function h(tag, attrs, ...kids) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
     if (k === "class") el.className = v;
+    else if (k === "title") el.dataset.tip = v;  // our tooltip, not the browser's (see tips below)
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? "" : v);
   }
@@ -288,7 +289,7 @@ function setLive(which) {
   const el = document.getElementById("live");
   const [text, title] = LIVE[which] || ["", ""];
   el.textContent = text;
-  el.title = title;
+  if (title) el.dataset.tip = title; else delete el.dataset.tip;
   el.dataset.state = which === "live" ? "live" : text ? "off" : "none";
   body.classList.toggle("stale", which === "reconnecting");
 }
@@ -424,7 +425,7 @@ function stationActions(id, st, wrapper) {
   const path = "/stations/" + sid(id);
   if (st.state === "drained") {
     const b = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !allowed }, "Undrain");
-    b.title = DO.undrain;
+    b.dataset.tip = DO.undrain;
     b.addEventListener("click", () => act(b, "POST", path + "/undrain", {}, (r) => short(id) + ": " + (r.state || "back")));
     cell.append(b);
   } else {
@@ -435,7 +436,7 @@ function stationActions(id, st, wrapper) {
   }
   if (["suspect", "quarantined", "drained", "ready"].includes(st.state)) {
     const q = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !allowed }, "Requalify");
-    q.title = DO.requalify;
+    q.dataset.tip = DO.requalify;
     q.addEventListener("click", () => act(q, "POST", path + "/requalify", undefined,
       (r) => short(id) + ": " + (r.ok === false ? "requalify failed: " + (r.message || "") : "requalified, " + (r.state || "ready"))));
     cell.append(q);
@@ -445,7 +446,7 @@ function stationActions(id, st, wrapper) {
 function cancelButton(runId, project) {
   const cell = h("td", { class: "actions" });
   const b = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !may("submit", { project }) }, "Cancel");
-  b.title = DO.cancel;
+  b.dataset.tip = DO.cancel;
   b.addEventListener("click", (e) => {
     e.stopPropagation();
     confirmInline(cell, "Cancel " + runId + "? Running jobs stop.", "Cancel run", false, false,
@@ -716,6 +717,57 @@ function renderStation() {
     table(["When", "Event", "Job", "Detail"], history, "Nothing recorded yet."));
 }
 
+// ------------------------------------------------------------------ tips
+// One tooltip of our own instead of the browser's: the browser's wait varies, and starts over
+// whenever a live redraw replaces the element under the pointer. Ours waits TIP_MS once, moves
+// at once from one hint to the next, follows the element through redraws, and shows on
+// keyboard focus too.
+const TIP_MS = 350;
+const tipBox = h("div", { id: "tip", class: "tip", role: "tooltip", hidden: true });
+document.body.append(tipBox);
+const tip = { el: null, timer: null, x: 0, y: 0 };
+const tipFor = (node) => (node && node.closest ? node.closest("[data-tip]") : null);
+function showTip(el) {
+  tip.el = el;
+  tipBox.textContent = el.dataset.tip;
+  tipBox.hidden = false;
+  el.setAttribute("aria-describedby", "tip");
+  const r = el.getBoundingClientRect(), b = tipBox.getBoundingClientRect();
+  const left = Math.min(Math.max(8, r.left), window.innerWidth - b.width - 8);
+  const below = r.bottom + 6 + b.height < window.innerHeight;
+  tipBox.style.left = left + "px";
+  tipBox.style.top = (below ? r.bottom + 6 : r.top - 6 - b.height) + "px";
+}
+function hideTip() {
+  clearTimeout(tip.timer);
+  tip.el?.removeAttribute("aria-describedby");
+  tip.el = null;
+  tipBox.hidden = true;
+}
+function considerTip(el, now) {
+  if (el === tip.el) return;
+  clearTimeout(tip.timer);
+  if (!el) { hideTip(); return; }
+  const warm = !tipBox.hidden;  // already showing one: the next shows at once
+  tip.el?.removeAttribute("aria-describedby");
+  tip.el = el;
+  if (warm || now) showTip(el);
+  else tip.timer = setTimeout(() => { if (tip.el && document.contains(tip.el)) showTip(tip.el); }, TIP_MS);
+}
+function retip() {  // after a redraw: the element under the pointer is a new one
+  if (!tip.el || document.contains(tip.el)) return;
+  const el = tipFor(document.elementFromPoint(tip.x, tip.y));
+  if (!el) { hideTip(); return; }
+  if (tipBox.hidden) tip.el = el;  // still waiting: the same wait goes on
+  else showTip(el);
+}
+document.addEventListener("pointermove", (e) => { tip.x = e.clientX; tip.y = e.clientY; if (e.pointerType !== "touch") considerTip(tipFor(e.target)); });
+document.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") considerTip(tipFor(e.target), true); });
+document.addEventListener("focusin", (e) => { if (e.target.matches?.(":focus-visible")) considerTip(tipFor(e.target), true); });
+document.addEventListener("focusout", () => hideTip());
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip(); });
+window.addEventListener("scroll", hideTip, true);
+
 const RENDER = { lab: renderLab, queue: renderQueue, runs: renderRuns, station: renderStation };
 // what each page shows: other changes don't redraw it
 const SHOWS = {
@@ -743,6 +795,7 @@ function render(changed) {
   const active = document.activeElement;
   if (active && view().contains(active) && active.closest(".confirming") && !changed.has("all")) return;
   RENDER[PAGE](changed);
+  retip();
   saveView();
 }
 setInterval(() => { if (state.status) render(new Set(["tick"])); }, 15000);  // "s ago" ages
