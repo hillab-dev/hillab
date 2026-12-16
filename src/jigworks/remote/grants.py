@@ -57,6 +57,9 @@ class Grant:
     last_used: float = field(default_factory=time.monotonic)
     streams: int = 0
     via_proxy: bool = False  # its holder promised to use only the proxy (a laptop)
+    # a lease's agent leases, kept open between its holder's commands: agent lease id -> what
+    # the agent answered when it opened (its token aside), replayed to the next opener
+    kept: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def touch(self) -> None:
         """An operation through the proxy: the lease isn't idle."""
@@ -103,6 +106,10 @@ class Grants:
     def get(self, key: str) -> Grant | None:
         with self._lock:
             return self._grants.get(key)
+
+    def all(self) -> list[Grant]:
+        with self._lock:
+            return list(self._grants.values())
 
     def revoke(self, attempt: str) -> Grant | None:
         with self._lock:

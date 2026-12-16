@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -572,46 +573,39 @@ def _coordinator(url: str):
     return DaemonClient(None, url=url, token=credential)
 
 
-@lab_app.command("lease")
-def lab_lease(
-    selector: Annotated[str, typer.Argument(help="Station id, or labels: board=nrf52840dk")],
-    duration: Annotated[str, typer.Option("--for", help="How long, e.g. 30m, 2h.")] = "30m",
-    command: Annotated[
-        str | None, typer.Option("--command", "-c", help="Run this Python instead of a shell.")
-    ] = None,
-    hold: Annotated[
-        bool,
-        typer.Option(
-            "--hold",
-            help="Hold the lease with no shell, for `jigworks lab console|power|flash|reset` "
-            "from other terminals (the default without a terminal).",
-        ),
-    ] = False,
-    url: UrlOpt = None,
-    inventory: InvOpt = None,
-    home: HomeOpt = None,
-) -> None:
-    """Lease a station and drop into a Python shell with its handle, or hold it.
+class LeaseSession:
+    """A lease this command holds (``_leased``): its id, station, how to open the station, and
+    whether it was lost (out of time, idle or revoked)."""
 
-    With --url the station is a coordinator's, driven from this machine through its station
-    proxy: its canary runs at the end only if the lease flashed it, and the lease ends after
-    the coordinator's leases.idle (30 minutes) unused.
-    """
+    def __init__(self, lid: str, sid: str, opener: Any, after: str, lost: Any) -> None:
+        self.lid, self.sid, self.open, self.after, self.lost = lid, sid, opener, after, lost
+        self.state = "?"
+
+
+@contextlib.contextmanager
+def _leased(
+    selector: str,
+    seconds: float,
+    *,
+    url: str | None,
+    inventory: Path | None,
+    home: Path | None,
+    record: bool,
+):
+    """Lease a station for the ``with`` block: through a coordinator (``url``), this machine's
+    daemon, or with no daemon the inventory itself. ``record``: note it in the held leases
+    (decision 0022), for ``lab console|power|flash|reset`` from other terminals."""
     import getpass
-    import sys
     import threading
     import time
 
     from jigworks.remote import held
     from jigworks.sched.client import DaemonClient, DaemonError
     from jigworks.sched.operator import OperatorError, give_back, take
-    from jigworks.util.timefmt import parse_duration
 
-    seconds = parse_duration(duration)
     by = getpass.getuser()
     stop = threading.Event()
     lost = threading.Event()
-    hold = hold or (command is None and not sys.stdin.isatty())
     if url is not None:
         h = Home.resolve(home)
         client = _coordinator(url)
@@ -622,10 +616,9 @@ def lab_lease(
         h.ensure()
         client = DaemonClient(h)
         coordinator = f"unix:{h.socket}"
-    through_daemon = url is not None or client.alive()
-    record: dict[str, Any] | None = None
+    rec: dict[str, Any] | None = None
 
-    if through_daemon:
+    if url is not None or client.alive():
         body: dict[str, Any] = {
             "selector": selector,
             "seconds": seconds,
@@ -642,16 +635,18 @@ def lab_lease(
             typer.echo(f"can't reach {url}: {e}", err=True)
             raise typer.Exit(2) from e
         lid, sid = res["lease_id"], res["station"]
-        record = {
+        rec = {
             "lease_id": lid,
             "station": sid,
             "coordinator": coordinator,
             "token": res.get("token", ""),
             "proxy": res.get("proxy", ""),
+            "agent": res.get("agent", True),
             "station_config": res.get("station_config", {}),
             "until": time.time() + seconds,
         }
-        held.record(record)
+        if record:
+            held.record(rec)
 
         def beat() -> None:
             while not stop.wait(15):
@@ -713,46 +708,82 @@ def lab_lease(
             _audit(h, "lease.released", sid, subject=("lease", lid), station=sid, state=state)
             return state
 
-    threading.Thread(target=beat, daemon=True).start()
-    failed = False
+    def opener(open_consoles: bool = True):
+        attachments = h.work / "leases" / lid
+        attachments.mkdir(parents=True, exist_ok=True)
+        if url is not None:
+            from jigworks.remote.client import open_remote_station
+
+            assert rec is not None
+            return open_remote_station(
+                held.station(rec), attachments=attachments, holder=by, open_consoles=open_consoles
+            )
+        from jigworks.station.handle import open_station
+
+        assert inv is not None
+        return open_station(inv.get(sid), attachments=attachments)
+
     after = (
         ": its canary runs if you flashed it"
         if url is not None
         else "; it's reflashed with its canary before the next job"
     )
+    session = LeaseSession(lid, sid, opener, after, lost)
+    threading.Thread(target=beat, daemon=True).start()
     try:
-        if hold:
-            _hold(lid, sid, seconds, after, lost)
-        else:
-
-            def opener():
-                from jigworks.station.handle import open_station
-
-                attachments = h.work / "leases" / lid
-                attachments.mkdir(parents=True, exist_ok=True)
-                if url is not None:
-                    from jigworks.remote.client import open_remote_station
-
-                    assert record is not None
-                    return open_remote_station(
-                        held.station(record), attachments=attachments, holder=by
-                    )
-                assert inv is not None
-                return open_station(inv.get(sid), attachments=attachments)
-
-            _lease_shell(opener, lid, sid, seconds, command, after)
-    except Exception as e:  # -c code, or the station wouldn't open: still give it back
-        typer.echo(f"error: {type(e).__name__}: {e}", err=True)
-        failed = True
+        yield session
     finally:
         stop.set()
-        if record is not None:
+        if record:
             held.forget(lid)
-        state = end()
+        session.state = end()
         if writer is not None:
             writer.release()
-    typer.echo(f"{sid}: lease ended, now {state}")
-    if failed or (lost.is_set() and command is not None):
+
+
+@lab_app.command("lease")
+def lab_lease(
+    selector: Annotated[str, typer.Argument(help="Station id, or labels: board=nrf52840dk")],
+    duration: Annotated[str, typer.Option("--for", help="How long, e.g. 30m, 2h.")] = "30m",
+    command: Annotated[
+        str | None, typer.Option("--command", "-c", help="Run this Python instead of a shell.")
+    ] = None,
+    hold: Annotated[
+        bool,
+        typer.Option(
+            "--hold",
+            help="Hold the lease with no shell, for `jigworks lab console|power|flash|reset` "
+            "from other terminals (the default without a terminal).",
+        ),
+    ] = False,
+    url: UrlOpt = None,
+    inventory: InvOpt = None,
+    home: HomeOpt = None,
+) -> None:
+    """Lease a station and drop into a Python shell with its handle, or hold it.
+
+    With --url the station is a coordinator's, driven from this machine through its station
+    proxy: its canary runs at the end only if the lease flashed it, and the lease ends after
+    the coordinator's leases.idle (30 minutes) unused.
+    """
+    import sys
+
+    from jigworks.util.timefmt import parse_duration
+
+    seconds = parse_duration(duration)
+    hold = hold or (command is None and not sys.stdin.isatty())
+    failed = False
+    with _leased(selector, seconds, url=url, inventory=inventory, home=home, record=True) as s:
+        try:
+            if hold:
+                _hold(s.lid, s.sid, seconds, s.after, s.lost)
+            else:
+                _lease_shell(s.open, s.lid, s.sid, seconds, command, s.after)
+        except Exception as e:  # -c code, or the station wouldn't open: still give it back
+            typer.echo(f"error: {type(e).__name__}: {e}", err=True)
+            failed = True
+    typer.echo(f"{s.sid}: lease ended, now {s.state}")
+    if failed or (s.lost.is_set() and command is not None):
         raise typer.Exit(1)
 
 

@@ -156,6 +156,7 @@ class Daemon:
         for target, name in (
             (functools.partial(loops.dispatch_loop, self), "dispatch"),
             (functools.partial(leasing.sweeper, self), "leases"),
+            (functools.partial(leasing.keeper, self), "lease-keeper"),
             (functools.partial(loops.poll_loop, self), "poller"),
             (functools.partial(loops.schedule_loop, self), "schedule"),
             (functools.partial(agents.watch, self), "agents"),

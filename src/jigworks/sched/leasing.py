@@ -73,6 +73,8 @@ def start(
         # where the holder drives it from, and what it is (roles, drivers by name)
         "proxy": f"/leases/{lid}/stations/{taken.sid.replace('/', '~')}",
         "station_config": _station_view(taken.station),
+        # False: the coordinator serves it itself, and only its own host can drive it
+        "agent": taken.station.agent is not None,
     }
 
 
@@ -169,6 +171,18 @@ def idle_leases(dm: Daemon) -> list[str]:
         if g is not None and g.via_proxy and g.idle_s() > limit:
             out.append(lid)
     return out
+
+
+def keeper(dm: Daemon) -> None:
+    """Keep interactive leases' agent leases alive between their holders' commands."""
+    from jigworks.remote import protocol
+    from jigworks.remote.proxy import keep_alive
+
+    while not dm.stop_event.wait(protocol.HEARTBEAT_S / 2):
+        try:
+            keep_alive(dm.lease_grants)
+        except Exception:
+            log.error("keeping agent leases: %s", traceback.format_exc())
 
 
 def sweeper(dm: Daemon) -> None:

@@ -60,6 +60,31 @@ ATTEMPTS = "/attempts/{attempt}/stations/{station}"
 LEASES = "/leases/{attempt}/stations/{station}"
 
 
+def keep_alive(grants: Grants) -> None:
+    """Heartbeat the agent leases interactive leases keep open between their holders'
+    commands (the agent tears a station down after ``protocol.LOST_S`` without one); forget
+    those the agent has ended (it restarted, or gave up on the link)."""
+    for grant in grants.all():
+        for lease_id, (sid, token) in list(grant.leases.items()):
+            st = grant.stations.get(sid)
+            if st is None or st.agent is None:
+                continue
+            try:
+                status, *_ = forward(
+                    st.agent,
+                    "POST",
+                    f"/leases/{lease_id}/heartbeat",
+                    b"{}",
+                    token,
+                    protocol.HEARTBEAT_S,
+                )
+            except AgentUnreachable:
+                continue  # the link: the agent decides after LOST_S
+            if status == 410:
+                grant.leases.pop(lease_id, None)
+                grant.kept.pop(lease_id, None)
+
+
 def end_agent_leases(grant: Grant) -> None:
     """End the agent leases opened through ``grant`` (its holder may not have), so the
     station's teardown and canary find it free."""
@@ -67,9 +92,10 @@ def end_agent_leases(grant: Grant) -> None:
         st = grant.stations.get(sid)
         if st is None or st.agent is None:
             continue
-        with contextlib.suppress(Exception):
-            forward(st.agent, "POST", f"/leases/{lease_id}/end", b"{}", token, 30)
+        with contextlib.suppress(Exception):  # teardown runs on the agent: allow for it
+            forward(st.agent, "POST", f"/leases/{lease_id}/end", b"{}", token, 180)
         grant.leases.pop(lease_id, None)
+        grant.kept.pop(lease_id, None)
 
 
 def add_station_proxy(
@@ -108,6 +134,10 @@ def add_station_proxy(
             body = await request.json()
             if str(body.get("station", "")).replace("~", "/") != st.qualified_id:
                 raise GrantError(403, "not_leased", "the lease must be for the URL's station")
+            if grant.kind == "lease":  # one agent lease for the whole interactive lease
+                for kept_id, (sid, _) in grant.leases.items():
+                    if sid == st.qualified_id and kept_id in grant.kept:
+                        return JSONResponse({**grant.kept[kept_id], "token": ""}, status_code=201)
             grant.touch()
             payload = json.dumps(
                 {"station": st.qualified_id, "holder": f"{grant.kind} {attempt}"}
@@ -123,6 +153,8 @@ def add_station_proxy(
             return _reply(status, raw, ctype)
         got = json.loads(raw)
         grant.leases[got["lease_id"]] = (st.qualified_id, got["token"])
+        if grant.kind == "lease":
+            grant.kept[got["lease_id"]] = {k: v for k, v in got.items() if k != "token"}
         # no lease token for the attempt: it keeps using its attempt token (which a sandbox
         # doesn't see either: its relay adds it)
         return JSONResponse({**got, "token": ""}, status_code=201)
@@ -134,6 +166,11 @@ def add_station_proxy(
         try:
             grant, st = check(attempt, station, _bearer(request.headers))
             token = lease_token(grant, st.qualified_id, lease_id)
+            if op == "end" and grant.kind == "lease":
+                # kept for the next command: the station stays as the holder left it (powered,
+                # flashed) until the interactive lease ends, which ends this one too
+                await request.body()
+                return JSONResponse({"ok": True, "message": "kept for the lease", "actions": ""})
             timeout = protocol.HEARTBEAT_S if op == "heartbeat" else OP_TIMEOUT_S
             payload = await request.body() or b"{}"
             if op != "heartbeat":

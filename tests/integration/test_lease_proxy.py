@@ -5,6 +5,7 @@ nothing once the lease has ended."""
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -108,7 +109,8 @@ def coordinator(home, local_lab, tmp_path, monkeypatch):
     monkeypatch.setenv("JIGWORKS_TOKEN", secret)
     port = _free_port()
     cfg = Config(health=HealthConfig(canary_idle=None), api=ApiConfig(listen=f"127.0.0.1:{port}"))
-    with loopback_agent(local_lab, tmp_path / "lb") as lb:
+    # an agent quick to give up on a lease without heartbeats: the coordinator must keep them
+    with loopback_agent(local_lab, tmp_path / "lb", lost_s=4.0) as lb:
         d = Daemon(home, cfg, None, poll=False)
         d.start()
         try:
@@ -121,6 +123,7 @@ def coordinator(home, local_lab, tmp_path, monkeypatch):
                 return real(sid, why)
 
             d.health.teardown_reflash = counted
+            d.test_agent = lb  # type: ignore[attr-defined]
             yield d, f"http://127.0.0.1:{port}", canaries
         finally:
             d.stop()
@@ -205,3 +208,80 @@ def test_held_leases_are_private_and_forgotten_with_their_holder(tmp_path, monke
     got = json.loads(p.read_text())
     p.write_text(json.dumps({**got, "pid": 2**22 + 12345}))  # a holder that has gone
     assert held.held() == [] and not p.exists()
+
+
+# ------------------------------------------------------------------ step 4: the commands
+def _hold(url: str) -> dict:
+    """What `lab lease --url --hold` does before it waits: lease, and record it as held."""
+    import time
+
+    from jigworks.remote import held
+    from jigworks.sched.client import DaemonClient
+
+    c = DaemonClient(None, url=url, token=os.environ["JIGWORKS_TOKEN"])
+    res = c.post("/leases", {"selector": "nrf-a", "seconds": 300, "via_proxy": True})
+    rec = {
+        "lease_id": res["lease_id"],
+        "station": res["station"],
+        "coordinator": url,
+        "token": res["token"],
+        "proxy": res["proxy"],
+        "agent": res["agent"],
+        "station_config": res["station_config"],
+        "until": time.time() + 300,
+    }
+    held.record(rec)
+    return rec
+
+
+def _lab(*args: str, input: str | None = None):
+    from typer.testing import CliRunner
+
+    from jigworks.cli import app as cli
+
+    return CliRunner().invoke(cli, ["lab", *args], input=input)
+
+
+def test_commands_from_other_terminals_share_the_held_lease(coordinator, tmp_path):
+    import time
+
+    from jigworks.sched.client import DaemonClient
+
+    d, url, canaries = coordinator
+    lb = d.test_agent
+    rec = _hold(url)
+    r = _lab("power", "nrf-a", "on", "--url", url)
+    assert r.exit_code == 0, r.output
+    assert len(lb.agent.leases) == 1  # kept open for the next command: the board stays on
+    time.sleep(6)  # past the agent's lost_s: the coordinator heartbeats it meanwhile
+    assert len(lb.agent.leases) == 1
+
+    image = FIXTURES / "fake_lab" / "canaries" / "nrf52840dk.hex"
+    r = _lab("flash", "nrf-a", str(image))  # the held lease, found without --url
+    assert r.exit_code == 0 and "flashed nrf52840dk.hex" in r.output, r.output
+    from jigworks.station.drivers.fake import FakeBoard
+
+    FakeBoard("nrf-a").update(responses={"ping": "pong"})
+    log = tmp_path / "console.txt"
+    r = _lab("console", "nrf-a", "--log", str(log), input="ping\n")
+    assert r.exit_code == 0, r.output
+    assert "pong" in r.output and "pong" in log.read_text()
+    r = _lab("reset", "nrf-a")
+    assert r.exit_code == 0, r.output
+    assert len(lb.agent.leases) == 1
+
+    c = DaemonClient(None, url=url, token=os.environ["JIGWORKS_TOKEN"])
+    assert c.post(f"/leases/{rec['lease_id']}/end", {})["state"] == "ready"
+    assert not lb.agent.leases and canaries == ["fake-bench/nrf-a"]
+
+
+def test_without_a_held_lease_flash_refuses_and_power_takes_a_short_one(coordinator):
+    d, url, canaries = coordinator
+    image = FIXTURES / "fake_lab" / "canaries" / "nrf52840dk.hex"
+    r = _lab("flash", "nrf-a", str(image), "--url", url)
+    assert r.exit_code == 1 and "hold one first" in r.output
+    r = _lab("power", "nrf-a", "cycle", "--url", url)
+    assert r.exit_code == 0, r.output
+    assert "lease ended, now ready" in r.output and canaries == []
+    assert d.stations.state("fake-bench/nrf-a") == "ready"
+    assert not d.test_agent.agent.leases

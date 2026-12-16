@@ -191,5 +191,10 @@ maintainer's laptop on a network other than the coordinator's.
   idle while it runs; `--hold` (the default with no terminal) opens nothing.
 * **The MCP server's `lease_station` drops the token** from what it returns: the lease is for a
   person at the bench, and the token has no business in a conversation.
+* **One agent lease for the whole interactive lease.** Ending an agent lease runs station
+  teardown, which powers the board off: if each `lab power|flash|reset|console` opened and ended
+  its own, `lab power on` would undo itself. The proxy keeps the first agent lease a lease grant
+  opens, hands it to every later command, ignores their `end`, and the coordinator heartbeats it
+  between commands (the agent gives up after `LOST_S`). It ends with the interactive lease.
 * **A second upload of the same image waits for the first** (step 1's fix): two attempts send
   one image to one agent at once in a fan-out, and the store refusing the second broke it.
