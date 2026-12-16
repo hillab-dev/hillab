@@ -225,8 +225,10 @@ simulation.
 Added by the maintainer (Dec 16 2026), after M5: a QEMU, `native_sim` or BabbleSim test takes
 no station, so the lab view showed nothing while one ran.
 
-**Status (Dec 16 2026): built, awaiting the bench.** [Decision 0026](decisions/0026-workers-in-the-lab-view.md)
-settles D65.
+**Status (Dec 16 2026): done.** [Decision 0026](decisions/0026-workers-in-the-lab-view.md)
+settles D65. On the bench (coordinator `0.16.2.dev90`), the maintainer watched a Yocto run's
+QEMU `ptest` and `oeqa` show on the `homelab` worker in the lab view from their laptop while
+its FRDM tests held `frdm-imx93-a`.
 
 - D65: workers in the lab graph and table, with what they take and their link health; running
   builds and tests as nodes on the worker running them, from the running runs' jobs on the
