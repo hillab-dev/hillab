@@ -27,6 +27,10 @@ class _ConsoleAwarePower:
     """
 
     PORT_TIMEOUT_S = 15.0
+    # An RTT console reads through the board's probe, which loses power with it: the console
+    # lets go of the probe first (SEGGER's J-Link library crashed the process when a J-Link
+    # vanished while it was being opened) and takes it back once it has enumerated again.
+    PROBE_SETTLE_S = 3.0
 
     def __init__(self, power: Any, node: Node):
         self._power = power
@@ -39,7 +43,11 @@ class _ConsoleAwarePower:
 
     def _console(self) -> Any:
         c = self._node._console
-        if c is None or not hasattr(c, "pause") or not ports.is_local(getattr(c, "port", "")):
+        if c is None or not hasattr(c, "pause"):
+            return None
+        if getattr(c, "probe_serial", None) is not None or hasattr(c, "attached"):
+            return c  # an RTT console: its probe goes when the board's power does
+        if not ports.is_local(getattr(c, "port", "")):
             return None
         if not getattr(self._power, "powers_console", True):
             return None  # the console's port stays while the board is off: keep reading it
@@ -47,6 +55,12 @@ class _ConsoleAwarePower:
 
     def _release(self) -> Any:
         c = self._console()
+        if c is not None and hasattr(c, "attached"):  # RTT: let go of the probe
+            if c.is_open and not getattr(c, "paused", False):
+                c.pause()
+                c.paused = True
+                return c
+            return None
         self._before = ports.usb_identity(c.port) if c is not None else None
         if c is not None and c.is_open and c._serial is not None:
             c.pause()
@@ -57,6 +71,12 @@ class _ConsoleAwarePower:
         import time
 
         c = self._console()
+        if c is not None and hasattr(c, "attached"):  # RTT: the probe is enumerating again
+            if c.is_open and getattr(c, "paused", False):
+                time.sleep(self.PROBE_SETTLE_S)
+                c.paused = False
+                c.resume()
+            return
         if c is None or not c.is_open or c._serial is not None:
             return
         deadline = time.monotonic() + self.PORT_TIMEOUT_S
@@ -159,8 +179,15 @@ class Node:
         return self._gpio
 
     def _shares_port(self) -> bool:
-        """True when the flash tool and the console use the same serial port (e.g. ESP32 + esptool)."""
+        """True when the flash tool and the console use the same serial port (e.g. ESP32 +
+        esptool), or the same debug probe (an RTT console: one program opens a probe at a time)."""
 
+        probe = getattr(self._console, "probe_serial", None)
+        if probe is not None:
+            fs = getattr(self._flash, "serial", None) or getattr(self._flash, "probe", None)
+            # probe-rs's `probe` is VID:PID:serial; J-Link serials may be zero-padded
+            fs = str(fs).rsplit(":", 1)[-1] if fs else None
+            return fs is not None and fs.lstrip("0").lower() == str(probe).lstrip("0").lower()
         fp = getattr(self._flash, "port", None)
         cp = getattr(self._console, "port", None)
         if not fp or not cp:

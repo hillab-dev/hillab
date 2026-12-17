@@ -40,20 +40,33 @@ reads one). Settings: `chip` (probe-rs's name, e.g. `nRF52840_xxAA`, `MCXA153`,
 
 ## 3. An RTT console (D67)
 
-A `rtt` console driver reads and writes SEGGER RTT through probe-rs (`probe-rs attach` on the
-ELF the job flashed, or a RAM scan for the control block when there is none), so `expect`,
-`send`, the console log and the test kit work as on a serial port.
+A `rtt` console driver reads and writes SEGGER RTT through the probe (pyOCD, amendment 1; at
+first proposed through probe-rs), so `expect`, `send`, the console log and the test kit work as
+on a serial port.
 
 * **Sharing the probe.** The console declares the probe it reads through; a flash driver on the
   same probe gets it the way a shared serial port does today (`_port_handover`): the console
   pauses, flashing runs, the console attaches again and finds the new control block.
 * **After reset.** RTT exists only once the firmware has set up its control block: the console
-  reattaches (with a timeout, `rtt_timeout`, default 5 s) after every flash, reset and power
-  cycle. Output before that is lost; `expect` of a boot banner works when the firmware prints
-  it after initialising RTT (Zephyr's RTT backend does).
+  keeps trying to attach after every flash, reset and power cycle, and lets go of the probe while
+  the board is off. Output written before it attaches stays in the channel's buffer (1 KiB in
+  Zephyr) and is read then, so `expect` of a boot banner works.
 * **Channels:** up channel 0 by default (`channel` setting); down channel 0 for `send`.
-* A board may have both a serial and an RTT console: a second node role is not needed; the
-  inventory's `console` is one or the other in M7.
+* A station's `console` is serial or RTT, not both, in M7.
+
+### Amendment 1 (Dec 17 2026): RTT through pyOCD for now
+
+On the bench, probe-rs 0.32's `attach` read RTT only with the flashed ELF (its RAM scan found
+nothing) and printed it only to an interactive terminal, inside its prompt's escape codes;
+writing a channel to a file left the file empty. SEGGER's `JLinkRTTLogger` read the same
+firmware's output, so the firmware was right. pyOCD reads RTT in the Jigworks process: it scans
+RAM for the control block and reads plain bytes. The maintainer chose pyOCD for the `rtt`
+console (more common), with probe-rs RTT still wanted later. Flashing stays with probe-rs.
+
+Found while benching it: a power cycle took the J-Link off USB while the console's reader was
+opening it, and SEGGER's J-Link library crashed the agent (a segmentation fault). The console now
+lets go of the probe before power goes off and takes it back once the probe has enumerated
+again, as a serial console does with its port.
 
 ## 4. Storage: SD muxes (D68)
 

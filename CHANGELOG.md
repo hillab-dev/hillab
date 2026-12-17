@@ -58,6 +58,10 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Added
 
+- An `rtt` console driver (experimental, decision 0028): SEGGER RTT through the board's debug
+  probe, with pyOCD. It finds the control block by scanning RAM, attaches again after every
+  flash, reset and power cycle, and lets go of the probe while the board is off or a flash driver
+  on the same probe runs. On the bench, an nRF52840 DK's RTT-only canary passes through its agent.
 - A `probe-rs` flash driver (experimental, decision 0028): J-Link, CMSIS-DAP and ST-Link probes
   through the probe-rs CLI. On the bench it flashes the nRF52840 DK, the nRF5340 DK and the
   FRDM-MCXA153 through their agents. `allow_erase_all` lets it unlock a protected chip; an image
