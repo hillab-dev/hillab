@@ -47,6 +47,7 @@ What the audit found, in short:
 | 8 | The demo runs end to end, three times in a row: GitHub Actions builds and `submit`s to nRF, ESP32 and MCXA153 boards; a power pull is reported `broken` and retried; a muted flaky test; a laptop console; FRDM-IMX93 ptest with `dut.shell` | Scripted demo run on the bench |
 | 9 | The docs claim only what the code does | A docs review at each milestone's end; `jigworks` commands and drivers listed in docs are checked against the code in CI |
 | 10 | An operator sees the lab live in a browser and acts on it: stations, agents and their link quality, the queue, running jobs and recent runs update without a reload; drain, undrain and requalify work from the page, under the same scopes as the API. With no service plug-ins it still works, with a token | On the bench, from the maintainer's laptop: stop an agent and watch its stations go `suspect` and come back; follow a run live; drain and requalify a station. The same pages in the core-only CI job |
+| 11 | Boards are reached through more than a serial port: probe-rs flashes J-Link, CMSIS-DAP and ST-Link boards; an RTT console works across a flash and a reset; an SD mux writes a board's storage; a relay sets its boot mode | The bench (nRF52840/5340 DK, FRDM-MCXA153, an STM32 board, the SD mux and relay); simulated devices in CI for what isn't wired |
 
 ---
 
@@ -73,6 +74,11 @@ Numbered on from Phase 3's D39–D48.
 | D63 | The demo | Shows: a GitHub Actions workflow in a demo repo that builds Zephyr and ESP-IDF and runs `jigworks submit`; nRF52840/5340 DK, ESP32-C3 and FRDM-MCXA153; a power pull mid-run, reported `broken` and retried on a sibling; a muted flaky test; a console opened from a laptop; FRDM-IMX93 ptest plus a pytest using `dut.shell`; the report and history. It is scripted as `tests/bench/demo.py` with a checklist | M6 |
 | D64 | The dashboard | A plug-in named `dashboard` in the `jigworks.plugins` group (decision 0020), code under `jigworks.integrations.dashboard`, that the coordinator serves under `/ui`. It uses only the public HTTP API, so anything it shows a script can also get. Server-rendered HTML with a little JavaScript and no Node build step, so the wheel stays pure Python. Live updates from a new event stream on the API (`GET /events`, server-sent events: station, agent, run and job changes), which the CLI can use too; polling until it exists. Login is the service's browser login when that plug-in is installed; otherwise a token, kept in the browser's session. Pages: lab overview (stations by lab, state, health, last events; agents with version, drivers and link quality from D55), queue and running jobs, recent runs with links into the report, one station's history. Actions: drain, undrain, requalify, and cancelling a run (a new API route), each under its existing scope and audited when audit is installed. **Not yet:** a console in the browser (M3's streams make it possible later), leases from the page, editing inventory or config | M3b |
 | D65 | Workers in the lab view | The dashboard's lab view (graph and table) shows the machines that build and run tests (workers: trusted, sandboxed, Yocto builders) beside the agents that serve stations: what each takes (builds, sims, tests, sandbox) and its link health. Each running build or test shows as a chip on its worker, linked to its run, until it ends. A run's log names the worker each test went to, so a running run's jobs on `GET /events` say where they run; `/status` and the agent protocol don't change. Virtual runs are not drawn as stations: they have no health, canary or quarantine, and "running" takes no status colour. **Not yet:** a worker's queue or history page | M5b |
+| D66 | probe-rs | A `probe-rs` flash driver (download, erase, reset, device id) for J-Link, CMSIS-DAP and ST-Link probes; `west` and `pyocd` stay; no separate `jlink`/`stlink` drivers ([0028](decisions/0028-hardware-breadth.md)) | M7 |
+| D67 | RTT console | An `rtt` console driver through probe-rs; it shares the probe with flashing as a shared serial port does today, and reattaches after every flash, reset and power cycle | M7 |
+| D68 | Storage | A `storage` slot (`to_host`, `to_dut`, `block_device`) with `usbsdmux` and `sdwire` drivers, and a `storage` flash driver that writes an image through it, guarded | M7 |
+| D69 | Boot mode | A `bootmode` slot: named modes as relay or GPIO line states, set before power-on and back to `normal` at teardown; a `relay` power driver | M7 |
+| D70 | PPK2, fastboot | Run on hardware: proven, or experimental with the reason | M7 |
 
 ---
 
@@ -256,12 +262,18 @@ with that ([0027](decisions/0027-the-demo.md#m6-closed-dec-17-2026)).
 **Done when:** criterion 8 passes three runs in a row, and criterion 9's review is clean. Then
 comes the demo to potential users; what they say shapes M7 onwards.
 
-### After the demo (detail when each starts; order set by demo feedback)
+### M7 · Hardware breadth
 
-- **M7 · Hardware breadth.** Drivers for the hardware 0019 lists: SD mux (`storage` slot:
-  SDWire, USB-SD-Mux), a relay for power and boot straps (`bootmode` slot), J-Link, ST-Link
-  and probe-rs flash and debug drivers, with an RTT console. `fastboot` and PPK2 tested or
-  left experimental. An STM32 board if one is bought.
+**Status (Dec 17 2026): started.** The maintainer started it right after M6, before the demo, and accepted 0028.
+[Decision 0028](decisions/0028-hardware-breadth.md) proposes D66–D70: a `probe-rs` flash driver
+and an `rtt` console first, on today's bench; then the `storage` slot (SD mux) and the
+`bootmode` slot (relay); PPK2 and `fastboot` on their hardware. Drivers whose hardware isn't
+wired ship experimental.
+
+**Done when:** criterion 11 passes on the bench, and criterion 9's review is clean.
+
+### After M7 (detail when each starts; order set by demo feedback)
+
 - **M8 · Linux breadth (replacing Labgrid natively).** Boot strategies configured per board,
   not module constants (prompt, banner, login, load address, storage device); barebox; an
   RPi-class board via SD mux; TFTP/HTTP boot; a recovery path that needs no human for i.MX via
