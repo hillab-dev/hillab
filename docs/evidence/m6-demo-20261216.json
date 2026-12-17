@@ -1,0 +1,383 @@
+{
+  "what": "Criterion 8: tests/bench/demo.py, three runs in a row (runs 5-7) against the demo repository through GitHub Actions and the coordinator's public address",
+  "commit": {
+    "jigworks_coordinator": "0.16.2.dev96+g0f1428cba",
+    "demo_script": "c7cda27",
+    "demo_repo": "jigworks-dev/jigworks-demo@4af08d8"
+  },
+  "earlier": {
+    "run1": "void: script bugs (fixed 9fe09d2); Jigworks behaved",
+    "run2": "miss: nRF52840 stability retry lost serial input; a requalified station kept its old fault rate (fixed 0f1428c)",
+    "run3": "passed every check",
+    "run4": "void: Jigworks and Actions passed (a beelink tunnel drop during ptest was diagnosed as a link fault and retried); the script crashed on one lost event read through the public address (fixed c7cda27)",
+    "stability_measurement": "20 runs x 200 pings on each nRF52840 DK: 0/20 jobs lost a ping on -a, 1/20 on -b (1 of 4000 pings); a resend recovered it; J-Link MSD already off on both"
+  },
+  "runs": {
+    "run5": {
+      "started": "2026-12-16T22:01:15-0800",
+      "actions_run": "49988377121",
+      "run_id": "r_01MA19F0BT1X636JFA9CE3VS37",
+      "report": "https://<coordinator>/runs/r_01MA19F0BT1X636JFA9CE3VS37",
+      "cut_at": 1797487331.160537,
+      "cut_station": "my-bench/nrf52840dk-b",
+      "jobs": {
+        "test:smoke:hw:nrf52840dk/nrf52840": {
+          "status": "passed",
+          "station_id": "my-bench/nrf52840dk-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:smoke:hw:nrf5340dk/nrf5340/cpuapp": {
+          "status": "passed",
+          "station_id": "guest-bench/nrf5340dk-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:smoke:hw:esp32c3_devkitc/esp32c3": {
+          "status": "passed",
+          "station_id": "my-bench/esp32c3-b",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:stability:hw:nrf52840dk/nrf52840": {
+          "status": "passed",
+          "station_id": "my-bench/nrf52840dk-a",
+          "attempts": 2,
+          "flaky": true,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:tick:hw:frdm_mcxa153": {
+          "status": "passed",
+          "station_id": "my-bench/frdm-mcxa153-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:idf-smoke:hw:esp32c3": {
+          "status": "passed",
+          "station_id": "my-bench/esp32c3-b",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:idf-unit:hw:esp32c3": {
+          "status": "passed",
+          "station_id": "my-bench/esp32c3-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:ptest:hw:imx93-11x11-lpddr4x-frdm": {
+          "status": "passed",
+          "station_id": "guest-bench/frdm-imx93-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:linux:hw:imx93-11x11-lpddr4x-frdm": {
+          "status": "passed",
+          "station_id": "guest-bench/frdm-imx93-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:link:hw:esp32c3_devkitc/esp32c3": {
+          "status": "failed",
+          "station_id": "my-bench/esp32c3-a",
+          "attempts": 1,
+          "flaky": true,
+          "muted": "https://github.com/jigworks-dev/jigworks-demo/issues/1",
+          "retried_pass": false
+        }
+      },
+      "pulled": {
+        "job": "test:stability:hw:nrf52840dk/nrf52840",
+        "attempt_1": "broken",
+        "diagnoses": [
+          "station"
+        ],
+        "passed_on": "my-bench/nrf52840dk-a"
+      },
+      "flaky": [
+        {
+          "status": "failed",
+          "muted": "https://github.com/jigworks-dev/jigworks-demo/issues/1"
+        }
+      ],
+      "outcome": "passed",
+      "gates": {
+        "rom-growth": "passed",
+        "must-pass": "passed"
+      },
+      "actions": {
+        "conclusion": "success",
+        "status": "completed",
+        "url": "https://github.com/jigworks-dev/jigworks-demo/actions/runs/49988377121"
+      },
+      "console": {
+        "station": "my-bench/esp32c3-b",
+        "bytes": 5602,
+        "tail": "eader(2048k). Using the size in the binary image header.\r\nI (229) sleep_gpio: Configure to isolate all GPIO pins in sleep state\r\nI (236) sleep_gpio: Enable automatic switching of GPIO sleep configuration\r\nI (243) main_task: Started on CPU0\r\nI (253) main_task: Calling app_main()\r\ndemo 1 ready\r\ndemo> "
+      },
+      "cut_station_state": "quarantined",
+      "ok": true,
+      "finished": "2026-12-16T22:15:27-0800"
+    },
+    "run6": {
+      "started": "2026-12-16T22:15:27-0800",
+      "actions_run": "49990405882",
+      "run_id": "r_01MA1A8XZT9M8YAJWG5FNAYZZB",
+      "report": "https://<coordinator>/runs/r_01MA1A8XZT9M8YAJWG5FNAYZZB",
+      "cut_at": 1797488181.9457479,
+      "cut_station": "my-bench/nrf52840dk-b",
+      "jobs": {
+        "test:smoke:hw:nrf52840dk/nrf52840": {
+          "status": "passed",
+          "station_id": "my-bench/nrf52840dk-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:smoke:hw:nrf5340dk/nrf5340/cpuapp": {
+          "status": "passed",
+          "station_id": "guest-bench/nrf5340dk-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:smoke:hw:esp32c3_devkitc/esp32c3": {
+          "status": "passed",
+          "station_id": "my-bench/esp32c3-b",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:stability:hw:nrf52840dk/nrf52840": {
+          "status": "passed",
+          "station_id": "my-bench/nrf52840dk-a",
+          "attempts": 2,
+          "flaky": true,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:tick:hw:frdm_mcxa153": {
+          "status": "passed",
+          "station_id": "my-bench/frdm-mcxa153-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:idf-smoke:hw:esp32c3": {
+          "status": "passed",
+          "station_id": "my-bench/esp32c3-b",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:idf-unit:hw:esp32c3": {
+          "status": "passed",
+          "station_id": "my-bench/esp32c3-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:ptest:hw:imx93-11x11-lpddr4x-frdm": {
+          "status": "passed",
+          "station_id": "guest-bench/frdm-imx93-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:linux:hw:imx93-11x11-lpddr4x-frdm": {
+          "status": "passed",
+          "station_id": "guest-bench/frdm-imx93-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:link:hw:esp32c3_devkitc/esp32c3": {
+          "status": "failed",
+          "station_id": "my-bench/esp32c3-a",
+          "attempts": 1,
+          "flaky": true,
+          "muted": "https://github.com/jigworks-dev/jigworks-demo/issues/1",
+          "retried_pass": false
+        }
+      },
+      "pulled": {
+        "job": "test:stability:hw:nrf52840dk/nrf52840",
+        "attempt_1": "broken",
+        "diagnoses": [
+          "station"
+        ],
+        "passed_on": "my-bench/nrf52840dk-a"
+      },
+      "flaky": [
+        {
+          "status": "failed",
+          "muted": "https://github.com/jigworks-dev/jigworks-demo/issues/1"
+        }
+      ],
+      "outcome": "passed",
+      "gates": {
+        "rom-growth": "passed",
+        "must-pass": "passed"
+      },
+      "actions": {
+        "conclusion": "success",
+        "status": "completed",
+        "url": "https://github.com/jigworks-dev/jigworks-demo/actions/runs/49990405882"
+      },
+      "console": {
+        "station": "my-bench/esp32c3-b",
+        "bytes": 5602,
+        "tail": "eader(2048k). Using the size in the binary image header.\r\nI (229) sleep_gpio: Configure to isolate all GPIO pins in sleep state\r\nI (236) sleep_gpio: Enable automatic switching of GPIO sleep configuration\r\nI (243) main_task: Started on CPU0\r\nI (253) main_task: Calling app_main()\r\ndemo 1 ready\r\ndemo> "
+      },
+      "cut_station_state": "ready",
+      "ok": true,
+      "finished": "2026-12-16T22:28:41-0800"
+    },
+    "run7": {
+      "started": "2026-12-16T22:28:41-0800",
+      "actions_run": "49992286518",
+      "run_id": "r_01MA1B18PAQBQ37ZNXH0HYXP9D",
+      "report": "https://<coordinator>/runs/r_01MA1B18PAQBQ37ZNXH0HYXP9D",
+      "cut_at": 1797488972.312882,
+      "cut_station": "my-bench/nrf52840dk-b",
+      "jobs": {
+        "test:smoke:hw:nrf52840dk/nrf52840": {
+          "status": "passed",
+          "station_id": "my-bench/nrf52840dk-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:smoke:hw:nrf5340dk/nrf5340/cpuapp": {
+          "status": "passed",
+          "station_id": "guest-bench/nrf5340dk-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:smoke:hw:esp32c3_devkitc/esp32c3": {
+          "status": "passed",
+          "station_id": "my-bench/esp32c3-b",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:stability:hw:nrf52840dk/nrf52840": {
+          "status": "passed",
+          "station_id": "my-bench/nrf52840dk-a",
+          "attempts": 2,
+          "flaky": true,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:tick:hw:frdm_mcxa153": {
+          "status": "passed",
+          "station_id": "my-bench/frdm-mcxa153-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:idf-smoke:hw:esp32c3": {
+          "status": "passed",
+          "station_id": "my-bench/esp32c3-b",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:idf-unit:hw:esp32c3": {
+          "status": "passed",
+          "station_id": "my-bench/esp32c3-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:ptest:hw:imx93-11x11-lpddr4x-frdm": {
+          "status": "passed",
+          "station_id": "guest-bench/frdm-imx93-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:linux:hw:imx93-11x11-lpddr4x-frdm": {
+          "status": "passed",
+          "station_id": "guest-bench/frdm-imx93-a",
+          "attempts": 1,
+          "flaky": false,
+          "muted": null,
+          "retried_pass": false
+        },
+        "test:link:hw:esp32c3_devkitc/esp32c3": {
+          "status": "failed",
+          "station_id": "my-bench/esp32c3-a",
+          "attempts": 1,
+          "flaky": true,
+          "muted": "https://github.com/jigworks-dev/jigworks-demo/issues/1",
+          "retried_pass": false
+        }
+      },
+      "pulled": {
+        "job": "test:stability:hw:nrf52840dk/nrf52840",
+        "attempt_1": "broken",
+        "diagnoses": [
+          "station"
+        ],
+        "passed_on": "my-bench/nrf52840dk-a"
+      },
+      "flaky": [
+        {
+          "status": "failed",
+          "muted": "https://github.com/jigworks-dev/jigworks-demo/issues/1"
+        }
+      ],
+      "outcome": "passed",
+      "gates": {
+        "rom-growth": "passed",
+        "must-pass": "passed"
+      },
+      "actions": {
+        "conclusion": "success",
+        "status": "completed",
+        "url": "https://github.com/jigworks-dev/jigworks-demo/actions/runs/49992286518"
+      },
+      "console": {
+        "station": "my-bench/esp32c3-b",
+        "bytes": 5602,
+        "tail": "eader(2048k). Using the size in the binary image header.\r\nI (229) sleep_gpio: Configure to isolate all GPIO pins in sleep state\r\nI (236) sleep_gpio: Enable automatic switching of GPIO sleep configuration\r\nI (243) main_task: Started on CPU0\r\nI (253) main_task: Calling app_main()\r\ndemo 1 ready\r\ndemo> "
+      },
+      "cut_station_state": "quarantined",
+      "ok": true,
+      "finished": "2026-12-16T22:42:49-0800"
+    }
+  }
+}

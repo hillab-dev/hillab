@@ -85,7 +85,8 @@ Run from the maintainer's laptop, logged in to the coordinator (`jigworks login 
    run it submits.
 2. When the nRF52840 `stability` test is in its main phase, cuts that station's hub port over
    SSH, as `power_drill.py` does. Checks: that attempt is `broken` with a station diagnosis,
-   the job is retried on the sibling and passes, the station goes `suspect`.
+   the job is retried on the sibling and passes, the station goes `suspect` and its canary
+   then makes it `ready` or `quarantined`.
 3. Checks the flaky test is recorded and muted, and the gate passes either way.
 4. Opens a station's console from the laptop through the coordinator (`jigworks lab console`
    on a free station, without a terminal) and checks the board answers.
@@ -123,3 +124,33 @@ drivers with the code runs as today.
 2. **The repository**: one new demo repository (chosen over reusing the existing demo repos).
 3. **The power pull**: the script cuts the hub port; by hand is the live option (chosen over by
    hand in every run).
+
+## 9. Results (Dec 16 2026)
+
+Criterion 8 passed: runs 5, 6 and 7 of `tests/bench/demo.py` passed in a row, each through
+GitHub Actions and the coordinator's public address
+([evidence](../evidence/m6-demo-20261216.json)). In each, the pulled nRF52840's `stability`
+attempt was `broken` (`device_gone`) and passed on its sibling; `link` failed and was muted
+by issue #1; ptest and the `dut.shell` test passed on the FRDM-IMX93; the console from the
+laptop answered.
+
+What the earlier runs found, and fixed:
+
+* Two sends of one image to a worker at once broke one of them, and a worker's failure counted
+  against the board (7966903).
+* scp to an IPv6 address needs brackets (634abcf).
+* A requalified station kept its old fault rate, so its next fault quarantined it (0f1428c).
+* The script: its own bugs (9fe09d2), and one lost event read through the public address
+  ended it (c7cda27).
+
+Seen and left as they are:
+
+* **The nRF52840 DKs' consoles lose input now and then**: about one ping in 8,000, once per 40
+  boots (20 runs of 200 pings on each DK; J-Link MSD was already off). A resend recovers it.
+  Jigworks reports it as the test's failure (`failed`), though it is the serial link's;
+  telling the two apart is a later diagnosis.
+* **After a pull, the J-Link on `nrf52840dk-b` sometimes comes back as product `0101`** without
+  its serial port, and stays so; the canary quarantines the station and a requalify brings it
+  back. Two of runs 5–7.
+* **The Beelink's tunnel to the coordinator dropped once** (a keepalive timeout; twice in three
+  days): the attempt was `broken` as a link fault, not the board's, and its retry passed.

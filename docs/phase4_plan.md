@@ -244,6 +244,8 @@ builds show on the Lenovo worker; the stations' view is unchanged.
 **Status (Dec 16 2026): started.** [Decision 0027](decisions/0027-the-demo.md) settles D63: a
 public HTTPS address for the coordinator (Tailscale Funnel on the bench, after a review of what
 it exposes); one new demo repository; the script cuts the power through the hub.
+Criterion 8 passed three runs in a row ([0027 section 9](decisions/0027-the-demo.md#9-results-dec-16-2026)); the
+quickstart walk and criterion 9's review are next.
 
 - D63: the demo repo's GitHub Actions workflow, `tests/bench/demo.py` and its checklist.
 - `docs/quickstart.md` walked through from a clean machine, with only what the simple setup needs.
