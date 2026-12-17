@@ -16,7 +16,7 @@ Design assets live in `design/`:
 | --- | --- |
 | `design/tokens.css` | The CSS form of DESIGN.md's tokens (light, dark, `data-theme` pinning). Keep it in step with DESIGN.md. |
 | `design/specimen.html` | Every token, status, component and the logo, rendered. Open it to see the language. |
-| `design/logo/` | Mark, lockups (light and dark), wordmark, favicon, avatar. Use these files; never redraw or retype the logo. |
+| `design/logo/` | Wordmark (light and dark), favicon, avatar. Use these files; never redraw or retype the logo. |
 | `design/icons/status.svg` | Status glyph sprite (16 px grid, 2 px stroke). Use it instead of Unicode symbols or emoji. |
 | `design/fonts/` | Archivo, Atkinson Hyperlegible Next and Mono (SIL OFL 1.1), self-hosted. No font CDNs. |
 

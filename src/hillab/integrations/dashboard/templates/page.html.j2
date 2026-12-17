@@ -16,7 +16,7 @@
 <body data-page="{{ page }}"{% if station %} data-station="{{ station }}"{% endif %} data-report="{{ report }}"{% if login %} data-login="/auth/login"{% endif %}>
 <div hidden aria-hidden="true">{{ sprite|safe }}</div>
 <header class="site-header">
-  <a class="brand" href="/ui" aria-label="HIL Lab: the lab"><img class="lockup" src="/ui/static/logo/hillab-lockup.svg" alt="HIL Lab"></a>
+  <a class="brand" href="/ui" aria-label="HIL Lab: the lab"><img class="wordmark" src="/ui/static/logo/hillab-wordmark.svg" alt="HIL Lab"></a>
   <nav aria-label="Dashboard">
     {% for key, label in pages.items() %}<a href="/ui{% if key != 'lab' %}/{{ key }}{% endif %}"{% if key == page or (page == "station" and key == "lab") %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
   </nav>

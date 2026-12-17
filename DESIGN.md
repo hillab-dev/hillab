@@ -550,7 +550,7 @@ The one `box-shadow` in the system is the focus ring, which is a drawn line, not
 
 ## Shapes
 
-Square. Every container, button, tag, tab, zone and plate has 0 radius (`rounded.none`). Only text inputs and selects take `rounded.sm` (2px). The logo mark is never rounded.
+Square. Every container, button, tag, tab, zone and plate has 0 radius (`rounded.none`). Only text inputs and selects take `rounded.sm` (2px). The wordmark and the H tile are never rounded.
 
 Line weights are a fixed set: hairline 1px (`--hairline`, table rows, frames), outline 2px (`--outline`, buttons, inputs, panels, tags), tape 5px (`--tape`, active tab underline), wide tape 7px (`--tape-wide`, status zone borders). Dashed variants of the 2px outline mean "not yet" or "not determined" (queued, unknown, restoring, disabled).
 
@@ -577,7 +577,7 @@ Under `prefers-reduced-motion: reduce`, transitions are removed and the `running
 All components are standard web controls drawn in tape and ink. Live examples are in `@design/specimen.html`.
 
 ### Header and navigation
-The aisle-yellow field (`header`, 56px) in both themes, with the ink lockup at 26px tall on the left and nav tabs in Archivo 700 14px. A tab's active and hover state is a 5px `currentColor` (ink) underline; never a fill. In-page tabs (`page-tab`) are Atkinson 700 14px in muted ink over a 2px `rule` baseline; the active tab turns ink with a 5px ink underline.
+The aisle-yellow field (`header`, 56px) in both themes, with the ink wordmark at 20px tall on the left and nav tabs in Archivo 700 14px. A tab's active and hover state is a 5px `currentColor` (ink) underline; never a fill. In-page tabs (`page-tab`) are Atkinson 700 14px in muted ink over a 2px `rule` baseline; the active tab turns ink with a 5px ink underline.
 
 ### Buttons
 Square, 2px ink outline, Atkinson 700 14px, 10px by 16px padding.
@@ -615,13 +615,13 @@ Surface, 1px `rule` row lines, 2px ink header underline, header in Atkinson 700 
 Body-docs type in a 820px article. The current page in the side navigation is an aisle-yellow bar (`docs-nav-current`). Code blocks are `surface-sunk` mono 14px/1.55; inline code is `surface-sunk` at 0.88em. Admonitions are 2px ink-outlined boxes with a filled title strip: **note** ink (`admonition-note`), **warning** inspection orange (`admonition-warning`), **danger** rework red (`admonition-danger`).
 
 ### Logo
-The mark is four corner-locator brackets holding a solid square: a jig holding a board. The lockup is the mark plus the "hillab" wordmark. Files are in `design/logo/`: `@design/logo/hillab-lockup.svg` (ink, for light and yellow grounds), `@design/logo/hillab-lockup-on-dark.svg` (yellow tile mark, light wordmark), `@design/logo/hillab-mark.svg`, `@design/logo/hillab-mark-on-dark.svg` (on its yellow tile), `@design/logo/hillab-wordmark.svg`, `@design/logo/favicon.svg` and `@design/logo/favicon-16.svg`, favicon.ico and PNGs, `@design/logo/hillab-avatar.svg` and its 512px PNG for the GitHub avatar (survives a round crop). Keep clear space of one corner-arm length (7/24 of the mark's height) on every side. The mark works down to 16px; the lockup down to 20px tall; below that use the mark alone. In the header, use the ink lockup on the yellow field in both themes.
+For now the logo is the wordmark alone, with no symbol: "HIL Lab" in Archivo ExtraBold (800) at wdth 118, Archivo's own kerning, converted to outlines so it needs no font. Where a square icon is needed (favicon, touch icon, avatar) the wordmark's own H stands in, ink on an aisle-yellow tile. Files are in `design/logo/`: `@design/logo/hillab-wordmark.svg` (ink, for light and yellow grounds), `@design/logo/hillab-wordmark-on-dark.svg` (paper #f2f2ee, for dark grounds), `@design/logo/favicon.svg` and `@design/logo/favicon-16.svg` (the H snapped to whole pixels), favicon.ico and PNGs, `@design/logo/hillab-avatar.svg` and its 512px PNG for the GitHub avatar (the H is half the tile's height, so it survives a round crop). Keep clear space of half the wordmark's height on every side. The wordmark works down to 14px tall; below that use the H tile. In the header, use the ink wordmark on the yellow field in both themes.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** pair every status colour with its glyph and its word, every time.
-- **Do** keep the header the aisle-yellow field (#ffd400) with the ink lockup in both light and dark.
+- **Do** keep the header the aisle-yellow field (#ffd400) with the ink wordmark in both light and dark.
 - **Do** put the evidence (log line, measurement, diagnosis) inside the status zone it explains.
 - **Do** use the text form of a status (`text-failed` and so on) for status set as text, and the full-strength tape for fills; labels on green, orange, grey and yellow are #141414, on red and blue white.
 - **Do** order keys by urgency: failed, broken, suspect, quarantined, then the rest.
@@ -637,6 +637,6 @@ The mark is four corner-locator brackets holding a solid square: a jig holding a
 - **Don't** add a lightning bolt, plug, ring or check-mark motif to the logo or any brand mark (labgrid, Jumpstarter, OpenHTF, Allure). The check stays only as the `passed` status glyph.
 - **Don't** build the near-black page with a single yellow accent look (Jumpstarter, OpenHTF); yellow is a field, not an accent on black.
 - **Don't** use a blue documentation sidebar in the Read the Docs style (labgrid), a lime header (LAVA), or violet call-to-action buttons (Allure).
-- **Don't** set the bare yellow mark on black; on dark grounds the mark sits on its yellow tile.
-- **Don't** rotate, outline, shadow or round the corners of the mark, or set the wordmark in another face.
+- **Don't** set a bare yellow H on black; the H always sits on its yellow tile.
+- **Don't** rotate, outline, shadow, track or recolour the wordmark, or set it in another face; never retype it as live text.
 - **Don't** fetch fonts or assets from a CDN.

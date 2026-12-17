@@ -21,12 +21,12 @@ a [data-tip] { cursor: pointer; }  /* inside a link, the hand wins */
 .small { font-size: 13px; }
 .num { text-align: right; }
 
-/* Header: the aisle-yellow field, ink lockup, tabs underlined in ink */
+/* Header: the aisle-yellow field, ink wordmark, tabs underlined in ink */
 .site-header { position: sticky; top: 0; z-index: 5; height: 56px; background: var(--header-bg); color: var(--header-ink);
   display: flex; align-items: stretch; gap: var(--space-2xl); padding: 0 var(--space-xl); }
 .site-header .brand { display: flex; align-items: center; text-decoration: none; }
 .site-header .brand:hover { background: transparent; }
-.site-header .lockup { height: 26px; width: auto; aspect-ratio: 6429 / 985.5; display: block; }
+.site-header .wordmark { height: 20px; width: auto; aspect-ratio: 4335 / 736; display: block; }
 .site-header nav { display: flex; overflow-x: auto; }
 .site-header nav a { display: flex; align-items: center; padding: 5px var(--space-lg) 0; font: 700 14px/1 var(--font-display); font-stretch: var(--display-stretch);
   text-decoration: none; border-bottom: var(--tape) solid transparent; white-space: nowrap; color: inherit; }
