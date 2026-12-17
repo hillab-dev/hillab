@@ -147,9 +147,12 @@ def test_two_uploads_of_one_image_at_once_both_succeed(tmp_path):
     digest = hashlib.sha256(data).hexdigest()
     store = Store(tmp_path)
 
+    read: list[int] = []
+
     async def slow(*parts: bytes):
         for p in parts:
             await asyncio.sleep(0.05)
+            read.append(len(p))
             yield p
 
     async def both():
@@ -160,6 +163,8 @@ def test_two_uploads_of_one_image_at_once_both_succeed(tmp_path):
 
     assert asyncio.run(both()) == [None, None]
     assert store.path(digest).read_bytes() == data and not store._locks
+    # the second body is read though it isn't needed: unread, its connection is reset
+    assert read == [2500, 2500, 5000]
 
 
 # ------------------------------------------------------------------ from the M3 review
@@ -219,3 +224,32 @@ def test_a_stalled_sender_frees_the_digest(tmp_path, monkeypatch):
 
     assert asyncio.run(store.receive(digest, 0, 1000, stalls())) == 400  # kept, for a resume
     assert not store._locks
+
+
+def test_two_whole_file_puts_of_one_image_at_once_both_get_their_answer(fake_lab, tmp_path):
+    """The coordinator sends a test's images to a worker with one PUT each (send_source); two
+    attempts of one run sending the same image at once: the second's answer was a reset (its
+    body unread), and the attempt broken as the station's fault (found on the bench, M6)."""
+    import threading
+
+    from jigworks.remote.workerclient import send_source
+
+    data = os.urandom(4 * artifacts.CHUNK)
+    digest = hashlib.sha256(data).hexdigest()
+    with loopback_agent(fake_lab, tmp_path / "lb") as lb:
+        worker = type("W", (), {"client": lambda self: _client(lb)})()
+        errors: list[BaseException] = []
+
+        def send():
+            try:
+                send_source(worker, data, digest)  # type: ignore[arg-type]
+            except BaseException as e:
+                errors.append(e)
+
+        threads = [threading.Thread(target=send) for _ in range(3)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(60)
+        assert errors == []
+        assert lb.agent.store.path(digest).read_bytes() == data

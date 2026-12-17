@@ -76,3 +76,24 @@ def test_a_clean_job_still_heals_the_station(fake_lab, tmp_path):
     b.info[sid].state = "ready"
     finish(b, sid, record(None, "j2"))
     assert b.info[sid].health < before
+
+
+def test_a_worker_that_failed_its_job_leaves_the_board_healthy(fake_lab, tmp_path):
+    """A worker that couldn't take a test (its images didn't arrive, say) broke the attempt,
+    not the board it leased: three in a row quarantined a healthy ESP32-C3 (bench, M6)."""
+    from types import SimpleNamespace
+
+    from jigworks.sched.builds import worker_broken
+
+    p = SimpleNamespace(run=SimpleNamespace(run_id="r1"))
+    b = book(fake_lab, tmp_path)
+    sid = "fake-bench/nrf-a"
+    for job in ("j1", "j2", "j3"):
+        js = SimpleNamespace(job_id=job, job=SimpleNamespace(target="t"))
+        rec = worker_broken(None, p, js, "test", "p/t", 1, "worker w: can't send the images")  # type: ignore[arg-type]
+        assert [(d.code, d.kind, d.scope) for d in rec.diagnoses] == [
+            ("agent_error", "station", "link")
+        ]
+        finish(b, sid, rec)
+        b.info[sid].state = "ready"
+    assert b.info[sid].health == 0.0

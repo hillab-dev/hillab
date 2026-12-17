@@ -59,7 +59,12 @@ def send_source(agent: WorkerClient, blob: bytes, digest: str) -> None:
     c = agent.client()
     if c.request("HEAD", f"/artifacts/{digest}") is None:
         return  # sent before
-    c.request("PUT", f"/artifacts/{digest}", raw=blob, timeout=600)
+    try:
+        c.request("PUT", f"/artifacts/{digest}", raw=blob, timeout=600)
+    except AgentUnreachable:
+        # dropped mid-send: another attempt may have sent the same file meanwhile
+        if c.request("HEAD", f"/artifacts/{digest}") is not None:
+            raise
 
 
 def run_job(

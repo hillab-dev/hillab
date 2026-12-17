@@ -218,6 +218,11 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   and answered `413`: FastAPI read a whole JSON body before checking the caller's token. The
   station proxy reads at most 1 MiB of a body it refuses. Its artifact uploads keep their own
   cap and are streamed (decision 0027).
+- Two attempts sending the same image to one worker at once both get it: the worker answered
+  the second without reading its body, which reset the connection, and the attempt was
+  `broken` (found on the bench, M6). A worker that fails a test's attempt now counts against
+  the worker's link, not the board it leased: three such failures quarantined a healthy
+  ESP32-C3.
 - `dut.shell.put` and `get` over SSH work with an IPv6 address (the FRDM-IMX93's recovery link
   is link-local): scp took `fe80` for the host (found on the bench, M6).
 - A full table of pending logins or device codes drops the oldest instead of refusing new

@@ -659,6 +659,8 @@ def on_worker(
             as_data(p, js, n, record, grant.seen_errors if grant else set())
     else:
         record = builds.worker_broken(eng, p, js, "test", f"{p.plan.name}/{js.job.test_id}", n, got)
+        if eng.link_fault is not None:
+            eng.link_fault(worker.name)  # the worker's link, not the station's agent's
     # station teardown first: its console captures go in the attempt's files too
     result = teardown_stations(record, leased, Path(spec.attempt_dir))
     attempt_secrets.after(eng, p, js, n, secrets, record)

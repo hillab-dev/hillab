@@ -135,6 +135,10 @@ class Store:
         chunks: AsyncIterator[bytes],
     ) -> int | None:
         if self.path(digest).exists():
+            # another upload of it finished while this one waited: read this body anyway, or
+            # the connection is reset under the sender and it can't tell this answer (found
+            # on the bench, M6: two attempts sending one image to one worker)
+            await _drain(chunks)
             return None
         part = self.part(digest)
         part.parent.mkdir(parents=True, exist_ok=True)
@@ -143,6 +147,7 @@ class Store:
             part.unlink(missing_ok=True)
             have = 0
         if start != have:
+            await _drain(chunks)
             raise UploadError(
                 409, f"artifact {digest[:12]}: resume from byte {have}, not {start}", have
             )
@@ -177,6 +182,19 @@ class Store:
             raise UploadError(400, "content doesn't match its sha256")
         part.replace(self.path(digest))
         return None
+
+
+async def _drain(chunks: AsyncIterator[bytes]) -> None:
+    """Read a body this store doesn't need, so its answer reaches the sender (a sender gone
+    quiet is let go after STALL_S)."""
+    from starlette.requests import ClientDisconnect
+
+    it = chunks.__aiter__()
+    try:
+        while True:
+            await asyncio.wait_for(it.__anext__(), STALL_S)
+    except (StopAsyncIteration, ClientDisconnect, ConnectionError, TimeoutError):
+        pass
 
 
 def _digest_of(path: Path) -> str:

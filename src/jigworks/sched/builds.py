@@ -199,7 +199,10 @@ def worker_broken(
         status="broken",
         started_at=iso(),
         message=why,
-        diagnoses=[DiagnosisRecord(code="agent_error", kind="station", message=why)],
+        # the lab's fault (retried), but the worker's, not a board's: a station a worker
+        # couldn't drive isn't counted against (found on the bench, M6: a worker's upload race
+        # quarantined a healthy ESP32-C3)
+        diagnoses=[DiagnosisRecord(code="agent_error", kind="station", scope="link", message=why)],
     )
 
 
