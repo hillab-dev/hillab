@@ -258,7 +258,17 @@ def _has_driver(value: str) -> bool:
 
 # tools a bench host may need (drivers' flashers, power): probed on every agent, with the ones
 # its stations' drivers declare
-BENCH_TOOLS = ("west", "nrfutil", "nrfjprog", "JLinkExe", "pyocd", "openocd", "esptool", "uhubctl")
+BENCH_TOOLS = (
+    "west",
+    "nrfutil",
+    "nrfjprog",
+    "JLinkExe",
+    "pyocd",
+    "probe-rs",
+    "openocd",
+    "esptool",
+    "uhubctl",
+)
 _NO_VERSION_FLAG = {"JLinkExe"}  # interactive without a script: don't run it
 
 

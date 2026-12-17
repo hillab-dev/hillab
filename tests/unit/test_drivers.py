@@ -167,7 +167,7 @@ def test_uhubctl_commands_and_verification():
             "Current status\n  Port 3: 0503 power\nSent power off request\nNew status\n  Port 3: 0000 off\n",
         )
     )
-    p = UhubctlPower("1-1", 3, exec_=rec)
+    p = UhubctlPower("1-1", 3, exec_=rec, off_time=0)
     p.off()
     assert rec.calls[0][0].endswith("uhubctl")
     assert rec.calls[0][1:] == ["-l", "1-1", "-p", "3", "-a", "off"]
@@ -175,8 +175,28 @@ def test_uhubctl_commands_and_verification():
     with pytest.raises(DriverError, match="still on"):
         UhubctlPower("1-1", 3, exec_=rec2).off()
     with pytest.raises(DriverError) as e:
-        UhubctlPower("1-1", 3, exec_=Recorder(ExecResult(1, "No compatible devices detected"))).on()
+        UhubctlPower(
+            "1-1", 3, exec_=Recorder(ExecResult(1, "No compatible devices detected")), off_time=0
+        ).on()
     assert e.value.code == "power_failed"
+
+
+def test_uhubctl_keeps_a_port_off_for_off_time_whoever_switched_it_off(monkeypatch):
+    """Found on the bench (M7): one check switched an nRF DK's port off, the next switched it on
+    a second later, and its J-Link came back as 1366:0101 with no serial port."""
+    import jigworks.station.drivers.uhubctl as mod
+
+    slept: list[float] = []
+    monkeypatch.setattr(mod.time, "sleep", slept.append)
+    off = "New status\n  Port 3: 0000 off\n"
+    on = "New status\n  Port 3: 0503 power\n"
+    UhubctlPower("1-1", 3, exec_=Recorder(ExecResult(0, off)), off_time=5).off()
+    # another driver for the same port (the next lease), straight after
+    UhubctlPower("1-1", 3, exec_=Recorder(ExecResult(0, on)), off_time=5).on()
+    assert len(slept) == 1 and 4 < slept[0] <= 5
+    # a port that's been off long enough, or another port, doesn't wait
+    UhubctlPower("1-1", 4, exec_=Recorder(ExecResult(0, on)), off_time=5).on()
+    assert len(slept) == 1
 
 
 def test_west_flash_with_build_dir(tmp_path, monkeypatch):

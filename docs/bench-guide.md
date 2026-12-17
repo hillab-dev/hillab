@@ -62,6 +62,14 @@ sudo udevadm control --reload && sudo udevadm trigger
 (pyOCD's own `udev/` rules cover many more vendors.) `jigworks lab check` reports
 "probe ... not visible to pyocd" until the probe can be opened.
 
+### probe-rs (J-Link, CMSIS-DAP, ST-Link)
+
+The `probe-rs` flash driver needs the [probe-rs](https://probe.rs/docs/getting-started/installation/)
+CLI on the bench host; the bench runs 0.32.0 from its GitHub release (`probe-rs-tools-<target>.tar.xz`,
+checked against its `.sha256`) in `~/.local/bin`. It opens probes through the same udev rules as
+the vendors' tools (J-Link's, and the CMSIS-DAP rule above); `probe-rs list` shows what it can
+open, and `jigworks lab check` reports "probe ... not visible to probe-rs" until it can.
+
 ## USB hub power switching
 
 Power switching lets Jigworks power-cycle a board before each test, switch off a board that
@@ -86,8 +94,9 @@ misbehaves, and recover a wedged USB-serial chip. Without it, set `power: { driv
 * **Hubs inside hubs.** A 7-port hub is often two 4-port chips (`1-1.2` and `1-1.2.4`); the
   port numbers printed on the case don't match the logical ports `uhubctl` uses.
   `tests/bench/unplug_guided.py --map-labels` maps them by switching each board off in turn.
-* **Off time.** Power cycles keep a port off 5 s by default (`off_time`): an nRF52840 DK's J-Link
-  needs that long, or it comes back without its serial port.
+* **Off time.** A port stays off at least 5 s before power returns (`off_time`), in a power
+  cycle and between one job switching it off and the next switching it on: back sooner, an nRF
+  DK's J-Link sometimes enumerates as `1366:0101`, without its serial port.
 * **A dead port.** If a port stops enumerating anything (`dmesg`: "device not accepting address,
   error -71"), Linux retries forever and stalls requests to the whole hub. Jigworks switches such
   a port off and reports `port_not_enumerating`; move the board to another port.

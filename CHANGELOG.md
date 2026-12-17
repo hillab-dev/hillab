@@ -58,6 +58,10 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Added
 
+- A `probe-rs` flash driver (experimental, decision 0028): J-Link, CMSIS-DAP and ST-Link probes
+  through the probe-rs CLI. On the bench it flashes the nRF52840 DK, the nRF5340 DK and the
+  FRDM-MCXA153 through their agents. `allow_erase_all` lets it unlock a protected chip; an image
+  the chip can't hold is `bad_image`, the code's fault.
 - `jigworks check` warns (`zephyr_python`) when the Python running it is older than the Zephyr
   it builds with accepts (`PYTHON_MINIMUM_REQUIRED` in its `cmake/modules/python.cmake`), before
   `west build` refuses it. The README asks for Python 3.12+, Zephyr 4.5's minimum.
@@ -230,6 +234,10 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   the step's code (`login_timeout`, `kernel_panic`, ...) is a station diagnosis, so the job is
   retried on a sibling and counts against the board. It was `test_error`: `broken`, but never
   retried and its step lost.
+- A uhubctl port stays off for `off_time` before power returns even when one job switched it
+  off and the next switches it on, as within a power cycle: back a second later, an nRF DK's
+  J-Link sometimes enumerated as `1366:0101`, with no serial port, and its station was
+  quarantined (the fault noted on `nrf52840dk-b` in M6).
 - Without Linux's sysfs (macOS), `jigworks init`'s template names ports `usb:CHANGE-ME`, the form
   that works there, and says detection didn't run; it named `/dev/serial/by-id/`, which a Mac
   doesn't have (found walking the quickstart as a new macOS user, M6).

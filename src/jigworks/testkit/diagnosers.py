@@ -54,6 +54,8 @@ STATION_CODES: dict[str, tuple[str, str]] = {
     "edge_timeout": ("edge_timeout", "code"),
     # The image would lock the part (station/guard.py): the code asked for it.
     "guardrail_refused": ("guardrail_refused", "code"),
+    # An image the chip's memory can't hold (probe-rs says so): built for another board.
+    "bad_image": ("bad_image", "code"),
 }
 
 

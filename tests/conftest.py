@@ -10,9 +10,12 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 @pytest.fixture(autouse=True)
-def _isolated_station_locks(tmp_path: Path, monkeypatch):
+def _isolated_station_locks(tmp_path: Path, tmp_path_factory, monkeypatch):
     """Station locks are host-wide; give every test its own lock directory."""
     monkeypatch.setenv("JIGWORKS_LOCK_DIR", str(tmp_path / "station-locks"))
+    # so are the times uhubctl ports went off
+    stamps = tmp_path_factory.mktemp("uhubctl-off")  # not in tmp_path: tests list that
+    monkeypatch.setattr("jigworks.station.drivers.uhubctl._stamp_dir", lambda: stamps)
 
 
 @pytest.fixture(autouse=True)

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import re
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -16,6 +18,11 @@ def uhubctl_path() -> str | None:
     return shutil.which("uhubctl") or shutil.which(
         "uhubctl", path="/usr/local/sbin:/usr/sbin:/sbin"
     )
+
+
+def _stamp_dir() -> Path:
+    """Where ports' off times are kept (tests point it elsewhere)."""
+    return Path(tempfile.gettempdir())
 
 
 class UhubctlPower:
@@ -89,7 +96,26 @@ class UhubctlPower:
             return False
         return True
 
+    def _off_stamp(self) -> Path:
+        """When this port last went off, for any process on this host (the agent, the daemon,
+        a `jigworks lab check`): a file's modification time."""
+        safe = re.sub(r"[^\w.-]", "_", f"{self.hub}-{self.port}")
+        return _stamp_dir() / f"jigworks-uhubctl-{safe}.off"
+
+    def _wait_off_time(self) -> None:
+        """Keep the port off for ``off_time`` before power returns: back sooner, an nRF DK's
+        J-Link sometimes enumerates as 1366:0101, with no serial port (seen on the bench with
+        a second between one check's off and the next one's on)."""
+        try:
+            left = self.off_time - (time.time() - self._off_stamp().stat().st_mtime)
+        except OSError:
+            return
+        if 0 < left <= self.off_time:
+            with self.actions.track(self.name, "off_time", f"{left:.1f}s more off before on"):
+                time.sleep(left)
+
     def on(self) -> None:
+        self._wait_off_time()
         try:
             self._do("on")
         except DriverError as e:
@@ -98,10 +124,15 @@ class UhubctlPower:
             state = "the port is now off" if self._force_off() else "switching it off failed too"
             raise DriverError(f"{e}; {state}", code=e.code, detail=e.detail) from e
 
+    def _stamp_off(self) -> None:
+        with contextlib.suppress(OSError):
+            self._off_stamp().touch()
+
     def _force_off(self) -> bool:
         disabled = self._sysfs_disable()
         try:
             self._do("off")
+            self._stamp_off()
             return True
         except DriverError:
             return disabled
@@ -109,11 +140,11 @@ class UhubctlPower:
     def off(self) -> None:
         self._sysfs_disable()  # first, so a port stuck in enumeration retries can't stall uhubctl
         self._do("off")
+        self._stamp_off()
 
     def cycle(self) -> None:
         self.off()
-        time.sleep(self.off_time)
-        self.on()
+        self.on()  # waits off_time
 
     def is_on(self) -> bool | None:
         res = self.exec(self._argv(None), 20)
