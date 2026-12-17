@@ -181,7 +181,28 @@ the Arm toolchain and QEMU, and how to drop it. Learned: a second Jigworks on a 
 switches off the ports its inventory says it powers when it tears down, drained or not on the
 coordinator; the walk's teardown left both ESP32-C3s off until they were switched back on.
 Also: both ESP32-C3s sit on switchable ports (hub 1-1.2, ports 2 and 3) though the bench's
-inventory gives them no power control. The clean macOS user is still to do.
+inventory gives them no power control; they have it now.
+
+### The quickstart as a new macOS user (Dec 17 2026)
+
+`jwtest`, a new standard user on the bench's Intel MacBook Pro (macOS 13, its last), with its
+ESP32-S3 drained meanwhile, without admin rights. Zephyr couldn't be set up there: Homebrew has
+no bottles for macOS 13, so `cmake`, `dtc` and QEMU would build from source, and Zephyr's
+Python requirements don't build either (`ruamel.yaml.clib` on Python 3.15, `cbor2` on 3.13),
+so no SDK was installed. Jigworks itself installs and runs on 3.15. Its steps did what they
+should without a Zephyr: `check` printed the graph, `lab check` named the template's
+placeholders, `run` refused for want of the SDK (exit 2, through a daemon too). Fixed from it:
+`init`'s template named `/dev/serial/by-id/` ports, which a Mac lacks; without sysfs it names
+them `usb:CHANGE-ME` and says detection is Linux's. Also from this walk: the README asks for
+Python 3.12+ (Zephyr 4.5's `PYTHON_MINIMUM_REQUIRED`, which `jigworks check` now compares with
+the Python it runs on). The maintainer closed M6 with this result: a walk on a current Apple
+silicon Mac (builds and QEMU) is not done.
+
+### M6 closed (Dec 17 2026)
+
+Criterion 8 passed three runs in a row; criterion 9's review is done; the quickstart was walked
+on a clean Ubuntu machine, with boards on the Pi, and as a new macOS user (as far as that Mac
+allows).
 
 ### Criterion 9 (Dec 17 2026)
 

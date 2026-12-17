@@ -38,7 +38,8 @@ coordinator and no other services.
 
 **You need**, before starting the clock:
 
-* Linux for hardware (on macOS, builds and QEMU work; hardware is untested there), Python 3.11+.
+* Linux for hardware (on macOS, builds and QEMU work; hardware is untested there), Python 3.12+:
+  Zephyr's minimum (Jigworks alone needs 3.11; `jigworks check` warns if your Zephyr wants newer).
 * A working [Zephyr workspace and SDK](https://docs.zephyrproject.org/latest/develop/getting_started/index.html):
   `west build -b <your board> samples/hello_world` works.
 * Your app's repo. No app handy? Copy `zephyr/samples/hello_world` into a new git repo.

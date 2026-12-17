@@ -241,12 +241,13 @@ builds show on the Lenovo worker; the stations' view is unchanged.
 
 ### M6 · Demo-ready
 
-**Status (Dec 16 2026): started.** [Decision 0027](decisions/0027-the-demo.md) settles D63: a
+**Status (Dec 17 2026): done.** [Decision 0027](decisions/0027-the-demo.md) settles D63: a
 public HTTPS address for the coordinator (Tailscale Funnel on the bench, after a review of what
 it exposes); one new demo repository; the script cuts the power through the hub.
 Criterion 8 passed three runs in a row ([0027 section 9](decisions/0027-the-demo.md#9-results-dec-16-2026)); the
 quickstart on a clean Ubuntu machine, its board half on the Pi, and criterion 9's review are
-done; a clean macOS user is left.
+done. As a new macOS user, the old Intel Mac couldn't set up Zephyr; the maintainer closed M6
+with that ([0027](decisions/0027-the-demo.md#m6-closed-dec-17-2026)).
 
 - D63: the demo repo's GitHub Actions workflow, `tests/bench/demo.py` and its checklist.
 - `docs/quickstart.md` walked through from a clean machine, with only what the simple setup needs.

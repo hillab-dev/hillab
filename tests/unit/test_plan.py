@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -406,3 +407,43 @@ def test_share_lease_warns_only_where_nothing_is_leased(tmp_path):
     assert "share_lease_unused" not in warnings(shared)  # it has a lab variant
     lab_line = next(ln for ln in shared.splitlines() if "provider: lab" in ln)
     assert "share_lease_unused" in warnings(shared.replace(lab_line + "\n", ""))
+
+
+def _zephyr_wanting(root, version: str):
+    """A Zephyr checkout whose cmake/modules/python.cmake asks for ``version``."""
+    z = root / "zephyr"
+    (z / "cmake" / "modules").mkdir(parents=True)
+    (z / "cmake" / "modules" / "python.cmake").write_text(
+        f"# ...\nset(PYTHON_MINIMUM_REQUIRED {version})\n"
+    )
+    return z
+
+
+def test_zephyrs_python_minimum_is_read_from_its_cmake(tmp_path, monkeypatch):
+    from jigworks.build.systems import zephyr_python_minimum, zephyr_python_problem
+
+    z = _zephyr_wanting(tmp_path, "3.12")
+    assert zephyr_python_minimum(z) == (3, 12)
+    assert zephyr_python_minimum(tmp_path / "nowhere") is None
+    monkeypatch.setenv("ZEPHYR_BASE", str(z))
+    assert zephyr_python_problem(tmp_path, running=(3, 12, 0)) is None
+    assert zephyr_python_problem(tmp_path, running=(3, 13, 1)) is None
+    why = zephyr_python_problem(tmp_path, running=(3, 11, 9))
+    assert why and "3.11" in why and "3.12 or later" in why
+
+
+def test_check_warns_when_the_python_is_older_than_the_zephyr_wants(tmp_path, monkeypatch):
+    """`jigworks check` says so before a build fails on it (found walking the quickstart: the
+    README said 3.11+, Zephyr 4.5 wants 3.12)."""
+    from typer.testing import CliRunner
+
+    from jigworks.cli import app
+
+    newer = ".".join(map(str, (sys.version_info[0], sys.version_info[1] + 1)))
+    monkeypatch.setenv("ZEPHYR_BASE", str(_zephyr_wanting(tmp_path, newer)))
+    (tmp_path / "app").mkdir()
+    (tmp_path / "app" / "CMakeLists.txt").write_text("")
+    (tmp_path / "app" / "prj.conf").write_text("")
+    assert CliRunner().invoke(app, ["init", str(tmp_path), "--no-detect"]).exit_code == 0
+    r = CliRunner().invoke(app, ["check", str(tmp_path)])
+    assert "zephyr_python" in r.output and f"needs {newer} or later" in r.output, r.output

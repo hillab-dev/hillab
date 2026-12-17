@@ -92,8 +92,16 @@ def test_init_inventory_from_detected_boards_loads(tmp_path):
 
 
 def test_init_template_when_nothing_is_connected():
-    text, msgs = render_stations("nrf52840dk/nrf52840", None)
-    assert "CHANGE-ME" in text and msgs == []
+    text, msgs = render_stations("nrf52840dk/nrf52840", None, sysfs=True)
+    assert "/dev/serial/by-id/CHANGE-ME" in text and msgs == []
+
+
+def test_init_template_where_there_is_no_sysfs_names_ports_by_usb_serial():
+    """Found walking the quickstart as a new macOS user: the template named Linux's
+    /dev/serial/by-id, which a Mac doesn't have, and didn't say detection never ran."""
+    text, [msg] = render_stations("esp32s3_devkitc/esp32s3/procpu", None, sysfs=False)
+    assert "port: usb:CHANGE-ME" in text and "by-id" not in text
+    assert "usb:<the board's USB serial number>" in msg
 
 
 def test_udev_rule_names_the_hub():
@@ -119,9 +127,9 @@ def test_ports_switched_off_in_sysfs_without_uhubctl(tmp_path):
 def test_no_board_found_says_what_to_check(tmp_path):
     (tmp_path / "by-id").mkdir()
     det = detect(tmp_path / "by-id", tmp_path / "sys", uhubctl_output="")
-    _, [msg] = render_stations("nrf52840dk/nrf52840", det)
+    _, [msg] = render_stations("nrf52840dk/nrf52840", det, sysfs=True)
     assert "nrfutil device list" in msg and "jigworks init --force" in msg
-    _, [msg] = render_stations("esp32c3_devkitc/esp32c3", det)
+    _, [msg] = render_stations("esp32c3_devkitc/esp32c3", det, sysfs=True)
     assert "/dev/serial/by-id/" in msg
 
 

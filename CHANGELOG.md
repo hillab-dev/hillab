@@ -58,6 +58,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 
 ### Added
 
+- `jigworks check` warns (`zephyr_python`) when the Python running it is older than the Zephyr
+  it builds with accepts (`PYTHON_MINIMUM_REQUIRED` in its `cmake/modules/python.cmake`), before
+  `west build` refuses it. The README asks for Python 3.12+, Zephyr 4.5's minimum.
 - `dut.boot_to_shell()` for pytest tests on a Linux node: powers it on and boots it to a root
   shell, as the `ptest` runner does, then `dut.shell` (decision 0027, Phase 4 M6).
 - `tests/bench/demo.py`: the demo, run and checked end to end from a laptop (decision 0027).
@@ -227,6 +230,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   the step's code (`login_timeout`, `kernel_panic`, ...) is a station diagnosis, so the job is
   retried on a sibling and counts against the board. It was `test_error`: `broken`, but never
   retried and its step lost.
+- Without Linux's sysfs (macOS), `jigworks init`'s template names ports `usb:CHANGE-ME`, the form
+  that works there, and says detection didn't run; it named `/dev/serial/by-id/`, which a Mac
+  doesn't have (found walking the quickstart as a new macOS user, M6).
 - A station still holding `jigworks init`'s `CHANGE-ME` placeholders is refused as
   `bad_config` (the test's setup), naming what to fill in, and has nothing to tear down. Running
   before filling in the template tried the board three times as `device_gone` and raised its

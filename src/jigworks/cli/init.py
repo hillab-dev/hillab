@@ -227,9 +227,15 @@ def idf_chip(d: Path) -> str | None:
 NO_POWER = '{ driver: none }     # or { driver: uhubctl, hub: "1-1", port: 2 }'
 
 
-def render_stations(board: str, det: Detection | None) -> tuple[str, list[str]]:
+def render_stations(
+    board: str, det: Detection | None, sysfs: bool | None = None
+) -> tuple[str, list[str]]:
     """The inventory for ``board``: one station per detected board of its family, else a
-    template to fill in. Returns the text and messages for the user."""
+    template to fill in. Returns the text and messages for the user. ``sysfs``: whether this
+    machine has Linux's sysfs, which detection and ``/dev/serial/by-id`` need (default: look);
+    without it (macOS) the template names ports the way that works there, ``usb:<serial>``."""
+    if sysfs is None:
+        sysfs = Path("/sys/class/tty").is_dir()
     board_name = board.split("/")[0]
     family = board_family(board)
     found = [p for p in (det.ports if det else []) if p.family == family]
@@ -241,10 +247,18 @@ def render_stations(board: str, det: Detection | None) -> tuple[str, list[str]]:
             board_name=board_name,
             board=board,
             device=DEVICE[family].format(
-                serial="CHANGE-ME", port="/dev/serial/by-id/CHANGE-ME", chip=esp_chip(board)
+                serial="CHANGE-ME",
+                port="/dev/serial/by-id/CHANGE-ME" if sysfs else "usb:CHANGE-ME",
+                chip=esp_chip(board),
             ),
             power=NO_POWER,
         )
+        if not sysfs:
+            msgs.append(
+                "board detection reads Linux's sysfs, so lab/stations.yaml is a template here: "
+                "name each port as `usb:<the board's USB serial number>` "
+                "(`python -m serial.tools.list_ports -v` lists them)."
+            )
         if det is not None:
             check = {
                 "nrf": "`nrfutil device list` should list its J-Link",

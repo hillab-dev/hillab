@@ -86,6 +86,11 @@ def check(
             if problem:
                 code = "no_west_workspace" if name == "zephyr" else f"no_{name.replace('-', '_')}"
                 lp.diag("warning", code, problem)
+        if any(b.system == "zephyr" and b.command is None for b in lp.plan.builds):
+            from jigworks.build.systems import zephyr_python_problem
+
+            if problem := zephyr_python_problem(Path(lp.root).resolve()):
+                lp.diag("warning", "zephyr_python", problem)
     graphs: list[JobGraph] = []
     if lp.ok and lp.plan is not None:
         names = [event] if event else (list(lp.plan.events) or ["manual"])

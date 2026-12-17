@@ -23,6 +23,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -224,6 +225,45 @@ class Zephyr:
         if west_workspace(plan_root) is None:
             return NO_WORKSPACE_HELP.format(root=plan_root)
         return None
+
+
+_PYTHON_MINIMUM_RX = re.compile(r"^set\(PYTHON_MINIMUM_REQUIRED\s+([0-9]+(?:\.[0-9]+)*)\)", re.M)
+
+
+def zephyr_python_minimum(zephyr: Path) -> tuple[int, ...] | None:
+    """The oldest Python a Zephyr checkout's ``west build`` accepts: ``PYTHON_MINIMUM_REQUIRED``
+    in its ``cmake/modules/python.cmake`` (3.12 for Zephyr 4.5). None if it can't be read."""
+    try:
+        text = (zephyr / "cmake" / "modules" / "python.cmake").read_text()
+    except OSError:
+        return None
+    m = _PYTHON_MINIMUM_RX.search(text)
+    return tuple(int(x) for x in m.group(1).split(".")) if m else None
+
+
+def zephyr_python_problem(
+    plan_root: Path, running: tuple[int, ...] = tuple(sys.version_info[:3])
+) -> str | None:
+    """Why the Python running Jigworks (the one west's environment gives it: the quickstart
+    installs both together) is older than the Zephyr it would build with accepts, or None."""
+    from jigworks.build.provenance import west_workspace
+
+    if os.environ.get("ZEPHYR_BASE"):
+        zephyr = Path(os.environ["ZEPHYR_BASE"])
+    elif (ws := west_workspace(plan_root)) is not None:
+        zephyr = ws / "zephyr"
+    else:
+        return None  # no workspace: preflight says so
+    need = zephyr_python_minimum(zephyr)
+    if need is None or running[: len(need)] >= need:
+        return None
+    want = ".".join(map(str, need))
+    have = ".".join(map(str, running[:2]))
+    return (
+        f"this Python is {have}, and the Zephyr at {zephyr} needs {want} or later "
+        f"(PYTHON_MINIMUM_REQUIRED in cmake/modules/python.cmake): `west build` will refuse "
+        f"it. Install Jigworks and west together in a Python {want}+ environment"
+    )
 
 
 # ---------------------------------------------------------------------------------------- ESP-IDF
