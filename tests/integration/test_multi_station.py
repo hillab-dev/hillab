@@ -5,12 +5,12 @@ from __future__ import annotations
 
 import pytest
 
-from jigworks.plan.compile import Filters
-from jigworks.sched.engine import RunError
+from hillab.plan.compile import Filters
+from hillab.sched.engine import RunError
 from tests.integration.test_run import records, run
 
 PAIR_TEST = """\
-from jigworks import phase, test
+from hillab import phase, test
 
 
 @phase(kind="setup")
@@ -35,7 +35,7 @@ test = test("pair", phases=[flash, talk])
 
 
 def _project(project, requires: str, extra_node: bool = False) -> None:
-    plan = (project / "jigworks.yaml").read_text()
+    plan = (project / "hillab.yaml").read_text()
     plan = plan.replace(
         "tests:\n",
         "topologies:\n"
@@ -54,7 +54,7 @@ def _project(project, requires: str, extra_node: bool = False) -> None:
         "    variants:\n"
         f"      hw: {{ provider: lab, requires: {requires} }}\n"
     )
-    (project / "jigworks.yaml").write_text(plan)
+    (project / "hillab.yaml").write_text(plan)
     (project / "tests" / "pair.py").write_text(PAIR_TEST)
 
 
@@ -96,13 +96,13 @@ def test_multi_station_jobs_and_single_jobs_share_the_lab(project, home, fake_la
         project,
         "[{ role: central, board: nrf52840dk }, { role: peripheral, board: nrf52840dk }]",
     )
-    plan = (project / "jigworks.yaml").read_text()
+    plan = (project / "hillab.yaml").read_text()
     plan = plan.replace(
         "      hw: { provider: lab, requires: [{ role: central",
         "      again: { provider: lab, requires: { board: nrf52840dk } }\n"
         "      hw: { provider: lab, requires: [{ role: central",
     )
-    (project / "jigworks.yaml").write_text(plan)
+    (project / "hillab.yaml").write_text(plan)
     record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["pair", "smoke"]))
     tests = {j.key: j.status for j in record.jobs if j.kind == "test"}
     assert set(tests.values()) == {"passed"}, tests

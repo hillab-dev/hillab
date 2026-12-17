@@ -4,7 +4,7 @@
 D39–D48's defaults. Each milestone gets its detail when it starts, as in the
 [Phase 2b plan](phase2b_plan.md).
 
-Companion to the [specification](jigworks_specification.md) and the
+Companion to the [specification](hillab_specification.md) and the
 [Phase 2b review](decisions/0013-phase2b-review.md), whose borrow candidates and open items feed
 this plan.
 

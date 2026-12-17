@@ -1,4 +1,4 @@
-"""M5: stations behind `jigworks agent` (D18-D20), network faults, local/remote equivalence."""
+"""M5: stations behind `hillab agent` (D18-D20), network faults, local/remote equivalence."""
 
 from __future__ import annotations
 
@@ -10,17 +10,17 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.home import Config, HealthConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.remote import protocol
-from jigworks.remote.agent import station_json
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.station.drivers.base import DriverError
-from jigworks.station.drivers.fake import FakeBoard
-from jigworks.station.handle import open_station
-from jigworks.station.inventory import Inventory
+from hillab.home import Config, HealthConfig
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.remote import protocol
+from hillab.remote.agent import station_json
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import Engine, RunRequest
+from hillab.station.drivers.base import DriverError
+from hillab.station.drivers.fake import FakeBoard
+from hillab.station.handle import open_station
+from hillab.station.inventory import Inventory
 from tests.conftest import FIXTURES
 from tests.helpers.agent import loopback_agent
 
@@ -29,7 +29,7 @@ LOST = 3.0  # seconds without heartbeats before either side gives up (15 s in pr
 
 @pytest.fixture
 def short_lost(monkeypatch):
-    monkeypatch.setenv("JIGWORKS_AGENT_LOST_S", str(LOST))  # the test child process
+    monkeypatch.setenv("HILLAB_AGENT_LOST_S", str(LOST))  # the test child process
     monkeypatch.setattr(protocol, "LOST_S", LOST)
     monkeypatch.setattr(protocol, "HEARTBEAT_S", LOST / 3)
 
@@ -56,7 +56,7 @@ def run_hw(
 NETCUT = """\
 from pathlib import Path
 import os
-from jigworks import phase, test
+from hillab import phase, test
 
 
 @phase(kind="setup")
@@ -78,7 +78,7 @@ test = test("netcut", phases=[boot, wait_for_something])
 
 def add_netcut_test(project: Path) -> None:
     (project / "tests" / "netcut.py").write_text(NETCUT)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "tests:\n",
@@ -142,13 +142,13 @@ def test_driver_errors_cross_the_wire_unchanged(local_lab, tmp_path):
             FakeBoard("nrf-a").update(flash_failures=1)
             img = tmp_path / "zephyr.hex"
             img.write_text(":00000001FF\n")
-            from jigworks.station.drivers.base import FlashImage
+            from hillab.station.drivers.base import FlashImage
 
             with pytest.raises(DriverError) as e:
                 h.dut.flash(FlashImage.from_file(img))
             assert e.value.code == "flash_failed"
             FakeBoard("nrf-a").update(plugged=False)
-            from jigworks.station.drivers.base import DeviceGone
+            from hillab.station.drivers.base import DeviceGone
 
             with pytest.raises(DeviceGone) as e2:  # the same type as locally
                 h.dut.flash(FlashImage.from_file(img))
@@ -158,7 +158,7 @@ def test_driver_errors_cross_the_wire_unchanged(local_lab, tmp_path):
 
 
 def test_guardrail_refuses_before_uploading(local_lab, tmp_path):
-    from jigworks.station.drivers.base import FlashImage
+    from hillab.station.drivers.base import FlashImage
 
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         h = open_station(lb.inventory.get("fake-bench/nrf-a"))
@@ -175,18 +175,18 @@ def test_guardrail_refuses_before_uploading(local_lab, tmp_path):
 
 
 def test_station_is_locked_on_the_agent_host(local_lab, tmp_path):
-    from jigworks.station.lock import StationBusy, StationLock
+    from hillab.station.lock import StationBusy, StationLock
 
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         h = open_station(lb.inventory.get("fake-bench/nrf-a"))
-        with pytest.raises(StationBusy):  # e.g. `jigworks lab lease` on the bench host itself
+        with pytest.raises(StationBusy):  # e.g. `hillab lab lease` on the bench host itself
             StationLock(lb.agent.locks, "fake-bench/nrf-a").acquire()
         h.close()
         StationLock(lb.agent.locks, "fake-bench/nrf-a").acquire().release()
 
 
 def test_canary_runs_on_the_agent(local_lab, tmp_path):
-    from jigworks.station.canary import run_canary
+    from hillab.station.canary import run_canary
 
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         res = run_canary(lb.inventory.get("fake-bench/nrf-a"), tmp_path / "c")
@@ -199,7 +199,7 @@ def test_lab_check_runs_a_remote_stations_canary(local_lab, tmp_path):
     # its own, and used to find the station locked by the check's.
     from typer.testing import CliRunner
 
-    from jigworks.cli import app
+    from hillab.cli import app
 
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         r = CliRunner().invoke(
@@ -360,7 +360,7 @@ def _registration(lb, inv: Inventory) -> dict:
 
 
 def test_daemon_runs_jobs_on_a_registered_agent(project, home, local_lab, tmp_path):
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         d = Daemon(home, no_idle_canary(), None, poll=False)
@@ -411,8 +411,8 @@ def test_agent_back_is_in_the_station_history_and_survives_a_rebuild(home, local
     """``agent_back`` (no state change) goes to ``history.jsonl`` too, not only the index."""
     import json
 
-    from jigworks.records.index import Index
-    from jigworks.sched.state import SchedState
+    from hillab.records.index import Index
+    from hillab.sched.state import SchedState
 
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         d = Daemon(home, no_idle_canary(), None, poll=False)
@@ -486,8 +486,8 @@ def test_a_lease_ending_while_the_agent_is_lost_leaves_the_station_suspect(
 
 
 def test_a_station_busy_on_the_agent_host_is_not_scheduled(project, home, local_lab, tmp_path):
-    from jigworks.sched.client import DaemonClient
-    from jigworks.station.lock import StationLock
+    from hillab.sched.client import DaemonClient
+    from hillab.station.lock import StationLock
 
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         # something on the bench host itself (its own daemon, `lab lease`) holds nrf-a
@@ -522,7 +522,7 @@ def assert_spaced(got: list[tuple[float, str]], dues: list[float]) -> None:
 
 
 def test_console_playout_removes_network_jitter():
-    from jigworks.remote.client import Playout
+    from hillab.remote.client import Playout
 
     got: list[tuple[float, str]] = []
     dues: list[float] = []
@@ -546,7 +546,7 @@ def test_console_playout_removes_network_jitter():
 
 
 def test_mark_flushes_buffered_output():
-    from jigworks.remote.client import Playout
+    from hillab.remote.client import Playout
 
     got: list[str] = []
     po = Playout(lambda k, d: got.append(d), delay=5.0)
@@ -561,8 +561,8 @@ def _remote_console():
     import json
     from types import SimpleNamespace
 
-    from jigworks.remote.client import RemoteConsole
-    from jigworks.station.drivers.base import ActionLog
+    from hillab.remote.client import RemoteConsole
+    from hillab.station.drivers.base import ActionLog
 
     lease = SimpleNamespace(
         client=SimpleNamespace(ref=SimpleNamespace(name="a")),
@@ -589,7 +589,7 @@ def test_a_late_banner_does_not_hide_a_board_that_went_silent_after_the_command(
     # CI (remote mode): the boot banner left the board before the test's command but reached
     # the coordinator after it, so a hung firmware read as "answered something, then timed out"
     # (expect_timeout, a code failure at once) instead of silence (retried, then hang_confirmed).
-    from jigworks.station.drivers.base import ExpectTimeout
+    from hillab.station.drivers.base import ExpectTimeout
 
     con, stream = _remote_console()
     con.send("ping\n")
@@ -609,7 +609,7 @@ def test_a_late_banner_does_not_hide_a_board_that_went_silent_after_the_command(
 def test_console_playout_keeps_spacing_when_latency_drops():
     # Tailscale: the first chunks are slow, later ones fast. Re-estimating the clock offset
     # from the fastest chunk mid-stream bunched the ticks together (478 ms for 500 ms).
-    from jigworks.remote.client import Playout
+    from hillab.remote.client import Playout
 
     got: list[tuple[float, str]] = []
     dues: list[float] = []
@@ -634,7 +634,7 @@ def test_console_playout_keeps_spacing_when_latency_drops():
 def test_a_station_being_torn_down_is_not_reported_busy(local_lab, tmp_path, monkeypatch):
     # The agent drops a lease, tears it down, then frees the lock: a heartbeat in between
     # mustn't tell the coordinator something else on the host holds the board.
-    import jigworks.sched.executor as executor
+    import hillab.sched.executor as executor
 
     seen: list[list[str]] = []
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
@@ -672,7 +672,7 @@ def test_an_edited_station_on_the_agent_reaches_the_coordinator(home, local_lab,
 def test_console_response_time_through_an_agent_is_the_boards(local_lab, tmp_path):
     """matched_at - sent_at measures the board, not the playout delay or the network: the
     timing test's ping round trip read ~290 ms through the Pi's agent, all of it playout."""
-    from jigworks.station.drivers.fake import FakeBoard
+    from hillab.station.drivers.fake import FakeBoard
 
     FakeBoard("nrf-a").update(responses={"ping": "pong"})
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
@@ -697,8 +697,8 @@ def test_console_response_time_through_an_agent_is_the_boards(local_lab, tmp_pat
 def test_agents_send_their_host_profile(home, local_lab, tmp_path, monkeypatch):
     """Decision 0009, step 3: the coordinator keeps each agent's host profile (for status and
     for check) and writes it down only when it changes."""
-    from jigworks import placement
-    from jigworks.remote.registry import read_profiles
+    from hillab import placement
+    from hillab.remote.registry import read_profiles
 
     pi = {"os": "linux", "arch": "aarch64", "emulates": [], "access": ["usb"], "tools": {}}
     monkeypatch.setattr(placement, "probe_profile", lambda tools=(): dict(pi))
@@ -708,7 +708,7 @@ def test_agents_send_their_host_profile(home, local_lab, tmp_path, monkeypatch):
         try:
             from fastapi.testclient import TestClient
 
-            from jigworks.api.app import create_app
+            from hillab.api.app import create_app
 
             api = TestClient(create_app(d, tcp=False))  # through the API, as an agent does
             body = {**_registration(lb, local_lab), "profile": lb.agent.profile()}
@@ -725,7 +725,7 @@ def test_agents_send_their_host_profile(home, local_lab, tmp_path, monkeypatch):
 
 def test_instruments_and_slots_go_through_the_generic_call(local_lab, tmp_path):
     """Decision 0021: an instrument the coordinator has no class for, called on the agent."""
-    from jigworks.station.inventory import Instrument
+    from hillab.station.inventory import Instrument
 
     st = local_lab.get("fake-bench/nrf-a")
     st.instruments.append(
@@ -760,7 +760,7 @@ def test_a_station_whose_agent_lacks_its_driver_is_not_leased(project, home, loc
     """Decision 0021: the agent's profile says which drivers it has. A station naming one it
     lacks gets no job: the job is unschedulable (the lab's fault), naming the driver, instead
     of failing on the agent as the test's."""
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         d = Daemon(home, no_idle_canary(), None, poll=False)
@@ -782,8 +782,8 @@ def test_a_station_whose_agent_lacks_its_driver_is_not_leased(project, home, loc
             (diag,) = [x for x in rec.diagnoses if x.code == "unschedulable"]
             assert "agent bench1 has no power.fake driver installed" in diag.message
             # what `lab show` and `lab check` say of it on the coordinator
-            from jigworks.remote.registry import read_profiles
-            from jigworks.station.drivers import missing_on_agent
+            from hillab.remote.registry import read_profiles
+            from hillab.station.drivers import missing_on_agent
 
             assert d.inventory is not None
             st = d.inventory.get("fake-bench/nrf-a")
@@ -813,8 +813,8 @@ def test_a_canary_ends_a_lease_whose_heartbeats_stopped(local_lab, tmp_path, sho
 def test_dut_shell_runs_on_the_agent(local_lab, tmp_path, monkeypatch):
     """Decision 0025: the agent has the board's link, so the shell's calls run there; files
     go up as artifacts and come back as bytes; a driver error keeps its code."""
-    from jigworks.station.handle import Node
-    from jigworks.station.linux import Result
+    from hillab.station.handle import Node
+    from hillab.station.linux import Result
 
     calls = []
 

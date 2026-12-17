@@ -13,7 +13,7 @@ import re
 import shlex
 import threading
 
-from jigworks.station.drivers.base import Console
+from hillab.station.drivers.base import Console
 
 UBOOT = (
     "U-Boot SPL 2025.04-g99518e6b6f20 (Feb 02 2026 - 05:52:54 +0000)\r\n"
@@ -138,9 +138,9 @@ class FakeBoard:
                     self.say("## Loading kernel from FIT Image\r\nStarting kernel ...\r\n")
                     self.say(KERNEL)
                     if self.recovery == "no-usbnet":
-                        self.say("JW-RECOVERY-FAILED: usbnet\r\nJW-RECOVERY-READY 6.18.54\r\n")
+                        self.say("HL-RECOVERY-FAILED: usbnet\r\nHL-RECOVERY-READY 6.18.54\r\n")
                     if self.recovery == "ready":
-                        self.say("JW-RECOVERY-READY 6.18.54-lts-next\r\n")
+                        self.say("HL-RECOVERY-READY 6.18.54-lts-next\r\n")
                     self.state = "recovery"
             elif text.startswith("fastboot") and not self.usb:
                 self.say(
@@ -163,12 +163,12 @@ class FakeBoard:
             self.say(self._run(text))
 
     def _run(self, text: str) -> str:
-        m = re.match(r"^(?P<cmd>.*); echo (?P<marker>JW-RC-\d+)=\$\?$", text)
-        prompt = "JW-SHELL# "
-        if text.startswith("ptest-runner") and text.endswith("; echo JW-PTEST-RC=$?"):
+        m = re.match(r"^(?P<cmd>.*); echo (?P<marker>HL-RC-\d+)=\$\?$", text)
+        prompt = "HL-SHELL# "
+        if text.startswith("ptest-runner") and text.endswith("; echo HL-PTEST-RC=$?"):
             self.ptest_cmds.append(text)
             out = self.ptest_output.replace("\n", "\r\n")
-            return out + f"JW-PTEST-RC={self.ptest_rc}\r\n" + prompt
+            return out + f"HL-PTEST-RC={self.ptest_rc}\r\n" + prompt
         if text.startswith("dmesg -n 1; PS1="):
             return prompt
         if not m:

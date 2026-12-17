@@ -20,14 +20,14 @@ from pathlib import Path
 
 import pytest
 
-import jigworks.sched.executor as executor
-from jigworks.plan.compile import Filters
-from jigworks.station import children
+import hillab.sched.executor as executor
+from hillab.plan.compile import Filters
+from hillab.station import children
 from tests.integration import test_bsim, test_native_sim
 from tests.integration.test_bsim import fake_bsim as fake_bsim  # the fixture
 from tests.integration.test_run import records, run
 
-# native_sim and bsim run on a Linux host only (Jigworks refuses them elsewhere): the endings
+# native_sim and bsim run on a Linux host only (HIL Lab refuses them elsewhere): the endings
 # test drives fake simulators through the real providers, so it runs where they can. The
 # ledger's own tests run everywhere.
 linux_only = pytest.mark.skipif(
@@ -39,7 +39,7 @@ ENDINGS = ("pass", "fail", "timeout", "kill")
 # Each node is started, then the test ends the way its seed says.
 ENDING = """
 import time
-from jigworks import phase, test
+from hillab import phase, test
 
 ROLES = {roles!r}
 ENDINGS = ("pass", "fail", "timeout", "kill")
@@ -76,7 +76,7 @@ test = test("ending", phases=[start, end])
 
 def _fifo_dirs() -> set[str]:
     fifos = Path("/tmp") / f"bs_{getpass.getuser()}"
-    return {p.name for p in fifos.glob("jw_*")} if fifos.exists() else set()
+    return {p.name for p in fifos.glob("hl_*")} if fifos.exists() else set()
 
 
 def _leftovers(roots: list[Path], fifos_before: set[str]) -> list[str]:
@@ -97,10 +97,10 @@ def _setup(provider, project, monkeypatch):
         test_native_sim._project(project)
         roles, test_file = ("client", "server"), "pair.py"
     (project / "tests" / test_file).write_text(ENDING.format(roles=roles))
-    plan = (project / "jigworks.yaml").read_text()
+    plan = (project / "hillab.yaml").read_text()
     assert "timeout: 30s" in plan  # the test's own; shortened here so the endings come quickly
     plan = plan.replace("timeout: 30s", "timeout: 3s")
-    (project / "jigworks.yaml").write_text(plan)
+    (project / "hillab.yaml").write_text(plan)
     return test_file.removesuffix(".py")
 
 
@@ -155,7 +155,7 @@ def test_an_engine_sweeps_what_a_dead_one_left(tmp_path, home, fake_lab):
         )
         + "\n"
     )
-    from jigworks.sched.engine import Engine
+    from hillab.sched.engine import Engine
 
     Engine(home, inventory=fake_lab)
     deadline = time.monotonic() + 5

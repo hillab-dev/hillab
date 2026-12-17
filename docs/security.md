@@ -1,8 +1,8 @@
 # Security and trust
 
-**Jigworks runs code on your machine and your boards.** Most of what it runs is your own:
+**HIL Lab runs code on your machine and your boards.** Most of what it runs is your own:
 firmware and tests from your repo's branches. Since 0.3 it can also run pull requests, and a
-pull request from someone else's fork is code you haven't read. This page is what Jigworks
+pull request from someone else's fork is code you haven't read. This page is what HIL Lab
 does about that, and what it doesn't.
 
 ## Who is trusted (decision D17)
@@ -19,8 +19,8 @@ does about that, and what it doesn't.
 * PRs only run with `repos[].pull_requests: true` **and** an `events.pr` in the plan on the
   default branch: a fork can't opt a repo in by editing its own copy of the plan.
 * **Approval is per commit.** A maintainer (someone with write access) reviews the commit, then
-  comments `/jigworks approve <sha>` on the PR (the command must name the commit, so a push that
-  lands while they type isn't approved by accident) or runs `jigworks approve <sha>` (the `lab`
+  comments `/hillab approve <sha>` on the PR (the command must name the commit, so a push that
+  lands while they type isn't approved by accident) or runs `hillab approve <sha>` (the `lab`
   scope over TCP). The commit reruns as `approved`; a new push needs a new approval.
   Approvals are kept in `<home>/approvals.json`.
 * An untrusted run's held jobs are `skipped` with reason `pending_approval`; the run is
@@ -72,17 +72,17 @@ toward its bench host. Udev rules that ignore unexpected device classes contain 
 ## Environments
 
 * **Every run** loses the daemon's own secrets: the variables `config.yaml` reads with
-  `env:NAME` (forge tokens, chat webhook URLs, webhook secrets), `JIGWORKS_INDEX_URL` (it
-  can hold a database password) and `JIGWORKS_AGENT_TOKEN` (an agent's or worker's own token).
+  `env:NAME` (forge tokens, chat webhook URLs, webhook secrets), `HILLAB_INDEX_URL` (it
+  can hold a database password) and `HILLAB_AGENT_TOKEN` (an agent's or worker's own token).
   Builds and tests never need them.
 * **Untrusted and approved runs** get an allowlist only: `PATH`, `HOME`, locale, `ZEPHYR_*`,
-  `IDF_*`, toolchain paths, `JIGWORKS_*` and whatever `trust.env_allow` adds; then anything named
+  `IDF_*`, toolchain paths, `HILLAB_*` and whatever `trust.env_allow` adds; then anything named
   like a secret (`*TOKEN*`, `*SECRET*`, `*PASSW*`, `*_KEY`, `*AUTH*`, ...) is dropped even if a
   pattern allowed it. `SSH_AUTH_SOCK` is not passed, so fork code can't use your SSH agent.
 
 ## Boards: flash guardrails
 
-Before any flash (a test's, a canary's, one from `jigworks lab lease`), Jigworks refuses images
+Before any flash (a test's, a canary's, one from `hillab lab lease`), HIL Lab refuses images
 that would lock or permanently change the part:
 
 * Intel HEX data in nRF52 `UICR.APPROTECT`, nRF53/nRF91 `APPROTECT`, `SECUREAPPROTECT` and
@@ -103,7 +103,7 @@ After every job and lease, stations with a canary are reflashed with it
 ## The daemon and its API
 
 * The API is a Unix socket readable only by its owner (mode 0600). The TCP listener
-  (`api.listen`) is off by default; when on, a request needs a token (`jigworks token`),
+  (`api.listen`) is off by default; when on, a request needs a token (`hillab token`),
   stored hashed in `tokens.json` (mode 0600) with scopes `read`, `submit`, `lab`, `agent`,
   `admin`, or a person's login session. What answers without one is listed in
   [Deploying](deploying.md#exposing-the-whole-api). It speaks plain HTTP: put TLS in front with a reverse proxy (e.g. Caddy) if it leaves the host.
@@ -113,11 +113,11 @@ After every job and lease, stations with a canary are reflashed with it
 * Webhooks need the repo's `webhook_secret` (HMAC for GitHub and Forgejo/Gitea, the token header
   for GitLab). A verified push only makes the daemon poll the repo, so a webhook can't start
   anything polling wouldn't.
-* An override (`jigworks override`) is refused unless every failed or broken job has only
+* An override (`hillab override`) is refused unless every failed or broken job has only
   station diagnoses; the run records who and why.
 * `/healthz` and `/readyz` need no token, like `/hooks`; they answer with a status and codes
   (`starting`, `stopping`, `index`, `audit`), never a message.
-* A backup (`jigworks backup`) holds tokens' hashes, agents' keys and secrets' values (unless
+* A backup (`hillab backup`) holds tokens' hashes, agents' keys and secrets' values (unless
   `--no-secrets`): encrypt it before it leaves the machine (`age`, `gpg`). It never holds the
   index. A restore refuses links, absolute names, `..` and devices in the archive and checks
   every file's hash before anything moves into place ([Deploying](deploying.md#restore)).
@@ -157,8 +157,8 @@ After every job and lease, stations with a canary are reflashed with it
 * An agent's (or worker's) name belongs to the token that first registered it
   (`<home>/agents/<name>.owner.json`); no other token can take it over. A name the coordinator
   already knows with no owner (from before owners were kept, or registered over the Unix
-  socket) is refused to every token until an operator runs `jigworks agent adopt NAME --token
-  TOKEN` on the coordinator; `jigworks agent disown NAME` unbinds one. Both are audited.
+  socket) is refused to every token until an operator runs `hillab agent adopt NAME --token
+  TOKEN` on the coordinator; `hillab agent disown NAME` unbinds one. Both are audited.
 * A worker with a restricted token takes only what that token may act for: with `projects`,
   those projects' runs; with `labs`, tests on those labs' stations and builds and simulations of
   the projects those labs allow. It never takes a run from a local directory.
@@ -171,7 +171,7 @@ After every job and lease, stations with a canary are reflashed with it
 
 ## Forge tokens and chat webhooks
 
-Forge tokens (`repos[].forge.token`) need only what Jigworks uses:
+Forge tokens (`repos[].forge.token`) need only what HIL Lab uses:
 
 * **GitHub** fine-grained token on the one repo: **Commit statuses: write**, **Pull requests:
   write**, and **Metadata: read** (to check a PR author's or approver's write access).

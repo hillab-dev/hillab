@@ -15,12 +15,12 @@ examples run here instead, nightly::
   submitted to that home's daemon, which leases the bench's two nRF52840 DKs. Both tests must
   pass; their stations and measurements are reported.
 * A coordinator under the system unit (its home the service user's only) instead: ``--lab-admin
-  jigworks-admin`` submits through that wrapper (``enqueue --plan-root``), and ``--lab-url`` with
+  hillab-admin`` submits through that wrapper (``enqueue --plan-root``), and ``--lab-url`` with
   ``--lab-token-file`` (a read token) follows the run over HTTP. The daemon must be able to read
   this checkout (a ``BindReadOnlyPaths=`` drop-in; docs/deploying.md).
 
 The environment needs what the examples' builds and simulators need: ZEPHYR_BASE, the Zephyr
-SDK, BSIM_OUT_PATH and BSIM_COMPONENTS_PATH, and the network helper (``jigworks netns
+SDK, BSIM_OUT_PATH and BSIM_COMPONENTS_PATH, and the network helper (``hillab netns
 install``). Exit code 0 when everything passed and replayed.
 """
 
@@ -35,12 +35,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-from jigworks.home import Home
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.client import DaemonClient
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.sched.repro import last_attempt, replay_differences
+from hillab.home import Home
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.sched.client import DaemonClient
+from hillab.sched.engine import Engine, RunRequest
+from hillab.sched.repro import last_attempt, replay_differences
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -78,7 +78,7 @@ def run_on_lab(
     token: str | None = None,
 ) -> tuple[dict, bool]:
     """Submit a plan's hardware tests to the coordinator's daemon and wait for the run: over its
-    home's socket, or through ``admin`` (``jigworks-admin``) and followed at ``url``."""
+    home's socket, or through ``admin`` (``hillab-admin``) and followed at ``url``."""
     if admin is not None:
         import shlex
         import subprocess
@@ -135,7 +135,7 @@ def main() -> int:
     ap.add_argument(
         "--lab-home", type=Path, help="the coordinator's home: also run ble-link on the bench"
     )
-    ap.add_argument("--lab-admin", help="submit through this command, e.g. jigworks-admin")
+    ap.add_argument("--lab-admin", help="submit through this command, e.g. hillab-admin")
     ap.add_argument("--lab-url", help="with --lab-admin: the coordinator's API, to follow the run")
     ap.add_argument("--lab-token-file", type=Path, help="with --lab-url: a read token's file")
     args = ap.parse_args()
@@ -146,7 +146,7 @@ def main() -> int:
             sys.exit(f"{var} is not set (see the docstring)")
     scratch = None
     if args.home is None:
-        scratch = Path(tempfile.mkdtemp(prefix="jw-nightly-"))
+        scratch = Path(tempfile.mkdtemp(prefix="hl-nightly-"))
     home = Home.resolve(args.home or scratch / "home").ensure()  # type: ignore[operator]
     report: dict = {"ok": True}
 

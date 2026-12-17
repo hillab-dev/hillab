@@ -3,11 +3,11 @@
 # Public: forge webhooks only; every other path answers 404 on this name.
 hooks.example.com {
 	handle /hooks {
-		# forge webhooks are small; the body reaches Jigworks unchanged (it checks the signature)
+		# forge webhooks are small; the body reaches HIL Lab unchanged (it checks the signature)
 		request_body {
 			max_size 5MB
 		}
-		reverse_proxy jigworks:8470
+		reverse_proxy hillab:8470
 	}
 	handle {
 		respond 404
@@ -20,5 +20,5 @@ hooks.example.com {
 ci.example.com {
 	@outside not remote_ip private_ranges
 	respond @outside 404
-	reverse_proxy jigworks:8470
+	reverse_proxy hillab:8470
 }

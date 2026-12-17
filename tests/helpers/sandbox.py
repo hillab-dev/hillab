@@ -16,12 +16,12 @@ from typing import Any
 import uvicorn
 from fastapi import FastAPI
 
-from jigworks.home import SandboxConfig
-from jigworks.remote.grants import Grants
-from jigworks.remote.proxy import add_station_proxy
-from jigworks.remote.workerclient import WorkerClient
-from jigworks.service.workers.sandbox import Prepared, Sandbox
-from jigworks.station.inventory import Inventory
+from hillab.home import SandboxConfig
+from hillab.remote.grants import Grants
+from hillab.remote.proxy import add_station_proxy
+from hillab.remote.workerclient import WorkerClient
+from hillab.service.workers.sandbox import Prepared, Sandbox
+from hillab.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
 
 
@@ -38,7 +38,7 @@ class FakeBackend:
     def check(self) -> None:
         pass
 
-    def prepare(self, image: str, *, jigworks: bool) -> Prepared:
+    def prepare(self, image: str, *, hillab: bool) -> Prepared:
         return Prepared("fake-image", image)
 
     def adopt(self, image: str) -> Prepared:
@@ -68,7 +68,7 @@ class FakeSandbox(Sandbox):
         return str(relay_dir / "coordinator.sock")
 
     def runtime_for(self, runtime: Any, system: str | None = None) -> Any:
-        from jigworks.plan.models import ContainerRuntime
+        from hillab.plan.models import ContainerRuntime
 
         return ContainerRuntime(image="fake-image", engine="docker")  # the stub's (stub_engine)
 
@@ -160,7 +160,7 @@ def engine_kwargs(root: Path) -> Iterator[dict[str, Any]]:
 
 def register_worker(d: Any, lb: Any, runs: tuple[str, ...] = ("tests", "sims")) -> None:
     """Register a sandboxed loopback worker with a daemon (as its heartbeat would)."""
-    from jigworks.remote import protocol
+    from hillab.remote import protocol
 
     d.register_agent(
         {

@@ -9,12 +9,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from jigworks.home import Config, LabConfig, RepoConfig, SchedulingConfig
-from jigworks.records.index import Index
-from jigworks.sched import holds, picking
-from jigworks.sched.state import SchedState
-from jigworks.sched.stations import StationBook
-from jigworks.service.fairshare import LOCAL, FairShare, rank
+from hillab.home import Config, LabConfig, RepoConfig, SchedulingConfig
+from hillab.records.index import Index
+from hillab.sched import holds, picking
+from hillab.sched.state import SchedState
+from hillab.sched.stations import StationBook
+from hillab.service.fairshare import LOCAL, FairShare, rank
 
 A, B = "https://example.com/acme/a.git", "https://example.com/acme/b.git"
 H = 3600.0
@@ -100,7 +100,7 @@ def test_the_seed_decays_attempts_from_when_they_ended():
     fair = FairShare(_config(), clock=clock, wall=lambda: wall)
     from datetime import UTC, datetime
 
-    from jigworks.util.timefmt import iso
+    from hillab.util.timefmt import iso
 
     def started(ago: float) -> str:
         return iso(datetime.fromtimestamp(wall - ago, UTC))
@@ -335,8 +335,8 @@ def test_a_job_waits_only_on_the_stations_it_would_take(tmp_path, fake_lab, monk
 
 
 def test_a_pre_lease_canary_is_charged_to_nobody(project, home, fake_lab, monkeypatch):
-    from jigworks.plan.compile import Filters
-    from jigworks.sched.engine import Engine, RunRequest
+    from hillab.plan.compile import Filters
+    from hillab.sched.engine import Engine, RunRequest
 
     cfg = _config()
     engine = Engine(home, cfg, inventory=fake_lab)
@@ -438,7 +438,7 @@ def test_a_run_claimed_in_between_is_not_claimed_twice(index_location):
 
 
 def test_station_usage_round_trips_through_rebuild(project, home, fake_lab):
-    from jigworks.sched.engine import Engine, RunRequest
+    from hillab.sched.engine import Engine, RunRequest
 
     idx = Index(home.index_location)
     engine = Engine(home, inventory=fake_lab, index=idx)

@@ -5,15 +5,15 @@ from pathlib import Path
 
 import pytest
 
-from jigworks import Measurement, PhaseResult, measures, phase, test, units
-from jigworks.plan.models import Limit
-from jigworks.records.models import TestRecord
-from jigworks.station.drivers.base import ActionLog, DeviceGone, DriverError, ExpectTimeout
-from jigworks.station.handle import StationHandle
-from jigworks.testkit.context import TestContext
-from jigworks.testkit.diagnosers import Diagnosis, status_from
-from jigworks.testkit.measurement import evaluate
-from jigworks.testkit.runner import run_test
+from hillab import Measurement, PhaseResult, measures, phase, test, units
+from hillab.plan.models import Limit
+from hillab.records.models import TestRecord
+from hillab.station.drivers.base import ActionLog, DeviceGone, DriverError, ExpectTimeout
+from hillab.station.handle import StationHandle
+from hillab.testkit.context import TestContext
+from hillab.testkit.diagnosers import Diagnosis, status_from
+from hillab.testkit.measurement import evaluate
+from hillab.testkit.runner import run_test
 
 
 def ctx(tmp_path: Path) -> TestContext:
@@ -249,7 +249,7 @@ def ble_adv(t):
 
 
 def test_a_failing_subtest_does_not_stop_the_rest(tmp_path):
-    from jigworks import subtest
+    from hillab import subtest
 
     out, status = run(
         tmp_path,
@@ -279,7 +279,7 @@ def test_a_failing_subtest_does_not_stop_the_rest(tmp_path):
 
 
 def test_checkpoint_stops_after_a_failed_subtest(tmp_path):
-    from jigworks import checkpoint, subtest
+    from hillab import checkpoint, subtest
 
     out, status = run(
         tmp_path,
@@ -298,14 +298,14 @@ def test_checkpoint_stops_after_a_failed_subtest(tmp_path):
 
 
 def test_checkpoint_passes_when_nothing_failed(tmp_path):
-    from jigworks import checkpoint, subtest
+    from hillab import checkpoint, subtest
 
     out, status = run(tmp_path, subtest("ble", [ble_adv]), checkpoint(), after)
     assert status == "passed" and results(out) == [("ble_adv", "continue"), ("after", "continue")]
 
 
 def test_nested_subtests_and_stop(tmp_path):
-    from jigworks import subtest
+    from hillab import subtest
 
     @phase
     def halt(t):
@@ -328,7 +328,7 @@ def test_nested_subtests_and_stop(tmp_path):
 
 
 def test_subtests_hold_main_phases_only():
-    from jigworks import subtest
+    from hillab import subtest
 
     with pytest.raises(ValueError, match="inside subtest"):
         test("t", [subtest("s", [teardown])])
@@ -355,7 +355,7 @@ def vbus(*a, **kw):
 def test_monitor_samples_during_the_phase(tmp_path):
     import time
 
-    from jigworks import monitors
+    from hillab import monitors
 
     @phase
     @monitors(vbus(), volts([5.0, 5.1, 4.9]), period="20ms")
@@ -378,7 +378,7 @@ def test_monitor_samples_during_the_phase(tmp_path):
 def test_one_bad_sample_fails_the_phase(tmp_path):
     import time
 
-    from jigworks import monitors
+    from hillab import monitors
 
     @phase
     @monitors(vbus(), volts([5.0, 5.0, 4.5, 5.0]), period="10ms")
@@ -396,7 +396,7 @@ def test_one_bad_sample_fails_the_phase(tmp_path):
 def test_marginal_samples_and_plan_limits(tmp_path):
     import time
 
-    from jigworks import monitors
+    from hillab import monitors
 
     @phase
     # marginal first (a slow runner may take one sample in 50 ms) and last (the second run
@@ -422,7 +422,7 @@ def test_marginal_samples_and_plan_limits(tmp_path):
 def test_a_sampling_error_is_diagnosed(tmp_path, err, kind_, status_):
     import time
 
-    from jigworks import monitors
+    from hillab import monitors
 
     calls = []
 
@@ -447,7 +447,7 @@ def test_monitors_stop_when_the_phase_fails(tmp_path):
     import threading
     import time
 
-    from jigworks import monitors
+    from hillab import monitors
 
     calls = []
 
@@ -466,7 +466,7 @@ def test_monitors_stop_when_the_phase_fails(tmp_path):
 
 
 def test_a_name_both_measured_and_monitored_is_rejected():
-    from jigworks import monitors
+    from hillab import monitors
 
     with pytest.raises(ValueError, match="both measures and monitors"):
 
@@ -480,7 +480,7 @@ def test_a_name_both_measured_and_monitored_is_rejected():
 
 
 def test_monitors_count_as_declared_for_plan_limits():
-    from jigworks import monitors
+    from hillab import monitors
 
     @phase
     @monitors(vbus(), lambda t: 5.0)
@@ -509,7 +509,7 @@ def test_fail_and_continue_fails_the_phase_and_goes_on(tmp_path):
 
 
 def test_a_checkpoint_sees_a_fail_and_continue(tmp_path):
-    from jigworks import checkpoint
+    from hillab import checkpoint
 
     @phase
     def soft(t):

@@ -1,9 +1,9 @@
-# jigworks-shelly: an outside driver package
+# hillab-shelly: an outside driver package
 
-Jigworks drivers for a Shelly Gen2+ smart plug (Plus Plug US, Plug US Gen4, and other
+HIL Lab drivers for a Shelly Gen2+ smart plug (Plus Plug US, Plug US Gen4, and other
 plugs with a `switch:0` and a power meter), packaged on their own, as a lab's own drivers
-would be ([decision 0021](../../docs/decisions/0021-open-drivers.md)). Jigworks doesn't
-import it. It registers two drivers in the `jigworks.drivers` entry-point group:
+would be ([decision 0021](../../docs/decisions/0021-open-drivers.md)). HIL Lab doesn't
+import it. It registers two drivers in the `hillab.drivers` entry-point group:
 
 * `power.shelly`: the plug's relay as a device's power: `on`, `off`, and `cycle`, with
   `off_time` seconds off.
@@ -19,7 +19,7 @@ On the host whose agent serves the station (the coordinator doesn't need it):
 
 ```sh
 uv pip install /path/to/examples/driver-shelly     # or pip install, into the agent's venv
-jigworks lab drivers                               # lists power.shelly and meter.shelly
+hillab lab drivers                               # lists power.shelly and meter.shelly
 ```
 
 Restart the agent so it reports the new drivers to the coordinator.
@@ -51,7 +51,7 @@ Give the plug a fixed address (a DHCP reservation) and, on a shared network, a p
 
 ## Tests
 
-From the Jigworks repository's root, with the package installed:
+From the HIL Lab repository's root, with the package installed:
 
 ```sh
 uv pip install -e examples/driver-shelly

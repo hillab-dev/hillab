@@ -3,7 +3,7 @@
 Status: accepted by the maintainer (Dec 14 2026), in answer to the
 [drift audit](../audits/2026-12-14-drift.md) (section 12, all 24 questions). Sets the identity
 and scope of the [Phase 4 plan](../phase4_plan.md). Amends the
-[specification](../jigworks_specification.md)'s summary, goals, stance on upstreams and roadmap;
+[specification](../hillab_specification.md)'s summary, goals, stance on upstreams and roadmap;
 the spec text itself changes in Phase 4's M0.
 
 ## Why

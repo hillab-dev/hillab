@@ -182,7 +182,7 @@
       "type": "object"
     }
   },
-  "$id": "https://jigworks.dev/schemas/v1/jobgraph.schema.json",
+  "$id": "https://hillab.dev/schemas/v1/jobgraph.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "event": {

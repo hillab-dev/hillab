@@ -4,8 +4,8 @@ import time
 
 import pytest
 
-from jigworks.station.drivers.base import DriverError
-from jigworks.station.drivers.gpio import EdgeTimeout, FakeGpio
+from hillab.station.drivers.base import DriverError
+from hillab.station.drivers.gpio import EdgeTimeout, FakeGpio
 
 LINES = {
     "button": {"line": 17, "direction": "out"},
@@ -91,7 +91,7 @@ def test_gpiod_requests_open_drain_outputs(monkeypatch):
     import sys
     import types
 
-    from jigworks.station.drivers.gpio import GpiodGpio
+    from hillab.station.drivers.gpio import GpiodGpio
 
     line = types.SimpleNamespace(
         **{
@@ -129,7 +129,7 @@ def test_gpiod_requests_open_drain_outputs(monkeypatch):
 
 
 def test_edge_timeout_is_the_codes_fault():
-    from jigworks.testkit.diagnosers import diagnose_exception
+    from hillab.testkit.diagnosers import diagnose_exception
 
     d = diagnose_exception(EdgeTimeout("led", "rising", 0.1), "p", "main", True)
     assert (d.code, d.kind) == ("edge_timeout", "code")
@@ -138,7 +138,7 @@ def test_edge_timeout_is_the_codes_fault():
 def test_agent_runs_instrument_calls_alongside_board_ops():
     import threading
 
-    from jigworks.remote.agent import AgentSession
+    from hillab.remote.agent import AgentSession
 
     lease = AgentSession.__new__(AgentSession)  # only the operation bookkeeping
     lease.ops = threading.Lock()

@@ -1,5 +1,5 @@
 """Runners open to plug-ins (decision 0025, section 6): a runner a package registers under
-``jigworks.runners`` runs like a built-in one; check reports one that isn't installed."""
+``hillab.runners`` runs like a built-in one; check reports one that isn't installed."""
 
 from __future__ import annotations
 
@@ -8,14 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.home import Config, HealthConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.runners import registry
-from jigworks.sched.engine import Engine, RunRequest
+from hillab.home import Config, HealthConfig
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.runners import registry
+from hillab.sched.engine import Engine, RunRequest
 
 RUNNER = """
-from jigworks.records.models import CaseRecord
+from hillab.records.models import CaseRecord
 
 
 class EchoRunner:
@@ -48,7 +48,7 @@ def plugin(tmp_path, monkeypatch):
         "Metadata-Version: 2.1\nName: echo-runner\nVersion: 0.1\n"
     )
     (site / "echo_runner-0.1.dist-info" / "entry_points.txt").write_text(
-        "[jigworks.runners]\necho = echo_runner:EchoRunner\nmislabelled = echo_runner:Broken\n"
+        "[hillab.runners]\necho = echo_runner:EchoRunner\nmislabelled = echo_runner:Broken\n"
         "missing = no_such_module:Runner\n"
     )
     monkeypatch.syspath_prepend(str(site))
@@ -61,7 +61,7 @@ def plugin(tmp_path, monkeypatch):
 
 
 def add_echo(project: Path, args: str) -> None:
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "tests:\n",
@@ -75,7 +75,7 @@ def add_echo(project: Path, args: str) -> None:
 
 def test_a_plug_in_runner_is_found_and_broken_ones_left_out(plugin):
     names = registry.names()
-    assert "echo" in names and {"jigworks", "pytest", "twister"} <= set(names)
+    assert "echo" in names and {"hillab", "pytest", "twister"} <= set(names)
     assert "mislabelled" not in names and "missing" not in names
 
 
@@ -96,12 +96,12 @@ def test_a_plug_in_runner_runs_like_a_built_in(plugin, project, home, fake_lab):
 
 
 def test_check_reports_a_runner_that_is_not_installed(project):
-    from jigworks.plan.check import check_plan
-    from jigworks.plan.loader import load_plan
+    from hillab.plan.check import check_plan
+    from hillab.plan.loader import load_plan
 
     add_echo(project, '["x"]')
     registry.clear()
-    lp = load_plan(project / "jigworks.yaml")
+    lp = load_plan(project / "hillab.yaml")
     assert lp.plan is not None
     check_plan(lp)
     errs = [d for d in lp.diagnostics if d.code == "unknown_runner"]

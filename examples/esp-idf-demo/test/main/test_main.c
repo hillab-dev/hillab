@@ -2,5 +2,5 @@
 
 void app_main(void)
 {
-    unity_run_menu(); /* Jigworks picks tests from the menu: testkit.unity */
+    unity_run_menu(); /* HIL Lab picks tests from the menu: testkit.unity */
 }

@@ -1,4 +1,4 @@
-# Jigworks: Phase 4 plan (the hardware loop)
+# HIL Lab: Phase 4 plan (the hardware loop)
 
 **Status: accepted (Dec 14 2026): scope and milestone order.** Amended Dec 15 2026: the
 maintainer added M3b (the live dashboard, D64, criterion 10) after M3; Dec 16 2026, M5b
@@ -9,10 +9,10 @@ stops for the maintainer's review before the next starts (0019 §5). Each milest
 detail when it starts, as in the earlier phase plans. There are no week estimates: Phase 3
 showed that build time no longer limits scope. The order and the "done when" lines do.
 
-**The claim to prove:** a team can put Jigworks's hardware loop under the CI it already has, or
+**The claim to prove:** a team can put HIL Lab's hardware loop under the CI it already has, or
 run it on its own with no other services, and trust the verdict: a lab fault never turns a run
 red, and a flaky test never hides one. Its developers can reach a lab board from their own laptop.
-Anyone can add a driver for their own bench without editing Jigworks.
+Anyone can add a driver for their own bench without editing HIL Lab.
 
 **Exit gate:** the success criteria below, checked on the reference bench and in CI, followed by
 a demo to potential users. Per 0019, the demo is not itself a gate.
@@ -37,15 +37,15 @@ What the audit found, in short:
 
 | # | Criterion | How it's checked |
 | --- | --- | --- |
-| 1 | Core stands alone: with no service plug-ins installed, `jigworks run`, the daemon, agents, `submit` and the report work. Core never imports the service layer | A CI job on a venv without the `service` extra; an import-linter contract in CI |
+| 1 | Core stands alone: with no service plug-ins installed, `hillab run`, the daemon, agents, `submit` and the report work. Core never imports the service layer | A CI job on a venv without the `service` extra; an import-linter contract in CI |
 | 2 | The service layer still works as plug-ins: OIDC, roles, secrets, audit, fair share, S3, workers and sandbox pass their suites through the plug-in interfaces | Existing integration tests, re-pointed; the Phase 3 soak scenario re-run once |
-| 3 | A driver outside the repo works: a separately installed package adds a power driver (the smart plug) and an instrument. Both work locally and through an agent, with no change to Jigworks | An example package in `examples/`, installed from its own directory; the bench |
+| 3 | A driver outside the repo works: a separately installed package adds a power driver (the smart plug) and an instrument. Both work locally and through an agent, with no change to HIL Lab | An example package in `examples/`, installed from its own directory; the bench |
 | 4 | A developer at a laptop off the coordinator host can open a console on a lab board, power-cycle it, flash it and forward a TCP port to it, through the coordinator, behind NAT | The bench, from the maintainer's laptop on another network |
 | 5 | Flaky tests are first-class: a cross-run flaky definition is stored. A muted test (owner, expiry) runs and is recorded but doesn't turn a gate red; when the mute expires, it does again. There is a flaky-rate view per test | Integration tests; a deliberately flaky demo test on the bench |
 | 6 | A link outage doesn't hurt a board's health: an agent dropping its link lowers the link's health, not the board's. RTT and jitter are measured and shown | Integration tests; a network drill like `docs/evidence/net-drill-*` |
 | 7 | pytest is the primary way to write hardware tests: `dut`, measurements, monitors and attachments as fixtures. `PhaseResult` matches OpenHTF. `t.params`, multi-dimensional measurements and `subtest` work | Unit and integration tests; every example uses pytest or the kit as a library |
 | 8 | The demo runs end to end, three times in a row: GitHub Actions builds and `submit`s to nRF, ESP32 and MCXA153 boards; a power pull is reported `broken` and retried; a muted flaky test; a laptop console; FRDM-IMX93 ptest with `dut.shell` | Scripted demo run on the bench |
-| 9 | The docs claim only what the code does | A docs review at each milestone's end; `jigworks` commands and drivers listed in docs are checked against the code in CI |
+| 9 | The docs claim only what the code does | A docs review at each milestone's end; `hillab` commands and drivers listed in docs are checked against the code in CI |
 | 10 | An operator sees the lab live in a browser and acts on it: stations, agents and their link quality, the queue, running jobs and recent runs update without a reload; drain, undrain and requalify work from the page, under the same scopes as the API. With no service plug-ins it still works, with a token | On the bench, from the maintainer's laptop: stop an agent and watch its stations go `suspect` and come back; follow a run live; drain and requalify a station. The same pages in the core-only CI job |
 | 11 | Boards are reached through more than a serial port: probe-rs flashes J-Link, CMSIS-DAP and ST-Link boards; an RTT console works across a flash and a reset; an SD mux writes a board's storage; a relay sets its boot mode | The bench (nRF52840/5340 DK, FRDM-MCXA153, an STM32 board, the SD mux and relay); simulated devices in CI for what isn't wired |
 
@@ -57,22 +57,22 @@ Numbered on from Phase 3's D39–D48.
 
 | # | Question | Proposed default | Needed by |
 | --- | --- | --- | --- |
-| D49 | One plug-in mechanism | Python entry-point groups: `jigworks.drivers`, `jigworks.instruments`, and one group per service interface (`jigworks.auth`, `jigworks.secrets`, `jigworks.audit`, `jigworks.store`, `jigworks.scheduling`, `jigworks.runners`, `jigworks.integrations`). Built-ins register through the same groups, so nothing is special. An inventory or config `driver:` may also be a `module:Class` path, for in-repo experiments | M1 |
-| D50 | Where the core/service line is | **Core:** `station`, `testkit`, `runners`, `records`, `plan`, `build`, `report`, `sched` minus fair share, the agent and tunnel, token auth, SQLite and PostgreSQL, the results directory, `submit`, the CLI for these. **Service plug-ins:** OIDC/sessions/roles/policy, audit chain, secrets, fair share, S3 store/mirror, backup/restore, workers + sandbox + egress + relay. **Integration plug-ins:** forge statuses, chat, ntfy, git notes, triggers (poller, cron, webhooks, githook), MCP server. One repo and one distribution, with extras (`jigworks[service]`, `jigworks[integrations]`) for their dependencies. A package split waits until someone needs it | M1 |
+| D49 | One plug-in mechanism | Python entry-point groups: `hillab.drivers`, `hillab.instruments`, and one group per service interface (`hillab.auth`, `hillab.secrets`, `hillab.audit`, `hillab.store`, `hillab.scheduling`, `hillab.runners`, `hillab.integrations`). Built-ins register through the same groups, so nothing is special. An inventory or config `driver:` may also be a `module:Class` path, for in-repo experiments | M1 |
+| D50 | Where the core/service line is | **Core:** `station`, `testkit`, `runners`, `records`, `plan`, `build`, `report`, `sched` minus fair share, the agent and tunnel, token auth, SQLite and PostgreSQL, the results directory, `submit`, the CLI for these. **Service plug-ins:** OIDC/sessions/roles/policy, audit chain, secrets, fair share, S3 store/mirror, backup/restore, workers + sandbox + egress + relay. **Integration plug-ins:** forge statuses, chat, ntfy, git notes, triggers (poller, cron, webhooks, githook), MCP server. One repo and one distribution, with extras (`hillab[service]`, `hillab[integrations]`) for their dependencies. A package split waits until someone needs it | M1 |
 | D51 | Who holds a station | One lease model in `sched`: the index's lease row is the truth. The agent's lease, the attempt grant, the engine's hold, the file lock and the MCP server's leases become views of it, or are removed | M1 |
 | D52 | The driver API | Capabilities become open slots: `power`, `console`, `flash`, `gpio`, `meter`, `storage` (SD mux and USB mass storage), `bootmode`, and named `instruments`. Each slot has a small Protocol class. A driver declares its slot, its settings schema, its maturity (`proven` / `experimental`) and its error-to-diagnosis table. Tests reach instruments as `dut.instruments["name"]` | M2 |
 | D53 | Remote calls | The agent loads the same plug-ins. The coordinator's client sends one generic `call(slot, name, op, args)` and opens generic byte streams over the tunnel (console today; TCP forwarding next), replacing the per-operation client classes. The agent refuses drivers it doesn't have, with `unknown_driver` | M2 |
-| D54 | Laptop access | `jigworks lab console/power/flash/reset/forward <station>` from any machine with a token (or a login when the auth plug-in is installed), routed through the coordinator's API and the agent's tunnel. It takes an **interactive lease** with an idle timeout. If the developer flashed or forwarded, the station runs its canary before CI uses it again. No direct path to agents (0019) | M3 |
+| D54 | Laptop access | `hillab lab console/power/flash/reset/forward <station>` from any machine with a token (or a login when the auth plug-in is installed), routed through the coordinator's API and the agent's tunnel. It takes an **interactive lease** with an idle timeout. If the developer flashed or forwarded, the station runs its canary before CI uses it again. No direct path to agents (0019) | M3 |
 | D55 | Link quality | The tunnel's heartbeat carries a timestamp. The coordinator keeps RTT, jitter and loss per agent (EWMA plus recent max), shows them in `status`, the API and the report, and stamps them on each attempt. If jitter exceeds the console playout buffer during an attempt, the attempt gets a `link_jitter` note. Scheduling ignores link quality for now | M3 |
 | D56 | Health: board vs link | Each diagnosis says whether it is about the **board**, the **bench** (hub, cable, host) or the **link** (agent unreachable). Link faults count against the agent's health, not the station's: two in-flight jobs on a dropped link no longer quarantine a healthy board (audit 6.1). Bench faults count against the station, with their own code, so the report can tell a dying board from a bad cable | M4 |
 | D57 | Flaky, stored | A test's history key gains the case path, so each ptest/oeqa/Unity case has its own history. **Flaky** = within the last N runs (default 20) or D days (default 14) on the same key, the test both passed and failed with no change to the test's own code. A pass on in-run retry is stored as `retried_pass` and counts as evidence. The engine sets `flaky` at record time; gates and the report read the stored value, and the report's own computation goes | M4 |
-| D58 | Mutes and known issues | A `known_issues:` list in the plan (`jigworks.yaml`): test key or pattern, owner, expiry date, issue link, optional `match` on the failure message. Being in the plan keeps it reviewable in PRs and needs no service. A muted failure is recorded as `failed` with `muted: <issue>`. Gates count it as neither pass nor fail and list it. On expiry the plan check warns, and the next run gates normally. A coordinator-side mute (API) can come later as a service plug-in | M4 |
-| D59 | Test authoring | pytest is primary. The `jigworks` pytest plugin provides `dut`, `measure` (with limits), `monitor`, `attach`, `params` and `subtest` as fixtures. The test kit stays usable as a library, for phases and measurements written as plain Python. `PhaseResult` matches OpenHTF: `STOP` fails the test; `FAIL_AND_CONTINUE` continues; `SKIP` and `REPEAT` as upstream. Built now: `t.params` per variant, multi-dimensional measurements, `subtest` (ptest, oeqa and Unity groups go through it), per-phase timeout. Delayed as niche: `checkpoint`, phase branches and graphs, operator prompts | M5 |
+| D58 | Mutes and known issues | A `known_issues:` list in the plan (`hillab.yaml`): test key or pattern, owner, expiry date, issue link, optional `match` on the failure message. Being in the plan keeps it reviewable in PRs and needs no service. A muted failure is recorded as `failed` with `muted: <issue>`. Gates count it as neither pass nor fail and list it. On expiry the plan check warns, and the next run gates normally. A coordinator-side mute (API) can come later as a service plug-in | M4 |
+| D59 | Test authoring | pytest is primary. The `hillab` pytest plugin provides `dut`, `measure` (with limits), `monitor`, `attach`, `params` and `subtest` as fixtures. The test kit stays usable as a library, for phases and measurements written as plain Python. `PhaseResult` matches OpenHTF: `STOP` fails the test; `FAIL_AND_CONTINUE` continues; `SKIP` and `REPEAT` as upstream. Built now: `t.params` per variant, multi-dimensional measurements, `subtest` (ptest, oeqa and Unity groups go through it), per-phase timeout. Delayed as niche: `checkpoint`, phase branches and graphs, operator prompts | M5 |
 | D60 | `dut.shell` | Linux stations expose `dut.shell`: `run(cmd, timeout) -> (rc, out)`, over SSH when the station has a link, otherwise over the console (`ConsoleShell`). `oetest` uses the same class. The `oetest` timeout kills child ssh/scp processes | M5 |
 | D61 | Unbuilt schema | Declared but unbuilt plan values (provider `renode`; media `ieee802154`, `ethernet`, `uart`, `wifi`, `cellular`; `fail_fast`) are removed until built. `fastboot` and PPK2 are marked `experimental`; using an experimental driver prints a warning, and the record says so | M0 |
 | D62 | The record format | Bumped to v2 in M4 (case-level history key, `flaky`, `retried_pass`, `muted`, health scope). Old `results/` trees are not migrated (0019 §4); the index rebuild skips them with a count | M4 |
-| D63 | The demo | Shows: a GitHub Actions workflow in a demo repo that builds Zephyr and ESP-IDF and runs `jigworks submit`; nRF52840/5340 DK, ESP32-C3 and FRDM-MCXA153; a power pull mid-run, reported `broken` and retried on a sibling; a muted flaky test; a console opened from a laptop; FRDM-IMX93 ptest plus a pytest using `dut.shell`; the report and history. It is scripted as `tests/bench/demo.py` with a checklist | M6 |
-| D64 | The dashboard | A plug-in named `dashboard` in the `jigworks.plugins` group (decision 0020), code under `jigworks.integrations.dashboard`, that the coordinator serves under `/ui`. It uses only the public HTTP API, so anything it shows a script can also get. Server-rendered HTML with a little JavaScript and no Node build step, so the wheel stays pure Python. Live updates from a new event stream on the API (`GET /events`, server-sent events: station, agent, run and job changes), which the CLI can use too; polling until it exists. Login is the service's browser login when that plug-in is installed; otherwise a token, kept in the browser's session. Pages: lab overview (stations by lab, state, health, last events; agents with version, drivers and link quality from D55), queue and running jobs, recent runs with links into the report, one station's history. Actions: drain, undrain, requalify, and cancelling a run (a new API route), each under its existing scope and audited when audit is installed. **Not yet:** a console in the browser (M3's streams make it possible later), leases from the page, editing inventory or config | M3b |
+| D63 | The demo | Shows: a GitHub Actions workflow in a demo repo that builds Zephyr and ESP-IDF and runs `hillab submit`; nRF52840/5340 DK, ESP32-C3 and FRDM-MCXA153; a power pull mid-run, reported `broken` and retried on a sibling; a muted flaky test; a console opened from a laptop; FRDM-IMX93 ptest plus a pytest using `dut.shell`; the report and history. It is scripted as `tests/bench/demo.py` with a checklist | M6 |
+| D64 | The dashboard | A plug-in named `dashboard` in the `hillab.plugins` group (decision 0020), code under `hillab.integrations.dashboard`, that the coordinator serves under `/ui`. It uses only the public HTTP API, so anything it shows a script can also get. Server-rendered HTML with a little JavaScript and no Node build step, so the wheel stays pure Python. Live updates from a new event stream on the API (`GET /events`, server-sent events: station, agent, run and job changes), which the CLI can use too; polling until it exists. Login is the service's browser login when that plug-in is installed; otherwise a token, kept in the browser's session. Pages: lab overview (stations by lab, state, health, last events; agents with version, drivers and link quality from D55), queue and running jobs, recent runs with links into the report, one station's history. Actions: drain, undrain, requalify, and cancelling a run (a new API route), each under its existing scope and audited when audit is installed. **Not yet:** a console in the browser (M3's streams make it possible later), leases from the page, editing inventory or config | M3b |
 | D65 | Workers in the lab view | The dashboard's lab view (graph and table) shows the machines that build and run tests (workers: trusted, sandboxed, Yocto builders) beside the agents that serve stations: what each takes (builds, sims, tests, sandbox) and its link health. Each running build or test shows as a chip on its worker, linked to its run, until it ends. A run's log names the worker each test went to, so a running run's jobs on `GET /events` say where they run; `/status` and the agent protocol don't change. Virtual runs are not drawn as stations: they have no health, canary or quarantine, and "running" takes no status colour. **Not yet:** a worker's queue or history page | M5b |
 | D66 | probe-rs | A `probe-rs` flash driver (download, erase, reset, device id) for J-Link, CMSIS-DAP and ST-Link probes; `west` and `pyocd` stay; no separate `jlink`/`stlink` drivers ([0028](decisions/0028-hardware-breadth.md)) | M7 |
 | D67 | RTT console | An `rtt` console driver through probe-rs; it shares the probe with flashing as a shared serial port does today, and reattaches after every flash, reset and power cycle | M7 |
@@ -121,7 +121,7 @@ plug-ins; the full suite passes on both SQLite and PostgreSQL.
 
 **Status (Dec 15 2026): done; the maintainer approved it.** Decision 0020 as built
 (section 10 records what changed and the bench). The import-linter contract has no
-exceptions; the suite passes with plug-ins (1595), with `JIGWORKS_PLUGINS=none` (1405) and on
+exceptions; the suite passes with plug-ins (1595), with `HILLAB_PLUGINS=none` (1405) and on
 PostgreSQL 16 (1596); both demos passed on the bench with the full config and with none.
 
 ### M2 · Open drivers
@@ -145,7 +145,7 @@ real plug.
 
 ### M3 · Remote access and link quality
 
-- D54: interactive leases and `jigworks lab console/power/flash/reset/forward` from a laptop.
+- D54: interactive leases and `hillab lab console/power/flash/reset/forward` from a laptop.
 - TCP forwarding to a DUT over the tunnel's generic streams (SSH to the IMX93 from a laptop is
   the first use).
 - D55: RTT, jitter and loss measured and shown.
@@ -197,7 +197,7 @@ health half pass on the bench ([evidence](evidence/m4-flaky-and-link-20261216.js
 [Decision 0024](decisions/0024-flaky-tests.md) settles D56,
 D57, D58 and D62: flaky means it passed and failed on the same commit within the plan's window
 (`flaky:`, default 20 runs or 14 days); a muted failure counts as neither pass nor fail; plan
-mutes and `jigworks triage` stay separate; v1 records are read as v2.
+mutes and `hillab triage` stay separate; v1 records are read as v2.
 
 - D56: health by scope (board, bench, link); the EWMA scenario from audit 6.1 becomes a test.
   (Begun early, Dec 15 2026: a canary that failed on its agent's link or an agent's restart no
@@ -214,7 +214,7 @@ shows up as flaky, gets muted, and turns red again when the mute expires.
 
 **Status (Dec 16 2026): done.** Reviewed and pushed. Criterion 7 passes, and every
 example runs on the bench or in simulation ([evidence](evidence/m5-examples-20261216.json)).
-[Decision 0025](decisions/0025-pytest-first.md) settles D59 and D60: `PhaseResult` as OpenHTF; the pytest plugin under `jigworks run` only, and runners open
+[Decision 0025](decisions/0025-pytest-first.md) settles D59 and D60: `PhaseResult` as OpenHTF; the pytest plugin under `hillab run` only, and runners open
 to plug-ins; the examples in pytest with one test-kit example; params from test and variant.
 
 - D59: the pytest plugin as the primary model; the test kit as a library; `PhaseResult`

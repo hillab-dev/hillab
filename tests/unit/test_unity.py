@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from jigworks.station.drivers.base import Console
-from jigworks.testkit import unity
+from hillab.station.drivers.base import Console
+from hillab.testkit import unity
 
 MENU = (
     "\r\nHere's the test menu, pick your combo:\r\n"

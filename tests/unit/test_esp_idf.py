@@ -11,16 +11,16 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.build import systems
-from jigworks.build.artifacts import ArtifactBlobs
-from jigworks.build.provenance import check_toolchain
-from jigworks.build.runner import BuildContext, run_build
-from jigworks.plan.check import check_plan
-from jigworks.plan.loader import load_plan
-from jigworks.plan.models import Build, Plan
-from jigworks.station.drivers.base import DriverError, ExecResult, FlashImage
-from jigworks.station.drivers.esptool import EsptoolFlash
-from jigworks.station.inventory import Station
+from hillab.build import systems
+from hillab.build.artifacts import ArtifactBlobs
+from hillab.build.provenance import check_toolchain
+from hillab.build.runner import BuildContext, run_build
+from hillab.plan.check import check_plan
+from hillab.plan.loader import load_plan
+from hillab.plan.models import Build, Plan
+from hillab.station.drivers.base import DriverError, ExecResult, FlashImage
+from hillab.station.drivers.esptool import EsptoolFlash
+from hillab.station.inventory import Station
 
 ROOT = str(Path(__file__).parents[2])
 
@@ -306,8 +306,8 @@ events:
 
 
 def check(tmp_path, targets="esp32c3", extra=""):
-    (tmp_path / "jigworks.yaml").write_text(PLAN.format(targets=targets, extra=extra))
-    lp = load_plan(tmp_path / "jigworks.yaml")
+    (tmp_path / "hillab.yaml").write_text(PLAN.format(targets=targets, extra=extra))
+    lp = load_plan(tmp_path / "hillab.yaml")
     check_plan(lp)
     return [d.code for d in lp.diagnostics]
 
@@ -336,9 +336,9 @@ IDF_CMAKE = (
 
 
 def test_init_scaffolds_an_esp_idf_project(fake_idf, tmp_path):
-    from jigworks.cli.init import init
-    from jigworks.plan.compile import compile_plan
-    from jigworks.station.inventory import Inventory
+    from hillab.cli.init import init
+    from hillab.plan.compile import compile_plan
+    from hillab.station.inventory import Inventory
 
     root = tmp_path / "proj"
     (root / "test").mkdir(parents=True)
@@ -346,7 +346,7 @@ def test_init_scaffolds_an_esp_idf_project(fake_idf, tmp_path):
     (root / "test" / "CMakeLists.txt").write_text(IDF_CMAKE)
     (root / "sdkconfig.defaults").write_text('CONFIG_IDF_TARGET="esp32s3"\n')
     init(root, detect_boards=False)
-    lp = load_plan(root / "jigworks.yaml")
+    lp = load_plan(root / "hillab.yaml")
     plan = lp.plan
     assert plan is not None
     assert plan.defaults.toolchain == "esp-idf@v6.1"
@@ -367,13 +367,13 @@ def test_init_scaffolds_an_esp_idf_project(fake_idf, tmp_path):
 
 
 def test_init_still_scaffolds_zephyr_by_default(tmp_path):
-    from jigworks.cli.init import init
+    from hillab.cli.init import init
 
     (tmp_path / "app").mkdir()
     (tmp_path / "app" / "CMakeLists.txt").write_text("find_package(Zephyr)\n")
     (tmp_path / "app" / "prj.conf").write_text("")
     init(tmp_path, detect_boards=False)
-    lp = load_plan(tmp_path / "jigworks.yaml")
+    lp = load_plan(tmp_path / "hillab.yaml")
     assert lp.plan is not None
     assert [(b.system, b.targets) for b in lp.plan.builds] == [
         ("zephyr", ["nrf52840dk/nrf52840", "qemu_cortex_m3"])
@@ -381,7 +381,7 @@ def test_init_still_scaffolds_zephyr_by_default(tmp_path):
 
 
 def test_a_mapping_as_a_key_is_a_yaml_error_not_a_crash():
-    from jigworks.util.yamlio import YamlError, load_yaml
+    from hillab.util.yamlio import YamlError, load_yaml
 
     with pytest.raises(YamlError) as e:
         load_yaml("tests:\n  - variants:\n      hw: {{ provider: lab }}\n")
@@ -392,11 +392,11 @@ def test_a_container_build_needs_no_esp_idf_on_the_host(tmp_path, monkeypatch):
     """A sandboxed worker has no ESP-IDF of its own: the build's image has it."""
     from types import SimpleNamespace
 
-    from jigworks.cli.init import init
-    from jigworks.home import Home
-    from jigworks.plan.loader import load_plan
-    from jigworks.plan.models import ContainerRuntime
-    from jigworks.sched.engine import Engine, RunError, RunRequest
+    from hillab.cli.init import init
+    from hillab.home import Home
+    from hillab.plan.loader import load_plan
+    from hillab.plan.models import ContainerRuntime
+    from hillab.sched.engine import Engine, RunError, RunRequest
 
     monkeypatch.setenv("IDF_PATH", str(tmp_path / "nowhere"))
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -405,7 +405,7 @@ def test_a_container_build_needs_no_esp_idf_on_the_host(tmp_path, monkeypatch):
     (root / "CMakeLists.txt").write_text(IDF_CMAKE)
     (root / "sdkconfig.defaults").write_text('CONFIG_IDF_TARGET="esp32c3"\n')
     init(root, detect_boards=False)
-    lp = load_plan(root / "jigworks.yaml")
+    lp = load_plan(root / "hillab.yaml")
     plan = lp.plan
     assert plan is not None
     plan.defaults.toolchain = None

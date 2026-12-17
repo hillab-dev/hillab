@@ -13,15 +13,15 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.home import ApiConfig, Config, ExecutionConfig, HealthConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.remote import protocol
-from jigworks.remote.agent import station_json
-from jigworks.sched import job_attempts
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import RunRequest
-from jigworks.station.inventory import Inventory
+from hillab.home import ApiConfig, Config, ExecutionConfig, HealthConfig
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.remote import protocol
+from hillab.remote.agent import station_json
+from hillab.sched import job_attempts
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import RunRequest
+from hillab.station.inventory import Inventory
 from tests.conftest import FIXTURES
 from tests.helpers.agent import loopback_agent
 
@@ -66,7 +66,7 @@ def _daemon(home, port: int, **execution) -> Daemon:
 
 @pytest.mark.plugin("workers")
 def test_a_worker_runs_lab_tests_through_the_station_proxy(project, home, local_lab, tmp_path):
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     port = _free_port()
     d = _daemon(home, port)
@@ -115,7 +115,7 @@ def _unit_only(project: Path) -> Filters:
 
 
 def test_without_local_runs_a_job_waits_for_a_worker_then_is_unschedulable(project, home):
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     d = _daemon(home, _free_port(), local=False, wait="1s")
     d.start()
@@ -132,7 +132,7 @@ def test_without_local_runs_a_job_waits_for_a_worker_then_is_unschedulable(proje
 
 
 def test_without_local_runs_a_worker_takes_the_job(project, home, tmp_path):
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     port = _free_port()
     d = _daemon(home, port, local=False, wait="30s")
@@ -162,7 +162,7 @@ def test_without_local_runs_an_attempt_no_worker_takes_never_runs_here(
 ):
     """A worker was there when the job was scheduled, but none takes the attempt (it went away,
     or serves only other labs): the attempt is broken, never run on the coordinator."""
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     monkeypatch.setattr(job_attempts, "worker_for", lambda eng, p, js, leased, proxied: None)
     port = _free_port()
@@ -193,7 +193,7 @@ def test_without_local_runs_an_attempt_no_worker_takes_never_runs_here(
 @pytest.mark.plugin("workers")
 def test_without_local_runs_a_whole_run_goes_to_workers(project, home, local_lab, tmp_path):
     """Builds too (decision 0015): the daemon runs no build, test or simulation itself."""
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     port = _free_port()
     d = _daemon(home, port, local=False, wait="30s")
@@ -246,16 +246,16 @@ def test_a_worker_registers_what_it_takes_through_the_api(home):
     worker's runs and sandbox never reached the coordinator."""
     from fastapi.testclient import TestClient
 
-    from jigworks.api.app import create_app
-    from jigworks.api.tokens import TokenRegistry
-    from jigworks.home import Config
-    from jigworks.sched.daemon import Daemon
+    from hillab.api.app import create_app
+    from hillab.api.tokens import TokenRegistry
+    from hillab.home import Config
+    from hillab.sched.daemon import Daemon
 
     d = Daemon(home, Config(), None, poll=False)
     d.start()
     try:
         _, secret = TokenRegistry(home.tokens).create("w", ["agent"])
-        from jigworks.remote.protocol import PROTOCOL_VERSION
+        from hillab.remote.protocol import PROTOCOL_VERSION
 
         body = {
             "protocol": PROTOCOL_VERSION,

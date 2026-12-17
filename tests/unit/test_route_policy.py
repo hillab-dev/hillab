@@ -24,8 +24,8 @@ import pytest
 from fastapi.routing import APIRoute, APIWebSocketRoute, iter_route_contexts
 from fastapi.testclient import TestClient
 
-from jigworks.api.app import create_app
-from jigworks.home import (
+from hillab.api.app import create_app
+from hillab.home import (
     ApiConfig,
     AuthConfig,
     Config,
@@ -35,15 +35,15 @@ from jigworks.home import (
     RepoConfig,
     RolesConfig,
 )
-from jigworks.plan.compile import Filters
-from jigworks.principal import Principal
-from jigworks.records.index import Index
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.service.auth import roles
+from hillab.plan.compile import Filters
+from hillab.principal import Principal
+from hillab.records.index import Index
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import Engine, RunRequest
+from hillab.service.auth import roles
 from tests.integration.test_labs import two_labs  # noqa: F401  (a fixture)
 
-SRC = Path(__file__).resolve().parents[2] / "src" / "jigworks"
+SRC = Path(__file__).resolve().parents[2] / "src" / "hillab"
 
 # Routes without need(), and why
 PUBLIC = {
@@ -140,8 +140,8 @@ def test_included_routes_name_their_scope_in_the_openapi_document():
         ("/store", "get", "store.read"),
     ):
         op = doc["paths"][path][method]
-        assert op.get("x-jigworks-action") == action, (path, op.get("x-jigworks-action"))
-        assert op.get("x-jigworks-scope"), path
+        assert op.get("x-hillab-action") == action, (path, op.get("x-hillab-action"))
+        assert op.get("x-hillab-scope"), path
 
 
 # ------------------------------------------------------------------ (c)
@@ -194,7 +194,7 @@ def config() -> Config:
         health=HealthConfig(canary_idle=None),
         api=ApiConfig(listen="127.0.0.1:8780"),  # login needs the TCP listener
         auth=AuthConfig(
-            public_url="https://jw.example",
+            public_url="https://hl.example",
             admins=["github:root"],
             providers=[
                 ProviderConfig(
@@ -209,7 +209,7 @@ def config() -> Config:
             RepoConfig(
                 url=REPO,
                 roles=RolesConfig(maintainer=["github:demo-max"]),
-                webhook_secret="env:JW_TEST_UNSET",  # the forge plug-in's /hooks is mounted
+                webhook_secret="env:HL_TEST_UNSET",  # the forge plug-in's /hooks is mounted
             ),
             RepoConfig(url=OTHER, roles=RolesConfig(maintainer=["github:outsider"])),
         ],
@@ -234,7 +234,7 @@ def person(login: str, cfg: Config) -> Principal:
 
 
 class Sessions:
-    """Stands in for stream B's session store: every ``jwsess_`` bearer is ``who``."""
+    """Stands in for stream B's session store: every ``hlsess_`` bearer is ``who``."""
 
     def __init__(self, who: Principal):
         self.who = who
@@ -318,7 +318,7 @@ def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
     assert set(out.roles) == {"maintainer:other", "lab-admin:other-bench"}
     world.d.sessions = Sessions(out)
     client = TestClient(create_app(world.d, tcp=True))
-    h = {"Authorization": "Bearer jwsess_x"}
+    h = {"Authorization": "Bearer hlsess_x"}
     values = {
         "run_id": world.run.run_id,
         "job_id": world.job.job_id,
@@ -374,7 +374,7 @@ def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
 @pytest.mark.plugin("auth")
 def test_a_person_sees_only_what_its_roles_allow(world):
     client = TestClient(create_app(world.d, tcp=True))
-    h = {"Authorization": "Bearer jwsess_x"}
+    h = {"Authorization": "Bearer hlsess_x"}
     world.d.sessions = Sessions(person("outsider", world.cfg))
     assert client.get("/runs", headers=h).json() == []
     assert [s["id"] for s in client.get("/stations", headers=h).json()] == ["other-bench/nrf-b"]
@@ -411,7 +411,7 @@ def test_a_developer_leases_only_in_labs_that_allow_its_project(world):
     world.d.config = cfg
     world.d.lease_end(world.lease)
     client = TestClient(create_app(world.d, tcp=True))
-    h = {"Authorization": "Bearer jwsess_x"}
+    h = {"Authorization": "Bearer hlsess_x"}
     world.d.sessions = Sessions(person("dev", cfg))
     r = client.post("/leases", json={"selector": "other-bench/nrf-b", "seconds": 60}, headers=h)
     assert r.status_code == 409 and "fake-bench" in r.json()["error"], r.text
@@ -437,7 +437,7 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
     actions are in the audit log."""
     import json
 
-    from jigworks.service.audit.chain import files
+    from hillab.service.audit.chain import files
 
     cfg = Config(
         health=HealthConfig(canary_idle=None),
@@ -457,7 +457,7 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
     assert set(low.roles) == {f"{role}:demo", "maintainer:other", "lab-admin:other-bench"}
     world.d.sessions = Sessions(low)
     client = TestClient(create_app(world.d, tcp=True))
-    h = {"Authorization": "Bearer jwsess_x"}
+    h = {"Authorization": "Bearer hlsess_x"}
     values = {
         "run_id": world.run.run_id,
         "job_id": world.job.job_id,
@@ -500,7 +500,7 @@ def test_a_full_table_of_pending_logins_drops_the_oldest(monkeypatch):
     (decision 0027). The oldest pending login goes instead."""
     from types import SimpleNamespace
 
-    from jigworks.service.auth import sessions
+    from hillab.service.auth import sessions
 
     monkeypatch.setattr(sessions, "MAX_PENDING", 3)
     table = {k: SimpleNamespace(created=sessions.now() - 10 + i) for i, k in enumerate("abc")}

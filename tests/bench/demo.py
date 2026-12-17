@@ -1,6 +1,6 @@
 """The demo, run and checked end to end (decision 0027, section 4; success criterion 8).
 
-Run from the maintainer's laptop, logged in to the coordinator (``jigworks login --url``), with
+Run from the maintainer's laptop, logged in to the coordinator (``hillab login --url``), with
 ``gh`` logged in and SSH to the bench hosts. One run:
 
 1. starts the demo repository's workflow (``gh workflow run``) and finds the coordinator run it
@@ -11,7 +11,7 @@ Run from the maintainer's laptop, logged in to the coordinator (``jigworks login
 3. checks the flaky test is recorded, and muted when it failed;
 4. checks the FRDM-IMX93 ptest and ``dut.shell`` tests passed, and every other test;
 5. checks the run's gates passed and the Actions job did;
-6. opens a station's console from here through the coordinator (``jigworks lab console``
+6. opens a station's console from here through the coordinator (``hillab lab console``
    without a terminal) and checks the board answers after a reset;
 7. requalifies the station it cut, so the next run starts clean.
 
@@ -33,10 +33,10 @@ import time
 from pathlib import Path
 from typing import Any
 
-from jigworks.cli.submit import Coordinator, Unreachable
-from jigworks.sched.client import credential_for
+from hillab.cli.submit import Coordinator, Unreachable
+from hillab.sched.client import credential_for
 
-JIGWORKS = shutil.which("jigworks") or str(Path(sys.executable).with_name("jigworks"))
+HILLAB = shutil.which("hillab") or str(Path(sys.executable).with_name("hillab"))
 
 # The reference bench: where each nRF52840 DK's power is (host, uhubctl hub, port).
 CUTTABLE = {
@@ -95,7 +95,7 @@ def start_run(args: argparse.Namespace, co: Coordinator) -> tuple[str, str]:
             new = [
                 r
                 for r in co.call("GET", "/runs?limit=50")
-                if r["id"] not in before and "jigworks-demo" in (r.get("repo") or "")
+                if r["id"] not in before and "hillab-demo" in (r.get("repo") or "")
             ]
             run_id = new[0]["id"] if new else None
     if not (gh_id and run_id):
@@ -233,7 +233,7 @@ def console(args: argparse.Namespace, facts: dict) -> None:
     check it prints something (its boot banner)."""
     sid, url = args.console_station, ["--url", args.url]
     hold = subprocess.Popen(
-        [JIGWORKS, "lab", "lease", sid, "--hold", "--for", "5m", *url],
+        [HILLAB, "lab", "lease", sid, "--hold", "--for", "5m", *url],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
     )  # fmt: skip
     try:
@@ -242,11 +242,11 @@ def console(args: argparse.Namespace, facts: dict) -> None:
             if "is yours until" in line:
                 break
         con = subprocess.Popen(
-            [JIGWORKS, "lab", "console", sid, *url],
+            [HILLAB, "lab", "console", sid, *url],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )  # fmt: skip
         time.sleep(3)
-        subprocess.run([JIGWORKS, "lab", "reset", sid, *url], check=True, timeout=120)
+        subprocess.run([HILLAB, "lab", "reset", sid, *url], check=True, timeout=120)
         time.sleep(5)
         # no more input: the console leaves a second after its input ends
         out, _ = con.communicate(input=b"", timeout=60)
@@ -275,7 +275,7 @@ def requalify(co: Coordinator, sid: str | None, facts: dict) -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--url", required=True, help="the coordinator's public address")
-    ap.add_argument("--repo", default="jigworks-dev/jigworks-demo")
+    ap.add_argument("--repo", default="hillab-dev/hillab-demo")
     ap.add_argument("--workflow", default="hil.yml")
     ap.add_argument("--ref", default="main")
     ap.add_argument("--jump", help="SSH jump host to reach the bench hosts (ssh -J)")
@@ -289,7 +289,7 @@ def main() -> int:
 
     credential = credential_for(args.url)
     if not credential:
-        print(f"no credentials: run `jigworks login --url {args.url}`", file=sys.stderr)
+        print(f"no credentials: run `hillab login --url {args.url}`", file=sys.stderr)
         return 2
     co = Coordinator(args.url, credential)
     facts: dict[str, Any] = {"started": time.strftime("%Y-%m-%dT%H:%M:%S%z")}

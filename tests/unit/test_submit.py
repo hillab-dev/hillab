@@ -1,12 +1,12 @@
-"""``jigworks submit``'s defaults and the event it gets (decision 0016, section 7)."""
+"""``hillab submit``'s defaults and the event it gets (decision 0016, section 7)."""
 
 from __future__ import annotations
 
 import subprocess
 from pathlib import Path
 
-from jigworks.api import submit_routes
-from jigworks.cli.submit import source_defaults
+from hillab.api import submit_routes
+from hillab.cli.submit import source_defaults
 
 GIT = ["-c", "user.email=t@example.com", "-c", "user.name=t"]
 
@@ -56,7 +56,7 @@ def test_outside_a_checkout(tmp_path: Path):
 
 
 def test_submit_event_follows_what_the_coordinator_knows(monkeypatch):
-    from jigworks.plan import models
+    from hillab.plan import models
 
     assert submit_routes.submit_event()[0] == (
         "submit" if "submit" in models.BUILTIN_EVENTS else "manual"

@@ -1,7 +1,7 @@
 """Guided network-pull drill (success criterion 5): unplug a bench host's network mid-test.
 
-Run it on the coordinator, while ``jigworks daemon`` runs there and the bench host's
-``jigworks agent`` is registered with it::
+Run it on the coordinator, while ``hillab daemon`` runs there and the bench host's
+``hillab agent`` is registered with it::
 
     python tests/bench/net_drill_guided.py --plan examples/mcx-ticker --target frdm_mcxa153
 
@@ -13,14 +13,14 @@ again by itself, and checks:
 
 * the interrupted attempt is ``broken`` with a station diagnosis (``agent_unreachable``),
   never ``failed``;
-* the cable stayed out until Jigworks gave up on the agent;
+* the cable stayed out until HIL Lab gave up on the agent;
 * the station was marked ``suspect``;
 * once the host is back, the agent answers again and the station returns to ``ready`` on its
   own (agent re-registration and the health keeper's canary), without a requalify.
 
 The test must outlast the walk: ``listen`` in examples/mcx-ticker watches 3 min of ticks, the
-zephyr-hil-demo ``hold`` test pings for ~3 min. Jigworks gives up on an agent after
-``JIGWORKS_AGENT_LOST_S`` (15 s by default); a cable back in sooner doesn't count.
+zephyr-hil-demo ``hold`` test pings for ~3 min. HIL Lab gives up on an agent after
+``HILLAB_AGENT_LOST_S`` (15 s by default); a cable back in sooner doesn't count.
 
 A host with Wi-Fi as well as Ethernet keeps answering over Wi-Fi when the cable comes out:
 switch Wi-Fi off first (or pick a host that has only one link).
@@ -41,10 +41,10 @@ sys.path.insert(0, str(Path(__file__).parent))
 from power_drill import load_inventory, start_run, through_daemon, wait_for_main_phase
 from unplug_guided import BOLD, GREEN, RED, RESET, YELLOW, ask, say, shout
 
-from jigworks.home import Home
-from jigworks.records.index import Index
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.state import SchedState
+from hillab.home import Home
+from hillab.records.index import Index
+from hillab.records.writer import ResultsTree
+from hillab.sched.state import SchedState
 
 PULL_WINDOW_S = 150.0  # to walk to the bench host and pull its cable
 BACK_WITHIN_S = 900.0  # for the cable to go back in and the station to requalify itself
@@ -52,7 +52,7 @@ BACK_WITHIN_S = 900.0  # for the cable to go back in and the station to requalif
 CHECK_TEXT = {
     "broken_not_failed": "The interrupted attempt is 'broken' (a lab problem), not 'failed'",
     "station_diagnosis": "It carries a station diagnosis (e.g. agent_unreachable)",
-    "out_long_enough": "The cable stayed out until Jigworks gave up on the agent",
+    "out_long_enough": "The cable stayed out until HIL Lab gave up on the agent",
     "station_suspect": "The station was marked suspect",
     "agent_back": "The agent answers again after the cable is back",
     "station_ready_again": "The station went back to ready by itself (no requalify)",
@@ -127,14 +127,14 @@ def one_pull(args: argparse.Namespace, home: Home, n: int) -> dict:
         return {**out, "ok": False, "finished_before_cut": True, "why": why}
     out["cut"] = time.time()
     say(f"{GREEN}Got it: {host} stopped answering at {time.strftime('%H:%M:%S')}.{RESET}")
-    say("Waiting for Jigworks to give up on the attempt (about 15 s)...")
+    say("Waiting for HIL Lab to give up on the attempt (about 15 s)...")
     too_soon = False
     while not (attempt / "record.json").exists() and proc.poll() is None:
         if not too_soon and reachable(url):
             too_soon = True
             say(f"{YELLOW}{host} answers again already: the cable went back in too soon.{RESET}")
         time.sleep(0.5)
-    say("Jigworks has given up on the attempt.")
+    say("HIL Lab has given up on the attempt.")
     say(f"Waiting for {host} to answer again (plug the cable back in if it's still out)...")
 
     t_back = time.time()
@@ -211,7 +211,7 @@ def main() -> int:
     cli = ap.parse_args()
     home = Home.resolve(cli.home)
     if not through_daemon(home):
-        say(f"{RED}No daemon is running for this home: start `jigworks daemon` first.{RESET}")
+        say(f"{RED}No daemon is running for this home: start `hillab daemon` first.{RESET}")
         return 2
     args = argparse.Namespace(
         plan=cli.plan,

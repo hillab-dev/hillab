@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-UNIT = Path(__file__).resolve().parents[2] / "deploy" / "systemd" / "jigworks-backup.service"
+UNIT = Path(__file__).resolve().parents[2] / "deploy" / "systemd" / "hillab-backup.service"
 
 pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 
@@ -47,18 +47,18 @@ def touch(p: Path, age_s: float) -> Path:
 
 def test_rotation_keeps_the_newest_finished_archives(tmp_path):
     for i in range(5):
-        touch(tmp_path / f"jigworks-2026-12-0{i + 1}.tgz", 3600 * (10 - i))
-    touch(tmp_path / "jigworks-2026-12-06.tgz.age", 60)
-    fresh = touch(tmp_path / "jigworks-2026-12-07.tgz.partial", 10)  # being written
-    stale = touch(tmp_path / "jigworks-2026-11-01.tgz.age.partial", 2 * 86400)
+        touch(tmp_path / f"hillab-2026-12-0{i + 1}.tgz", 3600 * (10 - i))
+    touch(tmp_path / "hillab-2026-12-06.tgz.age", 60)
+    fresh = touch(tmp_path / "hillab-2026-12-07.tgz.partial", 10)  # being written
+    stale = touch(tmp_path / "hillab-2026-11-01.tgz.age.partial", 2 * 86400)
     other = touch(tmp_path / "notes.txt", 10 * 86400)
     r = run("ExecStartPost", {"BACKUP_DIR": str(tmp_path), "KEEP": "3"})
     assert r.returncode == 0, r.stderr
     left = sorted(p.name for p in tmp_path.iterdir())
     assert left == [
-        "jigworks-2026-12-04.tgz",
-        "jigworks-2026-12-05.tgz",
-        "jigworks-2026-12-06.tgz.age",
+        "hillab-2026-12-04.tgz",
+        "hillab-2026-12-05.tgz",
+        "hillab-2026-12-06.tgz.age",
         fresh.name,
         other.name,
     ]
@@ -66,10 +66,10 @@ def test_rotation_keeps_the_newest_finished_archives(tmp_path):
 
 
 def test_rotation_with_fewer_archives_than_keep_removes_nothing(tmp_path):
-    touch(tmp_path / "jigworks-a.tgz", 10)
+    touch(tmp_path / "hillab-a.tgz", 10)
     r = run("ExecStartPost", {"BACKUP_DIR": str(tmp_path), "KEEP": "14"})
     assert r.returncode == 0, r.stderr
-    assert (tmp_path / "jigworks-a.tgz").exists()
+    assert (tmp_path / "hillab-a.tgz").exists()
 
 
 @pytest.mark.parametrize("keep", ["0", "", "-1", "x", "1x"])

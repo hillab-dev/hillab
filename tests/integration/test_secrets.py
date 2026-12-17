@@ -16,21 +16,21 @@ from pathlib import Path
 
 import pytest
 
-from jigworks import audit
-from jigworks.home import Config, ExecutionConfig, Home, RepoConfig, SecretConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.remote.workerclient import WorkerClient
-from jigworks.sched import attempt_secrets, job_attempts
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.station.inventory import Inventory
-from jigworks.util.ids import new_id
+from hillab import audit
+from hillab.home import Config, ExecutionConfig, Home, RepoConfig, SecretConfig
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.remote.workerclient import WorkerClient
+from hillab.sched import attempt_secrets, job_attempts
+from hillab.sched.engine import Engine, RunRequest
+from hillab.station.inventory import Inventory
+from hillab.util.ids import new_id
 from tests.helpers.agent import loopback_agent
 
 URL = "https://github.com/acme/fw.git"  # project "fw"
 VALUE = "s3cr3t-Value_0123456789-abcdefXYZ"
 FILE_VALUE = "-----BEGIN KEY-----\nAAAABBBBCCCCDDDD1234\nEEEEFFFFGGGGHHHH5678\n-----END KEY-----"
-ENV_VAR = "JW_TEST_SIGNING"
+ENV_VAR = "HL_TEST_SIGNING"
 
 # The test: reports what it got (as hashes, outside the results), prints the values in every
 # form a redactor must catch, and passes.
@@ -42,7 +42,7 @@ def h(v):
     return hashlib.sha256(v.encode()).hexdigest() if v is not None else None
 
 v = os.environ.get("SIGNING_KEY")
-d = os.environ.get("JIGWORKS_SECRETS_DIR")
+d = os.environ.get("HILLAB_SECRETS_DIR")
 fv = None
 dmode = fmode = None
 if d:
@@ -56,10 +56,10 @@ for x in (v, fv):
         print("b64:", base64.b64encode(x.encode()).decode())
         print("urlsafe:", "xx" + base64.urlsafe_b64encode(b"z" + x.encode()).decode())
         print("pct:", urllib.parse.quote(x, safe=""))
-print("token: jwt_" + "A" * 43)
+print("token: hlt_" + "A" * 43)
 report = {
     "env": h(v), "file": h(fv), "dir": d, "dir_mode": dmode, "file_mode": fmode,
-    "inherited": "JW_TEST_SIGNING" in os.environ,
+    "inherited": "HL_TEST_SIGNING" in os.environ,
     "core": list(resource.getrlimit(resource.RLIMIT_CORE)),
     "cwd": os.getcwd(),
 }
@@ -70,7 +70,7 @@ rotate = os.environ.get("PROBE_ROTATE")
 if rotate and len(reports) == 0:
     Path(rotate).write_text("rotated-value-for-the-next-try-42")
     sys.exit(1)  # fails: the retry gets the new value
-(Path(os.environ["JIGWORKS_OUT"]) / "j.xml").write_text(
+(Path(os.environ["HILLAB_OUT"]) / "j.xml").write_text(
     '<testsuite name="p"><testcase name="got"/></testsuite>'
 )
 """
@@ -91,8 +91,8 @@ def forms(v: str) -> list[str]:
 
 def add_probe(project: Path, secrets: str = "[SIGNING_KEY]", retries: int = 0) -> None:
     (project / "probe.py").write_text(PROBE)
-    plan = project / "jigworks.yaml"
-    pristine = project / "jigworks.yaml.orig"
+    plan = project / "hillab.yaml"
+    pristine = project / "hillab.yaml.orig"
     if not pristine.exists():
         pristine.write_text(plan.read_text())
     plan.write_text(
@@ -139,7 +139,7 @@ def probe(project, tmp_path, monkeypatch):
 
 def mirror_main(home: Home, url: str = URL) -> str:
     """The coordinator's mirror of ``url`` (made once per home) and its main's commit."""
-    from jigworks.git.mirror import Mirror
+    from hillab.git.mirror import Mirror
 
     path = Mirror(home.work / "repos", url).path
     env = {
@@ -224,7 +224,7 @@ def test_a_trusted_run_gets_its_secrets_and_nothing_keeps_them(project, home, tm
     log = (home.results / "runs" / run.run_id).rglob("command.log")
     text = next(log).read_text()
     assert "***SIGNING_KEY***" in text and "***SIGNING_FILE***" in text, text
-    assert "***jwt_token***" in text
+    assert "***hlt_token***" in text
     # nowhere: spec, records, attachments, the job list, events, the audit log
     assert leaks(home.root, [VALUE, FILE_VALUE]) == []
     assert VALUE not in json.dumps(events, default=str)
@@ -300,7 +300,7 @@ def test_a_rotated_value_applies_to_the_next_retry(project, home, tmp_path, monk
     monkeypatch.setenv("PROBE_OUT", str(out))
     add_probe(project, "[STORED]", retries=1)
     store = home.secrets / "fw"
-    from jigworks.service.secrets.store import SecretFiles
+    from hillab.service.secrets.store import SecretFiles
 
     SecretFiles(home.secrets).set("fw", "STORED", "first-value-0001", {"refs": ["refs/heads/*"]})
     monkeypatch.setenv("PROBE_ROTATE", str(store / "STORED.value"))
@@ -338,7 +338,7 @@ def test_a_build_gets_its_secret_and_an_artifact_holding_it_is_flagged(
     project, home, tmp_path, monkeypatch
 ):
     monkeypatch.setenv(ENV_VAR, VALUE)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "builds:\n",
@@ -350,7 +350,7 @@ def test_a_build_gets_its_secret_and_an_artifact_holding_it_is_flagged(
     )
     (project / "sign.py").write_text(
         "import os, pathlib\nv = os.environ['SIGNING_KEY']\nprint('signing with', v)\n"
-        "pathlib.Path(os.environ['JIGWORKS_BUILD_DIR'], 'out.bin').write_bytes(b'img:' + v.encode())\n"
+        "pathlib.Path(os.environ['HILLAB_BUILD_DIR'], 'out.bin').write_bytes(b'img:' + v.encode())\n"
     )
     engine = Engine(home, config(tmp_path, jobs="builds"))
     with audit.capture() as audited:
@@ -461,7 +461,7 @@ def test_a_sandboxed_worker_refuses_secrets_a_wrong_coordinator_sends(
 ):
     """Defence in depth, with the test suite's fake sandbox (the real one: the conformance
     suite, tests/integration/test_sandbox_container.py)."""
-    from jigworks.service.secrets import Broker, Delivery
+    from hillab.service.secrets import Broker, Delivery
     from tests.helpers.sandbox import engine_kwargs
 
     class Wrong(Broker):
@@ -516,7 +516,7 @@ def test_a_plan_root_run_is_a_local_directorys_whatever_repo_it_names(
 @pytest.mark.plugin("secrets")
 def test_a_run_of_a_repo_config_doesnt_list_gets_no_secret(project, home, tmp_path, probe):
     """Not even a secret for every project (``projects: "*"``): a repo of the requester's
-    choosing, or a local path ``jigworks repro`` clones, isn't a configured repo's (review:
+    choosing, or a local path ``hillab repro`` clones, isn't a configured repo's (review:
     secrets #5)."""
     other = "https://github.com/someone/else.git"
     engine = Engine(home, config(tmp_path, projects="*"))
@@ -534,7 +534,7 @@ def test_an_attempts_files_are_redacted_before_its_record_exists(
     """The API serves an attempt's files once its record.json exists: never before the
     redaction pass, and the test process's own record isn't written there (review: secrets
     #3)."""
-    from jigworks.secrets.leftovers import marker
+    from hillab.secrets.leftovers import marker
 
     seen: list = []
     after, write = attempt_secrets.after, ResultsTree.write_record
@@ -571,8 +571,8 @@ def test_a_killed_daemons_unredacted_attempt_is_redacted_when_it_starts(
     """An attempt a dead daemon left mid-way (marked, no record): redacted with the current
     values, or removed if one can't be read, before the daemon serves anything (review:
     secrets #3, #7b)."""
-    from jigworks.sched.daemon import Daemon
-    from jigworks.secrets.leftovers import mark
+    from hillab.sched.daemon import Daemon
+    from hillab.secrets.leftovers import mark
 
     monkeypatch.setenv(ENV_VAR, VALUE)
     tree = ResultsTree(home.results)
@@ -653,8 +653,8 @@ def test_a_workers_redaction_is_audited_by_the_coordinator(project, home, tmp_pa
 def test_reconcile_ties_each_delivery_to_its_attempts_record(project, home, tmp_path, probe):
     """`audit reconcile` (decision 0018, section 4): the record's secrets and the delivery's
     names agree; a record that says otherwise is a mismatch."""
-    from jigworks.service.audit.reconcile import reconcile
-    from jigworks.service.audit.sink import FileSink
+    from hillab.service.audit.reconcile import reconcile
+    from hillab.service.audit.sink import FileSink
 
     engine = Engine(home, config(tmp_path))
     with audit.installed(FileSink(home.audit)):

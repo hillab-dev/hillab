@@ -9,17 +9,17 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from jigworks.cli import app as cli
-from jigworks.home import Config, HealthConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.index import Index
-from jigworks.records.models import TestRecord
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.client import DaemonClient
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.sched.stations import StationBook
-from jigworks.station.drivers.fake import FakeBoard
+from hillab.cli import app as cli
+from hillab.home import Config, HealthConfig
+from hillab.plan.compile import Filters
+from hillab.records.index import Index
+from hillab.records.models import TestRecord
+from hillab.records.writer import ResultsTree
+from hillab.sched.client import DaemonClient
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import Engine, RunRequest
+from hillab.sched.stations import StationBook
+from hillab.station.drivers.fake import FakeBoard
 from tests.helpers.project import REPO
 
 LAB = REPO / "tests" / "fixtures" / "fake_lab"
@@ -264,7 +264,7 @@ def test_the_event_stream_shows_a_drain_as_it_happens(daemon, home):
 def test_cancelling_a_running_run_stops_it_and_restores_the_board(
     daemon, home, project, monkeypatch
 ):
-    from jigworks.sched.client import DaemonError
+    from hillab.sched.client import DaemonError
 
     monkeypatch.setenv("FAKE_HANG", "1")  # the hardware test would sleep 60 s
     client = DaemonClient(home)

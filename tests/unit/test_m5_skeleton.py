@@ -9,12 +9,12 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from jigworks.cli import app
-from jigworks.home import Config, Home
-from jigworks.records.index import Index
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.stations import StationBook
-from jigworks.store import durable, store_id
+from hillab.cli import app
+from hillab.home import Config, Home
+from hillab.records.index import Index
+from hillab.records.writer import ResultsTree
+from hillab.sched.stations import StationBook
+from hillab.store import durable, store_id
 
 REPOS = [
     {"url": "https://example.com/acme/fw.git"},
@@ -80,10 +80,10 @@ def test_a_mirror_with_references_is_accepted():
         {
             "store": {
                 "mirror": {
-                    "url": "s3://bucket/jigworks",
+                    "url": "s3://bucket/hillab",
                     "endpoint": "https://minio.lan:9000",
                     "access_key": "env:S3_KEY",
-                    "secret_key": "file:/etc/jigworks/s3-secret",
+                    "secret_key": "file:/etc/hillab/s3-secret",
                 }
             }
         }
@@ -94,18 +94,18 @@ def test_a_mirror_with_references_is_accepted():
 # ------------------------------------------------------------------ the home
 def test_index_url_from_a_file(tmp_path, monkeypatch):
     h = Home.resolve(tmp_path / "home")
-    monkeypatch.delenv("JIGWORKS_INDEX_URL", raising=False)
-    monkeypatch.delenv("JIGWORKS_INDEX_URL_FILE", raising=False)
+    monkeypatch.delenv("HILLAB_INDEX_URL", raising=False)
+    monkeypatch.delenv("HILLAB_INDEX_URL_FILE", raising=False)
     assert h.index_location == h.index_db and not h.has_index()
     url_file = tmp_path / "url"
-    url_file.write_text("postgresql+psycopg://jw:pw@db/jigworks\n")
-    monkeypatch.setenv("JIGWORKS_INDEX_URL_FILE", str(url_file))
-    assert h.index_location == "postgresql+psycopg://jw:pw@db/jigworks"
+    url_file.write_text("postgresql+psycopg://hl:pw@db/hillab\n")
+    monkeypatch.setenv("HILLAB_INDEX_URL_FILE", str(url_file))
+    assert h.index_location == "postgresql+psycopg://hl:pw@db/hillab"
     assert h.has_index()
-    monkeypatch.setenv("JIGWORKS_INDEX_URL", "sqlite:///x.db")
+    monkeypatch.setenv("HILLAB_INDEX_URL", "sqlite:///x.db")
     with pytest.raises(ValueError, match="both set"):
         _ = h.index_location
-    monkeypatch.delenv("JIGWORKS_INDEX_URL")
+    monkeypatch.delenv("HILLAB_INDEX_URL")
     url_file.write_text("")
     with pytest.raises(ValueError, match="is empty"):
         _ = h.index_location
@@ -193,7 +193,7 @@ class _Stop(Exception):
 
 
 def test_daemon_listen_overrides_the_config(tmp_path, monkeypatch):
-    import jigworks.sched.daemon as daemon_mod
+    import hillab.sched.daemon as daemon_mod
 
     seen: list[str | None] = []
 

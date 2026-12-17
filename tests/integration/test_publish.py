@@ -8,10 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.cli import app as cli
-from jigworks.home import (
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.cli import app as cli
+from hillab.home import (
     Config,
     ForgeConfig,
     HealthConfig,
@@ -20,13 +20,13 @@ from jigworks.home import (
     RepoConfig,
     ReportConfig,
 )
-from jigworks.plan.compile import Filters
-from jigworks.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
-from jigworks.records.override import OverrideRefused, apply_override, refusals
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.station.drivers.fake import FakeBoard
+from hillab.plan.compile import Filters
+from hillab.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
+from hillab.records.override import OverrideRefused, apply_override, refusals
+from hillab.records.writer import ResultsTree
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import Engine, RunRequest
+from hillab.station.drivers.fake import FakeBoard
 from tests.helpers.replay import Replay
 
 REPO = "https://github.com/acme/fw.git"
@@ -45,7 +45,7 @@ def config() -> Config:
         repos=[RepoConfig(url=REPO, forge=ForgeConfig(token="env:GH_TOKEN_TEST"))],
         notify=[NotifyConfig(kind="slack", url="env:SLACK_URL_TEST")],
         health=HealthConfig(canary_idle=None),
-        report=ReportConfig(url="https://bench.example/jw", auto=False),
+        report=ReportConfig(url="https://bench.example/hl", auto=False),
     )
 
 
@@ -77,20 +77,20 @@ def test_passing_run_publishes_pending_then_success_and_one_pr_comment(project, 
     record = run(project, home, fake_lab, http)
     assert record.outcome == "passed"
     statuses = [(c.body["context"], c.body["state"]) for c in http.sent("POST", "/statuses/")]
-    assert statuses[0] == ("jigworks/demo", "pending")
-    assert ("jigworks/demo/all-jobs", "pending") in statuses
-    assert statuses[-2:] == [("jigworks/demo", "success"), ("jigworks/demo/all-jobs", "success")]
+    assert statuses[0] == ("hillab/demo", "pending")
+    assert ("hillab/demo/all-jobs", "pending") in statuses
+    assert statuses[-2:] == [("hillab/demo", "success"), ("hillab/demo/all-jobs", "success")]
     final = http.sent("POST", "/statuses/")[-1].body
-    assert final["target_url"] == f"https://bench.example/jw/runs/{record.run_id}.html"
+    assert final["target_url"] == f"https://bench.example/hl/runs/{record.run_id}.html"
     [created] = http.sent("POST", r"/issues/42/comments$")
-    assert "### Jigworks · demo · **passed**" in created.body["body"]
+    assert "### HIL Lab · demo · **passed**" in created.body["body"]
     assert "**Size** (no baseline)" in created.body["body"]
     assert not http.sent("POST", "slack")  # passing on main after nothing: no chat
 
 
 @pytest.mark.plugin("publish")
 def test_failure_on_main_goes_to_chat(project, home, fake_lab):
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "    timeout: 30s\n",
@@ -193,7 +193,7 @@ def test_override_is_refused_for_test_and_code_diagnoses(home):
     run = apply_override(tree, None, "r_01OVERRIDE", by="me", reason="hub")
     assert run.override and run.override["by"] == "me"
 
-    from jigworks.records.models import GateRecord
+    from hillab.records.models import GateRecord
 
     _write(tree, "station", gates=[GateRecord(id="rom", result="failed", kind="measurement")])
     assert "measures the build" in refusals(tree, tree.read_run("r_01OVERRIDE"))[0]
@@ -253,11 +253,11 @@ def test_quarantine_goes_to_chat(project, home, fake_lab):
     run(project, home, fake_lab, http, cfg, filters=Filters(kinds=["hardware"]), station="nrf-a")
     [msg] = http.sent("POST", "slack")
     assert "station <b>fake-bench/nrf-a</b> quarantined" in msg.body["html"]
-    assert "jigworks lab requalify fake-bench/nrf-a" in msg.body["text"]
+    assert "hillab lab requalify fake-bench/nrf-a" in msg.body["text"]
 
 
 def test_an_unreachable_forge_is_tried_once_per_publish(home):
-    from jigworks.integrations.publish import Publisher
+    from hillab.integrations.publish import Publisher
 
     calls = []
 
@@ -281,7 +281,7 @@ def test_an_unreachable_forge_is_tried_once_per_publish(home):
 
 def test_partial_runs_publish_nothing_and_cannot_be_overridden(project, home, fake_lab):
     """A run of some jobs only (filters, repro) says nothing about the commit."""
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "    timeout: 30s\n",

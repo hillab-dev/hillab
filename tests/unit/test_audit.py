@@ -1,5 +1,5 @@
 """The audit log (decision 0016, section 6): the file sink, the hash chain, the index, rate
-limiting, retention and ``jigworks audit``."""
+limiting, retention and ``hillab audit``."""
 
 from __future__ import annotations
 
@@ -20,18 +20,18 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 from typer.testing import CliRunner
 
-from jigworks import audit
-from jigworks.audit.events import FORBIDDEN_KEYS, KINDS
-from jigworks.cli import app as cli
-from jigworks.home import AuditConfig, Config
-from jigworks.principal import SYSTEM, local
-from jigworks.service.audit.chain import files, line_hash, verify
-from jigworks.service.audit.prune import prune
-from jigworks.service.audit.query import Filters, parse_time
-from jigworks.service.audit.sink import FileSink, open_sink
-from jigworks.service.audit.store import AuditIndex
+from hillab import audit
+from hillab.audit.events import FORBIDDEN_KEYS, KINDS
+from hillab.cli import app as cli
+from hillab.home import AuditConfig, Config
+from hillab.principal import SYSTEM, local
+from hillab.service.audit.chain import files, line_hash, verify
+from hillab.service.audit.prune import prune
+from hillab.service.audit.query import Filters, parse_time
+from hillab.service.audit.sink import FileSink, open_sink
+from hillab.service.audit.store import AuditIndex
 
-SRC = Path(__file__).parents[2] / "src" / "jigworks"
+SRC = Path(__file__).parents[2] / "src" / "hillab"
 
 
 def memory_store(directory: Path) -> AuditIndex:
@@ -53,7 +53,7 @@ def at_month(monkeypatch, when: datetime) -> None:
         def now(cls, tz=None):  # type: ignore[override]
             return when
 
-    monkeypatch.setattr("jigworks.service.audit.sink.datetime", Fixed)
+    monkeypatch.setattr("hillab.service.audit.sink.datetime", Fixed)
 
 
 # ------------------------------------------------------------------ the file sink
@@ -107,8 +107,8 @@ def test_a_forbidden_key_never_reaches_a_file(tmp_path):
         audit.emit(
             "run.submitted",
             actor=SYSTEM,
-            token="jwt_LEAKED1",
-            Session="jwsess_LEAKED2",
+            token="hlt_LEAKED1",
+            Session="hlsess_LEAKED2",
             nested={"ok": 1, "value": "LEAKED3", "deeper": [{"password": "LEAKED4"}]},
         )
     text = "".join(p.read_text() for p in files(d))
@@ -136,7 +136,7 @@ def test_the_default_sink_writes_nothing_and_disabled_audit_is_null(tmp_path):
     assert isinstance(audit.current(), audit.NullSink)
     audit.emit("run.approved", actor=SYSTEM)  # nowhere, no error
     cfg = Config(audit=AuditConfig(enabled=False))
-    from jigworks.home import Home
+    from hillab.home import Home
 
     assert isinstance(open_sink(Home.resolve(tmp_path / "h"), cfg), audit.NullSink)
 
@@ -171,7 +171,7 @@ def test_refused_attempts_at_required_kinds_are_rate_limited_and_not_fsynced(tmp
     synced: list[int] = []
     real_fsync = os.fsync
     monkeypatch.setattr(
-        "jigworks.service.audit.sink.os.fsync", lambda fd: (synced.append(fd), real_fsync(fd))
+        "hillab.service.audit.sink.os.fsync", lambda fd: (synced.append(fd), real_fsync(fd))
     )
     ann = local("ann")
     with audit.installed(sink):
@@ -279,7 +279,7 @@ def test_a_line_cut_short_is_cut_off_before_the_next_append(tmp_path):
 def test_a_failed_append_after_a_cut_puts_the_fragment_back(tmp_path, monkeypatch):
     import errno
 
-    from jigworks.service.audit import sink as sinkmod
+    from hillab.service.audit import sink as sinkmod
 
     d = tmp_path / "audit"
     with audit.installed(FileSink(d)):
@@ -431,9 +431,9 @@ def test_two_processes_appending_never_interleave(tmp_path):
     code = textwrap.dedent(
         f"""
         from pathlib import Path
-        from jigworks import audit
-        from jigworks.service.audit.sink import FileSink
-        from jigworks.principal import SYSTEM
+        from hillab import audit
+        from hillab.service.audit.sink import FileSink
+        from hillab.principal import SYSTEM
         sink = FileSink(Path({str(d)!r}), rate_limit=10_000)
         for i in range(150):
             sink.write(audit.event("station.drained", actor=SYSTEM,
@@ -581,7 +581,7 @@ def test_every_kind_is_emitted_somewhere():
     assert not unknown, f"emitted but not in events.KINDS: {unknown}"
 
 
-# ------------------------------------------------------------------ jigworks audit
+# ------------------------------------------------------------------ hillab audit
 @pytest.mark.plugin("audit")
 def test_the_cli_lists_filters_and_escapes(tmp_path):
     home = tmp_path / "home"
@@ -607,7 +607,7 @@ def test_the_cli_lists_filters_and_escapes(tmp_path):
 
     r = runner.invoke(cli, ["audit", "--kind", "station.*", "--json", *args])
     env = json.loads(r.stdout)
-    assert env["schema"] == "jigworks.cli.audit/1" and env["ok"]
+    assert env["schema"] == "hillab.cli.audit/1" and env["ok"]
     assert [e["kind"] for e in env["data"]["events"]] == ["station.drained", "station.returned"]
 
     r = runner.invoke(cli, ["audit", "--jsonl", "--limit", "2", *args])
@@ -638,14 +638,14 @@ def test_offline_token_commands_are_audited_and_fail_closed(tmp_path):
     assert created["subject"]["kind"] == "token" and created["details"]["name"] == "ci"
     assert created["details"]["scopes"] == ["submit"]
     assert created["actor"]["kind"] == "local"
-    assert "jwt_" not in (home / "audit").joinpath(files(home / "audit")[0].name).read_text()
+    assert "hlt_" not in (home / "audit").joinpath(files(home / "audit")[0].name).read_text()
 
     # the audit log can't be written: no token is left behind
     shutil.rmtree(home / "audit")
     (home / "audit").write_text("in the way")
     r = runner.invoke(cli, ["token", "create", "ci2", "-s", "read", *args])
     assert r.exit_code == 1 and "token not created" in r.output
-    from jigworks.api.tokens import TokenRegistry
+    from hillab.api.tokens import TokenRegistry
 
     assert TokenRegistry(home / "tokens.json").list() == []
     # a revocation still takes access away, and says it wasn't recorded

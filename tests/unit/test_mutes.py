@@ -6,9 +6,9 @@ from datetime import date, timedelta
 
 import pytest
 
-from jigworks.plan.models import KnownIssue
-from jigworks.records.models import CaseRecord, DiagnosisRecord, TestRecord
-from jigworks.records.mutes import find_mute
+from hillab.plan.models import KnownIssue
+from hillab.records.models import CaseRecord, DiagnosisRecord, TestRecord
+from hillab.records.mutes import find_mute
 
 TODAY = date(2026, 12, 16)
 
@@ -88,14 +88,14 @@ def test_an_entry_too_far_ahead_does_not_load():
 
 
 def test_check_warns_before_and_after_expiry_and_about_unused_entries(tmp_path):
-    from jigworks.plan.check import _check_known_issues
-    from jigworks.plan.loader import load_plan
+    from hillab.plan.check import _check_known_issues
+    from hillab.plan.loader import load_plan
 
-    (tmp_path / "jigworks.yaml").write_text(
+    (tmp_path / "hillab.yaml").write_text(
         'schema_version: "1"\nname: p\ntests:\n'
         "  - { id: net, runner: command, args: ['true'], variants: { sim: { provider: native_sim } } }\n"
     )
-    lp = load_plan(tmp_path / "jigworks.yaml")
+    lp = load_plan(tmp_path / "hillab.yaml")
     assert lp.plan is not None, [str(d) for d in lp.diagnostics]
     lp.plan.known_issues = [
         issue(expires=TODAY - timedelta(days=1)),

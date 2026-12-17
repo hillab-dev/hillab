@@ -1,4 +1,4 @@
-"""``jigworks submit`` against a coordinator over TCP with a token (decision 0016, section 7)."""
+"""``hillab submit`` against a coordinator over TCP with a token (decision 0016, section 7)."""
 
 from __future__ import annotations
 
@@ -13,14 +13,14 @@ from fastapi import APIRouter
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from jigworks.api import submit_routes
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.cli import app as cli
-from jigworks.home import ApiConfig, Config, RepoConfig, SecretConfig
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.state import SchedState
+from hillab.api import submit_routes
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.cli import app as cli
+from hillab.home import ApiConfig, Config, RepoConfig, SecretConfig
+from hillab.records.writer import ResultsTree
+from hillab.sched.daemon import Daemon
+from hillab.sched.state import SchedState
 
 GIT = ["-c", "user.email=t@example.com", "-c", "user.name=t"]
 
@@ -61,7 +61,7 @@ def coordinator(home, fake_lab, repo, monkeypatch):
 @pytest.fixture
 def token(home, monkeypatch):
     _, secret = TokenRegistry(home.tokens).create("ci", ["submit", "read"])
-    monkeypatch.setenv("JIGWORKS_TOKEN", secret)
+    monkeypatch.setenv("HILLAB_TOKEN", secret)
     return secret
 
 
@@ -101,7 +101,7 @@ def test_json_envelope(coordinator, token, repo):
     r = submit(url_of(coordinator), "--repo", str(repo), "--only", "host", "--json")
     assert r.exit_code == 0, r.output
     env = json.loads(r.stdout)
-    assert env["schema"] == "jigworks.cli.submit/1" and env["ok"] is True
+    assert env["schema"] == "hillab.cli.submit/1" and env["ok"] is True
     data = env["data"]
     assert data["outcome"] == "passed" and data["exit_code"] == 0
     assert data["run_url"] == f"{url_of(coordinator)}/runs/{data['run_id']}"
@@ -130,16 +130,16 @@ def test_an_unreachable_coordinator_exits_3(token, repo):
 
 
 def test_missing_credentials_exit_2(coordinator, repo, monkeypatch):
-    monkeypatch.delenv("JIGWORKS_TOKEN", raising=False)
+    monkeypatch.delenv("HILLAB_TOKEN", raising=False)
     r = submit(url_of(coordinator), "--repo", str(repo))
     assert r.exit_code == 2, r.output
-    assert "JIGWORKS_TOKEN" in r.output
+    assert "HILLAB_TOKEN" in r.output
     assert SchedState(coordinator.index).queue(("queued", "running", "done")) == []
 
 
 def test_a_token_without_submit_scope_is_refused(coordinator, repo, home, monkeypatch):
     _, reader = TokenRegistry(home.tokens).create("reader", ["read"])
-    monkeypatch.setenv("JIGWORKS_TOKEN", reader)
+    monkeypatch.setenv("HILLAB_TOKEN", reader)
     r = submit(url_of(coordinator), "--repo", str(repo))
     assert r.exit_code == 2, r.output
     assert "403" in r.output and "submit" in r.output
@@ -150,7 +150,7 @@ def test_a_token_for_another_project_is_refused(coordinator, repo, home, monkeyp
     _, other = TokenRegistry(home.tokens).create(
         "other", ["submit", "read"], projects=["elsewhere"]
     )
-    monkeypatch.setenv("JIGWORKS_TOKEN", other)
+    monkeypatch.setenv("HILLAB_TOKEN", other)
     r = submit(url_of(coordinator), "--repo", str(repo))
     assert r.exit_code == 2 and "403" in r.output, r.output
     assert SchedState(coordinator.index).queue(("queued", "running", "done")) == []
@@ -229,10 +229,10 @@ def test_refs_and_commits_that_look_like_options_are_refused(coordinator, token,
 
 
 def test_plan_must_be_the_configured_one(coordinator, token, repo):
-    r = submit(url_of(coordinator), "--repo", str(repo), "--plan", "other/jigworks.yaml")
+    r = submit(url_of(coordinator), "--repo", str(repo), "--plan", "other/hillab.yaml")
     assert r.exit_code == 2 and "422" in r.output, r.output
     r = submit(
-        url_of(coordinator), "--repo", str(repo), "--plan", "./jigworks.yaml", "--only", "host"
+        url_of(coordinator), "--repo", str(repo), "--plan", "./hillab.yaml", "--only", "host"
     )
     assert r.exit_code == 0, r.output
 
@@ -241,7 +241,7 @@ def test_falls_back_to_post_runs_on_an_older_coordinator(home, fake_lab, repo, m
     """A coordinator without POST /submit: today's POST /runs, event manual."""
     monkeypatch.setattr(submit_routes, "router", lambda *a, **k: APIRouter())
     _, secret = TokenRegistry(home.tokens).create("ci", ["submit", "read"])
-    monkeypatch.setenv("JIGWORKS_TOKEN", secret)
+    monkeypatch.setenv("HILLAB_TOKEN", secret)
     port = free_port()
     cfg = Config(repos=[RepoConfig(url=str(repo))], api=ApiConfig(listen=f"127.0.0.1:{port}"))
     d = Daemon(home, cfg, fake_lab, poll=False)
@@ -330,15 +330,15 @@ def test_submit_needs_a_developer_of_the_project_not_a_viewer(tmp_path):
     from datetime import UTC, datetime
     from types import SimpleNamespace
 
-    from jigworks.home import AuthConfig, ProviderConfig, RolesConfig
-    from jigworks.principal import Principal
-    from jigworks.service.auth import roles
+    from hillab.home import AuthConfig, ProviderConfig, RolesConfig
+    from hillab.principal import Principal
+    from hillab.service.auth import roles
 
     a, b = "https://github.com/acme/a", "https://github.com/acme/b"
     cfg = Config(
         api=ApiConfig(listen="127.0.0.1:8780"),
         auth=AuthConfig(
-            public_url="https://jw.example",
+            public_url="https://hl.example",
             providers=[
                 ProviderConfig(
                     name="github",
@@ -382,7 +382,7 @@ def test_submit_needs_a_developer_of_the_project_not_a_viewer(tmp_path):
         submit=lambda body, principal=None: submitted.append(body) or "run_x",
     )
     api = TestClient(create_app(d, tcp=True))  # type: ignore[arg-type]
-    h = {"Authorization": "Bearer jwsess_x"}
+    h = {"Authorization": "Bearer hlsess_x"}
     assert api.post("/submit", json={"repo": b, "ref": "main"}, headers=h).status_code == 403
     assert api.post("/runs", json={"repo": b, "ref": "main"}, headers=h).status_code == 403
     assert submitted == []
@@ -430,31 +430,31 @@ def redirecting():
 
 
 def test_the_submit_cli_never_forwards_its_credential_across_a_redirect(redirecting):
-    from jigworks.cli.submit import Coordinator
+    from hillab.cli.submit import Coordinator
 
     url, seen = redirecting
-    assert Coordinator(url, "jwt_SECRET").call("GET", "/runs/x") == {"ok": 1}
+    assert Coordinator(url, "hlt_SECRET").call("GET", "/runs/x") == {"ok": 1}
     assert "authorization" in seen  # the redirect was followed ...
     assert seen["authorization"] is None  # ... without the credential
 
 
 def test_the_daemon_client_never_follows_a_redirect_with_its_credential(redirecting):
-    from jigworks.sched.client import DaemonClient, DaemonError
+    from hillab.sched.client import DaemonClient, DaemonError
 
     url, seen = redirecting
     with pytest.raises(DaemonError, match="redirected"):
-        DaemonClient(None, url=url, token="jwt_SECRET").get("/status")
+        DaemonClient(None, url=url, token="hlt_SECRET").get("/status")
     assert seen == {}
 
 
 @pytest.mark.plugin("auth")
 def test_a_session_never_goes_over_plain_http_to_another_machine(monkeypatch, capsys):
-    from jigworks.sched.client import DaemonClient, DaemonError, check_transport
+    from hillab.sched.client import DaemonClient, DaemonError, check_transport
 
     with pytest.raises(DaemonError, match="https"):
-        check_transport("http://ci.example:8780", "jwsess_abc")
+        check_transport("http://ci.example:8780", "hlsess_abc")
     with pytest.raises(DaemonError, match="https"):
-        DaemonClient(None, url="http://ci.example:8780", token="jwsess_abc").get("/status")
+        DaemonClient(None, url="http://ci.example:8780", token="hlsess_abc").get("/status")
     # https, or this machine: fine
     for url in (
         "https://ci.example",
@@ -462,14 +462,14 @@ def test_a_session_never_goes_over_plain_http_to_another_machine(monkeypatch, ca
         "http://localhost:1",
         "http://[::1]:2",
     ):
-        assert check_transport(url, "jwsess_abc") is None
-        assert check_transport(url, "jwt_abc") is None
+        assert check_transport(url, "hlsess_abc") is None
+        assert check_transport(url, "hlt_abc") is None
     # a token over http to another machine: a warning
-    warning = check_transport("http://ci.example:8780", "jwt_abc")
+    warning = check_transport("http://ci.example:8780", "hlt_abc")
     assert warning and "https" in warning
 
-    # jigworks submit refuses a session the same way (exit 2), before sending anything
-    monkeypatch.delenv("JIGWORKS_TOKEN", raising=False)
-    monkeypatch.setattr("jigworks.service.auth.credentials.load", lambda url: "jwsess_abc")
+    # hillab submit refuses a session the same way (exit 2), before sending anything
+    monkeypatch.delenv("HILLAB_TOKEN", raising=False)
+    monkeypatch.setattr("hillab.service.auth.credentials.load", lambda url: "hlsess_abc")
     r = submit("http://ci.example:8780", "--repo", "https://example.com/x.git", "--ref", "main")
     assert r.exit_code == 2 and "https" in r.output, r.output

@@ -1,4 +1,4 @@
-"""A loopback ``jigworks agent`` for tests: the real HTTP/WebSocket server on 127.0.0.1."""
+"""A loopback ``hillab agent`` for tests: the real HTTP/WebSocket server on 127.0.0.1."""
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ from typing import Any
 
 import uvicorn
 
-from jigworks.remote.agent import Agent, create_agent_app, station_json
-from jigworks.remote.registry import write_agent_inventory
-from jigworks.remote.tunnel import PING_S, PING_TIMEOUT_S, DialOut, TunnelHub, add_tunnel_route
-from jigworks.station.inventory import Inventory
+from hillab.remote.agent import Agent, create_agent_app, station_json
+from hillab.remote.registry import write_agent_inventory
+from hillab.remote.tunnel import PING_S, PING_TIMEOUT_S, DialOut, TunnelHub, add_tunnel_route
+from hillab.station.inventory import Inventory
 from tests.helpers.netfault import NetFault
 
 
@@ -48,20 +48,20 @@ def loopback_agent(
     coordinator: str | None = None,
     sandbox: object | None = None,
 ) -> Iterator[Loopback]:
-    """``builds``: a worker too, running jobs in the home ``root/agent-jigworks``.
+    """``builds``: a worker too, running jobs in the home ``root/agent-hillab``.
 
     ``tunnel``: the agent dials out to a tunnel hub (D39) and the coordinator reaches it
-    through the hub; by default when the suite runs with JIGWORKS_TEST_REMOTE=tunnel. With
+    through the hub; by default when the suite runs with HILLAB_TEST_REMOTE=tunnel. With
     ``faults``, the fault proxy sits on the agent's WebSocket to the hub."""
     if tunnel is None:
-        tunnel = os.environ.get("JIGWORKS_TEST_REMOTE") == "tunnel"
+        tunnel = os.environ.get("HILLAB_TEST_REMOTE") == "tunnel"
     jobs = None
     if builds or runs:
-        from jigworks.home import Home
-        from jigworks.service.workers.jobs import AgentJobs
+        from hillab.home import Home
+        from hillab.service.workers.jobs import AgentJobs
 
         jobs = AgentJobs(
-            Home(root / "agent-jigworks").ensure(),
+            Home(root / "agent-hillab").ensure(),
             builds or [],
             lambda d: agent.artifact_path(d),
             runs=runs or [],

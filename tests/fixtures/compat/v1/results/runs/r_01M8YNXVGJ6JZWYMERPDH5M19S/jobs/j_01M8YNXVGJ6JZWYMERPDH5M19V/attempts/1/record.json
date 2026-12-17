@@ -7,7 +7,7 @@
   "run_id": "r_01M8YNXVGJ6JZWYMERPDH5M19S",
   "variant": "hw",
   "provider": "lab",
-  "runner": "jigworks",
+  "runner": "hillab",
   "seed": null,
   "dut_id": "probe:000683930094",
   "station_id": "rpi4/nrf52-b",

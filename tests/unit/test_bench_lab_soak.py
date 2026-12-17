@@ -35,12 +35,12 @@ def test_submissions_alternate_between_projects():
 
 
 def test_enqueue_goes_through_the_admin_wrapper():
-    argv = ls.enqueue_argv("sudo -u jigworks jw", "https://x/r.git", "main", "pr")
+    argv = ls.enqueue_argv("sudo -u hillab hl", "https://x/r.git", "main", "pr")
     assert argv == [
-        *("sudo", "-u", "jigworks", "jw", "enqueue", "https://x/r.git", "main"),
+        *("sudo", "-u", "hillab", "hl", "enqueue", "https://x/r.git", "main"),
         *("--priority", "pr", "--json"),
     ]
-    out = json.dumps({"schema": "jigworks.cli.enqueue/1", "ok": True, "data": {"run_id": "r1"}})
+    out = json.dumps({"schema": "hillab.cli.enqueue/1", "ok": True, "data": {"run_id": "r1"}})
     assert ls.parse_enqueue(out) == "r1"
     for bad in ("", "not json", '{"data": {}}', '{"data": {"run_id": ""}}'):
         with pytest.raises(ValueError):
@@ -88,7 +88,7 @@ def test_the_tree_is_the_daemon_and_everything_under_it(tmp_path):
         tmp_path / "proc",
         {
             1: (0, "systemd", ["/sbin/init"]),
-            100: (1, "jigworks", ["/opt/jigworks/bin/python", "/opt/jigworks/bin/jigworks"]),
+            100: (1, "hillab", ["/opt/hillab/bin/python", "/opt/hillab/bin/hillab"]),
             101: (100, "git", ["git", "fetch", "origin"]),
             102: (101, "git-remote-http", ["/usr/lib/git-core/git-remote-https", "origin"]),
             103: (100, "sh", ["sh", "-c", "west build"]),
@@ -123,24 +123,24 @@ def test_a_sample_flags_what_isnt_the_daemon_or_its_git(tmp_path):
     proc = fake_proc(
         tmp_path / "proc",
         {
-            100: (1, "jigworks", ["jigworks", "daemon"]),
+            100: (1, "hillab", ["hillab", "daemon"]),
             101: (100, "git", ["git", "clone"]),
             102: (100, "west", ["west", "build"]),
         },
     )
-    s = ls.sample_tree("jigworks", systemctl(100), proc)
+    s = ls.sample_tree("hillab", systemctl(100), proc)
     assert s["main_pid"] == 100 and [p["kind"] for p in s["procs"]] == ["daemon", "git", "other"]
     assert [f["cmd"] for f in s["flagged"]] == ["west build"]
-    assert "not running" in ls.sample_tree("jigworks", systemctl(0), proc)["error"]
+    assert "not running" in ls.sample_tree("hillab", systemctl(0), proc)["error"]
 
     def missing(argv, **_):
         raise FileNotFoundError("systemctl")
 
-    assert "systemctl" in ls.sample_tree("jigworks", missing, proc)["error"]
+    assert "systemctl" in ls.sample_tree("hillab", missing, proc)["error"]
 
 
 def test_tree_verdict():
-    clean = {"at": at(0), "main_pid": 7, "procs": [{"pid": 7, "kind": "daemon", "cmd": "jw"}]}
+    clean = {"at": at(0), "main_pid": 7, "procs": [{"pid": 7, "kind": "daemon", "cmd": "hl"}]}
     with_git = {**clean, "procs": [*clean["procs"], {"pid": 8, "kind": "git", "cmd": "git x"}]}
     v = ls.tree_verdict([clean, with_git])
     assert (v["verdict"], v["restarted"], v["git_seen"]) == ("pass", False, {"git": 1})
@@ -268,13 +268,13 @@ def test_admin_command_notes_a_missing_command():
     def run(argv, **_):
         return subprocess.CompletedProcess(argv, 2, "", "Error: No such command 'reconcile'.")
 
-    got = ls.admin_command(run, "jigworks-admin", ["audit", "reconcile", "--json"])
-    assert got["missing"] and got["exit"] == 2 and got["argv"][0] == "jigworks-admin"
+    got = ls.admin_command(run, "hillab-admin", ["audit", "reconcile", "--json"])
+    assert got["missing"] and got["exit"] == 2 and got["argv"][0] == "hillab-admin"
 
     def ok(argv, **_):
         return subprocess.CompletedProcess(argv, 0, '{"ok": true}', "")
 
-    got = ls.admin_command(ok, "jigworks-admin", ["audit", "verify", "--json"])
+    got = ls.admin_command(ok, "hillab-admin", ["audit", "verify", "--json"])
     assert not got["missing"] and got["json"] == {"ok": True}
 
 
@@ -358,7 +358,7 @@ def make_soak(bench: FakeBench, state: dict[str, Any], tmp_path: Path, proc: Pat
     return ls.Soak(
         state=state,
         client=bench,
-        admin="jigworks-admin",
+        admin="hillab-admin",
         out=tmp_path / "soak-x.json",
         run=bench.run,
         clock=lambda: 0.0,  # every tick polls (the thresholds are 0)
@@ -373,7 +373,7 @@ def make_soak(bench: FakeBench, state: dict[str, Any], tmp_path: Path, proc: Pat
 
 
 def test_the_loop_submits_follows_and_reports(tmp_path):
-    proc = fake_proc(tmp_path / "proc", {4242: (1, "jigworks", ["jigworks", "daemon"])})
+    proc = fake_proc(tmp_path / "proc", {4242: (1, "hillab", ["hillab", "daemon"])})
     bench = FakeBench(fail={3})
     state = soak_state({"z": 4, "e": 3})
     soak = make_soak(bench, state, tmp_path, proc)
@@ -383,7 +383,7 @@ def test_the_loop_submits_follows_and_reports(tmp_path):
     assert len(enq) == 7 and all(c[-3:] == ["--priority", "pr", "--json"] for c in enq)
     assert json.loads((tmp_path / "soak-x.json").read_text())["runs"]  # saved as it went
 
-    ls.finish_soak(state, bench, bench.run, "jigworks-admin")
+    ls.finish_soak(state, bench, bench.run, "hillab-admin")
     assert state["audit"]["reconcile"]["missing"]
     assert "run=run1" in state["history"]["path"] and "failures=true" in state["history"]["path"]
     summary = ls.write_report(state, tmp_path / "soak-x.json")
@@ -404,7 +404,7 @@ def test_the_loop_submits_follows_and_reports(tmp_path):
 
 
 def test_ctrl_c_stops_submitting_and_resume_carries_on(tmp_path):
-    proc = fake_proc(tmp_path / "proc", {4242: (1, "jigworks", ["jigworks", "daemon"])})
+    proc = fake_proc(tmp_path / "proc", {4242: (1, "hillab", ["hillab", "daemon"])})
     bench = FakeBench()
     state = soak_state({"z": 5, "e": 5})
     soak = make_soak(bench, state, tmp_path, proc)
@@ -424,7 +424,7 @@ def test_ctrl_c_stops_submitting_and_resume_carries_on(tmp_path):
 
 
 def test_ctrl_c_twice_leaves_the_rest_unfinished(tmp_path):
-    proc = fake_proc(tmp_path / "proc", {4242: (1, "jigworks", ["jigworks", "daemon"])})
+    proc = fake_proc(tmp_path / "proc", {4242: (1, "hillab", ["hillab", "daemon"])})
     bench = FakeBench()
     state = soak_state({"z": 2, "e": 2})
     soak = make_soak(bench, state, tmp_path, proc)
@@ -437,7 +437,7 @@ def test_ctrl_c_twice_leaves_the_rest_unfinished(tmp_path):
 
 
 def test_a_submit_error_is_recorded_not_fatal(tmp_path):
-    proc = fake_proc(tmp_path / "proc", {4242: (1, "jigworks", ["jigworks", "daemon"])})
+    proc = fake_proc(tmp_path / "proc", {4242: (1, "hillab", ["hillab", "daemon"])})
     bench = FakeBench()
     real = bench.run
 
@@ -467,7 +467,7 @@ def test_report_paths_dont_clobber(tmp_path):
 @pytest.fixture
 def fake_main(monkeypatch, tmp_path):
     """main() with the fake bench behind DaemonClient and subprocess.run."""
-    import jigworks.sched.client as client_mod
+    import hillab.sched.client as client_mod
 
     bench = FakeBench()
     seen: dict[str, Any] = {}
@@ -479,7 +479,7 @@ def fake_main(monkeypatch, tmp_path):
     monkeypatch.setattr(client_mod, "DaemonClient", client)
     monkeypatch.setattr(ls.subprocess, "run", bench.run)
     token = tmp_path / "read.token"
-    token.write_text("jwt_secret\n")
+    token.write_text("hlt_secret\n")
     fast = ["--sample-every", "0", "--poll-every", "0", "--share-every", "0"]
     base = ["--token-file", str(token), "--out", str(tmp_path / "out"), *fast]
     return bench, seen, base
@@ -488,7 +488,7 @@ def fake_main(monkeypatch, tmp_path):
 def test_main_runs_a_soak_and_writes_the_report(fake_main, tmp_path, capsys):
     bench, seen, base = fake_main
     code = ls.main([*base, "--quota", "demo-zephyr=2", "--quota", "demo-esp-idf=1"])
-    assert seen["token"] == "jwt_secret"
+    assert seen["token"] == "hlt_secret"
     (path,) = (tmp_path / "out").glob("soak-*.json")
     state = json.loads(path.read_text())
     assert len(state["runs"]) == 3 and state["summary"]["criteria"]["1"]["verdict"] == "pass"

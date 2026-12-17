@@ -9,10 +9,10 @@ import pytest
 from pydantic import ValidationError
 from typer.testing import CliRunner
 
-from jigworks.build import environments as envs
-from jigworks.plan.models import Build, Defaults, Plan, ZephyrEnv, zephyr_env
-from jigworks.records.models import EnvironmentRecord, Provenance
-from jigworks.sched import environments
+from hillab.build import environments as envs
+from hillab.plan.models import Build, Defaults, Plan, ZephyrEnv, zephyr_env
+from hillab.records.models import EnvironmentRecord, Provenance
+from hillab.sched import environments
 
 
 def git(repo: Path, *args: str) -> str:
@@ -160,7 +160,7 @@ def test_manifest_check(workspace, tmp_path, monkeypatch):
     def fake_run_quiet(argv, cwd=None, timeout=30):
         return config.get(argv[-1]) if argv[1:3] == ["config", argv[-1]] else None
 
-    monkeypatch.setattr("jigworks.build.provenance.run_quiet", fake_run_quiet)
+    monkeypatch.setattr("hillab.build.provenance.run_quiet", fake_run_quiet)
     config["manifest.path"] = str(project)  # the workspace's manifest repo is the app
     assert envs.zephyr_problem(ZephyrEnv(manifest="west.yml"), amb, project) is None
     config["manifest.path"] = "manifest"
@@ -209,7 +209,7 @@ def test_resolve_per_build(workspace, tmp_path, monkeypatch):
         plan, plan.builds, tmp_path, zephyr_workspace=ws, west_freeze=freeze(rev), idf_root=None
     )
     assert len(res.problems) == 1 and res.problems[0].startswith("builds a, b: can't resolve")
-    assert "jigworks env adopt" in res.problems[0]
+    assert "hillab env adopt" in res.problems[0]
 
     plan = plan_with([{"id": "a", "targets": ["x"]}], {"zephyr": "v4.5.0"})
     res = envs.resolve(
@@ -217,7 +217,7 @@ def test_resolve_per_build(workspace, tmp_path, monkeypatch):
     )
     assert res.problems == [
         "build a: wants zephyr v4.5.0, but none was found here; adopt one that does "
-        "(jigworks env adopt <path>) or let Jigworks build it (environments.build: auto)"
+        "(hillab env adopt <path>) or let HIL Lab build it (environments.build: auto)"
     ]
 
 
@@ -240,7 +240,7 @@ def test_diff(workspace):
 
 
 def test_repro_compares_environments():
-    from jigworks.sched.repro import environment_differences
+    from hillab.sched.repro import environment_differences
 
     def prov(version: str, key: str) -> Provenance:
         lock = {"version": version, "projects": {}}
@@ -258,7 +258,7 @@ def test_repro_compares_environments():
 
 
 def test_env_cli_list_and_diff(home, workspace):
-    from jigworks.cli import app
+    from hillab.cli import app
 
     ws, rev = workspace
     a = envs.zephyr_ambient(ws, freeze(rev)).record()
@@ -298,7 +298,7 @@ def two(workspace, tmp_path, monkeypatch):
     git(ws45 / "zephyr", "tag", "v4.5.0")
     ws42, rev42 = second_workspace(tmp_path)
     freezes = {ws45: freeze(rev45), ws42: freeze(rev42)}
-    monkeypatch.setattr("jigworks.build.provenance.west_lock", lambda ws: freezes.get(Path(ws)))
+    monkeypatch.setattr("hillab.build.provenance.west_lock", lambda ws: freezes.get(Path(ws)))
     toolchains = tmp_path / "toolchains"
     for v in ("1.0.1", "0.17.4", "0.16.8"):
         (toolchains / f"zephyr-sdk-{v}").mkdir(parents=True)
@@ -403,8 +403,8 @@ def test_adopt_and_forget(two, tmp_path):
 
 def test_a_test_gets_its_builds_environment(two, tmp_path):
     """BabbleSim's phy for a bsim test comes from its builds' environment."""
-    from jigworks.home import Home
-    from jigworks.sched.engine import Engine, PreparedRun
+    from hillab.home import Home
+    from hillab.sched.engine import Engine, PreparedRun
 
     plan = plan_with([{"id": "old", "targets": ["x"], "zephyr": "v4.2.0"}])
     res = resolve_two(plan, two, tmp_path)
@@ -419,7 +419,7 @@ def test_a_test_gets_its_builds_environment(two, tmp_path):
 def test_a_workspace_with_uncloned_inactive_projects_still_has_a_lock(monkeypatch, tmp_path):
     """Unnarrowed Zephyr: the optional group is inactive and never cloned, so a plain freeze
     fails; the active projects make the lock. One that froze before keeps its lock."""
-    from jigworks.build import provenance
+    from hillab.build import provenance
 
     calls = []
 

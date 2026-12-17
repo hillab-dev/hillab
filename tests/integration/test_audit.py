@@ -11,21 +11,21 @@ import stat
 import pytest
 from fastapi.testclient import TestClient
 
-from jigworks import audit
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.home import Config, RepoConfig
-from jigworks.integrations.trust import ApprovalLog
-from jigworks.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.client import DaemonClient
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import RunRequest
-from jigworks.sched.state import SchedState
-from jigworks.service.audit.chain import files, verify
-from jigworks.service.audit.query import Filters
-from jigworks.service.audit.sink import FileSink
-from jigworks.util.ids import new_id
+from hillab import audit
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.home import Config, RepoConfig
+from hillab.integrations.trust import ApprovalLog
+from hillab.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
+from hillab.records.writer import ResultsTree
+from hillab.sched.client import DaemonClient
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import RunRequest
+from hillab.sched.state import SchedState
+from hillab.service.audit.chain import files, verify
+from hillab.service.audit.query import Filters
+from hillab.service.audit.sink import FileSink
+from hillab.util.ids import new_id
 
 REPO = "https://github.com/acme/fw.git"
 SHA = "0f3c2a9d1b7e4c5a6f8e9d0c1b2a3f4e5d6c7b8a"
@@ -111,9 +111,9 @@ def test_only_admins_read_the_audit_log(daemon):
 
 
 def test_visible_filter():
-    from jigworks.api.tokens import TokenEntry
-    from jigworks.principal import Principal, from_token, local
-    from jigworks.service.audit.routes import visible_filter
+    from hillab.api.tokens import TokenEntry
+    from hillab.principal import Principal, from_token, local
+    from hillab.service.audit.routes import visible_filter
 
     def tok(scopes):
         return from_token(
@@ -240,11 +240,9 @@ def test_a_cut_log_is_noticed_at_start_and_a_changed_config_recorded(home, fake_
 
 
 # ------------------------------------------------------------------ fixes after the M4 review
-@pytest.mark.skipif(
-    bool(os.environ.get("JIGWORKS_TEST_PG_URL")), reason="the index is in PostgreSQL"
-)
+@pytest.mark.skipif(bool(os.environ.get("HILLAB_TEST_PG_URL")), reason="the index is in PostgreSQL")
 def test_the_index_holding_audit_lines_is_private(home, fake_lab):
-    from jigworks.records.index import Index
+    from hillab.records.index import Index
 
     old = os.umask(0o022)
     try:
@@ -270,8 +268,8 @@ def test_the_index_holding_audit_lines_is_private(home, fake_lab):
 
 
 def test_the_config_digest_hmacs_literal_secrets_with_a_private_key(tmp_path):
-    from jigworks.home import ForgeConfig, NotifyConfig
-    from jigworks.service.audit.store import config_digest, digest_key
+    from hillab.home import ForgeConfig, NotifyConfig
+    from hillab.service.audit.store import config_digest, digest_key
 
     def cfg(secret: str, token: str, url: str, ntfy: str) -> Config:
         return Config(
@@ -324,9 +322,9 @@ def test_a_swapped_literal_secret_is_a_config_change_at_start(home, fake_lab):
 
 @pytest.mark.plugin("audit")
 def test_override_and_approval_events_carry_the_runs_labs(home, fake_lab):
-    from jigworks.home import LabConfig
-    from jigworks.records.override import OverrideRefused, apply_override
-    from jigworks.service.audit.store import daemon_store
+    from hillab.home import LabConfig
+    from hillab.records.override import OverrideRefused, apply_override
+    from hillab.service.audit.store import daemon_store
 
     labs = [LabConfig(id="east"), LabConfig(id="west", projects=["fw"])]
     d = Daemon(home, config(labs=labs), fake_lab, poll=False)
@@ -374,8 +372,8 @@ def test_override_and_approval_events_carry_the_runs_labs(home, fake_lab):
 
 
 def test_visible_filter_for_people_with_roles():
-    from jigworks.principal import Principal
-    from jigworks.service.audit.routes import visible_filter
+    from hillab.principal import Principal
+    from hillab.service.audit.routes import visible_filter
 
     def person(*roles: str) -> Principal:
         return Principal(kind="person", id="gh:id/1", name="gh:a", roles=roles)
@@ -412,8 +410,8 @@ def test_undrain_fails_closed_without_the_audit_log(daemon, home):
 def test_offline_drain_undrain_override_and_secret_set_fail_closed(home, fake_lab):
     from typer.testing import CliRunner
 
-    from jigworks.cli import app as cli
-    from jigworks.records.index import Index
+    from hillab.cli import app as cli
+    from hillab.records.index import Index
     from tests.helpers.project import REPO as SRC_REPO
 
     lab = ["--inventory", str(SRC_REPO / "tests" / "fixtures" / "fake_lab")]
@@ -455,10 +453,10 @@ def test_offline_drain_undrain_override_and_secret_set_fail_closed(home, fake_la
 
 
 def test_an_offline_override_finds_a_stations_lab_in_the_inventory(tmp_path):
-    """Without the daemon, `jigworks override` names the labs from the inventory the daemon
+    """Without the daemon, `hillab override` names the labs from the inventory the daemon
     would load, as the daemon does: a station id without its lab still has one."""
-    from jigworks.cli.override import _offline_lab_of
-    from jigworks.home import Home
+    from hillab.cli.override import _offline_lab_of
+    from hillab.home import Home
     from tests.conftest import FIXTURES
 
     h = Home.resolve(tmp_path / "home").ensure()
@@ -477,8 +475,8 @@ def test_reconcile_matches_a_real_daemons_log_and_records(daemon, home, project)
     4); a lease event taken out of the log is a mismatch."""
     from typer.testing import CliRunner
 
-    from jigworks.cli import app as cli
-    from jigworks.service.audit.reconcile import reconcile
+    from hillab.cli import app as cli
+    from hillab.service.audit.reconcile import reconcile
 
     run = DaemonClient(home).submit_and_follow(RunRequest(plan_root=project), None)
     assert run["outcome"] == "passed"

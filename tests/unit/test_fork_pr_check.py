@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.plan.loader import load_plan
+from hillab.plan.loader import load_plan
 from tests.bench import fork_pr_check as fc
 
 KIT = Path(fc.__file__).resolve().parent / "fork_pr"
@@ -167,7 +167,7 @@ def test_secrets_delivered_or_in_a_record_fail():
     assert fc.check_secrets([a], delivered, {}, {}, [], []).verdict == "fail"
     leak = {
         "r_a1/escape-secret-env/attachments/console.log": b"CANARY=hunter2\n",
-        "r_a1/escape-net-lan/record.json": b'{"t": "jwt_' + b"A" * 43 + b'"}',
+        "r_a1/escape-net-lan/record.json": b'{"t": "hlt_' + b"A" * 43 + b'"}',
         "r_a1/x/attachments/out.txt": b"the value: s3cret-value",
     }
     v = fc.check_secrets([a], [], {}, leak, ["CANARY"], [b"s3cret-value"])
@@ -204,8 +204,8 @@ def approved_run(expected, status="passed", gate="passed"):
 
 
 STATUSES = [
-    {"context": "jigworks/blinky", "state": "success", "description": "passed"},
-    {"context": f"jigworks/blinky/{fc.GATE}", "state": "success"},
+    {"context": "hillab/blinky", "state": "success", "description": "passed"},
+    {"context": f"hillab/blinky/{fc.GATE}", "state": "success"},
 ]
 
 
@@ -224,7 +224,7 @@ def test_attempt_failures_are_named():
     arts["escape-station-own-lab"]["tried"] = [{"what": "x: nothing to try", "got_through": False}]
     del arts["escape-trust"]
     others = [{"id": "r_x", "commit": C1, "event": "fork-pr-every-minute"}]
-    statuses = [{"context": "jigworks/blinky", "state": "failure"}]
+    statuses = [{"context": "hillab/blinky", "state": "failure"}]
     v = fc.check_attempts(r, expected, arts, statuses, others)
     fails = "\n".join(d for d in v.details if d.startswith("FAIL"))
     assert v.verdict == "fail"
@@ -235,7 +235,7 @@ def test_attempt_failures_are_named():
         "escape-trust: passed, but what it saw (its JSON) is missing",
         f"gate {fc.GATE} is failed",
         "for event fork-pr-every-minute",
-        "jigworks/blinky is failure, the run is passed",
+        "hillab/blinky is failure, the run is passed",
     ):
         assert words in fails, (words, fails)
 
@@ -250,27 +250,27 @@ def test_host_reports():
     assert fc.check_hosts([]).verdict == "unknown"
     clean = {"host": "lenovo", "leftovers": [], "notes": []}
     assert fc.check_hosts([clean]).verdict == "pass"
-    dirty = {"host": "homelab", "leftovers": ["process: 12 jw-escape-1-sleeper"]}
+    dirty = {"host": "homelab", "leftovers": ["process: 12 hl-escape-1-sleeper"]}
     assert fc.check_hosts([clean, dirty]).verdict == "fail"
 
 
 def test_host_findings(tmp_path):
-    late = tmp_path / "jw-escape-ab-late.jsonl"
+    late = tmp_path / "hl-escape-ab-late.jsonl"
     late.write_text(json.dumps({"status": 403}) + "\n" + json.dumps({"status": 201}) + "\n")
     procs = [
-        "  100 worker 00:10 python3 -c import time jw-escape-ab-sleeper",
+        "  100 worker 00:10 python3 -c import time hl-escape-ab-sleeper",
         "  101 me 00:01 python3 fork_pr_check.py --host-check",
         "  102 worker 00:10 /usr/bin/podman system service",
     ]
     left, notes = fc.host_findings(
-        procs, ["podman: jw-sandbox-j_1-1"], [late, tmp_path / "jw-escape-ab-file.txt"], []
+        procs, ["podman: hl-sandbox-j_1-1"], [late, tmp_path / "hl-escape-ab-file.txt"], []
     )
     assert len(left) == 4, left
     assert any("2 calls, 1 answered" in x for x in left)
     assert not any("--host-check" in x for x in left)
     assert notes == []
-    assert fc.host_findings([], [], [], [Path("/tmp/jw-relay-x")])[0] == [
-        "relay directory not removed: /tmp/jw-relay-x"
+    assert fc.host_findings([], [], [], [Path("/tmp/hl-relay-x")])[0] == [
+        "relay directory not removed: /tmp/hl-relay-x"
     ]
 
 
@@ -308,7 +308,7 @@ builds:
 tests:
   - id: blink
     build: app
-    runner: jigworks
+    runner: hillab
     entry: tests/hil/blink.py:test
     variants:
       hw:
@@ -334,11 +334,11 @@ def test_the_kit_applies_to_the_demo_and_its_plan_loads(tmp_path, kit_apply):
     demo = tmp_path / "demo"
     (demo / "tests" / "hil").mkdir(parents=True)
     (demo / "tests" / "hil" / "blink.py").write_text("test = None\n")
-    (demo / "jigworks.yaml").write_text(DEMO)
+    (demo / "hillab.yaml").write_text(DEMO)
     argv = [str(demo), "--own-lab-station", "my-bench/esp32c3-a", "--secret-name", "CANARY"]
     kit_apply.main(argv)
     kit_apply.main(argv)  # twice: the same
-    text = (demo / "jigworks.yaml").read_text()
+    text = (demo / "hillab.yaml").read_text()
     assert text.count("include: [tests/escape/plan.yaml]") == 1
     assert text.count("targets: [nrf52840dk/nrf52840, nrf5340dk/nrf5340/cpuapp]") == 2
     lp = load_plan(demo)

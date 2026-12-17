@@ -4,7 +4,7 @@ name: release
 # trusts this workflow in the `pypi` environment, so no API token is stored), and attaches them
 # to a draft GitHub release whose notes are that version's CHANGELOG section (a tag without one
 # stops before anything is published). It also pushes the coordinator image built from that
-# wheel, ghcr.io/jigworks-dev/jigworks (decision 0017, section 3.2). Nothing runs unless `ci`
+# wheel, ghcr.io/hillab-dev/hillab (decision 0017, section 3.2). Nothing runs unless `ci`
 # passed on the tagged commit.
 on:
   push:
@@ -46,7 +46,7 @@ jobs:
           python-version: "3.12"
       - run: uv build
       - name: version matches the tag
-        run: ls dist | grep -F "jigworks-${GITHUB_REF_NAME#v}"
+        run: ls dist | grep -F "hillab-${GITHUB_REF_NAME#v}"
       - name: release notes from the CHANGELOG section "## X.Y.Z ..."
         run: |
           awk -v v="${GITHUB_REF_NAME#v}" '
@@ -101,7 +101,7 @@ jobs:
         id: tags
         run: |
           v="${GITHUB_REF_NAME#v}"
-          img=ghcr.io/jigworks-dev/jigworks
+          img=ghcr.io/hillab-dev/hillab
           tags="$img:$v"
           final='^v[0-9]+\.[0-9]+\.[0-9]+$'
           if [[ "v$v" =~ $final ]]; then

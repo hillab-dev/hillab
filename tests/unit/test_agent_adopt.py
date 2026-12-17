@@ -13,18 +13,18 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from jigworks import audit
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.cli import app as cli
-from jigworks.home import Config, Home
-from jigworks.principal import from_token
-from jigworks.sched import attempt_secrets, job_attempts
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import Engine
+from hillab import audit
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.cli import app as cli
+from hillab.home import Config, Home
+from hillab.principal import from_token
+from hillab.sched import attempt_secrets, job_attempts
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import Engine
 
 BASE = {
-    "protocol": __import__("jigworks.remote.protocol").remote.protocol.PROTOCOL_VERSION,
+    "protocol": __import__("hillab.remote.protocol").remote.protocol.PROTOCOL_VERSION,
     "name": "secure",
     "key": "k" * 16,
     "builds": ["command"],
@@ -63,7 +63,7 @@ def test_a_known_name_without_an_owner_is_adopted_not_claimed(tmp_path: Path):
         c2 = TestClient(create_app(d2, tcp=True))
         for secret in (evil, good):  # every token: the right one too, until it's adopted
             r = _register(c2, secret, url="http://6.6.6.6:9", key="e" * 16)
-            assert r.status_code == 409 and "jigworks agent adopt secure" in r.text, r.text
+            assert r.status_code == 409 and "hillab agent adopt secure" in r.text, r.text
         assert d2.claim_tunnel("secure", "token:x") is not None
         local = TestClient(create_app(d2, tcp=False))
         with audit.capture() as events:

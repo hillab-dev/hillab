@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.remote.sources import pack, unpack
+from hillab.remote.sources import pack, unpack
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="symlinks")
 

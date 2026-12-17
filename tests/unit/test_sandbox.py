@@ -9,11 +9,11 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
-from jigworks.home import SandboxConfig
-from jigworks.records.models import DiagnosisRecord, TestRecord
-from jigworks.sched import job_attempts
-from jigworks.service.workers.relay import relay_app
-from jigworks.service.workers.sandbox import INSIDE_SOCKET_DIR, Prepared, Sandbox, own_wheel
+from hillab.home import SandboxConfig
+from hillab.records.models import DiagnosisRecord, TestRecord
+from hillab.sched import job_attempts
+from hillab.service.workers.relay import relay_app
+from hillab.service.workers.sandbox import INSIDE_SOCKET_DIR, Prepared, Sandbox, own_wheel
 
 
 def _prep(maps_user: bool = False) -> Prepared:
@@ -25,8 +25,8 @@ def test_the_sandbox_has_no_network_capabilities_or_writable_root(tmp_path):
     sb = Sandbox("podman", SandboxConfig(cpus=2, memory="4g", pids=256), tmp_path)
     argv = sb.argv(
         _prep(),
-        "jw-sandbox-j-1",
-        ["python3", "-m", "jigworks.sched.attempt", "/w/spec.json"],
+        "hl-sandbox-j-1",
+        ["python3", "-m", "hillab.sched.attempt", "/w/spec.json"],
         rw=[tmp_path / "attempt"],
         ro=[tmp_path / "src", tmp_path / "attempt"],
         socket_dir=tmp_path / "relay",
@@ -49,7 +49,7 @@ def test_the_sandbox_has_no_network_capabilities_or_writable_root(tmp_path):
     # writable only where it must be: its attempt dir wins over a read-only mount of it
     assert f"{(tmp_path / 'attempt').resolve()}:{(tmp_path / 'attempt').resolve()}:ro" not in joined
     assert "NET_ADMIN" not in joined and "--privileged" not in joined
-    assert argv[-4:] == ["python3", "-m", "jigworks.sched.attempt", "/w/spec.json"]
+    assert argv[-4:] == ["python3", "-m", "hillab.sched.attempt", "/w/spec.json"]
     assert "HOME=/tmp/home" in argv and "X=1" in argv
     # nothing of the worker's: no home, no token
     assert not any("TOKEN" in a for a in argv)
@@ -104,19 +104,19 @@ def test_a_sandboxed_record_cant_blame_a_station_the_proxy_never_saw_fail():
     assert kinds == {"device_gone": "test", "agent_unreachable": "station"}
 
 
-def test_the_sandbox_gets_this_jigworks_as_a_wheel(tmp_path: Path):
-    import jigworks
+def test_the_sandbox_gets_this_hillab_as_a_wheel(tmp_path: Path):
+    import hillab
 
     w = own_wheel(tmp_path)
     assert w.name.endswith("-py3-none-any.whl")
     names = zipfile.ZipFile(w).namelist()
-    assert "jigworks/sched/attempt.py" in names
+    assert "hillab/sched/attempt.py" in names
     assert any(n.endswith(".dist-info/METADATA") for n in names)
     assert any(n.endswith(".dist-info/RECORD") for n in names)
     assert not any("__pycache__" in n for n in names)
-    pkg = Path(next(iter(jigworks.__path__)))
+    pkg = Path(next(iter(hillab.__path__)))
     assert (
-        zipfile.ZipFile(w).read("jigworks/sched/attempt.py")
+        zipfile.ZipFile(w).read("hillab/sched/attempt.py")
         == (pkg / "sched" / "attempt.py").read_bytes()
     )
     assert own_wheel(tmp_path).read_bytes() == w.read_bytes()  # the same package, the same wheel
@@ -126,7 +126,7 @@ def test_an_untrusted_run_never_prepares_an_environment(tmp_path):
     """west, pip and SDK installs run the plan's code with the network: only trusted runs."""
     import pytest
 
-    from jigworks.build.instances import Builder, InstanceError
+    from hillab.build.instances import Builder, InstanceError
 
     b = Builder(envs_dir=tmp_path / "envs", toolchains=tmp_path / "tc", may_build=False)
     with pytest.raises(InstanceError, match="environment_needs_trust"):
@@ -141,7 +141,7 @@ def test_a_sandboxed_build_writes_only_its_build_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(sb.backend, "engine", lambda image: _prep().engine)
     wrap = sb.build_wrap({"job": "j1"})
     src, ws, out = tmp_path / "src", tmp_path / "ws", tmp_path / "build"
-    argv, ran = wrap("img:1", ["west", "build"], ws, {"A": "1"}, [out], [src], "jw-build-j1-1")
+    argv, ran = wrap("img:1", ["west", "build"], ws, {"A": "1"}, [out], [src], "hl-build-j1-1")
     assert ran["backend"] == "oci" and ran["engine"] == "podman"
     joined = " ".join(argv)
     assert f"{out.resolve()}:{out.resolve()} " in joined + " "  # writable
@@ -155,11 +155,11 @@ def test_a_sandboxed_build_writes_only_its_build_dir(tmp_path, monkeypatch):
     import subprocess
 
     seed = argv[i + 3]
-    assert "/home/jigworks" in seed
+    assert "/home/hillab" in seed
     home = tmp_path / "home"
     home.mkdir()
     out = subprocess.run(
-        ["sh", "-c", seed, "jw-sandbox", "echo", "ran"],
+        ["sh", "-c", seed, "hl-sandbox", "echo", "ran"],
         capture_output=True,
         text=True,
         env={**os.environ, "HOME": str(home)},
@@ -171,8 +171,8 @@ def test_a_sandboxed_build_writes_only_its_build_dir(tmp_path, monkeypatch):
 def test_a_sandbox_refuses_images_from_other_registries(tmp_path):
     import pytest
 
-    from jigworks.plan.models import ContainerRuntime
-    from jigworks.service.workers.sandbox import SandboxError
+    from hillab.plan.models import ContainerRuntime
+    from hillab.service.workers.sandbox import SandboxError
 
     sb = Sandbox("podman", SandboxConfig(registries=["ghcr.io/ok/"]), tmp_path)
     with pytest.raises(SandboxError) as e:
@@ -188,7 +188,7 @@ def test_a_sandbox_refuses_images_from_other_registries(tmp_path):
 def test_a_coordinator_that_builds_nothing_runs_no_build_tools(tmp_path, monkeypatch):
     """With execution.local false the daemon only records the source's provenance: no west,
     cmake or compiler runs on it (criterion 3), and none records its tools as the build's."""
-    from jigworks.build import provenance as prov
+    from hillab.build import provenance as prov
 
     def boom(*a, **k):
         raise AssertionError("a build tool ran on the coordinator")
@@ -202,7 +202,7 @@ def test_a_coordinator_that_builds_nothing_runs_no_build_tools(tmp_path, monkeyp
 def test_untrusted_source_never_chooses_the_west_workspace(tmp_path, monkeypatch):
     """A commit can carry a .west/config: on a worker, outside the sandbox, west must not run on
     it. The workspace is the worker's own ($ZEPHYR_BASE's)."""
-    from jigworks.build import provenance as prov
+    from hillab.build import provenance as prov
 
     src, ws = tmp_path / "src", tmp_path / "ws"
     for d in (src, ws):
@@ -230,7 +230,7 @@ def test_a_build_gets_its_systems_image_then_the_default(tmp_path):
     assert sb.image_for("ghcr.io/plan/img:2", "esp-idf") == "ghcr.io/plan/img:2"
     import pytest
 
-    from jigworks.service.workers.sandbox import SandboxError
+    from hillab.service.workers.sandbox import SandboxError
 
     strict = Sandbox("podman", cfg.model_copy(update={"registries": ["ghcr.io/"]}), tmp_path)
     with pytest.raises(SandboxError) as e:
@@ -251,7 +251,7 @@ def test_the_oci_backend_keeps_the_entrypoint_and_takes_a_runtime(tmp_path):
 def test_backends_are_named_and_the_network_policy_is_explicit(tmp_path):
     import pytest
 
-    from jigworks.service.workers.sandbox import OciBackend, SandboxError
+    from hillab.service.workers.sandbox import OciBackend, SandboxError
 
     assert isinstance(Sandbox("docker", SandboxConfig(), tmp_path).backend, OciBackend)
     with pytest.raises(SandboxError) as e:
@@ -276,7 +276,7 @@ def test_backends_are_named_and_the_network_policy_is_explicit(tmp_path):
 def test_a_yocto_sandbox_runs_as_the_workers_own_user_on_podman_only(tmp_path):
     import pytest
 
-    from jigworks.service.workers.sandbox import SandboxError
+    from hillab.service.workers.sandbox import SandboxError
 
     sb = Sandbox("podman", SandboxConfig(), tmp_path)
     argv = sb.argv(
@@ -307,15 +307,15 @@ def test_a_yocto_sandbox_runs_as_the_workers_own_user_on_podman_only(tmp_path):
 def test_an_untrusted_yocto_build_on_a_worker_runs_in_its_sandbox(tmp_path, monkeypatch):
     """A worker's Yocto builds take their own path: an untrusted one still gets the sandbox
     (and its mirrors), never this worker's own engine."""
-    from jigworks.home import Home
-    from jigworks.remote.sources import pack
-    from jigworks.service.workers.jobs import AgentJob, AgentJobs, JobError
+    from hillab.home import Home
+    from hillab.remote.sources import pack
+    from hillab.service.workers.jobs import AgentJob, AgentJobs, JobError
     from tests.helpers.sandbox import FakeSandbox
 
     proj = tmp_path / "proj"
     (proj / "kas").mkdir(parents=True)
     (proj / "kas" / "img.yml").write_text("header: {version: 14}\n")
-    (proj / "jigworks.yaml").write_text(
+    (proj / "hillab.yaml").write_text(
         'schema_version: "1"\nname: y\nbuilds:\n'
         "  - {id: image, system: yocto, kas: kas/img.yml, machine: qemuarm64}\n"
     )
@@ -336,7 +336,7 @@ def test_an_untrusted_yocto_build_on_a_worker_runs_in_its_sandbox(tmp_path, monk
             started_at="2026-12-13T00:00:00Z",
         )
 
-    monkeypatch.setattr("jigworks.build.runner.run_build", fake_run_build)
+    monkeypatch.setattr("hillab.build.runner.run_build", fake_run_build)
     body = {
         "kind": "build",
         "build_id": "image",
@@ -344,14 +344,14 @@ def test_an_untrusted_yocto_build_on_a_worker_runs_in_its_sandbox(tmp_path, monk
         "run_id": "r_1",
         "job_id": "j_1",
         "source": digest,
-        "plan": "jigworks.yaml",
+        "plan": "hillab.yaml",
     }
     sb = FakeSandbox(tmp_path / "sbhome")
-    sb.cfg = sb.cfg.model_copy(update={"yocto_mirrors": "/srv/jigworks/yocto-trusted"})
+    sb.cfg = sb.cfg.model_copy(update={"yocto_mirrors": "/srv/hillab/yocto-trusted"})
     jobs = AgentJobs(home, ["yocto"], lambda d: tarball, sandbox=sb, untrusted_only=True)
     jobs._build(AgentJob("a", "build", {**body, "trusted": False}))
     (ctx,) = seen
-    assert ctx.sandbox is not None and ctx.yocto_mirrors == Path("/srv/jigworks/yocto-trusted")
+    assert ctx.sandbox is not None and ctx.yocto_mirrors == Path("/srv/hillab/yocto-trusted")
     # without a sandbox an untrusted Yocto build is refused, not run as the worker
     bare = AgentJobs(home, ["yocto"], lambda d: tarball)
     import pytest
@@ -369,7 +369,7 @@ def test_own_wheel_written_by_several_sandboxes_at_once(tmp_path):
     import threading
     import zipfile
 
-    from jigworks.service.workers.sandbox import own_wheel
+    from hillab.service.workers.sandbox import own_wheel
 
     errors: list[BaseException] = []
     outs: list[Path] = []

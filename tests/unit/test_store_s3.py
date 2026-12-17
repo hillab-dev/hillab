@@ -6,7 +6,7 @@ import io
 
 import pytest
 
-from jigworks.service.store.s3 import EMPTY_SHA256, S3, S3Error, read_ref, sign
+from hillab.service.store.s3 import EMPTY_SHA256, S3, S3Error, read_ref, sign
 from tests.helpers.fake_s3 import fake_s3
 
 AK = "AKIAIOSFODNN7EXAMPLE"

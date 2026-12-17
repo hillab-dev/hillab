@@ -65,7 +65,7 @@
       "type": "object"
     }
   },
-  "$id": "https://jigworks.dev/schemas/v1/provenance.schema.json",
+  "$id": "https://hillab.dev/schemas/v1/provenance.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {

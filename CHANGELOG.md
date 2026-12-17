@@ -4,7 +4,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
-Phase 4 begins ([decision 0019](https://jigworks-dev.github.io/jigworks/decisions/0019-hardware-loop-identity/): Jigworks is a
+**Jigworks is now HIL Lab** (`hillab`): the package, the `hillab` command (and `hil` for short),
+`hillab.yaml`, `HILLAB_*` environment variables, the `hillab` home and config directories, plug-in
+groups, headers and token prefixes, the GitHub organization `hillab-dev`, the docs at
+[hillab.run](https://hillab.run). The old names aren't read any more ([what
+changed](https://hillab.run/name/)).
+
+Phase 4 begins ([decision 0019](https://hillab.run/decisions/0019-hardware-loop-identity/): HIL Lab is a
 hardware loop; the CI service is optional and pluggable). M0: the docs say what the code does.
 
 ### Changed (breaking)
@@ -21,7 +27,7 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   `smoke` is the pytest test and `smoke-kit` the test kit's; `smoke-pytest` is gone. Gates that
   named a kit phase (`idle_current.idle_current`) name the measurement alone.
 - A plan's `runner:` is any registered runner's name; one that isn't installed is a
-  `jigworks check` error (`unknown_runner`, was `unsupported`).
+  `hillab check` error (`unknown_runner`, was `unsupported`).
 - Records are format v2 and the index is at version 4 (decision 0024, Phase 4 M4): v1 records
   are still read, with the new fields at their defaults; a daemon migrates its index on start.
   The report no longer judges flakiness itself (passed and failed on the same artifact): it
@@ -33,7 +39,7 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   resumable (`Upload-Offset`, `Content-Range`), the tunnel carries ping frames, and agents serve
   TCP forwards. Upgrade the coordinator and every agent together.
 - The station proxy and its grants moved from the `workers` plug-in to core
-  (`jigworks.remote.proxy`, `jigworks.remote.grants`); the old names are gone.
+  (`hillab.remote.proxy`, `hillab.remote.grants`); the old names are gone.
 - The agent protocol is version 2 (decision 0021): one generic call per slot and per
   instrument replaces the per-operation routes, and the console moves to
   `/leases/{id}/streams/console/{role}`. Upgrade the coordinator and every agent together.
@@ -41,20 +47,20 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   loads; a setting a driver doesn't have is a warning. An instrument's `kind` other than
   `meter` or `instrument` no longer loads (it was ignored).
 - `make_power`, `make_flash`, `make_gpio`, `make_meter`, `make_console` and `EXPERIMENTAL` are
-  gone: `jigworks.station.drivers.make(slot, ...)` and the registry replace them.
-- Modules moved (decision 0020, Phase 4 M1): the optional service under `jigworks.service`
+  gone: `hillab.station.drivers.make(slot, ...)` and the registry replace them.
+- Modules moved (decision 0020, Phase 4 M1): the optional service under `hillab.service`
   (`auth`, `audit`, `secrets`, `store`, `ops`, `fairshare`, and `workers`: the old
   `remote.jobs`/`sandbox`/`egress`/`relay`, `sched.grants`, `api.proxy`); integrations under
-  `jigworks.integrations` (the old `adapters`, `triggers.trust`, `api.webhooks`, and
+  `hillab.integrations` (the old `adapters`, `triggers.trust`, `api.webhooks`, and
   `mcpserver` as `integrations.mcp`). The git mirror, poller, schedules and githook are core in
-  `jigworks.git`; `auth.principal` is `jigworks.principal`; `adapters.http` is `util.http`.
-  Code that imports Jigworks modules must follow; the CLI, config and API don't change.
+  `hillab.git`; `auth.principal` is `hillab.principal`; `adapters.http` is `util.http`.
+  Code that imports HIL Lab modules must follow; the CLI, config and API don't change.
 - `Index.rebuild(audit_dir=...)` is now `plugin_dirs={"audit": ...}`.
-- `secrets.deliver`, `secrets.redact` and `secrets.leftovers` are core (`jigworks.secrets`);
+- `secrets.deliver`, `secrets.redact` and `secrets.leftovers` are core (`hillab.secrets`);
   `leftovers.recover(home, source)` takes the broker's source instead of the config.
 - The plan schema no longer accepts what was declared but never built: provider `renode`;
   media `ieee802154`, `uart`, `wifi` and `cellular`; `events.<event>.fail_fast`. A plan using
-  one now fails `jigworks check` with a schema error instead of a warning or a later refusal.
+  one now fails `hillab check` with a schema error instead of a warning or a later refusal.
 
 ### Added
 
@@ -66,7 +72,7 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   through the probe-rs CLI. On the bench it flashes the nRF52840 DK, the nRF5340 DK and the
   FRDM-MCXA153 through their agents. `allow_erase_all` lets it unlock a protected chip; an image
   the chip can't hold is `bad_image`, the code's fault.
-- `jigworks check` warns (`zephyr_python`) when the Python running it is older than the Zephyr
+- `hillab check` warns (`zephyr_python`) when the Python running it is older than the Zephyr
   it builds with accepts (`PYTHON_MINIMUM_REQUIRED` in its `cmake/modules/python.cmake`), before
   `west build` refuses it. The README asks for Python 3.12+, Zephyr 4.5's minimum.
 - `dut.boot_to_shell()` for pytest tests on a Linux node: powers it on and boots it to a root
@@ -79,7 +85,7 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   station, shows on its worker while it runs. A run's log names the worker a test went to
   (`job_worker`), and the event stream's jobs carry it as `agent` (decision 0026, M5b).
 - Runners open to plug-ins (decision 0025): a package registers a class under the
-  `jigworks.runners` entry point group, and the plan names it as `runner:`. The built-ins
+  `hillab.runners` entry point group, and the plan names it as `runner:`. The built-ins
   register the same way.
 - The test kit, finished (decision 0025): `@phase(timeout="30s")`; measurements with
   dimensions (`Measurement("rssi").with_dimensions("channel")`,
@@ -88,7 +94,7 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 - pytest fixtures for hardware tests (decision 0025): `measure` (limits, marginal bands,
   `equals`, `matches`, `dims`), `attach`, `monitor` (`with monitor("vbus", read, min=4.75):`),
   `subtest` (`with subtest("wifi"):`, a failure inside fails the test and it goes on),
-  `params` and `node`, beside `dut`, `station` and `jigworks`.
+  `params` and `node`, beside `dut`, `station` and `hillab`.
 - `dut.shell` on Linux nodes (decision 0025): `rc, out = dut.shell.run("uname -r")`,
   `run_ok`, `put` and `get`, over SSH when the station has a network link to the board, else
   over the console; on a remote station the agent runs it. An ssh, scp or oe-test timeout now
@@ -99,59 +105,59 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
 - Flaky tests, first-class (decision 0024, Phase 4 M4): a test that passed and failed on the
   same commit within the plan's window (`flaky: { runs: 20, days: 14 }`, per test too) is
   stored `flaky` with the runs that disagree, and so is each case that did (`flaky_cases`); a
-  pass on retry is `retried_pass`. `jigworks history`, `GET /history`, the report (a flaky rate
+  pass on retry is `retried_pass`. `hillab history`, `GET /history`, the report (a flaky rate
   by week, every attempt of a job) and the dashboard show it.
-  [Flaky tests](https://jigworks-dev.github.io/jigworks/flaky-tests/).
+  [Flaky tests](https://hillab.run/flaky-tests/).
 - `known_issues:` in the plan mutes a failure with an issue, an owner and an expiry (at most 90
   days): it still runs and is recorded `failed` with `muted: <issue>`, and gates count it
-  neither way until the date passes. `jigworks check` warns a week before.
+  neither way until the date passes. `hillab check` warns a week before.
 - A station diagnosis has a `scope`: `board`, `bench` or `link`. `GET /status` gives each agent
   its `link_faults` over the last day.
 - The live dashboard (decision 0023, Phase 4 M3b): the coordinator serves `/ui` on its API
   listener, with the lab, the queue, recent runs and each station kept up to date, and drain,
   undrain, requalify and cancel where your credential allows. Sign in with your login or a
   token; `dashboard: {enabled: false}` turns it off.
-  [The live dashboard](https://jigworks-dev.github.io/jigworks/dashboard/).
+  [The live dashboard](https://hillab.run/dashboard/).
 - `GET /events`: the lab's changes as server-sent events (a snapshot, then station, agent,
-  queue, run and job events), and `jigworks events [--url]` to print them.
+  queue, run and job events), and `hillab events [--url]` to print them.
 - `POST /runs/{id}/cancel` (scope `submit`): a queued run leaves the queue; a running run's jobs
   stop and end `skipped` (`cancelled`), and its stations run their canaries. Audited as
   `run.cancelled`.
 - `GET /me`: who the credential is and where it may submit and operate stations.
 - Working on a board from your laptop (decision 0022, Phase 4 M3):
-  `jigworks lab lease <station> --url <coordinator>` leases a coordinator's station from any
-  machine (`jigworks login` or a `lab` token) and drives it through the coordinator's station
+  `hillab lab lease <station> --url <coordinator>` leases a coordinator's station from any
+  machine (`hillab login` or a `lab` token) and drives it through the coordinator's station
   proxy with the lease's own token; `--hold` keeps it for other terminals. New commands use the
-  held lease: `jigworks lab power|reset|console|flash|forward <station>`. `lab console` is
+  held lease: `hillab lab power|reset|console|flash|forward <station>`. `lab console` is
   interactive (Ctrl-] leaves, `--log FILE`); `lab flash` uploads the image (with a disk image's
   `.bmap`); `lab forward 2222:22` carries a local port to a port the inventory's new
   `forward: {address, ports}` allows. Such a lease runs its station's canary at the end only if
   it flashed or forwarded, and ends after `leases.idle` (30m) unused.
-  [Working from your laptop](https://jigworks-dev.github.io/jigworks/remote-access/).
+  [Working from your laptop](https://hillab.run/remote-access/).
 - Link quality (decision 0022): the coordinator pings each agent's tunnel every 2 s and keeps
-  RTT, jitter and loss, shown in `jigworks status` and `GET /agents`. Each hardware attempt's
+  RTT, jitter and loss, shown in `hillab status` and `GET /agents`. Each hardware attempt's
   record has `environment.link` (per agent, over the attempt), and a `link_jitter` note when
   jitter went over the console's playout buffer; the report's test page shows it.
 - Uploads to agents stream from disk and resume after a dropped link, instead of being held in
   memory (audit 6.3).
-- Open drivers (decision 0021, Phase 4 M2): drivers register in the `jigworks.drivers`
-  entry-point group as `<slot>.<name>`, Jigworks's own included, so any installed package can
+- Open drivers (decision 0021, Phase 4 M2): drivers register in the `hillab.drivers`
+  entry-point group as `<slot>.<name>`, HIL Lab's own included, so any installed package can
   add one; an inventory may also name a `module:Class` path. A driver declares its slot,
   maturity, settings (checked when the inventory loads) and its own diagnosis codes.
-  `jigworks lab drivers` lists what's installed. [Writing drivers](https://jigworks-dev.github.io/jigworks/writing-drivers/).
+  `hillab lab drivers` lists what's installed. [Writing drivers](https://hillab.run/writing-drivers/).
 - Instruments by id: `dut.instruments["id"]`; an instrument's `kind` is `meter` or `instrument`
   (any other bench instrument, calling what its driver offers).
 - `lab show` and `lab check` name the drivers a remote station's agent lacks; `lab check`
   fails a station whose driver won't open and checks the rest (it ended in a traceback).
 - `examples/driver-shelly`: the first outside driver package, power and a meter for a Shelly
   Gen2+ smart plug.
-- Plug-ins (decision 0020): the `jigworks.plugins` entry-point group, active when installed
-  and configured; `JIGWORKS_PLUGINS` (`none`, or a list of names) limits which load. The audit
-  log is the first: core emits events through `jigworks.audit`, and the `audit` plug-in keeps
-  them (its sink, tables, `GET /audit`, `jigworks audit`).
+- Plug-ins (decision 0020): the `hillab.plugins` entry-point group, active when installed
+  and configured; `HILLAB_PLUGINS` (`none`, or a list of names) limits which load. The audit
+  log is the first: core emits events through `hillab.audit`, and the `audit` plug-in keeps
+  them (its sink, tables, `GET /audit`, `hillab audit`).
 - Secrets are a plug-in too. Core keeps how a value reaches a process and is redacted
-  (`jigworks.secrets`); the `secrets` plug-in keeps where values come from and who may have
-  them (store, bindings, `/secrets`, `jigworks secret`). Without it, a job that names a secret
+  (`hillab.secrets`); the `secrets` plug-in keeps where values come from and who may have
+  them (store, bindings, `/secrets`, `hillab secret`). Without it, a job that names a secret
   is broken with `secrets_not_configured`, and an attempt a stopped daemon left unredacted is
   removed at start.
 - Publishing is a plug-in as well: `publish` (forge statuses, the PR comment, chat), active when
@@ -161,32 +167,32 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   Without it, runs are admitted by priority, then oldest first. With `fair_share: false`,
   `/status` no longer has a `share` entry.
 - The store's S3 mirror is a plug-in (`mirror`), active with `store.mirror`; it adds
-  `jigworks store pull`. What a home keeps, its store id and rebuilding the index stay core
-  (`jigworks.store`, formerly `jigworks.service.store`).
-- Liveness and readiness are core (`jigworks.health`: `/healthz`, `/readyz`, sd_notify,
-  `jigworks health`); the audit log adds its `audit` readiness check. `jigworks backup` and
-  `restore` are the `ops` plug-in's, and `jigworks mcp` the `mcp` plug-in's.
+  `hillab store pull`. What a home keeps, its store id and rebuilding the index stay core
+  (`hillab.store`, formerly `hillab.service.store`).
+- Liveness and readiness are core (`hillab.health`: `/healthz`, `/readyz`, sd_notify,
+  `hillab health`); the audit log adds its `audit` readiness check. `hillab backup` and
+  `restore` are the `ops` plug-in's, and `hillab mcp` the `mcp` plug-in's.
 - Login is a plug-in (`auth`), active with `auth:`: OIDC, sessions, people's roles, `/auth/*`,
-  and `jigworks login`, `logout`, `whoami`, `session`. The access rules stay core
-  (`jigworks.policy`, formerly `jigworks.service.auth.policy`; decision 0020, section 10).
+  and `hillab login`, `logout`, `whoami`, `session`. The access rules stay core
+  (`hillab.policy`, formerly `hillab.service.auth.policy`; decision 0020, section 10).
 - Workers are a plug-in (`workers`, active whenever installed): the station proxy and attempt
-  grants, and `jigworks agent --builds/--runs/--sandbox`. `JobError` is core's
-  (`jigworks.remote.protocol`).
+  grants, and `hillab agent --builds/--runs/--sandbox`. `JobError` is core's
+  (`hillab.remote.protocol`).
 - Pull requests and webhooks are a plug-in (`forge`), active when `config.yaml` lists repos:
-  who wrote a PR head, `/jigworks approve` comments, and `POST /hooks`. Without it a PR head runs untrusted and waits for `jigworks approve`.
-  Approvals stay core (`jigworks.sched.approvals`), and so does `norm_url`
-  (`jigworks.util.urls`).
+  who wrote a PR head, `/hillab approve` comments, and `POST /hooks`. Without it a PR head runs untrusted and waits for `hillab approve`.
+  Approvals stay core (`hillab.sched.approvals`), and so does `norm_url`
+  (`hillab.util.urls`).
 - `sched/engine.py` is split (decision 0020, section 6): the run loop stays, and environments,
   station picking, builds, attempts, attempt secrets and lease reuse are modules of functions
   taking the engine (`sched/environments.py`, `picking.py`, `builds.py`, `job_attempts.py`,
   `attempt_secrets.py`, `holds.py`); the run's state is in `sched/runstate.py`.
-  `jigworks.sched.engine` still exports `Engine`, `RunRequest`, `RunError` and the other types
+  `hillab.sched.engine` still exports `Engine`, `RunRequest`, `RunError` and the other types
   imported from it.
 - `sched/daemon.py` is split the same way: agents and tunnels (`sched/agents.py`), interactive
   leases (`leasing.py`), the dispatch, schedule and poll loops (`loops.py`), approvals
   (`approvals.py`), and the index's writer lock (`writer_lock.py`). `Daemon` keeps its public
   methods. `WriterBusy` and the other writer-lock errors are imported from
-  `jigworks.sched.writer_lock`, `ApprovalError` from `jigworks.sched.approvals`.
+  `hillab.sched.writer_lock`, `ApprovalError` from `hillab.sched.approvals`.
 - `records/index.py` is split: the tables (`records/schema.py`), writing records
   (`ingest.py`), the history queries (`queries.py`) and the rebuild (`rebuild.py`). The queue,
   leases, station state and the poller's refs moved to `sched/state.py` (`SchedState`, on the
@@ -209,9 +215,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   core module (a test checks the list).
 - CI checks that core never imports the optional plug-ins (import-linter; decision 0020).
 - `fastboot` (flash) and `ppk2` (meter) are marked experimental: neither has run on hardware.
-  `jigworks lab show` and `lab check` (and their `--json`) list a station's experimental
+  `hillab lab show` and `lab check` (and their `--json`) list a station's experimental
   drivers, and opening one writes an `experimental` entry to the attempt's action log.
-- A test fails if the README or docs name a `jigworks` command or a `driver:` that doesn't
+- A test fails if the README or docs name a `hillab` command or a `driver:` that doesn't
   exist.
 
 ### Docs
@@ -242,14 +248,14 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   off and the next switches it on, as within a power cycle: back a second later, an nRF DK's
   J-Link sometimes enumerated as `1366:0101`, with no serial port, and its station was
   quarantined (the fault noted on `nrf52840dk-b` in M6).
-- Without Linux's sysfs (macOS), `jigworks init`'s template names ports `usb:CHANGE-ME`, the form
+- Without Linux's sysfs (macOS), `hillab init`'s template names ports `usb:CHANGE-ME`, the form
   that works there, and says detection didn't run; it named `/dev/serial/by-id/`, which a Mac
   doesn't have (found walking the quickstart as a new macOS user, M6).
-- A station still holding `jigworks init`'s `CHANGE-ME` placeholders is refused as
+- A station still holding `hillab init`'s `CHANGE-ME` placeholders is refused as
   `bad_config` (the test's setup), naming what to fill in, and has nothing to tear down. Running
   before filling in the template tried the board three times as `device_gone` and raised its
   fault rate (found walking the quickstart on a clean Ubuntu machine, M6).
-- `jigworks run` with a daemon exits `2` for a run that never started (a plan that doesn't
+- `hillab run` with a daemon exits `2` for a run that never started (a plan that doesn't
   load), as it does without one; it exited `1`.
 - A requalified station's fault rate starts again from zero: it kept the rate from before, so
   one more fault quarantined a board that had just passed every canary cycle (found on the
@@ -271,7 +277,7 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   the job without a retry (found on the bench, M5: a pre-lease canary just after the Pi agent
   restarted).
 - The "no credentials" messages of `history`, `submit` and `lab lease` said
-  `jigworks login <url>`; it's `jigworks login --url <url>`.
+  `hillab login <url>`; it's `hillab login --url <url>`.
 - A canary that failed because its agent was unreachable, or was stopping (a restart's SIGTERM
   kills the flash tool mid-write), counted against the board and could quarantine a healthy
   one. It isn't counted now: the station stays as it was, its next background canary waits

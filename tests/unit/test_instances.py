@@ -1,4 +1,4 @@
-"""Decision 0010, M4d step 3: environments Jigworks builds, SDKs it installs, retention."""
+"""Decision 0010, M4d step 3: environments HIL Lab builds, SDKs it installs, retention."""
 
 from __future__ import annotations
 
@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.build import environments as envs
-from jigworks.build import instances
-from jigworks.build.instances import Builder, InstanceError
-from jigworks.plan.models import Plan, ZephyrEnv
-from jigworks.records.models import EnvironmentRecord, TestRecord
-from jigworks.sched import environments
+from hillab.build import environments as envs
+from hillab.build import instances
+from hillab.build.instances import Builder, InstanceError
+from hillab.plan.models import Plan, ZephyrEnv
+from hillab.records.models import EnvironmentRecord, TestRecord
+from hillab.sched import environments
 from tests.unit.test_environments import freeze, git, make_zephyr
 
 FAKE_WEST = r"""#!/bin/sh
@@ -178,11 +178,11 @@ def test_idf_release(monkeypatch):
             "x\trefs/tags/v6.1.1-rc1",
         ]
     )
-    monkeypatch.setattr("jigworks.build.provenance.run_quiet", lambda *a, **k: out)
+    monkeypatch.setattr("hillab.build.provenance.run_quiet", lambda *a, **k: out)
     assert instances.idf_release("v6.1") == ("v6.1", "b1")  # the tag itself, peeled
     assert instances.idf_release("v6.1.1") == ("v6.1.1", "b2")
     monkeypatch.setattr(
-        "jigworks.build.provenance.run_quiet",
+        "hillab.build.provenance.run_quiet",
         lambda *a, **k: "\n".join(
             ln for ln in out.splitlines() if not ln.endswith(("/v6.1", "/v6.1^{}"))
         ),
@@ -241,8 +241,8 @@ def maker(tmp_path):
     rev = make_zephyr(ws / "zephyr", version=(4, 2, 0), sdk="0.17.2")
     git(ws / "zephyr", "tag", "v4.2.0")
     (ws / "tools" / "bsim" / "components").mkdir(parents=True)
-    (ws / ".jigworks" / "venv" / "bin").mkdir(parents=True)
-    (ws / ".jigworks" / "venv" / "bin" / "python").write_text("")
+    (ws / ".hillab" / "venv" / "bin").mkdir(parents=True)
+    (ws / ".hillab" / "venv" / "bin" / "python").write_text("")
     m = FakeMaker(ws, tmp_path / "toolchains" / "zephyr-sdk-0.17.2")
     m.rev = rev
     return m
@@ -268,7 +268,7 @@ def test_resolution_builds_what_is_missing(maker, tmp_path, monkeypatch):
     assert maker.calls[0] == ("zephyr", "v4.2.0", True)  # a *_bsim target: with BabbleSim
     assert ("sdk", "0.17.2", ("nrf52_bsim",)) in maker.calls
     assert res.environments[res.by_build["a"]].source == "built"
-    assert res.env_vars["a"]["JIGWORKS_VENV"].endswith(".jigworks/venv")
+    assert res.env_vars["a"]["HILLAB_VENV"].endswith(".hillab/venv")
     assert res.sdks == {"a": "0.17.2"}
     # the next resolution finds it built
     maker.calls.clear()
@@ -326,7 +326,7 @@ def test_prune_plan(tmp_path, monkeypatch):
 
     def make(name, age_days):
         d = envs_dir / "zephyr" / name
-        (d / ".jigworks").mkdir(parents=True)
+        (d / ".hillab").mkdir(parents=True)
         (d / instances.MARKER).write_text('{"kind": "zephyr"}')
         (d / "data").write_bytes(b"x" * 1000)
         instances.touch(d)
@@ -346,7 +346,7 @@ def test_prune_plan(tmp_path, monkeypatch):
     (sdk / "sdk_version").write_text("0.17.4")
     (sdk / instances.SDK_INSTALLED).touch()
     os.utime(sdk / instances.SDK_INSTALLED, (now - 100 * 86400,) * 2)
-    by_hand = toolchains / "zephyr-sdk-0.16.8"  # not Jigworks's: never pruned, however old
+    by_hand = toolchains / "zephyr-sdk-0.16.8"  # not HIL Lab's: never pruned, however old
     by_hand.mkdir()
     (by_hand / "sdk_version").write_text("0.16.8")
     os.utime(by_hand, (now - 900 * 86400,) * 2)
@@ -377,8 +377,8 @@ def test_prune_plan(tmp_path, monkeypatch):
 
 
 def test_job_environments(tmp_path):
-    from jigworks.records.writer import ResultsTree
-    from jigworks.sched.repro import job_environments
+    from hillab.records.writer import ResultsTree
+    from hillab.sched.repro import job_environments
 
     tree = ResultsTree(tmp_path)
     for build, key in (("hr-central-42", "k42"), ("hr-central", "k45")):
@@ -401,21 +401,21 @@ def test_job_environments(tmp_path):
 
 
 def test_engine_puts_a_built_environments_python_first(tmp_path):
-    from jigworks.build.environments import Resolution
-    from jigworks.home import Home
-    from jigworks.sched.engine import Engine, PreparedRun
+    from hillab.build.environments import Resolution
+    from hillab.home import Home
+    from hillab.sched.engine import Engine, PreparedRun
 
     engine = Engine(Home.resolve(tmp_path / "home"))
     p = PreparedRun.__new__(PreparedRun)
-    p.envs = Resolution({}, {}, [], env_vars={"a": {"JIGWORKS_VENV": "/v", "ZEPHYR_BASE": "/z"}})
+    p.envs = Resolution({}, {}, [], env_vars={"a": {"HILLAB_VENV": "/v", "ZEPHYR_BASE": "/z"}})
     p.request = type("R", (), {"trust": "trusted"})()
     env = environments.build_env(engine, p, ["a"])
-    assert env["PATH"].startswith(f"/v/bin{os.pathsep}") and env["JIGWORKS_WEST"] == "/v/bin/west"
-    assert env["VIRTUAL_ENV"] == "/v" and "JIGWORKS_VENV" not in env
+    assert env["PATH"].startswith(f"/v/bin{os.pathsep}") and env["HILLAB_WEST"] == "/v/bin/west"
+    assert env["VIRTUAL_ENV"] == "/v" and "HILLAB_VENV" not in env
 
 
 def test_config_defaults():
-    from jigworks.home import Config
+    from hillab.home import Config
 
     cfg = Config().environments
     assert (cfg.build, cfg.keep_days, cfg.min_free_gb) == ("auto", 90, 20)
@@ -428,8 +428,8 @@ def test_pinned_record_roundtrip():
 
 
 def test_repro_compares_only_the_jobs_environments():
-    from jigworks.records.models import Provenance
-    from jigworks.sched.repro import environment_differences
+    from hillab.records.models import Provenance
+    from hillab.sched.repro import environment_differences
 
     def env(key, version):
         return EnvironmentRecord(kind="zephyr", key=key, source="built", lock={"version": version})
@@ -447,8 +447,8 @@ def test_the_git_store_shares_objects_and_forgets_pruned_environments(tmp_path, 
     one's west update --name-cache; a shallow one can't be shared; pruning drops its ref."""
     import subprocess
 
-    from jigworks.build import instances
-    from jigworks.build.instances import Builder
+    from hillab.build import instances
+    from hillab.build.instances import Builder
 
     def git(*a, cwd=None):
         subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True)
@@ -476,14 +476,14 @@ def test_the_git_store_shares_objects_and_forgets_pruned_environments(tmp_path, 
     ]
     assert packs and all(p.stat().st_nlink > 1 for p in packs)  # hardlinked, not copied
     refs = lambda: subprocess.run(  # noqa: E731
-        ["git", "-C", str(store / "zephyr"), "for-each-ref", "--format=%(refname)", "refs/jigworks"],
+        ["git", "-C", str(store / "zephyr"), "for-each-ref", "--format=%(refname)", "refs/hillab"],
         capture_output=True, text=True, check=True,
     ).stdout.split()  # fmt: skip
-    assert refs() == ["refs/jigworks/k1"]
+    assert refs() == ["refs/hillab/k1"]
     b._stash(inst, "k2", log)  # a second environment: a fetch, its own ref
-    assert refs() == ["refs/jigworks/k1", "refs/jigworks/k2"]
+    assert refs() == ["refs/hillab/k1", "refs/hillab/k2"]
     instances.forget(store, ["k1"])
-    assert refs() == ["refs/jigworks/k2"]
+    assert refs() == ["refs/hillab/k2"]
 
 
 def test_a_mismatched_image_is_refused_before_the_environment_is_built(maker, tmp_path):

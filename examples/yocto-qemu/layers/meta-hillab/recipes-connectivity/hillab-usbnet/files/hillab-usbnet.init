@@ -1,0 +1,11 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          hillab-usbnet
+# Required-Start:    $local_fs
+# Default-Start:     S
+# Short-Description: USB network link to the HIL Lab bench host
+### END INIT INFO
+case "$1" in
+    start|stop) /usr/sbin/hl-usbnet "$1" ;;
+    restart) /usr/sbin/hl-usbnet stop; /usr/sbin/hl-usbnet start ;;
+esac

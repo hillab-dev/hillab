@@ -3,8 +3,8 @@ link faults against the agent; the audit's two-jobs-on-a-dropped-link scenario (
 
 from __future__ import annotations
 
-from jigworks.records.models import DiagnosisRecord, TestRecord, scope_of
-from jigworks.sched.stations import StationBook
+from hillab.records.models import DiagnosisRecord, TestRecord, scope_of
+from hillab.sched.stations import StationBook
 
 
 def record(code: str | None, job: str = "j1") -> TestRecord:
@@ -83,7 +83,7 @@ def test_a_worker_that_failed_its_job_leaves_the_board_healthy(fake_lab, tmp_pat
     not the board it leased: three in a row quarantined a healthy ESP32-C3 (bench, M6)."""
     from types import SimpleNamespace
 
-    from jigworks.sched.builds import worker_broken
+    from hillab.sched.builds import worker_broken
 
     p = SimpleNamespace(run=SimpleNamespace(run_id="r1"))
     b = book(fake_lab, tmp_path)

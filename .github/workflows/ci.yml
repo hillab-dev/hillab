@@ -11,7 +11,7 @@ jobs:
     # and run in the other jobs; the skip count is printed so a jump shows in review.
     runs-on: ubuntu-latest
     env:
-      JIGWORKS_PLUGINS: none
+      HILLAB_PLUGINS: none
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -20,8 +20,8 @@ jobs:
       - run: uv sync --group dev --extra mcp
       - name: simulated networks (the netns helper, D30)
         run: |
-          sudo "$(uv run which jigworks)" netns install
-          uv run jigworks netns check
+          sudo "$(uv run which hillab)" netns install
+          uv run hillab netns check
       - name: "tests (pipefail: pytest's exit code, not tee's)"
         shell: bash
         run: uv run pytest -rs | tee pytest.log
@@ -29,7 +29,7 @@ jobs:
         run: grep -c "needs the .* plug-in" pytest.log || true
       - name: the dashboard on a core with no other plug-in (decision 0023)
         env:
-          JIGWORKS_PLUGINS: dashboard
+          HILLAB_PLUGINS: dashboard
         run: uv run pytest tests/integration/test_dashboard.py tests/unit/test_event_stream.py
   test:
     runs-on: ubuntu-latest
@@ -49,21 +49,21 @@ jobs:
         run: uv run lint-imports
       - name: simulated networks (the netns helper and its AppArmor profile, D30)
         run: |
-          sudo "$(uv run which jigworks)" netns install
-          uv run jigworks netns check
+          sudo "$(uv run which hillab)" netns install
+          uv run hillab netns check
       - run: uv run pytest
-      - name: a driver package from outside Jigworks (decision 0021)
+      - name: a driver package from outside HIL Lab (decision 0021)
         run: |
           uv pip install -e examples/driver-shelly
-          uv run --no-sync jigworks lab drivers | grep -q "power      shelly"
+          uv run --no-sync hillab lab drivers | grep -q "power      shelly"
           uv run --no-sync pytest examples/driver-shelly/tests
-          JIGWORKS_TEST_REMOTE=tunnel uv run --no-sync pytest examples/driver-shelly/tests
+          HILLAB_TEST_REMOTE=tunnel uv run --no-sync pytest examples/driver-shelly/tests
       - name: wheel builds and installs on its own
         run: |
           uv build
           uv venv /tmp/wheel-venv
           VIRTUAL_ENV=/tmp/wheel-venv uv pip install dist/*.whl
-          /tmp/wheel-venv/bin/jigworks --version
+          /tmp/wheel-venv/bin/hillab --version
 
   postgres:
     # The same suite with the index on PostgreSQL (each test in its own schema).
@@ -72,17 +72,17 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: jigworks
-          POSTGRES_PASSWORD: jigworks
-          POSTGRES_DB: jigworks
+          POSTGRES_USER: hillab
+          POSTGRES_PASSWORD: hillab
+          POSTGRES_DB: hillab
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U jigworks" --health-interval 2s --health-timeout 5s
+          --health-cmd "pg_isready -U hillab" --health-interval 2s --health-timeout 5s
           --health-retries 20
     env:
-      JIGWORKS_TEST_PG_URL: postgresql+psycopg://jigworks:jigworks@localhost:5432/jigworks
+      HILLAB_TEST_PG_URL: postgresql+psycopg://hillab:hillab@localhost:5432/hillab
       # the mirror and `store pull` against a real S3 (tests/integration/test_store_s3.py)
-      JIGWORKS_TEST_S3_URL: http://jigworks:jigworks-secret@127.0.0.1:9000/jigworks-test
+      HILLAB_TEST_S3_URL: http://hillab:hillab-secret@127.0.0.1:9000/hillab-test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -93,7 +93,7 @@ jobs:
       - name: S3 server
         run: |
           docker run -d --name rustfs -p 127.0.0.1:9000:9000 \
-            -e RUSTFS_ACCESS_KEY=jigworks -e RUSTFS_SECRET_KEY=jigworks-secret \
+            -e RUSTFS_ACCESS_KEY=hillab -e RUSTFS_SECRET_KEY=hillab-secret \
             rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
           for i in $(seq 1 60); do
             curl -sf http://127.0.0.1:9000/health/ready && exit 0
@@ -110,8 +110,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      JIGWORKS_TEST_SANDBOX: podman
-      JIGWORKS_TEST_SANDBOX_IMAGE: localhost/jw-test-base
+      HILLAB_TEST_SANDBOX: podman
+      HILLAB_TEST_SANDBOX_IMAGE: localhost/hl-test-base
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -121,7 +121,7 @@ jobs:
         run: |
           podman --version
           podman pull docker.io/library/python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
-          podman tag docker.io/library/python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 localhost/jw-test-base
+          podman tag docker.io/library/python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 localhost/hl-test-base
       - run: uv sync --group dev
       - run: >-
           uv run pytest -v -rs tests/integration/test_sandbox_container.py
@@ -136,12 +136,12 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: jigworks
-          POSTGRES_PASSWORD: jigworks
-          POSTGRES_DB: jigworks
+          POSTGRES_USER: hillab
+          POSTGRES_PASSWORD: hillab
+          POSTGRES_DB: hillab
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U jigworks" --health-interval 2s --health-timeout 5s
+          --health-cmd "pg_isready -U hillab" --health-interval 2s --health-timeout 5s
           --health-retries 20
     steps:
       - uses: actions/checkout@v4
@@ -158,64 +158,64 @@ jobs:
       - name: build
         run: |
           docker build -f deploy/container/Containerfile \
-            --build-arg VERSION="$(ls dist/*.whl | sed -E 's#^dist/jigworks-([^-]+)-.*#\1#')" \
-            --build-arg REVISION="${GITHUB_SHA}" -t jigworks:ci .
+            --build-arg VERSION="$(ls dist/*.whl | sed -E 's#^dist/hillab-([^-]+)-.*#\1#')" \
+            --build-arg REVISION="${GITHUB_SHA}" -t hillab:ci .
       - name: the version inside, the user, the labels
         run: |
-          docker run --rm jigworks:ci --version
-          test "$(docker run --rm --entrypoint id jigworks:ci -u)" = 10001
-          docker image inspect jigworks:ci \
+          docker run --rm hillab:ci --version
+          test "$(docker run --rm --entrypoint id hillab:ci -u)" = 10001
+          docker image inspect hillab:ci \
             --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' | grep -qx "${GITHUB_SHA}"
       - name: healthy with a SQLite home
         run: |
-          docker run -d --name jw-sqlite -p 127.0.0.1:18470:8470 \
-            --health-interval 2s --health-start-period 5s jigworks:ci
+          docker run -d --name hl-sqlite -p 127.0.0.1:18470:8470 \
+            --health-interval 2s --health-start-period 5s hillab:ci
           for i in $(seq 1 60); do
-            s=$(docker inspect --format '{{.State.Health.Status}}' jw-sqlite)
+            s=$(docker inspect --format '{{.State.Health.Status}}' hl-sqlite)
             [ "$s" = healthy ] && break
             sleep 1
           done
-          docker logs jw-sqlite
+          docker logs hl-sqlite
           test "$s" = healthy
           curl -fsS http://127.0.0.1:18470/healthz
           curl -fsS http://127.0.0.1:18470/readyz | grep -q '"ready":true'
-          docker exec jw-sqlite jigworks health --ready
-          docker stop -t 60 jw-sqlite
-          test "$(docker inspect --format '{{.State.ExitCode}}' jw-sqlite)" = 0
+          docker exec hl-sqlite hillab health --ready
+          docker stop -t 60 hl-sqlite
+          test "$(docker inspect --format '{{.State.ExitCode}}' hl-sqlite)" = 0
       - name: healthy with PostgreSQL
         run: |
-          docker run -d --name jw-pg --network host \
-            -e JIGWORKS_INDEX_URL=postgresql+psycopg://jigworks:jigworks@127.0.0.1:5432/jigworks \
+          docker run -d --name hl-pg --network host \
+            -e HILLAB_INDEX_URL=postgresql+psycopg://hillab:hillab@127.0.0.1:5432/hillab \
             --health-interval 2s --health-start-period 5s \
-            jigworks:ci daemon --listen 127.0.0.1:18471
+            hillab:ci daemon --listen 127.0.0.1:18471
           for i in $(seq 1 60); do
-            s=$(docker inspect --format '{{.State.Health.Status}}' jw-pg)
+            s=$(docker inspect --format '{{.State.Health.Status}}' hl-pg)
             [ "$s" = healthy ] && break
             sleep 1
           done
-          docker logs jw-pg
+          docker logs hl-pg
           test "$s" = healthy
           curl -fsS http://127.0.0.1:18471/readyz | grep -q '"ready":true'
-          PGPASSWORD=jigworks psql -h 127.0.0.1 -U jigworks -d jigworks -tAc \
+          PGPASSWORD=hillab psql -h 127.0.0.1 -U hillab -d hillab -tAc \
             "select count(*) from information_schema.tables where table_name = 'run'" | grep -qx 1
-          docker stop -t 60 jw-pg
+          docker stop -t 60 hl-pg
       - name: backup and restore inside the image
         run: |
-          docker run -d --name jw-src jigworks:ci
+          docker run -d --name hl-src hillab:ci
           sleep 3
-          docker exec jw-src jigworks backup -o /tmp/b.tgz
-          docker cp jw-src:/tmp/b.tgz b.tgz
-          docker stop jw-src
-          docker run --rm -i jigworks:ci restore - < b.tgz
+          docker exec hl-src hillab backup -o /tmp/b.tgz
+          docker cp hl-src:/tmp/b.tgz b.tgz
+          docker stop hl-src
+          docker run --rm -i hillab:ci restore - < b.tgz
       - name: the systemd units verify
         run: |
-          sudo python3 -m venv /opt/jigworks
-          sudo /opt/jigworks/bin/pip install dist/*.whl
-          systemd-analyze verify deploy/systemd/jigworks.service \
-            deploy/systemd/jigworks-backup.service deploy/systemd/jigworks-backup.timer
+          sudo python3 -m venv /opt/hillab
+          sudo /opt/hillab/bin/pip install dist/*.whl
+          systemd-analyze verify deploy/systemd/hillab.service \
+            deploy/systemd/hillab-backup.service deploy/systemd/hillab-backup.timer
 
   remote:
-    # The same suite with every fake-lab station behind a loopback `jigworks agent` (M5),
+    # The same suite with every fake-lab station behind a loopback `hillab agent` (M5),
     # reached at its URL ("1") or through the tunnel it dials out on ("tunnel", D39).
     runs-on: ubuntu-latest
     strategy:
@@ -223,7 +223,7 @@ jobs:
       matrix:
         mode: ["1", "tunnel"]
     env:
-      JIGWORKS_TEST_REMOTE: ${{ matrix.mode }}
+      HILLAB_TEST_REMOTE: ${{ matrix.mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5

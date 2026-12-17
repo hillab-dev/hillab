@@ -6,10 +6,10 @@ import os
 
 import pytest
 
-from jigworks.station import ports
-from jigworks.station.drivers.base import DeviceGone, DriverError
-from jigworks.station.drivers.serial import SerialConsole
-from jigworks.station.ports import PortInfo
+from hillab.station import ports
+from hillab.station.drivers.base import DeviceGone, DriverError
+from hillab.station.drivers.serial import SerialConsole
+from hillab.station.ports import PortInfo
 
 LINUX = [
     PortInfo("/dev/ttyACM0", "000683612121", "1-1.2.1:1.0"),

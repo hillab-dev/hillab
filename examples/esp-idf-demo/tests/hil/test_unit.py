@@ -4,9 +4,9 @@
 it raises (failing the test) when any of them fails.
 """
 
-from jigworks.testkit import unity
+from hillab.testkit import unity
 
 
-def test_checksum(dut, jigworks):
-    dut.flash(jigworks.artifact)
-    unity.run(jigworks, "[checksum]", timeout="30s")
+def test_checksum(dut, hillab):
+    dut.flash(hillab.artifact)
+    unity.run(hillab, "[checksum]", timeout="30s")

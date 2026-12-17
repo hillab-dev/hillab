@@ -1,8 +1,8 @@
-site_name: Jigworks
+site_name: HIL Lab
 site_description: Purpose-built CI/CD for embedded software, starting with Zephyr RTOS.
-site_url: https://jigworks-dev.github.io/jigworks/
-repo_url: https://github.com/jigworks-dev/jigworks
-repo_name: jigworks-dev/jigworks
+site_url: https://hillab.run/
+repo_url: https://github.com/hillab-dev/hillab
+repo_name: hillab-dev/hillab
 edit_uri: edit/main/docs/
 copyright: Apache-2.0
 
@@ -27,7 +27,7 @@ nav:
       - Simulation and multi-node tests: simulation.md
       - Yocto images and Linux boards: linux-boards.md
       - Commands: commands.md
-      - Adopting Jigworks: adopting.md
+      - Adopting HIL Lab: adopting.md
       - Building a bench: bench-guide.md
       - The demo: demo.md
   - Operate:
@@ -52,7 +52,7 @@ nav:
       - HTTP API: api.md
       - Concept mapping: concept-mapping.md
   - Design:
-      - Specification: jigworks_specification.md
+      - Specification: hillab_specification.md
       - Decisions:
           - decisions/0001-poc-defaults.md
           - decisions/0002-boot-failure-confirmation.md
@@ -92,6 +92,7 @@ nav:
       - "Drift audit (Dec 14 2026)": audits/2026-12-14-drift.md
   - Contributing: developing.md
   - Changelog: changelog.md
+  - Jigworks is now HIL Lab: name.md
 
 theme:
   name: material

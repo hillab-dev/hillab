@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.home import Config, HealthConfig, Home
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.station.drivers.fake import FakeBoard
+from hillab.home import Config, HealthConfig, Home
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.sched.engine import Engine, RunRequest
+from hillab.station.drivers.fake import FakeBoard
 from tests.conftest import FIXTURES
 
 
@@ -103,7 +103,7 @@ def test_flash_failure_is_broken_with_station_diagnosis(project, home, fake_lab)
 
 
 def test_measurement_limit_from_plan_fails_the_test(project, home, fake_lab):
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "    timeout: 30s\n",
@@ -124,7 +124,7 @@ def test_measurement_limit_from_plan_fails_the_test(project, home, fake_lab):
 
 def test_timeout_still_runs_teardown(project, home, fake_lab, monkeypatch):
     monkeypatch.setenv("FAKE_HANG", "1")
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(plan.read_text().replace("timeout: 30s", "timeout: 3s"))
     record, _, _ = run(project, home, fake_lab, filters=Filters(kinds=["emulated"]))
     emu = job(record, "test:smoke:emu")
@@ -144,7 +144,7 @@ def test_failing_build_skips_dependents(project, home, fake_lab, monkeypatch):
 
 
 def test_needs_not_met_skips(project, home, fake_lab, monkeypatch):
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text()
         + "  - id: after\n    build: app\n    entry: tests/smoke.py:test\n    needs: [unit]\n    variants:\n      emu: { provider: qemu }\n"
@@ -165,7 +165,7 @@ def test_flaky_on_retry(project, home, fake_lab, tmp_path, monkeypatch):
             f"fail = not Path({str(marker)!r}).exists()\nPath({str(marker)!r}).touch()",
         )
     )
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(plan.read_text().replace('args: ["', 'retries: 1\n    args: ["', 1))
     record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["unit"]))
     u = job(record, "test:unit")
@@ -175,7 +175,7 @@ def test_flaky_on_retry(project, home, fake_lab, tmp_path, monkeypatch):
 def test_run_cli_json(project, tmp_path, fake_lab):
     from typer.testing import CliRunner
 
-    from jigworks.cli import app
+    from hillab.cli import app
 
     r = CliRunner().invoke(
         app,
@@ -194,12 +194,12 @@ def test_run_cli_json(project, tmp_path, fake_lab):
     )
     assert r.exit_code == 0, r.output
     data = json.loads(r.output)
-    assert data["schema"] == "jigworks.cli.run/1" and data["data"]["outcome"] == "passed"
+    assert data["schema"] == "hillab.cli.run/1" and data["data"]["outcome"] == "passed"
 
 
 @pytest.mark.parametrize("bad_event", ["nope"])
 def test_unknown_event(project, home, fake_lab, bad_event):
-    from jigworks.sched.engine import RunError
+    from hillab.sched.engine import RunError
 
     with pytest.raises(RunError):
         run(project, home, fake_lab, event=bad_event)
@@ -221,9 +221,9 @@ def test_killed_test_process_is_broken_and_station_torn_down(
 
 
 def test_missing_hardware_blocks_only_runs_that_select_it(project, home, fake_lab):
-    from jigworks.sched.engine import RunError
+    from hillab.sched.engine import RunError
 
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text()
         + "  - id: needs-jumper\n    build: app\n    entry: tests/smoke.py:test\n    variants:\n      hw: { provider: lab, requires: { board: nrf52840dk, loopback: true } }\n"
@@ -271,14 +271,14 @@ def test_interrupt_stops_running_tests_and_runs_teardown(project, home, fake_lab
 
 @pytest.mark.plugin("audit")
 def test_a_local_run_audits_its_leases_and_reconciles(project, tmp_path, fake_lab):
-    """`jigworks run` with no daemon writes the home's audit log like the daemon would: its
+    """`hillab run` with no daemon writes the home's audit log like the daemon would: its
     leases (with their attempt), so `audit reconcile` finds them."""
     from typer.testing import CliRunner
 
-    from jigworks.cli import app
-    from jigworks.home import Home
-    from jigworks.service.audit.chain import files
-    from jigworks.service.audit.reconcile import reconcile
+    from hillab.cli import app
+    from hillab.home import Home
+    from hillab.service.audit.chain import files
+    from hillab.service.audit.reconcile import reconcile
 
     h = tmp_path / "h"
     r = CliRunner().invoke(
@@ -296,7 +296,7 @@ def test_a_local_run_audits_its_leases_and_reconciles(project, tmp_path, fake_la
 
 # ------------------------------------------------------------------ flaky, stored (decision 0024)
 def run_indexed(project: Path, home: Home, fake_lab, **kw):
-    from jigworks.records.index import Index
+    from hillab.records.index import Index
 
     engine = Engine(home, no_idle_canary(), inventory=fake_lab, index=Index(home.index_location))
     return engine.execute(engine.prepare(RunRequest(plan_root=project, **kw)))
@@ -320,7 +320,7 @@ def test_a_pass_and_a_fail_on_one_commit_is_flaky_across_runs(project, home, fak
 
 
 def test_the_window_ends_the_evidence(project, home, fake_lab, monkeypatch):
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(plan.read_text() + "flaky: { runs: 1 }\n")
     only = Filters(tests=["unit"])
     run_indexed(project, home, fake_lab, filters=only, commit="c1")  # passed, 2 runs back
@@ -339,7 +339,7 @@ def test_a_retried_pass_is_flaky_with_its_attempt_as_evidence(project, home, fak
             f"fail = not Path({str(marker)!r}).exists()\nPath({str(marker)!r}).touch()",
         )
     )
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(plan.read_text().replace('args: ["', 'retries: 1\n    args: ["', 1))
     record = run_indexed(project, home, fake_lab, filters=Filters(tests=["unit"]), commit="c1")
     u = job(record, "test:unit")
@@ -349,7 +349,7 @@ def test_a_retried_pass_is_flaky_with_its_attempt_as_evidence(project, home, fak
 
 # ------------------------------------------------------------------ mutes (decision 0024)
 def mute(project: Path, expires: str, extra: str = "") -> None:
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text()
         + "known_issues:\n"
@@ -395,7 +395,7 @@ def test_a_mute_with_match_mutes_only_that_failure(project, home, fake_lab, monk
 
 # ------------------------------------------------------------------ params (decision 0025)
 PARAMS_TEST = """\
-from jigworks import Measurement, measures, phase, test
+from hillab import Measurement, measures, phase, test
 
 
 @phase
@@ -411,7 +411,7 @@ test = test("params", [told])
 
 def test_params_come_from_the_test_and_its_variant(project, home, fake_lab):
     (project / "tests" / "params.py").write_text(PARAMS_TEST)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text() + "  - id: params\n"
         "    build: app\n"
@@ -439,7 +439,7 @@ def test_a_specs_test_leaves_out_fields_at_their_defaults(project, home, fake_la
     empty ones: found on the bench (M5), a dev54 agent refused ``params: {}`` and ``flaky: null``.
     """
     (project / "tests" / "params.py").write_text(PARAMS_TEST)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text() + "  - id: params\n"
         "    build: app\n"
@@ -456,14 +456,14 @@ def test_a_specs_test_leaves_out_fields_at_their_defaults(project, home, fake_la
     smoke, params = specs["smoke"], specs["params"]
     assert "params" not in smoke and "flaky" not in smoke
     assert "params" not in smoke["variants"]["emu"]
-    assert smoke["runner"] == "jigworks"  # always there, default or not
+    assert smoke["runner"] == "hillab"  # always there, default or not
     assert params["params"] == {"baud": 115200, "frames": 1000}
 
 
 def test_params_must_be_plain_values(project):
-    from jigworks.plan.loader import load_plan
+    from hillab.plan.loader import load_plan
 
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "entry: tests/smoke.py:test\n",

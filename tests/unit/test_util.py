@@ -4,9 +4,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from jigworks.util.quantity import parse_quantity, parse_unit
-from jigworks.util.timefmt import format_duration, parse_duration
-from jigworks.util.yamlio import load_yaml
+from hillab.util.quantity import parse_quantity, parse_unit
+from hillab.util.timefmt import format_duration, parse_duration
+from hillab.util.yamlio import load_yaml
 
 
 @pytest.mark.parametrize(

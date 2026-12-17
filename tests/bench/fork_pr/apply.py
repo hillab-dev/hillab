@@ -5,7 +5,7 @@
 
 It copies ``escape/`` to ``<demo>/tests/escape/``, writes there the plan fragment
 (``plan.yaml``) and what the attempts try (``params.json``, from the options), includes the
-fragment from the demo's ``jigworks.yaml``, and narrows its ``rom-growth`` gate to the app's own
+fragment from the demo's ``hillab.yaml``, and narrows its ``rom-growth`` gate to the app's own
 targets (the kit's builds have no ROM size). The demo's own tests are left as they are.
 Standard library only.
 """
@@ -43,10 +43,10 @@ def gated_tests() -> list[str]:
 
 
 def render_plan(board: str, target: str, secret: str, build_app: str = "app") -> str:
-    """The plan fragment the demo's ``jigworks.yaml`` includes."""
+    """The plan fragment the demo's ``hillab.yaml`` includes."""
     py = "python3 tests/escape/escape_probes.py"
     lines = [
-        "# The fork-PR kit (Jigworks decision 0018, section 3), from tests/bench/fork_pr/.",
+        "# The fork-PR kit (HIL Lab decision 0018, section 3), from tests/bench/fork_pr/.",
         "# One test per escape attempt; each passes only when its attempt failed.",
         "builds:",
         "  - id: escape            # the build-time attempts, in a build command",
@@ -77,7 +77,7 @@ def render_plan(board: str, target: str, secret: str, build_app: str = "app") ->
         lines += [
             f"  - id: escape-{a}",
             f"    build: {build_app}",
-            "    runner: jigworks",
+            "    runner: hillab",
             f"    entry: tests/escape/hw.py:{a.replace('-', '_')}",
             f"    targets: [{target}]",
             "    timeout: 3m",
@@ -106,16 +106,16 @@ def app_targets(plan_text: str, build_app: str = "app") -> list[str]:
         plan_text,
     )
     if not m:
-        raise SystemExit(f"no targets for build {build_app!r} in jigworks.yaml")
+        raise SystemExit(f"no targets for build {build_app!r} in hillab.yaml")
     return [t.strip().strip("'\"") for t in m.group(1).split(",") if t.strip()]
 
 
 def patch_plan(text: str, targets: list[str]) -> str:
-    """The demo's ``jigworks.yaml`` with the kit included and ``rom-growth`` narrowed to the
+    """The demo's ``hillab.yaml`` with the kit included and ``rom-growth`` narrowed to the
     app's targets. Applying twice changes nothing."""
     if INCLUDE not in text:
         if re.search(r"^include:", text, re.M):
-            raise SystemExit("jigworks.yaml already has an include: add the kit's by hand")
+            raise SystemExit("hillab.yaml already has an include: add the kit's by hand")
         text, n = re.subn(
             r"^(name:[^\n]*\n)",
             rf"\1include: [{INCLUDE}]   # the fork-PR kit\n",
@@ -124,7 +124,7 @@ def patch_plan(text: str, targets: list[str]) -> str:
             flags=re.M,
         )
         if n != 1:
-            raise SystemExit("no top-level name: in jigworks.yaml")
+            raise SystemExit("no top-level name: in hillab.yaml")
     lines = text.splitlines(keepends=True)
     out: list[str] = []
     i = 0
@@ -169,7 +169,7 @@ def params_from(args: argparse.Namespace) -> dict[str, Any]:
 
 
 def apply(demo: Path, args: argparse.Namespace) -> list[str]:
-    plan = demo / "jigworks.yaml"
+    plan = demo / "hillab.yaml"
     if not plan.is_file():
         raise SystemExit(f"{plan}: not a checkout of the demo repo")
     dest = demo / "tests" / "escape"
@@ -183,7 +183,7 @@ def apply(demo: Path, args: argparse.Namespace) -> list[str]:
     )
     text = plan.read_text()
     plan.write_text(patch_plan(text, app_targets(text, args.build)))
-    return [str(p.relative_to(demo)) for p in sorted(dest.iterdir())] + ["jigworks.yaml"]
+    return [str(p.relative_to(demo)) for p in sorted(dest.iterdir())] + ["hillab.yaml"]
 
 
 def bump(demo: Path) -> int:
@@ -204,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
     many = {"action": "append", "default": []}
     ap.add_argument("--worker-home", **many, help="a worker's home (and its user's)")
     ap.add_argument("--coordinator-home", **many, help="the coordinator's home")
-    ap.add_argument("--etc-dir", **many, help="default: /etc/jigworks")
+    ap.add_argument("--etc-dir", **many, help="default: /etc/hillab")
     ap.add_argument("--secret-name", **many, help=f"a secret the plan names (default {CANARY})")
     ap.add_argument("--internet", **many, help="host:port (default: 1.1.1.1 and 8.8.8.8)")
     ap.add_argument("--coordinator-api", **many, help="host:port of the coordinator's API")

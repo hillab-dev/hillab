@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.station import oetest
-from jigworks.station.drivers.base import DriverError
+from hillab.station import oetest
+from hillab.station.drivers.base import DriverError
 
 # A stand-in oe-test: reaches the target through --target-ip (the forward), says hello to the
 # "board", and records what the board echoed as a result, as oe-test's --json-result-dir does.

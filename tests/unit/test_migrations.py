@@ -7,10 +7,10 @@ import sqlite3
 import pytest
 from sqlalchemy import inspect as sa_inspect
 
-from jigworks.records import migrations
-from jigworks.records.index import Index
-from jigworks.records.migrations import CURRENT, IndexTooNew, migrate, schema_version
-from jigworks.sched.state import SchedState
+from hillab.records import migrations
+from hillab.records.index import Index
+from hillab.records.migrations import CURRENT, IndexTooNew, migrate, schema_version
+from hillab.sched.state import SchedState
 
 # The index as 0.15 wrote it (schema version 2): no queue.project, none of history's indexes.
 V2 = """
@@ -81,11 +81,11 @@ def test_a_version_1_index_runs_every_step(tmp_path):
     assert "emulated" in {c["name"] for c in sa_inspect(idx.engine).get_columns("attempt")}
 
 
-def test_an_index_from_a_newer_jigworks_is_refused(tmp_path):
+def test_an_index_from_a_newer_hillab_is_refused(tmp_path):
     path = v2_index(tmp_path)
     with sqlite3.connect(path) as db:
         db.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(CURRENT + 1),))
-    with pytest.raises(IndexTooNew, match="written by a newer Jigworks; upgrade, or rebuild it"):
+    with pytest.raises(IndexTooNew, match="written by a newer HIL Lab; upgrade, or rebuild it"):
         Index(path)
     assert stored(path) == str(CURRENT + 1)  # left as it was
 
@@ -117,7 +117,7 @@ def make_v2(location) -> None:
     PostgreSQL schema)."""
     from sqlalchemy import create_engine, text
 
-    from jigworks.records.index import is_db_url
+    from hillab.records.index import is_db_url
 
     url = str(location) if is_db_url(location) else f"sqlite:///{location}"
     engine = create_engine(url)
@@ -146,7 +146,7 @@ def test_a_v2_index_is_migrated_on_either_backend(index_location):
 def test_a_version_1_index_is_migrated_on_either_backend(index_location):
     from sqlalchemy import create_engine, text
 
-    from jigworks.records.index import is_db_url
+    from hillab.records.index import is_db_url
 
     url = str(index_location) if is_db_url(index_location) else f"sqlite:///{index_location}"
     engine = create_engine(url)
@@ -200,8 +200,8 @@ def test_two_processes_migrating_at_once_both_succeed(tmp_path):
         if name == "v2.db":
             path = v2_index(tmp_path)
         code = (
-            "import sys; from jigworks.records.index import Index; "
-            "from jigworks.records.migrations import schema_version; "
+            "import sys; from hillab.records.index import Index; "
+            "from hillab.records.migrations import schema_version; "
             "print(schema_version(Index(sys.argv[1]).engine))"
         )
         procs = [
@@ -244,12 +244,12 @@ def test_too_new_says_how_to_rebuild(tmp_path):
     path = v2_index(tmp_path)
     with sqlite3.connect(path) as db:
         db.execute("UPDATE meta SET value = '99' WHERE key = 'schema_version'")
-    with pytest.raises(IndexTooNew, match="jigworks index rebuild"):
+    with pytest.raises(IndexTooNew, match="hillab index rebuild"):
         Index(path)
 
 
 def test_a_reader_refuses_an_older_index_and_leaves_it(tmp_path):
-    from jigworks.records.migrations import IndexTooOld
+    from hillab.records.migrations import IndexTooOld
 
     path = v2_index(tmp_path)
     with pytest.raises(IndexTooOld, match="restart the daemon"):

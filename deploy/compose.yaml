@@ -1,38 +1,38 @@
-# An example coordinator: Jigworks, PostgreSQL for its index, and Caddy for HTTPS.
+# An example coordinator: HIL Lab, PostgreSQL for its index, and Caddy for HTTPS.
 # See docs/deploying.md. With Docker or Podman, in this directory:
 #
-#   printf 'postgresql+psycopg://jigworks:%s@postgres:5432/jigworks\n' "$PGPASS" > index_url
+#   printf 'postgresql+psycopg://hillab:%s@postgres:5432/hillab\n' "$PGPASS" > index_url
 #   printf '%s\n' "$PGPASS" > pg_password
 #   sudo chown 10001:10001 index_url     # the image's user reads it (file secrets keep their owner)
 #   sudo chown 999:999 pg_password       # postgres:16's user
 #   sudo chmod 600 index_url pg_password
 #   docker compose up -d
-#   docker compose cp config.yaml jigworks:/var/lib/jigworks/config.yaml
-#   docker compose exec -u 0 jigworks chown 10001:10001 /var/lib/jigworks/config.yaml
-#   docker compose exec -u 0 jigworks chmod 600 /var/lib/jigworks/config.yaml
-#   docker compose restart jigworks
+#   docker compose cp config.yaml hillab:/var/lib/hillab/config.yaml
+#   docker compose exec -u 0 hillab chown 10001:10001 /var/lib/hillab/config.yaml
+#   docker compose exec -u 0 hillab chmod 600 /var/lib/hillab/config.yaml
+#   docker compose restart hillab
 #
 # The coordinator's config.yaml should set `execution.local: false`: jobs run on workers.
 # Only Caddy is published, and it serves only /hooks publicly (see the Caddyfile); the API's
 # port stays on the compose network, reached through Caddy's private name.
 
-name: jigworks
+name: hillab
 
 services:
-  jigworks:
-    image: ghcr.io/jigworks-dev/jigworks:latest  # better: a version, such as :0.16
+  hillab:
+    image: ghcr.io/hillab-dev/hillab:latest  # better: a version, such as :0.16
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     environment:
-      JIGWORKS_INDEX_URL_FILE: /run/secrets/index_url
+      HILLAB_INDEX_URL_FILE: /run/secrets/index_url
       # trust X-Forwarded-For only from this network (Caddy): the audit log's client addresses
       FORWARDED_ALLOW_IPS: 172.30.47.0/24
     secrets: [index_url]
     volumes:
-      - jigworks:/var/lib/jigworks
-    networks: [jigworks]
+      - hillab:/var/lib/hillab
+    networks: [hillab]
     # running jobs finish their teardown: the daemon waits up to 60 s for each running run in
     # turn, so a busy coordinator needs minutes
     stop_grace_period: 10m
@@ -41,15 +41,15 @@ services:
     image: postgres:16
     restart: unless-stopped
     environment:
-      POSTGRES_USER: jigworks
-      POSTGRES_DB: jigworks
+      POSTGRES_USER: hillab
+      POSTGRES_DB: hillab
       POSTGRES_PASSWORD_FILE: /run/secrets/pg_password
     secrets: [pg_password]
     volumes:
       - postgres:/var/lib/postgresql/data
-    networks: [jigworks]
+    networks: [hillab]
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "jigworks"]
+      test: ["CMD", "pg_isready", "-U", "hillab"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -61,7 +61,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy:/data
-    networks: [jigworks]
+    networks: [hillab]
 
 secrets:
   index_url:
@@ -70,12 +70,12 @@ secrets:
     file: ./pg_password
 
 volumes:
-  jigworks:
+  hillab:
   postgres:
   caddy:
 
 networks:
-  jigworks:
+  hillab:
     ipam:
       config:
         - subnet: 172.30.47.0/24

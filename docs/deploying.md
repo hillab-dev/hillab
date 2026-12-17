@@ -1,6 +1,6 @@
 # Deploying a coordinator
 
-How to run the coordinator, `jigworks daemon`, as a service: from the container image or as a
+How to run the coordinator, `hillab daemon`, as a service: from the container image or as a
 system unit, with health checks, HTTPS, backups and a restore you have practised. The design is
 [decision 0017, section 3](decisions/0017-fair-share-and-production-store.md).
 
@@ -20,8 +20,8 @@ api:
 
 ## The image
 
-`ghcr.io/jigworks-dev/jigworks`, for amd64 and arm64, built by each release from its own wheel
-(`jigworks[postgres]`), pushed once PyPI has that wheel. Tags: `X.Y.Z`, `X.Y` and `latest`
+`ghcr.io/hillab-dev/hillab`, for amd64 and arm64, built by each release from its own wheel
+(`hillab[postgres]`), pushed once PyPI has that wheel. Tags: `X.Y.Z`, `X.Y` and `latest`
 (pre-releases get only `X.Y.Z`); `X.Y` names the highest `X.Y.Z` and `latest` the highest
 release, so a fix for an older series doesn't move them back.
 
@@ -29,27 +29,27 @@ release, so a fix for an older series doesn't move them back.
 | --- | --- |
 | Base | `python:3.12-slim-bookworm`, pinned by digest |
 | Also | git, openssh-client, ca-certificates, tini |
-| User | `jigworks`, uid and gid 10001 |
-| Home | `/var/lib/jigworks` (`JIGWORKS_HOME`), a volume |
+| User | `hillab`, uid and gid 10001 |
+| Home | `/var/lib/hillab` (`HILLAB_HOME`), a volume |
 | Port | 8470 |
-| Runs | `tini -- jigworks daemon --listen 0.0.0.0:8470` |
-| Health | `jigworks health --ready` (the Unix socket in the home) |
+| Runs | `tini -- hillab daemon --listen 0.0.0.0:8470` |
+| Health | `hillab health --ready` (the Unix socket in the home) |
 
-Any `jigworks` command runs in it: the arguments replace `daemon --listen ...`.
+Any `hillab` command runs in it: the arguments replace `daemon --listen ...`.
 
 ```sh
-sudo chown 10001:10001 /etc/jigworks/index_url && sudo chmod 600 /etc/jigworks/index_url
-docker volume create jigworks
-docker run -d --name jigworks --restart unless-stopped \
-  -v jigworks:/var/lib/jigworks \
+sudo chown 10001:10001 /etc/hillab/index_url && sudo chmod 600 /etc/hillab/index_url
+docker volume create hillab
+docker run -d --name hillab --restart unless-stopped \
+  -v hillab:/var/lib/hillab \
   -p 127.0.0.1:8470:8470 \
-  -e JIGWORKS_INDEX_URL_FILE=/run/secrets/index_url \
-  -v /etc/jigworks/index_url:/run/secrets/index_url:ro \
-  ghcr.io/jigworks-dev/jigworks:0.16
-docker cp config.yaml jigworks:/var/lib/jigworks/config.yaml
-docker exec -u 0 jigworks sh -c \
-  'chown 10001:10001 /var/lib/jigworks/config.yaml && chmod 600 /var/lib/jigworks/config.yaml'
-docker restart jigworks
+  -e HILLAB_INDEX_URL_FILE=/run/secrets/index_url \
+  -v /etc/hillab/index_url:/run/secrets/index_url:ro \
+  ghcr.io/hillab-dev/hillab:0.16
+docker cp config.yaml hillab:/var/lib/hillab/config.yaml
+docker exec -u 0 hillab sh -c \
+  'chown 10001:10001 /var/lib/hillab/config.yaml && chmod 600 /var/lib/hillab/config.yaml'
+docker restart hillab
 ```
 
 The container runs as uid 10001, so the files it reads must be its own: a mounted secret file
@@ -64,7 +64,7 @@ Podman takes the same commands. Notes:
   `FORWARDED_ALLOW_IPS` to it (an address or a network such as `172.30.47.0/24`) so the audit
   log and its rate limits see the clients'. Networks need a recent uvicorn (checked with 0.55, as
   the image installs); an old one takes addresses only.
-* **The index**: without `JIGWORKS_INDEX_URL` (or `JIGWORKS_INDEX_URL_FILE`, a file holding the
+* **The index**: without `HILLAB_INDEX_URL` (or `HILLAB_INDEX_URL_FILE`, a file holding the
   URL) it's SQLite in the volume. PostgreSQL is the production choice.
 * **Repos over ssh** (`git@...`): put a deploy key and `known_hosts` in the volume's `.ssh/`
   (mode 0700, the key 0600, owned by uid 10001).
@@ -73,10 +73,10 @@ Podman takes the same commands. Notes:
 * Don't bake `config.yaml` into an image of your own; keep it in the volume (it's backed up
   with the home).
 
-[`deploy/compose.yaml`](https://github.com/jigworks-dev/jigworks/blob/main/deploy/compose.yaml)
+[`deploy/compose.yaml`](https://github.com/hillab-dev/hillab/blob/main/deploy/compose.yaml)
 is a complete example: the coordinator, PostgreSQL 16 and Caddy, with the database URL and
 password as compose secrets and only Caddy published. Its
-[`Caddyfile`](https://github.com/jigworks-dev/jigworks/blob/main/deploy/Caddyfile) is the
+[`Caddyfile`](https://github.com/hillab-dev/hillab/blob/main/deploy/Caddyfile) is the
 split [below](#https-and-webhooks): a public name that serves only `/hooks`, and the API on a
 private name that answers 404 outside the private address ranges. The secret files must be
 readable by the containers' users: `chown 10001:10001 index_url`, `chown 999:999 pg_password`
@@ -84,22 +84,22 @@ readable by the containers' users: `chown 10001:10001 index_url`, `chown 999:999
 
 ## A system service
 
-[`deploy/systemd/jigworks.service`](https://github.com/jigworks-dev/jigworks/blob/main/deploy/systemd/jigworks.service)
-runs the daemon as the `jigworks` user from a virtualenv in `/opt/jigworks`:
+[`deploy/systemd/hillab.service`](https://github.com/hillab-dev/hillab/blob/main/deploy/systemd/hillab.service)
+runs the daemon as the `hillab` user from a virtualenv in `/opt/hillab`:
 
 ```sh
-sudo useradd --system --home-dir /var/lib/jigworks --shell /usr/sbin/nologin jigworks
-sudo python3 -m venv /opt/jigworks
-sudo /opt/jigworks/bin/pip install "jigworks[postgres]"
-sudo install -d -m 0755 /etc/jigworks
-sudo install -m 0600 /dev/null /etc/jigworks/env     # then edit it, below
-sudo install -m 0644 deploy/systemd/jigworks.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now jigworks
+sudo useradd --system --home-dir /var/lib/hillab --shell /usr/sbin/nologin hillab
+sudo python3 -m venv /opt/hillab
+sudo /opt/hillab/bin/pip install "hillab[postgres]"
+sudo install -d -m 0755 /etc/hillab
+sudo install -m 0600 /dev/null /etc/hillab/env     # then edit it, below
+sudo install -m 0644 deploy/systemd/hillab.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now hillab
 ```
 
-`/etc/jigworks/env` (0600, root's) holds the environment: `JIGWORKS_INDEX_URL=...`,
+`/etc/hillab/env` (0600, root's) holds the environment: `HILLAB_INDEX_URL=...`,
 `FORWARDED_ALLOW_IPS=...` and secrets that `config.yaml` names as `env:NAME`. The home is
-`/var/lib/jigworks` (`StateDirectory`), station locks are under `/run/jigworks`.
+`/var/lib/hillab` (`StateDirectory`), station locks are under `/run/hillab`.
 
 | Setting | Why |
 | --- | --- |
@@ -107,7 +107,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now jigworks
 | `Restart=on-failure` | Back after a crash, not after `systemctl stop` |
 | `TimeoutStopSec=10min`, `KillMode=mixed` | Running jobs finish their teardown (up to 60 s per running run, in turn) |
 | `UMask=0077` | Everything it writes is the service user's only |
-| `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices` | It writes only its home and `/run/jigworks`, sees no home directories or devices |
+| `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices` | It writes only its home and `/run/hillab`, sees no home directories or devices |
 | `NoNewPrivileges`, `CapabilityBoundingSet=` | No capabilities, ever |
 | `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6`, `SystemCallFilter=@system-service` | The sockets and system calls a network service needs |
 
@@ -126,34 +126,34 @@ better served by the bench guide's user unit.
 
 The home is the service user's only, so commands that read it (`status`, `lab`, `token`,
 `approve`, `report`, `backup`) run as that user, with the unit's environment.
-[`deploy/systemd/jigworks-admin`](https://github.com/jigworks-dev/jigworks/blob/main/deploy/systemd/jigworks-admin)
-does that: it reads `/etc/jigworks/env`, sets the unit's home and lock directory, and runs
-`/opt/jigworks/bin/jigworks` as `jigworks`.
+[`deploy/systemd/hillab-admin`](https://github.com/hillab-dev/hillab/blob/main/deploy/systemd/hillab-admin)
+does that: it reads `/etc/hillab/env`, sets the unit's home and lock directory, and runs
+`/opt/hillab/bin/hillab` as `hillab`.
 
 ```sh
-sudo install -m 0755 deploy/systemd/jigworks-admin /usr/local/bin/
-sudo chgrp jigworks /etc/jigworks /etc/jigworks/env      # readable by the service user
-sudo chmod 0750 /etc/jigworks && sudo chmod 0640 /etc/jigworks/env
-jigworks-admin status                                     # sudo asks for your password
+sudo install -m 0755 deploy/systemd/hillab-admin /usr/local/bin/
+sudo chgrp hillab /etc/hillab /etc/hillab/env      # readable by the service user
+sudo chmod 0750 /etc/hillab && sudo chmod 0640 /etc/hillab/env
+hillab-admin status                                     # sudo asks for your password
 ```
 
-To spare one operator the password, allow only this script, only as `jigworks`:
+To spare one operator the password, allow only this script, only as `hillab`:
 
 ```sh
-echo 'alice ALL=(jigworks) NOPASSWD: /usr/local/bin/jigworks-admin' |
-  sudo tee /etc/sudoers.d/jigworks-admin && sudo chmod 0440 /etc/sudoers.d/jigworks-admin
+echo 'alice ALL=(hillab) NOPASSWD: /usr/local/bin/hillab-admin' |
+  sudo tee /etc/sudoers.d/hillab-admin && sudo chmod 0440 /etc/sudoers.d/hillab-admin
 ```
 
 That gives the operator the whole coordinator (tokens, approvals, overrides) without a
 password, which is what running it from their own account gave before. Commands that talk to
 the API (`submit`, `history --url`) need no wrapper, only a token.
 
-A plan directory on this host (`jigworks-admin enqueue --plan-root DIR`) must be readable by the
+A plan directory on this host (`hillab-admin enqueue --plan-root DIR`) must be readable by the
 service, which sees no home directories. A drop-in shows it one, read-only, at the same path (so
 a worker on this host finds it there too):
 
 ```ini
-# /etc/systemd/system/jigworks.service.d/plans.conf
+# /etc/systemd/system/hillab.service.d/plans.conf
 [Service]
 ProtectHome=tmpfs
 BindReadOnlyPaths=/home/alice/plans
@@ -176,7 +176,7 @@ Unix socket and the TCP listener. They return status codes and codes only, never
 | `index` | `SELECT 1` on the index failed or took more than 2 s |
 | `audit` | The audit log is on but can't be written (full disk, wrong owner) |
 
-`jigworks health` asks over the Unix socket and exits 0 or 1; `--ready` asks `/readyz`,
+`hillab health` asks over the Unix socket and exits 0 or 1; `--ready` asks `/readyz`,
 `--url https://ci.example.com` another coordinator, and prints the answer.
 
 ## HTTPS and webhooks
@@ -231,7 +231,7 @@ polling wouldn't.
 
 ### Exposing the whole API
 
-A CI on the internet that runs `jigworks submit` (GitHub-hosted Actions, say), or developers
+A CI on the internet that runs `hillab submit` (GitHub-hosted Actions, say), or developers
 off your network, need the API itself on a public name. Every route then answers anyone, so
 this is what the coordinator does about callers it doesn't know (decision 0027):
 
@@ -252,7 +252,7 @@ this is what the coordinator does about callers it doesn't know (decision 0027):
   rather than refusing new ones.
 
 Set `auth.public_url` to the public name, or logins and the browser's CSRF check fail. The
-device login (`jigworks login`) can be used for phishing, like every device flow: someone
+device login (`hillab login`) can be used for phishing, like every device flow: someone
 starts one and sends you its link. Its page says to approve only a code you just saw in your
 own terminal; tell your users the same.
 
@@ -264,16 +264,16 @@ funnel reset`, which clears the shared serve configuration too, then `sudo tails
 ## Backups
 
 ```sh
-jigworks backup                         # jigworks-backup-<host>-<time>.tgz here
-jigworks backup -o /backups/jw.tgz
-jigworks backup -o - | age -r age1... > jw-$(date +%F).tgz.age
+hillab backup                         # hillab-backup-<host>-<time>.tgz here
+hillab backup -o /backups/hl.tgz
+hillab backup -o - | age -r age1... > hl-$(date +%F).tgz.age
 ```
 
 A tar.gz of everything the home must keep (the list is in
 [Operating](operating.md#backups-disk-and-the-index)), taken **online**: the daemon keeps
-running. Jigworks writes its files by atomic replace, so each one is a whole version, and
+running. HIL Lab writes its files by atomic replace, so each one is a whole version, and
 append-only logs (the audit log, stations' histories) are cut at their last complete line.
-Its first member, `MANIFEST.json`, records the Jigworks version, the time, the host, the
+Its first member, `MANIFEST.json`, records the HIL Lab version, the time, the host, the
 index's backend (never its URL), the run count, the index's counts, each audit file's length
 and last line's hash, and a sha256 per file.
 
@@ -288,46 +288,46 @@ and last line's hash, and a sha256 per file.
 Never in a backup: the index (it's derived, and a dump would bring back another machine's
 queue and leases: a restore rebuilds it), sockets, locks, caches, `work/`. A backup holds
 tokens' hashes, agents' keys and, unless `--no-secrets`, secrets' values: **encrypt it**
-before it leaves the machine. Jigworks doesn't; `age` or `gpg` in the pipe does.
+before it leaves the machine. HIL Lab doesn't; `age` or `gpg` in the pipe does.
 
-[`deploy/systemd/jigworks-backup.timer`](https://github.com/jigworks-dev/jigworks/blob/main/deploy/systemd/jigworks-backup.timer)
-and its service take one a day into `/var/lib/jigworks-backups`, keep the newest `KEEP` (14;
+[`deploy/systemd/hillab-backup.timer`](https://github.com/hillab-dev/hillab/blob/main/deploy/systemd/hillab-backup.timer)
+and its service take one a day into `/var/lib/hillab-backups`, keep the newest `KEEP` (14;
 at least 1) finished archives, delete `.partial` files a failed run left after a day, and
-encrypt each with `age` when `AGE_RECIPIENT` is set in `/etc/jigworks/backup.env`. Copy
+encrypt each with `age` when `AGE_RECIPIENT` is set in `/etc/hillab/backup.env`. Copy
 them off the machine with whatever you already use; a backup on the same disk isn't one. In a
-container: `docker exec jigworks jigworks backup -o - > jw.tgz`.
+container: `docker exec hillab hillab backup -o - > hl.tgz`.
 
 ## Restore
 
 Run it as the service runs: the service's user (or the files come back owned by root and the
-service can't read them) and its environment (or, without `JIGWORKS_INDEX_URL`, it restores
+service can't read them) and its environment (or, without `HILLAB_INDEX_URL`, it restores
 into a SQLite index the service never reads). `systemd-run` gives it both:
 
 ```sh
-sudo systemctl stop jigworks             # nothing may write the home meanwhile
-sudo systemd-run --pipe --wait --quiet -p User=jigworks -p Group=jigworks -p UMask=0077 \
-  -p EnvironmentFile=/etc/jigworks/env -E JIGWORKS_HOME=/var/lib/jigworks \
-  /opt/jigworks/bin/jigworks restore - < jw.tgz
-#   encrypted: age -d -i key.txt jw.tgz.age | sudo systemd-run --pipe ... restore -
-sudo systemctl start jigworks
+sudo systemctl stop hillab             # nothing may write the home meanwhile
+sudo systemd-run --pipe --wait --quiet -p User=hillab -p Group=hillab -p UMask=0077 \
+  -p EnvironmentFile=/etc/hillab/env -E HILLAB_HOME=/var/lib/hillab \
+  /opt/hillab/bin/hillab restore - < hl.tgz
+#   encrypted: age -d -i key.txt hl.tgz.age | sudo systemd-run --pipe ... restore -
+sudo systemctl start hillab
 ```
 
 In a container, the same image with the same volume and environment, the daemon's container
 stopped (as `tests/bench/restore_drill.sh` does):
 
 ```sh
-docker stop jigworks
-docker run --rm -i -v jigworks:/var/lib/jigworks --env-file jigworks.env \
-  ghcr.io/jigworks-dev/jigworks:0.16 restore - < jw.tgz
-docker start jigworks
+docker stop hillab
+docker run --rm -i -v hillab:/var/lib/hillab --env-file hillab.env \
+  ghcr.io/hillab-dev/hillab:0.16 restore - < hl.tgz
+docker start hillab
 ```
 
-`jigworks.env` holds what the daemon's container gets (`JIGWORKS_INDEX_URL=...`, mode 0600);
-with `JIGWORKS_INDEX_URL_FILE`, mount the same secret file instead.
+`hillab.env` holds what the daemon's container gets (`HILLAB_INDEX_URL=...`, mode 0600);
+with `HILLAB_INDEX_URL_FILE`, mount the same secret file instead.
 
 Into an **empty** home and index: it refuses (exit 2) a home with any of the files a backup
-keeps, or an index database with any Jigworks table, and while a daemon runs on the home.
-`--force` empties both first: the home's kept files and every Jigworks table go.
+keeps, or an index database with any HIL Lab table, and while a daemon runs on the home.
+`--force` empties both first: the home's kept files and every HIL Lab table go.
 
 In order, it:
 
@@ -361,16 +361,16 @@ each repo records where its refs are and starts nothing.
 
 A backup you haven't restored is a hope. `tests/bench/restore_drill.sh` restores one on another
 host the way a real recovery would: the image, a fresh PostgreSQL container (Docker or Podman),
-`jigworks restore`, the daemon with `--no-poll`, then `/readyz`, the counts against the
+`hillab restore`, the daemon with `--no-poll`, then `/readyz`, the counts against the
 manifest, `audit verify`, the stations (drained and quarantined ones must still be), and a
 token you name.
 
 ```sh
-tests/bench/restore_drill.sh jw-2026-12-13.tgz.age --identity ~/.age/drill.txt \
-  --image ghcr.io/jigworks-dev/jigworks:0.16 --token-file ~/.config/jigworks/drill-token
+tests/bench/restore_drill.sh hl-2026-12-13.tgz.age --identity ~/.age/drill.txt \
+  --image ghcr.io/hillab-dev/hillab:0.16 --token-file ~/.config/hillab/drill-token
 ```
 
-The token comes from a file (or `JIGWORKS_DRILL_TOKEN`) and the database password goes to the
+The token comes from a file (or `HILLAB_DRILL_TOKEN`) and the database password goes to the
 containers through `--env-file`, so neither shows in a process list.
 
 It writes `restore-drill-<date>.json` (the checks, the counts, each step's seconds) and tears

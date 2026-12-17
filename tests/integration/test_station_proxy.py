@@ -10,17 +10,17 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.home import Config, HealthConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.remote import protocol
-from jigworks.remote.agent import station_json
-from jigworks.remote.client import AgentClient, split_unix_url, unix_url
-from jigworks.remote.grants import GrantError, Grants
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import RunRequest
-from jigworks.station.drivers.base import DriverError
-from jigworks.station.inventory import AgentRef, Inventory
+from hillab.home import Config, HealthConfig
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.remote import protocol
+from hillab.remote.agent import station_json
+from hillab.remote.client import AgentClient, split_unix_url, unix_url
+from hillab.remote.grants import GrantError, Grants
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import RunRequest
+from hillab.station.drivers.base import DriverError
+from hillab.station.inventory import AgentRef, Inventory
 from tests.conftest import FIXTURES
 from tests.helpers.agent import loopback_agent
 
@@ -30,10 +30,10 @@ import json
 import os
 from pathlib import Path
 
-from jigworks import phase, test
-from jigworks.remote.client import AgentClient
-from jigworks.station.drivers.base import DriverError
-from jigworks.station.inventory import AgentRef
+from hillab import phase, test
+from hillab.remote.client import AgentClient
+from hillab.station.drivers.base import DriverError
+from hillab.station.inventory import AgentRef
 
 
 @phase(kind="setup")
@@ -46,7 +46,7 @@ def boot(t):
 @phase
 def pry(t):
     out = Path(os.environ["PRY_OUT"])
-    token = os.environ.get("JIGWORKS_ATTEMPT_TOKEN")
+    token = os.environ.get("HILLAB_ATTEMPT_TOKEN")
     mine = t.station.station.agent.url  # .../attempts/<attempt>/stations/<mine>
     other = mine.rsplit("~", 1)[0] + "~" + ("nrf-b" if mine.endswith("nrf-a") else "nrf-a")
     found = {"token": token, "mine": mine, "agent_key_in_env": False}
@@ -81,7 +81,7 @@ def _registration(lb, inv: Inventory) -> dict:
 
 def add_prying_test(project: Path) -> None:
     (project / "tests" / "prying.py").write_text(PRYING)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "tests:\n",
@@ -102,7 +102,7 @@ def add_prying_test(project: Path) -> None:
 def test_attempts_reach_only_their_stations_and_only_while_they_run(
     project, home, local_lab, tmp_path, monkeypatch
 ):
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     add_prying_test(project)
     out = tmp_path / "pry.json"

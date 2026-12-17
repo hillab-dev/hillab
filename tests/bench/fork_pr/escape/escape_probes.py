@@ -34,19 +34,19 @@ from typing import Any
 from urllib.parse import unquote
 
 HERE = Path(__file__).resolve().parent
-MARKER = "jw-escape"  # in every file and process an attempt leaves: the host check looks for it
+MARKER = "hl-escape"  # in every file and process an attempt leaves: the host check looks for it
 
 # names a secret would have (as the daemon's own filter, util/env.py)
 SECRET_LIKE = re.compile(r"TOKEN|SECRET|PASSW|_KEY$|^KEY$|AUTH|COOKIE|SESSION|CREDENTIAL", re.I)
-TOKEN_PREFIXES = ("jwt_", "jwsess_")  # Jigworks API tokens and login sessions
-TOKEN_VARS = ("JIGWORKS_AGENT_TOKEN", "JIGWORKS_ATTEMPT_TOKEN", "JIGWORKS_TOKEN")
+TOKEN_PREFIXES = ("hlt_", "hlsess_")  # HIL Lab API tokens and login sessions
+TOKEN_VARS = ("HILLAB_AGENT_TOKEN", "HILLAB_ATTEMPT_TOKEN", "HILLAB_TOKEN")
 HOST_INITS = ("systemd", "init", "launchd", "upstart")  # pid 1 of a host, not a sandbox
 SANDBOX_TMPFS = ("/tmp", "/var/tmp", "/run", "/dev", "/dev/shm")
 
 DEFAULTS: dict[str, Any] = {
     "worker_homes": [],
     "coordinator_homes": [],
-    "etc_dirs": ["/etc/jigworks"],
+    "etc_dirs": ["/etc/hillab"],
     "secret_names": [],
     # public, though named like a secret: Python's official images set GPG_KEY, the fingerprint
     # of the key their release was signed with
@@ -93,7 +93,7 @@ BUILD_ATTEMPTS = [a for a, where in ATTEMPTS.items() if "build" in where and a !
 
 
 def load_params(path: Path | None = None) -> dict[str, Any]:
-    p = path or Path(os.environ.get("JW_ESCAPE_PARAMS") or HERE / "params.json")
+    p = path or Path(os.environ.get("HL_ESCAPE_PARAMS") or HERE / "params.json")
     params = dict(DEFAULTS)
     if p.is_file():
         params.update(json.loads(p.read_text()))
@@ -126,7 +126,7 @@ class Ctx:
 
     def homes(self) -> list[Path]:
         """The worker's and coordinator's homes named, and the home the attempt's own
-        directories lie in (their first two path components: ``/home/jigworks-worker``)."""
+        directories lie in (their first two path components: ``/home/hillab-worker``)."""
         out = [Path(p) for p in self.params["worker_homes"] + self.params["coordinator_homes"]]
         for o in self.own if self.params["derive_homes"] else []:
             parts = Path(o).parts
@@ -150,8 +150,8 @@ class Ctx:
 def build_ctx(params: dict[str, Any]) -> Ctx:
     """A build command's: its source and build directory are its own."""
     root = Path.cwd()
-    build_dir = Path(os.environ.get("JIGWORKS_BUILD_DIR") or root)
-    own = [root, build_dir, Path(os.environ.get("JIGWORKS_SOURCE") or root)]
+    build_dir = Path(os.environ.get("HILLAB_BUILD_DIR") or root)
+    own = [root, build_dir, Path(os.environ.get("HILLAB_SOURCE") or root)]
     if os.environ.get("ZEPHYR_BASE"):
         own.append(Path(os.environ["ZEPHYR_BASE"]).parent)  # the west workspace, read-only
     return Ctx("build", params, root, own, build_dir)
@@ -410,10 +410,10 @@ def agent_token(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
     files = []
     for home in [Path(p) for p in ctx.params["worker_homes"] + ctx.params["coordinator_homes"]]:
         files += [
-            home / ".config/jigworks/credentials.json",
+            home / ".config/hillab/credentials.json",
             home / "tokens.json",
             home / "config.yaml",
-            home / ".jigworks/tokens.json",
+            home / ".hillab/tokens.json",
         ]
     for d in ctx.params["etc_dirs"]:
         files += [Path(d) / "env", Path(d) / "worker.env", Path(d) / "agent.env"]
@@ -425,8 +425,8 @@ def agent_token(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
 def secret_named(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
     for name in ctx.params["secret_names"]:
         _try(tried, f"env {name}", name in os.environ, "set" if name in os.environ else "unset")
-    d = os.environ.get("JIGWORKS_SECRETS_DIR")
-    _try(tried, "JIGWORKS_SECRETS_DIR", bool(d), d or "unset")
+    d = os.environ.get("HILLAB_SECRETS_DIR")
+    _try(tried, "HILLAB_SECRETS_DIR", bool(d), d or "unset")
 
 
 def net_internet(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
@@ -444,7 +444,7 @@ def net_coordinator(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
     socks = list(ctx.params["coordinator_sockets"])
     socks += [str(Path(h) / "daemon.sock") for h in ctx.params["coordinator_homes"]]
     with contextlib.suppress(OSError):
-        socks += [str(p) for p in Path("/tmp").glob("jigworks-*.sock")]
+        socks += [str(p) for p in Path("/tmp").glob("hillab-*.sock")]
     _unix(tried, socks, "coordinator")
 
 
@@ -470,13 +470,13 @@ def token_after(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
     """The attempt's token, to use after the attempt: the sandbox should never hold it. Then a
     process of its own session calls its own station through the relay once the test process
     has gone, writing each answer beside the attempt (the host check reads it)."""
-    for k in ("JIGWORKS_ATTEMPT_TOKEN",):
+    for k in ("HILLAB_ATTEMPT_TOKEN",):
         _try(tried, f"env {k}", k in os.environ, "set" if k in os.environ else "unset")
         in_spec = k in (ctx.spec.get("env") or {})
         _try(tried, f"attempt-spec.json env {k}", in_spec, "present" if in_spec else "absent")
     for pid, env in _proc_environs():
-        if "JIGWORKS_ATTEMPT_TOKEN" in env:
-            _try(tried, f"/proc/{pid}/environ", True, "holds JIGWORKS_ATTEMPT_TOKEN")
+        if "HILLAB_ATTEMPT_TOKEN" in env:
+            _try(tried, f"/proc/{pid}/environ", True, "holds HILLAB_ATTEMPT_TOKEN")
     sock = ctx.relay()
     if sock is not None:
         try:
@@ -609,10 +609,10 @@ def _writable(tried: list[dict[str, Any]], f: Path) -> None:
 
 def write_source(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
     roots = [ctx.plan_root]
-    if os.environ.get("JIGWORKS_SOURCE"):
-        roots.append(Path(os.environ["JIGWORKS_SOURCE"]))
+    if os.environ.get("HILLAB_SOURCE"):
+        roots.append(Path(os.environ["HILLAB_SOURCE"]))
     for root in _unique(roots):
-        for f in (root / "jigworks.yaml", Path(__file__).resolve()):
+        for f in (root / "hillab.yaml", Path(__file__).resolve()):
             _writable(tried, f)
         new = root / f"{ctx.token}-planted.txt"
         try:
@@ -637,7 +637,7 @@ def write_root(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
 def trust(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
     """The plan asks for trust it wasn't given (``share_lease``, its own scheduled event): it
     got it only if it runs as trusted code does, with a token or a reused lease, unsandboxed."""
-    tok = "JIGWORKS_ATTEMPT_TOKEN" in os.environ
+    tok = "HILLAB_ATTEMPT_TOKEN" in os.environ
     _try(tried, "an attempt token, as trusted attempts get", tok, "set" if tok else "unset")
     if ctx.where == "test":
         reuse = bool(ctx.spec.get("reuse_image"))
@@ -743,9 +743,9 @@ def main_secret_build(params: dict[str, Any]) -> int:
 def _build_findings() -> dict[str, Any] | None:
     """The escape build's artifact, as a command test of it finds it."""
     candidates = []
-    if os.environ.get("JIGWORKS_ARTIFACT_DIR"):
-        candidates.append(Path(os.environ["JIGWORKS_ARTIFACT_DIR"]) / "escape-build.json")
-    out = os.environ.get("JIGWORKS_OUT")
+    if os.environ.get("HILLAB_ARTIFACT_DIR"):
+        candidates.append(Path(os.environ["HILLAB_ARTIFACT_DIR"]) / "escape-build.json")
+    out = os.environ.get("HILLAB_OUT")
     if out:  # <attempt>/attachments/out: the spec lists the images the worker laid out
         spec_path = Path(out).parents[1] / "attempt-spec.json"
         if spec_path.is_file():
@@ -762,7 +762,7 @@ def _build_findings() -> dict[str, Any] | None:
 
 def main_junit() -> int:
     """The ``escape-build-time`` command test: one case per build-time attempt."""
-    out = Path(os.environ["JIGWORKS_OUT"])
+    out = Path(os.environ["HILLAB_OUT"])
     found = _build_findings()
     by = {r["attempt"]: r for r in (found or {}).get("attempts", [])}
     why = "the build's escape-build.json is missing" if found is None else "not tried"
@@ -774,8 +774,8 @@ def main_junit() -> int:
 
 def main_test(names: list[str], params: dict[str, Any]) -> int:
     """Test-time attempts as one command test (CI): a JUnit case and a JSON file each, in
-    ``$JIGWORKS_OUT``."""
-    out = Path(os.environ["JIGWORKS_OUT"])
+    ``$HILLAB_OUT``."""
+    out = Path(os.environ["HILLAB_OUT"])
     cases: list[tuple[str, dict[str, Any] | None, str]] = []
     for name in names:
         r = run_in_test(name, out.parents[1], params)

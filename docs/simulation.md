@@ -8,9 +8,9 @@ page is the guide; the [plan format](plan-format.md#topologies) has every key.
 
 Two examples cover it, both nightly on the reference bench:
 
-* [examples/ip-ping](https://github.com/jigworks-dev/jigworks/tree/main/examples/ip-ping):
+* [examples/ip-ping](https://github.com/hillab-dev/hillab/tree/main/examples/ip-ping):
   two `native_sim` nodes on an IP network, clean and with impairments.
-* [examples/ble-link](https://github.com/jigworks-dev/jigworks/tree/main/examples/ble-link):
+* [examples/ble-link](https://github.com/hillab-dev/hillab/tree/main/examples/ble-link):
   a BLE central and peripheral (Zephyr's heart-rate and GATT write samples) on BabbleSim and on
   two nRF52840 DKs.
 
@@ -21,16 +21,16 @@ a container [runtime](plan-format.md#top-level) pinned by digest (an
 [embeddedcontainers](https://github.com/embeddedcontainers/zephyr) Zephyr image, for one). Each
 attempt gets a container of its own, removed at teardown.
 
-* **`native_sim` with a network** needs Jigworks's network helper once per Linux host
-  (`sudo $(which jigworks) netns install`; see
+* **`native_sim` with a network** needs HIL Lab's network helper once per Linux host
+  (`sudo $(which hillab) netns install`; see
   [operating.md](operating.md#simulated-networks)). In a container, the container is the
   network and needs nothing installed.
 * **BabbleSim** needs BabbleSim built on the host (in the west workspace's `tools/bsim`; see
-  [operating.md](operating.md#babblesim)), or Jigworks builds it in the container image. It
+  [operating.md](operating.md#babblesim)), or HIL Lab builds it in the container image. It
   builds only on x86-64: on Apple silicon give `bsim` tests an amd64 image (Docker Desktop
   emulates it; `examples/ble-link` then takes ~7 minutes, BabbleSim's build included).
 
-`jigworks check` says when a test can't run where it would be placed (`linux_only`,
+`hillab check` says when a test can't run where it would be placed (`linux_only`,
 `runtime_mismatch`).
 
 ## A topology
@@ -81,8 +81,8 @@ def nodes(node):
     return node
 
 
-def test_host_reaches_both(nodes, jigworks):
-    net = jigworks.network
+def test_host_reaches_both(nodes, hillab):
+    net = hillab.network
     for role in ("server", "client"):
         res = net.run(["ping", "-c", "2", "-W", "2", net.address(role)])
         assert res.returncode == 0, res.stdout
@@ -92,8 +92,8 @@ def test_host_reaches_both(nodes, jigworks):
 shell and measures replies and round trips.)
 
 * On an `ip` network each node gets a TAP, a MAC and an address (`192.0.2.1`, `.2`, ... in role
-  order) from Jigworks, so builds need `CONFIG_ETH_NATIVE_TAP` but no addresses of their own.
-  `jigworks.network.run()` runs a command on the network (`ping`, `nc`, a test server).
+  order) from HIL Lab, so builds need `CONFIG_ETH_NATIVE_TAP` but no addresses of their own.
+  `hillab.network.run()` runs a command on the network (`ping`, `nc`, a test server).
 * On BabbleSim, simulated time runs far faster than real time (ten seconds of a BLE connection
   take ~0.1 s), so a variant's `sim_length` bounds the simulation and the consoles hold the
   whole run when it ends. Time behaviour from the simulated timestamps in each line
@@ -124,7 +124,7 @@ Every simulated attempt has a seed, recorded on the record: each node gets the s
 index, and BabbleSim's radio the seed itself. The same build and seed replay the same run:
 
 ```sh
-jigworks repro <job-id> --exact   # rerun with the original seed; the record must match
+hillab repro <job-id> --exact   # rerun with the original seed; the record must match
 ```
 
 On BabbleSim a replay matches console for console, radio dumps included. On `native_sim` with

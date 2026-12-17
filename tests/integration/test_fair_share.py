@@ -10,11 +10,11 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.home import Config, HealthConfig, RepoConfig
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.daemon import Daemon
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.home import Config, HealthConfig, RepoConfig
+from hillab.records.writer import ResultsTree
+from hillab.sched.daemon import Daemon
 from tests.integration.test_daemon import wait_for
 from tests.integration.test_run import records
 
@@ -94,10 +94,10 @@ def test_two_projects_share_run_slots_and_stations(home, fake_lab, project):
         assert share["projects"]["a"]["labs"] and share["projects"]["a"]["weight"] == 1
         assert all(q["project"] for q in d.status()["queue"])
 
-        # `jigworks status` prints the share table
+        # `hillab status` prints the share table
         from typer.testing import CliRunner
 
-        from jigworks.cli import app as cli
+        from hillab.cli import app as cli
 
         out_cli = CliRunner().invoke(cli, ["status", "--home", str(home.root)]).output
         assert "share (half-life 1h" in out_cli, out_cli

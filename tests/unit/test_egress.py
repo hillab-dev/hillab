@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.sched import environments
-from jigworks.service.workers.egress import EgressProxy, inside, public
+from hillab.sched import environments
+from hillab.service.workers.egress import EgressProxy, inside, public
 
 
 def _listener() -> tuple[socket.socket, int]:
@@ -39,7 +39,7 @@ def short(tmp_path_factory) -> Path:
     import tempfile
 
     # a Unix socket's path is short (macOS: 104 bytes)
-    return Path(tempfile.mkdtemp(prefix="jw-eg-", dir="/tmp"))
+    return Path(tempfile.mkdtemp(prefix="hl-eg-", dir="/tmp"))
 
 
 def test_only_public_addresses_are_the_internet():
@@ -117,7 +117,7 @@ def test_an_allowed_connection_goes_through_the_inside_forwarder(short, tmp_path
 
 
 def test_an_untrusted_builder_prepares_in_the_sandbox_only(tmp_path):
-    from jigworks.build.instances import Builder, InstanceError
+    from hillab.build.instances import Builder, InstanceError
 
     calls: list[tuple[str, list[str], dict]] = []
 
@@ -146,7 +146,7 @@ def test_an_untrusted_builder_prepares_in_the_sandbox_only(tmp_path):
 
 
 def test_a_failed_preparation_shows_the_proxys_refusal(tmp_path):
-    from jigworks.build.instances import Builder, InstanceError
+    from hillab.build.instances import Builder, InstanceError
 
     def sandboxed(system, argv, cwd, env, log, timeout):
         with log.open("a") as f:
@@ -161,7 +161,7 @@ def test_a_failed_preparation_shows_the_proxys_refusal(tmp_path):
 
 
 def _instance(root: Path, ident: str) -> Path:
-    from jigworks.build.instances import MARKER
+    from hillab.build.instances import MARKER
 
     inst = root / "zephyr" / ident
     (inst / ".west").mkdir(parents=True)
@@ -173,15 +173,15 @@ def _instance(root: Path, ident: str) -> Path:
 def test_untrusted_environments_stay_apart(tmp_path, monkeypatch):
     """A trusted run never uses what an untrusted one prepared; an untrusted run may use a
     trusted one, as it is."""
-    from jigworks.build import instances
-    from jigworks.home import Home
-    from jigworks.sched.engine import Engine
+    from hillab.build import instances
+    from hillab.home import Home
+    from hillab.sched.engine import Engine
 
     home = Home.resolve(tmp_path / "home").ensure()
     trusted = _instance(home.envs, "t1")
     untrusted = _instance(home.envs_untrusted, "u1")
     monkeypatch.setattr(
-        "jigworks.build.environments.instance",
+        "hillab.build.environments.instance",
         lambda kind, path, source="adopted": type("I", (), {"kind": kind, "path": path})(),
     )
     engine = Engine(home)
@@ -199,8 +199,8 @@ def test_untrusted_environments_stay_apart(tmp_path, monkeypatch):
 def test_the_oci_egress_sandbox_has_no_network_of_its_own(tmp_path):
     from types import SimpleNamespace
 
-    from jigworks.home import SandboxConfig
-    from jigworks.service.workers.sandbox import Prepared, Sandbox
+    from hillab.home import SandboxConfig
+    from hillab.service.workers.sandbox import Prepared, Sandbox
 
     sb = Sandbox("podman", SandboxConfig(), tmp_path)
     prep = Prepared(
@@ -208,7 +208,7 @@ def test_the_oci_egress_sandbox_has_no_network_of_its_own(tmp_path):
     )
     argv = sb.argv(
         prep,
-        "jw-env-1",
+        "hl-env-1",
         ["west", "update"],
         rw=[tmp_path / "envs-untrusted"],
         ro=[tmp_path / "envs-untrusted" / "zephyr" / "abc", tmp_path / "envs"],
@@ -222,12 +222,10 @@ def test_the_oci_egress_sandbox_has_no_network_of_its_own(tmp_path):
     assert argv[argv.index("--network") + 1] == "none"
     # its working directory is the new environment, in the writable envs-untrusted
     assert not any(a.endswith(":ro") and "envs-untrusted" in a for a in argv), argv
-    assert f"{(tmp_path / 'eg').resolve()}:/run/jigworks-egress" in argv
+    assert f"{(tmp_path / 'eg').resolve()}:/run/hillab-egress" in argv
     assert "HTTPS_PROXY=http://127.0.0.1:3128" in argv
     seed = argv[argv.index("sh") + 2]
-    # its forwarder: a program of its own (an image without Jigworks), never in the log
-    assert (
-        "python3 /run/jigworks-egress/forwarder.py /run/jigworks-egress/egress.sock 3128 &" in seed
-    )
+    # its forwarder: a program of its own (an image without HIL Lab), never in the log
+    assert "python3 /run/hillab-egress/forwarder.py /run/hillab-egress/egress.sock 3128 &" in seed
     assert not any("socketserver" in a for a in argv)
     assert seed.rstrip().endswith('exec "$@"')

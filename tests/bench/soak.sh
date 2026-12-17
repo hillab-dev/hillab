@@ -1,7 +1,7 @@
 #!/bin/sh
 # Success criterion 2: N consecutive hardware runs; every non-pass is listed for a hand audit
 # ("was this lab failure reported as failed?").
-# Usage: tests/bench/soak.sh <plan-dir> [N] [extra jigworks run args...]
+# Usage: tests/bench/soak.sh <plan-dir> [N] [extra hillab run args...]
 set -eu
 PLAN=${1:?plan dir}
 N=${2:-100}
@@ -10,7 +10,7 @@ OUT=${SOAK_OUT:-soak-$(date +%Y%m%d-%H%M%S).tsv}
 printf 'n\trun_id\toutcome\tjob\tstatus\tstation\tdiagnoses\n' > "$OUT"
 i=1
 while [ "$i" -le "$N" ]; do
-  json=$(jigworks run "$PLAN" --only hardware --json "$@" || true)
+  json=$(hillab run "$PLAN" --only hardware --json "$@" || true)
   echo "$json" | python3 -c '
 import json, sys
 n = sys.argv[1]

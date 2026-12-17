@@ -1,8 +1,8 @@
 [
   {
     "id": 1900001,
-    "body": "### Jigworks · fw · **incomplete**\n\n<!-- jigworks:fw -->",
-    "author": {"username": "jigworks-bench"},
+    "body": "### HIL Lab · fw · **incomplete**\n\n<!-- hillab:fw -->",
+    "author": {"username": "hillab-bench"},
     "system": false,
     "noteable_type": "MergeRequest",
     "noteable_iid": 7

@@ -3,10 +3,10 @@
 # backup on another host, with the image and a fresh PostgreSQL, start it, and check it.
 #
 # Usage: tests/bench/restore_drill.sh BACKUP [options]
-#   BACKUP               a `jigworks backup` archive (.tgz), or one encrypted with age (.age)
+#   BACKUP               a `hillab backup` archive (.tgz), or one encrypted with age (.age)
 #   --identity FILE      age identity to decrypt it with
-#   --image IMAGE        default ghcr.io/jigworks-dev/jigworks:latest
-#   --token-file FILE    a file holding a token from the backed-up home (or JIGWORKS_DRILL_TOKEN
+#   --image IMAGE        default ghcr.io/hillab-dev/hillab:latest
+#   --token-file FILE    a file holding a token from the backed-up home (or HILLAB_DRILL_TOKEN
 #                        in the environment): it must authenticate after the restore
 #   --inventory DIR      the lab inventory, if config.yaml's was outside the home
 #   --port PORT          the API's port on this host's loopback (default 18470)
@@ -23,8 +23,8 @@ usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 BACKUP=""
 IDENTITY=""
-IMAGE="ghcr.io/jigworks-dev/jigworks:latest"
-TOKEN="${JIGWORKS_DRILL_TOKEN:-}"
+IMAGE="ghcr.io/hillab-dev/hillab:latest"
+TOKEN="${HILLAB_DRILL_TOKEN:-}"
 INVENTORY=""
 PORT=18470
 OUT="."
@@ -52,23 +52,23 @@ read -r -a LIM <<< "$LIMITS"
 ENGINE="${ENGINE:-$(command -v podman || command -v docker || true)}"
 [ -n "$ENGINE" ] || { echo "needs docker or podman" >&2; exit 2; }
 
-TAG="jw-drill-$$"
+TAG="hl-drill-$$"
 NET="$TAG-net"
 PG="$TAG-pg"
-JW="$TAG-jw"
+HL="$TAG-hl"
 VOL="$TAG-home"
 WORK="$(mktemp -d)"
 PGPASS="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 # the password and the URL holding it go to the containers through --env-file (0600, in WORK)
-printf 'POSTGRES_USER=jigworks\nPOSTGRES_DB=jigworks\nPOSTGRES_PASSWORD=%s\n' "$PGPASS" > "$WORK/pg.env"
-printf 'JIGWORKS_INDEX_URL=postgresql+psycopg://jigworks:%s@%s:5432/jigworks\n' "$PGPASS" "$PG" \
-  > "$WORK/jw.env"
+printf 'POSTGRES_USER=hillab\nPOSTGRES_DB=hillab\nPOSTGRES_PASSWORD=%s\n' "$PGPASS" > "$WORK/pg.env"
+printf 'HILLAB_INDEX_URL=postgresql+psycopg://hillab:%s@%s:5432/hillab\n' "$PGPASS" "$PG" \
+  > "$WORK/hl.env"
 
 cleanup() {
   if [ "$KEEP" = 1 ]; then
-    echo "kept: containers $JW $PG, volume $VOL, network $NET"
+    echo "kept: containers $HL $PG, volume $VOL, network $NET"
   else
-    "$ENGINE" rm -f "$JW" "$PG" >/dev/null 2>&1 || true
+    "$ENGINE" rm -f "$HL" "$PG" >/dev/null 2>&1 || true
     "$ENGINE" volume rm -f "$VOL" >/dev/null 2>&1 || true
     "$ENGINE" network rm "$NET" >/dev/null 2>&1 || true
   fi
@@ -97,24 +97,24 @@ T=$(now)
 "$ENGINE" network create "$NET" >/dev/null
 "$ENGINE" run -d --name "$PG" ${LIM[@]+"${LIM[@]}"} --network "$NET" --env-file "$WORK/pg.env" docker.io/library/postgres:16 >/dev/null
 for _ in $(seq 1 60); do
-  if "$ENGINE" exec "$PG" pg_isready -U jigworks -h 127.0.0.1 >/dev/null 2>&1; then break; fi
+  if "$ENGINE" exec "$PG" pg_isready -U hillab -h 127.0.0.1 >/dev/null 2>&1; then break; fi
   sleep 1
 done
-"$ENGINE" exec "$PG" pg_isready -U jigworks -h 127.0.0.1 >/dev/null
+"$ENGINE" exec "$PG" pg_isready -U hillab -h 127.0.0.1 >/dev/null
 D_POSTGRES=$(since "$T")
 
 INV_ARGS=()
 DAEMON_INV=()
 if [ -n "$INVENTORY" ]; then
-  INV_ARGS=(-v "$(cd "$INVENTORY" && pwd):/etc/jigworks/lab:ro")
-  DAEMON_INV=(--inventory /etc/jigworks/lab)
+  INV_ARGS=(-v "$(cd "$INVENTORY" && pwd):/etc/hillab/lab:ro")
+  DAEMON_INV=(--inventory /etc/hillab/lab)
 fi
 
-step "jigworks restore"
+step "hillab restore"
 T=$(now)
 set +e
-"$ENGINE" run --rm -i ${LIM[@]+"${LIM[@]}"} --network "$NET" -v "$VOL:/var/lib/jigworks" \
-  --env-file "$WORK/jw.env" "$IMAGE" restore --json - \
+"$ENGINE" run --rm -i ${LIM[@]+"${LIM[@]}"} --network "$NET" -v "$VOL:/var/lib/hillab" \
+  --env-file "$WORK/hl.env" "$IMAGE" restore --json - \
   < "$WORK/backup.tgz" > "$WORK/restore.json"
 RESTORE_RC=$?
 set -e
@@ -129,8 +129,8 @@ NO_MIRROR=()
 if "$ENGINE" run --rm "$IMAGE" daemon --help 2>/dev/null | grep -q -- --no-mirror; then
   NO_MIRROR=(--no-mirror)
 fi
-"$ENGINE" run -d --name "$JW" ${LIM[@]+"${LIM[@]}"} --network "$NET" -v "$VOL:/var/lib/jigworks" ${INV_ARGS[@]+"${INV_ARGS[@]}"} \
-  --env-file "$WORK/jw.env" -p "127.0.0.1:$PORT:8470" \
+"$ENGINE" run -d --name "$HL" ${LIM[@]+"${LIM[@]}"} --network "$NET" -v "$VOL:/var/lib/hillab" ${INV_ARGS[@]+"${INV_ARGS[@]}"} \
+  --env-file "$WORK/hl.env" -p "127.0.0.1:$PORT:8470" \
   "$IMAGE" daemon --no-poll ${NO_MIRROR[@]+"${NO_MIRROR[@]}"} --listen 0.0.0.0:8470 ${DAEMON_INV[@]+"${DAEMON_INV[@]}"} >/dev/null
 READY=0
 for _ in $(seq 1 120); do
@@ -141,13 +141,13 @@ for _ in $(seq 1 120); do
   sleep 1
 done
 D_READY=$(since "$T")
-[ "$READY" = 1 ] || "$ENGINE" logs "$JW" | tail -n 50
+[ "$READY" = 1 ] || "$ENGINE" logs "$HL" | tail -n 50
 
 step "checks"
 set +e
-"$ENGINE" exec "$JW" jigworks audit verify --json > "$WORK/audit.json"
+"$ENGINE" exec "$HL" hillab audit verify --json > "$WORK/audit.json"
 AUDIT_RC=$?
-"$ENGINE" exec "$JW" jigworks lab list --json ${DAEMON_INV[@]+"${DAEMON_INV[@]}"} > "$WORK/stations.json"
+"$ENGINE" exec "$HL" hillab lab list --json ${DAEMON_INV[@]+"${DAEMON_INV[@]}"} > "$WORK/stations.json"
 STATIONS_RC=$?
 TOKEN_STATUS=null
 if [ -n "$TOKEN" ]; then

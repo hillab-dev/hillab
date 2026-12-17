@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from typer.testing import CliRunner
 
-from jigworks.cli import app
-from jigworks.home import Config, HealthConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.index import Index
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.sched.state import SchedState
-from jigworks.station.drivers.fake import FakeBoard
+from hillab.cli import app
+from hillab.home import Config, HealthConfig
+from hillab.plan.compile import Filters
+from hillab.records.index import Index
+from hillab.records.writer import ResultsTree
+from hillab.sched.engine import Engine, RunRequest
+from hillab.sched.state import SchedState
+from hillab.station.drivers.fake import FakeBoard
 from tests.conftest import FIXTURES
 
 
@@ -47,7 +47,7 @@ def test_image_that_never_boots_is_a_code_failure(project, home, fake_lab):
 def test_quarantine_notifies_and_requalify_restores(project, home, fake_lab, tmp_path):
     marker = tmp_path / "notified"
     home.config_path.write_text(
-        f"health:\n  canary_idle: null\n  notify_command: 'echo $JIGWORKS_STATION $JIGWORKS_EVENT >> {marker}'\n"
+        f"health:\n  canary_idle: null\n  notify_command: 'echo $HILLAB_STATION $HILLAB_EVENT >> {marker}'\n"
     )
     FakeBoard("nrf-a").update(plugged=False)
     record, engine = run(
@@ -76,8 +76,8 @@ def test_quarantine_notifies_and_requalify_restores(project, home, fake_lab, tmp
 
 
 def test_health_threshold_quarantines(tmp_path, fake_lab):
-    from jigworks.records.models import DiagnosisRecord, TestRecord
-    from jigworks.sched.stations import StationBook
+    from hillab.records.models import DiagnosisRecord, TestRecord
+    from hillab.sched.stations import StationBook
 
     book = StationBook(
         fake_lab,
@@ -104,8 +104,8 @@ def test_health_threshold_quarantines(tmp_path, fake_lab):
 
 
 def test_daemon_requalify_endpoint(home, fake_lab):
-    from jigworks.sched.client import DaemonClient
-    from jigworks.sched.daemon import Daemon
+    from hillab.sched.client import DaemonClient
+    from hillab.sched.daemon import Daemon
 
     d = Daemon(home, Config(), fake_lab, poll=False)
     d.start()
@@ -178,10 +178,10 @@ def test_a_canary_the_link_failed_does_not_count_against_the_board(home, fake_la
     """Bench finding: an agent restart mid-canary (its SIGTERM killed the flash tool) and a
     protocol cutover (agent unreachable) each quarantined a healthy board. Such a failure
     leaves the station as it was; a real failure still counts."""
-    from jigworks.sched import health
-    from jigworks.sched.health import HealthKeeper
-    from jigworks.sched.stations import StationBook
-    from jigworks.station.canary import CanaryResult
+    from hillab.sched import health
+    from hillab.sched.health import HealthKeeper
+    from hillab.sched.stations import StationBook
+    from hillab.station.canary import CanaryResult
 
     book = StationBook(fake_lab, home.locks)
     keeper = HealthKeeper(book, fake_lab, home, HealthConfig())

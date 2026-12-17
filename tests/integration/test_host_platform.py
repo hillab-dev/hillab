@@ -1,5 +1,5 @@
 """What a host can run. native_sim and bsim exist only for Linux, so a run elsewhere refuses
-them before building anything (``jigworks check`` warns: the plan may run on a Linux
+them before building anything (``hillab check`` warns: the plan may run on a Linux
 coordinator). The cleanup of what an attempt starts (its child ledger) runs everywhere: here
 for QEMU, which macOS does run."""
 
@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from jigworks import placement
-from jigworks.plan.check import check_plan
-from jigworks.plan.compile import Filters
-from jigworks.plan.loader import load_plan
-from jigworks.sched import executor
-from jigworks.sched.engine import Engine, RunError, RunRequest
+from hillab import placement
+from hillab.plan.check import check_plan
+from hillab.plan.compile import Filters
+from hillab.plan.loader import load_plan
+from hillab.sched import executor
+from hillab.sched.engine import Engine, RunError, RunRequest
 from tests.integration.test_run import records, run
 
 SIM_PLAN = """\
@@ -44,10 +44,10 @@ tests:
 def _sim_project(root: Path) -> Path:
     (root / "tests").mkdir(parents=True)
     (root / "tests" / "pair.py").write_text(
-        "from jigworks import phase, test\n\n\n@phase\ndef noop(t):\n    pass\n\n\n"
+        "from hillab import phase, test\n\n\n@phase\ndef noop(t):\n    pass\n\n\n"
         'test = test("pair", phases=[noop])\n'
     )
-    (root / "jigworks.yaml").write_text(SIM_PLAN)
+    (root / "hillab.yaml").write_text(SIM_PLAN)
     return root
 
 
@@ -64,7 +64,7 @@ def test_linux_only_simulators_are_refused_elsewhere(tmp_path, home, monkeypatch
         assert not warned
         engine.prepare(RunRequest(plan_root=root))
         return
-    # only the test Jigworks runs on native_sim itself; a command is the plan's own business
+    # only the test HIL Lab runs on native_sim itself; a command is the plan's own business
     assert [d.severity for d in warned] == ["warning"] and "pair:sim" in str(warned[0])
     with pytest.raises(
         RunError, match=r"pair:sim can't run on the host \(darwin/x86_64\): native_sim needs Linux"
@@ -81,7 +81,7 @@ def test_a_container_runtime_satisfies_linux_only_simulators(tmp_path, home, mon
     command test in one is refused, for now (only test-kit native_sim tests run there)."""
     monkeypatch.setattr(placement, "HOST_PLATFORM", "darwin")
     root = _sim_project(tmp_path / "proj")
-    plan = root / "jigworks.yaml"
+    plan = root / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "name: demo\n", f"name: demo\ndefaults:\n  runtime: {{ image: {IMAGE!r} }}\n"
@@ -112,7 +112,7 @@ time.sleep(3600)
 
 KILLED = """\
 import signal, time
-from jigworks import phase, test
+from hillab import phase, test
 
 
 @phase(kind="setup")
@@ -138,7 +138,7 @@ def test_a_killed_attempt_leaves_no_emulator(project, home, fake_lab, monkeypatc
     monkeypatch.setattr(executor, "TERM_GRACE_S", 1.0)
     (project / "fake_qemu.py").write_text(LINGERING_QEMU)
     (project / "tests" / "killed.py").write_text(KILLED)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text()
         + textwrap.indent(
@@ -170,7 +170,7 @@ def test_native_sim_nodes_in_a_container_runtime(project, home, fake_lab, monkey
     monkeypatch.setenv("PATH", f"{exe.parent}:{os.environ['PATH']}")
     monkeypatch.setattr(placement, "HOST_PLATFORM", "darwin")  # a container is Linux anywhere
     test_native_sim._project(project)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     image = "sha256:" + "e" * 64
     plan.write_text(
         plan.read_text().replace(
@@ -223,7 +223,7 @@ def test_bsim_devices_in_a_container_runtime(project, home, fake_lab, monkeypatc
     )
     monkeypatch.setenv("BSIM_COMPONENTS_PATH", str(components))
     test_bsim._project(project)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     image = "sha256:" + "b" * 64
     plan.write_text(
         plan.read_text().replace(
@@ -233,7 +233,7 @@ def test_bsim_devices_in_a_container_runtime(project, home, fake_lab, monkeypatc
     try:
         record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["ble"]))
     finally:
-        for d in (Path("/tmp") / f"bs_{getpass.getuser()}").glob("jw_*"):
+        for d in (Path("/tmp") / f"bs_{getpass.getuser()}").glob("hl_*"):
             shutil.rmtree(d, ignore_errors=True)  # the fake PHY's FIFOs: on this host, here
     by_key = {j.key: (j.status, j.reason) for j in record.jobs}
     (rec,) = [r for r in records(home, record.run_id) if r.test_id == "demo/ble"]

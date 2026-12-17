@@ -2,7 +2,7 @@
   "$defs": {
     "AgentRef": {
       "additionalProperties": false,
-      "description": "The ``jigworks agent`` that serves a file's stations (written by the coordinator when an\nagent registers, under ``<home>/agents/``).",
+      "description": "The ``hillab agent`` that serves a file's stations (written by the coordinator when an\nagent registers, under ``<home>/agents/``).",
       "properties": {
         "key": {
           "title": "Key",
@@ -171,7 +171,7 @@
     },
     "Forward": {
       "additionalProperties": false,
-      "description": "What a lease's holder may forward to a device (``jigworks lab forward``, decision 0022):\nthese TCP ports, at ``address``. ``link`` (the default) is the board's address on the\nagent's own link to it (``network_host()``: the FRDM-IMX93's USB network); else an IP\naddress the agent can reach.",
+      "description": "What a lease's holder may forward to a device (``hillab lab forward``, decision 0022):\nthese TCP ports, at ``address``. ``link`` (the default) is the board's address on the\nagent's own link to it (``network_host()``: the FRDM-IMX93's USB network); else an IP\naddress the agent can reach.",
       "properties": {
         "address": {
           "default": "link",
@@ -294,7 +294,7 @@
       "type": "object"
     }
   },
-  "$id": "https://jigworks.dev/schemas/v1/inventory.schema.json",
+  "$id": "https://hillab.dev/schemas/v1/inventory.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {

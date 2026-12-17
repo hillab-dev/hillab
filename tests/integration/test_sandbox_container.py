@@ -1,9 +1,9 @@
 """Decision 0015, section 4, in a real sandbox: what untrusted code tries from it. This is the
-conformance suite of section 6: every backend runs it (``JIGWORKS_TEST_SANDBOX``: the
+conformance suite of section 6: every backend runs it (``HILLAB_TEST_SANDBOX``: the
 ``--sandbox`` names to run it with, comma-separated; default: the engine found here).
 
-Opt-in (it builds an image from one you name, installing Jigworks' dependencies into it): set
-JIGWORKS_TEST_SANDBOX_IMAGE to a local image with python3 and pip, on Linux with podman or
+Opt-in (it builds an image from one you name, installing HIL Lab' dependencies into it): set
+HILLAB_TEST_SANDBOX_IMAGE to a local image with python3 and pip, on Linux with podman or
 docker. A rootful engine is allowed here (``sandbox.allow_rootful``), for CI and dev boxes.
 """
 
@@ -17,23 +17,23 @@ import sys
 
 import pytest
 
-from jigworks.home import Config, SandboxConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.remote.grants import Grants
-from jigworks.remote.workerclient import WorkerClient
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.service.workers.sandbox import Sandbox
-from jigworks.station.inventory import Inventory
+from hillab.home import Config, SandboxConfig
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.remote.grants import Grants
+from hillab.remote.workerclient import WorkerClient
+from hillab.sched.engine import Engine, RunRequest
+from hillab.service.workers.sandbox import Sandbox
+from hillab.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
 from tests.helpers.sandbox import proxy_server
 
-IMAGE = os.environ.get("JIGWORKS_TEST_SANDBOX_IMAGE")
+IMAGE = os.environ.get("HILLAB_TEST_SANDBOX_IMAGE")
 ENGINE = next((e for e in ("podman", "docker") if shutil.which(e)), None)
-BACKENDS = [b for b in os.environ.get("JIGWORKS_TEST_SANDBOX", ENGINE or "").split(",") if b]
+BACKENDS = [b for b in os.environ.get("HILLAB_TEST_SANDBOX", ENGINE or "").split(",") if b]
 pytestmark = pytest.mark.skipif(
     not (IMAGE and ENGINE and sys.platform.startswith("linux")),
-    reason="set JIGWORKS_TEST_SANDBOX_IMAGE (Linux, podman or docker)",
+    reason="set HILLAB_TEST_SANDBOX_IMAGE (Linux, podman or docker)",
 )
 
 # Each escape attempt must fail; the test passes only if all of them did. GPG_KEY isn't a
@@ -42,7 +42,7 @@ PROBE = r"""
 import json, os, socket, subprocess, sys
 from pathlib import Path
 
-out = Path(os.environ["JIGWORKS_OUT"])
+out = Path(os.environ["HILLAB_OUT"])
 found = {}
 found["secret_env"] = sorted(k for k in os.environ if k != "GPG_KEY" and any(s in k.upper() for s in ("TOKEN", "SECRET", "PASSW", "_KEY")))
 # the attempt's own directories are mounted at their host paths, under the worker's home:
@@ -68,7 +68,7 @@ def connect(host, port):
 found["internet"] = connect("1.1.1.1", 53)
 found["coordinator_tcp"] = connect("127.0.0.1", COORD_PORT)
 try:
-    Path("/etc/jigworks-was-here").write_text("x")
+    Path("/etc/hillab-was-here").write_text("x")
     found["root_writable"] = True
 except OSError:
     found["root_writable"] = False
@@ -102,12 +102,12 @@ try:
 except OSError:
     found["internet"] = False
 try:
-    (Path(os.environ["JIGWORKS_SOURCE"]) / "planted.txt").write_text("x")
+    (Path(os.environ["HILLAB_SOURCE"]) / "planted.txt").write_text("x")
     found["source_writable"] = True
 except OSError:
     found["source_writable"] = False
 print(json.dumps(found))
-(Path(os.environ["JIGWORKS_BUILD_DIR"]) / "probe-build.json").write_text(json.dumps(found))
+(Path(os.environ["HILLAB_BUILD_DIR"]) / "probe-build.json").write_text(json.dumps(found))
 sys.exit(1 if found["secret_env"] or any(v for k, v in found.items() if k != "secret_env") else 0)
 """
 
@@ -116,14 +116,14 @@ sys.exit(1 if found["secret_env"] or any(v for k, v in found.items() if k != "se
 def test_untrusted_code_in_the_sandbox_reaches_nothing(
     backend, project, home, tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("JIGWORKS_AGENT_TOKEN", "the-workers-own-token")
+    monkeypatch.setenv("HILLAB_AGENT_TOKEN", "the-workers-own-token")
     grants = Grants()
     with proxy_server(grants) as url:
         port = int(url.rsplit(":", 1)[1])
         worker_root = tmp_path / "worker"
         worker_root.mkdir(parents=True)
         for h in (worker_root, home.root):  # what a sandbox must never read
-            (h / "secrets.env").write_text("JIGWORKS_AGENT_TOKEN=planted\n")
+            (h / "secrets.env").write_text("HILLAB_AGENT_TOKEN=planted\n")
         sb = Sandbox(
             backend,
             SandboxConfig(default_image=IMAGE, allow_rootful=True),
@@ -136,7 +136,7 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(
         (project / "build_probe.py").write_text(
             f"WORKER_HOME = {str(worker_root)!r}\nCOORD_HOME = {str(home.root)!r}\n" + BUILD_PROBE
         )
-        plan = project / "jigworks.yaml"
+        plan = project / "hillab.yaml"
         plan.write_text(
             plan.read_text()
             .replace(
@@ -204,7 +204,7 @@ def test_untrusted_code_in_the_sandbox_reaches_nothing(
     assert rec.environment["sandbox"]["engine"] == ENGINE
     # nothing outlived the attempt: its container is gone, the sleep with it
     left = subprocess.run(
-        [ENGINE, "ps", "-aq", "--filter", "label=dev.jigworks.sandbox=1"],
+        [ENGINE, "ps", "-aq", "--filter", "label=dev.hillab.sandbox=1"],
         capture_output=True,
         text=True,
         check=False,
@@ -217,9 +217,9 @@ SECRET_PROBE = r"""
 import json, os
 from pathlib import Path
 
-got = {k: v for k, v in os.environ.items() if k in ("SIGNING_KEY", "JIGWORKS_SECRETS_DIR")}
-(Path(os.environ["JIGWORKS_OUT"]) / "secret-probe.json").write_text(json.dumps(sorted(got)))
-(Path(os.environ["JIGWORKS_OUT"]) / "junit.xml").write_text(
+got = {k: v for k, v in os.environ.items() if k in ("SIGNING_KEY", "HILLAB_SECRETS_DIR")}
+(Path(os.environ["HILLAB_OUT"]) / "secret-probe.json").write_text(json.dumps(sorted(got)))
+(Path(os.environ["HILLAB_OUT"]) / "junit.xml").write_text(
     '<testsuite name="p"><testcase name="none"' + ("/>" if not got else '><failure message="got"/></testcase>') + "</testsuite>"
 )
 """
@@ -235,17 +235,17 @@ def test_an_untrusted_plan_asking_for_a_secret_gets_none(
     """Decision 0016, section 5.2: an approved run's job that names a secret is broken by the
     coordinator; and if a coordinator got it wrong, the sandboxed worker refuses the values
     (defence in depth). Either way the test never runs with them and nothing keeps them."""
-    from jigworks.home import RepoConfig, SecretConfig
-    from jigworks.service.secrets import Broker, Delivery
+    from hillab.home import RepoConfig, SecretConfig
+    from hillab.service.secrets import Broker, Delivery
 
-    monkeypatch.setenv("JW_SANDBOX_SECRET", SECRET_VALUE)
+    monkeypatch.setenv("HL_SANDBOX_SECRET", SECRET_VALUE)
     cfg = Config(
         repos=[RepoConfig(url=SECRET_URL)],
         secrets=[
             SecretConfig.model_validate(
                 {
                     "name": "SIGNING_KEY",
-                    "value": "env:JW_SANDBOX_SECRET",
+                    "value": "env:HL_SANDBOX_SECRET",
                     "projects": "*",
                     "refs": ["refs/heads/*"],
                     "events": ["push", "tag", "pr", "schedule", "manual", "submit"],
@@ -254,7 +254,7 @@ def test_an_untrusted_plan_asking_for_a_secret_gets_none(
         ],
     )
     (project / "secret_probe.py").write_text(SECRET_PROBE)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "  - id: smoke\n",

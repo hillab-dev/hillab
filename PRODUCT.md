@@ -17,14 +17,14 @@ Two audiences, weighted equally. On small teams they are often the same person.
 - **Lab operators** who keep the bench healthy. They watch stations, canaries, suspect and
   quarantined boards, the timeline of what each station was doing, and ROM/RAM size trends.
 
-Secondary: teams evaluating whether to adopt Jigworks, mostly through the docs site and README.
+Secondary: teams evaluating whether to adopt HIL Lab, mostly through the docs site and README.
 
 ## Product Purpose
 
-Jigworks is a purpose-built hardware loop for embedded systems, MCU to Linux. It flashes
+HIL Lab is a purpose-built hardware loop for embedded systems, MCU to Linux. It flashes
 firmware onto real boards (or QEMU and simulators), runs tests, records measurements and
 diagnoses, and tells you whether a failure is your code or the lab. It runs from the CI a team
-already has (`jigworks submit`), from a laptop, or on its own with one small coordinator and no
+already has (`hillab submit`), from a laptop, or on its own with one small coordinator and no
 other services. Success: a red result can be trusted to mean the code, and lab trouble is
 caught, retried and quarantined without blocking anyone.
 
@@ -38,10 +38,10 @@ pass/fail.
 
 ## Operating Context
 
-- Run from existing CI (GitHub and others via `jigworks submit`), a laptop, or a standalone
+- Run from existing CI (GitHub and others via `hillab submit`), a laptop, or a standalone
   coordinator. Bench hosts dial out to the coordinator, so labs behind NAT work. Ordinary
   networks are assumed; no VPN is required.
-- The CLI is the main interface (`jigworks run`, `check`, `lab check`, `history`, `report`).
+- The CLI is the main interface (`hillab run`, `check`, `lab check`, `history`, `report`).
   The HTTP API, MCP server and static report share one history/query layer.
 - Hardware involved: USB power switching, serial consoles, flashing via west, pyOCD, esptool and
   i.MX recovery, GPIO and current meters.
@@ -50,10 +50,10 @@ pass/fail.
 
 Surfaces in scope for design work:
 
-1. **Static report** (`jigworks report`, `src/jigworks/report/templates/`): runs, tests,
+1. **Static report** (`hillab report`, `src/hillab/report/templates/`): runs, tests,
    test detail, stations, station timeline, size trends.
-2. **Docs site** (jigworks-dev.github.io/jigworks, mkdocs-material, `docs/`).
-3. **Coordinator HTML pages** (login and other pages from `src/jigworks/service/auth/routes.py`).
+2. **Docs site** (hillab.run, mkdocs-material, `docs/`).
+3. **Coordinator HTML pages** (login and other pages from `src/hillab/service/auth/routes.py`).
 4. **A future live web UI** on the coordinator. It does not exist yet.
 
 Binding constraints:
@@ -75,7 +75,7 @@ Project status: pre-1.0 (Phase 4, the hardware loop). Anything may change before
 
 ## Brand Commitments
 
-- Name: **Jigworks**. License Apache-2.0. Org/repo: jigworks-dev/jigworks.
+- Name: **HIL Lab**. License Apache-2.0. Org/repo: hillab-dev/hillab.
 - Voice in the docs: plain, direct, concrete, and honest about limits. The README lists what is
   not built yet and marks experimental features as never run on hardware.
 

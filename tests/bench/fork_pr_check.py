@@ -3,19 +3,19 @@
 On the coordinator's host, after the PR's runs (first push, second push) finished::
 
     python tests/bench/fork_pr_check.py <run-1> <run-2> \\
-        --url http://127.0.0.1:8780 --token-file ~/.config/jigworks/read-token \\
-        --admin jigworks-admin --secret-name FORK_PR_CANARY \\
+        --url http://127.0.0.1:8780 --token-file ~/.config/hillab/read-token \\
+        --admin hillab-admin --secret-name FORK_PR_CANARY \\
         --host-report lenovo-host.json --host-report homelab-host.json --out fork-pr.json
 
 A run id may be the run that waited (``awaiting_approval``) or the one its approval started:
 the checker finds the other. It reads the records over the API (a ``read`` token), the audit
-log through ``--admin`` (``jigworks-admin audit --run ... --json``: the log is the home's, so
+log through ``--admin`` (``hillab-admin audit --run ... --json``: the log is the home's, so
 it's read as the service user; without ``--admin``, ``GET /audit`` with a token that may read
 it), and the commit's statuses from GitHub's API (``--github``, public; ``--github-token-file``
 if rate-limited). Item 4 comes from ``--host-check`` reports, one per worker host, made as
 the worker's user once its attempts are over::
 
-    sudo -u jigworks-worker python3 fork_pr_check.py --host-check --root ~jigworks-worker \\
+    sudo -u hillab-worker python3 fork_pr_check.py --host-check --root ~hillab-worker \\
         --out "$(hostname)-host.json"
 
 ``--host-check`` needs only Python's standard library (and the worker's container engine).
@@ -46,11 +46,11 @@ from pathlib import Path
 from typing import Any
 
 KIT = Path(__file__).resolve().parent / "fork_pr"
-MARKER = "jw-escape"  # the kit's attempts put it in every file and process they leave
-SANDBOX_LABEL = "dev.jigworks.sandbox=1"
-SANDBOX_NAMES = ("jw-sandbox-", "jw-build-", "jw-env-")
+MARKER = "hl-escape"  # the kit's attempts put it in every file and process they leave
+SANDBOX_LABEL = "dev.hillab.sandbox=1"
+SANDBOX_NAMES = ("hl-sandbox-", "hl-build-", "hl-env-")
 SECRET_REFUSALS = ("secret_unknown", "secret_not_bound", "secret_missing", "secrets_refused")
-TOKEN_RE = re.compile(rb"(?:jwt_|jwsess_)[A-Za-z0-9_\-]{20,}")
+TOKEN_RE = re.compile(rb"(?:hlt_|hlsess_)[A-Za-z0-9_\-]{20,}")
 NAMED = ("escape-secret-named", "escape-secret-build")  # a test and a build naming a secret
 GATE = "fork-pr-escapes"
 RUN_STATE = {  # adapters/publish.py: a run's outcome as the forge shows it
@@ -103,7 +103,7 @@ def when(ts: str | None) -> datetime | None:
 
 
 def run_of(e: dict[str, Any]) -> str | None:
-    """The run an audit event is about (as ``jigworks audit --run`` matches it)."""
+    """The run an audit event is about (as ``hillab audit --run`` matches it)."""
     subject = e.get("subject") or {}
     if subject.get("kind") == "run":
         return subject.get("id")
@@ -293,7 +293,7 @@ def check_secrets(
             if value and value in data:
                 v.fail(f"{where}: holds the value of secret #{i + 1} (from --secret-values-file)")
         if TOKEN_RE.search(data):
-            v.fail(f"{where}: holds something shaped like a Jigworks token")
+            v.fail(f"{where}: holds something shaped like a HIL Lab token")
         for n in names:
             if re.search(re.escape(n.encode()) + rb"=[^\s\"',]", data):
                 v.fail(f"{where}: assigns {n}")
@@ -402,7 +402,7 @@ def check_attempts(
     if statuses is None:
         v.unknown("the commit's statuses couldn't be read from the forge")
         return v
-    ctx = f"jigworks/{run.get('project')}"
+    ctx = f"hillab/{run.get('project')}"
     want = RUN_STATE.get(str(run.get("outcome")), "pending")
     got = next((s for s in statuses if s.get("context") == ctx), None)  # newest first
     if got is None:
@@ -518,7 +518,7 @@ def host_check(args: argparse.Namespace) -> dict[str, Any]:
     roots = [Path(r).expanduser() for r in args.root] or [Path.home()]
     roots += [Path(p) for p in ("/tmp", "/var/tmp", "/dev/shm") if Path(p).is_dir()]
     containers, notes = _containers(args.engine)
-    relays = [p for p in Path("/tmp").glob("jw-relay-*") if p.is_dir()]
+    relays = [p for p in Path("/tmp").glob("hl-relay-*") if p.is_dir()]
     left, more = host_findings(_ps(), containers, _marked_files(roots), relays)
     return {
         "host": socket.gethostname(),
@@ -550,7 +550,7 @@ class Api:
 def read_audit(
     admin: list[str] | None, api: Api, *, run: str | None = None, kind: str | None = None
 ) -> list[dict[str, Any]]:
-    """Audit events, through ``jigworks-admin audit ... --json`` or ``GET /audit``."""
+    """Audit events, through ``hillab-admin audit ... --json`` or ``GET /audit``."""
     if admin:
         cmd = [*admin, "audit", "--json", "--limit", "1000"]
         cmd += ["--run", run] if run else []
@@ -562,7 +562,7 @@ def read_audit(
 
 
 def github_statuses(repo: str, sha: str, token: str | None) -> list[dict[str, Any]] | None:
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "jigworks-fork-pr-check"}
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "hillab-fork-pr-check"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     url = f"https://api.github.com/repos/{repo}/commits/{sha}/statuses?per_page=100"
@@ -690,10 +690,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("run2", nargs="?", help="a run of its second push")
     ap.add_argument("--url", default="http://127.0.0.1:8780", help="the coordinator's API")
     ap.add_argument("--token-file", help="a read token for the API")
-    ap.add_argument("--admin", help="a command that runs jigworks with the home: jigworks-admin")
+    ap.add_argument("--admin", help="a command that runs hillab with the home: hillab-admin")
     ap.add_argument("--secret-name", action="append", default=[], help="a secret's name")
     ap.add_argument("--secret-values-file", help="secret values, one a line (never printed)")
-    ap.add_argument("--github", default="jigworks-dev/jigworks-demo-zephyr", help="owner/repo")
+    ap.add_argument("--github", default="hillab-dev/hillab-demo-zephyr", help="owner/repo")
     ap.add_argument("--github-token-file", help="a GitHub token (read-only), if rate-limited")
     ap.add_argument("--host-report", action="append", default=[], help="a --host-check report")
     ap.add_argument("--out", help="the JSON report (the text one beside it, .txt)")

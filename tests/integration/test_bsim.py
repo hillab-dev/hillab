@@ -15,11 +15,11 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.plan.compile import Filters
+from hillab.plan.compile import Filters
 from tests.integration.test_native_sim import BUILD
 from tests.integration.test_run import records, run
 
-# native_sim and bsim run on a Linux host only (Jigworks refuses them elsewhere); these drive
+# native_sim and bsim run on a Linux host only (HIL Lab refuses them elsewhere); these drive
 # fake simulators through the real providers, so they run where the providers can.
 pytestmark = pytest.mark.skipif(
     not sys.platform.startswith("linux"), reason="native_sim and bsim need a Linux host"
@@ -54,7 +54,7 @@ print(p + "{name} connected")
 """
 
 TEST = """\
-from jigworks import phase, test
+from hillab import phase, test
 
 
 @phase(kind="setup")
@@ -96,7 +96,7 @@ def _project(project, variant="{ provider: bsim, sim_length: 5s }"):
         (project / f"{name}.exe.in").write_text(FAKE_DEVICE.format(py=py, name=name))
     (project / "sim_build.py").write_text(BUILD)
     (project / "tests" / "ble.py").write_text(TEST)
-    plan = (project / "jigworks.yaml").read_text()
+    plan = (project / "hillab.yaml").read_text()
     builds = "".join(
         f'  - id: {n}\n    targets: [nrf52_bsim]\n    command: "{py} sim_build.py {n} {n}.exe.in"\n'
         for n in ("central", "peripheral")
@@ -116,7 +116,7 @@ def _project(project, variant="{ provider: bsim, sim_length: 5s }"):
         "    variants:\n"
         f"      sim: {variant}\n"
     )
-    (project / "jigworks.yaml").write_text(plan)
+    (project / "hillab.yaml").write_text(plan)
 
 
 def test_two_bsim_devices_on_one_phy(project, home, fake_lab, fake_bsim):
@@ -148,8 +148,8 @@ def test_bsim_without_babblesim_is_a_setup_failure(project, home, fake_lab, monk
 
 def test_a_rerun_with_the_seed_replays_the_record(project, home, fake_lab, fake_bsim):
     """Criterion 4: same artifacts and seed, same record (host timestamps aside)."""
-    from jigworks.records.writer import ResultsTree
-    from jigworks.sched.repro import last_attempt, replay_differences
+    from hillab.records.writer import ResultsTree
+    from hillab.sched.repro import last_attempt, replay_differences
 
     _project(project)
     tree = ResultsTree(home.results)

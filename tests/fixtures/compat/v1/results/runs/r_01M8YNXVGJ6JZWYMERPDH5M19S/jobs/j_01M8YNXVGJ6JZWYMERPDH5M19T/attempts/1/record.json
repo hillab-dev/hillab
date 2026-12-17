@@ -82,7 +82,7 @@
     "tool.dtc": "1.7.2",
     "tool.git": "2.47.3",
     "tool.zephyr-sdk": "0.17.2",
-    "build_dir": "/home/bench/.local/share/jigworks/work/builds/e2923d82adbcf1ac"
+    "build_dir": "/home/bench/.local/share/hillab/work/builds/e2923d82adbcf1ac"
   },
   "artifacts": {
     "zephyr/.config": "sha256:61c78e4f3497bd54e38e4951b9775efe52e35936702d7edade7a81b8e428959e",

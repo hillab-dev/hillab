@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.station.drivers.base import ActionLog, FlashImage
-from jigworks.station.guard import GuardrailRefused, check_image, hex_data, protection_writes
-from jigworks.station.handle import Node
-from jigworks.testkit.diagnosers import diagnose_exception
+from hillab.station.drivers.base import ActionLog, FlashImage
+from hillab.station.guard import GuardrailRefused, check_image, hex_data, protection_writes
+from hillab.station.handle import Node
+from hillab.testkit.diagnosers import diagnose_exception
 
 
 def ihex(chunks: dict[int, bytes]) -> str:

@@ -5,9 +5,9 @@ from array import array
 
 import pytest
 
-from jigworks.station.drivers.base import DriverError
-from jigworks.station.drivers.fake import FakeBoard
-from jigworks.station.drivers.meter import FakeMeter, Ppk2Meter, Series
+from hillab.station.drivers.base import DriverError
+from hillab.station.drivers.fake import FakeBoard
+from hillab.station.drivers.meter import FakeMeter, Ppk2Meter, Series
 
 
 def test_series_stats_csv_and_wire():
@@ -118,9 +118,9 @@ def test_ppk2_no_data_is_a_station_fault(monkeypatch):
             return b""
 
     monkeypatch.setattr(Ppk2Meter, "_lib", staticmethod(lambda: Silent))
-    monkeypatch.setattr("jigworks.station.drivers.meter.time.sleep", lambda s: None)
+    monkeypatch.setattr("hillab.station.drivers.meter.time.sleep", lambda s: None)
     clock = iter(range(0, 10_000))
-    monkeypatch.setattr("jigworks.station.drivers.meter.time.monotonic", lambda: next(clock))
+    monkeypatch.setattr("hillab.station.drivers.meter.time.monotonic", lambda: next(clock))
     with pytest.raises(DriverError, match="0 of 1000 samples") as e:
         Ppk2Meter().sample("10kHz", "10ms")
     assert e.value.code == "meter_failed"
@@ -180,7 +180,7 @@ def i2c(monkeypatch):
 
 
 def test_ina219_reads_the_shunt(i2c):
-    from jigworks.station.drivers.meter import Ina219Meter
+    from hillab.station.drivers.meter import Ina219Meter
 
     bus = i2c
     bus.raw = 5  # 50 uV
@@ -198,7 +198,7 @@ def test_ina219_reads_the_shunt(i2c):
 
 
 def test_ina219_rate_and_settings():
-    from jigworks.station.drivers.meter import Ina219Meter
+    from hillab.station.drivers.meter import Ina219Meter
 
     m = Ina219Meter(shunt=10, average=8, range="80mV")
     assert m.max_rate_hz == pytest.approx(1 / (8 * 532e-6))
@@ -215,7 +215,7 @@ def test_ina219_rate_and_settings():
 
 
 def test_ina219_subtracts_its_offset(i2c):
-    from jigworks.station.drivers.meter import Ina219Meter
+    from hillab.station.drivers.meter import Ina219Meter
 
     i2c.raw = 5  # 50 uV: 5 uA at 10 ohm, 3 of it the chip's zero error
     m = Ina219Meter(shunt=10, offset="3uA")
@@ -224,7 +224,7 @@ def test_ina219_subtracts_its_offset(i2c):
 
 
 def test_ina219_self_check(i2c):
-    from jigworks.station.drivers.meter import Ina219Meter
+    from hillab.station.drivers.meter import Ina219Meter
 
     ok = Ina219Meter(shunt="10R").self_check()
     assert ok == [(True, "ina219 at 0x40 on i2c-1: 10 ohm shunt, 1 uA steps up to 4 mA")]

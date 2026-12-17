@@ -1,0 +1,198 @@
+"""``hillab override`` and ``hillab triage``: decisions about results, recorded with who and why."""
+
+from __future__ import annotations
+
+import getpass
+from collections.abc import Callable
+from typing import Annotated
+
+import typer
+
+from hillab.cli import HomeOpt, JsonOpt, app
+from hillab.cli.output import emit_json
+from hillab.home import Home
+
+
+@app.command("override")
+def override(
+    run_id: Annotated[str, typer.Argument(help="The run to publish as success.")],
+    reason: Annotated[str, typer.Option("--reason", "-r", help="Why; shown on the PR.")],
+    home: HomeOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Publish a run the lab blocked as success, with who and why.
+
+    Refused unless every failed or broken job has only station diagnoses: a code or test
+    diagnosis, a job without one, or a failed size gate is about the code.
+    """
+    from hillab.audit import AuditUnavailable
+    from hillab.records.index import Index
+    from hillab.records.override import OverrideRefused, apply_override
+    from hillab.records.writer import ResultsTree
+    from hillab.sched.client import DaemonClient, DaemonError
+    from hillab.sched.writer_lock import WriterBusy, WriterLock
+
+    h = Home.resolve(home).ensure()
+    by = getpass.getuser()
+    client = DaemonClient(h)
+    try:
+        if client.alive():
+            run = client.post(f"/runs/{run_id}/override", {"reason": reason, "by": by})
+        else:
+            try:
+                writer = WriterLock(h).acquire("override")
+            except WriterBusy as e:
+                typer.echo(str(e), err=True)
+                raise typer.Exit(2) from e
+            try:
+                from hillab import audit, plugins
+                from hillab.plugins import offline_audit_sink as offline
+
+                index = Index(h.index_location) if h.has_index() else None
+                with audit.installed(offline(h)):
+                    rec = apply_override(
+                        ResultsTree(h.results),
+                        index,
+                        run_id,
+                        by=by,
+                        reason=reason,
+                        project_of=h.config().project_of,
+                        lab_of=_offline_lab_of(h),
+                    )
+                pub = plugins.publisher(h, h.config())
+                pub.finished(rec)
+                for err in pub.errors:
+                    typer.echo(f"warning: publish: {err}", err=True)
+                run = rec.model_dump()
+            finally:
+                writer.release()
+    except AuditUnavailable as e:
+        typer.echo(f"override not recorded: {e}", err=True)
+        raise typer.Exit(1) from e
+    except OverrideRefused as e:
+        typer.echo("override refused:", err=True)
+        for r in e.reasons:
+            typer.echo(f"  - {r}", err=True)
+        raise typer.Exit(1) from e
+    except FileNotFoundError as e:
+        typer.echo(f"no such run: {run_id}", err=True)
+        raise typer.Exit(2) from e
+    except DaemonError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    if json_out:
+        emit_json("override", run)
+        return
+    o = run["override"]
+    typer.echo(f"{run_id} ({run['outcome']}) now publishes as success: by {o['by']}: {o['reason']}")
+
+
+def _offline_lab_of(h: Home) -> Callable[[str], str | None] | None:
+    """A station's lab from the inventory the daemon would load, for the override's audit
+    event (as the daemon's ``station_lab``). None if there's no inventory or it doesn't load:
+    a qualified station id still names its lab."""
+    from hillab.cli.common import resolve_inventory
+
+    try:
+        inv = resolve_inventory(None, h, None)
+    except typer.Exit:
+        return None
+    if inv is None:
+        return None
+
+    def lab_of(station: str) -> str | None:
+        try:
+            return inv.get(station).lab
+        except KeyError:
+            return None
+
+    return lab_of
+
+
+# ------------------------------------------------------------------ triage
+triage_app = typer.Typer(
+    help="Known issues: link a diagnosis code or a test to an issue.", no_args_is_help=True
+)
+app.add_typer(triage_app, name="triage")
+
+
+@triage_app.command("link")
+def triage_link(
+    key: Annotated[
+        str,
+        typer.Argument(help="A diagnosis code (console_silent) or test id (blinky, blinky:hw)."),
+    ],
+    url: Annotated[str, typer.Argument(help="The issue's URL.")],
+    note: Annotated[str, typer.Option("--note", "-n", help="A short title.")] = "",
+    home: HomeOpt = None,
+) -> None:
+    """Show this issue next to matching failures in reports and PR comments."""
+    from hillab.report.summary import TriageLinks
+
+    if not url.startswith(("https://", "http://")):
+        typer.echo("the URL must start with https:// or http://", err=True)
+        raise typer.Exit(2)
+    TriageLinks(Home.resolve(home).ensure().triage).link(key, url, note, getpass.getuser())
+    typer.echo(f"{key} -> {url}")
+
+
+@triage_app.command("unlink")
+def triage_unlink(key: str, home: HomeOpt = None) -> None:
+    """Remove a known-issue link."""
+    from hillab.report.summary import TriageLinks
+
+    if not TriageLinks(Home.resolve(home).ensure().triage).unlink(key):
+        typer.echo(f"no link for {key}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"unlinked {key}")
+
+
+@triage_app.command("list")
+def triage_list(home: HomeOpt = None, json_out: JsonOpt = False) -> None:
+    """List known-issue links."""
+    from hillab.report.summary import TriageLinks
+
+    links = TriageLinks(Home.resolve(home).ensure().triage).load()
+    if json_out:
+        emit_json("triage.list", links)
+        return
+    for k, v in sorted(links.items()):
+        typer.echo(f"{k:<28} {v['url']}  {v.get('note', '')}")
+
+
+@app.command("approve")
+def approve(
+    commit: Annotated[str, typer.Argument(help="The commit to approve (7+ hex digits).")],
+    repo: Annotated[
+        str | None,
+        typer.Option(
+            "--repo", help="The repo whose runs to approve (needed if the commit waits in two)."
+        ),
+    ] = None,
+    home: HomeOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Approve an untrusted commit (a fork PR's head): re-run it with its hardware jobs.
+
+    Review the commit first: approved code runs on your boards. Approval is for this commit
+    only; a new push to the PR needs a new approval. Needs the daemon.
+    """
+    from hillab.sched.client import DaemonClient, DaemonError
+
+    h = Home.resolve(home).ensure()
+    client = DaemonClient(h)
+    if not client.alive():
+        typer.echo("the daemon isn't running: approvals start runs, so start it first", err=True)
+        raise typer.Exit(2)
+    try:
+        body = {"commit": commit, "by": getpass.getuser()}
+        if repo is not None:
+            body["repo"] = repo
+        res = client.post("/approvals", body)
+    except DaemonError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    if json_out:
+        emit_json("approve", res)
+        return
+    typer.echo(f"approved {res['commit'][:10]}: run {res['run_id']} queued")

@@ -10,21 +10,21 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from jigworks import audit
-from jigworks.cli import app
-from jigworks.home import Home
-from jigworks.principal import SYSTEM, local
-from jigworks.records import ingest
-from jigworks.records.index import Index
-from jigworks.records.models import JobSummary, RunRecord, TestRecord
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.state import SchedState
-from jigworks.sched.stations import StationBook
-from jigworks.sched.writer_lock import MISMATCH, StoreMismatch, WriterBusy, WriterLock
-from jigworks.service.audit.sink import FileSink
-from jigworks.store import LOST, rebuild_index, settle_unfinished
+from hillab import audit
+from hillab.cli import app
+from hillab.home import Home
+from hillab.principal import SYSTEM, local
+from hillab.records import ingest
+from hillab.records.index import Index
+from hillab.records.models import JobSummary, RunRecord, TestRecord
+from hillab.records.writer import ResultsTree
+from hillab.sched.state import SchedState
+from hillab.sched.stations import StationBook
+from hillab.sched.writer_lock import MISMATCH, StoreMismatch, WriterBusy, WriterLock
+from hillab.service.audit.sink import FileSink
+from hillab.store import LOST, rebuild_index, settle_unfinished
 
-PG = bool(os.environ.get("JIGWORKS_TEST_PG_URL"))
+PG = bool(os.environ.get("HILLAB_TEST_PG_URL"))
 
 
 def write_run(home: Home, run_id: str, outcome: str = "passed", records: int = 1) -> None:
@@ -144,7 +144,7 @@ def test_rebuild_refuses_while_a_daemon_holds_the_writer_lock(home):
         for args in (("index", "rebuild"), ("report", "--rebuild-index")):
             r = cli(*args, "--home", str(home.root))
             assert r.exit_code == 2, (args, r.output)
-            assert "another Jigworks process is writing to this home (daemon pid" in r.output
+            assert "another HIL Lab process is writing to this home (daemon pid" in r.output
             assert "stop the daemon first" in r.output
         assert Index(home.index_location).counts()["run"] == 1, "nothing dropped"
     finally:
@@ -172,10 +172,10 @@ def test_a_second_coordinator_on_the_same_database_is_refused(tmp_path):
 
 @pytest.mark.skipif(not PG, reason="PostgreSQL's connect wait")
 def test_an_unreachable_database_is_waited_for_then_refused(tmp_path, monkeypatch):
-    from jigworks.sched.writer_lock import StoreUnavailable
+    from hillab.sched.writer_lock import StoreUnavailable
 
     home = Home.resolve(tmp_path / "h").ensure()
-    monkeypatch.setenv("JIGWORKS_INDEX_URL", "postgresql+psycopg://x:y@127.0.0.1:9/none")
+    monkeypatch.setenv("HILLAB_INDEX_URL", "postgresql+psycopg://x:y@127.0.0.1:9/none")
     t = time.monotonic()
     with pytest.raises(StoreUnavailable, match="can't reach the database"):
         WriterLock(home, connect_wait=1.5).acquire("daemon")
@@ -185,23 +185,23 @@ def test_an_unreachable_database_is_waited_for_then_refused(tmp_path, monkeypatc
 # ------------------------------------------------------------------ the store id
 def test_an_index_of_another_results_tree_is_refused(home, tmp_path):
     idx = Index(home.index_location)
-    WriterLock(home).acquire("jigworks run").release()  # an index with none takes this home's
+    WriterLock(home).acquire("hillab run").release()  # an index with none takes this home's
     assert idx.store_id() == home.ensure_store_id()
     home.store_id_file.write_text("01OTHERTREE0000000000000000\n")
     with pytest.raises(StoreMismatch, match="this index belongs to another results tree"):
-        WriterLock(home).acquire("jigworks run")
+        WriterLock(home).acquire("hillab run")
     # refused, and the home's lock was let go
     WriterLock(home).acquire("index rebuild", check_store=False).release()
     r = cli("index", "rebuild", "--home", str(home.root))
     assert r.exit_code == 0, r.output
     assert Index(home.index_location).store_id() == "01OTHERTREE0000000000000000"
-    WriterLock(home).acquire("jigworks run").release()
-    assert MISMATCH.endswith("point JIGWORKS_INDEX_URL elsewhere")
+    WriterLock(home).acquire("hillab run").release()
+    assert MISMATCH.endswith("point HILLAB_INDEX_URL elsewhere")
 
 
 def test_the_daemon_refuses_an_index_of_another_tree(home, monkeypatch):
-    from jigworks.home import Config
-    from jigworks.sched.daemon import Daemon
+    from hillab.home import Config
+    from hillab.sched.daemon import Daemon
 
     Index(home.index_location).set_store_id("01SOMEONEELSE00000000000000")
     d = Daemon(home, Config(), None, poll=False)
@@ -211,8 +211,8 @@ def test_the_daemon_refuses_an_index_of_another_tree(home, monkeypatch):
 
 
 def test_the_daemon_adopts_and_settles_at_start(home, monkeypatch):
-    from jigworks.home import Config
-    from jigworks.sched.daemon import Daemon
+    from hillab.home import Config
+    from hillab.sched.daemon import Daemon
 
     write_run(home, "r_lost", outcome="running")
     d = Daemon(home, Config(), None, poll=False)
@@ -230,8 +230,8 @@ def test_the_daemon_adopts_and_settles_at_start(home, monkeypatch):
 def test_rebuild_refills_the_audit_tables_and_keeps_sessions(home):
     from sqlalchemy import func, insert, select
 
-    from jigworks.service.audit.store import audit_t, store_for
-    from jigworks.service.auth.sessions import session_t
+    from hillab.service.audit.store import audit_t, store_for
+    from hillab.service.auth.sessions import session_t
 
     with audit.installed(FileSink(home.audit)):
         audit.emit("station.drained", actor=local("ann"), subject=audit.Subject("station", "b/x"))
@@ -256,7 +256,7 @@ def test_check_finds_a_missing_row(home):
     rebuild_index(home)[0].engine.dispose()
     r = cli("index", "rebuild", "--check", "--home", str(home.root))
     assert r.exit_code == 0 and "matches" in r.output, r.output
-    from jigworks.records.schema import run_t
+    from hillab.records.schema import run_t
 
     idx = Index(home.index_location)
     with idx.engine.begin() as c:
@@ -307,9 +307,9 @@ def test_index_rebuild_into_a_path_takes_the_results_store_id(tmp_path, home):
 
 
 def test_get_store_from_a_running_daemon(home):
-    from jigworks.home import Config
-    from jigworks.sched.client import DaemonClient
-    from jigworks.sched.daemon import Daemon
+    from hillab.home import Config
+    from hillab.sched.client import DaemonClient
+    from hillab.sched.daemon import Daemon
 
     write_run(home, "r_1")
     d = Daemon(home, Config(), None, poll=False)
@@ -330,7 +330,7 @@ def test_get_store_from_a_running_daemon(home):
 
 # ------------------------------------------------------------------ M5 review
 def test_a_rebuild_cut_short_is_refused_until_rebuilt(home, monkeypatch):
-    from jigworks.sched.writer_lock import RebuildUnfinished
+    from hillab.sched.writer_lock import RebuildUnfinished
 
     write_run(home, "r_1")
     tree = ResultsTree(home.results)
@@ -338,21 +338,21 @@ def test_a_rebuild_cut_short_is_refused_until_rebuilt(home, monkeypatch):
         "lab/a", {"at": "t", "kind": "quarantine", "from": "ready", "to": "quarantined"}
     )
     rebuild_index(home)[0].engine.dispose()
-    WriterLock(home).acquire("jigworks run").release()
+    WriterLock(home).acquire("hillab run").release()
 
     def boom(*a, **k):
         raise KeyboardInterrupt  # the rebuild stopped half way (a crash, ^C)
 
     # a context of its own: monkeypatch.undo() would also undo the PostgreSQL fixture's
-    # JIGWORKS_INDEX_URL, and the rest of the test would look at an empty SQLite file
+    # HILLAB_INDEX_URL, and the rest of the test would look at an empty SQLite file
     with monkeypatch.context() as m:
         m.setattr(ingest, "upsert_run", boom)
         with pytest.raises(KeyboardInterrupt):
             rebuild_index(home)
-    with pytest.raises(RebuildUnfinished, match="jigworks index rebuild"):
-        WriterLock(home).acquire("jigworks run")
-    from jigworks.home import Config
-    from jigworks.sched.daemon import Daemon
+    with pytest.raises(RebuildUnfinished, match="hillab index rebuild"):
+        WriterLock(home).acquire("hillab run")
+    from hillab.home import Config
+    from hillab.sched.daemon import Daemon
 
     d = Daemon(home, Config(), None, poll=False)
     with pytest.raises(RebuildUnfinished):
@@ -360,7 +360,7 @@ def test_a_rebuild_cut_short_is_refused_until_rebuilt(home, monkeypatch):
     assert d.writer.fd is None
     r = cli("index", "rebuild", "--home", str(home.root))
     assert r.exit_code == 0, r.output
-    WriterLock(home).acquire("jigworks run").release()
+    WriterLock(home).acquire("hillab run").release()
     idx = Index(home.index_location)
     assert idx.store_id() == home.ensure_store_id()
     assert SchedState(idx).station_states()["lab/a"]["state"] == "quarantined"
@@ -385,8 +385,8 @@ def test_a_damaged_run_or_record_is_skipped_and_reported(home):
 def test_a_rebuild_clears_audit_rows_and_another_trees_sessions(home, tmp_path):
     from sqlalchemy import func, insert, select
 
-    from jigworks.service.audit.store import audit_t
-    from jigworks.service.auth.sessions import session_t
+    from hillab.service.audit.store import audit_t
+    from hillab.service.auth.sessions import session_t
 
     with audit.installed(FileSink(home.audit)):
         audit.emit("station.drained", actor=local("ann"), subject=audit.Subject("station", "b/x"))
@@ -409,13 +409,13 @@ def test_a_rebuild_clears_audit_rows_and_another_trees_sessions(home, tmp_path):
 def test_read_only_commands_dont_migrate_an_older_index(home):
     from sqlalchemy import delete, insert
 
-    from jigworks.records.migrations import schema_version
-    from jigworks.records.schema import meta_t
+    from hillab.records.migrations import schema_version
+    from hillab.records.schema import meta_t
 
     write_run(home, "r_1")
     rebuild_index(home)[0].engine.dispose()
     idx = Index(home.index_location)
-    with idx.engine.begin() as c:  # as an older Jigworks left it
+    with idx.engine.begin() as c:  # as an older HIL Lab left it
         c.execute(delete(meta_t).where(meta_t.c.key == "schema_version"))
         c.execute(insert(meta_t).values(key="schema_version", value="2"))
     for args in (
@@ -427,7 +427,7 @@ def test_read_only_commands_dont_migrate_an_older_index(home):
     ):
         r = cli(*args, "--home", str(home.root))
         assert r.exit_code == 2, (args, r.output)
-        assert "the index is older than this Jigworks: restart the daemon" in r.output, args
+        assert "the index is older than this HIL Lab: restart the daemon" in r.output, args
     assert schema_version(idx.engine) == 2, "left as it was"
     Index(home.index_location)  # a writer migrates it
     assert schema_version(idx.engine) == 4

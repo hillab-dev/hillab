@@ -11,15 +11,15 @@ import time
 
 import pytest
 
-from jigworks.api.tokens import TokenRegistry
-from jigworks.home import ApiConfig, Config, HealthConfig
-from jigworks.plan.compile import Filters
-from jigworks.remote import protocol
-from jigworks.remote.agent import station_json
-from jigworks.remote.tunnel import DialOut
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import RunRequest
-from jigworks.station.inventory import Inventory
+from hillab.api.tokens import TokenRegistry
+from hillab.home import ApiConfig, Config, HealthConfig
+from hillab.plan.compile import Filters
+from hillab.remote import protocol
+from hillab.remote.agent import station_json
+from hillab.remote.tunnel import DialOut
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import RunRequest
+from hillab.station.inventory import Inventory
 from tests.conftest import FIXTURES
 from tests.helpers.agent import loopback_agent, tunnel_hub
 from tests.helpers.netfault import NetFault
@@ -143,7 +143,7 @@ def _daemon(home, port: int) -> Daemon:
 
 
 def test_a_dialing_out_agent_registers_and_runs_jobs(project, home, local_lab, tmp_path):
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     _, token = TokenRegistry(home.tokens).create("bench", ["agent"])
     port = _free_port()

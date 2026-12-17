@@ -4,7 +4,7 @@
 every criterion met on the reference bench and in CI. Each milestone's detail and status is
 below.
 
-Companion to the [specification](jigworks_specification.md) and the
+Companion to the [specification](hillab_specification.md) and the
 [Phase 2a review](decisions/0006-phase2a-review.md), whose borrow candidates and open items feed
 this plan. [Decision 0007](decisions/0007-esp-idf.md) adds ESP-IDF to the project's scope, ahead
 of Yocto. [Decision 0008](decisions/0008-runtimes.md) adds runtimes (where builds and simulators

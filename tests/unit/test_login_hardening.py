@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from jigworks.home import (
+from hillab.home import (
     AllowConfig,
     AuthConfig,
     Config,
@@ -19,9 +19,9 @@ from jigworks.home import (
     RepoConfig,
     RolesConfig,
 )
-from jigworks.principal import Principal, forge_actor
-from jigworks.service.auth import oidc, roles
-from jigworks.service.auth.sessions import COOKIE, SessionTable
+from hillab.principal import Principal, forge_actor
+from hillab.service.auth import oidc, roles
+from hillab.service.auth.sessions import COOKIE, SessionTable
 from tests.unit import test_login as tl
 from tests.unit.test_login import (
     approve,
@@ -41,7 +41,7 @@ clock = tl.clock
 xdg = tl.xdg
 
 
-def _jwt(claims: dict) -> str:
+def _hlt(claims: dict) -> str:
     b = base64.urlsafe_b64encode(json.dumps(claims).encode()).decode().rstrip("=")
     return f"e30.{b}.sig"
 
@@ -129,7 +129,7 @@ def _oidc_exchange(monkeypatch, cfg: ProviderConfig, **claims) -> oidc.Identity:
         "iat": time.time(),
         "nonce": "n",
     }
-    monkeypatch.setattr(oidc, "_http", lambda *a, **k: {"id_token": _jwt({**base, **claims})})
+    monkeypatch.setattr(oidc, "_http", lambda *a, **k: {"id_token": _hlt({**base, **claims})})
     return p.exchange("c", "r", "v", "n")
 
 
@@ -200,13 +200,13 @@ def test_check_csrf_exempts_only_a_session_from_a_bearer():
 
     auth = SimpleNamespace(public_url="https://testserver")
     store.daemon.config = SimpleNamespace(auth=auth)
-    assert store.check_csrf(req("Bearer jwsess_x"), p, via_bearer=True) is None
+    assert store.check_csrf(req("Bearer hlsess_x"), p, via_bearer=True) is None
     # how the session was found decides, not the header
-    assert store.check_csrf(req("Bearer jwsess_x"), p, via_bearer=False) is not None
+    assert store.check_csrf(req("Bearer hlsess_x"), p, via_bearer=False) is not None
     # older callers: an empty bearer never exempts
     assert store.check_csrf(req("Bearer "), p) is not None
     assert store.check_csrf(req("Bearer  "), p) is not None
-    assert store.check_csrf(req("Bearer jwsess_x"), p) is None
+    assert store.check_csrf(req("Bearer hlsess_x"), p) is None
 
 
 # ------------------------------------------------------------------ https
@@ -347,9 +347,9 @@ def test_cli_login_refuses_plain_http_to_another_machine(xdg, monkeypatch, url):
     """The device flow's answer carries a session: refused before anything is sent."""
     from typer.testing import CliRunner
 
-    from jigworks.cli import app as cli_app
-    from jigworks.service.auth import cli as cli_login
-    from jigworks.service.auth import credentials
+    from hillab.cli import app as cli_app
+    from hillab.service.auth import cli as cli_login
+    from hillab.service.auth import credentials
 
     sent: list[str] = []
 
@@ -372,9 +372,9 @@ def test_cli_login_refuses_plain_http_to_another_machine(xdg, monkeypatch, url):
 def test_cli_login_goes_ahead_over_https_or_loopback(xdg, monkeypatch, url):
     from typer.testing import CliRunner
 
-    from jigworks.cli import app as cli_app
-    from jigworks.sched.client import DaemonError
-    from jigworks.service.auth import cli as cli_login
+    from hillab.cli import app as cli_app
+    from hillab.sched.client import DaemonError
+    from hillab.service.auth import cli as cli_login
 
     sent: list[str] = []
 
@@ -395,7 +395,7 @@ def _oidc_auth(users: list[str], kind: str = "oidc") -> dict:
         p["issuer"] = "https://idp.example"
     return {
         "api": {"listen": "127.0.0.1:8470"},
-        "auth": {"public_url": "https://jw.example", "providers": [p]},
+        "auth": {"public_url": "https://hl.example", "providers": [p]},
     }
 
 

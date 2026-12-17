@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.station.inventory import Inventory
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.sched.engine import Engine, RunRequest
+from hillab.station.inventory import Inventory
 from tests.integration.test_remote import no_idle_canary
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
@@ -20,9 +20,9 @@ import pytest
 
 
 @pytest.fixture(scope="module")
-def booted(dut, jigworks):
+def booted(dut, hillab):
     dut.power.cycle()
-    dut.flash(jigworks.artifact)
+    dut.flash(hillab.artifact)
     dut.console.expect("app ready", timeout="5s")
     yield dut
     dut.power.off()
@@ -33,9 +33,9 @@ def test_ping(booted):
     booted.console.expect("pong", timeout="5s")
 
 
-def test_loop(booted, jigworks):
-    jigworks.measure("loop_time", "3ms", "ms", max="10ms")
-    jigworks.attach("note.txt", "hello")
+def test_loop(booted, hillab):
+    hillab.measure("loop_time", "3ms", "ms", max="10ms")
+    hillab.attach("note.txt", "hello")
 
 
 @pytest.mark.skip(reason="no radio on this board")
@@ -88,11 +88,11 @@ def test_parts_broken(subtest):
         raise RuntimeError("helper misconfigured")
 
 
-def test_collected(jigworks):
+def test_collected(hillab):
     # what unity.run records: the cases a test collected itself, under its own case
-    from jigworks.records.models import CaseRecord
+    from hillab.records.models import CaseRecord
 
-    jigworks.add_cases(
+    hillab.add_cases(
         "unity", [CaseRecord(name="crc_ok", status="passed"), CaseRecord(name="crc_bad", status="failed")]
     )
 
@@ -147,7 +147,7 @@ def records(project, home, local_lab):
     (project / "tests" / "pt").mkdir()
     (project / "tests" / "pt" / "test_board.py").write_text(BOARD_TESTS)
     (project / "tests" / "pt" / "test_fixtures.py").write_text(FIXTURE_TESTS)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(plan.read_text().replace("tests:\n", "tests:\n" + "".join(TESTS.values()), 1))
     engine = Engine(home, no_idle_canary(), inventory=local_lab)
     run = engine.execute(

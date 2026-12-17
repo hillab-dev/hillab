@@ -11,11 +11,11 @@ HOLD_S = 180  # by the clock, not a count of pings: a round trip through a remot
 INTERVAL_S = 0.1
 
 
-def test_held_ping(booted_from_banner, jigworks, measure):
+def test_held_ping(booted_from_banner, hillab, measure):
     con = booted_from_banner.console
     pongs = 0
-    end = jigworks.clock() + HOLD_S
-    while jigworks.clock() < end:
+    end = hillab.clock() + HOLD_S
+    while hillab.clock() < end:
         con.send(b"ping\r\n")
         con.expect("pong", timeout="2s")
         pongs += 1

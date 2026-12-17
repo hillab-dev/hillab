@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from jigworks.records.gate_rules import RuleError, parse_rule
+from hillab.records.gate_rules import RuleError, parse_rule
 
 
 def test_passed():

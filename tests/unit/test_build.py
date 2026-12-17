@@ -4,11 +4,11 @@ import os
 import sys
 from pathlib import Path
 
-from jigworks.build import size
-from jigworks.build.artifacts import ArtifactBlobs
-from jigworks.build.provenance import check_toolchain
-from jigworks.build.runner import BuildContext, run_build
-from jigworks.plan.models import Build, Plan
+from hillab.build import size
+from hillab.build.artifacts import ArtifactBlobs
+from hillab.build.provenance import check_toolchain
+from hillab.build.runner import BuildContext, run_build
+from hillab.plan.models import Build, Plan
 from tests.helpers.elf import write_elf
 
 MEMORY_REPORT = """\
@@ -59,11 +59,11 @@ import os, sys
 from pathlib import Path
 sys.path.insert(0, {root!r})
 from tests.helpers.elf import write_elf
-out = Path(os.environ["JIGWORKS_BUILD_DIR"]) / "zephyr"
+out = Path(os.environ["HILLAB_BUILD_DIR"]) / "zephyr"
 out.mkdir(parents=True, exist_ok=True)
 write_elf(out / "zephyr.elf")
 (out / "zephyr.hex").write_text(":00000001FF\\n")
-print("built", os.environ["JIGWORKS_TARGET"])
+print("built", os.environ["HILLAB_TARGET"])
 sys.exit(int(os.environ.get("FAKE_RC", "0")))
 """
 
@@ -118,7 +118,7 @@ def test_rebuilding_the_same_source_gives_the_same_artifact(tmp_path):
     script = tmp_path / "path_build.py"
     script.write_text(
         "import os; from pathlib import Path\n"
-        "d = Path(os.environ['JIGWORKS_BUILD_DIR'])\n"
+        "d = Path(os.environ['HILLAB_BUILD_DIR'])\n"
         "(d / 'zephyr.hex').write_text(':00000001FF\\n; built in ' + str(d) + '\\n')\n"
     )
     build = Build(
@@ -159,7 +159,7 @@ def test_materialize_keeps_names_and_store_clean(tmp_path):
 
 
 def test_failed_build_summary_names_the_error():
-    from jigworks.build.runner import _error_line
+    from hillab.build.runner import _error_line
 
     log = (
         "$ west build -b nrf52840dk/nrf52840 app\n"
@@ -186,7 +186,7 @@ def test_failed_build_summary_names_the_error():
 
 
 def test_west_builds_name_the_zephyr_toolchain():
-    from jigworks.build.systems import Zephyr
+    from hillab.build.systems import Zephyr
 
     west_env_defaults = Zephyr().environment
 
@@ -203,7 +203,7 @@ def test_a_build_in_a_container_runtime(tmp_path, monkeypatch):
     afterwards, a timed-out one too."""
     import dataclasses
 
-    from jigworks.plan.models import ContainerRuntime
+    from hillab.plan.models import ContainerRuntime
     from tests.helpers.fake_engine import calls, install
 
     exe = install(tmp_path / "bin")
@@ -212,7 +212,7 @@ def test_a_build_in_a_container_runtime(tmp_path, monkeypatch):
     script = tmp_path / "inside.py"
     script.write_text(
         "import os, pathlib\n"
-        "d = pathlib.Path(os.environ['JIGWORKS_BUILD_DIR'])\n"
+        "d = pathlib.Path(os.environ['HILLAB_BUILD_DIR'])\n"
         "(d / 'zephyr.hex').write_text(':00000001FF\\n')\n"
         "print('cwd', os.getcwd(), 'plan', os.environ.get('PLAN_VAR'))\n"
         "import time; time.sleep(float(os.environ.get('SLEEP', '0')))\n"
@@ -231,7 +231,7 @@ def test_a_build_in_a_container_runtime(tmp_path, monkeypatch):
     assert f"cwd {tmp_path.resolve()} plan yes" in log
     run = next(c for c in calls(exe) if c[0] == "run")
     names = [run[i + 1] for i, a in enumerate(run) if a == "-e"]
-    assert "PLAN_VAR" in names and "JIGWORKS_BUILD_DIR" in names
+    assert "PLAN_VAR" in names and "HILLAB_BUILD_DIR" in names
     assert "PATH" not in names and "HOST_ONLY" not in names
     assert ("HOME=/tmp" in names) == sys.platform.startswith("linux")
     assert run[run.index(image) + 1 :][:3] == ["sh", "-c", build.command]
@@ -241,13 +241,13 @@ def test_a_build_in_a_container_runtime(tmp_path, monkeypatch):
     slow = dataclasses.replace(ctx, job_id="j_2", timeout_s=1)
     rec = run_build(slow, build, "t")
     assert rec.status == "failed" and "timed out" in (rec.message or "")
-    assert ["rm", "-f", "jw-build-j_2-1"] in calls(exe)
+    assert ["rm", "-f", "hl-build-j_2-1"] in calls(exe)
 
 
 def test_the_west_workspace_is_found_without_west(tmp_path, monkeypatch):
     """A host using a container runtime may have no west (the image has it): the workspace is
     the nearest directory with .west/config, west's own rule."""
-    from jigworks.build import provenance
+    from hillab.build import provenance
 
     ws = tmp_path / "ws"
     (ws / ".west").mkdir(parents=True)
@@ -265,10 +265,10 @@ def test_the_west_workspace_is_found_without_west(tmp_path, monkeypatch):
 
 def test_zephyr_builds_map_their_paths_out_of_the_binary(tmp_path, monkeypatch):
     """Debug info and __FILE__ carry the paths a build ran at; mapped to fixed names, a rebuild
-    from another checkout (jigworks repro) gives the same bytes. General paths first: GCC
+    from another checkout (hillab repro) gives the same bytes. General paths first: GCC
     applies the last map that matches. A plan's own EXTRA_CFLAGS keeps its flags."""
-    from jigworks.build.systems import Zephyr, zephyr_path_maps
-    from jigworks.plan.models import Build
+    from hillab.build.systems import Zephyr, zephyr_path_maps
+    from hillab.plan.models import Build
 
     ws = tmp_path / "ws"
     (ws / ".west").mkdir(parents=True)
@@ -280,15 +280,13 @@ def test_zephyr_builds_map_their_paths_out_of_the_binary(tmp_path, monkeypatch):
     monkeypatch.delenv("ZEPHYR_BASE", raising=False)
     maps = zephyr_path_maps(build_dir, source, plan)
     assert maps == {
-        str(ws.resolve()): "/jigworks/ws",
-        str(plan.resolve()): "/jigworks/plan",
-        str(source.resolve()): "/jigworks/src",
-        str(build_dir.resolve()): "/jigworks/build",
+        str(ws.resolve()): "/hillab/ws",
+        str(plan.resolve()): "/hillab/plan",
+        str(source.resolve()): "/hillab/src",
+        str(build_dir.resolve()): "/hillab/build",
     }
     order = list(maps.values())
-    assert (
-        order.index("/jigworks/ws") < order.index("/jigworks/plan") < order.index("/jigworks/src")
-    )
+    assert order.index("/hillab/ws") < order.index("/hillab/plan") < order.index("/hillab/src")
     flags = " ".join(f"-ffile-prefix-map={p}={t}" for p, t in maps.items())
     b = Build(id="app", targets=["native_sim"], extra_args=["-DEXTRA_CFLAGS=-DFOO=1", "-DX=1"])
     argv = Zephyr().command(b, "native_sim", build_dir, source, plan_root=plan)
@@ -297,15 +295,15 @@ def test_zephyr_builds_map_their_paths_out_of_the_binary(tmp_path, monkeypatch):
     assert f"-DEXTRA_CXXFLAGS={flags}" in tail and f"-DEXTRA_AFLAGS={flags}" in tail
     chosen = tmp_path / "envs" / "zephyr" / "abc"
     assert zephyr_path_maps(build_dir, source, plan, chosen)[str(chosen.resolve())] == (
-        "/jigworks/ws"
+        "/hillab/ws"
     )  # the environment the build was given, wherever it is
 
 
 def test_a_skipped_job_has_nothing_to_reproduce():
     """A test skipped because its build failed never ran: a rerun that skips it again isn't a
     reproduction of anything (it said "reproduced" with --exact)."""
-    from jigworks.records.models import JobSummary
-    from jigworks.sched.repro import Comparison
+    from hillab.records.models import JobSummary
+    from hillab.sched.repro import Comparison
 
     skipped = JobSummary.model_construct(status="skipped", reason="build_failed", diagnoses=[])
     c = Comparison(skipped, JobSummary.model_construct(status="skipped", diagnoses=[]))
@@ -318,7 +316,7 @@ def test_a_sandboxed_west_build_is_told_where_zephyr_is(tmp_path, monkeypatch):
     zephyr.base to its .west/config unless it's given: so the sandbox gives it (-z)."""
     import dataclasses
 
-    from jigworks.plan.models import ContainerRuntime
+    from hillab.plan.models import ContainerRuntime
     from tests.helpers.fake_engine import install
 
     exe = install(tmp_path / "bin")
@@ -351,7 +349,7 @@ def test_a_build_kept_by_another_at_the_same_moment_is_reused(tmp_path, monkeypa
     (between its exists() check and its rename) and must keep that one, not fail the job."""
     from pathlib import Path
 
-    from jigworks.build import runner
+    from hillab.build import runner
 
     keep = tmp_path / "builds" / "abc"
     ours = tmp_path / "tmp-ours"
@@ -372,7 +370,7 @@ def test_a_build_kept_by_another_at_the_same_moment_is_reused(tmp_path, monkeypa
 
 
 def test_keeping_a_build_still_fails_when_the_target_cannot_be_made(tmp_path):
-    from jigworks.build import runner
+    from hillab.build import runner
 
     ours = tmp_path / "tmp-ours"
     ours.mkdir()

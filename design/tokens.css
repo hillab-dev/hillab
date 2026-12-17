@@ -1,4 +1,4 @@
-/* Jigworks design tokens: the CSS form of DESIGN.md. Keep the two in step.
+/* HIL Lab design tokens: the CSS form of DESIGN.md. Keep the two in step.
    Fonts are self-hosted (design/fonts, SIL OFL 1.1); nothing is fetched from a CDN.
    The static report inlines this file so it stays a self-contained, offline artifact. */
 
@@ -59,7 +59,7 @@
   --tape-broken: #0062e0;       /* the lab's fault     : label --on-tape-deep */
   --tape-suspect: #ff7a00;      /* held for inspection : label --on-tape-bright */
   --tape-neutral: #8c8c88;      /* skipped, queued     : label --on-tape-bright */
-  --tape-error: light-dark(#141414, #f2f2ee);   /* Jigworks itself */
+  --tape-error: light-dark(#141414, #f2f2ee);   /* HIL Lab itself */
   --on-tape-error: light-dark(#ffffff, #141414);
   --on-tape-bright: #141414;
   --on-tape-deep: #ffffff;

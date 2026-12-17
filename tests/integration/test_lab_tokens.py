@@ -5,13 +5,13 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.home import Config, HealthConfig, RepoConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.index import Index
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import Engine, RunRequest
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.home import Config, HealthConfig, RepoConfig
+from hillab.plan.compile import Filters
+from hillab.records.index import Index
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import Engine, RunRequest
 from tests.integration.test_labs import two_labs  # noqa: F401  (a fixture)
 
 REPO = "https://example.com/acme/demo.git"

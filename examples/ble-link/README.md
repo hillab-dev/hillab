@@ -15,7 +15,7 @@ Two two-node topologies over a `ble` medium, from Zephyr's Bluetooth samples (Ap
 Each test runs on
 
 * **`sim`**: BabbleSim (`nrf52_bsim`), both nodes on one simulated radio. Ten simulated seconds
-  take about 0.1 s; the radio's seed is the record's `seed`, and `jigworks repro` replays the
+  take about 0.1 s; the radio's seed is the record's `seed`, and `hillab repro` replays the
   run console for console. The host needs BabbleSim
   ([operating.md](../../docs/operating.md#babblesim)).
 * **`hw`**: two nRF52840 DKs, one station each, leased together; the medium is the air between
@@ -31,8 +31,8 @@ rates arrive the same way), so the rate is taken over eight intervals.
 and takes the median of five one-second rates on each side, after the first.
 
 ```sh
-jigworks check
-jigworks run
+hillab check
+hillab run
 ```
 
 Measured (Dec 2026, Zephyr 4.2.0): `hr-link` 1.000 s per notification on `sim` (~0.1 s of wall

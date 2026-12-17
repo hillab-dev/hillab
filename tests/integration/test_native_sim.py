@@ -10,11 +10,11 @@ import sys
 
 import pytest
 
-from jigworks.plan.compile import Filters
-from jigworks.sched.repro import job_seed, request_body
+from hillab.plan.compile import Filters
+from hillab.sched.repro import job_seed, request_body
 from tests.integration.test_run import records, run
 
-# native_sim and bsim run on a Linux host only (Jigworks refuses them elsewhere); these drive
+# native_sim and bsim run on a Linux host only (HIL Lab refuses them elsewhere); these drive
 # fake simulators through the real providers, so they run where the providers can.
 pytestmark = pytest.mark.skipif(
     not sys.platform.startswith("linux"), reason="native_sim and bsim need a Linux host"
@@ -42,7 +42,7 @@ for line in sys.stdin:
 BUILD = """\
 import os, sys
 from pathlib import Path
-out = Path(os.environ["JIGWORKS_BUILD_DIR"]) / "zephyr"
+out = Path(os.environ["HILLAB_BUILD_DIR"]) / "zephyr"
 out.mkdir(parents=True, exist_ok=True)
 exe = out / "zephyr.exe"
 exe.write_text(open(sys.argv[2]).read())
@@ -51,7 +51,7 @@ exe.chmod(0o755)
 """
 
 TEST = """\
-from jigworks import phase, test
+from hillab import phase, test
 
 
 @phase(kind="setup")
@@ -81,7 +81,7 @@ def _project(project):
         (project / f"{name}.exe.in").write_text(FAKE_EXE.format(py=py, name=name))
     (project / "sim_build.py").write_text(BUILD)
     (project / "tests" / "pair.py").write_text(TEST)
-    plan = (project / "jigworks.yaml").read_text()
+    plan = (project / "hillab.yaml").read_text()
     builds = (
         "  - id: client\n"
         "    targets: [native_sim]\n"
@@ -103,7 +103,7 @@ def _project(project):
         "    variants:\n"
         "      sim: { provider: native_sim }\n"
     )
-    (project / "jigworks.yaml").write_text(plan)
+    (project / "hillab.yaml").write_text(plan)
 
 
 def test_two_native_sim_nodes(project, home, fake_lab):
@@ -120,7 +120,7 @@ def test_two_native_sim_nodes(project, home, fake_lab):
     assert not any(d.code == "sim_cleanup_failed" for d in rec.diagnoses)
     # repro replays the same seed
     tree_job = next(j for j in record.jobs if j.key == "test:pair:sim:native_sim")
-    from jigworks.records.writer import ResultsTree
+    from hillab.records.writer import ResultsTree
 
     seed = job_seed(ResultsTree(home.results), record.run_id, tree_job.job_id)
     assert seed == rec.seed
@@ -152,7 +152,7 @@ for line in sys.stdin:
 """
 
 NET_TEST = """\
-from jigworks import phase, test
+from hillab import phase, test
 
 
 @phase(kind="setup")
@@ -163,14 +163,14 @@ def start(t):
         node.power.on()
         addr = t.network.address(role)
         assert addr == f"192.0.2.{i + 1}", addr
-        node.console.expect(rf"{role} on jw-{i} {addr} 02:4a:57:00:00:0{i + 1} tap=True", timeout="5s")
+        node.console.expect(rf"{role} on hl-{i} {addr} 02:4a:57:00:00:0{i + 1} tap=True", timeout="5s")
 
 
 @phase
 def impaired(t):
-    out = t.network.run(["tc", "qdisc", "show", "dev", "jw-1"]).stdout
+    out = t.network.run(["tc", "qdisc", "show", "dev", "hl-1"]).stdout
     assert "netem" in out and "delay 80ms" in out and "loss 2%" in out, out
-    ping = t.network.run(["ip", "-brief", "addr", "show", "jw0"]).stdout
+    ping = t.network.run(["ip", "-brief", "addr", "show", "hl0"]).stdout
     assert t.network.host_address in ping, ping
 
 
@@ -183,8 +183,8 @@ def sim_network(tmp_path):
     """Skip unless this host can build a simulated network (Linux, user namespaces)."""
     if sys.platform != "linux":
         pytest.skip("simulated networks need Linux")
-    from jigworks.station.drivers.base import ActionLog
-    from jigworks.station.network import NetworkError, SimNetwork
+    from hillab.station.drivers.base import ActionLog
+    from hillab.station.network import NetworkError, SimNetwork
 
     net = SimNetwork(tmp_path / "probe", ActionLog())
     try:
@@ -201,7 +201,7 @@ def test_two_nodes_on_an_ip_medium(project, home, fake_lab, sim_network):
     for name in ("client", "server"):
         (project / f"{name}.exe.in").write_text(NET_EXE.format(py=py, name=name))
     (project / "tests" / "net.py").write_text(NET_TEST)
-    plan = (project / "jigworks.yaml").read_text().replace(
+    plan = (project / "hillab.yaml").read_text().replace(
         "      - { role: server, build: server }\n",
         "      - { role: server, build: server }\n"
         "    medium:\n"
@@ -217,7 +217,7 @@ def test_two_nodes_on_an_ip_medium(project, home, fake_lab, sim_network):
         "    variants:\n"
         "      sim: { provider: native_sim }\n"
     )
-    (project / "jigworks.yaml").write_text(plan)
+    (project / "hillab.yaml").write_text(plan)
     record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["net"]))
     by_key = {j.key: (j.status, j.reason) for j in record.jobs}
     recs = [r for r in records(home, record.run_id) if r.test_id == "demo/net"]

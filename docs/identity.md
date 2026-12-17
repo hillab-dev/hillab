@@ -2,7 +2,7 @@
 
 Tokens are how machines and CI talk to a coordinator. People log in instead: through GitHub
 or any OpenID Connect provider (Okta, Google, Keycloak, Authentik...), in a browser or with
-`jigworks login`. A login gives a **session**, not a token. What a person may then do comes
+`hillab login`. A login gives a **session**, not a token. What a person may then do comes
 from their **roles** in the coordinator's config. The design is decision
 [0016](decisions/0016-identity-secrets-audit.md).
 
@@ -27,7 +27,7 @@ auth:
     - name: github
       kind: github
       client_id: Ov23li...
-      client_secret: env:JW_GITHUB_SECRET
+      client_secret: env:HL_GITHUB_SECRET
       allow: { orgs: [acme] }
 ```
 
@@ -88,9 +88,9 @@ server {
 
 The certificate can come from a public CA (for a name in DNS, even one that resolves only
 inside your network, with a DNS challenge) or from your organization's own CA, if the browsers
-and the machines that run `jigworks login` trust it. An overlay network's built-in HTTPS works
+and the machines that run `hillab login` trust it. An overlay network's built-in HTTPS works
 too, as an option: Tailscale's `tailscale serve --bg 8470` gives `https://<host>.<tailnet>.ts.net`
-to the tailnet's members. Nothing in Jigworks depends on it.
+to the tailnet's members. Nothing in HIL Lab depends on it.
 
 Set `auth.public_url` to the proxy's address. If the proxy runs on another host, set
 `FORWARDED_ALLOW_IPS` to its address in the daemon's environment, so client addresses in the
@@ -102,7 +102,7 @@ Agents and workers may keep using the plain listener on a private network, or us
 
 Create an OAuth App (Settings, Developer settings, OAuth Apps) with the callback URL
 `<public_url>/auth/callback/<name>`, for example `https://ci.example.com/auth/callback/github`.
-Jigworks asks for `read:user read:org` and reads the person's id, login, organizations and
+HIL Lab asks for `read:user read:org` and reads the person's id, login, organizations and
 teams. For GitHub Enterprise, set `web:` and `api:` to your server's addresses.
 
 ### OpenID Connect
@@ -111,13 +111,13 @@ teams. For GitHub Enterprise, set `web:` and `api:` to your server's addresses.
     - name: corp
       kind: oidc
       issuer: https://login.example.com/realms/acme
-      client_id: jigworks
-      client_secret: env:JW_OIDC_SECRET
+      client_id: hillab
+      client_secret: env:HL_OIDC_SECRET
       groups_claim: groups          # the default
       allow: { groups: [firmware], domains: [acme.com] }
 ```
 
-Register `<public_url>/auth/callback/<name>` as the redirect URI. Jigworks finds the
+Register `<public_url>/auth/callback/<name>` as the redirect URI. HIL Lab finds the
 endpoints by discovery and checks the ID token's issuer, audience, expiry, issue time and nonce.
 `domains` matches only an email the provider says is verified.
 
@@ -134,7 +134,7 @@ endpoints that discovery finds; only a loopback address may be `http://`.
 **On the command line**, from any machine, even over SSH:
 
 ```console
-$ jigworks login --url https://ci.example.com
+$ hillab login --url https://ci.example.com
 Open https://ci.example.com/auth/device?code=BCDF-GHJK
 and check that it shows the code BCDF-GHJK.
 Logged in to https://ci.example.com as github:alice until 2026-12-14T02:10:00.000Z.
@@ -144,17 +144,17 @@ Open the address in any browser, log in there if you aren't, check the code, the
 address and the client, and approve. Only a browser login can approve: a command line's
 session can't approve another. The new session ends no later than the browser session that
 approved it, and counts as a login at the time of that browser login (for `auth.fresh`). The CLI keeps the session in
-`~/.config/jigworks/credentials.json` (mode 0600), one per coordinator. `JIGWORKS_TOKEN`, when
-set, wins over it. `--url` must be `https://` (or a loopback address): `jigworks login` refuses
+`~/.config/hillab/credentials.json` (mode 0600), one per coordinator. `HILLAB_TOKEN`, when
+set, wins over it. `--url` must be `https://` (or a loopback address): `hillab login` refuses
 plain `http://` to another machine before it sends anything, since the answer carries the
 session.
 
 ```console
-$ jigworks whoami --url https://ci.example.com
+$ hillab whoami --url https://ci.example.com
 github:alice (person, until 2026-12-14T02:10:00.000Z)
-$ jigworks whoami                      # this machine's daemon, over its Unix socket
+$ hillab whoami                      # this machine's daemon, over its Unix socket
 local (alice)
-$ jigworks logout                       # --all: every session of yours, everywhere
+$ hillab logout                       # --all: every session of yours, everywhere
 ```
 
 `logout` ends the session on the coordinator and forgets it locally. If the coordinator can't
@@ -166,16 +166,16 @@ be reached it still forgets it, and says so; the session then ends when it expir
 | --- | --- |
 | Lifetime | Browser: 12 h, and 2 h without use. Command line: 12 h. Set them in `auth.session`. |
 | Storage | The coordinator keeps a hash of each session, never the session itself. |
-| Ending one | `jigworks logout`, `logout --all`, or an admin's `jigworks session revoke`. It stops working on the next request. If the audit log can't be written, the session is revoked anyway and the answer is an error saying the revocation isn't recorded. |
+| Ending one | `hillab logout`, `logout --all`, or an admin's `hillab session revoke`. It stops working on the next request. If the audit log can't be written, the session is revoked anyway and the answer is an error saying the revocation isn't recorded. |
 | Fresh login | Approving, overriding, secrets, tokens, sessions and the audit log need a login younger than `auth.fresh` (1 h). Otherwise: 401 "log in again". |
-| Browser | A `__Host-jw_session` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). Writes from a page need the `X-Jigworks-CSRF` header (from `GET /auth/session`) and an `Origin` equal to `public_url`. |
+| Browser | A `__Host-hl_session` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). Writes from a page need the `X-Hillab-CSRF` header (from `GET /auth/session`) and an `Origin` equal to `public_url`. |
 
 Admins see and end everyone's sessions:
 
 ```console
-$ jigworks session list --url https://ci.example.com
+$ hillab session list --url https://ci.example.com
 s_01JF...  github:alice  web  until 2026-12-14T02:10:00.000Z  100.64.0.7  Mozilla/5.0 ...
-$ jigworks session revoke s_01JF... --url https://ci.example.com
+$ hillab session revoke s_01JF... --url https://ci.example.com
 ```
 
 Logins, failed logins, logouts, device approvals and revocations go to the audit log. No
@@ -212,10 +212,10 @@ Roles are set on the entry they protect:
 
 ```yaml
 auth:
-  public_url: https://jw.example.net
+  public_url: https://hl.example.net
   admins: [github:beriberikix]
   providers:
-    - { name: github, kind: github, client_id: Ov23li..., client_secret: env:JW_GITHUB_SECRET,
+    - { name: github, kind: github, client_id: Ov23li..., client_secret: env:HL_GITHUB_SECRET,
         allow: { orgs: [acme] } }
 repos:
   - url: https://github.com/acme/firmware
@@ -250,7 +250,7 @@ A subject is one of:
 
 ### Renames
 
-The first time a login or a team name matches, Jigworks pins the name to the provider's
+The first time a login or a team name matches, HIL Lab pins the name to the provider's
 immutable id, in `<home>/auth/pins.json`. If the name later comes with another id (someone
 took over the login, or a team was deleted and made again), that entry gives no role, and the
 audit log gets `auth.pin_mismatch`. A rename loses access; it never grants it. To fix a wrong
@@ -268,7 +268,7 @@ pin, remove its line from the file. An `id/` subject needs no pin.
 * **No self-approval** by default: a person whose login on the repo's forge is the PR's author
   can't approve its commit. `self_approve: true` allows it. Admins and the Unix socket are
   exempt, so a one-person lab works.
-* A `/jigworks approve <sha>` comment by someone with write access counts as a maintainer's
+* A `/hillab approve <sha>` comment by someone with write access counts as a maintainer's
   approval, so only if `maintainer` is in `policy.approve`. The PR's own author's comment never
   counts.
 * Approving and overriding need a login younger than `auth.fresh` (default 1 hour).
@@ -280,7 +280,7 @@ pin, remove its line from the file. An `id/` subject needs no pin.
 
 ### Checks on the config
 
-Jigworks refuses a config with a malformed subject, a provider prefix that isn't in
+HIL Lab refuses a config with a malformed subject, a provider prefix that isn't in
 `auth.providers`, a login subject for an OIDC provider, `"*"` anywhere but `viewer`, roles or
 lab admins without `auth:`, two repos with the same project name or two labs with the same id
 (these two with or without `auth:`, since secrets and tokens are bound by project and lab). Each

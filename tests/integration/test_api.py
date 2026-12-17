@@ -15,14 +15,14 @@ from datetime import datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.git.schedule import due
-from jigworks.home import ApiConfig, Config, RepoConfig
-from jigworks.plan.models import Plan
-from jigworks.sched.client import DaemonClient
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import RunRequest
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.git.schedule import due
+from hillab.home import ApiConfig, Config, RepoConfig
+from hillab.plan.models import Plan
+from hillab.sched.client import DaemonClient
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import RunRequest
 
 REPO = "https://github.com/acme/fw.git"
 SECRET = "s3cret"
@@ -96,7 +96,7 @@ def test_local_api_reads_runs_jobs_records_attachments(daemon, home, project):
 def test_tcp_needs_a_token_with_the_right_scope(daemon, tokens, project):
     api = TestClient(create_app(daemon, tcp=True))
     assert api.get("/status").status_code == 401
-    assert api.get("/status", headers=bearer("jwt_wrong")).status_code == 401
+    assert api.get("/status", headers=bearer("hlt_wrong")).status_code == 401
 
     _, reader = tokens.create("dashboard", ["read"])
     assert api.get("/status", headers=bearer(reader)).status_code == 200
@@ -125,7 +125,7 @@ def test_enqueue_from_a_git_hook_is_accepted_locally(daemon, home, tmp_path):
 
     from typer.testing import CliRunner
 
-    from jigworks.cli import app as cli
+    from hillab.cli import app as cli
 
     repo = tmp_path / "bare.git"
     subprocess.run(["git", "init", "-q", "--bare", str(repo)], check=True)
@@ -165,7 +165,7 @@ def test_tcp_listener_serves_with_tokens(home, fake_lab):
             assert len(json.loads(resp.read())) == 2
         # the CLI's socket still works alongside
         assert DaemonClient(home).alive()
-        # and DaemonClient speaks TCP with a token (jigworks mcp --url)
+        # and DaemonClient speaks TCP with a token (hillab mcp --url)
         tcp = DaemonClient(None, url=f"http://127.0.0.1:{port}/", token=secret)
         assert tcp.alive() and len(tcp.get("/stations")) == 2
         assert not DaemonClient(None, url=f"http://127.0.0.1:{port}", token="wrong").alive()
@@ -228,7 +228,7 @@ def test_webhook_without_a_configured_secret_is_refused(home, fake_lab, caplog):
     d = Daemon(home, Config(repos=[RepoConfig(url=REPO)]), fake_lab, poll=False)
     api = TestClient(create_app(d, tcp=True))
     body, headers = github("push", {"ref": "refs/heads/main", **GH_REPO})
-    with caplog.at_level("WARNING", logger="jigworks.hooks"):
+    with caplog.at_level("WARNING", logger="hillab.hooks"):
         r = api.post("/hooks", content=body, headers=headers)
     # the caller isn't told the repo is configured, or that it has no secret: the log is
     assert r.status_code == 401 and REPO not in r.text
@@ -260,12 +260,12 @@ def test_cron_events_fire_once_per_passed_time():
 def test_daemon_starts_scheduled_runs(home, fake_lab, project, monkeypatch):
     import subprocess
 
-    from jigworks.git import schedule
+    from hillab.git import schedule
 
     def git(*a):
         subprocess.run(["git", *a], cwd=project, check=True, capture_output=True)
 
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text() + 'events:\n  nightly:\n    cron: "0 2 * * *"\n    run: [unit]\n'
     )

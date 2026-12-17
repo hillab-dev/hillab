@@ -1,4 +1,4 @@
-"""Two Zephyr native_sim nodes on Jigworks' simulated network: the host reaches both, then the
+"""Two Zephyr native_sim nodes on HIL Lab' simulated network: the host reaches both, then the
 client pings the server with Zephyr's own net shell. On `lossy`, each direction of the link
 adds 50 ms and drops 20%, so the round trip is ~100 ms longer and some pings are lost."""
 
@@ -21,8 +21,8 @@ def nodes(node):
         node(role).power.off()
 
 
-def test_host_reaches_both(nodes, jigworks):
-    net = jigworks.network
+def test_host_reaches_both(nodes, hillab):
+    net = hillab.network
     for role in ("server", "client"):
         res = net.run(["ping", "-c", "2", "-W", "2", net.address(role)])
         assert res.returncode == 0, res.stdout
@@ -40,9 +40,9 @@ def resolve(console, server, tries=10):
     raise AssertionError(f"the client never reached {server} ({tries} single pings)")
 
 
-def test_node_to_node(nodes, jigworks, measure):
+def test_node_to_node(nodes, hillab, measure):
     console = nodes("client").console
-    server = jigworks.network.address("server")
+    server = hillab.network.address("server")
     resolve(console, server)
     console.send(f"net ping -c {COUNT} -i 200 {server}\n")
     rtts = []

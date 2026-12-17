@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from jigworks.plan.models import FlakyWindow
-from jigworks.records.flaky import assess
-from jigworks.records.models import CaseRecord, TestRecord
+from hillab.plan.models import FlakyWindow
+from hillab.records.flaky import assess
+from hillab.records.models import CaseRecord, TestRecord
 
 
 def rec(status: str, attempt: int = 1, cases: dict[str, str] | None = None) -> TestRecord:
@@ -54,7 +54,7 @@ def test_a_case_that_flipped_between_attempts_is_named():
 
 
 def test_a_dirty_tree_is_no_evidence_across_runs(tmp_path):
-    from jigworks.records.index import Index
+    from hillab.records.index import Index
 
     idx = Index(tmp_path / "i.db")
     v = assess(rec("failed"), [], index=idx, dirty=True, **KW)

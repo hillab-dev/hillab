@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.station import linux
-from jigworks.station.drivers import make
-from jigworks.station.drivers import recovery as rec
-from jigworks.station.drivers.base import ActionLog, DriverError, ExecResult, FlashImage
-from jigworks.station.drivers.recovery import RecoveryFlash, read_bmap
-from jigworks.station.handle import Node
+from hillab.station import linux
+from hillab.station.drivers import make
+from hillab.station.drivers import recovery as rec
+from hillab.station.drivers.base import ActionLog, DriverError, ExecResult, FlashImage
+from hillab.station.drivers.recovery import RecoveryFlash, read_bmap
+from hillab.station.handle import Node
 from tests.helpers.linuxboard import FakeBoard
 
 WIC = "core-image-minimal-imx93-11x11-lpddr4x-frdm.rootfs.wic.zst"
@@ -225,7 +225,7 @@ def test_find_interface_by_usb_port(tmp_path):
 
 
 def test_the_driver_comes_from_inventory():
-    from jigworks.station.inventory import Device
+    from hillab.station.inventory import Device
 
     dev = Device.model_validate(
         {
@@ -239,7 +239,7 @@ def test_the_driver_comes_from_inventory():
 
 
 def _ptest_spec(tmp_path: Path, files: dict[str, Path]):
-    from jigworks.runners.spec import AttemptSpec, NodeImage
+    from hillab.runners.spec import AttemptSpec, NodeImage
 
     return AttemptSpec(
         run_id="r",
@@ -271,7 +271,7 @@ def _ptest_spec(tmp_path: Path, files: dict[str, Path]):
 
 
 def _record():
-    from jigworks.records.models import TestRecord
+    from hillab.records.models import TestRecord
 
     return TestRecord(
         test_id="yocto-qemu/ptest-frdm", job_id="j", run_id="r", status="passed", started_at="t"
@@ -279,8 +279,8 @@ def _record():
 
 
 def test_ptest_on_a_board_writes_it_then_boots_through_uboot(tmp_path):
-    from jigworks.runners import ptest
-    from jigworks.station.handle import StationHandle
+    from hillab.runners import ptest
+    from hillab.station.handle import StationHandle
 
     board = FakeBoard()
     node = node_with(board, FakeSsh(board))
@@ -293,18 +293,18 @@ def test_ptest_on_a_board_writes_it_then_boots_through_uboot(tmp_path):
         _record(),
     )
     assert rec.status == "passed", (rec.message, rec.diagnoses)
-    assert board.ptest_cmds == ["ptest-runner zlib; echo JW-PTEST-RC=$?"]
+    assert board.ptest_cmds == ["ptest-runner zlib; echo HL-PTEST-RC=$?"]
     assert [c.name for c in rec.cases] == ["ptest:zlib"]
     # flashed through the recovery Linux, then power-cycled into U-Boot and the image
     out = board.console.output
-    assert out.index("JW-RECOVERY-READY") < out.rindex("U-Boot") < out.rindex("Linux version")
+    assert out.index("HL-RECOVERY-READY") < out.rindex("U-Boot") < out.rindex("Linux version")
 
 
 @pytest.mark.parametrize("reuse", [False, True])
 def test_a_reused_lease_boots_the_board_without_writing_it(tmp_path, reuse):
     # lease reuse (D33): the run's previous job wrote this image and passed; this one boots it
-    from jigworks.runners import ptest
-    from jigworks.station.handle import StationHandle
+    from hillab.runners import ptest
+    from hillab.station.handle import StationHandle
 
     (board,) = (FakeBoard(),)
     ssh = FakeSsh(board)
@@ -318,12 +318,12 @@ def test_a_reused_lease_boots_the_board_without_writing_it(tmp_path, reuse):
     writes = [m.value for m in rec.phases[0].measurements if m.name == "image_writes"]
     assert writes == [0 if reuse else 1]
     assert bool(ssh.calls) is not reuse  # no recovery Linux, no SSH: nothing written
-    assert ("JW-RECOVERY-READY" in board.console.output) is not reuse
+    assert ("HL-RECOVERY-READY" in board.console.output) is not reuse
 
 
 def test_ptest_on_a_board_whose_write_fails_is_broken(tmp_path):
-    from jigworks.runners import ptest
-    from jigworks.station.handle import StationHandle
+    from hillab.runners import ptest
+    from hillab.station.handle import StationHandle
 
     board = FakeBoard(recovery=None)
     node = node_with(board, FakeSsh(board))
@@ -350,9 +350,9 @@ def _oeqa_spec(tmp_path: Path, files: dict[str, Path]):
 
 
 def test_oeqa_on_a_board_writes_boots_and_runs_the_export_over_its_link(tmp_path, monkeypatch):
-    from jigworks.runners import oeqa
-    from jigworks.station import oetest
-    from jigworks.station.handle import StationHandle
+    from hillab.runners import oeqa
+    from hillab.station import oetest
+    from hillab.station.handle import StationHandle
 
     seen = {}
 
@@ -387,8 +387,8 @@ def test_oeqa_on_a_board_writes_boots_and_runs_the_export_over_its_link(tmp_path
 
 
 def test_oeqa_on_a_board_without_an_export_is_broken_before_writing_it(tmp_path):
-    from jigworks.runners import oeqa
-    from jigworks.station.handle import StationHandle
+    from hillab.runners import oeqa
+    from hillab.station.handle import StationHandle
 
     board = FakeBoard()
     ssh = FakeSsh(board)
@@ -404,7 +404,7 @@ def test_oeqa_on_a_board_without_an_export_is_broken_before_writing_it(tmp_path)
 
 
 def test_a_remote_board_gets_only_the_files_its_flash_driver_reads():
-    from jigworks.station.drivers import flash_files
+    from hillab.station.drivers import flash_files
 
     frdm = {
         n: Path(n)
@@ -413,7 +413,7 @@ def test_a_remote_board_gets_only_the_files_its_flash_driver_reads():
             BMAP,
             "Image",
             "imx-boot",
-            "jigworks-recovery-imx93-11x11-lpddr4x-frdm.itb",
+            "hillab-recovery-imx93-11x11-lpddr4x-frdm.itb",
             "imx93-11x11-frdm-imx93-11x11-lpddr4x-frdm.dtb",
             "testexport.tar.gz",
             "core-image-minimal-imx93-11x11-lpddr4x-frdm.rootfs.manifest",
@@ -425,7 +425,7 @@ def test_a_remote_board_gets_only_the_files_its_flash_driver_reads():
 
 
 def test_a_linux_boards_canary_writes_and_boots_the_known_good_image(tmp_path):
-    from jigworks.station.canary import _linux_canary
+    from hillab.station.canary import _linux_canary
 
     board = FakeBoard()
     ssh = FakeSsh(board)
@@ -437,7 +437,7 @@ def test_a_linux_boards_canary_writes_and_boots_the_known_good_image(tmp_path):
 
 
 def test_a_linux_boards_canary_that_doesnt_boot_says_where_it_stopped(tmp_path, monkeypatch):
-    from jigworks.station.canary import _linux_canary
+    from hillab.station.canary import _linux_canary
 
     monkeypatch.setattr(linux, "LOGIN", linux.Stage("login", r"login: ?", 0.5, "login_timeout"))
 
@@ -453,8 +453,8 @@ def test_oeqa_on_a_board_whose_link_is_gone_after_boot_is_a_network_setup_failur
 ):
     # the USB cable pulled once the test image is up: the lab, not the code, and not the
     # recovery Linux either (that one was fine)
-    from jigworks.runners import oeqa
-    from jigworks.station.handle import StationHandle
+    from hillab.runners import oeqa
+    from hillab.station.handle import StationHandle
 
     board = FakeBoard()
     monkeypatch.setattr(

@@ -4,8 +4,8 @@ import pytest
 
 
 @pytest.fixture(scope="module")
-def booted(dut, jigworks):
-    dut.flash(jigworks.artifact)
+def booted(dut, hillab):
+    dut.flash(hillab.artifact)
     dut.console.expect(r"\*\*\* Booting Zephyr", timeout="10s")
     dut.console.expect(r"ticker on frdm_mcxa153", timeout="5s")
     return dut

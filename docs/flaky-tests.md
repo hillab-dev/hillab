@@ -1,7 +1,7 @@
 # Flaky tests
 
-A flaky test is one that both passed and failed on the same code. Jigworks decides this when
-each job ends and stores it, so gates, `jigworks history`, the API, the dashboard and the
+A flaky test is one that both passed and failed on the same code. HIL Lab decides this when
+each job ends and stores it, so gates, `hillab history`, the API, the dashboard and the
 report all say the same thing ([decision 0024](decisions/0024-flaky-tests.md)).
 
 ## What counts
@@ -29,7 +29,7 @@ wherever the test is, with the runs that disagree.
 
 ## Seeing it
 
-* `jigworks history <test>`: flaky count and rate, passes only on retry, and the flaky cases.
+* `hillab history <test>`: flaky count and rate, passes only on retry, and the flaky cases.
 * The report's test page: the same, a flaky-rate-by-week chart, the evidence on the latest
   attempt, and every attempt of the job.
 * The dashboard: **flaky**, **passed on retry** and **muted** beside a job's status.
@@ -49,11 +49,11 @@ known_issues:
 
 The test still runs and is recorded `failed`, with `muted: <issue>`. Gates count it neither way
 and list it. When the date passes the entry mutes nothing, so the gate turns red again by
-itself if the test still fails. `jigworks check` warns a week before. The full syntax is in the
+itself if the test still fails. `hillab check` warns a week before. The full syntax is in the
 [plan format](plan-format.md#known_issues).
 
 A mute lives in the plan, so it is reviewed in the pull request that adds it and works with
-`jigworks run` as well as a coordinator. `jigworks triage link` is different: an operator's note
+`hillab run` as well as a coordinator. `hillab triage link` is different: an operator's note
 shown next to failures, which never changes a gate.
 
 ## Lab faults are not flaky tests

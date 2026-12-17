@@ -13,7 +13,7 @@ import os, sys
 from pathlib import Path
 sys.path.insert(0, {str(REPO)!r})
 from tests.helpers.elf import write_elf
-out = Path(os.environ["JIGWORKS_BUILD_DIR"]) / "zephyr"
+out = Path(os.environ["HILLAB_BUILD_DIR"]) / "zephyr"
 out.mkdir(parents=True, exist_ok=True)
 extra = int(os.environ.get("FAKE_ROM_EXTRA", "0"))
 write_elf(out / "zephyr.elf", text=1000 + extra)
@@ -37,7 +37,7 @@ for line in sys.stdin:
 
 SMOKE = """\
 import time
-from jigworks import Measurement, measures, phase, test, units
+from hillab import Measurement, measures, phase, test, units
 
 
 @phase(kind="setup")
@@ -85,7 +85,7 @@ test = test("smoke", phases=[flash_and_boot, ready, ping, maybe_hang, power_off]
 UNIT = """\
 import os
 from pathlib import Path
-out = Path(os.environ["JIGWORKS_OUT"])
+out = Path(os.environ["HILLAB_OUT"])
 fail = os.environ.get("FAKE_UNIT_FAIL")
 (out / "junit.xml").write_text(f'''<testsuite name="kernel"><testcase name="sem"/><testcase name="mutex">{'<failure message="boom"/>' if fail else ''}</testcase></testsuite>''')
 """
@@ -133,7 +133,7 @@ def make_project(root: Path, **kw: str) -> Path:
     (root / "unit.py").write_text(UNIT)
     (root / "tests").mkdir(exist_ok=True)
     (root / "tests" / "smoke.py").write_text(SMOKE)
-    (root / "jigworks.yaml").write_text(plan_text(py, **kw))
+    (root / "hillab.yaml").write_text(plan_text(py, **kw))
     qemu = root / "qemu-system-fake"
     qemu.write_text(f'#!/bin/sh\nexec {py} {root / "fake_qemu.py"} "$@"\n')
     qemu.chmod(0o755)

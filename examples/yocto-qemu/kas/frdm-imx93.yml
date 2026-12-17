@@ -14,18 +14,18 @@ machine: imx93-11x11-lpddr4x-frdm
 distro: poky
 target:
   - core-image-minimal
-  - jigworks-recovery # the recovery Linux that writes the eMMC (decision 0012, amendment 1)
+  - hillab-recovery # the recovery Linux that writes the eMMC (decision 0012, amendment 1)
   # Yocto's runtime tests, exported for the bench host to run against the board (oeqa on
   # hardware, decision 0012 section 6): testexport.tar.gz in the deploy dir
   - core-image-minimal:do_testexport
 
 repos:
-  # this example's own layer (layers/meta-jigworks): USB networking to the bench host and the
-  # recovery Linux. No url or path: the kas file's own repo, which for Jigworks is always the
+  # this example's own layer (layers/meta-hillab): USB networking to the bench host and the
+  # recovery Linux. No url or path: the kas file's own repo, which for HIL Lab is always the
   # kas file's directory (a plan is built from its directory, git stops there).
-  jigworks:
+  hillab:
     layers:
-      ../layers/meta-jigworks:
+      ../layers/meta-hillab:
   bitbake:
     url: https://git.openembedded.org/bitbake
     commit: 51fd94a67fa17650a9ff623492005972bbc7d26f # yocto-6.0.4
@@ -83,4 +83,4 @@ local_conf_header:
     do_testexport[depends] += "${PN}:do_image_complete"
   bench: |
     # the USB link to the bench host on P2 (decision 0012): SSH for oeqa and the tests
-    IMAGE_INSTALL:append = " jigworks-usbnet"
+    IMAGE_INSTALL:append = " hillab-usbnet"

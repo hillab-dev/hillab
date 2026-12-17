@@ -8,15 +8,15 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.home import Config, DashboardConfig, HealthConfig
-from jigworks.sched.daemon import Daemon
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.home import Config, DashboardConfig, HealthConfig
+from hillab.sched.daemon import Daemon
 
 pytestmark = pytest.mark.plugin("dashboard")
 
 REPO = Path(__file__).resolve().parents[2]
-STATIC = REPO / "src" / "jigworks" / "integrations" / "dashboard" / "static"
+STATIC = REPO / "src" / "hillab" / "integrations" / "dashboard" / "static"
 
 
 @pytest.fixture

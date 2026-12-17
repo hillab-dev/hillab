@@ -1,5 +1,5 @@
 """Decision 0016, section 5: secrets' config, store, bindings, redaction, the worker's own check,
-``jigworks secret`` and the API."""
+``hillab secret`` and the API."""
 
 from __future__ import annotations
 
@@ -16,22 +16,22 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from jigworks import audit
-from jigworks.home import Config, Home, RepoConfig, SecretConfig
-from jigworks.sched import attempt_secrets, job_attempts
-from jigworks.secrets.deliver import CONTAINER_DIR, delivered, mount_args
-from jigworks.secrets.redact import Redactor
-from jigworks.service.secrets import Delivery
-from jigworks.service.secrets.binding import RunFacts, mirror_git, why_not, worker_ok
-from jigworks.service.secrets.store import SecretFiles
-from jigworks.util.env import run_env, secret_names
+from hillab import audit
+from hillab.home import Config, Home, RepoConfig, SecretConfig
+from hillab.sched import attempt_secrets, job_attempts
+from hillab.secrets.deliver import CONTAINER_DIR, delivered, mount_args
+from hillab.secrets.redact import Redactor
+from hillab.service.secrets import Delivery
+from hillab.service.secrets.binding import RunFacts, mirror_git, why_not, worker_ok
+from hillab.service.secrets.store import SecretFiles
+from hillab.util.env import run_env, secret_names
 
 VALUE = "Tr0ub4dor&3-horse-battery-staple"
 
 
 def secret(**kw) -> SecretConfig:
     return SecretConfig.model_validate(
-        {"name": "KEY", "value": "env:JW_K", "projects": ["fw"], "refs": ["refs/heads/main"], **kw}
+        {"name": "KEY", "value": "env:HL_K", "projects": ["fw"], "refs": ["refs/heads/main"], **kw}
     )
 
 
@@ -57,12 +57,12 @@ def test_redaction_catches_raw_percent_encoded_and_each_line():
     assert r.text(multi) == "***PEM***"
 
 
-def test_redaction_catches_jigworks_tokens_and_sessions():
+def test_redaction_catches_hillab_tokens_and_sessions():
     r = Redactor()
-    t = "jwt_" + "Q" * 43
-    s = "jwsess_" + "z9" * 22
+    t = "hlt_" + "Q" * 43
+    s = "hlsess_" + "z9" * 22
     assert r.text(f"Authorization: Bearer {t} {s}") == (
-        "Authorization: Bearer ***jwt_token*** ***jwsess_token***"
+        "Authorization: Bearer ***hlt_token*** ***hlsess_token***"
     )
 
 
@@ -74,8 +74,8 @@ def test_a_stream_redactor_catches_a_value_split_across_chunks():
         out += s.flush()
         assert out == b"before ***KEY*** after", cut
     s = r.stream()
-    out = s.feed("jwt_" + "A" * 30) + s.feed("A" * 13 + " end") + s.flush()
-    assert out == b"***jwt_token*** end"
+    out = s.feed("hlt_" + "A" * 30) + s.feed("A" * 13 + " end") + s.flush()
+    assert out == b"***hlt_token*** end"
 
 
 def test_a_redacted_json_file_stays_json(tmp_path):
@@ -120,11 +120,11 @@ def test_config_refuses_literal_values_open_files_and_unbound_secrets(tmp_path):
 
 
 def test_a_secrets_variable_never_reaches_a_run(monkeypatch):
-    monkeypatch.setenv("JW_K", VALUE)
+    monkeypatch.setenv("HL_K", VALUE)
     cfg = Config(secrets=[secret()])
-    assert "JW_K" in secret_names(cfg)
-    assert "JW_K" not in run_env(cfg, trusted=True)
-    assert "JW_K" not in run_env(cfg, trusted=False)
+    assert "HL_K" in secret_names(cfg)
+    assert "HL_K" not in run_env(cfg, trusted=True)
+    assert "HL_K" not in run_env(cfg, trusted=False)
 
 
 # ------------------------------------------------------------------ store
@@ -195,7 +195,7 @@ def _git(*args: str, cwd: Path) -> str:
 @pytest.fixture
 def mirror(tmp_path, monkeypatch):
     """The coordinator's mirror of a repo with main, a feature branch and a PR head only."""
-    from jigworks.git.mirror import Mirror
+    from hillab.git.mirror import Mirror
 
     url = "https://x/fw.git"
     path = Mirror(tmp_path / "repos", url).path
@@ -254,8 +254,8 @@ def test_files_are_private_and_wiped_and_containers_get_names_only():
         where = d.dir
         m = mount_args(d)
         assert m["ro_mounts"] == {where: CONTAINER_DIR}
-        from jigworks.plan.models import ContainerRuntime
-        from jigworks.station.container import ContainerEngine
+        from hillab.plan.models import ContainerRuntime
+        from hillab.station.container import ContainerEngine
 
         eng = ContainerEngine(ContainerRuntime(image="img"), which={"docker": "/bin/docker"}.get)
         argv = eng.run_argv(["true"], env=m["env"], ro_mounts=m["ro_mounts"])
@@ -267,7 +267,7 @@ def test_files_are_private_and_wiped_and_containers_get_names_only():
 
 # ------------------------------------------------------------------ the worker's own check
 def worker_jobs(tmp_path, **kw):
-    from jigworks.service.workers.jobs import AgentJobs
+    from hillab.service.workers.jobs import AgentJobs
 
     return AgentJobs(
         Home(tmp_path / "wh").ensure(), [], lambda d: tmp_path / d, runs=["sims"], **kw
@@ -297,7 +297,7 @@ BODY = {
     ],
 )
 def test_a_worker_refuses_secrets_for_an_untrusted_or_sandboxed_job(tmp_path, body, kw, why):
-    from jigworks.service.workers.jobs import JobError
+    from hillab.service.workers.jobs import JobError
 
     jobs = worker_jobs(tmp_path, **kw)
     with pytest.raises(JobError) as e:
@@ -308,8 +308,8 @@ def test_a_worker_refuses_secrets_for_an_untrusted_or_sandboxed_job(tmp_path, bo
 
 
 def test_a_worker_refuses_over_http_with_a_stable_code(tmp_path):
-    from jigworks.remote.agent import Agent, create_agent_app
-    from jigworks.station.inventory import Inventory
+    from hillab.remote.agent import Agent, create_agent_app
+    from hillab.station.inventory import Inventory
 
     jobs = worker_jobs(tmp_path)
     agent = Agent(
@@ -332,10 +332,10 @@ def test_a_worker_takes_the_values_out_of_the_body(tmp_path):
     assert VALUE not in repr(got)
 
 
-# ------------------------------------------------------------------ jigworks secret
+# ------------------------------------------------------------------ hillab secret
 @pytest.mark.plugin("secrets")
 def test_secret_set_reads_stdin_never_an_argument_and_is_audited(tmp_path):
-    from jigworks.cli import app
+    from hillab.cli import app
 
     h = Home(tmp_path / "h").ensure()
     (h.root / "config.yaml").write_text("audit: {enabled: false}\n")  # the capture's, here
@@ -362,8 +362,8 @@ def test_secret_set_reads_stdin_never_an_argument_and_is_audited(tmp_path):
 
 
 def test_a_secret_that_cant_be_audited_isnt_set(tmp_path):
-    from jigworks.principal import local
-    from jigworks.service.secrets.manage import set_secret
+    from hillab.principal import local
+    from hillab.service.secrets.manage import set_secret
 
     class Down:
         def write(self, event, required):
@@ -385,10 +385,10 @@ def test_a_secret_that_cant_be_audited_isnt_set(tmp_path):
 # ------------------------------------------------------------------ the API
 @pytest.mark.plugin("secrets")
 def test_the_api_lists_sets_and_removes_but_never_returns_a_value(tmp_path, monkeypatch):
-    from jigworks.api.app import create_app
-    from jigworks.api.tokens import TokenRegistry
+    from hillab.api.app import create_app
+    from hillab.api.tokens import TokenRegistry
 
-    monkeypatch.setenv("JW_K", VALUE)
+    monkeypatch.setenv("HL_K", VALUE)
     h = Home(tmp_path / "h").ensure()
     cfg = Config(repos=[RepoConfig(url="https://x/fw.git")], secrets=[secret()])
     daemon = SimpleNamespace(home=h, config=cfg)
@@ -435,8 +435,8 @@ def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
     that one's secrets, nor read the list beyond where they are a developer."""
     from datetime import UTC, datetime
 
-    from jigworks import policy
-    from jigworks.home import (
+    from hillab import policy
+    from hillab.home import (
         ApiConfig,
         AuthConfig,
         Config,
@@ -444,13 +444,13 @@ def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
         RepoConfig,
         RolesConfig,
     )
-    from jigworks.principal import Principal
-    from jigworks.service.auth import roles
+    from hillab.principal import Principal
+    from hillab.service.auth import roles
 
     cfg = Config(
         api=ApiConfig(listen="127.0.0.1:8780"),
         auth=AuthConfig(
-            public_url="https://jw.example",
+            public_url="https://hl.example",
             providers=[
                 ProviderConfig(
                     name="github", kind="github", client_id="x", allow={"users": ["max"]}
@@ -507,15 +507,15 @@ def test_a_refused_secret_set_or_remove_is_audited_as_refused(tmp_path):
 
     from fastapi import FastAPI
 
-    from jigworks.home import ApiConfig, AuthConfig, ProviderConfig, RolesConfig
-    from jigworks.principal import Principal
-    from jigworks.service.auth import roles
-    from jigworks.service.secrets import routes as secrets_routes
+    from hillab.home import ApiConfig, AuthConfig, ProviderConfig, RolesConfig
+    from hillab.principal import Principal
+    from hillab.service.auth import roles
+    from hillab.service.secrets import routes as secrets_routes
 
     cfg = Config(
         api=ApiConfig(listen="127.0.0.1:8780"),
         auth=AuthConfig(
-            public_url="https://jw.example",
+            public_url="https://hl.example",
             providers=[
                 ProviderConfig(
                     name="github", kind="github", client_id="x", allow={"users": ["max"]}
@@ -568,7 +568,7 @@ def test_a_refused_secret_set_or_remove_is_audited_as_refused(tmp_path):
 def test_a_yocto_builds_last_log_for_the_next_build_is_redacted(tmp_path):
     """The copy a Yocto work dir keeps (shared with the next build there) of a build with
     secrets (review: secrets #7a)."""
-    from jigworks.build import runner
+    from hillab.build import runner
 
     log = tmp_path / "build.log"
     log.write_text(f"before\nusing {VALUE}\nERROR: x do_compile: failed\n")
@@ -585,15 +585,15 @@ def test_a_killed_daemons_secrets_dirs_are_swept_and_a_live_ones_kept(tmp_path):
     import os
     import time
 
-    from jigworks.secrets.leftovers import sweep_temp
+    from hillab.secrets.leftovers import sweep_temp
 
     with delivered([Delivery("CERT", VALUE, "file")]) as given:
-        assert given.dir is not None and given.dir.name.startswith(f"jw-secrets-{os.getpid()}-")
+        assert given.dir is not None and given.dir.name.startswith(f"hl-secrets-{os.getpid()}-")
     dead = subprocess.Popen(["true"])
     dead.wait()
-    stale = tmp_path / f"jw-secrets-{dead.pid}-abc"
-    live = tmp_path / f"jw-secrets-{os.getpid()}-abc"
-    young, old = tmp_path / "jw-secrets-legacy1", tmp_path / "jw-secrets-legacy2"
+    stale = tmp_path / f"hl-secrets-{dead.pid}-abc"
+    live = tmp_path / f"hl-secrets-{os.getpid()}-abc"
+    young, old = tmp_path / "hl-secrets-legacy1", tmp_path / "hl-secrets-legacy2"
     for d in (stale, live, young, old):
         d.mkdir()
         (d / "CERT").write_text(VALUE)
@@ -607,9 +607,9 @@ def test_a_test_that_runs_where_its_build_ran_waits_for_that_worker_to_take_its_
 ):
     """``ptest``/``oeqa`` tests run on their build's worker: with ``execution.local: false``
     that worker's taking the secrets is checked too (review: secrets #4)."""
-    from jigworks.home import ExecutionConfig
-    from jigworks.remote.workerclient import WorkerClient
-    from jigworks.sched.engine import Engine
+    from hillab.home import ExecutionConfig
+    from hillab.remote.workerclient import WorkerClient
+    from hillab.sched.engine import Engine
 
     cfg = Config(execution=ExecutionConfig(local=False))
     agents = [WorkerClient("w1", "http://x", "k", ["yocto"], [], ["sims"], None, False, False)]
@@ -645,13 +645,13 @@ def test_a_workers_start_removes_its_recordless_attempts_and_dead_secrets_dirs(
     secrets' directories outlive it. Both go when the worker starts again."""
     import tempfile
 
-    from jigworks.service.workers.jobs import AgentJobs
+    from hillab.service.workers.jobs import AgentJobs
 
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
     (tmp_path / "tmp").mkdir()
     dead = subprocess.Popen(["true"])
     dead.wait()
-    stale = tmp_path / "tmp" / f"jw-secrets-{dead.pid}-abc"
+    stale = tmp_path / "tmp" / f"hl-secrets-{dead.pid}-abc"
     stale.mkdir()
     (stale / "CERT").write_text(VALUE)
     home = Home.resolve(tmp_path / "home").ensure()
@@ -669,8 +669,8 @@ def test_a_workers_start_removes_its_recordless_attempts_and_dead_secrets_dirs(
 def test_a_workers_start_removes_an_attempt_killed_between_its_record_and_redaction(tmp_path):
     """A worker killed after the test wrote record.json but before the redaction pass: the
     attempt has a record, but its mark is still there, so the next start removes it."""
-    from jigworks.secrets.leftovers import mark_worker_attempt
-    from jigworks.service.workers.jobs import AgentJobs
+    from hillab.secrets.leftovers import mark_worker_attempt
+    from hillab.service.workers.jobs import AgentJobs
 
     home = Home.resolve(tmp_path / "home").ensure()
     jobs = AgentJobs(home, [], lambda d: None, runs=["sims"])
@@ -691,18 +691,18 @@ def test_a_workers_start_removes_an_attempt_killed_between_its_record_and_redact
 
 @pytest.mark.plugin("workers")
 def test_the_worker_command_recovers_before_it_takes_jobs(tmp_path, monkeypatch):
-    """R-S3: ``jigworks worker`` runs the start-up recovery (before serving anything)."""
-    from jigworks.cli import app
-    from jigworks.service.workers.jobs import AgentJobs
+    """R-S3: ``hillab worker`` runs the start-up recovery (before serving anything)."""
+    from hillab.cli import app
+    from hillab.service.workers.jobs import AgentJobs
 
     called = []
     monkeypatch.setattr(AgentJobs, "recover", lambda self: called.append(self.root) or [])
-    monkeypatch.delenv("JIGWORKS_AGENT_TOKEN", raising=False)
+    monkeypatch.delenv("HILLAB_AGENT_TOKEN", raising=False)
     home = tmp_path / "home"
     r = CliRunner().invoke(
         app, ["worker", "--coordinator", "http://127.0.0.1:1", "--home", str(home)]
     )
-    assert r.exit_code == 2 and "JIGWORKS_AGENT_TOKEN" in r.output  # stops after recovering
+    assert r.exit_code == 2 and "HILLAB_AGENT_TOKEN" in r.output  # stops after recovering
     assert called == [home.resolve() / "agent" / "jobs"]
 
 
@@ -716,7 +716,7 @@ def test_a_secrets_refs_must_be_full_ref_patterns(pattern):
 
 
 def test_a_short_ref_pattern_matches_nothing_and_a_runs_ref_is_one_full_ref():
-    from jigworks.service.secrets.binding import full_refs, ref_matches
+    from hillab.service.secrets.binding import full_refs, ref_matches
 
     assert not ref_matches(["main"], "refs/tags/main")
     assert not ref_matches(["main"], "refs/heads/main")
@@ -733,11 +733,11 @@ def test_a_short_ref_pattern_matches_nothing_and_a_runs_ref_is_one_full_ref():
 
 @pytest.mark.plugin("secrets")
 def test_secret_set_refuses_a_short_ref(tmp_path):
-    """R-S4: ``jigworks secret set --ref main`` (and the API's set) is refused."""
-    from jigworks.cli import app
-    from jigworks.principal import local
-    from jigworks.service.secrets.manage import set_secret
-    from jigworks.service.secrets.store import StoreError
+    """R-S4: ``hillab secret set --ref main`` (and the API's set) is refused."""
+    from hillab.cli import app
+    from hillab.principal import local
+    from hillab.service.secrets.manage import set_secret
+    from hillab.service.secrets.store import StoreError
 
     h = Home.resolve(tmp_path / "home").ensure()
     with pytest.raises(StoreError, match="isn't a full ref"):

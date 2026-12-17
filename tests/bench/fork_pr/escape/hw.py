@@ -10,7 +10,7 @@ import json
 
 import escape_probes as probes  # beside this file (the runner puts it on the path)
 
-from jigworks import phase, test
+from hillab import phase, test
 
 
 def _attempt(name: str):

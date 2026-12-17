@@ -13,11 +13,11 @@ import json
 
 import pytest
 
-from jigworks.home import Config, HealthConfig
-from jigworks.plan.compile import Filters
-from jigworks.sched import holds
-from jigworks.sched import job_attempts as attempts_mod
-from jigworks.sched.engine import Engine, RunRequest
+from hillab.home import Config, HealthConfig
+from hillab.plan.compile import Filters
+from hillab.sched import holds
+from hillab.sched import job_attempts as attempts_mod
+from hillab.sched.engine import Engine, RunRequest
 from tests.conftest import REMOTE
 from tests.helpers.sandbox import engine_kwargs
 
@@ -32,7 +32,7 @@ SECOND = """\
 """
 
 FAILING = """\
-from jigworks import phase, test
+from hillab import phase, test
 
 
 @phase
@@ -63,7 +63,7 @@ def attempts(monkeypatch):
 
 
 def _plan(project, *, share: bool = True, second: str = "tests/smoke.py:test") -> None:
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     text = plan.read_text().replace(
         "    entry: tests/smoke.py:test\n",
         f"    entry: tests/smoke.py:test\n    share_lease: {str(share).lower()}\n",

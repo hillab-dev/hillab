@@ -961,7 +961,7 @@
           "type": "integer"
         },
         "runner": {
-          "default": "jigworks",
+          "default": "hillab",
           "pattern": "^[a-z][a-z0-9_-]*$",
           "title": "Runner",
           "type": "string"
@@ -1390,7 +1390,7 @@
       "type": "object"
     }
   },
-  "$id": "https://jigworks.dev/schemas/v1/plan.schema.json",
+  "$id": "https://hillab.dev/schemas/v1/plan.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {

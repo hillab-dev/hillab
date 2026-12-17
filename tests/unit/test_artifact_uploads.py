@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.remote import artifacts
-from jigworks.remote.artifacts import Store, UploadError, file_digest, parse_range, upload
-from jigworks.remote.client import AgentClient
+from hillab.remote import artifacts
+from hillab.remote.artifacts import Store, UploadError, file_digest, parse_range, upload
+from hillab.remote.client import AgentClient
 from tests.helpers.agent import loopback_agent
 
 
@@ -232,7 +232,7 @@ def test_two_whole_file_puts_of_one_image_at_once_both_get_their_answer(fake_lab
     body unread), and the attempt broken as the station's fault (found on the bench, M6)."""
     import threading
 
-    from jigworks.remote.workerclient import send_source
+    from hillab.remote.workerclient import send_source
 
     data = os.urandom(4 * artifacts.CHUNK)
     digest = hashlib.sha256(data).hexdigest()

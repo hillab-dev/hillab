@@ -1,9 +1,9 @@
-# Hand hardware-in-the-loop tests to a Jigworks coordinator from GitHub Actions, and fail
+# Hand hardware-in-the-loop tests to a HIL Lab coordinator from GitHub Actions, and fail
 # the job if the coordinator's gate fails. Copy to .github/workflows/hil.yml in your repo.
 #
 # Needs two settings in the repo (Settings > Secrets and variables > Actions):
-#   JIGWORKS_URL    a variable: the coordinator's address, e.g. https://ci.example.com
-#   JIGWORKS_TOKEN  a secret: from `jigworks token create gh-actions -s submit -s read --project <p>`
+#   HILLAB_URL    a variable: the coordinator's address, e.g. https://ci.example.com
+#   HILLAB_TOKEN  a secret: from `hillab token create gh-actions -s submit -s read --project <p>`
 # The repo must be one of the coordinator's repos (config.yaml: repos).
 name: hil
 
@@ -20,10 +20,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install jigworks
+      - run: pip install hillab
       # The coordinator fetches the commit itself (GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA):
       # no checkout needed here. Exit code: 0 passed, 1 failed, 2 broken, 3 timed out.
-      - run: jigworks submit --timeout 60m
+      - run: hillab submit --timeout 60m
         env:
-          JIGWORKS_URL: ${{ vars.JIGWORKS_URL }}
-          JIGWORKS_TOKEN: ${{ secrets.JIGWORKS_TOKEN }}
+          HILLAB_URL: ${{ vars.HILLAB_URL }}
+          HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}

@@ -6,7 +6,7 @@ refused; reads of its own lab must still work. Run it from any host that reaches
     python tests/bench/lab_boundary.py --url http://127.0.0.1:8780 \\
         --lab my-bench=~/tokens/my-bench-admin --lab guest-bench=~/tokens/guest-bench-admin
 
-The tokens are lab admins' with no project (``jigworks token create guest-admin -s lab -s read
+The tokens are lab admins' with no project (``hillab token create guest-admin -s lab -s read
 --lab guest-bench``): a token that lists a project sees that project's runs whole, the other
 lab's jobs included.
 
@@ -21,11 +21,11 @@ For each lab A and the other lab B, with A's token:
 
 The positive controls are reads only, never a change: A's token lists its own stations, reads
 one's events, and reads a job of its own lab with its console. Refusals that change something
-are audited (``outcome: refused``): they show in ``jigworks audit``.
+are audited (``outcome: refused``): they show in ``hillab audit``.
 
 ``--listeners`` (on an agent's host, as root to see every process): the TCP listeners of
-Jigworks processes (``ss -ltnp``) must be on loopback only, as agents accept no inbound
-connections. Others (sshd, say) are listed as not Jigworks.
+HIL Lab processes (``ss -ltnp``) must be on loopback only, as agents accept no inbound
+connections. Others (sshd, say) are listed as not HIL Lab.
 
 Writes ``--out`` (JSON) and a text report beside it; exit 0 when every check passed.
 """
@@ -370,25 +370,25 @@ def read_cmdline(pid: int, proc: Path = Path("/proc")) -> str:
     return " ".join(a.decode(errors="replace") for a in raw.split(b"\0") if a)
 
 
-def is_jigworks(name: str, cmdline: str) -> bool:
-    """A Jigworks process: ``jigworks`` itself, or a python running it."""
+def is_hillab(name: str, cmdline: str) -> bool:
+    """A HIL Lab process: ``hillab`` itself, or a python running it."""
     return (
-        "jigworks" in name.lower()
-        or bool(re.search(r"(^|[/\s])jigworks(\s|$)", cmdline))
-        or ("-m jigworks" in cmdline)
+        "hillab" in name.lower()
+        or bool(re.search(r"(^|[/\s])hillab(\s|$)", cmdline))
+        or ("-m hillab" in cmdline)
     )
 
 
 def listeners_verdict(
     listeners: list[dict[str, Any]], cmdline: Callable[[int], str]
 ) -> dict[str, Any]:
-    """Each listener as ``jigworks``, ``other`` or ``unknown`` (no process shown: not root).
-    Fails on a Jigworks listener off loopback; inconclusive on an unknown one off loopback."""
+    """Each listener as ``hillab``, ``other`` or ``unknown`` (no process shown: not root).
+    Fails on a HIL Lab listener off loopback; inconclusive on an unknown one off loopback."""
     rows = []
     for li in listeners:
         procs = li["procs"]
-        jw = [p for p in procs if is_jigworks(p["name"], cmdline(p["pid"]))]
-        owner = "jigworks" if jw else ("other" if procs else "unknown")
+        hl = [p for p in procs if is_hillab(p["name"], cmdline(p["pid"]))]
+        owner = "hillab" if hl else ("other" if procs else "unknown")
         rows.append(
             {
                 **li,
@@ -397,7 +397,7 @@ def listeners_verdict(
                 "cmd": [cmdline(p["pid"]) or p["name"] for p in procs],
             }
         )
-    bad = [r for r in rows if r["owner"] == "jigworks" and not r["loopback"]]
+    bad = [r for r in rows if r["owner"] == "hillab" and not r["loopback"]]
     unknown = [r for r in rows if r["owner"] == "unknown" and not r["loopback"]]
     verdict = "fail" if bad else "inconclusive" if unknown else "pass"
     return {"verdict": verdict, "listeners": rows, "exposed": bad, "unknown": unknown}
@@ -436,9 +436,7 @@ def render(report: dict[str, Any]) -> str:
         if li.get("error"):
             out.append(f"  {li['error']}")
         for r in li.get("listeners", []):
-            where = (
-                "loopback" if r["loopback"] else "EXPOSED" if r["owner"] == "jigworks" else "any"
-            )
+            where = "loopback" if r["loopback"] else "EXPOSED" if r["owner"] == "hillab" else "any"
             who = ", ".join(r["cmd"]) or "(process not shown: run as root)"
             out.append(f"  {r['owner']:<9} {r['local']:<28} {where:<9} {who[:100]}")
         out.append("")

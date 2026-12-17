@@ -12,10 +12,10 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.cli import app as cli
-from jigworks.home import (
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.cli import app as cli
+from hillab.home import (
     ApiConfig,
     AuthConfig,
     Config,
@@ -25,14 +25,14 @@ from jigworks.home import (
     RepoConfig,
     RolesConfig,
 )
-from jigworks.plan.compile import Filters
-from jigworks.records import history as h
-from jigworks.records.index import Index
-from jigworks.sched import holds
-from jigworks.sched.client import DaemonClient, DaemonError
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.util.timefmt import iso, utcnow
+from hillab.plan.compile import Filters
+from hillab.records import history as h
+from hillab.records.index import Index
+from hillab.sched import holds
+from hillab.sched.client import DaemonClient, DaemonError
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import Engine, RunRequest
+from hillab.util.timefmt import iso, utcnow
 from tests.integration.test_labs import two_labs  # noqa: F401  (a fixture)
 from tests.integration.test_lease_reuse import _plan
 from tests.unit.test_route_policy import Sessions, person
@@ -56,7 +56,7 @@ def config() -> Config:
         health=HealthConfig(canary_idle=None),
         api=ApiConfig(listen=f"127.0.0.1:{_free_port()}"),  # login needs a TCP listener
         auth=AuthConfig(
-            public_url="https://jw.example",
+            public_url="https://hl.example",
             admins=["github:root"],
             providers=[
                 ProviderConfig(
@@ -112,7 +112,7 @@ def hw(rec):
 
 def as_person(world, login: str) -> tuple[TestClient, dict[str, str]]:
     world.d.sessions = Sessions(person(login, world.cfg))
-    return TestClient(create_app(world.d, tcp=True)), {"Authorization": "Bearer jwsess_x"}
+    return TestClient(create_app(world.d, tcp=True)), {"Authorization": "Bearer hlsess_x"}
 
 
 def as_token(world, scopes: list[str], **kw) -> tuple[TestClient, dict[str, str]]:
@@ -257,7 +257,7 @@ def test_cli_json_is_the_same_locally_and_over_the_api(world, home, monkeypatch)
         return r.json()
 
     monkeypatch.setattr(DaemonClient, "get", get)
-    monkeypatch.setenv("JIGWORKS_TOKEN", secret)
+    monkeypatch.setenv("HILLAB_TOKEN", secret)
     runner = CliRunner()
     now = utcnow()
     window = ["--since", iso(now - timedelta(hours=1)), "--until", iso(now + timedelta(minutes=5))]

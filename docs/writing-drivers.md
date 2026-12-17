@@ -1,16 +1,16 @@
 # Writing drivers
 
-A driver gives Jigworks one capability of a bench device: power, a console, flashing, GPIO
-lines, a meter, or any other instrument. Jigworks's own drivers and other packages' are found
-the same way, so you can add one for your bench without changing Jigworks
+A driver gives HIL Lab one capability of a bench device: power, a console, flashing, GPIO
+lines, a meter, or any other instrument. HIL Lab's own drivers and other packages' are found
+the same way, so you can add one for your bench without changing HIL Lab
 ([decision 0021](decisions/0021-open-drivers.md)). The worked example is
-[`examples/driver-shelly`](https://github.com/jigworks-dev/jigworks/tree/main/examples/driver-shelly),
+[`examples/driver-shelly`](https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly),
 a smart plug's power and meter in a package of their own.
 
 ## Slots
 
-Each driver fills one **slot**. The slot says what Jigworks calls on it
-(`jigworks.station.drivers.slots`):
+Each driver fills one **slot**. The slot says what HIL Lab calls on it
+(`hillab.station.drivers.slots`):
 
 | Slot | Methods | Inventory | Reached in a test as |
 | --- | --- | --- | --- |
@@ -27,8 +27,8 @@ generator): it has no fixed methods, and a test calls what its driver has.
 ## A driver class
 
 ```python
-from jigworks.placement import Requirement
-from jigworks.station.drivers.base import ActionLog, DriverError
+from hillab.placement import Requirement
+from hillab.station.drivers.base import ActionLog, DriverError
 
 
 class RelayPower:
@@ -59,13 +59,13 @@ class RelayPower:
 
 * **`slot` and `name`** say what it is. The inventory names it by `name` under the slot:
   `power: { driver: relay, port: /dev/ttyACM0, channel: 3 }`.
-* **Settings are the constructor's keyword arguments.** Jigworks checks an inventory's settings
+* **Settings are the constructor's keyword arguments.** HIL Lab checks an inventory's settings
   against them when it loads: a bad value or a missing setting stops it loading, with the
   station, driver and setting named; a setting the driver doesn't have is ignored with a
   warning. For a richer schema, give the class a `Settings` pydantic model instead; give it
   `model_config = ConfigDict(extra="forbid")` to keep that warning, or an unknown setting
   reaches the constructor and the driver fails to open (`bad_config`).
-* **What Jigworks passes besides settings:** `actions` (the action log every attempt keeps;
+* **What HIL Lab passes besides settings:** `actions` (the action log every attempt keeps;
   track each operation in it), `exec_` (runs a tool and returns its output; tests replace it),
   `log_path` (a console's log file) and `serial` (the device's serial number), each only if the
   constructor names it.
@@ -74,7 +74,7 @@ class RelayPower:
 * **`requires(settings)`** (optional) says what the host must have: a tool on `PATH`, device
   access (`serial`, `usb`, `probe`, `gpio`), an OS. Scheduling uses it to place jobs, and
   `lab check` reports what's missing.
-* **`self_check()`** (optional) runs in `jigworks lab check`.
+* **`self_check()`** (optional) runs in `hillab lab check`.
 * A flash driver may have a classmethod **`files(files)`** returning the image files it reads,
   so a remote flash uploads only those.
 
@@ -82,7 +82,7 @@ class RelayPower:
 
 Raise `DriverError(message, code=...)` with a stable code. The code decides whether a failure is
 the lab's (`station`: the job is retried on a sibling board and the run doesn't turn red), the
-code's, or the test's. Jigworks's own codes (`device_gone`, `power_failed`, `flash_failed`, ...)
+code's, or the test's. HIL Lab's own codes (`device_gone`, `power_failed`, `flash_failed`, ...)
 mean what they mean; a code of your own is the station's fault unless `diagnoses` says
 otherwise:
 
@@ -93,15 +93,15 @@ diagnoses = {
 }
 ```
 
-The kind is `station`, `code`, `test` or `info`. A driver that gives one of Jigworks's own codes
+The kind is `station`, `code`, `test` or `info`. A driver that gives one of HIL Lab's own codes
 another meaning doesn't load.
 
 ## Packaging
 
-Register each driver in the `jigworks.drivers` entry-point group as `<slot>.<name>`:
+Register each driver in the `hillab.drivers` entry-point group as `<slot>.<name>`:
 
 ```toml
-[project.entry-points."jigworks.drivers"]
+[project.entry-points."hillab.drivers"]
 "power.relay" = "my_bench_drivers:RelayPower"
 "instrument.thermometer" = "my_bench_drivers:Thermometer"
 ```
@@ -110,8 +110,8 @@ Install the package where the station is served: on the agent's host for a remot
 (the coordinator doesn't need it), or on the coordinator for a station it serves itself. Then:
 
 ```sh
-jigworks lab drivers        # lists it, with its package and version
-jigworks lab check          # opens it on every station that uses it
+hillab lab drivers        # lists it, with its package and version
+hillab lab check          # opens it on every station that uses it
 ```
 
 Restart the agent after installing, so it reports the new drivers. A station naming a driver
@@ -144,6 +144,6 @@ have the driver installed.
 
 Test against a simulated device where you can: the Shelly package runs a small HTTP server
 that answers like the plug. To check a station end to end, give the station your driver in a
-test inventory and open it with `jigworks.station.handle.open_station`. Jigworks's own test
+test inventory and open it with `hillab.station.handle.open_station`. HIL Lab's own test
 helper `tests.helpers.agent.loopback_agent` runs an agent in the test's process, so the same
 test can go through the generic call. The Shelly package's tests do all three.

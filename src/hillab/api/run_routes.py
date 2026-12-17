@@ -1,0 +1,447 @@
+"""Status (and the agents it shows), the live event stream, runs and jobs: the run list, a run's jobs, events, records and attachments; submitting, reproducing, overriding and approving."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse, StreamingResponse
+
+from hillab import policy
+from hillab.api import visibility
+from hillab.api.access import Access
+from hillab.api.models import (
+    ApproveRequest,
+    OverrideRequest,
+    ReproRequest,
+    RunEvents,
+    SubmitRequest,
+    SubmitResponse,
+)
+from hillab.policy import restricted
+from hillab.principal import Principal
+from hillab.records.models import RunRecord, TestRecord
+from hillab.util.urls import norm_url
+
+if TYPE_CHECKING:
+    from hillab.sched.daemon import Daemon
+
+
+def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
+    r = APIRouter()
+    who = acc.who
+    run_json = acc.run_json
+    job_row = acc.job_row
+    attempt_dir = acc.attempt_dir
+    forbid = acc.forbid
+    station_lab = acc.station_lab
+    visible_jobs = acc.visible_jobs
+    visible_run = acc.visible_run
+    check_job = acc.check_job
+    check_project = acc.check_project
+    read = acc.read
+    submit_scope = acc.submit_scope
+    rerun_scope = acc.rerun_scope
+    approve_scope = acc.approve_scope
+    override_scope = acc.override_scope
+    cancel_scope = Depends(acc.need("submit", refused="run.cancelled"))
+
+    # -------------------------------------------------------------- reads
+    @r.get("/status")
+    def status(token: Principal = read) -> dict[str, Any]:
+        """The queue, running jobs, stations, active leases and agents (those the token sees)."""
+        st = daemon.status()
+        if not restricted(token):
+            return st
+
+        def run_visible(row: dict[str, Any]) -> bool:
+            req = json.loads(row.get("request") or "{}")
+            return policy.may(token, "read", project=daemon.config.project_of(req.get("repo")))
+
+        def share_seen(v: dict[str, Any]) -> dict[str, Any]:
+            """A project's share, on the labs the token sees only (as the stations list)."""
+            labs = {
+                lab: s
+                for lab, s in v["labs"].items()
+                if policy.may(token, "read", lab=lab, config=daemon.config)
+            }
+            return {**v, "labs": labs, "usage_s": round(sum(labs.values()), 1)}
+
+        from hillab.sched.projects import LOCAL
+
+        queue = [q for q in st["queue"] if run_visible(q)]
+        shown = {q["run_id"] for q in queue}
+        out: dict[str, Any] = {
+            "queue": queue,
+            "running": [r for r in st["running"] if r in shown],
+            "stations": {
+                s: v for s, v in st["stations"].items() if visibility.sees_station(daemon, token, s)
+            },
+            "leases": [
+                x
+                for x in st["leases"]
+                if visibility.sees_station(daemon, token, x.get("station_id"))
+            ],
+            "agents": {
+                n: a
+                for n, a in st["agents"].items()
+                if token.labs is None
+                or any(visibility.sees_station(daemon, token, s) for s in a["stations"])
+            },
+        }
+        if "share" in st:  # the fairshare plug-in's
+            out["share"] = {
+                **st["share"],
+                "projects": {
+                    name: share_seen(v)
+                    for name, v in st["share"]["projects"].items()
+                    if policy.may(token, "read", project=None if name == LOCAL else name)
+                },
+            }
+        return out
+
+    @r.get("/me")
+    def me(token: Principal = read) -> dict[str, Any]:
+        """Who the caller is and where it may act: for each action the dashboard offers
+        (``submit``: cancel a run; ``station.operate``: drain, undrain, requalify), whether it
+        may anywhere, and the projects and labs it may in (null: all)."""
+        labs = sorted(
+            {daemon.station_lab(s) or "" for s in (daemon.stations.info if daemon.stations else {})}
+            - {""}
+        )
+        may: dict[str, Any] = {}
+        for action in ("submit", "station.operate"):
+            v = policy.visible(token, action, config=daemon.config, labs=labs)
+            may[action] = {
+                "any": policy.may(token, action),
+                "projects": list(v.projects) if v.projects is not None else None,
+                "labs": list(v.labs) if v.labs is not None else None,
+            }
+        return {"kind": token.kind, "name": token.name, "may": may}
+
+    @r.get("/runs")
+    def runs(
+        limit: int = Query(50, le=500),
+        project: str | None = None,
+        token: Principal = read,
+    ) -> list[dict[str, Any]]:
+        """Recent runs, newest first (those the token sees). ``project``: a policy project's
+        runs (its repos'), not a plan's name."""
+        assert daemon.index is not None
+        from hillab.records.history import repos_of
+
+        repos = repos_of(daemon.index, daemon.config, project) if project else None
+        if not restricted(token):
+            return daemon.index.runs(limit=limit, repos=repos)
+        out = []
+        for row in daemon.index.runs(limit=500, repos=repos):
+            if visible_jobs(token, row) != set():
+                out.append(row)
+            if len(out) >= limit:
+                break
+        return out
+
+    @r.get("/runs/{run_id}", response_model=RunRecord)
+    def run(run_id: str, token: Principal = read) -> dict[str, Any]:
+        """A run record: outcome, jobs, gates. A token that sees only some of its jobs (a lab's
+        admin) gets those, and no gates."""
+        rec, jobs = visible_run(token, run_id)
+        if jobs is None:
+            return rec
+        return {**rec, "jobs": [j for j in rec["jobs"] if j["job_id"] in jobs], "gates": []}
+
+    @r.get("/runs/{run_id}/jobs")
+    def run_jobs(run_id: str, token: Principal = read) -> list[dict[str, Any]]:
+        """A run's jobs, as indexed (status, station, attempts, timings)."""
+        assert daemon.index is not None
+        _, jobs = visible_run(token, run_id)
+        return [j for j in daemon.index.jobs(run_id) if jobs is None or j["id"] in jobs]
+
+    @r.get("/runs/{run_id}/events", response_model=RunEvents)
+    def run_events(
+        run_id: str,
+        after: int = 0,
+        wait: float = Query(10, le=30),
+        token: Principal = read,
+    ) -> RunEvents:
+        """A run's events after ``after``; waits up to ``wait`` seconds for new ones (long poll).
+        The whole run's: a token must see its project."""
+        if restricted(token) and visible_jobs(token, run_json(run_id)) is not None:
+            raise HTTPException(404, "no such run")
+        ev = daemon.logs.get(run_id)
+        if ev is None:
+            raise HTTPException(
+                404, "no events for this run (finished before this daemon started?)"
+            )
+        items, done = ev.since(after, wait)
+        return RunEvents(events=items, next=after + len(items), done=done)
+
+    @r.get("/jobs/{job_id}")
+    def job(job_id: str, token: Principal = read) -> dict[str, Any]:
+        """A job and its diagnoses."""
+        assert daemon.index is not None
+        row = job_row(job_id)
+        check_job(token, row)
+        return {**row, "diagnoses": daemon.index.diagnoses(job_id)}
+
+    @r.get("/jobs/{job_id}/record", response_model=TestRecord)
+    def job_record(
+        job_id: str, attempt: int | None = None, token: Principal = read
+    ) -> dict[str, Any]:
+        """A job's test record (the last attempt unless ``attempt`` is given)."""
+        row = job_row(job_id)
+        check_job(token, row)
+        d, _ = attempt_dir(row, attempt)
+        return json.loads((d / "record.json").read_text())
+
+    @r.get("/jobs/{job_id}/attachments")
+    def job_attachments(
+        job_id: str, attempt: int | None = None, token: Principal = read
+    ) -> dict[str, Any]:
+        """The files of a job attempt."""
+        row = job_row(job_id)
+        check_job(token, row)
+        d, n = attempt_dir(row, attempt)
+        files = sorted(
+            str(p.relative_to(d)) for p in d.rglob("*") if p.is_file() and p.name != "record.json"
+        )
+        return {"attempt": n, "attachments": files}
+
+    @r.get("/jobs/{job_id}/attachments/{name:path}")
+    def job_attachment(
+        job_id: str, name: str, attempt: int | None = None, token: Principal = read
+    ) -> FileResponse:
+        """One file of a job attempt (a console log, say)."""
+        row = job_row(job_id)
+        check_job(token, row)
+        d, _ = attempt_dir(row, attempt)
+        path = (d / name).resolve()
+        if not path.is_relative_to(d.resolve()) or not path.is_file():
+            raise HTTPException(404, "no such attachment")
+        return FileResponse(path)
+
+    # -------------------------------------------------------------- writes
+    @r.post("/runs", status_code=201, response_model=SubmitResponse)
+    def submit(body: SubmitRequest, token: Principal = submit_scope) -> SubmitResponse:
+        """Start a run: one of the daemon's repos at a ref or commit (or, locally, a plan directory)."""
+        data = body.model_dump(exclude_none=True)
+        if tcp:
+            if body.plan_root or body.inventory:
+                raise HTTPException(403, "plan_root and inventory are only accepted locally")
+            repo = next(
+                (
+                    r
+                    for r in daemon.config.repos
+                    if body.repo and norm_url(r.url) == norm_url(body.repo)
+                ),
+                None,
+            )
+            if repo is None:
+                raise HTTPException(403, "over TCP, repo must be one of the daemon's repos")
+            check_project(token, {"repo": repo.url}, "submit")
+            # The caller doesn't choose the event over TCP: a secret bound to push or tag events
+            # checks no ref ancestry, so a chosen "push" would hand it to any commit.
+            if body.event != "manual":
+                raise HTTPException(422, f"over TCP the event is always manual, not {body.event!r}")
+            data["event"] = "manual"
+            data["repo"] = repo.url
+            data["trigger"] = "api"
+            data["requested_by"] = token.name
+        elif not body.repo and not body.plan_root:
+            raise HTTPException(422, "give repo or plan_root")
+        return SubmitResponse(run_id=daemon.submit(data, principal=token))
+
+    @r.post("/jobs/{job_id}/repro", status_code=201)
+    def repro(job_id: str, body: ReproRequest, token: Principal = rerun_scope) -> dict[str, Any]:
+        """Rebuild the job's commit and rerun it, on the same station unless told otherwise."""
+        from hillab.sched.repro import ReproError
+
+        # It runs the project's code again: the project's token may, and so may the admin of
+        # the lab it ran in, on that lab's stations.
+        row = job_row(job_id)
+        ran_in = daemon.station_lab(row["station_id"]) if row.get("station_id") else None
+        if token.kind == "person" and not policy.is_admin(token):
+            # a developer of the project; or the admin of the lab it ran in, on that lab's
+            # stations (decision 0016, section 4.1)
+            run = run_json(row["run_id"])
+            if not policy.may(token, "rerun", project=visibility.project_of(daemon, run)):
+                if body.any_station or ran_in is None or not policy.lab_jobs(token, ran_in):
+                    check_project(token, run, "rerun")
+                target = body.station or row.get("station_id") or ""
+                lab = daemon.station_lab(target.replace("~", "/"))
+                if lab is None:
+                    raise HTTPException(404, f"no station {target}")
+                if not policy.lab_jobs(token, lab):
+                    raise forbid(token, f"lab {lab!r}")
+        elif token.labs is not None:
+            if body.any_station:
+                raise forbid(token, "any station (it's restricted to labs; name one)")
+            station_lab(token, body.station or row.get("station_id") or "", "rerun")
+            if ran_in not in token.labs:
+                check_project(token, run_json(row["run_id"]), "rerun")
+        else:
+            check_project(token, run_json(row["run_id"]), "rerun")
+
+        try:
+            return daemon.repro(
+                job_id,
+                by=who(token, body.by),
+                station=body.station,
+                any_station=body.any_station,
+                principal=token,  # the audited actor (stream DAEMON adds the parameter)
+            )
+        except ReproError as e:
+            raise HTTPException(409 if "approve" in str(e) else 404, str(e)) from e
+
+    @r.post("/runs/{run_id}/cancel")
+    def cancel(run_id: str, token: Principal = cancel_scope) -> dict[str, Any]:
+        """Cancel a queued or running run (decision 0023): queued, it leaves the queue; running,
+        its jobs stop and end ``skipped`` (``cancelled``), and each station gets its known-good
+        image back. The run ends ``incomplete``. 409 when it has already finished."""
+        run_rec = run_json(run_id)  # 404 for unknown (or malformed) ids
+        try:
+            check_project(token, run_rec, "submit")
+        except HTTPException as e:
+            from hillab.audit import Subject
+
+            policy.audit_refused(
+                "run.cancelled",
+                token,
+                Subject("run", run_id),
+                visibility.project_of(daemon, run_rec),
+                str(e.detail),
+            )
+            raise
+        try:
+            result = daemon.cancel_run(run_id, by=who(token, None), principal=token)
+        except KeyError:
+            raise HTTPException(404, "no such run") from None
+        if result == "finished":
+            raise HTTPException(409, f"run {run_id} has already finished")
+        return {"ok": True, "run_id": run_id, "result": result}
+
+    @r.post("/runs/{run_id}/override")
+    def override(
+        run_id: str, body: OverrideRequest, token: Principal = override_scope
+    ) -> dict[str, Any]:
+        """Publish a run the lab blocked as success, with who and why; refused if any failure
+        is the code's or the test's."""
+        import getpass
+
+        from hillab.records.override import OverrideRefused
+
+        run_rec = run_json(run_id)  # 404 for unknown (or malformed) ids
+        if not policy.may_override(token, run_rec, daemon.config):
+            from hillab.audit import Subject
+
+            project = visibility.project_of(daemon, run_rec)
+            err = forbid(token, f"project {project!r}" if project else "a local directory's runs")
+            policy.audit_refused(
+                "run.overridden", token, Subject("run", run_id), project, str(err.detail)
+            )
+            raise err
+        by = token.name if tcp else (body.by or getpass.getuser())
+        try:
+            run = daemon.override(run_id, by=by, reason=body.reason, principal=token)
+        except OverrideRefused as e:
+            raise HTTPException(409, "override refused: " + "; ".join(e.reasons)) from e
+        return run.model_dump()
+
+    @r.post("/approvals")
+    def approve(body: ApproveRequest, token: Principal = approve_scope) -> dict[str, Any]:
+        """Approve an untrusted commit (a fork PR head): its hardware jobs run (D17)."""
+        import getpass
+
+        from hillab.sched.approvals import ApprovalError, ApprovalForbidden
+
+        by = token.name if tcp else (body.by or getpass.getuser())
+        try:
+            return daemon.approve(
+                body.commit,
+                repo=body.repo,  # stream DAEMON: refuses a commit waiting in more than one repo
+                by=by,
+                via="api" if tcp else "cli",
+                may=lambda repo: policy.may_approve(token, repo, daemon.config),
+                principal=token,
+            )
+        except ApprovalForbidden as e:
+            raise HTTPException(403, str(e)) from e
+        except ApprovalError as e:
+            raise HTTPException(409, str(e)) from e
+
+    def registered(token: Principal) -> dict[str, dict[str, Any]]:
+        """Every registration the token sees, with its link health: agents and workers."""
+        return (
+            status(token)["agents"]
+            if not token.local
+            else {n: daemon.agent_json(n, a) for n, a in sorted(daemon.agents.items())}
+        )
+
+    @r.get("/agents")
+    def agents(token: Principal = read) -> dict[str, Any]:
+        """Registered agents (they serve stations) and their link health: those serving the
+        token's labs. A worker that serves no station is under ``/workers``."""
+        return {
+            n: a
+            for n, a in registered(token).items()
+            if a.get("stations") or not (a.get("builds") or a.get("runs"))
+        }
+
+    @r.get("/workers")
+    def workers(token: Principal = read) -> dict[str, Any]:
+        """Registered workers (they take builds, tests or simulations; decision 0015) and their
+        link health. One that also serves stations is under ``/agents`` too."""
+        return {n: a for n, a in registered(token).items() if a.get("builds") or a.get("runs")}
+
+    @r.get("/events", response_class=StreamingResponse)
+    async def events(request: Request, token: Principal = read) -> StreamingResponse:
+        """The lab's changes as server-sent events (decision 0023): a ``snapshot`` first, then
+        ``station``, ``agent``, ``queue``, ``run`` and ``job`` events, each showing what the
+        route it comes from would show the token. Reconnecting starts with a new snapshot."""
+        import asyncio
+        import time
+
+        from hillab.api import events as ev
+
+        def snapshot() -> dict[str, Any]:
+            st = status(token)
+            jobs: dict[str, list[dict[str, Any]]] = {}
+            for run_id in st["running"]:
+                log = daemon.logs.get(run_id)
+                if log is None:
+                    continue
+                if restricted(token):
+                    try:
+                        if visible_jobs(token, run_json(run_id)) is not None:
+                            continue  # part of the run: its finished jobs come with /runs
+                    except HTTPException:
+                        continue
+                jobs[run_id] = ev.live_jobs(list(log.events))
+            recent = runs(limit=ev.RECENT_RUNS, project=None, token=token)
+            return {"status": st, "runs": recent, "jobs": jobs}
+
+        async def stream() -> AsyncIterator[str]:
+            differ = ev.Differ()
+            seq = 0
+            quiet = 0.0
+            yield "retry: 3000\n\n"
+            while not daemon.stop_event.is_set() and not await request.is_disconnected():
+                changes = differ.changes(await asyncio.to_thread(snapshot), time.monotonic())
+                for kind, data in changes:
+                    seq += 1
+                    yield ev.frame(kind, data, seq)
+                quiet = 0.0 if changes else quiet + ev.TICK_S
+                if quiet >= ev.KEEPALIVE_S:
+                    quiet = 0.0
+                    yield ev.keepalive()
+                await asyncio.sleep(ev.TICK_S)
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    return r

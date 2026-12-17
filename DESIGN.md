@@ -1,6 +1,6 @@
 ---
 version: alpha
-name: Jigworks
+name: HIL Lab
 description: Floor tape for hardware test results. Coloured tape says what each thing is and where it may go.
 colors:
   primary: "#ffd400"
@@ -431,13 +431,13 @@ components:
     padding: 3px 12px
 ---
 
-# Design System: Jigworks
+# Design System: HIL Lab
 
 ## Overview
 
 **Creative North Star: "The Taped Floor"**
 
-Jigworks is marked out like a lean factory floor. Coloured tape says what each thing is and where it may go: red is your code, blue is the lab, green is done, and yellow is where you walk. The system refuses the category default of a grey console with one blue accent and red-amber-green pills; colour here is vivid, flat and full strength, and every colour has exactly one job.
+HIL Lab is marked out like a lean factory floor. Coloured tape says what each thing is and where it may go: red is your code, blue is the lab, green is done, and yellow is where you walk. The system refuses the category default of a grey console with one blue accent and red-amber-green pills; colour here is vivid, flat and full strength, and every colour has exactly one job.
 
 The world is built from three materials: aisle-yellow paint for the places you move through (header, navigation, focus, selection), flat status tape laid in borders and fills, and ink outlines on swept-concrete ground. There are no shadows, no gradients other than keep-out stripes, and no rounded corners except a 2px softening on text inputs. Dark mode is the same floor after hours: the ground darkens, the header stays aisle yellow, and tape keeps its full strength.
 
@@ -465,7 +465,7 @@ Tape fills are identical in both themes.
 - **Finished Green** (`tape-passed`, #00a651): `passed`, every gate passed. Ink label (`on-tape-bright`, 5.77:1).
 - **Inspection Orange** (`tape-suspect`, #ff7a00): the `suspect` station state, held for inspection. Ink label (7.05:1). Also the warning admonition.
 - **Idle Grey** (`tape-neutral`, #8c8c88): `skipped`, `queued`, `restoring`/`resetting` and disabled controls, as outlines. Ink label when filled (5.46:1).
-- **Error Ink** (`tape-error`, #141414; dark #f2f2ee): `error`, Jigworks itself could not run the job. Label `on-tape-error` (white; dark #141414).
+- **Error Ink** (`tape-error`, #141414; dark #f2f2ee): `error`, HIL Lab itself could not run the job. Label `on-tape-error` (white; dark #141414).
 
 ### Status as text
 When a status is set as text on `surface` or `ground` rather than as a fill, use its text form, which is darker in light mode and lighter in dark mode to stay legible: `text-passed` #00703a / #3fd38a, `text-failed` #c8001f / #ff6b78, `text-broken` #0055c4 / #6ea8ff, `text-suspect` #a84a00 / #ff9d4d, `text-neutral` #6b6b66 / #a3a39c (light / dark).
@@ -490,7 +490,7 @@ Every status has a tape treatment, a glyph and a word. Order any key by urgency:
 | `broken` | The lab failed; retried on a sibling, never turns a run red by itself | Lab blue fill |
 | `incomplete` | No gate failed, but some results are unknown | Lab blue outline |
 | `unknown` | The result could not be determined | Lab blue dashed outline |
-| `error` | Jigworks could not run the job | Ink fill |
+| `error` | HIL Lab could not run the job | Ink fill |
 | `running` | Running now, on a board or a worker | Ink dashes, moving (tape-lay) |
 | `queued` | Waiting for a station | Grey dashed outline |
 | `skipped` | Not run | Grey outline |
@@ -615,7 +615,7 @@ Surface, 1px `rule` row lines, 2px ink header underline, header in Atkinson 700 
 Body-docs type in a 820px article. The current page in the side navigation is an aisle-yellow bar (`docs-nav-current`). Code blocks are `surface-sunk` mono 14px/1.55; inline code is `surface-sunk` at 0.88em. Admonitions are 2px ink-outlined boxes with a filled title strip: **note** ink (`admonition-note`), **warning** inspection orange (`admonition-warning`), **danger** rework red (`admonition-danger`).
 
 ### Logo
-The mark is four corner-locator brackets holding a solid square: a jig holding a board. The lockup is the mark plus the "jigworks" wordmark. Files are in `design/logo/`: `@design/logo/jigworks-lockup.svg` (ink, for light and yellow grounds), `@design/logo/jigworks-lockup-on-dark.svg` (yellow tile mark, light wordmark), `@design/logo/jigworks-mark.svg`, `@design/logo/jigworks-mark-on-dark.svg` (on its yellow tile), `@design/logo/jigworks-wordmark.svg`, `@design/logo/favicon.svg` and `@design/logo/favicon-16.svg`, favicon.ico and PNGs, `@design/logo/jigworks-avatar.svg` and its 512px PNG for the GitHub avatar (survives a round crop). Keep clear space of one corner-arm length (7/24 of the mark's height) on every side. The mark works down to 16px; the lockup down to 20px tall; below that use the mark alone. In the header, use the ink lockup on the yellow field in both themes.
+The mark is four corner-locator brackets holding a solid square: a jig holding a board. The lockup is the mark plus the "hillab" wordmark. Files are in `design/logo/`: `@design/logo/hillab-lockup.svg` (ink, for light and yellow grounds), `@design/logo/hillab-lockup-on-dark.svg` (yellow tile mark, light wordmark), `@design/logo/hillab-mark.svg`, `@design/logo/hillab-mark-on-dark.svg` (on its yellow tile), `@design/logo/hillab-wordmark.svg`, `@design/logo/favicon.svg` and `@design/logo/favicon-16.svg`, favicon.ico and PNGs, `@design/logo/hillab-avatar.svg` and its 512px PNG for the GitHub avatar (survives a round crop). Keep clear space of one corner-arm length (7/24 of the mark's height) on every side. The mark works down to 16px; the lockup down to 20px tall; below that use the mark alone. In the header, use the ink lockup on the yellow field in both themes.
 
 ## Do's and Don'ts
 

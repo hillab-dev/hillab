@@ -1,4 +1,4 @@
-"""``jigworks audit reconcile`` on fixture trees (decision 0018, section 4): each rule's match
+"""``hillab audit reconcile`` on fixture trees (decision 0018, section 4): each rule's match
 and mismatch, the window (--since, a pruned log), the explained gaps and the --json shape."""
 
 from __future__ import annotations
@@ -11,14 +11,14 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from jigworks.cli import app as cli
-from jigworks.home import Home
-from jigworks.records.models import RunRecord, TestRecord
-from jigworks.records.writer import ResultsTree
-from jigworks.service.audit.chain import encode, file_name, line_hash
-from jigworks.service.audit.reconcile import Report, reconcile
-from jigworks.util.ids import new_id
-from jigworks.util.timefmt import iso
+from hillab.cli import app as cli
+from hillab.home import Home
+from hillab.records.models import RunRecord, TestRecord
+from hillab.records.writer import ResultsTree
+from hillab.service.audit.chain import encode, file_name, line_hash
+from hillab.service.audit.reconcile import Report, reconcile
+from hillab.util.ids import new_id
+from hillab.util.timefmt import iso
 
 T0 = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
 SHA = "0f3c2a9d1b7e4c5a6f8e9d0c1b2a3f4e5d6c7b8a"
@@ -389,7 +389,7 @@ def test_the_command_lists_mismatches_and_exits_1_and_its_json(lab):
     out = CliRunner().invoke(cli, ["audit", "reconcile", "--home", home, "--json"])
     assert out.exit_code == 1
     doc = json.loads(out.stdout)
-    assert doc["schema"] == "jigworks.cli.audit.reconcile/1" and doc["ok"] is False
+    assert doc["schema"] == "hillab.cli.audit.reconcile/1" and doc["ok"] is False
     data = doc["data"]
     assert set(data) == {
         "since",

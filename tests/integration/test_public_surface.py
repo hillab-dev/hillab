@@ -6,10 +6,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from jigworks.api import limits
-from jigworks.api.app import create_app, openapi_document
-from jigworks.home import Config, HealthConfig
-from jigworks.sched.daemon import Daemon
+from hillab.api import limits
+from hillab.api.app import create_app, openapi_document
+from hillab.home import Config, HealthConfig
+from hillab.sched.daemon import Daemon
 
 
 @pytest.fixture

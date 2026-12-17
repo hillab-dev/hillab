@@ -1,6 +1,6 @@
 # Yocto images and Linux boards
 
-Jigworks builds Yocto images with [kas](https://kas.readthedocs.io), then tests them in QEMU and
+HIL Lab builds Yocto images with [kas](https://kas.readthedocs.io), then tests them in QEMU and
 on a real board: Yocto's own `ptest` and `oeqa` runtime tests, with the same plan, records,
 diagnoses and gates as an MCU. A Linux board is a lab station like any other, except that
 writing it means a whole disk image (minutes, not seconds) and booting it goes through U-Boot,
@@ -9,7 +9,7 @@ every key, and decisions [0011](decisions/0011-yocto.md) and
 [0012](decisions/0012-linux-stations.md) have the design.
 
 The example is
-[examples/yocto-qemu](https://github.com/jigworks-dev/jigworks/tree/main/examples/yocto-qemu):
+[examples/yocto-qemu](https://github.com/hillab-dev/hillab/tree/main/examples/yocto-qemu):
 `core-image-minimal` for QEMU's arm64 machine and for NXP's FRDM-IMX93, with the ptests of zlib,
 lzo and bzip2 and an SSH server. Both run nightly on the reference bench.
 
@@ -36,7 +36,7 @@ builds:
   starve the coordinator or the machine's other users.
 * NXP's BSP (meta-imx) is under NXP's EULA: a machine builds it only if its owner accepted it
   (`builds: {accept_licenses: [fsl-eula]}` in that machine's `config.yaml`). A plan can't
-  accept it; `jigworks check` warns about kas files that need it.
+  accept it; `hillab check` warns about kas files that need it.
 * The record keeps the kas lock and each layer's commit, so a build can be repeated.
 
 ## Testing in QEMU
@@ -84,7 +84,7 @@ stations:
   `recovery`: for boards whose U-Boot can't use USB (the FRDM-IMX93 as shipped), a small
   recovery Linux kept in the eMMC's last blocks is started from U-Boot and writes the image over
   a USB network link, then reads back the `.bmap`'s ranges and checks them. The recovery image is
-  built by the example (`jigworks-recovery`) and written to the board once, by hand. See the
+  built by the example (`hillab-recovery`) and written to the board once, by hand. See the
   [inventory format](inventory-format.md) for each driver's settings.
 * **Booting it.** A power cycle, then one boot sequence for every Linux target, each step with
   its own timeout and diagnosis: U-Boot (`bootloader_timeout`), the kernel (`kernel_timeout`
@@ -133,7 +133,7 @@ The same tests run on the board with a `lab` variant on the board's build:
 
 The bench host (usually a [remote agent](remote-agent.md)) needs `ssh`, and NXP's `uuu` for the
 `fastboot` driver; images are decompressed on the board. The board's USB device port appears on it as a network interface each
-time the board boots; Jigworks only needs that interface up with an IPv6 link-local address. On
+time the board boots; HIL Lab only needs that interface up with an IPv6 link-local address. On
 a host managed by `systemd-networkd`, set it up once as the
 [bench guide](bench-guide.md#a-linux-boards-usb-network-link) says, or networkd may disturb the
 host's other routes (Tailscale's, for one) on every board boot.

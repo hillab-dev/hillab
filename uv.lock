@@ -958,7 +958,7 @@ wheels = [
 ]
 
 [[package]]
-name = "jigworks"
+name = "hillab"
 source = { editable = "." }
 dependencies = [
     { name = "croniter" },

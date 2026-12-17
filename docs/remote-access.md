@@ -9,37 +9,37 @@ bench host listens on its network (decision 0022).
 ```
  your laptop                         coordinator                         bench host (agent)
  ───────────                         ───────────                         ──────────────────
- jigworks lab lease ── POST /leases ──> lease + a token for it
- jigworks lab power/flash/reset ─────> station proxy ── tunnel ────────> drivers
- jigworks lab console <──────────────> station proxy <═ tunnel ════════> console
+ hillab lab lease ── POST /leases ──> lease + a token for it
+ hillab lab power/flash/reset ─────> station proxy ── tunnel ────────> drivers
+ hillab lab console <──────────────> station proxy <═ tunnel ════════> console
  ssh -p 2222 127.0.0.1                                                    the board's
-   └─ jigworks lab forward 2222:22 ══> station proxy ══ tunnel ════════>   port 22
+   └─ hillab lab forward 2222:22 ══> station proxy ══ tunnel ════════>   port 22
 ```
 
 ## What you need
 
 - The coordinator's URL, reachable from where you are (`https://ci.example`).
-- A credential that may lease stations: run `jigworks login --url https://ci.example` (developer
-  role or above), or set `JIGWORKS_TOKEN` to a token made with
-  `jigworks token create alice --scope lab`.
-- The station's id: `jigworks lab list` on the coordinator, or `GET /stations`.
+- A credential that may lease stations: run `hillab login --url https://ci.example` (developer
+  role or above), or set `HILLAB_TOKEN` to a token made with
+  `hillab token create alice --scope lab`.
+- The station's id: `hillab lab list` on the coordinator, or `GET /stations`.
 
-Set `JIGWORKS_URL` once and every command below uses it; `--url` on a command overrides it.
+Set `HILLAB_URL` once and every command below uses it; `--url` on a command overrides it.
 
 ```sh
-export JIGWORKS_URL=https://ci.example
-jigworks login --url $JIGWORKS_URL
+export HILLAB_URL=https://ci.example
+hillab login --url $HILLAB_URL
 ```
 
 ## Hold a lease
 
 ```sh
-jigworks lab lease frdm-imx93 --for 2h --hold
+hillab lab lease frdm-imx93 --for 2h --hold
 ```
 
 ```
 Station home-lab/frdm-imx93 is yours until 16:40 (lease l_01JF...).
-From another terminal: jigworks lab console|power|flash|reset frdm-imx93
+From another terminal: hillab lab console|power|flash|reset frdm-imx93
 Ctrl-C to give it back: its canary runs if you flashed it.
 ```
 
@@ -50,7 +50,7 @@ Without `--hold` you get a Python shell with the station's handle instead, as on
 the coordinator's own host (`station`, `dut`, `flash(path)`). With `-c CODE` it runs that code
 and gives the station back.
 
-The lease records itself in `~/.local/state/jigworks/leases/` (readable by you only: it holds
+The lease records itself in `~/.local/state/hillab/leases/` (readable by you only: it holds
 the lease's token), so the commands below find it from any terminal on this machine.
 
 ## Drive the station
@@ -58,10 +58,10 @@ the lease's token), so the commands below find it from any terminal on this mach
 From another terminal:
 
 ```sh
-jigworks lab power frdm-imx93 cycle           # on, off or cycle
-jigworks lab flash frdm-imx93 build/zephyr/zephyr.hex
-jigworks lab reset frdm-imx93
-jigworks lab console frdm-imx93 --log console.txt
+hillab lab power frdm-imx93 cycle           # on, off or cycle
+hillab lab flash frdm-imx93 build/zephyr/zephyr.hex
+hillab lab reset frdm-imx93
+hillab lab console frdm-imx93 --log console.txt
 ```
 
 - `--role ROLE` picks another device on a multi-device station (default: `dut`).
@@ -72,7 +72,7 @@ jigworks lab console frdm-imx93 --log console.txt
   so a Linux board's write is checked block by block. A Linux board flashed through its recovery
   Linux stays there: `lab reset` (or `lab power ... cycle`) boots the new image.
 - `lab console` is interactive: what you type goes to the board. Ctrl-] leaves. Without a
-  terminal it sends its standard input, so `echo help | jigworks lab console frdm-imx93` works
+  terminal it sends its standard input, so `echo help | hillab lab console frdm-imx93` works
   in a script.
 - The board stays as you left it between commands: powered, flashed, booted. The station is torn
   down (powered off) only when the lease ends.
@@ -96,7 +96,7 @@ devices:
 Then, while you hold the lease:
 
 ```sh
-jigworks lab forward frdm-imx93 2222:22
+hillab lab forward frdm-imx93 2222:22
 ssh -p 2222 root@127.0.0.1
 ```
 
@@ -114,12 +114,12 @@ Then the station's teardown runs. **Its canary runs only if you flashed it or fo
 it**, so the next job starts from known firmware. A lease that only watched the console or
 cycled power gives the station straight back as `ready`.
 
-A lease taken on the coordinator's own host (`jigworks lab lease` without `--url`) could drive
+A lease taken on the coordinator's own host (`hillab lab lease` without `--url`) could drive
 the board by other means, so its canary always runs, and it has no idle limit.
 
 ## The link
 
-Every agent's tunnel is measured: the coordinator pings it every 2 seconds. `jigworks status`
+Every agent's tunnel is measured: the coordinator pings it every 2 seconds. `hillab status`
 shows each agent's round-trip time, jitter and loss:
 
 ```

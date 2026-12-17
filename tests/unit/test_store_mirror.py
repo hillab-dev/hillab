@@ -12,12 +12,12 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from jigworks.home import Home, MirrorConfig
-from jigworks.records.index import Index
-from jigworks.records.models import RunRecord, TestRecord
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.state import SchedState
-from jigworks.service.store.mirror import (
+from hillab.home import Home, MirrorConfig
+from hillab.records.index import Index
+from hillab.records.models import RunRecord, TestRecord
+from hillab.records.writer import ResultsTree
+from hillab.sched.state import SchedState
+from hillab.service.store.mirror import (
     MANIFEST,
     MANIFEST_NEXT,
     MARKER,
@@ -26,8 +26,8 @@ from jigworks.service.store.mirror import (
     pending_runs,
     upload_run,
 )
-from jigworks.service.store.pull import PullRefused, pull
-from jigworks.service.store.s3 import S3
+from hillab.service.store.pull import PullRefused, pull
+from hillab.service.store.s3 import S3
 from tests.helpers.fake_s3 import FakeS3, fake_s3
 
 
@@ -126,9 +126,9 @@ def test_a_run_with_unredacted_attempts_goes_up_only_once_they_are_redacted(home
 
 @pytest.mark.plugin("mirror")
 def test_the_daemon_starts_the_mirror_after_redacting_leftovers(home, monkeypatch):
-    from jigworks.home import Config
-    from jigworks.sched.daemon import Daemon
-    from jigworks.secrets import leftovers
+    from hillab.home import Config
+    from hillab.sched.daemon import Daemon
+    from hillab.secrets import leftovers
 
     order: list[str] = []
     real_recover = leftovers.recover
@@ -310,7 +310,7 @@ def test_a_home_with_runs_is_refused_without_merge(home, tmp_path):
 
 @pytest.mark.plugin("mirror")
 def test_store_pull_cli(home, tmp_path, monkeypatch):
-    from jigworks.cli import app
+    from hillab.cli import app
 
     make_run(home, "r_1")
     monkeypatch.setenv("K", "a")
@@ -362,7 +362,7 @@ def test_a_run_the_bucket_refuses_doesnt_block_newer_ones(home):
 
 
 def test_a_file_name_that_isnt_utf8_is_encoded_as_its_bytes(home, tmp_path):
-    from jigworks.service.store.s3 import uri_encode
+    from hillab.service.store.s3 import uri_encode
 
     name = os.fsdecode(b"log-\xff.txt")
     assert uri_encode(name) == "log-%FF.txt"
@@ -377,7 +377,7 @@ def test_a_file_name_that_isnt_utf8_is_encoded_as_its_bytes(home, tmp_path):
 
 
 def test_a_file_over_the_put_limit_is_listed_as_skipped(home, tmp_path, monkeypatch):
-    from jigworks.service.store import mirror
+    from hillab.service.store import mirror
 
     run_dir = make_run(home, "r_1")
     (run_dir / "big.bin").write_bytes(b"b" * 5000)
@@ -473,7 +473,7 @@ def test_a_malformed_manifest_skips_its_run_only(home, tmp_path, case):
 
 
 def test_an_audit_name_with_a_trailing_newline_isnt_pulled(home, tmp_path):
-    from jigworks.service.audit.chain import FILE_RE
+    from hillab.service.audit.chain import FILE_RE
 
     assert FILE_RE.match("audit-2026-12.jsonl\n") is None
     with fake_s3() as s3:
@@ -524,8 +524,8 @@ def test_the_mirror_never_overwrites_another_trees_store_id(home):
 
 
 def test_store_status_reads_the_store_id_without_making_it(tmp_path):
-    from jigworks.home import Config
-    from jigworks.store import status
+    from hillab.home import Config
+    from hillab.store import status
 
     h = Home.resolve(tmp_path / "h")
     idx = Index(tmp_path / "i.db")
@@ -534,8 +534,8 @@ def test_store_status_reads_the_store_id_without_making_it(tmp_path):
 
 
 def test_daemon_no_mirror_drops_the_mirror_and_keeps_the_rest():
-    from jigworks.cli.daemon import without_mirror
-    from jigworks.home import Config
+    from hillab.cli.daemon import without_mirror
+    from hillab.home import Config
 
     config = Config.model_validate(
         {

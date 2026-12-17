@@ -1,6 +1,6 @@
-# Remote stations: `jigworks agent`
+# Remote stations: `hillab agent`
 
-The daemon (the **coordinator**) doesn't have to sit next to the boards. Run `jigworks agent` on
+The daemon (the **coordinator**) doesn't have to sit next to the boards. Run `hillab agent` on
 each bench host; it registers its stations with the coordinator, which schedules them like its
 own. Builds and test code run on the coordinator, or on a [worker](#workers-decision-0015);
 every driver call (power, flash, reset) goes to
@@ -13,7 +13,7 @@ on its own localhost, so it needs no inbound port, port forwarding or VPN, and c
 on another network.
 
 ```
- coordinator (daemon, builds, test code)          bench host (jigworks agent)
+ coordinator (daemon, builds, test code)          bench host (hillab agent)
  ───────────────────────────────────────          ────────────────────────────
  /agents/<name>/tunnel  <═══ one WebSocket, opened by the agent ═══ (reconnects on its own)
    carrying:
@@ -28,7 +28,7 @@ on another network.
 The agent opens its stations' drivers itself, so a driver package (an outside one, like
 `examples/driver-shelly`) is installed on the agent's host, not the coordinator's. The agent
 tells the coordinator which drivers it has; a station naming one it lacks isn't given jobs
-([writing drivers](writing-drivers.md)). Coordinator and agents run the same Jigworks version:
+([writing drivers](writing-drivers.md)). Coordinator and agents run the same HIL Lab version:
 the agent protocol changes between versions, and a coordinator refuses an agent that speaks
 another.
 
@@ -41,14 +41,14 @@ api:
 ```
 
 ```sh
-jigworks token create bench1 --scope agent      # the secret is printed once
+hillab token create bench1 --scope agent      # the secret is printed once
 ```
 
 On the bench host, with its inventory (the same format as a local one):
 
 ```sh
-export JIGWORKS_AGENT_TOKEN=...                 # from the coordinator; never on the command line
-jigworks agent -i lab/ --coordinator http://ci-host:8780
+export HILLAB_AGENT_TOKEN=...                 # from the coordinator; never on the command line
+hillab agent -i lab/ --coordinator http://ci-host:8780
 ```
 
 ### Agent names and their tokens
@@ -60,9 +60,9 @@ names had owners, or one registered over the coordinator's Unix socket) is refus
 token until you bind it, on the coordinator:
 
 ```sh
-jigworks token list                             # the token's name or id
-jigworks agent adopt bench1 --token bench1      # only this token may register `bench1` now
-jigworks agent disown bench1                    # unbind it (to move it to another token)
+hillab token list                             # the token's name or id
+hillab agent adopt bench1 --token bench1      # only this token may register `bench1` now
+hillab agent disown bench1                    # unbind it (to move it to another token)
 ```
 
 Both work over the Unix socket only (never over the network), or on the home itself when no
@@ -80,7 +80,7 @@ as for any network outage below.
 (`0.0.0.0:8790`) and the coordinator connects to it at that URL. It still works, and needs the
 coordinator to reach every bench host.
 
-`jigworks status` and `jigworks lab list` on the coordinator then show the agent and its stations.
+`hillab status` and `hillab lab list` on the coordinator then show the agent and its stations.
 `status` also shows the agent's host profile, sent with each registration and probed again every
 10 minutes, so a tool installed or a user added to `dialout` shows up without a restart:
 
@@ -89,10 +89,10 @@ coordinator to reach every bench host.
           linux/arm64; reaches gpio, i2c, probe, serial, usb; has nrfutil 9.0.0, JLinkExe, pyocd 0.46.1, esptool, uhubctl 2.6.0; no west, nrfjprog, openocd
 ```
 
-The coordinator keeps the last profile in `<home>/agents/<agent>.profile.json`; `jigworks check`
+The coordinator keeps the last profile in `<home>/agents/<agent>.profile.json`; `hillab check`
 uses it to say which stations a lab job can run on ([decision
 0009](decisions/0009-tool-placement.md)).
-`jigworks lab lease`, `lab requalify`, `run` and `repro` on the coordinator use remote stations too. To work on a remote station from your own machine, see
+`hillab lab lease`, `lab requalify`, `run` and `repro` on the coordinator use remote stations too. To work on a remote station from your own machine, see
 [working from your laptop](remote-access.md).
 
 The agent keeps its key in `<home>/agent/key` (0600) across restarts; the coordinator keeps each
@@ -108,7 +108,7 @@ An agent can also run whole build jobs, for builds too heavy for the coordinator
 it with the systems it builds; it needs no inventory then:
 
 ```sh
-jigworks agent --builds yocto --home ~/jw --coordinator http://ci-host:8780
+hillab agent --builds yocto --home ~/hl --coordinator http://ci-host:8780
 ```
 
 * The coordinator sends every build of an offered system to a connected agent that offers it,
@@ -136,7 +136,7 @@ to ([decision 0015](decisions/0015-workers-and-sandbox.md)). It serves no statio
 out like an agent:
 
 ```sh
-JIGWORKS_AGENT_TOKEN=... jigworks worker --coordinator http://ci-host:8780 --home ~/jw-worker
+HILLAB_AGENT_TOKEN=... hillab worker --coordinator http://ci-host:8780 --home ~/hl-worker
 ```
 
 * `--runs tests` takes test code for lab stations; `--runs sims` takes simulated and container
@@ -158,7 +158,7 @@ JIGWORKS_AGENT_TOKEN=... jigworks worker --coordinator http://ci-host:8780 --hom
   path is shortest there.
 * A worker that was killed leaves its attempts behind: when it starts again it removes those
   with no record (their output was never redacted) and its dead processes' secrets' directories
-  (`jw-secrets-*`).
+  (`hl-secrets-*`).
 * Tools a test uses from the host (BabbleSim, QEMU) must be on the worker. A runtime image
   (decision 0008) brings its own.
 * `execution.local` in the coordinator's config (default `true`) runs a job on the coordinator
@@ -169,11 +169,11 @@ JIGWORKS_AGENT_TOKEN=... jigworks worker --coordinator http://ci-host:8780 --hom
 
 ### The sandbox
 
-`jigworks worker --sandbox podman` (or `docker`, rootless) takes untrusted work: the tests of
+`hillab worker --sandbox podman` (or `docker`, rootless) takes untrusted work: the tests of
 fork PRs and approved commits, which never run anywhere else. Each attempt runs in a container
 of the job's runtime image, or `sandbox.default_image` for jobs without one, with the worker's
-own Jigworks installed into a derived image (built once per image and version; installing
-Jigworks' dependencies needs the network then). The image needs `python3` and `pip`.
+own HIL Lab installed into a derived image (built once per image and version; installing
+HIL Lab' dependencies needs the network then). The image needs `python3` and `pip`.
 
 ```yaml
 # the worker's config.yaml
@@ -184,7 +184,7 @@ sandbox:
     esp-idf: docker.io/espressif/idf:v6.1.1@sha256:...
   registries: [ghcr.io/embeddedcontainers/, docker.io/espressif/]   # images may come only from these
   runtime: null    # the engine's OCI runtime: its default (crun, runc), or runsc (gVisor), kata
-  yocto_mirrors: /srv/jigworks/yocto-trusted   # trusted downloads/ and sstate/, read-only
+  yocto_mirrors: /srv/hillab/yocto-trusted   # trusted downloads/ and sstate/, read-only
   cpus: 2
   memory: 4g
   pids: 1024
@@ -223,7 +223,7 @@ Test code runs on the coordinator or a worker, not on the bench host, so a test 
 measure the network too. The agent stamps every console chunk with the time it left the board,
 and the coordinator replays chunks with their original spacing, 250 ms late (a jitter buffer).
 Timing between console lines then matches the bench host to within a few milliseconds, as long as
-network jitter stays under 250 ms (`JIGWORKS_CONSOLE_PLAYOUT_S` changes it). `mark()` (before a
+network jitter stays under 250 ms (`HILLAB_CONSOLE_PLAYOUT_S` changes it). `mark()` (before a
 flash or reset) flushes the buffer first, so old output never counts as new.
 
 On the reference bench (a MacBook on Wi-Fi as coordinator, a Pi 4 agent), a test timing a
@@ -242,7 +242,7 @@ isn't on the console, belongs in agent-side primitives (`wait_edge`, `sample`; n
 
 ## Sharing a bench host
 
-The agent takes the host's station locks, so a local daemon or `jigworks lab lease` on the bench
+The agent takes the host's station locks, so a local daemon or `hillab lab lease` on the bench
 host never uses a board the agent has leased, and the other way round: each registration lists
 the stations something else on the host holds, and the coordinator doesn't schedule those.
 

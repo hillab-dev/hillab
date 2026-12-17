@@ -12,20 +12,20 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.home import Config, RepoConfig
-from jigworks.principal import Principal
-from jigworks.sched.daemon import Daemon
-from jigworks.service.audit.chain import files
-from jigworks.service.auth.sessions import COOKIE
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.home import Config, RepoConfig
+from hillab.principal import Principal
+from hillab.sched.daemon import Daemon
+from hillab.service.audit.chain import files
+from hillab.service.auth.sessions import COOKIE
 
 REPO = "https://github.com/acme/fw.git"
 
 
 # ------------------------------------------------------------------ need(): the credential
 class CookieSessions:
-    """A session store whose cookie is a person; no ``jwsess_`` bearer is valid."""
+    """A session store whose cookie is a person; no ``hlsess_`` bearer is valid."""
 
     def __init__(self, who: Principal):
         self.who = who
@@ -100,7 +100,7 @@ def test_refused_station_operations_are_audited_as_refused(daemon, home):
 
 
 def test_a_refused_drain_stands_when_the_audit_log_is_down(daemon, home, monkeypatch):
-    from jigworks import audit
+    from hillab import audit
 
     def down(*a: Any, **k: Any) -> None:
         raise audit.AuditUnavailable("disk full")
@@ -171,8 +171,8 @@ def test_post_runs_validates_ref_and_commit_as_submit_does(home):
 def test_a_token_override_refused_by_the_route_is_audited(home, fake_lab):
     """The override route's own check (a token for another project) records run.overridden,
     refused, with the run's project."""
-    from jigworks.records.models import RunRecord
-    from jigworks.records.writer import ResultsTree
+    from hillab.records.models import RunRecord
+    from hillab.records.writer import ResultsTree
 
     ResultsTree(home.results).write_run(
         RunRecord(run_id="r_x1", project="p", repo=REPO, outcome="incomplete", event="manual")

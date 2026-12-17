@@ -25,8 +25,8 @@ import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-CLIENT_ID = "jw-client"
-CLIENT_SECRET = "jw-client-secret"
+CLIENT_ID = "hl-client"
+CLIENT_SECRET = "hl-client-secret"
 
 
 @dataclass

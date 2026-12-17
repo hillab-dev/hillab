@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from jigworks import audit, policy
-from jigworks.api.tokens import TokenEntry
-from jigworks.home import (
+from hillab import audit, policy
+from hillab.api.tokens import TokenEntry
+from hillab.home import (
     ApiConfig,
     AuthConfig,
     Config,
@@ -20,10 +20,10 @@ from jigworks.home import (
     RepoConfig,
     RolesConfig,
 )
-from jigworks.principal import Principal, forge_actor, from_token, local
-from jigworks.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
-from jigworks.records.writer import ResultsTree
-from jigworks.service.auth import roles
+from hillab.principal import Principal, forge_actor, from_token, local
+from hillab.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
+from hillab.records.writer import ResultsTree
+from hillab.service.auth import roles
 
 FW = "https://github.com/acme/fw"
 OTHER = "https://github.com/acme/other"
@@ -34,7 +34,7 @@ def config(fw_policy: ProjectPolicy | None = None, **kw) -> Config:
     defaults = {
         "api": ApiConfig(listen="127.0.0.1:8780"),  # login needs the TCP listener
         "auth": AuthConfig(
-            public_url="https://jw.example",
+            public_url="https://hl.example",
             admins=["github:root"],
             providers=[
                 ProviderConfig(
@@ -319,7 +319,7 @@ def test_a_token_approves_for_its_projects_as_before():
 
 @pytest.mark.plugin("auth")
 def test_sensitive_actions_need_a_fresh_login(monkeypatch):
-    from jigworks.service.auth import sessions
+    from hillab.service.auth import sessions
 
     calls = []
 
@@ -411,8 +411,8 @@ def test_tokens_override_for_their_projects_as_before():
 # ------------------------------------------------------------------ the daemon
 @pytest.fixture
 def daemon(home):
-    from jigworks.records.index import Index
-    from jigworks.sched.daemon import Daemon
+    from hillab.records.index import Index
+    from hillab.sched.daemon import Daemon
 
     def make(cfg: Config) -> Daemon:
         d = Daemon(home, cfg, None, poll=False)
@@ -432,7 +432,7 @@ def waiting(d, author: str = "mallory") -> RunRecord:
 
 
 def test_daemon_approval_by_a_maintainer_records_by_id(daemon):
-    from jigworks.integrations.trust import ApprovalLog
+    from hillab.integrations.trust import ApprovalLog
 
     cfg = config()
     d = daemon(cfg)
@@ -458,7 +458,7 @@ def test_daemon_approval_by_a_maintainer_records_by_id(daemon):
     ],
 )
 def test_daemon_approval_follows_the_policy(daemon, role, author, pol, ok):
-    from jigworks.sched.approvals import ApprovalForbidden
+    from hillab.sched.approvals import ApprovalForbidden
 
     cfg = config(pol)
     d = daemon(cfg)
@@ -477,7 +477,7 @@ def test_daemon_approval_follows_the_policy(daemon, role, author, pol, ok):
 
 
 def test_daemon_approval_by_pr_comment(daemon):
-    from jigworks.sched.approvals import ApprovalForbidden
+    from hillab.sched.approvals import ApprovalForbidden
 
     d = daemon(config())
     waiting(d)
@@ -533,13 +533,13 @@ def test_daemon_override_from_the_socket_is_unchanged(daemon):
 def test_a_comment_counts_only_by_policy_and_never_from_the_prs_author():
     from types import SimpleNamespace
 
-    from jigworks.integrations.forge import Comment
-    from jigworks.integrations.trust import approver
+    from hillab.integrations.forge import Comment
+    from hillab.integrations.trust import approver
 
     forge: Any = SimpleNamespace(can_write=lambda login, uid: True)
     comments = [
-        Comment(1, "Mallory", 66, f"/jigworks approve {SHA[:8]}"),
-        Comment(2, "maint", 5, f"/jigworks approve {SHA[:8]}"),
+        Comment(1, "Mallory", 66, f"/hillab approve {SHA[:8]}"),
+        Comment(2, "maint", 5, f"/hillab approve {SHA[:8]}"),
     ]
     assert approver(forge, comments, SHA, author="mallory").id == 2  # type: ignore[union-attr]
     assert approver(forge, comments[:1], SHA, author="mallory") is None
@@ -562,20 +562,20 @@ def test_a_pr_comment_approves_only_its_own_repos_runs(daemon, monkeypatch):
     must stay waiting."""
     from types import SimpleNamespace
 
-    import jigworks.integrations.forge as forge_mod
-    from jigworks.integrations.forge import Comment
+    import hillab.integrations.forge as forge_mod
+    from hillab.integrations.forge import Comment
 
     cfg = config()
     d = daemon(cfg)
     waiting_in_both(d)
     fake = SimpleNamespace(
         comments=lambda pr: (
-            [Comment(1, "fwwriter", 5, f"/jigworks approve {SHA[:8]}")] if pr.number == 7 else []
+            [Comment(1, "fwwriter", 5, f"/hillab approve {SHA[:8]}")] if pr.number == 7 else []
         ),
         can_write=lambda login, uid: login == "fwwriter",
     )
     monkeypatch.setattr(forge_mod, "forge_for", lambda repo, http: fake)
-    from jigworks.integrations.pulls import scan_approvals
+    from hillab.integrations.pulls import scan_approvals
 
     scan_approvals(d, next(r for r in cfg.repos if r.url == FW))
     assert [b["repo"] for b in d.submitted] == [FW]
@@ -585,7 +585,7 @@ def test_a_pr_comment_approves_only_its_own_repos_runs(daemon, monkeypatch):
 
 
 def test_approving_a_commit_waiting_in_two_repos_needs_the_repo(daemon):
-    from jigworks.sched.approvals import ApprovalError
+    from hillab.sched.approvals import ApprovalError
 
     d = daemon(config())
     waiting_in_both(d)
@@ -600,8 +600,8 @@ def test_approving_a_commit_waiting_in_two_repos_needs_the_repo(daemon):
 
 def test_a_pr_comment_approval_is_by_the_authors_immutable_id(daemon, monkeypatch):
     """Roles review #6: the audit actor and by_id come from the comment's author_id."""
-    import jigworks.principal as principal_mod
-    from jigworks.principal import Actor
+    import hillab.principal as principal_mod
+    from hillab.principal import Actor
 
     seen: list[Any] = []
 
@@ -619,7 +619,7 @@ def test_a_pr_comment_approval_is_by_the_authors_immutable_id(daemon, monkeypatc
 # ------------------------------------------------------------------ refused overrides
 def test_an_override_refused_for_the_codes_failure_is_audited(daemon):
     """Audit review #3: OverrideRefused (a code diagnosis) is recorded as refused."""
-    from jigworks.records.override import OverrideRefused
+    from hillab.records.override import OverrideRefused
 
     d = daemon(config())
     tree = ResultsTree(d.home.results)
@@ -648,8 +648,8 @@ def test_an_override_refused_for_the_codes_failure_is_audited(daemon):
 def test_the_approve_command_passes_the_repo(home, monkeypatch):
     from typer.testing import CliRunner
 
-    import jigworks.sched.client as client_mod
-    from jigworks.cli import app as cli_app
+    import hillab.sched.client as client_mod
+    from hillab.cli import app as cli_app
 
     posted: list[Any] = []
     monkeypatch.setattr(client_mod.DaemonClient, "alive", lambda self: True)

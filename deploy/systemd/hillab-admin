@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# hillab-admin: run a hillab command as the coordinator's service user, with the system
+# unit's settings (deploy/systemd/hillab.service), e.g.  hillab-admin status
+# The home is the service user's only, so commands that read it (status, lab, token, approve,
+# report, backup) run as that user. See docs/deploying.md, "Running commands".
+#
+#   sudo install -m 0755 hillab-admin /usr/local/bin/
+#   # /etc/hillab and its env file readable by the service user's group:
+#   sudo chgrp hillab /etc/hillab /etc/hillab/env
+#   sudo chmod 0750 /etc/hillab && sudo chmod 0640 /etc/hillab/env
+#   # optional, no password for one operator (only this script, only as hillab):
+#   echo 'alice ALL=(hillab) NOPASSWD: /usr/local/bin/hillab-admin' |
+#     sudo tee /etc/sudoers.d/hillab-admin && sudo chmod 0440 /etc/sudoers.d/hillab-admin
+set -euo pipefail
+SELF=/usr/local/bin/hillab-admin
+if [ "$(id -un)" != hillab ]; then
+  exec sudo -u hillab -- "$SELF" "$@"
+fi
+# the unit's EnvironmentFile: KEY=value lines, taken literally (no shell expansion)
+if [ -r /etc/hillab/env ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in '' | '#'*) continue ;; esac
+    [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && export "$line"
+  done < /etc/hillab/env
+fi
+export HILLAB_HOME=/var/lib/hillab HILLAB_LOCK_DIR=/run/hillab/locks
+umask 077
+cd "$HILLAB_HOME"
+exec /opt/hillab/bin/hillab "$@"

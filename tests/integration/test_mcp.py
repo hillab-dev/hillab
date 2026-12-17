@@ -1,4 +1,4 @@
-"""``jigworks mcp`` (D22): the MCP tools against a running daemon and the fake lab, through the
+"""``hillab mcp`` (D22): the MCP tools against a running daemon and the fake lab, through the
 SDK's own client (in memory, as an MCP host would over stdio)."""
 
 from __future__ import annotations
@@ -13,10 +13,10 @@ pytest.importorskip("mcp")
 
 from mcp import Client
 
-from jigworks.home import Config
-from jigworks.integrations.mcp import build_server
-from jigworks.sched.client import DaemonClient
-from jigworks.sched.daemon import Daemon
+from hillab.home import Config
+from hillab.integrations.mcp import build_server
+from hillab.sched.client import DaemonClient
+from hillab.sched.daemon import Daemon
 
 
 @pytest.fixture
@@ -150,9 +150,7 @@ def test_mcp_tools(daemon, home, project):
 def test_mcp_command_without_a_daemon(home):
     from typer.testing import CliRunner
 
-    from jigworks.cli import app
+    from hillab.cli import app
 
-    res = CliRunner().invoke(
-        app, ["mcp", "--url", "http://127.0.0.1:9"], env={"JIGWORKS_TOKEN": ""}
-    )
-    assert res.exit_code == 2 and "JIGWORKS_TOKEN" in res.output
+    res = CliRunner().invoke(app, ["mcp", "--url", "http://127.0.0.1:9"], env={"HILLAB_TOKEN": ""})
+    assert res.exit_code == 2 and "HILLAB_TOKEN" in res.output

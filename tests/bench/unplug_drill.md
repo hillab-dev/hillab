@@ -34,7 +34,7 @@ Per pull, expect:
 
 1. `PULL NOW: the <board> on hub label N`: unplug that cable within the window. Pulling a
    different board gets a warning.
-2. Leave it out ~30 s (Jigworks records the interrupted attempt and starts the retry on the
+2. Leave it out ~30 s (HIL Lab records the interrupted attempt and starts the retry on the
    other board within seconds), plug it back in, go back and press Enter.
 3. A checklist: `broken` not `failed`, a station diagnosis (`device_gone`), retried on the
    sibling, the board marked suspect/quarantined, the hub port switched off.
@@ -44,17 +44,17 @@ Results are saved to `unplug-guided-<time>.json` in the current directory.
 
 ### By hand, without the script
 
-1. `jigworks run examples/zephyr-hil-demo --only hardware --test stability --station <station>`
+1. `hillab run examples/zephyr-hil-demo --only hardware --test stability --station <station>`
    and, while the `stability` test is in `sustained_ping`, pull the board's USB cable.
 2. Expect, for that attempt: status `broken`, a station diagnosis (`device_gone`,
    `console_silent` or `flash_failed`), a retry on a sibling station (or the job left `broken`
-   when there is none), and `jigworks lab show <station>` reporting `suspect` or `quarantined`.
+   when there is none), and `hillab lab show <station>` reporting `suspect` or `quarantined`.
 3. `uhubctl -l <hub> -p <port>` shows the port **off**.
-4. Plug back in; `jigworks lab requalify <station>` returns it to `ready`.
+4. Plug back in; `hillab lab requalify <station>` returns it to `ready`.
 
 ## Through a remote agent (M5, success criteria 4 and 5)
 
-Run the drills on the coordinator, with `jigworks daemon` running there and the bench hosts'
+Run the drills on the coordinator, with `hillab daemon` running there and the bench hosts'
 agents registered. Leave out `--inventory`: the stations come from the agents, and every run
 goes through the daemon.
 

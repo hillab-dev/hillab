@@ -2,7 +2,7 @@
 
 **Status: closed (Dec 2026).** Review: [decision 0006](decisions/0006-phase2a-review.md).
 
-Companion to [jigworks_specification.md](jigworks_specification.md) and the Phase 1
+Companion to [hillab_specification.md](hillab_specification.md) and the Phase 1
 [implementation plan](implementation_plan.md), whose guiding rules (§1) still apply. Phase 1
 closed in [decision 0003](decisions/0003-phase1-review.md).
 

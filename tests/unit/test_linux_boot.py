@@ -5,8 +5,8 @@ from __future__ import annotations
 
 import pytest
 
-from jigworks.station import linux
-from jigworks.station.linux import BootFailed, BootSequence, ConsoleShell, Stage
+from hillab.station import linux
+from hillab.station.linux import BootFailed, BootSequence, ConsoleShell, Stage
 from tests.helpers.linuxboard import FakeBoard
 
 
@@ -27,7 +27,7 @@ def test_a_board_boots_through_uboot_to_a_root_shell():
     result = BootSequence(b.console, b.power).to_shell()
     assert list(result.reached) == ["bootloader", "kernel", "login", "shell"]
     assert b.state == "shell"
-    assert "dmesg -n 1; PS1='JW-SHELL# '\n" in b.sent
+    assert "dmesg -n 1; PS1='HL-SHELL# '\n" in b.sent
 
 
 def test_qemu_has_no_bootloader_stage():
@@ -95,7 +95,7 @@ def test_the_console_shell_copies_files_both_ways(tmp_path):
     data = bytes(range(256)) * 3
     (tmp_path / "blob").write_bytes(data)
     sh.put(tmp_path / "blob", "/tmp/blob")
-    assert b.files["/tmp/blob"] == data and "/tmp/blob.jw-b64" not in b.files
+    assert b.files["/tmp/blob"] == data and "/tmp/blob.hl-b64" not in b.files
     assert sh.get("/tmp/blob") == data
     with pytest.raises(linux.ShellError) as e:
         sh.get("/tmp/missing")
@@ -165,7 +165,7 @@ def test_a_boot_only_reads_what_came_after_its_power_on():
     from tests.helpers.linuxboard import KERNEL, UBOOT
 
     b = FakeBoard()
-    b.say(UBOOT + "\r\nStarting kernel ...\r\n" + KERNEL + "JW-RECOVERY-READY\r\n")
+    b.say(UBOOT + "\r\nStarting kernel ...\r\n" + KERNEL + "HL-RECOVERY-READY\r\n")
     r = BootSequence(b.console, b.power, bootloader=True).to_shell()
     assert b.state == "shell" and set(r.reached) >= {"bootloader", "kernel", "login"}
 
@@ -205,8 +205,8 @@ def _console_node(b):
 
 
 def test_node_shell_over_the_console(tmp_path):
-    from jigworks.station.drivers.base import DriverError
-    from jigworks.station.shell import NodeShell
+    from hillab.station.drivers.base import DriverError
+    from hillab.station.shell import NodeShell
 
     b = FakeBoard()
     BootSequence(b.console, b.power).to_shell()
@@ -218,18 +218,18 @@ def test_node_shell_over_the_console(tmp_path):
     with pytest.raises(DriverError) as e:
         sh.run_ok("nosuchtool")
     assert e.value.code == "command_failed" and "exited 127" in str(e.value)
-    (tmp_path / "f").write_bytes(b"\x00\x01jigworks")
+    (tmp_path / "f").write_bytes(b"\x00\x01hillab")
     sh.put(tmp_path / "f", "/tmp/f")
-    assert sh.get("/tmp/f") == b"\x00\x01jigworks"
+    assert sh.get("/tmp/f") == b"\x00\x01hillab"
 
 
 def test_node_shell_over_ssh_when_the_board_has_a_link(monkeypatch):
     import subprocess
     from types import SimpleNamespace
 
-    from jigworks.station.drivers.base import DriverError
-    from jigworks.station.shell import NodeShell
-    from jigworks.testkit.diagnosers import diagnose_exception
+    from hillab.station.drivers.base import DriverError
+    from hillab.station.shell import NodeShell
+    from hillab.testkit.diagnosers import diagnose_exception
 
     class LinkedFlash:
         def ssh_host(self):
@@ -265,9 +265,9 @@ def test_node_shell_over_ssh_when_the_board_has_a_link(monkeypatch):
 def test_a_node_without_link_or_console_has_no_shell():
     from types import SimpleNamespace
 
-    from jigworks.station.drivers.base import DriverError
-    from jigworks.station.shell import NodeShell
-    from jigworks.testkit.diagnosers import diagnose_exception
+    from hillab.station.drivers.base import DriverError
+    from hillab.station.shell import NodeShell
+    from hillab.testkit.diagnosers import diagnose_exception
 
     sh = NodeShell(SimpleNamespace(role="dut", has_console=False, _flash=None))
     with pytest.raises(DriverError) as e:
@@ -280,8 +280,8 @@ def test_a_node_without_link_or_console_has_no_shell():
 def test_a_boot_that_fails_in_a_test_is_the_labs_with_its_step():
     """dut.boot_to_shell() in a pytest test: a missing step is a station diagnosis (retried
     elsewhere, counted against the board), with the step's code, as in ptest."""
-    from jigworks.records.models import DiagnosisRecord
-    from jigworks.testkit.diagnosers import diagnose_exception, status_from
+    from hillab.records.models import DiagnosisRecord
+    from hillab.testkit.diagnosers import diagnose_exception, status_from
 
     err = BootFailed("login_timeout", "no login prompt within 300s", "login")
     d = diagnose_exception(err, "main", "main", True)
@@ -296,8 +296,8 @@ def test_a_node_boots_to_its_shell_from_a_test(where):
     on a station here and on one an agent serves alike."""
     from types import SimpleNamespace
 
-    from jigworks.remote.client import RemoteNode
-    from jigworks.station.handle import Node
+    from hillab.remote.client import RemoteNode
+    from hillab.station.handle import Node
 
     cls = Node if where == "local" else RemoteNode
     b = FakeBoard()

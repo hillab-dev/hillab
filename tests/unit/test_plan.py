@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.plan.check import check_plan
-from jigworks.plan.compile import CompileError, Filters, compile_plan
-from jigworks.plan.loader import load_plan
-from jigworks.station.inventory import Inventory
+from hillab.plan.check import check_plan
+from hillab.plan.compile import CompileError, Filters, compile_plan
+from hillab.plan.loader import load_plan
+from hillab.station.inventory import Inventory
 
 GOLDEN = Path(__file__).parent.parent / "fixtures" / "golden"
 
@@ -33,7 +33,7 @@ tests:
 
 
 def write_plan(tmp_path: Path, text: str) -> Path:
-    p = tmp_path / "jigworks.yaml"
+    p = tmp_path / "hillab.yaml"
     p.write_text(text)
     return p
 
@@ -251,7 +251,7 @@ def test_include_git_ref_rejected(tmp_path):
 def test_check_limits_against_declared_measurements(tmp_path):
     (tmp_path / "tests").mkdir()
     (tmp_path / "tests" / "smoke.py").write_text(
-        "from jigworks import Measurement, measures, phase, test, units\n"
+        "from hillab import Measurement, measures, phase, test, units\n"
         "@phase\n@measures(Measurement('pair_time').with_unit(units.SECOND))\ndef p(t):\n    t.measure('pair_time', 1)\n"
         "test = test('smoke', [p])\n"
     )
@@ -269,7 +269,7 @@ def test_check_limits_against_declared_measurements(tmp_path):
 def test_init_scaffold_checks_clean(tmp_path):
     from typer.testing import CliRunner
 
-    from jigworks.cli import app
+    from hillab.cli import app
 
     (tmp_path / "app").mkdir()
     (tmp_path / "app" / "CMakeLists.txt").write_text("")
@@ -293,7 +293,7 @@ def test_example_project_checks_clean():
 def test_githook_enqueues(tmp_path):
     import subprocess
 
-    from jigworks.git.githook import install
+    from hillab.git.githook import install
 
     bare = tmp_path / "repo.git"
     subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
@@ -420,7 +420,7 @@ def _zephyr_wanting(root, version: str):
 
 
 def test_zephyrs_python_minimum_is_read_from_its_cmake(tmp_path, monkeypatch):
-    from jigworks.build.systems import zephyr_python_minimum, zephyr_python_problem
+    from hillab.build.systems import zephyr_python_minimum, zephyr_python_problem
 
     z = _zephyr_wanting(tmp_path, "3.12")
     assert zephyr_python_minimum(z) == (3, 12)
@@ -433,11 +433,11 @@ def test_zephyrs_python_minimum_is_read_from_its_cmake(tmp_path, monkeypatch):
 
 
 def test_check_warns_when_the_python_is_older_than_the_zephyr_wants(tmp_path, monkeypatch):
-    """`jigworks check` says so before a build fails on it (found walking the quickstart: the
+    """`hillab check` says so before a build fails on it (found walking the quickstart: the
     README said 3.11+, Zephyr 4.5 wants 3.12)."""
     from typer.testing import CliRunner
 
-    from jigworks.cli import app
+    from hillab.cli import app
 
     newer = ".".join(map(str, (sys.version_info[0], sys.version_info[1] + 1)))
     monkeypatch.setenv("ZEPHYR_BASE", str(_zephyr_wanting(tmp_path, newer)))

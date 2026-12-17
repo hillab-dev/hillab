@@ -38,10 +38,10 @@ import time
 from collections import Counter
 from pathlib import Path
 
-import jigworks.sched.executor as executor
-from jigworks.home import Home
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.engine import Engine, RunRequest
+import hillab.sched.executor as executor
+from hillab.home import Home
+from hillab.records.writer import ResultsTree
+from hillab.sched.engine import Engine, RunRequest
 
 REPO = Path(__file__).resolve().parents[2]
 ENDINGS = ("pass", "fail", "timeout", "kill")
@@ -49,7 +49,7 @@ EXPECTED = {"pass": "passed", "fail": "failed", "timeout": "failed", "kill": "br
 
 ENDING_TEST = """
 import time
-from jigworks import phase, test
+from hillab import phase, test
 
 ROLES = {roles!r}
 ENDINGS = ("pass", "fail", "timeout", "kill")
@@ -143,7 +143,7 @@ def make_project(root: Path) -> Path:
     (root / "tests" / "ip_ending.py").write_text(
         ENDING_TEST.format(roles=("server", "client"), name="ip-ending")
     )
-    (root / "jigworks.yaml").write_text(PLAN)
+    (root / "hillab.yaml").write_text(PLAN)
     return root
 
 
@@ -156,7 +156,7 @@ def snapshot() -> dict[str, set[str]]:
     fifos = Path("/tmp") / f"bs_{getpass.getuser()}"
     shm = Path("/dev/shm")
     return {
-        "fifos": {p.name for p in fifos.glob("jw_*")} if fifos.exists() else set(),
+        "fifos": {p.name for p in fifos.glob("hl_*")} if fifos.exists() else set(),
         "shm": {p.name for p in shm.iterdir()} if shm.exists() else set(),
     }
 
@@ -167,11 +167,11 @@ def scan(home: Path, before: dict[str, set[str]]) -> list[str]:
     me = str(os.getpid())
     for argv, what in (
         (["pgrep", "-af", str(home)], "process"),  # nodes run from the home's artifacts/work
-        (["pgrep", "-af", "bs_2G4_phy_v1 -s=jw_"], "phy"),
-        (["pgrep", "-af", "jigworks-netns hold"], "netns holder"),
+        (["pgrep", "-af", "bs_2G4_phy_v1 -s=hl_"], "phy"),
+        (["pgrep", "-af", "hillab-netns hold"], "netns holder"),
     ):
         left += [f"{what}: {ln}" for ln in _lines(argv) if ln.split()[0] != me]
-    left += [f"host link: {ln}" for ln in _lines(["ip", "-o", "link"]) if ": jw" in ln]
+    left += [f"host link: {ln}" for ln in _lines(["ip", "-o", "link"]) if ": hl" in ln]
     now = snapshot()
     left += [f"fifos: {n}" for n in sorted(now["fifos"] - before["fifos"])]
     left += [f"/dev/shm: {n}" for n in sorted(now["shm"] - before["shm"])]
@@ -191,7 +191,7 @@ def main() -> int:
             sys.exit(f"{var} is not set (see the docstring)")
     executor.TERM_GRACE_S = args.grace
 
-    scratch = Path(tempfile.mkdtemp(prefix="jw-soak-"))
+    scratch = Path(tempfile.mkdtemp(prefix="hl-soak-"))
     project = make_project(scratch / "proj")
     home = Home.resolve(scratch / "home").ensure()
     results = ResultsTree(home.results)

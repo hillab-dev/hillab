@@ -19,12 +19,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from typer.testing import CliRunner
 
-from jigworks import audit
-from jigworks.api.app import create_app
-from jigworks.api.tokens import TokenRegistry
-from jigworks.audit import AuditUnavailable
-from jigworks.cli import app as cli_app
-from jigworks.home import (
+from hillab import audit
+from hillab.api.app import create_app
+from hillab.api.tokens import TokenRegistry
+from hillab.audit import AuditUnavailable
+from hillab.cli import app as cli_app
+from hillab.home import (
     AllowConfig,
     ApiConfig,
     AuthConfig,
@@ -32,13 +32,13 @@ from jigworks.home import (
     ProviderConfig,
     SessionConfig,
 )
-from jigworks.principal import Principal, from_token
-from jigworks.sched.daemon import Daemon
-from jigworks.service.auth import cli as cli_login
-from jigworks.service.auth import credentials, oidc, roles
-from jigworks.service.auth import sessions as sessions_mod
-from jigworks.service.auth.routes import safe_next
-from jigworks.service.auth.sessions import COOKIE, CSRF_HEADER, require_fresh, session_t
+from hillab.principal import Principal, from_token
+from hillab.sched.daemon import Daemon
+from hillab.service.auth import cli as cli_login
+from hillab.service.auth import credentials, oidc, roles
+from hillab.service.auth import sessions as sessions_mod
+from hillab.service.auth.routes import safe_next
+from hillab.service.auth.sessions import COOKIE, CSRF_HEADER, require_fresh, session_t
 from tests.helpers.fake_idp import CLIENT_ID, CLIENT_SECRET, FakeIdP, fake_idp
 
 PUBLIC = "https://testserver"
@@ -142,7 +142,7 @@ def test_web_login_through_oidc(started, idp):
         r = web_login(b, idp, nxt="/runs?project=fw")
     assert r.status_code == 302 and r.headers["location"] == "/runs?project=fw"
     cookie = r.headers["set-cookie"]
-    for attr in ("__Host-jw_session=jwsess_", "Secure", "HttpOnly", "SameSite=lax", "Path=/"):
+    for attr in ("__Host-hl_session=hlsess_", "Secure", "HttpOnly", "SameSite=lax", "Path=/"):
         assert attr.lower() in cookie.lower()
     assert r.headers["cache-control"] == "no-store"
     # no referrer to other sites, but not no-referrer: under that, a browser's form post from
@@ -236,12 +236,12 @@ def test_a_replayed_state_is_refused(started, idp):
     d = started(auth_config(idp))
     b = browser(d)
     r = b.get("/auth/login")
-    binding = r.cookies["__Host-jw_login"]
+    binding = r.cookies["__Host-hl_login"]
     back = urlsplit(idp.approve(r.headers["location"]))
     callback = f"{back.path}?{back.query}"
     assert b.get(callback).status_code == 302
     b.cookies.clear()
-    b.cookies.set("__Host-jw_login", binding)  # even from the same browser
+    b.cookies.set("__Host-hl_login", binding)  # even from the same browser
     with audit.capture() as events:
         again = b.get(callback)
     assert again.status_code == 403 and COOKIE not in again.headers.get("set-cookie", "")
@@ -386,7 +386,7 @@ def test_only_the_session_hash_is_stored(started, idp):
     b = browser(d)
     web_login(b, idp)
     secret = b.cookies.get(COOKIE)
-    assert secret and secret.startswith("jwsess_")
+    assert secret and secret.startswith("hlsess_")
     with d.index.engine.begin() as c:
         rows = [dict(r) for r in c.execute(select(session_t)).mappings()]
     assert len(rows) == 1
@@ -414,7 +414,7 @@ def test_a_session_works_as_a_bearer_too(started, idp):
     r = cli.get("/auth/session", headers={"Authorization": f"Bearer {secret}"})
     assert r.status_code == 200 and r.json()["name"] == "corp:alice"
     assert (
-        cli.get("/auth/session", headers={"Authorization": "Bearer jwsess_nope"}).status_code == 401
+        cli.get("/auth/session", headers={"Authorization": "Bearer hlsess_nope"}).status_code == 401
     )
 
 
@@ -595,7 +595,7 @@ def test_logout_ends_only_this_session_and_all_ends_every_one(started, idp):
     with audit.capture() as events:
         r = one.post("/auth/logout", headers=writes(one))
     assert r.json() == {"ok": True, "revoked": 1}
-    assert 'jw_session=""' in r.headers["set-cookie"] or "Max-Age=0" in r.headers["set-cookie"]
+    assert 'hl_session=""' in r.headers["set-cookie"] or "Max-Age=0" in r.headers["set-cookie"]
     assert [e["kind"] for e in events] == ["auth.logout"]
     assert me(one).status_code == 401 and me(two).status_code == 200
     with audit.capture() as events:
@@ -755,8 +755,8 @@ def test_without_auth_there_are_no_auth_routes_and_tokens_work(started, home):
     assert c.get("/status", headers={"Authorization": f"Bearer {secret}"}).status_code == 200
     assert c.get("/status").status_code == 401
     # a session-looking bearer or cookie is just not a valid credential
-    assert c.get("/status", headers={"Authorization": "Bearer jwsess_x"}).status_code == 401
-    c.cookies.set(COOKIE, "jwsess_x")
+    assert c.get("/status", headers={"Authorization": "Bearer hlsess_x"}).status_code == 401
+    c.cookies.set(COOKIE, "hlsess_x")
     assert c.get("/status").status_code == 401
 
 
@@ -769,7 +769,7 @@ def test_auth_routes_are_tcp_only(started, idp):
 
 # ------------------------------------------------------------------ the device flow
 def start_device(c: TestClient) -> dict:
-    r = c.post("/auth/device", json={"client": "jigworks test"})
+    r = c.post("/auth/device", json={"client": "hillab test"})
     assert r.status_code == 200
     assert r.headers["cache-control"] == "no-store"
     return r.json()
@@ -804,14 +804,14 @@ def test_device_flow(started, idp, clock):
     assert nxt == f"/auth/device?code={start['user_code']}"
     assert web_login(b, idp, nxt=nxt).headers["location"] == nxt
     page = b.get(nxt)
-    assert start["user_code"] in page.text and "jigworks test" in page.text
+    assert start["user_code"] in page.text and "hillab test" in page.text
     assert "testclient" in page.text  # the requesting address
     with audit.capture() as events:
         assert approve(b, start["user_code"]).status_code == 200
         got = poll(cli, start).json()
     assert [e["kind"] for e in events] == ["auth.device_approved", "auth.login"]
     assert events[1]["details"]["via"] == "cli"
-    assert got["person"] == "corp:alice" and got["session"].startswith("jwsess_")
+    assert got["person"] == "corp:alice" and got["session"].startswith("hlsess_")
     s = cli.get("/auth/session", headers={"Authorization": f"Bearer {got['session']}"}).json()
     assert s["session_kind"] == "cli" and s["name"] == "corp:alice"
     # the CLI's login is as old as the browser's
@@ -898,7 +898,7 @@ def test_no_secret_reaches_the_log_or_the_audit_log(started, idp, caplog):
         got = poll(cli, start).json()
         web_secret = b.cookies.get(COOKIE) or ""
         b.post("/auth/logout", params={"all": "1"}, headers=writes(b))
-    cookie = r.cookies.get("__Host-jw_login") or ""
+    cookie = r.cookies.get("__Host-hl_login") or ""
     secrets_seen = [
         web_secret,
         got["session"],
@@ -909,9 +909,9 @@ def test_no_secret_reaches_the_log_or_the_audit_log(started, idp, caplog):
         CLIENT_SECRET,
     ]
     assert all(secrets_seen[:5])
-    # the daemon's log: jigworks and its server (the test's own HTTP clients log URLs)
+    # the daemon's log: hillab and its server (the test's own HTTP clients log URLs)
     daemon_log = "\n".join(
-        r.getMessage() for r in caplog.records if r.name.startswith(("jigworks", "uvicorn"))
+        r.getMessage() for r in caplog.records if r.name.startswith(("hillab", "uvicorn"))
     )
     assert "refused (bad_state)" in daemon_log
     dump = json.dumps(events) + daemon_log
@@ -950,7 +950,7 @@ def test_a_good_auth_config_passes():
     [
         ({"api": {}}, "auth: needs api.listen"),
         ({"public_url": "http://ci.example"}, "auth.public_url: must be https://"),
-        ({"public_url": "https://ci.example/jw"}, "auth.public_url: the coordinator's origin"),
+        ({"public_url": "https://ci.example/hl"}, "auth.public_url: the coordinator's origin"),
         ({"public_url": "ci.example"}, "auth.public_url: not a URL"),
         ({"fresh": "soon"}, "auth.fresh"),
         (
@@ -1008,7 +1008,7 @@ def test_check_id_token_unit():
         (tok(azp="x"), "wrong_audience"),
         (tok(iat=9999), "bad_id_token"),
         (tok(nonce=None), "wrong_nonce"),
-        ("not-a-jwt", "bad_id_token"),
+        ("not-a-hlt", "bad_id_token"),
     ]:
         with pytest.raises(oidc.LoginError) as e:
             p.check_id_token(bad, "n", now=1500)
@@ -1027,21 +1027,21 @@ def test_pkce_challenge_is_rfc7636():
 @pytest.fixture
 def xdg(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
-    monkeypatch.delenv("JIGWORKS_TOKEN", raising=False)
+    monkeypatch.delenv("HILLAB_TOKEN", raising=False)
     return tmp_path / "xdg"
 
 
 def test_credentials_file(xdg):
     credentials.save(
-        "https://CI.example:443/", {"session": "jwsess_a", "expires_at": "2999-01-01T00:00:00Z"}
+        "https://CI.example:443/", {"session": "hlsess_a", "expires_at": "2999-01-01T00:00:00Z"}
     )
-    p = xdg / "jigworks" / "credentials.json"
+    p = xdg / "hillab" / "credentials.json"
     assert stat.S_IMODE(p.stat().st_mode) == 0o600
     assert stat.S_IMODE(p.parent.stat().st_mode) == 0o700
-    assert credentials.load("https://ci.example") == "jwsess_a"
+    assert credentials.load("https://ci.example") == "hlsess_a"
     assert credentials.load("https://ci.example:8443") is None
     credentials.save(
-        "http://127.0.0.1:8470", {"session": "jwsess_b", "expires_at": "2000-01-01T00:00:00Z"}
+        "http://127.0.0.1:8470", {"session": "hlsess_b", "expires_at": "2000-01-01T00:00:00Z"}
     )
     assert credentials.load("http://127.0.0.1:8470/") is None  # expired
     assert credentials.urls() == ["http://127.0.0.1:8470", "https://ci.example"]
@@ -1051,13 +1051,13 @@ def test_credentials_file(xdg):
 
 
 @pytest.mark.plugin("auth")
-def test_jigworks_token_wins_over_a_session(xdg, monkeypatch):
-    from jigworks.sched.client import credential_for
+def test_hillab_token_wins_over_a_session(xdg, monkeypatch):
+    from hillab.sched.client import credential_for
 
-    credentials.save("https://ci.example", {"session": "jwsess_a", "expires_at": None})
-    assert credential_for("https://ci.example") == "jwsess_a"
-    monkeypatch.setenv("JIGWORKS_TOKEN", "jwt_x")
-    assert credential_for("https://ci.example") == "jwt_x"
+    credentials.save("https://ci.example", {"session": "hlsess_a", "expires_at": None})
+    assert credential_for("https://ci.example") == "hlsess_a"
+    monkeypatch.setenv("HILLAB_TOKEN", "hlt_x")
+    assert credential_for("https://ci.example") == "hlt_x"
 
 
 # ------------------------------------------------------------------ the CLI, end to end
@@ -1098,7 +1098,7 @@ def test_cli_login_whoami_logout(started, idp, xdg, monkeypatch):
     assert "/auth/device?code=" in r.output and "Logged in to" in r.output
     assert "corp:alice" in r.output
     secret = credentials.load(public)
-    assert secret and secret.startswith("jwsess_") and secret not in r.output
+    assert secret and secret.startswith("hlsess_") and secret not in r.output
     r = runner.invoke(cli_app, ["whoami", "--url", public])
     assert r.exit_code == 0 and r.output.startswith("corp:alice (person"), r.output
     r = runner.invoke(cli_app, ["whoami", "--url", public, "--json"])
@@ -1123,7 +1123,7 @@ def test_cli_session_list_and_revoke(started, idp, xdg, home):
     victim, row = d.sessions.create(ident, kind="cli", client_addr="10.0.0.9", client_agent="x")
     _, admin = TokenRegistry(home.tokens).create("ops", ["admin"])
     runner = CliRunner()
-    env = {"JIGWORKS_TOKEN": admin}
+    env = {"HILLAB_TOKEN": admin}
     r = runner.invoke(cli_app, ["session", "list", "--url", public], env=env)
     assert r.exit_code == 0 and row["id"] in r.output and "10.0.0.9" in r.output
     r = runner.invoke(cli_app, ["session", "revoke", row["id"], "--url", public], env=env)
@@ -1135,7 +1135,7 @@ def test_cli_session_list_and_revoke(started, idp, xdg, home):
 @pytest.mark.plugin("auth")
 def test_cli_logout_without_the_server_still_forgets_the_session(xdg):
     url = f"http://127.0.0.1:{free_port()}"
-    credentials.save(url, {"session": "jwsess_a", "expires_at": None})
+    credentials.save(url, {"session": "hlsess_a", "expires_at": None})
     r = CliRunner().invoke(cli_app, ["logout", "--url", url])
     assert r.exit_code == 0
     assert "warning: couldn't end the session" in r.output
@@ -1152,7 +1152,7 @@ def test_cli_whoami_on_the_socket(xdg):
 
 @pytest.mark.plugin("auth")
 def test_cli_login_obeys_slow_down(xdg, monkeypatch):
-    from jigworks.sched.client import DaemonError
+    from hillab.sched.client import DaemonError
 
     answers = ["authorization_pending", "slow_down", "authorization_pending"]
     slept: list[float] = []
@@ -1169,19 +1169,19 @@ def test_cli_login_obeys_slow_down(xdg, monkeypatch):
                 }
             if answers:
                 raise DaemonError(answers.pop(0))
-            return {"session": "jwsess_z", "person": "corp:a", "expires_at": "2999-01-01T00:00:00Z"}
+            return {"session": "hlsess_z", "person": "corp:a", "expires_at": "2999-01-01T00:00:00Z"}
 
     monkeypatch.setattr(cli_login, "_client", lambda url, secret: Fake())
     monkeypatch.setattr(cli_login, "_sleep", slept.append)
     r = CliRunner().invoke(cli_app, ["login", "--url", "https://ci"])
     assert r.exit_code == 0, r.output
     assert slept == [5, 5, 10, 10]
-    assert credentials.load("https://ci") == "jwsess_z"
+    assert credentials.load("https://ci") == "hlsess_z"
 
 
 @pytest.mark.plugin("auth")
 def test_cli_login_reports_a_denial(xdg, monkeypatch):
-    from jigworks.sched.client import DaemonError
+    from hillab.sched.client import DaemonError
 
     class Fake:
         def post(self, path, body):
@@ -1205,7 +1205,7 @@ def test_need_asks_a_person_for_a_fresh_login_on_every_sensitive_route():
     """need() itself checks freshness, so no route with a sensitive action can forget it."""
     import inspect
 
-    from jigworks.api import access
+    from hillab.api import access
 
     src = inspect.getsource(access.make_access)
     need_src = src[src.index("def need(") : src.index("read = Depends(need(")]

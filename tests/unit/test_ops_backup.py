@@ -1,4 +1,4 @@
-"""``jigworks backup`` and ``restore`` (decision 0017, sections 3.7-3.8), without a daemon."""
+"""``hillab backup`` and ``restore`` (decision 0017, sections 3.7-3.8), without a daemon."""
 
 from __future__ import annotations
 
@@ -16,29 +16,29 @@ from types import SimpleNamespace
 import pytest
 from typer.testing import CliRunner
 
-from jigworks import audit
-from jigworks.cli import app
-from jigworks.home import Home
-from jigworks.principal import local
-from jigworks.records.models import RunRecord
-from jigworks.records.writer import ResultsTree
-from jigworks.service.audit.chain import files, verify
-from jigworks.service.audit.sink import FileSink
-from jigworks.service.ops.backup import BackupError, backup, member_name_ok
-from jigworks.service.ops.manifest import FORMAT, NAME, AuditTail, Manifest, ManifestError, Member
-from jigworks.service.ops.restore import (
+from hillab import audit
+from hillab.cli import app
+from hillab.home import Home
+from hillab.principal import local
+from hillab.records.models import RunRecord
+from hillab.records.writer import ResultsTree
+from hillab.service.audit.chain import files, verify
+from hillab.service.audit.sink import FileSink
+from hillab.service.ops.backup import BackupError, backup, member_name_ok
+from hillab.service.ops.manifest import FORMAT, NAME, AuditTail, Manifest, ManifestError, Member
+from hillab.service.ops.restore import (
     BadArchive,
     RestoreRefused,
     check_member,
     checked,
     drop_all_tables,
     extract,
+    hillab_metadata,
     index_tables,
-    jigworks_metadata,
     restore,
 )
 
-SRC = Path(__file__).resolve().parents[2] / "src" / "jigworks"
+SRC = Path(__file__).resolve().parents[2] / "src" / "hillab"
 
 
 def make_home(root: Path) -> Home:
@@ -48,7 +48,7 @@ def make_home(root: Path) -> Home:
     tree.write_run(RunRecord(run_id="run-done", project="p", event="manual", outcome="passed"))
     tree.write_run(RunRecord(run_id="run-queued", project="p", event="manual", outcome="queued"))
     # as in a real home, the finished run is in the index (a queued one has no row yet)
-    from jigworks.records.index import Index
+    from hillab.records.index import Index
 
     idx = Index(h.index_location)
     idx.upsert_run(tree.read_run("run-done"))
@@ -102,7 +102,7 @@ def test_the_manifest_round_trips():
         version="1.2.3",
         created="2026-12-13T00:00:00Z",
         hostname="h",
-        home="/var/lib/jigworks",
+        home="/var/lib/hillab",
         index_backend="postgresql",
         runs=2,
         counts={"run": 2},
@@ -123,7 +123,7 @@ def test_the_manifest_round_trips():
 
 
 def test_a_backup_holds_the_truth_and_nothing_else(tmp_path):
-    from jigworks.records.index import Index
+    from hillab.records.index import Index
 
     h = make_home(tmp_path / "home")
     idx = Index(h.index_location)
@@ -168,7 +168,7 @@ def test_the_cli_writes_a_private_file_and_refuses_a_terminal(tmp_path, monkeypa
     assert json.loads(r.output)["data"]["runs"] == 2
     inside = CliRunner().invoke(app, ["backup", "--home", str(h.root), "-o", str(h.root / "x")])
     assert inside.exit_code == 2
-    from jigworks.service.ops import cli as cli_ops
+    from hillab.service.ops import cli as cli_ops
 
     tty = SimpleNamespace(isatty=lambda: True)
     monkeypatch.setattr(cli_ops, "sys", SimpleNamespace(stdout=tty, stderr=sys.stderr))
@@ -328,15 +328,15 @@ def test_restore_sets_modes_and_refuses_a_non_empty_home(tmp_path):
     assert r2.ok, r2.to_json()
 
 
-def test_restore_refuses_an_index_with_jigworks_tables(tmp_path, index_location):
-    from jigworks.records.index import Index
+def test_restore_refuses_an_index_with_hillab_tables(tmp_path, index_location):
+    from hillab.records.index import Index
 
     h = make_home(tmp_path / "home")
     raw, _ = take(h)
     target = Home.resolve(tmp_path / "target")
     target.root.mkdir()
     Index(target.index_location).engine.dispose()  # its index.db, or the test's PG schema
-    with pytest.raises(RestoreRefused, match="the index has Jigworks tables"):
+    with pytest.raises(RestoreRefused, match="the index has HIL Lab tables"):
         restore(target, io.BytesIO(raw))
     assert restore(target, io.BytesIO(raw), force=True).ok
 
@@ -383,17 +383,17 @@ def test_the_cli_restores_and_reports(tmp_path):
 
 
 # ------------------------------------------------------------------ the index's tables
-def test_drop_all_tables_covers_every_jigworks_metadata(index_location):
+def test_drop_all_tables_covers_every_hillab_metadata(index_location):
     from sqlalchemy import inspect as sa_inspect
 
-    from jigworks.records.index import Index
-    from jigworks.service.audit.store import AuditIndex
-    from jigworks.service.auth.sessions import session_meta
+    from hillab.records.index import Index
+    from hillab.service.audit.store import AuditIndex
+    from hillab.service.auth.sessions import session_meta
 
     idx = Index(index_location)
     AuditIndex(idx.engine, Path("/nonexistent"))
     session_meta.create_all(idx.engine)
-    known = {t for md in jigworks_metadata() for t in md.tables}
+    known = {t for md in hillab_metadata() for t in md.tables}
     assert set(index_tables(index_location)) == known
     idx.engine.dispose()
     drop_all_tables(index_location)
@@ -410,7 +410,7 @@ def test_drop_all_tables_covers_every_jigworks_metadata(index_location):
 
 @pytest.mark.plugin("audit")
 def test_every_metadata_in_the_source_is_dropped():
-    """A new MetaData() somewhere must join jigworks_metadata(), or --force leaves its tables."""
+    """A new MetaData() somewhere must join hillab_metadata(), or --force leaves its tables."""
     found = []
     for path in SRC.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text())):
@@ -424,7 +424,7 @@ def test_every_metadata_in_the_source_is_dropped():
         "service/audit/store.py",
         "service/auth/sessions.py",
     ]
-    assert len(jigworks_metadata()) == len(found)
+    assert len(hillab_metadata()) == len(found)
 
 
 def test_an_empty_home_backs_up_and_restores(tmp_path):
@@ -475,7 +475,7 @@ def test_a_relative_inventory_out_of_the_home_is_external_and_force_leaves_it(tm
 def test_an_inventory_that_would_take_in_the_home_is_left_out(tmp_path, inv):
     """The home itself, a parent of it, a path holding other durable paths, a cache or the
     index: never a durable path; the backup says so and ``--force`` keeps the home's staging."""
-    from jigworks.store import durable
+    from hillab.store import durable
 
     h = make_home(tmp_path / "home")
     (h.root / "work" / "lab").mkdir(parents=True)
@@ -494,7 +494,7 @@ def test_an_inventory_that_would_take_in_the_home_is_left_out(tmp_path, inv):
 def test_an_inventory_inside_the_home_is_relative_to_it_and_restores(tmp_path, monkeypatch):
     """A relative inventory is relative to the home, for the daemon (the CLI's resolver) as
     for the backup; it comes back in place."""
-    from jigworks.cli.common import resolve_inventory
+    from hillab.cli.common import resolve_inventory
 
     h = make_home(tmp_path / "home")
     (h.root / "lab").mkdir()
@@ -514,8 +514,8 @@ def test_an_inventory_inside_the_home_is_relative_to_it_and_restores(tmp_path, m
 
 @pytest.mark.plugin("ops")
 def test_a_member_name_out_of_the_home_fails_the_backup(tmp_path, monkeypatch):
-    from jigworks.service.ops import backup as backup_mod
-    from jigworks.store import Durable
+    from hillab.service.ops import backup as backup_mod
+    from hillab.store import Durable
 
     h = make_home(tmp_path / "home")
     (tmp_path / "x").write_text("x")
@@ -600,7 +600,7 @@ def test_artifacts_and_a_listed_inventory_are_allowed(tmp_path):
 def test_placing_across_file_systems_copies(tmp_path, monkeypatch):
     import errno
 
-    from jigworks.service.ops import restore as restore_mod
+    from hillab.service.ops import restore as restore_mod
 
     h = make_home(tmp_path / "home")
     raw, m = take(h)
@@ -623,7 +623,7 @@ def test_placing_across_file_systems_copies(tmp_path, monkeypatch):
 def test_a_failure_while_placing_says_the_home_is_partial(tmp_path, monkeypatch):
     import errno
 
-    from jigworks.service.ops import restore as restore_mod
+    from hillab.service.ops import restore as restore_mod
 
     h = make_home(tmp_path / "home")
     raw, _ = take(h)

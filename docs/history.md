@@ -1,6 +1,6 @@
 # History and the timeline
 
-Jigworks keeps every attempt's record, so it can answer "how has this test done lately?" and
+HIL Lab keeps every attempt's record, so it can answer "how has this test done lately?" and
 "what were the stations doing?" without a script over `run.json` files. The answers come from
 one query layer ([decision 0017](decisions/0017-fair-share-and-production-store.md), section 4),
 shared by the CLI, the HTTP API, the MCP server and the static report.
@@ -15,10 +15,10 @@ per (project, variant, target).
 A test is named by its id in the plan (`smoke`), or `<plan>/<test>` (`demo/smoke`) for the runs
 of one plan name only. In API paths write `~` for `/` (`/tests/demo~smoke/history`).
 
-## `jigworks history`
+## `hillab history`
 
 ```
-jigworks history [TEST] [--variant V] [--target T] [--project P] [--lab L] [--station S]
+hillab history [TEST] [--variant V] [--target T] [--project P] [--lab L] [--station S]
                  [--ref R] [--event E] [--since 7d] [--until T] [--runs FILE] [--limit 50]
                  [--failures] [--measurement phase.name] [--url URL] [--json] [--home H]
 ```
@@ -40,7 +40,7 @@ stations, attempts and diagnosis codes. With `--runs FILE` (run ids, one per lin
 by spaces or commas, `#` comments allowed), that is a soak's tally:
 
 ```
-jigworks history --runs soak-runs.txt --failures
+hillab history --runs soak-runs.txt --failures
 ```
 
 One answer holds at most 500 test series (`truncated` in the JSON) and 1000 failures, the
@@ -63,14 +63,14 @@ failures and median duration.
 | `--measurement` | Measurements to show (`phase.name`, repeatable); default the 20 most frequent per series. Only numbers from the final attempt; text values and monitors are left out |
 
 Locally (no `--url`), it reads this machine's index: the operator's view, everything. With
-`--url`, it asks a coordinator's API with `JIGWORKS_TOKEN` or the session from
-`jigworks login`, and shows what that caller may see. `--json` gives the same document either
+`--url`, it asks a coordinator's API with `HILLAB_TOKEN` or the session from
+`hillab login`, and shows what that caller may see. `--json` gives the same document either
 way.
 
-## `jigworks timeline`
+## `hillab timeline`
 
 ```
-jigworks timeline [--since 24h] [--until T] [--lab L] [--station S] [--project P]
+hillab timeline [--since 24h] [--until T] [--lab L] [--station S] [--project P]
                   [--url URL] [--json] [--home H]
 ```
 
@@ -126,6 +126,6 @@ All need the `read` scope; the fields are in the [API reference](api.md#history)
 
 ## The static report
 
-`jigworks report` stays the operator's whole view: a test page per series (project, test,
+`hillab report` stays the operator's whole view: a test page per series (project, test,
 variant, target), and a timeline with the held and restoring bands behind the bars
 ([the report](operating.md#the-report)).

@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.home import Config, RepoConfig
-from jigworks.records.index import Index
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.client import DaemonClient
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import RunRequest
-from jigworks.sched.state import SchedState
-from jigworks.sched.writer_lock import WriterBusy, WriterLock
+from hillab.home import Config, RepoConfig
+from hillab.records.index import Index
+from hillab.records.writer import ResultsTree
+from hillab.sched.client import DaemonClient
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import RunRequest
+from hillab.sched.state import SchedState
+from hillab.sched.writer_lock import WriterBusy, WriterLock
 
 
 @pytest.fixture
@@ -58,7 +58,7 @@ def git(cwd: Path, *args: str) -> str:
 
 def test_poller_triggers_on_push(home, fake_lab, project, tmp_path):
     # the project becomes a git repo with a push event on main
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(plan.read_text() + "events:\n  push:\n    branches: [main]\n    run: [unit]\n")
     git(project, "init", "-q", "-b", "main")
     git(project, "-c", "user.email=t@example.com", "-c", "user.name=t", "add", "-A")
@@ -96,7 +96,7 @@ def test_poller_triggers_on_push(home, fake_lab, project, tmp_path):
 
 
 def test_a_repos_plan_runs_from_where_config_says_it_is(home, fake_lab, project, tmp_path):
-    """A plan in a subdirectory (examples/app/jigworks.yaml): the run loads that one, from
+    """A plan in a subdirectory (examples/app/hillab.yaml): the run loads that one, from
     there (its builds' paths are relative to it)."""
     import shutil
 
@@ -105,7 +105,7 @@ def test_a_repos_plan_runs_from_where_config_says_it_is(home, fake_lab, project,
     git(repo, "init", "-q", "-b", "main")
     git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "add", "-A")
     git(repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "one")
-    cfg = Config(repos=[RepoConfig(url=str(repo), plan="examples/app/jigworks.yaml")])
+    cfg = Config(repos=[RepoConfig(url=str(repo), plan="examples/app/hillab.yaml")])
     d = Daemon(home, cfg, fake_lab, poll=False)
     d.start()
     try:

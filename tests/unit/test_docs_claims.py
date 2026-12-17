@@ -1,7 +1,7 @@
 """The docs name only commands and drivers that exist (Phase 4 plan, M0; drift audit 8.3).
 
 Scans README.md and docs/ (not the audit, decisions or plans: those are records of their time)
-for ``jigworks <command> [<subcommand>]`` in code spans and blocks, and for ``driver: <name>``
+for ``hillab <command> [<subcommand>]`` in code spans and blocks, and for ``driver: <name>``
 in YAML snippets, and checks each against the CLI and the driver registry.
 """
 
@@ -24,7 +24,7 @@ SKIP_FILES = {
     "m4_plan.md",
     "m5_plan.md",
     "changelog.md",
-    "jigworks_specification.md",  # design: it names commands and drivers not built yet, marked so
+    "hillab_specification.md",  # design: it names commands and drivers not built yet, marked so
 }
 
 
@@ -46,7 +46,7 @@ def _code(text: str) -> str:
 
 
 def _cli_tree() -> dict[str, set[str] | None]:
-    import jigworks.cli as cli
+    import hillab.cli as cli
 
     group = typer.main.get_group(cli.app)
     tree: dict[str, set[str] | None] = {}
@@ -57,16 +57,16 @@ def _cli_tree() -> dict[str, set[str] | None]:
 
 
 def _driver_names() -> set[str]:
-    from jigworks.station.drivers import registry
+    from hillab.station.drivers import registry
 
     return {d.name for d in registry.drivers()}
 
 
 WORD = r"[a-z][a-z0-9-]*"
-CMD = re.compile(rf"(?<![\w/.-])jigworks[ \t]+({WORD})(?:[ \t]+({WORD}))?")
+CMD = re.compile(rf"(?<![\w/.-])hillab[ \t]+({WORD})(?:[ \t]+({WORD}))?")
 # What may stand before a command on its line: nothing, a prompt, a shell operator, or a
-# command that runs another (sudo -u jigworks, uv run). Not "from jigworks import", nor a
-# container named jigworks (docker exec jigworks ...).
+# command that runs another (sudo -u hillab, uv run). Not "from hillab import", nor a
+# container named hillab (docker exec hillab ...).
 LEAD = re.compile(r"(^|[$&|;(]|\bsudo|\brun|\bsudo -u \S+)\s*$")
 
 
@@ -86,17 +86,17 @@ def test_docs_name_only_existing_commands():
     missing = []
     for where, top, sub in _commands():
         if top not in tree:
-            missing.append(f"{where}: jigworks {top}")
+            missing.append(f"{where}: hillab {top}")
             continue
         subs = tree[top]
         # a group's second word must be one of its commands, unless the group runs on its own
         # (agent) and the word is an argument
         if subs and sub and sub not in subs and top not in {"agent"}:
-            missing.append(f"{where}: jigworks {top} {sub}")
+            missing.append(f"{where}: hillab {top} {sub}")
     assert not missing, "docs name commands that don't exist:\n" + "\n".join(sorted(set(missing)))
 
 
-# Pages whose examples name drivers a reader would write, not Jigworks's own.
+# Pages whose examples name drivers a reader would write, not HIL Lab's own.
 HYPOTHETICAL_DRIVERS = {"writing-drivers.md"}
 
 

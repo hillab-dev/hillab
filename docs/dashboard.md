@@ -15,8 +15,8 @@ Sign in with one of these:
 * **Your login**, when the coordinator has [logins](identity.md) set up: the page offers "Log in"
   and uses the session cookie.
 * **An API token** pasted into the page. The page keeps it in the tab's `sessionStorage`, so
-  closing the tab forgets it. Make one for yourself with `jigworks token create`, for example
-  `jigworks token create me -s read -s submit -s lab` on the coordinator.
+  closing the tab forgets it. Make one for yourself with `hillab token create`, for example
+  `hillab token create me -s read -s submit -s lab` on the coordinator.
 
 The dashboard shows only what your credential may read, and offers only the actions it may take
 (`GET /me` tells it). A `read` token sees the lab and runs; `lab` adds the station actions,
@@ -66,9 +66,9 @@ Each action asks for confirmation in its row and then calls the API, as the CLI 
 
 | Action | API | CLI |
 | --- | --- | --- |
-| Drain a station (with a reason) | `POST /stations/{id}/drain` | `jigworks lab drain` |
-| Undrain | `POST /stations/{id}/undrain` | `jigworks lab undrain` |
-| Requalify | `POST /stations/{id}/requalify` | `jigworks lab requalify` |
+| Drain a station (with a reason) | `POST /stations/{id}/drain` | `hillab lab drain` |
+| Undrain | `POST /stations/{id}/undrain` | `hillab lab undrain` |
+| Requalify | `POST /stations/{id}/requalify` | `hillab lab requalify` |
 | Cancel a run | `POST /runs/{id}/cancel` | none |
 
 Cancelling a queued run takes it out of the queue. Cancelling a running run stops its jobs at
@@ -84,14 +84,14 @@ The dashboard is a plug-in and is on by default. To turn it off:
 dashboard: { enabled: false }
 ```
 
-or leave it out of `JIGWORKS_PLUGINS`. With it off, `/ui` is not found.
+or leave it out of `HILLAB_PLUGINS`. With it off, `/ui` is not found.
 
 ## For other tools: `GET /events`
 
 The dashboard follows `GET /events`, a stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
 that anything can read with a `read` token: first a `snapshot` of everything the caller may see,
 then `station`, `agent`, `queue`, `run` and `job` events as they change. On reconnecting you get
-a new snapshot. `jigworks events [--url URL]` prints one JSON line per event. The
+a new snapshot. `hillab events [--url URL]` prints one JSON line per event. The
 [API reference](api.md) has the details.
 
 ## Security

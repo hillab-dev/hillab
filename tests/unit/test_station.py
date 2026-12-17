@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from typer.testing import CliRunner
 
-from jigworks.cli import app
-from jigworks.plan.selectors import parse_selector
-from jigworks.station.canary import run_canary
-from jigworks.station.drivers.fake import FakeBoard
-from jigworks.station.handle import open_station
+from hillab.cli import app
+from hillab.plan.selectors import parse_selector
+from hillab.station.canary import run_canary
+from hillab.station.drivers.fake import FakeBoard
+from hillab.station.handle import open_station
 from tests.conftest import FIXTURES
 
 
@@ -50,7 +50,7 @@ def test_lab_cli(fake_lab, tmp_path):
 
 
 def test_open_station_powers_on_a_board_left_off(fake_lab, tmp_path):
-    from jigworks.station.drivers.fake import FakeBoard
+    from hillab.station.drivers.fake import FakeBoard
 
     FakeBoard("nrf-a").update(powered=False)
     h = open_station(fake_lab.get("nrf-a"), attachments=tmp_path / "att")
@@ -61,8 +61,8 @@ def test_open_station_powers_on_a_board_left_off(fake_lab, tmp_path):
 
 
 def test_station_locks_are_shared_across_homes(tmp_path):
-    from jigworks.home import Home
-    from jigworks.station.lock import StationBusy, StationLock
+    from hillab.home import Home
+    from hillab.station.lock import StationBusy, StationLock
 
     a, b = Home.resolve(tmp_path / "a"), Home.resolve(tmp_path / "b")
     assert a.locks == b.locks
@@ -75,8 +75,8 @@ def test_station_locks_are_shared_across_homes(tmp_path):
 
 def test_power_wiring_check_catches_swapped_cables(tmp_path):
     """After a bench move, a hub port can switch another board: this board's port stays."""
-    from jigworks.station.drivers.base import ActionLog
-    from jigworks.station.handle import Node, check_power_wiring
+    from hillab.station.drivers.base import ActionLog
+    from hillab.station.handle import Node, check_power_wiring
 
     port = tmp_path / "ttyACM-board-a"
     port.touch()
@@ -128,7 +128,7 @@ def _macos(monkeypatch, state: dict):
     id, while its hub port is off; a new id replaces it once power is back."""
     import sys
 
-    from jigworks.station import ports
+    from hillab.station import ports
 
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr(
@@ -140,7 +140,7 @@ def _macos(monkeypatch, state: dict):
 
 
 def test_usb_identity_is_the_ioregistry_id_on_macos(monkeypatch):
-    from jigworks.station import ports
+    from hillab.station import ports
 
     _macos(monkeypatch, {"id": "0x100000cc8"})
     assert ports.usb_identity("usb:08bd8600") == "0x100000cc8"
@@ -151,7 +151,7 @@ def test_usb_identity_is_the_ioregistry_id_on_macos(monkeypatch):
 def test_usb_identity_is_none_on_linux(monkeypatch):
     import sys
 
-    from jigworks.station import ports
+    from hillab.station import ports
 
     monkeypatch.setattr(sys, "platform", "linux")
     assert ports.usb_identity("usb:08bd8600") is None
@@ -160,8 +160,8 @@ def test_usb_identity_is_none_on_linux(monkeypatch):
 def test_power_wiring_on_macos_is_proved_by_a_new_device(monkeypatch):
     """macOS keeps the port while it's off: the check can't wait for it to go, and passes when
     the device is replaced; a switch that powers another board leaves the same device."""
-    from jigworks.station.drivers.base import ActionLog
-    from jigworks.station.handle import Node, check_power_wiring
+    from hillab.station.drivers.base import ActionLog
+    from hillab.station.handle import Node, check_power_wiring
 
     state = {"id": "0x100000cc8"}
     _macos(monkeypatch, state)
@@ -199,8 +199,8 @@ def test_power_wiring_on_macos_is_proved_by_a_new_device(monkeypatch):
 def test_after_a_power_cycle_on_macos_the_console_waits_for_the_new_device(monkeypatch):
     """Reattaching to the old device (still listed for a moment after power-on) would lose the
     console as soon as macOS replaces it."""
-    from jigworks.station.drivers.base import ActionLog
-    from jigworks.station.handle import Node
+    from hillab.station.drivers.base import ActionLog
+    from hillab.station.handle import Node
 
     state = {"id": "0x100000cc8"}
     _macos(monkeypatch, state)
@@ -231,7 +231,7 @@ def test_after_a_power_cycle_on_macos_the_console_waits_for_the_new_device(monke
             Console.resumed_with = state["id"]
             self._serial = object()
 
-    import jigworks.station.ports as ports
+    import hillab.station.ports as ports
 
     real = ports.usb_identity
 

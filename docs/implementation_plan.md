@@ -1,6 +1,6 @@
 # Jigworks: Implementation Plan
 
-Companion to [jigworks_specification.md](jigworks_specification.md). This plan covers **Phase 1 (POC)** in detail, then sketches Phases 2a, 2b and 3 at the level needed to avoid painting the POC into a corner.
+Companion to [hillab_specification.md](hillab_specification.md). This plan covers **Phase 1 (POC)** in detail, then sketches Phases 2a, 2b and 3 at the level needed to avoid painting the POC into a corner.
 
 The POC claim being proven: *a push to a Zephyr repo can build, test in simulation and test on a real board, with measurements, diagnoses and a trustworthy report, using one Python package, SQLite and a git remote.*
 

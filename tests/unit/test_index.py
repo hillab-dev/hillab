@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import time
 
-from jigworks.records.index import Index
-from jigworks.records.models import (
+from hillab.records.index import Index
+from hillab.records.models import (
     CaseRecord,
     DiagnosisRecord,
     MeasurementRecord,
@@ -11,8 +11,8 @@ from jigworks.records.models import (
     RunRecord,
     TestRecord,
 )
-from jigworks.sched.state import SchedState
-from jigworks.sched.stations import StationBook
+from hillab.sched.state import SchedState
+from hillab.sched.stations import StationBook
 
 
 def rec(job="j_1", attempt=1, status="passed", **kw) -> TestRecord:
@@ -101,7 +101,7 @@ def test_station_priority_arbitration(tmp_path, fake_lab):
 
 
 def test_rebuild_matches_live_index(project, home, fake_lab):
-    from jigworks.sched.engine import Engine, RunRequest
+    from hillab.sched.engine import Engine, RunRequest
 
     idx = Index(home.index_location)
     engine = Engine(home, inventory=fake_lab, index=idx)
@@ -115,4 +115,4 @@ def test_index_backend_is_the_one_ci_asked_for(home):
     import os
 
     dialect = Index(home.index_location).engine.dialect.name
-    assert dialect == ("postgresql" if os.environ.get("JIGWORKS_TEST_PG_URL") else "sqlite")
+    assert dialect == ("postgresql" if os.environ.get("HILLAB_TEST_PG_URL") else "sqlite")

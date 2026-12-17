@@ -9,7 +9,7 @@ import threading
 import time
 from types import SimpleNamespace
 
-from jigworks.remote.artifacts import forward
+from hillab.remote.artifacts import forward
 
 
 def test_an_agents_refusal_stands_when_it_closes_before_its_body_is_read():
@@ -51,8 +51,8 @@ def test_the_station_proxy_reads_a_refused_requests_body():
 
     from fastapi import FastAPI
 
-    from jigworks.remote.grants import Grants
-    from jigworks.remote.proxy import add_station_proxy
+    from hillab.remote.grants import Grants
+    from hillab.remote.proxy import add_station_proxy
 
     app = FastAPI()
     add_station_proxy(app, lambda: Grants())

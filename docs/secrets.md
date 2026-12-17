@@ -1,7 +1,7 @@
 # Secrets for trusted runs
 
 Some tests need a secret: a signing key, a cloud token, a device's provisioning credential.
-Jigworks hands a named secret to the attempts that ask for it, when the run is one the secret
+HIL Lab hands a named secret to the attempts that ask for it, when the run is one the secret
 is bound to. The design is decision [0016](decisions/0016-identity-secrets-audit.md), section 5.
 
 ## The rules
@@ -48,7 +48,7 @@ A literal value is a config error.
 ```yaml
 secrets:
   - name: SIGNING_KEY
-    value: env:JW_SIGNING_KEY           # or file: /etc/jigworks/signing.pem (mode 0600)
+    value: env:HL_SIGNING_KEY           # or file: /etc/hillab/signing.pem (mode 0600)
     projects: [firmware]                # required
     refs: [refs/heads/main, refs/tags/v*]  # required: full refs, globs after the prefix
     events: [push, tag, schedule]       # the default; pr, manual and submit only if listed
@@ -61,10 +61,10 @@ Or in the store, without touching the config. The value comes from stdin or a fi
 command line:
 
 ```sh
-jigworks secret set firmware CLOUD_TOKEN --ref refs/heads/main < token.txt
-jigworks secret set firmware CERT --ref 'refs/tags/v*' --event tag --as file --from-file cert.pem
-jigworks secret list
-jigworks secret rm firmware CLOUD_TOKEN
+hillab secret set firmware CLOUD_TOKEN --ref refs/heads/main < token.txt
+hillab secret set firmware CERT --ref 'refs/tags/v*' --event tag --as file --from-file cert.pem
+hillab secret list
+hillab secret rm firmware CLOUD_TOKEN
 ```
 
 The store is `<home>/secrets/<project>/`: the value in `NAME.value` (0600) and the binding in
@@ -104,7 +104,7 @@ For each attempt the coordinator checks the binding again, reads the value, writ
 
 - **Here** (`execution.local`): `as: env` values go into the attempt's environment; `as: file`
   values are 0400 files in a fresh 0700 directory outside the attempt's directories, named by
-  `JIGWORKS_SECRETS_DIR`. The directory is wiped when the attempt ends.
+  `HILLAB_SECRETS_DIR`. The directory is wiped when the attempt ends.
 - **On a worker**: only one that registered as taking secrets, and that the secret's `workers`
   allow. A `ptest` or `oeqa` test runs where its build ran: if that worker doesn't take its
   secrets, the test waits for it (with `execution.local: false`) or is `secret_not_bound`. A worker doesn't take secrets if it runs `--untrusted-only`, sandboxes trusted runs, or
@@ -114,7 +114,7 @@ For each attempt the coordinator checks the binding again, reads the value, writ
   out of the job before storing it, so they never reach `attempt-spec.json`, its job list or a
   traceback.
 - **In a container** (a build's runtime): the variables by name (`-e NAME`), never a value on a
-  command line, and the files read-only at `/run/jigworks/secrets`.
+  command line, and the files read-only at `/run/hillab/secrets`.
 
 Processes of an attempt with secrets get a core-dump limit of 0. The attempt's record lists the
 names it got (`environment.secrets`), never the values.
@@ -124,8 +124,8 @@ names it got (`environment.secrets`), never the values.
 Each value, its base64 and URL-safe base64 (at any alignment), its percent-encoded and
 JSON-escaped forms, and each line of 8 bytes or more of a multi-line value, are replaced with
 `***NAME***` in the attempt's attachments and record: on the worker before they're sent, and on
-the coordinator before they're written. Jigworks' own tokens and sessions (`jwt_...`,
-`jwsess_...`) are replaced too. The run's live events are redacted as well. A Yocto build's
+the coordinator before they're written. HIL Lab' own tokens and sessions (`hlt_...`,
+`hlsess_...`) are replaced too. The run's live events are redacted as well. A Yocto build's
 `last-build.log`, kept in its work dir for the next build there, is redacted too.
 
 An attempt's files are served (`GET /jobs/{id}/attachments`) only once its `record.json` exists,
@@ -134,7 +134,7 @@ the attempt's directory until then. While an attempt with secrets runs, a marker
 (`.secrets-<n>` in the job's directory: the project and the names) says so. If the daemon dies
 mid-attempt, its next start redacts that attempt's files with the secrets' current values (or
 removes them, if a value can't be read) before it serves anything or reruns the run, and removes
-the secrets' file directories (`jw-secrets-<pid>-*`) of processes that are gone.
+the secrets' file directories (`hl-secrets-<pid>-*`) of processes that are gone.
 
 Artifacts are scanned but never changed (rewriting a binary breaks it): a match adds a
 `secret_in_artifact` note to the record and a `secret.redacted` audit event.

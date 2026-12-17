@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 from pydantic import ValidationError
 
-from jigworks.home import Config, LabConfig, RepoConfig
+from hillab.home import Config, LabConfig, RepoConfig
 
 
 def test_two_repos_with_one_project_name_are_an_error_without_auth():

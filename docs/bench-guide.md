@@ -8,7 +8,7 @@ works; x86 needs nothing different.
 
 | Item | Why |
 | --- | --- |
-| Linux host (Raspberry Pi 4/5 with 4 GB+, or any x86 mini PC) | Runs Jigworks, west and the flash tools |
+| Linux host (Raspberry Pi 4/5 with 4 GB+, or any x86 mini PC) | Runs HIL Lab, west and the flash tools |
 | Two of each board type (e.g. 2× nRF52840 DK, 2× ESP32-C3 DevKitC) | A lab failure is retried on the sibling |
 | A USB hub that really switches per-port power (uhubctl "ppps") | Power-cycle boards without relays. Most hubs don't; see below |
 | Short USB data cables, two jumper wires | The demo's GPIO loopback (P0.03↔P0.04 on the DK) |
@@ -17,9 +17,9 @@ works; x86 needs nothing different.
 ## Host setup (Linux)
 
 1. **Zephyr.** Follow the [getting started guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
-    (west workspace, Python venv, Zephyr SDK). Note the SDK version: `jigworks init` pins it as
-    `defaults.toolchain`. Install Jigworks **into the same venv as west**. An app outside the
-    workspace needs `export ZEPHYR_BASE=<workspace>/zephyr`; `jigworks check` tells you if so.
+    (west workspace, Python venv, Zephyr SDK). Note the SDK version: `hillab init` pins it as
+    `defaults.toolchain`. Install HIL Lab **into the same venv as west**. An app outside the
+    workspace needs `export ZEPHYR_BASE=<workspace>/zephyr`; `hillab check` tells you if so.
 2. **nRF DKs.**
      * [nrfutil](https://www.nordicsemi.com/Products/Development-tools/nRF-Util) and its device
        command: `nrfutil install device`.
@@ -31,12 +31,12 @@ works; x86 needs nothing different.
        once with `nrfutil device recover --serial-number <J-Link serial>` (it erases the chip; a
        flash fails with that hint until then). Its application core's console is the J-Link's
        third serial port (`...-if04`), not the first.
-3. **ESP32 DevKitC.** Nothing beyond `jigworks[hardware]` (it brings esptool). The board's
-    USB-UART is shared by flashing and the console; Jigworks hands the port between them, and the
-    console opens with DTR/RTS released (`dtr: false, rts: false`, written by `jigworks init`)
+3. **ESP32 DevKitC.** Nothing beyond `hillab[hardware]` (it brings esptool). The board's
+    USB-UART is shared by flashing and the console; HIL Lab hands the port between them, and the
+    console opens with DTR/RTS released (`dtr: false, rts: false`, written by `hillab init`)
     so opening it doesn't reset the chip.
 4. **Packages.** `sudo apt install uhubctl qemu-system-arm`. Debian installs `uhubctl` in
-    `/usr/sbin`; Jigworks looks there too.
+    `/usr/sbin`; HIL Lab looks there too.
 5. **Permissions.** `sudo usermod -aG dialout $USER` (log out and in) for serial ports, plus the
     udev rules shipped with J-Link and nrfutil.
 6. **ModemManager** grabs new `ttyACM` ports (the DKs' consoles) for a few seconds:
@@ -46,7 +46,7 @@ works; x86 needs nothing different.
 
 ### CMSIS-DAP probes (pyOCD: NXP MCU-Link, DAPLink, ...)
 
-`pip install 'jigworks[pyocd]'`, then the device pack for your part (`pyocd pack install
+`pip install 'hillab[pyocd]'`, then the device pack for your part (`pyocd pack install
 mcxa153`; `pyocd list --targets` shows what's installed). Linux only lets root open the probe
 until a udev rule says otherwise; this one covers NXP's MCU-Link (USB vendor `1fc9`) for the
 `plugdev` group:
@@ -59,7 +59,7 @@ EOF
 sudo udevadm control --reload && sudo udevadm trigger
 ```
 
-(pyOCD's own `udev/` rules cover many more vendors.) `jigworks lab check` reports
+(pyOCD's own `udev/` rules cover many more vendors.) `hillab lab check` reports
 "probe ... not visible to pyocd" until the probe can be opened.
 
 ### probe-rs (J-Link, CMSIS-DAP, ST-Link)
@@ -68,11 +68,11 @@ The `probe-rs` flash driver needs the [probe-rs](https://probe.rs/docs/getting-s
 CLI on the bench host; the bench runs 0.32.0 from its GitHub release (`probe-rs-tools-<target>.tar.xz`,
 checked against its `.sha256`) in `~/.local/bin`. It opens probes through the same udev rules as
 the vendors' tools (J-Link's, and the CMSIS-DAP rule above); `probe-rs list` shows what it can
-open, and `jigworks lab check` reports "probe ... not visible to probe-rs" until it can.
+open, and `hillab lab check` reports "probe ... not visible to probe-rs" until it can.
 
 ## USB hub power switching
 
-Power switching lets Jigworks power-cycle a board before each test, switch off a board that
+Power switching lets HIL Lab power-cycle a board before each test, switch off a board that
 misbehaves, and recover a wedged USB-serial chip. Without it, set `power: { driver: none }`.
 
 * **The hub.** It must switch each port separately: on [uhubctl's list](https://github.com/mvp/uhubctl#compatible-usb-hubs)
@@ -82,10 +82,10 @@ misbehaves, and recover a wedged USB-serial chip. Without it, set `power: { driv
   so don't use them for switched boards.
 * **Permissions without root.** Linux powers a port straight back on unless the port's sysfs
   `disable` file is written too, so the hub's device and those files must be writable.
-  `jigworks init` prints the rule for your hub when it's needed; for the VL817 it is:
+  `hillab init` prints the rule for your hub when it's needed; for the VL817 it is:
 
   ```
-  # /etc/udev/rules.d/52-jigworks-uhubctl.rules
+  # /etc/udev/rules.d/52-hillab-uhubctl.rules
   SUBSYSTEM=="usb", DRIVER=="usb", ATTR{idVendor}=="2109", ATTR{idProduct}=="2817|0817", MODE="0664", GROUP="dialout"
   SUBSYSTEM=="usb", DRIVER=="hub", ATTRS{idVendor}=="2109", ATTRS{idProduct}=="2817|0817", RUN+="/bin/sh -c \"chown -f root:dialout $sys$devpath/*-port*/disable; chmod -f 660 $sys$devpath/*-port*/disable\""
   ```
@@ -98,12 +98,12 @@ misbehaves, and recover a wedged USB-serial chip. Without it, set `power: { driv
   cycle and between one job switching it off and the next switching it on: back sooner, an nRF
   DK's J-Link sometimes enumerates as `1366:0101`, without its serial port.
 * **A dead port.** If a port stops enumerating anything (`dmesg`: "device not accepting address,
-  error -71"), Linux retries forever and stalls requests to the whole hub. Jigworks switches such
+  error -71"), Linux retries forever and stalls requests to the whole hub. HIL Lab switches such
   a port off and reports `port_not_enumerating`; move the board to another port.
 
 ## Find the identifiers
 
-`jigworks init --board <board>` finds them for every board plugged in (Linux) and writes
+`hillab init --board <board>` finds them for every board plugged in (Linux) and writes
 `lab/stations.yaml`. Boards on hub ports that are switched off aren't visible: `init` lists such
 ports; switch them on (`uhubctl -a on -l <hub> -p <port>`) and run it again with `--force`.
 By hand:
@@ -115,15 +115,15 @@ uhubctl                             # hub locations (e.g. 1-1.2) and port number
 ```
 
 See the [inventory format](inventory-format.md) and the
-[example](https://github.com/jigworks-dev/jigworks/blob/main/examples/zephyr-hil-demo/lab/stations.yaml). Canary images, so Jigworks can tell a
-bad board from bad code: [how](https://github.com/jigworks-dev/jigworks/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md).
+[example](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/stations.yaml). Canary images, so HIL Lab can tell a
+bad board from bad code: [how](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md).
 
 ## A Linux board's USB network link
 
 A Linux board written by the `recovery` driver (or tested with `oeqa`) is reached over a USB
 network link: its device port shows up on the bench host as a network interface each time the
-board boots (`enx024a57000001` for Jigworks's images, whose host-side MAC is
-`02:4a:57:00:00:01`). Jigworks only needs that interface up with an IPv6 link-local address.
+board boots (`enx024a57000001` for HIL Lab's images, whose host-side MAC is
+`02:4a:57:00:00:01`). HIL Lab only needs that interface up with an IPv6 link-local address.
 
 On a host whose network is managed by `systemd-networkd` (Ubuntu Server), two files keep
 networkd from doing more. Without them, a catch-all `.network` (Ubuntu's
@@ -138,7 +138,7 @@ sudo tee /etc/systemd/networkd.conf.d/10-tailscale.conf >/dev/null <<'EOF'
 [Network]
 ManageForeignRoutingPolicyRules=no
 EOF
-sudo tee /etc/systemd/network/10-jigworks-board-usbnet.network >/dev/null <<'EOF'
+sudo tee /etc/systemd/network/10-hillab-board-usbnet.network >/dev/null <<'EOF'
 [Match]
 MACAddress=02:4a:57:00:00:01
 
@@ -150,18 +150,18 @@ EOF
 sudo systemctl restart systemd-networkd   # the first file is read only at start
 ```
 
-Check with a board boot (`jigworks lab requalify <station> --cycles 1`): `journalctl` shows
-`enx024a57000001: Configuring with /etc/systemd/network/10-jigworks-board-usbnet.network`, and
+Check with a board boot (`hillab lab requalify <station> --cycles 1`): `journalctl` shows
+`enx024a57000001: Configuring with /etc/systemd/network/10-hillab-board-usbnet.network`, and
 nothing from `tailscaled` about deleted ip rules.
 
 ## Verify
 
 ```sh
-jigworks lab check                  # self-checks; with canaries, power-cycle + canary per station
-jigworks run --only hardware
+hillab lab check                  # self-checks; with canaries, power-cycle + canary per station
+hillab run --only hardware
 ```
 
-`jigworks lab check` explains the usual failures: missing tools, port permissions, ModemManager,
+`hillab lab check` explains the usual failures: missing tools, port permissions, ModemManager,
 a hub uhubctl can't see. It also switches each board's power off and on to prove the hub port in
 the inventory powers *that* board (its console port must go away and come back). Run it after
 moving or recabling the bench: a swapped cable otherwise goes unnoticed while every power cycle
@@ -179,7 +179,7 @@ host's I2C bus is the cheap alternative (`driver: ina219`), with two changes:
   When the board draws more (boot, radio), the reading clips at the range's top and the shunt
   drops more voltage (150 mV at 15 mA), which the nRF52840 tolerates.
 * **Enable I2C on the host.** On Raspberry Pi OS: `sudo raspi-config nonint do_i2c 0`, then
-  `ls /dev/i2c-1`. The user running Jigworks needs to be in the `i2c` group.
+  `ls /dev/i2c-1`. The user running HIL Lab needs to be in the `i2c` group.
 
 Wiring an nRF52840 DK (check the DK user guide's "Current measurement" section for your
 board revision):
@@ -209,7 +209,7 @@ read 0) and put that reading in `offset`, which is subtracted from every sample.
       - { id: ina-a, kind: meter, driver: ina219, wired_to: dut, shunt: 10, offset: 3uA }
 ```
 
-`jigworks lab check` reads the chip back and reports its resolution, range and offset.
+`hillab lab check` reads the chip back and reports its resolution, range and offset.
 
 ## Wiring a button and an LED
 
@@ -233,8 +233,8 @@ The DK's USB cable already joins the grounds. On the station's device:
             led:    { line: 27, direction: in, active_low: true }
 ```
 
-The user running Jigworks needs to be in the `gpio` group. `gpioinfo` (from `gpiod`) shows the
-lines as `jigworks` while a job holds them.
+The user running HIL Lab needs to be in the `gpio` group. `gpioinfo` (from `gpiod`) shows the
+lines as `hillab` while a job holds them.
 
 The DK's headers also carry **P1.11** and **P1.13**, which are easy to mistake for P0.11 and P0.13.
 Wires on those (or one row off on the Pi) fail as `no both edge on led`. To check the wiring,
@@ -248,11 +248,11 @@ is off. If a line reads `inactive`, it isn't on that pin. If the wires are swapp
 ## Run the daemon as a service
 
 A user unit keeps the daemon running across logouts and reboots. Save as
-`~/.config/systemd/user/jigworks.service` (adjust the paths to your venv and Zephyr):
+`~/.config/systemd/user/hillab.service` (adjust the paths to your venv and Zephyr):
 
 ```ini
 [Unit]
-Description=Jigworks daemon
+Description=HIL Lab daemon
 After=network-online.target
 
 [Service]
@@ -262,10 +262,10 @@ Environment=ZEPHYR_SDK_INSTALL_DIR=%h/zephyr-sdk-1.0.1
 # ESP-IDF projects: where ESP-IDF is (the default is ~/esp/esp-idf); export.sh isn't needed
 Environment=IDF_PATH=%h/esp/esp-idf
 # Secrets referenced as env:NAME in config.yaml, one per line, mode 0600:
-EnvironmentFile=-%h/.config/jigworks/secrets.env
+EnvironmentFile=-%h/.config/hillab/secrets.env
 # Tools west runs (nrfutil, JLink) must be on this PATH; the unit doesn't read your shell profile
 Environment=PATH=%h/.local/bin:%h/venv/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=%h/venv/bin/jigworks daemon
+ExecStart=%h/venv/bin/hillab daemon
 Restart=on-failure
 TimeoutStopSec=60
 
@@ -275,12 +275,12 @@ WantedBy=default.target
 
 ```sh
 systemctl --user daemon-reload
-systemctl --user enable --now jigworks
+systemctl --user enable --now hillab
 sudo loginctl enable-linger $USER      # start at boot, without a login
-journalctl --user-unit jigworks -f   # needs the adm or systemd-journal group
+journalctl --user-unit hillab -f   # needs the adm or systemd-journal group
 ```
 
-`systemctl --user stop jigworks` sends SIGTERM, which the daemon handles like Ctrl-C.
+`systemctl --user stop hillab` sends SIGTERM, which the daemon handles like Ctrl-C.
 
 A coordinator with no boards of its own (stations on agents, jobs on workers) can instead run
 as a hardened system unit or from the container image: see
@@ -290,7 +290,7 @@ as a hardened system unit or from the container image: see
 
 `tests/bench/` has the scripts used to verify the reference bench: `soak.sh` (N consecutive
 runs), `power_drill.py` (power cuts mid-test) and `unplug_guided.py` (guided cable pulls). See
-[tests/bench/unplug_drill.md](https://github.com/jigworks-dev/jigworks/blob/main/tests/bench/unplug_drill.md).
+[tests/bench/unplug_drill.md](https://github.com/hillab-dev/hillab/blob/main/tests/bench/unplug_drill.md).
 
 ### Two labs: the soak and the boundary
 
@@ -299,7 +299,7 @@ scripts for a coordinator under the system unit, with labs `my-bench` and `guest
 them with the package's venv python.
 
 `lab_boundary.py` checks the lab boundary (criterion 2). Give it each lab's admin token, made
-with no project (`jigworks token create guest-admin -s lab -s read --lab guest-bench`):
+with no project (`hillab token create guest-admin -s lab -s read --lab guest-bench`):
 
 ```sh
 python tests/bench/lab_boundary.py --url http://127.0.0.1:8780 \
@@ -314,7 +314,7 @@ its console. If a change goes through, the other lab's token undoes it and the c
 refusals land in the audit log as `refused`.
 
 On each agent's host, `--listeners` lists the TCP listeners (`ss -ltnp`) and fails if a
-Jigworks process listens off loopback. Run it as root to see every process:
+HIL Lab process listens off loopback. Run it as root to see every process:
 
 ```sh
 python tests/bench/lab_boundary.py --listeners --ss "sudo ss -ltnp"
@@ -323,25 +323,25 @@ python tests/bench/lab_boundary.py --listeners --ss "sudo ss -ltnp"
 Both write a JSON report and a text one (`--out`; default `lab-boundary-<time>.json`).
 
 `lab_soak.py` is the 100-run soak (criteria 1, 3, 6 and 7). It needs a read token and the
-`jigworks-admin` wrapper, and starts only when nothing is queued or running:
+`hillab-admin` wrapper, and starts only when nothing is queued or running:
 
 ```sh
 python tests/bench/lab_soak.py --url http://127.0.0.1:8780 \
   --token-file $HOME/tokens/read --out $HOME/soak
 ```
 
-It submits 60 `jigworks-demo-zephyr` runs and 40 `jigworks-demo-esp-idf` runs at class `pr`
-(`--quota NAME=N`, `--priority`), through `jigworks-admin enqueue`. It keeps three runs of each
+It submits 60 `hillab-demo-zephyr` runs and 40 `hillab-demo-esp-idf` runs at class `pr`
+(`--quota NAME=N`, `--priority`), through `hillab-admin enqueue`. It keeps three runs of each
 waiting (`--batch`), so both projects compete all along. While they run, it samples the
 daemon's process tree every 5 seconds (anything but the daemon and its `git` is flagged, and so
 is a new `MainPID`) and the `share` block of `/status` every minute. A run still running after
-`--run-timeout` (an hour) is hung. At the end it runs `jigworks-admin audit verify` and `audit
+`--run-timeout` (an hour) is hung. At the end it runs `hillab-admin audit verify` and `audit
 reconcile`, and reads the history and timeline of the soak's runs.
 
 It writes `soak-<date>.json` (everything) and `soak-<date>.md`: the criteria, outcomes per
 project and lab, every non-pass with its diagnoses and a blank column to classify it by hand,
 the process tree, the share and the audit. `soak-<date>.runs.txt` holds the run ids, for
-`jigworks history --runs`.
+`hillab history --runs`.
 
 `--dry-run` checks the bench and prints the plan. Ctrl-C stops submitting and keeps following;
 a second Ctrl-C stops following. The report is written either way. `--resume
@@ -354,6 +354,6 @@ failed. `tests/bench/fork_pr_check.py` then checks the two runs from outside: th
 before any lease and names the commit, a second push waits again, no secret was delivered or
 recorded, nothing was left on the worker hosts (its `--host-check`, on each), and every attempt
 test passed with the PR showing the run's status. The steps are in
-[tests/bench/fork_pr/README.md](https://github.com/jigworks-dev/jigworks/blob/main/tests/bench/fork_pr/README.md).
+[tests/bench/fork_pr/README.md](https://github.com/hillab-dev/hillab/blob/main/tests/bench/fork_pr/README.md).
 CI runs the same attempts against the sandbox, and against one with a hole planted, where the
 matching test fails (`tests/integration/test_fork_pr_kit.py`).

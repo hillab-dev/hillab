@@ -10,17 +10,17 @@ from typing import Any
 
 import pytest
 
-from jigworks import audit
-from jigworks.api.tokens import TokenEntry
-from jigworks.home import Config, HealthConfig, RepoConfig
-from jigworks.plan.compile import Filters
-from jigworks.principal import from_token
-from jigworks.records.index import Index
-from jigworks.sched import loops
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.sched.repro import ReproError
-from jigworks.sched.runstate import EventLog
+from hillab import audit
+from hillab.api.tokens import TokenEntry
+from hillab.home import Config, HealthConfig, RepoConfig
+from hillab.plan.compile import Filters
+from hillab.principal import from_token
+from hillab.records.index import Index
+from hillab.sched import loops
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import Engine, RunRequest
+from hillab.sched.repro import ReproError
+from hillab.sched.runstate import EventLog
 from tests.integration.test_operator import git
 
 TOKEN = from_token(
@@ -105,7 +105,7 @@ def test_a_run_of_an_unconfigured_repo_gets_no_secrets(home, project, monkeypatc
 
 
 def test_the_commit_is_resolved_to_a_full_sha_before_trust(home, project, monkeypatch):
-    from jigworks.git.mirror import Mirror
+    from hillab.git.mirror import Mirror
 
     sha = committed(project)
     seen: dict[str, Any] = {"trust": [], "checkout": []}

@@ -1,5 +1,5 @@
 """The demo's power and response tests (examples/zephyr-hil-demo/tests/hil/) on the fake lab, with
-the plan entry, limits and gate commented in the example's jigworks.yaml (criterion 6 without
+the plan entry, limits and gate commented in the example's hillab.yaml (criterion 6 without
 the hardware): a board that sleeps passes; one whose sleep is broken fails the power gate, with
 the current trace attached."""
 
@@ -13,11 +13,11 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.station.drivers.fake import FakeBoard
-from jigworks.station.inventory import Inventory
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.sched.engine import Engine, RunRequest
+from hillab.station.drivers.fake import FakeBoard
+from hillab.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
 from tests.helpers.project import plan_text
 from tests.integration.test_remote import no_idle_canary
@@ -28,8 +28,8 @@ FIXTURES = ROOT / "tests" / "fixtures"
 
 
 def commented_entry(test_id: str) -> str:
-    """A test's plan entry, as commented in the demo's jigworks.yaml."""
-    lines = (DEMO / "jigworks.yaml").read_text().splitlines()
+    """A test's plan entry, as commented in the demo's hillab.yaml."""
+    lines = (DEMO / "hillab.yaml").read_text().splitlines()
     start = next(i for i, ln in enumerate(lines) if ln.strip() == f"#   - id: {test_id}")
     block = []
     for ln in lines[start:]:
@@ -66,7 +66,7 @@ def demo_project(project: Path) -> Path:
     response = commented_entry("response").replace("max: 10ms,", "max: 1s,")
     assert "max: 1s," in response
     entries = commented_entry("power") + response
-    (project / "jigworks.yaml").write_text(
+    (project / "hillab.yaml").write_text(
         plan_text(sys.executable, extra_tests=entries, gates=gates)
     )
     for name in ("nrf-a", "nrf-b"):  # the demo firmware, as far as the test sees it
@@ -117,8 +117,8 @@ def check(project: Path, home, inventory) -> None:
     trace = [a for p in bad.phases for a in p.attachments if a.endswith("meter-1.csv")]
     assert trace, "the current trace is attached to the failing test"
     # ...and drawn on the run's report page, with the limit it broke
-    from jigworks.records.index import Index
-    from jigworks.report.generate import generate
+    from hillab.records.index import Index
+    from hillab.report.generate import generate
 
     generate(home, Index.rebuild(home.index_location, home.results), home.config())
     page = (home.report_dir / "runs" / f"{run_rec.run_id}.html").read_text()
@@ -141,8 +141,8 @@ def test_power_example_through_an_agent(demo_project, home, local_lab, tmp_path)
 def test_idle_current_drift_gate(demo_project, home, local_lab):
     """Idle current up 30% on the next commit: inside the 30uA limit, so the test passes, but
     the drift gate against the last run on the branch fails."""
-    from jigworks.home import Config, HealthConfig
-    from jigworks.records.index import Index
+    from hillab.home import Config, HealthConfig
+    from hillab.records.index import Index
     from tests.integration.test_gates_report import commit, git
 
     git(demo_project, "init", "-q", "-b", "main")

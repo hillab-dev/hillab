@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from jigworks.records.models import Bound, MeasurementRecord, PhaseRecord, TestRecord
-from jigworks.report.trace import read_series, traces
+from hillab.records.models import Bound, MeasurementRecord, PhaseRecord, TestRecord
+from hillab.report.trace import read_series, traces
 
 
 def _record(phases: list[PhaseRecord]) -> TestRecord:
@@ -15,7 +15,7 @@ def _record(phases: list[PhaseRecord]) -> TestRecord:
             "run_id": "r_1",
             "variant": "hw",
             "provider": "lab",
-            "runner": "jigworks",
+            "runner": "hillab",
             "status": "failed",
             "started_at": "2026-12-08T00:00:00.000Z",
             "phases": [ph.model_dump() for ph in phases],

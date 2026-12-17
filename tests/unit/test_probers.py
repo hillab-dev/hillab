@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from jigworks.station.drivers.base import DeviceGone, DriverError, ExecResult, FlashImage
-from jigworks.station.drivers.probers import ProbeRsFlash
-from jigworks.testkit.diagnosers import diagnose_exception
+from hillab.station.drivers.base import DeviceGone, DriverError, ExecResult, FlashImage
+from hillab.station.drivers.probers import ProbeRsFlash
+from hillab.testkit.diagnosers import diagnose_exception
 
 LIST = """The following debug probes were found:
 [0]: MCU-LINK FRDM-MCXA153 (r0E7) CMSIS-DAP V3.128 -- 1fc9:0143-0:OA4TWXYSPZLUW (CMSIS-DAP)

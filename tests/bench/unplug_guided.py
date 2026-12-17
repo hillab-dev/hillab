@@ -14,7 +14,7 @@ first time, the script offers to map them: it switches each station's port off i
 which board went dark, then saves ``label:`` in that station's ``power:`` entry. Run the mapping
 again any time with ``--map-labels``.
 
-Through a remote agent (M5): run it on the coordinator while ``jigworks daemon`` runs, without
+Through a remote agent (M5): run it on the coordinator while ``hillab daemon`` runs, without
 ``--inventory``; the boards are whatever the registered agents have (the runs go through the
 daemon, and the pull is noticed from the attempt's driver log, since the ports aren't on this
 machine). Hub labels then come from ``label:`` in the agent's own inventory.
@@ -37,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from power_drill import (
     evaluate,
-    jigworks,
+    hillab,
     load_inventory,
     requalify_not_ready,
     start_run,
@@ -46,13 +46,13 @@ from power_drill import (
     wait_for_main_phase,
 )
 
-from jigworks.home import Home
-from jigworks.station.drivers import make
-from jigworks.station.drivers.base import ActionLog
-from jigworks.station.inventory import Inventory, Station
-from jigworks.station.lock import StationBusy, StationLock
+from hillab.home import Home
+from hillab.station.drivers import make
+from hillab.station.drivers.base import ActionLog
+from hillab.station.inventory import Inventory, Station
+from hillab.station.lock import StationBusy, StationLock
 
-CURRENT_RUN: list[subprocess.Popen] = []  # the jigworks run of the pull in progress
+CURRENT_RUN: list[subprocess.Popen] = []  # the hillab run of the pull in progress
 PULL_WINDOW_S = 150.0  # time to walk over and pull; the hold test pings for ~3 min after boot
 
 BOARD_NAMES = {"nrf52840dk": "nRF52840 DK", "esp32c3_devkitc": "ESP32-C3 DevKitC"}
@@ -171,7 +171,7 @@ def map_labels(inventory_path: Path, home: Home) -> None:
 # --- one pull ------------------------------------------------------------------------------------
 
 
-def jigworks_released(actions: Path) -> int:
+def hillab_released(actions: Path) -> int:
     """How many times the attempt has released or powered off the board's port itself."""
     if not actions.exists():
         return 0
@@ -184,7 +184,7 @@ def driver_failures(actions: Path) -> int:
 
     A failure after "PULL NOW" is the pull disrupting the test: the device vanished (USB
     disconnect) or, when the probe stays connected while the target loses power, the console
-    went silent. Jigworks reacts within tens of ms (console paused, port switched off), before
+    went silent. HIL Lab reacts within tens of ms (console paused, port switched off), before
     udev removes the port's /dev link, so the port's disappearance alone can't tell who went
     first.
     """
@@ -202,7 +202,7 @@ def wait_for_pull(
     test powering the board off itself), or ("timeout", None).
     """
     actions = attempt / "attachments" / "driver-actions.log"
-    released_at_start = jigworks_released(actions)
+    released_at_start = hillab_released(actions)
     failures_at_start = driver_failures(actions)
     # Ports on this machine can be watched; a remote station's pull shows up as a failed
     # driver action in the attempt's log (the agent reports the device gone).
@@ -218,7 +218,7 @@ def wait_for_pull(
         port = ports.get(sid)
         if port and not os.path.exists(port):
             # The test's own teardown (power off) also removes the port: that's not a pull.
-            if jigworks_released(actions) > released_at_start:
+            if hillab_released(actions) > released_at_start:
                 return "too_late", None
             return "pulled", time.time()
         for other in present - {sid} - warned:
@@ -273,10 +273,10 @@ def one_pull(
         )
 
     if status == "pulled":
-        say("Waiting for Jigworks to give up on the board...")
+        say("Waiting for HIL Lab to give up on the board...")
         while not (attempt / "record.json").exists() and proc.poll() is None:
             time.sleep(0.2)
-        say("Jigworks has recorded the interrupted attempt and is retrying on the other board.")
+        say("HIL Lab has recorded the interrupted attempt and is retrying on the other board.")
         ask(f"Once the cable is back in {where(st)}, press Enter")
         say("Waiting for the retry to finish...")
 
@@ -303,7 +303,7 @@ def one_pull(
     if status == "pulled":
         say(f"\nChecking the board you replugged ({sid}): 3 canary cycles, about a minute...")
         q = subprocess.run(
-            jigworks(args, "lab", "requalify", sid),
+            hillab(args, "lab", "requalify", sid),
             capture_output=True,
             text=True,
         )
@@ -350,15 +350,15 @@ def main() -> int:
             return 2
         map_labels(inv_path, home)
         return 0
-    # One drill at a time, and nothing else writing to this Jigworks home (a second copy of
+    # One drill at a time, and nothing else writing to this HIL Lab home (a second copy of
     # this script, a soak, a daemon): every run it started would exit at once.
-    from jigworks.sched.writer_lock import WriterBusy, WriterLock
+    from hillab.sched.writer_lock import WriterBusy, WriterLock
 
     try:
         if not daemon:  # with a daemon, the runs go through it
             WriterLock(home).acquire("unplug_guided preflight").release()
     except WriterBusy as e:
-        say(f"{RED}Another Jigworks process is using this home, so runs can't start:{RESET}")
+        say(f"{RED}Another HIL Lab process is using this home, so runs can't start:{RESET}")
         say(f"  {e}")
         say("  Wait for it to finish (or stop it), then start the drill again.")
         return 2
@@ -422,7 +422,7 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except KeyboardInterrupt:
-        # Ctrl-C also reaches the jigworks run of the current pull (same process group): it
+        # Ctrl-C also reaches the hillab run of the current pull (same process group): it
         # stops its test and runs teardown. Wait for that, so a restart finds the bench free.
         proc = CURRENT_RUN[0] if CURRENT_RUN else None
         if proc is not None and proc.poll() is None:

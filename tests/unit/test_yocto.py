@@ -10,11 +10,11 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from jigworks.build import yocto
-from jigworks.build.artifacts import ArtifactBlobs
-from jigworks.build.runner import BuildContext, run_build
-from jigworks.plan.compile import compile_plan
-from jigworks.plan.models import KAS_IMAGE, Build, ContainerRuntime, Plan
+from hillab.build import yocto
+from hillab.build.artifacts import ArtifactBlobs
+from hillab.build.runner import BuildContext, run_build
+from hillab.plan.compile import compile_plan
+from hillab.plan.models import KAS_IMAGE, Build, ContainerRuntime, Plan
 
 # What bitbake prints, cut down: a native recipe (from a virtual: file), one with a '-' in its
 # version, and one that finished.
@@ -213,7 +213,7 @@ def test_a_build_interrupted_in_an_earlier_run_is_cleaned_first(fake_kas, tmp_pa
     build = Build(id="img", system="yocto", kas="img.yml", machine="qemuarm64", runtime="host")
     work = yocto.work_dir(tmp_path / "home" / "work", tmp_path / "proj", "img", "qemuarm64")
     work.mkdir(parents=True)
-    # Jigworks itself was stopped mid-build: the marker and that build's log remain
+    # HIL Lab itself was stopped mid-build: the marker and that build's log remain
     (work / yocto.MARKER).write_text("elsewhere")
     (work / yocto.LAST_LOG).write_text(INTERRUPTED_LOG)
     rec = run_build(_ctx(tmp_path, build), build, "qemuarm64")
@@ -277,15 +277,15 @@ def test_a_license_the_machines_owner_accepted_reaches_bitbake(fake_kas, tmp_pat
 
 
 def test_check_warns_that_a_build_with_nxps_layers_needs_its_license(tmp_path):
-    from jigworks.plan.check import check_plan
-    from jigworks.plan.loader import load_plan
+    from hillab.plan.check import check_plan
+    from hillab.plan.loader import load_plan
 
     (tmp_path / "kas").mkdir()
     (tmp_path / "kas" / "frdm.yml").write_text(
         "header: {version: 14}\nrepos:\n  meta-freescale:\n    url: x\n"
     )
     (tmp_path / "kas" / "qemu.yml").write_text("header: {version: 14}\nrepos:\n  meta-yocto:\n")
-    (tmp_path / "jigworks.yaml").write_text(
+    (tmp_path / "hillab.yaml").write_text(
         'schema_version: "1"\nname: x\nbuilds:\n'
         "  - {id: a, system: yocto, kas: kas/frdm.yml, machine: imx93-11x11-lpddr4x-frdm}\n"
         "  - {id: b, system: yocto, kas: kas/qemu.yml, machine: qemuarm64}\n"
@@ -298,7 +298,7 @@ def test_check_warns_that_a_build_with_nxps_layers_needs_its_license(tmp_path):
 
 
 def test_a_bbappend_without_its_recipe_names_the_recipe():
-    from jigworks.build.runner import _bitbake_error
+    from hillab.build.runner import _bitbake_error
 
     log = (
         "2026-12-11 17:11:45 - ERROR    - ERROR: No recipes in default available for:\n"
@@ -311,7 +311,7 @@ def test_a_bbappend_without_its_recipe_names_the_recipe():
 
 
 def test_kas_in_a_container_runs_as_kas_container_does(tmp_path):
-    from jigworks.station.container import ContainerEngine
+    from hillab.station.container import ContainerEngine
 
     rt = ContainerRuntime(image=KAS_IMAGE, engine="docker")
     engine = ContainerEngine(rt, which=lambda n: f"/usr/bin/{n}")
@@ -341,7 +341,7 @@ class _Sandbox:
     @contextmanager
     def egress(self, log):
         self.egress_logs.append(log)
-        yield Path("/tmp/jw-egress-x")
+        yield Path("/tmp/hl-egress-x")
 
 
 def test_an_untrusted_yocto_build_fetches_through_egress_then_builds_offline(
@@ -349,10 +349,10 @@ def test_an_untrusted_yocto_build_fetches_through_egress_then_builds_offline(
 ):
     from types import SimpleNamespace
 
-    from jigworks.plan.models import ContainerRuntime
+    from hillab.plan.models import ContainerRuntime
 
     monkeypatch.setattr(
-        "jigworks.station.container.ContainerEngine",
+        "hillab.station.container.ContainerEngine",
         lambda rt: SimpleNamespace(remove=lambda name: False, name="podman"),
     )
     (tmp_path / "proj").mkdir()
@@ -392,10 +392,10 @@ def test_an_untrusted_yocto_build_fetches_through_egress_then_builds_offline(
 def test_a_failed_fetch_ends_an_untrusted_yocto_build(fake_kas, tmp_path, monkeypatch):
     from types import SimpleNamespace
 
-    from jigworks.plan.models import ContainerRuntime
+    from hillab.plan.models import ContainerRuntime
 
     monkeypatch.setattr(
-        "jigworks.station.container.ContainerEngine",
+        "hillab.station.container.ContainerEngine",
         lambda rt: SimpleNamespace(remove=lambda name: False, name="podman"),
     )
 

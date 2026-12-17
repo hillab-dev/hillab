@@ -1,4 +1,4 @@
-# Jigworks HIL demo app options.
+# HIL Lab HIL demo app options.
 
 config DEMO_IDLE_SUSPEND_CONSOLE
 	bool "Suspend the console UART during 'idle'"

@@ -1,0 +1,107 @@
+"""The dashboard's pages and files (decision 0023). Public: a page is a frame with no data in
+it; its script fetches everything from the API with the caller's own credential."""
+
+from __future__ import annotations
+
+from functools import cache
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, HTMLResponse
+
+HERE = Path(__file__).parent
+STATIC = HERE / "static"
+
+PAGES = {"lab": "Lab", "queue": "Queue", "runs": "Runs"}
+
+# Everything from this origin; nothing inline but the glyph sprite (markup, not script)
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+    "form-action 'self'"
+)
+HEADERS = {
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "same-origin",
+    "Cache-Control": "no-cache",
+}
+TYPES = {
+    ".css": "text/css",
+    ".js": "text/javascript",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+    ".txt": "text/plain",
+}
+
+
+@cache
+def _env() -> Any:
+    from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+    return Environment(
+        loader=FileSystemLoader(HERE / "templates"),
+        autoescape=select_autoescape(["html", "j2"]),
+    )
+
+
+@cache
+def _sprite() -> str:
+    text = (STATIC / "icons" / "status.svg").read_text()
+    return text[text.index("<svg") :]  # without the file's comment
+
+
+def router(daemon: Any) -> APIRouter:
+    r = APIRouter(include_in_schema=False)
+
+    def page(name: str, station: str | None = None) -> HTMLResponse:
+        config = getattr(daemon, "config", None)
+        report = getattr(getattr(config, "report", None), "url", None)
+        from hillab import plugins
+
+        login = any(p.name == "auth" for p in plugins.active(config)) if config else False
+        html = (
+            _env()
+            .get_template("page.html.j2")
+            .render(
+                page=name,
+                pages=PAGES,
+                station=station,
+                report=(report or "").rstrip("/"),
+                login=login,
+                sprite=_sprite(),
+            )
+        )
+        return HTMLResponse(html, headers=HEADERS)
+
+    @r.get("/ui", response_class=HTMLResponse)
+    def lab() -> HTMLResponse:
+        return page("lab")
+
+    @r.get("/ui/queue", response_class=HTMLResponse)
+    def queue() -> HTMLResponse:
+        return page("queue")
+
+    @r.get("/ui/runs", response_class=HTMLResponse)
+    def runs() -> HTMLResponse:
+        return page("runs")
+
+    @r.get("/ui/stations/{station_id}", response_class=HTMLResponse)
+    def station(station_id: str) -> HTMLResponse:
+        return page("station", station=station_id.replace("~", "/"))
+
+    @r.get("/ui/static/{path:path}")
+    def static(path: str) -> FileResponse:
+        target = (STATIC / path).resolve()
+        if not target.is_relative_to(STATIC.resolve()) or not target.is_file():
+            raise HTTPException(404, "no such file")
+        # fonts and the logo change only with a release; script and styles are checked each time
+        cache = "public, max-age=86400" if target.suffix in (".woff2", ".svg") else "no-cache"
+        return FileResponse(
+            target,
+            media_type=TYPES.get(target.suffix, "application/octet-stream"),
+            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": cache},
+        )
+
+    return r

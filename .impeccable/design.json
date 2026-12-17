@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-16T00:05:33+00:00",
-  "title": "Design System: Jigworks",
+  "title": "Design System: HIL Lab",
   "extensions": {
     "colorMeta": {
       "primary": {
@@ -730,7 +730,7 @@
       "kind": "nav",
       "refersTo": "header",
       "description": "The aisle-yellow field in both themes, with the ink mark and Archivo nav tabs; active tab is a 5px ink underline.",
-      "html": "<header class=\"ds-header\"><span class=\"ds-brand\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M0 0 L7 0 L7 3 L3 3 L3 7 L0 7 Z M24 0 L17 0 L17 3 L21 3 L21 7 L24 7 Z M24 24 L17 24 L17 21 L21 21 L21 17 L24 17 Z M0 24 L7 24 L7 21 L3 21 L3 17 L0 17 Z M6 6 L18 6 L18 18 L6 18 Z\"/></svg><b>jigworks</b></span><nav class=\"ds-nav\"><a href=\"#\">Runs</a><a href=\"#\" aria-current=\"page\">Tests</a><a href=\"#\">Stations</a></nav></header>",
+      "html": "<header class=\"ds-header\"><span class=\"ds-brand\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" aria-hidden=\"true\"><path fill=\"currentColor\" d=\"M0 0 L7 0 L7 3 L3 3 L3 7 L0 7 Z M24 0 L17 0 L17 3 L21 3 L21 7 L24 7 Z M24 24 L17 24 L17 21 L21 21 L21 17 L24 17 Z M0 24 L7 24 L7 21 L3 21 L3 17 L0 17 Z M6 6 L18 6 L18 18 L6 18 Z\"/></svg><b>hillab</b></span><nav class=\"ds-nav\"><a href=\"#\">Runs</a><a href=\"#\" aria-current=\"page\">Tests</a><a href=\"#\">Stations</a></nav></header>",
       "css": ".ds-header { height: 56px; background: var(--aisle); color: var(--on-aisle); display: flex; align-items: stretch; gap: 32px; padding: 0 24px; } .ds-brand { display: flex; align-items: center; gap: 8px; font: 800 20px/1 var(--font-display); font-stretch: 118%; } .ds-nav { display: flex; } .ds-nav a { display: flex; align-items: center; padding: 5px 16px 0; font: 700 14px/1 var(--font-display); font-stretch: 118%; color: inherit; text-decoration: none; border-bottom: 5px solid transparent; } .ds-nav a:hover, .ds-nav a[aria-current] { border-bottom-color: currentColor; } .ds-nav a:focus-visible { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 0 0 7px var(--aisle); outline: none; }"
     },
     {
@@ -800,7 +800,7 @@
   ],
   "narrative": {
     "northStar": "The Taped Floor",
-    "overview": "Jigworks is marked out like a lean factory floor. Coloured tape says what each thing is and where it may go: red is your code, blue is the lab, green is done, and yellow is where you walk. The system refuses the category default of a grey console with one blue accent and red-amber-green pills; colour here is vivid, flat and full strength, and every colour has exactly one job.\n\nThe world is built from three materials: aisle-yellow paint for the places you move through (header, navigation, focus, selection), flat status tape laid in borders and fills, and ink outlines on swept-concrete ground. There are no shadows, no gradients other than keep-out stripes, and no rounded corners except a 2px softening on text inputs. Dark mode is the same floor after hours: the ground darkens, the header stays aisle yellow, and tape keeps its full strength.\n\nIt serves firmware engineers and lab operators equally, across the static report, the docs site, the coordinator's HTML pages and a future live web UI. The report must stay self-contained and offline, so every face is self-hosted and nothing is fetched from a CDN. Light and dark follow the system. The canonical CSS form of these tokens is `@design/tokens.css`; the living specimen is `@design/specimen.html`. Keep DESIGN.md and tokens.css in step.",
+    "overview": "HIL Lab is marked out like a lean factory floor. Coloured tape says what each thing is and where it may go: red is your code, blue is the lab, green is done, and yellow is where you walk. The system refuses the category default of a grey console with one blue accent and red-amber-green pills; colour here is vivid, flat and full strength, and every colour has exactly one job.\n\nThe world is built from three materials: aisle-yellow paint for the places you move through (header, navigation, focus, selection), flat status tape laid in borders and fills, and ink outlines on swept-concrete ground. There are no shadows, no gradients other than keep-out stripes, and no rounded corners except a 2px softening on text inputs. Dark mode is the same floor after hours: the ground darkens, the header stays aisle yellow, and tape keeps its full strength.\n\nIt serves firmware engineers and lab operators equally, across the static report, the docs site, the coordinator's HTML pages and a future live web UI. The report must stay self-contained and offline, so every face is self-hosted and nothing is fetched from a CDN. Light and dark follow the system. The canonical CSS form of these tokens is `@design/tokens.css`; the living specimen is `@design/specimen.html`. Keep DESIGN.md and tokens.css in step.",
     "keyCharacteristics": [
       "Aisle yellow (#ffd400) owns the header field, navigation, focus and selection, and is never a status.",
       "Status is flat tape: one colour, one meaning, always with its glyph and its word.",

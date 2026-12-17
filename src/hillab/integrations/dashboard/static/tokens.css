@@ -1,0 +1,109 @@
+/* HIL Lab design tokens: the CSS form of DESIGN.md. Keep the two in step.
+   Fonts are self-hosted (design/fonts, SIL OFL 1.1); nothing is fetched from a CDN.
+   The static report inlines this file so it stays a self-contained, offline artifact. */
+
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
+  src: url("fonts/archivo-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
+  src: url("fonts/archivo-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-next-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Atkinson Hyperlegible Mono"; font-style: normal; font-weight: 200 800; font-display: swap;
+  src: url("fonts/atkinson-hyperlegible-mono-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+/* Light and dark follow the system through color-scheme. Every colour is written once, as
+   light-dark(light, dark). Pin a theme on a page with data-theme on <html>, or on a subtree
+   (previews) with .theme-light / .theme-dark. */
+:root { color-scheme: light dark; }
+:root[data-theme="light"], .theme-light { color-scheme: light; }
+:root[data-theme="dark"], .theme-dark { color-scheme: dark; }
+
+:root, .theme-light, .theme-dark {
+  /* Faces */
+  --font-display: "Archivo", "Arial Narrow", system-ui, sans-serif;   /* always with font-stretch: 118% */
+  --font-text: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --display-stretch: 118%;
+
+  /* Ground and ink: swept concrete by day, the floor after hours */
+  --ground:       light-dark(#f4f4f1, #121211);  /* the page */
+  --surface:      light-dark(#ffffff, #1c1c1a);  /* zones, panels, tables */
+  --surface-sunk: light-dark(#ecece8, #262624);  /* evidence blocks, code */
+  --rule:         light-dark(#dcdcd8, #34342f);  /* hairlines */
+  --ink:          light-dark(#141414, #f2f2ee);  /* text, outlines */
+  --ink-muted:    light-dark(#55555a, #a3a39c);  /* secondary text */
+
+  /* Aisle yellow: where you walk. Header field, active tab, focus, selection, current docs page.
+     Never a status. Text on it is always --on-aisle, in both themes. */
+  --aisle: #ffd400;
+  --on-aisle: #141414;
+  --aisle-soft: light-dark(#fff3b0, #3a3410);   /* selected row, hover row */
+
+  /* Header: the aisle-yellow field in both themes, with the ink mark */
+  --header-bg: var(--aisle);
+  --header-ink: var(--on-aisle);
+
+  /* Tape: status. Full-strength flat fills, one meaning each, same in both themes. */
+  --tape-passed: #00a651;       /* finished goods      : label --on-tape-bright */
+  --tape-failed: #e4002b;       /* defect, rework      : label --on-tape-deep */
+  --tape-broken: #0062e0;       /* the lab's fault     : label --on-tape-deep */
+  --tape-suspect: #ff7a00;      /* held for inspection : label --on-tape-bright */
+  --tape-neutral: #8c8c88;      /* skipped, queued     : label --on-tape-bright */
+  --tape-error: light-dark(#141414, #f2f2ee);   /* HIL Lab itself */
+  --on-tape-error: light-dark(#ffffff, #141414);
+  --on-tape-bright: #141414;
+  --on-tape-deep: #ffffff;
+
+  /* Tape as text on surface or ground */
+  --text-passed:  light-dark(#00703a, #3fd38a);
+  --text-failed:  light-dark(#c8001f, #ff6b78);
+  --text-broken:  light-dark(#0055c4, #6ea8ff);
+  --text-suspect: light-dark(#a84a00, #ff9d4d);
+  --text-neutral: light-dark(#6b6b66, #a3a39c);
+
+  /* Keep-out stripes: -45 degrees, 6px bands. Never black with yellow. */
+  --stripe-quarantined: repeating-linear-gradient(-45deg, var(--tape-failed) 0 6px, var(--surface) 6px 12px);
+  --stripe-drained: repeating-linear-gradient(-45deg, var(--ink) 0 6px, var(--surface) 6px 12px);
+
+  /* Line weights */
+  --hairline: 1px;
+  --outline: 2px;
+  --tape: 5px;
+  --tape-wide: 7px;
+
+  /* Spacing (4px base) */
+  --space-xs: 4px; --space-sm: 8px; --space-md: 12px; --space-lg: 16px;
+  --space-xl: 24px; --space-2xl: 32px; --space-3xl: 48px;
+
+  /* Corners: square. Only text inputs take --radius-sm. */
+  --radius-none: 0; --radius-sm: 2px;
+
+  /* Type scale (Archivo roles always also set font-stretch: var(--display-stretch)) */
+  --text-display-lg: 800 44px/1.05 var(--font-display);   /* page titles: docs h1, specimen */
+  --text-display: 800 34px/1.1 var(--font-display);       /* app page titles */
+  --text-headline: 800 22px/1.2 var(--font-display);
+  --text-title: 750 18px/1.25 var(--font-display);
+  --text-body: 400 15px/1.45 var(--font-text);
+  --text-body-docs: 400 17px/1.6 var(--font-text);
+  --text-label: 600 13px/1.3 var(--font-text);
+  --text-mono: 400 13px/1.45 var(--font-mono);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+  --dur-state: 160ms;
+  --dur-enter: 200ms;
+  --dur-tape-lay: 1200ms;
+
+  /* Focus: an ink line inside an aisle-yellow band */
+  --focus-ring: 0 0 0 2px var(--ground), 0 0 0 4px var(--ink), 0 0 0 7px var(--aisle);
+}

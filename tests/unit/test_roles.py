@@ -6,8 +6,8 @@ import stat
 
 import pytest
 
-from jigworks import audit, policy
-from jigworks.home import (
+from hillab import audit, policy
+from hillab.home import (
     ApiConfig,
     AuthConfig,
     Config,
@@ -17,8 +17,8 @@ from jigworks.home import (
     RepoConfig,
     RolesConfig,
 )
-from jigworks.principal import Principal
-from jigworks.service.auth import roles
+from hillab.principal import Principal
+from hillab.service.auth import roles
 
 FW = "https://github.com/acme/fw"
 DOCS = "https://github.com/acme/docs"
@@ -53,7 +53,7 @@ def provider(name: str = "github", kind: str = "github") -> ProviderConfig:
 
 def auth(admins: list[str] | None = None) -> AuthConfig:
     return AuthConfig(
-        public_url="https://jw.example",
+        public_url="https://hl.example",
         admins=admins or [],
         providers=[provider(), provider("corp", "oidc")],
     )
@@ -115,7 +115,7 @@ def test_malformed_subjects_are_refused(text):
 
 # ------------------------------------------------------------------ grants
 def test_tokens_and_the_socket_are_unchanged():
-    from jigworks.principal import local
+    from hillab.principal import local
 
     p = local("me")
     assert roles.grants(p, config()) is p
@@ -270,8 +270,8 @@ def test_warnings():
 
 
 def test_token_warnings(tmp_path):
-    from jigworks.api import tokens as tokens_mod
-    from jigworks.api.tokens import TokenRegistry
+    from hillab.api import tokens as tokens_mod
+    from hillab.api.tokens import TokenRegistry
 
     path = tmp_path / "tokens.json"
     store = TokenRegistry(path)

@@ -12,19 +12,19 @@ FIXTURES = Path(__file__).parent / "fixtures"
 @pytest.fixture(autouse=True)
 def _isolated_station_locks(tmp_path: Path, tmp_path_factory, monkeypatch):
     """Station locks are host-wide; give every test its own lock directory."""
-    monkeypatch.setenv("JIGWORKS_LOCK_DIR", str(tmp_path / "station-locks"))
+    monkeypatch.setenv("HILLAB_LOCK_DIR", str(tmp_path / "station-locks"))
     # so are the times uhubctl ports went off
     stamps = tmp_path_factory.mktemp("uhubctl-off")  # not in tmp_path: tests list that
-    monkeypatch.setattr("jigworks.station.drivers.uhubctl._stamp_dir", lambda: stamps)
+    monkeypatch.setattr("hillab.station.drivers.uhubctl._stamp_dir", lambda: stamps)
 
 
 @pytest.fixture(autouse=True)
 def _index_backend(monkeypatch, request):
-    """With JIGWORKS_TEST_PG_URL set (CI's PostgreSQL job), every test's index lives in its own
+    """With HILLAB_TEST_PG_URL set (CI's PostgreSQL job), every test's index lives in its own
     PostgreSQL schema, so the whole suite runs on both backends."""
-    base = os.environ.get("JIGWORKS_TEST_PG_URL")
+    base = os.environ.get("HILLAB_TEST_PG_URL")
     if not base:
-        monkeypatch.delenv("JIGWORKS_INDEX_URL", raising=False)
+        monkeypatch.delenv("HILLAB_INDEX_URL", raising=False)
         yield
         return
     from sqlalchemy import create_engine, text
@@ -35,7 +35,7 @@ def _index_backend(monkeypatch, request):
     with admin.begin() as c:
         c.execute(text(f"CREATE SCHEMA {schema}"))
     sep = "&" if "?" in base else "?"
-    monkeypatch.setenv("JIGWORKS_INDEX_URL", f"{base}{sep}options=-csearch_path%3D{schema}")
+    monkeypatch.setenv("HILLAB_INDEX_URL", f"{base}{sep}options=-csearch_path%3D{schema}")
     yield
     with admin.begin() as c:
         # Indexes the test made keep pooled connections; close them so they don't pile up.
@@ -51,10 +51,10 @@ def _index_backend(monkeypatch, request):
 
 @pytest.fixture
 def fresh_index(monkeypatch):
-    """Call to point ``JIGWORKS_INDEX_URL`` at a second, empty PostgreSQL schema (dropped at
+    """Call to point ``HILLAB_INDEX_URL`` at a second, empty PostgreSQL schema (dropped at
     the end), for tests with two homes that must not share an index (backup, then restore into
     another home). On SQLite it does nothing: each home has its own ``index.db``."""
-    base = os.environ.get("JIGWORKS_TEST_PG_URL")
+    base = os.environ.get("HILLAB_TEST_PG_URL")
     made: list[str] = []
 
     def switch() -> None:
@@ -70,7 +70,7 @@ def fresh_index(monkeypatch):
         e.dispose()
         made.append(schema)
         sep = "&" if "?" in base else "?"
-        monkeypatch.setenv("JIGWORKS_INDEX_URL", f"{base}{sep}options=-csearch_path%3D{schema}")
+        monkeypatch.setenv("HILLAB_INDEX_URL", f"{base}{sep}options=-csearch_path%3D{schema}")
 
     yield switch
     if made:
@@ -93,7 +93,7 @@ def fresh_index(monkeypatch):
 @pytest.fixture
 def index_location(tmp_path: Path) -> Path | str:
     """A fresh index for tests that build one directly."""
-    return os.environ.get("JIGWORKS_INDEX_URL") or tmp_path / "i.db"
+    return os.environ.get("HILLAB_INDEX_URL") or tmp_path / "i.db"
 
 
 @pytest.fixture
@@ -103,7 +103,7 @@ def spec_example() -> Path:
 
 @pytest.fixture
 def home(tmp_path: Path):
-    from jigworks.home import Home
+    from hillab.home import Home
 
     return Home.resolve(tmp_path / "home").ensure()
 
@@ -112,22 +112,22 @@ def home(tmp_path: Path):
 def fake_dir(tmp_path: Path, monkeypatch):
     d = tmp_path / "fake"
     d.mkdir()
-    monkeypatch.setenv("JIGWORKS_FAKE_DIR", str(d))
+    monkeypatch.setenv("HILLAB_FAKE_DIR", str(d))
     return d
 
 
-# JIGWORKS_TEST_REMOTE=1 runs the suite a second time with every fake-lab station behind a
-# loopback `jigworks agent` (M5): tests can't tell local from remote. =tunnel: the same, with
-# the agent dialing out to a tunnel hub (D39), as `jigworks agent` does without --advertise.
-REMOTE = os.environ.get("JIGWORKS_TEST_REMOTE") in ("1", "tunnel")
-TUNNEL = os.environ.get("JIGWORKS_TEST_REMOTE") == "tunnel"
+# HILLAB_TEST_REMOTE=1 runs the suite a second time with every fake-lab station behind a
+# loopback `hillab agent` (M5): tests can't tell local from remote. =tunnel: the same, with
+# the agent dialing out to a tunnel hub (D39), as `hillab agent` does without --advertise.
+REMOTE = os.environ.get("HILLAB_TEST_REMOTE") in ("1", "tunnel")
+TUNNEL = os.environ.get("HILLAB_TEST_REMOTE") == "tunnel"
 
 
 @pytest.fixture
 def fake_lab(fake_dir, tmp_path_factory):
     """The two-station fake lab with boards reset to healthy defaults."""
-    from jigworks.station.drivers.fake import FakeBoard
-    from jigworks.station.inventory import Inventory
+    from hillab.station.drivers.fake import FakeBoard
+    from hillab.station.inventory import Inventory
 
     for name in ("nrf-a", "nrf-b"):
         FakeBoard(name).reset(banners={"canaries/": "canary ok"})
@@ -146,8 +146,8 @@ def project(tmp_path: Path, monkeypatch, fake_lab):
     from tests.helpers.project import make_project
 
     root = make_project(tmp_path / "proj")
-    monkeypatch.setenv("JIGWORKS_QEMU_BIN", str(root / "qemu-system-fake"))
-    from jigworks.station.drivers.fake import FakeBoard
+    monkeypatch.setenv("HILLAB_QEMU_BIN", str(root / "qemu-system-fake"))
+    from hillab.station.drivers.fake import FakeBoard
 
     for name in ("nrf-a", "nrf-b"):
         FakeBoard(name).update(boot_lines=["app ready"], responses={"ping": "pong"})
@@ -156,8 +156,8 @@ def project(tmp_path: Path, monkeypatch, fake_lab):
 
 def pytest_collection_modifyitems(config, items):
     """``@pytest.mark.plugin("audit")``: skip when that plug-in isn't loaded (the core-only CI
-    job runs with ``JIGWORKS_PLUGINS=none``; decision 0020)."""
-    from jigworks import plugins
+    job runs with ``HILLAB_PLUGINS=none``; decision 0020)."""
+    from hillab import plugins
 
     loaded = {p.name for p in plugins.installed()}
     for item in items:

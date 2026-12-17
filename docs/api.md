@@ -5,7 +5,7 @@ and, with `api.listen` in `config.yaml`, on TCP, where a call needs `Authorizati
 with the scope shown, or a person's login session (its cookie or bearer;
 [identity](identity.md)). Without either: `/hooks` (verified by the webhook's secret),
 `/healthz`, `/readyz` and the login routes under `/auth`. A token with `admin` has every scope.
-Create tokens with `jigworks token create <name> -s <scope>`. Put TLS in front with a reverse
+Create tokens with `hillab token create <name> -s <scope>`. Put TLS in front with a reverse
 proxy ([operating](operating.md); [deploying](deploying.md#exposing-the-whole-api) says what a
 public address exposes).
 
@@ -19,15 +19,15 @@ Errors are JSON: `{"error": "..."}` with the HTTP status. Over TCP a request bod
 the daemon's configured repos (`plan_root` and `inventory` are local-only), and `by` fields are
 replaced by the token's name.
 
-This page is generated from [`schemas/openapi.json`](https://github.com/jigworks-dev/jigworks/blob/main/schemas/openapi.json); regenerate both
-with `python -m jigworks.plan.schema` and `python -m jigworks.api.reference > docs/api.md`.
+This page is generated from [`schemas/openapi.json`](https://github.com/hillab-dev/hillab/blob/main/schemas/openapi.json); regenerate both
+with `python -m hillab.plan.schema` and `python -m hillab.api.reference > docs/api.md`.
 
 | Scope | Allows |
 | --- | --- |
 | `read` | Runs, jobs, records, attachments, stations, leases, agents, status, history |
 | `submit` | Starting runs, and cancelling them |
 | `lab` | Leases, drain, requalify, repro, override, approvals |
-| `agent` | A `jigworks agent` registering its stations |
+| `agent` | A `hillab agent` registering its stations |
 | `admin` | Everything, and shutting the daemon down |
 
 ## Runs
@@ -82,7 +82,7 @@ Body: `SubmitRequest`
 | `repo` | string |  |  | Repo URL; over TCP one of the daemon's repos |
 | `requested_by` | string |  |  | Set from the token over TCP |
 | `station` | string |  |  |  |
-| `trigger` | `manual` \| `api` \| `hook` |  |  | hook: a git post-receive hook (jigworks enqueue); over TCP always api |
+| `trigger` | `manual` \| `api` \| `hook` |  |  | hook: a git post-receive hook (hillab enqueue); over TCP always api |
 
 `filters` (`FiltersIn`):
 
@@ -259,7 +259,7 @@ Returns 200: list of object.
 
 ### `POST /leases`
 
-Lease a station to a person for interactive work (`jigworks lab lease`).
+Lease a station to a person for interactive work (`hillab lab lease`).
 
 Scope: `lab`.
 
@@ -458,7 +458,7 @@ Returns 200: object.
 
 ### `POST /submit`
 
-Start a run for a CI job (`jigworks submit`): one of the coordinator's repos at a ref or commit. The coordinator sets the event, trigger and trust.
+Start a run for a CI job (`hillab submit`): one of the coordinator's repos at a ref or commit. The coordinator sets the event, trigger and trust.
 
 Scope: `submit`.
 
@@ -582,7 +582,7 @@ Returns 200: object.
 
 ### `POST /agents/register`
 
-A `jigworks agent` offers its stations; repeated every few seconds as its heartbeat. A token restricted to labs registers stations in those labs only.
+A `hillab agent` offers its stations; repeated every few seconds as its heartbeat. A token restricted to labs registers stations in those labs only.
 
 Scope: `agent`.
 
@@ -610,7 +610,7 @@ Returns 200: object.
 
 ### `POST /agents/{name}/adopt`
 
-Bind an agent name to the token it registers with (`jigworks agent adopt`; Unix socket only). A name the coordinator knows with no owner is refused to every token until then.
+Bind an agent name to the token it registers with (`hillab agent adopt`; Unix socket only). A name the coordinator knows with no owner is refused to every token until then.
 
 Scope: `admin`.
 
@@ -622,13 +622,13 @@ Body: `AgentAdopt`
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `token` | string | yes |  | The token's name or id, as `jigworks token list` shows it |
+| `token` | string | yes |  | The token's name or id, as `hillab token list` shows it |
 
 Returns 200: object.
 
 ### `POST /agents/{name}/disown`
 
-Unbind an agent name from its token (`jigworks agent disown`; Unix socket only).
+Unbind an agent name from its token (`hillab agent disown`; Unix socket only).
 
 Scope: `admin`.
 

@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          path: jigworks
+          path: hillab
       # Zephyr's Python requirements build hidapi from source: it needs libusb headers and a
       # Python that has wheels for the rest (the runner's default may be too new).
       - run: sudo apt-get update && sudo apt-get install -y libusb-1.0-0-dev pkg-config
@@ -23,12 +23,12 @@ jobs:
       - name: Set up a Zephyr workspace and SDK
         uses: zephyrproject-rtos/action-zephyr-setup@v1
         with:
-          app-path: jigworks
+          app-path: hillab
           manifest-file-name: tests/e2e_qemu/west.yml
           toolchains: arm-zephyr-eabi
       - run: sudo apt-get install -y qemu-system-arm
       - uses: astral-sh/setup-uv@v5
-      - working-directory: jigworks
+      - working-directory: hillab
         run: |
           uv sync --group dev
           # west, and what Zephyr builds and Twister import (natsort, junitparser, ...)

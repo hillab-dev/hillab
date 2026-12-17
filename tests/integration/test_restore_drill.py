@@ -19,18 +19,18 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from jigworks.api.tokens import TokenRegistry
-from jigworks.cli import app
-from jigworks.home import Home
-from jigworks.integrations.trust import ApprovalLog
-from jigworks.records.index import Index
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.state import SchedState
-from jigworks.service.audit.chain import files
-from jigworks.service.ops.manifest import Manifest
-from jigworks.service.ops.restore import compare_counts
-from jigworks.service.secrets.store import SecretFiles
+from hillab.api.tokens import TokenRegistry
+from hillab.cli import app
+from hillab.home import Home
+from hillab.integrations.trust import ApprovalLog
+from hillab.records.index import Index
+from hillab.records.writer import ResultsTree
+from hillab.sched.daemon import Daemon
+from hillab.sched.state import SchedState
+from hillab.service.audit.chain import files
+from hillab.service.ops.manifest import Manifest
+from hillab.service.ops.restore import compare_counts
+from hillab.service.secrets.store import SecretFiles
 
 GIT = ("-c", "user.email=t@example.com", "-c", "user.name=t")
 NRF_A, NRF_B = "fake-bench/nrf-a", "fake-bench/nrf-b"
@@ -74,7 +74,7 @@ def get(url: str, token: str | None = None) -> tuple[int, dict]:
 def target_index(monkeypatch) -> Iterator[str | None]:
     """A second, empty index for the target: a schema of its own on PostgreSQL; on SQLite,
     the target home's own ``index.db`` (None)."""
-    base = os.environ.get("JIGWORKS_TEST_PG_URL")
+    base = os.environ.get("HILLAB_TEST_PG_URL")
     if not base:
         yield None
         return
@@ -108,7 +108,7 @@ def config_yaml(repo: Path, port: int) -> str:
 
 @pytest.mark.plugin("audit")
 def test_the_restore_drill(home, fake_lab, project, tmp_path, monkeypatch, target_index):
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(plan.read_text() + "events:\n  push:\n    branches: [main]\n    run: [unit]\n")
     git(project, "init", "-q", "-b", "main")
     git(project, "add", "-A")
@@ -147,7 +147,7 @@ def test_the_restore_drill(home, fake_lab, project, tmp_path, monkeypatch, targe
     # ---------------------------------------------------------------- restore
     target = Home.resolve(tmp_path / "target")
     if target_index is not None:
-        monkeypatch.setenv("JIGWORKS_INDEX_URL", target_index)
+        monkeypatch.setenv("HILLAB_INDEX_URL", target_index)
     t0 = time.monotonic()
     r = CliRunner().invoke(app, ["restore", "--home", str(target.root), str(backup_file), "--json"])
     assert r.exit_code == 0, r.output
@@ -179,7 +179,7 @@ def test_the_restore_drill(home, fake_lab, project, tmp_path, monkeypatch, targe
     if target_index is None:
         Index(Home.resolve(other).index_location).engine.dispose()  # tables, no truth
     db = CliRunner().invoke(app, ["restore", "--home", str(other), str(backup_file)])
-    assert db.exit_code == 2 and "the index has Jigworks tables" in db.output
+    assert db.exit_code == 2 and "the index has HIL Lab tables" in db.output
 
     # ---------------------------------------------------------------- the restored daemon
     cfg = target.config()
@@ -195,7 +195,7 @@ def test_the_restore_drill(home, fake_lab, project, tmp_path, monkeypatch, targe
         )
         status, _ = get(f"{url}/status", token)
         assert status == 200  # the token authenticates over TCP
-        assert get(f"{url}/status", "jw_wrong")[0] == 401
+        assert get(f"{url}/status", "hl_wrong")[0] == 401
         idx2 = Index(target.index_location)
         wait_for(lambda: SchedState(idx2).poll_seen(str(project)))  # the first poll records, no run
         time.sleep(1.5)

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from jigworks.station.drivers import experimental_drivers, registry
-from jigworks.station.drivers.base import ActionLog
-from jigworks.station.inventory import Station
+from hillab.station.drivers import experimental_drivers, registry
+from hillab.station.drivers.base import ActionLog
+from hillab.station.inventory import Station
 
 
 def _station(flash: str, meter: str | None = None) -> Station:

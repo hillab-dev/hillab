@@ -1,5 +1,5 @@
 """The mirror and ``store pull`` against a real S3 server (RustFS in CI's postgres job; any S3
-by hand), when ``JIGWORKS_TEST_S3_URL`` is set: ``http://ACCESS:SECRET@host:port/bucket``."""
+by hand), when ``HILLAB_TEST_S3_URL`` is set: ``http://ACCESS:SECRET@host:port/bucket``."""
 
 from __future__ import annotations
 
@@ -9,15 +9,15 @@ from urllib.parse import unquote, urlsplit
 
 import pytest
 
-from jigworks.home import Home, MirrorConfig
-from jigworks.records.index import Index
-from jigworks.service.store.mirror import MANIFEST, S3Mirror
-from jigworks.service.store.pull import pull
-from jigworks.service.store.s3 import S3, S3Error
+from hillab.home import Home, MirrorConfig
+from hillab.records.index import Index
+from hillab.service.store.mirror import MANIFEST, S3Mirror
+from hillab.service.store.pull import pull
+from hillab.service.store.s3 import S3, S3Error
 from tests.unit.test_store_mirror import all_files, make_run
 
-URL = os.environ.get("JIGWORKS_TEST_S3_URL")
-pytestmark = pytest.mark.skipif(not URL, reason="JIGWORKS_TEST_S3_URL isn't set (CI: an S3 server)")
+URL = os.environ.get("HILLAB_TEST_S3_URL")
+pytestmark = pytest.mark.skipif(not URL, reason="HILLAB_TEST_S3_URL isn't set (CI: an S3 server)")
 
 
 @pytest.fixture
@@ -27,7 +27,7 @@ def s3_env(monkeypatch):
     monkeypatch.setenv("TEST_S3_ACCESS", unquote(u.username or ""))
     monkeypatch.setenv("TEST_S3_SECRET", unquote(u.password or ""))
     endpoint = f"{u.scheme}://{u.hostname}:{u.port}"
-    bucket = u.path.strip("/") or "jigworks-test"
+    bucket = u.path.strip("/") or "hillab-test"
     cfg = MirrorConfig(
         url=f"s3://{bucket}/t-{uuid.uuid4().hex[:8]}",  # each test its own prefix
         endpoint=endpoint,

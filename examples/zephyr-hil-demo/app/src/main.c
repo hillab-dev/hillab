@@ -1,5 +1,5 @@
 /*
- * Jigworks HIL demo app.
+ * HIL Lab HIL demo app.
  *
  * Prints "app ready" after boot and offers shell commands the HIL tests drive:
  *   ping            -> "pong"           (round-trip timing test)

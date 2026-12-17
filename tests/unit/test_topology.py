@@ -6,13 +6,13 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.plan.check import check_plan
-from jigworks.plan.compile import compile_plan
-from jigworks.plan.loader import load_plan
-from jigworks.plan.models import Topology
-from jigworks.runners.spec import AttemptSpec, NodeImage, node_images
-from jigworks.station.drivers.base import ActionLog
-from jigworks.station.handle import Node, StationHandle
+from hillab.plan.check import check_plan
+from hillab.plan.compile import compile_plan
+from hillab.plan.loader import load_plan
+from hillab.plan.models import Topology
+from hillab.runners.spec import AttemptSpec, NodeImage, node_images
+from hillab.station.drivers.base import ActionLog
+from hillab.station.handle import Node, StationHandle
 
 PLAN = """\
 schema_version: "1"
@@ -55,7 +55,7 @@ PAIR_TEST = """\
 
 
 def _load(tmp_path: Path, text: str):
-    p = tmp_path / "jigworks.yaml"
+    p = tmp_path / "hillab.yaml"
     p.write_text(text)
     lp = load_plan(p)
     check_plan(lp)

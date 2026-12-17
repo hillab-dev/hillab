@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.station import linux
-from jigworks.station.drivers import make, station_requirements
-from jigworks.station.drivers.base import ActionLog, DeviceGone, DriverError, ExecResult, FlashImage
-from jigworks.station.drivers.fastboot import FastbootFlash, uuu_script
-from jigworks.station.handle import Node
+from hillab.station import linux
+from hillab.station.drivers import make, station_requirements
+from hillab.station.drivers.base import ActionLog, DeviceGone, DriverError, ExecResult, FlashImage
+from hillab.station.drivers.fastboot import FastbootFlash, uuu_script
+from hillab.station.handle import Node
 from tests.helpers.linuxboard import FakeBoard
 
 
@@ -150,7 +150,7 @@ def test_a_failed_write_is_image_write_failed(tmp_path):
 
 
 def test_the_driver_comes_from_inventory_and_declares_uuu():
-    from jigworks.station.inventory import Device
+    from hillab.station.inventory import Device
 
     dev = Device.model_validate(
         {"role": "dut", "target": "imx93", "flash": {"driver": "fastboot", "usb": "3:12"}}
@@ -165,7 +165,7 @@ def test_the_driver_comes_from_inventory_and_declares_uuu():
 def test_a_console_with_its_own_power_is_kept_through_a_power_cycle():
     """The FRDM's debug bridge isn't powered by the switched port: the console keeps reading,
     so U-Boot's first lines after power-on aren't missed."""
-    from jigworks.station.handle import check_power_wiring
+    from hillab.station.handle import check_power_wiring
 
     board = FakeBoard()
     board.power.powers_console = False  # type: ignore[attr-defined]

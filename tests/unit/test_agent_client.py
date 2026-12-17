@@ -9,10 +9,10 @@ import threading
 
 import pytest
 
-from jigworks.remote.client import AgentClient
-from jigworks.remote.protocol import AgentUnreachable
-from jigworks.station.inventory import AgentRef
-from jigworks.testkit.diagnosers import diagnose_exception
+from hillab.remote.client import AgentClient
+from hillab.remote.protocol import AgentUnreachable
+from hillab.station.inventory import AgentRef
+from hillab.testkit.diagnosers import diagnose_exception
 
 
 def _cut_off_server() -> tuple[socket.socket, int]:

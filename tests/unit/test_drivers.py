@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.station.drivers.base import (
+from hillab.station.drivers.base import (
     ActionLog,
     Console,
     DeviceGone,
@@ -16,12 +16,12 @@ from jigworks.station.drivers.base import (
     ExpectTimeout,
     FlashImage,
 )
-from jigworks.station.drivers.esptool import EsptoolFlash
-from jigworks.station.drivers.fake import FakeBoard, FakeConsole, FakeFlash, FakePower
-from jigworks.station.drivers.serial import SerialConsole
-from jigworks.station.drivers.uhubctl import UhubctlPower
-from jigworks.station.drivers.west import WestFlash
-from jigworks.station.lock import StationBusy, StationLock
+from hillab.station.drivers.esptool import EsptoolFlash
+from hillab.station.drivers.fake import FakeBoard, FakeConsole, FakeFlash, FakePower
+from hillab.station.drivers.serial import SerialConsole
+from hillab.station.drivers.uhubctl import UhubctlPower
+from hillab.station.drivers.west import WestFlash
+from hillab.station.lock import StationBusy, StationLock
 
 
 class Recorder:
@@ -100,7 +100,7 @@ def test_serial_open_waits_out_a_stale_macos_device(tmp_path, monkeypatch):
     # opening that node fails EBUSY. The open retries instead of failing the attempt.
     import serial
 
-    from jigworks.station.drivers import serial as serial_driver
+    from hillab.station.drivers import serial as serial_driver
 
     monkeypatch.setattr(serial_driver.sys, "platform", "darwin")
     monkeypatch.setattr(serial_driver.time, "sleep", lambda s: None)
@@ -131,7 +131,7 @@ def test_serial_open_waits_out_a_stale_macos_device(tmp_path, monkeypatch):
         c.close()
 
     # ... or no node at all for a moment, between the old one going and the new one appearing
-    from jigworks.station import ports
+    from hillab.station import ports
 
     real, gaps = ports.resolve, [None, None]
     monkeypatch.setattr(ports, "resolve", lambda spec: gaps.pop() if gaps else real(spec))
@@ -150,7 +150,7 @@ def test_serial_open_waits_out_a_stale_macos_device(tmp_path, monkeypatch):
 
 
 def test_serial_missing_port_is_device_gone(monkeypatch):
-    from jigworks.station.drivers import serial as serial_driver
+    from hillab.station.drivers import serial as serial_driver
 
     monkeypatch.setattr(serial_driver, "STALE_OPEN_S", 0.0)  # macOS waits for a re-enumeration
     with pytest.raises(DeviceGone):
@@ -184,7 +184,7 @@ def test_uhubctl_commands_and_verification():
 def test_uhubctl_keeps_a_port_off_for_off_time_whoever_switched_it_off(monkeypatch):
     """Found on the bench (M7): one check switched an nRF DK's port off, the next switched it on
     a second later, and its J-Link came back as 1366:0101 with no serial port."""
-    import jigworks.station.drivers.uhubctl as mod
+    import hillab.station.drivers.uhubctl as mod
 
     slept: list[float] = []
     monkeypatch.setattr(mod.time, "sleep", slept.append)
@@ -200,7 +200,7 @@ def test_uhubctl_keeps_a_port_off_for_off_time_whoever_switched_it_off(monkeypat
 
 
 def test_west_flash_with_build_dir(tmp_path, monkeypatch):
-    monkeypatch.setattr("jigworks.station.drivers.west.which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr("hillab.station.drivers.west.which", lambda name: f"/bin/{name}")
     rec = Recorder()
     hexf = tmp_path / "zephyr.hex"
     image = FlashImage("sha256:x", {"zephyr/zephyr.hex": hexf}, build_dir=tmp_path)
@@ -232,7 +232,7 @@ def test_west_flash_direct_without_build_dir(tmp_path):
 def test_west_flash_without_west_programs_the_hex(tmp_path, monkeypatch):
     """An agent's host has the runner's tool but no west: the .hex is enough, and lab check
     shouldn't call the station broken for it."""
-    monkeypatch.setattr("jigworks.station.drivers.west.which", lambda name: None)
+    monkeypatch.setattr("hillab.station.drivers.west.which", lambda name: None)
     monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}")
     rec = Recorder()
     hexf = tmp_path / "zephyr.hex"
@@ -317,7 +317,7 @@ def test_fake_boot_before_a_send_is_heard_before_it(fake_dir, tmp_path):
     """A boot that happened before a command (power cycle, then flash: two boots) is output the
     board gave before the command, as on a real UART. If it arrived after, the console would
     count it as the board answering, and a hang would read as a wrong answer (a CI flake)."""
-    from jigworks.station.drivers.base import ExpectTimeout
+    from hillab.station.drivers.base import ExpectTimeout
 
     FakeBoard("b").reset(responses={})  # never answers
     con = FakeConsole(board="b").open()
@@ -368,7 +368,7 @@ def test_station_lock_across_processes(tmp_path):
 
     code = (
         "import sys,time; sys.path.insert(0, {!r});"
-        "from jigworks.station.lock import StationLock;"
+        "from hillab.station.lock import StationLock;"
         "l=StationLock(__import__('pathlib').Path({!r}),'x').acquire(); print('held',flush=True); time.sleep(5)"
     ).format(str(Path(__file__).parents[2] / "src"), str(tmp_path))
     p = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
@@ -385,7 +385,7 @@ def test_station_lock_across_processes(tmp_path):
 def test_uhubctl_found_in_sbin(monkeypatch):
     import shutil as sh
 
-    from jigworks.station.drivers import uhubctl
+    from hillab.station.drivers import uhubctl
 
     real = sh.which
     monkeypatch.setattr(
@@ -408,7 +408,7 @@ def test_shared_port_is_handed_to_the_flash_tool(tmp_path):
     esptool doesn't reset, and the chip is reset through the console so the banner is caught."""
     import os as _os
 
-    from jigworks.station.handle import Node
+    from hillab.station.handle import Node
 
     events: list[str] = []
     master, slave = _os.openpty()
@@ -452,9 +452,9 @@ def test_shared_port_is_handed_to_the_flash_tool(tmp_path):
 def test_port_that_never_enumerates_is_powered_off(tmp_path):
     """A wedged USB device makes the kernel retry enumeration forever while the port is powered,
     stalling the whole hub, so a port that never appears is switched off before failing."""
-    from jigworks.station.drivers.base import DeviceGone
-    from jigworks.station.handle import Node, _ConsoleAwarePower, _power_up_for_console
-    from jigworks.testkit.diagnosers import diagnose_exception
+    from hillab.station.drivers.base import DeviceGone
+    from hillab.station.handle import Node, _ConsoleAwarePower, _power_up_for_console
+    from hillab.testkit.diagnosers import diagnose_exception
 
     calls: list[str] = []
 
@@ -512,7 +512,7 @@ def test_uhubctl_on_that_hangs_switches_the_port_back_off(tmp_path):
 def test_expect_timeout_tells_silence_from_wrong_output():
     """Silence while waiting (hang, or a dead target behind a live probe) is not the same as
     the firmware printing something other than what the test expects."""
-    from jigworks.testkit.diagnosers import diagnose_exception
+    from hillab.testkit.diagnosers import diagnose_exception
 
     c = FeedConsole().open()
     c._feed(b"booted\n")
@@ -553,7 +553,7 @@ def test_nrf_device_id_from_nrfutil(monkeypatch):
     # nrfutil's output on the bench (nrfjprog isn't installed there)
     out = "683930094\n0x10000060: 17AE454D 2A19D7DA                     |ME.....*|\n"
     monkeypatch.setattr(
-        "jigworks.station.drivers.west.shutil.which",
+        "hillab.station.drivers.west.shutil.which",
         lambda t: f"/x/{t}" if t == "nrfutil" else None,
     )
     rec = Recorder(ExecResult(0, out))
@@ -570,7 +570,7 @@ def test_nrf_device_id_from_nrfutil(monkeypatch):
 def test_exec_timeout_kills_children_and_returns_promptly(tmp_path):
     import time as _time
 
-    from jigworks.station.drivers.base import default_exec
+    from hillab.station.drivers.base import default_exec
 
     marker = tmp_path / "child-alive"
     # The child outlives a plain kill of its parent unless the whole group is killed.
@@ -587,7 +587,7 @@ def test_exec_timeout_kills_children_and_returns_promptly(tmp_path):
 def test_exec_abandons_a_process_that_cannot_be_killed(monkeypatch):
     import subprocess as sp
 
-    from jigworks.station.drivers import base
+    from hillab.station.drivers import base
 
     class Stuck:
         pid = 999999
@@ -610,7 +610,7 @@ def test_exec_abandons_a_process_that_cannot_be_killed(monkeypatch):
 
 
 def test_exec_kills_the_tool_when_the_attempt_is_stopped(monkeypatch):
-    from jigworks.station.drivers import base
+    from hillab.station.drivers import base
 
     killed = []
 
@@ -630,8 +630,8 @@ def test_exec_kills_the_tool_when_the_attempt_is_stopped(monkeypatch):
 def test_pyocd_self_check_needs_the_probe_and_the_target(monkeypatch):
     import shutil
 
-    from jigworks.station.drivers.base import ExecResult
-    from jigworks.station.drivers.pyocd import PyocdFlash
+    from hillab.station.drivers.base import ExecResult
+    from hillab.station.drivers.pyocd import PyocdFlash
 
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     probes = "  #   Probe/Board   Unique ID   Target\n  0   MCU-LINK FRDM-MCXA153   OA4TWXYSPZLUW   mcxa153\n"
@@ -658,7 +658,7 @@ def test_pyocd_self_check_needs_the_probe_and_the_target(monkeypatch):
 
 
 def test_matched_at_is_when_the_match_arrived_not_when_expect_ran():
-    from jigworks.station.drivers.base import Console
+    from hillab.station.drivers.base import Console
 
     c = Console().open()
     c._feed(b"*** Booting Zephyr ***\ntick 0\n")
@@ -674,7 +674,7 @@ def test_matched_at_is_when_the_match_arrived_not_when_expect_ran():
 
 
 def test_sent_at_and_matched_at_time_a_response():
-    from jigworks.station.drivers.base import Console
+    from hillab.station.drivers.base import Console
 
     class Writable(Console):
         def _write(self, data: bytes) -> None:
@@ -712,7 +712,7 @@ def test_serial_console_stamps_lines_when_they_arrive(tmp_path):
 
 
 def test_a_line_ending_on_its_own_does_not_make_a_console_talkative():
-    from jigworks.station.drivers.base import Console, ExpectTimeout
+    from hillab.station.drivers.base import Console, ExpectTimeout
 
     c = Console().open()
     c._feed(b"tick 39")
@@ -729,7 +729,7 @@ def test_fake_board_reads_never_see_a_half_written_state(tmp_path):
     state made a CI run fail with KeyError: 'powered')."""
     import threading
 
-    from jigworks.station.drivers.fake import FakeBoard
+    from hillab.station.drivers.fake import FakeBoard
 
     board = FakeBoard("torn", tmp_path)
     board.reset(powered=False, log=["x" * 2000])

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import time
 
-from jigworks.records.models import TestRecord
-from jigworks.remote.link import LinkStats, jitter_note
-from jigworks.station.inventory import AgentRef, Inventory
+from hillab.records.models import TestRecord
+from hillab.remote.link import LinkStats, jitter_note
+from hillab.station.inventory import AgentRef, Inventory
 from tests.conftest import FIXTURES
 from tests.helpers.agent import loopback_agent
 
@@ -40,7 +40,7 @@ def test_jitter_note_only_past_the_playout_buffer():
 def test_an_attempt_gets_its_agents_link_and_a_jitter_note(fake_lab):
     from types import SimpleNamespace
 
-    from jigworks.sched.job_attempts import stamp_link
+    from hillab.sched.job_attempts import stamp_link
 
     s = LinkStats()
     now = time.monotonic()

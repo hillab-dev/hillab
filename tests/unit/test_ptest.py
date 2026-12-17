@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.build import yocto
-from jigworks.runners import ptest
-from jigworks.runners.spec import AttemptSpec, NodeImage
-from jigworks.sched.attempt import execute
+from hillab.build import yocto
+from hillab.runners import ptest
+from hillab.runners.spec import AttemptSpec, NodeImage
+from hillab.sched.attempt import execute
 
 OUTPUT = """\
 START: ptest-runner
@@ -80,12 +80,12 @@ for line in sys.stdin:
     if line == "root":
         print("root@qemuarm64:~# ", end="", flush=True)
     elif line.startswith("dmesg"):
-        print("JW-SHELL# ", end="", flush=True)
+        print("HL-SHELL# ", end="", flush=True)
     elif line.startswith("ptest-runner"):
         (here / "ptest-cmd").write_text(line)
         print(OUT, flush=True)
-        print("JW-PTEST-RC=" + ("1" if mode == "fail" else "0"), flush=True)
-        print("JW-SHELL# ", end="", flush=True)
+        print("HL-PTEST-RC=" + ("1" if mode == "fail" else "0"), flush=True)
+        print("HL-SHELL# ", end="", flush=True)
     elif not line.strip("\\x00"):
         print("\\nqemuarm64 login: ", end="", flush=True)
 """
@@ -203,7 +203,7 @@ def test_ptest_boots_the_image_and_records_its_cases(tmp_path):
     rec = execute(_spec(tmp_path, build, files))
     assert rec.status == "passed", (rec.message, rec.diagnoses)
     assert [c.name for c in rec.cases] == ["ptest:zlib"]
-    assert (build / "ptest-cmd").read_text() == "ptest-runner zlib; echo JW-PTEST-RC=$?"
+    assert (build / "ptest-cmd").read_text() == "ptest-runner zlib; echo HL-PTEST-RC=$?"
     assert [p.name for p in rec.phases] == ["boot", "ptest"]
     assert rec.phases[0].measurements[0].name == "boot_time"
     assert "attachments/ptest.log" in rec.attachments
@@ -220,7 +220,7 @@ def test_a_failing_ptest_fails_the_test(tmp_path):
 
 
 def test_a_boot_that_stops_short_names_the_stage_and_is_broken(tmp_path, monkeypatch):
-    from jigworks.station import linux
+    from hillab.station import linux
 
     monkeypatch.setattr(linux, "LOGIN", linux.Stage("login", r"login: ?", 1, "login_timeout"))
     build, files = _image(tmp_path, "no-login")
@@ -251,13 +251,13 @@ events:
 
 @pytest.mark.parametrize(("runner", "codes"), [("ptest", []), ("oeqa", [])])
 def test_ptest_and_oeqa_run_on_a_lab_station(tmp_path, runner, codes):
-    from jigworks.plan.check import check_plan
-    from jigworks.plan.loader import load_plan
+    from hillab.plan.check import check_plan
+    from hillab.plan.loader import load_plan
 
     (tmp_path / "kas").mkdir()
     (tmp_path / "kas" / "frdm.yml").write_text("header: {version: 14}\n")
-    (tmp_path / "jigworks.yaml").write_text(BOARD_PLAN.format(runner=runner))
-    lp = load_plan(tmp_path / "jigworks.yaml")
+    (tmp_path / "hillab.yaml").write_text(BOARD_PLAN.format(runner=runner))
+    lp = load_plan(tmp_path / "hillab.yaml")
     check_plan(lp)
     errors = [d for d in lp.diagnostics if d.severity == "error"]
     assert [d.code for d in errors] == codes, [d.message for d in errors]

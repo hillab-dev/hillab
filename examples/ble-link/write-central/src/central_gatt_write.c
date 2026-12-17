@@ -20,7 +20,7 @@ extern struct bt_conn *conn_connected;
 extern uint32_t last_write_rate;
 extern void (*start_scan_func)(void);
 
-/* Jigworks: the peer's advertised name. Connecting to the first connectable device heard
+/* HIL Lab: the peer's advertised name. Connecting to the first connectable device heard
  * picked a neighbour's BLE device on the bench; this connects only to write-peripheral.
  */
 #define PEER_NAME "Zephyr GATT Write"

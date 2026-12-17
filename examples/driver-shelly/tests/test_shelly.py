@@ -1,4 +1,4 @@
-"""The Shelly drivers against a simulated plug: on their own, through Jigworks's registry, and
+"""The Shelly drivers against a simulated plug: on their own, through HIL Lab's registry, and
 through an agent (decision 0021). Run from the repository's root, with the package installed:
 
     uv pip install -e examples/driver-shelly
@@ -11,13 +11,13 @@ import sys
 from pathlib import Path
 
 import pytest
-from jigworks_shelly import ShellyMeter, ShellyPower
+from hillab_shelly import ShellyMeter, ShellyPower
 
-from jigworks.station.drivers import registry
-from jigworks.station.drivers.base import ActionLog, DriverError
-from jigworks.station.handle import open_station
-from jigworks.station.inventory import Inventory
-from jigworks.testkit.diagnosers import diagnose_exception
+from hillab.station.drivers import registry
+from hillab.station.drivers.base import ActionLog, DriverError
+from hillab.station.handle import open_station
+from hillab.station.inventory import Inventory
+from hillab.testkit.diagnosers import diagnose_exception
 
 sys.path.insert(0, str(Path(__file__).parent))
 from simplug import SimPlug
@@ -35,7 +35,7 @@ def test_installed_drivers_register_under_their_slots():
         pytest.skip("the package isn't installed (uv pip install -e examples/driver-shelly)")
     assert found[("power", "shelly")].cls is ShellyPower
     assert found[("meter", "shelly")].cls is ShellyMeter
-    assert found[("power", "shelly")].source.startswith("jigworks-shelly ")
+    assert found[("power", "shelly")].source.startswith("hillab-shelly ")
     assert found[("power", "shelly")].maturity == "experimental"
 
 
@@ -127,7 +127,7 @@ def test_through_an_agent(plug, tmp_path):
     try:
         from tests.helpers.agent import loopback_agent
     except ImportError:
-        pytest.skip("run from the Jigworks repository's root")
+        pytest.skip("run from the HIL Lab repository's root")
     inv = Inventory.load(_inventory(tmp_path, plug.host))
     with loopback_agent(inv, tmp_path / "lb") as lb:
         assert {"power.shelly", "meter.shelly"} <= set(lb.agent.profile()["drivers"])

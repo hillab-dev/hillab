@@ -10,11 +10,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import insert
 
-from jigworks.home import Config, RepoConfig
-from jigworks.records import history as h
-from jigworks.records.history import HistoryError, HistoryView, Window
-from jigworks.records.index import Index
-from jigworks.records.models import (
+from hillab.home import Config, RepoConfig
+from hillab.records import history as h
+from hillab.records.history import HistoryError, HistoryView, Window
+from hillab.records.index import Index
+from hillab.records.models import (
     DiagnosisRecord,
     JobSummary,
     MeasurementRecord,
@@ -22,7 +22,7 @@ from jigworks.records.models import (
     RunRecord,
     TestRecord,
 )
-from jigworks.records.schema import station_event_t
+from hillab.records.schema import station_event_t
 
 ALPHA = "https://example.com/acme/alpha.git"
 BETA = "https://example.com/acme/beta.git"
@@ -661,9 +661,9 @@ def test_rebuild_keeps_the_new_event_kinds(tmp_path, index_location):
     assert [b["state"] for b in after["bands"]] == ["leased", "resetting", "held", "restoring"]
 
 
-@pytest.mark.skipif(not os.environ.get("JIGWORKS_PERF"), reason="set JIGWORKS_PERF=1")
+@pytest.mark.skipif(not os.environ.get("HILLAB_PERF"), reason="set HILLAB_PERF=1")
 def test_history_over_many_runs_is_quick(idx):
-    """Optional (``JIGWORKS_PERF=1``): a busy test's 2000 runs."""
+    """Optional (``HILLAB_PERF=1``): a busy test's 2000 runs."""
     import time
 
     s = Seed(idx)

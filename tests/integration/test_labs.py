@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from jigworks.home import Config, HealthConfig, LabConfig, RepoConfig
-from jigworks.plan.compile import Filters
-from jigworks.station.inventory import Inventory
+from hillab.home import Config, HealthConfig, LabConfig, RepoConfig
+from hillab.plan.compile import Filters
+from hillab.station.inventory import Inventory
 from tests.conftest import FIXTURES
 from tests.integration.test_multi_station import _project as pair_project
 from tests.integration.test_run import records, run
@@ -91,7 +91,7 @@ def test_the_project_is_the_configured_repos_name_not_the_plans(project, home, t
     "requires", ["{ board: nrf52840dk, lab: other-bench }", "{ board: nrf52840dk, region: eu }"]
 )
 def test_requires_names_a_lab_or_a_lab_label(project, home, two_labs, requires):
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace("requires: { board: nrf52840dk }", f"requires: {requires}")
     )

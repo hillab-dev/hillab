@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import shutil
 
-from jigworks.plan.loader import load_plan
-from jigworks.records.index import Index
-from jigworks.records.writer import ResultsTree
-from jigworks.station.inventory import Inventory
+from hillab.plan.loader import load_plan
+from hillab.records.index import Index
+from hillab.records.writer import ResultsTree
+from hillab.station.inventory import Inventory
 
 V1 = __import__("pathlib").Path(__file__).parents[1] / "fixtures" / "compat" / "v1"
 RUN = "r_01M8YNXVGJ6JZWYMERPDH5M19S"
 
 
 def test_plan_v1_loads():
-    lp = load_plan(V1 / "plan" / "jigworks.yaml")
+    lp = load_plan(V1 / "plan" / "hillab.yaml")
     assert lp.plan is not None, [str(d) for d in lp.diagnostics]
     assert not [d for d in lp.diagnostics if d.severity == "error"]
 

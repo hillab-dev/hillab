@@ -6,7 +6,7 @@ Every new field is optional: v1 records (`schema_version: "1"`) are read as they
 new fields at their defaults and a diagnosis's scope taken from its code.
 
 Results are files; the SQLite index (`index.db`) is rebuilt from them with
-`jigworks index rebuild`. Schemas: [`schemas/`](https://github.com/jigworks-dev/jigworks/tree/main/schemas).
+`hillab index rebuild`. Schemas: [`schemas/`](https://github.com/hillab-dev/hillab/tree/main/schemas).
 
 ```
 results/
@@ -15,7 +15,7 @@ results/
     provenance.json          # commit, west manifest lock, SDK and tool versions, flags, builder,
                              # environments (kind -> key, lock, source, what the plan named)
     jobs/<job-id>/
-      repro.sh               # the equivalent `jigworks run` invocation
+      repro.sh               # the equivalent `hillab run` invocation
       attempts/<n>/
         record.json          # TestRecord (tests and builds share the shape)
         attachments/         # console-<role>.log, driver-actions.log, build.log, your files
@@ -42,7 +42,7 @@ artifacts/sha256/<ab>/<hash>  # content-addressed files; a build's artifact id h
 | `measurements[]` | `value` in SI base units (`unit`), `display_unit`, `validators`, `marginal`, `outcome`, `limit_source` (test/plan) |
 | `measurements[]` with `dimensions` | `points[]`: `at` (dimension → coordinate), `value`, `outcome`, `is_marginal`, one per coordinate measured. `value` is empty; `outcome` is `fail` if any point is |
 | `phases[].measurements[]` from a monitor | `samples` (count), `summary` (`min`, `max`, `mean`, `p99`, SI), `series` (attachment path of a `t_s,<name>_<unit>` CSV). `value` is empty; `outcome` is `fail` if any sample broke a limit |
-| `cases[]` | Runner results tree: groups → leaves with `status`, `duration_ms`, `message`. For the Jigworks test kit, one group per subtest with its phases as leaves |
+| `cases[]` | Runner results tree: groups → leaves with `status`, `duration_ms`, `message`. For the HIL Lab test kit, one group per subtest with its phases as leaves |
 | `diagnoses[]` | `code`, `kind` (station/code/test/info), `message`, `phase`; a station diagnosis's `scope`: `board` (the device), `bench` (what connects it) or `link` (the way to its agent, counted against the agent, not the station) |
 | `labels`, `environment` | Owner/severity; toolchain, host, lab; `place`, where it ran ([decision 0009](decisions/0009-tool-placement.md)): `kind` (`host` or `container`), `os`, `arch`, and for a run under emulation `emulated: true`, `host_arch` and `emulator` (the container engine). A lab test has none: it ran on its station's host |
 
@@ -82,4 +82,4 @@ events existed show only as a lease reused.
 
 ## CLI JSON
 
-Every `--json` output is `{"schema": "jigworks.cli.<command>/1", "ok": bool, "data": ...}`.
+Every `--json` output is `{"schema": "hillab.cli.<command>/1", "ok": bool, "data": ...}`.

@@ -1,12 +1,12 @@
-# Running hardware tests from another CI (`jigworks submit`)
+# Running hardware tests from another CI (`hillab submit`)
 
-Your project may already build and test in GitHub Actions, GitLab CI or Jenkins. `jigworks
-submit` lets such a job hand the hardware tests to a Jigworks coordinator and wait for them.
+Your project may already build and test in GitHub Actions, GitLab CI or Jenkins. `hillab
+submit` lets such a job hand the hardware tests to a HIL Lab coordinator and wait for them.
 The coordinator fetches the commit itself, runs the plan on its stations, and the command exits
 with the gate's result, so the CI job passes or fails with it.
 
 ```sh
-JIGWORKS_TOKEN=jwt_... jigworks submit --url https://ci.example.com
+HILLAB_TOKEN=hlt_... hillab submit --url https://ci.example.com
 ```
 
 ## What you need
@@ -17,12 +17,12 @@ JIGWORKS_TOKEN=jwt_... jigworks submit --url https://ci.example.com
   Limit it to the project:
 
   ```sh
-  jigworks token create gh-actions -s submit -s read --project fw-app
+  hillab token create gh-actions -s submit -s read --project fw-app
   ```
 
-  Put it in the CI's secrets as `JIGWORKS_TOKEN`. On a laptop, a session from `jigworks login`
+  Put it in the CI's secrets as `HILLAB_TOKEN`. On a laptop, a session from `hillab login`
   works too, if your role is `developer` or more.
-- **The coordinator's address**, by `--url` or `JIGWORKS_URL`. Over the internet, put it behind
+- **The coordinator's address**, by `--url` or `HILLAB_URL`. Over the internet, put it behind
   TLS (see [Security](security.md)).
 
 ## What it submits
@@ -39,7 +39,7 @@ taken from the environment: give `--ref` or `--commit` too, or the coordinator r
 the repo's default branch.
 
 `--test`, `--variant`, `--only`, `--target` and `--builds-only` narrow the run, as for
-`jigworks run`. A narrowed run is partial: it posts no commit status of its own.
+`hillab run`. A narrowed run is partial: it posts no commit status of its own.
 
 ## What it can't choose
 
@@ -68,14 +68,14 @@ failing, the gates) until it finishes.
 `--timeout 60m` stops waiting; the run itself goes on. A coordinator that is unreachable for a
 minute while waiting also exits 3. `--no-wait` prints the run and exits 0 at once.
 
-`--json` prints one envelope (schema `jigworks.cli.submit/1`) at the end, with the run's id,
+`--json` prints one envelope (schema `hillab.cli.submit/1`) at the end, with the run's id,
 URL, outcome, exit code and its record.
 
 ## GitHub Actions
 
-Copy [`examples/ci/github-actions.yml`](https://github.com/jigworks-dev/jigworks/blob/main/examples/ci/github-actions.yml)
-to `.github/workflows/hil.yml`, then set the variable `JIGWORKS_URL` and the secret
-`JIGWORKS_TOKEN` in the repo's settings:
+Copy [`examples/ci/github-actions.yml`](https://github.com/hillab-dev/hillab/blob/main/examples/ci/github-actions.yml)
+to `.github/workflows/hil.yml`, then set the variable `HILLAB_URL` and the secret
+`HILLAB_TOKEN` in the repo's settings:
 
 ```yaml
 name: hil
@@ -90,11 +90,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install jigworks
-      - run: jigworks submit --timeout 60m
+      - run: pip install hillab
+      - run: hillab submit --timeout 60m
         env:
-          JIGWORKS_URL: ${{ vars.JIGWORKS_URL }}
-          JIGWORKS_TOKEN: ${{ secrets.JIGWORKS_TOKEN }}
+          HILLAB_URL: ${{ vars.HILLAB_URL }}
+          HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}
 ```
 
 Run it on pushes to your branches. For pull requests, let the coordinator watch the repo itself

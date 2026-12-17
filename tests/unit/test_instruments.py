@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from jigworks.station.handle import open_station
-from jigworks.station.inventory import Inventory, InventoryError, Station
+from hillab.station.handle import open_station
+from hillab.station.inventory import Inventory, InventoryError, Station
 
 
 class Thermometer:

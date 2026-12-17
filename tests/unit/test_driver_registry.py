@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from jigworks.station.drivers import make, registry
-from jigworks.station.drivers.base import ActionLog, DriverError, ExecResult
-from jigworks.station.inventory import Device
+from hillab.station.drivers import make, registry
+from hillab.station.drivers.base import ActionLog, DriverError, ExecResult
+from hillab.station.inventory import Device
 
 
 class LabPower:
@@ -41,12 +41,12 @@ def test_every_builtin_driver_is_registered_under_its_own_slot_and_name():
     assert {("gpio", "gpiod"), ("meter", "ppk2"), ("power", "none")} <= found
     for d in registry.drivers():
         assert (d.cls.slot, d.cls.name) == (d.slot, d.name)
-    # Jigworks's own come from its distribution (another package's may be installed too:
+    # HIL Lab's own come from its distribution (another package's may be installed too:
     # examples/driver-shelly in CI)
     assert all(
-        d.source.startswith("jigworks ")
+        d.source.startswith("hillab ")
         for d in registry.drivers()
-        if d.cls.__module__.startswith("jigworks.")
+        if d.cls.__module__.startswith("hillab.")
     )
     assert registry.failed() == {}
 
@@ -163,7 +163,7 @@ def test_an_explicit_settings_model_wins():
 
 
 def test_an_inventory_with_a_bad_setting_does_not_load_and_one_it_lacks_warns(tmp_path):
-    from jigworks.station.inventory import Inventory, InventoryError
+    from hillab.station.inventory import Inventory, InventoryError
 
     def write(power: str) -> None:
         (tmp_path / "s.yaml").write_text(
@@ -194,7 +194,7 @@ class Rebrander(LabPower):
 
 
 def test_a_drivers_own_codes_are_diagnosed_by_its_table():
-    from jigworks.testkit.diagnosers import diagnose_exception
+    from hillab.testkit.diagnosers import diagnose_exception
 
     registry.reset()
     try:
@@ -219,8 +219,8 @@ def test_a_driver_may_not_redefine_a_core_code():
 
 def test_an_agents_mapping_crosses_the_wire():
     """The coordinator may not have the agent's driver: the error carries its diagnosis."""
-    from jigworks.remote.protocol import error_json, raise_error
-    from jigworks.testkit.diagnosers import diagnose_exception
+    from hillab.remote.protocol import error_json, raise_error
+    from hillab.testkit.diagnosers import diagnose_exception
 
     registry.reset()
     try:
@@ -257,8 +257,8 @@ def test_a_module_class_path_that_fails_to_import_is_unknown_driver(tmp_path, mo
 
 def test_a_meter_is_the_inventorys_kind_not_the_classs(tmp_path, monkeypatch):
     """Review finding: a module:Class meter with no `slot` attribute is still `dut.meter`."""
-    from jigworks.station.handle import open_station
-    from jigworks.station.inventory import Inventory
+    from hillab.station.handle import open_station
+    from hillab.station.inventory import Inventory
 
     (tmp_path / "labmeter.py").write_text(
         "class Meter:\n"

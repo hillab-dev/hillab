@@ -407,7 +407,7 @@
       "type": "object"
     }
   },
-  "$id": "https://jigworks.dev/schemas/v1/record.schema.json",
+  "$id": "https://hillab.dev/schemas/v1/record.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "One test (or build) execution attempt.",

@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.build import yocto
-from jigworks.runners import oeqa
-from jigworks.runners.spec import AttemptSpec, NodeImage
-from jigworks.sched.attempt import execute
+from hillab.build import yocto
+from hillab.runners import oeqa
+from hillab.runners.spec import AttemptSpec, NodeImage
+from hillab.sched.attempt import execute
 
 RESULTS = {
     "runtime_core-image-minimal_qemuarm64_20261211125528": {
@@ -38,7 +38,7 @@ def test_testresults_become_a_group_of_cases_per_module():
     assert ssh.children[0].message == "Traceback..." and ssh.children[0].duration_ms == 600
 
 
-def test_jigworks_kas_file_boots_headless_and_sets_the_suites():
+def test_hillab_kas_file_boots_headless_and_sets_the_suites():
     text = oeqa.overlay(["ping", "ssh"])
     assert 'IMAGE_CLASSES += "testimage"' in text
     assert 'TEST_RUNQEMUPARAMS = "slirp nographic"' in text
@@ -184,8 +184,8 @@ def test_oeqa_runs_where_the_image_was_built(tmp_path):
 
 
 def test_an_oeqa_job_runs_in_its_builds_runtime():
-    from jigworks.plan.compile import compile_plan
-    from jigworks.plan.models import KAS_IMAGE, Plan
+    from hillab.plan.compile import compile_plan
+    from hillab.plan.models import KAS_IMAGE, Plan
 
     plan = Plan.model_validate(
         {

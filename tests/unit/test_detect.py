@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from ruamel.yaml import YAML
 
-from jigworks.cli.init import render_stations
-from jigworks.station.detect import detect, parse_uhubctl, udev_rule
-from jigworks.station.inventory import Inventory
+from hillab.cli.init import render_stations
+from hillab.station.detect import detect, parse_uhubctl, udev_rule
+from hillab.station.inventory import Inventory
 
 UHUBCTL = """\
 Current status for hub 2-2 [2109:0817 VIA Labs, Inc. USB3.0 Hub, USB 3.10, 4 ports, ppps]
@@ -111,7 +111,7 @@ def test_udev_rule_names_the_hub():
 
 
 def test_ports_switched_off_in_sysfs_without_uhubctl(tmp_path):
-    """Jigworks keeps a port off through its sysfs 'disable' file, readable by anyone: init
+    """HIL Lab keeps a port off through its sysfs 'disable' file, readable by anyone: init
     reports it even where uhubctl can't list the hub (not installed, or no permission)."""
     port = tmp_path / "sys" / "bus" / "usb" / "devices" / "1-1.2.4:1.0" / "1-1.2.4-port3"
     port.mkdir(parents=True)
@@ -128,19 +128,19 @@ def test_no_board_found_says_what_to_check(tmp_path):
     (tmp_path / "by-id").mkdir()
     det = detect(tmp_path / "by-id", tmp_path / "sys", uhubctl_output="")
     _, [msg] = render_stations("nrf52840dk/nrf52840", det, sysfs=True)
-    assert "nrfutil device list" in msg and "jigworks init --force" in msg
+    assert "nrfutil device list" in msg and "hillab init --force" in msg
     _, [msg] = render_stations("esp32c3_devkitc/esp32c3", det, sysfs=True)
     assert "/dev/serial/by-id/" in msg
 
 
 def test_a_template_left_unfilled_is_the_inventorys_fault_not_the_boards(tmp_path):
-    """Found walking the quickstart: `jigworks run` before filling in `init`'s template tried
+    """Found walking the quickstart: `hillab run` before filling in `init`'s template tried
     the board three times as `device_gone` and raised its fault rate. It is `bad_config`: the
     test's setup, not retried, and nothing to tear down."""
-    from jigworks.sched.executor import station_teardown
-    from jigworks.station.drivers.base import DriverError
-    from jigworks.station.handle import open_station, placeholders
-    from jigworks.testkit.diagnosers import diagnose_exception
+    from hillab.sched.executor import station_teardown
+    from hillab.station.drivers.base import DriverError
+    from hillab.station.handle import open_station, placeholders
+    from hillab.testkit.diagnosers import diagnose_exception
 
     text, _ = render_stations("nrf52840dk/nrf52840", None)
     (tmp_path / "lab").mkdir()

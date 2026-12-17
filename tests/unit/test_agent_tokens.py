@@ -7,12 +7,12 @@ from typing import Any
 
 import pytest
 
-from jigworks.api.tokens import TokenEntry
-from jigworks.home import Config, LabConfig, RepoConfig
-from jigworks.principal import Principal, from_token, local
-from jigworks.sched import loops
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.runstate import EventLog
+from hillab.api.tokens import TokenEntry
+from hillab.home import Config, LabConfig, RepoConfig
+from hillab.principal import Principal, from_token, local
+from hillab.sched import loops
+from hillab.sched.daemon import Daemon
+from hillab.sched.runstate import EventLog
 
 FW = "https://github.com/acme/fw"
 OTHER = "https://github.com/acme/other"
@@ -33,7 +33,7 @@ def tok(tid: str, labs: list[str] | None = None, projects: list[str] | None = No
 
 
 def worker(url: str = "http://10.0.0.1:9", key: str = "k" * 16, **kw: Any) -> dict[str, Any]:
-    from jigworks.remote.protocol import PROTOCOL_VERSION
+    from hillab.remote.protocol import PROTOCOL_VERSION
 
     return {
         "protocol": PROTOCOL_VERSION,
@@ -97,7 +97,7 @@ def test_the_unix_socket_registers_as_before(home):
         d.agents["secure"].token_id is None and d.connected_workers()[0].url == "http://10.0.0.2:9"
     )
     # R-S1: no token takes over a name the socket registered; it's adopted (below)
-    with pytest.raises(ValueError, match="jigworks agent adopt secure"):
+    with pytest.raises(ValueError, match="hillab agent adopt secure"):
         d.register_agent(worker(), principal=tok("first"))
     assert d.agents["secure"].token_id is None
 
@@ -123,7 +123,7 @@ def test_a_restricted_agent_token_takes_only_its_projects_jobs(home, labs, proje
 
 def test_the_engine_gets_the_runs_project(home, monkeypatch):
     """The daemon binds connected_workers to the run's project (not the engine's choice)."""
-    import jigworks.sched.daemon as daemon_mod
+    import hillab.sched.daemon as daemon_mod
 
     seen: dict[str, Any] = {}
 

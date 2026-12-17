@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from jigworks import placement
-from jigworks.placement import Place, Requirement, fit
-from jigworks.plan.check import check_plan
-from jigworks.plan.compile import compile_plan
-from jigworks.plan.loader import load_plan
-from jigworks.plan.models import ContainerRuntime
-from jigworks.sched import environments
+from hillab import placement
+from hillab.placement import Place, Requirement, fit
+from hillab.plan.check import check_plan
+from hillab.plan.compile import compile_plan
+from hillab.plan.loader import load_plan
+from hillab.plan.models import ContainerRuntime
+from hillab.sched import environments
 
 LINUX = Requirement("os", "linux", "bsim", hint="a container runtime runs it")
 X86_64 = Requirement("arch", "x86_64", "BabbleSim", hint="use an amd64 image")
@@ -59,8 +59,8 @@ def test_wrong_os_says_only_that_and_groups():
 
 
 def test_providers_and_systems_declare():
-    from jigworks.build.systems import SYSTEMS
-    from jigworks.station.network import requirements as ip
+    from hillab.build.systems import SYSTEMS
+    from hillab.station.network import requirements as ip
 
     zephyr = SYSTEMS["zephyr"]
     assert {(r.axis, r.value) for r in zephyr.requirements("nrf52_bsim", False)} == {
@@ -79,8 +79,8 @@ def test_providers_and_systems_declare():
 
 
 def test_drivers_declare():
-    from jigworks.station.drivers.esptool import EsptoolFlash
-    from jigworks.station.drivers.west import WestFlash
+    from hillab.station.drivers.esptool import EsptoolFlash
+    from hillab.station.drivers.west import WestFlash
 
     west = WestFlash.__new__(WestFlash)
     west.runner = "nrfutil"  # flashes .hex images itself: west isn't needed
@@ -137,7 +137,7 @@ def bsim_project(tmp_path):
     root = tmp_path / "proj"
     (root / "tests").mkdir(parents=True)
     (root / "tests" / "link.py").write_text("")
-    (root / "jigworks.yaml").write_text(BSIM_PLAN % ("0" * 64))
+    (root / "hillab.yaml").write_text(BSIM_PLAN % ("0" * 64))
     return root
 
 
@@ -145,7 +145,7 @@ def bsim_project(tmp_path):
 def test_check_and_engine_use_the_matcher(bsim_project, home, monkeypatch, image_arch):
     """An arm64 image can't run BabbleSim: check warns, and a run refuses before building. An
     amd64 one on an arm64 engine runs it, emulated: one warning for the place."""
-    from jigworks.sched.engine import Engine, RunError, RunRequest
+    from hillab.sched.engine import Engine, RunError, RunRequest
 
     monkeypatch.setattr(placement, "_engine_arch", lambda engine, which: "arm64")
     monkeypatch.setattr(placement, "_image_arch", lambda cli, ref: image_arch)
@@ -189,8 +189,8 @@ def test_index_gets_the_emulated_column(tmp_path):
     """An index made before decision 0009's step 2 gains attempt.emulated when opened."""
     import sqlalchemy as sa
 
-    from jigworks.records.index import Index
-    from jigworks.records.models import TestRecord
+    from hillab.records.index import Index
+    from hillab.records.models import TestRecord
 
     rec = TestRecord(
         test_id="d/t", job_id="j_1", attempt=1, run_id="r_1", status="passed",
@@ -198,7 +198,7 @@ def test_index_gets_the_emulated_column(tmp_path):
     )  # fmt: skip
     old = tmp_path / "old.db"
     eng = sa.create_engine(f"sqlite:///{old}")
-    from jigworks.records.schema import attempt_t
+    from hillab.records.schema import attempt_t
 
     cols = [sa.Column(c.name, c.type) for c in attempt_t.columns if c.name != "emulated"]
     sa.Table("attempt", sa.MetaData(), *cols).create(eng)
@@ -208,7 +208,7 @@ def test_index_gets_the_emulated_column(tmp_path):
 
 
 def test_repro_says_when_emulation_changed():
-    from jigworks.sched.repro import _place
+    from hillab.sched.repro import _place
 
     native = {"kind": "host", "os": "linux", "arch": "x86_64"}
     emu = {
@@ -228,7 +228,7 @@ def test_records_carry_their_place(tmp_path, home, fake_lab):
 
     root = tmp_path / "proj"
     (root / "tests").mkdir(parents=True)
-    (root / "jigworks.yaml").write_text(
+    (root / "hillab.yaml").write_text(
         'schema_version: "1"\nname: demo\nbuilds:\n'
         '  - { id: app, source: ., targets: [x], command: "true", artifacts: [] }\n'
         'tests:\n  - id: unit\n    runner: command\n    args: ["true"]\n'
@@ -244,7 +244,7 @@ def test_records_carry_their_place(tmp_path, home, fake_lab):
 
 
 def _station(agent: str | None = None):
-    from jigworks.station.inventory import InventoryFile
+    from hillab.station.inventory import InventoryFile
 
     doc: dict = {
         "schema_version": "1",
@@ -273,7 +273,7 @@ def _station(agent: str | None = None):
 
 
 def test_station_requirements_come_from_its_configuration():
-    from jigworks.station.drivers import station_requirements
+    from hillab.station.drivers import station_requirements
 
     got = {(r.axis, r.value) for r in station_requirements(_station())}
     assert got == {
@@ -335,10 +335,10 @@ def test_a_container_builds_with_its_images_sdk(monkeypatch):
     the toolchain; they must agree, checked before anything builds."""
     from types import SimpleNamespace as NS
 
-    from jigworks.build.environments import Resolution
-    from jigworks.records.models import EnvironmentRecord
-    from jigworks.sched import engine as eng
-    from jigworks.station import container
+    from hillab.build.environments import Resolution
+    from hillab.records.models import EnvironmentRecord
+    from hillab.sched import engine as eng
+    from hillab.station import container
 
     sdk = {"img:sdk1": "1.0.1", "img:sdk0": "0.17.2", "img:none": None}
 
@@ -373,8 +373,8 @@ def test_a_container_builds_with_its_images_sdk(monkeypatch):
 
 
 def test_babblesim_built_in_a_runtime_lives_with_a_built_environment(tmp_path):
-    from jigworks.build.instances import MARKER
-    from jigworks.build.runner import bsim_runtime_root
+    from hillab.build.instances import MARKER
+    from hillab.build.runner import bsim_runtime_root
 
     ws = tmp_path / "ws"
     comps = ws / "tools" / "bsim" / "components"
@@ -383,7 +383,7 @@ def test_babblesim_built_in_a_runtime_lives_with_a_built_environment(tmp_path):
     assert bsim_runtime_root(comps, work) == work / "bsim"  # the user's: not written to
     (ws / MARKER).parent.mkdir()
     (ws / MARKER).write_text("{}")
-    assert bsim_runtime_root(comps, work) == ws / ".jigworks" / "bsim"  # pruned with it
+    assert bsim_runtime_root(comps, work) == ws / ".hillab" / "bsim"  # pruned with it
 
 
 def test_check_warns_about_lab_hosts_only_when_an_agent_described_them():
@@ -391,7 +391,7 @@ def test_check_warns_about_lab_hosts_only_when_an_agent_described_them():
     placement is shown, not warned about. An agent's profile is its host, so that one warns."""
     from pathlib import Path
 
-    from jigworks.station.inventory import AgentRef, Inventory
+    from hillab.station.inventory import AgentRef, Inventory
 
     root = Path(__file__).parents[2] / "examples" / "zephyr-hil-demo"
 
@@ -417,7 +417,7 @@ def test_what_an_image_declares_about_its_sdk(monkeypatch):
     import subprocess
     from types import SimpleNamespace as NS
 
-    from jigworks.station.container import ContainerEngine, sdk_from_config
+    from hillab.station.container import ContainerEngine, sdk_from_config
 
     label = {"org.zephyrproject.sdk.version": "1.0.1"}
     assert sdk_from_config({"Labels": label, "Env": ["ZSDK_VERSION=0.17.0"]}) == (

@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.build.artifacts import ArtifactBlobs
-from jigworks.home import Home
-from jigworks.plan.compile import Filters
-from jigworks.remote.workerclient import WorkerClient
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.station.inventory import Inventory
+from hillab.build.artifacts import ArtifactBlobs
+from hillab.home import Home
+from hillab.plan.compile import Filters
+from hillab.remote.workerclient import WorkerClient
+from hillab.sched.engine import Engine, RunRequest
+from hillab.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
 
 # kas: "build <file>" makes an image (and the layers' runqemu), "dump --lock" prints a lock,
@@ -58,11 +58,11 @@ for line in sys.stdin:
     if line == "root":
         print("root@qemuarm64:~# ", end="", flush=True)
     elif line.startswith("dmesg"):
-        print("JW-SHELL# ", end="", flush=True)
+        print("HL-SHELL# ", end="", flush=True)
     elif line.startswith("ptest-runner"):
         print("BEGIN: /usr/lib/zlib/ptest\\nPASS: example\\nDURATION: 1\\nEND: /usr/lib/zlib/ptest")
-        print("JW-PTEST-RC=0")
-        print("JW-SHELL# ", end="", flush=True)
+        print("HL-PTEST-RC=0")
+        print("HL-SHELL# ", end="", flush=True)
     else:
         print("\\nqemuarm64 login: ", end="", flush=True)
 """
@@ -107,7 +107,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     proj = tmp_path / "proj"
     (proj / "kas").mkdir(parents=True)
     (proj / "kas" / "image.yml").write_text("header: {version: 14}\n")
-    (proj / "jigworks.yaml").write_text(PLAN)
+    (proj / "hillab.yaml").write_text(PLAN)
     return proj
 
 
@@ -119,7 +119,7 @@ def test_a_yocto_build_and_its_tests_run_on_the_build_agent(project: Path, tmp_p
         prepared = engine.prepare(RunRequest(plan_root=project))
         run = engine.execute(prepared)
         jobs = list(prepared.jobs.values())
-        agent_home = tmp_path / "agent" / "agent-jigworks"
+        agent_home = tmp_path / "agent" / "agent-hillab"
         statuses = {j.key: j.status for j in run.jobs}
         assert set(statuses.values()) == {"passed"}, statuses
 
@@ -162,9 +162,7 @@ def test_the_same_plan_builds_in_the_same_work_dir_on_the_agent(project: Path, t
             build = next(j for j in prepared.jobs.values() if j.job.kind == "build")
             dirs.append(build.attempts[-1].environment["build_dir"])
         assert dirs[0] == dirs[1]
-        assert (
-            len(list((tmp_path / "agent" / "agent-jigworks" / "agent" / "sources").iterdir())) == 2
-        )
+        assert len(list((tmp_path / "agent" / "agent-hillab" / "agent" / "sources").iterdir())) == 2
 
 
 def test_with_no_build_agent_connected_the_build_runs_here(project: Path, tmp_path: Path):

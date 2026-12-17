@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from jigworks.home import ForgeConfig, NotifyConfig, RepoConfig
-from jigworks.integrations import chat
-from jigworks.integrations.forge import ForgeError, Gitea, GitHub, GitLab, PullRequest, forge_for
-from jigworks.integrations.publish import chat_event, chat_message, comment, statuses
-from jigworks.records.models import GateRecord, JobSummary, RunRecord
+from hillab.home import ForgeConfig, NotifyConfig, RepoConfig
+from hillab.integrations import chat
+from hillab.integrations.forge import ForgeError, Gitea, GitHub, GitLab, PullRequest, forge_for
+from hillab.integrations.publish import chat_event, chat_message, comment, statuses
+from hillab.records.models import GateRecord, JobSummary, RunRecord
 from tests.helpers.replay import Replay
 
 SHA = "0f3c2a9d1b7e4c5a6f8e9d0c1b2a3f4e5d6c7b8a"
-MARK = "<!-- jigworks:fw -->"
+MARK = "<!-- hillab:fw -->"
 
 
 def repo(url: str, **forge) -> RepoConfig:
@@ -59,7 +59,7 @@ def test_github_statuses_pr_lookup_and_comment_edit():
     )
     gh = forge_for(repo("https://github.com/acme/fw.git"), http)
     assert gh is not None
-    gh.set_status(SHA, "jigworks/fw", "failure", "x" * 200, "https://bench/r.html")
+    gh.set_status(SHA, "hillab/fw", "failure", "x" * 200, "https://bench/r.html")
     call = http.calls[0]
     assert call.url == f"https://api.github.com/repos/acme/fw/statuses/{SHA}"
     assert call.headers["Authorization"] == "Bearer tok123"
@@ -106,10 +106,10 @@ def test_gitlab_maps_states_ignores_same_state_and_edits_notes():
     )
     gl = forge_for(repo("https://gitlab.com/acme/firmware/fw.git"), http)
     assert gl is not None
-    gl.set_status(SHA, "jigworks/fw", "failure", "failed", None)  # 400 "transition": ignored
+    gl.set_status(SHA, "hillab/fw", "failure", "failed", None)  # 400 "transition": ignored
     sent = http.calls[0]
     assert sent.url.endswith(f"/projects/acme%2Ffirmware%2Ffw/statuses/{SHA}")
-    assert sent.body == {"state": "failed", "name": "jigworks/fw", "description": "failed"}
+    assert sent.body == {"state": "failed", "name": "hillab/fw", "description": "failed"}
     assert sent.headers == {"PRIVATE-TOKEN": "tok123"}
 
     pr = gl.pull_request_for(SHA)
@@ -135,7 +135,7 @@ def test_gitea_pr_lookup_404_means_no_pr_and_comments_page_with_limit():
     )
     cb = forge_for(repo("https://codeberg.org/acme/fw.git"), http)
     assert cb is not None
-    cb.set_status(SHA, "jigworks/fw", "pending", "running", None)
+    cb.set_status(SHA, "hillab/fw", "pending", "running", None)
     assert http.calls[0].headers == {"Authorization": "token tok123"}
     pr = cb.pull_request_for(SHA)
     assert pr is not None and pr.number == 3
@@ -192,31 +192,31 @@ def a_run(**kw) -> RunRecord:
 
 def test_status_states_per_gate_and_run():
     s = {x.context: x for x in statuses(a_run())}
-    assert s["jigworks/fw"].state == "failure"
-    assert s["jigworks/fw"].description == "failed: 1 passed, 1 failed, 1 broken"
-    assert s["jigworks/fw/hw"].state == "failure" and s["jigworks/fw/size"].state == "success"
+    assert s["hillab/fw"].state == "failure"
+    assert s["hillab/fw"].description == "failed: 1 passed, 1 failed, 1 broken"
+    assert s["hillab/fw/hw"].state == "failure" and s["hillab/fw/size"].state == "success"
 
     inc = a_run(outcome="incomplete", gates=[GateRecord(id="hw", result="unknown")])
     s = {x.context: x for x in statuses(inc)}
-    assert s["jigworks/fw"].state == "pending" and s["jigworks/fw/hw"].state == "pending"
+    assert s["hillab/fw"].state == "pending" and s["hillab/fw/hw"].state == "pending"
 
     running = statuses(a_run(outcome="running", gates=[]), ["hw", "size"])
     assert [(x.context, x.state) for x in running] == [
-        ("jigworks/fw", "pending"),
-        ("jigworks/fw/hw", "pending"),
-        ("jigworks/fw/size", "pending"),
+        ("hillab/fw", "pending"),
+        ("hillab/fw/hw", "pending"),
+        ("hillab/fw/size", "pending"),
     ]
 
     over = a_run(override={"by": "lab-lead", "reason": "USB hub died", "at": "t"})
     s = {x.context: x for x in statuses(over)}
     assert all(x.state == "success" for x in s.values())
-    assert s["jigworks/fw/hw"].description == "overridden by lab-lead: USB hub died"
+    assert s["hillab/fw/hw"].description == "overridden by lab-lead: USB hub died"
 
 
 def test_pr_comment_has_gates_categories_known_issues_and_marker():
     links = {"console_silent": {"url": "https://issues/7", "note": "hub resets"}}
     body = comment(a_run(), links=links, report_url="https://bench/runs/r_01TEST.html")
-    assert body.startswith("### Jigworks · fw · **failed**")
+    assert body.startswith("### HIL Lab · fw · **failed**")
     assert "run [r_01TEST](https://bench/runs/r_01TEST.html)" in body
     assert "| hw | failed | failed: a \\| b |" in body  # pipes escaped
     assert "| `console_silent` | 1: boot:hw @ nrf52840dk | [hub resets](https://issues/7) |" in body
@@ -253,13 +253,13 @@ def test_chat_events_and_payloads():
 
 def test_ntfy_posts_json_to_the_server_root_with_title_and_click():
     http = Replay().on("POST", r"^https://ntfy\.lab/$", 200, {"id": "abc", "event": "message"})
-    target = NotifyConfig(kind="ntfy", url="https://ntfy.lab/jigworks", token="env:FORGE_TOKEN")
+    target = NotifyConfig(kind="ntfy", url="https://ntfy.lab/hillab", token="env:FORGE_TOKEN")
     chat.send(
         target, chat_message(a_run(), "main_failed", "https://bench/r.html"), http, "main_failed"
     )
     [c] = http.calls
     assert c.headers == {"Authorization": "Bearer tok123"}
-    assert c.body["topic"] == "jigworks" and c.body["priority"] == 4
+    assert c.body["topic"] == "hillab" and c.body["priority"] == 4
     assert c.body["title"] == "fw: main @ 0f3c2a9d1b failed (run r_01TEST, push)"
     assert c.body["click"] == "https://bench/r.html" and c.body["tags"] == ["rotating_light"]
     assert "failed gates: hw" in c.body["message"] and c.body["markdown"] is True
@@ -268,8 +268,8 @@ def test_ntfy_posts_json_to_the_server_root_with_title_and_click():
 
 
 def test_sizes_compare_with_the_size_gates_baseline(tmp_path):
-    from jigworks.records.writer import ResultsTree
-    from jigworks.report.summary import read_baseline
+    from hillab.records.writer import ResultsTree
+    from hillab.report.summary import read_baseline
 
     tree = ResultsTree(tmp_path)
     for rid in ("r_01MAIN", "r_01BRANCH"):
@@ -288,7 +288,7 @@ def test_sizes_compare_with_the_size_gates_baseline(tmp_path):
 
 # ------------------------------------------------------------------ trust (M4)
 def test_pull_info_and_write_access_per_forge():
-    from jigworks.integrations.forge import Comment, Gitea, GitLab
+    from hillab.integrations.forge import Comment, Gitea, GitLab
 
     gl = GitLab(
         "https://gitlab.example/api/v4",
@@ -328,30 +328,30 @@ def test_pull_info_and_write_access_per_forge():
             "GET",
             r"/issues/4/comments\?limit=50&page=1",
             200,
-            [{"id": 1, "user": {"login": "owner", "id": 1}, "body": "/jigworks approve abcdef1"}],
+            [{"id": 1, "user": {"login": "owner", "id": 1}, "body": "/hillab approve abcdef1"}],
         ),
     )
     assert gt.can_write("owner") and not gt.can_write("r") and not gt.can_write("nobody")
-    from jigworks.integrations.forge import PullRequest
+    from hillab.integrations.forge import PullRequest
 
-    assert gt.comments(PullRequest(4)) == [Comment(1, "owner", 1, "/jigworks approve abcdef1")]
+    assert gt.comments(PullRequest(4)) == [Comment(1, "owner", 1, "/hillab approve abcdef1")]
 
 
 def test_approve_commands_name_the_commit():
-    from jigworks.integrations.forge import Comment
-    from jigworks.integrations.trust import approve_commands
+    from hillab.integrations.forge import Comment
+    from hillab.integrations.trust import approve_commands
 
     sha = "abcdef1234567890"
     cs = [
-        Comment(1, "a", 1, "/jigworks approve"),  # no commit: ignored
-        Comment(2, "a", 1, "/jigworks approve abcdef0"),  # another commit
-        Comment(3, "a", 1, "please `/jigworks approve abcdef1`"),  # not at line start
-        Comment(4, "a", 1, "looks good\n/jigworks approve ABCDEF12"),
-        Comment(5, "a", 1, "/jigworks  approve  abcdef1234567890"),
+        Comment(1, "a", 1, "/hillab approve"),  # no commit: ignored
+        Comment(2, "a", 1, "/hillab approve abcdef0"),  # another commit
+        Comment(3, "a", 1, "please `/hillab approve abcdef1`"),  # not at line start
+        Comment(4, "a", 1, "looks good\n/hillab approve ABCDEF12"),
+        Comment(5, "a", 1, "/hillab  approve  abcdef1234567890"),
     ]
     assert [c.id for c in approve_commands(cs, sha)] == [4, 5]
 
-    # Jigworks' own comment (awaiting approval) never approves, however it's formatted.
+    # HIL Lab' own comment (awaiting approval) never approves, however it's formatted.
     run = RunRecord(
         run_id="r_1",
         project="fw",
@@ -371,6 +371,6 @@ def test_approve_commands_name_the_commit():
         ],
     )
     body = comment(run)
-    assert "/jigworks approve abcdef1234" in body
+    assert "/hillab approve abcdef1234" in body
     own = Comment(6, "bot", 1, body.replace("> `", "").replace("`", ""))
     assert approve_commands([own], sha) == []

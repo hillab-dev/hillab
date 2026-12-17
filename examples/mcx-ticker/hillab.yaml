@@ -1,0 +1,38 @@
+schema_version: "1"
+name: mcx-ticker
+
+# NXP FRDM-MCXA153 (flashed with pyOCD through its on-board MCU-Link). Needs hal_nxp in the
+# Zephyr workspace and `pip install 'hillab[pyocd]'` plus `pyocd pack install mcxa153` on the
+# bench host; see README.md.
+
+defaults:
+  toolchain: "zephyr-sdk@1.0.1"
+  timeout: 10m
+
+builds:
+  - id: app
+    source: .
+    targets: [frdm_mcxa153]
+
+tests:
+  - id: tick
+    build: app
+    runner: pytest
+    entry: tests/hil/test_tick.py
+    variants:
+      hw:
+        provider: lab
+        requires: { board: frdm_mcxa153 }
+
+  - id: listen
+    build: app
+    runner: pytest
+    entry: tests/hil/test_listen.py
+    timeout: 8m
+    variants:
+      hw:
+        provider: lab
+        requires: { board: frdm_mcxa153 }
+
+events:
+  manual: {}

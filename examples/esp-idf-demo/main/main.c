@@ -1,4 +1,4 @@
-/* Jigworks ESP-IDF demo: a line-based console that answers `crc <text>` with the text's
+/* HIL Lab ESP-IDF demo: a line-based console that answers `crc <text>` with the text's
  * CRC-16/CCITT-FALSE, so a hardware test can check it against the host's. */
 
 #include <stdio.h>

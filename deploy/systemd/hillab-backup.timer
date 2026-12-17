@@ -1,0 +1,14 @@
+# Daily backups of the coordinator's home: see hillab-backup.service.
+#   sudo install -m 0644 hillab-backup.service hillab-backup.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now hillab-backup.timer
+
+[Unit]
+Description=Daily HIL Lab backup
+
+[Timer]
+OnCalendar=*-*-* 03:17:00
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

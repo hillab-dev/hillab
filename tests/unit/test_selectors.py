@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from jigworks.plan.selectors import (
+from hillab.plan.selectors import (
     SelectorError,
     compare_revisions,
     parse_requires,

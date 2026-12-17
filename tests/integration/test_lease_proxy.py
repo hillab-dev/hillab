@@ -10,13 +10,13 @@ import os
 
 import pytest
 
-from jigworks.home import Config, HealthConfig
-from jigworks.remote import protocol
-from jigworks.remote.agent import station_json
-from jigworks.remote.client import AgentClient, open_remote_station, unix_url
-from jigworks.sched.daemon import Daemon
-from jigworks.station.drivers.base import DriverError, FlashImage
-from jigworks.station.inventory import AgentRef, Inventory, Station
+from hillab.home import Config, HealthConfig
+from hillab.remote import protocol
+from hillab.remote.agent import station_json
+from hillab.remote.client import AgentClient, open_remote_station, unix_url
+from hillab.sched.daemon import Daemon
+from hillab.station.drivers.base import DriverError, FlashImage
+from hillab.station.inventory import AgentRef, Inventory, Station
 from tests.conftest import FIXTURES, REMOTE
 from tests.helpers.agent import loopback_agent
 
@@ -43,7 +43,7 @@ def _held(home, res: dict) -> Station:
 
 
 def test_a_lease_holder_drives_its_station_through_the_proxy(home, local_lab, tmp_path):
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         d = Daemon(home, Config(health=HealthConfig(canary_idle=None)), None, poll=False)
@@ -108,12 +108,12 @@ def coordinator(home, local_lab, tmp_path, monkeypatch):
 
 @contextlib.contextmanager
 def _serve(home, local_lab, tmp_path, monkeypatch):
-    from jigworks.api.tokens import TokenRegistry
-    from jigworks.home import ApiConfig
+    from hillab.api.tokens import TokenRegistry
+    from hillab.home import ApiConfig
 
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     _, secret = TokenRegistry(home.tokens).create("dev", ["lab", "read"])
-    monkeypatch.setenv("JIGWORKS_TOKEN", secret)
+    monkeypatch.setenv("HILLAB_TOKEN", secret)
     port = _free_port()
     cfg = Config(health=HealthConfig(canary_idle=None), api=ApiConfig(listen=f"127.0.0.1:{port}"))
     # an agent quick to give up on a lease without heartbeats: the coordinator must keep them
@@ -141,14 +141,14 @@ def test_lab_lease_from_another_machine_drives_the_station_and_canaries_only_aft
 ):
     from typer.testing import CliRunner
 
-    from jigworks.cli import app as cli
-    from jigworks.remote import held
+    from hillab.cli import app as cli
+    from hillab.remote import held
 
     _, url, canaries = coordinator
     laptop = ["--home", str(tmp_path / "laptop")]
     seen = tmp_path / "seen.json"
     look = (
-        "import json; from jigworks.remote import held; "
+        "import json; from hillab.remote import held; "
         f"open({str(seen)!r}, 'w').write(json.dumps([h['station'] for h in held.held()])); "
         "dut.power.cycle(); assert dut.console.is_open"
     )
@@ -169,7 +169,7 @@ def test_lab_lease_from_another_machine_drives_the_station_and_canaries_only_aft
 def test_a_proxy_lease_ends_when_idle(coordinator, monkeypatch):
     import time
 
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     d, _, _ = coordinator
     d.config.leases.idle = "1s"
@@ -186,7 +186,7 @@ def test_a_proxy_lease_ends_when_idle(coordinator, monkeypatch):
 
 @pytest.mark.skipif(REMOTE, reason="the boards are behind an agent in remote mode")
 def test_a_proxy_lease_on_a_station_the_coordinator_serves_is_refused(home, fake_lab):
-    from jigworks.sched.client import DaemonClient, DaemonError
+    from hillab.sched.client import DaemonClient, DaemonError
 
     d = Daemon(home, Config(health=HealthConfig(canary_idle=None)), fake_lab, poll=False)
     d.start()
@@ -203,7 +203,7 @@ def test_held_leases_are_private_and_forgotten_with_their_holder(tmp_path, monke
     import os
     import stat
 
-    from jigworks.remote import held
+    from hillab.remote import held
 
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     p = held.record(
@@ -222,10 +222,10 @@ def _hold(url: str) -> dict:
     """What `lab lease --url --hold` does before it waits: lease, and record it as held."""
     import time
 
-    from jigworks.remote import held
-    from jigworks.sched.client import DaemonClient
+    from hillab.remote import held
+    from hillab.sched.client import DaemonClient
 
-    c = DaemonClient(None, url=url, token=os.environ["JIGWORKS_TOKEN"])
+    c = DaemonClient(None, url=url, token=os.environ["HILLAB_TOKEN"])
     res = c.post("/leases", {"selector": "nrf-a", "seconds": 300, "via_proxy": True})
     rec = {
         "lease_id": res["lease_id"],
@@ -244,7 +244,7 @@ def _hold(url: str) -> dict:
 def _lab(*args: str, input: str | None = None):
     from typer.testing import CliRunner
 
-    from jigworks.cli import app as cli
+    from hillab.cli import app as cli
 
     return CliRunner().invoke(cli, ["lab", *args], input=input)
 
@@ -252,7 +252,7 @@ def _lab(*args: str, input: str | None = None):
 def test_commands_from_other_terminals_share_the_held_lease(coordinator, tmp_path):
     import time
 
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     d, url, canaries = coordinator
     lb = d.test_agent
@@ -266,7 +266,7 @@ def test_commands_from_other_terminals_share_the_held_lease(coordinator, tmp_pat
     image = FIXTURES / "fake_lab" / "canaries" / "nrf52840dk.hex"
     r = _lab("flash", "nrf-a", str(image))  # the held lease, found without --url
     assert r.exit_code == 0 and "flashed nrf52840dk.hex" in r.output, r.output
-    from jigworks.station.drivers.fake import FakeBoard
+    from hillab.station.drivers.fake import FakeBoard
 
     FakeBoard("nrf-a").update(responses={"ping": "pong"})
     log = tmp_path / "console.txt"
@@ -277,7 +277,7 @@ def test_commands_from_other_terminals_share_the_held_lease(coordinator, tmp_pat
     assert r.exit_code == 0, r.output
     assert len(lb.agent.leases) == 1
 
-    c = DaemonClient(None, url=url, token=os.environ["JIGWORKS_TOKEN"])
+    c = DaemonClient(None, url=url, token=os.environ["HILLAB_TOKEN"])
     assert c.post(f"/leases/{rec['lease_id']}/end", {})["state"] == "ready"
     assert not lb.agent.leases and canaries == ["fake-bench/nrf-a"]
 
@@ -330,7 +330,7 @@ def forwarding(home, fake_lab, echo, tmp_path, monkeypatch):
     import json
     import shutil
 
-    from jigworks.util.yamlio import load_yaml
+    from hillab.util.yamlio import load_yaml
 
     lab = tmp_path / "fwd_lab"
     shutil.copytree(FIXTURES / "fake_lab", lab)
@@ -346,9 +346,9 @@ def test_a_forward_carries_tcp_to_an_allowed_port_and_nothing_else(forwarding, e
     import socket
     import threading
 
-    from jigworks.cli.lab_drive import serve_forward
-    from jigworks.remote import held
-    from jigworks.remote.client import open_remote_station
+    from hillab.cli.lab_drive import serve_forward
+    from hillab.remote import held
+    from hillab.remote.client import open_remote_station
 
     d, url, canaries = forwarding
     rec = _hold(url)
@@ -371,9 +371,9 @@ def test_a_forward_carries_tcp_to_an_allowed_port_and_nothing_else(forwarding, e
     finally:
         h.close()
         loop.call_soon_threadsafe(loop.stop)
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
-    c = DaemonClient(None, url=url, token=os.environ["JIGWORKS_TOKEN"])
+    c = DaemonClient(None, url=url, token=os.environ["HILLAB_TOKEN"])
     c.post(f"/leases/{rec['lease_id']}/end", {})
     assert canaries == ["fake-bench/nrf-a"]
 
@@ -381,7 +381,7 @@ def test_a_forward_carries_tcp_to_an_allowed_port_and_nothing_else(forwarding, e
 def test_forward_settings_are_checked():
     from pydantic import ValidationError
 
-    from jigworks.station.inventory import Forward
+    from hillab.station.inventory import Forward
 
     assert Forward.model_validate({"ports": [22]}).address == "link"
     assert Forward.model_validate({"address": "fe80::1%usb0", "ports": [22]})
@@ -391,7 +391,7 @@ def test_forward_settings_are_checked():
 
 
 def test_lab_flash_sends_a_disk_images_block_map(tmp_path):
-    from jigworks.cli.lab_drive import _image
+    from hillab.cli.lab_drive import _image
 
     disk = tmp_path / "core-image.wic.zst"
     disk.write_bytes(b"x")
@@ -405,7 +405,7 @@ def test_lab_flash_sends_a_disk_images_block_map(tmp_path):
 
 # ------------------------------------------------------------------ from the M3 review
 def test_what_counts_as_changing_the_board():
-    from jigworks.remote.proxy import _changes
+    from hillab.remote.proxy import _changes
 
     def call(slot, op):
         return json.dumps({"slot": slot, "op": op}).encode()
@@ -423,7 +423,7 @@ def test_what_counts_as_changing_the_board():
 def test_a_bad_idle_setting_is_refused_when_the_config_loads():
     from pydantic import ValidationError
 
-    from jigworks.home import LeasesConfig
+    from hillab.home import LeasesConfig
 
     assert LeasesConfig(idle="45m").idle == "45m"
     assert LeasesConfig(idle=None).idle is None
@@ -434,7 +434,7 @@ def test_a_bad_idle_setting_is_refused_when_the_config_loads():
 def test_hold_needs_a_daemon_and_piped_code_runs_in_the_shell(home, fake_lab, tmp_path):
     from typer.testing import CliRunner
 
-    from jigworks.cli import app as cli
+    from hillab.cli import app as cli
 
     inv = ["--inventory", str(FIXTURES / "fake_lab"), "--home", str(home.root)]
     r = CliRunner().invoke(cli, ["lab", "lease", "nrf-a", "--hold", *inv])
@@ -449,7 +449,7 @@ def test_hold_needs_a_daemon_and_piped_code_runs_in_the_shell(home, fake_lab, tm
 def test_a_station_open_in_a_shell_isnt_driven_from_another_terminal(tmp_path):
     import typer
 
-    from jigworks.cli.lab_drive import _open_held
+    from hillab.cli.lab_drive import _open_held
 
     for agent in (False, True):
         rec = {"station": "lab/a", "coordinator": "unix:/x.sock", "agent": agent, "shell": True}

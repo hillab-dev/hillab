@@ -11,18 +11,18 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.home import ApiConfig, Config, ForgeConfig, RepoConfig, TrustConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.index import Index
-from jigworks.records.writer import ResultsTree
-from jigworks.remote import protocol
-from jigworks.remote.agent import station_json
-from jigworks.sched.approvals import ApprovalError
-from jigworks.sched.daemon import Daemon
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.sched.state import SchedState
-from jigworks.station.drivers.fake import FakeBoard
-from jigworks.util.env import run_env
+from hillab.home import ApiConfig, Config, ForgeConfig, RepoConfig, TrustConfig
+from hillab.plan.compile import Filters
+from hillab.records.index import Index
+from hillab.records.writer import ResultsTree
+from hillab.remote import protocol
+from hillab.remote.agent import station_json
+from hillab.sched.approvals import ApprovalError
+from hillab.sched.daemon import Daemon
+from hillab.sched.engine import Engine, RunRequest
+from hillab.sched.state import SchedState
+from hillab.station.drivers.fake import FakeBoard
+from hillab.util.env import run_env
 from tests.helpers.agent import loopback_agent
 from tests.helpers.replay import Replay
 from tests.helpers.sandbox import (
@@ -114,7 +114,7 @@ def test_approved_runs_hardware(project, home, fake_lab):
 def test_untrusted_tests_never_run_on_the_coordinator(project, home, fake_lab):
     """No sandboxed worker: an approved run's builds and tests wait for one, then are
     unschedulable."""
-    from jigworks.home import ExecutionConfig
+    from hillab.home import ExecutionConfig
 
     engine = Engine(home, Config(execution=ExecutionConfig(wait="1s")), inventory=fake_lab)
     p = engine.prepare(
@@ -143,10 +143,10 @@ def test_daemon_secrets_never_reach_tests(project, home, fake_lab, monkeypatch):
     (project / "probe.py").write_text(
         "import os, sys, pathlib\n"
         "if 'GH_TOKEN_TEST' in os.environ: sys.exit(1)\n"
-        "pathlib.Path(os.environ['JIGWORKS_OUT'], 'j.xml').write_text("
+        "pathlib.Path(os.environ['HILLAB_OUT'], 'j.xml').write_text("
         '\'<testsuite name="p"><testcase name="clean"/></testsuite>\')\n'
     )
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "  - id: smoke\n",
@@ -171,7 +171,7 @@ def test_daemon_secrets_never_reach_tests(project, home, fake_lab, monkeypatch):
     assert "GH_TOKEN_TEST" not in trusted and trusted["SOME_PERSONAL_TOKEN"] == "mine"
     untrusted = run_env(cfg, trusted=False)
     assert "SOME_PERSONAL_TOKEN" not in untrusted and untrusted["PATH"] == os.environ["PATH"]
-    assert untrusted["JIGWORKS_FAKE_DIR"]  # Jigworks' own settings stay
+    assert untrusted["HILLAB_FAKE_DIR"]  # HIL Lab' own settings stay
     monkeypatch.setenv("SOME_SETTING", "x")
     cfg.trust.env_allow = ["SOME_*"]
     allowed = run_env(cfg, trusted=False)
@@ -188,7 +188,7 @@ FORK_PLAN_EVENTS = (
 @pytest.fixture
 def fork_pr(project: Path, tmp_path: Path):
     """The project as a repo with main, plus a fork PR head (refs/pull/7/head) on no branch."""
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(plan.read_text() + FORK_PLAN_EVENTS)
     git(project, "init", "-q", "-b", "main")
     git(project, "add", "-A")
@@ -288,21 +288,21 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
         )
         assert flashes("nrf-a") == flashes("nrf-b") == 0
         [body] = [c.body["body"] for c in http.sent("POST", r"/issues/7/comments$")]
-        assert f"/jigworks approve {sha[:10]}" in body
+        assert f"/hillab approve {sha[:10]}" in body
         statuses = {c.body["context"]: c.body for c in http.sent("POST", r"/statuses/")}
-        assert statuses["jigworks/demo"]["state"] == "pending"
-        assert "wait for approval" in statuses["jigworks/demo"]["description"]
+        assert statuses["hillab/demo"]["state"] == "pending"
+        assert "wait for approval" in statuses["hillab/demo"]["description"]
 
         # The PR author can't approve their own commit; a comment for another commit is ignored.
         comments.append(
             {
                 "id": 1,
                 "user": {"login": "mallory", "id": 66},
-                "body": f"/jigworks approve {sha[:8]}",
+                "body": f"/hillab approve {sha[:8]}",
             }
         )
         comments.append(
-            {"id": 2, "user": {"login": "maint", "id": 5}, "body": "/jigworks approve 0000000"}
+            {"id": 2, "user": {"login": "maint", "id": 5}, "body": "/hillab approve 0000000"}
         )
         time.sleep(2.5)
         assert not any(
@@ -313,7 +313,7 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
             {
                 "id": 3,
                 "user": {"login": "maint", "id": 5},
-                "body": f"LGTM\n/jigworks approve {sha[:8]}",
+                "body": f"LGTM\n/hillab approve {sha[:8]}",
             }
         )
         approved = wait_for(
@@ -346,8 +346,8 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
 
 
 def test_pr_from_a_branch_in_the_repo_is_trusted(home, fake_lab, fork_pr, monkeypatch):
-    from jigworks.integrations.forge import GitHub
-    from jigworks.integrations.trust import decide_pr
+    from hillab.integrations.forge import GitHub
+    from hillab.integrations.trust import decide_pr
 
     head = pull("abc")
     head["head"]["repo"]["full_name"] = "acme/fw"
@@ -379,7 +379,7 @@ def test_a_submitted_pr_head_is_not_trusted(home, fake_lab, fork_pr):
 
 def test_an_untrusted_only_worker_never_gets_trusted_work(project, home, fake_lab):
     """``--untrusted-only``: trusted runs keep running where they did, whatever it offers."""
-    from jigworks.remote.workerclient import WorkerClient
+    from hillab.remote.workerclient import WorkerClient
 
     worker = WorkerClient(
         "sbx", "http://127.0.0.1:9", "k", ["command"], [], ["tests", "sims"], "podman", True

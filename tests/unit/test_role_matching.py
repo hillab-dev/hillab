@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from jigworks.sched.matcher import assign_in_one_lab, assignable, role_selectors
+from hillab.sched.matcher import assign_in_one_lab, assignable, role_selectors
 
 
 @dataclass(frozen=True)

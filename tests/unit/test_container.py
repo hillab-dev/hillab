@@ -8,8 +8,8 @@ import sys
 
 import pytest
 
-from jigworks.plan.models import ContainerRuntime
-from jigworks.station.container import LABEL, ContainerEngine, RuntimeUnavailable
+from hillab.plan.models import ContainerRuntime
+from hillab.station.container import LABEL, ContainerEngine, RuntimeUnavailable
 from tests.helpers.fake_engine import calls, install
 
 IMAGE = "ghcr.io/embeddedcontainers/zephyr:posix-1.0.1SDK@sha256:" + "b" * 64
@@ -47,15 +47,15 @@ def test_run_mounts_paths_where_they_are_and_names_env_without_values(tmp_path):
 def test_an_attempt_container_runs_execs_and_is_found_by_label(tmp_path):
     exe = install(tmp_path / "bin")
     eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"docker": str(exe)}.get)
-    eng.start("jw-a1", labels={"owner": "123", "attempt": "a1"}, caps=["NET_ADMIN"])
-    assert eng.labelled(owner="123") == ["jw-a1"] and eng.labelled(owner="999") == []
+    eng.start("hl-a1", labels={"owner": "123", "attempt": "a1"}, caps=["NET_ADMIN"])
+    assert eng.labelled(owner="123") == ["hl-a1"] and eng.labelled(owner="999") == []
     out = subprocess.run(
-        eng.exec_argv("jw-a1", ["echo", "inside"], interactive=False),
+        eng.exec_argv("hl-a1", ["echo", "inside"], interactive=False),
         capture_output=True,
         text=True,
     )
     assert out.stdout.strip() == "inside", out.stderr
-    assert eng.remove("jw-a1") and not eng.remove("jw-a1")
+    assert eng.remove("hl-a1") and not eng.remove("hl-a1")
     assert eng.labelled(owner="123") == []
     started = next(c for c in calls(exe) if c[:2] == ["run", "-d"])
     assert started[started.index("--cap-add") : started.index("--cap-add") + 2] == [
@@ -68,18 +68,18 @@ def test_an_attempt_container_runs_execs_and_is_found_by_label(tmp_path):
 def test_the_ledger_sweep_removes_a_container(tmp_path, monkeypatch):
     """A killed attempt never runs its teardown: the ledger's sweep removes its container,
     since killing the engine's client leaves the container running."""
-    from jigworks.station import children
+    from hillab.station import children
 
     exe = install(tmp_path / "bin")
     eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"docker": str(exe)}.get)
     ledger = tmp_path / children.LEDGER
     monkeypatch.setenv(children.ENV, str(ledger))
-    children.register_container("jw-killed-1", eng.cli)
-    eng.start("jw-killed-1", labels={"attempt": "killed-1"})
-    assert children.sweep(ledger) == ["container:jw-killed-1"]
+    children.register_container("hl-killed-1", eng.cli)
+    eng.start("hl-killed-1", labels={"attempt": "killed-1"})
+    assert children.sweep(ledger) == ["container:hl-killed-1"]
     assert eng.labelled() == [] and not ledger.exists()
     # registered but never started (killed in between): nothing to remove, nothing reported
-    children.register_container("jw-never", eng.cli)
+    children.register_container("hl-never", eng.cli)
     assert children.sweep(ledger) == []
 
 
@@ -107,7 +107,7 @@ def test_a_workspaces_requirements_make_a_derived_image_once(tmp_path):
 def test_user_mapping_only_on_a_rootful_linux_engine(tmp_path, monkeypatch):
     """Rootful Docker on Linux runs containers as root: --user keeps mounted files the
     user's. Rootless engines already map root to the user, and Docker Desktop maps ownership."""
-    from jigworks.station import container
+    from hillab.station import container
 
     eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"docker": "/x/docker"}.get)
     monkeypatch.setattr(container.sys, "platform", "linux")
@@ -137,7 +137,7 @@ def test_a_derived_image_can_add_debian_packages(tmp_path):
 
 
 def test_network_commands_run_as_root_in_a_user_container(monkeypatch):
-    from jigworks.station import container
+    from hillab.station import container
 
     eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"docker": "/x/docker"}.get)
     monkeypatch.setattr(container.sys, "platform", "linux")
@@ -192,19 +192,19 @@ def test_babblesim_on_arm64_says_it_needs_x86_64(tmp_path):
 def test_containers_whose_owner_died_are_swept(tmp_path):
     """A build's container is in no ledger, and a ledger can be lost: containers labelled
     with an owner that's gone (pid and start time) are removed; a live owner's stay."""
-    from jigworks.station.container import owner_labels
+    from hillab.station.container import owner_labels
 
     exe = install(tmp_path / "bin")
     eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"docker": str(exe)}.get)
     dead = subprocess.Popen([sys.executable, "-c", "pass"])
     dead.wait()
-    eng.start("jw-dead", labels={"owner": str(dead.pid), "owner_start": "long ago"})
-    eng.start("jw-reused", labels={"owner": str(os.getpid()), "owner_start": "not this one"})
-    eng.start("jw-live", labels=owner_labels())
-    eng.start("jw-old-label", labels={"owner": str(os.getpid())})  # no start time: pid alive
-    assert sorted(eng.sweep_orphans()) == ["jw-dead", "jw-reused"]
-    assert sorted(eng.labelled()) == ["jw-live", "jw-old-label"]
-    for n in ("jw-live", "jw-old-label"):
+    eng.start("hl-dead", labels={"owner": str(dead.pid), "owner_start": "long ago"})
+    eng.start("hl-reused", labels={"owner": str(os.getpid()), "owner_start": "not this one"})
+    eng.start("hl-live", labels=owner_labels())
+    eng.start("hl-old-label", labels={"owner": str(os.getpid())})  # no start time: pid alive
+    assert sorted(eng.sweep_orphans()) == ["hl-dead", "hl-reused"]
+    assert sorted(eng.labelled()) == ["hl-live", "hl-old-label"]
+    for n in ("hl-live", "hl-old-label"):
         eng.remove(n)
 
 
@@ -216,4 +216,4 @@ def test_podman_image_ids_are_bare_hex(tmp_path):
     exe.write_text("#!/bin/sh\necho " + "c" * 64 + "\n")
     exe.chmod(0o755)
     eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"podman": str(exe)}.get)
-    assert eng._image_id("jigworks-runtime:x") == "sha256:" + "c" * 64
+    assert eng._image_id("hillab-runtime:x") == "sha256:" + "c" * 64

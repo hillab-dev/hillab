@@ -23,7 +23,7 @@ the example's ``stability`` test pings for ~20 s. A smoke test is over in a few 
 after boot, so the cut would land in teardown and prove nothing; the drill reports that as
 ``cut after the attempt finished``.
 
-Through a remote agent (M5): run it on the coordinator while ``jigworks daemon`` runs, without
+Through a remote agent (M5): run it on the coordinator while ``hillab daemon`` runs, without
 ``--inventory`` (the stations come from the agents registered with the daemon). The run goes
 through the daemon, and the power is cut on the agent's host over SSH (``uhubctl``; ``--ssh``
 names the host when the agent's URL doesn't), since the test holds the agent's lease::
@@ -38,7 +38,7 @@ again, the test image)::
 
     # mid-write: the write starts ~1 s after the recovery Linux is ready and takes ~11 s
     python tests/bench/power_drill.py --plan examples/yocto-qemu \\
-        --target imx93-11x11-lpddr4x-frdm --after-console JW-RECOVERY-READY --delay 4 \\
+        --target imx93-11x11-lpddr4x-frdm --after-console HL-RECOVERY-READY --delay 4 \\
         --repeat 3 -- --test ptest-frdm
     # mid-boot: the test image's kernel, after the second U-Boot
     python tests/bench/power_drill.py --plan examples/yocto-qemu \\
@@ -66,27 +66,27 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from jigworks.home import Home
-from jigworks.records.index import Index
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.state import SchedState
-from jigworks.station.drivers import make
-from jigworks.station.drivers.base import ActionLog
-from jigworks.station.inventory import Inventory, Station
+from hillab.home import Home
+from hillab.records.index import Index
+from hillab.records.writer import ResultsTree
+from hillab.sched.state import SchedState
+from hillab.station.drivers import make
+from hillab.station.drivers.base import ActionLog
+from hillab.station.inventory import Inventory, Station
 
 POLL_S = 0.2
-JIGWORKS = shutil.which("jigworks") or str(Path(sys.executable).with_name("jigworks"))
+HILLAB = shutil.which("hillab") or str(Path(sys.executable).with_name("hillab"))
 
 
 def through_daemon(home: Home) -> bool:
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     return DaemonClient(home).alive()
 
 
-def jigworks(args: argparse.Namespace, *argv: str) -> list[str]:
-    """A ``jigworks`` command line for the drill's home and inventory."""
-    cmd = [JIGWORKS, *argv]
+def hillab(args: argparse.Namespace, *argv: str) -> list[str]:
+    """A ``hillab`` command line for the drill's home and inventory."""
+    cmd = [HILLAB, *argv]
     if getattr(args, "inventory", None):
         cmd += ["-i", str(args.inventory)]
     if getattr(args, "home", None):
@@ -96,7 +96,7 @@ def jigworks(args: argparse.Namespace, *argv: str) -> list[str]:
 
 def load_inventory(path: str | Path | None, home: Home) -> Inventory:
     """``--inventory``, plus the stations of agents registered with this home's daemon."""
-    from jigworks.cli.common import resolve_inventory
+    from hillab.cli.common import resolve_inventory
 
     inv = resolve_inventory(Path(path).expanduser() if path else None, home, None)
     if inv is None:
@@ -179,21 +179,21 @@ def requalify_not_ready(args: argparse.Namespace, home: Home, inventory: Invento
     done = []
     for sid in target_stations(inventory, args.target):
         if states.get(sid, {}).get("state", "ready") != "ready":
-            cmd = jigworks(args, "lab", "requalify", sid)
+            cmd = hillab(args, "lab", "requalify", sid)
             ok = subprocess.run(cmd, capture_output=True, text=True).returncode == 0
             done.append(f"{sid}:{'ok' if ok else 'FAILED'}")
     return done
 
 
 def start_run(args: argparse.Namespace) -> tuple[subprocess.Popen, list[str], float]:
-    """Start ``jigworks run`` for the target's hardware job; its JSON output is collected."""
+    """Start ``hillab run`` for the target's hardware job; its JSON output is collected."""
     t0 = time.time()
-    cmd = jigworks(
+    cmd = hillab(
         args, "run", args.plan, "--only", "hardware", "--target", args.target, "--json", *args.extra
     )
     if not through_daemon(Home.resolve(getattr(args, "home", None))):
         cmd.append("--local")  # a daemon, when one runs, owns the home: submit to it
-    # stderr goes to a file so an early exit (e.g. another Jigworks process holds the writer
+    # stderr goes to a file so an early exit (e.g. another HIL Lab process holds the writer
     # lock) can be reported instead of looking like a run that never got going.
     err = tempfile.TemporaryFile(mode="w+")  # noqa: SIM115 - lives as long as the run
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, text=True)
@@ -249,7 +249,7 @@ def evaluate(
     if out["cut"] is None:
         why = "never reached the main phases (or no lab job ran)"
         if proc.returncode not in (0, 1):  # 0/1: the run itself passed/failed
-            why = f"jigworks run exited with {proc.returncode}: {run_stderr(proc)[-300:]}"
+            why = f"hillab run exited with {proc.returncode}: {run_stderr(proc)[-300:]}"
         return {**out, "ok": False, "why": why}
     if out.get("finished_before_cut"):
         return {**out, "ok": False, "why": "cut after the attempt finished (test too short?)"}
@@ -344,7 +344,7 @@ def main() -> int:
     ap.add_argument("--nth", type=int, default=1, help="... its nth match (default 1)")
     ap.add_argument("--delay", type=float, default=0.0, help="seconds after the trigger")
     ap.add_argument("--home", type=Path, default=None)
-    ap.add_argument("extra", nargs="*", help="extra jigworks run arguments (after --)")
+    ap.add_argument("extra", nargs="*", help="extra hillab run arguments (after --)")
     args = ap.parse_args()
     home = Home.resolve(args.home)
     inventory = load_inventory(args.inventory, home)

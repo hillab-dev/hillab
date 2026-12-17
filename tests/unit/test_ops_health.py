@@ -16,13 +16,13 @@ import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
-from jigworks import audit, health
-from jigworks.api.app import create_app
-from jigworks.cli import app
-from jigworks.home import AuditConfig, Config
-from jigworks.records.index import Index
-from jigworks.service.audit.sink import FileSink
-from jigworks.util import sdnotify
+from hillab import audit, health
+from hillab.api.app import create_app
+from hillab.cli import app
+from hillab.home import AuditConfig, Config
+from hillab.records.index import Index
+from hillab.service.audit.sink import FileSink
+from hillab.util import sdnotify
 
 
 def fake_daemon(tmp_path: Path, *, audit_on: bool = False, index: Any = None) -> Any:
@@ -91,7 +91,7 @@ def test_an_audit_sink_that_cannot_write_is_not_ready(tmp_path):
 
 # ------------------------------------------------------------------ sd_notify
 def test_sd_notify_sends_a_datagram(tmp_path, monkeypatch):
-    short = Path(tempfile.mkdtemp(prefix="jw-", dir="/tmp"))  # sun_path is ~104 bytes
+    short = Path(tempfile.mkdtemp(prefix="hl-", dir="/tmp"))  # sun_path is ~104 bytes
     path = short / "notify"
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
         s.bind(str(path))
@@ -110,7 +110,7 @@ def test_sd_notify_sends_a_datagram(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(sys.platform != "linux", reason="abstract sockets are Linux's")
 def test_sd_notify_to_an_abstract_socket(monkeypatch):
-    name = f"jigworks-test-{os.getpid()}"
+    name = f"hillab-test-{os.getpid()}"
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
         s.bind("\0" + name)
         s.settimeout(5)
@@ -149,7 +149,7 @@ def test_the_health_routes_are_public_with_codes_only(tmp_path, tcp):
     assert c.get("/healthz").json() == {"ok": False}
 
 
-# ------------------------------------------------------------------ jigworks health
+# ------------------------------------------------------------------ hillab health
 def test_health_cli_without_a_daemon_exits_1(tmp_path):
     r = CliRunner().invoke(app, ["health", "--home", str(tmp_path), "--ready"])
     assert r.exit_code == 1 and "unreachable" in r.output

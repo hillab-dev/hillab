@@ -52,7 +52,7 @@ def test_stations_of_and_pick_console():
 
 SS = """\
 State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process
-LISTEN 0      4096   127.0.0.1:8781      0.0.0.0:*     users:(("jigworks",pid=900,fd=7))
+LISTEN 0      4096   127.0.0.1:8781      0.0.0.0:*     users:(("hillab",pid=900,fd=7))
 LISTEN 0      128    0.0.0.0:22          0.0.0.0:*     users:(("sshd",pid=600,fd=3))
 LISTEN 0      4096   127.0.0.53%lo:53    0.0.0.0:*     users:(("systemd-resolve",pid=500,fd=14))
 LISTEN 0      4096   [::1]:8782          [::]:*        users:(("python3",pid=901,fd=9))
@@ -71,7 +71,7 @@ def test_parse_ss():
         ("::", "22"),
         ("*", "9000"),
     ]
-    assert got[0]["procs"] == [{"name": "jigworks", "pid": 900}] and got[5]["procs"] == []
+    assert got[0]["procs"] == [{"name": "hillab", "pid": 900}] and got[5]["procs"] == []
     assert lb.parse_ss("tcp LISTEN 0 5 127.0.0.1:1 0.0.0.0:*")[0]["port"] == "1"
 
 
@@ -82,8 +82,8 @@ def test_is_loopback():
 
 
 CMDS = {
-    900: "/opt/jigworks/bin/python /opt/jigworks/bin/jigworks agent",
-    901: "/home/me/.venv/bin/python3 -m jigworks agent --lab guest-bench",
+    900: "/opt/hillab/bin/python /opt/hillab/bin/hillab agent",
+    901: "/home/me/.venv/bin/python3 -m hillab agent --lab guest-bench",
     600: "sshd: /usr/sbin/sshd -D",
 }
 
@@ -94,10 +94,10 @@ def test_listeners_on_loopback_pass_and_others_are_listed():
     assert v["verdict"] == "pass"
     owners = [(r["local"], r["owner"]) for r in v["listeners"]]
     assert owners == [
-        ("127.0.0.1:8781", "jigworks"),
+        ("127.0.0.1:8781", "hillab"),
         ("0.0.0.0:22", "other"),
         ("127.0.0.53%lo:53", "other"),
-        ("[::1]:8782", "jigworks"),
+        ("[::1]:8782", "hillab"),
         ("[::]:22", "other"),
     ]
     # a process not shown (not root) off loopback: can't tell
@@ -105,7 +105,7 @@ def test_listeners_on_loopback_pass_and_others_are_listed():
     assert v["verdict"] == "inconclusive" and v["unknown"][0]["port"] == "9000"
 
 
-def test_a_jigworks_listener_off_loopback_fails():
+def test_a_hillab_listener_off_loopback_fails():
     text = 'LISTEN 0 5 0.0.0.0:8781 0.0.0.0:* users:(("python3",pid=901,fd=9))'
     v = lb.listeners_verdict(lb.parse_ss(text), lambda pid: CMDS.get(pid, ""))
     assert v["verdict"] == "fail" and v["exposed"][0]["port"] == "8781"
@@ -117,7 +117,7 @@ def test_listeners_runs_ss():
         return subprocess.CompletedProcess(argv, 0, SS.splitlines()[1] + "\n", "")
 
     got = lb.listeners("sudo ss -ltnp", run)
-    assert got["verdict"] == "pass" and got["listeners"][0]["owner"] == "jigworks"
+    assert got["verdict"] == "pass" and got["listeners"][0]["owner"] == "hillab"
 
     def fails(argv, **_):
         return subprocess.CompletedProcess(argv, 1, "", "ss: not found")

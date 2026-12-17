@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.home import Home
-from jigworks.plan.compile import Filters
-from jigworks.sched.engine import Engine, RunRequest
+from hillab.home import Home
+from hillab.plan.compile import Filters
+from hillab.sched.engine import Engine, RunRequest
 
 pytestmark = [
     pytest.mark.e2e_qemu,
@@ -26,7 +26,7 @@ pytestmark = [
 ]
 
 SMOKE = """\
-from jigworks import Measurement, measures, phase, test, units
+from hillab import Measurement, measures, phase, test, units
 
 @phase(kind="setup")
 def boot(t):
@@ -54,7 +54,7 @@ def test_qemu_hello_world(tmp_path: Path):
     proj = tmp_path / "proj"
     (proj / "tests").mkdir(parents=True)
     (proj / "tests" / "hello.py").write_text(SMOKE)
-    (proj / "jigworks.yaml").write_text(
+    (proj / "hillab.yaml").write_text(
         textwrap.dedent(
             f"""\
             schema_version: "1"

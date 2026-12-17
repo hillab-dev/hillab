@@ -3,11 +3,11 @@ node by role (`t.node("sensor")`), with the node's image from the node's build."
 
 from __future__ import annotations
 
-from jigworks.plan.compile import Filters
+from hillab.plan.compile import Filters
 from tests.integration.test_run import records, run
 
 ROLE_TEST = """\
-from jigworks import phase, test
+from hillab import phase, test
 
 
 @phase(kind="setup")
@@ -30,7 +30,7 @@ test = test("roles", phases=[flash, ready])
 
 
 def test_a_named_one_node_topology_runs_everywhere(project, home, fake_lab):
-    plan = (project / "jigworks.yaml").read_text()
+    plan = (project / "hillab.yaml").read_text()
     plan = plan.replace(
         "tests:\n",
         "topologies:\n  sensor:\n    nodes:\n      - { role: sensor, build: app }\ntests:\n",
@@ -44,7 +44,7 @@ def test_a_named_one_node_topology_runs_everywhere(project, home, fake_lab):
         "      emu: { provider: qemu }\n"
         "      hw: { provider: lab, requires: { board: nrf52840dk } }\n"
     )
-    (project / "jigworks.yaml").write_text(plan)
+    (project / "hillab.yaml").write_text(plan)
     (project / "tests" / "roles.py").write_text(ROLE_TEST)
     record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["roles"]))
     statuses = {j.key: (j.status, j.reason) for j in record.jobs if j.kind == "test"}

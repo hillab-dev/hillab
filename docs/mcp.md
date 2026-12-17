@@ -1,18 +1,18 @@
-# MCP server (`jigworks mcp`)
+# MCP server (`hillab mcp`)
 
-`jigworks mcp` serves the daemon's API as [MCP](https://modelcontextprotocol.io) tools over
+`hillab mcp` serves the daemon's API as [MCP](https://modelcontextprotocol.io) tools over
 stdio, so an agent (Claude Code, an IDE assistant) can start runs, wait for them and read why a
 test failed. Each tool is one API call; the server keeps no state of its own except the leases it
 took (below).
 
-Install the extra: `pip install 'jigworks[mcp]'`.
+Install the extra: `pip install 'hillab[mcp]'`.
 
 ## Connecting
 
 On the daemon's machine it uses the daemon's Unix socket, like the CLI:
 
 ```json
-{ "mcpServers": { "jigworks": { "command": "jigworks", "args": ["mcp"] } } }
+{ "mcpServers": { "hillab": { "command": "hillab", "args": ["mcp"] } } }
 ```
 
 From another machine, point it at the daemon's TCP API (behind your TLS proxy) with a token:
@@ -20,10 +20,10 @@ From another machine, point it at the daemon's TCP API (behind your TLS proxy) w
 ```json
 {
   "mcpServers": {
-    "jigworks": {
-      "command": "jigworks",
+    "hillab": {
+      "command": "hillab",
       "args": ["mcp", "--url", "https://ci.example.com"],
-      "env": { "JIGWORKS_TOKEN": "..." }
+      "env": { "HILLAB_TOKEN": "..." }
     }
   }
 }
@@ -31,7 +31,7 @@ From another machine, point it at the daemon's TCP API (behind your TLS proxy) w
 
 Over TCP the daemon's own rules apply: runs only of its configured repos (no local plan
 directories), and the token's scopes (`read` for the read tools, `submit` for `start_run`, `lab`
-for `repro_job` and leases). Create one with `jigworks token create agent -s read -s submit`.
+for `repro_job` and leases). Create one with `hillab token create agent -s read -s submit`.
 
 ## Tools
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from jigworks.api.events import AGENT_REFRESH_S, Differ, frame, live_jobs
+from hillab.api.events import AGENT_REFRESH_S, Differ, frame, live_jobs
 
 
 def _snap(stations=None, agents=None, queue=None, runs=None, jobs=None):

@@ -2,10 +2,10 @@
   "components": {
     "schemas": {
       "AgentAdopt": {
-        "description": "`jigworks agent adopt`: the token the agent registers with.",
+        "description": "`hillab agent adopt`: the token the agent registers with.",
         "properties": {
           "token": {
-            "description": "The token's name or id, as `jigworks token list` shows it",
+            "description": "The token's name or id, as `hillab token list` shows it",
             "title": "Token",
             "type": "string"
           }
@@ -17,7 +17,7 @@
         "type": "object"
       },
       "AgentRegistration": {
-        "description": "What `jigworks agent` sends to register (and to heartbeat).",
+        "description": "What `hillab agent` sends to register (and to heartbeat).",
         "properties": {
           "builds": {
             "default": [],
@@ -3026,7 +3026,7 @@
                 "type": "null"
               }
             ],
-            "description": "hook: a git post-receive hook (jigworks enqueue); over TCP always api",
+            "description": "hook: a git post-receive hook (hillab enqueue); over TCP always api",
             "title": "Trigger"
           }
         },
@@ -3785,8 +3785,8 @@
     }
   },
   "info": {
-    "description": "The Jigworks daemon API. Over TCP, send `Authorization: Bearer <token>`.",
-    "title": "Jigworks",
+    "description": "The HIL Lab daemon API. Over TCP, send `Authorization: Bearer <token>`.",
+    "title": "HIL Lab",
     "version": "1"
   },
   "openapi": "3.1.0",
@@ -3810,13 +3810,13 @@
           }
         },
         "summary": "Agents",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/agents/register": {
       "post": {
-        "description": "A `jigworks agent` offers its stations; repeated every few seconds as its heartbeat.\nA token restricted to labs registers stations in those labs only.",
+        "description": "A `hillab agent` offers its stations; repeated every few seconds as its heartbeat.\nA token restricted to labs registers stations in those labs only.",
         "operationId": "register_agent_agents_register_post",
         "requestBody": {
           "content": {
@@ -3853,13 +3853,13 @@
           }
         },
         "summary": "Register Agent",
-        "x-jigworks-action": "agent.register",
-        "x-jigworks-scope": "agent"
+        "x-hillab-action": "agent.register",
+        "x-hillab-scope": "agent"
       }
     },
     "/agents/{name}/adopt": {
       "post": {
-        "description": "Bind an agent name to the token it registers with (`jigworks agent adopt`; Unix\nsocket only). A name the coordinator knows with no owner is refused to every token\nuntil then.",
+        "description": "Bind an agent name to the token it registers with (`hillab agent adopt`; Unix\nsocket only). A name the coordinator knows with no owner is refused to every token\nuntil then.",
         "operationId": "adopt_agent_agents__name__adopt_post",
         "parameters": [
           {
@@ -3907,13 +3907,13 @@
           }
         },
         "summary": "Adopt Agent",
-        "x-jigworks-action": "shutdown",
-        "x-jigworks-scope": "admin"
+        "x-hillab-action": "shutdown",
+        "x-hillab-scope": "admin"
       }
     },
     "/agents/{name}/disown": {
       "post": {
-        "description": "Unbind an agent name from its token (`jigworks agent disown`; Unix socket only).",
+        "description": "Unbind an agent name from its token (`hillab agent disown`; Unix socket only).",
         "operationId": "disown_agent_agents__name__disown_post",
         "parameters": [
           {
@@ -3951,8 +3951,8 @@
           }
         },
         "summary": "Disown Agent",
-        "x-jigworks-action": "shutdown",
-        "x-jigworks-scope": "admin"
+        "x-hillab-action": "shutdown",
+        "x-hillab-scope": "admin"
       }
     },
     "/approvals": {
@@ -3994,8 +3994,8 @@
           }
         },
         "summary": "Approve",
-        "x-jigworks-action": "approve",
-        "x-jigworks-scope": "lab"
+        "x-hillab-action": "approve",
+        "x-hillab-scope": "lab"
       }
     },
     "/audit": {
@@ -4230,8 +4230,8 @@
           }
         },
         "summary": "Audit Log",
-        "x-jigworks-action": "audit.read",
-        "x-jigworks-scope": "admin"
+        "x-hillab-action": "audit.read",
+        "x-hillab-scope": "admin"
       }
     },
     "/events": {
@@ -4244,8 +4244,8 @@
           }
         },
         "summary": "Events",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/healthz": {
@@ -4339,8 +4339,8 @@
           }
         },
         "summary": "Job",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/jobs/{job_id}/attachments": {
@@ -4399,8 +4399,8 @@
           }
         },
         "summary": "Job Attachments",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/jobs/{job_id}/attachments/{name}": {
@@ -4464,8 +4464,8 @@
           }
         },
         "summary": "Job Attachment",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/jobs/{job_id}/record": {
@@ -4522,8 +4522,8 @@
           }
         },
         "summary": "Job Record",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/jobs/{job_id}/repro": {
@@ -4576,8 +4576,8 @@
           }
         },
         "summary": "Repro",
-        "x-jigworks-action": "rerun",
-        "x-jigworks-scope": "lab"
+        "x-hillab-action": "rerun",
+        "x-hillab-scope": "lab"
       }
     },
     "/leases": {
@@ -4602,11 +4602,11 @@
           }
         },
         "summary": "Leases",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       },
       "post": {
-        "description": "Lease a station to a person for interactive work (``jigworks lab lease``).",
+        "description": "Lease a station to a person for interactive work (``hillab lab lease``).",
         "operationId": "lease_start_leases_post",
         "requestBody": {
           "content": {
@@ -4643,8 +4643,8 @@
           }
         },
         "summary": "Lease Start",
-        "x-jigworks-action": "lease",
-        "x-jigworks-scope": "lab"
+        "x-hillab-action": "lease",
+        "x-hillab-scope": "lab"
       }
     },
     "/leases/{lease_id}/end": {
@@ -4687,8 +4687,8 @@
           }
         },
         "summary": "Lease End",
-        "x-jigworks-action": "lease",
-        "x-jigworks-scope": "lab"
+        "x-hillab-action": "lease",
+        "x-hillab-scope": "lab"
       }
     },
     "/leases/{lease_id}/heartbeat": {
@@ -4731,8 +4731,8 @@
           }
         },
         "summary": "Lease Heartbeat",
-        "x-jigworks-action": "lease",
-        "x-jigworks-scope": "lab"
+        "x-hillab-action": "lease",
+        "x-hillab-scope": "lab"
       }
     },
     "/me": {
@@ -4754,8 +4754,8 @@
           }
         },
         "summary": "Me",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/readyz": {
@@ -4851,8 +4851,8 @@
           }
         },
         "summary": "Runs",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       },
       "post": {
         "description": "Start a run: one of the daemon's repos at a ref or commit (or, locally, a plan directory).",
@@ -4890,8 +4890,8 @@
           }
         },
         "summary": "Submit",
-        "x-jigworks-action": "submit",
-        "x-jigworks-scope": "submit"
+        "x-hillab-action": "submit",
+        "x-hillab-scope": "submit"
       }
     },
     "/runs/{run_id}": {
@@ -4932,8 +4932,8 @@
           }
         },
         "summary": "Run",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/runs/{run_id}/cancel": {
@@ -4976,8 +4976,8 @@
           }
         },
         "summary": "Cancel",
-        "x-jigworks-action": "submit",
-        "x-jigworks-scope": "submit"
+        "x-hillab-action": "submit",
+        "x-hillab-scope": "submit"
       }
     },
     "/runs/{run_id}/events": {
@@ -5039,8 +5039,8 @@
           }
         },
         "summary": "Run Events",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/runs/{run_id}/jobs": {
@@ -5086,8 +5086,8 @@
           }
         },
         "summary": "Run Jobs",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/runs/{run_id}/override": {
@@ -5140,8 +5140,8 @@
           }
         },
         "summary": "Override",
-        "x-jigworks-action": "override",
-        "x-jigworks-scope": "lab"
+        "x-hillab-action": "override",
+        "x-hillab-scope": "lab"
       }
     },
     "/secrets": {
@@ -5193,8 +5193,8 @@
           }
         },
         "summary": "Secrets",
-        "x-jigworks-action": "secrets.read",
-        "x-jigworks-scope": "admin"
+        "x-hillab-action": "secrets.read",
+        "x-hillab-scope": "admin"
       }
     },
     "/secrets/{project}/{name}": {
@@ -5246,8 +5246,8 @@
           }
         },
         "summary": "Secret Remove",
-        "x-jigworks-action": "secrets.manage",
-        "x-jigworks-scope": "admin"
+        "x-hillab-action": "secrets.manage",
+        "x-hillab-scope": "admin"
       },
       "put": {
         "description": "Set a stored secret's value and binding (audited). Config secrets: 409.",
@@ -5305,8 +5305,8 @@
           }
         },
         "summary": "Secret Set",
-        "x-jigworks-action": "secrets.manage",
-        "x-jigworks-scope": "admin"
+        "x-hillab-action": "secrets.manage",
+        "x-hillab-scope": "admin"
       }
     },
     "/shutdown": {
@@ -5326,8 +5326,8 @@
           }
         },
         "summary": "Shutdown",
-        "x-jigworks-action": "shutdown",
-        "x-jigworks-scope": "admin"
+        "x-hillab-action": "shutdown",
+        "x-hillab-scope": "admin"
       }
     },
     "/stations": {
@@ -5351,8 +5351,8 @@
           }
         },
         "summary": "Stations",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/stations/{station_id}/drain": {
@@ -5405,8 +5405,8 @@
           }
         },
         "summary": "Drain",
-        "x-jigworks-action": "station.operate",
-        "x-jigworks-scope": "lab"
+        "x-hillab-action": "station.operate",
+        "x-hillab-scope": "lab"
       }
     },
     "/stations/{station_id}/events": {
@@ -5463,8 +5463,8 @@
           }
         },
         "summary": "Station Events",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/stations/{station_id}/requalify": {
@@ -5524,8 +5524,8 @@
           }
         },
         "summary": "Requalify",
-        "x-jigworks-action": "station.operate",
-        "x-jigworks-scope": "lab"
+        "x-hillab-action": "station.operate",
+        "x-hillab-scope": "lab"
       }
     },
     "/stations/{station_id}/undrain": {
@@ -5578,8 +5578,8 @@
           }
         },
         "summary": "Undrain",
-        "x-jigworks-action": "station.operate",
-        "x-jigworks-scope": "lab"
+        "x-hillab-action": "station.operate",
+        "x-hillab-scope": "lab"
       }
     },
     "/status": {
@@ -5601,8 +5601,8 @@
           }
         },
         "summary": "Status",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/store": {
@@ -5622,13 +5622,13 @@
           }
         },
         "summary": "Store",
-        "x-jigworks-action": "store.read",
-        "x-jigworks-scope": "admin"
+        "x-hillab-action": "store.read",
+        "x-hillab-scope": "admin"
       }
     },
     "/submit": {
       "post": {
-        "description": "Start a run for a CI job (``jigworks submit``): one of the coordinator's repos at a\nref or commit. The coordinator sets the event, trigger and trust.",
+        "description": "Start a run for a CI job (``hillab submit``): one of the coordinator's repos at a\nref or commit. The coordinator sets the event, trigger and trust.",
         "operationId": "submit_submit_post",
         "requestBody": {
           "content": {
@@ -5663,8 +5663,8 @@
           }
         },
         "summary": "Submit",
-        "x-jigworks-action": "submit",
-        "x-jigworks-scope": "submit"
+        "x-hillab-action": "submit",
+        "x-hillab-scope": "submit"
       }
     },
     "/tests": {
@@ -5857,8 +5857,8 @@
           }
         },
         "summary": "Tests",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/tests/{test_id}/history": {
@@ -6101,8 +6101,8 @@
           }
         },
         "summary": "Test History",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/timeline": {
@@ -6220,8 +6220,8 @@
           }
         },
         "summary": "Timeline",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/workers": {
@@ -6243,8 +6243,8 @@
           }
         },
         "summary": "Workers",
-        "x-jigworks-action": "read",
-        "x-jigworks-scope": "read"
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     }
   }

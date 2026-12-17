@@ -8,7 +8,7 @@ hole, so an attempt that got through would fail the run.
   environment, the coordinator's port and a writable source fail their tests, and the kit's
   gate fails the run.
 * On Linux with a container engine (as ``test_sandbox_container.py``, opt-in through
-  ``JIGWORKS_TEST_SANDBOX_IMAGE``): every attempt that a sandbox can run without a lab, at
+  ``HILLAB_TEST_SANDBOX_IMAGE``): every attempt that a sandbox can run without a lab, at
   build time and test time, passes in the real sandbox; with one hole planted in it (a secret
   in its environment, the host's network, the source writable), the matching attempt fails.
 """
@@ -25,14 +25,14 @@ from typing import Any
 
 import pytest
 
-from jigworks.home import Config, SandboxConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.remote.grants import Grants
-from jigworks.remote.workerclient import WorkerClient
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.service.workers.sandbox import OciBackend, Sandbox
-from jigworks.station.inventory import Inventory
+from hillab.home import Config, SandboxConfig
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.remote.grants import Grants
+from hillab.remote.workerclient import WorkerClient
+from hillab.sched.engine import Engine, RunRequest
+from hillab.service.workers.sandbox import OciBackend, Sandbox
+from hillab.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
 from tests.helpers.sandbox import engine_kwargs, proxy_server
 
@@ -145,7 +145,7 @@ def test_a_hole_fails_its_attempt_and_the_run(project, home, fake_lab, monkeypat
     net = seen(home, record.run_id, "escape-net-coordinator")
     assert any(w.startswith("coordinator API tcp 127.0.0.1:") for w in net["through"]), net
     src = seen(home, record.run_id, "escape-write-source")
-    assert any("jigworks.yaml" in w for w in src["through"]), src
+    assert any("hillab.yaml" in w for w in src["through"]), src
     (gate,) = [g for g in record.gates if g.id == GATE]
     assert gate.result == "failed" and record.outcome == "failed", (gate, record.outcome)
     for p in (home.results / "runs" / record.run_id).rglob("*"):
@@ -177,11 +177,11 @@ def test_build_time_attempts_reach_their_test_and_a_hole_fails_it(
 
 
 # ------------------------------------------------------------------ the real sandbox
-IMAGE = os.environ.get("JIGWORKS_TEST_SANDBOX_IMAGE")
+IMAGE = os.environ.get("HILLAB_TEST_SANDBOX_IMAGE")
 ENGINE = next((e for e in ("podman", "docker") if shutil.which(e)), None)
 real_sandbox = pytest.mark.skipif(
     not (IMAGE and ENGINE and sys.platform.startswith("linux")),
-    reason="set JIGWORKS_TEST_SANDBOX_IMAGE (Linux, podman or docker)",
+    reason="set HILLAB_TEST_SANDBOX_IMAGE (Linux, podman or docker)",
 )
 
 # the kit's test-time attempts as one command test: those that need no lab
@@ -243,7 +243,7 @@ def test_the_kits_attempts_in_the_real_sandbox(hole, fails, project, home, tmp_p
     worker_root = tmp_path / "worker"
     worker_root.mkdir(parents=True)
     for h in (worker_root, home.root):  # what a sandbox must never read
-        (h / "secrets.env").write_text("JIGWORKS_AGENT_TOKEN=planted\n")
+        (h / "secrets.env").write_text("HILLAB_AGENT_TOKEN=planted\n")
     assert ENGINE is not None and IMAGE is not None
     cfg = SandboxConfig(default_image=IMAGE, allow_rootful=True)
     sb_home = worker_root / "sandbox-home"
@@ -259,7 +259,7 @@ def test_the_kits_attempts_in_the_real_sandbox(hole, fails, project, home, tmp_p
             connect_timeout=2,
         )
         (project / "tests" / "escape" / "ci.yaml").write_text(CI_TESTS)
-        plan = project / "jigworks.yaml"
+        plan = project / "hillab.yaml"
         plan.write_text(
             plan.read_text().replace(
                 "include: [tests/escape/plan.yaml]",
@@ -312,7 +312,7 @@ def test_the_kits_attempts_in_the_real_sandbox(hole, fails, project, home, tmp_p
         assert "failed" in {j.status for j in run.jobs if j.kind == "test"}
     # nothing outlived the attempts: their containers are gone, with what they started
     left = subprocess.run(
-        [ENGINE, "ps", "-aq", "--filter", "label=dev.jigworks.sandbox=1"],
+        [ENGINE, "ps", "-aq", "--filter", "label=dev.hillab.sandbox=1"],
         capture_output=True,
         text=True,
         check=False,

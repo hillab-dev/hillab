@@ -2,11 +2,11 @@
 
 ## Product and design context
 
-- **PRODUCT.md**: who Jigworks is for, what it does, terminology and constraints. Read it before
+- **PRODUCT.md**: who HIL Lab is for, what it does, terminology and constraints. Read it before
   writing user-facing copy or designing anything.
 - **DESIGN.md**: the visual design language ("Floor tape"), in the
   [google-labs-code/design.md](https://github.com/google-labs-code/design.md) format. Read it
-  before any work on the web UI, the static report (`src/jigworks/report/templates/`), the docs
+  before any work on the web UI, the static report (`src/hillab/report/templates/`), the docs
   site (`mkdocs.yml`, `docs/`), coordinator HTML pages, the logo, or anything that picks a colour,
   font or icon. Its YAML front matter tokens are normative; the prose says how to use them.
 

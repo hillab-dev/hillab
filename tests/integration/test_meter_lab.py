@@ -7,18 +7,18 @@ from pathlib import Path
 
 import pytest
 
-from jigworks.plan.compile import Filters
-from jigworks.records.writer import ResultsTree
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.station.drivers.fake import FakeBoard
-from jigworks.station.inventory import Inventory
+from hillab.plan.compile import Filters
+from hillab.records.writer import ResultsTree
+from hillab.sched.engine import Engine, RunRequest
+from hillab.station.drivers.fake import FakeBoard
+from hillab.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
 from tests.integration.test_remote import no_idle_canary
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 
 POWER_TEST = """\
-from jigworks import Measurement, measures, monitors, phase, test, units
+from hillab import Measurement, measures, monitors, phase, test, units
 
 
 @phase(kind="setup")
@@ -62,7 +62,7 @@ def local_lab(fake_lab):
 
 def add_power_test(project: Path) -> None:
     (project / "tests" / "power_hw.py").write_text(POWER_TEST)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     entry = (
         "  - id: idle-power\n"
         "    build: app\n"

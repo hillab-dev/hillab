@@ -3,12 +3,12 @@
 Run it on the coordinator's host, as the operator, with the package's venv::
 
     python tests/bench/lab_soak.py --url http://127.0.0.1:8780 \\
-        --token-file ~/.config/jigworks/read.token --out ~/soak
+        --token-file ~/.config/hillab/read.token --out ~/soak
 
-It submits through ``jigworks-admin enqueue <repo> main --priority pr --json`` (the home is the
+It submits through ``hillab-admin enqueue <repo> main --priority pr --json`` (the home is the
 service user's), keeping each project's queue topped up (``--batch`` runs waiting each) until
-its quota is reached: 60 of ``jigworks-demo-zephyr`` (both labs) and 40 of
-``jigworks-demo-esp-idf`` (``my-bench``) by default. Both wait at the same class all along, so
+its quota is reached: 60 of ``hillab-demo-zephyr`` (both labs) and 40 of
+``hillab-demo-esp-idf`` (``my-bench``) by default. Both wait at the same class all along, so
 fair share shows (criterion 7). Meanwhile it:
 
 * follows every run to its end over HTTP (a read token); a run still running after
@@ -18,9 +18,9 @@ fair share shows (criterion 7). Meanwhile it:
   (criterion 3), as is a new ``MainPID`` (a restart);
 * snapshots ``/status``'s ``share`` block every ``--share-every`` seconds.
 
-At the end: ``jigworks-admin audit verify`` and ``audit reconcile --since <start>`` (criterion
+At the end: ``hillab-admin audit verify`` and ``audit reconcile --since <start>`` (criterion
 6; a missing ``reconcile`` is recorded), the history and timeline of the soak's runs and window
-(the routes ``jigworks history --url`` and ``timeline --url`` read), and the report:
+(the routes ``hillab history --url`` and ``timeline --url`` read), and the report:
 ``soak-<date>.json`` (everything; also the state ``--resume`` reads) and ``soak-<date>.md``
 (the summary, with a blank classification column for the hand audit of every non-pass).
 
@@ -52,8 +52,8 @@ from typing import Any
 from urllib.parse import urlencode
 
 DEFAULT_REPOS = {
-    "demo-zephyr": "https://github.com/jigworks-dev/jigworks-demo-zephyr.git",
-    "demo-esp-idf": "https://github.com/jigworks-dev/jigworks-demo-esp-idf.git",
+    "demo-zephyr": "https://github.com/hillab-dev/hillab-demo-zephyr.git",
+    "demo-esp-idf": "https://github.com/hillab-dev/hillab-demo-esp-idf.git",
 }
 DEFAULT_QUOTAS = {"demo-zephyr": 60, "demo-esp-idf": 40}
 TERMINAL = ("passed", "failed", "incomplete", "error")
@@ -653,7 +653,7 @@ def render_markdown(state: dict[str, Any], summary: dict[str, Any]) -> str:
         "",
         f"{a['verdict']}: `audit verify` exit {a['verify_exit']}; `audit reconcile` "
         + (
-            "missing (not in this jigworks)"
+            "missing (not in this hillab)"
             if a["reconcile_missing"]
             else f"exit {a['reconcile_exit']}"
         )
@@ -668,7 +668,7 @@ def render_markdown(state: dict[str, Any], summary: dict[str, Any]) -> str:
         "## Records",
         "",
         "The run ids are in the `.runs.txt` file beside this one: "
-        "`jigworks history --url URL --runs FILE --failures` lists their failures again.",
+        "`hillab history --url URL --runs FILE --failures` lists their failures again.",
         "",
     ]
     return "\n".join(out)
@@ -688,7 +688,7 @@ class Soak:
     sleep: Callable[[float], None] = time.sleep
     now: Callable[[], str] = now_iso  # the timestamps it records
     proc: Path = Path("/proc")
-    unit: str = "jigworks"
+    unit: str = "hillab"
     sample_every: float = 5
     poll_every: float = 15
     share_every: float = 60
@@ -908,7 +908,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--url", default="http://127.0.0.1:8780", help="the coordinator's API")
     ap.add_argument("--token-file", type=Path, help="a read token's file")
-    ap.add_argument("--admin", default="jigworks-admin", help="submits and audits (a wrapper)")
+    ap.add_argument("--admin", default="hillab-admin", help="submits and audits (a wrapper)")
     ap.add_argument(
         "--quota",
         action="append",
@@ -924,12 +924,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--poll-every", type=float, default=15, help="seconds between /status reads")
     ap.add_argument("--share-every", type=float, default=60, help="seconds between share snapshots")
     ap.add_argument("--run-timeout", type=float, default=3600, help="seconds before a run is hung")
-    ap.add_argument("--unit", default="jigworks", help="the daemon's systemd unit")
+    ap.add_argument("--unit", default="hillab", help="the daemon's systemd unit")
     ap.add_argument("--resume", type=Path, help="a soak-<date>.json to carry on with")
     ap.add_argument("--dry-run", action="store_true", help="check the bench; submit nothing")
     args = ap.parse_args(argv)
 
-    from jigworks.sched.client import DaemonClient
+    from hillab.sched.client import DaemonClient
 
     token = args.token_file.expanduser().read_text().strip() if args.token_file else None
     client = DaemonClient(None, url=args.url, token=token)

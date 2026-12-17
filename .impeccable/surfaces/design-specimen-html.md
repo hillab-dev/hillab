@@ -5,7 +5,7 @@ primary_target: "design/specimen.html"
 related_targets: ["DESIGN.md"]
 ---
 
-# Surface brief: Jigworks design language
+# Surface brief: HIL Lab design language
 
 Scope: the visual language itself (DESIGN.md, logo, specimen sheet), for a future live web UI, the
 docs site, the static report and coordinator pages. No product UI is built in this task.
@@ -18,7 +18,7 @@ User steer: no hacker costume, no SaaS/startup look; colour must be vivid, not d
 
 ## Direction contract
 
-THESIS: Jigworks is marked out like a lean factory floor: coloured tape says what each thing is and where it may go. Refuses the category default of a grey console with one blue accent and red-amber-green pills.
+THESIS: HIL Lab is marked out like a lean factory floor: coloured tape says what each thing is and where it may go. Refuses the category default of a grey console with one blue accent and red-amber-green pills.
 
 OWN-WORLD: Aisle yellow (#ffd400) owns navigation, focus and the header field; status is flat full-strength tape: red #e4002b failed (rework), blue #0062e0 broken (the lab), green #00a651 passed (finished), orange #ff7a00 suspect (held for inspection), red/white diagonal stripes quarantined, black/white stripes drained. Square corners, 2px ink outlines, 5-7px tape borders, no shadows. Archivo at expanded width for display, Atkinson Hyperlegible Next and Mono for text and identifiers. Logo: four corner-locator marks holding a solid square.
 

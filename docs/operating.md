@@ -1,4 +1,4 @@
-# Operating Jigworks
+# Operating HIL Lab
 
 For whoever runs the daemon: where things live, the configuration, the API and its tokens,
 TLS, remote agents, backups and upgrades. Setting up a project is in [adopting](adopting.md),
@@ -6,17 +6,17 @@ wiring a bench in the [bench guide](bench-guide.md).
 
 ## What runs where
 
-* **The daemon** (`jigworks daemon`) on one machine, the coordinator: it polls repos, queues
+* **The daemon** (`hillab daemon`) on one machine, the coordinator: it polls repos, queues
   runs, builds, runs host and QEMU tests, schedules hardware jobs on stations, writes results
   and the report, and publishes statuses and chat messages. One per home directory.
 * **Stations** are local to the daemon (its inventory) or served by **agents**
-  (`jigworks agent`) on bench hosts elsewhere on the network ([remote agents](remote-agent.md)).
-* **Clients**: the CLI and `jigworks mcp` on the coordinator use its Unix socket; CI, other
+  (`hillab agent`) on bench hosts elsewhere on the network ([remote agents](remote-agent.md)).
+* **Clients**: the CLI and `hillab mcp` on the coordinator use its Unix socket; CI, other
   machines and agents use the TCP API with a token.
 
 ## The home directory
 
-`$JIGWORKS_HOME`, else `$XDG_DATA_HOME/jigworks`, else `~/.local/share/jigworks`. Every command
+`$HILLAB_HOME`, else `$XDG_DATA_HOME/hillab`, else `~/.local/share/hillab`. Every command
 takes `--home`.
 
 | Path | What |
@@ -28,7 +28,7 @@ takes `--home`.
 | `results/.store-id` | The results tree's id; the index records it and refuses another tree's |
 | `artifacts/` | Build artifacts by content hash |
 | `work/` | Build directories (the last `build_cache_size` kept), lease and attempt scratch |
-| `envs/` | Environments Jigworks built (`zephyr/`, `esp-idf/`), adopted ones (`adopted.json`), locks, and `git/`: bare repositories by project name that built Zephyr workspaces clone from (objects hardlinked), filled from each one built and pruned with them |
+| `envs/` | Environments HIL Lab built (`zephyr/`, `esp-idf/`), adopted ones (`adopted.json`), locks, and `git/`: bare repositories by project name that built Zephyr workspaces clone from (objects hardlinked), filled from each one built and pruned with them |
 | `toolchains/` | Zephyr SDKs by version, ESP-IDF tools (`espressif/`) |
 | `report/` | The static report (`report.out` to put it elsewhere) |
 | `tokens.json` | API tokens, hashed (0600) |
@@ -37,12 +37,12 @@ takes `--home`.
 | `audit/` | The audit log, one JSONL file per month (below) |
 | `daemon.sock` | The API's Unix socket (0600); a short path under `/tmp` for long homes |
 
-Station locks live in `$JIGWORKS_LOCK_DIR`, else `/tmp/jigworks-locks-<uid>`, so every Jigworks
+Station locks live in `$HILLAB_LOCK_DIR`, else `/tmp/hillab-locks-<uid>`, so every HIL Lab
 process of one user on a host (the daemon, `lab lease`, an agent) shares them.
 
 ## `config.yaml`
 
-All keys are optional; [`schemas/config.schema.json`](https://github.com/jigworks-dev/jigworks/blob/main/schemas/config.schema.json) is the full
+All keys are optional; [`schemas/config.schema.json`](https://github.com/hillab-dev/hillab/blob/main/schemas/config.schema.json) is the full
 schema. Secrets can be `env:NAME` to read the environment.
 
 ```yaml
@@ -51,7 +51,7 @@ inventory: /srv/lab            # the lab inventory (file or directory; relative:
 repos:
   - url: https://github.com/acme/fw.git
     poll_interval: 60s
-    plan: jigworks.yaml
+    plan: hillab.yaml
     webhook_secret: env:FW_WEBHOOK_SECRET   # push webhooks poll now
     pull_requests: true                     # PR heads too; forks wait for approval
     forge: { token: env:GITHUB_TOKEN }      # statuses per gate and a PR comment
@@ -64,7 +64,7 @@ health:
   requalify_cycles: 3
   reflash_after_job: true      # the canary goes back on after every job and lease
 leases: { idle: 30m }          # a lease from another machine ends after this long unused (null: never)
-report: { auto: true, url: https://bench.example.com/jigworks, history: 20 }
+report: { auto: true, url: https://bench.example.com/hillab, history: 20 }
 api: { listen: 127.0.0.1:8780 }
 dashboard: { enabled: true }  # the live dashboard at /ui on the API listener
 notify:
@@ -93,10 +93,10 @@ with secrets in an `EnvironmentFile` (mode 0600) rather than in `config.yaml`. O
 
 A coordinator whose jobs run on workers and stations on agents can run from the container
 image or as a hardened system unit instead: see [Deploying a coordinator](deploying.md), which
-also covers `/healthz`, `/readyz` and `jigworks health`.
+also covers `/healthz`, `/readyz` and `hillab health`.
 
-Check on it with `jigworks status`, `jigworks lab list` and the report. A station that keeps
-failing is quarantined (and announced, if `notify` is set); `jigworks lab requalify <station>`
+Check on it with `hillab status`, `hillab lab list` and the report. A station that keeps
+failing is quarantined (and announced, if `notify` is set); `hillab lab requalify <station>`
 returns it once fixed. Requalifying runs the canary `requalify_cycles` times; when every cycle
 passes, the station is `ready` and its fault rate starts again from zero.
 
@@ -107,17 +107,17 @@ The Unix socket needs no token: anyone who can open it is the daemon's user. The
 login session ([what answers without one](deploying.md#exposing-the-whole-api)):
 
 ```sh
-jigworks token create ci -s submit -s read     # the secret is printed once
-jigworks token list
-jigworks token revoke <id-or-name>
+hillab token create ci -s submit -s read     # the secret is printed once
+hillab token list
+hillab token revoke <id-or-name>
 ```
 
 | Scope | For |
 | --- | --- |
-| `read` | Dashboards, `jigworks mcp` reading results |
+| `read` | Dashboards, `hillab mcp` reading results |
 | `submit` | CI starting runs (only of repos in `config.yaml`) |
 | `lab` | Leases, drain, requalify, repro, overrides, approvals |
-| `agent` | A bench host's `jigworks agent` |
+| `agent` | A bench host's `hillab agent` |
 | `admin` | Everything |
 
 The [API reference](api.md) lists every call and its scope, except the dashboard's pages, the
@@ -144,9 +144,9 @@ stations all come from one lab.
 Tokens can be restricted to labs and projects:
 
 ```sh
-jigworks token create guest-admin -s lab -s read --lab guest-bench   # a lab's admin
-jigworks token create guest-agent -s agent --lab guest-bench         # its agent
-jigworks token create demo-ci -s submit -s read --project demo       # one project's CI
+hillab token create guest-admin -s lab -s read --lab guest-bench   # a lab's admin
+hillab token create guest-agent -s agent --lab guest-bench         # its agent
+hillab token create demo-ci -s submit -s read --project demo       # one project's CI
 ```
 
 * `--lab`: it drains, requalifies, leases and repros only that lab's stations, an agent
@@ -166,8 +166,8 @@ bench.example.com {
             flush_interval -1          # run events are long polls
         }
     }
-    handle_path /jigworks/* {
-        root * /home/ci/.local/share/jigworks/report
+    handle_path /hillab/* {
+        root * /home/ci/.local/share/hillab/report
         file_server
     }
 }
@@ -175,7 +175,7 @@ bench.example.com {
 
 With nginx, the same with `proxy_pass http://127.0.0.1:8780/;`, `proxy_read_timeout 60s;`
 (event polls wait up to 30 s) and `proxy_buffering off;`. Clients then use
-`https://bench.example.com/api` as the daemon's URL (`jigworks mcp --url`, agents'
+`https://bench.example.com/api` as the daemon's URL (`hillab mcp --url`, agents'
 `--coordinator`, CI's `POST /runs`).
 
 Forge webhooks go to `/hooks` (`/api/hooks` behind the proxy above) and need no token: the repo's
@@ -216,7 +216,7 @@ labs:
     own_projects: [firmware]   # first on this lab's stations, within a class
 ```
 
-`jigworks status` shows each queued run's project and a table of shares: weight, station
+`hillab status` shows each queued run's project and a table of shares: weight, station
 seconds used (all labs and per lab, after decay), running and queued runs. `GET /status` has
 the same under `share`; a token restricted to projects sees only its projects, and a token
 restricted to labs only their labs' usage. A job held
@@ -232,20 +232,20 @@ project builds and simulations in proportion.
 
 ## Remote agents
 
-Each bench host runs `jigworks agent` with an `agent`-scope token. An agent dials out: it keeps
+Each bench host runs `hillab agent` with an `agent`-scope token. An agent dials out: it keeps
 one WebSocket open to the coordinator's API (`/agents/<name>/tunnel`), and the coordinator
 reaches the agent through it for flashing, consoles and meters, so a bench host needs no inbound
 port and may sit behind NAT ([decision D39](phase3_plan.md#2-decisions-to-make-proposed-defaults)).
 A reverse proxy in front of the API must pass WebSockets on (nginx: `proxy_http_version 1.1;`
 and the `Upgrade`/`Connection` headers). An agent started with `--advertise` is reached at that
 URL instead, the older way, which needs the coordinator to open connections to it. Setup, timing and failure handling are in
-[remote agents](remote-agent.md). Agents and the coordinator should run the same Jigworks
+[remote agents](remote-agent.md). Agents and the coordinator should run the same HIL Lab
 version: upgrade them together.
 
 ## The report
 
 `report.auto` regenerates the static report in `<home>/report` after every run (or run
-`jigworks report`). Its pages:
+`hillab report`). Its pages:
 
 * **Runs**: each run's jobs, gates, failure categories, size deltas and traces.
 * **Tests**: one page per test, variant, target and project over the last `report.history`
@@ -264,7 +264,7 @@ version: upgrade them together.
 * **Size trends**: ROM and RAM per build target.
 
 The report is the operator's view: everything, unfiltered. For a soak's tally, a window or one
-project's view, use `jigworks history` and `jigworks timeline`, or the API's `/tests` and
+project's view, use `hillab history` and `hillab timeline`, or the API's `/tests` and
 `/timeline`, which show each caller only what it may see ([history](history.md)).
 
 ## Simulated networks
@@ -277,24 +277,24 @@ root. It needs Linux with `nsenter` (util-linux), `ip` and `tc` (iproute2), and 
 
 Ubuntu (24.04 on) doesn't let unprivileged programs create user namespaces
 (`kernel.apparmor_restrict_unprivileged_userns=1`). Instead of lifting that for every program,
-install Jigworks' small `jigworks-netns` helper with an AppArmor profile that allows it for that
+install HIL Lab' small `hillab-netns` helper with an AppArmor profile that allows it for that
 one file, once per host:
 
 ```sh
-sudo $(which jigworks) netns install    # /usr/local/libexec/jigworks/jigworks-netns + profile
-jigworks netns check                    # as yourself: builds and tears down a test network
+sudo $(which hillab) netns install    # /usr/local/libexec/hillab/hillab-netns + profile
+hillab netns check                    # as yourself: builds and tears down a test network
 ```
 
-The helper only creates the namespace and waits; Jigworks builds the network in it. It runs with
+The helper only creates the namespace and waits; HIL Lab builds the network in it. It runs with
 `/usr/bin/python3` (3.12 or later), and only the installing user's group may run it. `sudo
-jigworks netns uninstall` removes both. Other Linux distributions, which allow unprivileged user
-namespaces, need no install: `jigworks netns check` says so. Without either, such tests are
+hillab netns uninstall` removes both. Other Linux distributions, which allow unprivileged user
+namespaces, need no install: `hillab netns check` says so. Without either, such tests are
 `broken` with `network_setup_failed` and this hint.
 
 ## BabbleSim
 
 `bsim` variants (like `native_sim` ones) run on a Linux host only; a run on macOS refuses them.
-They need BabbleSim built on the host that runs them, and the daemon (or `jigworks
+They need BabbleSim built on the host that runs them, and the daemon (or `hillab
 run`) started with `BSIM_OUT_PATH` pointing at it; Zephyr's `*_bsim` builds need it too, along
 with `BSIM_COMPONENTS_PATH`. In a west workspace, add `nrf_hw_models` and the `babblesim_*`
 projects (Zephyr's `west.yml` lists them in the `babblesim` group) to the manifest's
@@ -321,7 +321,7 @@ leases, runs started by a person or CI, stations added and quarantined, and its 
   commands that change state with no daemon running take turns with a lock.
 * **A hash chain.** Each line's `prev` is the SHA-256 of the line before it; a month's first
   line chains to the last month's last. The daemon checks the end of the log at start and
-  records `audit.chain_broken` if it was cut or changed. `jigworks audit verify` walks it all
+  records `audit.chain_broken` if it was cut or changed. `hillab audit verify` walks it all
   and exits 1 where it breaks. This catches an edited or cut log. It can't stop the daemon's
   own Unix user from rewriting all of it; only a copy on another machine does that.
 * **Some events are required.** Approvals, overrides, drains, returns and tokens: if their
@@ -345,12 +345,12 @@ audit:
 Reading it:
 
 ```sh
-jigworks audit --since 7d                    # the newest 100, as a table
-jigworks audit --kind 'station.*' --lab bench
-jigworks audit --actor github:alice --json   # or --jsonl: the lines as written
-jigworks audit --run r_01JF...
-jigworks audit verify
-jigworks audit reconcile --since 30d
+hillab audit --since 7d                    # the newest 100, as a table
+hillab audit --kind 'station.*' --lab bench
+hillab audit --actor github:alice --json   # or --jsonl: the lines as written
+hillab audit --run r_01JF...
+hillab audit verify
+hillab audit reconcile --since 30d
 ```
 
 Filters: `--since` and `--until` (`7d`, `12h` or an ISO time), `--kind` (a kind or a glob),
@@ -358,7 +358,7 @@ Filters: `--since` and `--until` (`7d`, `12h` or an ISO time), `--kind` (a kind 
 `--limit`. Over the API, `GET /audit` takes the same filters, plus `after=<id>` to continue a
 page (`next` in the answer) and `limit` up to 1000; it needs the `admin` scope.
 
-`jigworks audit reconcile` checks the log against the results tree
+`hillab audit reconcile` checks the log against the results tree
 ([decision 0018](decisions/0018-second-lab-and-production-prs.md), section 4). It lists each
 mismatch and exits 1 if there is one:
 
@@ -377,13 +377,13 @@ It checks from the log's first event on, or from `--since` if that's later. Mont
 `audit.keep_days` can't show anything, so records older than the log aren't missing anything;
 the command says where the log starts. Some gaps are explained, not mismatches, and are listed
 as notes: a run still running, a run lost by a restore or a rebuild, a daemon that restarted
-while a run held a lease, and a run made in-process (`jigworks run` with no daemon) before
+while a run held a lease, and a run made in-process (`hillab run` with no daemon) before
 those were audited. `--json` gives the same as one document: `checked` (counts by rule),
 `mismatches` and `notes` (each with its rule, message and ids), and the window.
 
 The index has an `audit` table over the files, refilled from them before each query, so
 rebuilding the index loses nothing. To keep a copy off the machine, copy the directory, for
-example `rsync -a <home>/audit/ backup:jigworks-audit/` from a timer: the files are only
+example `rsync -a <home>/audit/ backup:hillab-audit/` from a timer: the files are only
 appended to, so each copy just adds lines.
 
 ## Backups, disk and the index
@@ -406,26 +406,26 @@ Back up these; everything else is a cache or derived:
 after restoring, or if it's ever lost or corrupt, rebuild it with the daemon stopped:
 
 ```sh
-jigworks index rebuild            # refuses while the daemon runs
-jigworks index rebuild --check    # compare the index with the records; changes nothing
+hillab index rebuild            # refuses while the daemon runs
+hillab index rebuild --check    # compare the index with the records; changes nothing
 ```
 
 A rebuild reads `results/` and `audit/`. Stations keep the state their history ends in
 (quarantined and drained stay so; health starts over). Runs left queued or running are
 finished as `error` ("lost: the coordinator was restored or its index rebuilt while this run
-was ..."), since the queue isn't in the records. Logins are kept. `jigworks report
+was ..."), since the queue isn't in the records. Logins are kept. `hillab report
 --rebuild-index` does the same before generating the report. A `run.json` or record that
 can't be read is skipped and listed, and the rest is rebuilt. A rebuild that stops half way
-(a crash, Ctrl-C) leaves a mark in the index: the daemon and `jigworks run` refuse it until
-`jigworks index rebuild` finishes. Pointed at another results tree's index, a rebuild also
+(a crash, Ctrl-C) leaves a mark in the index: the daemon and `hillab run` refuse it until
+`hillab index rebuild` finishes. Pointed at another results tree's index, a rebuild also
 drops that index's logins.
 
 The index remembers which results tree it belongs to. Pointed at another home's index (a
-copied `JIGWORKS_INDEX_URL`, say), the daemon refuses to start: rebuild the index, or point it
+copied `HILLAB_INDEX_URL`, say), the daemon refuses to start: rebuild the index, or point it
 at the right database.
 
-`jigworks backup` takes all of it in one archive while the daemon runs, and
-`jigworks restore` puts it back into an empty home and index (rebuilding the index itself):
+`hillab backup` takes all of it in one archive while the daemon runs, and
+`hillab restore` puts it back into an empty home and index (rebuilding the index itself):
 see [Deploying: backups](deploying.md#backups) and [restore](deploying.md#restore), and
 practise with the [restore drill](deploying.md#the-restore-drill).
 
@@ -435,12 +435,12 @@ index). Builds keep the last `build_cache_size` build directories.
 ### PostgreSQL
 
 SQLite is the default and needs nothing. For a busier coordinator, or to keep the index on a
-database server, use PostgreSQL 16 or newer (`pip install "jigworks[postgres]"`). The URL
-holds a password, so it stays out of `config.yaml`: set `JIGWORKS_INDEX_URL`, or put it in a
-file and set `JIGWORKS_INDEX_URL_FILE` (systemd credentials, container secrets). Not both.
+database server, use PostgreSQL 16 or newer (`pip install "hillab[postgres]"`). The URL
+holds a password, so it stays out of `config.yaml`: set `HILLAB_INDEX_URL`, or put it in a
+file and set `HILLAB_INDEX_URL_FILE` (systemd credentials, container secrets). Not both.
 
 ```sh
-JIGWORKS_INDEX_URL=postgresql+psycopg://jigworks:PASSWORD@db.lan/jigworks
+HILLAB_INDEX_URL=postgresql+psycopg://hillab:PASSWORD@db.lan/hillab
 ```
 
 ```yaml
@@ -459,17 +459,17 @@ took it meanwhile). Connect to PostgreSQL directly or through a session-mode poo
 transaction mode isn't supported, since a session lock needs a session that stays. To move from
 SQLite:
 
-1. Let the queue empty (`jigworks status`), then stop the daemon.
-2. Set `JIGWORKS_INDEX_URL` (or `_FILE`) in the daemon's environment.
-3. `jigworks index rebuild`.
+1. Let the queue empty (`hillab status`), then stop the daemon.
+2. Set `HILLAB_INDEX_URL` (or `_FILE`) in the daemon's environment.
+3. `hillab index rebuild`.
 4. Start the daemon.
 
-The daemon migrates the index's schema when the new version starts (as do `jigworks run`,
+The daemon migrates the index's schema when the new version starts (as do `hillab run`,
 `index rebuild` and other commands that write). Commands that only read (`status`, `history`,
 `report`, `store status`, `lab list`...) never migrate: against an index older than they are
-they stop with "the index is older than this Jigworks: restart the daemon (or run `jigworks
+they stop with "the index is older than this HIL Lab: restart the daemon (or run `hillab
 index rebuild`) to upgrade it", since an older daemon may still be using it. An index written
-by a newer Jigworks is refused rather than downgraded.
+by a newer HIL Lab is refused rather than downgraded.
 
 ### Mirroring records to object storage
 
@@ -479,13 +479,13 @@ records stay on the coordinator's disk; the bucket is an off-site copy.
 ```yaml
 store:
   mirror:
-    url: s3://jigworks-records/lab1    # bucket and prefix
+    url: s3://hillab-records/lab1    # bucket and prefix
     endpoint: https://s3.lan:9000      # leave out for AWS
     region: us-east-1
     path_style: true                   # false: bucket.endpoint addressing
-    access_key: env:JIGWORKS_S3_KEY    # env:NAME or file:/path, never the value
-    secret_key: file:/etc/jigworks/s3-secret
-    ca_file: /etc/jigworks/s3-ca.pem   # a private CA, if any
+    access_key: env:HILLAB_S3_KEY    # env:NAME or file:/path, never the value
+    secret_key: file:/etc/hillab/s3-secret
+    ca_file: /etc/hillab/s3-ca.pem   # a private CA, if any
     interval: 1m                       # finished runs
     history_interval: 5m               # station histories and the audit log
 ```
@@ -506,7 +506,7 @@ that holds another tree's: give each coordinator a prefix of its own. A bucket t
 (a server or connection error) stops a sweep until the next interval; a run the bucket refuses
 (say, a key it won't take) is listed with the reason and the others go on.
 
-`jigworks store status` (or `GET /store`, admin) shows the backend, schema version, store id,
+`hillab store status` (or `GET /store`, admin) shows the backend, schema version, store id,
 the index's counts and the mirror's state: runs pending, the last success and the last error
 (and the runs that failed, with why, from the daemon).
 
@@ -514,8 +514,8 @@ To restore from the bucket into a new home, copy `config.yaml` there (it says wh
 is), then:
 
 ```sh
-jigworks store pull --home /new/home     # refuses a used home; --merge to add to one
-jigworks index rebuild --home /new/home
+hillab store pull --home /new/home     # refuses a used home; --merge to add to one
+hillab index rebuild --home /new/home
 ```
 
 Without `--merge`, `store pull` wants a home with no runs, no station histories and no audit
@@ -528,20 +528,20 @@ the audit log only: tokens, agents, secrets and logins come from a backup.
 
 ## Upgrading
 
-Take a backup first (`jigworks backup`): an upgrade migrates the index forward, and an older
-Jigworks refuses an index a newer one wrote, so going back means restoring.
+Take a backup first (`hillab backup`): an upgrade migrates the index forward, and an older
+HIL Lab refuses an index a newer one wrote, so going back means restoring.
 
 ```sh
-jigworks backup -o ~/jw-before-upgrade.tgz
-systemctl --user stop jigworks          # running jobs finish their teardown
-pip install -U "jigworks[hardware]"     # in the daemon's environment; then each agent's
-systemctl --user start jigworks
+hillab backup -o ~/hl-before-upgrade.tgz
+systemctl --user stop hillab          # running jobs finish their teardown
+pip install -U "hillab[hardware]"     # in the daemon's environment; then each agent's
+systemctl --user start hillab
 ```
 
-With the [system unit](deploying.md#a-system-service), `sudo /opt/jigworks/bin/pip install -U
-"jigworks[postgres]"` and `sudo systemctl restart jigworks`. With the
+With the [system unit](deploying.md#a-system-service), `sudo /opt/hillab/bin/pip install -U
+"hillab[postgres]"` and `sudo systemctl restart hillab`. With the
 [image](deploying.md#the-image), pull the new tag and recreate the container on the same
-volume (`docker compose pull && docker compose up -d`). Then check `jigworks health --ready`.
+volume (`docker compose pull && docker compose up -d`). Then check `hillab health --ready`.
 
 Read the [changelog](changelog.md) first for anything that needs a change to `config.yaml`,
 plans or inventories. Records carry a `schema_version`: `2` after 0.16 ([record formats](record-format.md)); `1`

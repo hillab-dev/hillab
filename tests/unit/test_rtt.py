@@ -6,9 +6,9 @@ import threading
 
 import pytest
 
-from jigworks.station.drivers import rtt
-from jigworks.station.drivers.base import DriverError
-from jigworks.station.drivers.rtt import RttConsole, pyocd_serial
+from hillab.station.drivers import rtt
+from hillab.station.drivers.base import DriverError
+from hillab.station.drivers.rtt import RttConsole, pyocd_serial
 
 
 class Chip:
@@ -120,8 +120,8 @@ def test_j_link_serials_lose_their_padding_for_pyocd():
 
 def test_flashing_through_the_consoles_probe_borrows_it(chip, tmp_path):
     """The handle pauses an RTT console around a flash on the same probe, as for a shared UART."""
-    from jigworks.station.drivers.probers import ProbeRsFlash
-    from jigworks.station.handle import Node
+    from hillab.station.drivers.probers import ProbeRsFlash
+    from hillab.station.handle import Node
 
     node = Node.__new__(Node)
     node._console = RttConsole(target="nrf52840", serial="683612121")
@@ -134,8 +134,8 @@ def test_flashing_through_the_consoles_probe_borrows_it(chip, tmp_path):
 def test_the_console_lets_go_of_the_probe_while_the_boards_power_is_off(chip, monkeypatch):
     """Found on the bench: the reader kept opening the J-Link while a power cycle took it off
     USB, and SEGGER's library crashed the agent."""
-    from jigworks.station.drivers.base import ActionLog
-    from jigworks.station.handle import Node, _ConsoleAwarePower
+    from hillab.station.drivers.base import ActionLog
+    from hillab.station.handle import Node, _ConsoleAwarePower
 
     monkeypatch.setattr(_ConsoleAwarePower, "PROBE_SETTLE_S", 0)
     seen: list[tuple[str, bool]] = []

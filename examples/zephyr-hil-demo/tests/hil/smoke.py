@@ -6,7 +6,7 @@ written in pytest (test_smoke.py), the way the other tests here are written. Run
 and on hardware (hw) unchanged: the test only addresses ``t.dut``.
 """
 
-from jigworks import Measurement, measures, phase, test, units
+from hillab import Measurement, measures, phase, test, units
 
 PROMPT = r"demo:~\$"
 
@@ -37,10 +37,10 @@ def ready(t):
 
 
 @phase
-@measures(Measurement("crc").equals(f"0x{crc16(b'jigworks'):04X}"))
+@measures(Measurement("crc").equals(f"0x{crc16(b'hillab'):04X}"))
 def crc_matches(t):
     t.dut.console.expect(PROMPT, timeout="3s")  # the shell drops input sent before its prompt
-    t.dut.console.send(b"crc jigworks\r\n")
+    t.dut.console.send(b"crc hillab\r\n")
     m = t.dut.console.expect(r"crc (0x[0-9A-F]{4})", timeout="3s")
     t.measure("crc", m.group(1))
 

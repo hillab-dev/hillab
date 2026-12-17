@@ -191,7 +191,7 @@
     },
     "EnvironmentsConfig": {
       "additionalProperties": false,
-      "description": "Environments Jigworks builds itself (decision 0010).",
+      "description": "Environments HIL Lab builds itself (decision 0010).",
       "properties": {
         "build": {
           "default": "auto",
@@ -218,7 +218,7 @@
     },
     "ExecutionConfig": {
       "additionalProperties": false,
-      "description": "Where jobs run (decision 0015): on workers (``jigworks worker``), or here.",
+      "description": "Where jobs run (decision 0015): on workers (``hillab worker``), or here.",
       "properties": {
         "local": {
           "default": true,
@@ -737,7 +737,7 @@
           "title": "Name"
         },
         "plan": {
-          "default": "jigworks.yaml",
+          "default": "hillab.yaml",
           "title": "Plan",
           "type": "string"
         },
@@ -873,7 +873,7 @@
     },
     "SandboxConfig": {
       "additionalProperties": false,
-      "description": "A worker's sandbox (decision 0015, section 4): a rootless container per attempt of\ncode the coordinator doesn't trust (``jigworks worker --sandbox podman``).",
+      "description": "A worker's sandbox (decision 0015, section 4): a rootless container per attempt of\ncode the coordinator doesn't trust (``hillab worker --sandbox podman``).",
       "properties": {
         "allow_rootful": {
           "default": false,
@@ -1208,7 +1208,7 @@
       "type": "object"
     }
   },
-  "$id": "https://jigworks.dev/schemas/v1/config.schema.json",
+  "$id": "https://hillab.dev/schemas/v1/config.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {

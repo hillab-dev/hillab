@@ -1,8 +1,8 @@
 # Inventory format (`lab/*.yaml`, v1)
 
-The inventory belongs to whoever runs the hardware; plans never reference it. Jigworks finds it
+The inventory belongs to whoever runs the hardware; plans never reference it. HIL Lab finds it
 via `--inventory`, then `inventory:` in `config.yaml`, then `./lab/`. Every `*.yaml` in the
-directory is loaded. JSON Schema: [`schemas/inventory.schema.json`](https://github.com/jigworks-dev/jigworks/blob/main/schemas/inventory.schema.json).
+directory is loaded. JSON Schema: [`schemas/inventory.schema.json`](https://github.com/hillab-dev/hillab/blob/main/schemas/inventory.schema.json).
 
 ```yaml
 lab: oakland-bench
@@ -30,7 +30,7 @@ eFuse settings, which the flash guardrails otherwise refuse
 ([security](security.md#boards-flash-guardrails)). Only for boards you're willing to lose.
 
 A device may set `forward` to let a lease's holder reach some of its TCP ports from their own
-machine (`jigworks lab forward`):
+machine (`hillab lab forward`):
 
 ```yaml
 devices:
@@ -48,15 +48,15 @@ refuses every forward. A lease that forwarded gets its station's canary when it 
 
 ## Drivers
 
-Each capability names its driver, as in `{driver: west, runner: nrfutil}`. Jigworks's own are
-below; other packages add theirs (decision 0021), and `jigworks lab drivers` lists every driver
+Each capability names its driver, as in `{driver: west, runner: nrfutil}`. HIL Lab's own are
+below; other packages add theirs (decision 0021), and `hillab lab drivers` lists every driver
 installed on a host. A driver kept in a lab's own repository can be named by its `module:Class`
 path until it is packaged.
 
 Settings are checked when the inventory loads, for the drivers installed on that host. A bad
 value or a missing setting stops the inventory loading, with the station, the driver and the
 setting named. A setting the driver doesn't have is ignored with a warning, in the agent's log
-and in `jigworks lab check`: notes such as a hub port's `label` are fine, and a typo shows up.
+and in `hillab lab check`: notes such as a hub port's `label` are fine, and a typo shows up.
 
 | Capability | Driver | Settings |
 | --- | --- | --- |
@@ -67,12 +67,12 @@ and in `jigworks lab check`: notes such as a hub port's `label` are fine, and a 
 | flash | `pyocd` | `target`; `serial` from the device |
 | flash | `probe-rs` | Experimental (decision 0028). J-Link, CMSIS-DAP (MCU-Link, DAPLink) and ST-Link probes through the [probe-rs](https://probe.rs) CLI: flashes an ELF, HEX, or BIN (needs `base_address`), verifies it and resets. `chip` (probe-rs's name, from `probe-rs chip list`: `nRF52840_xxAA`, `nRF5340_xxAA`, `MCXA153`), `probe` (`VID:PID:serial`; default: the device's `serial`, found in `probe-rs list`), `protocol` (`swd` default, or `jtag`), `speed` (kHz), `connect_under_reset`, `base_address`, `allow_erase_all` (default false: let probe-rs unlock a protected chip by erasing all of it; an nRF5340 DK needs it, since it locks itself again on every reset). An image the chip's memory can't hold is `bad_image`, the code's fault. Needs `probe-rs` on the bench host |
 | flash | `fastboot` | Linux boards whose U-Boot speaks fastboot (NXP i.MX, decision 0012): stops U-Boot's autoboot on the station's console, runs `fastboot <gadget>` and writes the eMMC with NXP's `uuu`. `usb` (uuu's USB path, from `uuu -lsusb`, to pick the board), `gadget` (U-Boot's USB controller, default 0), `mmc` (default 0), `bootloader` (default false: also write `imx-boot` to the eMMC's `boot0` and boot from it; a broken U-Boot needs serial download by hand), `timeout` (default 900), `device_timeout` (default 30). Needs `uuu` and its udev rule (`uuu -udev`) |
-| flash | `recovery` | Linux boards whose U-Boot has no USB (decision 0012, amendment 1): stops U-Boot on the station's console, starts the recovery Linux (`jigworks-recovery`, see `examples/yocto-qemu`) from the eMMC's last blocks, and writes the disk image over SSH on its USB network link, then checks the `.bmap`'s ranges. `usb` (the bench host's USB path of the board's device port, e.g. `1-1.2`), `recovery_block` (first 512-byte block of the recovery FIT on the eMMC; images that would reach it are refused), `recovery_blocks` (blocks U-Boot reads, default `0x30000`), `mmc` (default 0), `device` (default `/dev/mmcblk0`), `timeout` (default 900). Needs `ssh` |
+| flash | `recovery` | Linux boards whose U-Boot has no USB (decision 0012, amendment 1): stops U-Boot on the station's console, starts the recovery Linux (`hillab-recovery`, see `examples/yocto-qemu`) from the eMMC's last blocks, and writes the disk image over SSH on its USB network link, then checks the `.bmap`'s ranges. `usb` (the bench host's USB path of the board's device port, e.g. `1-1.2`), `recovery_block` (first 512-byte block of the recovery FIT on the eMMC; images that would reach it are refused), `recovery_blocks` (blocks U-Boot reads, default `0x30000`), `mmc` (default 0), `device` (default `/dev/mmcblk0`), `timeout` (default 900). Needs `ssh` |
 | console | `serial` | `port` (see [Serial ports](#serial-ports)), `baud` |
 | console | `rtt` | Experimental (decision 0028). SEGGER RTT through the board's debug probe, with pyOCD: for firmware whose console is RTT (Zephyr: `-S rtt-console`, with `CONFIG_UART_CONSOLE=n`). `target` (pyOCD's name: `nrf52840`, `mcxa153`), `probe` (pyOCD's unique id; default: the device's `serial`, a J-Link's without leading zeros), `channel` (default 0), `frequency` (SWD clock, Hz). It finds the control block by scanning RAM and attaches again after every flash, reset and power cycle; output written before that stays in the channel's buffer. It lets go of the probe while the board is off and while a flash driver on the same probe runs. J-Link probes need SEGGER's J-Link software (pyOCD reaches it through `pylink-square`, which it installs) |
-| gpio | `gpiod` | `chip` (default `gpiochip0`), `lines` (below). Linux, libgpiod v2 (`jigworks[hardware]` installs the bindings); the user needs access to `/dev/gpiochip*` (the `gpio` group on Raspberry Pi OS) |
-| meter (instrument) | `ppk2` | `port` (default: the first PPK2; `usb:<serial>` works), `mode` (`ampere`, in series with the board's supply, default; or `source`, the PPK2 powers the board), `voltage` (source voltage, and the VDD level in ampere mode; default `3.0V`). Needs `ppk2-api` (`jigworks[hardware]`) |
-| meter (instrument) | `ina219` | `shunt` (ohms, default 0.1, the module's own: too coarse for sleep currents; see the [bench guide](bench-guide.md#a-current-meter)), `bus` (I2C bus number, default 1), `address` (default `0x40`), `range` (`40mV`, `80mV`, `160mV`, `320mV` across the shunt; default `40mV`), `average` (conversions per reading, 1..128; default 1, at most ~1.9 kHz), `offset` (a current subtracted from every reading, like `3uA`: the chip's zero error, read with the board unpowered). Linux; needs `smbus2` (`jigworks[hardware]`) |
+| gpio | `gpiod` | `chip` (default `gpiochip0`), `lines` (below). Linux, libgpiod v2 (`hillab[hardware]` installs the bindings); the user needs access to `/dev/gpiochip*` (the `gpio` group on Raspberry Pi OS) |
+| meter (instrument) | `ppk2` | `port` (default: the first PPK2; `usb:<serial>` works), `mode` (`ampere`, in series with the board's supply, default; or `source`, the PPK2 powers the board), `voltage` (source voltage, and the VDD level in ampere mode; default `3.0V`). Needs `ppk2-api` (`hillab[hardware]`) |
+| meter (instrument) | `ina219` | `shunt` (ohms, default 0.1, the module's own: too coarse for sleep currents; see the [bench guide](bench-guide.md#a-current-meter)), `bus` (I2C bus number, default 1), `address` (default `0x40`), `range` (`40mV`, `80mV`, `160mV`, `320mV` across the shunt; default `40mV`), `average` (conversions per reading, 1..128; default 1, at most ~1.9 kHz), `offset` (a current subtracted from every reading, like `3uA`: the chip's zero error, read with the board unpowered). Linux; needs `smbus2` (`hillab[hardware]`) |
 | any | `fake` | `board`, `state_dir`: scriptable fake for tests (see `station/drivers/fake.py`). gpio: `lines`, `echo` (`{out_line: in_line}`: the "firmware" copies one to the other), `echo_delay`. meter: the board state's `current` (or `currents` keyed by an image substring), 0 while off; `noise` |
 
 ### gpio
@@ -115,14 +115,14 @@ eFuse MAC), otherwise the probe serial.
 `health.quarantine_threshold`, quarantines it. Only the station's own faults count toward that
 rate: a diagnosis's scope is `board` (the device) or `bench` (power, hub, cable, tools); a
 `link` fault (its agent unreachable or stopping) counts against the agent instead, so a dropped
-network can't quarantine a healthy board ([decision 0024](decisions/0024-flaky-tests.md)). `jigworks lab requalify <station>` runs
+network can't quarantine a healthy board ([decision 0024](decisions/0024-flaky-tests.md)). `hillab lab requalify <station>` runs
 `health.requalify_cycles` canary cycles that must all pass to return it to `ready`.
 
 After every job and lease, a station with a canary is reflashed with it
 (`health.reflash_after_job`); a failed reflash makes it `suspect`.
-`jigworks lab drain <station>` takes a station out of scheduling (`drained`; a busy station
-finishes its job or lease first) and `jigworks lab undrain` returns it.
-`jigworks lab lease` holds a station for a person (`leased`) until they exit, their `--for` time
+`hillab lab drain <station>` takes a station out of scheduling (`drained`; a busy station
+finishes its job or lease first) and `hillab lab undrain` returns it.
+`hillab lab lease` holds a station for a person (`leased`) until they exit, their `--for` time
 runs out, or the shell stops sending heartbeats.
 
 ## Serial ports
@@ -136,7 +136,7 @@ A `port` (serial console, esptool) can be:
 | A path | `/dev/serial/by-id/usb-SEGGER_J-Link_000683612121-if00` | Linux by-id names are stable too; macOS has no `/dev/serial/by-id`, and its `/dev/cu.usbmodem...` names depend on the USB port |
 | A pyserial URL | `socket://bench:4000`, `rfc2217://bench:4000` | A console on the network |
 
-`usb:` works on Linux and macOS alike, so one inventory can move between hosts. `jigworks lab
+`usb:` works on Linux and macOS alike, so one inventory can move between hosts. `hillab lab
 check` shows what each port resolved to.
 
 

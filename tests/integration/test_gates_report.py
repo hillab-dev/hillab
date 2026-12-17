@@ -5,12 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from jigworks import plugins
-from jigworks.home import Config, HealthConfig
-from jigworks.plan.compile import Filters
-from jigworks.records.index import Index
-from jigworks.sched.engine import Engine, RunRequest
-from jigworks.station.drivers.fake import FakeBoard
+from hillab import plugins
+from hillab.home import Config, HealthConfig
+from hillab.plan.compile import Filters
+from hillab.records.index import Index
+from hillab.sched.engine import Engine, RunRequest
+from hillab.station.drivers.fake import FakeBoard
 
 GATES = """\
 gates:
@@ -44,7 +44,7 @@ def commit(project: Path, msg: str) -> None:
 
 
 def setup(project: Path) -> None:
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(plan.read_text() + GATES)
     git(project, "init", "-q", "-b", "main")
     commit(project, "one")
@@ -74,11 +74,11 @@ def test_rom_growth_gate_and_report(project, home, fake_lab, monkeypatch):
 
     # git notes travel with the commit (the gitnotes plug-in's; without it, none is written)
     if plugins.get("gitnotes") is not None:
-        note = git(project, "notes", "--ref=jigworks", "show", "HEAD")
-        assert "jigworks failed" in note and "gate rom-growth: failed" in note
+        note = git(project, "notes", "--ref=hillab", "show", "HEAD")
+        assert "hillab failed" in note and "gate rom-growth: failed" in note
     else:
         with pytest.raises(subprocess.CalledProcessError):
-            git(project, "notes", "--ref=jigworks", "show", "HEAD")
+            git(project, "notes", "--ref=hillab", "show", "HEAD")
 
     # the report shows why
     report = home.report_dir
@@ -118,7 +118,7 @@ def test_new_vs_persistent_failure(project, home, fake_lab, monkeypatch):
 def test_report_cli_rebuilds_index(project, home, fake_lab, tmp_path):
     from typer.testing import CliRunner
 
-    from jigworks.cli import app
+    from hillab.cli import app
 
     setup(project)
     run(project, home, fake_lab, filters=Filters(tests=["unit"]))
@@ -137,10 +137,10 @@ def test_the_report_shows_stored_flakiness_mutes_and_every_attempt(
     a muted failure, and renders the earlier attempts of a retried job."""
     from datetime import UTC, datetime, timedelta
 
-    from jigworks.report.generate import generate
+    from hillab.report.generate import generate
 
     setup(project)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     until = (datetime.now(UTC).date() + timedelta(days=7)).isoformat()
     plan.write_text(
         plan.read_text().replace('args: ["', 'retries: 1\n    args: ["', 1)
@@ -167,7 +167,7 @@ def test_the_report_shows_stored_flakiness_mutes_and_every_attempt(
 
 
 SWEEP_TEST = """\
-from jigworks import Measurement, measures, phase, test
+from hillab import Measurement, measures, phase, test
 
 
 @phase
@@ -183,11 +183,11 @@ test = test("sweep", [sweep])
 
 def test_the_report_tables_a_dimensioned_measurement(project, home, fake_lab, tmp_path):
     """Decision 0025: one row per point, each with its verdict."""
-    from jigworks.report.generate import generate
+    from hillab.report.generate import generate
 
     setup(project)
     (project / "tests" / "sweep.py").write_text(SWEEP_TEST)
-    plan = project / "jigworks.yaml"
+    plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text().replace(
             "tests:\n",
