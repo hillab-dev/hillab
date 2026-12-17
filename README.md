@@ -45,8 +45,10 @@ coordinator and no other services.
 * A supported board on USB: an nRF52840 DK (also needs [nrfutil](https://www.nordicsemi.com/Products/Development-tools/nRF-Util)
   with its `device` command, and SEGGER J-Link) or an ESP32 DevKitC. Tool installs, permissions
   and pitfalls: the [bench guide](https://jigworks-dev.github.io/jigworks/bench-guide/).
-* Optional: `qemu-system-arm` for the emulated test, and a USB hub that switches per-port
-  power for power-cycling ([bench guide](https://jigworks-dev.github.io/jigworks/bench-guide/#usb-hub-power-switching)).
+* Optional: `qemu-system-arm` and the SDK's Arm toolchain (`west sdk install -t
+  arm-zephyr-eabi`) for the emulated test `init` adds on `qemu_cortex_m3`, whatever your board;
+  without them, delete its `emu` variant from `jigworks.yaml`, or it fails the gate. And a USB
+  hub that switches per-port power for power-cycling ([bench guide](https://jigworks-dev.github.io/jigworks/bench-guide/#usb-hub-power-switching)).
 
 ```sh
 # install into the same Python environment as west

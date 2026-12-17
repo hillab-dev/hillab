@@ -168,8 +168,20 @@ the daemon, `status`, `run` through the daemon and `token create` worked as writ
 Fixed from it: a station still holding the template's `CHANGE-ME` was tried three times as
 `device_gone` and its fault rate raised; it is now `bad_config`, naming what to fill in. Not
 ours: Zephyr's guide runs `west zephyr-export` before `west packages pip --install`, which it
-needs (`jsonschema`); `west build` works without it. The board half of the walk and the clean
-macOS user are still to do.
+needs (`jsonschema`); `west build` works without it.
+
+The board half, on the Pi with its two ESP32-C3 DevKitCs (drained on the coordinator meanwhile):
+a fresh home, venv and Zephyr workspace (shallow, only `hal_espressif`, for the Pi's disk; the
+system packages were already there), then the README from `pip install` on. `init` found both
+boards and their hub ports; `check` placed the board job on them; `lab check` proved each
+board's wiring by switching its port; the hardware test passed here, with `--only hardware`,
+and through a daemon. The QEMU build failed for want of the `cmsis_6` module the trimmed
+workspace left out. Fixed from it: the README now says the emulated test `init` adds needs
+the Arm toolchain and QEMU, and how to drop it. Learned: a second Jigworks on a bench host
+switches off the ports its inventory says it powers when it tears down, drained or not on the
+coordinator; the walk's teardown left both ESP32-C3s off until they were switched back on.
+Also: both ESP32-C3s sit on switchable ports (hub 1-1.2, ports 2 and 3) though the bench's
+inventory gives them no power control. The clean macOS user is still to do.
 
 ### Criterion 9 (Dec 17 2026)
 
