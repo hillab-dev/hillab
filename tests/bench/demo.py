@@ -239,9 +239,8 @@ def console(args: argparse.Namespace, facts: dict) -> None:
         time.sleep(3)
         subprocess.run([JIGWORKS, "lab", "reset", sid, *url], check=True, timeout=120)
         time.sleep(5)
-        assert con.stdin is not None
-        con.stdin.close()  # the console leaves a second after its input ends
-        out, _ = con.communicate(timeout=60)
+        # no more input: the console leaves a second after its input ends
+        out, _ = con.communicate(input=b"", timeout=60)
         text = out.decode(errors="replace")
         facts["console"] = {"station": sid, "bytes": len(out), "tail": text[-300:]}
         if len(text.strip()) < 10:
@@ -260,7 +259,8 @@ def requalify(co: Coordinator, sid: str | None, facts: dict) -> None:
     facts["cut_station_state"] = state
     if state != "ready":
         say(f"requalifying {sid} ({state})")
-        co.call("POST", f"/stations/{sid}/requalify", {}, timeout=600)
+        # station ids go in a path with ~ for / (the API's form)
+        co.call("POST", f"/stations/{sid.replace('/', '~')}/requalify", {}, timeout=600)
 
 
 def main() -> int:
@@ -296,7 +296,11 @@ def main() -> int:
             check_actions(args, gh_id, facts)
             console(args, facts)
         finally:
-            requalify(co, facts.get("cut_station"), facts)
+            try:
+                requalify(co, facts.get("cut_station"), facts)
+            except Exception as e:  # never hide the step that failed before it
+                facts["requalify_error"] = repr(e)
+                say(f"couldn't requalify {facts.get('cut_station')}: {e!r}")
         facts["ok"] = True
         say(f"demo passed: {facts['report']}")
         return 0
