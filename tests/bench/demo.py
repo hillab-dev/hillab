@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from jigworks.cli.submit import Coordinator
+from jigworks.cli.submit import Coordinator, Unreachable
 from jigworks.sched.client import credential_for
 
 JIGWORKS = shutil.which("jigworks") or str(Path(sys.executable).with_name("jigworks"))
@@ -117,7 +117,15 @@ def follow(args: argparse.Namespace, co: Coordinator, run_id: str, facts: dict) 
     after, cut = 0, None
     deadline = time.monotonic() + args.run_timeout
     while time.monotonic() < deadline:
-        page = co.call("GET", f"/runs/{run_id}/events?after={after}&wait=25", timeout=40)
+        try:
+            page = co.call("GET", f"/runs/{run_id}/events?after={after}&wait=25", timeout=40)
+        except Unreachable as e:
+            # One lost long-poll (the public endpoint stalls now and then) isn't the demo's
+            # failure: note it and ask again from the same point.
+            facts["lost_reads"] = facts.get("lost_reads", 0) + 1
+            say(f"lost an event read ({e}); asking again")
+            time.sleep(5)
+            continue
         after = page["next"]
         for ev in page["events"]:
             d = ev["data"]
