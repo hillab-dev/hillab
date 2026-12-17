@@ -483,6 +483,11 @@ class StationBook:
             }
             old = i.state
             i.state = new
+            if event == "requalify_pass":
+                # every cycle passed: a fresh verdict on the board. Its old fault rate would
+                # quarantine it again on its next fault (found on the bench, M6: a requalified
+                # nRF52840 went back to quarantine on the next pulled cable)
+                i.health = 0.0
             if self.on_state_change is not None and old != new:
                 self.on_state_change(sid, old, new, detail)
             if new == "quarantined" and old != new:

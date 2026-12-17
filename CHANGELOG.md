@@ -218,6 +218,9 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   and answered `413`: FastAPI read a whole JSON body before checking the caller's token. The
   station proxy reads at most 1 MiB of a body it refuses. Its artifact uploads keep their own
   cap and are streamed (decision 0027).
+- A requalified station's fault rate starts again from zero: it kept the rate from before, so
+  one more fault quarantined a board that had just passed every canary cycle (found on the
+  bench, M6).
 - Two attempts sending the same image to one worker at once both get it: the worker answered
   the second without reading its body, which reset the connection, and the attempt was
   `broken` (found on the bench, M6). A worker that fails a test's attempt now counts against

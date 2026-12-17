@@ -97,7 +97,8 @@ also covers `/healthz`, `/readyz` and `jigworks health`.
 
 Check on it with `jigworks status`, `jigworks lab list` and the report. A station that keeps
 failing is quarantined (and announced, if `notify` is set); `jigworks lab requalify <station>`
-returns it once fixed.
+returns it once fixed. Requalifying runs the canary `requalify_cycles` times; when every cycle
+passes, the station is `ready` and its fault rate starts again from zero.
 
 ## The API, tokens and TLS
 

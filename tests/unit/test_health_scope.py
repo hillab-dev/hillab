@@ -97,3 +97,16 @@ def test_a_worker_that_failed_its_job_leaves_the_board_healthy(fake_lab, tmp_pat
         finish(b, sid, rec)
         b.info[sid].state = "ready"
     assert b.info[sid].health == 0.0
+
+
+def test_a_requalified_station_starts_over(fake_lab, tmp_path):
+    """Requalified (every canary cycle passed) is a fresh verdict: one fault after it doesn't
+    quarantine the board again on the rate from before (bench, M6)."""
+    b = book(fake_lab, tmp_path)
+    sid = "fake-bench/nrf-a"
+    for job in ("j1", "j2", "j3"):
+        finish(b, sid, record("device_gone", job))
+    assert b.info[sid].state == "quarantined" and b.info[sid].health > 0.5
+    b.set_state(sid, "requalify_pass", "3 canary cycles passed")
+    assert (b.info[sid].state, b.info[sid].health) == ("ready", 0.0)
+    assert finish(b, sid, record("device_gone", "j4")) == "suspect"  # not quarantined again
