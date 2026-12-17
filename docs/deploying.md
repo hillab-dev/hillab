@@ -62,7 +62,7 @@ Podman takes the same commands. Notes:
 * **Publish on the host's loopback** (`-p 127.0.0.1:8470:8470`) and put a proxy in front
   ([below](#https-and-webhooks)). The daemon sees the proxy's address; set
   `FORWARDED_ALLOW_IPS` to it (an address or a network such as `172.30.47.0/24`) so the audit
-  log and rate limits see the clients'. Networks need a recent uvicorn (checked with 0.55, as
+  log and its rate limits see the clients'. Networks need a recent uvicorn (checked with 0.55, as
   the image installs); an old one takes addresses only.
 * **The index**: without `JIGWORKS_INDEX_URL` (or `JIGWORKS_INDEX_URL_FILE`, a file holding the
   URL) it's SQLite in the volume. PostgreSQL is the production choice.
@@ -177,9 +177,7 @@ Unix socket and the TCP listener. They return status codes and codes only, never
 | `audit` | The audit log is on but can't be written (full disk, wrong owner) |
 
 `jigworks health` asks over the Unix socket and exits 0 or 1; `--ready` asks `/readyz`,
-`--url https://ci.example.com` another coordinator, | `--with-artifacts` | Also `artifacts/` (build outputs; large, and rebuilt by rerunning) |
-| `--json` | The file's `path`, its file and run counts, the runs `queued`, the index's `counts` (and `counts_before`), what was left out and any warnings |
-prints the answer.
+`--url https://ci.example.com` another coordinator, and prints the answer.
 
 ## HTTPS and webhooks
 
@@ -249,7 +247,7 @@ this is what the coordinator does about callers it doesn't know (decision 0027):
 * **`/hooks` refuses with one answer** whether the repo is unknown, has no `webhook_secret` or
   the signature is wrong; the coordinator's log says which.
 * **Tokens, sessions, grants and device codes are 256-bit random**, compared in constant time.
-  There's no rate limit: guessing one isn't feasible.
+  Requests aren't rate-limited (only the audit log's events are): guessing one isn't feasible.
 * **Starting a login needs no credential**, so a full table of pending logins drops the oldest
   rather than refusing new ones.
 
@@ -285,6 +283,7 @@ and last line's hash, and a sha256 per file.
 | `-o -` | To stdout, for a pipe (refused on a terminal) |
 | `--no-secrets` | Leave out the secrets' values (`secrets/*/*.value`); the manifest says so. Set them again after a restore. Everything else stays in: tokens' hashes, agents' keys, login pins and `config.yaml`, which warns (on stderr and in the manifest) if it holds a credential itself rather than `env:NAME` |
 | `--with-artifacts` | Also `artifacts/` (build outputs; large, and rebuilt by rerunning) |
+| `--json` | The file's `path`, its file and run counts, what was left out and any warnings |
 
 Never in a backup: the index (it's derived, and a dump would bring back another machine's
 queue and leases: a restore rebuilds it), sockets, locks, caches, `work/`. A backup holds

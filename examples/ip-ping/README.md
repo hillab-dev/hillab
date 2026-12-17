@@ -9,7 +9,7 @@ own (a bridge and a TAP per node, in a user namespace) and gives each its MAC an
   shell.
 * **`lossy`**: the same with 50 ms of delay and 20% loss on the link, each direction.
 
-Linux only, with the network helper installed once (`sudo jigworks netns install`; see
+Linux only, with the network helper installed once (`sudo $(which jigworks) netns install`; see
 [operating.md](../../docs/operating.md#simulated-networks)).
 
 ```sh

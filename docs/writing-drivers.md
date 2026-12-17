@@ -62,7 +62,9 @@ class RelayPower:
 * **Settings are the constructor's keyword arguments.** Jigworks checks an inventory's settings
   against them when it loads: a bad value or a missing setting stops it loading, with the
   station, driver and setting named; a setting the driver doesn't have is ignored with a
-  warning. For a richer schema, give the class a `Settings` pydantic model instead.
+  warning. For a richer schema, give the class a `Settings` pydantic model instead; give it
+  `model_config = ConfigDict(extra="forbid")` to keep that warning, or an unknown setting
+  reaches the constructor and the driver fails to open (`bad_config`).
 * **What Jigworks passes besides settings:** `actions` (the action log every attempt keeps;
   track each operation in it), `exec_` (runs a tool and returns its output; tests replace it),
   `log_path` (a console's log file) and `serial` (the device's serial number), each only if the

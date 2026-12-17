@@ -30,7 +30,7 @@ def test_a_body_too_large_is_refused_before_anything_reads_it(api, monkeypatch):
     big = b"x" * (limits.MAX_BODY + 1)
     # said in its Content-Length: refused without a read, credentials or not
     r = api.post("/runs", content=big, headers={"Content-Type": "application/json"})
-    assert r.status_code == 413 and r.json()["error"]["code"] == "too_large"
+    assert r.status_code == 413 and r.json()["error"].startswith("too_large: ")
     # said only by what it sends (chunked): refused once it passes the cap
     r = api.post("/submit", content=iter([big[: limits.MAX_BODY], b"xx"]))
     assert r.status_code == 413

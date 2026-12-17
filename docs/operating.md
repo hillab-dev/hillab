@@ -103,7 +103,8 @@ passes, the station is `ready` and its fault rate starts again from zero.
 ## The API, tokens and TLS
 
 The Unix socket needs no token: anyone who can open it is the daemon's user. The TCP listener
-(`api.listen`) is off until you set it, and every request on it needs a token:
+(`api.listen`) is off until you set it, and a request on it needs a token or a person's
+login session ([what answers without one](deploying.md#exposing-the-whole-api)):
 
 ```sh
 jigworks token create ci -s submit -s read     # the secret is printed once
@@ -119,7 +120,8 @@ jigworks token revoke <id-or-name>
 | `agent` | A bench host's `jigworks agent` |
 | `admin` | Everything |
 
-The [API reference](api.md) lists every call and its scope.
+The [API reference](api.md) lists every call and its scope, except the dashboard's pages, the
+agents' tunnel and the station proxy, which it points to.
 
 ### Labs and who may use them
 

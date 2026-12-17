@@ -2,7 +2,8 @@
 
 The daemon (the **coordinator**) doesn't have to sit next to the boards. Run `jigworks agent` on
 each bench host; it registers its stations with the coordinator, which schedules them like its
-own. Builds and test code run on the coordinator; every driver call (power, flash, reset) goes to
+own. Builds and test code run on the coordinator, or on a [worker](#workers-decision-0015);
+every driver call (power, flash, reset) goes to
 the agent over HTTP and the console streams back over a WebSocket. A test can't tell a remote
 station from a local one: same handle, same errors, same records (decision D20).
 
@@ -112,7 +113,8 @@ jigworks agent --builds yocto --home ~/jw --coordinator http://ci-host:8780
 
 * The coordinator sends every build of an offered system to a connected agent that offers it,
   preferring one that already holds that build's work dir (a Yocto rebuild there takes minutes,
-  not hours), and builds locally when none is connected.
+  not hours), and builds locally when none is connected (with `execution.local: false`, it
+  waits for one instead; [below](#workers-decision-0015)).
 * It sends the plan's directory as a tarball (its git-tracked and untracked-but-not-ignored
   files; once per content, by hash). The agent unpacks it, builds in its own home (store, work
   dirs, Yocto caches) with its own `config.yaml` limits (`builds: {cpus, memory}`), and keeps
@@ -217,7 +219,7 @@ container), and an `ip` medium gets `NET_ADMIN` in the sandbox's own network nam
 
 ## Timing across the network (decision D20)
 
-Test code runs on the coordinator, so a test that times two console lines with `t.clock()` would
+Test code runs on the coordinator or a worker, not on the bench host, so a test that times two console lines with `t.clock()` would
 measure the network too. The agent stamps every console chunk with the time it left the board,
 and the coordinator replays chunks with their original spacing, 250 ms late (a jitter buffer).
 Timing between console lines then matches the bench host to within a few milliseconds, as long as

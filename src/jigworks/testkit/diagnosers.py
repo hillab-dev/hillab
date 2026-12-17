@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 from jigworks.records.models import DiagnosisRecord
 from jigworks.station.drivers.base import DeviceGone, DriverError, ExpectTimeout
+from jigworks.station.linux import BootFailed
 
 # driver error code -> (diagnosis code, kind)
 STATION_CODES: dict[str, tuple[str, str]] = {
@@ -99,6 +100,10 @@ def diagnose_exception(
     err: BaseException, phase: str, phase_kind: str, console_ever_spoke: bool
 ) -> DiagnosisRecord:
     """Built-in diagnosis of an exception raised by a phase."""
+    if isinstance(err, BootFailed):
+        # A Linux boot step that didn't come (dut.boot_to_shell): the lab's, as in ptest, so
+        # the job is retried elsewhere and the step's code is kept.
+        return DiagnosisRecord(code=err.code, kind="station", message=str(err), phase=phase)
     if isinstance(err, ExpectTimeout):
         if not err.received_any and not console_ever_spoke:
             return DiagnosisRecord(

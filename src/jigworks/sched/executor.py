@@ -42,8 +42,10 @@ class AttemptResult:
 def station_teardown(station: Station, attachments: Path | None) -> tuple[bool, str, str | None]:
     """Stop captures, power off (or reset when there's no power control), release handles.
     (ok, message, the error code when it failed on one: ``agent_unreachable`` is the link's)."""
-    from jigworks.station.handle import open_station
+    from jigworks.station.handle import open_station, placeholders
 
+    if placeholders(station):  # never opened: the attempt was refused as bad_config
+        return True, "nothing to tear down: the inventory isn't filled in", None
     if station.agent is not None:
         from jigworks.remote.client import remote_teardown
 

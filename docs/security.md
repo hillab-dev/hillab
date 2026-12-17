@@ -103,9 +103,10 @@ After every job and lease, stations with a canary are reflashed with it
 ## The daemon and its API
 
 * The API is a Unix socket readable only by its owner (mode 0600). The TCP listener
-  (`api.listen`) is off by default; when on, every request needs a token (`jigworks token`),
-  stored hashed in `tokens.json` (mode 0600) with scopes `read`, `submit`, `lab`, `admin`. It
-  speaks plain HTTP: put TLS in front with a reverse proxy (e.g. Caddy) if it leaves the host.
+  (`api.listen`) is off by default; when on, a request needs a token (`jigworks token`),
+  stored hashed in `tokens.json` (mode 0600) with scopes `read`, `submit`, `lab`, `agent`,
+  `admin`, or a person's login session. What answers without one is listed in
+  [Deploying](deploying.md#exposing-the-whole-api). It speaks plain HTTP: put TLS in front with a reverse proxy (e.g. Caddy) if it leaves the host.
 * Over TCP a run can only be of a repo in `config.yaml`, never a URL or local path the caller
   names: either would be code the daemon runs. Callers never choose a run's trust.
 * `lab` scope: requalify, drain, leases, overrides, approvals, repro.
@@ -125,12 +126,13 @@ After every job and lease, stations with a canary are reflashed with it
 
 * People log in through GitHub or an OIDC provider, only if `auth:` is configured, and only
   those on the provider's allow-list. A person who logs in has no rights until a role in
-  `config.yaml` gives them some, reads included. Approve, override, secrets, sessions and the
-  audit log need a login in the last hour (`auth.fresh`). See
+  `config.yaml` gives them some, reads included. Approve, override, secrets, sessions, tokens and
+  the audit log need a login in the last hour (`auth.fresh`). See
   [Logging in and roles](identity.md).
 * Sessions are stored hashed and revoked on the next request. Starting a CLI login needs no
-  authentication (RFC 8628): a flood of starts can block new logins for up to 10 minutes, since
-  pending logins are capped at 1,000. Existing sessions and tokens keep working.
+  authentication (RFC 8628): pending logins are capped at 10,000, and past that the oldest is
+  dropped: a flood can cut short a login in progress, never block a new one. Existing sessions
+  and tokens keep working.
 * A person or token that may lease in a lab can heartbeat or end another holder's lease there.
 * Secrets go only to trusted runs of a configured repo, never to untrusted or approved runs or a
   sandbox, checked by the coordinator twice and by the worker. Redaction catches accidents, not
@@ -142,8 +144,8 @@ After every job and lease, stations with a canary are reflashed with it
   override is recorded with the run's labs, so an admin of any of them can read it. The config
   digest at each start shows no secret: literal secrets in it are HMACed with a key only the
   daemon reads (`audit/digest.key`, 0600), so a changed secret is a `config.changed` but the
-  digest can't be used to test guesses. Failed logins and other events without a person are
-  rate-limited per client address (or run, lease, station). Behind a reverse proxy on another
+  digest can't be used to test guesses. Failed logins and other audit events without a person
+  are rate-limited in the log per client address (or run, lease, station). Behind a reverse proxy on another
   host, that address is the proxy's, and one client can use up the others' budget, unless the
   daemon trusts the proxy's `X-Forwarded-For`: set `FORWARDED_ALLOW_IPS` to the proxy's address
   in the daemon's environment (uvicorn's setting; the default trusts only 127.0.0.1 and ::1).

@@ -58,3 +58,11 @@ def test_one_of_a_repo_or_a_plan_root(tmp_path: Path, submitted, args):
     r = CliRunner().invoke(cli_app, ["enqueue", *args, "--home", str(home.root)])
     assert r.exit_code == 2
     assert not submitted
+
+
+def test_run_exits_as_documented_whether_it_ran_here_or_on_the_daemon():
+    """README: 0 passed, 1 failed, 3 incomplete, 2 a run that never started (a daemon's run of a
+    bad plan ends `error`, as a local one exits 2)."""
+    from jigworks.cli.run import _exit_code
+
+    assert [_exit_code(o) for o in ("passed", "failed", "incomplete", "error")] == [0, 1, 3, 2]

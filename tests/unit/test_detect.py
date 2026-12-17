@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+import pytest
 from ruamel.yaml import YAML
 
 from jigworks.cli.init import render_stations
@@ -122,3 +123,25 @@ def test_no_board_found_says_what_to_check(tmp_path):
     assert "nrfutil device list" in msg and "jigworks init --force" in msg
     _, [msg] = render_stations("esp32c3_devkitc/esp32c3", det)
     assert "/dev/serial/by-id/" in msg
+
+
+def test_a_template_left_unfilled_is_the_inventorys_fault_not_the_boards(tmp_path):
+    """Found walking the quickstart: `jigworks run` before filling in `init`'s template tried
+    the board three times as `device_gone` and raised its fault rate. It is `bad_config`: the
+    test's setup, not retried, and nothing to tear down."""
+    from jigworks.sched.executor import station_teardown
+    from jigworks.station.drivers.base import DriverError
+    from jigworks.station.handle import open_station, placeholders
+    from jigworks.testkit.diagnosers import diagnose_exception
+
+    text, _ = render_stations("nrf52840dk/nrf52840", None)
+    (tmp_path / "lab").mkdir()
+    (tmp_path / "lab" / "stations.yaml").write_text(text)
+    (st,) = Inventory.load(tmp_path / "lab").stations
+    assert placeholders(st)  # the probe's serial and the console port, at least
+    with pytest.raises(DriverError) as e:
+        open_station(st)
+    assert e.value.code == "bad_config" and "CHANGE-ME" in str(e.value)
+    assert diagnose_exception(e.value, "open", "setup", False).kind == "test"
+    ok, _msg, code = station_teardown(st, None)
+    assert ok and code is None

@@ -87,11 +87,13 @@ stations:
   built by the example (`jigworks-recovery`) and written to the board once, by hand. See the
   [inventory format](inventory-format.md) for each driver's settings.
 * **Booting it.** A power cycle, then one boot sequence for every Linux target, each step with
-  its own timeout and diagnosis: U-Boot (`bootloader_timeout`), the kernel (`kernel_panic` at
-  any point), a login prompt (`login_timeout`), a root shell (`shell_timeout`), SSH
-  (`ssh_unreachable`); a board that restarts mid-boot is `unexpected_reset`, and a missing USB
-  network link `network_setup_failed`. Every one is the lab's: the job is `broken` and retried
-  elsewhere, never `failed`. Images log `root` in without a password (`empty-root-password`).
+  its own timeout and diagnosis: U-Boot (`bootloader_timeout`), the kernel (`kernel_timeout`
+  when QEMU starts none, `kernel_panic` at any point), a login prompt (`login_timeout`), a root
+  shell (`shell_timeout`), SSH (`ssh_unreachable`); a board that restarts mid-boot is
+  `unexpected_reset`, and a missing USB network link `network_setup_failed`. Every one is the
+  lab's, in ptest, oeqa and a pytest test's `dut.boot_to_shell()` alike: the job is `broken` and
+  retried elsewhere, never `failed`. Once the board is up, a `dut.shell` command that doesn't
+  finish (`shell_timeout`), or fails under `run_ok` (`command_failed`), is the test's: `failed`. Images log `root` in without a password (`empty-root-password`).
 * **The canary** is a known-good image: written and booted to a login prompt to qualify the
   station, and written back after every job, so the next job starts from known software.
 * **Power** must cut the board itself (here a hub port feeding its power input), not its

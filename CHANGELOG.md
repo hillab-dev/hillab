@@ -209,15 +209,30 @@ hardware loop; the CI service is optional and pluggable). M0: the docs say what 
   match the code: the new identity and stance on upstreams (Labgrid added), "Target" for every
   build system, what is built versus designed for drivers, media, Linux boards, flaky tests,
   known issues and categories, and a README command table that lists every command.
+- Criterion 9's review (M6): the API reference names what answers without a token, the body
+  cap and optional bodies; security, operating, deploying, remote agents, concept mapping,
+  adopting, plan format (variant keys, `secrets`, the `submit` event), record format, Linux
+  boards, writing drivers, the bench guide and the demo checklist corrected where they had
+  drifted from the code.
 - The drift audit (`docs/audits/`), its bench evidence (`docs/evidence/`), decision 0019 and
   the Phase 4 plan.
 
 ### Fixed
 
 - Over TCP, request bodies are capped (1 MiB; 5 MiB for `/hooks`) before anything reads them,
-  and answered `413`: FastAPI read a whole JSON body before checking the caller's token. The
+  and answered `413` with the API's usual `{"error": "too_large: ..."}`: FastAPI read a whole JSON body before checking the caller's token. The
   station proxy reads at most 1 MiB of a body it refuses. Its artifact uploads keep their own
   cap and are streamed (decision 0027).
+- A Linux boot that fails in a pytest test (`dut.boot_to_shell()`) is the lab's, as in ptest:
+  the step's code (`login_timeout`, `kernel_panic`, ...) is a station diagnosis, so the job is
+  retried on a sibling and counts against the board. It was `test_error`: `broken`, but never
+  retried and its step lost.
+- A station still holding `jigworks init`'s `CHANGE-ME` placeholders is refused as
+  `bad_config` (the test's setup), naming what to fill in, and has nothing to tear down. Running
+  before filling in the template tried the board three times as `device_gone` and raised its
+  fault rate (found walking the quickstart on a clean Ubuntu machine, M6).
+- `jigworks run` with a daemon exits `2` for a run that never started (a plan that doesn't
+  load), as it does without one; it exited `1`.
 - A requalified station's fault rate starts again from zero: it kept the rate from before, so
   one more fault quarantined a board that had just passed every canary cycle (found on the
   bench, M6).

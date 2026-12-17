@@ -277,6 +277,19 @@ def test_a_node_without_link_or_console_has_no_shell():
     assert (d.code, d.kind) == ("no_shell", "test")
 
 
+def test_a_boot_that_fails_in_a_test_is_the_labs_with_its_step():
+    """dut.boot_to_shell() in a pytest test: a missing step is a station diagnosis (retried
+    elsewhere, counted against the board), with the step's code, as in ptest."""
+    from jigworks.records.models import DiagnosisRecord
+    from jigworks.testkit.diagnosers import diagnose_exception, status_from
+
+    err = BootFailed("login_timeout", "no login prompt within 300s", "login")
+    d = diagnose_exception(err, "main", "main", True)
+    assert (d.code, d.kind) == ("login_timeout", "station")
+    assert status_from([d], any_failure=True) == "broken"
+    assert isinstance(d, DiagnosisRecord)
+
+
 @pytest.mark.parametrize("where", ["local", "remote"])
 def test_a_node_boots_to_its_shell_from_a_test(where):
     """``dut.boot_to_shell()``: what the ptest runner does, for a pytest test (decision 0027),

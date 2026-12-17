@@ -11,8 +11,8 @@ works for you; if it doesn't within an hour, that is the first thing we want to 
 * Zephyr (west + SDK) on the bench host, and a Zephyr app repo the host can `git clone`.
 * Supported boards: nRF52840 DK, nRF5340 DK and other J-Link/nrfutil boards via `west flash`,
   ESP32 family via `esptool`, CMSIS-DAP boards (FRDM-MCXA153) via `pyocd`, and the FRDM-IMX93
-  (Yocto) via `recovery`. There is no generic driver for other flash tools yet: adding one means
-  a change to Jigworks itself until drivers become plug-ins (Phase 4's M2).
+  (Yocto) via `recovery`. For another flash tool, power switch or instrument, a driver can come
+  from any installed package ([writing drivers](writing-drivers.md)).
 * Optional: two boards of the same kind (so a lab failure is retried on the other one), a
   canary image per station, `qemu-system-arm` for emulated tests.
 

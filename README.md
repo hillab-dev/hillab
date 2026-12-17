@@ -18,13 +18,13 @@ coordinator and no other services.
 * **Measurements, not just pass/fail.** Tests declare measurements with units and limits; ROM and
   RAM are tracked per target with regression gates.
 
-> **Status: pre-1.0, Phase 4 (the hardware loop) starting.** Zephyr, ESP-IDF and Yocto (kas).
+> **Status: pre-1.0, Phase 4 (the hardware loop) under way.** Zephyr, ESP-IDF and Yocto (kas).
 > Proven on a reference bench: nRF52840 DK, nRF5340 DK, ESP32-C3, FRDM-MCXA153 and one Linux
 > board (FRDM-IMX93), with power cuts, cable pulls and network cuts mid-test each reported
 > `broken`, and a 100-run soak across two labs. Drivers come from any installed package
 > ([writing drivers](https://jigworks-dev.github.io/jigworks/writing-drivers/)); the first outside one,
 > for a Shelly smart plug, is tested against a simulated plug. Not built yet: SD mux, boot-mode
-> control, laptop access to lab boards, muting flaky tests. `fastboot` and PPK2 are experimental (never run on hardware). An optional service layer
+> control. `fastboot` and PPK2 are experimental (never run on hardware). An optional service layer
 > (login and roles, secrets, audit log, fair share, S3, sandboxed workers) is in the box but not
 > needed. Anything may change before 1.0 ([decision 0019](https://jigworks-dev.github.io/jigworks/decisions/0019-hardware-loop-identity/),
 > [Phase 4 plan](https://jigworks-dev.github.io/jigworks/phase4_plan/)). Documentation:
@@ -66,7 +66,7 @@ board in first.
 
     ```sh
     jigworks check            # validates the plan, prints the job graph per event
-    jigworks lab check        # driver self-checks for every station
+    jigworks lab check        # driver self-checks, then power-cycles each board and flashes its canary
     ```
 
     Both say what's missing (a tool, a permission, the workspace) and how to fix it.
@@ -80,7 +80,7 @@ board in first.
     ```
 
     A first run takes a couple of minutes (builds). Exit codes: `0` passed, `1` failed,
-    `3` incomplete (only lab failures), `2` usage or plan error.
+    `3` incomplete (only lab failures), `2` usage or plan error (a run that never started).
 
 3. **Run on every push.** Add your repo to `~/.local/share/jigworks/config.yaml` and start the daemon:
 
@@ -119,7 +119,7 @@ board in first.
     ```
 
     `jigworks token create ci --scope submit --scope read` makes a token (scopes: `read`,
-    `submit`, `lab`, `admin`). Point your forge's push webhook at `/hooks` (GitHub, GitLab,
+    `submit`, `lab`, `agent`, `admin`). Point your forge's push webhook at `/hooks` (GitHub, GitLab,
     Forgejo and Gitea). Plan events with `cron` (`events.nightly: {cron: "0 2 * * *"}`) run on
     the default branch at those times. The API's OpenAPI document is
     [schemas/openapi.json](https://github.com/jigworks-dev/jigworks/blob/main/schemas/openapi.json).
@@ -394,7 +394,7 @@ The documentation site is **[jigworks-dev.github.io/jigworks](https://jigworks-d
 * [Plan format](https://jigworks-dev.github.io/jigworks/plan-format/) · [Inventory format](https://jigworks-dev.github.io/jigworks/inventory-format/) · [Record format](https://jigworks-dev.github.io/jigworks/record-format/)
 * [Bench guide](https://jigworks-dev.github.io/jigworks/bench-guide/) · [Remote stations](https://jigworks-dev.github.io/jigworks/remote-agent/) · [macOS](https://jigworks-dev.github.io/jigworks/macos/) · [Security and trust](https://jigworks-dev.github.io/jigworks/security/) · [Adopting Jigworks](https://jigworks-dev.github.io/jigworks/adopting/)
 * [Operating Jigworks](https://jigworks-dev.github.io/jigworks/operating/) · [HTTP API reference](https://jigworks-dev.github.io/jigworks/api/) · [MCP server](https://jigworks-dev.github.io/jigworks/mcp/)
-* [Concept mapping to Jumpstarter, OpenHTF and Allure](https://jigworks-dev.github.io/jigworks/concept-mapping/)
+* [Concept mapping to Jumpstarter, Labgrid, OpenHTF and Allure](https://jigworks-dev.github.io/jigworks/concept-mapping/)
 * JSON Schemas for every format: [schemas/](https://github.com/jigworks-dev/jigworks/tree/main/schemas)
 * Decisions: [docs/decisions/](https://github.com/jigworks-dev/jigworks/tree/main/docs/decisions)
 

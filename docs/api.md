@@ -1,12 +1,21 @@
 # HTTP API reference
 
 The daemon serves this API on its Unix socket (`<home>/daemon.sock`; the CLI uses it, no token)
-and, with `api.listen` in `config.yaml`, on TCP, where every call except `/hooks`, `/healthz`
-and `/readyz` needs `Authorization: Bearer <token>` with the scope shown. A token with `admin`
-has every scope. Create tokens with `jigworks token create <name> -s <scope>`. Put TLS in front with a reverse
-proxy ([operating](operating.md)).
+and, with `api.listen` in `config.yaml`, on TCP, where a call needs `Authorization: Bearer <token>`
+with the scope shown, or a person's login session (its cookie or bearer;
+[identity](identity.md)). Without either: `/hooks` (verified by the webhook's secret),
+`/healthz`, `/readyz` and the login routes under `/auth`. A token with `admin` has every scope.
+Create tokens with `jigworks token create <name> -s <scope>`. Put TLS in front with a reverse
+proxy ([operating](operating.md); [deploying](deploying.md#exposing-the-whole-api) says what a
+public address exposes).
 
-Errors are JSON: `{"error": "..."}` with the HTTP status. Over TCP, `POST /runs` accepts only
+Not on this page: the dashboard's pages under `/ui` ([dashboard](dashboard.md)), the agents'
+tunnel (`/agents/{name}/tunnel`, a WebSocket; [remote agents](remote-agent.md)) and the station
+proxy that leases drive boards through ([remote access](remote-access.md)).
+
+Errors are JSON: `{"error": "..."}` with the HTTP status. Over TCP a request body may be at most
+1 MiB (5 MiB for `/hooks`; artifact uploads stream and aren't limited); a bigger one gets 413
+`too_large`. Over TCP, `POST /runs` accepts only
 the daemon's configured repos (`plan_root` and `inventory` are local-only), and `by` fields are
 replaced by the token's name.
 
@@ -16,7 +25,7 @@ with `python -m jigworks.plan.schema` and `python -m jigworks.api.reference > do
 | Scope | Allows |
 | --- | --- |
 | `read` | Runs, jobs, records, attachments, stations, leases, agents, status, history |
-| `submit` | Starting runs |
+| `submit` | Starting runs, and cancelling them |
 | `lab` | Leases, drain, requalify, repro, override, approvals |
 | `agent` | A `jigworks agent` registering its stations |
 | `admin` | Everything, and shutting the daemon down |
@@ -29,7 +38,7 @@ The lab's changes as server-sent events (decision 0023): a `snapshot` first, the
 
 Scope: `read`.
 
-Returns 200: a file.
+Returns 200: a stream of server-sent events.
 
 ### `GET /me`
 
@@ -261,7 +270,7 @@ Body: `LeaseRequest`
 | `by` | string |  |  |  |
 | `seconds` | number |  | `1800` | How long; at most a day |
 | `selector` | string | yes |  | A station id, or labels: board=nrf52840dk[,k=v] |
-| `via_proxy` | boolean |  | `false` | The holder drives the station only through the station proxy, with the lease's token (from any machine): the canary runs at the end only if it flashed, and the lease ends after leases.idle without use (decision 0022) |
+| `via_proxy` | boolean |  | `false` | The holder drives the station only through the station proxy, with the lease's token (from any machine): the canary runs at the end only if it flashed or forwarded a port, and the lease ends after leases.idle without use (decision 0022) |
 
 Returns 201: object.
 
@@ -338,6 +347,13 @@ Scope: `lab`.
 | Parameter | In | Type | Required | Default |
 | --- | --- | --- | --- | --- |
 | `station_id` | path | string | yes |  |
+
+Body: `RequalifyRequest` (optional)
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `by` | string |  |  |  |
+| `cycles` | integer |  |  | Canary cycles; the config's default if unset |
 
 Returns 200: object.
 
@@ -646,7 +662,7 @@ Returns 200: `HookResult`.
 
 Liveness: 200 while the daemon serves and isn't stopping, else 503. Public.
 
-No token: verified by the webhook's secret.
+No token: public.
 
 Returns 200: `Health`.
 
@@ -654,7 +670,7 @@ Returns 200: `Health`.
 
 Readiness: 200 once started, with the index answering and the audit log writable; else 503 and the failing checks' codes (`starting`, `stopping`, `index`, `audit`). Public.
 
-No token: verified by the webhook's secret.
+No token: public.
 
 Returns 200: `Readiness`.
 

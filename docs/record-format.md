@@ -52,7 +52,8 @@ Status rules: any `station` or `test` diagnosis → `broken`; else any failed ph
 ## Run record
 
 `outcome` is `passed`, `failed` or `incomplete` (no gate failed, some unknown); `queued`,
-`running` and `error` while not finished. `jobs[]` summarises each job (status, attempts,
+`running` and `awaiting_approval` (an untrusted run whose jobs wait for a maintainer) while not
+finished, and `error` for a run that never started. `jobs[]` summarises each job (status, attempts,
 station, diagnoses, `novelty`: `new`, `persistent` or `new (no baseline)`; `flaky`,
 `flaky_evidence`, `flaky_cases`, `retried_pass` and `muted` as on its last attempt); `gates[]`
 holds each gate's result, reasons and `muted` (the muted failures it counted neither way);

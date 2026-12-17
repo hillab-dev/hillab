@@ -114,7 +114,8 @@ class LeaseRequest(ByRequest):
     via_proxy: bool = Field(
         False,
         description="The holder drives the station only through the station proxy, with the "
-        "lease's token (from any machine): the canary runs at the end only if it flashed, and "
+        "lease's token (from any machine): the canary runs at the end only if it flashed or "
+        "forwarded a port, and "
         "the lease ends after leases.idle without use (decision 0022)",
     )
 

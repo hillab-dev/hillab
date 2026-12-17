@@ -154,3 +154,34 @@ Seen and left as they are:
   back. Two of runs 5–7.
 * **The Beelink's tunnel to the coordinator dropped once** (a keepalive timeout; twice in three
   days): the attempt was `broken` as a link fault, not the board's, and its retry passed.
+
+### The quickstart on a clean Ubuntu machine (Dec 17 2026)
+
+A fresh Ubuntu 24.04 container on the Lenovo, no board on USB, following Zephyr's getting
+started guide and then the README's quickstart word for word, with the dev96 wheel in place of
+PyPI's 0.16.1 (the docs describe main). `init` wrote its template and said no board was found;
+`check` printed the job graph and why the board job can't run (no `nrfutil`, no serial access);
+`lab check` named the missing `nrfutil` and the `CHANGE-ME` console port; `run` built both
+targets, passed the QEMU test and ended `incomplete` (exit 3) on the board it lacks; `report`,
+the daemon, `status`, `run` through the daemon and `token create` worked as written.
+
+Fixed from it: a station still holding the template's `CHANGE-ME` was tried three times as
+`device_gone` and its fault rate raised; it is now `bad_config`, naming what to fill in. Not
+ours: Zephyr's guide runs `west zephyr-export` before `west packages pip --install`, which it
+needs (`jsonschema`); `west build` works without it. The board half of the walk and the clean
+macOS user are still to do.
+
+### Criterion 9 (Dec 17 2026)
+
+Three reviews of the user docs against the code, each without the others' notes: 34 findings,
+all fixed or answered. Code that the docs were right about and the code wasn't: a Linux boot
+that fails in a pytest test (`dut.boot_to_shell()`) was `test_error`, never retried; `jigworks
+run` through a daemon exited 1, not 2, for a run that never started; the body cap's 413 used a
+different error shape from the rest of the API. Docs that had drifted: the API reference (what
+answers without a token, optional bodies, the event stream), security (pending logins, scopes,
+fresh-login actions), deploying (a table pasted into a sentence), remote agents (where test
+code runs), the README's status line, concept mapping (leases, flaky, known issues), adopting,
+plan format (variant keys, `secrets`, the `submit` event), record format, Linux boards,
+writing drivers, the bench guide, the ip-ping example and the demo checklist. Open: macOS
+13 versus 27 in `docs/macos.md` (which Mac verified uhubctl). A variant's `machine` key is
+accepted but unused.

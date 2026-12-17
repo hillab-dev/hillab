@@ -153,8 +153,7 @@ touched.
 
 Several Zephyr versions can so share a machine: adopt a workspace per version. Jigworks never
 changes an adopted workspace; its key is read again on each use, so a workspace updated by
-hand is simply a different environment. Jigworks building environments itself comes later in
-M4d. A tag's commit is asked of the remote once (west checks out commits, without tags) and kept
+hand is simply a different environment. A tag's commit is asked of the remote once (west checks out commits, without tags) and kept
 in `<home>/envs/tags.json`; a branch is asked each run.
 
 ## `builds[]`
@@ -181,6 +180,8 @@ devices whose `chip` label matches the target: the label defaults to the esptool
 | `snippets` | Zephyr only: `west build -S ...` |
 | `artifacts` | Globs relative to the build dir. Default: Zephyr `zephyr/zephyr.{elf,hex,bin}`; ESP-IDF `flasher_args.json`, `*.elf`, `*.bin`, and every image `flasher_args.json` names |
 | `zephyr`, `esp-idf` | The framework this build uses, if not `defaults`' ([Environments](#environments)) |
+| `runtime` | Where this build runs, if not `defaults.runtime` |
+| `secrets` | Names of the coordinator's secrets the build needs: trusted runs only ([secrets](secrets.md)) |
 | `command` | Replace the build system's command with a shell command. It gets `JIGWORKS_TARGET`, `JIGWORKS_BUILD_DIR`, `JIGWORKS_SOURCE`. It may write `qemu-command.json` (argv with `{kernel}`/`{workdir}`) for the QEMU provider |
 
 Rebuilding the same source gives the same artifact, wherever it's checked out or built: a
@@ -255,6 +256,7 @@ builds:
 | `owner`, `severity` | Labels on the record (`blocker`, `critical`, `normal`, `minor`, `trivial`) |
 | `limits` | Measurement name → `min`, `max`, `marginal_min`, `marginal_max`, `equals`, `regex`. Overrides the test's own limits; units in the values (`15uA`, `2s`) must match the declared unit. A measurement with dimensions applies them to every point |
 | `params` | Name → a plain value (string, number, boolean, or a list of them) the test reads as `t.params` or the pytest `params` fixture. A variant's own `params:` override these key by key (`hw: { provider: lab, params: { baud: 1000000 } }`); the merged params are on the record |
+| `secrets` | Names of the coordinator's secrets the test needs: trusted runs only ([secrets](secrets.md)) |
 
 ### ptest tests
 
@@ -324,6 +326,9 @@ leased for the whole session. Tests take it through fixtures:
 | `dut` | The device under test (`jigworks.dut`): `power`, `flash`, `console`, `gpio`, `meter` |
 | `station` | The station handle, for topologies with several nodes |
 
+The [fixture table in Writing tests](writing-tests.md) has the rest: `node`, `params`, `measure`,
+`attach`, `monitor`, `subtest`, and `dut.shell` and `dut.boot_to_shell()` for Linux boards.
+
 ```python
 import pytest
 
@@ -354,10 +359,14 @@ project's own `conftest.py` and pytest configuration load as usual.
 
 | Key | Meaning |
 | --- | --- |
-| `provider` | `lab` (hardware), `qemu` (emulated), `native_sim` (a Zephyr `native_sim` build run as a process on the host; every runner), `bsim` (BabbleSim, below). `native_sim` and `bsim` need Linux (a Linux host or a container runtime; [where jobs run](#where-jobs-run)): elsewhere a run refuses a `jigworks`-runner test on them before building, and `jigworks check` warns |
+| `provider` | `lab` (hardware), `qemu` (emulated), `native_sim` (a Zephyr `native_sim` build run as a process on the host; every runner), `bsim` (BabbleSim, below). `native_sim` and `bsim` need Linux (a Linux host or a container runtime; [where jobs run](#where-jobs-run)): elsewhere a run refuses a `jigworks` or `pytest` test on them before building, and `jigworks check` warns |
 | `target` | For `qemu`/`native_sim`, the target to run. For `lab`, narrows the expansion |
 | `requires` | `lab` only: a selector (below), or a list with one selector per topology role (`- { role: client, board: nrf52840dk }`) |
 | `impairments` | Replaces the topology medium's impairments for this variant (a clean `sim` and a lossy `sim-lossy`, picked by different events) |
+| `seed` | Fixes a simulated attempt's seed ([below](#babblesim-nodes-bsim)) |
+| `sim_length` | `bsim` only: simulated time, default `60s` ([below](#babblesim-nodes-bsim)) |
+| `runtime` | Where this variant's simulated tests run, if not `defaults.runtime` |
+| `params` | Over the test's `params`, key by key |
 
 A `lab` variant expands to one job per build target for which at least one inventory device has
 a matching `target` and satisfies the selector. A `qemu` variant without `target` runs on the
@@ -562,7 +571,8 @@ to failures, which never changes a gate.
 
 ## `events`
 
-`push` (with `branches` globs), `tag` (with `tags` globs), `manual`, and `pr` (with `branches`
+`push` (with `branches` globs), `tag` (with `tags` globs), `manual`, `submit` (a run handed
+over by `jigworks submit` from another CI; [CI submit](ci-submit.md)), and `pr` (with `branches`
 globs for the PR's base: runs on PR heads when the repo's entry in `config.yaml` has
 `pull_requests: true`; fork PRs wait for approval, see [Operating](operating.md)). Any other name is a scheduled event and needs `cron`
 (`nightly: {cron: "0 2 * * *"}`): the daemon starts a run of it on the head of the repo's

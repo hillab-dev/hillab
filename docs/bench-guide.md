@@ -26,7 +26,7 @@ works; x86 needs nothing different.
      * SEGGER J-Link: download the `.deb` for your architecture from segger.com **in a browser**
        (the download needs a license click; `wget` gets an HTML page that `apt` rejects with
        "Invalid archive signature"), then `sudo apt install ./JLink_Linux_*.deb`.
-     * `nrfjprog` is optional (lets Jigworks read the chip's FICR device ID).
+     * `nrfjprog` is optional: a fallback for reading the chip's FICR device ID when `nrfutil device` can't.
      * **nRF5340 DK:** new chips ship with AP-Protect on, so nothing flashes until it's unlocked
        once with `nrfutil device recover --serial-number <J-Link serial>` (it erases the chip; a
        flash fails with that hint until then). Its application core's console is the J-Link's

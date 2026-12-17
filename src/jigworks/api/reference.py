@@ -12,12 +12,21 @@ INTRO = """\
 # HTTP API reference
 
 The daemon serves this API on its Unix socket (`<home>/daemon.sock`; the CLI uses it, no token)
-and, with `api.listen` in `config.yaml`, on TCP, where every call except `/hooks`, `/healthz`
-and `/readyz` needs `Authorization: Bearer <token>` with the scope shown. A token with `admin`
-has every scope. Create tokens with `jigworks token create <name> -s <scope>`. Put TLS in front with a reverse
-proxy ([operating](operating.md)).
+and, with `api.listen` in `config.yaml`, on TCP, where a call needs `Authorization: Bearer <token>`
+with the scope shown, or a person's login session (its cookie or bearer;
+[identity](identity.md)). Without either: `/hooks` (verified by the webhook's secret),
+`/healthz`, `/readyz` and the login routes under `/auth`. A token with `admin` has every scope.
+Create tokens with `jigworks token create <name> -s <scope>`. Put TLS in front with a reverse
+proxy ([operating](operating.md); [deploying](deploying.md#exposing-the-whole-api) says what a
+public address exposes).
 
-Errors are JSON: `{"error": "..."}` with the HTTP status. Over TCP, `POST /runs` accepts only
+Not on this page: the dashboard's pages under `/ui` ([dashboard](dashboard.md)), the agents'
+tunnel (`/agents/{name}/tunnel`, a WebSocket; [remote agents](remote-agent.md)) and the station
+proxy that leases drive boards through ([remote access](remote-access.md)).
+
+Errors are JSON: `{"error": "..."}` with the HTTP status. Over TCP a request body may be at most
+1 MiB (5 MiB for `/hooks`; artifact uploads stream and aren't limited); a bigger one gets 413
+`too_large`. Over TCP, `POST /runs` accepts only
 the daemon's configured repos (`plan_root` and `inventory` are local-only), and `by` fields are
 replaced by the token's name.
 
@@ -27,7 +36,7 @@ with `python -m jigworks.plan.schema` and `python -m jigworks.api.reference > do
 | Scope | Allows |
 | --- | --- |
 | `read` | Runs, jobs, records, attachments, stations, leases, agents, status, history |
-| `submit` | Starting runs |
+| `submit` | Starting runs, and cancelling them |
 | `lab` | Leases, drain, requalify, repro, override, approvals |
 | `agent` | A `jigworks agent` registering its stations |
 | `admin` | Everything, and shutting the daemon down |
@@ -95,7 +104,12 @@ def _operation(doc: dict[str, Any], method: str, path: str, op: dict[str, Any]) 
     if desc := op.get("description"):
         out += [" ".join(desc.split()).replace("``", "`"), ""]
     scope = op.get("x-jigworks-scope")
-    out += [f"Scope: `{scope}`." if scope else "No token: verified by the webhook's secret.", ""]
+    if scope:
+        out += [f"Scope: `{scope}`.", ""]
+    elif path.startswith("/hooks"):
+        out += ["No token: verified by the webhook's secret.", ""]
+    else:
+        out += ["No token: public.", ""]
     params = op.get("parameters", [])
     if params:
         out += ["| Parameter | In | Type | Required | Default |", "| --- | --- | --- | --- | --- |"]
@@ -108,8 +122,12 @@ def _operation(doc: dict[str, Any], method: str, path: str, op: dict[str, Any]) 
             )
         out.append("")
     body = op.get("requestBody", {}).get("content", {}).get("application/json", {}).get("schema")
+    optional = False
+    if body and "anyOf" in body:  # an optional body: `Model | None`
+        refs = [s for s in body["anyOf"] if _ref_name(s)]
+        body, optional = (refs[0], True) if refs else (body, False)
     if body and (name := _ref_name(body)):
-        out += [f"Body: `{name}`", ""]
+        out += [f"Body: `{name}`" + (" (optional)" if optional else ""), ""]
         rows = _fields(doc, name)
         if rows:
             out += [*rows, ""]
@@ -123,6 +141,8 @@ def _operation(doc: dict[str, Any], method: str, path: str, op: dict[str, Any]) 
         schema = resp.get("content", {}).get("application/json", {}).get("schema", {})
         name = _ref_name(schema)
         what = f"`{name}`" if name else _type(schema) if schema else "a file"
+        if "server-sent events" in (op.get("description") or ""):
+            what = "a stream of server-sent events"
         if path.endswith("{name}") and method == "get":
             what = "the file's bytes"
         out += [f"Returns {status}: {what}.", ""]

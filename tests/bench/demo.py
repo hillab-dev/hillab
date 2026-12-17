@@ -138,6 +138,7 @@ def follow(args: argparse.Namespace, co: Coordinator, run_id: str, facts: dict) 
                 and d.get("station") in CUTTABLE
             ):
                 cut = d["station"]
+                say(f"stability started on {cut}: its power goes off in {args.delay:g}s")
                 threading.Thread(target=pull, args=(args, cut, facts), daemon=True).start()
         if page["done"]:
             facts["cut_station"] = cut

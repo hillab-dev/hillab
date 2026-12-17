@@ -172,7 +172,8 @@ def run(
 
 
 def _exit_code(outcome: str | None) -> int:
-    return {"passed": 0, "failed": 1, "incomplete": 3}.get(outcome or "", 1)
+    # `error`: the run never started (its plan, its checkout): 2, as when run here
+    return {"passed": 0, "failed": 1, "incomplete": 3, "error": 2}.get(outcome or "", 1)
 
 
 def _open_index(h: Home) -> Any:

@@ -388,6 +388,28 @@ def open_stations(
     return MultiStationHandle(parts, actions)
 
 
+PLACEHOLDER = "CHANGE-ME"  # what `jigworks init` writes when it finds no board
+
+
+def placeholders(station: Station) -> list[str]:
+    """The inventory settings of ``station`` still holding `jigworks init`'s placeholder."""
+    found: list[str] = []
+
+    def walk(value: Any, at: str) -> None:
+        if isinstance(value, str) and PLACEHOLDER in value:
+            found.append(at)
+        elif isinstance(value, dict):
+            for k, v in value.items():
+                walk(v, f"{at}.{k}" if at else str(k))
+        elif isinstance(value, list):
+            for i, v in enumerate(value):
+                walk(v, f"{at}[{i}]")
+
+    for d in station.devices:
+        walk(d.model_dump(exclude_none=True), d.role)
+    return found
+
+
 def open_station(
     station: Station,
     attachments: Path | None = None,
@@ -398,6 +420,13 @@ def open_station(
 ) -> StationHandle:
     """Build a handle with drivers for every device on ``station`` (or the chosen ``roles``).
     ``log_names`` names a device's console log after another role (a topology's)."""
+    if left := placeholders(station):
+        # `jigworks init`'s template, not filled in: the inventory's fault, not the board's
+        raise DriverError(
+            f"station {station.id}: {', '.join(left)} still {PLACEHOLDER} in the inventory: "
+            "fill in the board's identifiers (bench guide, 'Find the identifiers')",
+            code="bad_config",
+        )
     if station.agent is not None:  # served by `jigworks agent` on another host (D20)
         from jigworks.remote.client import open_remote_station
 

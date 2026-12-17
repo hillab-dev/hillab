@@ -76,7 +76,7 @@ def _message(limit: int) -> str:
 
 
 async def _reply(send: Any, status: int, code: str, message: str) -> None:
-    body = json.dumps({"error": {"code": code, "message": message}}).encode()
+    body = json.dumps({"error": f"{code}: {message}"}).encode()  # the API's one error shape
     await send(
         {
             "type": "http.response.start",
