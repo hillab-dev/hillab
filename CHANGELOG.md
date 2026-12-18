@@ -4,6 +4,25 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Added
+
+- `hillab extensions` lists the drivers, runners and plug-ins installed here, with where each
+  comes from (a package and its version, or a module path), its API version, a driver's
+  maturity and whether a plug-in is active, and any that didn't load, with the reason.
+  `--json` gives `hillab.cli.extensions/1`. `hillab lab drivers` is unchanged.
+- Drivers, runners and plug-ins can say which API version of their group they were written for,
+  with an `api` attribute (decision 0029). Without one, an extension is taken to be at version
+  1, the current one. One at a version HIL Lab doesn't support doesn't load, and
+  `hillab extensions` says why.
+- Each plug-in hook's signature is a Protocol in `hillab.extensions`, so pyright can check a
+  plug-in against them. A plug-in's public method that isn't a hook is logged as a warning
+  when it loads, which catches a misspelled hook.
+
+### Changed
+
+- Every active plug-in with a `publisher` now publishes a run, where before only the first one
+  did. One that fails doesn't stop the others, and its error is reported with theirs.
+
 ### Fixed
 
 - Drivers find the tools they run (pyocd and others) next to HIL Lab's own Python when they
@@ -15,6 +34,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Docs
 
+- A new page, "Extending HIL Lab" (Reference), covers the three kinds of extension, how
+  HIL Lab finds and loads them, the API version, plug-in hooks, `HILLAB_PLUGINS` and
+  `hillab extensions`.
 - The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the
   dashboard does: the aisle-yellow header with the wordmark, Archivo and Atkinson Hyperlegible
   (self-hosted: the site no longer loads Google Fonts), square ink-outlined tables, code and
