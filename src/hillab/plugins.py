@@ -216,15 +216,68 @@ class NullPublisher:
         pass
 
 
+class FanOutPublisher:
+    """Every active plug-in's publisher, behind one publisher's interface. A run goes to each
+    publisher that wants it; one that raises doesn't stop the others, and what it raised is
+    one of ``errors``, after the errors the publishers kept themselves."""
+
+    def __init__(self, publishers: list[tuple[str, Any]]) -> None:
+        self.publishers = publishers  # (plug-in name, its publisher)
+        self._errors: list[str] = []
+
+    @property
+    def errors(self) -> list[str]:
+        out: list[str] = []
+        for _, pub in self.publishers:
+            out += getattr(pub, "errors", None) or []
+        return out + self._errors
+
+    def _each(self, call: str, *a: Any, run: Any = None) -> None:
+        for name, pub in self.publishers:
+            try:
+                if run is not None and not pub.wants(run):
+                    continue
+                getattr(pub, call)(*a)
+            except Exception as e:  # one publisher failing mustn't stop the others
+                self._errors.append(f"{name}: {e}")
+
+    def wants(self, run: Any) -> bool:
+        for name, pub in self.publishers:
+            try:
+                if pub.wants(run):
+                    return True
+            except Exception as e:
+                self._errors.append(f"{name}: {e}")
+        return False
+
+    def started(self, run: Any, gate_ids: list[str]) -> None:
+        self._each("started", run, gate_ids, run=run)
+
+    def finished(self, run: Any, previous_outcome: str | None = None) -> None:
+        self._each("finished", run, previous_outcome, run=run)
+
+    def quarantined(self, station: str, detail: str) -> None:
+        self._each("quarantined", station, detail)
+
+
 def publisher(home: Any, config: Any, http: Any = None) -> Any:
-    """Where a run's statuses, PR comment and chat messages go: the first active plug-in's
-    ``publisher(home, config, http)`` (``started``, ``finished``, ``quarantined``, and the
-    ``errors`` it met); core's default publishes nowhere. ``http``: tests' recorded replies."""
-    for fn in implementing("publisher", active(config)):
-        pub = fn(home, config, http)
+    """Where a run's statuses, PR comment and chat messages go: every active plug-in's
+    ``publisher(home, config, http)``, behind a ``FanOutPublisher`` (``wants``, ``started``,
+    ``finished``, ``quarantined``, and the ``errors`` they met), so a forge and a dashboard
+    can both publish. Core's default publishes nowhere. ``http``: tests' recorded replies."""
+    pubs: list[tuple[str, Any]] = []
+    for p in active(config):
+        fn = getattr(p, "publisher", None)
+        if not callable(fn):
+            continue
+        try:
+            pub = fn(home, config, http)
+        except Exception:  # a broken publisher must not stop the others, or the run
+            log.exception("plug-in %s: publisher() failed", p.name)
+            continue
         if pub is not None:
-            return pub
-    return NullPublisher()
+            pubs.append((p.name, pub))
+    return FanOutPublisher(pubs) if pubs else NullPublisher()
 
 
 def after_run(config: Any, root: Any, run: Any) -> list[str]:
