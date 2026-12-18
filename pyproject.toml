@@ -29,8 +29,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/hillab-dev/hillab"
-Documentation = "https://hillab.run/"
+Homepage = "https://hillab.run/"
+Source = "https://github.com/hillab-dev/hillab"
+Documentation = "https://hillab.run/docs/"
 Issues = "https://github.com/hillab-dev/hillab/issues"
 Changelog = "https://github.com/hillab-dev/hillab/blob/main/CHANGELOG.md"
 

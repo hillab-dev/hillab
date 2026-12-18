@@ -22,7 +22,7 @@
 
 [Unit]
 Description=HIL Lab coordinator
-Documentation=https://hillab.run/deploying/
+Documentation=https://hillab.run/docs/deploying/
 Wants=network-online.target
 After=network-online.target postgresql.service
 

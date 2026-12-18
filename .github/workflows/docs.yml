@@ -1,14 +1,15 @@
 name: docs
 
-# The documentation site (MkDocs, from docs/ plus sections of README.md and CHANGELOG.md),
-# published to GitHub Pages from main. Pull requests build it in strict mode, so a broken link
-# or anchor fails the check before it reaches the site. Both only when something the site is
-# built from changed.
+# hillab.run: the landing page (website/) at the root and the documentation (MkDocs, from docs/
+# plus sections of README.md and CHANGELOG.md) under /docs/, published to GitHub Pages from main.
+# Pull requests build it in strict mode, so a broken link or anchor fails the check before it
+# reaches the site. Both only when something the site is built from changed.
 on:
   push:
     branches: [main]
     paths: &site
       - "docs/**"
+      - "website/**"
       - "design/**"
       - "mkdocs.yml"
       - "README.md"
@@ -40,6 +41,8 @@ jobs:
         env:
           NO_MKDOCS_2_WARNING: "1"
         run: uv run --only-group docs mkdocs build --strict
+      - name: add the landing page
+        run: python3 website/build.py
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:

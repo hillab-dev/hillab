@@ -241,7 +241,7 @@ def render_stations(
     found = [p for p in (det.ports if det else []) if p.family == family]
     msgs: list[str] = []
     if not found:
-        how = "Fill in the CHANGE-ME values (https://hillab.run/bench-guide/#find-the-identifiers)."
+        how = "Fill in the CHANGE-ME values (https://hillab.run/docs/bench-guide/#find-the-identifiers)."
         body = STATION.format(
             sid=f"{board_name}-a",
             board_name=board_name,

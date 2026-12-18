@@ -55,7 +55,7 @@ board, a failed flash or a silent console.
   with `python -m hillab.api.reference > docs/api.md`. A test checks that both are fresh.
 - Add a line under "Unreleased" in [CHANGELOG.md](https://github.com/hillab-dev/hillab/blob/main/CHANGELOG.md) for anything a user would notice.
 - New drivers, runners, providers, build systems and plug-ins can live in your own package;
-  see [extending HIL Lab](https://hillab.run/extending/).
+  see [extending HIL Lab](https://hillab.run/docs/extending/).
 
 ### Adding a driver slot
 
@@ -67,10 +67,17 @@ also needs its field on the inventory's device and its attribute on the node.
 
 ## Documentation
 
-The site at [hillab.run](https://hillab.run/) is built with MkDocs from `docs/`. To preview it:
+The site at [hillab.run/docs](https://hillab.run/docs/) is built with MkDocs from `docs/`. To preview it:
 
 ```sh
 uv run --group docs mkdocs serve
+```
+
+The landing page at the root of hillab.run is plain HTML and CSS in `website/`. To preview the
+whole site as it's published:
+
+```sh
+uv run --group docs mkdocs build && python website/build.py && python -m http.server -d site
 ```
 
 The docs name only commands and drivers that exist; `tests/unit/test_docs_claims.py` checks

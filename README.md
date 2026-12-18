@@ -8,9 +8,10 @@
 <p align="center"><strong>Continuous verification infrastructure for embedded systems.</strong></p>
 
 <p align="center">
-  <a href="https://hillab.run/">Documentation</a> ·
-  <a href="https://hillab.run/quickstart/">Quickstart</a> ·
-  <a href="https://hillab.run/changelog/">Changelog</a> ·
+  <a href="https://hillab.run/">Website</a> ·
+  <a href="https://hillab.run/docs/">Documentation</a> ·
+  <a href="https://hillab.run/docs/quickstart/">Quickstart</a> ·
+  <a href="https://hillab.run/docs/changelog/">Changelog</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -104,24 +105,24 @@ def test_pair(booted, measure):
 ```
 
 `init` writes a plan, a first test and your bench's inventory. Yocto projects start from
-[the example](examples/yocto-qemu) instead. The [quickstart](https://hillab.run/quickstart/)
+[the example](examples/yocto-qemu) instead. The [quickstart](https://hillab.run/docs/quickstart/)
 covers all three platforms, from an empty repo to a test passing on your board and running on
 every push.
 
 ## Documentation
 
-Everything is at **[hillab.run](https://hillab.run/)**:
+The documentation is at **[hillab.run/docs](https://hillab.run/docs/)**:
 
-- [Installing HIL Lab](https://hillab.run/install/): uv or pip, extras, pinning a version per project
-- [How HIL Lab works](https://hillab.run/concepts/): plans, stations, and telling your code from the lab
-- Platforms: [Zephyr](https://hillab.run/zephyr/), [ESP-IDF](https://hillab.run/esp-idf/),
-  [Yocto and embedded Linux](https://hillab.run/linux-boards/)
-- [Writing a hardware test](https://hillab.run/writing-tests/)
-- [Running from your CI](https://hillab.run/ci-submit/) with `hillab submit`
-- [Building a bench](https://hillab.run/bench-guide/) and [running a lab](https://hillab.run/operating/)
-- Reference: [commands](https://hillab.run/commands/), [plan format](https://hillab.run/plan-format/),
-  [inventory format](https://hillab.run/inventory-format/), [HTTP API](https://hillab.run/api/)
-- [Extending HIL Lab](https://hillab.run/extending/) with your own drivers, runners,
+- [Installing HIL Lab](https://hillab.run/docs/install/): uv or pip, extras, pinning a version per project
+- [How HIL Lab works](https://hillab.run/docs/concepts/): plans, stations, and telling your code from the lab
+- Platforms: [Zephyr](https://hillab.run/docs/zephyr/), [ESP-IDF](https://hillab.run/docs/esp-idf/),
+  [Yocto and embedded Linux](https://hillab.run/docs/linux-boards/)
+- [Writing a hardware test](https://hillab.run/docs/writing-tests/)
+- [Running from your CI](https://hillab.run/docs/ci-submit/) with `hillab submit`
+- [Building a bench](https://hillab.run/docs/bench-guide/) and [running a lab](https://hillab.run/docs/operating/)
+- Reference: [commands](https://hillab.run/docs/commands/), [plan format](https://hillab.run/docs/plan-format/),
+  [inventory format](https://hillab.run/docs/inventory-format/), [HTTP API](https://hillab.run/docs/api/)
+- [Extending HIL Lab](https://hillab.run/docs/extending/) with your own drivers, runners,
   simulators, build systems and plug-ins
 
 Complete example projects: [Zephyr](examples/zephyr-hil-demo), [ESP-IDF](examples/esp-idf-demo)
@@ -132,7 +133,7 @@ and [Yocto](examples/yocto-qemu).
 Bug reports, questions and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains
 how to set up a development environment and run the tests.
 
-HIL Lab, formerly Jigworks, took its current name in 0.17.0. [What changed](https://hillab.run/name/).
+HIL Lab, formerly Jigworks, took its current name in 0.17.0. [What changed](https://hillab.run/docs/name/).
 
 ## License
 
