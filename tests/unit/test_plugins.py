@@ -256,6 +256,32 @@ def test_every_active_publisher_gets_the_run():
     ]
 
 
+def test_station_states_reach_publishers_old_and_new():
+    """A publisher with ``station`` hears every announced state; one written before it hears
+    only quarantines, through ``quarantined``."""
+    calls: list[str] = []
+
+    class New(_Pub):
+        def station(self, station, state, detail):
+            self._call(f"station:{state}")
+
+    plugins._installed = [
+        _publishing("old", lambda: _Pub(calls, "old")),
+        _publishing("new", lambda: New(calls, "new")),
+    ]
+    pub = plugins.publisher(object(), Config())
+    pub.station("st-1", "suspect", "")
+    pub.station("st-1", "quarantined", "power_failed")
+    pub.quarantined("st-1", "power_failed")
+    assert calls == [
+        "new.station:suspect",
+        "old.quarantined",
+        "new.station:quarantined",
+        "old.quarantined",
+        "new.station:quarantined",
+    ]
+
+
 def test_a_run_goes_only_to_the_publishers_that_want_it():
     calls: list[str] = []
     plugins._installed = [

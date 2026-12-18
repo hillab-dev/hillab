@@ -153,7 +153,7 @@ class Daemon:
             self.inventory,
             self.home,
             self.config.health,
-            on_quarantine=lambda sid, detail: self.publisher().quarantined(sid, detail),
+            on_station=lambda sid, state, detail: self.publisher().station(sid, state, detail),
             reachable=self.agent_reachable,
         ).start()
         self._start_server()

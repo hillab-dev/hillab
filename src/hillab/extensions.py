@@ -100,7 +100,11 @@ def api_refusal(group: str, ext: Any) -> str | None:
 
 
 class Publisher(Protocol):
-    """What the ``publisher`` hook returns: where a run's statuses and messages go."""
+    """What the ``publisher`` hook returns: where a run's statuses and messages go.
+
+    It may also have ``station(station, state, detail)``, called when a station becomes
+    ``quarantined``, ``suspect`` or ``drained``. One without it is told about quarantines
+    through ``quarantined``."""
 
     errors: list[str]
 

@@ -146,7 +146,7 @@ class Engine:
                 inventory,
                 home,
                 h,
-                on_quarantine=lambda sid, detail: self.publisher().quarantined(sid, detail),
+                on_station=lambda sid, state, detail: self.publisher().station(sid, state, detail),
             )
             if self._own_health
             else None

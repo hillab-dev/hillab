@@ -138,8 +138,9 @@ class Teams:
 
 `target` is the room's `notify:` entry, with its `options`. `url` is its URL with `env:NAME`
 already read. `text` is Markdown with `**bold**`, `` `code` `` and `[text](url)` links.
-`event` is `main_failed`, `main_fixed` or `quarantined`. An exception is logged as that room's
-error, and the message still goes to the other rooms.
+`event` is the event the message is for, one of those in
+[chat rooms](operating.md#chat-rooms). An exception is logged as that room's error, and the
+message still goes to the other rooms.
 
 ### Sandboxes
 

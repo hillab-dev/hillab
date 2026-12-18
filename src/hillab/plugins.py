@@ -212,6 +212,9 @@ class NullPublisher:
     def finished(self, run: Any, previous_outcome: str | None = None) -> None:
         pass
 
+    def station(self, station: str, state: str, detail: str) -> None:
+        pass
+
     def quarantined(self, station: str, detail: str) -> None:
         pass
 
@@ -256,14 +259,26 @@ class FanOutPublisher:
     def finished(self, run: Any, previous_outcome: str | None = None) -> None:
         self._each("finished", run, previous_outcome, run=run)
 
+    def station(self, station: str, state: str, detail: str) -> None:
+        """A station became ``state`` (``quarantined``, ``suspect`` or ``drained``). A publisher
+        without ``station`` (written before it) is still told about a quarantine."""
+        for name, pub in self.publishers:
+            try:
+                if callable(getattr(pub, "station", None)):
+                    pub.station(station, state, detail)
+                elif state == "quarantined":
+                    pub.quarantined(station, detail)
+            except Exception as e:  # one publisher failing mustn't stop the others
+                self._errors.append(f"{name}: {e}")
+
     def quarantined(self, station: str, detail: str) -> None:
-        self._each("quarantined", station, detail)
+        self.station(station, "quarantined", detail)
 
 
 def publisher(home: Any, config: Any, http: Any = None) -> Any:
     """Where a run's statuses, PR comment and chat messages go: every active plug-in's
     ``publisher(home, config, http)``, behind a ``FanOutPublisher`` (``wants``, ``started``,
-    ``finished``, ``quarantined``, and the ``errors`` they met), so a forge and a dashboard
+    ``finished``, ``station``, ``quarantined``, and the ``errors`` they met), so a forge and a dashboard
     can both publish. Core's default publishes nowhere. ``http``: tests' recorded replies."""
     pubs: list[tuple[str, Any]] = []
     for p in active(config):

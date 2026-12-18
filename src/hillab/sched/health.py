@@ -37,6 +37,7 @@ CANARY_OWNER = "canary"
 # (LINK_CODES, from records.models: one list for health and the station book, decision 0024)
 # Nor do these: the station was busy on its agent (a lease from before an outage, still ending)
 NO_VERDICT = LINK_CODES | {"station_busy"}
+ANNOUNCED = ("quarantined", "suspect", "drained")  # station states the chat rooms can be told of
 LINK_RETRY_S = 30.0  # a suspect station's next background canary after one the link failed
 
 
@@ -53,10 +54,11 @@ class HealthKeeper:
         inventory: Inventory | None,
         home: Home,
         config: HealthConfig,
-        on_quarantine: Callable[[str, str], None] | None = None,
+        on_station: Callable[[str, str, str], None] | None = None,
         reachable: Callable[[str], bool] | None = None,
     ):
-        self.on_quarantine = on_quarantine
+        # (station, state, detail) when a station becomes one of ANNOUNCED: the chat rooms
+        self.on_station = on_station
         # False for a station whose agent is lost: no canary until it's back (a canary would
         # fail on the network, not the board, and quarantine it).
         self.reachable = reachable or (lambda sid: True)
@@ -178,13 +180,15 @@ class HealthKeeper:
         return res
 
     def _on_change(self, sid: str, old: str, new: str, detail: str) -> None:
-        if new == "quarantined" and old != "quarantined":
+        if new == old or new not in ANNOUNCED:
+            return
+        if new == "quarantined":
             self.notify(sid, "quarantined", detail)
-            if self.on_quarantine is not None:
-                try:
-                    self.on_quarantine(sid, detail)
-                except Exception as e:  # chat is best effort
-                    log.error("quarantine notification failed: %s", e)
+        if self.on_station is not None:
+            try:
+                self.on_station(sid, new, detail)
+            except Exception as e:  # chat is best effort
+                log.error("%s notification failed: %s", new, e)
 
     def notify(self, sid: str, event: str, detail: str) -> None:
         log.warning("station %s %s: %s", sid, event, detail)

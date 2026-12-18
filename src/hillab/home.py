@@ -98,11 +98,25 @@ class ApiConfig(BaseModel):
     listen: str | None = None
 
 
-NotifyEvent = Literal["main_failed", "main_fixed", "quarantined"]
+# What a room can be told about. On the room's branches: main_failed (a run failed), main_fixed
+# (the first pass after a failure), and run_<outcome> for every finished run with that outcome
+# (run_failed is the code, run_incomplete the lab: never one event for both). A station
+# becoming quarantined, suspect or drained. A run sends a room one message at most: main_* wins.
+NotifyEvent = Literal[
+    "main_failed",
+    "main_fixed",
+    "run_passed",
+    "run_failed",
+    "run_incomplete",
+    "run_error",
+    "quarantined",
+    "suspect",
+    "drained",
+]
 
 
 class NotifyConfig(BaseModel):
-    """A chat room to tell about failures on main and station quarantines (incoming webhooks)."""
+    """A chat room to tell about runs and station states (incoming webhooks)."""
 
     model_config = ConfigDict(extra="forbid")
     # slack | matrix | zulip | ntfy, or a plug-in's (hillab.notifiers)

@@ -46,6 +46,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   each case a `<testcase>`: `failed` is a `<failure>`, `broken` an `<error>` typed with its
   diagnosis code, `skipped` a `<skipped>`. `--run` picks the run (default: the newest). Other
   formats can be added by any installed package, under the `hillab.reporters` entry point group.
+- A `notify:` room can ask for more events: `run_passed`, `run_failed`, `run_incomplete` and
+  `run_error` for every finished run on its branches, and `suspect` and `drained` for stations.
+  A run sends a room one message at most, so a room with both `main_failed` and `run_failed`
+  gets a failure once. The default stays `main_failed`, `main_fixed` and `quarantined`. A
+  plug-in's publisher can have `station(station, state, detail)` to hear about station states;
+  one without it still gets `quarantined`.
 - A flash or console driver can give `dut.shell` its own way to the board (adb, telnet) with a
   `shell_transport()` method. It comes before SSH and the console, which are chosen as before.
 
