@@ -770,7 +770,8 @@ on a variant.
 - `host` (the default) runs them on the machine itself.
 - A container image pinned by digest runs them in a container:
   `{ image: ghcr.io/embeddedcontainers/zephyr:posix-1.0.1SDK@sha256:..., engine: docker }`.
-  `engine` is `docker` or `podman`; by default it's whichever is first on `PATH`.
+  `engine` is `docker` or `podman`; by default it's whichever is first on `PATH`. Another
+  name is an error when the plan loads, and `hillab check` lists the engines it knows.
 
 Builds run in the container with the project, the build directory and the west workspace mounted
 at their host paths.

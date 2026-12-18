@@ -32,6 +32,7 @@ from typing import Any, Literal, Protocol
 
 from hillab.home import SANDBOXES, SandboxConfig
 from hillab.plan.models import ContainerRuntime
+from hillab.station import container
 from hillab.station.container import DERIVED_HOME, ContainerEngine, RuntimeUnavailable
 from hillab.util.registry import Registry
 
@@ -171,7 +172,7 @@ class OciBackend:
     CLI, on the engine's default runtime or ``sandbox.runtime`` (``runsc``, ``kata``)."""
 
     name = "oci"
-    ENGINES = ("podman", "docker")  # --sandbox NAME
+    ENGINES = container.ENGINES  # --sandbox NAME: an engine container.KINDS knows
 
     def __init__(self, engine: str, cfg: SandboxConfig, home: Path):
         if engine not in self.ENGINES:
@@ -183,7 +184,7 @@ class OciBackend:
         self.home = home  # the worker's home: wheels are kept under it
 
     def check(self) -> None:
-        probe = ContainerEngine(ContainerRuntime(image="probe", engine=self.engine_name))  # type: ignore[arg-type]
+        probe = ContainerEngine(ContainerRuntime(image="probe", engine=self.engine_name))
         if not probe.rootless and not self.cfg.allow_rootful:
             raise SandboxError(
                 "sandbox_not_rootless",
@@ -192,7 +193,7 @@ class OciBackend:
             )
 
     def engine(self, image: str) -> ContainerEngine:
-        return ContainerEngine(ContainerRuntime(image=image, engine=self.engine_name))  # type: ignore[arg-type]
+        return ContainerEngine(ContainerRuntime(image=image, engine=self.engine_name))
 
     def prepare(self, image: str, *, hillab: bool) -> Prepared:
         try:
@@ -375,7 +376,7 @@ class Sandbox:
         image = self.image_for(runtime.image if runtime is not None else None, system)
         if runtime is not None:
             return runtime.model_copy(update={"engine": self.engine_name})
-        return ContainerRuntime(image=image, engine=self.engine_name)  # type: ignore[arg-type]
+        return ContainerRuntime(image=image, engine=self.engine_name)
 
     def build_wrap(self, labels: dict[str, str], coordinator: str | None = None) -> BuildSandbox:
         """The runner's hook (``BuildContext.sandbox``): a build's command in a sandbox, its

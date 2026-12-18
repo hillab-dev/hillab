@@ -67,6 +67,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   architecture, and whether it can read an image's config from a registry) are a class per
   engine, so another engine with Docker's command line is one more class. Nothing changes for
   Docker or Podman.
+- A plan's `runtime.engine` is checked against those engine classes when the plan loads, in
+  place of a fixed list, and an unknown name's error lists the known ones. A worker's
+  `--sandbox` engine is checked against the same classes. `docker` and `podman` are still the
+  two there are, so no plan changes.
 
 ### Fixed
 
