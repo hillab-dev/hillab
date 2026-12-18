@@ -19,7 +19,7 @@ from typing import IO, TYPE_CHECKING, Any
 
 from hillab.build import size
 from hillab.build.artifacts import ArtifactBlobs
-from hillab.build.systems import system_for, zephyr_path_maps
+from hillab.build.systems import environment_kind_of, system_for, zephyr_path_maps
 from hillab.plan.models import Build, ContainerRuntime, Plan
 from hillab.records.models import (
     DiagnosisRecord,
@@ -100,14 +100,36 @@ def build_command(
     source: Path,
     plan_root: Path | None = None,
     workspace: Path | None = None,
+    settings: Any = None,
 ) -> list[str] | str:
     """The build system's command for the target, or the plan's ``build.command`` (run through
-    the shell)."""
+    the shell). ``settings``: the build's ``with:``, checked (``build_settings``)."""
     if build.command is not None:
         return build.command
     return system_for(build).command(
-        build, target, build_dir, source, plan_root=plan_root, workspace=workspace
+        build,
+        target,
+        build_dir,
+        source,
+        plan_root=plan_root,
+        workspace=workspace,
+        settings=settings,
     )
+
+
+def build_settings(build: Build) -> tuple[Any, str | None]:
+    """(settings, problem): the build's ``with:`` checked against its system's ``Settings``
+    here, where it builds (decision 0032). ``hillab check`` reported any error before the run;
+    a worker whose system differs from the coordinator's finds it here."""
+    from hillab.plan import extension_settings as ext
+
+    if build.command is not None:
+        return None, None
+    checked = ext.check(system_for(build), build.with_)
+    if not checked.ok:
+        loc, msg = checked.errors[0]
+        return None, f"build system {build.system!r}: {ext.describe(loc, msg)}"
+    return checked.settings, None
 
 
 def artifact_patterns(build: Build) -> list[str]:
@@ -220,9 +242,11 @@ def _run_build(
     t0: float,
     log_path: Path,
 ) -> TestRecord:
-
-    cmd: list[str] | str = build_command(
-        build, target, tmp_dir, source, ctx.plan_root, ctx.workspace
+    settings, bad_settings = build_settings(build)
+    cmd: list[str] | str = (
+        []
+        if bad_settings
+        else build_command(build, target, tmp_dir, source, ctx.plan_root, ctx.workspace, settings)
     )
     base = dict(os.environ if ctx.base_env is None else ctx.base_env)
     if isinstance(cmd, list) and base.get("HILLAB_WEST") and Path(cmd[0]).name == "west":
@@ -234,8 +258,8 @@ def _run_build(
         "HILLAB_SOURCE": str(source),
         "HILLAB_BUILD_ID": build.id,
     }
-    system = system_for(build)
-    if build.command is None:
+    system = system_for(build) if build.command is None else None
+    if system is not None:
         # what the build system adds, on top of what's already set
         added = system.environment(dict(base) | own)
         own |= {k: v for k, v in added.items() if base.get(k) != v or k in own}
@@ -255,7 +279,7 @@ def _run_build(
         attempt=ctx.attempt,
         run_id=ctx.run_id,
         target=target,
-        runner="command" if build.command is not None else system.runner,
+        runner=system.runner if system is not None else "command",
         status="passed",
         started_at=started,
         environment=dict(ctx.environment),
@@ -263,10 +287,13 @@ def _run_build(
     )
     phase = PhaseRecord(name="build", started_at=started)
     record.phases.append(phase)
+    if bad_settings:
+        return _broken(record, phase, bad_settings, "bad_settings", t0)
 
-    cwd = ctx.plan_root if build.command is not None else system.cwd(ctx.plan_root, source)
-    if build.command is None and system.name == "zephyr" and ctx.workspace is not None:
-        cwd = ctx.workspace  # west runs in the chosen environment's workspace
+    cwd = ctx.plan_root if system is None else system.cwd(ctx.plan_root, source)
+    kind = environment_kind_of(system)
+    if kind is not None and kind.runs_in_workspace and ctx.workspace is not None:
+        cwd = ctx.workspace  # it runs in the chosen environment's workspace (west)
     container = None
     if ctx.runtime is not None:
         from hillab.station.container import ContainerEngine, RuntimeUnavailable, owner_labels
@@ -372,7 +399,7 @@ def _run_build(
         elif rc == 127:
             msg = (
                 "build command not found"
-                if build.command is not None
+                if system is None or not system.tool_name
                 else f"build command not found (is {system.tool_name} on PATH?)"
             )
             diag = DiagnosisRecord(
@@ -396,7 +423,7 @@ def _run_build(
         return record
 
     files = _collect_artifacts(build, tmp_dir, source)
-    if build.command is None:
+    if system is not None:
         rom, ram, source_kind = system.sizes(log_text, tmp_dir, files)
     else:
         elf = next((p for rel, p in files.items() if rel.endswith(".elf")), None)

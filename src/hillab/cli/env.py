@@ -29,8 +29,6 @@ def show(
     """Resolve what the project's builds would use on this machine, and check it against the
     plan's zephyr: / esp-idf:. Exit code 1 when the plan asks for something else."""
     from hillab.build import environments as envs
-    from hillab.build.provenance import west_lock, west_workspace
-    from hillab.build.systems import idf_path
     from hillab.plan.loader import load_plan
 
     lp = load_plan(project)
@@ -39,14 +37,11 @@ def show(
             typer.echo(f"{d.code}: {d.message}", err=True)
         raise typer.Exit(2)
     h = Home.resolve(home).ensure()
-    ws = west_workspace(lp.root)
     res = envs.resolve(
         lp.plan,
         [b for b in lp.plan.builds],
         lp.root,
-        zephyr_workspace=ws,
-        west_freeze=west_lock(ws) if ws is not None else None,
-        idf_root=idf_path(),
+        source=lp.root,
         ref_cache=h.envs / "tags.json",
         envs_dir=h.envs,
         sdk_dirs=[h.toolchains],
@@ -64,11 +59,8 @@ def show(
         )
     else:
         if not res.environments and not res.problems and not res.unfound:
-            typer.echo("no Zephyr or ESP-IDF builds in this plan")
-        where = {
-            "zephyr": "no west workspace (set ZEPHYR_BASE)",
-            "esp-idf": "no ESP-IDF (set IDF_PATH)",
-        }
+            typer.echo("no builds in this plan use an environment")
+        where = {k: ek.found_by for k, ek in envs.kinds().items()}
         for kind, builds in res.unfound.items():
             typer.echo(
                 f"{kind}: {where.get(kind, 'not found')}; builds: {', '.join(sorted(builds))}"
@@ -92,18 +84,12 @@ def list_(home: HomeOpt = None, json_out: JsonOpt = False) -> None:
     """Environments on this machine (the ambient ones and those adopted), then the others this
     home has seen in runs (most recent first)."""
     from hillab.build import environments as envs
-    from hillab.build.provenance import west_lock, west_workspace
-    from hillab.build.systems import idf_path
 
     h = Home.resolve(home).ensure()
     here: list[envs.Ambient] = []
-    ws = west_workspace(Path.cwd())
-    if ws is not None:
-        amb = envs.zephyr_ambient(ws, west_lock(ws))
+    for ek in envs.kinds().values():
+        amb = ek.ambient(Path.cwd(), None)
         here += [amb] if amb else []
-    idf = idf_path()
-    if idf is not None:
-        here.append(envs.idf_ambient(idf))
     for e in envs.adopted(h.envs):
         p = Path(e["path"])
         if p.resolve() in {a.path.resolve() for a in here}:

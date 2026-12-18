@@ -74,6 +74,8 @@ a topology must share a target. Test each side on its own, or against a simulate
 
 If your build system isn't one of these, a build can run a command of your own
 (`command:` in the plan) and point HIL Lab at its artifacts, and a test can use the `command`
-runner or pytest. Flash tools, power switches and instruments HIL Lab doesn't know can come from
-your own [drivers](writing-drivers.md). Tell us what you'd like supported on
+runner or pytest. To make it a `system:` that plans name, with its own default artifacts, size
+measurement, settings and pinned versions, add it from a Python package: see
+[writing build systems](writing-build-systems.md). Flash tools, power switches and instruments
+HIL Lab doesn't know can come from your own [drivers](writing-drivers.md). Tell us what you'd like supported on
 [GitHub](https://github.com/hillab-dev/hillab/issues).

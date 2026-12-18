@@ -6,9 +6,11 @@ version and commit, the tool versions ``tools.json`` names and its Python requir
 *key* is a hash of the lock, so two machines (or two runs) with the same key built against the
 same thing.
 
-Step 1 of M4d: HIL Lab resolves the *ambient* environment (the workspace ``west`` finds, the
-ESP-IDF in ``$IDF_PATH``), records its key and lock, and checks a plan's ``zephyr:`` /
-``esp-idf:`` against it. Several environments per machine come with step 2.
+Environments belong to build systems (decision 0032): a system that has them gives an
+``environment_kind`` (``EnvironmentKind`` below), which says how one is found on this machine,
+read from a path, checked against what the plan names, and what a build of it runs with. The
+resolver here is the same for every kind; Zephyr's and ESP-IDF's kinds are at the end of this
+module. A system without an ``environment_kind`` (Yocto) has no environments.
 """
 
 from __future__ import annotations
@@ -16,9 +18,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from ruamel.yaml import YAML
 
@@ -26,7 +29,8 @@ from hillab.plan.models import Build, Plan, ZephyrEnv, zephyr_env
 from hillab.records.models import EnvironmentRecord
 from hillab.util.tools import tool
 
-KINDS = ("zephyr", "esp-idf")
+if TYPE_CHECKING:
+    from hillab.records.models import Provenance
 
 
 def _sha(text: str | bytes) -> str:
@@ -115,7 +119,7 @@ class Ambient:
 
     def record(self, wanted: str | None = None) -> EnvironmentRecord:
         return EnvironmentRecord(
-            kind=self.kind,  # type: ignore[arg-type]
+            kind=self.kind,
             key=self.key,
             source=self.source,  # type: ignore[arg-type]
             path=str(self.path),
@@ -278,13 +282,38 @@ def idf_problem(want: str, env: Ambient) -> str | None:
 ADOPTED = "adopted.json"
 
 
+def kinds() -> dict[str, EnvironmentKind]:
+    """Every environment kind, by name: the ``environment_kind`` of each build system that has
+    one (decision 0032)."""
+    from hillab.build import systems
+
+    out: dict[str, EnvironmentKind] = {}
+    for system in systems.systems().values():
+        ek = systems.environment_kind_of(system)
+        if ek is not None:
+            out.setdefault(ek.kind, ek)
+    return out
+
+
+def kind_for(build: Build) -> EnvironmentKind | None:
+    """The kind of environment a build uses: its system's; None for a build with its own
+    ``command``, or a system that has no environments."""
+    from hillab.build import systems
+
+    if build.command is not None:
+        return None
+    system = systems.get(build.system)
+    return systems.environment_kind_of(system) if system is not None else None
+
+
 def adopted(envs_dir: Path) -> list[dict[str, str]]:
-    """Workspaces registered with ``hillab env adopt``: ``[{kind, path}]``."""
+    """Workspaces registered with ``hillab env adopt``: ``[{kind, path}]``. An entry of a kind
+    no installed build system has stays in the file, unused, until that system is back."""
     try:
         data = json.loads((envs_dir / ADOPTED).read_text())
     except (OSError, ValueError):
         return []
-    return [e for e in data if isinstance(e, dict) and e.get("kind") in KINDS and e.get("path")]
+    return [e for e in data if isinstance(e, dict) and e.get("kind") and e.get("path")]
 
 
 def _save_adopted(envs_dir: Path, entries: list[dict[str, str]]) -> None:
@@ -295,42 +324,39 @@ def _save_adopted(envs_dir: Path, entries: list[dict[str, str]]) -> None:
 
 
 def kind_of(path: Path) -> str | None:
-    """``zephyr`` for a west workspace, ``esp-idf`` for an ESP-IDF checkout."""
-    if (path / ".west" / "config").is_file():
-        return "zephyr"
-    if (path / "tools" / "idf.py").is_file():
-        return "esp-idf"
-    return None
+    """The kind of environment at ``path`` (``zephyr`` for a west workspace, ``esp-idf`` for an
+    ESP-IDF checkout), or None."""
+    return next((k for k, ek in kinds().items() if ek.claims(path)), None)
 
 
 def instance(kind: str, path: Path, source: str = "adopted") -> Ambient | None:
     """The environment at ``path`` as it is now (its key is recomputed each time: an adopted
-    workspace someone updates by hand is simply a different environment)."""
-    if kind == "zephyr":
-        from hillab.build.provenance import west_lock
-
-        amb = zephyr_ambient(path, west_lock(path))
-    elif (path / "tools" / "idf.py").is_file():
-        amb = idf_ambient(path)
-    else:
-        amb = None
-    if amb is not None:
-        amb.source = source
+    workspace someone updates by hand is simply a different environment). None when it can't
+    be read, or no installed build system has environments of this kind."""
+    ek = kinds().get(kind)
+    if ek is None:
+        return None
+    try:
+        amb = ek.read(path)
+    except ValueError:
+        return None
+    amb.source = source
     return amb
+
+
+def _either(things: list[str]) -> str:
+    if len(things) == 2:
+        return f"neither {things[0]} nor {things[1]}"
+    return "not " + (" or ".join(things) if things else "an environment any build system has")
 
 
 def adopt(envs_dir: Path, path: Path) -> Ambient:
     path = path.expanduser().resolve()
     kind = kind_of(path)
     if kind is None:
-        raise ValueError(f"{path} is neither a west workspace (.west/) nor an ESP-IDF checkout")
-    inst = instance(kind, path)
-    if inst is None:
-        import shutil
-
-        if kind == "zephyr" and shutil.which(tool("west")) is None:
-            raise ValueError("west isn't on PATH: it reads the workspace (west manifest --freeze)")
-        raise ValueError(f"couldn't read the {kind} environment at {path} (west manifest --freeze)")
+        raise ValueError(f"{path} is {_either([ek.describes for ek in kinds().values()])}")
+    inst = kinds()[kind].read(path)  # a ValueError says why it can't be read
+    inst.source = "adopted"
     entries = [e for e in adopted(envs_dir) if Path(e["path"]) != path]
     _save_adopted(envs_dir, [*entries, {"kind": kind, "path": str(path)}])
     return inst
@@ -412,16 +438,86 @@ def pick_sdk(wanted: str | None, sdks: list[tuple[str, Path]]) -> tuple[str, Pat
 # --------------------------------------------------------------------------------- per plan
 
 
+class EnvironmentProblem(Exception):
+    """Why an environment can't be used for a build: reported against the build, and the run
+    doesn't start. A kind's hooks raise it (or ``instances.InstanceError``)."""
+
+
+@dataclass
+class Resolving:
+    """What a kind's hooks are given while a run's environments are resolved."""
+
+    plan: Plan
+    project_root: Path
+    ref_cache: Path | None = None
+    maker: Maker | None = None  # builds what's missing; None when environments.build is off
+    host_builds: set[str] | None = None  # builds on this host (None: all of them)
+    sdk_dirs: list[Path] | None = None  # where installed toolchains are (<home>/toolchains)
+    # build id -> (the toolchain its image declares, the image)
+    image_sdks: dict[str, tuple[str, str]] = field(default_factory=dict)
+    cache: dict[str, Any] = field(default_factory=dict)  # a kind's own, for this resolution
+
+
+class EnvironmentKind(Protocol):
+    """The environments of a build system: its ``environment_kind`` (decision 0032).
+
+    ``kind`` is the record's ``kind`` and part of every key. ``wanted`` reads what the plan
+    names for a build (``zephyr:``, ``esp-idf:``, or the build's ``with:`` for a plug-in);
+    ``ambient`` finds the one this machine has without being told; ``claims`` and ``read``
+    take an adopted or built one from its path. ``problem`` says why an environment isn't the
+    one the plan names, and ``variables`` what a build of it runs with.
+
+    Optional methods, looked up with ``getattr``:
+
+    * ``make(want, build, ctx, seeds) -> Ambient``: build one that's missing, with
+      ``ctx.maker``. Without it, a missing environment is a problem to adopt one.
+    * ``remake(record, build, ctx, seeds) -> Ambient``: rebuild a pinned one from its lock
+      (``hillab repro``).
+    * ``prepare(want, env, build, ctx)``: finish a built one for this build (ESP-IDF's tools
+      for another chip).
+    * ``toolchain(env, build, named, ctx) -> (version, dir) | None``: the toolchain a host
+      build of it gets (the Zephyr SDK the lock asks for).
+    * ``check_image(record, runtime, plan) -> (problem, toolchain version)``: whether a
+      container build's image carries the toolchain the lock asks for.
+    """
+
+    kind: str
+    describes: str  # what ``hillab env adopt`` takes: "a west workspace (.west/)"
+    found_by: str  # what ``hillab env show`` says when none is found: "set ZEPHYR_BASE"
+    runs_in_workspace: bool  # the build runs in the environment's directory (west)
+
+    def wanted(self, build: Build, plan: Plan) -> tuple[Any, str | None]:
+        """(what the plan names, as the kind reads it; a description for the record). The
+        first is None when the plan names nothing: the ambient one is used."""
+        ...
+
+    def ambient(self, source: Path | None, provenance: Provenance | None) -> Ambient | None:
+        """The one this machine has without being told. ``source``: the plan's directory, None
+        for untrusted source (which mustn't choose it); ``provenance``: the run's, when the
+        run has collected it already."""
+        ...
+
+    def claims(self, path: Path) -> bool: ...
+
+    def read(self, path: Path) -> Ambient:
+        """The environment at ``path``; a ValueError says why it can't be read."""
+        ...
+
+    def problem(self, want: Any, env: Ambient, build: Build, ctx: Resolving) -> str | None: ...
+
+    def variables(self, env: Ambient, toolchain: Path | None, ctx: Resolving) -> dict[str, str]:
+        """The variables a build of ``env`` runs with (``toolchain``: from ``toolchain()``)."""
+        ...
+
+    def summary(self, lock: dict[str, Any]) -> str: ...
+
+
 def wanted(build: Build, plan: Plan) -> tuple[str, str | None] | None:
-    """(kind, what the plan names) for a build of a framework, None for others."""
-    if build.command is not None:
+    """(kind, what the plan names) for a build whose system has environments, None for others."""
+    ek = kind_for(build)
+    if ek is None:
         return None
-    if build.system == "zephyr":
-        z = zephyr_env(build.zephyr if build.zephyr is not None else plan.defaults.zephyr)
-        return "zephyr", z.describe() if z else None
-    if build.system == "esp-idf":
-        return "esp-idf", build.esp_idf or plan.defaults.esp_idf
-    return None
+    return ek.kind, ek.wanted(build, plan)[1]
 
 
 @dataclass
@@ -437,27 +533,17 @@ class Resolution:
     sdks: dict[str, str] = field(default_factory=dict)  # build id -> SDK version picked
 
 
-def build_vars(inst: Ambient, sdk: Path | None, idf_tools: Path | None = None) -> dict[str, str]:
+def build_vars(
+    ek: EnvironmentKind, inst: Ambient, toolchain: Path | None, ctx: Resolving
+) -> dict[str, str]:
     """What a build of this environment runs with."""
     venv = inst.path / ".hillab" / "venv"
     out: dict[str, str] = {}
     if (venv / "bin" / "python").exists():
-        # a built Zephyr's own Python (its requirements, its west): Zephyr's CMake uses the
-        # interpreter west runs in. The engine puts venv/bin first on PATH.
+        # a built environment's own Python (its requirements, its west): Zephyr's CMake uses
+        # the interpreter west runs in. The engine puts venv/bin first on PATH.
         out["HILLAB_VENV"] = str(venv)
-    if inst.kind == "esp-idf":
-        out["IDF_PATH"] = str(inst.path)
-        if idf_tools is not None:
-            out["IDF_TOOLS_PATH"] = str(idf_tools)
-        return out
-    out["ZEPHYR_BASE"] = str(inst.zephyr_dir)
-    if sdk is not None:
-        out["ZEPHYR_SDK_INSTALL_DIR"] = str(sdk)
-    bsim = inst.path / "tools" / "bsim"
-    if (bsim / "components" / "common" / "Makefile").is_file():
-        out["BSIM_COMPONENTS_PATH"] = str(bsim / "components")
-        out["BSIM_OUT_PATH"] = str(bsim)
-    return out
+    return out | ek.variables(inst, toolchain, ctx)
 
 
 class Maker(Protocol):
@@ -483,9 +569,9 @@ def resolve(
     builds: list[Build],
     project_root: Path,
     *,
-    zephyr_workspace: Path | None,
-    west_freeze: str | None,
-    idf_root: Path | None,
+    ambient: Mapping[str, Ambient | None] | None = None,
+    source: Path | None = None,
+    provenance: Provenance | None = None,
     ref_cache: Path | None = None,
     envs_dir: Path | None = None,
     host_builds: set[str] | None = None,
@@ -501,37 +587,37 @@ def resolve(
       built ones; with a ``maker``, one is built when none matches.
     - ``pins`` (repro): exactly that environment, by key; rebuilt from its lock if it's gone.
 
-    A host build of a named Zephyr gets the SDK that Zephyr asks for (``sdk_dirs`` first;
-    installed by the ``maker`` if none of that major is there); a container build its image's.
-    ``image_sdks`` (build id -> the SDK its image declares, and the image): a Zephyr that asks
-    for another SDK is refused before the ``maker`` builds it, when the SDK it asks for is
-    known beforehand (a pin's lock, or the git store)."""
+    ``ambient``: kind -> this machine's ambient environment, given; kinds it leaves out have
+    none. Without it, each kind finds its own (``EnvironmentKind.ambient``, from ``source`` and
+    ``provenance``).
+
+    What a build then runs with is its kind's: a host build of a named Zephyr gets the SDK
+    that Zephyr asks for (``sdk_dirs`` first; installed by the ``maker`` if none of that major
+    is there), a container build its image's. ``image_sdks`` (build id -> the SDK its image
+    declares, and the image): a Zephyr that asks for another SDK is refused before the
+    ``maker`` builds it, when the SDK it asks for is known beforehand (a pin's lock, or the
+    git store)."""
     from hillab.build.instances import InstanceError
 
     res = Resolution({}, {}, [])
     problems: dict[str, list[str]] = {}  # problem -> builds
-    image_sdks = image_sdks or {}
-
-    def _refuse_early(build_id: str, zephyr: str | None, wants: str | None) -> None:
-        if build_id in image_sdks and wants:
-            has, image = image_sdks[build_id]
-            problem = image_sdk_problem(zephyr, wants, has, image)
-            if problem is not None:
-                raise InstanceError(problem + " (found before building the environment)")
-
+    ctx = Resolving(
+        plan=plan,
+        project_root=project_root,
+        ref_cache=ref_cache,
+        maker=maker,
+        host_builds=host_builds,
+        sdk_dirs=sdk_dirs,
+        image_sdks=image_sdks or {},
+    )
     pools: dict[str, list[Ambient]] = {}
-    sdks: list[tuple[str, Path]] | None = None
-    pin = (plan.defaults.toolchain or "").partition("@")
     pins = pins or {}
 
-    def pool(kind: str) -> list[Ambient]:
+    def pool(ek: EnvironmentKind) -> list[Ambient]:
+        kind = ek.kind
         if kind not in pools:
-            found: list[Ambient] = []
-            if kind == "zephyr" and zephyr_workspace is not None:
-                amb = zephyr_ambient(zephyr_workspace, west_freeze)
-                found += [amb] if amb else []
-            elif kind == "esp-idf" and idf_root is not None:
-                found.append(idf_ambient(idf_root))
+            amb = ek.ambient(source, provenance) if ambient is None else ambient.get(kind)
+            found: list[Ambient] = [amb] if amb is not None else []
             seen = {a.path.resolve() for a in found}
             for e in adopted(envs_dir) if envs_dir is not None else []:
                 p = Path(e["path"])
@@ -546,42 +632,30 @@ def resolve(
             pools[kind] = found
         return pools[kind]
 
-    def check(want: ZephyrEnv | str, c: Ambient, bsim: bool) -> str | None:
-        if isinstance(want, ZephyrEnv):
-            problem = zephyr_problem(want, c, project_root, ref_cache)
-            if problem is None and bsim and not (c.path / "tools" / "bsim" / "components").is_dir():
-                problem = f"the west workspace at {c.path} has no BabbleSim (tools/bsim)"
-            return problem
-        return idf_problem(want, c)
-
     for b in builds:
-        w = wanted(b, plan)
-        if w is None:
+        ek = kind_for(b)
+        if ek is None:
             continue
-        kind, described = w
-        bsim = kind == "zephyr" and any(_is_bsim(t) for t in b.targets)
-        want: ZephyrEnv | str | None = (
-            zephyr_env(b.zephyr if b.zephyr is not None else plan.defaults.zephyr)
-            if kind == "zephyr"
-            else (b.esp_idf or plan.defaults.esp_idf)
-        )
-        cands = pool(kind)
+        kind = ek.kind
+        want, described = ek.wanted(b, plan)
+        cands = pool(ek)
         chosen: Ambient | None = None
         try:
             if b.id in pins:
                 key = pins[b.id].key
                 chosen = next((c for c in cands if c.key == key), None)
                 if chosen is None:
-                    if maker is None or kind != "zephyr":
+                    remake = getattr(ek, "remake", None)
+                    if maker is None or remake is None:
                         raise InstanceError(f"environment {key} isn't on this machine")
-                    _refuse_early(b.id, pins[b.id].lock.get("version"), pins[b.id].lock.get("sdk"))
-                    chosen = maker.zephyr_lock(pins[b.id], bsim, [c.path for c in cands])
-                    cands.append(chosen)
-                    if chosen.key != key:
+                    remade: Ambient = remake(pins[b.id], b, ctx, [c.path for c in cands])
+                    cands.append(remade)
+                    if remade.key != key:
                         raise InstanceError(
                             f"rebuilt environment {key} from its lock, but it came out as "
-                            f"{chosen.key}"
+                            f"{remade.key}"
                         )
+                    chosen = remade
                 described = described or pins[b.id].wanted
             elif want is None:
                 chosen = next((c for c in cands if c.source == "ambient"), None)
@@ -591,21 +665,15 @@ def resolve(
             else:
                 why: list[str] = []
                 for c in cands:
-                    problem = check(want, c, bsim)
+                    problem = ek.problem(want, c, b, ctx)
                     if problem is None:
                         chosen = c
                         break
                     why.append(problem)
-                if chosen is None and maker is not None:
-                    if isinstance(want, ZephyrEnv) and b.id in image_sdks:
-                        wanted_sdk = getattr(maker, "wanted_sdk", None)
-                        _refuse_early(b.id, want.version, wanted_sdk(want) if wanted_sdk else None)
-                    made = (
-                        maker.zephyr(want, project_root, bsim, [c.path for c in cands])
-                        if isinstance(want, ZephyrEnv)
-                        else maker.esp_idf(want, set(b.targets))
-                    )
-                    problem = check(want, made, bsim)
+                make = getattr(ek, "make", None)
+                if chosen is None and maker is not None and make is not None:
+                    made: Ambient = make(want, b, ctx, [c.path for c in cands])
+                    problem = ek.problem(want, made, b, ctx)
                     if problem is not None:
                         raise InstanceError(f"built {made.path}, but {problem}")
                     cands.append(made)
@@ -626,45 +694,15 @@ def resolve(
                         [],
                     ).append(b.id)
                     continue
-            if kind == "esp-idf" and chosen.source == "built" and maker is not None:
-                maker.esp_idf(
-                    want if isinstance(want, str) else str(chosen.lock.get("version") or ""),
-                    set(b.targets),
-                )
-            sdk_dir: Path | None = None
-            if (
-                kind == "zephyr"
-                and (want is not None or b.id in pins)
-                and (host_builds is None or b.id in host_builds)
-                and chosen.lock.get("sdk")
-            ):
-                if sdks is None:
-                    sdks = zephyr_sdks(sdk_dirs)
-                picked = pick_sdk(chosen.lock["sdk"], sdks)
-                if picked is None and maker is not None:
-                    path = maker.sdk(chosen.lock["sdk"], chosen, b.targets)
-                    picked = (chosen.lock["sdk"], path)
-                    sdks.append(picked)
-                if picked is None:
-                    problems.setdefault(
-                        f"Zephyr {chosen.lock.get('version')} asks for SDK {chosen.lock['sdk']} "
-                        "and no SDK of that major version is installed: west sdk install "
-                        f"--version {chosen.lock['sdk']} -b <dir>",
-                        [],
-                    ).append(b.id)
-                    continue
-                if pin[0] == "zephyr-sdk" and pin[2] and pin[2] != picked[0]:
-                    problems.setdefault(
-                        f"toolchain zephyr-sdk@{pin[2]} pinned, but Zephyr "
-                        f"{chosen.lock.get('version')} gets SDK {picked[0]}",
-                        [],
-                    ).append(b.id)
-                    continue
-                if maker is not None:
-                    maker.toolchains_ok(picked[1], chosen, b.targets)
-                sdk_dir = picked[1]
-                res.sdks[b.id] = picked[0]
-        except InstanceError as e:
+            prepare = getattr(ek, "prepare", None)
+            if prepare is not None and chosen.source == "built" and maker is not None:
+                prepare(want, chosen, b, ctx)
+            toolchain_dir: Path | None = None
+            pick = getattr(ek, "toolchain", None)
+            picked = pick(chosen, b, want is not None or b.id in pins, ctx) if pick else None
+            if picked is not None:
+                res.sdks[b.id], toolchain_dir = picked
+        except (InstanceError, EnvironmentProblem) as e:
             problems.setdefault(str(e), []).append(b.id)
             continue
         res.by_build[b.id] = chosen.key
@@ -673,12 +711,8 @@ def resolve(
 
             touch(chosen.path)  # in use: retention counts from here
         if want is not None or chosen.source != "ambient" or b.id in pins:
-            res.env_vars[b.id] = build_vars(
-                chosen,
-                sdk_dir,
-                maker.idf_tools() if maker is not None and chosen.source == "built" else None,
-            )
-            if kind == "zephyr":
+            res.env_vars[b.id] = build_vars(ek, chosen, toolchain_dir, ctx)
+            if ek.runs_in_workspace:
                 res.workspaces[b.id] = chosen.path
         rec = res.environments.get(chosen.key)
         if rec is None or (rec.wanted is None and described is not None):
@@ -718,11 +752,10 @@ def find(locks_dir: Path, prefix: str) -> list[EnvironmentRecord]:
 
 
 def summary(env: EnvironmentRecord) -> str:
-    lock = env.lock
-    if env.kind == "zephyr":
-        n = len(lock.get("projects") or {})
-        return f"Zephyr {lock.get('version') or '?'}, SDK {lock.get('sdk') or '?'}, {n} projects"
-    return f"ESP-IDF v{lock.get('version') or '?'} ({(lock.get('commit') or '?')[:12]})"
+    ek = kinds().get(env.kind)
+    if ek is None:  # recorded by a build system that isn't installed here
+        return f"{env.kind} {env.lock.get('version') or ''}".strip()
+    return ek.summary(env.lock)
 
 
 def diff(a: EnvironmentRecord, b: EnvironmentRecord) -> list[str]:
@@ -750,3 +783,201 @@ def diff(a: EnvironmentRecord, b: EnvironmentRecord) -> list[str]:
         elif pa[name]["url"] != pb[name]["url"]:
             lines.append(f"~ {name} url {pa[name]['url']} -> {pb[name]['url']}")
     return lines
+
+
+# ------------------------------------------------------------------------------ the kinds
+
+
+def _refuse_early(ctx: Resolving, build_id: str, zephyr: str | None, wants: str | None) -> None:
+    """A container build's image can't build a Zephyr whose SDK it doesn't carry: refused
+    before the environment is built, when the SDK it asks for is known."""
+    from hillab.build.instances import InstanceError
+
+    if build_id in ctx.image_sdks and wants:
+        has, image = ctx.image_sdks[build_id]
+        problem = image_sdk_problem(zephyr, wants, has, image)
+        if problem is not None:
+            raise InstanceError(problem + " (found before building the environment)")
+
+
+class ZephyrKind:
+    """A west workspace: Zephyr and the modules its manifest names."""
+
+    kind = "zephyr"
+    describes = "a west workspace (.west/)"
+    found_by = "no west workspace (set ZEPHYR_BASE)"
+    runs_in_workspace = True
+
+    def wanted(self, build: Build, plan: Plan) -> tuple[ZephyrEnv | None, str | None]:
+        z = zephyr_env(build.zephyr if build.zephyr is not None else plan.defaults.zephyr)
+        return z, z.describe() if z else None
+
+    def ambient(self, source: Path | None, provenance: Provenance | None) -> Ambient | None:
+        from hillab.build.provenance import west_lock, west_workspace
+
+        ws = west_workspace(source)
+        if ws is None:
+            return None
+        # the run's provenance froze this workspace already; without it, freeze it here
+        freeze = provenance.west_lock if provenance is not None else west_lock(ws)
+        return zephyr_ambient(ws, freeze)
+
+    def claims(self, path: Path) -> bool:
+        return (path / ".west" / "config").is_file()
+
+    def read(self, path: Path) -> Ambient:
+        from hillab.build.provenance import west_lock
+
+        amb = zephyr_ambient(path, west_lock(path))
+        if amb is None:
+            import shutil
+
+            if shutil.which(tool("west")) is None:
+                raise ValueError(
+                    "west isn't on PATH: it reads the workspace (west manifest --freeze)"
+                )
+            raise ValueError(
+                f"couldn't read the zephyr environment at {path} (west manifest --freeze)"
+            )
+        return amb
+
+    def problem(self, want: Any, env: Ambient, build: Build, ctx: Resolving) -> str | None:
+        problem = zephyr_problem(want, env, ctx.project_root, ctx.ref_cache)
+        bsim = any(_is_bsim(t) for t in build.targets)
+        if problem is None and bsim and not (env.path / "tools" / "bsim" / "components").is_dir():
+            problem = f"the west workspace at {env.path} has no BabbleSim (tools/bsim)"
+        return problem
+
+    def make(self, want: ZephyrEnv, build: Build, ctx: Resolving, seeds: list[Path]) -> Ambient:
+        assert ctx.maker is not None
+        if build.id in ctx.image_sdks:
+            wanted_sdk = getattr(ctx.maker, "wanted_sdk", None)
+            _refuse_early(ctx, build.id, want.version, wanted_sdk(want) if wanted_sdk else None)
+        bsim = any(_is_bsim(t) for t in build.targets)
+        return ctx.maker.zephyr(want, ctx.project_root, bsim, seeds)
+
+    def remake(
+        self, rec: EnvironmentRecord, build: Build, ctx: Resolving, seeds: list[Path]
+    ) -> Ambient:
+        assert ctx.maker is not None
+        _refuse_early(ctx, build.id, rec.lock.get("version"), rec.lock.get("sdk"))
+        bsim = any(_is_bsim(t) for t in build.targets)
+        return ctx.maker.zephyr_lock(rec, bsim, seeds)
+
+    def toolchain(
+        self, env: Ambient, build: Build, named: bool, ctx: Resolving
+    ) -> tuple[str, Path] | None:
+        """The Zephyr SDK for a host build of a named (or pinned) Zephyr: the one its lock asks
+        for, installed by the maker if none of that major is here."""
+        wants = env.lock.get("sdk")
+        host = ctx.host_builds is None or build.id in ctx.host_builds
+        if not (named and host and wants):
+            return None
+        sdks = ctx.cache.get("zephyr-sdks")
+        if sdks is None:
+            sdks = ctx.cache["zephyr-sdks"] = zephyr_sdks(ctx.sdk_dirs)
+        picked = pick_sdk(wants, sdks)
+        if picked is None and ctx.maker is not None:
+            picked = (wants, ctx.maker.sdk(wants, env, build.targets))
+            sdks.append(picked)
+        if picked is None:
+            raise EnvironmentProblem(
+                f"Zephyr {env.lock.get('version')} asks for SDK {wants} and no SDK of that "
+                f"major version is installed: west sdk install --version {wants} -b <dir>"
+            )
+        pin = (ctx.plan.defaults.toolchain or "").partition("@")
+        if pin[0] == "zephyr-sdk" and pin[2] and pin[2] != picked[0]:
+            raise EnvironmentProblem(
+                f"toolchain zephyr-sdk@{pin[2]} pinned, but Zephyr {env.lock.get('version')} "
+                f"gets SDK {picked[0]}"
+            )
+        if ctx.maker is not None:
+            ctx.maker.toolchains_ok(picked[1], env, build.targets)
+        return picked
+
+    def check_image(
+        self, env: EnvironmentRecord, runtime: Any, plan: Plan
+    ) -> tuple[str | None, str | None]:
+        """A container build gets its sources from the environment and its toolchain from the
+        image (decision 0010), so the image's SDK must be the major the lock asks for, and the
+        plan's ``zephyr-sdk@`` pin. (problem, the image's SDK)."""
+        from hillab.station.container import ContainerEngine
+
+        wants = env.lock.get("sdk")
+        if not wants:
+            return None, None
+        has = ContainerEngine(runtime).zephyr_sdk()
+        image = runtime.image
+        problem = image_sdk_problem(env.lock.get("version"), wants, has, image)
+        pin = (plan.defaults.toolchain or "").partition("@")
+        if problem is None and pin[0] == "zephyr-sdk" and pin[2] and pin[2] != has:
+            problem = (
+                f"toolchain zephyr-sdk@{pin[2]} pinned, but the image {image} carries SDK {has}"
+            )
+        return problem, has
+
+    def variables(self, env: Ambient, toolchain: Path | None, ctx: Resolving) -> dict[str, str]:
+        out = {"ZEPHYR_BASE": str(env.zephyr_dir)}
+        if toolchain is not None:
+            out["ZEPHYR_SDK_INSTALL_DIR"] = str(toolchain)
+        bsim = env.path / "tools" / "bsim"
+        if (bsim / "components" / "common" / "Makefile").is_file():
+            out["BSIM_COMPONENTS_PATH"] = str(bsim / "components")
+            out["BSIM_OUT_PATH"] = str(bsim)
+        return out
+
+    def summary(self, lock: dict[str, Any]) -> str:
+        n = len(lock.get("projects") or {})
+        return f"Zephyr {lock.get('version') or '?'}, SDK {lock.get('sdk') or '?'}, {n} projects"
+
+
+class EspIdfKind:
+    """An ESP-IDF checkout, with the tools its ``install.sh`` installed."""
+
+    kind = "esp-idf"
+    describes = "an ESP-IDF checkout"
+    found_by = "no ESP-IDF (set IDF_PATH)"
+    runs_in_workspace = False
+
+    def wanted(self, build: Build, plan: Plan) -> tuple[str | None, str | None]:
+        want = build.esp_idf or plan.defaults.esp_idf
+        return want, want
+
+    def ambient(self, source: Path | None, provenance: Provenance | None) -> Ambient | None:
+        from hillab.build.systems import idf_path
+
+        root = idf_path()
+        return idf_ambient(root) if root is not None else None
+
+    def claims(self, path: Path) -> bool:
+        return (path / "tools" / "idf.py").is_file()
+
+    def read(self, path: Path) -> Ambient:
+        if not self.claims(path):
+            raise ValueError(f"{path} is not an ESP-IDF checkout (no tools/idf.py)")
+        return idf_ambient(path)
+
+    def problem(self, want: Any, env: Ambient, build: Build, ctx: Resolving) -> str | None:
+        return idf_problem(want, env)
+
+    def make(self, want: str, build: Build, ctx: Resolving, seeds: list[Path]) -> Ambient:
+        assert ctx.maker is not None
+        return ctx.maker.esp_idf(want, set(build.targets))
+
+    def prepare(self, want: str | None, env: Ambient, build: Build, ctx: Resolving) -> None:
+        """A built ESP-IDF has the tools of the chips it was built for: these targets' too."""
+        assert ctx.maker is not None
+        ctx.maker.esp_idf(want or str(env.lock.get("version") or ""), set(build.targets))
+
+    def variables(self, env: Ambient, toolchain: Path | None, ctx: Resolving) -> dict[str, str]:
+        out = {"IDF_PATH": str(env.path)}
+        if ctx.maker is not None and env.source == "built":
+            out["IDF_TOOLS_PATH"] = str(ctx.maker.idf_tools())
+        return out
+
+    def summary(self, lock: dict[str, Any]) -> str:
+        return f"ESP-IDF v{lock.get('version') or '?'} ({(lock.get('commit') or '?')[:12]})"
+
+
+ZEPHYR = ZephyrKind()
+ESP_IDF = EspIdfKind()

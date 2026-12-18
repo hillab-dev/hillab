@@ -73,10 +73,10 @@ def find_zephyr_sdk() -> tuple[str | None, Path | None]:
 
 def tool_versions() -> dict[str, str]:
     """Versions of the tools every build system's builds may record, then each system's."""
-    from hillab.build.systems import SYSTEMS
+    from hillab.build.systems import systems
 
     versions: dict[str, str] = {}
-    for system in SYSTEMS.values():
+    for system in systems().values():
         versions.update(system.tool_versions())
     git = first_version(run_quiet(["git", "--version"]))
     if git:
@@ -147,15 +147,16 @@ def check_toolchain(spec: str | None, versions: dict[str, str]) -> ToolchainChec
             pinned=spec,
         )
     name, _, want = spec.partition("@")
-    from hillab.build.systems import SYSTEMS
+    from hillab.build.systems import systems
 
-    for system in SYSTEMS.values():
+    installed = systems().values()
+    for system in installed:
         if name in system.toolchain_names():
             return system.check_toolchain(name, want, versions)
     if name in versions:
         found = versions[name]
         return ToolchainCheck(found == want, f"{name} {found} (want {want})", spec, found)
-    known = " or ".join(f"{n}@..." for s in SYSTEMS.values() for n in s.toolchain_names())
+    known = " or ".join(f"{n}@..." for s in installed for n in s.toolchain_names())
     return ToolchainCheck(
         False, f"unknown toolchain {spec!r}; use {known} or image@sha256:...", spec
     )

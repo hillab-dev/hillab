@@ -390,20 +390,55 @@ def _check_provider_settings(lp: LoadedPlan, t: Test, vname: str, v: Variant, i:
         )
 
 
+def _check_build_system(lp: LoadedPlan, b: Build, i: int) -> None:
+    """The build's ``system`` is installed, and its ``with:`` fits the system's ``Settings``
+    (decisions 0030, 0032). A build with its own ``command`` doesn't run the system."""
+    from hillab.build import systems
+    from hillab.plan import extension_settings as ext
+
+    system = systems.get(b.system)
+    if system is None:
+        if b.command is None:
+            lp.diag(
+                "error",
+                "unknown_build_system",
+                f"build {b.id!r}: {systems.unknown(b.system)}",
+                "builds",
+                i,
+                "system",
+            )
+        return
+    if b.command is not None and b.with_:
+        lp.diag(
+            "warning",
+            "build_settings_unused",
+            f"build {b.id!r}: with: is for the build system, and a build with its own command "
+            "doesn't run it",
+            "builds",
+            i,
+            "with",
+        )
+        return
+    checked = ext.check(system, b.with_)
+    for loc, msg in checked.errors:
+        lp.diag(
+            "error",
+            "build_settings",
+            f"build {b.id!r}: system {b.system!r}: {ext.describe(loc, msg)}",
+            "builds",
+            i,
+            "with",
+            *loc,
+        )
+
+
 def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
     for i, b in enumerate(plan.builds):
+        _check_build_system(lp, b, i)
         if b.system == "esp-idf":
             _check_esp_idf(lp, b, i)
         elif b.system == "yocto":
             _check_yocto(lp, b, i)
-        elif b.system != "zephyr":
-            lp.diag(
-                "error",
-                "unsupported",
-                f"build {b.id!r}: system {b.system!r} is not supported yet",
-                "builds",
-                i,
-            )
     from hillab.runners import registry
 
     installed = registry.names()

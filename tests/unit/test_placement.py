@@ -59,10 +59,10 @@ def test_wrong_os_says_only_that_and_groups():
 
 
 def test_providers_and_systems_declare():
-    from hillab.build.systems import SYSTEMS
+    from hillab.build.systems import systems
     from hillab.station.network import requirements as ip
 
-    zephyr = SYSTEMS["zephyr"]
+    zephyr = systems()["zephyr"]
     assert {(r.axis, r.value) for r in zephyr.requirements("nrf52_bsim", False)} == {
         ("tool", "west"),
         ("os", "linux"),
@@ -73,7 +73,7 @@ def test_providers_and_systems_declare():
         (r.axis, r.value) for r in zephyr.requirements("native_sim", True)
     }  # 32-bit
     assert zephyr.requirements("nrf52840dk/nrf52840", True) == []
-    assert SYSTEMS["esp-idf"].requirements("esp32c3", False) == []
+    assert systems()["esp-idf"].requirements("esp32c3", False) == []
     assert {r.value for r in ip(in_container=True)} == {"net_admin", "tun"}
     assert {"nsenter", "ip", "tc", "linux"} <= {r.value for r in ip(in_container=False)}
 

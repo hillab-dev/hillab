@@ -37,9 +37,11 @@ if TYPE_CHECKING:
 PLUGINS = "hillab.plugins"
 DRIVERS = "hillab.drivers"
 RUNNERS = "hillab.runners"
+BUILD_SYSTEMS = "hillab.build_systems"
 
-# Groups that fill a ``kind:`` or ``backend:`` in config.yaml, and report formats. Each is a
-# ``util.registry.Registry``; the plug-in (or core module) that uses a group loads it.
+# Groups that fill a ``kind:`` or ``backend:`` in config.yaml, report formats and build
+# systems (a plan's ``system:``). Each is a ``util.registry.Registry``; the plug-in (or core
+# module) that uses a group loads it.
 FORGES = "hillab.forges"
 NOTIFIERS = "hillab.notifiers"
 SANDBOXES = "hillab.sandboxes"
@@ -69,6 +71,22 @@ KINDS: dict[str, Kinds] = {
     MIRRORS: Kinds("mirror backend", "backend", ("from_config", "put", "get")),
     REPORTERS: Kinds("report format", "name", ("write",)),
     PROVIDERS: Kinds("provider", "name", ("requires", "open")),
+    BUILD_SYSTEMS: Kinds(
+        "build system",
+        "name",
+        (
+            "command",
+            "extra_files",
+            "cwd",
+            "environment",
+            "sizes",
+            "tool_versions",
+            "check_toolchain",
+            "toolchain_names",
+            "preflight",
+            "requirements",
+        ),
+    ),
 }
 
 GROUPS = (PLUGINS, DRIVERS, RUNNERS, *KINDS)

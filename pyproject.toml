@@ -102,6 +102,12 @@ qemu = "hillab.station.providers.builtin:QemuProvider"
 native_sim = "hillab.station.providers.builtin:NativeSimProvider"
 bsim = "hillab.station.providers.builtin:BsimProvider"
 
+# A build's `system:` in a plan (`hillab.build.systems`).
+[project.entry-points."hillab.build_systems"]
+zephyr = "hillab.build.systems:Zephyr"
+esp-idf = "hillab.build.systems:EspIdf"
+yocto = "hillab.build.yocto:Yocto"
+
 # A run's results in another format, beside the HTML report (`hillab report --format`).
 [project.entry-points."hillab.reporters"]
 junit = "hillab.report.junit:JunitExporter"

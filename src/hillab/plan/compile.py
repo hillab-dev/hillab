@@ -203,8 +203,12 @@ def compile_plan(
     event_targets = list(ev.targets or []) + list(filters.targets or []) or None
     notes: list[str] = []
 
+    from hillab.build import systems
+
     jobs: dict[str, Job] = {}
     for b in plan.builds:
+        if b.command is None and systems.get(b.system) is None:
+            raise CompileError(f"build {b.id!r}: {systems.unknown(b.system)}")
         for target in _narrow(b.targets, event_targets):
             key = job_key("build", b.id, target)
             jobs[key] = Job(

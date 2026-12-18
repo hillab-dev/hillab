@@ -77,6 +77,16 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   checks them against the provider's `Settings` model and reports `provider_settings`. bsim's
   `sim_length` is its one setting; `sim_length` on the variant still works, and setting it in
   both places is an error.
+- Build systems are open to packages: a package registers one in the `hillab.build_systems`
+  entry-point group under the name a build's `system:` uses, and HIL Lab's own (`zephyr`,
+  `esp-idf`, `yocto`) register the same way. `hillab check` reports a `system` that isn't
+  installed (`unknown_build_system`) and lists the ones that are. A build system can declare a
+  `Settings` model for a build's `with:`, which `hillab check` checks (`build_settings`) and
+  the system's command gets. The built-in systems take no settings. `hillab worker --builds`
+  offers any installed system.
+- A build system can have environments of its own, as Zephyr and ESP-IDF do: an
+  `environment_kind` says how one is found, adopted, checked against the plan and recorded.
+  `hillab env adopt`, `env list`, `env show` and `env diff` work with them.
 
 ### Changed
 
@@ -99,6 +109,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   place of a fixed list, and an unknown name's error lists the known ones. A worker's
   `--sandbox` engine is checked against the same classes. `docker` and `podman` are still the
   two there are, so no plan changes.
+- Environments belong to the build system that uses them. Zephyr's and ESP-IDF's work as
+  before: the plan's `zephyr:` and `esp-idf:`, the environment records and their keys are
+  unchanged. In the provenance schema, an environment's `kind` is now any string.
 
 ### Fixed
 
@@ -121,6 +134,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - New page "Writing providers" (Reference): how to write, register and test a simulation
   provider and its settings. "Simulation and multi-node tests" lists the built-in providers,
   and the plan format describes a variant's `with:`.
+- New page "Writing build systems" (Reference): the build system class, its command,
+  artifacts, sizes, toolchain pins, settings and environments, and how to package and test
+  one. The plan format describes a build's `with:`.
 - The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the
   dashboard does: the aisle-yellow header with the wordmark, Archivo and Atkinson Hyperlegible
   (self-hosted: the site no longer loads Google Fonts), square ink-outlined tables, code and
