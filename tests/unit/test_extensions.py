@@ -206,6 +206,7 @@ def test_extensions_lists_drivers_runners_and_plugins(tmp_path):
 
 
 def test_extensions_shows_what_did_not_load(tmp_path, monkeypatch):
+    monkeypatch.delenv("HILLAB_PLUGINS", raising=False)
     monkeypatch.setattr(
         plugins,
         "entry_points",
