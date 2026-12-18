@@ -114,9 +114,35 @@ If the project [pins HIL Lab](install.md#pin-hil-lab-in-your-project) in its own
 The job fails when the command exits with anything other than 0. The exit codes are listed
 [below](#exit-codes).
 
-`hillab submit` doesn't bring the results back to the CI job. To show them in your CI's test
-view, export the run as JUnit XML where the results are kept, with
-`hillab report --format junit` ([JUnit XML for CI](operating.md#junit)).
+## Test results in your CI
+
+Many CI systems show test results they read from JUnit XML. `--junit PATH` writes the finished
+run's results there, fetched from the coordinator:
+
+```sh
+hillab submit --url "$HILLAB_URL" --timeout 60m --junit results/hil.xml
+```
+
+The file is written whatever the run's result, so the CI job can collect it from a failed run
+too. If it can't be fetched, for example from a coordinator older than this option, the command
+prints a warning and still exits with the run's result. `--junit` needs the command to wait, so
+it can't be used with `--no-wait`.
+
+In GitLab CI, collect it even when the job fails:
+
+```yaml
+hil:
+  script:
+    - uvx hillab submit --url "$HILLAB_URL" --timeout 60m --junit results/hil.xml
+  artifacts:
+    when: always
+    reports:
+      junit: results/hil.xml
+```
+
+To export a run later, or one started some other way, use
+`hillab report --format junit --url "$HILLAB_URL" --run <run-id>` with the same token.
+[JUnit XML for CI](operating.md#junit) says how HIL Lab's results map onto JUnit.
 
 ## Choosing what to run
 
@@ -169,4 +195,5 @@ unreachable for a minute while the command waits, it also exits with 3.
 `--no-wait` prints the run and exits with 0 straight away.
 
 `--json` prints one envelope at the end, with schema `hillab.cli.submit/1`. It holds the run's
-id, URL, outcome, exit code and the run's record.
+id, URL, outcome, exit code and the run's record. With `--junit`, it also holds the file's path
+as `junit`, or why it couldn't be written as `junit_error`.

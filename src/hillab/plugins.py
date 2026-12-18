@@ -243,6 +243,9 @@ class NullPublisher:
     def finished(self, run: Any, previous_outcome: str | None = None) -> None:
         pass
 
+    def station(self, station: str, state: str, detail: str) -> None:
+        pass
+
     def quarantined(self, station: str, detail: str) -> None:
         pass
 
@@ -287,14 +290,26 @@ class FanOutPublisher:
     def finished(self, run: Any, previous_outcome: str | None = None) -> None:
         self._each("finished", run, previous_outcome, run=run)
 
+    def station(self, station: str, state: str, detail: str) -> None:
+        """A station became ``state`` (``quarantined``, ``suspect`` or ``drained``). A publisher
+        without ``station`` (written before it) is still told about a quarantine."""
+        for name, pub in self.publishers:
+            try:
+                if callable(getattr(pub, "station", None)):
+                    pub.station(station, state, detail)
+                elif state == "quarantined":
+                    pub.quarantined(station, detail)
+            except Exception as e:  # one publisher failing mustn't stop the others
+                self._errors.append(f"{name}: {e}")
+
     def quarantined(self, station: str, detail: str) -> None:
-        self._each("quarantined", station, detail)
+        self.station(station, "quarantined", detail)
 
 
 def publisher(home: Any, config: Any, http: Any = None) -> Any:
     """Where a run's statuses, PR comment and chat messages go: every active plug-in's
     ``publisher(home, config, http)``, behind a ``FanOutPublisher`` (``wants``, ``started``,
-    ``finished``, ``quarantined``, and the ``errors`` they met), so a forge and a dashboard
+    ``finished``, ``station``, ``quarantined``, and the ``errors`` they met), so a forge and a dashboard
     can both publish. Core's default publishes nowhere. ``http``: tests' recorded replies."""
     pubs: list[tuple[str, Any]] = []
     for p in active(config):
@@ -386,7 +401,8 @@ def index_foreign(index: Any) -> None:
 
 def stored_credential(url: str) -> str | None:
     """What this machine keeps for a coordinator at ``url`` (``hillab login``'s session): the
-    first installed plug-in's ``stored_credential(url)``; None: nothing."""
+    first installed plug-in's ``stored_credential(url)``; None: nothing. One credential: a
+    request carries one bearer, so a second store's could only go unused."""
     for fn in implementing("stored_credential", installed()):
         got = fn(url)
         if got:
@@ -415,7 +431,9 @@ def worker_jobs(home: Any, offers: Any, artifact_path: Any, **kw: Any) -> Any:
 def decide_pr(daemon: Any, repo: Any, trigger: Any) -> Any:
     """Whether to run a PR head the poller found, and its trust: the first active plug-in's
     ``decide_pr(daemon, repo, trigger)`` (the forge's: who wrote it). Core's default runs it
-    untrusted: it waits for ``hillab approve`` before any hardware job."""
+    untrusted: it waits for ``hillab approve`` before any hardware job. One answer: a PR head
+    runs once, with one trust, and core has no rule for weighing one plug-in's trust against
+    another's."""
     from hillab.sched.approvals import PrDecision
 
     for fn in implementing("decide_pr", active(daemon.config)):
@@ -455,7 +473,8 @@ def on_ready(daemon: Any) -> None:
 
 def mirror_status(home: Any, config: Any, daemon: Any = None) -> dict[str, Any]:
     """The store mirror's state for ``GET /store``: the first active plug-in's
-    ``mirror_status(home, config, daemon)``; core's default has none."""
+    ``mirror_status(home, config, daemon)``; core's default has none. One status:
+    ``config.yaml`` has one ``store.mirror``, so one plug-in mirrors the store."""
     for fn in implementing("mirror_status", active(config)):
         got = fn(home, config, daemon)
         if got is not None:

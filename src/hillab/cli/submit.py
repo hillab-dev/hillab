@@ -45,6 +45,22 @@ class Coordinator:
     def call(
         self, method: str, path: str, body: dict[str, Any] | None = None, timeout: float = 60
     ) -> Any:
+        try:
+            return json.loads(self._send(method, path, body, timeout)[0] or b"{}")
+        except ValueError as e:  # a non-JSON answer
+            raise Unreachable(str(e)) from e
+
+    def export(self, run_id: str, fmt: str, timeout: float = 120) -> tuple[str, bytes]:
+        """A finished run through one of the coordinator's exporters (``junit``): the file's
+        name and its contents."""
+        data, headers = self._send("GET", f"/runs/{run_id}/export/{fmt}", None, timeout)
+        disposition = headers.get("Content-Disposition") or ""
+        name = disposition.partition('filename="')[2].partition('"')[0]
+        return Path(name).name or f"{fmt}-{run_id}", data
+
+    def _send(
+        self, method: str, path: str, body: dict[str, Any] | None, timeout: float
+    ) -> tuple[bytes, Any]:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method)
         # never on a redirect: urllib would send it to wherever the Location points
@@ -53,7 +69,7 @@ class Coordinator:
             req.add_header("Content-Type", "application/json")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read() or b"{}")
+                return resp.read(), resp.headers
         except urllib.error.HTTPError as e:
             try:
                 payload = json.loads(e.read() or b"{}")
@@ -61,7 +77,7 @@ class Coordinator:
             except ValueError:
                 msg = f"HTTP {e.code}"
             raise Refused(e.code, str(msg)) from e
-        except (OSError, ValueError) as e:  # URLError, timeouts, a reset, a non-JSON answer
+        except (OSError, ValueError) as e:  # URLError, timeouts, a reset, a bad URL
             raise Unreachable(str(getattr(e, "reason", e))) from e
 
 
@@ -141,13 +157,20 @@ def submit(
     timeout: Annotated[
         str | None, typer.Option("--timeout", help="Stop waiting after this long, e.g. 30m.")
     ] = None,
+    junit: Annotated[
+        Path | None,
+        typer.Option(
+            "--junit", help="Write the finished run's results here as JUnit XML.", dir_okay=False
+        ),
+    ] = None,
     json_out: JsonOpt = False,
 ) -> None:
     """Start a run on a coordinator and wait for its gate.
 
     Authenticates with HILLAB_TOKEN (a token with the submit scope), else the session from
     `hillab login`. Exit code: 0 passed, 1 failed, 2 broken, incomplete or a usage error,
-    3 timed out or the coordinator unreachable.
+    3 timed out or the coordinator unreachable. A `--junit` file that can't be fetched is
+    a warning: the exit code is still the run's.
     """
     from hillab.sched.client import DaemonError, check_transport, credential_for
     from hillab.util.timefmt import parse_duration
@@ -170,6 +193,8 @@ def submit(
             deadline = time.monotonic() + parse_duration(timeout)
         except ValueError as e:
             finish(BROKEN, str(e))
+    if junit is not None and not wait:
+        finish(BROKEN, "--junit needs --wait: the file is written once the run is done")
     kinds = list(only) if only else None
     if kinds and not set(kinds) <= {"host", "emulated", "hardware"}:
         finish(BROKEN, "--only takes host, emulated or hardware")
@@ -245,6 +270,8 @@ def submit(
         finish(BROKEN, f"refused ({e.status}) while waiting for run {run_id}: {e}")
     outcome = record.get("outcome")
     out.update(outcome=outcome, trust=record.get("trust"), run=record)
+    if junit is not None:
+        _write_export(co, run_id, "junit", junit, out, json_out)
     code = OUTCOME_EXIT.get(outcome or "", BROKEN)
     message = None
     if outcome == "awaiting_approval":
@@ -252,6 +279,25 @@ def submit(
     elif outcome == "error" and record.get("message"):
         message = f"run {run_id}: {str(record['message']).strip().splitlines()[-1]}"
     finish(code, message)
+
+
+def _write_export(
+    co: Coordinator, run_id: str, fmt: str, path: Path, out: dict[str, Any], json_out: bool
+) -> None:
+    """The run through the coordinator's exporter, to ``path``. A failure is a warning: the
+    run's result is what the exit code says."""
+    try:
+        _, data = co.export(run_id, fmt)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    except (Refused, Unreachable, OSError) as e:
+        why = f"refused ({e.status}): {e}" if isinstance(e, Refused) else str(e)
+        out[f"{fmt}_error"] = why
+        typer.echo(f"warning: no {fmt} file for run {run_id}: {why}", err=True)
+        return
+    out[fmt] = str(path)
+    if not json_out:
+        typer.echo(f"{fmt}: {path}")
 
 
 def _remaining(deadline: float | None) -> float:

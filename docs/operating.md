@@ -51,6 +51,7 @@ A few more lines of `config.yaml` connect it to the rest of your tools
   Give it a fine-grained token with write access to commit statuses and pull requests on that one
   repo ([security](security.md)).
 * `notify:` sends failures on main, fixes and quarantines to a Slack, Matrix, Zulip or ntfy room.
+  A room can ask for more ([chat rooms](#chat-rooms)).
 
 A plug-in can add other forges and chat services
 ([writing plug-ins](writing-plugins.md#backends)). `forge.kind` and `notify[].kind` must name one
@@ -111,6 +112,38 @@ the station, then run `hillab lab requalify <station>`. Requalifying runs the ca
 `requalify_cycles` times. When every cycle passes, the station is `ready` again and its fault
 rate starts over from zero.
 
+### Chat rooms {#chat-rooms}
+
+Each `notify:` entry is one room. Its `events` list says what the room is told about, and its
+`branches` list says which branches' runs count (default `main` and `master`). By default a
+room gets `main_failed`, `main_fixed` and `quarantined`, so it hears about problems and fixes
+but not about every passing run.
+
+| Event | When |
+| --- | --- |
+| `main_failed` | A run on one of the room's branches failed |
+| `main_fixed` | A run there passed after a failed one |
+| `run_passed` | A run there passed |
+| `run_failed` | A run there failed: a gate failed, so the code is at fault |
+| `run_incomplete` | A run there is incomplete: no gate failed, but jobs were `broken` by the lab |
+| `run_error` | A run there could not start, for example because the plan didn't load |
+| `quarantined` | A station was quarantined |
+| `suspect` | A station became suspect; a canary checks it before its next job |
+| `drained` | A station was drained |
+
+A run sends a room one message at most. If a room lists both `main_failed` and `run_failed`, a
+failed run on `main` is sent once, as `main_failed`. Overridden runs and runs of some jobs only
+(`--only`) send nothing.
+
+```yaml
+notify:
+  - { kind: slack, url: env:SLACK_WEBHOOK }       # the defaults
+  - kind: ntfy
+    url: https://ntfy.sh/acme-bench
+    events: [run_failed, run_incomplete, quarantined, suspect, drained]
+    branches: [main, release]
+```
+
 ### The report {#the-report}
 
 With `report.auto`, the daemon regenerates the static report in `<home>/report` after every
@@ -146,6 +179,15 @@ with `--out`. It exports the newest run unless you name one with `--run`.
 
 ```sh
 hillab report --format junit --run r_01JF... --out results/
+```
+
+From another machine, `--url` fetches the file from the coordinator. It needs `--run` and a
+token with the `read` scope in `HILLAB_TOKEN`, or a session from `hillab login`. A CI job that
+starts the run with `hillab submit` can use `--junit PATH` instead
+([test results in your CI](ci-submit.md#test-results-in-your-ci)).
+
+```sh
+hillab report --format junit --url https://ci.example.com --run r_01JF... --out results/
 ```
 
 Each test job becomes a `<testsuite>`, and each of its cases a `<testcase>`. The cases come from

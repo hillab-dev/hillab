@@ -368,6 +368,15 @@ def test_runtime_defaults_and_overrides(tmp_path):
     assert set(images.values()) == {PINNED}, images
 
 
+def test_runtime_engine_is_one_the_container_module_knows(tmp_path):
+    lp = _runtime_plan(tmp_path, defaults=f"{{ image: {PINNED!r}, engine: podman }}")
+    assert lp.ok and lp.plan is not None
+    lp = _runtime_plan(tmp_path, defaults=f"{{ image: {PINNED!r}, engine: nerdctl }}")
+    assert not lp.ok
+    text = " ".join(d.message for d in lp.diagnostics)
+    assert "unknown container engine 'nerdctl' (known: docker, podman)" in text
+
+
 def test_runtime_images_are_pinned(tmp_path):
     lp = _runtime_plan(tmp_path, defaults="{ image: ghcr.io/embeddedcontainers/zephyr:posix }")
     check_plan(lp)

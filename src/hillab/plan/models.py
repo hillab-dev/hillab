@@ -70,7 +70,18 @@ class ContainerRuntime(StrictModel):
     digest, through Docker or Podman (the first on PATH when ``engine`` isn't set)."""
 
     image: str
-    engine: Literal["docker", "podman"] | None = None
+    # An engine in hillab.station.container.KINDS (checked below); the examples are for editors
+    engine: str | None = Field(default=None, examples=["docker", "podman"])
+
+    @field_validator("engine")
+    @classmethod
+    def _engine(cls, v: str | None) -> str | None:
+        # imported here: the container module imports this one
+        from hillab.station.container import KINDS
+
+        if v is not None and v not in KINDS:
+            raise ValueError(f"unknown container engine {v!r} (known: {', '.join(KINDS)})")
+        return v
 
     @property
     def digest(self) -> str | None:

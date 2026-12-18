@@ -7,7 +7,13 @@ import pytest
 from hillab.home import ForgeConfig, NotifyConfig, RepoConfig
 from hillab.integrations import chat
 from hillab.integrations.forge import ForgeError, Gitea, GitHub, GitLab, PullRequest, forge_for
-from hillab.integrations.publish import chat_event, chat_message, comment, statuses
+from hillab.integrations.publish import (
+    chat_event,
+    chat_events,
+    chat_message,
+    comment,
+    statuses,
+)
 from hillab.records.models import GateRecord, JobSummary, RunRecord
 from tests.helpers.replay import Replay
 
@@ -249,6 +255,34 @@ def test_chat_events_and_payloads():
     assert http.calls[0].body == {"text": "hi"}
     with pytest.raises(ValueError, match="url is not set"):
         chat.send(NotifyConfig(url="env:NOPE_NOT_SET"), "hi", http)
+
+
+def test_run_events_by_outcome_most_specific_first():
+    """Every finished run on a room's branches is an event by its outcome; main_* come first,
+    so a room listening for both gets one message. failed (the code) and incomplete (the lab)
+    stay apart."""
+    branches = ["main"]
+    assert chat_events(a_run(), None, branches) == ["main_failed", "run_failed"]
+    assert chat_events(a_run(outcome="passed"), "failed", branches) == ["main_fixed", "run_passed"]
+    assert chat_events(a_run(outcome="passed"), "passed", branches) == ["run_passed"]
+    assert chat_events(a_run(outcome="incomplete"), None, branches) == ["run_incomplete"]
+    assert chat_events(a_run(outcome="error"), None, branches) == ["run_error"]
+    assert chat_events(a_run(outcome="awaiting_approval"), None, branches) == []
+    assert chat_events(a_run(ref="feature/x"), None, branches) == []
+
+    passed = chat_message(a_run(outcome="passed"), "run_passed", None)
+    assert passed == "**fw**: `main` @ `0f3c2a9d1b` passed (run `r_01TEST`, push)"
+    lab = chat_message(a_run(outcome="incomplete"), "run_incomplete", None)
+    assert "**incomplete**: the lab failed, not the code" in lab
+    assert "broken: boot:hw @ nrf52840dk" in lab and "failed" not in lab.split("\n")[1]
+    err = chat_message(a_run(outcome="error", message="no hillab.yaml"), "run_error", None)
+    assert err.endswith("could not run (run `r_01TEST`, push): no hillab.yaml")
+
+
+def test_notify_events_default_to_failures_on_main_and_quarantines():
+    assert NotifyConfig(url="x").events == ["main_failed", "main_fixed", "quarantined"]
+    with pytest.raises(ValueError):
+        NotifyConfig(url="x", events=["run_broken"])  # type: ignore[list-item]
 
 
 def test_ntfy_posts_json_to_the_server_root_with_title_and_click():

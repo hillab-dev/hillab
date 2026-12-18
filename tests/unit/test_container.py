@@ -240,9 +240,12 @@ def test_what_differs_between_engines_is_in_one_class_each(monkeypatch):
         name = "nerdctl"
         rootless_format = "{{.Rootless}}"
 
+    with pytest.raises(ValueError, match=r"known: docker, podman"):
+        ContainerRuntime(image=IMAGE, engine="nerdctl")
     kinds = {**container.KINDS, "nerdctl": Nerdctl()}
     monkeypatch.setattr(container, "KINDS", kinds)
     monkeypatch.setattr(container, "ENGINES", tuple(kinds))
+    assert ContainerRuntime(image=IMAGE, engine="nerdctl").engine == "nerdctl"  # the plan's too
     eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"nerdctl": "/x/nerdctl"}.get)
     assert (eng.name, eng.kind.rootless_format) == ("nerdctl", "{{.Rootless}}")
     assert eng.run_argv(["true"])[:3] == ["/x/nerdctl", "run", "--rm"]

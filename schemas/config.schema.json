@@ -545,7 +545,7 @@
     },
     "NotifyConfig": {
       "additionalProperties": false,
-      "description": "A chat room to tell about failures on main and station quarantines (incoming webhooks).",
+      "description": "A chat room to tell about runs and station states (incoming webhooks).",
       "properties": {
         "branches": {
           "items": {
@@ -559,7 +559,13 @@
             "enum": [
               "main_failed",
               "main_fixed",
-              "quarantined"
+              "run_passed",
+              "run_failed",
+              "run_incomplete",
+              "run_error",
+              "quarantined",
+              "suspect",
+              "drained"
             ],
             "type": "string"
           },

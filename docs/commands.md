@@ -19,13 +19,13 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | Command | What it does |
 | --- | --- |
 | `hillab run [--event E] [--only KIND] [--test T] [--variant V] [--target X] [--station S]` | Runs the plan now, or through the daemon if one is running |
-| `hillab submit --url URL [--test T] [--only KIND] ...` | From a CI job: starts a run on a coordinator and waits for its gates. See [running from your CI](ci-submit.md) |
+| `hillab submit --url URL [--test T] [--only KIND] [--junit PATH] ...` | From a CI job: starts a run on a coordinator and waits for its gates. `--junit` writes its results as JUnit XML. See [running from your CI](ci-submit.md) |
 | `hillab enqueue <repo> <ref> [--event E]` | Queues a run on the daemon |
 | `hillab status [run-id]` | Shows the queue, stations and recent runs, or one run |
 | `hillab logs <job-id> [-f]` | Shows a job's console and runner logs |
 | `hillab repro <job-id> [--station S]` | Rebuilds a job's commit, reruns it on the same station, and compares the outcome, toolchain and environment |
 | `hillab report [--out DIR]` | Generates the static HTML report |
-| `hillab report --format junit [--run R] [--out DIR]` | Writes one run's results as JUnit XML for CI. See [JUnit XML for CI](operating.md#junit) |
+| `hillab report --format junit [--run R] [--out DIR] [--url URL]` | Writes one run's results as JUnit XML for CI, from this machine's results or a coordinator's. See [JUnit XML for CI](operating.md#junit) |
 
 ## Read results
 

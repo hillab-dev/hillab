@@ -49,7 +49,13 @@ def to_html(text: str) -> str:
 NTFY_STYLE = {
     "main_failed": (["rotating_light"], 4),
     "main_fixed": (["white_check_mark"], 3),
+    "run_passed": (["white_check_mark"], 2),
+    "run_failed": (["x"], 3),
+    "run_incomplete": (["construction"], 3),
+    "run_error": (["warning"], 3),
     "quarantined": (["wrench"], 4),
+    "suspect": (["mag"], 3),
+    "drained": (["no_entry"], 2),
 }
 
 
@@ -86,8 +92,9 @@ def payload(kind: str, text: str) -> dict[str, str]:
 
 class Notifier(Protocol):
     """One chat service. ``send`` posts ``text`` (Markdown-ish, see above) to ``target``;
-    ``url`` is already resolved (``env:NAME`` read). ``event`` is ``main_failed``,
-    ``main_fixed`` or ``quarantined``. An exception is logged as the room's error."""
+    ``url`` is already resolved (``env:NAME`` read). ``event`` is one of
+    :data:`hillab.home.NotifyEvent`, or None for a message that isn't one. An exception is
+    logged as the room's error."""
 
     kind: ClassVar[str]
 

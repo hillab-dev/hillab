@@ -46,6 +46,18 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   each case a `<testcase>`: `failed` is a `<failure>`, `broken` an `<error>` typed with its
   diagnosis code, `skipped` a `<skipped>`. `--run` picks the run (default: the newest). Other
   formats can be added by any installed package, under the `hillab.reporters` entry point group.
+- A `notify:` room can ask for more events: `run_passed`, `run_failed`, `run_incomplete` and
+  `run_error` for every finished run on its branches, and `suspect` and `drained` for stations.
+  A run sends a room one message at most, so a room with both `main_failed` and `run_failed`
+  gets a failure once. The default stays `main_failed`, `main_fixed` and `quarantined`. A
+  plug-in's publisher can have `station(station, state, detail)` to hear about station states;
+  one without it still gets `quarantined`.
+- `hillab submit --junit PATH` writes the finished run's results as JUnit XML, fetched from the
+  coordinator, so a CI job that doesn't keep the results can still show them. A file that
+  can't be fetched is a warning; the exit code is still the run's. `hillab report --format
+  junit --url URL --run R` fetches one run's file the same way. Both use the new
+  `GET /runs/{run_id}/export/{format}`, which runs an installed exporter on the coordinator
+  and needs the `read` scope for the run's project.
 - A flash or console driver can give `dut.shell` its own way to the board (adb, telnet) with a
   `shell_transport()` method. It comes before SSH and the console, which are chosen as before.
 - A plug-in from another package takes settings under `plugins:` in `config.yaml`, keyed by its
@@ -69,6 +81,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   architecture, and whether it can read an image's config from a registry) are a class per
   engine, so another engine with Docker's command line is one more class. Nothing changes for
   Docker or Podman.
+- A plan's `runtime.engine` is checked against those engine classes when the plan loads, in
+  place of a fixed list, and an unknown name's error lists the known ones. A worker's
+  `--sandbox` engine is checked against the same classes. `docker` and `podman` are still the
+  two there are, so no plan changes.
 
 ### Fixed
 
@@ -84,6 +100,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - A new page, "Extending HIL Lab" (Reference), covers the three kinds of extension, how
   HIL Lab finds and loads them, the API version, plug-in hooks, `HILLAB_PLUGINS` and
   `hillab extensions`.
+- "Extending HIL Lab" lists `stored_credential` and `mirror_status` among the hooks that take
+  one answer, with why.
 - New page "Writing runners" (Reference): how to write, package and test a runner, how its
   results are blamed, and its settings. The plan format describes `with:`.
 - The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the

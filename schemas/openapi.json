@@ -5043,6 +5043,50 @@
         "x-hillab-scope": "read"
       }
     },
+    "/runs/{run_id}/export/{fmt}": {
+      "get": {
+        "description": "A finished run's results in another format: the file that ``hillab report --format\n<fmt>`` writes, such as ``junit`` (JUnit XML), sent as an attachment. The whole run's: a\ntoken must see its project. 404 for a format no installed exporter has, 409 while the\nrun is queued or running.",
+        "operationId": "run_export_runs__run_id__export__fmt__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fmt",
+            "required": true,
+            "schema": {
+              "title": "Fmt",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Export",
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
+      }
+    },
     "/runs/{run_id}/jobs": {
       "get": {
         "description": "A run's jobs, as indexed (status, station, attempts, timings).",

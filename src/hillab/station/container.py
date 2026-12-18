@@ -27,8 +27,8 @@ from hillab.plan.models import ContainerRuntime
 class EngineKind(Protocol):
     """What differs between engines whose command line is Docker's (``run``, ``exec``, ``ps``,
     ``image inspect``, ``build``, ``rm``): only these. Another such engine (nerdctl, say) is one
-    class here and an entry in ``KINDS``, plus its name among the plan's ``runtime.engine``
-    values (``plan/models.py``)."""
+    class here and an entry in ``KINDS``; the plan's ``runtime.engine`` accepts any name in
+    ``KINDS``."""
 
     name: str
     rootless_format: str  # ``info --format``: says whether the engine runs rootless

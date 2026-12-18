@@ -210,6 +210,21 @@ def test_a_canary_the_link_failed_does_not_count_against_the_board(home, fake_la
     assert book.state(sid) == "quarantined"  # the board's own failure still counts
 
 
+def test_announced_station_states_go_to_on_station(home, fake_lab):
+    from hillab.sched.health import HealthKeeper
+    from hillab.sched.stations import StationBook
+
+    seen: list[tuple[str, str, str]] = []
+    book = StationBook(fake_lab, home.locks)
+    HealthKeeper(book, fake_lab, home, HealthConfig(), on_station=lambda *a: seen.append(a))
+    sid = "fake-bench/nrf-a"
+    book.set_state(sid, "station_diagnosis", "usb gone")
+    book.set_state(sid, "canary_fail_twice", "no banner")
+    book.set_state(sid, "drain", "by lab-lead")
+    assert [s for _, s, _ in seen] == ["suspect", "quarantined", "drained"]
+    assert seen[0] == (sid, "suspect", "usb gone")
+
+
 def test_an_agent_stopping_marks_a_failed_canary_as_the_stops(fake_lab, tmp_path):
     from tests.helpers.agent import loopback_agent
 

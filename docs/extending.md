@@ -120,6 +120,10 @@ Most hooks are called on every active plug-in that has them. When several plug-i
 can both get a run. A failing publisher doesn't stop the others, and its error is reported
 like any other publishing error.
 
+A publisher is told about stations as well as runs. Its `station(station, state, detail)` is
+called when a station becomes `quarantined`, `suspect` or `drained`. A publisher without
+`station` has `quarantined(station, detail)` called for quarantines only.
+
 A few hooks take one answer, from the first plug-in in name order that gives one. These are
 the ones where two answers can't be combined:
 
@@ -130,6 +134,8 @@ the ones where two answers can't be combined:
 | `queue_rank` | The queue has one order |
 | `identify` | A request has one sender |
 | `decide_pr` | A pull request is trusted or not |
+| `stored_credential` | A request to a coordinator carries one credential |
+| `mirror_status` | `config.yaml` has one `store.mirror` |
 | `worker_sandbox`, `worker_jobs` | A worker runs each job once, in one sandbox |
 
 ### Turning plug-ins off
