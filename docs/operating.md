@@ -47,9 +47,14 @@ A canary image per station and `qemu-system-arm` for emulated tests are optional
 A few more lines of `config.yaml` connect it to the rest of your tools
 ([configuration](#configyaml) has the full example):
 
-* `forge:` posts a commit status per gate and a PR comment. Give it a fine-grained token with
-  write access to commit statuses and pull requests on that one repo ([security](security.md)).
+* `forge:` posts a commit status per gate and a PR comment on GitHub, GitLab or Forgejo/Gitea.
+  Give it a fine-grained token with write access to commit statuses and pull requests on that one
+  repo ([security](security.md)).
 * `notify:` sends failures on main, fixes and quarantines to a Slack, Matrix, Zulip or ntfy room.
+
+A plug-in can add other forges and chat services
+([writing plug-ins](writing-plugins.md#backends)). `forge.kind` and `notify[].kind` must name one
+that is installed. Otherwise `config.yaml` doesn't load, and the error lists the installed kinds.
 * `report.url`, if you serve `~/.local/share/hillab/report` with any static file server, makes
   statuses and messages link to the run.
 * `api.listen` and a token from `hillab token create` let your CI start runs
@@ -176,6 +181,8 @@ repos:
     webhook_secret: env:FW_WEBHOOK_SECRET   # push webhooks poll now
     pull_requests: true                     # PR heads too; forks wait for approval
     forge: { token: env:GITHUB_TOKEN }      # statuses per gate and a PR comment
+    # forge: { kind: gitlab, token: ... }   # kind: github, gitlab, gitea or forgejo; default:
+    #                                       # from the host (github.com, gitlab.*, codeberg.org)
 workers: { host: 2, emulated: 2, build: 1 } # concurrent jobs of each kind
 health:
   canary_idle: 30m             # canary before a lease on a station idle this long (null: never)
@@ -425,7 +432,13 @@ audit:
   enabled: true      # false: nothing is written
   keep_days: 400
   rate_limit: 20     # best-effort events per kind and actor, per minute
+  backend: files     # the default; or a plug-in's name
+  options: {}        # a plug-in backend's own settings
 ```
+
+The rest of this section is about the `files` backend. A plug-in can send events elsewhere
+instead ([writing plug-ins](writing-plugins.md#audit-sinks)), but `hillab audit` and
+`hillab audit verify` read only the files.
 
 ### How it's stored
 
@@ -605,7 +618,12 @@ store:
     ca_file: /etc/hillab/s3-ca.pem   # a private CA, if any
     interval: 1m                       # finished runs
     history_interval: 5m               # station histories and the audit log
+    backend: s3                        # the default; or a plug-in's name
 ```
+
+`backend` picks what the mirror writes to. Only `s3` is built in; a plug-in can add another, and
+reads its own settings from `options:` ([writing plug-ins](writing-plugins.md#mirrors)). The
+rest of this section describes `s3`.
 
 Every `interval`, the daemon uploads each finished run: every file of it, then its
 `MANIFEST.json` last, which lists each file's size and SHA-256. It then marks the run done

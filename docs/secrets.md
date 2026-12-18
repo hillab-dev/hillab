@@ -72,6 +72,19 @@ Over the API, `GET /secrets` lists names and bindings, and `PUT` and `DELETE
 /secrets/{project}/{name}` change the store. No route ever returns a value. Secrets defined in
 `config.yaml` are read-only over the API and return 409.
 
+These files are the store's default backend, `files`. A plug-in can provide another, such as a
+vault service, and `secret_store` in `config.yaml` picks it:
+
+```yaml
+secret_store:
+  backend: files      # the default; or a plug-in's name
+  options: {}         # the backend's own settings
+```
+
+Bindings are checked, values delivered and redacted, and deliveries audited the same way
+whatever the backend. [Writing plug-ins](writing-plugins.md#secret-stores) describes what a
+backend must do.
+
 ## How the binding is checked
 
 A job gets a secret only if every one of these holds:
