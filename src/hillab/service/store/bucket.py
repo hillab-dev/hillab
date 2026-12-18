@@ -68,9 +68,7 @@ class Bucket(Protocol):
         ...
 
 
-buckets: Registry[type[Bucket]] = Registry(
-    MIRRORS, "mirror backend", attr="backend", needs=("from_config", "put", "get")
-)
+buckets: Registry[type[Bucket]] = Registry.of(MIRRORS)
 
 
 def bucket_for(cfg: MirrorConfig, url: str | None = None) -> Bucket:

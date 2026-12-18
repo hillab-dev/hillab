@@ -167,9 +167,7 @@ class SecretFiles:
         return found
 
 
-stores: Registry[type[SecretStore]] = Registry(
-    SECRET_STORES, "secret store backend", attr="backend", needs=("from_config", "binding")
-)
+stores: Registry[type[SecretStore]] = Registry.of(SECRET_STORES)
 
 
 def store_for(home: Home, config: Config) -> SecretStore:

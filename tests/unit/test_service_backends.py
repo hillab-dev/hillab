@@ -80,13 +80,31 @@ def test_a_registry_skips_broken_mislabelled_and_second_entries(register, caplog
         assert things.names() == ["thing"]
         assert things.get("thing") is Thing
     log = caplog.text
-    assert "registered it first" in log and "failed to load" in log
+    assert "registered it first" in log and "ModuleNotFoundError" in log
     assert "not a valid name" in log and "needs kind 'wrong'" in log
     with pytest.raises(ValueError, match="registered but did not load"):
         things.require("broken")
     with pytest.raises(ValueError, match=r"unknown thing kind 'nope' \(known: thing\)"):
         things.require("nope")
     assert registry.declared(group) == ("broken", "other", "thing", "wrong")
+    assert set(things.failed()) == {"broken", "other", "wrong"}
+
+
+class FutureForge:
+    kind = "future"
+    api = 2
+
+    def default_api(self) -> None: ...
+    def set_status(self) -> None: ...
+    def pull_request_for(self) -> None: ...
+
+
+def test_a_kind_at_an_unsupported_api_does_not_load(register):
+    register(FORGES, "future", f"{__name__}:FutureForge")
+    forges = registry.Registry.of(FORGES)
+    assert "future" not in forges.names()
+    assert "hillab.forges API 2" in forges.failed()["future"]
+    assert "github" in forges.names()
 
 
 # ------------------------------------------------------------------ config: unknown kinds

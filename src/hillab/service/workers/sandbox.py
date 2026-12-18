@@ -315,9 +315,7 @@ class OciBackend:
         return out
 
 
-backends: Registry[type[Backend]] = Registry(
-    SANDBOXES, "sandbox backend", attr="name", needs=("check", "prepare", "command")
-)
+backends: Registry[type[Backend]] = Registry.of(SANDBOXES)
 
 
 def backend(name: str, cfg: SandboxConfig, home: Path) -> Backend:

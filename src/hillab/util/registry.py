@@ -19,6 +19,8 @@ from functools import cache
 from importlib.metadata import entry_points
 from typing import Any, Generic, TypeVar
 
+from hillab import extensions
+
 NAME_RX = re.compile(r"^[a-z][a-z0-9_-]*$")
 log = logging.getLogger(__name__)
 
@@ -70,12 +72,20 @@ class Registry(Generic[T]):
         self.attr = attr
         self.needs = tuple(needs)
         self._found: dict[str, Found[T]] | None = None
+        self._failed: dict[str, str] = {}
         _registries.append(self)
+
+    @classmethod
+    def of(cls, group: str) -> Registry[Any]:
+        """The registry of a group ``extensions.KINDS`` describes."""
+        k = extensions.KINDS[group]
+        return cls(group, k.what, attr=k.attr, needs=k.needs)
 
     def _load(self) -> dict[str, Found[T]]:
         if self._found is not None:
             return self._found
         out: dict[str, Found[T]] = {}
+        self._failed = {}
         for ep in entry_points(group=self.group):
             if not NAME_RX.match(ep.name):
                 log.warning("%s %r (%s): not a valid name, ignored", self.what, ep.name, ep.value)
@@ -92,24 +102,39 @@ class Registry(Generic[T]):
             try:
                 obj = ep.load()
             except Exception as e:  # a broken plug-in must not take the others down
-                log.warning("%s %r (%s) failed to load: %s", self.what, ep.name, ep.value, e)
+                self._fail(ep, f"{type(e).__name__}: {e}")
                 continue
             own = getattr(obj, self.attr, ep.name)
             missing = [m for m in self.needs if not callable(getattr(obj, m, None))]
             if own != ep.name or missing:
-                log.warning(
-                    "%s %r (%s): needs %s %r%s",
-                    self.what,
-                    ep.name,
-                    ep.value,
-                    self.attr,
-                    ep.name,
-                    f" and {', '.join(m + '()' for m in missing)}" if missing else "",
-                )
+                also = f" and {', '.join(m + '()' for m in missing)}" if missing else ""
+                self._fail(ep, f"needs {self.attr} {ep.name!r}{also}")
                 continue
-            out[ep.name] = Found(obj, ep.value)
+            refusal = (
+                extensions.api_refusal(self.group, obj)
+                if self.group in extensions.SUPPORTED
+                else None
+            )
+            if refusal:
+                self._fail(ep, refusal)
+                continue
+            dist = getattr(ep, "dist", None)
+            out[ep.name] = Found(obj, f"{dist.name} {dist.version}" if dist else ep.value)
         self._found = out
         return out
+
+    def _fail(self, ep: Any, why: str) -> None:
+        self._failed[ep.name] = why
+        log.warning("%s %r (%s): %s", self.what, ep.name, ep.value, why)
+
+    def failed(self) -> dict[str, str]:
+        """Entries that didn't load, with the reason (``hillab extensions``)."""
+        self._load()
+        return dict(self._failed)
+
+    def found(self) -> list[tuple[str, Found[T]]]:
+        """Every entry that loaded, by name, with where it came from."""
+        return sorted(self._load().items())
 
     def get(self, name: str) -> T | None:
         found = self._load().get(name)
@@ -136,4 +161,5 @@ class Registry(Generic[T]):
     def clear(self) -> None:
         """Forget what was loaded (tests that register a kind)."""
         self._found = None
+        self._failed = {}
         declared.cache_clear()

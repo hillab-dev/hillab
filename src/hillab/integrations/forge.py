@@ -389,9 +389,7 @@ class GitLab(Forge):
         return f"/projects/{self.pid}/merge_requests/{pr.number}/notes/{comment_id}"
 
 
-forges: Registry[type[ForgeClient]] = Registry(
-    FORGES, "forge kind", attr="kind", needs=("default_api", "set_status", "pull_request_for")
-)
+forges: Registry[type[ForgeClient]] = Registry.of(FORGES)
 
 
 def forge_for(repo: RepoConfig, http: Http | None = None) -> Forge | None:

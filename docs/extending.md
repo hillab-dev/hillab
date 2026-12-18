@@ -1,7 +1,7 @@
 # Extending HIL Lab
 
 You can add to HIL Lab from your own Python package, without changing HIL Lab. A package
-can add three kinds of extension:
+can add three main kinds of extension:
 
 | Kind | Entry-point group | What it adds |
 | --- | --- | --- |
@@ -10,7 +10,25 @@ can add three kinds of extension:
 | Plug-in | `hillab.plugins` | A part of the coordinator: who can log in, where results are published, how the queue is ordered, extra commands and API routes |
 
 HIL Lab's own drivers, runners and plug-ins register the same way, so yours sit beside them
-and work the same. To write a driver, see [writing drivers](writing-drivers.md).
+and work the same. See [writing drivers](writing-drivers.md),
+[writing runners](writing-runners.md) and [writing plug-ins](writing-plugins.md).
+
+A package can also add one of these, each picked by name in `config.yaml` or on the command
+line:
+
+| Group | What it adds | Picked by |
+| --- | --- | --- |
+| `hillab.forges` | A code host for commit statuses and PR comments | a repo's `forge.kind` |
+| `hillab.notifiers` | A chat or push service for messages about runs | a `notify` entry's `kind` |
+| `hillab.sandboxes` | Where a worker runs an untrusted test | `sandbox.backend` |
+| `hillab.secret_stores` | Where secrets are kept | `secret_store.backend` |
+| `hillab.audit_sinks` | Where the audit log is written | `audit.backend` |
+| `hillab.mirrors` | Where the results store is copied offsite | `store.mirror.backend` |
+| `hillab.reporters` | A file format for one run's results, such as JUnit XML | `hillab report --format` |
+
+[Writing plug-ins](writing-plugins.md) describes what each of the first six needs. A
+reporter has a `name` and a `write(run, tree, out_dir)` method that returns the files it
+wrote.
 
 ## How HIL Lab finds an extension
 
@@ -53,7 +71,7 @@ class RelayPower:
 ```
 
 Without `api`, the extension is taken to be written for version 1. The current version of
-all three groups is 1.
+every group is 1.
 
 When a change to HIL Lab would break extensions, the group's version goes up. If HIL Lab
 doesn't support an extension's version, the extension doesn't load. `hillab extensions` shows
@@ -127,7 +145,8 @@ HILLAB_PLUGINS=audit,auth hillab daemon      # these two, and no others
 
 ## Seeing what is installed
 
-`hillab extensions` lists every driver, runner and plug-in installed here. For each it shows
+`hillab extensions` lists every driver, runner, plug-in, kind and backend installed here. For
+each it shows
 its API version and where it comes from: a package and its version, or a module path. Drivers
 also show their maturity, and plug-ins show whether the home's `config.yaml` makes them active
 or off.
@@ -137,9 +156,10 @@ hillab extensions
 ```
 
 ```text
-driver  power.relay     api 1  experimental  my-bench-drivers 0.3.0
-runner  robot           api 1                my-runners 1.2.0
-plugin  pager           api 1  active        my-plugins 0.1.0
+driver      power.relay  api 1  experimental  my-bench-drivers 0.3.0
+runner      robot        api 1                my-runners 1.2.0
+plugin      pager        api 1  active        my-plugins 0.1.0
+forge kind  github       api 1                hillab 0.17.0
 ```
 
 Anything that didn't load is listed after, with the reason, as is any plug-in that

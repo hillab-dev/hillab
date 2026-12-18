@@ -203,6 +203,9 @@ def test_extensions_lists_drivers_runners_and_plugins(tmp_path):
     for p in data["plugins"]:
         assert p["active"] in (True, False) and p["unknown_hooks"] == []
     assert data["failed"] == [] and data["config_error"] is None
+    kinds = {(k["group"], k["name"]) for k in data["kinds"]}
+    assert {("hillab.forges", "github"), ("hillab.reporters", "junit")} <= kinds
+    assert {("hillab.mirrors", "s3"), ("hillab.sandboxes", "oci")} <= kinds
 
 
 def test_extensions_shows_what_did_not_load(tmp_path, monkeypatch):

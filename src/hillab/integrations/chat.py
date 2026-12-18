@@ -133,9 +133,7 @@ class Ntfy:
         call(http, "POST", root, headers, ntfy_payload(topic, text, event))
 
 
-notifiers: Registry[type[Notifier]] = Registry(
-    NOTIFIERS, "notify kind", attr="kind", needs=("send",)
-)
+notifiers: Registry[type[Notifier]] = Registry.of(NOTIFIERS)
 
 
 def send(

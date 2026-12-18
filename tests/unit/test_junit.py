@@ -260,7 +260,9 @@ def test_a_broken_or_misnamed_exporter_is_ignored(monkeypatch):
         EP("misnamed", "d:M", Misnamed),
         EP("html", "e:H", Good),
     ]
-    monkeypatch.setattr(exporters, "entry_points", lambda group: eps)
+    from hillab.util import registry
+
+    monkeypatch.setattr(registry, "entry_points", lambda group: eps)
     exporters.clear()
     try:
         assert exporters.names() == ["csv"]

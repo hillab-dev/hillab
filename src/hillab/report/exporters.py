@@ -24,21 +24,16 @@ not one run's file. ``hillab report`` builds it by default and runs an exporter 
 
 from __future__ import annotations
 
-import logging
-import re
-from dataclasses import dataclass
-from functools import cache
-from importlib.metadata import entry_points
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
+from hillab.extensions import REPORTERS
 from hillab.records.models import RunRecord
 from hillab.records.writer import ResultsTree
+from hillab.util.registry import Registry
 
-GROUP = "hillab.reporters"
-NAME_RX = re.compile(r"^[a-z][a-z0-9_-]*$")
+GROUP = REPORTERS
 RESERVED = frozenset({"html"})  # ``hillab report``'s own site
-log = logging.getLogger(__name__)
 
 
 class Exporter(Protocol):
@@ -47,53 +42,24 @@ class Exporter(Protocol):
     def write(self, run: RunRecord, tree: ResultsTree, out_dir: Path) -> list[Path]: ...
 
 
-@dataclass
-class Found:
-    exporter: Exporter
-    source: str  # the entry point's value: where it came from
-
-
-@cache
-def _all() -> dict[str, Found]:
-    out: dict[str, Found] = {}
-    for ep in entry_points(group=GROUP):
-        if not NAME_RX.match(ep.name) or ep.name in RESERVED:
-            log.warning("reporter %r (%s): not a valid name, ignored", ep.name, ep.value)
-            continue
-        if ep.name in out:
-            log.warning(
-                "reporter %r: %s ignored, %s registered it first",
-                ep.name,
-                ep.value,
-                out[ep.name].source,
-            )
-            continue
-        try:
-            cls = ep.load()
-            exporter = cls() if isinstance(cls, type) else cls
-        except Exception as e:  # a broken plug-in must not take the others down
-            log.warning("reporter %r (%s) failed to load: %s", ep.name, ep.value, e)
-            continue
-        if getattr(exporter, "name", ep.name) != ep.name or not callable(
-            getattr(exporter, "write", None)
-        ):
-            log.warning(
-                "reporter %r (%s): needs name %r and a write() method", ep.name, ep.value, ep.name
-            )
-            continue
-        out[ep.name] = Found(exporter, ep.value)
-    return out
+registry: Registry[Any] = Registry.of(GROUP)
 
 
 def get(name: str) -> Exporter | None:
-    found = _all().get(name)
-    return found.exporter if found else None
+    """The exporter for format ``name``, made from its class; None for ``html`` or an unknown
+    one."""
+    if name in RESERVED:
+        return None
+    obj = registry.get(name)
+    if obj is None:
+        return None
+    return obj() if isinstance(obj, type) else obj
 
 
 def names() -> list[str]:
-    return sorted(_all())
+    return [n for n in registry.names() if n not in RESERVED]
 
 
 def clear() -> None:
     """Forget what was loaded (tests that install an exporter)."""
-    _all.cache_clear()
+    registry.clear()

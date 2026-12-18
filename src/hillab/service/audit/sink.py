@@ -345,9 +345,7 @@ def _cut_fragment(fd: int) -> tuple[int, bytes, str] | None:
     return keep, fragment, "sha256:" + hashlib.sha256(fragment).hexdigest()
 
 
-sinks: Registry[type[AuditBackend]] = Registry(
-    AUDIT_SINKS, "audit backend", attr="backend", needs=("from_config", "write")
-)
+sinks: Registry[type[AuditBackend]] = Registry.of(AUDIT_SINKS)
 
 
 def open_sink(home: Home, config: Config) -> Sink:

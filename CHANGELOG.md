@@ -6,11 +6,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Added
 
-- `hillab extensions` lists the drivers, runners and plug-ins installed here, with where each
+- `hillab extensions` lists the drivers, runners, plug-ins, kinds and backends installed here, with where each
   comes from (a package and its version, or a module path), its API version, a driver's
   maturity and whether a plug-in is active, and any that didn't load, with the reason.
   `--json` gives `hillab.cli.extensions/1`. `hillab lab drivers` is unchanged.
-- Drivers, runners and plug-ins can say which API version of their group they were written for,
+- Every extension (a driver, runner, plug-in, kind or backend) can say which API version of its group it was written for,
   with an `api` attribute (decision 0029). Without one, an extension is taken to be at version
   1, the current one. One at a version HIL Lab doesn't support doesn't load, and
   `hillab extensions` says why.

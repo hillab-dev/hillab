@@ -22,6 +22,7 @@ implements as base classes, so pyright checks its methods against them::
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
@@ -36,12 +37,44 @@ if TYPE_CHECKING:
 PLUGINS = "hillab.plugins"
 DRIVERS = "hillab.drivers"
 RUNNERS = "hillab.runners"
-GROUPS = (PLUGINS, DRIVERS, RUNNERS)
+
+# Groups that fill a ``kind:`` or ``backend:`` in config.yaml, and report formats. Each is a
+# ``util.registry.Registry``; the plug-in (or core module) that uses a group loads it.
+FORGES = "hillab.forges"
+NOTIFIERS = "hillab.notifiers"
+SANDBOXES = "hillab.sandboxes"
+SECRET_STORES = "hillab.secret_stores"
+AUDIT_SINKS = "hillab.audit_sinks"
+MIRRORS = "hillab.mirrors"
+REPORTERS = "hillab.reporters"
+
+
+@dataclass(frozen=True)
+class Kinds:
+    """One registry group: what its entries are called in messages, the attribute that must
+    match an entry's name, and the methods an entry must have."""
+
+    what: str
+    attr: str
+    needs: tuple[str, ...] = ()
+
+
+KINDS: dict[str, Kinds] = {
+    FORGES: Kinds("forge kind", "kind", ("default_api", "set_status", "pull_request_for")),
+    NOTIFIERS: Kinds("notify kind", "kind", ("send",)),
+    SANDBOXES: Kinds("sandbox backend", "name", ("check", "prepare", "command")),
+    SECRET_STORES: Kinds("secret store backend", "backend", ("from_config", "binding")),
+    AUDIT_SINKS: Kinds("audit backend", "backend", ("from_config", "write")),
+    MIRRORS: Kinds("mirror backend", "backend", ("from_config", "put", "get")),
+    REPORTERS: Kinds("report format", "name", ("write",)),
+}
+
+GROUPS = (PLUGINS, DRIVERS, RUNNERS, *KINDS)
 
 # The API versions of each group this HIL Lab loads. The first is the current one, which an
 # extension without ``api`` is taken to be at. A change that breaks extensions adds a version;
 # an old one stays here for as long as core still supports it.
-SUPPORTED: dict[str, tuple[int, ...]] = {PLUGINS: (1,), DRIVERS: (1,), RUNNERS: (1,)}
+SUPPORTED: dict[str, tuple[int, ...]] = {group: (1,) for group in GROUPS}
 
 
 def api_of(group: str, ext: Any) -> Any:

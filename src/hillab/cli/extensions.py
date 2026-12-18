@@ -1,4 +1,5 @@
-"""``hillab extensions``: the drivers, runners and plug-ins installed here (decision 0029)."""
+"""``hillab extensions``: the drivers, runners, plug-ins, kinds and backends installed here
+(decision 0029)."""
 
 from __future__ import annotations
 
@@ -26,6 +27,7 @@ def collect(home: Any = None) -> dict[str, Any]:
     from hillab import plugins
     from hillab.runners import registry as runners
     from hillab.station.drivers import registry as drivers
+    from hillab.util.registry import Registry
 
     config, config_error = _config(home)
     active = {p.name for p in plugins.active(config)} if config is not None else None
@@ -36,6 +38,22 @@ def collect(home: Any = None) -> dict[str, Any]:
         ("plugin", plugins.failed()),
     ):
         failed += [{"kind": group, "name": n, "error": why} for n, why in sorted(broken.items())]
+    kinds: list[dict[str, Any]] = []
+    for group, k in extensions.KINDS.items():
+        reg = Registry.of(group)
+        kinds += [
+            {
+                "group": group,
+                "what": k.what,
+                "name": name,
+                "api": extensions.api_of(group, f.obj),
+                "source": f.source,
+            }
+            for name, f in reg.found()
+        ]
+        failed += [
+            {"kind": k.what, "name": n, "error": why} for n, why in sorted(reg.failed().items())
+        ]
     return {
         "drivers": [
             {
@@ -65,6 +83,7 @@ def collect(home: Any = None) -> dict[str, Any]:
             }
             for p in plugins.installed()
         ],
+        "kinds": kinds,
         "plugins_skipped": plugins.skipped(),
         "failed": failed,
         "config_error": config_error,
@@ -73,7 +92,8 @@ def collect(home: Any = None) -> dict[str, Any]:
 
 @app.command("extensions")
 def extensions_cmd(home: HomeOpt = None, json_out: JsonOpt = False) -> None:
-    """The drivers, runners and plug-ins installed here, and any that didn't load."""
+    """The drivers, runners, plug-ins, kinds and backends installed here, and any that didn't
+    load."""
     data = collect(home)
     if json_out:
         emit_json("extensions", data)
@@ -86,6 +106,8 @@ def extensions_cmd(home: HomeOpt = None, json_out: JsonOpt = False) -> None:
     for p in data["plugins"]:
         state = {True: "active", False: "off", None: "?"}[p["active"]]
         rows.append(("plugin", p["name"], f"api {p['api']}", state, p["source"]))
+    for k in data["kinds"]:
+        rows.append((k["what"], k["name"], f"api {k['api']}", "", k["source"]))
     widths = [max((len(r[i]) for r in rows), default=0) for i in range(4)]
     for r in rows:
         typer.echo("  ".join(f"{c:<{w}}" for c, w in zip(r[:4], widths, strict=True)) + f"  {r[4]}")

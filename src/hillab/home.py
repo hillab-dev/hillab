@@ -9,17 +9,12 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+# The entry-point groups that fill a ``kind:`` or ``backend:`` here, also imported from here by
+# the plug-ins. Core only checks the names (``registry.declared``); the plug-in that uses a group
+# loads it.
+from hillab.extensions import AUDIT_SINKS, FORGES, MIRRORS, NOTIFIERS, SANDBOXES, SECRET_STORES
 from hillab.util import registry
 from hillab.util.yamlio import load_yaml
-
-# Entry-point groups that fill a ``kind:`` or ``backend:`` in this file. Core only checks the
-# names (``registry.declared``); the plug-in that uses a group loads it.
-FORGES = "hillab.forges"
-NOTIFIERS = "hillab.notifiers"
-SANDBOXES = "hillab.sandboxes"
-SECRET_STORES = "hillab.secret_stores"
-AUDIT_SINKS = "hillab.audit_sinks"
-MIRRORS = "hillab.mirrors"
 
 
 def resolve_secret(value: str | None) -> str | None:
