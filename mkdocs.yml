@@ -63,6 +63,7 @@ nav:
       - Inventory format: inventory-format.md
       - Record format: record-format.md
       - HTTP API: api.md
+      - Extending HIL Lab: extending.md
       - Writing drivers: writing-drivers.md
       - Glossary: glossary.md
       - Coming from other tools: concept-mapping.md

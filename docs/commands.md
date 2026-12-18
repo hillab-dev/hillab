@@ -48,6 +48,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | `hillab lab forward <station> 2222:22` | Forwards a local port to a port on the station's device |
 | `hillab agent -i lab/ --coordinator URL` | Serves this host's stations to a coordinator. See [remote stations](remote-agent.md) |
 | `hillab agent adopt NAME --token TOKEN` / `disown NAME` | On the coordinator: binds an agent's name to the token allowed to register it, or releases it |
+| `hillab extensions` | Lists the drivers, runners and plug-ins installed here, with their package, API version and state, and any that didn't load. See [extending HIL Lab](extending.md) |
 | `hillab netns install \| uninstall \| check` | Installs the helper behind simulated IP networks for `native_sim` topologies (needs sudo) |
 
 ## Run the coordinator
