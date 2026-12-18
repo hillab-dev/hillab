@@ -2,16 +2,37 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.17.0 (Jigworks is now HIL Lab; Phase 4 M0 to M6)
 
-**Jigworks is now HIL Lab** (`hillab`): the package, the `hillab` command (and `hil` for short),
-`hillab.yaml`, `HILLAB_*` environment variables, the `hillab` home and config directories, plug-in
-groups, headers and token prefixes, the GitHub organization `hillab-dev`, the docs at
-[hillab.run](https://hillab.run). The old names aren't read any more ([what
-changed](https://hillab.run/name/)).
+**Jigworks is now HIL Lab** (`hillab`), and this is its first release under the new name:
+`pip install hillab`. The project grew from a CI service into a hardware-in-the-loop lab, and
+the name says so ([why, and what changed](https://hillab.run/name/)). The package, the `hillab`
+command (and `hil` for short), `hillab.yaml`, `HILLAB_*` environment variables, the `hillab` home
+and config directories, plug-in groups, headers and token prefixes, the GitHub organization
+`hillab-dev`, the container image `ghcr.io/hillab-dev/hillab` and the docs at
+[hillab.run](https://hillab.run) all carry it. The old names aren't read any more: to move an
+install, follow [what changed](https://hillab.run/name/). The `jigworks` package on PyPI gets no
+further releases.
 
-Phase 4 begins ([decision 0019](https://hillab.run/decisions/0019-hardware-loop-identity/): HIL Lab is a
-hardware loop; the CI service is optional and pluggable). M0: the docs say what the code does.
+It also brings Phase 4's milestones M0 to M6 ([decision
+0019](https://hillab.run/decisions/0019-hardware-loop-identity/): HIL Lab is a hardware loop; the
+CI service is optional and pluggable):
+
+- **M0**: the docs say what the code does.
+- **M1**: a small core with plug-ins for the service: login, secrets, publishing, fair share,
+  the store mirror, workers and the forge.
+- **M2**: open drivers, registered by any installed package; Shelly power and metering is the
+  first outside one.
+- **M3**: agent protocol 3, with streamed, resumable uploads and link quality. Work on a remote
+  board from your laptop: console, shell, flash and port forwards. A live dashboard.
+- **M4**: flaky tests and known issues, first-class.
+- **M5**: the test kit finished, and pytest fixtures for hardware tests.
+- **M6**: the demo run end to end from a laptop, and an API safe to put on the internet.
+
+The first drivers of M7 (hardware breadth) are here too, marked experimental: `probe-rs` flashing
+and an `rtt` console.
+
+Upgrade the coordinator and every agent together: the agent protocol changed.
 
 ### Changed (breaking)
 

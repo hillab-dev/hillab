@@ -47,8 +47,8 @@ def test_the_old_name_is_only_in_history():
         if b"\0" in data[:8192]:
             continue  # binary
         text = data.decode("utf-8", errors="replace")
-        if rel == "CHANGELOG.md":  # released entries are history
-            text = text[: text.index("\n## 0.16.1")]
+        if rel == "CHANGELOG.md":  # released entries are history: only Unreleased is checked
+            text = re.split(r"\n## (?!Unreleased)", text, maxsplit=1)[0]
         for n, line in enumerate(text.splitlines(), 1):
             if OLD in ANNOUNCED.sub("", line).lower():
                 found.append(f"{rel}:{n}: {line.strip()[:100]}")
