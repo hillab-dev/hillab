@@ -1,9 +1,18 @@
 # The HIL Lab coordinator as a system service (decision 0017, section 3.4). See
-# docs/deploying.md. Install HIL Lab into /opt/hillab first:
+# docs/deploying.md. Install HIL Lab into /opt/hillab first, with uv:
 #
 #   sudo useradd --system --home-dir /var/lib/hillab --shell /usr/sbin/nologin hillab
+#   UV="$(command -v uv)"
+#   sudo UV_PYTHON_INSTALL_DIR=/opt/hillab-python "$UV" venv --python 3.12 --managed-python /opt/hillab
+#   sudo "$UV" pip install --python /opt/hillab/bin/python "hillab[postgres]"
+#
+# or with pip (the system's Python 3.11+):
+#
 #   sudo python3 -m venv /opt/hillab
 #   sudo /opt/hillab/bin/pip install "hillab[postgres]"
+#
+# then:
+#
 #   sudo install -m 0644 hillab.service /etc/systemd/system/
 #   sudo systemctl daemon-reload && sudo systemctl enable --now hillab
 #

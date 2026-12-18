@@ -26,7 +26,8 @@ host works, and x86 needs nothing different.
 
         Follow Zephyr's
         [getting started guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
-        (west workspace, Python venv, Zephyr SDK), and install HIL Lab into the same venv as west.
+        (west workspace, Python venv, Zephyr SDK). [Install HIL Lab](install.md) and keep that venv
+        activated, or install HIL Lab into it, so HIL Lab can find west.
         Note the SDK version, because `hillab init` pins it as `defaults.toolchain`. If your app
         lives outside the workspace, you also need `export ZEPHYR_BASE=<workspace>/zephyr`;
         `hillab check` tells you when that's the case. The `west` flash driver needs west on the
@@ -85,8 +86,22 @@ chip.
 
 ### CMSIS-DAP probes with pyOCD (NXP MCU-Link, DAPLink, ...) { #cmsis-dap-probes-pyocd-nxp-mcu-link-daplink }
 
-Install `pip install 'hillab[pyocd]'`, then the device pack for your part, for example
-`pyocd pack install mcxa153`. `pyocd list --targets` shows what's installed.
+Install HIL Lab with the `pyocd` extra (`hardware` includes it):
+
+=== "uv"
+
+    ```sh
+    uv tool install "hillab[pyocd]"
+    ```
+
+=== "pip"
+
+    ```sh
+    pipx install "hillab[pyocd]"
+    ```
+
+Then install the device pack for your part, for example `pyocd pack install mcxa153`.
+`pyocd list --targets` shows what's installed.
 
 On Linux only root can open the probe until a udev rule allows it. This rule covers NXP's
 MCU-Link (USB vendor `1fc9`) for the `plugdev` group:
@@ -199,8 +214,9 @@ while every power cycle hits the wrong board. `--no-wiring` skips this check.
 ## Run the daemon as a service
 
 A systemd user unit keeps the daemon running across logouts and reboots. Save this as
-`~/.config/systemd/user/hillab.service` and adjust the paths to your venv and frameworks. Keep
-the lines for the frameworks you use:
+`~/.config/systemd/user/hillab.service`. It runs the `hillab` that `uv tool install` or
+`pipx install` put in `~/.local/bin`. Keep the lines for the frameworks you use, and adjust
+their paths:
 
 ```ini
 [Unit]
@@ -215,9 +231,10 @@ Environment=ZEPHYR_SDK_INSTALL_DIR=%h/zephyr-sdk-1.0.1
 Environment=IDF_PATH=%h/esp/esp-idf
 # Secrets referenced as env:NAME in config.yaml, one per line, mode 0600:
 EnvironmentFile=-%h/.config/hillab/secrets.env
-# Tools west runs (nrfutil, JLink) must be on this PATH; the unit doesn't read your shell profile
-Environment=PATH=%h/.local/bin:%h/venv/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=%h/venv/bin/hillab daemon
+# west (your Zephyr venv's bin) and the tools it runs (nrfutil, JLink) must be on this PATH;
+# the unit doesn't read your shell profile
+Environment=PATH=%h/.local/bin:%h/zephyrproject/.venv/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/hillab daemon
 Restart=on-failure
 TimeoutStopSec=60
 
@@ -363,8 +380,9 @@ and nothing from `tailscaled` about deleted ip rules.
 
 Once the bench passes `hillab lab check`, you can check that it reports lab trouble as
 `broken` rather than `failed`. The scripts in `tests/bench/` are the ones used on the reference
-bench. Run them with the venv's python on the bench host (or on the coordinator, for remote
-stations).
+bench. Run them from a checkout of the HIL Lab repository on the bench host (or on the
+coordinator, for remote stations), with `uv run python tests/bench/<script>`, or with any Python
+that has HIL Lab installed.
 
 - `soak.sh <plan-dir> [N]` runs N consecutive hardware runs (100 by default) and writes every
   job that didn't pass to a TSV file. Check each `failed` row by hand: was it really the code?

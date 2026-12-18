@@ -4,6 +4,15 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Fixed
+
+- Drivers find the tools they run (pyocd and others) next to HIL Lab's own Python when they
+  aren't on `PATH`, as west already was. A `uv tool` or pipx install keeps its extras' commands
+  there, so the pyocd driver failed with "pyocd not found on PATH" unless a venv was activated.
+- Messages about a missing extra (`mcp`, `pyocd`, `esptool`, `hardware`) give the command for
+  the install that's running: `uv tool install` with the extras and `--with` packages already
+  installed, `pipx inject`, or `uv pip install` / `pip install` in a virtualenv.
+
 ### Docs
 
 - The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the
@@ -22,6 +31,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - The docs cover Zephyr, ESP-IDF and Yocto evenly: a Platforms section with an overview and a
   comparison table, a new Zephyr page, and platform tabs in the quickstart, the test guide, the
   plan format's example and the bench guide (choosing one sets it on every page).
+- uv is the default in the docs, with pip and pipx alongside in tabs: a new "Install HIL Lab"
+  page (extras, test dependencies and driver packages with `--with`, pinning HIL Lab in a
+  project with `pyproject.toml` and `uv.lock`, finding west, upgrading, running as a service),
+  `uvx hillab submit` in the CI example, `uvx` in the MCP client configuration, and a uv
+  install for the system service that keeps its Python readable by the `hillab` user.
 
 ## 0.17.0 (Jigworks is now HIL Lab; Phase 4 M0 to M6)
 

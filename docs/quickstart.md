@@ -7,8 +7,9 @@ three.
 ## Before you start
 
 Hardware tests need **Linux**. On macOS, builds and emulated tests work, but hardware is
-untested; see [macOS](macos.md). You also need Python 3.11 or newer, and your project in a git
-repository.
+untested; see [macOS](macos.md). You also need your project in a git repository, and either
+[uv](https://docs.astral.sh/uv/getting-started/installation/), which fetches a suitable Python
+itself, or pipx with Python 3.11 or newer.
 
 === "Zephyr"
 
@@ -60,16 +61,32 @@ power-cycle a board instead of only resetting it; see
 [USB hub power switching](bench-guide.md#usb-hub-power-switching). The [bench guide](bench-guide.md)
 covers tool installs, USB permissions and common pitfalls.
 
-## Install and scaffold
+## Install HIL Lab
+
+=== "uv"
+
+    ```sh
+    uv tool install "hillab[hardware]"
+    ```
+
+=== "pip"
+
+    ```sh
+    pipx install "hillab[hardware]"
+    ```
+
+The `hardware` extra brings esptool, pyOCD and the GPIO and meter libraries a bench host uses.
+For Zephyr, keep your Zephyr virtual environment activated so HIL Lab can find `west`, or
+install HIL Lab into it instead. [Install HIL Lab](install.md) covers that, other extras, and
+pinning a version per project.
+
+## Scaffold your project
 
 === "Zephyr"
 
-    Install HIL Lab into the same Python environment as west. Plug the board in first, because
-    `init` looks for it.
+    Plug the board in first, because `init` looks for it.
 
     ```sh
-    pip install "hillab[hardware]"
-
     cd your-zephyr-app
     export ZEPHYR_BASE=~/zephyrproject/zephyr   # only if the app lives outside your west workspace
     hillab init --board nrf52840dk/nrf52840     # or esp32c3_devkitc/esp32c3, esp32s3_devkitc/esp32s3/procpu, ...
@@ -80,8 +97,6 @@ covers tool installs, USB permissions and common pitfalls.
     Plug the board in first, because `init` looks for it.
 
     ```sh
-    pip install "hillab[hardware]"
-
     cd your-esp-idf-project
     hillab init --chip esp32c3
     ```
@@ -98,8 +113,6 @@ covers tool installs, USB permissions and common pitfalls.
     Yocto's `oeqa` runtime tests.
 
     ```sh
-    pip install hillab
-
     git clone https://github.com/hillab-dev/hillab
     cp -r hillab/examples/yocto-qemu my-image && cd my-image
     git init && git add . && git commit -m "Start from the HIL Lab Yocto example"

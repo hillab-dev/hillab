@@ -18,6 +18,7 @@ from hillab.station.drivers.base import (
     FlashImage,
     default_exec,
 )
+from hillab.util.install import extra_hint
 from hillab.util.tools import which
 
 
@@ -120,7 +121,9 @@ class EsptoolFlash(ToolFlash):
     def requires(settings: dict | None = None) -> list[Requirement]:
         return [
             Requirement("access", "serial", "esptool"),
-            Requirement("tool", "esptool", "esptool", hint="pip install esptool"),
+            Requirement(
+                "tool", "esptool", "esptool", hint="install HIL Lab with the esptool extra"
+            ),
         ]
 
     def requirements(self) -> list[Requirement]:
@@ -138,7 +141,7 @@ class EsptoolFlash(ToolFlash):
                 ok_tool,
                 "esptool available"
                 if ok_tool
-                else "esptool missing (pip install 'hillab[esptool]')",
+                else f"esptool missing: the esptool driver {extra_hint('esptool')}",
             ),
             (_present(self.port), f"port {self.port}"),
         ]

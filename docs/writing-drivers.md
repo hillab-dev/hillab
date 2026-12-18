@@ -156,9 +156,23 @@ Register each driver in the `hillab.drivers` entry-point group as `<slot>.<name>
 "instrument.thermometer" = "my_bench_drivers:Thermometer"
 ```
 
-Install the package wherever the station is served. For a remote station that is the agent's
-host; the coordinator doesn't need it. For a station the coordinator serves itself, install it
-on the coordinator. Then check it:
+Install the package wherever the station is served, into HIL Lab's own environment. For a
+remote station that is the agent's host; the coordinator doesn't need it. For a station the
+coordinator serves itself, install it on the coordinator.
+
+=== "uv"
+
+    ```sh
+    uv tool install "hillab[hardware]" --with ./my-bench-drivers
+    ```
+
+=== "pip"
+
+    ```sh
+    pipx inject hillab ./my-bench-drivers
+    ```
+
+Then check it:
 
 ```sh
 hillab lab drivers        # lists it, with its package and version

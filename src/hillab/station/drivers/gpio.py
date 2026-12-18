@@ -240,8 +240,10 @@ class GpiodGpio(_Gpio):
         try:
             import gpiod  # pyright: ignore[reportMissingImports]
         except ImportError as e:
+            from hillab.util.install import extra_hint
+
             raise DriverError(
-                "the gpiod driver needs libgpiod v2's Python bindings: pip install 'hillab[hardware]'",
+                f"the gpiod driver needs libgpiod v2's Python bindings: it {extra_hint('hardware')}",
                 code="tool_missing",
             ) from e
         return gpiod

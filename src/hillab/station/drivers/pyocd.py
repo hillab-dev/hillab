@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import shutil
 import sys
 
 from hillab.placement import Requirement
 from hillab.station.drivers._flashcommon import ToolFlash
 from hillab.station.drivers.base import ActionLog, DriverError, Exec, FlashImage, default_exec
+from hillab.util.install import extra_hint
+from hillab.util.tools import which
 
 
 class PyocdFlash(ToolFlash):
@@ -53,15 +54,17 @@ class PyocdFlash(ToolFlash):
     def requires(settings: dict | None = None) -> list[Requirement]:
         return [
             Requirement("access", "probe", "pyocd"),
-            Requirement("tool", "pyocd", "pyocd", hint="pip install pyocd"),
+            Requirement("tool", "pyocd", "pyocd", hint="install HIL Lab with the pyocd extra"),
         ]
 
     def requirements(self) -> list[Requirement]:
         return self.requires()
 
     def self_check(self) -> list[tuple[bool, str]]:
-        ok = shutil.which("pyocd") is not None
-        checks = [(ok, "pyocd on PATH" if ok else "pyocd missing (pip install 'hillab[pyocd]')")]
+        ok = which("pyocd") is not None
+        checks = [
+            (ok, "pyocd found" if ok else f"pyocd missing: the pyocd driver {extra_hint('pyocd')}")
+        ]
         if not ok or not self.serial:
             return checks
         res = self.exec(["pyocd", "list", "--probes"], 30)

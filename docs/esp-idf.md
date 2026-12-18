@@ -10,8 +10,20 @@ It has a smoke test and a Unity test app. The same example is also a standalone 
 clone: [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf).
 
 HIL Lab supports ESP-IDF v6.1 (tested with 6.1.1). Only the machine that builds needs ESP-IDF.
-Bench hosts receive the built images and flash them with esptool, which you install with
-`pip install "hillab[esptool]"`.
+Bench hosts receive the built images and flash them with esptool. A bench host that only
+flashes ESP32 boards needs just the `esptool` extra:
+
+=== "uv"
+
+    ```sh
+    uv tool install "hillab[esptool]"
+    ```
+
+=== "pip"
+
+    ```sh
+    pipx install "hillab[esptool]"
+    ```
 
 ## Set up a project
 

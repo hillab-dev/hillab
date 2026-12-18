@@ -89,12 +89,30 @@ readable by each container's user: `chown 10001:10001 index_url` and `chown 999:
 ## A system service
 
 [`deploy/systemd/hillab.service`](https://github.com/hillab-dev/hillab/blob/main/deploy/systemd/hillab.service)
-runs the daemon as the `hillab` user from a virtualenv in `/opt/hillab`:
+runs the daemon as the `hillab` user from a virtualenv in `/opt/hillab`. First create the user
+and the virtualenv:
+
+=== "uv"
+
+    ```sh
+    sudo useradd --system --home-dir /var/lib/hillab --shell /usr/sbin/nologin hillab
+    UV="$(command -v uv)"   # sudo's PATH usually doesn't include uv
+    # uv's Python goes in /opt/hillab-python, which the hillab user can read (not under /root)
+    sudo UV_PYTHON_INSTALL_DIR=/opt/hillab-python "$UV" venv --python 3.12 --managed-python /opt/hillab
+    sudo "$UV" pip install --python /opt/hillab/bin/python "hillab[postgres]"
+    ```
+
+=== "pip"
+
+    ```sh
+    sudo useradd --system --home-dir /var/lib/hillab --shell /usr/sbin/nologin hillab
+    sudo python3 -m venv /opt/hillab
+    sudo /opt/hillab/bin/pip install "hillab[postgres]"
+    ```
+
+The pip route needs the system's Python 3.11 or newer. Then install the unit:
 
 ```sh
-sudo useradd --system --home-dir /var/lib/hillab --shell /usr/sbin/nologin hillab
-sudo python3 -m venv /opt/hillab
-sudo /opt/hillab/bin/pip install "hillab[postgres]"
 sudo install -d -m 0755 /etc/hillab
 sudo install -m 0600 /dev/null /etc/hillab/env     # then edit it, below
 sudo install -m 0644 deploy/systemd/hillab.service /etc/systemd/system/

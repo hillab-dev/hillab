@@ -35,8 +35,9 @@ You need:
 Two boards of the same kind are worth having, so a lab failure on one is retried on the other.
 A canary image per station and `qemu-system-arm` for emulated tests are optional.
 
-1. Install HIL Lab on the bench host, in the Python environment west uses:
-   `pip install "hillab[hardware]"`.
+1. Install HIL Lab on the bench host with `uv tool install "hillab[hardware]"`, or
+   `pipx install "hillab[hardware]"`. For Zephyr, HIL Lab has to find `west`; see
+   [install HIL Lab](install.md).
 2. In your app repo, run `hillab init --board <board>`, then `hillab check`,
    `hillab lab check` and `hillab run`. Commit `hillab.yaml` and `tests/hil/`. The
    [quickstart](quickstart.md) walks through this step.
@@ -553,7 +554,8 @@ the right database.
 ### PostgreSQL {#postgresql}
 
 SQLite is the default and needs nothing. For a busier coordinator, or to keep the index on a
-database server, use PostgreSQL 16 or newer (`pip install "hillab[postgres]"`). The URL holds a
+database server, use PostgreSQL 16 or newer, and install HIL Lab with the `postgres` extra
+(`hillab[postgres]`). The URL holds a
 password, so keep it out of `config.yaml`. Set `HILLAB_INDEX_URL`, or put the URL in a file and
 set `HILLAB_INDEX_URL_FILE` (useful with systemd credentials or container secrets). Don't set
 both.
@@ -650,15 +652,40 @@ Read the [changelog](changelog.md) first for anything that needs a change to `co
 plans or inventories. Then take a backup. An upgrade migrates the index forward, and an older
 HIL Lab refuses an index a newer one wrote, so the only way back is a restore.
 
-```sh
-hillab backup -o ~/hl-before-upgrade.tgz
-systemctl --user stop hillab          # running jobs finish their teardown
-pip install -U "hillab[hardware]"     # in the daemon's environment; then each agent's
-systemctl --user start hillab
-```
+=== "uv"
 
-With the [system unit](deploying.md#a-system-service), run
-`sudo /opt/hillab/bin/pip install -U "hillab[postgres]"` and `sudo systemctl restart hillab`.
+    ```sh
+    hillab backup -o ~/hl-before-upgrade.tgz
+    systemctl --user stop hillab          # running jobs finish their teardown
+    uv tool upgrade hillab                # then the same on each agent's host
+    systemctl --user start hillab
+    ```
+
+=== "pip"
+
+    ```sh
+    hillab backup -o ~/hl-before-upgrade.tgz
+    systemctl --user stop hillab          # running jobs finish their teardown
+    pipx upgrade hillab                   # then the same on each agent's host
+    systemctl --user start hillab
+    ```
+
+With the [system unit](deploying.md#a-system-service), upgrade `/opt/hillab` and restart:
+
+=== "uv"
+
+    ```sh
+    sudo "$(command -v uv)" pip install -U --python /opt/hillab/bin/python "hillab[postgres]"
+    sudo systemctl restart hillab
+    ```
+
+=== "pip"
+
+    ```sh
+    sudo /opt/hillab/bin/pip install -U "hillab[postgres]"
+    sudo systemctl restart hillab
+    ```
+
 With the [container image](deploying.md#the-image), pull the new tag and recreate the container
 on the same volume (`docker compose pull && docker compose up -d`). Either way, check
 `hillab health --ready` afterwards.

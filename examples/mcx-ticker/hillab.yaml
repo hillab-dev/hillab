@@ -2,8 +2,8 @@ schema_version: "1"
 name: mcx-ticker
 
 # NXP FRDM-MCXA153 (flashed with pyOCD through its on-board MCU-Link). Needs hal_nxp in the
-# Zephyr workspace and `pip install 'hillab[pyocd]'` plus `pyocd pack install mcxa153` on the
-# bench host; see README.md.
+# Zephyr workspace, and on the bench host `uv tool install 'hillab[pyocd]'` (or pipx) plus
+# `pyocd pack install mcxa153`; see README.md.
 
 defaults:
   toolchain: "zephyr-sdk@1.0.1"

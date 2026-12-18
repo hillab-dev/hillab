@@ -19,17 +19,29 @@ Examples:
 ## Set up a project
 
 You need a working [Zephyr workspace and SDK](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
-and Python 3.12 or newer. Install HIL Lab into the same Python environment as `west`, plug in
-your board, and scaffold the project:
+and Python 3.12 or newer. Install HIL Lab, keep the Zephyr virtual environment activated so
+HIL Lab can find `west` (or install HIL Lab into it; see
+[finding west](install.md#zephyr-finding-west)), plug in your board, and scaffold the project:
+
+=== "uv"
+
+    ```sh
+    uv tool install "hillab[hardware]"
+    ```
+
+=== "pip"
+
+    ```sh
+    pipx install "hillab[hardware]"
+    ```
 
 ```sh
-pip install "hillab[hardware]"
 cd your-zephyr-app
 export ZEPHYR_BASE=~/zephyrproject/zephyr   # only if the app lives outside your west workspace
 hillab init --board nrf52840dk/nrf52840
 ```
 
-`init` writes the plan, a pytest smoke test, and an inventory filled in from the boards it finds
+`init` writes the plan, a smoke test, and an inventory filled in from the boards it finds
 on USB. It also adds an emulated test on `qemu_cortex_m3`. The [quickstart](quickstart.md) walks
 through the rest.
 

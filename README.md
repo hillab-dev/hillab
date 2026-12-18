@@ -69,9 +69,22 @@ package, but you don't need any of it to get started.
 
 ## A quick look
 
-```sh
-pip install "hillab[hardware]"
+Install with [uv](https://docs.astral.sh/uv/):
 
+```sh
+uv tool install "hillab[hardware]"
+```
+
+or with pip:
+
+```sh
+pipx install "hillab[hardware]"
+```
+
+To try it without installing anything, run `uvx hillab --help` (or `pipx run hillab --help`).
+Then, in your project:
+
+```sh
 cd your-project
 hillab init --board nrf52840dk/nrf52840   # a Zephyr app; for ESP-IDF: hillab init --chip esp32c3
 hillab lab check                          # power-cycles each board and flashes a known image
@@ -97,6 +110,7 @@ every push.
 
 Everything is at **[hillab.run](https://hillab.run/)**:
 
+- [Installing HIL Lab](https://hillab.run/install/): uv or pip, extras, pinning a version per project
 - [How HIL Lab works](https://hillab.run/concepts/): plans, stations, and telling your code from the lab
 - Platforms: [Zephyr](https://hillab.run/zephyr/), [ESP-IDF](https://hillab.run/esp-idf/),
   [Yocto and embedded Linux](https://hillab.run/linux-boards/)

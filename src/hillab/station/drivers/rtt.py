@@ -218,7 +218,9 @@ class RttConsole(Console):
         try:
             from pyocd.core.helpers import ConnectHelper  # pyright: ignore[reportMissingImports]
         except ImportError:
-            return [(False, "pyocd missing (pip install 'hillab[pyocd]')")]
+            from hillab.util.install import extra_hint
+
+            return [(False, f"pyocd missing: rtt {extra_hint('pyocd')}")]
         if not self.probe_serial:
             return [(True, "rtt through the only probe attached")]
         uid = self._uid()
