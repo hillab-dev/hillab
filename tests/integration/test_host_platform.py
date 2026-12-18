@@ -194,6 +194,7 @@ def test_native_sim_nodes_in_a_container_runtime(project, home, fake_lab, monkey
     assert len(builds) == 2  # both builds ran in the image
 
 
+@pytest.mark.xdist_group("bsim-fifos")  # BabbleSim's FIFOs are host-wide (test_bsim.py)
 def test_bsim_devices_in_a_container_runtime(project, home, fake_lab, monkeypatch, tmp_path):
     """Decision 0008: with a container runtime, BabbleSim is built in it from the workspace's
     sources (once, shared by the builds and the test), *_bsim builds get it, and the PHY and

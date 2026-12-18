@@ -21,9 +21,14 @@ from tests.integration.test_run import records, run
 
 # native_sim and bsim run on a Linux host only (HIL Lab refuses them elsewhere); these drive
 # fake simulators through the real providers, so they run where the providers can.
-pytestmark = pytest.mark.skipif(
-    not sys.platform.startswith("linux"), reason="native_sim and bsim need a Linux host"
-)
+pytestmark = [
+    pytest.mark.skipif(
+        not sys.platform.startswith("linux"), reason="native_sim and bsim need a Linux host"
+    ),
+    # BabbleSim's FIFOs are host-wide (/tmp/bs_<user>): tests that simulate, and the one that
+    # looks for what a simulation left there, share an xdist worker, one at a time.
+    pytest.mark.xdist_group("bsim-fifos"),
+]
 
 FAKE_PHY = """\
 #!{py}

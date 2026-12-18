@@ -34,6 +34,10 @@ linux_only = pytest.mark.skipif(
     not sys.platform.startswith("linux"), reason="native_sim and bsim need a Linux host"
 )
 
+# BabbleSim's FIFOs are host-wide (/tmp/bs_<user>), and the endings test counts what is left
+# there: no other simulation may run meanwhile (test_bsim.py's group).
+pytestmark = pytest.mark.xdist_group("bsim-fifos")
+
 ENDINGS = ("pass", "fail", "timeout", "kill")
 
 # Each node is started, then the test ends the way its seed says.
