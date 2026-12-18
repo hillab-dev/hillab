@@ -1,7 +1,13 @@
 """The secret store: ``<home>/secrets/<project>/NAME.value`` (0600, in 0700 directories) and
 its binding, ``NAME.yaml`` (decision 0016, section 5.1). Written by ``hillab secret set``
 or ``PUT /secrets/{project}/{name}``; read for each attempt, so a new value applies to the next
-one."""
+one.
+
+That is the ``files`` backend. A secret store is a class registered in the
+``hillab.secret_stores`` entry-point group under its ``backend`` name, made by
+``cls.from_config(home, cfg)`` (``cfg``: ``config.yaml``'s ``secret_store``), and doing what
+:class:`SecretStore` says. ``config.yaml``'s own ``secrets:`` don't go through it.
+"""
 
 from __future__ import annotations
 
@@ -9,10 +15,14 @@ import json
 import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
-from hillab.home import SecretConfig
+from hillab.home import SECRET_STORES, SecretConfig
 from hillab.secrets import NAME
+from hillab.util.registry import Registry
+
+if TYPE_CHECKING:
+    from hillab.home import Config, Home, SecretStoreConfig
 
 PROJECT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$")
 
@@ -28,9 +38,56 @@ def check_names(project: str, name: str) -> None:
         raise StoreError(f"bad secret name {name!r}: A-Z, 0-9 and _, starting with a letter")
 
 
+class SecretStore(Protocol):
+    """Where ``hillab secret set`` keeps a project's values, and their bindings."""
+
+    backend: ClassVar[str]
+
+    @classmethod
+    def from_config(cls, home: Home, cfg: SecretStoreConfig) -> SecretStore: ...
+
+    def projects(self) -> list[str]: ...
+
+    def names(self, project: str) -> list[str]: ...
+
+    def binding(self, project: str, name: str) -> SecretConfig | None:
+        """A stored secret's binding (``projects`` is ``[project]``), or None."""
+        ...
+
+    def all(self) -> list[tuple[str, SecretConfig]]: ...
+
+    def exists(self, project: str, name: str) -> bool:
+        """A value or a binding is kept for it (``remove`` has something to remove)."""
+        ...
+
+    def value(self, cfg: SecretConfig) -> str | None:
+        """The value now of a binding this store gave, or None if it isn't there."""
+        ...
+
+    def set(self, project: str, name: str, value: str, binding: dict[str, Any]) -> SecretConfig:
+        """Keep the value and its binding (StoreError if refused); the binding as stored."""
+        ...
+
+    def remove(self, project: str, name: str) -> bool:
+        """Forget the value and binding; False if there was none."""
+        ...
+
+
 class SecretFiles:
+    backend = "files"
+
     def __init__(self, root: Path):
         self.root = root
+
+    @classmethod
+    def from_config(cls, home: Home, cfg: SecretStoreConfig) -> SecretFiles:
+        return cls(home.secrets)
+
+    def value(self, cfg: SecretConfig) -> str | None:
+        return read_value(cfg)
+
+    def exists(self, project: str, name: str) -> bool:
+        return any(p.exists() for p in self.paths(project, name))
 
     def _dir(self, project: str) -> Path:
         return self.root / project
@@ -108,6 +165,17 @@ class SecretFiles:
         value.unlink(missing_ok=True)
         meta.unlink(missing_ok=True)
         return found
+
+
+stores: Registry[type[SecretStore]] = Registry(
+    SECRET_STORES, "secret store backend", attr="backend", needs=("from_config", "binding")
+)
+
+
+def store_for(home: Home, config: Config) -> SecretStore:
+    """``config.yaml``'s ``secret_store`` (files under the home unless set)."""
+    cfg = config.secret_store
+    return stores.require(cfg.backend).from_config(home, cfg)
 
 
 def _write_private(path: Path, data: bytes) -> None:

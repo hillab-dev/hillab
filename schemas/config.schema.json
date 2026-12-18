@@ -78,6 +78,11 @@
       "additionalProperties": false,
       "description": "The audit log (decision 0016, section 6).",
       "properties": {
+        "backend": {
+          "default": "files",
+          "title": "Backend",
+          "type": "string"
+        },
         "enabled": {
           "default": true,
           "title": "Enabled",
@@ -88,6 +93,11 @@
           "minimum": 0,
           "title": "Keep Days",
           "type": "integer"
+        },
+        "options": {
+          "additionalProperties": true,
+          "title": "Options",
+          "type": "object"
         },
         "rate_limit": {
           "default": 20,
@@ -253,12 +263,6 @@
         "kind": {
           "anyOf": [
             {
-              "enum": [
-                "github",
-                "gitlab",
-                "gitea",
-                "forgejo"
-              ],
               "type": "string"
             },
             {
@@ -447,10 +451,23 @@
     },
     "MirrorConfig": {
       "additionalProperties": false,
-      "description": "Records mirrored to S3-compatible storage (decision 0017, section 2.9).",
+      "description": "Records mirrored to object storage (decision 0017, section 2.9): S3-compatible, or a\nplug-in's backend.",
       "properties": {
         "access_key": {
-          "title": "Access Key",
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Access Key"
+        },
+        "backend": {
+          "default": "s3",
+          "title": "Backend",
           "type": "string"
         },
         "ca_file": {
@@ -487,6 +504,11 @@
           "title": "Interval",
           "type": "string"
         },
+        "options": {
+          "additionalProperties": true,
+          "title": "Options",
+          "type": "object"
+        },
         "path_style": {
           "default": true,
           "title": "Path Style",
@@ -498,19 +520,25 @@
           "type": "string"
         },
         "secret_key": {
-          "title": "Secret Key",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Secret Key"
         },
         "url": {
-          "pattern": "^s3://[^/]+",
+          "pattern": "^[a-z][a-z0-9+.-]*://[^/]+",
           "title": "Url",
           "type": "string"
         }
       },
       "required": [
-        "url",
-        "access_key",
-        "secret_key"
+        "url"
       ],
       "title": "MirrorConfig",
       "type": "object"
@@ -540,14 +568,13 @@
         },
         "kind": {
           "default": "slack",
-          "enum": [
-            "slack",
-            "matrix",
-            "zulip",
-            "ntfy"
-          ],
           "title": "Kind",
           "type": "string"
+        },
+        "options": {
+          "additionalProperties": true,
+          "title": "Options",
+          "type": "object"
         },
         "token": {
           "anyOf": [
@@ -880,6 +907,11 @@
           "title": "Allow Rootful",
           "type": "boolean"
         },
+        "backend": {
+          "default": "oci",
+          "title": "Backend",
+          "type": "string"
+        },
         "cpus": {
           "anyOf": [
             {
@@ -922,6 +954,11 @@
           ],
           "default": "4g",
           "title": "Memory"
+        },
+        "options": {
+          "additionalProperties": true,
+          "title": "Options",
+          "type": "object"
         },
         "pids": {
           "default": 1024,
@@ -1101,6 +1138,24 @@
         "refs"
       ],
       "title": "SecretConfig",
+      "type": "object"
+    },
+    "SecretStoreConfig": {
+      "additionalProperties": false,
+      "description": "Where ``hillab secret set`` keeps values: files under the home, or a plug-in's store.",
+      "properties": {
+        "backend": {
+          "default": "files",
+          "title": "Backend",
+          "type": "string"
+        },
+        "options": {
+          "additionalProperties": true,
+          "title": "Options",
+          "type": "object"
+        }
+      },
+      "title": "SecretStoreConfig",
       "type": "object"
     },
     "SessionConfig": {
@@ -1302,6 +1357,9 @@
       "default": "1",
       "title": "Schema Version",
       "type": "string"
+    },
+    "secret_store": {
+      "$ref": "#/$defs/SecretStoreConfig"
     },
     "secrets": {
       "items": {

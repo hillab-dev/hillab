@@ -1,6 +1,8 @@
 """A small S3 client in the standard library (decision 0017, section 2.10): Signature Version 4,
 PUT (one part, up to 5 GiB), GET, HEAD and ListObjectsV2, path-style or virtual-host, with a CA
 file of its own, retrying server errors and dropped connections with backoff. No boto3.
+
+The mirror's ``s3`` backend (``bucket.py``).
 """
 
 from __future__ import annotations
@@ -14,11 +16,12 @@ import ssl
 import time
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO
 from urllib.parse import quote, urlsplit
+
+from hillab.service.store.bucket import BucketError, Object
 
 if TYPE_CHECKING:
     from hillab.home import MirrorConfig
@@ -31,11 +34,8 @@ CHUNK = 1 << 20
 NS = "{http://s3.amazonaws.com/doc/2006-03-01/}"
 
 
-class S3Error(Exception):
-    def __init__(self, message: str, status: int = 0, code: str = ""):
-        super().__init__(message)
-        self.status = status
-        self.code = code
+class S3Error(BucketError):
+    pass
 
 
 def read_ref(ref: str) -> str:
@@ -120,15 +120,11 @@ def sign(
 
 
 # ------------------------------------------------------------------ the client
-@dataclass
-class Object:
-    key: str
-    size: int
-    etag: str = ""
-
-
 class S3:
     """One bucket, keys under ``prefix``. ``endpoint`` None: AWS's for ``region``."""
+
+    backend = "s3"
+    max_put = MAX_PUT
 
     def __init__(
         self,
@@ -166,13 +162,16 @@ class S3:
     def from_config(cls, cfg: MirrorConfig, url: str | None = None) -> S3:
         return cls(
             url or cfg.url,
-            access_key=read_ref(cfg.access_key),
-            secret_key=read_ref(cfg.secret_key),
+            access_key=read_ref(cfg.access_key or ""),
+            secret_key=read_ref(cfg.secret_key or ""),
             endpoint=cfg.endpoint,
             region=cfg.region,
             path_style=cfg.path_style,
             ca_file=cfg.ca_file,
         )
+
+    def describe(self) -> str:
+        return describe(self)
 
     def key(self, *parts: str) -> str:
         """A key under the prefix."""

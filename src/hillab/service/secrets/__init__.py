@@ -7,8 +7,8 @@ broker with no config has no secrets, so a job that names one fails as it would 
 unknown secret.
 
 Values come from a ``SecretSource``: ``config.yaml``'s ``secrets:`` (``env:NAME`` or a 0600
-file) and the store under ``<home>/secrets/`` (``store.py``). GitHub App installation tokens
-can be another source later.
+file) and the secret store (``store.py``: files under ``<home>/secrets/``, or the backend
+``secret_store`` names). GitHub App installation tokens can be another source later.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from hillab.secrets import (  # noqa: F401 (core's, re-exported for the plug-in'
 if TYPE_CHECKING:
     from hillab.home import Config, Home, SecretConfig
     from hillab.service.secrets.binding import RunFacts
-    from hillab.service.secrets.store import SecretFiles
+    from hillab.service.secrets.store import SecretStore
 
 
 class SecretSource(Protocol):
@@ -49,7 +49,7 @@ class SecretSource(Protocol):
 class StaticSource:
     """``config.yaml``'s secrets, then the store's (decision 0016, section 5.1)."""
 
-    def __init__(self, config: Config, store: SecretFiles | None):
+    def __init__(self, config: Config, store: SecretStore | None):
         self.config = config
         self.store = store
 
@@ -67,7 +67,9 @@ class StaticSource:
     def value(self, cfg: SecretConfig) -> str | None:
         from hillab.service.secrets.store import read_value
 
-        return read_value(cfg)
+        if self.store is None or any(s is cfg for s in self.config.secrets):
+            return read_value(cfg)
+        return self.store.value(cfg)  # a binding the store gave
 
 
 class Broker:
@@ -83,9 +85,9 @@ class Broker:
     def source(self) -> SecretSource | None:
         if self.config is None:
             return None
-        from hillab.service.secrets.store import SecretFiles
+        from hillab.service.secrets.store import store_for
 
-        store = SecretFiles(self.home.secrets) if self.home is not None else None
+        store = store_for(self.home, self.config) if self.home is not None else None
         return StaticSource(self.config, store)
 
     def facts(self, prepared: Any) -> RunFacts:

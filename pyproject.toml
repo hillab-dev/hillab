@@ -61,6 +61,31 @@ publish = "hillab.integrations.plugins:publish"
 secrets = "hillab.service.secrets.plugin:plugin"
 workers = "hillab.service.workers.plugin:plugin"
 
+# The kinds and backends inside the plug-ins above: the name is what config.yaml says.
+[project.entry-points."hillab.forges"]
+github = "hillab.integrations.forge:GitHub"
+gitlab = "hillab.integrations.forge:GitLab"
+gitea = "hillab.integrations.forge:Gitea"
+forgejo = "hillab.integrations.forge:Forgejo"
+
+[project.entry-points."hillab.notifiers"]
+slack = "hillab.integrations.chat:Slack"
+matrix = "hillab.integrations.chat:Matrix"
+zulip = "hillab.integrations.chat:Zulip"
+ntfy = "hillab.integrations.chat:Ntfy"
+
+[project.entry-points."hillab.sandboxes"]
+oci = "hillab.service.workers.sandbox:OciBackend"
+
+[project.entry-points."hillab.secret_stores"]
+files = "hillab.service.secrets.store:SecretFiles"
+
+[project.entry-points."hillab.audit_sinks"]
+files = "hillab.service.audit.sink:FileSink"
+
+[project.entry-points."hillab.mirrors"]
+s3 = "hillab.service.store.s3:S3"
+
 # Decision 0021: every driver, HIL Lab's own too, registers here as <slot>.<name>.
 [project.entry-points."hillab.runners"]
 hillab = "hillab.runners.builtin:HillabRunner"
