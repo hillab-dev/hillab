@@ -76,6 +76,12 @@ goes in the inventory, and how a test reaches it. The slots are defined in
 `instrument` is for anything else on a bench, such as a temperature probe, a relay board or a
 signal generator. It has no fixed methods. A test calls whatever methods the driver has.
 
+A package can't add a slot. In HIL Lab itself, each slot is one entry in the table in
+`hillab.station.drivers.slots`: its Protocol, the methods an agent may run for it, the
+attribute a test reaches it by, and where the inventory names it. Adding a slot means adding
+its Protocol and its entry there. A slot a device names in the inventory also needs its field
+on the inventory's device and its attribute on the node.
+
 ## The driver class
 
 ### Name and slot
@@ -121,6 +127,32 @@ every attempt that opens one records it. Mark a driver `proven` once it has run 
 - `self_check()` runs in `hillab lab check`. It returns a list of `(ok, message)` pairs.
 - A flash driver can have a classmethod `files(files)` that returns the image files it reads,
   so a remote flash uploads only those.
+
+### USB devices
+
+`usb_ids` lists the USB devices the driver recognizes, so `hillab init` can find them. Each
+entry is `(vendor, product, family)`, with the IDs as four hex digits:
+
+```python
+class MyProbeFlash:
+    slot = "flash"
+    name = "myprobe"
+    usb_ids = (
+        ("1fc9", "0143", None),  # one product: NXP's MCU-Link
+        ("1fc9", None, None),  # any other product of this vendor
+    )
+```
+
+- `product` is `None` to match any product of the vendor. An entry with the product wins over
+  one without.
+- `family` is the board family `hillab init` writes a station for, `nrf` or `esp32`. Use
+  `None` for any other device.
+- Each entry that names a product also goes into the udev rule `hillab init` prints, so the
+  `dialout` group can open the device. An entry for a whole vendor doesn't, because that would
+  open too much.
+
+Leave `usb_ids` out for a device that isn't on USB. The Shelly plug, for example, is on the
+network, so its drivers have none.
 
 ## Errors and diagnoses
 

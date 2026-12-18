@@ -4,6 +4,19 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Added
+
+- A driver can list the USB devices it recognizes in `usb_ids`, as `(vendor, product,
+  family)`. `hillab init` uses them to find boards, and its udev rule lets the `dialout` group
+  open each device a driver names by product. The ESP32 USB-serial bridges are now the esptool
+  driver's entries and the nRF DK's J-Link the west driver's, so `hillab init` finds the same
+  boards as before.
+
+### Changed
+
+- Each driver slot is one entry in a table in `hillab.station.drivers.slots`, which the driver
+  registry, the inventory check and the agent read, in place of five separate lists. The slots, the instrument kinds and the operations an agent runs are unchanged.
+
 ### Fixed
 
 - Drivers find the tools they run (pyocd and others) next to HIL Lab's own Python when they

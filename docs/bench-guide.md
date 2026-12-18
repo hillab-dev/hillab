@@ -185,6 +185,11 @@ Then run `sudo udevadm control --reload && sudo udevadm trigger` and replug the 
 `init` lists those ports. Switch them on with `uhubctl -a on -l <hub> -p <port>` and run `init`
 again with `--force`.
 
+`init` tells boards apart by their USB IDs, which the installed drivers supply. The esptool
+driver knows the USB-serial bridges on ESP32 boards, and the west driver knows the J-Link on
+nRF DKs. A driver package can add its own devices (see
+[Writing drivers](writing-drivers.md#usb-devices)).
+
 To find the identifiers by hand:
 
 ```sh
