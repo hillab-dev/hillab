@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
@@ -350,6 +350,12 @@ class Test(StrictModel):
     id: Ident
     build: Ident | None = None
     runner: Runner = "hillab"
+    # the runner's own settings (decision 0030), validated by its Settings model
+    with_: dict[str, Any] = Field(
+        default_factory=dict,
+        alias="with",
+        description="Settings for the runner, checked against its Settings model",
+    )
     entry: str | None = None
     args: list[str] = Field(default_factory=list)
     packages: list[str] = Field(default_factory=list)

@@ -341,6 +341,24 @@ def _runner_needs_entry(name: str) -> bool:
     return bool(getattr(r, "needs_entry", False))
 
 
+def _check_runner_settings(lp: LoadedPlan, t: Test, i: int) -> None:
+    """The test's ``with:`` against its runner's ``Settings`` (decision 0030)."""
+    from hillab.plan import extension_settings as ext
+    from hillab.runners import registry
+
+    checked = ext.check(registry.get(t.runner), t.with_)
+    for loc, msg in checked.errors:
+        lp.diag(
+            "error",
+            "runner_settings",
+            f"test {t.id!r}: runner {t.runner!r}: {ext.describe(loc, msg)}",
+            "tests",
+            i,
+            "with",
+            *loc,
+        )
+
+
 def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
     for i, b in enumerate(plan.builds):
         if b.system == "esp-idf":
@@ -370,14 +388,16 @@ def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
                 i,
                 "runner",
             )
-        elif t.runner not in BUILTIN_RUNNERS and _runner_needs_entry(t.runner) and not t.entry:
-            lp.diag(
-                "error",
-                "entry_missing",
-                f"test {t.id!r}: runner {t.runner!r} needs 'entry'",
-                "tests",
-                i,
-            )
+        else:
+            if t.runner not in BUILTIN_RUNNERS and _runner_needs_entry(t.runner) and not t.entry:
+                lp.diag(
+                    "error",
+                    "entry_missing",
+                    f"test {t.id!r}: runner {t.runner!r} needs 'entry'",
+                    "tests",
+                    i,
+                )
+            _check_runner_settings(lp, t, i)
         if t.runner in ("ptest", "oeqa"):
             _check_yocto_test(lp, plan, t, i)
         if t.runner == "pytest" and t.entry:

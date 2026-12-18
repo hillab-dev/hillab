@@ -1042,6 +1042,12 @@
           },
           "title": "Variants",
           "type": "object"
+        },
+        "with": {
+          "additionalProperties": true,
+          "description": "Settings for the runner, checked against its Settings model",
+          "title": "With",
+          "type": "object"
         }
       },
       "required": [
