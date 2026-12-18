@@ -9,6 +9,16 @@ copyright: Apache-2.0
 # Pages keep the paths they had as plain Markdown in docs/, so links into them from the
 # README, the changelog, code messages and older releases keep working.
 docs_dir: docs
+exclude_docs: |
+  hooks/
+# The design system (DESIGN.md) comes from design/: tokens, fonts, logo and glyphs, served under
+# assets/design/ by this hook, so the docs keep no copy of them.
+hooks:
+  - docs/hooks/design_assets.py
+extra_css:
+  - assets/design/tokens.css
+  - assets/design/glyphs.css
+  - stylesheets/hillab.css
 watch: [README.md, CHANGELOG.md]  # `mkdocs serve` rebuilds when the included files change
 strict: true
 validation:
@@ -96,6 +106,9 @@ nav:
 
 theme:
   name: material
+  font: false  # self-hosted Archivo and Atkinson Hyperlegible, from design/fonts: no font CDN
+  logo: assets/design/logo/hillab-wordmark.svg
+  favicon: assets/design/logo/favicon.svg
   features:
     - navigation.sections
     - navigation.top
@@ -103,16 +116,20 @@ theme:
     - content.code.copy
     - content.action.edit
     - search.highlight
+  # Light and dark follow the system. The colours themselves are DESIGN.md's, set in
+  # stylesheets/hillab.css: `custom` keeps Material's own palette out.
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: blue grey
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: blue grey
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Light mode

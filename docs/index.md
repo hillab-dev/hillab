@@ -1,6 +1,6 @@
 <!-- Included from README.md (section "intro"): edit it there. -->
 
-# HIL Lab
+# ![HIL Lab](assets/design/logo/hillab-wordmark.svg#only-light){ .wordmark } ![HIL Lab](assets/design/logo/hillab-wordmark-on-dark.svg#only-dark){ .wordmark }
 
 --8<-- "README.md:intro"
 

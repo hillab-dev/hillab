@@ -2,6 +2,16 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+### Docs
+
+- The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the
+  dashboard does: the aisle-yellow header with the wordmark, Archivo and Atkinson Hyperlegible
+  (self-hosted: the site no longer loads Google Fonts), square ink-outlined tables, code and
+  admonitions, and the current page marked in yellow. The tokens, fonts and logo come from
+  `design/` at build time.
+
 ## 0.17.0 (Jigworks is now HIL Lab; Phase 4 M0 to M6)
 
 **Jigworks is now HIL Lab** (`hillab`), and this is its first release under the new name:

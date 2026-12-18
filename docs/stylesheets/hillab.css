@@ -1,0 +1,247 @@
+/* The docs register of DESIGN.md ("The Taped Floor") on MkDocs Material.
+   Every colour, face and size comes from design/tokens.css (served as assets/design/tokens.css);
+   this file only says where Material uses them. Square, flat, ink and tape: no shadows, no
+   rounded corners, aisle yellow for where you move, tape colours for status only. */
+
+/* Material's toggle picks the scheme; the tokens resolve light-dark() from color-scheme. */
+[data-md-color-scheme="default"] { color-scheme: light; }
+[data-md-color-scheme="slate"] { color-scheme: dark; }
+
+[data-md-color-scheme] {
+  --md-text-font-family: var(--font-text);
+  --md-code-font-family: var(--font-mono);
+
+  --md-default-bg-color: var(--ground);
+  --md-default-fg-color: var(--ink);
+  --md-default-fg-color--light: var(--ink-muted);
+  --md-default-fg-color--lighter: var(--rule);
+  --md-default-fg-color--lightest: var(--rule);
+
+  /* The header is the aisle-yellow field in both themes, with ink on it. */
+  --md-primary-fg-color: var(--header-bg);
+  --md-primary-fg-color--light: var(--header-bg);
+  --md-primary-fg-color--dark: var(--header-bg);
+  --md-primary-bg-color: var(--header-ink);
+  --md-primary-bg-color--light: var(--header-ink);
+  --md-accent-fg-color: var(--ink);
+  --md-accent-fg-color--transparent: var(--aisle-soft);
+  --md-accent-bg-color: var(--aisle);
+
+  --md-typeset-color: var(--ink);
+  --md-typeset-a-color: var(--ink);
+  --md-typeset-mark-color: var(--aisle-soft);
+  --md-typeset-table-color: var(--rule);
+  --md-typeset-table-color--light: var(--aisle-soft);
+
+  /* Code is mono on the sunk surface. Highlighting stays in ink: tape colours mean status. */
+  --md-code-bg-color: var(--surface-sunk);
+  --md-code-fg-color: var(--ink);
+  --md-code-hl-color: var(--aisle);
+  --md-code-hl-color--light: var(--aisle-soft);
+  --md-code-hl-number-color: var(--ink);
+  --md-code-hl-special-color: var(--ink);
+  --md-code-hl-function-color: var(--ink);
+  --md-code-hl-constant-color: var(--ink);
+  --md-code-hl-keyword-color: var(--ink);
+  --md-code-hl-string-color: var(--ink-muted);
+  --md-code-hl-name-color: var(--ink);
+  --md-code-hl-operator-color: var(--ink-muted);
+  --md-code-hl-punctuation-color: var(--ink-muted);
+  --md-code-hl-comment-color: var(--ink-muted);
+  --md-code-hl-generic-color: var(--ink-muted);
+  --md-code-hl-variable-color: var(--ink);
+
+  --md-footer-bg-color: var(--surface-sunk);
+  --md-footer-bg-color--dark: var(--surface-sunk);
+  --md-footer-fg-color: var(--ink);
+  --md-footer-fg-color--light: var(--ink-muted);
+  --md-footer-fg-color--lighter: var(--ink-muted);
+
+  /* Nothing floats. */
+  --md-shadow-z1: none;
+  --md-shadow-z2: none;
+  --md-shadow-z3: none;
+}
+
+::selection { background: var(--aisle); color: var(--on-aisle); }
+
+:focus-visible,
+.md-typeset :focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* Square everywhere; inputs alone take 2px. */
+.md-typeset pre > code,
+.md-typeset code,
+.md-typeset kbd,
+.md-typeset table:not([class]),
+.md-typeset .admonition,
+.md-typeset details,
+.md-clipboard,
+.md-top,
+.md-tooltip,
+.md-source__fact,
+.md-search__output,
+.md-search-result__meta { border-radius: 0; }
+
+/* Header: the yellow field, the ink wordmark (the logo file, never live text). */
+.md-header { box-shadow: none; border-bottom: var(--outline) solid var(--on-aisle); }
+.md-header__button.md-logo { padding: 0 var(--space-sm) 0 0; margin: 0; }
+.md-header__button.md-logo img,
+.md-header__button.md-logo svg { height: 20px; width: auto; aspect-ratio: 4335 / 736; }
+.md-header__title .md-header__topic:first-child { visibility: hidden; }  /* "HIL Lab" is the wordmark's */
+.md-header__topic + .md-header__topic .md-ellipsis {
+  font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 750; font-size: 18px;
+}
+.md-header__button:hover, .md-source:hover { opacity: 1; }
+.md-header__button:hover { background: var(--on-aisle); color: var(--aisle); }
+.md-source { font: var(--text-label); }
+
+/* Search, drawn as an input: surface, 2px ink outline, 2px corners. */
+.md-search__form { background: var(--surface); border: var(--outline) solid var(--on-aisle); border-radius: var(--radius-sm); box-shadow: none; }
+.md-search__form:hover { background: var(--surface); }
+.md-search__input { color: var(--ink); font: var(--text-body); }
+.md-search__input::placeholder { color: var(--ink-muted); }
+.md-search__icon[for="__search"], .md-search__options > .md-icon { color: var(--ink); }
+[data-md-toggle="search"]:checked ~ .md-header .md-search__form { border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.md-search__output { border: var(--outline) solid var(--ink); border-top: 0; }
+.md-search-result__meta { background: var(--surface-sunk); color: var(--ink-muted); font: var(--text-label); }
+.md-search-result__link:hover, .md-search-result__link:focus { background: var(--aisle-soft); }
+.md-search-result mark { background: none; color: inherit; text-decoration: underline var(--aisle) 3px; }
+
+/* The site name above the navigation repeats the header's wordmark: only the drawer needs it. */
+@media screen and (min-width: 76.25em) {
+  .md-nav--primary > .md-nav__title { display: none; }
+}
+
+/* Navigation: Archivo for section names; the current page is an aisle-yellow bar. */
+.md-nav { font: 400 14px/1.4 var(--font-text); }
+.md-nav .md-nav__title,
+.md-nav .md-nav__item--section > .md-nav__link,
+.md-nav .md-nav__item--section > .md-nav__link[for],
+.md-nav--secondary .md-nav__title {
+  font: 700 13px/1.3 var(--font-display); font-stretch: var(--display-stretch);
+  color: var(--ink); text-transform: none; letter-spacing: 0;
+}
+.md-nav__link { margin-top: 2px; }
+.md-nav__link:hover, .md-nav__link:focus { color: var(--ink); }
+.md-nav__item .md-nav__link--active,
+.md-nav__item .md-nav__link--active:hover {
+  background: var(--aisle); color: var(--on-aisle); font-weight: 600;
+  margin-left: calc(-1 * var(--space-sm)); padding: 3px var(--space-sm);
+}
+.md-nav--secondary .md-nav__link--active { background: none; color: var(--ink); font-weight: 600; margin-left: 0; padding: 0; }
+.md-nav__link--passed { color: var(--ink-muted); }
+
+/* The reading column: 17px Atkinson Hyperlegible Next, a 68-character measure, 820px at most. */
+.md-content { max-width: 820px; }
+.md-typeset { font: var(--text-body-docs); }
+.md-typeset p, .md-typeset li, .md-typeset dd { max-width: 68ch; }
+
+.md-typeset h1, .md-typeset h2, .md-typeset h3 {
+  font-family: var(--font-display); font-stretch: var(--display-stretch); color: var(--ink); letter-spacing: 0;
+}
+.md-typeset h1 { font: var(--text-display-lg); font-stretch: var(--display-stretch); margin: var(--space-sm) 0 var(--space-xl); text-wrap: balance; }
+.md-typeset h2 {
+  font: var(--text-headline); font-stretch: var(--display-stretch);
+  margin: var(--space-3xl) 0 var(--space-md); padding-top: var(--space-md);
+  border-top: var(--outline) solid var(--ink); text-wrap: balance;
+}
+.md-typeset h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: var(--space-2xl) 0 var(--space-sm); }
+.md-typeset h4, .md-typeset h5, .md-typeset h6 { font: 700 15px/1.4 var(--font-text); letter-spacing: 0; margin: var(--space-xl) 0 var(--space-xs); }
+.md-typeset .headerlink { color: var(--ink-muted); }
+.md-typeset .headerlink:hover, .md-typeset .headerlink:focus { color: var(--on-aisle); background: var(--aisle); }
+
+/* The home page's title is the wordmark itself (the logo files, never live text). */
+.md-typeset h1 .wordmark { height: 44px; width: auto; aspect-ratio: 4335 / 736; vertical-align: baseline; }
+@media screen and (max-width: 640px) { .md-typeset h1 .wordmark { height: 34px; } }
+
+/* Block quotes: a framed block on the sunk surface, no bar down one side. */
+.md-typeset blockquote,
+[dir] .md-typeset blockquote {
+  border: var(--hairline) solid var(--rule);
+  background: var(--surface-sunk); color: var(--ink); padding: var(--space-md) var(--space-lg); margin: var(--space-xl) 0;
+}
+.md-typeset blockquote > :first-child { margin-top: 0; }
+.md-typeset blockquote > :last-child { margin-bottom: 0; }
+
+/* Links: ink, underlined; hover is the aisle. */
+.md-typeset a {
+  color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px;
+  transition: background-color var(--dur-state) var(--ease-out), color var(--dur-state) var(--ease-out);
+}
+.md-typeset a:hover, .md-typeset a:focus { background: var(--aisle); color: var(--on-aisle); }
+.md-typeset a:hover code { background: transparent; color: inherit; }
+.md-typeset a code { text-decoration: none; }
+
+/* Code. */
+.md-typeset code { font: 400 0.88em/1.4 var(--font-mono); padding: 1px 5px; word-break: normal; }
+.md-typeset pre > code { font: 400 14px/1.55 var(--font-mono); padding: var(--space-md) var(--space-lg); }
+.md-typeset pre { margin: 0 0 var(--space-lg); }
+.highlight .k, .highlight .kd, .highlight .kn, .highlight .kc, .highlight .kr, .highlight .ow, .highlight .nt { font-weight: 700; }
+.highlight .c, .highlight .c1, .highlight .cm, .highlight .ch, .highlight .cs { font-style: italic; }
+.md-clipboard { color: var(--ink-muted); }
+.md-clipboard:hover, .md-clipboard:focus { color: var(--on-aisle); background: var(--aisle); }
+
+/* Tables: full width in a hairline frame; the header row closes on a 2px ink rule. */
+.md-typeset table:not([class]) {
+  font-size: 15px; border: var(--hairline) solid var(--rule); background: var(--surface);
+  display: table; width: 100%;
+}
+.md-typeset__scrollwrap { margin: var(--space-lg) 0; }
+.md-typeset__table { width: 100%; }
+.md-typeset table:not([class]) th {
+  font: var(--text-label); font-weight: 700; color: var(--ink); background: var(--surface);
+  border-bottom: var(--outline) solid var(--ink); padding: var(--space-sm) var(--space-md); white-space: nowrap;
+}
+.md-typeset table:not([class]) td { padding: var(--space-sm) var(--space-md); border-top: var(--hairline) solid var(--rule); vertical-align: top; }
+.md-typeset table:not([class]) tbody tr:hover { background: var(--aisle-soft); box-shadow: none; }
+
+/* Admonitions: a 2px ink box with a filled title strip and a status glyph.
+   note (and info, tip, abstract, example, question, quote, success): ink;
+   warning (caution, attention): inspection orange; danger (error, failure, bug): rework red.
+   :is(...):is([class]) outranks Material's per-type colours. */
+.md-typeset :is(.admonition, details):is([class]) {
+  font-size: 16px; border: var(--outline) solid var(--ink); background: var(--surface); box-shadow: none; padding: 0 var(--space-md);
+}
+.md-typeset :is(.admonition, details):is([class]) > :is(.admonition-title, summary) {
+  font: 700 14px/1.6 var(--font-text); max-width: none; margin: 0 calc(-1 * var(--space-md)); padding: 3px var(--space-md) 3px 36px;
+  background: var(--ink); color: var(--surface); border: 0;
+}
+.md-typeset :is(.admonition, details):is([class]) > :is(.admonition-title, summary)::before {
+  background-color: currentColor; width: 16px; height: 16px; left: var(--space-md); top: 6px;
+  -webkit-mask-image: var(--g-held); mask-image: var(--g-held);
+}
+.md-typeset :is(.admonition, details):is([class]) > summary::after { background-color: currentColor; color: inherit; top: 6px; }
+.md-typeset :is(.admonition, details):is(.warning, .caution, .attention) > :is(.admonition-title, summary) { background: var(--tape-suspect); color: var(--on-tape-bright); }
+.md-typeset :is(.admonition, details):is(.warning, .caution, .attention) > :is(.admonition-title, summary)::before { -webkit-mask-image: var(--g-suspect); mask-image: var(--g-suspect); }
+.md-typeset :is(.admonition, details):is(.danger, .error, .failure, .fail, .missing, .bug) > :is(.admonition-title, summary) { background: var(--tape-failed); color: var(--on-tape-deep); }
+.md-typeset :is(.admonition, details):is(.danger, .error, .failure, .fail, .missing, .bug) > :is(.admonition-title, summary)::before { -webkit-mask-image: var(--g-failed); mask-image: var(--g-failed); }
+
+/* Footer and the back-to-top button: flat, outlined. */
+.md-footer { border-top: var(--outline) solid var(--ink); }
+.md-footer__title { font: var(--text-title); font-stretch: var(--display-stretch); }
+.md-footer__direction { font: var(--text-label); color: var(--ink-muted); }
+.md-footer__link:hover { opacity: 1; background: var(--aisle); color: var(--on-aisle); }
+.md-footer-meta { background: var(--surface-sunk); border-top: var(--hairline) solid var(--rule); }
+.md-footer-meta, .md-footer-meta a { color: var(--ink-muted); }
+.md-top { background: var(--surface); color: var(--ink); border: var(--outline) solid var(--ink); font: var(--text-label); }
+.md-top:hover, .md-top:focus { background: var(--aisle); color: var(--on-aisle); border-color: var(--on-aisle); }
+
+/* The edit button and the top-right icons. */
+.md-content__button { color: var(--ink-muted); }
+.md-content__button:hover { color: var(--on-aisle); background: var(--aisle); }
+
+/* Narrow screens: Material swaps the logo for the site name; keep the wordmark instead. */
+@media screen and (max-width: 76.2344em) {
+  .md-header__inner > * { order: 2; }
+  .md-header__inner > label[for="__drawer"] { order: 0; }
+  .md-header__button.md-logo { display: block; order: 1; padding: 0 var(--space-sm); }
+  .md-header__title { margin-left: 0; }
+  .md-nav--primary .md-nav__title[for="__drawer"] { background: var(--header-bg); color: var(--header-ink); }
+}
+@media screen and (max-width: 640px) {
+  .md-typeset h1 { font-size: 34px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .md-typeset a { transition: none; }
+}
