@@ -99,10 +99,12 @@ class Bitbucket:
     def __init__(self, api, project, token, http=None): ...
 
     @classmethod
-    def default_api(cls, host): return f"https://api.{host}/2.0"
+    def default_api(cls, host):
+        return f"https://api.{host}/2.0"
 
     @classmethod
-    def claims_host(cls, host): return host == "bitbucket.org"
+    def claims_host(cls, host):
+        return host == "bitbucket.org"
 
     def set_status(self, sha, context, state, description, url): ...
     def pull_request_for(self, sha): ...
