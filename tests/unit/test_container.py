@@ -247,6 +247,7 @@ def test_what_differs_between_engines_is_in_one_class_each(monkeypatch):
     monkeypatch.setattr(container, "ENGINES", tuple(kinds))
     assert ContainerRuntime(image=IMAGE, engine="nerdctl").engine == "nerdctl"  # the plan's too
     eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"nerdctl": "/x/nerdctl"}.get)
+    eng._rootless = False  # not probed: /x/nerdctl doesn't exist (Linux asks the engine)
     assert (eng.name, eng.kind.rootless_format) == ("nerdctl", "{{.Rootless}}")
     assert eng.run_argv(["true"])[:3] == ["/x/nerdctl", "run", "--rm"]
 
