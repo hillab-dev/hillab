@@ -428,7 +428,9 @@ def container_place(runtime: Any, which: Callable[[str], str | None] | None = No
 
 
 def _engines(engine: str | None) -> tuple[str, ...]:
-    return (engine,) if engine else ("docker", "podman")
+    from hillab.station.container import ENGINES
+
+    return (engine,) if engine else ENGINES
 
 
 @functools.lru_cache(maxsize=8)
@@ -438,8 +440,12 @@ def _engine_arch(engine: str | None, which: Callable[[str], str | None]) -> str 
         cli = which(n)
         if cli is None:
             continue
-        fmt = "{{.Host.Arch}}" if n == "podman" else "{{.Architecture}}"
-        out = _quiet([cli, "info", "--format", fmt])
+        from hillab.station.container import KINDS
+
+        kind = KINDS.get(n)
+        if kind is None:
+            continue
+        out = _quiet([cli, "info", "--format", kind.arch_format])
         if out:
             return norm_arch(out)
     return norm_arch(platform.machine())

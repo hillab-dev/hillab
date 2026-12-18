@@ -277,6 +277,116 @@ def test_a_node_without_link_or_console_has_no_shell():
     assert (d.code, d.kind) == ("no_shell", "test")
 
 
+class _AdbTransport:
+    """A transport a driver brings: adb, say."""
+
+    via = "adb"
+
+    def __init__(self):
+        self.files: dict[str, bytes] = {}
+
+    def run(self, command, timeout_s):
+        from hillab.station.linux import Result
+
+        if command == "hang":
+            raise linux.ShellError("shell_timeout", "adb: no answer")
+        return Result(0, f"adb ran {command} in {timeout_s:g}s\n")
+
+    def put(self, local, remote, timeout_s):
+        self.files[remote] = local.read_bytes()
+
+    def get(self, remote, timeout_s):
+        return self.files[remote]
+
+
+def test_a_flash_drivers_own_transport_comes_before_ssh(tmp_path, monkeypatch):
+    """A driver's shell_transport() wins over SSH and the console; None falls through."""
+    from types import SimpleNamespace
+
+    from hillab.station.drivers.base import DriverError
+    from hillab.station.shell import NodeShell, ShellTransport
+
+    adb = _AdbTransport()
+    assert isinstance(adb, ShellTransport)
+
+    class AdbFlash:
+        def ssh_host(self):
+            raise AssertionError("SSH must not be tried")
+
+        def shell_transport(self):
+            return adb
+
+    monkeypatch.setattr(linux, "run_group", lambda *a, **k: pytest.fail("ssh was run"))
+    node = SimpleNamespace(role="dut", has_console=True, _flash=AdbFlash(), _console=None)
+    sh = NodeShell(node)
+    assert tuple(sh.run("getprop", timeout="5s")) == (0, "adb ran getprop in 5s\n")
+    assert sh.via == "adb"
+    (tmp_path / "f").write_bytes(b"\x00data")
+    sh.put(tmp_path / "f", "/data/f")
+    assert sh.get("/data/f") == b"\x00data"
+    with pytest.raises(DriverError) as e:
+        sh.run("hang")
+    assert e.value.code == "shell_timeout"
+
+    class LinkedFlash:  # offers nothing on this node: SSH as before
+        def ssh_host(self):
+            return "169.254.7.2"
+
+        def shell_transport(self):
+            return None
+
+    node = SimpleNamespace(
+        role="dut",
+        has_console=False,
+        _flash=LinkedFlash(),
+        _console=None,
+        network_host=lambda: "169.254.7.2",
+    )
+    sh = NodeShell(node)
+    sh._shell()
+    assert sh.via == "ssh"
+
+
+def test_a_console_drivers_transport_and_a_bad_one():
+    from types import SimpleNamespace
+
+    from hillab.station.drivers.base import DriverError
+    from hillab.station.shell import NodeShell
+
+    adb = _AdbTransport()
+
+    class TelnetConsole:
+        name = "telnet"
+        opened = False
+
+        def shell_transport(self):
+            return adb if self.opened else None
+
+    class Node:  # as station.handle.Node: console opens the driver on first use
+        role, has_console, _flash = "dut", True, None
+        _console = TelnetConsole()
+
+        @property
+        def console(self):
+            self._console.opened = True
+            return self._console
+
+    node = Node()
+    sh = NodeShell(node)
+    assert sh.run("uname").rc == 0 and sh.via == "adb"
+
+    class Broken:
+        name = "broken"
+
+        def shell_transport(self):
+            return object()
+
+    sh = NodeShell(SimpleNamespace(role="dut", has_console=False, _flash=Broken()))
+    with pytest.raises(DriverError) as e:
+        sh.run("true")
+    assert e.value.code == "bad_config" and "'broken'" in str(e.value)
+
+
 def test_a_boot_that_fails_in_a_test_is_the_labs_with_its_step():
     """dut.boot_to_shell() in a pytest test: a missing step is a station diagnosis (retried
     elsewhere, counted against the board), with the step's code, as in ptest."""

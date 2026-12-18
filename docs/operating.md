@@ -138,6 +138,54 @@ time window or one project's view, use `hillab history` and `hillab timeline`, o
 `/tests` and `/timeline`. Those show each caller only what it may see ([history](history.md)).
 The live [dashboard](dashboard.md) is served from the API listener.
 
+### JUnit XML for CI {#junit}
+
+Some CI systems only show test results they read from JUnit XML. `hillab report --format junit`
+writes one run as `junit-<run-id>.xml`, in `<home>/report/junit` or in the directory you give
+with `--out`. It exports the newest run unless you name one with `--run`.
+
+```sh
+hillab report --format junit --run r_01JF... --out results/
+```
+
+Each test job becomes a `<testsuite>`, and each of its cases a `<testcase>`. The cases come from
+the job's last attempt. HIL Lab's results map onto JUnit like this:
+
+| Result | JUnit |
+| --- | --- |
+| `passed` | A plain `<testcase>` |
+| `failed` | `<failure>` with the case's message. A failure that a plan's `known_issues:` entry mutes is still a `<failure>`, and its message names the issue |
+| `broken` | `<error>`. Its `type` is the diagnosis code, such as `flash_failed`, and its text lists the attempt's diagnoses |
+| `skipped` | `<skipped>` with the reason |
+| Still queued or running | `<skipped>`, saying the job didn't finish |
+
+`suspect`, `quarantined` and `drained` are station states, not results, so they don't appear.
+A job that a failing board spoiled is `broken`, which is an `<error>`. A job that failed outside
+its cases, in a fixture or while booting, gets one more `<testcase>` named after the test, so
+the counts match the job's result. Builds are left out. When a build fails, its tests are
+`skipped` and say why. Each suite's `<properties>` carry the run and job ids, the station, the
+commit, the number of attempts, and whether the job was flaky or muted.
+
+In a GitLab job that runs on the bench host, collect the file even when the run fails:
+
+```yaml
+hil:
+  tags: [bench]
+  script:
+    - hillab run --event push
+  after_script:
+    - hillab report --format junit --out results/
+  artifacts:
+    when: always
+    reports:
+      junit: results/junit-*.xml
+```
+
+In Jenkins, the `junit` step reads the same file: `junit 'results/junit-*.xml'`.
+
+The gates still decide whether a run passed. The JUnit file is for showing results where your
+CI shows them.
+
 ## The home directory
 
 The home is `$HILLAB_HOME`, else `$XDG_DATA_HOME/hillab`, else `~/.local/share/hillab`. Every

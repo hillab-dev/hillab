@@ -25,6 +25,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | `hillab logs <job-id> [-f]` | Shows a job's console and runner logs |
 | `hillab repro <job-id> [--station S]` | Rebuilds a job's commit, reruns it on the same station, and compares the outcome, toolchain and environment |
 | `hillab report [--out DIR]` | Generates the static HTML report |
+| `hillab report --format junit [--run R] [--out DIR]` | Writes one run's results as JUnit XML for CI. See [JUnit XML for CI](operating.md#junit) |
 
 ## Read results
 

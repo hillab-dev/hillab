@@ -41,6 +41,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   and `hillab.mirrors`. The defaults are the existing implementations, so existing
   `config.yaml` files work unchanged.
 - A new page, "Writing plug-ins", covers plug-ins, their main hooks and each backend group.
+- `hillab report --format junit` writes one run's results as JUnit XML (`junit-<run-id>.xml`)
+  for CI systems that read it, such as GitLab and Jenkins. Each test job is a `<testsuite>` and
+  each case a `<testcase>`: `failed` is a `<failure>`, `broken` an `<error>` typed with its
+  diagnosis code, `skipped` a `<skipped>`. `--run` picks the run (default: the newest). Other
+  formats can be added by any installed package, under the `hillab.reporters` entry point group.
+- A flash or console driver can give `dut.shell` its own way to the board (adb, telnet) with a
+  `shell_transport()` method. It comes before SSH and the console, which are chosen as before.
 
 ### Changed
 
@@ -50,6 +57,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   registry, the inventory check and the agent read, in place of five separate lists. The slots, the instrument kinds and the operations an agent runs are unchanged.
 - Login providers are one class per kind, each with its own config checks and allow-list rules.
   `github` and `oidc` are still the only kinds, and their behaviour is the same.
+- The differences between Docker and Podman (how each reports a rootless engine and its
+  architecture, and whether it can read an image's config from a registry) are a class per
+  engine, so another engine with Docker's command line is one more class. Nothing changes for
+  Docker or Podman.
 
 ### Fixed
 

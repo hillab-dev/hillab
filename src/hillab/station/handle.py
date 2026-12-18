@@ -258,7 +258,8 @@ class Node:
 
     @property
     def shell(self) -> Any:
-        """Commands and files on a Linux node, over SSH or the console (``station/shell.py``)."""
+        """Commands and files on a Linux node: over a driver's own transport, SSH or the
+        console (``station/shell.py``)."""
         if getattr(self, "_shell", None) is None:
             from hillab.station.shell import NodeShell
 

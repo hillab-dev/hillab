@@ -130,6 +130,28 @@ def test_report_cli_rebuilds_index(project, home, fake_lab, tmp_path):
     assert (out / "index.html").read_text().count("runs/r_") == 1
 
 
+def test_report_cli_exports_a_run_as_junit(project, home, fake_lab, tmp_path):
+    """A real run's records through the JUnit exporter: a suite per test job."""
+    import xml.etree.ElementTree as ET
+
+    from typer.testing import CliRunner
+
+    from hillab.cli import app
+
+    setup(project)
+    rec = run(project, home, fake_lab)
+    out = tmp_path / "junit"
+    r = CliRunner().invoke(
+        app, ["report", "--format", "junit", "--out", str(out), "--home", str(home.root)]
+    )
+    assert r.exit_code == 0, r.output
+    root = ET.parse(out / f"junit-{rec.run_id}.xml").getroot()
+    tests = [j for j in rec.jobs if j.kind == "test"]
+    assert root.tag == "testsuites" and len(root) == len(tests)
+    assert {s.get("id") for s in root} == {j.job_id for j in tests}
+    assert int(root.get("tests", "0")) >= len(tests)
+
+
 def test_the_report_shows_stored_flakiness_mutes_and_every_attempt(
     project, home, fake_lab, tmp_path, monkeypatch
 ):
