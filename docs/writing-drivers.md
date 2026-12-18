@@ -113,6 +113,13 @@ Besides the settings, HIL Lab passes these arguments, but only to a constructor 
 `experimental_because`. `hillab lab show` and `hillab lab check` name experimental drivers, and
 every attempt that opens one records it. Mark a driver `proven` once it has run on real hardware.
 
+### API version
+
+`api` says which version of the driver API the driver was written for. Without it, HIL Lab
+takes it to be version 1, the current one. A driver whose version this HIL Lab doesn't
+support doesn't load, and `hillab extensions` says why. See
+[extending HIL Lab](extending.md#the-api-version).
+
 ### Optional methods
 
 - `requires(settings)`, a classmethod, says what the host must have: a tool on `PATH`, device
@@ -175,7 +182,7 @@ coordinator serves itself, install it on the coordinator.
 Then check it:
 
 ```sh
-hillab lab drivers        # lists it, with its package and version
+hillab extensions         # lists it, with its package, version and API version
 hillab lab check          # opens it on every station that uses it
 ```
 
