@@ -16,7 +16,7 @@ Wherever tests run: on the coordinator, and on every worker that takes test jobs
 
 With uv, add it to HIL Lab's tool environment. `uv tool install` replaces that environment, so
 give it the extras and every `--with` package you already had (see
-[packages your tests and extensions use](https://hillab.run/install/#packages-your-tests-and-extensions-use)):
+[packages your tests and extensions use](https://hillab.run/docs/install/#packages-your-tests-and-extensions-use)):
 
 ```sh
 uv tool install "hillab[hardware]" --with /path/to/examples/runner-tap   # plus your other --with packages
