@@ -4,13 +4,16 @@ plug-in hooks' Protocols, and ``hillab extensions``."""
 from __future__ import annotations
 
 import inspect
+import json
 import logging
 import re
 from importlib.metadata import EntryPoint
 
 import pytest
+from typer.testing import CliRunner
 
 from hillab import extensions, plugins
+from hillab.cli import app
 from hillab.runners import registry as runners
 from hillab.station.drivers import registry as drivers
 from hillab.station.drivers.base import DriverError
@@ -179,3 +182,71 @@ def test_a_runner_at_an_unsupported_api_does_not_load(monkeypatch):
     assert set(failed) == {"future", "Bad Name"}
     assert "hillab.runners API 2" in failed["future"]
     assert [f.source for f in runners.found()] == [f"{__name__}:TodayRunner"]
+
+
+def _extensions(*args: str) -> dict:
+    r = CliRunner().invoke(app, ["extensions", "--json", *args])
+    assert r.exit_code == 0, r.output
+    out = json.loads(r.stdout)
+    assert out["schema"] == "hillab.cli.extensions/1"
+    return out["data"]
+
+
+def test_extensions_lists_drivers_runners_and_plugins(tmp_path):
+    data = _extensions("--home", str(tmp_path))
+    fake = next(d for d in data["drivers"] if d["name"] == "power.fake")
+    assert fake["api"] == 1 and fake["maturity"] in drivers.MATURITY
+    assert fake["source"].startswith("hillab ")
+    pytest_runner = next(r for r in data["runners"] if r["name"] == "pytest")
+    assert pytest_runner["api"] == 1 and pytest_runner["source"].startswith("hillab ")
+    assert [p["name"] for p in data["plugins"]] == [p.name for p in plugins.installed()]
+    for p in data["plugins"]:
+        assert p["active"] in (True, False) and p["unknown_hooks"] == []
+    assert data["failed"] == [] and data["config_error"] is None
+
+
+def test_extensions_shows_what_did_not_load(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        plugins,
+        "entry_points",
+        lambda group: [EntryPoint("future", f"{__name__}:future_plugin", plugins.GROUP)],
+    )
+    monkeypatch.setattr(
+        drivers,
+        "entry_points",
+        lambda group: [EntryPoint("power.future", f"{__name__}:FuturePower", drivers.GROUP)],
+    )
+    data = _extensions("--home", str(tmp_path))
+    assert data["plugins"] == [] and data["drivers"] == []
+    assert {(f["kind"], f["name"]) for f in data["failed"]} == {
+        ("plugin", "future"),
+        ("driver", "power.future"),
+    }
+    r = CliRunner().invoke(app, ["extensions", "--home", str(tmp_path)])
+    assert r.exit_code == 0
+    assert "plugin future: did not load" in r.stderr
+
+
+def test_extensions_with_a_broken_config_still_lists(tmp_path):
+    (tmp_path / "config.yaml").write_text("nonsense: [\n")
+    data = _extensions("--home", str(tmp_path))
+    assert data["config_error"]
+    assert all(p["active"] is None for p in data["plugins"])
+
+
+def test_extensions_names_plugins_hillab_plugins_left_out(tmp_path, monkeypatch):
+    monkeypatch.setenv("HILLAB_PLUGINS", "none")
+    data = _extensions("--home", str(tmp_path))
+    assert data["plugins"] == []
+    from importlib.metadata import entry_points
+
+    assert data["plugins_skipped"] == sorted(ep.name for ep in entry_points(group=plugins.GROUP))
+
+
+def test_lab_drivers_is_unchanged():
+    r = CliRunner().invoke(app, ["lab", "drivers", "--json"])
+    assert r.exit_code == 0
+    out = json.loads(r.stdout)
+    assert out["schema"] == "hillab.cli.lab.drivers/1"
+    assert set(out["data"]) == {"drivers", "failed"}
+    assert set(out["data"]["drivers"][0]) == {"slot", "name", "maturity", "source"}
