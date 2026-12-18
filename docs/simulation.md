@@ -1,8 +1,9 @@
 # Simulation and multi-node tests
 
-A test can run on simulated boards as well as real ones. HIL Lab supports Zephyr's `native_sim`,
-which runs the app as a Linux program, and BabbleSim, where `*_bsim` boards share a simulated
-2.4 GHz radio. With a topology, one test drives several nodes by role, such as a client and a
+A Zephyr test can run on simulated boards as well as real ones: on `native_sim`, which runs the
+app as a Linux program, and on BabbleSim, where `*_bsim` boards share a simulated 2.4 GHz radio.
+(Emulating a whole board image in QEMU works for Zephyr and Yocto alike, and is covered on their
+[platform pages](platforms.md).) With a topology, one test drives several nodes by role, such as a client and a
 server or a central and a peripheral, on a simulated network or radio. The same test can then
 run on real boards in the lab.
 

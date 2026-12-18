@@ -1,4 +1,4 @@
-# Yocto images and Linux boards
+# Yocto and embedded Linux
 
 HIL Lab builds Yocto images with [kas](https://kas.readthedocs.io) and tests them in QEMU and on
 real boards. It runs Yocto's own `ptest` and `oeqa` runtime tests, with the same plan, records,

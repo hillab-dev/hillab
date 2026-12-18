@@ -34,11 +34,14 @@ nav:
       - Quickstart: quickstart.md
       - How HIL Lab works: concepts.md
       - Writing a hardware test: writing-tests.md
+  - Platforms:
+      - Overview: platforms.md
+      - Zephyr: zephyr.md
+      - ESP-IDF: esp-idf.md
+      - Yocto and embedded Linux: linux-boards.md
+      - Simulation and multi-node tests: simulation.md
   - Your project:
       - Running from your CI: ci-submit.md
-      - ESP-IDF projects: esp-idf.md
-      - Yocto images and Linux boards: linux-boards.md
-      - Simulation and multi-node tests: simulation.md
       - Flaky tests: flaky-tests.md
       - History and the timeline: history.md
       - Working from your laptop: remote-access.md
@@ -77,6 +80,7 @@ theme:
     - navigation.top
     - navigation.footer
     - content.code.copy
+    - content.tabs.link
     - content.action.edit
     - search.highlight
   # Light and dark follow the system. The colours themselves are DESIGN.md's, set in
@@ -100,6 +104,7 @@ theme:
 markdown_extensions:
   - admonition
   - def_list
+  - md_in_html
   - attr_list
   - tables
   - toc:
@@ -107,6 +112,8 @@ markdown_extensions:
   - pymdownx.highlight
   - pymdownx.superfences
   - pymdownx.details
+  - pymdownx.tabbed:
+      alternate_style: true
   # Pages that share text with the README include its sections, so the two can't drift.
   - pymdownx.snippets:
       base_path: ["."]

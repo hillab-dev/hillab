@@ -1,0 +1,158 @@
+# Zephyr
+
+HIL Lab builds Zephyr apps with `west`, flashes them onto any board Zephyr supports, and tests
+them on hardware, in QEMU, as `native_sim` programs on Linux, and on BabbleSim's simulated
+radio. This page covers what's specific to Zephyr. Everything else, from the plan to the report,
+works the same as for the [other platforms](platforms.md).
+
+Examples:
+
+- [zephyr-hil-demo](https://github.com/hillab-dev/hillab/tree/main/examples/zephyr-hil-demo):
+  unit tests on `native_sim`, a smoke test on QEMU and on boards, a timing test with limits and a
+  ROM-growth gate.
+- [mcx-ticker](https://github.com/hillab-dev/hillab/tree/main/examples/mcx-ticker): an
+  FRDM-MCXA153 flashed with pyOCD.
+- [ble-link](https://github.com/hillab-dev/hillab/tree/main/examples/ble-link) and
+  [ip-ping](https://github.com/hillab-dev/hillab/tree/main/examples/ip-ping): two-node tests on
+  BabbleSim and on a simulated IP network.
+
+## Set up a project
+
+You need a working [Zephyr workspace and SDK](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
+and Python 3.12 or newer. Install HIL Lab into the same Python environment as `west`, plug in
+your board, and scaffold the project:
+
+```sh
+pip install "hillab[hardware]"
+cd your-zephyr-app
+export ZEPHYR_BASE=~/zephyrproject/zephyr   # only if the app lives outside your west workspace
+hillab init --board nrf52840dk/nrf52840
+```
+
+`init` writes the plan, a pytest smoke test, and an inventory filled in from the boards it finds
+on USB. It also adds an emulated test on `qemu_cortex_m3`. The [quickstart](quickstart.md) walks
+through the rest.
+
+## Builds
+
+A build's `system` is `zephyr` by default, and its `targets` are Zephyr board targets:
+
+```yaml
+builds:
+  - id: app
+    source: app
+    targets: [nrf52840dk/nrf52840, nrf5340dk/nrf5340/cpuapp, qemu_cortex_m3]
+    snippets: [rtt-console]                    # west build -S ...
+    extra_args: ["-DEXTRA_CONF_FILE=ci.conf"]  # passed to CMake after --
+```
+
+Each target is a build job running `west build`. The artifacts default to
+`zephyr/zephyr.{elf,hex,bin}`, and every build records `rom_bytes`, `ram_bytes` and
+`build_time`, so a gate can stop ROM growth:
+
+```yaml
+gates:
+  - id: rom-growth
+    measurement: build.rom_bytes
+    targets: [nrf52840dk/nrf52840]
+    rule: "delta_pct <= 1.0"
+```
+
+Zephyr builds are reproducible: HIL Lab maps the workspace, project, source and build paths to
+fixed names, so `hillab repro` can compare a rebuild byte for byte. See
+[reproducible builds](plan-format.md#reproducible-builds).
+
+## Pinning Zephyr and the SDK
+
+With nothing pinned, a build uses the workspace `west` finds (or `$ZEPHYR_BASE`'s) and the SDK
+that Zephyr asks for. The run records exactly what it used either way. To pin them:
+
+```yaml
+defaults:
+  zephyr: v4.5.0                     # a tag, a branch or a commit of Zephyr
+  toolchain: "zephyr-sdk@1.0.1"      # the run fails if the installed SDK differs
+```
+
+`zephyr:` can also name your own west manifest (`{ manifest: west.yml }`) or require certain
+projects (`{ version: v4.5.0, projects: [hal_nordic, cmsis_6] }`). If no workspace on the machine
+matches, HIL Lab builds one, and installs the SDK it needs. To use workspaces you already have,
+register them with `hillab env adopt <path>`; one per Zephyr version works well. See
+[environments](plan-format.md#environments).
+
+Builds can also run in a container image pinned by digest, such as one of Zephyr's CI images.
+See [runtimes](plan-format.md#runtimes).
+
+## Flashing and consoles
+
+A station's inventory names how its board is flashed. For Zephyr boards the choices are:
+
+| Driver | Use it for |
+| --- | --- |
+| `west` | Whatever `west flash` supports, with a `runner`: `nrfutil`, `jlink`, `nrfjprog`, `pyocd` or `openocd` |
+| `pyocd` | CMSIS-DAP probes such as NXP's MCU-Link and DAPLink, without west on the bench host |
+| `probe-rs` | J-Link, CMSIS-DAP and ST-Link probes. Experimental: not yet run on the reference bench |
+| `esptool` | Zephyr apps on ESP32 boards |
+
+```yaml
+devices:
+  - role: dut
+    target: nrf52840dk/nrf52840
+    serial: "001050012345"
+    flash: { driver: west, runner: nrfutil }
+    console: { driver: serial, port: usb:001050012345 }
+```
+
+The console is usually the board's UART over USB. For firmware that logs over RTT instead
+(`-S rtt-console` with `CONFIG_UART_CONSOLE=n`), the `rtt` console reads it through the debug
+probe; it's experimental and has run only on the nRF52840 DK. The
+[inventory format](inventory-format.md) lists every driver's settings, and the
+[bench guide](bench-guide.md) covers installing nrfutil, J-Link, pyOCD and probe-rs.
+
+## Testing without hardware
+
+A Zephyr test can run in three places besides a board, and one test can have all of them as
+variants:
+
+| Variant | `provider` | What runs |
+| --- | --- | --- |
+| Emulated | `qemu` | The board image under QEMU, such as `qemu_cortex_m3`. Needs `qemu-system-*` and the SDK's toolchain |
+| Host | `native_sim` | The app as a Linux program. Fast, and can join a simulated IP network |
+| Radio | `bsim` | `*_bsim` boards on BabbleSim's simulated 2.4 GHz radio, for BLE |
+
+```yaml
+tests:
+  - id: smoke
+    build: app
+    runner: pytest
+    entry: tests/hil/test_smoke.py
+    variants:
+      emu: { provider: qemu, target: qemu_cortex_m3 }
+      hw: { provider: lab, requires: { board: nrf52840dk } }
+```
+
+`native_sim` and BabbleSim need Linux, and BabbleSim needs x86-64. On a Mac, they run in a
+container. [Simulation and multi-node tests](simulation.md) covers topologies, simulated
+networks and replaying a run from its seed.
+
+## Twister and ztest
+
+Existing Twister suites run as they are, with `runner: twister`. Each Twister case becomes a
+case in the record:
+
+```yaml
+tests:
+  - id: unit
+    runner: twister
+    args: ["-T", tests/unit]
+    variants:
+      host: { provider: native_sim, target: native_sim/native/64 }
+```
+
+Twister tests can't run in a container yet. For hardware tests, pytest gives you HIL Lab's
+diagnoses, measurements and retries on another station; see
+[writing a hardware test](writing-tests.md).
+
+## Zephyr on macOS
+
+Building Zephyr on a Mac works with the Zephyr SDK and a west workspace. QEMU comes from
+Homebrew, and `native_sim` and BabbleSim run in a Linux container. See [macOS](macos.md).

@@ -248,3 +248,27 @@
 @media (prefers-reduced-motion: reduce) {
   .md-typeset a { transition: none; }
 }
+
+/* Content tabs (platform tabs): DESIGN.md's page-tab. Atkinson 700 14px in muted ink over a 2px
+   rule baseline; the active tab turns ink with a 5px ink underline. Square, never a fill. */
+.md-typeset .tabbed-labels { box-shadow: inset 0 calc(-1 * var(--outline)) 0 var(--rule); }
+.md-typeset .tabbed-labels > label {
+  font: 700 14px/1 var(--font-text); color: var(--ink-muted);
+  padding: var(--space-sm) var(--space-md) calc(var(--space-sm) + var(--tape));
+}
+.md-typeset .tabbed-labels > label > a,
+.md-typeset .tabbed-labels > label > a:hover,
+.md-typeset .tabbed-labels > label > a:focus { color: inherit; background: none; text-decoration: none; }
+.md-typeset .tabbed-labels > label:hover { color: var(--ink); }
+.md-typeset .tabbed-set > input:checked + label,
+.md-typeset .tabbed-labels > label.tabbed-label--active { color: var(--ink); }
+.md-typeset .tabbed-labels::before { background: var(--ink); height: var(--tape); }
+
+/* Card grids (the platforms overview): panels with a 2px ink outline, square, flat. */
+.md-typeset .grid.cards > ul > li,
+.md-typeset .grid > .card {
+  border: var(--outline) solid var(--ink); border-radius: 0; box-shadow: none;
+  background: var(--surface);
+}
+.md-typeset .grid.cards > ul > li:hover,
+.md-typeset .grid > .card:hover { border-color: var(--ink); box-shadow: none; }

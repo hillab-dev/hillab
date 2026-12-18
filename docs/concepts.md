@@ -31,9 +31,9 @@ The same plan, station handle, test record and report work for every kind of tar
 
 | Target | Built with | Tested on |
 | --- | --- | --- |
-| Zephyr app | `west` | Boards, QEMU, `native_sim`, BabbleSim |
-| ESP-IDF project | `idf.py` | ESP32 boards |
-| Yocto image | kas | Linux boards, QEMU |
+| [Zephyr](zephyr.md) app | `west` | Boards, QEMU, `native_sim`, BabbleSim |
+| [ESP-IDF](esp-idf.md) project | `idf.py` | ESP32 boards |
+| [Yocto](linux-boards.md) image | kas | Linux boards, QEMU |
 
 A test declares **variants**, the ways it can run: on hardware, under emulation, or on a host
 simulator. One test can have all three. A test that runs on several boards at once, or on

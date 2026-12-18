@@ -72,8 +72,8 @@ package, but you don't need any of it to get started.
 ```sh
 pip install "hillab[hardware]"
 
-cd your-zephyr-app
-hillab init --board nrf52840dk/nrf52840   # writes a plan, a test and your bench's inventory
+cd your-project
+hillab init --board nrf52840dk/nrf52840   # a Zephyr app; for ESP-IDF: hillab init --chip esp32c3
 hillab lab check                          # power-cycles each board and flashes a known image
 hillab run                                # builds, flashes and runs the tests
 ```
@@ -88,21 +88,26 @@ def test_pair(booted, measure):
     measure("pair_time", con.matched_at - con.sent_at, "s", max="2s")
 ```
 
-The [quickstart](https://hillab.run/quickstart/) takes you from an empty repo to a test passing
-on your board, and then to running on every push.
+`init` writes a plan, a first test and your bench's inventory. Yocto projects start from
+[the example](examples/yocto-qemu) instead. The [quickstart](https://hillab.run/quickstart/)
+covers all three platforms, from an empty repo to a test passing on your board and running on
+every push.
 
 ## Documentation
 
 Everything is at **[hillab.run](https://hillab.run/)**:
 
 - [How HIL Lab works](https://hillab.run/concepts/): plans, stations, and telling your code from the lab
+- Platforms: [Zephyr](https://hillab.run/zephyr/), [ESP-IDF](https://hillab.run/esp-idf/),
+  [Yocto and embedded Linux](https://hillab.run/linux-boards/)
 - [Writing a hardware test](https://hillab.run/writing-tests/)
 - [Running from your CI](https://hillab.run/ci-submit/) with `hillab submit`
 - [Building a bench](https://hillab.run/bench-guide/) and [running a lab](https://hillab.run/operating/)
 - Reference: [commands](https://hillab.run/commands/), [plan format](https://hillab.run/plan-format/),
   [inventory format](https://hillab.run/inventory-format/), [HTTP API](https://hillab.run/api/)
 
-A complete example project is in [examples/zephyr-hil-demo](examples/zephyr-hil-demo).
+Complete example projects: [Zephyr](examples/zephyr-hil-demo), [ESP-IDF](examples/esp-idf-demo)
+and [Yocto](examples/yocto-qemu).
 
 ## Contributing
 

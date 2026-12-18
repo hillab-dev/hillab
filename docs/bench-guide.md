@@ -11,7 +11,7 @@ host works, and x86 needs nothing different.
 
 | Item | Why |
 | --- | --- |
-| Linux host (Raspberry Pi 4/5 with 4 GB+, or any x86 mini PC) | Runs HIL Lab, west and the flash tools |
+| Linux host (Raspberry Pi 4/5 with 4 GB+, or any x86 mini PC) | Runs HIL Lab and the flash tools, and builds if you let it |
 | Two of each board type (e.g. 2× nRF52840 DK, 2× ESP32-C3 DevKitC) | A lab failure is retried on the sibling |
 | A USB hub that really switches per-port power (uhubctl "ppps") | Power-cycles boards without relays. Most hubs can't; see [USB hub power switching](#usb-hub-power-switching) |
 | Short USB data cables, two jumper wires | The demo's GPIO loopback (P0.03↔P0.04 on the DK) |
@@ -19,21 +19,45 @@ host works, and x86 needs nothing different.
 
 ## Set up the host
 
-1. Install Zephyr by following its
-   [getting started guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
-   (west workspace, Python venv, Zephyr SDK). Note the SDK version, because `hillab init` pins
-   it as `defaults.toolchain`. Install HIL Lab into the same venv as west. If your app lives
-   outside the workspace, you also need `export ZEPHYR_BASE=<workspace>/zephyr`, and
-   `hillab check` tells you when that's the case.
-2. Install the packages HIL Lab uses: `sudo apt install uhubctl qemu-system-arm`. Debian puts
+1. Install the framework your projects build with, and HIL Lab into the same Python
+   environment. A bench host that only flashes and tests boards needs less; each tab says what.
+
+    === "Zephyr"
+
+        Follow Zephyr's
+        [getting started guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
+        (west workspace, Python venv, Zephyr SDK), and install HIL Lab into the same venv as west.
+        Note the SDK version, because `hillab init` pins it as `defaults.toolchain`. If your app
+        lives outside the workspace, you also need `export ZEPHYR_BASE=<workspace>/zephyr`;
+        `hillab check` tells you when that's the case. The `west` flash driver needs west on the
+        bench host even when builds happen elsewhere.
+
+        On an aarch64 host, use `native_sim/native/64` for host unit tests, as the example
+        does. Zephyr's `native_sim` board is 32-bit by default.
+
+    === "ESP-IDF"
+
+        Install ESP-IDF v6.1 by following
+        [Espressif's guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/),
+        for example into `~/esp/esp-idf`. Only a machine that builds needs it: a bench host that
+        only flashes gets the built images and uses esptool, which `hillab[hardware]` brings.
+
+    === "Yocto"
+
+        Yocto images build in the kas container, so a building machine needs Docker or Podman
+        and plenty of disk, and ideally is not the bench host. A bench host for a Linux board
+        needs `ssh` and the board's USB network link; see
+        [the bench host](linux-boards.md#set-up-the-bench-host) on the Yocto page.
+
+2. Install the packages HIL Lab uses: `sudo apt install uhubctl`, and `qemu-system-arm` if
+   this machine runs Zephyr's emulated tests. Debian puts
    `uhubctl` in `/usr/sbin`, and HIL Lab looks there too.
 3. Give yourself access to serial ports with `sudo usermod -aG dialout $USER`, then log out and
-   back in. Install the udev rules that ship with J-Link and nrfutil as well.
-4. Stop ModemManager from grabbing new `ttyACM` ports (the DKs' consoles) for a few seconds
+   back in. Install the udev rules that ship with your probes' tools as well,
+   such as J-Link's and nrfutil's.
+4. Stop ModemManager from grabbing new `ttyACM` ports (consoles such as the nRF DKs') for a few seconds
    after they appear. Either run `sudo systemctl disable --now ModemManager` or tell it to
    ignore your boards.
-5. On an aarch64 host, use `native_sim/native/64` for host unit tests, as the example does.
-   Zephyr's `native_sim` board is 32-bit by default.
 
 ## Install the board tools
 
@@ -87,6 +111,13 @@ GitHub release (`probe-rs-tools-<target>.tar.xz`, checked against its `.sha256`)
 probe-rs opens probes through the same udev rules as the vendors' tools: J-Link's, and the
 CMSIS-DAP rule above. `probe-rs list` shows the probes it can open. Until it can open yours,
 `hillab lab check` reports "probe ... not visible to probe-rs".
+
+### Linux boards
+
+A Linux board such as the FRDM-IMX93 is written over its USB network link rather than through a
+probe. The bench host needs `ssh`, and that link's interface set up as described in
+[a Linux board's USB network link](#a-linux-boards-usb-network-link). The rest is on the
+[Yocto and embedded Linux](linux-boards.md) page.
 
 ## USB hub power switching
 
@@ -168,7 +199,8 @@ while every power cycle hits the wrong board. `--no-wiring` skips this check.
 ## Run the daemon as a service
 
 A systemd user unit keeps the daemon running across logouts and reboots. Save this as
-`~/.config/systemd/user/hillab.service` and adjust the paths to your venv and Zephyr:
+`~/.config/systemd/user/hillab.service` and adjust the paths to your venv and frameworks. Keep
+the lines for the frameworks you use:
 
 ```ini
 [Unit]

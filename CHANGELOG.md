@@ -19,6 +19,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   folded into "Running a lab", and the demo runbook moved to `tests/bench/demo.md`.
 - A glossary (Reference, Glossary) defines every term the docs use, grouped by topic, with
   the status words for jobs, runs and stations.
+- The docs cover Zephyr, ESP-IDF and Yocto evenly: a Platforms section with an overview and a
+  comparison table, a new Zephyr page, and platform tabs in the quickstart, the test guide, the
+  plan format's example and the bench guide (choosing one sets it on every page).
 
 ## 0.17.0 (Jigworks is now HIL Lab; Phase 4 M0 to M6)
 

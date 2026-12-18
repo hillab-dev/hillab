@@ -6,19 +6,60 @@ the result, with its console log, measurements and any diagnosis.
 
 ## A first test
 
+Every hardware test starts the same way: get the board into a known state, flash the build's
+artifact, and wait for it to boot. Only what "booted" looks like differs by platform. A
+module-scoped fixture does it once for all the tests in a file:
+
+=== "Zephyr"
+
+    ```python
+    import pytest
+
+
+    @pytest.fixture(scope="module")
+    def booted(dut, hillab):
+        dut.power.cycle()
+        dut.flash(hillab.artifact)
+        dut.console.expect(r"\*\*\* Booting Zephyr", timeout="10s")
+        yield dut
+        dut.power.off()
+    ```
+
+=== "ESP-IDF"
+
+    ```python
+    import pytest
+
+
+    @pytest.fixture(scope="module")
+    def booted(dut, hillab):
+        dut.flash(hillab.artifact)  # every image in flasher_args.json; esptool resets the chip after
+        dut.console.expect(r"ESP-ROM:esp32\w*", timeout="10s")  # the ROM bootloader's banner
+        dut.console.expect(r"demo \S+ ready", timeout="5s")      # your app's own banner
+        yield dut
+        dut.power.off()
+    ```
+
+=== "Yocto"
+
+    ```python
+    import pytest
+
+
+    @pytest.fixture(scope="module")
+    def booted(dut, hillab, measure):
+        dut.flash(hillab.artifact)  # writes the image to the board's storage
+        measure("boot_to_shell", dut.boot_to_shell(), "s", max=120)  # U-Boot, kernel, login
+        yield dut
+        dut.power.off()
+    ```
+
+    A Linux node also has a shell; see [Linux boards](#linux-boards) below.
+
+The tests then talk to the booted board. This one sends a console command and measures how long
+the reply takes:
+
 ```python
-import pytest
-
-
-@pytest.fixture(scope="module")
-def booted(dut, hillab):
-    dut.power.cycle()
-    dut.flash(hillab.artifact)
-    dut.console.expect(r"\*\*\* Booting Zephyr", timeout="10s")
-    yield dut
-    dut.power.off()
-
-
 def test_pair(booted, measure):
     con = booted.console
     con.send(b"ble pair\n")
