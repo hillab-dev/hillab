@@ -143,6 +143,17 @@ def test_two_bsim_devices_on_one_phy(project, home, fake_lab, fake_bsim):
     assert "peripheral up rs=" in console and "d_01: @" in console
 
 
+def test_sim_length_in_with_bounds_the_simulation(project, home, fake_lab, fake_bsim):
+    """The provider setting (with:) and the older variant key reach the PHY the same way."""
+    _project(project, "{ provider: bsim, with: { sim_length: 3s } }")
+    record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["ble"]))
+    by_key = {j.key: (j.status, j.reason) for j in record.jobs}
+    assert by_key["test:ble:sim:nrf52_bsim"] == ("passed", None), by_key
+    attempt = next(Path(home.results).rglob("console-central.log")).parent.parent
+    phy_args = (attempt / "attachments" / "radio" / "d_2G4_00.Tx.csv").read_text().split()
+    assert "-sim_length=3000000" in phy_args
+
+
 def test_bsim_without_babblesim_is_a_setup_failure(project, home, fake_lab, monkeypatch):
     monkeypatch.delenv("BSIM_OUT_PATH", raising=False)
     _project(project)

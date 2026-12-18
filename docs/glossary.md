@@ -33,7 +33,8 @@ Variant
     on with `hillab run --only`.
 
 Provider
-:   What runs a variant: `lab` (real stations), `qemu`, `native_sim` or `bsim` (BabbleSim).
+:   What runs a variant: `lab` (real stations), `qemu`, `native_sim`, `bsim` (BabbleSim), or
+    one an installed package adds. It sets the variant's kind.
 
 Selector
 :   The labels a test requires of a station, such as `board: nrf52840dk` or `radio: ble`.

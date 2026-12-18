@@ -148,7 +148,18 @@ def runner_settings(name: str, given: dict[str, Any]) -> dict[str, Any]:
     return checked.as_json() if checked.ok else dict(given)
 
 
+def _sim_length_s(settings: dict[str, Any]) -> float | None:
+    """bsim's ``sim_length`` in seconds, for a worker older than provider settings, which reads
+    ``AttemptSpec.sim_length_s``."""
+    try:
+        return parse_duration(settings["sim_length"]) if settings.get("sim_length") else None
+    except (TypeError, ValueError):
+        return None  # not checked: the worker's provider reports it
+
+
 def attempt_spec(eng: Engine, p: PreparedRun, js: JobState, n: int) -> AttemptSpec:
+    from hillab.station.providers import registry as providers
+
     test = p.plan.test_by_id(js.job.test_id or "")
     assert test is not None
     target = js.job.target
@@ -198,6 +209,7 @@ def attempt_spec(eng: Engine, p: PreparedRun, js: JobState, n: int) -> AttemptSp
     if medium is not None and variant.impairments is not None:
         medium["impairments"] = [i.model_dump(mode="json") for i in variant.impairments]
     attempt_dir = eng.results.attempt_dir(p.run.run_id, js.job_id, n)
+    provider_settings = providers.settings_json(variant)
     return AttemptSpec(
         run_id=p.run.run_id,
         job_id=js.job_id,
@@ -208,9 +220,14 @@ def attempt_spec(eng: Engine, p: PreparedRun, js: JobState, n: int) -> AttemptSp
         plan_root=str(p.loaded.root),
         plan_name=p.plan.name,
         # Fields left at their defaults stay out: an agent or worker a version behind, on the
-        # same protocol, forbids fields it doesn't know (params, flaky) even when empty.
+        # same protocol, forbids fields it doesn't know (params, flaky) even when empty. The
+        # runner's and providers' with: go in settings and provider_settings instead.
         test={
-            **test.model_dump(mode="json", exclude_defaults=True, exclude={"with_"}),
+            **test.model_dump(
+                mode="json",
+                exclude_defaults=True,
+                exclude={"with_": True, "variants": {"__all__": {"with_"}}},
+            ),
             "id": test.id,
             "runner": test.runner,
         },
@@ -232,7 +249,9 @@ def attempt_spec(eng: Engine, p: PreparedRun, js: JobState, n: int) -> AttemptSp
         seed=first_set(p.request.seed, variant.seed, sim_seed(variant.provider)),
         params={**test.params, **variant.params},
         settings=runner_settings(test.runner, test.with_),
-        sim_length_s=parse_duration(variant.sim_length) if variant.sim_length else None,
+        provider_settings=provider_settings,
+        # for workers older than provider settings (bsim's sim_length)
+        sim_length_s=_sim_length_s(provider_settings),
         runtime_image=js.job.runtime.image if js.job.runtime else None,
         runtime_engine=js.job.runtime.engine if js.job.runtime else None,
         environment={

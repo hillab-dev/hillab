@@ -1107,12 +1107,7 @@
         "provider": {
           "anyOf": [
             {
-              "enum": [
-                "lab",
-                "qemu",
-                "native_sim",
-                "bsim"
-              ],
+              "pattern": "^[a-z][a-z0-9_-]*$",
               "type": "string"
             },
             {
@@ -1207,12 +1202,7 @@
           "type": "object"
         },
         "provider": {
-          "enum": [
-            "lab",
-            "qemu",
-            "native_sim",
-            "bsim"
-          ],
+          "pattern": "^[a-z][a-z0-9_-]*$",
           "title": "Provider",
           "type": "string"
         },
@@ -1340,6 +1330,12 @@
           ],
           "default": null,
           "title": "Target"
+        },
+        "with": {
+          "additionalProperties": true,
+          "description": "Settings for the provider, checked against its Settings model",
+          "title": "With",
+          "type": "object"
         }
       },
       "required": [

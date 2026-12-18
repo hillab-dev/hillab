@@ -102,7 +102,7 @@ def test_qemu_variant_picks_qemu_targets(tmp_path):
         (('toolchain: "zephyr-sdk@0.17.4"', "toolchain: 0.17"), "schema"),
         (("build: app", "build: nope"), "unknown_build"),
         (("emu: { provider: qemu }", "emu: { provider: qemu, bogus: 1 }"), "schema"),
-        (("emu: { provider: qemu }", "emu: { provider: renode }"), "schema"),
+        (("emu: { provider: qemu }", "emu: { provider: renode }"), "unknown_provider"),
         (("board: nrf52840dk }", 'board: nrf52840dk, rev: ">=x1" }'), "selector"),
     ],
 )
