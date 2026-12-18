@@ -10,8 +10,9 @@
 
 - **Trying it out?** The [quickstart](quickstart.md) gets a hardware test passing on your own
   board in under an hour. [How HIL Lab works](concepts.md) explains the ideas behind it.
-- **Writing tests?** Start with [writing a hardware test](writing-tests.md), then look at
-  [ESP-IDF projects](esp-idf.md), [Yocto images and Linux boards](linux-boards.md) or
+- **Choosing a platform?** HIL Lab supports [Zephyr](zephyr.md), [ESP-IDF](esp-idf.md) and
+  [Yocto-based embedded Linux](linux-boards.md). [Platforms](platforms.md) compares them.
+- **Writing tests?** Start with [writing a hardware test](writing-tests.md), then
   [simulation and multi-node tests](simulation.md).
 - **Adding it to your CI?** [Running from your CI](ci-submit.md) shows how a GitHub Actions,
   GitLab CI or Jenkins job hands the hardware tests to HIL Lab.

@@ -1,7 +1,8 @@
-# ESP-IDF projects
+# ESP-IDF
 
 HIL Lab builds, flashes and tests ESP-IDF projects with the same plan, stations, records,
-diagnoses and gates as a Zephyr app. This guide covers the parts that differ.
+diagnoses and gates as the [other platforms](platforms.md). This page covers what's specific
+to ESP-IDF.
 
 For a complete working project, see
 [examples/esp-idf-demo](https://github.com/hillab-dev/hillab/tree/main/examples/esp-idf-demo).
@@ -22,7 +23,8 @@ Bench hosts receive the built images and flash them with esptool, which you inst
     writes a smoke test. If the project has a Unity test app in `test/`, it also adds a build
     and a test for that app. Without `--chip`, it uses `CONFIG_IDF_TARGET` from
     `sdkconfig.defaults`, and falls back to `esp32c3`.
-3. Run `hillab check`, `hillab lab check` and `hillab run`, the same as for Zephyr.
+3. Run `hillab check`, `hillab lab check` and `hillab run`. The [quickstart](quickstart.md)
+    walks through these.
 
 ## Write the plan
 
@@ -45,7 +47,7 @@ tests:
       hw: { provider: lab }        # a station whose chip is the build's target
 ```
 
-A few things work differently from a Zephyr build:
+How ESP-IDF builds work:
 
 * `targets` are ESP-IDF targets, the names `idf.py --list-targets` prints. `hillab check` warns
   about a target it doesn't know, such as a board name.
@@ -57,8 +59,8 @@ A few things work differently from a Zephyr build:
 ## Match builds to stations
 
 An ESP-IDF job runs on a device whose `chip` label matches the build's target. The label
-defaults to the `chip` setting of the esptool flash driver, so a station you already wrote for
-Zephyr matches without changes:
+defaults to the `chip` setting of the esptool flash driver. One station can serve both
+ecosystems: Zephyr builds match its `target`, and ESP-IDF builds match its chip.
 
 ```yaml
   - id: esp32c3-a
@@ -122,7 +124,7 @@ already handles the flashing, console and lab work that pytest-embedded would do
   data), `flasher_args.json` itself, and the ELF for decoding backtraces.
 * Provenance: the ESP-IDF version, the resolved `sdkconfig`, and the component manager's
   `dependencies.lock` if the project has one.
-* Sizes, from ESP-IDF's `esp_idf_size`, so size gates work the same as for Zephyr.
+* Sizes, from ESP-IDF's `esp_idf_size`, so a gate can stop ROM growth.
   `rom_bytes` is the image's size in flash. `ram_bytes` is the chip's RAM in use: DRAM, IRAM
   and RTC memory, not counting flash-mapped regions.
 

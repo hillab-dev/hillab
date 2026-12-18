@@ -74,7 +74,7 @@ class RttConsole(Console):
     name = "rtt"
     slot = "console"
     maturity = "experimental"
-    experimental_because = "new in M7; run on the reference bench's nRF52840 DK only"
+    experimental_because = "run on the reference bench's nRF52840 DK only"
 
     def __init__(
         self,

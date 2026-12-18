@@ -9,74 +9,171 @@ this page and prints the jobs each event would run. The JSON Schema is
 
 ## An example
 
-This plan, trimmed from
-[`examples/zephyr-hil-demo`](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/hillab.yaml),
-builds one Zephyr app for two boards and QEMU, runs unit tests on `native_sim`, runs a smoke
-test on QEMU and on real boards, and fails a push if ROM grows more than 1%:
+Three plans, trimmed from the examples in
+[`examples/`](https://github.com/hillab-dev/hillab/tree/main/examples), one per platform:
 
-```yaml
-schema_version: "1"
-name: zephyr-hil-demo
+=== "Zephyr"
 
-defaults:
-  toolchain: "zephyr-sdk@1.0.1"
-  timeout: 10m
+    From [`zephyr-hil-demo`](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/hillab.yaml):
+    builds one app for two boards and QEMU, runs unit tests on `native_sim`, runs a smoke test on
+    QEMU and on real boards, and fails a push if ROM grows more than 1%.
 
-builds:
-  - id: app
-    source: app
-    targets: [nrf52840dk/nrf52840, esp32c3_devkitc/esp32c3, qemu_cortex_m3]
+    ```yaml
+    schema_version: "1"
+    name: zephyr-hil-demo
 
-tests:
-  - id: unit
-    runner: twister
-    args: ["-T", tests/unit]
-    variants:
-      host: { provider: native_sim, target: native_sim/native/64 }
+    defaults:
+      toolchain: "zephyr-sdk@1.0.1"
+      timeout: 10m
 
-  - id: smoke
-    build: app
-    runner: pytest
-    entry: tests/hil/test_smoke.py
-    owner: firmware-team
-    severity: critical
-    timeout: 3m
-    variants:
-      emu: { provider: qemu, target: qemu_cortex_m3 }
-      hw: { provider: lab, requires: { board: [nrf52840dk, esp32c3_devkitc] } }
+    builds:
+      - id: app
+        source: app
+        targets: [nrf52840dk/nrf52840, esp32c3_devkitc/esp32c3, qemu_cortex_m3]
 
-  - id: timing
-    build: app
-    runner: pytest
-    entry: tests/hil/test_timing.py
-    needs: [smoke]
-    retries: 1
-    variants:
-      hw: { provider: lab, requires: { board: nrf52840dk, loopback: true } }
-    limits:
-      ping_rtt_p50: { max: 30ms }
+    tests:
+      - id: unit
+        runner: twister
+        args: ["-T", tests/unit]
+        variants:
+          host: { provider: native_sim, target: native_sim/native/64 }
 
-gates:
-  - id: rom-growth
-    measurement: build.rom_bytes
-    targets: [nrf52840dk/nrf52840, esp32c3_devkitc/esp32c3]
-    rule: "delta_pct <= 1.0"
-  - id: must-pass
-    tests: [unit, smoke]
-    rule: passed
+      - id: smoke
+        build: app
+        runner: pytest
+        entry: tests/hil/test_smoke.py
+        owner: firmware-team
+        severity: critical
+        timeout: 3m
+        variants:
+          emu: { provider: qemu, target: qemu_cortex_m3 }
+          hw: { provider: lab, requires: { board: [nrf52840dk, esp32c3_devkitc] } }
 
-events:
-  push:
-    branches: [main]
-    run: [unit, smoke, timing]
-  tag:
-    tags: ["v*"]
-  manual: {}
-```
+      - id: timing
+        build: app
+        runner: pytest
+        entry: tests/hil/test_timing.py
+        needs: [smoke]
+        retries: 1
+        variants:
+          hw: { provider: lab, requires: { board: nrf52840dk, loopback: true } }
+        limits:
+          ping_rtt_p50: { max: 30ms }
 
-The other examples in
-[`examples/`](https://github.com/hillab-dev/hillab/tree/main/examples) cover ESP-IDF, Yocto,
-simulated IP networks and BabbleSim.
+    gates:
+      - id: rom-growth
+        measurement: build.rom_bytes
+        targets: [nrf52840dk/nrf52840, esp32c3_devkitc/esp32c3]
+        rule: "delta_pct <= 1.0"
+      - id: must-pass
+        tests: [unit, smoke]
+        rule: passed
+
+    events:
+      push:
+        branches: [main]
+        run: [unit, smoke, timing]
+      tag:
+        tags: ["v*"]
+      manual: {}
+    ```
+
+=== "ESP-IDF"
+
+    From [`esp-idf-demo`](https://github.com/hillab-dev/hillab/blob/main/examples/esp-idf-demo/hillab.yaml):
+    builds the app and its Unity test app for the ESP32-C3, and runs both on a board.
+
+    ```yaml
+    schema_version: "1"
+    name: esp-idf-demo
+
+    defaults:
+      toolchain: "esp-idf@v6.1"
+      timeout: 10m
+
+    builds:
+      - id: app
+        system: esp-idf
+        targets: [esp32c3]
+      - id: unit
+        system: esp-idf
+        source: test                     # the Unity test app
+        targets: [esp32c3]
+
+    tests:
+      - id: smoke
+        build: app
+        runner: pytest
+        entry: tests/hil/test_smoke.py
+        variants:
+          hw: { provider: lab }          # a station whose chip is the build's target
+      - id: unit
+        build: unit
+        runner: pytest
+        entry: tests/hil/test_unit.py
+        variants:
+          hw: { provider: lab }
+
+    gates:
+      - id: rom-growth
+        measurement: build.rom_bytes
+        rule: "delta_pct <= 5"
+      - id: must-pass
+        tests: [smoke, unit]
+        rule: passed
+
+    events:
+      push:
+        branches: [main]
+      manual: {}
+    ```
+
+=== "Yocto"
+
+    From [`yocto-qemu`](https://github.com/hillab-dev/hillab/blob/main/examples/yocto-qemu/hillab.yaml):
+    builds `core-image-minimal` for QEMU and for the FRDM-IMX93, and runs ptest and oeqa on
+    each.
+
+    ```yaml
+    schema_version: "1"
+    name: yocto-qemu
+
+    builds:
+      - id: image
+        system: yocto
+        kas: kas/qemuarm64.yml
+        machine: qemuarm64
+      - id: frdm
+        system: yocto
+        kas: kas/frdm-imx93.yml
+        machine: imx93-11x11-lpddr4x-frdm
+
+    tests:
+      - id: ptest
+        build: image
+        runner: ptest
+        packages: [zlib, lzo, bzip2]
+        timeout: 30m
+        variants:
+          qemu: { provider: qemu }
+      - id: ptest-frdm
+        build: frdm
+        runner: ptest
+        packages: [zlib, lzo, bzip2]
+        timeout: 30m
+        share_lease: true                # the next test boots the image this one wrote
+        variants:
+          hw: { provider: lab }
+      - id: oeqa-frdm
+        build: frdm
+        runner: oeqa
+        args: [ping, ssh, scp, date, df]
+        share_lease: true
+        variants:
+          hw: { provider: lab }
+    ```
+
+The other examples cover simulated IP networks and BabbleSim.
 
 ## YAML rules
 
