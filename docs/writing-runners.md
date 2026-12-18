@@ -34,14 +34,20 @@ class TapRunner:
     def run(self, spec, station, record):
         settings = spec.settings_as(self.Settings)
         proc = subprocess.run(
-            spec.test["args"], cwd=spec.plan_root, capture_output=True, text=True,
+            spec.test["args"],
+            cwd=spec.plan_root,
+            capture_output=True,
+            text=True,
             timeout=spec.timeout_s,
         )
-        cases = [
-            CaseRecord(name=line, status="failed" if line.startswith("not ok") else "passed")
-            for line in proc.stdout.splitlines()
-            if line.startswith(("ok", "not ok"))
-        ]
+        cases = []
+        for line in proc.stdout.splitlines():
+            if not line.startswith(("ok", "not ok")):
+                continue
+            failed = line.startswith("not ok")
+            if failed and "# TODO" in line and settings.todo == "skip":
+                failed = False
+            cases.append(CaseRecord(name=line, status="failed" if failed else "passed"))
         if not cases:
             record.status = "broken"
             record.diagnoses.append(
