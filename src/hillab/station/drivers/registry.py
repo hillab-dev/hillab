@@ -8,6 +8,8 @@ driver kept in a lab's repository before it is packaged.
 A driver class says what it is with attributes, read without opening anything:
 
 * ``slot`` and ``name``: as its entry name;
+* ``api`` (optional): the driver API version it was written against, 1 when it doesn't say;
+  one this HIL Lab doesn't support doesn't load (decision 0029);
 * ``maturity``: ``proven`` (it has run on the reference bench) or ``experimental`` (the
   default when it doesn't say);
 * ``requires(settings)`` (optional): what it needs from the host (decision 0009);
@@ -39,12 +41,13 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 
+from hillab import extensions
 from hillab.station.drivers.base import Action, ActionLog, DriverError, Exec, default_exec
 from hillab.util.timefmt import iso
 
 log = logging.getLogger(__name__)
 
-GROUP = "hillab.drivers"
+GROUP = extensions.DRIVERS
 # What a driver can be: a device's capabilities, and a station's instruments. ``instrument`` is
 # anything else on a bench, with no Protocol of its own.
 SLOTS = ("power", "console", "flash", "gpio", "meter", "instrument")
@@ -97,6 +100,11 @@ def _load() -> dict[tuple[str, str], DriverInfo]:
                 f"{ep.value} says it is {getattr(cls, 'slot', None)}.{getattr(cls, 'name', None)}"
             )
             log.warning("driver %s (%s): %s", ep.name, source, _failed[key])
+            continue
+        refused = extensions.api_refusal(GROUP, cls)
+        if refused:
+            _failed[key] = refused
+            log.warning("driver %s (%s): %s", ep.name, source, refused)
             continue
         if key in found:
             log.warning("driver %s: %s and %s both provide it", ep.name, found[key].source, source)
@@ -189,6 +197,11 @@ def find(slot: str, name: str) -> type:
             raise DriverError(
                 f"{slot} driver {name!r} did not load: {e}", code="unknown_driver"
             ) from e
+        refused = extensions.api_refusal(GROUP, cls)
+        if refused:
+            raise DriverError(
+                f"{slot} driver {name!r} did not load: {refused}", code="unknown_driver"
+            )
         declared = getattr(cls, "slot", slot)
         if declared != slot:
             raise DriverError(

@@ -161,6 +161,7 @@ source_modules = [
     "hillab.audit",
     "hillab.build",
     "hillab.cli",
+    "hillab.extensions",
     "hillab.git",
     "hillab.health",
     "hillab.home",
