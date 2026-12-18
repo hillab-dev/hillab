@@ -1,5 +1,5 @@
 site_name: HIL Lab
-site_description: Purpose-built CI/CD for embedded software, starting with Zephyr RTOS.
+site_description: Continuous verification infrastructure for embedded systems.
 site_url: https://hillab.run/
 repo_url: https://github.com/hillab-dev/hillab
 repo_name: hillab-dev/hillab
@@ -19,7 +19,7 @@ extra_css:
   - assets/design/tokens.css
   - assets/design/glyphs.css
   - stylesheets/hillab.css
-watch: [README.md, CHANGELOG.md]  # `mkdocs serve` rebuilds when the included files change
+watch: [README.md, CHANGELOG.md, CONTRIBUTING.md]  # `mkdocs serve` rebuilds when the included files change
 strict: true
 validation:
   links:
@@ -32,77 +32,39 @@ nav:
   - Home: index.md
   - Get started:
       - Quickstart: quickstart.md
+      - How HIL Lab works: concepts.md
       - Writing a hardware test: writing-tests.md
+  - Your project:
+      - Running from your CI: ci-submit.md
       - ESP-IDF projects: esp-idf.md
-      - Simulation and multi-node tests: simulation.md
       - Yocto images and Linux boards: linux-boards.md
-      - Commands: commands.md
-      - Adopting HIL Lab: adopting.md
+      - Simulation and multi-node tests: simulation.md
+      - Flaky tests: flaky-tests.md
+      - History and the timeline: history.md
+      - Working from your laptop: remote-access.md
+      - Agents and MCP: mcp.md
+  - Run a lab:
       - Building a bench: bench-guide.md
-      - The demo: demo.md
-  - Operate:
       - Running a lab: operating.md
+      - Remote stations: remote-agent.md
       - The live dashboard: dashboard.md
       - Deploying a coordinator: deploying.md
-      - Remote stations: remote-agent.md
-      - Working from your laptop: remote-access.md
       - Security: security.md
       - Logging in and roles: identity.md
       - Secrets: secrets.md
-      - Running from another CI: ci-submit.md
-      - History and the timeline: history.md
-      - Flaky tests: flaky-tests.md
       - macOS: macos.md
-      - Agents and MCP: mcp.md
   - Reference:
+      - Commands: commands.md
       - Plan format: plan-format.md
       - Inventory format: inventory-format.md
-      - Writing drivers: writing-drivers.md
       - Record format: record-format.md
       - HTTP API: api.md
-      - Concept mapping: concept-mapping.md
-  - Design:
-      - Specification: hillab_specification.md
-      - Decisions:
-          - decisions/0001-poc-defaults.md
-          - decisions/0002-boot-failure-confirmation.md
-          - decisions/0003-phase1-review.md
-          - decisions/0004-console-went-silent.md
-          - decisions/0005-phase2a-gate-without-outside-teams.md
-          - decisions/0006-phase2a-review.md
-          - decisions/0007-esp-idf.md
-          - decisions/0008-runtimes.md
-          - decisions/0009-tool-placement.md
-          - decisions/0010-environments.md
-          - decisions/0011-yocto.md
-          - decisions/0012-linux-stations.md
-          - decisions/0013-phase2b-review.md
-          - decisions/0014-labs.md
-          - decisions/0015-workers-and-sandbox.md
-          - decisions/0016-identity-secrets-audit.md
-          - decisions/0017-fair-share-and-production-store.md
-          - decisions/0018-second-lab-and-production-prs.md
-          - decisions/0019-hardware-loop-identity.md
-          - decisions/0020-core-and-plugins.md
-          - decisions/0021-open-drivers.md
-          - decisions/0022-laptop-access-and-link-quality.md
-          - decisions/0023-live-dashboard.md
-          - decisions/0024-flaky-tests.md
-          - decisions/0025-pytest-first.md
-          - decisions/0026-workers-in-the-lab-view.md
-          - decisions/0027-the-demo.md
-          - decisions/0028-hardware-breadth.md
-      - Phase 1 plan: implementation_plan.md
-      - Phase 2a plan: phase2a_plan.md
-      - Phase 2b plan: phase2b_plan.md
-      - Phase 3 plan: phase3_plan.md
-      - "Phase 3 M4: running in parallel": m4_plan.md
-      - "Phase 3 M5: running in parallel": m5_plan.md
-      - Phase 4 plan: phase4_plan.md
-      - "Drift audit (Dec 14 2026)": audits/2026-12-14-drift.md
-  - Contributing: developing.md
-  - Changelog: changelog.md
-  - Jigworks is now HIL Lab: name.md
+      - Writing drivers: writing-drivers.md
+      - Coming from other tools: concept-mapping.md
+  - Project:
+      - Contributing: developing.md
+      - Changelog: changelog.md
+      - Jigworks is now HIL Lab: name.md
 
 theme:
   name: material

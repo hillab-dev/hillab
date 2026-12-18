@@ -1,193 +1,154 @@
-# Plan format (`hillab.yaml`, v1)
+# Plan format
 
-The plan is the public contract between a project and HIL Lab. It lives at the repo root, names
-what to build, which tests to run and what hardware they need, and never names a lab, station or
-serial number. JSON Schema: [`schemas/plan.schema.json`](https://github.com/hillab-dev/hillab/blob/main/schemas/plan.schema.json).
-`hillab check` validates everything below and prints the job graph per event.
+A plan, `hillab.yaml` at the root of your repository, tells HIL Lab what to build, which tests
+to run, what hardware they need, and which results decide whether a run passes. It describes the
+hardware by what it is (a board, a revision, a meter), never by lab, station or serial number, so
+the same plan runs on any lab that has matching boards. `hillab check` validates everything on
+this page and prints the jobs each event would run. The JSON Schema is
+[`schemas/plan.schema.json`](https://github.com/hillab-dev/hillab/blob/main/schemas/plan.schema.json).
+
+## An example
+
+This plan, trimmed from
+[`examples/zephyr-hil-demo`](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/hillab.yaml),
+builds one Zephyr app for two boards and QEMU, runs unit tests on `native_sim`, runs a smoke
+test on QEMU and on real boards, and fails a push if ROM grows more than 1%:
+
+```yaml
+schema_version: "1"
+name: zephyr-hil-demo
+
+defaults:
+  toolchain: "zephyr-sdk@1.0.1"
+  timeout: 10m
+
+builds:
+  - id: app
+    source: app
+    targets: [nrf52840dk/nrf52840, esp32c3_devkitc/esp32c3, qemu_cortex_m3]
+
+tests:
+  - id: unit
+    runner: twister
+    args: ["-T", tests/unit]
+    variants:
+      host: { provider: native_sim, target: native_sim/native/64 }
+
+  - id: smoke
+    build: app
+    runner: pytest
+    entry: tests/hil/test_smoke.py
+    owner: firmware-team
+    severity: critical
+    timeout: 3m
+    variants:
+      emu: { provider: qemu, target: qemu_cortex_m3 }
+      hw: { provider: lab, requires: { board: [nrf52840dk, esp32c3_devkitc] } }
+
+  - id: timing
+    build: app
+    runner: pytest
+    entry: tests/hil/test_timing.py
+    needs: [smoke]
+    retries: 1
+    variants:
+      hw: { provider: lab, requires: { board: nrf52840dk, loopback: true } }
+    limits:
+      ping_rtt_p50: { max: 30ms }
+
+gates:
+  - id: rom-growth
+    measurement: build.rom_bytes
+    targets: [nrf52840dk/nrf52840, esp32c3_devkitc/esp32c3]
+    rule: "delta_pct <= 1.0"
+  - id: must-pass
+    tests: [unit, smoke]
+    rule: passed
+
+events:
+  push:
+    branches: [main]
+    run: [unit, smoke, timing]
+  tag:
+    tags: ["v*"]
+  manual: {}
+```
+
+The other examples in
+[`examples/`](https://github.com/hillab-dev/hillab/tree/main/examples) cover ESP-IDF, Yocto,
+simulated IP networks and BabbleSim.
 
 ## YAML rules
 
-YAML 1.2, safe loader. Anchors and aliases are rejected. Unquoted `yes`, `no`, `on`, `off`,
-`y`, `n` are rejected (quote them). Quote version-like strings: `schema_version: "1"`,
+Plans are YAML 1.2, read with a safe loader. HIL Lab rejects:
+
+- anchors and aliases;
+- unquoted `yes`, `no`, `on`, `off`, `y` and `n`. Quote them if you mean the string.
+
+Quote anything that looks like a version: `schema_version: "1"`,
 `toolchain: "zephyr-sdk@1.0.1"`, `rev: "B"`.
 
 ## Top level
 
 | Key | Meaning |
 | --- | --- |
-| `schema_version` | `"1"` (required, quoted) |
-| `name` | Project name (letters, digits, `.`, `_`, `-`) |
-| `include` | Local YAML fragments merged into the plan (`builds`, `topologies`, `tests`, `gates`, `events`, `defaults`). Git refs: not yet |
-| `defaults` | `toolchain`, `zephyr`, `esp-idf`, `manifest`, `timeout` (default `10m`), `env`, `runtime` |
-| `builds`, `topologies`, `tests`, `gates`, `events` | Below |
-| `flaky` | The window flakiness is judged over: `{ runs: 20, days: 14 }` (the defaults), the last `runs` runs of a test and none older than `days`. A test may set its own. See [flaky tests](flaky-tests.md) |
-| `known_issues` | Mutes: failures that still run and are recorded, but don't turn a gate red until the entry expires. Below |
+| `schema_version` | `"1"`, quoted (required) |
+| `name` | The project's name: letters, digits, `.`, `_` and `-` |
+| `include` | Local YAML fragments merged into the plan. They can hold `builds`, `topologies`, `tests`, `gates`, `events` and `defaults`. Fragments from git refs aren't supported yet |
+| `defaults` | `toolchain`, `zephyr`, `esp-idf`, `manifest`, `timeout` (default `10m`), `env` and `runtime` |
+| `builds` | What to build (see [Builds](#builds)) |
+| `topologies` | Sets of nodes a test runs on (see [Topologies](#topologies)) |
+| `tests` | What to run (see [Tests](#tests)) |
+| `gates` | Which results decide the run's outcome (see [Gates](#gates)) |
+| `events` | What runs when (see [Events](#events)) |
+| `flaky` | The window HIL Lab judges flakiness over: `{ runs: 20, days: 14 }` (the defaults) means the last `runs` runs of a test, none older than `days`. A test can set its own. See [Flaky tests](flaky-tests.md) |
+| `known_issues` | Mutes for failures you already know about (see [Known issues](#known_issues)) |
 
-`runtime` is where builds and simulated tests run ([decision 0008](decisions/0008-runtimes.md)):
-`host` (the default), or a container image pinned by digest, `{ image:
-ghcr.io/embeddedcontainers/zephyr:posix-1.0.1SDK@sha256:..., engine: docker }` (`engine`:
-`docker` or `podman`, default the first on `PATH`). A build or a variant can set its own. A
-`native_sim` or `bsim` test runs in its builds' runtime (`runtime_mismatch` otherwise), and a
-container is a Linux runtime, so it satisfies their Linux-only rule. Builds run in it (the
-project, build directory and west workspace mounted at their host paths), and so do
-test-kit `native_sim` tests: one container per attempt, its nodes run in it, removed at
-teardown; with an `ip` medium the container is the network (HIL Lab adds `iproute2`,
-`ping` and `nc` to the image). `bsim` tests run there too: HIL Lab builds BabbleSim in the
-image from the workspace's `tools/bsim/components` (once per image and sources, into the
-environment when HIL Lab built it, else `<home>/work/bsim`) and gives it to `*_bsim` builds
-and the simulation. BabbleSim builds only on x86-64, so on Apple
-silicon give `bsim` tests an amd64 image: Docker Desktop runs it under emulation
-(`examples/ble-link` takes about 7 minutes there, BabbleSim's build included). Not yet (M4b): twister and command tests in one;
-a run refuses them. On arm64 (Apple silicon), build `native_sim/native/64`: the default `native_sim` is a
-32-bit x86 build. A Zephyr build adds the workspace's Python packages
-(`scripts/requirements-base.txt`) to the image: HIL Lab derives `hillab-runtime:<hash>`
-from it once per (image, requirements) and records both.
+`defaults.runtime`, `defaults.zephyr`, `defaults.esp-idf` and `defaults.toolchain` are covered
+under [Where builds and tests run](#where-builds-and-tests-run).
 
-In a container the Zephyr sources come from the build's environment and the SDK from the
-image ([decision 0010](decisions/0010-environments.md)), so the two must agree: the image's
-SDK and the one Zephyr's `SDK_VERSION` asks for have the same major version (and match a
-`zephyr-sdk@` pin). HIL Lab reads the image's SDK from its config, without starting it: the
-label `org.zephyrproject.sdk.version` (embeddedcontainers images), else `ZSDK_VERSION` in its
-environment (Zephyr's own CI images), else the version in `ZEPHYR_SDK_INSTALL_DIR`
-(`/opt/toolchains/zephyr-sdk-1.0.1`), from the local image or, before it's pulled, the
-registry. An image of your own declares it with one line:
+## Builds
 
-```dockerfile
-LABEL org.zephyrproject.sdk.version="1.0.1"
-```
-
-With a declaration, a mismatch is refused before the environment is built, when the SDK the
-Zephyr asks for is already known (in `<home>/envs/git`, or a repro's lock); in any case it's
-refused before building the app. An image that declares nothing is looked into (where
-`ZEPHYR_SDK_INSTALL_DIR`, CMake's package registry or `/opt/toolchains` point).
-
-### Where jobs run
-
-Each tool says what it needs from where it runs ([decision
-0009](decisions/0009-tool-placement.md)): an OS, an architecture, access (`NET_ADMIN`,
-`/dev/net/tun`, a probe, a serial port) or a program on `PATH`. `native_sim` needs Linux, and
-x86 unless the target is `native_sim/native/64` (the default build is 32-bit); `bsim` needs
-Linux and x86-64 (BabbleSim); the `ip` medium needs network namespaces (in a container, the
-attempt gets them; on the host, Linux with `nsenter`, `ip` and `tc`); a Zephyr build on the host
-needs `west`. A place is the host, or a container runtime: Linux, the image's architecture (if
-the image is here; else unknown until it's pulled).
-
-`hillab check` prints, under each job, where it runs or why it can't, and warns:
-`linux_only` (the place isn't Linux), `placement` (another requirement isn't met, e.g.
-BabbleSim in an arm64 image) and `emulated` (an amd64 image on an arm64 engine: it runs, slower,
-and its timing less steady). A run refuses a simulated test that can't run where it would, with
-the same reasons, before building anything.
-
-A lab test runs on its station's host, so it's placed on the stations it could get: what their
-drivers need (a probe, serial access, `nrfutil`, `uhubctl`...) against that host. A station an
-agent serves is checked against the profile the agent sent when it registered (OS,
-architecture, device access such as membership of `dialout`, and which tools it has, with
-versions); a station this machine serves, against this machine. `check` prints the stations a
-job can run on and their host. It warns (`placement`), with what's missing, only when every
-candidate station is an agent's and none of their hosts can: a station this machine is said
-to serve is often checked elsewhere (in CI, on a laptop), where its tools mean nothing. An
-agent that hasn't sent a profile yet (an older version) isn't held against the job.
-
-`toolchain` is checked against what's installed: `zephyr-sdk@X.Y.Z` must match the SDK's
-`sdk_version`, or the run fails. `esp-idf@v6.1` (a release) or `esp-idf@v6.1.1` (a patch) must
-match the ESP-IDF in `$IDF_PATH` (default `~/esp/esp-idf`). `image@sha256:...` is recorded
-(container builds: later).
-
-### Environments
-
-`zephyr` and `esp-idf` name the framework a build uses ([decision
-0010](decisions/0010-environments.md)), at `defaults` or on a build (the build's wins):
-
-| Value | Meaning |
-| --- | --- |
-| `zephyr: v4.5.0` | A ref of Zephyr's repository: a tag, a branch (resolved each run) or a commit. Short for `{ version: v4.5.0 }` |
-| `zephyr: { version: v4.5.0, projects: [hal_nordic, cmsis_6] }` | The same, and these projects must be in the workspace |
-| `zephyr: { manifest: west.yml }` | The project's own west manifest (`defaults.manifest: west.yml` is short for this) |
-| `esp-idf: v6.1` | An ESP-IDF release (`v6.1`) or patch (`v6.1.1`) |
-
-Each run resolves what its Zephyr and ESP-IDF builds use to a **lock**:
-- Zephyr: every project of the west workspace at its commit, Zephyr's version, the SDK it
-  asks for (its `SDK_VERSION`), and its Python requirements.
-- ESP-IDF: its version and commit, `tools.json` and its Python requirements.
-
-The lock's hash is the environment's **key**. The run's provenance records each environment
-(key, lock, where it was found, what the plan named); each build record carries its key as
-`environment.env`. `hillab env show` resolves a project without running it, `env diff`
-compares two environments (keys, or run ids), and `hillab repro` reports how the rerun's
-environment differs.
-
-Which environment a build gets:
-
-- A build whose plan names nothing uses the one HIL Lab finds (the workspace `west` finds, or
-  `$ZEPHYR_BASE`'s; `$IDF_PATH`), as before environments; it's recorded the same way.
-- A build that names one gets the first match among that one, the environments **adopted**
-  on this machine (`hillab env adopt <path>`: a west workspace or an ESP-IDF checkout) and
-  those HIL Lab **built**. When none matches, HIL Lab builds it (unless the machine's
-  `environments.build` is `off`) in `<home>/envs/<kind>/<id>`, once, under a lock: for
-  Zephyr, a west workspace of Zephyr's manifest at that commit (narrowed to `projects:`, plus
-  BabbleSim when a target is `*_bsim`) or of the plan's manifest, cloned from the most
-  recently used workspace here where it can, with its own Python environment (its
-  requirements and its west, which its builds use) and BabbleSim built on x86-64 Linux; for
-  ESP-IDF, the release's tag with `install.sh` for the chips built (tools shared in
-  `<home>/toolchains/espressif`). The run shows `env  building ...` meanwhile.
-  West runs in that workspace, with `ZEPHYR_BASE` set to its Zephyr and, if it has BabbleSim
-  (`tools/bsim`), `BSIM_OUT_PATH` and `BSIM_COMPONENTS_PATH` set to its own; a test gets its
-  builds' (a `bsim` test runs that BabbleSim). ESP-IDF builds get `IDF_PATH`.
-- A host build of a named Zephyr gets the SDK that Zephyr asks for (its `SDK_VERSION`): that
-  version, else the newest installed with the same major, looked for in `<home>/toolchains`
-  first, then where the SDK installs itself (`~/zephyr-sdk-*`, `/opt`, CMake's registry); if
-  none, HIL Lab installs it into `<home>/toolchains` with the toolchains the targets need
-  (and adds missing toolchains to SDKs it installed). A `toolchain: zephyr-sdk@X` pin must
-  then be the one picked. A container build uses its image's.
-- No match, with building off or failing, fails the run with what the plan wanted and what's
-  there.
-- `hillab repro` rebuilds each build against the environment the original used, by key,
-  rebuilding it from its recorded lock if it's gone.
-
-Environments HIL Lab built (and SDKs it installed) unused for `environments.keep_days` (90)
-are deleted, at most once a day, except those a release run (event `tag`) still in the
-results used. Below `environments.min_free_gb` (20 GB) free, the least recently used go first
-(never one used in the last day), and if that isn't enough nothing is built. `hillab env
-prune [--dry-run] [--days N]` does it by hand; adopted and ambient environments are never
-touched.
-
-Several Zephyr versions can so share a machine: adopt a workspace per version. HIL Lab never
-changes an adopted workspace; its key is read again on each use, so a workspace updated by
-hand is simply a different environment. A tag's commit is asked of the remote once (west checks out commits, without tags) and kept
-in `<home>/envs/tags.json`; a branch is asked each run.
-
-## `builds[]`
-
-One build job per target. Built-in measurements of phase `build`: `rom_bytes`, `ram_bytes`,
-`build_time`.
-
-An ESP-IDF build keeps `sdkconfig` in the build directory, not the project, so builds for
-different chips don't interfere and the checkout stays clean. It also stores `sdkconfig` and the
-component manager's `dependencies.lock` with the images. Its `rom_bytes` is the image's size in
-flash and `ram_bytes` the chip's RAM in use, both from ESP-IDF's `esp_idf_size`. Its jobs run on
-devices whose `chip` label matches the target: the label defaults to the esptool flash driver's
-`chip` setting.
+Each entry in `builds[]` produces one build job per target.
 
 | Key | Meaning |
 | --- | --- |
-| `id` | Build id |
-| `system` | `zephyr` (default, `west build`), `esp-idf` (`idf.py build`) or `yocto` (`kas build`, [below](#yocto-builds)) |
-| `source` | App directory, relative to the plan (default `.`) |
-| `targets` | Zephyr: board targets, e.g. `nrf52840dk/nrf52840`, `qemu_cortex_m3`. ESP-IDF: chips, e.g. `esp32c3`, `esp32s3`. Yocto: machines, e.g. `qemuarm64` |
-| `kas`, `machine`, `image` | Yocto only: the kas file (relative to the plan; several joined with `:`), the machine (the same as `targets: [<machine>]`) and the image, if not the kas file's `target` |
-| `timeout` | This build's time limit (default `defaults.timeout`; for Yocto `6h` unless `defaults.timeout` is set) |
-| `extra_args` | Zephyr: passed to CMake (`west build -- ...`). ESP-IDF: passed to `idf.py` before `build`, e.g. `-DSDKCONFIG_DEFAULTS=sdkconfig.ci` |
+| `id` | The build's id |
+| `system` | `zephyr` (the default, `west build`), `esp-idf` (`idf.py build`) or `yocto` (`kas build`, see [Yocto builds](#yocto-builds)) |
+| `source` | The app directory, relative to the plan (default `.`) |
+| `targets` | Zephyr: board targets, such as `nrf52840dk/nrf52840` or `qemu_cortex_m3`. ESP-IDF: chips, such as `esp32c3` or `esp32s3`. Yocto: machines, such as `qemuarm64` |
+| `kas`, `machine`, `image` | Yocto only. `kas` is the kas file, relative to the plan; join several with `:`. `machine` is the same as `targets: [<machine>]`. `image` is the image to build, if it isn't the kas file's `target` |
+| `timeout` | This build's time limit. The default is `defaults.timeout`, except for Yocto, where it is `6h` unless `defaults.timeout` is set |
+| `extra_args` | Zephyr: passed to CMake (`west build -- ...`). ESP-IDF: passed to `idf.py` before `build`, for example `-DSDKCONFIG_DEFAULTS=sdkconfig.ci` |
 | `snippets` | Zephyr only: `west build -S ...` |
-| `artifacts` | Globs relative to the build dir. Default: Zephyr `zephyr/zephyr.{elf,hex,bin}`; ESP-IDF `flasher_args.json`, `*.elf`, `*.bin`, and every image `flasher_args.json` names |
-| `zephyr`, `esp-idf` | The framework this build uses, if not `defaults`' ([Environments](#environments)) |
-| `runtime` | Where this build runs, if not `defaults.runtime` |
-| `secrets` | Names of the coordinator's secrets the build needs: trusted runs only ([secrets](secrets.md)) |
-| `command` | Replace the build system's command with a shell command. It gets `HILLAB_TARGET`, `HILLAB_BUILD_DIR`, `HILLAB_SOURCE`. It may write `qemu-command.json` (argv with `{kernel}`/`{workdir}`) for the QEMU provider |
+| `artifacts` | Globs relative to the build directory. The default for Zephyr is `zephyr/zephyr.{elf,hex,bin}`. For ESP-IDF it is `flasher_args.json`, `*.elf`, `*.bin`, and every image `flasher_args.json` names |
+| `zephyr`, `esp-idf` | The framework this build uses, if not the one in `defaults` (see [Environments](#environments)) |
+| `runtime` | Where this build runs, if not `defaults.runtime` (see [Runtimes](#runtimes)) |
+| `secrets` | Names of coordinator secrets the build needs. Trusted runs only. See [Secrets](secrets.md) |
+| `command` | A shell command to run instead of the build system's. It gets `HILLAB_TARGET`, `HILLAB_BUILD_DIR` and `HILLAB_SOURCE`. It may write `qemu-command.json`, an argv with `{kernel}` and `{workdir}` placeholders, for the QEMU provider |
 
-Rebuilding the same source gives the same artifact, wherever it's checked out or built: a
-Zephyr build maps the paths compilers write into the binary (debug info, `__FILE__`) to fixed
-names, through `EXTRA_CFLAGS`, `EXTRA_CXXFLAGS` and `EXTRA_AFLAGS` (added after a plan's own)
-and, for native_sim's runner, `NSI_BUILD_C_OPTIONS`:
+Every build records three measurements in its `build` phase: `rom_bytes`, `ram_bytes` and
+`build_time`.
+
+### ESP-IDF builds
+
+An ESP-IDF build keeps `sdkconfig` in the build directory instead of the project, so builds for
+different chips don't interfere and the checkout stays clean. It stores `sdkconfig` and the
+component manager's `dependencies.lock` with the images.
+
+`rom_bytes` is the image's size in flash and `ram_bytes` is the chip's RAM in use, both from
+ESP-IDF's `esp_idf_size`.
+
+The build's jobs run on devices whose `chip` label matches the target. That label defaults to the
+`esptool` flash driver's `chip` setting.
+
+### Reproducible builds
+
+Rebuilding the same source gives the same artifact, wherever it's checked out or built. To get
+there, a Zephyr build maps the paths that compilers write into the binary (debug info,
+`__FILE__`) to fixed names. It does this through `EXTRA_CFLAGS`, `EXTRA_CXXFLAGS` and
+`EXTRA_AFLAGS`, added after the plan's own, and through `NSI_BUILD_C_OPTIONS` for native_sim's
+runner.
 
 | Path | Becomes |
 | --- | --- |
@@ -196,17 +157,16 @@ and, for native_sim's runner, `NSI_BUILD_C_OPTIONS`:
 | the build's `source` | `/hillab/src` |
 | the build directory | `/hillab/build` |
 
-So `hillab repro`, which rebuilds from a fresh checkout, compares artifacts byte for byte.
-A debugger finds the sources through a substitution, e.g. in gdb
-`set substitute-path /hillab/src <your source>` (and `/hillab/ws` for Zephyr's own).
-`command:` builds and ESP-IDF builds aren't mapped (ESP-IDF has
-`CONFIG_APP_REPRODUCIBLE_BUILD` for the same purpose).
+This is what lets `hillab repro`, which rebuilds from a fresh checkout, compare artifacts byte
+for byte. To point a debugger at your sources, add a substitution. In gdb, for example:
+`set substitute-path /hillab/src <your source>`, plus `/hillab/ws` for Zephyr's own sources.
 
-### Yocto builds
+`command:` builds and ESP-IDF builds aren't mapped. ESP-IDF has its own option for this,
+`CONFIG_APP_REPRODUCIBLE_BUILD`.
 
-A `system: yocto` build runs `kas build <kas file>` once per machine, in the kas image
-(`ghcr.io/siemens/kas/kas:5.5`, by digest) unless the build names its own `runtime`
-(`host` runs the `kas` on `PATH`). [Decision 0011](decisions/0011-yocto.md) has the design.
+### Yocto builds {#yocto-builds}
+
+A `system: yocto` build runs `kas build <kas file>` once per machine:
 
 ```yaml
 builds:
@@ -216,118 +176,105 @@ builds:
     machine: qemuarm64
 ```
 
-* Each build keeps a work dir per machine under `<home>/work/yocto/` (the layers kas checks out
-  and bitbake's `TMPDIR`), so the next build reuses it. Downloads and sstate are shared by
-  every build on the machine: `<home>/cache/yocto/{downloads,sstate}`.
-* The machine's `config.yaml` limits builds (`builds: {cpus, memory}`,
-  [Operating](operating.md#configyaml)): the container's CPUs and memory, and bitbake's
-  `BB_NUMBER_THREADS` and `PARALLEL_MAKE`.
-* Artifacts come from `tmp/deploy/images/<machine>/` under their stable (symlink) names. The
-  default set: `*.rootfs.wic*`, `*.rootfs.ext4*`, the manifest, the SPDX SBOM,
-  `*.qemuboot.conf`, `*.testdata.json`, the kernel (`Image`, `zImage`, `bzImage`), `*.dtb`
-  and i.MX's boot image `imx-boot`.
-* A kas file with NXP's layers (meta-freescale, meta-imx) builds only on a machine whose owner
-  accepted NXP's EULA (`builds: {accept_licenses: [fsl-eula]}` in its `config.yaml`); `hillab
-  check` warns (`needs_license`). The plan can't accept it ([decision
-  0012](decisions/0012-linux-stations.md)).
-* The record keeps the kas lock (`kas dump --lock`) as the attachment `kas.lock.yml`, its hash
-  as `environment.kas.lock` and each layer's commit as `environment.layer.<repo>`.
-* A build killed mid-way (exit 130, 137 or 143: a Docker restart, say) leaves half-written
-  objects. The runner cleans the recipes whose tasks were running (`bitbake -c clean`) and
-  retries once; a build interrupted in an earlier run is cleaned before the next one starts.
+It runs in the kas image (`ghcr.io/siemens/kas/kas:5.5`, pinned by digest) unless the build
+names its own `runtime`. With `runtime: host` it runs the `kas` on `PATH`.
 
-## `tests[]`
+- Each build keeps a work directory per machine under
+  `<home>/work/yocto/`, holding the layers kas checks out and bitbake's `TMPDIR`, so the next
+  build reuses it. Downloads and sstate are shared by every build on the machine, in
+  `<home>/cache/yocto/{downloads,sstate}`.
+- The machine's `config.yaml` limits builds with `builds: {cpus, memory}`
+  (see [Operating](operating.md#configyaml)). That sets the container's CPUs and memory, and
+  bitbake's `BB_NUMBER_THREADS` and `PARALLEL_MAKE`.
+- Artifacts come from `tmp/deploy/images/<machine>/`, under their stable (symlink) names.
+  The default set is `*.rootfs.wic*`, `*.rootfs.ext4*`, the manifest, the SPDX SBOM,
+  `*.qemuboot.conf`, `*.testdata.json`, the kernel (`Image`, `zImage` or `bzImage`), `*.dtb`,
+  and i.MX's boot image `imx-boot`.
+- A kas file with NXP's layers (meta-freescale, meta-imx) builds only on a machine
+  whose owner accepted NXP's EULA, with `builds: {accept_licenses: [fsl-eula]}` in its
+  `config.yaml`. `hillab check` warns about it (`needs_license`). A plan can't accept a license
+  on the machine owner's behalf.
+- The record keeps the kas lock (`kas dump --lock`) as the attachment
+  `kas.lock.yml`, its hash as `environment.kas.lock`, and each layer's commit as
+  `environment.layer.<repo>`.
+- A build killed partway through (exit 130, 137 or 143, from a Docker
+  restart for example) leaves half-written objects behind. The runner cleans the recipes whose
+  tasks were running (`bitbake -c clean`) and retries once. A build interrupted in an earlier run
+  is cleaned before the next one starts.
+
+## Tests
 
 | Key | Meaning |
 | --- | --- |
-| `id` | Test id |
-| `build` | The build whose artifact the test uses (required for `runner: hillab` without a `topology`) |
-| `topology` | The topology (below) whose nodes the test runs on; its nodes carry the builds |
-| `runner` | `hillab` (test kit), `pytest` (pytest tests, below), `twister` (native_sim), `command` (JUnit XML in `$HILLAB_OUT`), `ptest` (a Yocto image's ptests, below), `oeqa` (Yocto's `testimage`, below), or one a plug-in registers ([decision 0025](decisions/0025-pytest-first.md)); `hillab check` reports a runner that isn't installed |
-| `entry` | `path/to/file.py:name` for the test kit; a file, directory or node id (`file.py::test_x`) for pytest |
+| `id` | The test's id |
+| `build` | The build whose artifact the test uses. Required for `runner: hillab` without a `topology` |
+| `topology` | The topology whose nodes the test runs on. The nodes carry the builds (see [Topologies](#topologies)) |
+| `runner` | `hillab` (the test kit), `pytest` (see [pytest tests](#pytest-tests)), `twister` (native_sim), `command` (writes JUnit XML to `$HILLAB_OUT`), `ptest` (see [ptest tests](#ptest-tests)), `oeqa` (see [oeqa tests](#oeqa-tests)), or one a plug-in registers. `hillab check` reports a runner that isn't installed |
+| `entry` | For the test kit, `path/to/file.py:name`. For pytest, a file, a directory or a node id (`file.py::test_x`) |
 | `args` | Twister, pytest or `ptest-runner` arguments (`["-k", "not slow"]`), oeqa's suites (`TEST_SUITES`), or the command to run |
 | `packages` | `ptest` only: the packages whose ptests run (default: every installed one) |
-| `variants` | Map of name → variant (below); at least one |
-| `needs` | Tests that must pass first (each of their selected variants) |
+| `variants` | A map of name to variant (see [Variants](#variants)). At least one |
+| `needs` | Tests that must pass first, in each of their selected variants |
 | `targets` | Narrow the targets this test runs on |
-| `timeout`, `retries` | Per attempt; `retries` re-runs `failed` attempts (a pass after a fail is stored `flaky` and `retried_pass`) |
-| `flaky` | This test's own window (`runs`, `days`), instead of the plan's |
-| `share_lease` | Linux stations only (lease reuse, [decision 0012](decisions/0012-linux-stations.md) section 7): after this test passes, the run's next test of the same build that also shares boots the image already on the board, without writing it; the known-good image goes back after the last. Never for untrusted runs. The run record counts each job's `image_writes` and `known_good_writes` |
-| `owner`, `severity` | Labels on the record (`blocker`, `critical`, `normal`, `minor`, `trivial`) |
-| `limits` | Measurement name → `min`, `max`, `marginal_min`, `marginal_max`, `equals`, `regex`. Overrides the test's own limits; units in the values (`15uA`, `2s`) must match the declared unit. A measurement with dimensions applies them to every point |
-| `params` | Name → a plain value (string, number, boolean, or a list of them) the test reads as `t.params` or the pytest `params` fixture. A variant's own `params:` override these key by key (`hw: { provider: lab, params: { baud: 1000000 } }`); the merged params are on the record |
-| `secrets` | Names of the coordinator's secrets the test needs: trusted runs only ([secrets](secrets.md)) |
+| `timeout` | The time limit per attempt |
+| `retries` | How many times to re-run a `failed` attempt. A pass after a failure is stored as `flaky` and `retried_pass` |
+| `flaky` | This test's own flakiness window (`runs`, `days`), instead of the plan's |
+| `share_lease` | Linux stations only. After this test passes, the run's next test of the same build that also sets `share_lease` boots the image already on the board instead of writing it again. The known-good image goes back after the last one. Never used for untrusted runs. The run record counts each job's `image_writes` and `known_good_writes` |
+| `owner`, `severity` | Labels on the record. `severity` is `blocker`, `critical`, `normal`, `minor` or `trivial` |
+| `limits` | Measurement name to `min`, `max`, `marginal_min`, `marginal_max`, `equals` or `regex`. These override the test's own limits. Units in the values (`15uA`, `2s`) must match the declared unit. For a measurement with dimensions, the limits apply to every point |
+| `params` | Name to a plain value (a string, number, boolean, or a list of them). The test reads them as `t.params` or through the pytest `params` fixture. A variant's own `params:` override these key by key (`hw: { provider: lab, params: { baud: 1000000 } }`), and the merged params go on the record |
+| `secrets` | Names of coordinator secrets the test needs. Trusted runs only. See [Secrets](secrets.md) |
 
-### ptest tests
+### Variants
 
-With `runner: ptest`, the test boots its Yocto build's image in QEMU and runs `ptest-runner`
-on the console. The image needs `ptest-runner`, the packages' ptests and a root login without a
-password (`empty-root-password`), as in `examples/yocto-qemu`:
+A variant says where a test runs: on hardware, in QEMU, or in a simulator. A test can have
+several, and events pick which ones run.
 
-```yaml
-tests:
-  - id: ptest
-    build: image
-    runner: ptest
-    packages: [zlib, lzo, bzip2]
-    timeout: 30m
-    variants:
-      qemu: { provider: qemu }
-```
+| Key | Meaning |
+| --- | --- |
+| `provider` | `lab` (hardware), `qemu` (emulated), `native_sim` (a Zephyr `native_sim` build run as a process on the host; works with every runner) or `bsim` (BabbleSim, see [BabbleSim nodes](#babblesim-nodes-bsim)). `native_sim` and `bsim` need Linux, either a Linux host or a container runtime (see [Where jobs run](#where-jobs-run)). Elsewhere, a run refuses a `hillab` or `pytest` test on them before building, and `hillab check` warns |
+| `target` | For `qemu` and `native_sim`, the target to run. For `lab`, it narrows the expansion |
+| `requires` | `lab` only. A selector (see [Selectors](#selectors)), or a list with one selector per topology role (`- { role: client, board: nrf52840dk }`) |
+| `impairments` | Replaces the topology medium's impairments for this variant, so you can have a clean `sim` and a lossy `sim-lossy` that different events pick |
+| `seed` | Fixes a simulated attempt's seed (see [native_sim nodes](#native_sim-nodes) and [BabbleSim nodes](#babblesim-nodes-bsim)) |
+| `sim_length` | `bsim` only: the simulated time, default `60s` |
+| `runtime` | Where this variant's simulated tests run, if not `defaults.runtime` |
+| `params` | Applied over the test's `params`, key by key |
 
-* QEMU is the build's own, run by its `runqemu` headless, with user-mode networking and in
-  snapshot mode (nothing the test does persists), from the stored kernel and rootfs. So the
-  test runs on the machine that built the image, which needs Python and `zstd`.
-* The boot is checked in stages: the kernel (`Linux version`, 60 s), a login prompt (300 s),
-  then a root shell (30 s). A stage that doesn't arrive is `kernel_timeout`, `login_timeout`
-  or `shell_timeout`, and the test is `broken`. The phase `boot` measures `boot_time`.
-* Each package becomes a group of cases `ptest:<package>`, one case per `PASS:`/`FAIL:`/`SKIP:`
-  line, with the package's `DURATION:`. A package that times out or is cut off gets a failed
-  case (`timeout`, `incomplete`). The output is the attachment `ptest.log`.
-* With a `lab` variant on a Linux board's build, the image is written to the board and booted
-  through U-Boot first ([Yocto images and Linux boards](linux-boards.md)); so is `oeqa`'s, which
-  then runs the tests the build exported (`testexport`) against the board over SSH.
+A `lab` variant expands to one job per build target for which at least one inventory device has
+a matching `target` and satisfies the selector. A `qemu` variant without a `target` runs on the
+build's `qemu_*` targets.
 
-### oeqa tests
+### Selectors
 
-With `runner: oeqa`, the test runs Yocto's own runtime tests, `testimage`, which boots the image
-in QEMU itself and tests it over SSH. `args` are the suites (`TEST_SUITES`); without them, the
-kas file's or Yocto's defaults for the image.
+A selector is a map of label to constraint. It is matched against a device's labels merged over
+its station's labels.
 
-```yaml
-tests:
-  - id: oeqa
-    build: image
-    runner: oeqa
-    args: [ping, ssh, scp, date, df]
-    variants:
-      qemu: { provider: qemu }
-```
+| Constraint | Example |
+| --- | --- |
+| Exact value | `board: nrf52840dk` |
+| One of a set | `board: [a, b]` |
+| Revision comparison | `rev: ">=B"`. Letters compare alphabetically; numbers and dotted numbers compare numerically |
+| Present | `meter: true` |
+| Absent | `meter: false` |
 
-* It runs `kas build --task testimage` again in the build's work dir, in the build's runtime and
-  with the machine's build limits, so on the machine that built the image. A kas file of
-  HIL Lab's own adds `IMAGE_CLASSES += "testimage"`, boots QEMU headless with user-mode
-  networking (`TEST_RUNQEMUPARAMS = "slirp nographic"`, no TAP or root) and sets the suites.
-* testimage tests what's in the deploy dir, so the test checks that it holds the test's image
-  before and after; if not (a later build replaced it, or testimage rebuilt it) the test is
-  `broken` (`image_changed`).
-* Each module becomes a group of cases `oeqa:<module>`, one case per `<Class>.<method>`, with
-  its duration and, unless it passed, its log. QEMU that doesn't start is `boot_failed`
-  (`broken`). The attachments are `oeqa.log` and this run's `testresults.json`.
+Every device also has a `target` label and one label per kind of instrument wired to it. The
+[inventory format](inventory-format.md) lists the labels a device gets automatically.
 
 ### pytest tests
 
-With `runner: pytest`, the attempt runs pytest on `entry`, in its own process, with the node
-leased for the whole session. Tests take it through fixtures:
+With `runner: pytest`, each attempt runs pytest on `entry` in its own process, with the node
+leased for the whole session. Tests get the hardware through fixtures:
 
-| Fixture | What |
+| Fixture | What it gives you |
 | --- | --- |
 | `hillab` | The test kit's `t`: `artifact`, `measure(name, value, unit, min=, max=)`, `attach(name, data)`, `meter`, `clock()`, `node(role)` |
 | `dut` | The device under test (`hillab.dut`): `power`, `flash`, `console`, `gpio`, `meter` |
 | `station` | The station handle, for topologies with several nodes |
 
-The [fixture table in Writing tests](writing-tests.md) has the rest: `node`, `params`, `measure`,
-`attach`, `monitor`, `subtest`, and `dut.shell` and `dut.boot_to_shell()` for Linux boards.
+The [fixture table in Writing tests](writing-tests.md) has the rest: `node`, `params`,
+`measure`, `attach`, `monitor`, `subtest`, and `dut.shell` and `dut.boot_to_shell()` for Linux
+boards.
 
 ```python
 import pytest
@@ -348,43 +295,84 @@ def test_crc(booted, hillab):
     assert m.group(1) == "0xFA57"
 ```
 
-Each test becomes a phase of the record (`test_board.py::test_crc`), and a case under its
-file. The test kit's rules apply: an `assert` or `pytest.fail` is `failed` (the code), a driver
-error is diagnosed as the test kit does (a lost board is the station's: `broken`, retried), a
-fixture or collection error is the test's (`broken`), and nothing collected is `no_tests`. The
-plan's `limits` apply to `measure()` by name. pytest's output is attached as `pytest.log`; the
-project's own `conftest.py` and pytest configuration load as usual.
+Each test function becomes a phase of the record (`test_board.py::test_crc`) and a case under
+its file. Results follow the test kit's rules:
 
-### Variants
+- An `assert` or `pytest.fail` is `failed`: the code's fault.
+- A driver error is diagnosed as the test kit does it. A lost board is the station's fault, so
+  the attempt is `broken` and retried.
+- A fixture or collection error is the test's fault (`broken`).
+- Collecting nothing is `no_tests`.
 
-| Key | Meaning |
-| --- | --- |
-| `provider` | `lab` (hardware), `qemu` (emulated), `native_sim` (a Zephyr `native_sim` build run as a process on the host; every runner), `bsim` (BabbleSim, below). `native_sim` and `bsim` need Linux (a Linux host or a container runtime; [where jobs run](#where-jobs-run)): elsewhere a run refuses a `hillab` or `pytest` test on them before building, and `hillab check` warns |
-| `target` | For `qemu`/`native_sim`, the target to run. For `lab`, narrows the expansion |
-| `requires` | `lab` only: a selector (below), or a list with one selector per topology role (`- { role: client, board: nrf52840dk }`) |
-| `impairments` | Replaces the topology medium's impairments for this variant (a clean `sim` and a lossy `sim-lossy`, picked by different events) |
-| `seed` | Fixes a simulated attempt's seed ([below](#babblesim-nodes-bsim)) |
-| `sim_length` | `bsim` only: simulated time, default `60s` ([below](#babblesim-nodes-bsim)) |
-| `runtime` | Where this variant's simulated tests run, if not `defaults.runtime` |
-| `params` | Over the test's `params`, key by key |
+The plan's `limits` apply to `measure()` by name. pytest's output is attached as `pytest.log`.
+Your project's own `conftest.py` and pytest configuration load as usual.
 
-A `lab` variant expands to one job per build target for which at least one inventory device has
-a matching `target` and satisfies the selector. A `qemu` variant without `target` runs on the
-build's `qemu_*` targets.
+### ptest tests
 
-### Selectors
+With `runner: ptest`, the test boots its Yocto build's image in QEMU and runs `ptest-runner` on
+the console. The image needs `ptest-runner`, the packages' ptests, and a root login without a
+password (`empty-root-password`), as in `examples/yocto-qemu`:
 
-A map of label → constraint, matched against a device's labels merged over its station's:
-exact value (`board: nrf52840dk`), set (`board: [a, b]`), revision comparison
-(`rev: ">=B"`; letters compare alphabetically, numbers and dotted numbers numerically), presence
-(`meter: true`) or absence (`meter: false`). Every device also has `target` and one label per
-instrument kind wired to it.
+```yaml
+tests:
+  - id: ptest
+    build: image
+    runner: ptest
+    packages: [zlib, lzo, bzip2]
+    timeout: 30m
+    variants:
+      qemu: { provider: qemu }
+```
 
-## `topologies`
+- QEMU is the build's own, run headless by its `runqemu` from the stored kernel and rootfs, with
+  user-mode networking and in snapshot mode, so nothing the test does persists. The test
+  therefore runs on the machine that built the image, which needs Python and `zstd`.
+- The boot is checked in stages: the kernel (`Linux version`, within 60 s), a login prompt
+  (300 s), then a root shell (30 s). A stage that doesn't arrive is `kernel_timeout`,
+  `login_timeout` or `shell_timeout`, and the test is `broken`. The `boot` phase measures
+  `boot_time`.
+- Each package becomes a group of cases, `ptest:<package>`, with one case per `PASS:`, `FAIL:` or
+  `SKIP:` line and the package's `DURATION:`. A package that times out or is cut off gets a
+  failed case (`timeout` or `incomplete`). The output is attached as `ptest.log`.
+- With a `lab` variant on a Linux board's build, the image is first written to the board and
+  booted through U-Boot (see [Yocto images and Linux boards](linux-boards.md)).
 
-A test asks for a topology, not a station: the nodes it needs, by role, and the medium that
-connects them. Tests address nodes by role (`node("client")`; `t.node` in the test kit), so the same test can run with
-a simulated variant and a hardware one.
+### oeqa tests
+
+With `runner: oeqa`, the test runs Yocto's own runtime tests, `testimage`, which boots the image
+in QEMU and tests it over SSH. `args` lists the suites (`TEST_SUITES`). Without it, the kas
+file's or Yocto's defaults for the image apply.
+
+```yaml
+tests:
+  - id: oeqa
+    build: image
+    runner: oeqa
+    args: [ping, ssh, scp, date, df]
+    variants:
+      qemu: { provider: qemu }
+```
+
+- It runs `kas build --task testimage` again in the build's work directory, in the build's
+  runtime and with the machine's build limits, so it runs on the machine that built the image.
+  HIL Lab adds a kas file of its own that sets `IMAGE_CLASSES += "testimage"`, boots QEMU
+  headless with user-mode networking (`TEST_RUNQEMUPARAMS = "slirp nographic"`, no TAP or root),
+  and sets the suites.
+- testimage tests whatever is in the deploy directory, so HIL Lab checks that it holds the test's
+  image before and after. If it doesn't, because a later build replaced it or testimage rebuilt
+  it, the test is `broken` (`image_changed`).
+- Each module becomes a group of cases, `oeqa:<module>`, with one case per `<Class>.<method>`,
+  its duration and, unless it passed, its log. QEMU that doesn't start is `boot_failed`
+  (`broken`). The attachments are `oeqa.log` and this run's `testresults.json`.
+- With a `lab` variant on a Linux board's build, the image is written to the board and booted
+  through U-Boot first, and oeqa runs the tests the build exported (`testexport`) against the
+  board over SSH.
+
+## Topologies
+
+A test asks for a topology instead of a station: the nodes it needs, each with a role, and the
+medium that connects them. Tests address nodes by role (`node("client")`, or `t.node` in the test
+kit), so the same test can run with a simulated variant and a hardware one.
 
 ```yaml
 topologies:
@@ -408,28 +396,32 @@ tests:
 
 | Key | Meaning |
 | --- | --- |
-| `nodes` | One or more `{ role, build }`. Roles are unique; a test's jobs run on the targets every node's build shares. `provider` per node is reserved for mixed topologies (Phase 3) |
-| `medium.kind` | `ip`, `ethernet` or `ble`; at most one per topology. (Other media are not built, and the schema refuses them) |
-| `medium.services` | Helper services started on the network (an echo server, a broker) |
-| `medium.impairments` | `{ link, delay, jitter, loss, duplicate, reorder, rate }`; `link` is two roles joined by `-` (`client-server`), or `*` for every link |
+| `nodes` | One or more `{ role, build }`. Roles are unique. A test's jobs run on the targets that every node's build shares. A per-node `provider` is reserved for mixed topologies, which aren't built yet |
+| `medium.kind` | `ip`, `ethernet` or `ble`, at most one per topology. Other media aren't built, and the schema refuses them |
+| `medium.services` | Helper services started on the network, such as an echo server or a broker |
+| `medium.impairments` | `{ link, delay, jitter, loss, duplicate, reorder, rate }`. `link` is two roles joined by `-` (`client-server`), or `*` for every link |
 
-A test without `topology` gets an implicit one-node topology, `dut`, with the test's `build`:
-every existing plan keeps working. In a test, the only node is also `dut`, and each node's
-image is `node(role).image` (`hillab.artifact` is the first node's). A one-node topology runs on a
-station's device whatever the device's role in the inventory, and the record notes the topology
-in its `environment`.
+A test without a `topology` gets an implicit one-node topology, `dut`, with the test's `build`.
+In a test, that only node is also `dut`. Each node's image is `node(role).image`, and
+`hillab.artifact` is the first node's. A one-node topology runs on a station's device whatever
+that device's role in the inventory, and the record notes the topology in its `environment`.
 
-What runs today: one-node topologies on every provider; multi-node topologies on `native_sim`
-(with or without an `ip`/`ethernet` medium), on `bsim` (`ble`) and on `lab`. `hillab check`
-rejects what doesn't run yet: `medium.services`, and a medium on a provider that can't simulate
-it. On `lab`, a `ble` medium is the air between the boards: the same topology runs on BabbleSim
-and on a station per role.
+### What runs today
+
+- One-node topologies run on every provider.
+- Multi-node topologies run on `native_sim` (with or without an `ip` or `ethernet` medium), on
+  `bsim` (`ble`) and on `lab`.
+- On `lab`, a `ble` medium is the air between the boards, so the same topology runs on BabbleSim
+  and on one station per role.
+- `hillab check` rejects what doesn't run yet: `medium.services`, and a medium on a provider that
+  can't simulate it.
 
 ### Several stations at once
 
-A multi-node topology on `lab` leases one station per role, all together or not at all, so a
-job never holds one board while it waits for another. `requires` as a list gives each role its
-selector (a role it leaves out takes any device of the target); a map applies to every role:
+A multi-node topology on `lab` leases one station per role, all together or not at all, so a job
+never holds one board while it waits for another. Give `requires` as a list to set a selector
+per role. A role the list leaves out takes any device of the target. A map applies to every
+role.
 
 ```yaml
 variants:
@@ -441,48 +433,60 @@ variants:
 ```
 
 Each node is the matching device of its station, flashed with its role's image
-(`node("central").image`) and logged as `console-<role>.log`; the record's `environment`
-lists the stations by role. A role no device matches stops the run at `hillab check`
-(`lab_no_target`); roles that can't each have a station of their own are `unschedulable`. The
-canary, teardown and health accounting run per station; a station diagnosis on such an attempt
-counts against all of its stations, since the record doesn't say which board misbehaved.
+(`node("central").image`) and logged as `console-<role>.log`. The record's `environment` lists
+the stations by role.
+
+- A role that no device matches stops the run at `hillab check` (`lab_no_target`).
+- Roles that can't each get a station of their own are `unschedulable`.
+- The canary, teardown and health accounting run per station. A station diagnosis on such an
+  attempt counts against all of its stations, since the record doesn't say which board
+  misbehaved.
 
 ### native_sim nodes
 
-Each node of a `native_sim` test is its build's `zephyr.exe`, started when the test powers it
+Each node of a `native_sim` test is its build's `zephyr.exe`. It starts when the test powers it
 on (`node(role).power.on()`, after `flash(node(role).image)`), with its UART on the node's
-console (`-uart_stdinout`) and logged as `console-<role>.log`. Node `i` (in role order) gets
-the attempt's seed plus `i` (`-seed`, when the app has native_sim's entropy driver), so nodes
-draw different random values (a random MAC, for one) and the same ones on a rerun; the
-attempt's seed is the record's `seed`;
-a variant's `seed` fixes it, and `hillab repro` reruns with the original one. A test's nodes
-take one `host` worker slot each (up to the pool's size). Teardown stops every node and checks
-none is left: a node that outlives it is `sim_cleanup_failed` and the attempt `broken`. If the
-test process itself is killed (a test that ignores its timeout, or a daemon that dies mid-run),
-its teardown never runs: every simulator process it started is in a ledger, which the executor
-sweeps when the attempt ends and the next engine sweeps after a crash. What it had to kill is
-noted on the record (`orphans_killed`).
+console (`-uart_stdinout`), logged as `console-<role>.log`.
 
-With an `ip` or `ethernet` medium, each attempt gets a network of its own (Linux; see
-[operating.md](operating.md#simulated-networks)): a bridge and a TAP per node. HIL Lab gives
-each node its TAP, a MAC and an IPv4 address in `192.0.2.0/24` (`.1`, `.2`, ... in role
-order) through native_sim's options (`-eth-if`, `-mac-addr`, `-ipv4-addr`), so the builds
-need `CONFIG_ETH_NATIVE_TAP` and networking but no addresses of their own (a build with
-`CONFIG_ETH_NATIVE_TAP_RANDOM_MAC` draws its MAC from its seed instead). The host side is
-also `2001:db8::254/64`, the prefix Zephyr's network samples configure for IPv6. Impairments apply
-in each direction (a `delay` of 80ms is 160ms round trip). A node's impairments follow the TAP it sends from, not
-its MAC or address, so they apply whatever the firmware configures.
+Node `i`, in role order, gets the attempt's seed plus `i` (passed as `-seed` when the
+app has native_sim's entropy driver). Nodes therefore draw different random values, such as a
+random MAC, and the same values on a rerun. The attempt's seed is the record's `seed`. A
+variant's `seed` fixes it, and `hillab repro` reruns with the original one.
+
+A test's nodes take one `host` worker slot each, up to the pool's size.
+
+Teardown stops every node and checks that none is left. A node that outlives it is
+`sim_cleanup_failed`, and the attempt is `broken`. If the test process itself is killed (a test
+that ignores its timeout, or a daemon that dies mid-run), its teardown never runs. To cover that,
+every simulator process it started goes into a ledger. The executor sweeps the ledger when the
+attempt ends, and the next engine sweeps it after a crash. Anything it had to kill is noted on
+the record (`orphans_killed`).
+
+#### Simulated IP networks
+
+With an `ip` or `ethernet` medium, each attempt gets a network of its own: a bridge and a TAP per
+node. This needs Linux; see [Simulated networks](operating.md#simulated-networks).
+
+HIL Lab gives each node its TAP, a MAC and an IPv4 address in `192.0.2.0/24` (`.1`, `.2`, ... in
+role order) through native_sim's options (`-eth-if`, `-mac-addr`, `-ipv4-addr`). The builds need
+`CONFIG_ETH_NATIVE_TAP` and networking, but no addresses of their own. A build with
+`CONFIG_ETH_NATIVE_TAP_RANDOM_MAC` draws its MAC from its seed instead. The host side also has
+`2001:db8::254/64`, the prefix Zephyr's network samples configure for IPv6.
+
+Impairments apply in each direction, so a `delay` of 80ms is 160ms round trip. A node's
+impairments follow the TAP it sends from, not its MAC or address, so they apply whatever the
+firmware configures.
 
 On `native_sim`, an app that uses Zephyr's POSIX API (`CONFIG_POSIX_API`, as Zephyr's socket
-samples do) needs an embedded C library: picolibc, which comes with the toolchain or the west
-module. Without one, Zephyr falls back to the host's C library, the app's `socket()` calls reach
-the host instead of Zephyr's network stack (failing with errno 93, or blocking the whole
-simulation in a host `accept()`), and the node never answers on the network. Apps that use
-Zephyr's own APIs (`zsock_*`, the net shell) are unaffected.
+samples do) needs an embedded C library: picolibc, which comes with the toolchain or as the west
+module. Without it, Zephyr falls back to the host's C library, and the app's `socket()` calls
+reach the host instead of Zephyr's network stack. They fail with errno 93, or block the whole
+simulation in a host `accept()`, and the node never answers on the network. Apps that use
+Zephyr's own APIs (`zsock_*`, the net shell) aren't affected.
 
 In a test, `hillab.network` (`t.network` in the test kit) has `address(role)`, `host_address`
-(`192.0.2.254`), `host_address6` and `run(argv)`, which runs a command on the network (`ping`,
-`nc`, a test server):
+(`192.0.2.254`), `host_address6`, and `run(argv)`, which runs a command on the network, such as
+`ping`, `nc` or a test server:
 
 ```python
 def test_reachable(hillab):
@@ -491,11 +495,11 @@ def test_reachable(hillab):
     assert res.returncode == 0, res.stdout
 ```
 
-### BabbleSim nodes (`bsim`)
+### BabbleSim nodes (`bsim`) {#babblesim-nodes-bsim}
 
-A `bsim` variant runs a topology's nodes as BabbleSim devices on one simulated 2.4 GHz radio,
-for `*_bsim` builds (`nrf52_bsim`, `nrf5340bsim/...`); its medium, if it names one, is `ble`.
-The host needs BabbleSim (see [operating.md](operating.md#babblesim)).
+A `bsim` variant runs a topology's nodes as BabbleSim devices on one simulated 2.4 GHz radio. It
+is for `*_bsim` builds (`nrf52_bsim`, `nrf5340bsim/...`). Its medium, if it names one, is `ble`.
+The host needs BabbleSim; see [BabbleSim](operating.md#babblesim).
 
 ```yaml
 topologies:
@@ -514,38 +518,62 @@ tests:
       sim: { provider: bsim, sim_length: 10s }
 ```
 
-A node joins the simulation when the test powers it on after flashing its image, and it can
-join once: it can't be power-cycled, reset or reflashed afterwards (`not_supported`); the
-simulation waits until every node has joined. BabbleSim runs far faster than real time (ten
-simulated seconds of a BLE connection take about 0.1 s), so the simulation is bounded by
-`sim_length` (simulated time, default 60s): when it ends the devices exit and each console holds
-the whole run, which `expect()` reads as usual. Console lines carry BabbleSim's prefix, the
-device and the simulated time (`d_00: @00:00:01.000000  ...`); time a behaviour from those
-stamps, not from `matched_at`, which is host time.
+A node joins the simulation when the test powers it on after flashing its image. It can join
+only once: after that it can't be power-cycled, reset or reflashed (`not_supported`). The
+simulation waits until every node has joined.
 
-Seeds: the radio gets the attempt's seed and node `i` (in role order) the seed plus `i + 1`; a
-variant's `seed` fixes it and `hillab repro` reruns with the original. The same seed replays
-the same run, console for console. The radio's activity (each device's Tx, Rx, RSSI and CCA, as
-BabbleSim's CSV dumps) is attached under `radio/`. Teardown stops the devices and the radio and
-removes BabbleSim's FIFOs; what outlives it is `sim_cleanup_failed`. A killed test process is
-covered by the same ledger as native_sim's nodes.
+BabbleSim runs far faster than real time. Ten simulated seconds of a BLE connection take about
+0.1 s. The simulation is bounded by `sim_length` (simulated time, default 60s). When it ends, the
+devices exit and each console holds the whole run, which `expect()` reads as usual. Console lines
+carry BabbleSim's prefix, the device and the simulated time
+(`d_00: @00:00:01.000000  ...`). Time a behaviour from those stamps, not from `matched_at`, which
+is host time.
 
-## `gates[]`
+The radio gets the attempt's seed, and node `i` (in role order) gets the seed plus
+`i + 1`. A variant's `seed` fixes it, and `hillab repro` reruns with the original. The same seed
+replays the same run, console for console.
+
+Each device's Tx, Rx, RSSI and CCA, as BabbleSim's CSV dumps, is attached
+under `radio/`.
+
+Teardown stops the devices and the radio and removes BabbleSim's FIFOs. Anything
+that outlives it is `sim_cleanup_failed`. A killed test process is covered by the same ledger as
+native_sim's nodes.
+
+## Gates
+
+Gates decide a run's outcome. Each gate checks either that tests passed or that a measurement
+stayed within a rule.
 
 | Key | Meaning |
 | --- | --- |
-| `id` | Gate id |
-| `tests` + `rule: passed` | Every job of these tests (or `test:variant`) the event selected must pass. `broken` makes the gate `unknown`, not `failed` |
-| `measurement` + `rule` | `build.rom_bytes` / `build.ram_bytes` per target, e.g. `"delta_pct <= 1.0"`, `"value < 256KiB"`, `"delta <= 2KiB and delta_pct <= 1"` |
-| `measurement` + `test` + `rule` | A test's measurement (`phase.name`), per job of that test (or `test:variant`), against the baseline run's job for the same variant and target: e.g. `measurement: idle_current.idle_current`, `test: power`, `rule: "delta_pct <= 10"` catches idle current creeping up while it is still inside the test's limit. The value counts even if the test failed; a job with no value makes the gate `unknown` (or `failed` if the job failed). If the baseline ran on another station the gate notes it |
+| `id` | The gate's id |
+| `tests` + `rule: passed` | Every job of these tests (or `test:variant`) that the event selected must pass. A `broken` job makes the gate `unknown`, not `failed` |
+| `measurement` + `rule` | `build.rom_bytes` or `build.ram_bytes`, per target. For example `"delta_pct <= 1.0"`, `"value < 256KiB"` or `"delta <= 2KiB and delta_pct <= 1"` |
+| `measurement` + `test` + `rule` | A test's measurement (`phase.name`), per job of that test (or `test:variant`), compared with the baseline run's job for the same variant and target. See below |
 | `targets` | Limit a measurement gate to these targets |
-| `baseline` | A ref, commit or run id to compare with (default: last completed run on the same branch) |
+| `baseline` | A ref, commit or run id to compare with. The default is the last completed run on the same branch |
 
-Run outcome: `failed` if any gate failed, `incomplete` if any is `unknown`, otherwise `passed`.
-Without gates, one implicit gate covers every job. A failure a `known_issues:` entry mutes counts
-neither way: the gate's result comes from the other jobs, and it lists the muted ones.
+A test measurement gate catches drift that is still inside the test's limits. For example,
+`measurement: idle_current.idle_current`, `test: power`, `rule: "delta_pct <= 10"` catches idle
+current creeping up. The value counts even if the test failed. A job with no value makes the gate
+`unknown`, or `failed` if the job failed. If the baseline ran on another station, the gate notes
+it.
 
-## `known_issues[]`
+The run's outcome follows from its gates:
+
+- `failed` if any gate failed;
+- `incomplete` if any gate is `unknown`;
+- `passed` otherwise.
+
+A plan without gates gets one implicit gate that covers every job. A failure muted by a
+`known_issues:` entry counts neither way: the gate's result comes from the other jobs, and the
+gate lists the muted ones.
+
+## Known issues {#known_issues}
+
+A `known_issues:` entry mutes a failure you already know about. The test still runs and its
+result is recorded, but the failure doesn't turn a gate red until the entry expires.
 
 ```yaml
 known_issues:
@@ -559,25 +587,230 @@ known_issues:
 
 | Key | Meaning |
 | --- | --- |
-| `test` | A test id, or `test::case` for a case in its results tree (`ptest::net/tcp-*`). Globs allowed. With a case, every failing case of the job must match, so another failure in the same suite still counts |
-| `issue`, `owner` | Where it is tracked, and who is fixing it (required) |
-| `expires` | Required, at most 90 days ahead. From the day after, the entry mutes nothing: the test gates again by itself. `hillab check` warns a week before, and once it has expired |
-| `match` | Only failures whose message, code diagnoses or failing cases' messages contain this text |
-| `variant`, `target`, `station` | Narrow it to these (globs) |
+| `test` | A test id, or `test::case` for a case in its results tree (`ptest::net/tcp-*`). Globs are allowed. With a case, every failing case of the job must match, so another failure in the same suite still counts |
+| `issue`, `owner` | Where the issue is tracked, and who is fixing it (both required) |
+| `expires` | Required, at most 90 days ahead. From the day after, the entry mutes nothing and the test gates again. `hillab check` warns a week before and again once it has expired |
+| `match` | Mute only failures whose message, code diagnoses or failing cases' messages contain this text |
+| `variant`, `target`, `station` | Narrow the entry to these (globs) |
 
-Only `failed` is muted; `broken` is the lab's and already counts apart. A muted failure is
-recorded `failed` with `muted: <issue>`. `hillab triage link` is different: a note shown next
-to failures, which never changes a gate.
+Only `failed` is muted. `broken` is the lab's fault and already counts separately. A muted
+failure is recorded as `failed` with `muted: <issue>`.
 
-## `events`
+`hillab triage link` does something different: it adds a note shown next to failures and never
+changes a gate.
 
-`push` (with `branches` globs), `tag` (with `tags` globs), `manual`, `submit` (a run handed
-over by `hillab submit` from another CI; [CI submit](ci-submit.md)), and `pr` (with `branches`
-globs for the PR's base: runs on PR heads when the repo's entry in `config.yaml` has
-`pull_requests: true`; fork PRs wait for approval, see [Operating](operating.md)). Any other name is a scheduled event and needs `cron`
-(`nightly: {cron: "0 2 * * *"}`): the daemon starts a run of it on the head of the repo's
-default branch (or the event's first literal `branches` entry) when the time passes, in the
-coordinator's local time; times missed while the daemon was down aren't caught up.
-`hillab run --event <name>` runs one by hand. `run` lists tests or `test:variant`;
-omitted means every test and variant. An event that selects a test without the tests it `needs`
-is an error. `targets` narrows the whole event.
+## Events
+
+`events` decides what runs when. Each event can list what it runs in `run`, as tests or
+`test:variant`. Without `run`, an event runs every test and variant. `targets` narrows the whole
+event. Selecting a test without the tests it `needs` is an error.
+
+| Event | When it runs |
+| --- | --- |
+| `push` | On a push. `branches` takes globs |
+| `tag` | On a tag. `tags` takes globs |
+| `manual` | When you start it by hand |
+| `submit` | When another CI hands a run over with `hillab submit` (see [CI submit](ci-submit.md)) |
+| `pr` | On pull request heads, when the repository's entry in `config.yaml` has `pull_requests: true`. `branches` takes globs for the PR's base. PRs from forks wait for approval (see [Operating](operating.md)) |
+| Any other name | A scheduled event, which needs `cron` |
+
+A scheduled event looks like `nightly: {cron: "0 2 * * *"}`. When the time comes, the daemon
+starts a run on the head of the repository's default branch, or on the event's first literal
+`branches` entry. Times are in the coordinator's local time. Times missed while the daemon was
+down aren't caught up.
+
+`hillab run --event <name>` runs any event by hand.
+
+## Where builds and tests run
+
+By default, builds and simulated tests run on the host, using whatever Zephyr, ESP-IDF and SDK
+HIL Lab finds there. The settings in this section let you pin a container image, a framework
+version or a toolchain instead.
+
+### Runtimes
+
+`runtime` says where builds and simulated tests run. It can be set in `defaults`, on a build, or
+on a variant.
+
+- `host` (the default) runs them on the machine itself.
+- A container image pinned by digest runs them in a container:
+  `{ image: ghcr.io/embeddedcontainers/zephyr:posix-1.0.1SDK@sha256:..., engine: docker }`.
+  `engine` is `docker` or `podman`; by default it's whichever is first on `PATH`.
+
+Builds run in the container with the project, the build directory and the west workspace mounted
+at their host paths.
+
+A `native_sim` or `bsim` test runs in its builds' runtime. If the two differ, that's
+`runtime_mismatch`. A container is a Linux runtime, so it satisfies their Linux-only rule.
+
+- Test-kit `native_sim` tests get one container per attempt. The nodes run in it, and it's
+  removed at teardown. With an `ip` medium, the container is the network, and HIL Lab adds
+  `iproute2`, `ping` and `nc` to the image.
+- `bsim` tests run there too. HIL Lab builds BabbleSim in the image from the workspace's
+  `tools/bsim/components`, once per image and sources. It goes into the environment when HIL Lab
+  built that environment, and into `<home>/work/bsim` otherwise. HIL Lab gives it to `*_bsim`
+  builds and to the simulation.
+- BabbleSim builds only on x86-64. On Apple silicon, give `bsim` tests an amd64 image, and Docker
+  Desktop runs it under emulation. `examples/ble-link` takes about 7 minutes there, BabbleSim's
+  build included.
+- Twister and command tests can't run in a container yet. A run refuses them.
+- On arm64 (Apple silicon), build `native_sim/native/64`. The default `native_sim` is a 32-bit
+  x86 build.
+
+A Zephyr build adds the workspace's Python packages (`scripts/requirements-base.txt`) to the
+image. HIL Lab derives an image `hillab-runtime:<hash>` from it, once per image and requirements,
+and records both.
+
+#### The SDK in a container
+
+In a container, the Zephyr sources come from the build's environment and the SDK comes from the
+image, so the two must agree. The image's SDK and the one Zephyr's `SDK_VERSION` asks for must
+have the same major version, and must match a `zephyr-sdk@` pin if there is one.
+
+HIL Lab reads the image's SDK version from its config, without starting it. It looks for, in
+order:
+
+1. the label `org.zephyrproject.sdk.version` (embeddedcontainers images);
+2. `ZSDK_VERSION` in its environment (Zephyr's own CI images);
+3. the version in `ZEPHYR_SDK_INSTALL_DIR` (`/opt/toolchains/zephyr-sdk-1.0.1`).
+
+It reads these from the local image or, before the image is pulled, from the registry. An image
+of your own can declare its SDK with one line:
+
+```dockerfile
+LABEL org.zephyrproject.sdk.version="1.0.1"
+```
+
+With a declaration, a mismatch is refused before the environment is built, if the SDK that
+Zephyr asks for is already known (in `<home>/envs/git`, or a repro's lock). In every case, it is
+refused before the app is built. For an image that declares nothing, HIL Lab looks inside, where
+`ZEPHYR_SDK_INSTALL_DIR`, CMake's package registry or `/opt/toolchains` point.
+
+### Where jobs run {#where-jobs-run}
+
+Each tool says what it needs from the place it runs: an OS, an architecture, some access
+(`NET_ADMIN`, `/dev/net/tun`, a probe, a serial port), or a program on `PATH`.
+
+| Tool | Needs |
+| --- | --- |
+| `native_sim` | Linux, and x86 unless the target is `native_sim/native/64` (the default build is 32-bit) |
+| `bsim` | Linux and x86-64 (BabbleSim) |
+| The `ip` medium | Network namespaces. In a container, the attempt gets them. On the host, it needs Linux with `nsenter`, `ip` and `tc` |
+| A Zephyr build on the host | `west` |
+
+A place is either the host or a container runtime. A container runtime is Linux, with the image's
+architecture if the image is here, and an unknown architecture until it's pulled.
+
+Under each job, `hillab check` prints where it runs or why it can't, with these warnings:
+
+- `linux_only`: the place isn't Linux.
+- `placement`: another requirement isn't met, such as BabbleSim in an arm64 image.
+- `emulated`: an amd64 image on an arm64 engine. It runs, but slower, and its timing is less
+  steady.
+
+A run refuses a simulated test that can't run where it would, for the same reasons, before
+building anything.
+
+A lab test runs on its station's host, so it's placed on the stations it could get, by checking
+what their drivers need (a probe, serial access, `nrfutil`, `uhubctl`, ...) against that host:
+
+- A station served by an agent is checked against the profile the agent sent when it registered:
+  OS, architecture, device access such as membership of `dialout`, and which tools it has, with
+  versions.
+- A station this machine serves is checked against this machine.
+
+`hillab check` prints the stations a job can run on and their host. It warns (`placement`), with
+what's missing, only when every candidate station belongs to an agent and none of their hosts
+can run the job. A station this machine is said to serve is often checked somewhere else, such as
+in CI or on a laptop, where its tools mean nothing. An agent that hasn't sent a profile yet,
+because it runs an older version, isn't held against the job.
+
+### Toolchain pins
+
+`toolchain` is checked against what's installed:
+
+- `zephyr-sdk@X.Y.Z` must match the SDK's `sdk_version`, or the run fails.
+- `esp-idf@v6.1` (a release) or `esp-idf@v6.1.1` (a patch) must match the ESP-IDF in `$IDF_PATH`
+  (default `~/esp/esp-idf`).
+- `image@sha256:...` is recorded. Container builds don't use it yet.
+
+### Environments {#environments}
+
+`zephyr` and `esp-idf` name the framework a build uses. Set them in `defaults` or on a build; the
+build's setting wins.
+
+| Value | Meaning |
+| --- | --- |
+| `zephyr: v4.5.0` | A ref of Zephyr's repository: a tag, a branch (resolved each run) or a commit. Short for `{ version: v4.5.0 }` |
+| `zephyr: { version: v4.5.0, projects: [hal_nordic, cmsis_6] }` | The same, and these projects must be in the workspace |
+| `zephyr: { manifest: west.yml }` | The project's own west manifest. `defaults.manifest: west.yml` is short for this |
+| `esp-idf: v6.1` | An ESP-IDF release (`v6.1`) or patch (`v6.1.1`) |
+
+Each run resolves what its Zephyr and ESP-IDF builds use to a lock:
+
+- For Zephyr: every project of the west workspace at its commit, Zephyr's version, the SDK it
+  asks for (its `SDK_VERSION`), and its Python requirements.
+- For ESP-IDF: its version and commit, `tools.json`, and its Python requirements.
+
+The lock's hash is the environment's key. The run's provenance records each environment: its
+key, its lock, where it was found, and what the plan named. Each build record carries its key as
+`environment.env`.
+
+To inspect environments:
+
+- `hillab env show` resolves a project's environments without running it.
+- `hillab env diff` compares two environments, by key or by run id.
+- `hillab repro` reports how the rerun's environment differs from the original's.
+
+#### Which environment a build gets
+
+- If the plan names nothing, the build uses the environment HIL Lab finds: the workspace `west`
+  finds, or `$ZEPHYR_BASE`'s, and `$IDF_PATH`. It's recorded the same way as a named one.
+- If the plan names one, the build gets the first match among the environments adopted on this
+  machine (`hillab env adopt <path>`, for a west workspace or an ESP-IDF checkout) and those HIL
+  Lab built. When none matches, HIL Lab builds one, unless the machine's `environments.build` is
+  `off`. While it does, the run shows `env  building ...`.
+- If nothing matches and building is off or fails, the run fails, saying what the plan wanted and what
+  is there.
+- `hillab repro` rebuilds each build against the environment the original used, by key. If
+  that environment is gone, it rebuilds it from the recorded lock.
+
+When HIL Lab builds an environment, it does so once, under a lock, in `<home>/envs/<kind>/<id>`:
+
+- For Zephyr, it's a west workspace of Zephyr's manifest at that commit (narrowed to `projects:`, plus
+  BabbleSim when a target is `*_bsim`), or of the plan's manifest. Where it can, it clones from
+  the most recently used workspace on the machine. It gets its own Python environment, with its
+  requirements and its own west, which its builds use. BabbleSim is built on x86-64 Linux. West
+  runs in that workspace with `ZEPHYR_BASE` set to its Zephyr. If it has BabbleSim
+  (`tools/bsim`), `BSIM_OUT_PATH` and `BSIM_COMPONENTS_PATH` point at its own, and a `bsim` test
+  runs its builds' BabbleSim.
+- For ESP-IDF, it's the release's tag, with `install.sh` run for the chips being built. Tools are
+  shared in `<home>/toolchains/espressif`. ESP-IDF builds get `IDF_PATH`.
+
+A host build of a named Zephyr gets the SDK that Zephyr asks for (its `SDK_VERSION`). HIL Lab
+uses that exact version if it's installed, otherwise the newest installed SDK with the same major
+version. It looks in `<home>/toolchains` first, then where the SDK installs itself
+(`~/zephyr-sdk-*`, `/opt`, CMake's registry). If there's none, HIL Lab installs it into
+`<home>/toolchains` with the toolchains the targets need, and adds missing toolchains to SDKs it
+installed. A `toolchain: zephyr-sdk@X` pin must then match the SDK picked. A container build uses
+its image's SDK.
+
+#### Several Zephyr versions on one machine
+
+Adopt one workspace per version. HIL Lab never changes an adopted workspace. It reads the
+workspace's key again each time it's used, so a workspace you update by hand simply becomes a
+different environment.
+
+West checks out commits, not tags, so HIL Lab asks the remote for a tag's commit once and keeps
+it in `<home>/envs/tags.json`. A branch is asked about on every run.
+
+#### Cleaning up
+
+HIL Lab deletes environments it built, and SDKs it installed, that haven't been used for
+`environments.keep_days` (90). It does this at most once a day, and keeps any that a release run
+(event `tag`) still in the results used. When free space drops below `environments.min_free_gb`
+(20 GB), the least recently used go first, but never one used in the last day. If that doesn't
+free enough space, nothing is built.
+
+`hillab env prune [--dry-run] [--days N]` does the same by hand. Adopted environments, and the
+ones HIL Lab finds on the machine without being told, are never touched.

@@ -1,29 +1,51 @@
-# History and the timeline
+# Test history and the station timeline
 
-HIL Lab keeps every attempt's record, so it can answer "how has this test done lately?" and
-"what were the stations doing?" without a script over `run.json` files. The answers come from
-one query layer ([decision 0017](decisions/0017-fair-share-and-production-store.md), section 4),
-shared by the CLI, the HTTP API, the MCP server and the static report.
+HIL Lab keeps the record of every attempt. That lets it answer two questions without you writing
+a script over `run.json` files: how has this test done lately, and what were the stations doing?
+The CLI, the HTTP API, the MCP server and the static report all get their answers from the same
+query layer, so they agree.
 
-## Projects, not plan names
+## A test's history
 
-History is grouped by **project**: the repo's name in `config.yaml` (`repos: - name:`), else the
-last part of its URL. A plan's `name` can change in a pull request, and two repos can use the
-same one, so it never decides whose history a run joins. A test's history has one **series**
-per (project, variant, target).
+To see how every test has done over the last 7 days:
 
-A test is named by its id in the plan (`smoke`), or `<plan>/<test>` (`demo/smoke`) for the runs
-of one plan name only. In API paths write `~` for `/` (`/tests/demo~smoke/history`).
-
-## `hillab history`
-
-```
-hillab history [TEST] [--variant V] [--target T] [--project P] [--lab L] [--station S]
-                 [--ref R] [--event E] [--since 7d] [--until T] [--runs FILE] [--limit 50]
-                 [--failures] [--measurement phase.name] [--url URL] [--json] [--home H]
+```sh
+hillab history
 ```
 
-With no TEST, a summary: a tally of the runs by outcome, then one line per test series.
+To see one test:
+
+```sh
+hillab history smoke
+```
+
+To see every job that didn't pass, newest first:
+
+```sh
+hillab history --failures
+```
+
+Run on the coordinator, `hillab history` reads that machine's index and shows everything. That's
+the operator's view. From anywhere else, add `--url` to ask a coordinator's API. It uses
+`HILLAB_TOKEN` or the session from `hillab login`, and shows only what that caller may see. Add
+`--json` to get the same document as JSON either way.
+
+### How history is grouped
+
+History is grouped by project. A project's name is the repo's `name` in `config.yaml`
+(`repos: - name:`), or the last part of the repo's URL if it has no name. The plan's `name`
+doesn't decide this: it can change in a pull request, and two repos can use the same one.
+
+Within a project, a test has one series for each variant and target.
+
+You name a test by its id in the plan (`smoke`). To limit it to the runs of one plan name, write
+`<plan>/<test>` (`demo/smoke`). In API paths, write `~` in place of `/`
+(`/tests/demo~smoke/history`).
+
+### The summary
+
+With no test named, `hillab history` prints a tally of the runs by outcome, then one line per
+test series:
 
 | Column | Meaning |
 | --- | --- |
@@ -32,26 +54,35 @@ With no TEST, a summary: a tally of the runs by outcome, then one line per test 
 | PASSED, FAILED, BROKEN | Final job statuses; `broken` is the lab's |
 | RETRIED, FLAKY | Took more than one attempt; passed after failing on the same artifact |
 | MEDIAN | Median duration of the passing jobs' final attempts |
-| EMULATED | Runs under emulation, kept out of the other columns ([decision 0009](decisions/0009-tool-placement.md)) |
+| EMULATED | Runs under emulation, kept out of the other columns |
 | LATEST | The newest job's status |
 
-`--failures` adds every job that didn't pass, newest first: its run, key, status, reason,
-stations, attempts and diagnosis codes. With `--runs FILE` (run ids, one per line or separated
-by spaces or commas, `#` comments allowed), that is a soak's tally:
+`--failures` adds every job that didn't pass, newest first, with its run, key, status, reason,
+stations, attempts and diagnosis codes.
 
-```
+### One test
+
+With a test named, `hillab history` prints its rows, newest first. Each row has the run, start
+time, commit, status, the attempts with the station of each, the duration, up to four
+measurement values, and the diagnoses. After the rows comes a summary per station: attempts,
+passes, failures and median duration.
+
+### Tallying a soak
+
+To tally a soak, list its run ids in a file and pass it with `--runs`. Put one id per line, or
+separate them with spaces or commas. `#` starts a comment.
+
+```sh
 hillab history --runs soak-runs.txt --failures
 ```
 
-One answer holds at most 500 test series (`truncated` in the JSON) and 1000 failures, the
-newest (`failures_truncated`); narrow the window, the project or the runs for the rest. The run
-tally counts every run in the window (or the list). Over `--url` a run list holds at most 1000
-ids; run a longer soak's list on the coordinator itself (no `--url`), which reads its index
-directly.
+### Options
 
-With a TEST, its rows, newest first: run, start, commit, status, attempts with the station of
-each, duration, up to four measurement values, diagnoses; then each station's attempts, passes,
-failures and median duration.
+```
+hillab history [TEST] [--variant V] [--target T] [--project P] [--lab L] [--station S]
+                 [--ref R] [--event E] [--since 7d] [--until T] [--runs FILE] [--limit 50]
+                 [--failures] [--measurement phase.name] [--url URL] [--json] [--home H]
+```
 
 | Filter | Meaning |
 | --- | --- |
@@ -62,21 +93,28 @@ failures and median duration.
 | `--limit` | Rows per series, newest first (default 50, at most 500) |
 | `--measurement` | Measurements to show (`phase.name`, repeatable); default the 20 most frequent per series. Only numbers from the final attempt; text values and monitors are left out |
 
-Locally (no `--url`), it reads this machine's index: the operator's view, everything. With
-`--url`, it asks a coordinator's API with `HILLAB_TOKEN` or the session from
-`hillab login`, and shows what that caller may see. `--json` gives the same document either
-way.
+### Limits
 
-## `hillab timeline`
+One answer holds at most 500 test series and 1000 failures, the newest ones. The JSON marks a
+cut with `truncated` and `failures_truncated`. To see the rest, narrow the window, the project
+or the list of runs. The run tally always counts every run in the window or the list.
+
+Over `--url`, a run list can hold at most 1000 ids. For a longer soak, run the command on the
+coordinator itself without `--url`, where it reads the index directly.
+
+## The station timeline
+
+`hillab timeline` shows how the stations were used over a window. The default window is the
+last 24 hours. It can be at most 7 days and covers the newest 5000 attempts.
 
 ```
 hillab timeline [--since 24h] [--until T] [--lab L] [--station S] [--project P]
                   [--url URL] [--json] [--home H]
 ```
 
-The stations' use over a window (default the last 24 hours, at most 7 days and the newest 5000
-attempts): each lane's busy and held share, then its states and attempts in time order. Lanes
-are stations, plus `builds`, `host` and `emulated` for jobs that ran on no station.
+Each lane is a station. There are also lanes named `builds`, `host` and `emulated` for jobs
+that ran on no station. For each lane the timeline shows its busy and held share of the window,
+then its states and attempts in time order.
 
 | Band | From, to |
 | --- | --- |
@@ -86,32 +124,35 @@ are stations, plus `builds`, `host` and `emulated` for jobs that ran on no stati
 | `restoring` | The hold's end, to the known-good image written back |
 | `suspect`, `quarantined`, `drained` | The station's state, with the reason |
 
-Busy time is an attempt or a lease on the station; held time, the `held` bands. A state in force
-when the window starts (a station quarantined last week, a restore still running) is shown from
-the start. So is an attempt that started up to a day before the window and ran into it: bars and
-busy time are clipped to the window (a bar's `duration_ms` stays the attempt's own).
+Busy time is time with an attempt or a lease on the station. Held time is the `held` bands.
 
-`--project` shows only that project's attempts the caller sees whole, and the stations they
-used: a project the caller can't read looks like one with no runs.
+A state already in force when the window starts is shown from the start of the window. Examples
+are a station quarantined last week or a restore still running. The same goes for an attempt
+that started up to a day before the window and ran into it. Bars and busy time are clipped to
+the window, but a bar's `duration_ms` stays the attempt's full duration.
+
+`--project` shows only that project's attempts that the caller can see in full, and the
+stations they used. A project the caller can't read looks like a project with no runs.
 
 ## Who sees what
 
-Over the API (and so with `--url` and the MCP server), each caller sees what its token or roles
-allow ([decisions 0014](decisions/0014-labs.md) and
-[0016](decisions/0016-identity-secrets-audit.md)):
+Over the API, and so also with `--url` and through the MCP server, each caller sees what its
+token or roles allow:
 
-* a project's runs whole, if it may read the project;
-* another project's jobs whose final attempt ran on the stations of a lab whose jobs it may see
-  (a token restricted to labs, a lab's admin), as the run pages judge them. Such a job is
-  whole in the timeline on every lane the caller sees; in its history, a try on a station the
-  caller can't see keeps its status and times but not the station's name;
-* on a station it can see, another project's attempt as a `busy` bar: the lane and the times,
-  nothing else. Stations it can't see aren't shown; nor are other projects' builds;
-* a test with no run it may see is a 404.
+* A project's runs, in full, if the caller may read the project.
+* Another project's jobs whose final attempt ran on stations of a lab whose jobs the caller may
+  see. This applies to a token restricted to labs, or to a lab's admin, and follows the same
+  rules as the run pages. Such a job appears in full in the timeline, on every lane the caller
+  sees. In its history, an attempt on a station the caller can't see keeps its status and
+  times, but not the station's name.
+* On a station the caller can see, another project's attempt appears as a `busy` bar showing
+  only the lane and the times. Stations the caller can't see aren't shown, and neither are
+  other projects' builds.
+* A test with no run the caller may see returns 404.
 
 Admins and the Unix socket see everything, as the static report does.
 
-## The API and MCP
+## The API and MCP tools
 
 | Route | Returns |
 | --- | --- |
@@ -119,13 +160,14 @@ Admins and the Unix socket see everything, as the static report does.
 | `GET /tests/{test_id}/history` | A test's series (the same filters, plus `variant`, `target`, `measurement` repeated) |
 | `GET /timeline` | The timeline (`since`, `until`, `lab`, `station`, `project`) |
 
-All need the `read` scope; the fields are in the [API reference](api.md#history). `GET
-/runs?project=` takes a project the same way. The MCP server's `test_history` and
-`station_timeline` tools call these, with the same filters but `run` and `measurement`
-([MCP](mcp.md)).
+All of them need the `read` scope. The fields are in the [API reference](api.md).
+`GET /runs?project=` takes a project the same way.
+
+The MCP server's `test_history` and `station_timeline` tools call these routes. They take the
+same filters, except `run` and `measurement` (see [MCP](mcp.md)).
 
 ## The static report
 
-`hillab report` stays the operator's whole view: a test page per series (project, test,
-variant, target), and a timeline with the held and restoring bands behind the bars
-([the report](operating.md#the-report)).
+`hillab report` is the operator's complete view. It has a test page for each series (project,
+test, variant, target), and a timeline with the held and restoring bands behind the bars. See
+[Operating a lab](operating.md).

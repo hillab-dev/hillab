@@ -1,68 +1,98 @@
 # The live dashboard
 
-The coordinator serves a dashboard at `/ui` on its API listener: the lab, the queue, recent runs
-and each station, kept up to date as things change. From it you can drain, undrain and
-requalify a station and cancel a run. It is the lab's live view; the
-[static report](operating.md#the-report) stays the record of what ran.
+The coordinator serves a live dashboard at `/ui`. It shows the lab, the queue, recent runs and
+each station, and updates as things change. From it you can drain, undrain and requalify a
+station and cancel a run. The dashboard is the lab's live view, while the
+[static report](operating.md) remains the record of what ran.
 
-## Opening it
+## Open it
 
-Open `http://<coordinator>:8780/ui` (with [logins](identity.md), your `auth.public_url` followed by `/ui`). The dashboard
-is served only on the TCP listener (`api.listen`), never on the local socket.
+Open `http://<coordinator>:8780/ui`. If the coordinator has [logins](identity.md) set up, open
+your `auth.public_url` followed by `/ui`. The dashboard is served only on the TCP listener
+(`api.listen`), never on the local socket.
 
-Sign in with one of these:
+Sign in in one of two ways:
 
-* **Your login**, when the coordinator has [logins](identity.md) set up: the page offers "Log in"
-  and uses the session cookie.
-* **An API token** pasted into the page. The page keeps it in the tab's `sessionStorage`, so
-  closing the tab forgets it. Make one for yourself with `hillab token create`, for example
-  `hillab token create me -s read -s submit -s lab` on the coordinator.
+- With your login, when the coordinator has logins set up. The page offers "Log in" and uses
+  the session cookie.
+- With an API token pasted into the page. The page keeps it in the tab's `sessionStorage`, so
+  closing the tab forgets it. To make a token for yourself, run `hillab token create` on the
+  coordinator, for example `hillab token create me -s read -s submit -s lab`.
 
-The dashboard shows only what your credential may read, and offers only the actions it may take
-(`GET /me` tells it). A `read` token sees the lab and runs; `lab` adds the station actions,
-`submit` adds cancelling runs. A token restricted to labs or projects sees and acts on those only.
+The dashboard shows only what your credential may read and offers only the actions it may take.
+It asks `GET /me` to find out. A `read` token sees the lab and runs, `lab` adds the station
+actions, and `submit` adds cancelling runs. A token restricted to some labs or projects sees and
+acts on those only.
 
 ## The pages
 
-* **Lab**: each lab's stations with their state, board, health, who holds them and their latest
-  event, as a graph (the coordinator, its agents and the stations each serves) or as a table.
-  Below them, the agents with the health of their link and their last contact; **Link details**
-  adds the round trip, jitter, loss and version. The counts at the top are stations by state.
-  **Workers**, the machines that build and run tests and simulations but serve no station, show
-  in the graph and in their own table: what each takes, its link, and the builds and tests
-  running on it now (a QEMU or BabbleSim test, which takes no station, shows here). Work the
-  coordinator runs itself shows on *On the coordinator*.
-* **Queue**: queued and running runs, each running run's jobs as they start, wait, retry and
-  finish, and the leases held.
-* **Runs**: the recent runs with their outcomes. Open a row to see its jobs. With `report.url`
-  set, each run links to its page in the static report.
-* **Station** (`/ui/stations/<lab>~<station>`): the station's labels and state, its actions and
-  its history of events.
+### Lab
 
-States and outcomes use the same colours, glyphs and words everywhere: `failed` is your code,
-`broken` is the lab, `suspect` and `quarantined` are a station the health checks doubt, and
-`drained` is a station an operator took out of scheduling. Hover a state, or a column heading
-with a dotted underline, for a line on what it means.
+Each lab's stations, with their state, board, health, who holds them and their latest event.
+You can view them as a graph (the coordinator, its agents and the stations each one serves) or
+as a table. The counts at the top are stations by state.
 
-**Health.** A station's health is the share of its recent jobs with no fault of its own, the
-latest weighing most; below 50% it is quarantined (by default: the cut is 1 minus
-`health.quarantine_threshold`, a rate of station faults). An agent's
-health is its link's: **good** (round trip under 100 ms, jitter under 50 ms, no loss), **fair**,
-**poor** (300 ms, 150 ms or 5% loss and worse) or **lost**. Jobs its link broke count against
-the agent, not its stations.
+Below the stations are the agents, with the health of their link and their last contact.
+"Link details" adds the round trip, jitter, loss and version.
 
-**Beside a job's status**, plain tags say more: **flaky** (it passed and failed on the same
-commit; hover for where), **passed on retry**, and **muted** (a known issue in the plan: still
-`failed`, not counted by gates). See [flaky tests](flaky-tests.md).
+Workers are the machines that build and run tests and simulations but serve no station. They
+show in the graph and in their own table: what each one takes, its link, and the builds and
+tests running on it now. A QEMU or BabbleSim test takes no station, so it shows here. Work the
+coordinator runs itself shows under "On the coordinator".
 
-**Live** at the top right means the page shows changes as they happen; there is no need to
-reload. If the connection drops it says **Reconnecting…**, dims the page until it is back, and
-then catches up with everything that changed. **Theme** follows your system, or stays light or
-dark; the choice is kept in this browser.
+### Queue
+
+Queued and running runs. For each running run you see its jobs as they start, wait, retry and
+finish. The page also lists the leases held.
+
+### Runs
+
+The recent runs and their outcomes. Open a row to see its jobs. If `report.url` is set, each run
+links to its page in the static report.
+
+### Station
+
+At `/ui/stations/<lab>~<station>`: the station's labels and state, its actions, and its history
+of events.
+
+## Reading states and health
+
+States and outcomes use the same colours, glyphs and words everywhere. `failed` is your code,
+`broken` is the lab, `suspect` and `quarantined` mean the health checks doubt a station, and
+`drained` is a station an operator took out of scheduling. Hover over a state, or over a column
+heading with a dotted underline, for a line on what it means.
+
+A station's health is the share of its recent jobs that had no fault of the station's own, with
+the latest jobs weighing most. By default a station is quarantined below 50%. The cut-off is
+1 minus `health.quarantine_threshold`, which is a rate of station faults.
+
+An agent's health is its link's health:
+
+| Health | Link |
+| --- | --- |
+| good | round trip under 100 ms, jitter under 50 ms, no loss |
+| fair | between good and poor |
+| poor | round trip 300 ms, jitter 150 ms or loss 5%, or worse |
+| lost | no contact |
+
+Jobs that an agent's link broke count against the agent, not its stations.
+
+Beside a job's status, plain tags tell you more:
+
+- flaky: it passed and failed on the same commit. Hover to see where.
+- passed on retry.
+- muted: a known issue in the plan. The job is still `failed`, but gates don't count it.
+
+See [flaky tests](flaky-tests.md) for how these are worked out.
+
+"Live" at the top right means the page shows changes as they happen, so you don't need to
+reload. If the connection drops, it says "Reconnecting…" and dims the page until the connection
+is back, then catches up with everything that changed. "Theme" follows your system, or stays
+light or dark. Your choice is kept in this browser.
 
 ## Actions
 
-Each action asks for confirmation in its row and then calls the API, as the CLI does:
+Each action asks for confirmation in its row and then calls the same API the CLI uses:
 
 | Action | API | CLI |
 | --- | --- | --- |
@@ -72,32 +102,37 @@ Each action asks for confirmation in its row and then calls the API, as the CLI 
 | Cancel a run | `POST /runs/{id}/cancel` | none |
 
 Cancelling a queued run takes it out of the queue. Cancelling a running run stops its jobs at
-once: they end `skipped` with the reason `cancelled`, the run ends `incomplete`, and each station
-it held runs its canary before it takes another job. The run's record names who cancelled it,
-and the audit log records it.
+once. They end `skipped` with the reason `cancelled`, and the run ends `incomplete`. Each
+station the run held runs its canary before it takes another job. The run's record names who
+cancelled it, and the audit log records it.
 
-## Turning it off
+## Turn it off
 
-The dashboard is a plug-in and is on by default. To turn it off:
+The dashboard is a plug-in, on by default. To turn it off, set:
 
 ```yaml
 dashboard: { enabled: false }
 ```
 
-or leave it out of `HILLAB_PLUGINS`. With it off, `/ui` is not found.
+or leave it out of `HILLAB_PLUGINS`. With the dashboard off, `/ui` returns not found.
 
-## For other tools: `GET /events`
+## Follow events from other tools
 
-The dashboard follows `GET /events`, a stream of [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
-that anything can read with a `read` token: first a `snapshot` of everything the caller may see,
-then `station`, `agent`, `queue`, `run` and `job` events as they change. On reconnecting you get
-a new snapshot. `hillab events [--url URL]` prints one JSON line per event. The
-[API reference](api.md) has the details.
+The dashboard follows `GET /events`, a stream of
+[server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) that
+anything with a `read` token can read. The stream starts with a `snapshot` of everything the
+caller may see, then sends `station`, `agent`, `queue`, `run` and `job` events as they change.
+When you reconnect, you get a new snapshot.
+
+`hillab events [--url URL]` prints one JSON line per event. The [API reference](api.md) has the
+details.
 
 ## Security
 
-The pages contain no data: they are the same for everyone, and the data comes from the API with
-your credential, under the same rules as the CLI. The pages load nothing from other sites
-(their `Content-Security-Policy` allows only the coordinator itself), and a page's writes carry
-the CSRF header that logins require. Serve the coordinator over TLS
-([deploying](deploying.md)) when the dashboard is used from other machines, as for any token.
+The pages contain no data. They are the same for everyone, and the data comes from the API with
+your credential, under the same rules as the CLI. The pages load nothing from other sites: their
+`Content-Security-Policy` allows only the coordinator itself. A page's writes carry the CSRF
+header that logins require.
+
+If people use the dashboard from other machines, serve the coordinator over TLS (see
+[deploying](deploying.md)), as you would for any token.

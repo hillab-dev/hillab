@@ -1,29 +1,28 @@
-# Concept mapping
+# Coming from other tools
 
-HIL Lab borrows concepts and words, not code or formats, and aims to replace these four projects
-natively ([decision 0019](decisions/0019-hardware-loop-identity.md)). Where it uses another
-project's term, it means the same thing; where the meaning differs, or a feature isn't built yet,
-this page says so.
+If you have used [Jumpstarter](https://jumpstarter.dev), [Labgrid](https://labgrid.readthedocs.io),
+[OpenHTF](https://www.openhtf.com/concepts) or [Allure](https://allurereport.org), most of HIL
+Lab's ideas will look familiar. HIL Lab shares no code or file formats with these projects, but
+it borrows some of their terms. When it uses another project's term, it means the same thing.
+The notes column says where the meaning differs or where a feature isn't built yet.
 
 | HIL Lab | Jumpstarter | Labgrid | OpenHTF | Allure | Notes |
 | --- | --- | --- | --- | --- | --- |
 | Station | Exporter's devices | Place / target | Station | – | A schedulable fixture: device slots plus instruments, served by one host |
-| Station agent | Exporter | Exporter | – | – | A daemon per bench host; it dials out to the coordinator, so the bench needs no inbound connections (Labgrid's exporter needs SSH reachability) |
-| Driver | Driver | Driver | Plug | – | One slot (`power`, `flash`, `console`, `gpio`, `meter`, or a plain `instrument`), from any installed package's `hillab.drivers` entry points ([writing drivers](writing-drivers.md)) |
-| Boot sequence | – | Strategy | – | – | **Narrower than Labgrid:** one fixed U-Boot sequence for Linux stations, no per-board strategies and no `transition()` for tests (Phase 4's M8) |
-| Label / selector | Labels / selectors | Matches | – | – | Same idea; selectors add revision comparison |
-| Lease | Lease | Acquire / reserve | – | – | Exclusive, time-bounded, heartbeated; always ends in station teardown. From a laptop, `hillab lab lease --url` holds one through the coordinator ([remote access](remote-access.md)) |
-| DUT | DUT | – | DUT | – | `dut_id` is board-intrinsic when readable |
-| Test, phase | – | – | Test, phase | Test, step | A pytest test is one phase of the record. The test kit's phase results are OpenHTF's (`STOP` ends the test and fails it; `FAIL_AND_CONTINUE` goes on), plus HIL Lab' own `FAIL`, which skips the rest of its scope |
-| Measurement, validator | – | – | Measurement, validator | – | Values stored in SI base units; marginal limits as in OpenHTF. A measurement with dimensions takes a value per point (`dims=` in pytest), each judged by the limits |
-| Diagnosis | – | – | Diagnosis | – | Adds a **kind** (station/code/test/info) that decides `broken` vs `failed` |
+| Station agent | Exporter | Exporter | – | – | One daemon per bench host. It dials out to the coordinator, so the bench needs no inbound connections. Labgrid's exporter needs to be reachable over SSH |
+| Driver | Driver | Driver | Plug | – | Fills one slot (`power`, `flash`, `console`, `gpio`, `meter`, or a plain `instrument`). Drivers come from any installed package's `hillab.drivers` entry points; see [writing drivers](writing-drivers.md) |
+| Boot sequence | – | Strategy | – | – | Narrower than Labgrid's: one fixed U-Boot sequence for Linux stations. There are no per-board strategies and no `transition()` for tests yet |
+| Label / selector | Labels / selectors | Matches | – | – | The same idea. Selectors can also compare revisions |
+| Lease | Lease | Acquire / reserve | – | – | Exclusive, time-bounded and heartbeated, and always ends with station teardown. From a laptop, `hillab lab lease --url` holds one through the coordinator; see [remote access](remote-access.md) |
+| DUT | DUT | – | DUT | – | `dut_id` comes from the board itself when it can be read |
+| Test, phase | – | – | Test, phase | Test, step | A pytest test is one phase of the record. The test kit's phase results match OpenHTF's: `STOP` ends the test and fails it, and `FAIL_AND_CONTINUE` carries on. HIL Lab adds `FAIL`, which skips the rest of its scope |
+| Measurement, validator | – | – | Measurement, validator | – | Values are stored in SI base units, with marginal limits as in OpenHTF. A measurement with dimensions takes one value per point (`dims=` in pytest), and the limits judge each one |
+| Diagnosis | – | – | Diagnosis | – | Adds a kind (station, code, test or info) that decides between `broken` and `failed` |
 | Attachment | – | – | Attachment | Attachment | Console logs and driver actions are attached automatically |
-| Test record | – | – | Test record | Result | Own JSON format, one per attempt. No import or export |
-| `broken` | – | – | – | `broken` | **Narrower than Allure:** station, infrastructure or test defect only; the result says nothing about the code |
-| Flaky | – | – | – | Flaky | **Allure's meaning, across runs:** `flaky` means the test both passed and failed on the same commit within the plan's window, stored per job and per case; a pass on a retry is flaky by itself and also marked `retried_pass` ([flaky tests](flaky-tests.md)) |
-| Category | – | – | – | Category | **No rule file:** failures are grouped by diagnosis code |
-| Known issue | – | – | – | Known issue | The plan's `known_issues` mute matching failures, with an owner and an expiry (at most 90 days ahead), and gates honour them ([flaky tests](flaky-tests.md)); `hillab triage link` only shows an issue next to failures |
-| History | – | – | – | History | Keyed by test, variant and target (not yet by case path); stored in the index and queried by window |
-| Plan, run, job, variant, gate | – | – | – | – | HIL Lab's own orchestration layer |
-
-Links: [Jumpstarter](https://jumpstarter.dev) · [Labgrid](https://labgrid.readthedocs.io) · [OpenHTF](https://www.openhtf.com/concepts) · [Allure](https://allurereport.org)
+| Test record | – | – | Test record | Result | HIL Lab's own JSON format, one record per attempt. There is no import or export |
+| `broken` | – | – | – | `broken` | Narrower than Allure's: a station, infrastructure or test defect only. A `broken` result says nothing about the code |
+| Flaky | – | – | – | Flaky | Allure's meaning, applied across runs. A test is `flaky` when it both passed and failed on the same commit within the plan's window, tracked per job and per case. A pass on a retry is flaky by itself, and is also marked `retried_pass`; see [flaky tests](flaky-tests.md) |
+| Category | – | – | – | Category | There is no rule file. Failures are grouped by diagnosis code |
+| Known issue | – | – | – | Known issue | The plan's `known_issues` mute matching failures, with an owner and an expiry at most 90 days ahead, and gates respect them; see [flaky tests](flaky-tests.md). `hillab triage link` only shows an issue next to failures |
+| History | – | – | – | History | Keyed by test, variant and target, but not yet by case path. Stored in the index and queried by time window |
+| Plan, run, job, variant, gate | – | – | – | – | HIL Lab's own orchestration layer, with no equivalent in the other four. See [how HIL Lab works](concepts.md) |

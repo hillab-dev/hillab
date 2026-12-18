@@ -20,6 +20,15 @@ Design assets live in `design/`:
 | `design/icons/status.svg` | Status glyph sprite (16 px grid, 2 px stroke). Use it instead of Unicode symbols or emoji. |
 | `design/fonts/` | Archivo, Atkinson Hyperlegible Next and Mono (SIL OFL 1.1), self-hosted. No font CDNs. |
 
+## Documentation
+
+- User documentation lives in `docs/` and is published at hillab.run. Design decisions, phase
+  plans, the specification, audits and drill evidence live in `notes/`, which is not published.
+  Pages in `docs/` don't link to `notes/` or mention decision numbers, phases or milestones.
+- The README's intro section is included into `docs/index.md`, and `CONTRIBUTING.md` into
+  `docs/developing.md`; edit those at the source.
+- Tagline: "Continuous verification infrastructure for embedded systems."
+
 ## Design rules that are easy to break
 
 - Each status colour means one thing everywhere: red `failed` (your code), blue `broken` (the

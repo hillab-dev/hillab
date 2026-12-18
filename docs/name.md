@@ -1,13 +1,12 @@
 # Jigworks is now HIL Lab
 
-From 0.17.0 the project is **HIL Lab**, `hillab` for short. Only the name changes: the plan,
-inventory and record formats, the drivers and the API work as they did under the old name.
+As of 0.17.0, the project formerly called Jigworks is **HIL Lab**, or `hillab` for short. Only
+the names changed. The plan, inventory and record formats, the drivers and the API work as they
+did before.
 
-## Why
-
-The project grew from a CI service into a hardware-in-the-loop lab ([decision
-0019](decisions/0019-hardware-loop-identity.md)): it flashes real boards, runs tests on them and
-tells a failure of your code from a failure of the lab. The new name says that.
+The project started as a CI service and grew into a hardware-in-the-loop lab: it flashes real
+boards, runs tests on them, and tells a failure in your code apart from a failure in the lab. The
+new name describes that.
 
 ## What changed
 
@@ -24,7 +23,11 @@ tells a failure of your code from a failure of the lab. The new name says that.
 | github.com/jigworks-dev, the docs at jigworks-dev.github.io | github.com/hillab-dev, the docs at [hillab.run](https://hillab.run) |
 | `ghcr.io/jigworks-dev/jigworks` | `ghcr.io/hillab-dev/hillab` |
 
-The old names aren't read any more. To move an install: install `hillab`, rename your
-`jigworks.yaml` files and environment variables, move the home and config directories, and make
-new tokens (`hillab token create`); old tokens stop working. The `jigworks` package on PyPI gets
-no further releases.
+HIL Lab doesn't read the old names. The `jigworks` package on PyPI will get no more releases.
+
+## Moving an install
+
+1. Install `hillab`.
+2. Rename your `jigworks.yaml` files and your `JIGWORKS_*` environment variables.
+3. Move the home and config directories to their `hillab` paths.
+4. Create new tokens with `hillab token create`. Old tokens stop working.

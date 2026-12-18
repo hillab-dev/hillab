@@ -1,19 +1,19 @@
 # Yocto images and Linux boards
 
-HIL Lab builds Yocto images with [kas](https://kas.readthedocs.io), then tests them in QEMU and
-on a real board: Yocto's own `ptest` and `oeqa` runtime tests, with the same plan, records,
-diagnoses and gates as an MCU. A Linux board is a lab station like any other, except that
-writing it means a whole disk image (minutes, not seconds) and booting it goes through U-Boot,
-a kernel and a login. This page is the guide; the [plan format](plan-format.md#yocto-builds) has
-every key, and decisions [0011](decisions/0011-yocto.md) and
-[0012](decisions/0012-linux-stations.md) have the design.
+HIL Lab builds Yocto images with [kas](https://kas.readthedocs.io) and tests them in QEMU and on
+real boards. It runs Yocto's own `ptest` and `oeqa` runtime tests, with the same plan, records,
+diagnoses and gates you use for an MCU.
+
+A Linux board is a lab station like any other, with two differences. Writing it means writing a
+whole disk image, which takes minutes rather than seconds. Booting it goes through U-Boot, a
+kernel and a login. The [plan format](plan-format.md) lists every key mentioned here.
 
 The example is
-[examples/yocto-qemu](https://github.com/hillab-dev/hillab/tree/main/examples/yocto-qemu):
-`core-image-minimal` for QEMU's arm64 machine and for NXP's FRDM-IMX93, with the ptests of zlib,
-lzo and bzip2 and an SSH server. Both run nightly on the reference bench.
+[examples/yocto-qemu](https://github.com/hillab-dev/hillab/tree/main/examples/yocto-qemu). It
+builds `core-image-minimal` for QEMU's arm64 machine and for NXP's FRDM-IMX93, with the ptests of
+zlib, lzo and bzip2 and an SSH server. Both run nightly on the reference bench.
 
-## Building
+## Build an image
 
 ```yaml
 builds:
@@ -27,19 +27,24 @@ builds:
     machine: imx93-11x11-lpddr4x-frdm
 ```
 
-* A Yocto build runs `kas build` in the kas container image (pinned by digest), on a Linux
-  machine with Docker or Podman. Builds take hours the first time and minutes after: each
-  build keeps a work dir per machine, and downloads and sstate are shared by every build on
-  the machine.
-* Give Yocto builds a machine of their own if you can: a [worker](remote-agent.md) with
-  CPU and memory limits (`builds: {cpus, memory}` in its `config.yaml`), so a build doesn't
-  starve the coordinator or the machine's other users.
-* NXP's BSP (meta-imx) is under NXP's EULA: a machine builds it only if its owner accepted it
-  (`builds: {accept_licenses: [fsl-eula]}` in that machine's `config.yaml`). A plan can't
-  accept it; `hillab check` warns about kas files that need it.
-* The record keeps the kas lock and each layer's commit, so a build can be repeated.
+A Yocto build runs `kas build` in the kas container image, pinned by digest. It needs a Linux
+machine with Docker or Podman.
 
-## Testing in QEMU
+The first build takes hours. Later builds take minutes, because each build keeps a work
+directory per machine, and every build on the machine shares the downloads and sstate.
+
+If you can, give Yocto builds a machine of their own: a [worker](remote-agent.md) with CPU and
+memory limits (`builds: {cpus, memory}` in its `config.yaml`). That way a build doesn't starve
+the coordinator or anyone else using the machine.
+
+NXP's BSP (meta-imx) is covered by NXP's EULA. A machine builds it only if the machine's owner
+has accepted the EULA, with `builds: {accept_licenses: [fsl-eula]}` in that machine's
+`config.yaml`. A plan can't accept it on the owner's behalf. `hillab check` warns about kas files
+that need it.
+
+The record keeps the kas lock and each layer's commit, so you can repeat a build.
+
+## Test in QEMU
 
 ```yaml
 tests:
@@ -58,13 +63,16 @@ tests:
       qemu: { provider: qemu }
 ```
 
-`ptest` boots the image with the build's own QEMU and runs `ptest-runner` on the console; each
-package's results become cases (`ptest:zlib`, ...). `oeqa` runs Yocto's `testimage` on the
-machine that built the image. Both run where the image was built, on Linux.
+The `ptest` runner boots the image with the build's own QEMU and runs `ptest-runner` on the
+console. Each package's results become cases (`ptest:zlib`, and so on).
 
-## A Linux board in the lab
+The `oeqa` runner runs Yocto's `testimage` on the machine that built the image.
 
-A board is a station whose flash driver writes a whole image:
+Both run where the image was built, on Linux.
+
+## Add a board to the lab
+
+A Linux board is a station whose flash driver writes a whole image:
 
 ```yaml
 stations:
@@ -79,27 +87,59 @@ stations:
         power: { driver: uhubctl, hub: "1-1.3", port: 4, powers_console: false }
 ```
 
-* **The target is the Yocto machine**, so a build for that machine runs on this station.
-* **Writing it.** `fastboot`: U-Boot's fastboot over USB, for boards whose U-Boot has USB.
-  `recovery`: for boards whose U-Boot can't use USB (the FRDM-IMX93 as shipped), a small
-  recovery Linux kept in the eMMC's last blocks is started from U-Boot and writes the image over
-  a USB network link, then reads back the `.bmap`'s ranges and checks them. The recovery image is
-  built by the example (`hillab-recovery`) and written to the board once, by hand. See the
-  [inventory format](inventory-format.md) for each driver's settings.
-* **Booting it.** A power cycle, then one boot sequence for every Linux target, each step with
-  its own timeout and diagnosis: U-Boot (`bootloader_timeout`), the kernel (`kernel_timeout`
-  when QEMU starts none, `kernel_panic` at any point), a login prompt (`login_timeout`), a root
-  shell (`shell_timeout`), SSH (`ssh_unreachable`); a board that restarts mid-boot is
-  `unexpected_reset`, and a missing USB network link `network_setup_failed`. Every one is the
-  lab's, in ptest, oeqa and a pytest test's `dut.boot_to_shell()` alike: the job is `broken` and
-  retried elsewhere, never `failed`. Once the board is up, a `dut.shell` command that doesn't
-  finish (`shell_timeout`), or fails under `run_ok` (`command_failed`), is the test's: `failed`. Images log `root` in without a password (`empty-root-password`).
-* **The canary** is a known-good image: written and booted to a login prompt to qualify the
-  station, and written back after every job, so the next job starts from known software.
-* **Power** must cut the board itself (here a hub port feeding its power input), not its
-  console, which stays up through a power cycle.
+The device's `target` is the Yocto machine, so any build for that machine runs on this station.
 
-The same tests run on the board with a `lab` variant on the board's build:
+### Writing the image
+
+Two flash drivers write Linux images. The [inventory format](inventory-format.md) lists each
+driver's settings.
+
+* `fastboot` uses U-Boot's fastboot over USB. Use it for boards whose U-Boot supports USB.
+* `recovery` is for boards whose U-Boot can't use USB, such as the FRDM-IMX93 as shipped. A small
+  recovery Linux lives in the last blocks of the board's eMMC. U-Boot starts it, and it writes
+  the image over a USB network link, then reads back the ranges in the image's `.bmap` and
+  checks them. The example builds the recovery image (`hillab-recovery`). You write it to the
+  board once, by hand.
+
+### Power
+
+The power driver must cut power to the board itself, not to its console. In the example that is
+a hub port feeding the board's power input. The console stays up through a power cycle.
+
+### The canary
+
+The canary is a known-good image. HIL Lab writes it and boots it to a login prompt to qualify
+the station. It writes the canary back after every job, so the next job starts from known
+software.
+
+### How a board boots
+
+Every Linux target, board or QEMU, boots through the same sequence from power-on. Each step
+has its own timeout and its own diagnosis if it doesn't happen:
+
+| Diagnosis | What went wrong |
+| --- | --- |
+| `bootloader_timeout` | U-Boot didn't come up, or it ran but started no kernel |
+| `kernel_timeout` | No kernel started, on a target with no bootloader step (QEMU starts the kernel itself) |
+| `kernel_panic` | The kernel panicked, at any point |
+| `unexpected_reset` | The board restarted partway through booting |
+| `login_timeout` | The kernel started, but no login prompt appeared |
+| `shell_timeout` | There was a login prompt, but `root` got no shell |
+| `ssh_unreachable` | There was a shell on the console, but SSH didn't answer |
+| `network_setup_failed` | The board's USB network link didn't appear |
+
+All of these are the lab's fault, whether they happen in ptest, oeqa or a pytest test's
+`dut.boot_to_shell()`. The job is `broken` and retried on another station. It never counts as
+`failed`.
+
+Once the board is up, problems belong to the test. A `dut.shell` command that doesn't finish
+(`shell_timeout`), or that fails under `run_ok` (`command_failed`), makes the job `failed`.
+
+Images log `root` in without a password (`empty-root-password`).
+
+## Run tests on the board
+
+To run the same tests on the board, give them a `lab` variant on the board's build:
 
 ```yaml
   - id: ptest-frdm
@@ -118,26 +158,40 @@ The same tests run on the board with a `lab` variant on the board's build:
       hw: { provider: lab }
 ```
 
-* `ptest` writes the image, boots it and runs `ptest-runner` on the console, as in QEMU.
-* `oeqa` on a board runs the tests Yocto exported at build time: the build needs
-  `IMAGE_CLASSES += "testexport"` and the `do_testexport` task (see the example's
-  `kas/frdm-imx93.yml`), and the bench host runs `oe-test` against the board over SSH on its USB
-  network link. oeqa's ping test is skipped there (SSH goes through a local port forward).
-* `share_lease: true` lets consecutive tests of one run share the board: after a test passes,
-  the next one that shares and tests the same build boots the image already written, and the
-  known-good image goes back only after the last (lease reuse). A failure ends sharing; so
-  does an untrusted run. The run record counts each job's `image_writes` and
-  `known_good_writes`.
+`ptest` writes the image, boots it and runs `ptest-runner` on the console, as it does in QEMU.
 
-## The bench host
+`oeqa` on a board runs the tests Yocto exported at build time. The build needs
+`IMAGE_CLASSES += "testexport"` and the `do_testexport` task; the example's `kas/frdm-imx93.yml`
+shows how. The bench host then runs `oe-test` against the board over SSH, on the board's USB
+network link. oeqa's ping test is skipped on a board, because SSH goes through a local port
+forward.
 
-The bench host (usually a [remote agent](remote-agent.md)) needs `ssh`, and NXP's `uuu` for the
-`fastboot` driver; images are decompressed on the board. The board's USB device port appears on it as a network interface each
-time the board boots; HIL Lab only needs that interface up with an IPv6 link-local address. On
-a host managed by `systemd-networkd`, set it up once as the
-[bench guide](bench-guide.md#a-linux-boards-usb-network-link) says, or networkd may disturb the
-host's other routes (Tailscale's, for one) on every board boot.
+### Sharing a board between tests
 
-Measured on the reference bench (FRDM-IMX93 through a Beelink mini PC): a write ~30 s (U-Boot
-to recovery Linux 8 s, 1 GiB image decompressed on the board 11 s, check 1.3 s), then the image
-to a root shell in ~35 s; `ptest` of the three packages ~7.5 min, `oeqa`'s five suites ~7 s.
+Writing an image takes a while, so `share_lease: true` lets consecutive tests in one run share
+the board. After a test passes, the next test that shares and tests the same build boots the
+image that is already written. The known-good image goes back only after the last of them. This
+is called lease reuse.
+
+A failure ends the sharing, and so does an untrusted run. The run record counts each job's
+`image_writes` and `known_good_writes`.
+
+## Set up the bench host
+
+The bench host is usually a [remote agent](remote-agent.md). It needs `ssh`, plus NXP's `uuu`
+if you use the `fastboot` driver. Images are decompressed on the board, not on the host.
+
+Each time the board boots, its USB device port shows up on the host as a network interface. HIL
+Lab only needs that interface up with an IPv6 link-local address. On a host managed by
+`systemd-networkd`, set the interface up once as the [bench guide](bench-guide.md) describes.
+Otherwise networkd may disturb the host's other routes (Tailscale's, for example) every time the
+board boots.
+
+## How long it takes
+
+Measured on the reference bench, with an FRDM-IMX93 attached to a Beelink mini PC:
+
+* Writing an image takes about 30 s: 8 s from U-Boot to the recovery Linux, 11 s to decompress a
+  1 GiB image on the board, and 1.3 s to check it.
+* Booting the written image to a root shell takes about 35 s.
+* `ptest` of the three packages takes about 7.5 minutes, and oeqa's five suites about 7 s.

@@ -2,7 +2,7 @@
 
 HIL Lab drivers for a Shelly Gen2+ smart plug (Plus Plug US, Plug US Gen4, and other
 plugs with a `switch:0` and a power meter), packaged on their own, as a lab's own drivers
-would be ([decision 0021](../../docs/decisions/0021-open-drivers.md)). HIL Lab doesn't
+would be ([decision 0021](../../notes/decisions/0021-open-drivers.md)). HIL Lab doesn't
 import it. It registers two drivers in the `hillab.drivers` entry-point group:
 
 * `power.shelly`: the plug's relay as a device's power: `on`, `off`, and `cycle`, with

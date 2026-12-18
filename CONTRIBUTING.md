@@ -1,0 +1,77 @@
+# Contributing to HIL Lab
+
+Thanks for your interest in HIL Lab. Bug reports, questions, documentation fixes, new drivers
+and pull requests are all welcome.
+
+<!-- --8<-- [start:body] -->
+
+## Reporting a problem
+
+Open an issue at [github.com/hillab-dev/hillab/issues](https://github.com/hillab-dev/hillab/issues).
+The most useful reports include:
+
+- the HIL Lab version (`hillab --version`), your OS, and the boards and tools involved;
+- what you ran, what you expected, and what happened;
+- for a wrong verdict, meaning a run marked `failed` that was really the lab, or `broken` when
+  it was really the code, the run id and, if you can share it, the run's directory under
+  `results/runs/<id>/`.
+
+HIL Lab keeps results on your machine and sends nothing anywhere except what you configure,
+such as your forge and chat room, so nothing reaches us unless you send it. Console logs and
+attachments contain whatever your firmware printed. Check them for anything
+confidential before you attach them. If a report can't be public, or you've found a security
+problem, contact the maintainer directly instead of opening an issue.
+
+We'd also like to hear how setup went: how long it took to get a first hardware run passing,
+where you got stuck, and which boards, drivers or plan features you had to work around.
+
+## Setting up a development environment
+
+HIL Lab uses [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv sync --group dev
+uv run pytest                 # unit and integration tests, on fake boards and a fake QEMU
+uv run pytest -m e2e_qemu     # real west and QEMU (needs ZEPHYR_BASE and the Zephyr SDK)
+uv run ruff check . && uv run pyright
+```
+
+You don't need any hardware to work on HIL Lab. Its tests use fake drivers (`driver: fake` in
+an inventory) that keep their state in files, so tests can inject faults such as an unplugged
+board, a failed flash or a silent console.
+
+## Making a change
+
+- Keep pull requests focused on one change, and add tests for new behaviour.
+- If you change a plan, inventory or record model, regenerate the JSON Schemas with
+  `python -m hillab.plan.schema`. If you change the HTTP API, also regenerate its reference
+  with `python -m hillab.api.reference > docs/api.md`. A test checks that both are fresh.
+- Add a line under "Unreleased" in [CHANGELOG.md](https://github.com/hillab-dev/hillab/blob/main/CHANGELOG.md) for anything a user would notice.
+- New drivers can live in your own package; see [writing drivers](https://hillab.run/writing-drivers/).
+
+## Documentation
+
+The site at [hillab.run](https://hillab.run/) is built with MkDocs from `docs/`. To preview it:
+
+```sh
+uv run --group docs mkdocs serve
+```
+
+The docs name only commands and drivers that exist; `tests/unit/test_docs_claims.py` checks
+this.
+
+## Design
+
+The web UI, the static report, the docs site and the logo follow the design language in
+[DESIGN.md](https://github.com/hillab-dev/hillab/blob/main/DESIGN.md). Its tokens are in `design/tokens.css`, and `design/specimen.html`
+renders all of them. Check changes with `npx @google/design.md lint DESIGN.md`.
+
+The reasoning behind larger design choices is recorded in [`notes/`](https://github.com/hillab-dev/hillab/tree/main/notes), which the
+source code cites as "decision 00NN".
+
+<!-- --8<-- [end:body] -->
+
+## License
+
+By contributing, you agree that your contributions are licensed under the
+[Apache-2.0 license](LICENSE).

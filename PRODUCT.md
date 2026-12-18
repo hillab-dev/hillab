@@ -21,8 +21,8 @@ Secondary: teams evaluating whether to adopt HIL Lab, mostly through the docs si
 
 ## Product Purpose
 
-HIL Lab is a purpose-built hardware loop for embedded systems, MCU to Linux. It flashes
-firmware onto real boards (or QEMU and simulators), runs tests, records measurements and
+HIL Lab is continuous verification infrastructure for embedded systems, MCU to Linux. It
+builds and flashes firmware onto real boards (or QEMU and simulators), runs tests, records measurements and
 diagnoses, and tells you whether a failure is your code or the lab. It runs from the CI a team
 already has (`hillab submit`), from a laptop, or on its own with one small coordinator and no
 other services. Success: a red result can be trusted to mean the code, and lab trouble is
@@ -84,8 +84,8 @@ Project status: pre-1.0 (Phase 4, the hardware loop). Anything may change before
 - Reference bench: nRF52840 DK, nRF5340 DK, ESP32-C3, FRDM-MCXA153, FRDM-IMX93; power cuts,
   cable pulls and network cuts mid-test each reported `broken`; a 100-run soak across two labs
   (README).
-- Drill records: `docs/evidence/*.json`.
-- Design decisions 0001–0021: `docs/decisions/`.
+- Drill records: `notes/evidence/*.json`.
+- Design decisions: `notes/decisions/` (unpublished; the site doesn't link to them).
 - Do not invent: there are no customer testimonials, adoption numbers, pricing or performance
   benchmarks.
 

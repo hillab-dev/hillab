@@ -1,81 +1,40 @@
-# Running hardware tests from another CI (`hillab submit`)
+# Run hardware tests from your CI
 
-Your project may already build and test in GitHub Actions, GitLab CI or Jenkins. `hillab
-submit` lets such a job hand the hardware tests to a HIL Lab coordinator and wait for them.
-The coordinator fetches the commit itself, runs the plan on its stations, and the command exits
-with the gate's result, so the CI job passes or fails with it.
+Most teams already build and test in GitHub Actions, GitLab CI or Jenkins. You don't have to
+replace any of that to use HIL Lab. Add one step that runs `hillab submit`: it hands the
+hardware tests to a HIL Lab coordinator, follows the run, and exits with the result, so your CI
+job passes or fails with the hardware tests.
 
 ```sh
 HILLAB_TOKEN=hlt_... hillab submit --url https://ci.example.com
 ```
 
-## What you need
+The coordinator fetches the commit itself and runs the plan on its own stations. Your CI runner
+needs no boards, toolchains or checkout.
 
-- **The repo on the coordinator.** It must be one of the coordinator's repos (`config.yaml:
-  repos`). The coordinator runs the plan its config names for that repo.
-- **A token** with the `submit` and `read` scopes: `submit` starts the run, `read` follows it.
-  Limit it to the project:
+## Before you start
 
-  ```sh
-  hillab token create gh-actions -s submit -s read --project fw-app
-  ```
+You need three things:
 
-  Put it in the CI's secrets as `HILLAB_TOKEN`. On a laptop, a session from `hillab login`
-  works too, if your role is `developer` or more.
-- **The coordinator's address**, by `--url` or `HILLAB_URL`. Over the internet, put it behind
-  TLS (see [Security](security.md)).
+1. **The repo is configured on the coordinator.** It must be listed under `repos` in the
+   coordinator's `config.yaml`. The coordinator runs the plan its config names for that repo.
+2. **A token with the `submit` and `read` scopes.** `submit` starts the run and `read` lets the
+   command follow it. Limit the token to the project:
 
-## What it submits
+   ```sh
+   hillab token create gh-actions -s submit -s read --project fw-app
+   ```
 
-With no options, the command submits the commit the CI job is building:
-
-- **In GitHub Actions:** the repo from `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY`, the ref from
-  `GITHUB_REF` and the commit from `GITHUB_SHA`. The job doesn't need a checkout.
-- **Elsewhere:** the git checkout in the current directory: `origin`'s URL, the current branch
-  and `HEAD`.
-
-`--repo`, `--ref` and `--commit` override them. With `--repo` naming another repo, nothing is
-taken from the environment: give `--ref` or `--commit` too, or the coordinator runs the head of
-the repo's default branch.
-
-`--test`, `--variant`, `--only`, `--target` and `--builds-only` narrow the run, as for
-`hillab run`. A narrowed run is partial: it posts no commit status of its own.
-
-## What it can't choose
-
-The coordinator decides, never the caller:
-
-- **Trust.** A commit on one of the repo's branches or tags is trusted. Any other commit (a fork's
-  pull request head, say) is untrusted: it waits for a maintainer's approval as a fork PR does,
-  and the command exits 2. A token can't make fork code trusted.
-- **The event and trigger.** The run is recorded as submitted by the token (or person), with
-  event `submit` (`manual` until the coordinator's plans know the `submit` event).
-- **The plan.** `--plan` must name the plan the coordinator's config names; anything else is
-  refused.
-
-## Waiting and the exit code
-
-The command prints the run's id and URL, then streams its progress (jobs starting, passing,
-failing, the gates) until it finishes.
-
-| Exit code | Meaning |
-| --- | --- |
-| 0 | The run passed |
-| 1 | The run failed: a test or a gate failed |
-| 2 | The run broke (the commit couldn't be fetched, the plan is invalid), is incomplete or waits for approval; or a usage error: no credentials, a token without the scope, a repo the coordinator doesn't have |
-| 3 | `--timeout` passed, or the coordinator couldn't be reached |
-
-`--timeout 60m` stops waiting; the run itself goes on. A coordinator that is unreachable for a
-minute while waiting also exits 3. `--no-wait` prints the run and exits 0 at once.
-
-`--json` prints one envelope (schema `hillab.cli.submit/1`) at the end, with the run's id,
-URL, outcome, exit code and its record.
+   Store it in your CI's secrets as `HILLAB_TOKEN`. When you run `hillab submit` from a laptop,
+   you can use a session from `hillab login` instead, if your role is `developer` or higher.
+3. **The coordinator's address.** Pass it with `--url` or set `HILLAB_URL`. If the coordinator
+   is reachable over the internet, put it behind TLS (see [Security](security.md)).
 
 ## GitHub Actions
 
 Copy [`examples/ci/github-actions.yml`](https://github.com/hillab-dev/hillab/blob/main/examples/ci/github-actions.yml)
-to `.github/workflows/hil.yml`, then set the variable `HILLAB_URL` and the secret
-`HILLAB_TOKEN` in the repo's settings:
+to `.github/workflows/hil.yml` in your repo. Then, in the repo's settings, add a variable named
+`HILLAB_URL` and a secret named `HILLAB_TOKEN`.
 
 ```yaml
 name: hil
@@ -97,7 +56,78 @@ jobs:
           HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}
 ```
 
-Run it on pushes to your branches. For pull requests, let the coordinator watch the repo itself
-(`pull_requests: true`): it decides each PR's trust from the forge, and a fork's PR waits for
-approval. A `pull_request` workflow's `GITHUB_SHA` is a merge commit the coordinator can't
-fetch, and fork PRs don't get the token anyway.
+The job doesn't check out the code. `hillab submit` reads the repo, ref and commit from the
+variables GitHub Actions sets, and the coordinator fetches the commit.
+
+Run this workflow on pushes to your own branches. Don't use it for pull requests. In a
+`pull_request` workflow, `GITHUB_SHA` is a merge commit the coordinator can't fetch, and
+workflows for fork PRs don't get the token anyway. To test pull requests, let the coordinator
+watch the repo itself with `pull_requests: true`. It then decides each PR's trust from the
+forge, and a fork's PR waits for a maintainer's approval.
+
+## Other CI systems
+
+Outside GitHub Actions, `hillab submit` reads the git checkout in the current directory: the URL
+of `origin`, the current branch and `HEAD`. Any CI job that has a checkout, Python and the token
+can run it:
+
+```sh
+pip install hillab
+hillab submit --url "$HILLAB_URL" --timeout 60m
+```
+
+The job fails when the command exits with anything other than 0. The exit codes are listed
+[below](#exit-codes).
+
+## Choosing what to run
+
+With no options, `hillab submit` submits the commit the CI job is building:
+
+| Where | Repo | Ref | Commit |
+| --- | --- | --- | --- |
+| GitHub Actions | `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` | `GITHUB_REF` | `GITHUB_SHA` |
+| Anywhere else | `origin`'s URL | The current branch | `HEAD` |
+
+`--repo`, `--ref` and `--commit` override these. If `--repo` names a different repo, nothing is
+taken from the environment. Give `--ref` or `--commit` as well, or the coordinator runs the
+head of that repo's default branch.
+
+To run part of the plan, use `--test`, `--variant`, `--only`, `--target` and `--builds-only`.
+They work as they do for `hillab run`. A narrowed run is partial, so it posts no commit status
+of its own.
+
+## What the coordinator decides
+
+Some things are always up to the coordinator, whatever the caller asks for.
+
+The coordinator decides whether the commit is trusted. A commit on one of the repo's branches
+or tags is trusted. Any other commit, such as the head of a pull request from a fork, is
+untrusted. It waits for a maintainer's approval just as a fork PR does, and the command exits
+with 2. A token can't make fork code trusted.
+
+The run is recorded with event `submit`, as submitted by the token or person that called it.
+
+`--plan` must name the plan the coordinator's config names for the repo. Any other plan is
+refused.
+
+## Waiting and exit codes
+
+The command prints the run's id and URL, then streams its progress until the run finishes: jobs
+starting, passing and failing, then the gates.
+
+### Exit codes
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The run passed. |
+| 1 | The run failed: a test or a gate failed. |
+| 2 | The run broke (for example, the commit couldn't be fetched or the plan is invalid), is incomplete, or is waiting for approval. Also used for usage errors: no credentials, a token without the needed scope, or a repo the coordinator doesn't have. |
+| 3 | `--timeout` ran out, or the coordinator couldn't be reached. |
+
+`--timeout 60m` stops waiting after an hour, but the run itself carries on. If the coordinator is
+unreachable for a minute while the command waits, it also exits with 3.
+
+`--no-wait` prints the run and exits with 0 straight away.
+
+`--json` prints one envelope at the end, with schema `hillab.cli.submit/1`. It holds the run's
+id, URL, outcome, exit code and the run's record.

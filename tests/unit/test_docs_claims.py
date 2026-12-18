@@ -1,8 +1,8 @@
-"""The docs name only commands and drivers that exist (Phase 4 plan, M0; drift audit 8.3).
+"""The docs name only commands and drivers that exist.
 
-Scans README.md and docs/ (not the audit, decisions or plans: those are records of their time)
-for ``hillab <command> [<subcommand>]`` in code spans and blocks, and for ``driver: <name>``
-in YAML snippets, and checks each against the CLI and the driver registry.
+Scans README.md, CONTRIBUTING.md and docs/ (not the changelog: released entries are a record of
+their time) for ``hillab <command> [<subcommand>]`` in code spans and blocks, and for
+``driver: <name>`` in YAML snippets, and checks each against the CLI and the driver registry.
 """
 
 from __future__ import annotations
@@ -14,25 +14,13 @@ import pytest
 import typer.main
 
 ROOT = Path(__file__).resolve().parents[2]
-SKIP_DIRS = {"audits", "decisions", "evidence"}
-SKIP_FILES = {
-    "implementation_plan.md",
-    "phase2a_plan.md",
-    "phase2b_plan.md",
-    "phase3_plan.md",
-    "phase4_plan.md",
-    "m4_plan.md",
-    "m5_plan.md",
-    "changelog.md",
-    "hillab_specification.md",  # design: it names commands and drivers not built yet, marked so
-}
+SKIP_FILES = {"changelog.md"}
 
 
 def _doc_files() -> list[Path]:
-    files = [ROOT / "README.md"]
+    files = [ROOT / "README.md", ROOT / "CONTRIBUTING.md"]
     for p in sorted((ROOT / "docs").rglob("*.md")):
-        rel = p.relative_to(ROOT / "docs")
-        if rel.parts[0] in SKIP_DIRS or p.name in SKIP_FILES:
+        if p.name in SKIP_FILES:
             continue
         files.append(p)
     return files

@@ -1,35 +1,76 @@
 # HIL Lab on macOS
 
-Linux is the reference platform (the bench guide targets a Raspberry Pi). macOS works as a
-**coordinator** today and as a **bench host** with the caveats below. CI runs the whole test suite
-on macOS.
+A Mac works well as a coordinator and can serve as a bench host, with the gaps listed below.
+Linux is the reference platform, and the [bench guide](bench-guide.md) targets a Raspberry Pi.
+CI runs the whole test suite on macOS.
 
-## What's verified
+## What has been tested
 
 On an Apple-silicon MacBook (macOS 27), with a Raspberry Pi 4 running `hillab agent`:
 
-* `hillab daemon` with the TCP API; an agent on the Pi registering over the LAN.
-* Leasing a Pi board from the Mac: power cycle, flash, boot banner, console send/expect, reset,
-  device id (a reset-to-banner round trip takes about 1.8 s).
-* Canaries and requalification through the agent; the agent-freeze drill (see
-  [remote-agent.md](remote-agent.md)).
-* Building the firmware on the Mac and testing it on the Pi's boards: the 20-run soak (see
-  [remote-agent.md](remote-agent.md)).
-* The Unix socket: macOS limits its path to 104 bytes, so a long `--home` puts the socket under
-  `/tmp` (handled).
+- `hillab daemon` with the TCP API, and an agent on the Pi registering over the LAN.
+- Leasing a Pi board from the Mac: power cycle, flash, boot banner, console send and expect,
+  reset, and reading the device id. A reset-to-banner round trip takes about 1.8 s.
+- Canaries and requalification through the agent, and freezing the agent mid-test (see
+  [when the network fails](remote-agent.md#when-the-network-fails)).
+- Building firmware on the Mac and testing it on the Pi's boards, over a 20-run soak.
+- The Unix socket. macOS limits its path to 104 bytes, so with a long `--home` HIL Lab puts the
+  socket under `/tmp`.
 
-## Gaps, and what closes them
+## Building firmware
 
-| Gap | Today | To support it |
-| --- | --- | --- |
-| Building Zephyr firmware | Works: Zephyr SDK 1.0.1 (`west sdk install -t arm-zephyr-eabi`: the minimal bundle plus the ARM toolchain; no macOS host tools yet) and a Zephyr 4.5 west workspace; a blinky for the nRF52840 DK builds in about 8 s | With Homebrew's CMake 4, Zephyr 4.2 fails unless `ZEPHYR_TOOLCHAIN_VARIANT` is set; HIL Lab now sets it to `zephyr` for west builds when it's unset |
-| Emulated tests (QEMU) | The Zephyr SDK ships QEMU for Linux only | `brew install qemu`; HIL Lab finds `qemu-system-*` on `PATH` |
-| Stable console port names | Done: `port: usb:<serial number>` resolves through pyserial on macOS and Linux (macOS has no `/dev/serial/by-id`) | Verified on the Pi's J-Links; on a Mac with a board attached, not yet |
-| `hillab init` board detection | Linux only (reads sysfs): on a Mac `init` writes a template naming ports `usb:CHANGE-ME` and says to fill in each board's USB serial number (`python -m serial.tools.list_ports -v`) | The same detection through pyserial's port list (VID, PID, serial number): planned |
-| USB hub power (`uhubctl`) | Verified (Dec 2026, uhubctl 2.6.0, an Intel MacBook Pro on macOS 13, a VIA VL817 hub): `brew install uhubctl`, no root needed. Hubs are named from macOS's location IDs (`20-1.3`, not Linux's `1-1.3`): read them from `uhubctl`. Power really goes off, but macOS keeps the device (and its `/dev/cu.*`) while the port is off and replaces it when power returns. HIL Lab tells the new device from the old by its IORegistry id: the console reattaches to the new one after a power cycle, and `hillab lab check --wiring` passes when the device is replaced. No Linux sysfs fallback for a port stuck in enumeration | A drill on a macOS bench host |
-| Running as a service | The bench guide covers systemd only | A launchd agent (`~/Library/LaunchAgents`), with `caffeinate`/`pmset` so the Mac doesn't sleep: an agent that sleeps is a lost agent |
-| Application firewall | Off on the reference Mac | When on, allow incoming connections for the Python running the daemon or agent |
-| Port permission hints | The console's hint is platform-specific now; uhubctl's still mentions udev | Platform-specific hints everywhere |
+Zephyr builds work with Zephyr SDK 1.0.1 and a Zephyr 4.5 west workspace. Install the SDK with
+`west sdk install -t arm-zephyr-eabi`, which gives you the minimal bundle plus the ARM
+toolchain. The SDK has no macOS host tools yet. A blinky for the nRF52840 DK builds in about
+8 s.
 
-Probes and flash tools: SEGGER J-Link and `nrfutil` have macOS (arm64) builds; `nrfjprog` does
-not (Nordic deprecated it; use `nrfutil`). `esptool` and `pyocd` are Python and work.
+With Homebrew's CMake 4, Zephyr 4.2 fails unless `ZEPHYR_TOOLCHAIN_VARIANT` is set. When it's
+unset, HIL Lab sets it to `zephyr` for west builds.
+
+For emulated tests, install QEMU with `brew install qemu`. The Zephyr SDK ships QEMU for Linux
+only. HIL Lab finds `qemu-system-*` on `PATH`.
+
+## Probes and flash tools
+
+SEGGER J-Link and `nrfutil` have macOS (arm64) builds. `nrfjprog` does not, since Nordic has
+deprecated it; use `nrfutil`. `esptool` and `pyocd` are Python and work on macOS.
+
+## A Mac as a bench host
+
+### Console ports
+
+macOS has no `/dev/serial/by-id`. Name console ports with `port: usb:<serial number>` instead,
+which resolves through pyserial on macOS and Linux. This has been tested with the Pi's J-Links,
+but not yet on a Mac with a board attached.
+
+`hillab init` can't detect boards on a Mac, because its detection reads Linux sysfs. On a Mac it
+writes a template that names ports `usb:CHANGE-ME` and tells you to fill in each board's USB
+serial number. List them with `python -m serial.tools.list_ports -v`. Detection through
+pyserial's port list (VID, PID, serial number) is planned.
+
+### USB hub power
+
+`uhubctl` works on macOS. It was tested with uhubctl 2.6.0 on an Intel MacBook Pro running
+macOS 13, with a VIA VL817 hub. Install it with `brew install uhubctl`; it needs no root.
+
+- Hubs are named from macOS's location IDs (`20-1.3`, not Linux's `1-1.3`). Read the names
+  from `uhubctl`.
+- Power really goes off, but macOS keeps the device (and its `/dev/cu.*`) while the port is off,
+  and replaces it when power returns. HIL Lab tells the new device from the old one by its
+  IORegistry id. The console reattaches to the new device after a power cycle, and
+  `hillab lab check --wiring` passes when the device is replaced.
+- There is no equivalent of the Linux sysfs fallback for a port stuck in enumeration.
+
+### Application firewall
+
+The firewall was off on the reference Mac. If yours is on, allow incoming connections for the
+Python that runs the daemon or agent.
+
+## Known gaps
+
+- No power or cable drill has been run on a macOS bench host yet.
+- The bench guide covers running as a service with systemd only. On a Mac you'd need a launchd
+  agent (`~/Library/LaunchAgents`), plus `caffeinate` or `pmset` so the Mac doesn't sleep. An
+  agent that sleeps is a lost agent.
+- Permission hints are only partly platform-specific. The console's hint is right for macOS,
+  but uhubctl's still mentions udev.
