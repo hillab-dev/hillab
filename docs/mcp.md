@@ -5,35 +5,66 @@ and read why a test failed. It serves the coordinator's API as
 [MCP](https://modelcontextprotocol.io) tools over stdio. Each tool makes one API call. The
 server keeps no state of its own apart from the station leases it takes.
 
-Install it with the `mcp` extra:
+It needs the `mcp` extra. With uv, the agent can start it straight from `uvx`, with nothing to
+install; with pip, install the extra first:
 
-```sh
-pip install 'hillab[mcp]'
-```
+=== "uv"
+
+    Nothing to install: the configurations below use `uvx --from "hillab[mcp]" hillab mcp`.
+
+=== "pip"
+
+    ```sh
+    pipx install "hillab[mcp]"
+    ```
 
 ## Connect an agent
 
 On the coordinator's own machine, the server talks to the daemon over its Unix socket, the same
 way the CLI does:
 
-```json
-{ "mcpServers": { "hillab": { "command": "hillab", "args": ["mcp"] } } }
-```
+=== "uv"
+
+    ```json
+    { "mcpServers": { "hillab": { "command": "uvx", "args": ["--from", "hillab[mcp]", "hillab", "mcp"] } } }
+    ```
+
+=== "pip"
+
+    ```json
+    { "mcpServers": { "hillab": { "command": "hillab", "args": ["mcp"] } } }
+    ```
 
 From another machine, point it at the daemon's TCP API (behind your TLS proxy) and give it a
 token:
 
-```json
-{
-  "mcpServers": {
-    "hillab": {
-      "command": "hillab",
-      "args": ["mcp", "--url", "https://ci.example.com"],
-      "env": { "HILLAB_TOKEN": "..." }
+=== "uv"
+
+    ```json
+    {
+      "mcpServers": {
+        "hillab": {
+          "command": "uvx",
+          "args": ["--from", "hillab[mcp]", "hillab", "mcp", "--url", "https://ci.example.com"],
+          "env": { "HILLAB_TOKEN": "..." }
+        }
+      }
     }
-  }
-}
-```
+    ```
+
+=== "pip"
+
+    ```json
+    {
+      "mcpServers": {
+        "hillab": {
+          "command": "hillab",
+          "args": ["mcp", "--url", "https://ci.example.com"],
+          "env": { "HILLAB_TOKEN": "..." }
+        }
+      }
+    }
+    ```
 
 Create the token with:
 

@@ -8,7 +8,7 @@ tests:
 * `listen` watches 360 ticks (3 min), long enough to walk to the bench and pull a cable
   (`tests/bench/net_drill_guided.py`, `tests/bench/unplug_guided.py`).
 
-Bench host: `pip install 'hillab[pyocd]'`, `pyocd pack install mcxa153`, and on Linux the
+Bench host: `uv tool install 'hillab[pyocd]'` (or `pipx install 'hillab[pyocd]'`), `pyocd pack install mcxa153`, and on Linux the
 CMSIS-DAP udev rule in [docs/bench-guide.md](../../docs/bench-guide.md). A station:
 
 ```yaml

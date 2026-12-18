@@ -28,7 +28,9 @@ def mcp(
     try:
         import mcp as _sdk  # noqa: F401
     except ImportError as e:
-        typer.echo("hillab mcp needs the mcp extra: pip install 'hillab[mcp]'", err=True)
+        from hillab.util.install import extra_hint
+
+        typer.echo(f"hillab mcp {extra_hint('mcp')}", err=True)
         raise typer.Exit(2) from e
     from hillab.integrations.mcp import serve
     from hillab.sched.client import DaemonClient

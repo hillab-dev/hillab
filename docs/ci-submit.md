@@ -36,25 +36,49 @@ Copy [`examples/ci/github-actions.yml`](https://github.com/hillab-dev/hillab/blo
 to `.github/workflows/hil.yml` in your repo. Then, in the repo's settings, add a variable named
 `HILLAB_URL` and a secret named `HILLAB_TOKEN`.
 
-```yaml
-name: hil
-on:
-  push:
-    branches: [main]
-jobs:
-  hil:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install hillab
-      - run: hillab submit --timeout 60m
-        env:
-          HILLAB_URL: ${{ vars.HILLAB_URL }}
-          HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}
-```
+=== "uv"
+
+    ```yaml
+    name: hil
+    on:
+      push:
+        branches: [main]
+    jobs:
+      hil:
+        runs-on: ubuntu-latest
+        timeout-minutes: 90
+        steps:
+          - uses: astral-sh/setup-uv@v5
+          - run: uvx hillab submit --timeout 60m
+            env:
+              HILLAB_URL: ${{ vars.HILLAB_URL }}
+              HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}
+    ```
+
+=== "pip"
+
+    ```yaml
+    name: hil
+    on:
+      push:
+        branches: [main]
+    jobs:
+      hil:
+        runs-on: ubuntu-latest
+        timeout-minutes: 90
+        steps:
+          - uses: actions/setup-python@v5
+            with:
+              python-version: "3.12"
+          - run: pip install hillab
+          - run: hillab submit --timeout 60m
+            env:
+              HILLAB_URL: ${{ vars.HILLAB_URL }}
+              HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}
+    ```
+
+To run the same HIL Lab version every time, pin it: `uvx hillab@0.17.0 submit`, or
+`pip install hillab==0.17.0`.
 
 The job doesn't check out the code. `hillab submit` reads the repo, ref and commit from the
 variables GitHub Actions sets, and the coordinator fetches the commit.
@@ -68,13 +92,24 @@ forge, and a fork's PR waits for a maintainer's approval.
 ## Other CI systems
 
 Outside GitHub Actions, `hillab submit` reads the git checkout in the current directory: the URL
-of `origin`, the current branch and `HEAD`. Any CI job that has a checkout, Python and the token
-can run it:
+of `origin`, the current branch and `HEAD`. Any CI job that has a checkout, uv or Python, and the
+token can run it:
 
-```sh
-pip install hillab
-hillab submit --url "$HILLAB_URL" --timeout 60m
-```
+=== "uv"
+
+    ```sh
+    uvx hillab submit --url "$HILLAB_URL" --timeout 60m
+    ```
+
+=== "pip"
+
+    ```sh
+    pip install hillab
+    hillab submit --url "$HILLAB_URL" --timeout 60m
+    ```
+
+If the project [pins HIL Lab](install.md#pin-hil-lab-in-your-project) in its own
+`pyproject.toml`, use `uv run hillab submit` instead, so CI runs the pinned version.
 
 The job fails when the command exits with anything other than 0. The exit codes are listed
 [below](#exit-codes).

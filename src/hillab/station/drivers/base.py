@@ -6,6 +6,7 @@ A driver implements one capability with a small, typed interface. Drivers raise
 
 from __future__ import annotations
 
+import os
 import re
 import shlex
 import subprocess
@@ -155,9 +156,16 @@ def default_exec(argv: Sequence[str], timeout: float) -> ExecResult:
     Rather than wait for it, it is abandoned after ``KILL_GRACE_S``: a background thread reaps
     it whenever it exits, and the caller gets ``tool_timeout`` now.
     """
+    argv = list(argv)
+    if argv and os.sep not in argv[0]:
+        # on PATH, else next to HIL Lab's own Python: a uv tool or pipx install keeps its
+        # extras' commands (pyocd) there, off PATH
+        from hillab.util.tools import tool
+
+        argv[0] = tool(argv[0])
     try:
         proc = subprocess.Popen(
-            list(argv),
+            argv,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

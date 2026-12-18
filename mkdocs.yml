@@ -32,6 +32,7 @@ nav:
   - Home: index.md
   - Get started:
       - Quickstart: quickstart.md
+      - Install HIL Lab: install.md
       - How HIL Lab works: concepts.md
       - Writing a hardware test: writing-tests.md
   - Platforms:

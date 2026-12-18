@@ -219,8 +219,10 @@ class Ppk2Meter(_Meter):
         try:
             from ppk2_api.ppk2_api import PPK2_API  # pyright: ignore[reportMissingImports]
         except ImportError as e:
+            from hillab.util.install import extra_hint
+
             raise DriverError(
-                "the ppk2 meter needs ppk2-api: pip install 'hillab[hardware]'",
+                f"the ppk2 meter needs ppk2-api: it {extra_hint('hardware')}",
                 code="tool_missing",
             ) from e
         return PPK2_API
@@ -455,8 +457,10 @@ class Ina219Meter(_Meter):
         try:
             from smbus2 import SMBus  # pyright: ignore[reportMissingImports]
         except ImportError as e:
+            from hillab.util.install import extra_hint
+
             raise DriverError(
-                "the ina219 meter needs smbus2: pip install 'hillab[hardware]'",
+                f"the ina219 meter needs smbus2: it {extra_hint('hardware')}",
                 code="tool_missing",
             ) from e
         try:

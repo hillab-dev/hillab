@@ -17,9 +17,18 @@ It talks to the plug's local RPC API over HTTP: no cloud account, no app.
 
 On the host whose agent serves the station (the coordinator doesn't need it):
 
+With uv, add it to HIL Lab's tool environment:
+
 ```sh
-uv pip install /path/to/examples/driver-shelly     # or pip install, into the agent's venv
+uv tool install "hillab[hardware]" --with /path/to/examples/driver-shelly
 hillab lab drivers                               # lists power.shelly and meter.shelly
+```
+
+With pipx:
+
+```sh
+pipx inject hillab /path/to/examples/driver-shelly
+hillab lab drivers
 ```
 
 Restart the agent so it reports the new drivers to the coordinator.
