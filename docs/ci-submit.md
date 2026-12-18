@@ -241,11 +241,14 @@ starting, passing and failing, then the gates.
 | --- | --- |
 | 0 | The run passed. |
 | 1 | The run failed: a test or a gate failed. |
-| 2 | The run ended in `error` (for example, the commit couldn't be fetched or the plan is invalid), is `incomplete`, or is waiting for approval. Also used for usage errors: no credentials, a token without the needed scope, or a repo the coordinator doesn't have. |
-| 3 | `--timeout` ran out, or the coordinator couldn't be reached. |
+| 2 | The run ended in `error` (for example, the commit couldn't be fetched or the plan is invalid). Also used for usage errors: no credentials, a token without the needed scope, or a repo the coordinator doesn't have. |
+| 3 | The run is `incomplete`: the only failures were the lab's, so it proves nothing either way. |
+| 4 | No result yet: `--timeout` ran out, the coordinator couldn't be reached, or the run waits for approval. |
+
+These are the codes `hillab run` uses too, with 4 added for a run still going.
 
 `--timeout 60m` stops waiting after an hour, but the run itself carries on. If the coordinator is
-unreachable for a minute while the command waits, it also exits with 3.
+unreachable for a minute while the command waits, it also exits with 4.
 
 `--no-wait` prints the run and exits with 0 straight away.
 

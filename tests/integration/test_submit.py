@@ -86,6 +86,15 @@ def test_a_failing_run_exits_1(coordinator, token, repo, monkeypatch):
     assert "FAIL test:unit" in r.output
 
 
+def test_submit_and_run_give_an_outcome_the_same_exit_code():
+    from hillab.cli.run import _exit_code
+    from hillab.cli.submit import OUTCOME_EXIT
+
+    for outcome in ("passed", "failed", "error", "incomplete"):
+        assert OUTCOME_EXIT[outcome] == _exit_code(outcome), outcome
+    assert OUTCOME_EXIT["awaiting_approval"] == 4  # no result yet, as a timeout
+
+
 def test_a_broken_run_exits_2(coordinator, token, repo):
     r = submit(url_of(coordinator), "--repo", str(repo), "--commit", "0" * 40)
     assert r.exit_code == 2, r.output
@@ -110,16 +119,16 @@ def test_no_wait_returns_at_once(coordinator, token, repo):
     assert data["run_id"] and "outcome" not in data
 
 
-def test_timeout_exits_3(coordinator, token, repo):
+def test_timeout_exits_4(coordinator, token, repo):
     coordinator.max_runs = 0  # the run stays queued
     r = submit(url_of(coordinator), "--repo", str(repo), "--timeout", "1s")
-    assert r.exit_code == 3, r.output
+    assert r.exit_code == 4, r.output
     assert "timed out" in r.output
 
 
-def test_an_unreachable_coordinator_exits_3(token, repo):
+def test_an_unreachable_coordinator_exits_4(token, repo):
     r = submit(f"http://127.0.0.1:{free_port()}", "--repo", str(repo))
-    assert r.exit_code == 3, r.output
+    assert r.exit_code == 4, r.output
     assert "unreachable" in r.output
 
 
@@ -205,7 +214,7 @@ def test_a_submit_never_chooses_trust(coordinator, token, repo, home):
     git(repo, "update-ref", "refs/pull/3/head", sha)
 
     r = submit(url_of(coordinator), "--repo", str(repo), "--commit", sha, "--json")
-    assert r.exit_code == 2, r.output
+    assert r.exit_code == 4, r.output
     data = json.loads(r.stdout)["data"]
     assert data["outcome"] == "awaiting_approval" and data["trust"] == "untrusted"
     assert ResultsTree(home.results).read_run(data["run_id"]).trust == "untrusted"

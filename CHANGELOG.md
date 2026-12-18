@@ -90,6 +90,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- `hillab submit`'s exit codes match `hillab run`'s: an `incomplete` run exits 3 (was 2), and a
+  timeout, an unreachable coordinator or a run waiting for approval exits 4 (was 3, or 2 for
+  approval). A CI job that tells these apart needs updating.
 - The `probe-rs` flash driver is no longer experimental: it flashes the reference bench's
   nRF52840 DK and nRF5340 DK.
 - A plan variant no longer takes `machine:`. Nothing read it; a plan that sets it now fails

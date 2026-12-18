@@ -108,13 +108,15 @@ job can act on it.
 
 ### `hillab submit`
 
+The same codes, with one more for a run that has no result yet:
+
 | Code | Meaning |
 | --- | --- |
 | `0` | The run passed. Also what `--no-wait` exits with once the run is queued |
 | `1` | The run failed: a test or a gate failed |
-| `2` | The run ended in `error` (for example, the commit couldn't be fetched or the plan is invalid), is `incomplete`, or is waiting for approval. Also a usage error: no credentials, a token without the needed scope, or a repo the coordinator doesn't have |
-| `3` | `--timeout` ran out, or the coordinator couldn't be reached. The run itself carries on |
+| `2` | The run ended in `error` (the commit couldn't be fetched, the plan is invalid), or a usage error: no credentials, a token without the needed scope, or a repo the coordinator doesn't have |
+| `3` | The run is incomplete: the only failures were the lab's |
+| `4` | No result yet: `--timeout` ran out, the coordinator couldn't be reached, or the run waits for approval. The run itself carries on |
 
-The two commands give an incomplete run different codes: `3` from `hillab run`, `2` from
-`hillab submit`. [Running from your CI](ci-submit.md#exit-codes) explains how `hillab submit`
+[Running from your CI](ci-submit.md#exit-codes) explains how `hillab submit`
 waits.
