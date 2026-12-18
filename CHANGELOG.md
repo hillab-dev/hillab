@@ -17,6 +17,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - Design decisions, phase plans, the specification, audits and drill evidence moved from
   `docs/` to `notes/` and are no longer published on the site. The early-adopter page is
   folded into "Running a lab", and the demo runbook moved to `tests/bench/demo.md`.
+- A glossary (Reference, Glossary) defines every term the docs use, grouped by topic, with
+  the status words for jobs, runs and stations.
 
 ## 0.17.0 (Jigworks is now HIL Lab; Phase 4 M0 to M6)
 

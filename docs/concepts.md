@@ -2,7 +2,7 @@
 
 This page introduces the handful of ideas the rest of the documentation builds on. Read it
 once before setting up a lab or writing a plan; the [quickstart](quickstart.md) is enough to
-get your first test running.
+get your first test running. The [glossary](glossary.md) defines every term in one place.
 
 ## The plan and the inventory
 
