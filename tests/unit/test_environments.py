@@ -107,6 +107,48 @@ def test_zephyr_lock_and_key(workspace):
     assert envs.zephyr_ambient(ws, freeze(rev)).key != amb.key  # requirements are in it
 
 
+# Keys of known locks, as HIL Lab has always computed them. A key names a cached environment and
+# is kept in records and in ``envs/locks``; if one of these changes, every cached environment and
+# every recorded key stops matching.
+ZEPHYR_LOCK = {
+    "version": "4.5.0",
+    "sdk": "1.0.1",
+    "requirements": "0123456789abcdef",
+    "projects": {
+        "zephyr": {
+            "url": "https://github.com/zephyrproject-rtos/zephyr",
+            "revision": "a" * 40,
+            "path": "zephyr",
+        },
+        "hal_nordic": {
+            "url": "https://github.com/zephyrproject-rtos/hal_nordic",
+            "revision": "b" * 40,
+            "path": "modules/hal/nordic",
+        },
+    },
+}
+IDF_LOCK = {
+    "version": "6.1.1",
+    "commit": "c" * 40,
+    "tools": "fedcba9876543210",
+    "requirements": "00112233aabbccdd",
+}
+
+
+def test_known_locks_keep_their_keys():
+    assert envs.key_of("zephyr", ZEPHYR_LOCK) == "8ce8a58820154cc2"
+    assert envs.key_of("esp-idf", IDF_LOCK) == "a1b43db8f4df1af8"
+
+
+def test_an_environment_record_keeps_its_format():
+    rec = envs.Ambient("esp-idf", Path("/opt/esp-idf"), IDF_LOCK).record("v6.1")
+    assert rec.model_dump_json() == (
+        '{"kind":"esp-idf","key":"a1b43db8f4df1af8","source":"ambient","path":"/opt/esp-idf",'
+        '"wanted":"v6.1","lock":{"version":"6.1.1","commit":"' + "c" * 40 + '",'
+        '"tools":"fedcba9876543210","requirements":"00112233aabbccdd"}}'
+    )
+
+
 def test_zephyr_as_the_manifest_repository(tmp_path):
     """west init's default layout: Zephyr is the manifest repo, so not in the frozen projects."""
     ws = tmp_path / "ws"
