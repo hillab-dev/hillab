@@ -48,6 +48,14 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   formats can be added by any installed package, under the `hillab.reporters` entry point group.
 - A flash or console driver can give `dut.shell` its own way to the board (adb, telnet) with a
   `shell_transport()` method. It comes before SSH and the console, which are chosen as before.
+- A plug-in from another package takes settings under `plugins:` in `config.yaml`, keyed by its
+  name. It declares them with a pydantic `Settings` model and reads them with
+  `config.plugin_settings(name)`. A bad value, a key the model doesn't have, settings for a
+  plug-in without `Settings`, or an entry for a plug-in that isn't installed stops `config.yaml`
+  loading, with the error at `plugins.<name>.<key>`. An entry for a plug-in `HILLAB_PLUGINS`
+  leaves out isn't checked. HIL Lab's own plug-ins keep their sections, so existing
+  `config.yaml` files mean the same. `hillab extensions --json` says whether each plug-in has
+  `Settings` and an entry.
 
 ### Changed
 

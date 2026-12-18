@@ -46,13 +46,76 @@ A plug-in is active when it is installed and `configured(config)` returns true. 
 parsed `config.yaml`. HIL Lab's own plug-ins return true when their section is present, so
 `publish` is active when a repo has a `forge:` or there are `notify:` rooms.
 
-`config.yaml` refuses keys it doesn't know, so a plug-in from another package can't add a section
-to it. Read your settings from the environment or a file of your own, and return false from
-`configured()` when they're missing. If `configured()` raises, the plug-in is treated as off and
-the error is logged.
+A plug-in from another package gets an entry under `plugins:` in `config.yaml`, named after the
+plug-in ([settings](#settings)). Return true when that entry is there. If `configured()` raises,
+the plug-in is treated as off and the error is logged.
 
 The `HILLAB_PLUGINS` environment variable limits which plug-ins load: `none`, or a
 comma-separated list of names.
+
+### Settings
+
+A plug-in that takes settings declares them as a pydantic model named `Settings`. The lab writes
+them under `plugins:`, keyed by the plug-in's name:
+
+```yaml
+plugins:
+  pager:
+    url: https://pager.example.com/api
+    token: env:PAGER_TOKEN
+```
+
+```python
+import httpx
+from pydantic import BaseModel, ConfigDict
+
+from hillab.home import resolve_secret
+
+
+class Pager:
+    name = "pager"
+
+    class Settings(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        url: str
+        token: str | None = None
+        outcomes: list[str] = ["failed", "broken"]
+
+    def configured(self, config) -> bool:
+        return "pager" in config.plugins
+
+    def after_run(self, config, root, run) -> None:
+        settings = config.plugin_settings("pager")
+        if run.outcome not in settings.outcomes:
+            return
+        headers = {"Authorization": f"Bearer {resolve_secret(settings.token)}"}
+        httpx.post(settings.url, json={"run": run.run_id}, headers=headers)
+
+
+plugin = Pager()
+```
+
+`config.plugin_settings(name)` returns the entry as your `Settings`, with the defaults filled in.
+It returns `None` when `config.yaml` has no entry for the plug-in.
+
+When `config.yaml` loads, HIL Lab checks each entry against its plug-in's `Settings`. A wrong
+type, a missing setting or a key the model doesn't have stops it loading, and the error names
+the setting: `plugins.pager.url: Field required`. Extra keys are allowed only if the model sets
+`extra="allow"`. Two other kinds of entry are errors:
+
+* an entry for a plug-in that isn't installed. The error lists the plug-ins that are.
+* settings for a plug-in that has no `Settings`. An empty entry such as `runlog: {}` is fine,
+  and is how a plug-in without settings can be turned on.
+
+An entry for a plug-in that `HILLAB_PLUGINS` leaves out, or that failed to load, isn't checked,
+so the same `config.yaml` works with and without the plug-in.
+
+HIL Lab doesn't read `env:NAME` for you, since it can't tell which settings are secrets. Pass a
+secret setting through `hillab.home.resolve_secret()`, which reads `env:NAME` from the
+environment and returns anything else as written.
+
+HIL Lab's own plug-ins keep their own sections (`audit:`, `auth:`, `secrets:` and the others)
+and have no entry under `plugins:`.
 
 ### Hooks
 
