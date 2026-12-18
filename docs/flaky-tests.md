@@ -21,7 +21,7 @@ A few rules decide what counts as evidence:
 
 * A test that passes on a retry (`retries:`) is flaky on its own. It is stored as
   `retried_pass`.
-* `broken` results never count. They are about the lab, not the test.
+* `broken` results never count, because they say nothing about the code.
 * A run from a working tree with uncommitted changes doesn't count. Its code isn't the
   commit's code.
 * Suites are judged case by case as well. This covers ptest, oeqa, pytest, twister and JUnit
@@ -71,4 +71,4 @@ can see it next to them, and it never changes a gate.
 A board that won't flash, a stuck hub port or a dropped link to an agent produces a `broken`
 result. HIL Lab retries the job on another station and counts the fault against the station
 (for board and bench faults) or the agent (for link faults), not against the test. See
-[station states](inventory-format.md).
+[station states](inventory-format.md#station-states).

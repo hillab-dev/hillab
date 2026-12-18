@@ -37,14 +37,16 @@ A fuller example with three boards is
 HIL Lab looks for the inventory in this order:
 
 1. The `--inventory` option.
-2. `inventory:` in `config.yaml`.
-3. `./lab/`.
+2. `inventory:` in `config.yaml` (a relative path is relative to the home).
+3. A `lab/` directory next to the plan.
 
-It loads every `*.yaml` file in the directory.
+It loads every `*.yaml` and `*.yml` file in the directory. A coordinator also adds the stations
+of every agent registered with it.
 
 ## Stations and devices
 
-The top level of a file has `lab`, the lab's name, and `stations`. The coordinator may also write
+The top level of a file has `lab`, the lab's name (required), `stations`, and optionally
+`schema_version`, which is `"1"`. The coordinator may also write
 an `agent` entry into files it keeps for a registered agent; you don't write that yourself.
 
 A station's id is qualified by its lab, so `nrf52-a` above is `oakland-bench/nrf52-a`.
@@ -54,7 +56,7 @@ A station's id is qualified by its lab, so `nrf52-a` above is `oakland-bench/nrf
 | `id` | The station's id (required) |
 | `host` | The bench host it's wired to |
 | `labels` | Labels that plans select on, such as `board`, `rev` or `radio` |
-| `canary` | `image`, `expect` and `timeout`: a known-good image and the console text that shows it booted. `image` is relative to the inventory file |
+| `canary` | `image`, `expect` and `timeout` (default `30s`): a known-good image and the console text that shows it booted. `image` is relative to the inventory file |
 | `devices` | One or more devices (required) |
 | `instruments` | Bench instruments, such as meters (see [Instruments](#instruments)) |
 
@@ -64,7 +66,7 @@ A station's id is qualified by its lab, so `nrf52-a` above is `oakland-bench/nrf
 | `target` | The build target it runs, such as `nrf52840dk/nrf52840` (required) |
 | `serial` | The probe's serial number, passed to flash drivers |
 | `labels` | Labels of its own, merged over the station's |
-| `power`, `flash`, `console`, `gpio` | Each names a driver and its settings (see [Drivers](#drivers)) |
+| `power`, `flash`, `console`, `gpio` | Each names a driver and its settings (see [Drivers](#drivers)). A device without `power` or `flash` gets the `none` driver for it |
 | `allow_protection_writes` | Let images write debug-lock, option-byte or eFuse settings |
 | `forward` | TCP ports a lease holder may reach (see [Forwarding ports](#forwarding-ports)) |
 
@@ -75,6 +77,7 @@ labels you write, every device also has:
 
 - `target`, its build target;
 - `lab`, the station's lab;
+- the lab's `labels` from the coordinator's `labs:` config;
 - `chip`, for a device flashed with `esptool`, taken from the driver's `chip` setting unless
   it is `auto`. ESP-IDF builds find their boards by this label;
 - `gpio: "true"` if it has `gpio` lines;
@@ -84,7 +87,8 @@ labels you write, every device also has:
 ### Identifying the board
 
 A record's `dut_id` is read from the board itself when the flash driver can do that: the nRF
-FICR through `nrfjprog`, or an ESP32's eFuse MAC. Otherwise it is the probe serial.
+FICR through `nrfutil` or `nrfjprog` (with the `west` driver's `nrfutil`, `jlink` or
+`nrfjprog` runner), or an ESP32's eFuse MAC. Otherwise it is the probe serial.
 
 ### Protection writes
 
@@ -134,7 +138,7 @@ and still catch typos.
 | flash | `esptool` | `port` (see [Serial ports](#serial-ports)), `chip` (default `auto`), `baud`, `offset` (default `0x0`) |
 | flash | `pyocd` | `target`. `serial` comes from the device |
 | flash | `probe-rs` | Experimental: not yet run on the reference bench. Flashes J-Link, CMSIS-DAP (MCU-Link, DAPLink) and ST-Link probes through the [probe-rs](https://probe.rs) CLI. It flashes an ELF, HEX or BIN (a BIN needs `base_address`), verifies it and resets. Settings: `chip`, probe-rs's name for it from `probe-rs chip list` (`nRF52840_xxAA`, `nRF5340_xxAA`, `MCXA153`); `probe`, as `VID:PID:serial` (default: the device's `serial`, found in `probe-rs list`); `protocol`, `swd` (default) or `jtag`; `speed` in kHz; `connect_under_reset`; `base_address`; `allow_erase_all`, default false, which lets probe-rs unlock a protected chip by erasing all of it. An nRF5340 DK needs `allow_erase_all`, since it locks itself again on every reset. An image too big for the chip's memory is `bad_image`, the code's fault. Needs `probe-rs` on the bench host |
-| flash | `fastboot` | Experimental: never run on a board. For Linux boards whose U-Boot speaks fastboot, such as NXP i.MX. It stops U-Boot's autoboot on the station's console, runs `fastboot <gadget>` and writes the eMMC with NXP's `uuu`. Settings: `usb`, uuu's USB path from `uuu -lsusb`, to pick the board; `gadget`, U-Boot's USB controller (default 0); `mmc` (default 0); `bootloader` (default false), which also writes `imx-boot` to the eMMC's `boot0` and boots from it, and a broken U-Boot then needs serial download by hand; `timeout` (default 900); `device_timeout` (default 30). Needs `uuu` and its udev rule (`uuu -udev`) |
+| flash | `fastboot` | Experimental: never run on a board. For Linux boards whose U-Boot speaks fastboot, such as NXP i.MX. It stops U-Boot's autoboot on the station's console, runs `fastboot <gadget>` and writes the eMMC with NXP's `uuu`. Settings: `usb`, uuu's USB path from `uuu -lsusb`, to pick the board; `gadget`, U-Boot's USB controller (default 0); `mmc` (default 0); `bootloader` (default false), which also writes `imx-boot` to the eMMC's `boot0` and boots from it, and a broken U-Boot then needs serial download by hand; `timeout` (default 900); `device_timeout` (default 30); `uuu`, the tool's path (default `uuu`). Needs `uuu` and its udev rule (`uuu -udev`) |
 | flash | `recovery` | For Linux boards whose U-Boot has no USB. It stops U-Boot on the station's console, starts the recovery Linux (`hillab-recovery`, see `examples/yocto-qemu`) from the eMMC's last blocks, writes the disk image over SSH on its USB network link, then checks the `.bmap`'s ranges. Settings: `usb`, the bench host's USB path of the board's device port, such as `1-1.2`; `recovery_block`, the first 512-byte block of the recovery FIT on the eMMC (images that would reach it are refused); `recovery_blocks`, the blocks U-Boot reads (default `0x30000`); `mmc` (default 0); `device` (default `/dev/mmcblk0`); `timeout` (default 900). Needs `ssh` |
 | flash | `none` | No flashing. Any attempt to flash or erase is refused as not supported |
 | console | `serial` | `port` (see [Serial ports](#serial-ports)), `baud` (default 115200), `dtr` and `rts` (bool: the levels those lines are set to when the port opens; set both to false to keep an ESP32 board's auto-reset circuit quiet) |

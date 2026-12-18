@@ -28,7 +28,7 @@ station's drivers. Through the tunnel:
 ## Set up an agent
 
 Coordinator and agents must run the same HIL Lab version. The agent protocol changes between
-versions, and a coordinator refuses an agent that speaks another.
+versions, and a coordinator refuses an agent that speaks another protocol.
 
 The agent opens its stations' drivers itself, so install any driver package (an outside one,
 like `examples/driver-shelly`) on the agent's host, not the coordinator's. The agent tells the
@@ -160,8 +160,9 @@ On a second bench host, an Orange Pi 5 with an NXP FRDM-MCXA153 reached over Tai
 496.8 ms measured on the Orange Pi itself.
 
 The cost is 250 ms of extra latency on every console answer. Timing that needs to be more
-precise than that, or that isn't on the console, needs agent-side primitives (`wait_edge`,
-`sample`). Those aren't built yet.
+precise, or that isn't on the console, can use calls that run on the agent: GPIO's `set` and
+`wait_edge`, which return times on the bench host's clock, and a meter's `sample` (see
+[the inventory format](inventory-format.md#gpio)).
 
 ## Workers
 

@@ -133,10 +133,12 @@ the image, by the tool's name. The time limit is the build's `timeout`.
 How the exit code counts:
 
 - `0`: the build passed. HIL Lab collects the artifacts and measures the size.
-- `127` (command not found): the build is `broken` with `build_tool_missing`, not `failed`.
-  The machine is missing the tool, which isn't the code's fault.
+- `127` (command not found): the build is `broken` with `build_tool_missing`. The machine is
+  missing the tool, which isn't the code's fault.
 - Anything else: the build `failed` with `build_failed`, and the first error line of the log
   in its message.
+
+A build that runs past its `timeout` is stopped and `failed` with `build_timeout`.
 
 ## Artifacts
 
@@ -250,16 +252,15 @@ class VendorSdk:
 
 and on the build system, `environment_kind = VendorSdk()`.
 
-Zephyr's kind has more methods, all optional: to build a missing environment, to pick the SDK
-a host build gets, and to check a container image's SDK. They're described on
+Zephyr's kind has more methods, all optional: `make` to build a missing environment, one to
+pick the SDK a host build gets, and one to check a container image's SDK. They're described on
 `hillab.build.environments.EnvironmentKind`, and a kind of your own doesn't need them.
 
 For each build, HIL Lab uses the ambient environment when the plan names none. When it names
 one, the build gets the first that matches among the ambient one, those adopted with
 `hillab env adopt <path>`, and those HIL Lab built. If none matches, the run doesn't start,
 and the message says what the plan wanted and what is there. HIL Lab can build missing Zephyr
-and ESP-IDF environments; a system from a package can't yet, so a missing one has to be
-adopted.
+and ESP-IDF environments. A kind without `make` can't, so a missing one has to be adopted.
 
 The lock is what the key is computed from, so put in it everything a build depends on, and
 nothing that changes without changing the build: not a path, not a time. A lock you change in

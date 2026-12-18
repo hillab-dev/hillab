@@ -39,8 +39,9 @@ uv run ruff check . && uv run pyright
 `-n auto` runs the tests in parallel, one worker per CPU; leave it out to debug a single test.
 
 A pull request that changes only documentation runs the linters and the tests that check the
-docs. Other changes also run the full suite on Linux. The macOS suite runs nightly and on every
-release. To run it on a pull request sooner, add the `macos` label and push again.
+docs. Other changes also run the full suite on Linux. The macOS suite runs nightly, when the
+dependencies change, and on every release. To run it on a pull request sooner, add the `macos`
+label and push again.
 
 You don't need any hardware to work on HIL Lab. Its tests use fake drivers (`driver: fake` in
 an inventory) that keep their state in files, so tests can inject faults such as an unplugged

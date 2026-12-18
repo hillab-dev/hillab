@@ -520,7 +520,9 @@ tests:
 ### Runner settings
 
 A runner that needs options of its own takes them in the test's `with:`. The runner defines
-which settings it has, so they are not in this page's tables: its own documentation lists them.
+which settings it has, so its own documentation lists them, not this page. The example uses
+the `tap` runner from
+[`examples/runner-tap`](https://github.com/hillab-dev/hillab/tree/main/examples/runner-tap).
 
 ```yaml
 tests:
@@ -536,7 +538,8 @@ tests:
 
 `hillab check` checks `with:` against the runner's settings. These are errors:
 
-- a setting the runner doesn't have, which is often a typo (`with.fiel: not a setting`);
+- a setting the runner doesn't have, which is often a typo
+  (`with.fiel: not a setting (settings: file, todo)`);
 - a value of the wrong type, or one the runner doesn't accept (`with.todo: Input should be 'skip'
   or 'fail'`);
 - a setting the runner requires that `with:` leaves out;
@@ -987,7 +990,7 @@ its image's SDK.
 #### Several Zephyr versions on one machine
 
 Adopt one workspace per version. HIL Lab never changes an adopted workspace. It reads the
-workspace's key again each time it's used, so a workspace you update by hand simply becomes a
+workspace's key again each time it's used, so a workspace you update by hand becomes a
 different environment.
 
 West checks out commits, not tags, so HIL Lab asks the remote for a tag's commit once and keeps

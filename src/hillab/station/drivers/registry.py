@@ -22,8 +22,9 @@ A driver class says what it is with attributes, read without opening anything:
   ``hillab init`` writes a station for (``nrf``, ``esp32``) or None. ``hillab init``'s
   detection and its udev rule read them (``usb_ids()``);
 * ``Settings`` (optional): a pydantic model of its settings. Without one, the model is made
-  from its constructor's parameters and their annotations. Either way an unknown setting is an
-  error, unless the constructor takes ``**kwargs`` (the fakes do).
+  from its constructor's parameters and their annotations. Either way an unknown setting is
+  dropped with a warning (``check_settings``), unless the constructor takes ``**kwargs`` (the
+  fakes do).
 
 It is opened with its settings as keyword arguments, plus whichever of these its constructor
 names: ``actions`` (the action log), ``exec_`` (runs tools; tests replace it), ``log_path``

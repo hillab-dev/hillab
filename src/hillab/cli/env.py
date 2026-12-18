@@ -12,7 +12,7 @@ from hillab.cli.output import emit_json
 from hillab.home import Home
 
 env_app = typer.Typer(
-    help="Environments: the Zephyr or ESP-IDF a build resolves to, by key (decision 0010).",
+    help="Environments: the Zephyr or ESP-IDF a build resolves to, by key.",
     no_args_is_help=True,
 )
 app.add_typer(env_app, name="env")

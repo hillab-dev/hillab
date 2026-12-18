@@ -16,8 +16,13 @@ Plan
     names a lab, a station or a serial number. See [plan format](plan-format.md).
 
 Build
-:   A plan entry that produces an artifact for one or more targets, with `west`, `idf.py`, kas
-    or a command of your own.
+:   A plan entry that produces an artifact for one or more targets, with a build system or a
+    command of your own.
+
+Build system
+:   What turns a build into a command: `zephyr`, `esp-idf`, `yocto`, or one an installed
+    package adds. A build names it with `system:`. See
+    [writing build systems](writing-build-systems.md).
 
 Target
 :   What a build is for, in its build system's terms: a Zephyr board such as
@@ -34,7 +39,8 @@ Variant
 
 Provider
 :   What runs a variant: `lab` (real stations), `qemu`, `native_sim`, `bsim` (BabbleSim), or
-    one an installed package adds. It sets the variant's kind.
+    one an installed package adds. It opens the attempt's nodes and sets the variant's kind. See
+    [writing providers](writing-providers.md).
 
 Selector
 :   The labels a test requires of a station, such as `board: nrf52840dk` or `radio: ble`.
@@ -68,8 +74,9 @@ Baseline
     base; for a push, the last run on the same branch.
 
 Known issue
-:   A plan entry that mutes failures matching a test or diagnosis, with an owner and an expiry
-    date at most 90 days ahead. A muted test still runs, and its failures are still recorded.
+:   A plan entry that mutes a test's failures, optionally only those whose message contains some
+    text or that ran on a given variant, target or station. It has an owner and an expiry date
+    at most 90 days ahead. A muted test still runs, and its failures are still recorded.
     See [flaky tests](flaky-tests.md).
 
 Environment
@@ -146,8 +153,8 @@ Test
     pytest runner, each pytest test becomes a phase of the record.
 
 Runner
-:   What executes a test: `pytest`, `hillab` (the test kit), `twister`, `ptest`, `oeqa` or
-    `command`. Other packages can add runners.
+:   What executes a test: `pytest`, `hillab` (the test kit), `twister`, `ptest`, `oeqa`,
+    `command`, or one an installed package adds. See [writing runners](writing-runners.md).
 
 Test kit
 :   HIL Lab's own test library (`runner: hillab`), with phases, declared measurements and
@@ -185,7 +192,7 @@ Fixture
 ## Stations and labs
 
 Station
-:   A schedulable fixture: one or more boards plus the power switch, console, probe and
+:   A schedulable set of hardware: one or more boards plus the power switch, console, probe and
     instruments wired to them, served by one host.
 
 DUT
@@ -205,7 +212,7 @@ Label
 
 Driver
 :   Code that gives HIL Lab one capability of a bench device. Drivers come from HIL Lab or from
-    any installed Python package. See [writing drivers](writing-drivers.md).
+    an installed package. See [writing drivers](writing-drivers.md).
 
 Slot
 :   The capability a driver fills: `power`, `flash`, `console`, `gpio`, `meter`, or a general
@@ -288,6 +295,31 @@ Secret
 Audit log
 :   The coordinator's record of who did what: approvals, overrides, drains, tokens, logins and
     secrets.
+
+## Extensions
+
+Extension
+:   A driver, runner, provider, build system, plug-in or backend from a Python package,
+    registered under an entry-point group. HIL Lab's own register the same way.
+    `hillab extensions` lists what is installed. See [extending HIL Lab](extending.md).
+
+Plug-in
+:   An extension that adds to the coordinator: login, publishing, the audit log, the queue's
+    order, commands or API routes. It's active when `configured(config)` returns true. See
+    [writing plug-ins](writing-plugins.md).
+
+Hook
+:   A method with a name HIL Lab knows, such as `after_run`, that it calls on a plug-in at a
+    set point.
+
+Backend
+:   An extension picked by name in `config.yaml`: a forge, a chat service, a sandbox, a
+    secret store, an audit sink or a mirror target. See
+    [writing plug-ins](writing-plugins.md#backends).
+
+API version
+:   The version of an extension group's API that an extension was written for, in its `api`
+    attribute. An extension at a version HIL Lab doesn't support doesn't load.
 
 ## Status words
 

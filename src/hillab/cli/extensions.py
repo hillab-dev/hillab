@@ -96,7 +96,7 @@ def collect(home: Any = None) -> dict[str, Any]:
 
 @app.command("extensions")
 def extensions_cmd(home: HomeOpt = None, json_out: JsonOpt = False) -> None:
-    """The drivers, runners, plug-ins, kinds and backends installed here, and any that didn't
+    """The drivers, runners, plug-ins, providers, build systems, kinds and backends installed here, and any that didn't
     load."""
     data = collect(home)
     if json_out:

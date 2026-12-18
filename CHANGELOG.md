@@ -124,6 +124,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Docs
 
+- Every page was checked against the code. Among the corrections: the commands page lists every
+  command (`hillab audit` was missing) and their current options; the override rules, BabbleSim
+  (x86-64 Linux, or a container) and simulated networks in "Running a lab"; the inventory's
+  lookup order, `*.yml` files, `schema_version` and canary timeout; how a plug-in's
+  single-answer hooks pick an answer; and exit code 2 of `hillab submit`. The glossary gains
+  entries for build systems and extensions. The HTTP API reference and `--help` texts no longer
+  cite internal design notes.
 - A new page, "Extending HIL Lab" (Reference), covers the three kinds of extension, how
   HIL Lab finds and loads them, the API version, plug-in hooks, `HILLAB_PLUGINS` and
   `hillab extensions`.

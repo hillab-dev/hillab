@@ -186,7 +186,7 @@ starting, passing and failing, then the gates.
 | --- | --- |
 | 0 | The run passed. |
 | 1 | The run failed: a test or a gate failed. |
-| 2 | The run broke (for example, the commit couldn't be fetched or the plan is invalid), is incomplete, or is waiting for approval. Also used for usage errors: no credentials, a token without the needed scope, or a repo the coordinator doesn't have. |
+| 2 | The run ended in `error` (for example, the commit couldn't be fetched or the plan is invalid), is `incomplete`, or is waiting for approval. Also used for usage errors: no credentials, a token without the needed scope, or a repo the coordinator doesn't have. |
 | 3 | `--timeout` ran out, or the coordinator couldn't be reached. |
 
 `--timeout 60m` stops waiting after an hour, but the run itself carries on. If the coordinator is

@@ -1,8 +1,8 @@
 # Writing drivers
 
 A driver lets HIL Lab use one capability of a bench device: power, a console, flashing, GPIO
-lines, a meter, or some other instrument. HIL Lab finds its own drivers and other packages'
-drivers the same way, so you can add one for your bench without changing HIL Lab.
+lines, a meter, or some other instrument. HIL Lab's own drivers are found the same way as other
+packages' drivers, so you can add one for your bench without changing HIL Lab.
 
 A complete, packaged example is
 [`examples/driver-shelly`](https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly),
@@ -24,7 +24,9 @@ class RelayPower:
     experimental_because = "not yet run on a relay board"
     diagnoses = {"relay_unreachable": ("power_failed", "station")}
 
-    def __init__(self, port: str, channel: int, off_time: float = 2.0, actions: ActionLog = None):
+    def __init__(
+        self, port: str, channel: int, off_time: float = 2.0, actions: ActionLog | None = None
+    ):
         self.port, self.channel, self.off_time = port, channel, off_time
         self.actions = actions or ActionLog()
 

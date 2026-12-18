@@ -2,6 +2,35 @@
 
 Where HIL Lab can be extended without editing `src/hillab`, and where it can't. Read at `6065fbe`.
 
+## Status after the extensibility work (Dec 18 2026)
+
+Done on the `extensibility` branch, each in a decision note marked proposed for review:
+
+| Item | Where | Result |
+| --- | --- | --- |
+| Gaps: API versions, typed hooks, `hillab extensions`, fan-out `publisher` | 0029 | Every group declares `api = 1`, checked at load; hook Protocols with an unknown-hook warning; one listing of every group with its source and load errors; publishers fan out |
+| Gap: only drivers had a guide | 0029, 0030, 0031, 0032, 0036 | `docs/extending.md` plus writing-runners, -plugins, -providers and -build-systems pages; `examples/runner-tap` |
+| 1. Simulation providers | 0031 | `hillab.providers`; the `if/elif` in `_run_on_node` is gone; per-provider fields moved to `with:` |
+| 2. Build systems and environments | 0032 | `hillab.build_systems`; `environment_kind` as an optional part of the contract; lock keys unchanged |
+| 3. Plan-level extension settings | 0030 | `with:` on a test's runner, a variant's provider and a build's system, validated by the extension's `Settings` |
+| 4. Slot table | 0033 | One `TABLE` of `Slot` rows; `NAMES`, `REMOTE`, `DEVICE_SLOTS`, `INSTRUMENT_KINDS` derive from it. Still core-only, as decision 0021 wants |
+| 5, 6. Forges, notifiers, service backends | 0034 | Registries for forges, notifiers, sandboxes, secret stores, audit sinks and mirrors, on a shared `util/registry.py` |
+| 7. Identity providers | 0034, section 3 | Refactored (each provider owns its checks), left closed: `github` and `oidc` cover the asks |
+| 8. Detection from drivers | 0033 | Drivers declare `usb_ids`; `FAMILY_BY_VENDOR` is gone |
+| 9, 10. Exporters, engines, shell | 0035 | `hillab.reporters` (JUnit built in); `EngineKind` classes; a `ShellTransport` Protocol |
+| Found along the way: plug-in config | 0036 | A `plugins:` section in `config.yaml`, validated by each plug-in's `Settings` |
+| Found along the way: notify events, engines in plans, JUnit from submit, first-wins hooks | 0037 | Closed in core |
+
+Checked on the bench with the whole lab on the branch's build (`0.17.1.dev74`): USB detection,
+container engines and `dut.shell` compared against 0.17.0 with identical results; the demo run
+passed (all ten tests, both gates, the power pull diagnosed as the station's).
+
+Still closed, deliberately: the gate grammar, `policy.py`, the status vocabulary, the core
+record models, identity provider kinds. Still closed, and not worth opening yet: simulated
+network media (`MediumKind`), Linux boot flows, run triggers, source control (git only), and
+the leftovers each decision lists under "Not done" (Yocto's own plan branches, Zephyr's in the
+build runner, a provider per topology node).
+
 ## Extension mechanisms that exist
 
 There are three entry-point groups. All three load lazily, survive a broken entry (they log it

@@ -2,14 +2,14 @@
 
 The coordinator serves a live dashboard at `/ui`. It shows the lab, the queue, recent runs and
 each station, and updates as things change. From it you can drain, undrain and requalify a
-station and cancel a run. The dashboard is the lab's live view, while the
-[static report](operating.md) remains the record of what ran.
+station and cancel a run. The dashboard is the lab's live view, and the
+[static report](operating.md#the-report) is the record of what ran.
 
 ## Open it
 
-Open `http://<coordinator>:8780/ui`. If the coordinator has [logins](identity.md) set up, open
-your `auth.public_url` followed by `/ui`. The dashboard is served only on the TCP listener
-(`api.listen`), never on the local socket.
+Open `/ui` on the coordinator's TCP listener (`api.listen`), for example
+`http://<coordinator>:8780/ui`. If the coordinator has [logins](identity.md) set up, open
+your `auth.public_url` followed by `/ui`. The dashboard is never served on the local socket.
 
 Sign in in one of two ways:
 
@@ -70,7 +70,7 @@ An agent's health is its link's health:
 
 | Health | Link |
 | --- | --- |
-| good | round trip under 100 ms, jitter under 50 ms, no loss |
+| good | round trip under 100 ms, jitter under 50 ms, loss under 1% |
 | fair | between good and poor |
 | poor | round trip 300 ms, jitter 150 ms or loss 5%, or worse |
 | lost | no contact |

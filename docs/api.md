@@ -39,7 +39,7 @@ Regenerate both with `python -m hillab.plan.schema` and `python -m hillab.api.re
 
 ### `GET /events`
 
-The lab's changes as server-sent events (decision 0023): a `snapshot` first, then `station`, `agent`, `queue`, `run` and `job` events, each showing what the route it comes from would show the token. Reconnecting starts with a new snapshot.
+The lab's changes as server-sent events: a `snapshot` first, then `station`, `agent`, `queue`, `run` and `job` events, each showing what the route it comes from would show the token. Reconnecting starts with a new snapshot.
 
 Scope: `read`.
 
@@ -115,7 +115,7 @@ Returns 200: `RunRecord`.
 
 ### `POST /runs/{run_id}/cancel`
 
-Cancel a queued or running run (decision 0023): queued, it leaves the queue; running, its jobs stop and end `skipped` (`cancelled`), and each station gets its known-good image back. The run ends `incomplete`. 409 when it has already finished.
+Cancel a queued or running run: queued, it leaves the queue; running, its jobs stop and end `skipped` (`cancelled`), and each station gets its known-good image back. The run ends `incomplete`. 409 when it has already finished.
 
 Scope: `submit`.
 
@@ -288,7 +288,7 @@ Body: `LeaseRequest`
 | `by` | string |  |  |  |
 | `seconds` | number |  | `1800` | How long; at most a day |
 | `selector` | string | yes |  | A station id, or labels: board=nrf52840dk[,k=v] |
-| `via_proxy` | boolean |  | `false` | The holder drives the station only through the station proxy, with the lease's token (from any machine): the canary runs at the end only if it flashed or forwarded a port, and the lease ends after leases.idle without use (decision 0022) |
+| `via_proxy` | boolean |  | `false` | The holder drives the station only through the station proxy, with the lease's token (from any machine): the canary runs at the end only if it flashed or forwarded a port, and the lease ends after leases.idle without use |
 
 Returns 201: object.
 
@@ -658,7 +658,7 @@ Returns 200: object.
 
 ### `GET /workers`
 
-Registered workers (they take builds, tests or simulations; decision 0015) and their link health. One that also serves stations is under `/agents` too.
+Registered workers (they take builds, tests or simulations) and their link health. One that also serves stations is under `/agents` too.
 
 Scope: `read`.
 

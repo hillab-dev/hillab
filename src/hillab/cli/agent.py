@@ -21,7 +21,7 @@ SandboxOpt = Annotated[
     typer.Option(
         "--sandbox",
         help="Run untrusted attempts in a rootless container of this engine each (podman or "
-        "docker; decision 0015). Without it the worker takes no untrusted work.",
+        "docker). Without it the worker takes no untrusted work.",
     ),
 ]
 
@@ -30,7 +30,7 @@ NoSecretsOpt = Annotated[
     bool,
     typer.Option(
         "--no-secrets",
-        help="Refuse secrets for trusted attempts (decision 0016): the coordinator then sends "
+        help="Refuse secrets for trusted attempts: the coordinator then sends "
         "this worker no job that needs one. Implied by --untrusted-only and by a sandbox for "
         "trusted runs.",
     ),
@@ -327,7 +327,7 @@ def worker(
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
-    """Run jobs for a coordinator daemon (foreground; decision 0015): test code, simulations,
+    """Run jobs for a coordinator daemon (foreground): test code, simulations,
     builds. It serves no stations and dials out like an agent: nothing listens on the network.
 
     The coordinator token (scope `agent`) is read from HILLAB_AGENT_TOKEN. Test code reaches

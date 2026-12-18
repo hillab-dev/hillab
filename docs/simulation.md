@@ -3,8 +3,8 @@
 A Zephyr test can run on simulated boards as well as real ones: on `native_sim`, which runs the
 app as a Linux program, and on BabbleSim, where `*_bsim` boards share a simulated 2.4 GHz radio.
 (Emulating a whole board image in QEMU works for Zephyr and Yocto alike, and is covered on their
-[platform pages](platforms.md).) With a topology, one test drives several nodes by role, such as a client and a
-server or a central and a peripheral, on a simulated network or radio. The same test can then
+[platform pages](platforms.md).) With a topology, one test drives several nodes by role, such as
+a client and a server or a central and a peripheral, on a simulated network or radio. The same test can then
 run on real boards in the lab.
 
 This guide walks through setting that up. The [plan format](plan-format.md) lists every key.
@@ -42,11 +42,11 @@ runs, inside a container runtime pinned by digest. An
 Each attempt gets its own container, which is removed at teardown.
 
 `native_sim` with a network needs HIL Lab's network helper, installed once per Linux host with
-`sudo $(which hillab) netns install`. [Operating a lab](operating.md) covers it. Inside a
+`sudo $(which hillab) netns install`. [Running a lab](operating.md#simulated-networks) covers it. Inside a
 container, the container is the network, so nothing needs installing.
 
 BabbleSim on a host needs to be built there, in the west workspace's `tools/bsim` (see
-[operating a lab](operating.md)). In a container, HIL Lab builds it into the image for you.
+[running a lab](operating.md#babblesim)). In a container, or when the plan pins a Zephyr version, HIL Lab builds it for you.
 BabbleSim only builds on x86-64. On Apple silicon, give `bsim` tests an amd64 image and Docker
 Desktop will emulate it. `examples/ble-link` then takes about 7 minutes, including BabbleSim's
 build.

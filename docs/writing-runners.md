@@ -90,10 +90,11 @@ HIL Lab makes one instance of the class and reads these attributes from it:
 | `needs_station` | `True`: the variant's [provider](writing-providers.md) opens the attempt's station, or its QEMU or simulated nodes, and HIL Lab passes the handle to `run()`. `False`: `station` is `None` and the runner reaches what it needs itself. It may be a method that takes the attempt spec and returns either |
 | `needs_entry` | `True`: a test that uses this runner must set `entry`. `hillab check` reports one that doesn't |
 | `Settings` | Optional. A pydantic model of the settings a test may give in `with:` (see [Settings](#settings)) |
+| `api` | Optional. The runner API version the class was written for, 1 if it doesn't say (see [the API version](extending.md#the-api-version)) |
 | `run(spec, station, record)` | Runs the attempt and returns the record |
 
-A class that registers under a name it doesn't have, or that has no `run()`, isn't loaded. The
-log says why.
+A class that registers under a name it doesn't have, that has no `run()`, or that asks for an API
+version this HIL Lab doesn't support isn't loaded. The log and `hillab extensions` say why.
 
 ## `run()`
 
@@ -115,8 +116,8 @@ Set the record's `status` to `passed`, `failed`, `broken` or `skipped`, add case
 measurements and diagnoses as your framework reports them, and return it. HIL Lab sets the
 duration and collects every file under `<attempt_dir>/attachments/` as an attachment.
 
-The runner runs where the attempt runs: in a process of its own on the coordinator, or on a
-worker. The test's `timeout` applies to the whole attempt. When it runs out, HIL Lab stops the
+The runner runs where the attempt runs: in a process of its own on the coordinator (or on your
+machine under `hillab run`), or on a worker. The test's `timeout` applies to the whole attempt. When it runs out, HIL Lab stops the
 process and records the attempt `failed` with `timeout`.
 
 ## Errors and blame

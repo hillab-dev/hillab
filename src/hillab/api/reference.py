@@ -6,7 +6,13 @@ Regenerate with ``python -m hillab.api.reference > docs/api.md`` (a test checks 
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
+
+# The code cites its design decisions ("decision 0023, section 3"); the published docs don't.
+_DECISION = re.compile(
+    r"\s*\(decision \d{4}(?:, section [\d.]+)?\)|;\s*decision \d{4}(?:, section [\d.]+)?(?=\))"
+)
 
 INTRO = """\
 # HTTP API reference
@@ -84,8 +90,12 @@ def _type(schema: dict[str, Any]) -> str:
     return str(t)
 
 
+def _public(text: str) -> str:
+    return _DECISION.sub("", " ".join(text.split()))
+
+
 def _cell(text: str | None) -> str:
-    return " ".join((text or "").split()).replace("|", "\\|")
+    return _public(text or "").replace("|", "\\|")
 
 
 def _fields(doc: dict[str, Any], name: str) -> list[str]:
@@ -107,7 +117,7 @@ def _fields(doc: dict[str, Any], name: str) -> list[str]:
 def _operation(doc: dict[str, Any], method: str, path: str, op: dict[str, Any]) -> list[str]:
     out = [f"### `{method.upper()} {path}`", ""]
     if desc := op.get("description"):
-        out += [" ".join(desc.split()).replace("``", "`"), ""]
+        out += [_public(desc).replace("``", "`"), ""]
     scope = op.get("x-hillab-scope")
     if scope:
         out += [f"Scope: `{scope}`.", ""]

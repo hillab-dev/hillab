@@ -68,8 +68,10 @@ the report, commit statuses, PR comments and the API.
 HIL Lab decides which it is from **diagnoses**. Drivers and diagnosers attach a code such as
 `flash_failed`, `device_gone` or `console_silent` to a failure, and each code has a kind:
 `station` faults are the lab's, `code` faults are yours, and `test` faults mean the test
-itself is wrong (a bad fixture, an invalid limit). Projects can add their own diagnosers, for
-example one that reads a fault dump and reports a crash in the BLE stack as a `code` failure.
+itself is wrong (a bad fixture, an invalid limit). A `test` fault makes the job `broken` too,
+since it says nothing about your code, but it isn't retried. Projects can add their own
+diagnosers, for example one that reads a fault dump and reports a crash in the BLE stack as a
+`code` failure.
 
 A run's outcome follows from that:
 
@@ -96,7 +98,9 @@ taken out of scheduling until someone fixes it and runs `hillab lab requalify`.
 | `ready` | Available for jobs |
 | `leased` | Running a job, or held by a person |
 | `resetting` | Being returned to a known state after a job |
-| `suspect` | Failed once; waiting for its canary |
+| `held` | A Linux station kept for its run's next job, so it doesn't have to be rewritten and rebooted |
+| `restoring` | Having its known-good image written back |
+| `suspect` | Failed with a station diagnosis or a failed reset; waiting for its canary |
 | `quarantined` | Out of scheduling until requalified |
 | `drained` | Taken out of scheduling on purpose, for maintenance |
 

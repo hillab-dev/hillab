@@ -52,14 +52,14 @@ A few more lines of `config.yaml` connect it to the rest of your tools
   repo ([security](security.md)).
 * `notify:` sends failures on main, fixes and quarantines to a Slack, Matrix, Zulip or ntfy room.
   A room can ask for more ([chat rooms](#chat-rooms)).
-
-A plug-in can add other forges and chat services
-([writing plug-ins](writing-plugins.md#backends)). `forge.kind` and `notify[].kind` must name one
-that is installed. Otherwise `config.yaml` doesn't load, and the error lists the installed kinds.
 * `report.url`, if you serve `~/.local/share/hillab/report` with any static file server, makes
   statuses and messages link to the run.
 * `api.listen` and a token from `hillab token create` let your CI start runs
   ([CI and `hillab submit`](ci-submit.md)).
+
+A plug-in can add other forges and chat services
+([writing plug-ins](writing-plugins.md#backends)). `forge.kind` and `notify[].kind` must name one
+that is installed. Otherwise `config.yaml` doesn't load, and the error lists the installed kinds.
 
 ### Run the daemon as a service
 
@@ -80,8 +80,9 @@ A run ends `failed` when the code or the test is wrong, and `incomplete` when th
 broken board, a flaky cable. An incomplete run stays pending on the forge. It never shows green.
 
 When the lab blocks a run you need merged, `hillab override <run-id> --reason "..."` publishes
-it as a success under your name. HIL Lab refuses the override if any failure in the run has a
-code or test diagnosis.
+it as a success under your name. HIL Lab allows it only when every failed or broken job has
+station diagnoses alone. It refuses if a job has a code or test diagnosis or none at all, if a
+job was cancelled, or if a ROM or RAM gate failed.
 
 To mark a known problem, run `hillab triage link <diagnosis-code-or-test> <issue-url>`. Reports
 and PR comments then show the link next to matching failures.
@@ -479,8 +480,10 @@ each project builds and simulations in proportion.
 A `native_sim` test whose topology has an `ip` or `ethernet` medium runs in a network of its
 own: a bridge, a TAP per node, and the impairments applied with `tc netem`. All of it lives in a
 user and network namespace that disappears with the attempt. No host interface is touched and
-nothing runs as root. You need Linux with `nsenter` (util-linux), `ip` and `tc` (iproute2), and
-the `tun`, `bridge` and `sch_netem` kernel modules.
+nothing runs as root. On the host, you need Linux with `nsenter` (util-linux), `ip` and `tc`
+(iproute2), and the `tun`, `bridge` and `sch_netem` kernel modules. A test that runs in a
+container runtime gets its network from the container instead
+([runtimes](plan-format.md#runtimes)).
 
 Ubuntu 24.04 and later don't let unprivileged programs create user namespaces
 (`kernel.apparmor_restrict_unprivileged_userns=1`). Rather than lift that for every program,
@@ -500,9 +503,14 @@ Without either, these tests are `broken` with `network_setup_failed` and a hint 
 
 ## BabbleSim {#babblesim}
 
-`bsim` variants, like `native_sim` ones, run only on a Linux host. A run on macOS refuses them.
-They need BabbleSim built on the host that runs them, and the daemon (or `hillab run`) started
-with `BSIM_OUT_PATH` pointing at it. Zephyr's `*_bsim` builds also need `BSIM_COMPONENTS_PATH`.
+`bsim` variants, like `native_sim` ones, need Linux on x86-64: a Linux host, or a container
+runtime ([where jobs run](plan-format.md#where-jobs-run)). Elsewhere, a run refuses them.
+
+When the plan names a Zephyr version, or the tests run in a container, HIL Lab builds BabbleSim
+itself ([runtimes](plan-format.md#runtimes), [environments](plan-format.md#environments)). The
+rest of this section is for the Zephyr HIL Lab finds on the host. There, BabbleSim has to be
+built on the host that runs the tests, and the daemon (or `hillab run`) started with
+`BSIM_OUT_PATH` pointing at it. Zephyr's `*_bsim` builds also need `BSIM_COMPONENTS_PATH`.
 
 In a west workspace, add `nrf_hw_models` and the `babblesim_*` projects to the manifest's
 `name-allowlist` (Zephyr's `west.yml` lists them in the `babblesim` group), enable the group with

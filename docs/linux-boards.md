@@ -136,8 +136,9 @@ Once the board is up, problems belong to the test. A `dut.shell` command that do
 (`shell_timeout`), or that fails under `run_ok` (`command_failed`), makes the job `failed`.
 
 `dut.shell` reaches the board over SSH when its flash driver gives a network link (the
-`recovery` driver does, over the board's USB network), and over the console otherwise. A flash or console driver can also offer its own transport, such as adb or telnet,
-and that comes before both ([writing drivers](writing-drivers.md#optional-methods)).
+`recovery` driver does, over the board's USB network), and over the console otherwise. A flash
+or console driver can also offer its own transport, such as adb or telnet, and that comes before
+both ([writing drivers](writing-drivers.md#optional-methods)).
 
 Images log `root` in without a password (`empty-root-password`).
 

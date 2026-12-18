@@ -41,8 +41,8 @@ export ZEPHYR_BASE=~/zephyrproject/zephyr   # only if the app lives outside your
 hillab init --board nrf52840dk/nrf52840
 ```
 
-`init` writes the plan, a smoke test, and an inventory filled in from the boards it finds
-on USB. It also adds an emulated test on `qemu_cortex_m3`. The [quickstart](quickstart.md) walks
+`init` writes the plan, a smoke test, and an inventory, which on Linux it fills in from the
+boards it finds on USB. It also adds an emulated test on `qemu_cortex_m3`. The [quickstart](quickstart.md) walks
 through the rest.
 
 ## Builds
@@ -160,7 +160,7 @@ tests:
       host: { provider: native_sim, target: native_sim/native/64 }
 ```
 
-Twister tests can't run in a container yet. For hardware tests, pytest gives you HIL Lab's
+For now, Twister tests run only on `native_sim`, and not in a container. For hardware tests, pytest gives you HIL Lab's
 diagnoses, measurements and retries on another station; see
 [writing a hardware test](writing-tests.md).
 

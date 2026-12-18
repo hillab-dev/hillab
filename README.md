@@ -75,7 +75,7 @@ Install with [uv](https://docs.astral.sh/uv/):
 uv tool install "hillab[hardware]"
 ```
 
-or with pip:
+or with pipx:
 
 ```sh
 pipx install "hillab[hardware]"
@@ -91,7 +91,8 @@ hillab lab check                          # power-cycles each board and flashes 
 hillab run                                # builds, flashes and runs the tests
 ```
 
-A hardware test is a pytest test:
+A hardware test is a pytest test. Here `booted` is a fixture in the project's `conftest.py` that
+flashes the board and waits for its banner:
 
 ```python
 def test_pair(booted, measure):

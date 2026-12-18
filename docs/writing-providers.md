@@ -146,11 +146,11 @@ attempt is `broken`. Remove a container you started in `stop()` too.
 If `open()` raises, HIL Lab removes a container that `ctx.container()` started. Raise
 `hillab.station.drivers.base.DriverError` with a code for a problem you can explain, such as
 `DriverError("mysim not found on PATH", code="sim_setup_failed")`. The attempt is then
-`broken` with that diagnosis, which blames the lab, not the code under test.
+`broken` with that diagnosis, which blames the lab.
 
 Every process you start should go in the attempt's ledger, so that a test killed at its
 timeout doesn't leave it running: call `hillab.station.children.register(pid, "mysim", paths)`
-after you start it. The executor sweeps the ledger when the attempt ends.
+after you start it. HIL Lab sweeps the ledger when the attempt ends.
 
 ## Settings
 
@@ -168,14 +168,32 @@ provider before the attempt starts. If the worker's version refuses them, the at
 
 ## Packaging
 
-Register each provider in the `hillab.providers` entry-point group, under its name. Install
-the package into HIL Lab's own environment wherever plans are checked and tests run: your own
-machine for `hillab check` and `hillab run`, the coordinator, and every worker that takes test
-jobs. The coordinator needs it even when only workers run its tests, since it plans the run
-from the provider's kind and targets.
+Register each provider in the `hillab.providers` entry-point group, under its name:
+
+```toml
+[project.entry-points."hillab.providers"]
+mysim = "my_sim.provider:MySim"
+```
+
+Install the package into HIL Lab's own environment wherever plans are checked and tests run:
+your own machine for `hillab check` and `hillab run`, the coordinator, and every worker that
+takes test jobs. The coordinator needs it even when only workers run its tests, since it plans
+the run from the provider's kind and targets.
+
+=== "uv"
+
+    ```sh
+    uv tool install hillab --with ./my-sim
+    ```
+
+=== "pip"
+
+    ```sh
+    pipx inject hillab ./my-sim
+    ```
 
 `hillab check` reports a provider that isn't installed with `unknown_provider`, and lists the
-ones that are. An attempt on a worker without it is `broken`.
+ones that are. An attempt on a worker without it is `broken` with `unsupported_driver_call`.
 
 ## Testing a provider
 

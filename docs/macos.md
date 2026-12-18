@@ -70,7 +70,7 @@ Python that runs the daemon or agent.
 
 - No power or cable drill has been run on a macOS bench host yet.
 - The bench guide covers running as a service with systemd only. On a Mac you'd need a launchd
-  agent (`~/Library/LaunchAgents`), plus `caffeinate` or `pmset` so the Mac doesn't sleep. An
-  agent that sleeps is a lost agent.
+  agent (`~/Library/LaunchAgents`), plus `caffeinate` or `pmset` so the Mac doesn't sleep: an
+  agent on a sleeping Mac drops its link, and the coordinator counts it as lost.
 - Permission hints are only partly platform-specific. The console's hint is right for macOS,
   but uhubctl's still mentions udev.

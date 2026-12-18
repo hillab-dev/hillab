@@ -64,10 +64,12 @@ Where each kind has to be installed:
 
 - A driver goes wherever the station is served: the agent's host for a remote station, or the
   coordinator for a station it serves itself.
-- A runner goes wherever its tests run: the coordinator, or the workers if you use them.
-- A provider goes on the coordinator, which plans runs from it, and wherever its tests run.
-- A build system goes wherever plans are checked and built: the coordinator, and every worker
-  that offers its builds (`hillab worker --builds <system>`).
+- A runner goes wherever plans are checked and its tests run: your own machine for
+  `hillab check`, the coordinator, and every worker that takes test jobs.
+- A provider goes in the same places. The coordinator always needs it, since it plans runs from
+  it.
+- A build system goes wherever plans are checked and built: your own machine, the coordinator,
+  and every worker that offers its builds (`hillab worker --builds <system>`).
 - A plug-in goes on the coordinator, and on any machine that runs one of its commands:
   `hillab login` on a laptop, or `hillab worker` on a worker.
 
@@ -97,8 +99,8 @@ more hooks: methods with names HIL Lab knows, which it calls at set points. Exam
 `after_run`, called once a run is recorded, and `routers`, which adds API routes.
 
 A plug-in is active when `configured(config)` returns true for the coordinator's
-`config.yaml`. A plug-in looks for its own entry under `plugins:` there, where it also takes
-its settings ([writing plug-ins](writing-plugins.md#settings)). Most hooks are called only on
+`config.yaml`. A plug-in from another package usually looks for its own entry under `plugins:`
+there, where it also takes its settings ([writing plug-ins](writing-plugins.md#settings)). Most hooks are called only on
 active plug-ins. A few, such as `commands` (which adds CLI commands) and `metadata` (which
 adds database tables), are called on every installed plug-in, so that the commands and the
 database don't change with the configuration.
@@ -190,4 +192,4 @@ Anything that didn't load is listed after, with the reason, as is any plug-in th
 `Settings` and whether `config.yaml` has an entry for it. Add `--home` to check another home's
 `config.yaml`.
 
-`hillab lab drivers` still lists the drivers alone.
+`hillab lab drivers` lists only the drivers.

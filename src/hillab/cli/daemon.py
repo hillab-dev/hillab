@@ -156,7 +156,7 @@ def events(
     ] = None,
     home: HomeOpt = None,
 ) -> None:
-    """Follow the lab's changes live: one JSON line per event (decision 0023). Ctrl-C stops."""
+    """Follow the lab's changes live: one JSON line per event. Ctrl-C stops."""
     import json
 
     from hillab.sched.client import DaemonClient, DaemonError, credential_for

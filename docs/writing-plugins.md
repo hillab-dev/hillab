@@ -2,16 +2,17 @@
 
 A plug-in adds to what the coordinator does: login, secrets, the audit log, the mirror,
 publishing to forges and chat rooms, workers. HIL Lab's own optional parts are plug-ins too, and
-they register the same way as yours. Each of them can also take a backend of yours: another
-forge, chat service, sandbox, secret store, audit sink or mirror target, chosen by name in
-`config.yaml`.
+they are found the same way as other packages' plug-ins. Several of them also take a
+[backend](#backends) by name in `config.yaml`, so you can add another forge, chat service,
+sandbox, secret store, audit sink or mirror target without writing a whole plug-in.
 
-For drivers, see [writing drivers](writing-drivers.md).
+For the other kinds of extension, see [extending HIL Lab](extending.md).
 
-## A plug-in
+## An example: a log of runs
 
-A plug-in is an object with a `name` and a `configured(config)` method. Everything else is
-optional: HIL Lab calls a hook only on the plug-ins that have a method of that name.
+A plug-in is an object with a `name` and a `configured(config)` method. Its hooks are optional:
+HIL Lab calls a hook only on the plug-ins that have a method of that name. This one appends a
+line to a file after every run:
 
 ```python
 from pathlib import Path
@@ -21,7 +22,7 @@ class RunLog:
     name = "runlog"
 
     def configured(self, config) -> bool:
-        return True
+        return "runlog" in config.plugins
 
     def after_run(self, config, root, run) -> None:
         with Path("/var/log/hillab-runs.log").open("a") as f:
@@ -38,9 +39,17 @@ Register the object in your package's `pyproject.toml`:
 runlog = "my_lab_plugins:plugin"
 ```
 
-Install the package into HIL Lab's environment on the coordinator, then restart the daemon.
+Then turn it on in the coordinator's `config.yaml`, with an empty entry since it has no
+settings:
 
-### `configured()`
+```yaml
+plugins:
+  runlog: {}
+```
+
+The rest of this page explains each part.
+
+## `configured()`
 
 A plug-in is active when it is installed and `configured(config)` returns true. `config` is the
 parsed `config.yaml`. HIL Lab's own plug-ins return true when their section is present, so
@@ -53,9 +62,9 @@ the plug-in is treated as off and the error is logged.
 The `HILLAB_PLUGINS` environment variable limits which plug-ins load: `none`, or a
 comma-separated list of names.
 
-### Settings
+## Settings
 
-A plug-in that takes settings declares them as a pydantic model named `Settings`. The lab writes
+A plug-in that takes settings declares them as a pydantic model named `Settings`. You write
 them under `plugins:`, keyed by the plug-in's name:
 
 ```yaml
@@ -117,10 +126,12 @@ environment and returns anything else as written.
 HIL Lab's own plug-ins keep their own sections (`audit:`, `auth:`, `secrets:` and the others)
 and have no entry under `plugins:`.
 
-### Hooks
+## Hooks
 
-These are the hooks a plug-in is most likely to want. The rest are in `hillab.plugins`, each with
-the function that calls it.
+These are the hooks a plug-in is most likely to want. Every hook's signature is a Protocol in
+`hillab.extensions`, which a plug-in can name as a base class
+([extending HIL Lab](extending.md#plug-ins)). The function that calls each hook is in
+`hillab.plugins`, and its docstring says when.
 
 | Hook | Called |
 | --- | --- |
@@ -131,8 +142,29 @@ the function that calls it.
 | `start(daemon)`, `ready(daemon)`, `stop(daemon)` | As the daemon starts, once its start has cleaned up after a stopped daemon, and as it stops |
 | `status(daemon) -> dict` | For `/status`. The dict is merged into the answer |
 
-A hook that returns a single object, such as `audit_sink` or `queue_rank`, takes the answer of the
-first active plug-in in name order.
+A hook that returns a single object, such as `audit_sink` or `queue_rank`, takes the first answer
+in plug-in name order. [Extending HIL Lab](extending.md#plug-ins) lists these hooks.
+
+## Packaging
+
+Register each plug-in in the `hillab.plugins` entry-point group, under its name. Install the
+package into HIL Lab's own environment on the coordinator, and on any machine that runs one of
+its commands, then restart the daemon.
+
+=== "uv"
+
+    ```sh
+    uv tool install hillab --with ./my-lab-plugins
+    ```
+
+=== "pip"
+
+    ```sh
+    pipx inject hillab ./my-lab-plugins
+    ```
+
+`hillab extensions` lists it, says whether the home's `config.yaml` makes it active, and names
+any public method that isn't a hook.
 
 ## Backends
 
@@ -255,8 +287,8 @@ It is made by `cls.from_config(cfg, url)` and has `key()`, `put()`, `get()`, `ge
 service can't be reached, so the mirror tries again at its next interval. `hillab store pull`
 uses the same class.
 
-## Login providers
+## Identity providers
 
-Login providers aren't a group. `github` and `oidc` are the only kinds, because each decides
+Identity providers aren't a group. `github` and `oidc` are the only kinds, because each decides
 whose word to trust for a login name, an email or a group. Most identity services speak OpenID
 Connect, so use `kind: oidc` for them.

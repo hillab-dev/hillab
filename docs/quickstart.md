@@ -6,8 +6,9 @@ three.
 
 ## Before you start
 
-Hardware tests need **Linux**. On macOS, builds and emulated tests work, but hardware is
-untested; see [macOS](macos.md). You also need your project in a git repository, and either
+Hardware tests are best on **Linux**. On macOS, builds and emulated tests work, but boards
+plugged into a Mac have had little testing; see [macOS](macos.md). You also need your project
+in a git repository, and either
 [uv](https://docs.astral.sh/uv/getting-started/installation/), which fetches a suitable Python
 itself, or pipx with Python 3.11 or newer.
 
@@ -84,7 +85,7 @@ pinning a version per project.
 
 === "Zephyr"
 
-    Plug the board in first, because `init` looks for it.
+    Plug the board in first, because on Linux `init` looks for it.
 
     ```sh
     cd your-zephyr-app
@@ -94,7 +95,7 @@ pinning a version per project.
 
 === "ESP-IDF"
 
-    Plug the board in first, because `init` looks for it.
+    Plug the board in first, because on Linux `init` looks for it.
 
     ```sh
     cd your-esp-idf-project
@@ -122,11 +123,12 @@ pinning a version per project.
     FRDM-IMX93, which needs NXP's EULA accepted on the build machine; until you add that board,
     run only the QEMU tests, as below.
 
-For Zephyr and ESP-IDF, `init` writes the plan, `hillab.yaml`, a first hardware test in `tests/hil/smoke.py`, and your
-bench's inventory in `lab/stations.yaml`, filled in from the boards it found on USB: the probe
-serial, a stable console port and, on a switchable hub, the hub port. The test uses HIL Lab's
-test kit; you can write the next ones with pytest, as
-[writing a hardware test](writing-tests.md) shows.
+For Zephyr and ESP-IDF, `init` writes the plan, `hillab.yaml`, a first hardware test in
+`tests/hil/smoke.py`, and your bench's inventory in `lab/stations.yaml`. On Linux it fills the
+inventory in from the boards it found on USB: the probe serial, a stable console port and, on a
+switchable hub, the hub port. Elsewhere it writes a template with `CHANGE-ME` values to fill
+in. The test uses HIL Lab's test kit; you can write the next ones with pytest, as [writing a
+hardware test](writing-tests.md) shows.
 
 The plan belongs to the project and never names a specific board or serial port. The inventory
 in `lab/` belongs to whoever runs the hardware. [How HIL Lab works](concepts.md) explains why

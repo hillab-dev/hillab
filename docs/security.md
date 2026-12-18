@@ -104,8 +104,9 @@ workspace is used.
 ## Environment variables
 
 Every run loses the daemon's own secrets. These are the variables `config.yaml` reads with
-`env:NAME` (forge tokens, chat webhook URLs, webhook secrets), `HILLAB_INDEX_URL` (which can
-hold a database password) and `HILLAB_AGENT_TOKEN` (an agent's or worker's own token). Builds
+`env:NAME` (forge tokens, chat webhook URLs, webhook secrets, login providers' client secrets,
+and the values of `secrets:`, which a job gets only through its binding), `HILLAB_INDEX_URL`
+(which can hold a database password) and `HILLAB_AGENT_TOKEN` (an agent's or worker's own token). Builds
 and tests never need them.
 
 Untrusted and approved runs get an allowlist only: `PATH`, `HOME`, locale, `ZEPHYR_*`, `IDF_*`,

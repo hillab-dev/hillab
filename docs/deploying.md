@@ -47,7 +47,7 @@ docker run -d --name hillab --restart unless-stopped \
   -p 127.0.0.1:8470:8470 \
   -e HILLAB_INDEX_URL_FILE=/run/secrets/index_url \
   -v /etc/hillab/index_url:/run/secrets/index_url:ro \
-  ghcr.io/hillab-dev/hillab:0.16
+  ghcr.io/hillab-dev/hillab:0.17
 docker cp config.yaml hillab:/var/lib/hillab/config.yaml
 docker exec -u 0 hillab sh -c \
   'chown 10001:10001 /var/lib/hillab/config.yaml && chmod 600 /var/lib/hillab/config.yaml'
@@ -367,7 +367,7 @@ environment, as `tests/bench/restore_drill.sh` does:
 ```sh
 docker stop hillab
 docker run --rm -i -v hillab:/var/lib/hillab --env-file hillab.env \
-  ghcr.io/hillab-dev/hillab:0.16 restore - < hl.tgz
+  ghcr.io/hillab-dev/hillab:0.17 restore - < hl.tgz
 docker start hillab
 ```
 
@@ -416,7 +416,7 @@ quarantined ones must still be drained and quarantined), and a token you name.
 
 ```sh
 tests/bench/restore_drill.sh hl-2026-12-13.tgz.age --identity ~/.age/drill.txt \
-  --image ghcr.io/hillab-dev/hillab:0.16 --token-file ~/.config/hillab/drill-token
+  --image ghcr.io/hillab-dev/hillab:0.17 --token-file ~/.config/hillab/drill-token
 ```
 
 The token comes from a file (or `HILLAB_DRILL_TOKEN`), and the database password reaches the

@@ -3,9 +3,9 @@
 This guide takes one Linux host and a few boards to a working bench: the tools installed, the
 boards found, USB power switching set up, and the HIL Lab daemon running as a service.
 
-The reference bench is a Raspberry Pi 4 (Debian 13, aarch64) with two nRF52840 DKs, two
-ESP32-C3 DevKitCs and a VIA VL817 USB hub whose per-port power `uhubctl` can switch. Any Linux
-host works, and x86 needs nothing different.
+The reference bench is a Raspberry Pi 4 (Debian 13, aarch64) with two nRF52840 DKs, an
+ESP32-C3, an ESP32-S3 and a VIA VL817 USB hub whose per-port power `uhubctl` can switch. Any
+Linux host works, and x86 needs nothing different.
 
 ## What you need
 

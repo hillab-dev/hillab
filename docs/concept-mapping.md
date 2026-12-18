@@ -9,11 +9,11 @@ The notes column says where the meaning differs or where a feature isn't built y
 | HIL Lab | Jumpstarter | Labgrid | OpenHTF | Allure | Notes |
 | --- | --- | --- | --- | --- | --- |
 | Station | Exporter's devices | Place / target | Station | – | A schedulable fixture: device slots plus instruments, served by one host |
-| Station agent | Exporter | Exporter | – | – | One daemon per bench host. It dials out to the coordinator, so the bench needs no inbound connections. Labgrid's exporter needs to be reachable over SSH |
+| Agent | Exporter | Exporter | – | – | One daemon per bench host. It dials out to the coordinator, so the bench needs no inbound connections. Labgrid's exporter needs to be reachable over SSH |
 | Driver | Driver | Driver | Plug | – | Fills one slot (`power`, `flash`, `console`, `gpio`, `meter`, or a plain `instrument`). Drivers come from any installed package's `hillab.drivers` entry points; see [writing drivers](writing-drivers.md) |
 | Boot sequence | – | Strategy | – | – | Narrower than Labgrid's: one fixed U-Boot sequence for Linux stations. There are no per-board strategies and no `transition()` for tests yet |
 | Label / selector | Labels / selectors | Matches | – | – | The same idea. Selectors can also compare revisions |
-| Lease | Lease | Acquire / reserve | – | – | Exclusive, time-bounded and heartbeated, and always ends with station teardown. From a laptop, `hillab lab lease --url` holds one through the coordinator; see [remote access](remote-access.md) |
+| Lease | Lease | Acquire / reserve | – | – | Exclusive, time-bounded and heartbeated, and always ends with station teardown. From a laptop, `hillab lab lease --url` holds one through the coordinator; see [working from your laptop](remote-access.md) |
 | DUT | DUT | – | DUT | – | `dut_id` comes from the board itself when it can be read |
 | Test, phase | – | – | Test, phase | Test, step | A pytest test is one phase of the record. The test kit's phase results match OpenHTF's: `STOP` ends the test and fails it, and `FAIL_AND_CONTINUE` carries on. HIL Lab adds `FAIL`, which skips the rest of its scope |
 | Measurement, validator | – | – | Measurement, validator | – | Values are stored in SI base units, with marginal limits as in OpenHTF. A measurement with dimensions takes one value per point (`dims=` in pytest), and the limits judge each one |
