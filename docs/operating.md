@@ -250,7 +250,15 @@ build_cache_size: 20
 environments: { build: auto, keep_days: 90, min_free_gb: 20 }  # build: off to only use adopted ones
 builds: { cpus: 10, memory: 24g }  # limits for Yocto builds on this machine (default: none)
 # builds: { accept_licenses: [fsl-eula] }  # licenses you, this machine's owner, accept for builds
+plugins:                       # plug-ins from other packages, each under its name
+  pager: { url: https://pager.example.com/api, token: env:PAGER_TOKEN }
 ```
+
+`plugins:` holds the settings of plug-ins installed from other packages, one entry per plug-in.
+Each plug-in checks its own entry when `config.yaml` loads. An entry for a plug-in that isn't
+installed is an error that lists the installed ones, unless `HILLAB_PLUGINS` leaves it out.
+HIL Lab's own plug-ins use the sections above instead. A plug-in's documentation says what its
+entry takes ([writing plug-ins](writing-plugins.md#settings)).
 
 ### Accepting build licenses
 

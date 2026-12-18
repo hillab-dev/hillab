@@ -84,7 +84,8 @@ more hooks: methods with names HIL Lab knows, which it calls at set points. Exam
 `after_run`, called once a run is recorded, and `routers`, which adds API routes.
 
 A plug-in is active when `configured(config)` returns true for the coordinator's
-`config.yaml`. Most plug-ins look for their own section there. Most hooks are called only on
+`config.yaml`. A plug-in looks for its own entry under `plugins:` there, where it also takes
+its settings ([writing plug-ins](writing-plugins.md#settings)). Most hooks are called only on
 active plug-ins. A few, such as `commands` (which adds CLI commands) and `metadata` (which
 adds database tables), are called on every installed plug-in, so that the commands and the
 database don't change with the configuration.
@@ -164,7 +165,8 @@ forge kind  github       api 1                hillab 0.17.0
 
 Anything that didn't load is listed after, with the reason, as is any plug-in that
 `HILLAB_PLUGINS` left out. A plug-in's public methods that aren't hooks are listed too. Add
-`--json` for the same in a versioned envelope, and `--home` to check another home's
+`--json` for the same in a versioned envelope, which also says whether each plug-in has
+`Settings` and whether `config.yaml` has an entry for it. Add `--home` to check another home's
 `config.yaml`.
 
 `hillab lab drivers` still lists the drivers alone.

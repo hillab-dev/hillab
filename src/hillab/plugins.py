@@ -5,9 +5,9 @@ any of the hooks below; core calls each hook through this module and falls back 
 default when no active plug-in implements it. Core never imports a plug-in's package.
 
 A plug-in is **active** when it is installed and its ``configured(config)`` says yes (usually:
-its section of ``config.yaml`` is present). With none configured, HIL Lab behaves as the simple
-setup: tokens, no audit log, no secrets, priority-then-age scheduling, test code in the
-coordinator's process.
+its section of ``config.yaml``, or its entry under ``plugins:``, is present). With none
+configured, HIL Lab behaves as the simple setup: tokens, no audit log, no secrets,
+priority-then-age scheduling, test code in the coordinator's process.
 
 ``HILLAB_PLUGINS`` limits which plug-ins load: ``none``, or a comma-separated list of names.
 CI runs the core suite with ``none``.
@@ -193,6 +193,37 @@ def config_errors(config: Any) -> list[str]:
     for fn in implementing("config_errors", installed()):
         out += fn(config)
     return out
+
+
+def check_settings(entries: dict[str, dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
+    """``config.yaml``'s ``plugins:`` (decision 0036): each entry validated by its plug-in's
+    ``Settings`` model, as a plan's ``with:`` is by its runner's. Returns the models by name and
+    the errors, each at ``plugins.<name>.<key>``. An entry for a plug-in ``HILLAB_PLUGINS``
+    leaves out, or one that failed to load, is kept unchecked: the same file must load with
+    and without it."""
+    from hillab.plan import extension_settings
+
+    allowed = _allowed()
+    by_name = {p.name: p for p in installed()}
+    settings: dict[str, Any] = {}
+    errors: list[str] = []
+    for name, given in entries.items():
+        plugin = by_name.get(name)
+        if plugin is None:
+            if (allowed is not None and name not in allowed) or name in _failed:
+                continue
+            known = ", ".join(sorted(by_name)) or "none"
+            errors.append(
+                f"plugins.{name}: no plug-in of that name is installed (installed: {known})"
+            )
+            continue
+        checked = extension_settings.check(plugin, given)
+        errors += [
+            f"plugins.{name}{''.join(f'.{p}' for p in loc)}: {why}" for loc, why in checked.errors
+        ]
+        if checked.settings is not None:
+            settings[name] = checked.settings
+    return settings, errors
 
 
 class NullPublisher:

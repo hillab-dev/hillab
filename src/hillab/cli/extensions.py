@@ -25,6 +25,7 @@ def _config(home: Any) -> tuple[Any, str | None]:
 def collect(home: Any = None) -> dict[str, Any]:
     """Every extension, by group, with where it comes from, its API version and its state."""
     from hillab import plugins
+    from hillab.plan.extension_settings import settings_class
     from hillab.runners import registry as runners
     from hillab.station.drivers import registry as drivers
     from hillab.util.registry import Registry
@@ -80,6 +81,9 @@ def collect(home: Any = None) -> dict[str, Any]:
                 "source": plugins.source(p),
                 "active": None if active is None else p.name in active,
                 "unknown_hooks": extensions.unknown_hooks(p),
+                # a Settings model for its entry under plugins:, and whether there is one
+                "settings": settings_class(p) is not None,
+                "entry": None if config is None else p.name in config.plugins,
             }
             for p in plugins.installed()
         ],

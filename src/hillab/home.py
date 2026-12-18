@@ -7,7 +7,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_validator,
+    model_validator,
+)
 
 # The entry-point groups that fill a ``kind:`` or ``backend:`` here, also imported from here by
 # the plug-ins. Core only checks the names (``registry.declared``); the plug-in that uses a group
@@ -495,6 +502,19 @@ class Config(BaseModel):
     audit: AuditConfig = Field(default_factory=AuditConfig)
     scheduling: SchedulingConfig = Field(default_factory=SchedulingConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)
+    # Settings of plug-ins from other packages, by plug-in name (decision 0036). Each entry is
+    # validated by that plug-in's own ``Settings`` model; read it with ``plugin_settings()``.
+    # HIL Lab's own plug-ins keep their sections above.
+    plugins: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    _plugin_settings: dict[str, Any] = PrivateAttr(default_factory=dict)
+
+    @field_validator("plugins", mode="before")
+    @classmethod
+    def _empty_entries(cls, v: Any) -> Any:
+        """``pager:`` with nothing after it is an empty entry."""
+        if isinstance(v, dict):
+            return {k: {} if e is None else e for k, e in v.items()}
+        return v
 
     @model_validator(mode="after")
     def _m4_checks(self) -> Config:
@@ -505,10 +525,16 @@ class Config(BaseModel):
         errors += self._own_projects()
         if errors:
             raise ValueError("; ".join(errors))
-        errors = plugins.config_errors(self)  # roles and login (auth), secrets
+        self._plugin_settings, errors = plugins.check_settings(self.plugins)
+        errors += plugins.config_errors(self)  # roles and login (auth), secrets
         if errors:
             raise ValueError("; ".join(errors))
         return self
+
+    def plugin_settings(self, name: str) -> Any:
+        """Plug-in ``name``'s entry under ``plugins:``, as its ``Settings`` model with the
+        defaults filled in; None when there is no entry, or the plug-in has no ``Settings``."""
+        return self._plugin_settings.get(name)
 
     def _unique_names(self) -> list[str]:
         """Two repos with one project name would share its secrets, tokens' and labs' rules and
