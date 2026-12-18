@@ -211,7 +211,8 @@ Each entry in `builds[]` produces one build job per target.
 | Key | Meaning |
 | --- | --- |
 | `id` | The build's id |
-| `system` | `zephyr` (the default, `west build`), `esp-idf` (`idf.py build`) or `yocto` (`kas build`, see [Yocto builds](#yocto-builds)) |
+| `system` | `zephyr` (the default, `west build`), `esp-idf` (`idf.py build`), `yocto` (`kas build`, see [Yocto builds](#yocto-builds)), or the name of a build system a package adds (see [Writing build systems](writing-build-systems.md)) |
+| `with` | Settings for the build system, if it takes any (see [Build system settings](#build-system-settings)) |
 | `source` | The app directory, relative to the plan (default `.`) |
 | `targets` | Zephyr: board targets, such as `nrf52840dk/nrf52840` or `qemu_cortex_m3`. ESP-IDF: chips, such as `esp32c3` or `esp32s3`. Yocto: machines, such as `qemuarm64` |
 | `kas`, `machine`, `image` | Yocto only. `kas` is the kas file, relative to the plan; join several with `:`. `machine` is the same as `targets: [<machine>]`. `image` is the image to build, if it isn't the kas file's `target` |
@@ -226,6 +227,37 @@ Each entry in `builds[]` produces one build job per target.
 
 Every build records three measurements in its `build` phase: `rom_bytes`, `ram_bytes` and
 `build_time`.
+
+`hillab check` reports a `system` that isn't installed where it runs, and lists the ones that
+are:
+
+```text
+hillab.yaml:6: error: build 'app': build system 'cmake' is not installed (installed: esp-idf, yocto, zephyr); a plug-in adds one under the hillab.build_systems entry point group [unknown_build_system]
+```
+
+A build with its own `command` doesn't run its system, so its `system` isn't checked.
+
+### Build system settings {#build-system-settings}
+
+A build system from a package may take settings of its own. Give them in `with:`, beside
+`system:`:
+
+```yaml
+builds:
+  - id: app
+    system: cmake
+    targets: [stm32f4]
+    with: { preset: release, jobs: 8 }
+```
+
+`hillab check` checks `with:` against the settings the build system declares, as it does a
+runner's (see [Runner settings](#runner-settings)), and reports each error as
+`build_settings`. The built-in systems take no settings, so `with:` on a Zephyr, ESP-IDF or
+Yocto build is an error. On a build with its own `command`, `with:` is unused, and
+`hillab check` warns about it (`build_settings_unused`).
+
+A worker that builds checks `with:` again with its own copy of the system. A build it refuses
+is `broken` (`bad_settings`).
 
 ### ESP-IDF builds
 
@@ -872,7 +904,9 @@ because it runs an older version, isn't held against the job.
 ### Environments {#environments}
 
 `zephyr` and `esp-idf` name the framework a build uses. Set them in `defaults` or on a build; the
-build's setting wins.
+build's setting wins. Yocto builds have no environments: kas fetches the layers each build
+names. A build system from a package may have environments of its own, named however it says,
+usually in the build's `with:`.
 
 | Value | Meaning |
 | --- | --- |

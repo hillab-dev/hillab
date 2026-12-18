@@ -66,6 +66,7 @@ nav:
       - Extending HIL Lab: extending.md
       - Writing drivers: writing-drivers.md
       - Writing runners: writing-runners.md
+      - Writing build systems: writing-build-systems.md
       - Writing plug-ins: writing-plugins.md
       - Glossary: glossary.md
       - Coming from other tools: concept-mapping.md

@@ -1,17 +1,19 @@
 # Extending HIL Lab
 
 You can add to HIL Lab from your own Python package, without changing HIL Lab. A package
-can add three main kinds of extension:
+can add four main kinds of extension:
 
 | Kind | Entry-point group | What it adds |
 | --- | --- | --- |
 | Driver | `hillab.drivers` | One capability of a bench device: power, a console, flashing, GPIO, a meter, or another instrument |
 | Runner | `hillab.runners` | A way to run a test and turn its output into a record, named by a test's `runner:` in the plan |
+| Build system | `hillab.build_systems` | A way to build firmware or an image, named by a build's `system:` in the plan, with its environments if it has any |
 | Plug-in | `hillab.plugins` | A part of the coordinator: who can log in, where results are published, how the queue is ordered, extra commands and API routes |
 
-HIL Lab's own drivers, runners and plug-ins register the same way, so yours sit beside them
-and work the same. See [writing drivers](writing-drivers.md),
-[writing runners](writing-runners.md) and [writing plug-ins](writing-plugins.md).
+HIL Lab's own drivers, runners, build systems and plug-ins register the same way, so yours sit
+beside them and work the same. See [writing drivers](writing-drivers.md),
+[writing runners](writing-runners.md), [writing build systems](writing-build-systems.md) and
+[writing plug-ins](writing-plugins.md).
 
 A package can also add one of these, each picked by name in `config.yaml` or on the command
 line:
@@ -41,6 +43,9 @@ An extension is a Python object named in your package's `pyproject.toml`, under 
 [project.entry-points."hillab.runners"]
 robot = "my_runners.robot:RobotRunner"
 
+[project.entry-points."hillab.build_systems"]
+cmake = "my_build_systems:CMake"
+
 [project.entry-points."hillab.plugins"]
 pager = "my_plugins.pager:plugin"
 ```
@@ -55,6 +60,8 @@ Where each kind has to be installed:
 - A driver goes wherever the station is served: the agent's host for a remote station, or the
   coordinator for a station it serves itself.
 - A runner goes wherever its tests run: the coordinator, or the workers if you use them.
+- A build system goes wherever plans are checked and built: the coordinator, and every worker
+  that offers its builds (`hillab worker --builds <system>`).
 - A plug-in goes on the coordinator, and on any machine that runs one of its commands:
   `hillab login` on a laptop, or `hillab worker` on a worker.
 
@@ -141,15 +148,14 @@ HILLAB_PLUGINS=none hillab daemon            # the core only
 HILLAB_PLUGINS=audit,auth hillab daemon      # these two, and no others
 ```
 
-`HILLAB_PLUGINS` applies only to plug-ins. Drivers and runners always load.
+`HILLAB_PLUGINS` applies only to plug-ins. Drivers, runners and build systems always load.
 
 ## Seeing what is installed
 
-`hillab extensions` lists every driver, runner, plug-in, kind and backend installed here. For
-each it shows
-its API version and where it comes from: a package and its version, or a module path. Drivers
-also show their maturity, and plug-ins show whether the home's `config.yaml` makes them active
-or off.
+`hillab extensions` lists every driver, runner, build system, plug-in, kind and backend
+installed here. For each it shows its API version and where it comes from: a package and its
+version, or a module path. Drivers also show their maturity, and plug-ins show whether the
+home's `config.yaml` makes them active or off.
 
 ```sh
 hillab extensions
