@@ -5,11 +5,21 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from hillab.util import registry
 from hillab.util.yamlio import load_yaml
+
+# Entry-point groups that fill a ``kind:`` or ``backend:`` in this file. Core only checks the
+# names (``registry.declared``); the plug-in that uses a group loads it.
+FORGES = "hillab.forges"
+NOTIFIERS = "hillab.notifiers"
+SANDBOXES = "hillab.sandboxes"
+SECRET_STORES = "hillab.secret_stores"
+AUDIT_SINKS = "hillab.audit_sinks"
+MIRRORS = "hillab.mirrors"
 
 
 def resolve_secret(value: str | None) -> str | None:
@@ -23,13 +33,19 @@ class ForgeConfig(BaseModel):
     """Where to publish commit statuses and the PR comment for a repo (decision D16)."""
 
     model_config = ConfigDict(extra="forbid")
-    # github | gitlab | gitea (Forgejo too); None: from the host (github.com, gitlab.*)
-    kind: Literal["github", "gitlab", "gitea", "forgejo"] | None = None
+    # github | gitlab | gitea | forgejo, or a plug-in's (hillab.forges); None: from the host
+    # (github.com, gitlab.*, codeberg.org)
+    kind: str | None = None
     api: str | None = None  # default: https://api.github.com, https://<host>/api/v4 or /api/v1
     project: str | None = None  # owner/repo (GitLab: group/project); default: from the URL
     token: str | None = None  # "env:NAME" (recommended) or the token itself
     statuses: bool = True
     pr_comment: bool = True
+
+    @field_validator("kind")
+    @classmethod
+    def _kind(cls, v: str | None) -> str | None:
+        return None if v is None else registry.check(FORGES, v, "forge kind")
 
 
 class RolesConfig(BaseModel):
@@ -94,13 +110,20 @@ class NotifyConfig(BaseModel):
     """A chat room to tell about failures on main and station quarantines (incoming webhooks)."""
 
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["slack", "matrix", "zulip", "ntfy"] = "slack"
+    # slack | matrix | zulip | ntfy, or a plug-in's (hillab.notifiers)
+    kind: str = "slack"
     url: str  # the incoming webhook URL (ntfy: the topic's URL); "env:NAME" reads the environment
     token: str | None = None  # ntfy access token, for servers that require one; "env:NAME"
     events: list[NotifyEvent] = Field(
         default_factory=lambda: ["main_failed", "main_fixed", "quarantined"]
     )
     branches: list[str] = Field(default_factory=lambda: ["main", "master"])
+    options: dict[str, Any] = Field(default_factory=dict)  # a plug-in notifier's own settings
+
+    @field_validator("kind")
+    @classmethod
+    def _kind(cls, v: str) -> str:
+        return registry.check(NOTIFIERS, v, "notify kind")
 
 
 class HealthConfig(BaseModel):
@@ -192,6 +215,10 @@ class SandboxConfig(BaseModel):
     code the coordinator doesn't trust (``hillab worker --sandbox podman``)."""
 
     model_config = ConfigDict(extra="forbid")
+    # what runs the sandbox: oci (a container through ``--sandbox podman|docker``), or a
+    # plug-in's (hillab.sandboxes), which reads its own settings from ``options``
+    backend: str = "oci"
+    options: dict[str, Any] = Field(default_factory=dict)
     # the image for a job without a runtime, by its build's system (zephyr, esp-idf, ...), then
     # default_image; none: such a job is broken (sandbox_needs_image)
     images: dict[str, str] = Field(default_factory=dict)
@@ -212,6 +239,11 @@ class SandboxConfig(BaseModel):
     # a rootful engine (Docker as root, or a user in the docker group): only for tests; a
     # container escape there is root on the worker
     allow_rootful: bool = False
+
+    @field_validator("backend")
+    @classmethod
+    def _backend(cls, v: str) -> str:
+        return registry.check(SANDBOXES, v, "sandbox backend")
 
 
 class EnvironmentsConfig(BaseModel):
@@ -329,6 +361,19 @@ class SecretConfig(BaseModel):
     as_: Literal["env", "file"] = Field("env", alias="as")
 
 
+class SecretStoreConfig(BaseModel):
+    """Where ``hillab secret set`` keeps values: files under the home, or a plug-in's store."""
+
+    model_config = ConfigDict(extra="forbid")
+    backend: str = "files"  # files, or a plug-in's (hillab.secret_stores)
+    options: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("backend")
+    @classmethod
+    def _backend(cls, v: str) -> str:
+        return registry.check(SECRET_STORES, v, "secret store backend")
+
+
 class AuditConfig(BaseModel):
     """The audit log (decision 0016, section 6)."""
 
@@ -336,6 +381,13 @@ class AuditConfig(BaseModel):
     enabled: bool = True
     keep_days: int = Field(default=400, ge=0)  # 0: keep everything
     rate_limit: int = Field(default=20, ge=1)  # best-effort events per actor and kind, per minute
+    backend: str = "files"  # files, or a plug-in's (hillab.audit_sinks)
+    options: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("backend")
+    @classmethod
+    def _backend(cls, v: str) -> str:
+        return registry.check(AUDIT_SINKS, v, "audit backend")
 
 
 class SchedulingConfig(BaseModel):
@@ -368,23 +420,38 @@ def _duration(value: str | int, where: str) -> float:
 
 
 class MirrorConfig(BaseModel):
-    """Records mirrored to S3-compatible storage (decision 0017, section 2.9)."""
+    """Records mirrored to object storage (decision 0017, section 2.9): S3-compatible, or a
+    plug-in's backend."""
 
     model_config = ConfigDict(extra="forbid")
-    url: str = Field(pattern=r"^s3://[^/]+")  # s3://bucket/prefix
+    backend: str = "s3"  # s3, or a plug-in's (hillab.mirrors)
+    url: str = Field(pattern=r"^[a-z][a-z0-9+.-]*://[^/]+")  # s3://bucket/prefix
     endpoint: str | None = None  # e.g. https://s3.lan:9000; None: AWS
     region: str = "us-east-1"
     path_style: bool = True
-    access_key: str  # env:NAME or file:/path; literal values are refused
-    secret_key: str  # env:NAME or file:/path; literal values are refused
+    access_key: str | None = None  # s3: env:NAME or file:/path; literal values are refused
+    secret_key: str | None = None  # s3: env:NAME or file:/path; literal values are refused
     ca_file: str | None = None
     interval: str = "1m"  # finished runs uploaded this often
     history_interval: str = "5m"  # station histories and audit files
+    options: dict[str, Any] = Field(default_factory=dict)  # a plug-in backend's own settings
+
+    @field_validator("backend")
+    @classmethod
+    def _backend(cls, v: str) -> str:
+        return registry.check(MIRRORS, v, "mirror backend")
 
     @model_validator(mode="after")
     def _checks(self) -> MirrorConfig:
-        _secret_ref(self.access_key, "store.mirror.access_key")
-        _secret_ref(self.secret_key, "store.mirror.secret_key")
+        if self.backend == "s3":
+            if not self.url.startswith("s3://"):
+                raise ValueError("store.mirror.url: the s3 backend needs s3://bucket/prefix")
+            for name in ("access_key", "secret_key"):
+                if getattr(self, name) is None:
+                    raise ValueError(f"store.mirror.{name}: the s3 backend needs it")
+        for name, value in (("access_key", self.access_key), ("secret_key", self.secret_key)):
+            if value is not None:
+                _secret_ref(value, f"store.mirror.{name}")
         for name in ("interval", "history_interval"):
             if _duration(getattr(self, name), f"store.mirror.{name}") <= 0:
                 raise ValueError(f"store.mirror.{name}: must be more than 0")
@@ -429,6 +496,7 @@ class Config(BaseModel):
     labs: list[LabConfig] = Field(default_factory=list)
     auth: AuthConfig | None = None
     secrets: list[SecretConfig] = Field(default_factory=list)
+    secret_store: SecretStoreConfig = Field(default_factory=SecretStoreConfig)
     audit: AuditConfig = Field(default_factory=AuditConfig)
     scheduling: SchedulingConfig = Field(default_factory=SchedulingConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)

@@ -1,4 +1,5 @@
-"""Records mirrored to S3-compatible storage (decision 0017, section 2.9).
+"""Records mirrored to object storage (decision 0017, section 2.9): S3-compatible, or the
+backend ``store.mirror.backend`` names (``bucket.py``).
 
 Records stay a local directory; the bucket is a copy. Every ``interval`` a daemon thread uploads
 each finished run (``run.json``'s outcome final) that has no ``.mirrored.json`` marker, or whose
@@ -26,7 +27,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from hillab.service.store.s3 import MAX_PUT, S3, S3Error, describe
+from hillab.service.store.bucket import Bucket, BucketError, bucket_for
 from hillab.util.fs import atomic_write_json, sha256_file
 from hillab.util.timefmt import iso, parse_duration
 
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
 log = logging.getLogger("hillab.service.store.mirror")
 
 MARKER = ".mirrored.json"
+MAX_PUT = 5 * 1024**3  # the largest file mirrored, whatever the backend takes
 MANIFEST = "MANIFEST.json"
 MANIFEST_NEXT = "MANIFEST.next.json"  # a re-uploaded run's new manifest, sent before its files
 FINAL = frozenset({"passed", "failed", "incomplete", "error"})
@@ -129,14 +131,15 @@ def pending_runs(results: Path) -> list[str]:
     return out
 
 
-def upload_run(client: S3, run_dir: Path) -> dict[str, int]:
+def upload_run(client: Bucket, run_dir: Path) -> dict[str, int]:
     """Mirror one run: changed files, then the manifest, then the marker. Returns counts
-    (``uploaded``, ``unchanged``, ``skipped``). A file over 5 GiB isn't uploaded; the manifest
+    (``uploaded``, ``unchanged``, ``skipped``). A file over 5 GiB (or the backend's ``max_put``) isn't uploaded; the manifest
     lists it under ``skipped``. A run uploaded before (an override) first gets its new manifest
     as ``MANIFEST.next.json``, so files sent before the new ``MANIFEST.json`` still check out
     (``store pull``). An error leaves a marker without ``complete`` for the files already up,
     and no new manifest."""
     run_id = run_dir.name
+    limit = min(MAX_PUT, client.max_put)
     if held(run_dir):
         raise RunHeld(f"run {run_id}: an attempt's secrets aren't redacted yet")
     old = read_marker(run_dir) or {}
@@ -159,8 +162,8 @@ def upload_run(client: S3, run_dir: Path) -> dict[str, int]:
             files[name] = prev
             counts["unchanged"] += 1
             continue
-        if st.st_size > MAX_PUT:
-            log.warning("mirror %s/%s: over 5 GiB, not mirrored", run_id, name)
+        if st.st_size > limit:
+            log.warning("mirror %s/%s: over %d bytes, not mirrored", run_id, name, limit)
             skipped.append(name)
             counts["skipped"] += 1
             continue
@@ -210,10 +213,10 @@ def upload_run(client: S3, run_dir: Path) -> dict[str, int]:
     return counts
 
 
-class S3Mirror:
+class Mirror:
     """The daemon's mirror thread (``store.mirror``)."""
 
-    def __init__(self, home: Home, cfg: MirrorConfig, client: S3 | None = None):
+    def __init__(self, home: Home, cfg: MirrorConfig, client: Bucket | None = None):
         self.home = home
         self.cfg = cfg
         self.interval = parse_duration(cfg.interval)
@@ -232,13 +235,13 @@ class S3Mirror:
         self.run_errors: dict[str, str] = {}  # run id -> why it didn't go up (tried again)
 
     @property
-    def client(self) -> S3:
+    def client(self) -> Bucket:
         if self._client is None:
-            self._client = S3.from_config(self.cfg)
+            self._client = bucket_for(self.cfg)
         return self._client
 
     # -------------------------------------------------------------- the thread
-    def start(self) -> S3Mirror:
+    def start(self) -> Mirror:
         self._thread = threading.Thread(target=self._loop, name="mirror", daemon=True)
         self._thread.start()
         return self
@@ -267,7 +270,7 @@ class S3Mirror:
             if histories or (histories is None and due):
                 self.sweep_histories()
                 self._last_history = time.monotonic()
-        except Exception as e:  # S3Error, OSError, a bad credential reference...
+        except Exception as e:  # BucketError, OSError, a bad credential reference...
             self._failed(e)
             return False
         if ok:
@@ -281,7 +284,7 @@ class S3Mirror:
         key = self.client.key("store-id")
         try:
             theirs: str | None = self.client.get(key).decode(errors="replace").strip()
-        except S3Error as e:
+        except BucketError as e:
             if e.status != 404:
                 raise
             theirs = None
@@ -310,7 +313,7 @@ class S3Mirror:
                 break
             try:
                 upload_run(self.client, self.home.runs / run_id)
-            except S3Error as e:
+            except BucketError as e:
                 ok = False
                 if e.status == 0 or e.status >= 500:
                     self._failed(RuntimeError(f"run {run_id}: {e}"))
@@ -360,7 +363,7 @@ class S3Mirror:
     def status(self) -> dict[str, Any]:
         return {
             "configured": True,
-            "url": describe(self.client) if self._client is not None else self.cfg.url,
+            "url": self._client.describe() if self._client is not None else self.cfg.url,
             "running": self._thread is not None and self._thread.is_alive(),
             "runs_pending": self.runs_pending,
             "runs_uploaded": self.runs_uploaded,
@@ -369,3 +372,6 @@ class S3Mirror:
             "last_error_at": self.last_error_at,
             "run_errors": dict(self.run_errors),
         }
+
+
+S3Mirror = Mirror  # its name when S3 was the only backend

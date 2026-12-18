@@ -29,9 +29,9 @@ def pull(
 
     Uses store.mirror from config.yaml (endpoint, credentials). A run is restored only if its
     manifest's hashes match; then run `hillab index rebuild`."""
+    from hillab.service.store.bucket import BucketError, bucket_for
     from hillab.service.store.pull import PullRefused
     from hillab.service.store.pull import pull as do_pull
-    from hillab.service.store.s3 import S3, S3Error
 
     h = Home.resolve(home).ensure()
     cfg = h.config().store.mirror
@@ -40,11 +40,11 @@ def pull(
         raise typer.Exit(2)
     writer = writer_or_exit(h, "store pull")
     try:
-        report = do_pull(h, S3.from_config(cfg, url), merge=merge)
+        report = do_pull(h, bucket_for(cfg, url), merge=merge)
     except PullRefused as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
-    except S3Error as e:
+    except BucketError as e:
         typer.echo(f"the bucket: {e}", err=True)
         raise typer.Exit(1) from e
     finally:

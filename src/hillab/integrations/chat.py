@@ -3,17 +3,27 @@ Zulip (its Slack-compatible ``slack_incoming`` integration) and ntfy (phone push
 
 Messages are written once in Markdown-ish form with ``[text](url)`` links; each kind gets its
 own markup.
+
+A notifier is a class registered in the ``hillab.notifiers`` entry-point group under its
+``kind`` (the built-in four too), so a plug-in package can add one::
+
+    [project.entry-points."hillab.notifiers"]
+    teams = "acme_hillab.teams:Teams"
+
+It does what :class:`Notifier` says. A room's ``options:`` in ``config.yaml`` is for its own
+settings.
 """
 
 from __future__ import annotations
 
 import html
 import re
-from typing import Any
+from typing import Any, ClassVar, Protocol
 from urllib.parse import urlsplit
 
-from hillab.home import NotifyConfig, resolve_secret
+from hillab.home import NOTIFIERS, NotifyConfig, resolve_secret
 from hillab.util.http import Http, call, urllib_http
+from hillab.util.registry import Registry
 
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 CODE = re.compile(r"`([^`]+)`")
@@ -67,9 +77,65 @@ def ntfy_payload(topic: str, text: str, event: str | None) -> dict[str, Any]:
 
 
 def payload(kind: str, text: str) -> dict[str, str]:
-    if kind == "matrix":  # hookshot: "text" is the plain body, "html" the formatted one
+    """The webhook body for a Slack-style room, or a Matrix one (hookshot: ``text`` is the
+    plain body, ``html`` the formatted one)."""
+    if kind == "matrix":
         return {"text": LINK.sub(r"\1 (\2)", text), "html": to_html(text)}
     return {"text": to_slack(text)}  # slack, and zulip's slack_incoming endpoint
+
+
+class Notifier(Protocol):
+    """One chat service. ``send`` posts ``text`` (Markdown-ish, see above) to ``target``;
+    ``url`` is already resolved (``env:NAME`` read). ``event`` is ``main_failed``,
+    ``main_fixed`` or ``quarantined``. An exception is logged as the room's error."""
+
+    kind: ClassVar[str]
+
+    def send(
+        self, target: NotifyConfig, url: str, text: str, http: Http, event: str | None
+    ) -> None: ...
+
+
+class Slack:
+    """A Slack incoming webhook; Zulip and Matrix (hookshot) differ only in the payload."""
+
+    kind = "slack"
+
+    def send(
+        self, target: NotifyConfig, url: str, text: str, http: Http, event: str | None
+    ) -> None:
+        call(http, "POST", url, {}, payload(self.kind, text))
+
+
+class Zulip(Slack):
+    kind = "zulip"
+
+
+class Matrix(Slack):
+    kind = "matrix"
+
+
+class Ntfy:
+    kind = "ntfy"
+
+    def send(
+        self, target: NotifyConfig, url: str, text: str, http: Http, event: str | None
+    ) -> None:
+        parts = urlsplit(url)  # the topic's URL: https://ntfy.example/<topic>
+        topic = parts.path.strip("/")
+        if not topic or "/" in topic:
+            raise ValueError(f"notify (ntfy): {parts.scheme}://{parts.netloc}/<topic> expected")
+        headers = {}
+        token = resolve_secret(target.token)
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        root = f"{parts.scheme}://{parts.netloc}/"
+        call(http, "POST", root, headers, ntfy_payload(topic, text, event))
+
+
+notifiers: Registry[type[Notifier]] = Registry(
+    NOTIFIERS, "notify kind", attr="kind", needs=("send",)
+)
 
 
 def send(
@@ -80,16 +146,5 @@ def send(
         raise ValueError(
             f"notify ({target.kind}): url is not set (or its environment variable is empty)"
         )
-    if target.kind == "ntfy":  # url is the topic's: https://ntfy.example/<topic>
-        parts = urlsplit(url)
-        topic = parts.path.strip("/")
-        if not topic or "/" in topic:
-            raise ValueError(f"notify (ntfy): {parts.scheme}://{parts.netloc}/<topic> expected")
-        headers = {}
-        token = resolve_secret(target.token)
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-        root = f"{parts.scheme}://{parts.netloc}/"
-        call(http or urllib_http, "POST", root, headers, ntfy_payload(topic, text, event))
-        return
-    call(http or urllib_http, "POST", url, {}, payload(target.kind, text))
+    notifier = notifiers.require(target.kind)()
+    notifier.send(target, url, text, http or urllib_http, event)

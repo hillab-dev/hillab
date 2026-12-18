@@ -37,6 +37,10 @@ the request.
 
 Put secrets in the environment: `client_secret: env:NAME`.
 
+A provider's `kind` is `github` or `oidc`. GitLab, Google, Keycloak and most other identity
+services speak OpenID Connect, so use `oidc` for them. The two kinds differ in which allow-list
+entries they accept, as the next section explains.
+
 ### The allow-list
 
 Every provider needs an allow-list. For GitHub it can list `users`, `orgs` and `teams`

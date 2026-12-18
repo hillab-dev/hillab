@@ -264,6 +264,7 @@ and version. Installing HIL Lab's dependencies needs the network at that point. 
 ```yaml
 # the worker's config.yaml
 sandbox:
+  backend: oci     # the default: a rootless container through --sandbox podman or docker
   # one image, one set of toolchains: the arm variant builds Cortex-M boards, posix only native_sim
   default_image: ghcr.io/embeddedcontainers/zephyr:arm-1.0.1SDK@sha256:...
   images:          # a build's image by its system, before default_image
@@ -277,6 +278,11 @@ sandbox:
   tmpfs: 1g        # HOME and /tmp, each
   trusted: false   # true: sandbox trusted runs' attempts too
 ```
+
+`backend: oci` is the only sandbox built in. A plug-in can provide another, such as a microVM,
+and reads its own settings from `sandbox.options`. It has to keep the same promises: no network
+except the egress proxy, no capabilities, a read-only root and these limits
+([writing plug-ins](writing-plugins.md#sandboxes)).
 
 Untrusted builds run in the sandbox too, if the worker offers their system (`--builds command`,
 `zephyr`, `esp-idf`, ...). The image is the build's runtime image, else `images` for its system,

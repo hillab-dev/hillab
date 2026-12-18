@@ -29,6 +29,18 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   open each device a driver names by product. The ESP32 USB-serial bridges are now the esptool
   driver's entries and the nRF DK's J-Link the west driver's, so `hillab init` finds the same
   boards as before.
+- Forges and chat services are open to plug-ins: a package registers a forge client in the
+  `hillab.forges` entry-point group, or a notifier in `hillab.notifiers`, under the `kind` that
+  `config.yaml` names. HIL Lab's own (github, gitlab, gitea, forgejo; slack, matrix, zulip,
+  ntfy) register the same way. A `kind` that isn't installed is a config error that lists the
+  ones that are. `notify:` rooms take `options:` for a plug-in notifier's own settings.
+- The sandbox, the secret store, the audit log and the mirror each choose a backend by name:
+  `sandbox.backend` (`oci`), `secret_store.backend` (`files`), `audit.backend` (`files`) and
+  `store.mirror.backend` (`s3`), each with `options:` for a plug-in backend's own settings.
+  Plug-ins register backends in `hillab.sandboxes`, `hillab.secret_stores`, `hillab.audit_sinks`
+  and `hillab.mirrors`. The defaults are the existing implementations, so existing
+  `config.yaml` files work unchanged.
+- A new page, "Writing plug-ins", covers plug-ins, their main hooks and each backend group.
 
 ### Changed
 
@@ -36,6 +48,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   did. One that fails doesn't stop the others, and its error is reported with theirs.
 - Each driver slot is one entry in a table in `hillab.station.drivers.slots`, which the driver
   registry, the inventory check and the agent read, in place of five separate lists. The slots, the instrument kinds and the operations an agent runs are unchanged.
+- Login providers are one class per kind, each with its own config checks and allow-list rules.
+  `github` and `oidc` are still the only kinds, and their behaviour is the same.
 
 ### Fixed
 

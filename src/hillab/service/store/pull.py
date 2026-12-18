@@ -23,8 +23,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from hillab.service.store.bucket import Bucket, BucketError
 from hillab.service.store.mirror import MANIFEST, MANIFEST_NEXT, MARKER
-from hillab.service.store.s3 import S3, S3Error
 from hillab.util.fs import atomic_write_bytes, atomic_write_json
 from hillab.util.timefmt import iso
 
@@ -92,7 +92,7 @@ def _entries(manifest: Any) -> dict[str, tuple[int, str]]:
     return out
 
 
-def _fetch(client: S3, key: str, dest: Path) -> tuple[int, str]:
+def _fetch(client: Bucket, key: str, dest: Path) -> tuple[int, str]:
     """Download ``key`` to ``dest``: its size and SHA-256."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     with dest.open("w+b") as f:
@@ -110,7 +110,7 @@ def _not_empty(d: Path) -> bool:
     return d.is_dir() and any(d.iterdir())
 
 
-def pull(home: Home, client: S3, *, merge: bool = False) -> PullReport:
+def pull(home: Home, client: Bucket, *, merge: bool = False) -> PullReport:
     from hillab.service.audit.chain import FILE_RE
 
     runs_dir = home.runs
@@ -124,7 +124,7 @@ def pull(home: Home, client: S3, *, merge: bool = False) -> PullReport:
     report = PullReport()
     try:
         sid = client.get(client.key("store-id")).decode().strip()
-    except S3Error as e:
+    except BucketError as e:
         if e.status != 404:
             raise
         sid = None
@@ -200,14 +200,14 @@ def pull(home: Home, client: S3, *, merge: bool = False) -> PullReport:
     return report
 
 
-def _pull_run(client: S3, home: Home, run_id: str) -> tuple[str | None, list[str]]:
+def _pull_run(client: Bucket, home: Home, run_id: str) -> tuple[str | None, list[str]]:
     """Restore one run: (why it wasn't, or None; the files its manifest says were never
     mirrored)."""
     prefix = client.key("results", "runs", run_id)
     try:
         manifest = json.loads(client.get(f"{prefix}/{MANIFEST}"))
         files = _entries(manifest)
-    except (S3Error, ValueError) as e:
+    except (BucketError, ValueError) as e:
         return f"its manifest: {e}", []
     not_mirrored = manifest.get("skipped") or []
     if not isinstance(not_mirrored, list) or not all(isinstance(n, str) for n in not_mirrored):
@@ -217,7 +217,7 @@ def _pull_run(client: S3, home: Home, run_id: str) -> tuple[str | None, list[str
     # a re-upload that didn't finish: files already sent match the next manifest
     try:
         nxt = _entries(json.loads(client.get(f"{prefix}/{MANIFEST_NEXT}")))
-    except S3Error as e:
+    except BucketError as e:
         if e.status != 404:
             return f"{MANIFEST_NEXT}: {e}", []
         nxt = {}
@@ -231,7 +231,7 @@ def _pull_run(client: S3, home: Home, run_id: str) -> tuple[str | None, list[str
         for rel, want in sorted(files.items()):
             try:
                 got = _fetch(client, f"{prefix}/{rel}", scratch / rel)
-            except S3Error as e:
+            except BucketError as e:
                 return f"{rel}: {e}", []
             if got != want and got != nxt.get(rel):
                 if got[0] != want[0]:
