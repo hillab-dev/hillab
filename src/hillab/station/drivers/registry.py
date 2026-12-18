@@ -40,14 +40,15 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 
 from hillab.station.drivers.base import Action, ActionLog, DriverError, Exec, default_exec
+from hillab.station.drivers.slots import NAMES
 from hillab.util.timefmt import iso
 
 log = logging.getLogger(__name__)
 
 GROUP = "hillab.drivers"
-# What a driver can be: a device's capabilities, and a station's instruments. ``instrument`` is
-# anything else on a bench, with no Protocol of its own.
-SLOTS = ("power", "console", "flash", "gpio", "meter", "instrument")
+# What a driver can be: a device's capabilities, and a station's instruments (``slots.TABLE``).
+# ``instrument`` is anything else on a bench, with no Protocol of its own.
+SLOTS = NAMES
 MATURITY = ("proven", "experimental")
 
 

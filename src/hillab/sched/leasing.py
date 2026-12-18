@@ -82,10 +82,11 @@ def _station_view(st: Any) -> dict[str, Any]:
     """The station as a lease's holder sees it: devices and instruments with their drivers'
     names, no driver settings (a plug's password, a probe's serial stay on the coordinator)."""
     from hillab.remote.agent import station_json
+    from hillab.station.drivers.slots import DEVICE_SLOTS
 
     d = station_json(st)
     for dev in d.get("devices", []):
-        for slot in ("flash", "console", "power", "gpio"):
+        for slot in DEVICE_SLOTS:
             if isinstance(dev.get(slot), dict):
                 dev[slot] = {"driver": dev[slot].get("driver")}
     d["instruments"] = [
