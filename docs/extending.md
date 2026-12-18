@@ -1,17 +1,19 @@
 # Extending HIL Lab
 
 You can add to HIL Lab from your own Python package, without changing HIL Lab. A package
-can add three main kinds of extension:
+can add four main kinds of extension:
 
 | Kind | Entry-point group | What it adds |
 | --- | --- | --- |
 | Driver | `hillab.drivers` | One capability of a bench device: power, a console, flashing, GPIO, a meter, or another instrument |
 | Runner | `hillab.runners` | A way to run a test and turn its output into a record, named by a test's `runner:` in the plan |
+| Provider | `hillab.providers` | What opens a test's nodes, such as a simulator, named by a variant's `provider:` in the plan |
 | Plug-in | `hillab.plugins` | A part of the coordinator: who can log in, where results are published, how the queue is ordered, extra commands and API routes |
 
-HIL Lab's own drivers, runners and plug-ins register the same way, so yours sit beside them
-and work the same. See [writing drivers](writing-drivers.md),
-[writing runners](writing-runners.md) and [writing plug-ins](writing-plugins.md).
+HIL Lab's own drivers, runners, providers and plug-ins register the same way, so yours sit
+beside them and work the same. See [writing drivers](writing-drivers.md),
+[writing runners](writing-runners.md), [writing providers](writing-providers.md) and
+[writing plug-ins](writing-plugins.md).
 
 A package can also add one of these, each picked by name in `config.yaml` or on the command
 line:
@@ -41,6 +43,9 @@ An extension is a Python object named in your package's `pyproject.toml`, under 
 [project.entry-points."hillab.runners"]
 robot = "my_runners.robot:RobotRunner"
 
+[project.entry-points."hillab.providers"]
+mysim = "my_sim.provider:MySim"
+
 [project.entry-points."hillab.plugins"]
 pager = "my_plugins.pager:plugin"
 ```
@@ -55,6 +60,7 @@ Where each kind has to be installed:
 - A driver goes wherever the station is served: the agent's host for a remote station, or the
   coordinator for a station it serves itself.
 - A runner goes wherever its tests run: the coordinator, or the workers if you use them.
+- A provider goes on the coordinator, which plans runs from it, and wherever its tests run.
 - A plug-in goes on the coordinator, and on any machine that runs one of its commands:
   `hillab login` on a laptop, or `hillab worker` on a worker.
 
@@ -141,15 +147,15 @@ HILLAB_PLUGINS=none hillab daemon            # the core only
 HILLAB_PLUGINS=audit,auth hillab daemon      # these two, and no others
 ```
 
-`HILLAB_PLUGINS` applies only to plug-ins. Drivers and runners always load.
+`HILLAB_PLUGINS` applies only to plug-ins. Drivers, runners, providers and the other groups
+always load.
 
 ## Seeing what is installed
 
-`hillab extensions` lists every driver, runner, plug-in, kind and backend installed here. For
-each it shows
-its API version and where it comes from: a package and its version, or a module path. Drivers
-also show their maturity, and plug-ins show whether the home's `config.yaml` makes them active
-or off.
+`hillab extensions` lists every driver, runner, plug-in, provider, kind and backend installed
+here. For each it shows its API version and where it comes from: a package and its version, or
+a module path. Drivers also show their maturity, and plug-ins show whether the home's
+`config.yaml` makes them active or off.
 
 ```sh
 hillab extensions
@@ -160,6 +166,7 @@ driver      power.relay  api 1  experimental  my-bench-drivers 0.3.0
 runner      robot        api 1                my-runners 1.2.0
 plugin      pager        api 1  active        my-plugins 0.1.0
 forge kind  github       api 1                hillab 0.17.0
+provider    mysim        api 1                my-sim 0.2.0
 ```
 
 Anything that didn't load is listed after, with the reason, as is any plug-in that

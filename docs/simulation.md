@@ -9,6 +9,23 @@ run on real boards in the lab.
 
 This guide walks through setting that up. The [plan format](plan-format.md) lists every key.
 
+## Providers
+
+A variant's `provider` says what opens the test's nodes:
+
+| Provider | Opens |
+| --- | --- |
+| `lab` | Boards on leased stations, one station per role |
+| `qemu` | One node in QEMU, booted with the command its build recorded |
+| `native_sim` | Each node as a Zephyr `native_sim` program, optionally on a simulated IP network |
+| `bsim` | Each node as a BabbleSim device on one simulated 2.4 GHz radio |
+
+A provider can take settings of its own in `with:`, beside `provider:`. Of the four, only
+`bsim` has any: `sim_length`, the simulated time. Other packages can add providers, for
+simulators such as Renode or an Arm FVP. They are named in a plan the same way, and
+`hillab extensions` lists the ones installed. [Writing providers](writing-providers.md) shows
+how to write one.
+
 Two examples cover it, and both run nightly on the reference bench:
 
 * [examples/ip-ping](https://github.com/hillab-dev/hillab/tree/main/examples/ip-ping) runs two
@@ -106,9 +123,10 @@ role order). Builds need `CONFIG_ETH_NATIVE_TAP` but no addresses of their own.
 ### On BabbleSim
 
 Simulated time runs far faster than real time: ten seconds of a BLE connection take about
-0.1 s. A variant's `sim_length` bounds the simulation, and when it ends the consoles hold the
-whole run. Measure timing from the simulated timestamps in each line
-(`d_00: @00:00:01.000000 ...`), not from when `expect()` returned.
+0.1 s. The variant's `sim_length` setting bounds the simulation, and when it ends the consoles
+hold the whole run. Older plans set `sim_length` on the variant itself, which still works.
+Measure timing from the simulated timestamps in each line (`d_00: @00:00:01.000000 ...`), not
+from when `expect()` returned.
 
 ## Run the same test on boards
 
@@ -117,7 +135,7 @@ or not at all:
 
 ```yaml
     variants:
-      sim: { provider: bsim, sim_length: 10s }
+      sim: { provider: bsim, with: { sim_length: 10s } }
       hw:
         provider: lab
         requires:

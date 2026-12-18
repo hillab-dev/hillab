@@ -87,7 +87,7 @@ HIL Lab makes one instance of the class and reads these attributes from it:
 | Attribute | What it says |
 | --- | --- |
 | `name` | The name a plan uses in `runner:`. The same as its entry point's name: lower case letters, digits, `-` and `_`, starting with a letter |
-| `needs_station` | `True`: HIL Lab opens the attempt's station, or its QEMU or simulated nodes, and passes the handle to `run()`. `False`: `station` is `None` and the runner reaches what it needs itself. It may be a method that takes the attempt spec and returns either |
+| `needs_station` | `True`: the variant's [provider](writing-providers.md) opens the attempt's station, or its QEMU or simulated nodes, and HIL Lab passes the handle to `run()`. `False`: `station` is `None` and the runner reaches what it needs itself. It may be a method that takes the attempt spec and returns either |
 | `needs_entry` | `True`: a test that uses this runner must set `entry`. `hillab check` reports one that doesn't |
 | `Settings` | Optional. A pydantic model of the settings a test may give in `with:` (see [Settings](#settings)) |
 | `run(spec, station, record)` | Runs the attempt and returns the record |

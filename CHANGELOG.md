@@ -48,6 +48,15 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   formats can be added by any installed package, under the `hillab.reporters` entry point group.
 - A flash or console driver can give `dut.shell` its own way to the board (adb, telnet) with a
   `shell_transport()` method. It comes before SSH and the console, which are chosen as before.
+- Simulation providers are open to plug-ins: a package registers one in the
+  `hillab.providers` entry-point group, under the name a variant's `provider:` uses. HIL Lab's
+  own (`lab`, `qemu`, `native_sim`, `bsim`) register the same way. A provider declares its kind,
+  what it needs from the host, the targets it runs, and whether it opens several nodes and
+  which media. `hillab extensions` lists providers.
+- A variant can give its provider settings in `with:`, beside `provider:`. `hillab check`
+  checks them against the provider's `Settings` model and reports `provider_settings`. bsim's
+  `sim_length` is its one setting; `sim_length` on the variant still works, and setting it in
+  both places is an error.
 
 ### Changed
 
@@ -57,6 +66,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   registry, the inventory check and the agent read, in place of five separate lists. The slots, the instrument kinds and the operations an agent runs are unchanged.
 - Login providers are one class per kind, each with its own config checks and allow-list rules.
   `github` and `oidc` are still the only kinds, and their behaviour is the same.
+- A provider that isn't installed is reported by `hillab check` as `unknown_provider`, with the
+  installed ones listed, where it was a schema error. A QEMU that won't stop at teardown is
+  reported as `still running after teardown: QEMU`, in the simulators' wording.
+- The attempt spec carries the provider's settings in `provider_settings`. It still writes
+  `sim_length_s` and `qemu_command` for workers a version behind.
 - The differences between Docker and Podman (how each reports a rootless engine and its
   architecture, and whether it can read an image's config from a registry) are a class per
   engine, so another engine with Docker's command line is one more class. Nothing changes for
@@ -78,6 +92,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   `hillab extensions`.
 - New page "Writing runners" (Reference): how to write, package and test a runner, how its
   results are blamed, and its settings. The plan format describes `with:`.
+- New page "Writing providers" (Reference): how to write, register and test a simulation
+  provider and its settings. "Simulation and multi-node tests" lists the built-in providers,
+  and the plan format describes a variant's `with:`.
 - The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the
   dashboard does: the aisle-yellow header with the wordmark, Archivo and Atkinson Hyperlegible
   (self-hosted: the site no longer loads Google Fonts), square ink-outlined tables, code and

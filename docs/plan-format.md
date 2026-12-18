@@ -330,18 +330,37 @@ several, and events pick which ones run.
 
 | Key | Meaning |
 | --- | --- |
-| `provider` | `lab` (hardware), `qemu` (emulated), `native_sim` (a Zephyr `native_sim` build run as a process on the host; works with every runner) or `bsim` (BabbleSim, see [BabbleSim nodes](#babblesim-nodes-bsim)). `native_sim` and `bsim` need Linux, either a Linux host or a container runtime (see [Where jobs run](#where-jobs-run)). Elsewhere, a run refuses a `hillab` or `pytest` test on them before building, and `hillab check` warns |
+| `provider` | `lab` (hardware), `qemu` (emulated), `native_sim` (a Zephyr `native_sim` build run as a process on the host; works with every runner), `bsim` (BabbleSim, see [BabbleSim nodes](#babblesim-nodes-bsim)), or one a plug-in registers. `native_sim` and `bsim` need Linux, either a Linux host or a container runtime (see [Where jobs run](#where-jobs-run)). Elsewhere, a run refuses a `hillab` or `pytest` test on them before building, and `hillab check` warns. `hillab check` reports a provider that isn't installed (`unknown_provider`) |
+| `with` | Settings for the provider, for a provider that takes them (see [Provider settings](#provider-settings)) |
 | `target` | For `qemu` and `native_sim`, the target to run. For `lab`, it narrows the expansion |
 | `requires` | `lab` only. A selector (see [Selectors](#selectors)), or a list with one selector per topology role (`- { role: client, board: nrf52840dk }`) |
 | `impairments` | Replaces the topology medium's impairments for this variant, so you can have a clean `sim` and a lossy `sim-lossy` that different events pick |
 | `seed` | Fixes a simulated attempt's seed (see [native_sim nodes](#native_sim-nodes) and [BabbleSim nodes](#babblesim-nodes-bsim)) |
-| `sim_length` | `bsim` only: the simulated time, default `60s` |
+| `sim_length` | `bsim` only: the simulated time, default `60s`. The same as `with: { sim_length: ... }`, kept for older plans. Set it in one place or the other |
 | `runtime` | Where this variant's simulated tests run, if not `defaults.runtime` |
 | `params` | Applied over the test's `params`, key by key |
 
 A `lab` variant expands to one job per build target for which at least one inventory device has
-a matching `target` and satisfies the selector. A `qemu` variant without a `target` runs on the
-build's `qemu_*` targets.
+a matching `target` and satisfies the selector. It leaves out the targets a simulator runs, such
+as `qemu_*`, `native_sim` and `*_bsim`. A simulated variant without a `target` runs on the
+build's targets that its provider runs: a `qemu` variant on the `qemu_*` targets, for example.
+
+### Provider settings
+
+A provider that takes options of its own takes them in the variant's `with:`. The provider
+defines which settings it has. Of the built-in providers, only `bsim` has one: `sim_length`, the
+simulated time (default `60s`).
+
+```yaml
+variants:
+  sim: { provider: bsim, with: { sim_length: 10s } }
+```
+
+`hillab check` checks `with:` against the provider's settings, with the same rules as
+[runner settings](#runner-settings), and reports each error as `provider_settings`, naming the
+test, the variant, the provider and the setting. Any `with:` on `lab`, `qemu` or `native_sim`
+is an error, since they take no settings. To write a provider, see
+[Writing providers](writing-providers.md).
 
 ### Selectors
 
@@ -650,7 +669,7 @@ tests:
     runner: pytest
     entry: tests/test_hr.py
     variants:
-      sim: { provider: bsim, sim_length: 10s }
+      sim: { provider: bsim, with: { sim_length: 10s } }
 ```
 
 A node joins the simulation when the test powers it on after flashing its image. It can join
@@ -658,9 +677,9 @@ only once: after that it can't be power-cycled, reset or reflashed (`not_support
 simulation waits until every node has joined.
 
 BabbleSim runs far faster than real time. Ten simulated seconds of a BLE connection take about
-0.1 s. The simulation is bounded by `sim_length` (simulated time, default 60s). When it ends, the
-devices exit and each console holds the whole run, which `expect()` reads as usual. Console lines
-carry BabbleSim's prefix, the device and the simulated time
+0.1 s. The simulation is bounded by the `sim_length` setting (simulated time, default 60s).
+When it ends, the devices exit and each console holds the whole run, which `expect()` reads as
+usual. Console lines carry BabbleSim's prefix, the device and the simulated time
 (`d_00: @00:00:01.000000  ...`). Time a behaviour from those stamps, not from `matched_at`, which
 is host time.
 
