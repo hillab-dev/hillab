@@ -370,7 +370,8 @@ def index_foreign(index: Any) -> None:
 
 def stored_credential(url: str) -> str | None:
     """What this machine keeps for a coordinator at ``url`` (``hillab login``'s session): the
-    first installed plug-in's ``stored_credential(url)``; None: nothing."""
+    first installed plug-in's ``stored_credential(url)``; None: nothing. One credential: a
+    request carries one bearer, so a second store's could only go unused."""
     for fn in implementing("stored_credential", installed()):
         got = fn(url)
         if got:
@@ -399,7 +400,9 @@ def worker_jobs(home: Any, offers: Any, artifact_path: Any, **kw: Any) -> Any:
 def decide_pr(daemon: Any, repo: Any, trigger: Any) -> Any:
     """Whether to run a PR head the poller found, and its trust: the first active plug-in's
     ``decide_pr(daemon, repo, trigger)`` (the forge's: who wrote it). Core's default runs it
-    untrusted: it waits for ``hillab approve`` before any hardware job."""
+    untrusted: it waits for ``hillab approve`` before any hardware job. One answer: a PR head
+    runs once, with one trust, and core has no rule for weighing one plug-in's trust against
+    another's."""
     from hillab.sched.approvals import PrDecision
 
     for fn in implementing("decide_pr", active(daemon.config)):
@@ -439,7 +442,8 @@ def on_ready(daemon: Any) -> None:
 
 def mirror_status(home: Any, config: Any, daemon: Any = None) -> dict[str, Any]:
     """The store mirror's state for ``GET /store``: the first active plug-in's
-    ``mirror_status(home, config, daemon)``; core's default has none."""
+    ``mirror_status(home, config, daemon)``; core's default has none. One status:
+    ``config.yaml`` has one ``store.mirror``, so one plug-in mirrors the store."""
     for fn in implementing("mirror_status", active(config)):
         got = fn(home, config, daemon)
         if got is not None:

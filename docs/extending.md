@@ -133,6 +133,8 @@ the ones where two answers can't be combined:
 | `queue_rank` | The queue has one order |
 | `identify` | A request has one sender |
 | `decide_pr` | A pull request is trusted or not |
+| `stored_credential` | A request to a coordinator carries one credential |
+| `mirror_status` | `config.yaml` has one `store.mirror` |
 | `worker_sandbox`, `worker_jobs` | A worker runs each job once, in one sandbox |
 
 ### Turning plug-ins off

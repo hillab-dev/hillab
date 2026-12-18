@@ -92,6 +92,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - A new page, "Extending HIL Lab" (Reference), covers the three kinds of extension, how
   HIL Lab finds and loads them, the API version, plug-in hooks, `HILLAB_PLUGINS` and
   `hillab extensions`.
+- "Extending HIL Lab" lists `stored_credential` and `mirror_status` among the hooks that take
+  one answer, with why.
 - New page "Writing runners" (Reference): how to write, package and test a runner, how its
   results are blamed, and its settings. The plan format describes `with:`.
 - The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the
