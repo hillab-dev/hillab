@@ -5,9 +5,9 @@ any of the hooks below; core calls each hook through this module and falls back 
 default when no active plug-in implements it. Core never imports a plug-in's package.
 
 A plug-in is **active** when it is installed and its ``configured(config)`` says yes (usually:
-its section of ``config.yaml`` is present). With none configured, HIL Lab behaves as the simple
-setup: tokens, no audit log, no secrets, priority-then-age scheduling, test code in the
-coordinator's process.
+its section of ``config.yaml``, or its entry under ``plugins:``, is present). With none
+configured, HIL Lab behaves as the simple setup: tokens, no audit log, no secrets,
+priority-then-age scheduling, test code in the coordinator's process.
 
 ``HILLAB_PLUGINS`` limits which plug-ins load: ``none``, or a comma-separated list of names.
 CI runs the core suite with ``none``.
