@@ -137,6 +137,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Docs
 
+- [hillab.run](https://hillab.run/) has a landing page, and the documentation moved to
+  [hillab.run/docs](https://hillab.run/docs/). Links to the old paths, such as
+  `hillab.run/quickstart/`, now end on a page that points to the new address. The landing
+  page's source is `website/`.
 - The docs are reorganized. New pages: "Config format" (every `config.yaml` key, with its
   default and the guide that explains it), "Labs and fair share", "Storage and backups" and "The
   audit log", split from "Running a lab", which is now the operator's day-to-day guide. The
@@ -169,8 +173,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - New page "Writing build systems" (Reference): the build system class, its command,
   artifacts, sizes, toolchain pins, settings and environments, and how to package and test
   one. The plan format describes a build's `with:`.
-- The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the
-  dashboard does: the aisle-yellow header with the wordmark, Archivo and Atkinson Hyperlegible
+- The docs site at [hillab.run/docs](https://hillab.run/docs/) uses HIL Lab's design language, as
+  the dashboard does: the aisle-yellow header with the wordmark, Archivo and Atkinson Hyperlegible
   (self-hosted: the site no longer loads Google Fonts), square ink-outlined tables, code and
   admonitions, and the current page marked in yellow. The tokens, fonts and logo come from
   `design/` at build time.
@@ -195,12 +199,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 **Jigworks is now HIL Lab** (`hillab`), and this is its first release under the new name:
 `pip install hillab`. The project grew from a CI service into a hardware-in-the-loop lab, and
-the name says so ([why, and what changed](https://hillab.run/name/)). The package, the `hillab`
+the name says so ([why, and what changed](https://hillab.run/docs/name/)). The package, the `hillab`
 command (and `hil` for short), `hillab.yaml`, `HILLAB_*` environment variables, the `hillab` home
 and config directories, plug-in groups, headers and token prefixes, the GitHub organization
 `hillab-dev`, the container image `ghcr.io/hillab-dev/hillab` and the docs at
 [hillab.run](https://hillab.run) all carry it. The old names aren't read any more: to move an
-install, follow [what changed](https://hillab.run/name/). The `jigworks` package on PyPI gets no
+install, follow [what changed](https://hillab.run/docs/name/). The `jigworks` package on PyPI gets no
 further releases.
 
 It also brings Phase 4's milestones M0 to M6 ([decision
@@ -317,7 +321,7 @@ Upgrade the coordinator and every agent together: the agent protocol changed.
   stored `flaky` with the runs that disagree, and so is each case that did (`flaky_cases`); a
   pass on retry is `retried_pass`. `hillab history`, `GET /history`, the report (a flaky rate
   by week, every attempt of a job) and the dashboard show it.
-  [Flaky tests](https://hillab.run/flaky-tests/).
+  [Flaky tests](https://hillab.run/docs/flaky-tests/).
 - `known_issues:` in the plan mutes a failure with an issue, an owner and an expiry (at most 90
   days): it still runs and is recorded `failed` with `muted: <issue>`, and gates count it
   neither way until the date passes. `hillab check` warns a week before.
@@ -327,7 +331,7 @@ Upgrade the coordinator and every agent together: the agent protocol changed.
   listener, with the lab, the queue, recent runs and each station kept up to date, and drain,
   undrain, requalify and cancel where your credential allows. Sign in with your login or a
   token; `dashboard: {enabled: false}` turns it off.
-  [The live dashboard](https://hillab.run/dashboard/).
+  [The live dashboard](https://hillab.run/docs/dashboard/).
 - `GET /events`: the lab's changes as server-sent events (a snapshot, then station, agent,
   queue, run and job events), and `hillab events [--url]` to print them.
 - `POST /runs/{id}/cancel` (scope `submit`): a queued run leaves the queue; a running run's jobs
@@ -343,7 +347,7 @@ Upgrade the coordinator and every agent together: the agent protocol changed.
   `.bmap`); `lab forward 2222:22` carries a local port to a port the inventory's new
   `forward: {address, ports}` allows. Such a lease runs its station's canary at the end only if
   it flashed or forwarded, and ends after `leases.idle` (30m) unused.
-  [Working from your laptop](https://hillab.run/remote-access/).
+  [Working from your laptop](https://hillab.run/docs/remote-access/).
 - Link quality (decision 0022): the coordinator pings each agent's tunnel every 2 s and keeps
   RTT, jitter and loss, shown in `hillab status` and `GET /agents`. Each hardware attempt's
   record has `environment.link` (per agent, over the attempt), and a `link_jitter` note when
@@ -354,7 +358,7 @@ Upgrade the coordinator and every agent together: the agent protocol changed.
   entry-point group as `<slot>.<name>`, HIL Lab's own included, so any installed package can
   add one; an inventory may also name a `module:Class` path. A driver declares its slot,
   maturity, settings (checked when the inventory loads) and its own diagnosis codes.
-  `hillab lab drivers` lists what's installed. [Writing drivers](https://hillab.run/writing-drivers/).
+  `hillab lab drivers` lists what's installed. [Writing drivers](https://hillab.run/docs/writing-drivers/).
 - Instruments by id: `dut.instruments["id"]`; an instrument's `kind` is `meter` or `instrument`
   (any other bench instrument, calling what its driver offers).
 - `lab show` and `lab check` name the drivers a remote station's agent lacks; `lab check`

@@ -11,7 +11,7 @@
 
 [Unit]
 Description=HIL Lab backup
-Documentation=https://hillab.run/deploying/#backups
+Documentation=https://hillab.run/docs/deploying/#backups
 
 [Service]
 Type=oneshot

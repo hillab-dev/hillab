@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HIL Lab: continuous verification infrastructure for embedded systems</title>
+<meta name="description" content="HIL Lab builds your firmware, flashes it onto real boards, QEMU and simulators, runs your tests on every change, and tells you whether a failure came from your code or from the lab. Open source, Apache-2.0.">
+<link rel="canonical" href="https://hillab.run/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hillab.run/">
+<meta property="og:title" content="HIL Lab">
+<meta property="og:description" content="Continuous verification infrastructure for embedded systems. Tells your code from the lab.">
+<meta property="og:image" content="https://hillab.run/assets/design/logo/hillab-avatar-512.png">
+<meta name="theme-color" content="#ffd400">
+<link rel="icon" href="assets/design/logo/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/design/logo/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="assets/design/logo/apple-touch-icon-180.png">
+<link rel="preload" href="assets/design/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/design/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/design/tokens.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
+  <symbol id="g-passed" viewBox="0 0 16 16"><path d="M2.5 8.5 6.5 12.5 13.5 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></symbol>
+  <symbol id="g-failed" viewBox="0 0 16 16"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></symbol>
+  <symbol id="g-broken" viewBox="0 0 16 16"><path d="M1 8h4.5M10.5 8H15M5.5 11.5l5-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></symbol>
+  <symbol id="g-retried" viewBox="0 0 16 16"><path d="M2.5 6h10l-2.5-2.5M13.5 10h-10L6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></symbol>
+  <symbol id="g-suspect" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="6.75" cy="6.75" r="4.25"/><path d="M10 10l4.5 4.5"/></g></symbol>
+  <symbol id="g-quarantined" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M1.5 4.5h13v7h-13z"/><path d="M5.5 4.5l-3 7M10 4.5l-3 7M14.5 4.5l-3 7"/></g></symbol>
+  <symbol id="i-older" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></symbol>
+  <symbol id="i-newer" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M5.5 5.5h8v8h-8z"/><path d="M2.5 10.5v-8h8"/></g></symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <a class="brand" href="./" aria-label="HIL Lab home"><img class="wordmark" src="assets/design/logo/hillab-wordmark.svg" alt="HIL Lab" width="118" height="20"></a>
+  <nav aria-label="Site">
+    <a href="docs/">Docs</a>
+    <a href="docs/quickstart/">Quickstart</a>
+    <a href="docs/changelog/">Changelog <span class="ver">{{ version }}</span></a>
+    <a href="https://github.com/hillab-dev/hillab">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<section class="hero" aria-labelledby="hero-title">
+  <div class="wrap">
+    <h1 id="hero-title">When a run is red, it’s&nbsp;your&nbsp;code.</h1>
+    <div class="hero-act">
+      <p class="lead">HIL Lab builds your firmware, flashes it onto real boards, QEMU and simulators, and runs your tests on every change. A failed flash or a board that dropped off USB is marked <code>broken</code> and retried on a sibling board, so lab trouble never turns your run red.</p>
+      <div class="actions">
+        <a class="btn" href="docs/quickstart/">Quickstart</a>
+        <div class="install">
+          <code id="install-cmd">uv tool install "hillab[hardware]"</code>
+          <button class="copy" type="button" data-copy="install-cmd" hidden><svg class="g" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span><span class="vh"> the install command</span></button>
+        </div>
+      </div>
+      <p class="facts">Open source, Apache-2.0 · Zephyr, ESP-IDF and Yocto · Python 3.11+ · pre-1.0</p>
+    </div>
+  </div>
+
+  <figure class="history" aria-labelledby="history-cap">
+    <div class="wrap cap-row">
+    <figcaption id="history-cap" class="cap"><span>Example data</span> <b class="mono">test_pair</b> on <b class="mono">nrf52840dk/nrf52840</b>, every attempt over two weeks, oldest first. Each segment is as wide as the attempt took.</figcaption>
+    <ul class="key" aria-label="Key">
+      <li><i class="sw s-failed"></i>failed: your code</li>
+      <li><i class="sw s-broken"></i>broken: the lab</li>
+      <li><i class="sw s-passed"></i>passed</li>
+    </ul>
+    </div>
+    <div class="bleed">
+    <ol class="strip" id="strip" aria-label="Attempts of test_pair, oldest first">
+      <li class="s-passed" style="--d:44" data-s="passed" data-d="44" data-t="Dec 5 09:12" data-at="bench-a/nrf52840-1" data-c="a1c07e2"><span class="vh">Dec 5 09:12, passed, 44 s, bench-a/nrf52840-1</span></li>
+      <li class="s-passed" style="--d:46" data-s="passed" data-d="46" data-t="Dec 5 16:40" data-at="bench-a/nrf52840-2" data-c="5be91d0"><span class="vh">Dec 5 16:40, passed, 46 s, bench-a/nrf52840-2</span></li>
+      <li class="s-passed" style="--d:43" data-s="passed" data-d="43" data-t="Dec 6 11:03" data-at="bench-a/nrf52840-1" data-c="0d77f3a"><span class="vh">Dec 6 11:03, passed, 43 s, bench-a/nrf52840-1</span></li>
+      <li class="s-passed" style="--d:45" data-s="passed" data-d="45" data-t="Dec 8 10:21" data-at="bench-b/nrf52840-1" data-c="e42a9c8"><span class="vh">Dec 8 10:21, passed, 45 s, bench-b/nrf52840-1</span></li>
+      <li class="s-passed" style="--d:44" data-s="passed" data-d="44" data-t="Dec 8 15:58" data-at="bench-a/nrf52840-2" data-c="77f1b05"><span class="vh">Dec 8 15:58, passed, 44 s, bench-a/nrf52840-2</span></li>
+      <li class="s-passed" style="--d:47" data-s="passed" data-d="47" data-t="Dec 9 09:47" data-at="bench-a/nrf52840-1" data-c="c3e8d12"><span class="vh">Dec 9 09:47, passed, 47 s, bench-a/nrf52840-1</span></li>
+      <li class="s-broken" style="--d:9" data-s="broken" data-d="9" data-t="Dec 10 13:05" data-at="bench-a/nrf52840-1" data-c="91af4b6" data-x="flash_failed: the J-Link probe didn't answer. Retried on a sibling board."><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg><span class="vh">Dec 10 13:05, broken, 9 s, bench-a/nrf52840-1</span></li>
+      <li class="s-passed" style="--d:45" data-s="passed" data-d="45" data-t="Dec 10 13:06" data-at="bench-a/nrf52840-2" data-c="91af4b6" data-x="Attempt 2, on the sibling board." data-r="1"><svg class="g" aria-hidden="true"><use href="#g-retried"/></svg><span class="vh">Dec 10 13:06, passed, 45 s, bench-a/nrf52840-2</span></li>
+      <li class="s-passed" style="--d:44" data-s="passed" data-d="44" data-t="Dec 11 10:30" data-at="bench-b/nrf52840-1" data-c="2f6d0e9"><span class="vh">Dec 11 10:30, passed, 44 s, bench-b/nrf52840-1</span></li>
+      <li class="s-passed" style="--d:46" data-s="passed" data-d="46" data-t="Dec 12 14:17" data-at="bench-a/nrf52840-2" data-c="b8c4471"><span class="vh">Dec 12 14:17, passed, 46 s, bench-a/nrf52840-2</span></li>
+      <li class="s-passed" style="--d:43" data-s="passed" data-d="43" data-t="Dec 13 09:55" data-at="bench-a/nrf52840-1" data-c="6e03fa2"><span class="vh">Dec 13 09:55, passed, 43 s, bench-a/nrf52840-1</span></li>
+      <li class="s-passed" style="--d:45" data-s="passed" data-d="45" data-t="Dec 15 11:42" data-at="bench-b/nrf52840-1" data-c="d91c5b7"><span class="vh">Dec 15 11:42, passed, 45 s, bench-b/nrf52840-1</span></li>
+      <li class="s-failed" style="--d:31" data-s="failed" data-d="31" data-t="Dec 16 14:02" data-at="bench-a/nrf52840-2" data-c="3f9c2e1" data-x="smp.c asserted on a key that was too short, a failure in your code." data-sel="1"><svg class="g" aria-hidden="true"><use href="#g-failed"/></svg><span class="vh">Dec 16 14:02, failed, 31 s, bench-a/nrf52840-2</span></li>
+      <li class="s-passed" style="--d:44" data-s="passed" data-d="44" data-t="Dec 17 10:08" data-at="bench-a/nrf52840-1" data-c="8a2b6f4" data-x="Fixed in 8a2b6f4."><span class="vh">Dec 17 10:08, passed, 44 s, bench-a/nrf52840-1</span></li>
+      <li class="s-passed" style="--d:46" data-s="passed" data-d="46" data-t="Dec 17 16:31" data-at="bench-b/nrf52840-1" data-c="f0e5c38"><span class="vh">Dec 17 16:31, passed, 46 s, bench-b/nrf52840-1</span></li>
+      <li class="s-passed" style="--d:44" data-s="passed" data-d="44" data-t="Dec 18 09:26" data-at="bench-a/nrf52840-2" data-c="4c7d9a1"><span class="vh">Dec 18 09:26, passed, 44 s, bench-a/nrf52840-2</span></li>
+    </ol>
+    <div class="axis mono" aria-hidden="true"><span>Dec 5</span><span>16 attempts</span><span>Dec 18</span></div>
+    </div>
+    <div class="readout-row wrap">
+      <div class="step" role="group" aria-label="Choose an attempt" hidden>
+        <button type="button" class="step-btn" data-step="-1" aria-controls="strip"><svg class="g" aria-hidden="true"><use href="#i-older"/></svg>Older</button>
+        <button type="button" class="step-btn" data-step="1" aria-controls="strip">Newer<svg class="g" aria-hidden="true"><use href="#i-newer"/></svg></button>
+      </div>
+      <p class="readout" id="readout" aria-live="polite"></p>
+    </div>
+  </figure>
+
+  <div class="zones wrap">
+    <section class="zone zone-broken" aria-labelledby="z-lab">
+      <h2 id="z-lab">Inspection · the lab <small>1 broken</small></h2>
+      <p class="tags"><span class="tag t-broken"><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg>broken</span> <span class="mono">bench-a/nrf52840-1</span></p>
+      <p class="ev-line"><span class="diag">flash_failed</span> J-Link: the target didn’t respond</p>
+      <p class="tags"><span class="tag t-retried"><svg class="g" aria-hidden="true"><use href="#g-retried"/></svg>retried</span> <span class="tag t-passed"><svg class="g" aria-hidden="true"><use href="#g-passed"/></svg>passed</span> <span class="mono">bench-a/nrf52840-2</span></p>
+      <p class="say">A flash that fails is the lab’s fault, so HIL Lab ran the test again on a sibling board and the run stayed green.</p>
+    </section>
+    <section class="zone zone-failed" aria-labelledby="z-code">
+      <h2 id="z-code">Rework · your code <small>1 failed</small></h2>
+      <p class="tags"><span class="tag t-failed"><svg class="g" aria-hidden="true"><use href="#g-failed"/></svg>failed</span> <span class="mono">bench-a/nrf52840-2</span> <span class="mono muted">commit 3f9c2e1</span></p>
+<pre class="evidence"><code>[00:04.112] uart:~$ ble pair
+[00:04.118] Pairing started
+<mark>[00:06.204] ASSERT FAIL @ subsys/bluetooth/host/smp.c:812 key size 7 &lt; 16</mark>
+[00:06.204] Halting system</code></pre>
+      <p class="say">The board was healthy and the assertion failed, so the run is red. The log line that failed the gate is marked here, with the station and every attempt.</p>
+    </section>
+  </div>
+</section>
+
+<section class="part" aria-labelledby="what">
+  <div class="wrap">
+    <h2 id="what">What you get</h2>
+    <dl class="spec">
+      <div>
+        <dt>One model, MCU to Linux</dt>
+        <dd>A Zephyr app, an ESP-IDF project and a Yocto image use the same plan, the same test API, the same records and the same report.</dd>
+        <dd class="detail"><code class="snip"><span class="snip-file">hillab.yaml</span>targets: [nrf52840dk/nrf52840, nrf5340dk/nrf5340/cpuapp, qemu_cortex_m3]</code></dd>
+      </div>
+      <div>
+        <dt>Real hardware, real interfaces</dt>
+        <dd>USB power switching, serial consoles, and flashing through west, pyOCD, esptool and i.MX recovery. Bench hosts connect out to the coordinator, so a lab behind NAT or a firewall needs no inbound access.</dd>
+        <dd class="detail"><code class="snip"><span class="snip-file">lab/stations.yaml</span>flash: { driver: recovery, usb: "1-1.2", recovery_block: 60547072 }</code></dd>
+      </div>
+      <div>
+        <dt>Your code or the lab</dt>
+        <dd>Lab faults are retried on a sibling board and never turn a run red on their own. A board that keeps misbehaving is checked with a known-good canary image and quarantined until it’s requalified.</dd>
+        <dd class="detail"><span class="tag t-suspect"><svg class="g" aria-hidden="true"><use href="#g-suspect"/></svg>suspect</span> <span class="tag t-quarantined"><span><svg class="g" aria-hidden="true"><use href="#g-quarantined"/></svg>quarantined</span></span></dd>
+      </div>
+      <div>
+        <dt>Measurements, not just pass or fail</dt>
+        <dd>Tests record values with units and limits. Builds record ROM and RAM per target, and gates catch regressions against the base branch. Flaky tests are tracked rather than hidden.</dd>
+        <dd class="detail"><code class="snip"><span class="snip-file">example record</span>pair_time   0.84 s    ≤ 2 s
+rom       184.2 KiB  +0.3 KiB</code></dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section class="part" aria-labelledby="how">
+  <div class="wrap split">
+    <div class="split-text">
+      <h2 id="how">A hardware test is a pytest&nbsp;test.</h2>
+      <p>Tests drive the console, read GPIO lines and current meters, and record measurements with units and limits. The same test runs on a board, under QEMU and on a simulator, and one test can drive several boards or simulated nodes at once.</p>
+      <p><code>hillab init</code> writes a plan, a first test and your bench’s inventory. <code>hillab lab check</code> power-cycles each board and flashes a known image. <code>hillab run</code> builds, flashes and runs the tests.</p>
+      <p>From CI, <code>hillab submit</code> hands the hardware tests to a coordinator from GitHub Actions, GitLab CI or Jenkins. <a href="docs/ci-submit/">Running from your CI</a></p>
+    </div>
+    <div class="split-code">
+<pre class="code" aria-label="tests/test_ble.py"><span class="file">tests/test_ble.py</span><code><span class="k">def</span> test_pair(booted, measure):
+    con = booted.console
+    con.send(<span class="s">b"ble pair\n"</span>)
+    con.expect(<span class="s">"Connected"</span>, timeout=<span class="s">"10s"</span>)
+    measure(<span class="s">"pair_time"</span>, con.matched_at - con.sent_at, <span class="s">"s"</span>, max=<span class="s">"2s"</span>)</code></pre>
+<pre class="code" aria-label="Terminal"><span class="file">your-project</span><code><span class="p">$</span> hillab init --board nrf52840dk/nrf52840
+<span class="p">$</span> hillab lab check
+<span class="p">$</span> hillab run</code></pre>
+    </div>
+  </div>
+</section>
+
+<section class="part" aria-labelledby="bench">
+  <div class="wrap bench">
+    <div>
+      <h2 id="bench">Tested on a reference bench</h2>
+      <p>On the reference bench, power cuts, cable pulls and network cuts in the middle of a test were each reported as <code>broken</code>, never <code>failed</code>, and a 100-run soak ran across two labs.</p>
+      <div class="table">
+        <table>
+          <thead><tr><th scope="col">Board</th><th scope="col">Software</th></tr></thead>
+          <tbody>
+            <tr><td>nRF52840 DK</td><td>Zephyr</td></tr>
+            <tr><td>nRF5340 DK</td><td>Zephyr</td></tr>
+            <tr><td>ESP32-C3</td><td>ESP-IDF</td></tr>
+            <tr><td>FRDM-MCXA153</td><td>Zephyr</td></tr>
+            <tr><td>FRDM-IMX93</td><td>Linux (Yocto)</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="bench-side">
+    <section class="zone zone-broken drills" aria-labelledby="z-drills">
+      <h3 id="z-drills">Inspection · drills <small>3 broken</small></h3>
+      <p>Lab faults caused on purpose, in the middle of a test:</p>
+      <ul>
+        <li><span class="tag t-broken"><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg>broken</span> Power cut</li>
+        <li><span class="tag t-broken"><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg>broken</span> Cable pulled</li>
+        <li><span class="tag t-broken"><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg>broken</span> Network cut</li>
+      </ul>
+    </section>
+    <div class="limits">
+      <h3>Not built yet</h3>
+      <p>HIL Lab is pre-1.0, and anything may change before 1.0. SD mux and boot-mode control are still to come. Support for <code>fastboot</code> and the Nordic PPK2 is experimental and has never run on hardware. <a href="docs/changelog/">Changelog</a></p>
+    </div>
+    </div>
+  </div>
+</section>
+
+<!--
+  USED BY: add this section once there are real teams to cite, with their permission.
+  Until then it stays out: an empty "used by" row reads worse than none. Never invent names,
+  logos or quotes (PRODUCT.md, "Do not invent"). Logos go in website/users/ as single-colour
+  SVGs in ink (they must not borrow a status colour); quotes keep the person's name and role.
+
+<section class="part" aria-labelledby="users">
+  <div class="wrap">
+    <h2 id="users">Used by</h2>
+    <ul class="users">
+      <li><img src="users/example.svg" alt="Example Co." height="32"></li>
+    </ul>
+    <figure class="quote">
+      <blockquote><p>What they said, in their words.</p></blockquote>
+      <figcaption>Name, role, Company</figcaption>
+    </figure>
+  </div>
+</section>
+-->
+
+<section class="close theme-light" aria-labelledby="start">
+  <div class="wrap">
+    <h2 id="start">Get a test passing on your own board.</h2>
+    <p>The quickstart goes from an empty repo to a hardware test that runs on every push, in under an hour.</p>
+    <div class="actions">
+      <a class="btn" href="docs/quickstart/">Quickstart</a>
+      <div class="install">
+        <code id="install-cmd-2">uv tool install "hillab[hardware]"</code>
+        <button class="copy" type="button" data-copy="install-cmd-2" hidden><svg class="g" aria-hidden="true"><use href="#i-copy"/></svg><span>Copy</span><span class="vh"> the install command</span></button>
+      </div>
+    </div>
+    <p class="alt">Or try it without installing anything: <code>uvx hillab --help</code></p>
+  </div>
+</section>
+
+</main>
+
+<p class="vh" role="status" id="copy-status"></p>
+
+<footer class="site-footer">
+  <div class="wrap cols">
+    <div>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="assets/design/logo/hillab-wordmark-on-dark.svg">
+        <img class="wordmark" src="assets/design/logo/hillab-wordmark.svg" alt="HIL Lab" width="118" height="20">
+      </picture>
+      <p>Continuous verification infrastructure for embedded systems.</p>
+    </div>
+    <nav aria-label="Get started">
+      <h2>Get started</h2>
+      <a href="docs/quickstart/">Quickstart</a>
+      <a href="docs/install/">Install</a>
+      <a href="docs/concepts/">How HIL Lab works</a>
+      <a href="docs/writing-tests/">Writing a hardware test</a>
+    </nav>
+    <nav aria-label="Platforms">
+      <h2>Platforms</h2>
+      <a href="docs/zephyr/">Zephyr</a>
+      <a href="docs/esp-idf/">ESP-IDF</a>
+      <a href="docs/linux-boards/">Yocto and embedded Linux</a>
+      <a href="docs/bench-guide/">Building a bench</a>
+    </nav>
+    <nav aria-label="Project">
+      <h2>Project</h2>
+      <a href="https://github.com/hillab-dev/hillab">GitHub</a>
+      <a href="docs/changelog/">Changelog</a>
+      <a href="docs/developing/">Contributing</a>
+      <a href="docs/security/">Security</a>
+    </nav>
+  </div>
+  <div class="wrap"><p class="legal">HIL Lab {{ version }} · Apache-2.0 · Made by the HIL Lab contributors</p></div>
+</footer>
+
+<script src="site.js" defer></script>
+</body>
+</html>

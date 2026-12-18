@@ -72,7 +72,7 @@ class PyocdFlash(ToolFlash):
             checks.append((True, f"probe {self.serial} visible to pyocd"))
         else:
             hint = (
-                " (on Linux, a udev rule must let you open the probe: see https://hillab.run/bench-guide/#cmsis-dap-probes-pyocd-nxp-mcu-link-daplink)"
+                " (on Linux, a udev rule must let you open the probe: see https://hillab.run/docs/bench-guide/#cmsis-dap-probes-pyocd-nxp-mcu-link-daplink)"
                 if sys.platform.startswith("linux")
                 else ""
             )

@@ -1,14 +1,19 @@
 site_name: HIL Lab
 site_description: Continuous verification infrastructure for embedded systems.
-site_url: https://hillab.run/
+site_url: https://hillab.run/docs/
 repo_url: https://github.com/hillab-dev/hillab
 repo_name: hillab-dev/hillab
 edit_uri: edit/main/docs/
 copyright: Apache-2.0
 
-# Pages keep the paths they had as plain Markdown in docs/, so links into them from the
-# README, the changelog, code messages and older releases keep working.
+extra:
+  homepage: https://hillab.run/
+
+# The docs live under /docs/; the site's root is the landing page in website/, which
+# website/build.py adds around them (site/ is then the whole site). Pages keep the paths they
+# have as plain Markdown in docs/, so links into them stay stable.
 docs_dir: docs
+site_dir: site/docs
 exclude_docs: |
   hooks/
 # The design system (DESIGN.md) comes from design/: tokens, fonts, logo and glyphs, served under

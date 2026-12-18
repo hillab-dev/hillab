@@ -7,8 +7,9 @@
 - **DESIGN.md**: the visual design language ("Floor tape"), in the
   [google-labs-code/design.md](https://github.com/google-labs-code/design.md) format. Read it
   before any work on the web UI, the static report (`src/hillab/report/templates/`), the docs
-  site (`mkdocs.yml`, `docs/`), coordinator HTML pages, the logo, or anything that picks a colour,
-  font or icon. Its YAML front matter tokens are normative; the prose says how to use them.
+  site (`mkdocs.yml`, `docs/`), the landing page (`website/`), coordinator HTML pages, the
+  logo, or anything that picks a colour, font or icon. Its YAML front matter tokens are
+  normative; the prose says how to use them.
 
 Design assets live in `design/`:
 
@@ -22,7 +23,9 @@ Design assets live in `design/`:
 
 ## Documentation
 
-- User documentation lives in `docs/` and is published at hillab.run. Design decisions, phase
+- User documentation lives in `docs/` and is published at hillab.run/docs/. The landing page at
+  the root of hillab.run is `website/` (plain HTML and CSS on the design tokens; it keeps the
+  "used by" section as a comment until there are real users to cite). Design decisions, phase
   plans, the specification, audits and drill evidence live in `notes/`, which is not published.
   Pages in `docs/` don't link to `notes/` or mention decision numbers, phases or milestones.
 - The README's intro section is included into `docs/index.md`, and `CONTRIBUTING.md` into

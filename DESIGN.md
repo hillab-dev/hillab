@@ -42,6 +42,20 @@ colors:
     text-suspect: "#ff9d4d"
     text-neutral: "#a3a39c"
 typography:
+  display-xl:
+    fontFamily: Archivo
+    fontSize: 88px
+    fontWeight: 800
+    lineHeight: 0.98
+    letterSpacing: -0.015em
+    fontVariation: "'wdth' 118"
+  headline-lg:
+    fontFamily: Archivo
+    fontSize: 38px
+    fontWeight: 800
+    lineHeight: 1.1
+    letterSpacing: -0.01em
+    fontVariation: "'wdth' 118"
   display-lg:
     fontFamily: Archivo
     fontSize: 44px
@@ -79,6 +93,11 @@ typography:
     fontSize: 15px
     fontWeight: 400
     lineHeight: 1.45
+  lead:
+    fontFamily: Atkinson Hyperlegible Next
+    fontSize: 19px
+    fontWeight: 400
+    lineHeight: 1.5
   body-docs:
     fontFamily: Atkinson Hyperlegible Next
     fontSize: 17px
@@ -519,12 +538,15 @@ Every status has a tape treatment, a glyph and a word. Order any key by urgency:
 All three are SIL OFL 1.1 and self-hosted as woff2 in `design/fonts/` (latin and latin-ext subsets). Numbers in tables use tabular figures.
 
 ### Hierarchy
+- **Display XL** (Archivo 800, 88px, 0.98, -0.015em, wdth 118): the landing page's hero headline only, fluid from 44px (display-lg) on phones. See Landing register.
+- **Headline Large** (Archivo 800, 38px, 1.1, -0.01em, wdth 118): landing page section headings, fluid from 28px.
 - **Display Large** (Archivo 800, 44px, 1.05, -0.01em, wdth 118): docs h1 and specimen titles. Drops to 34px under 640px.
 - **Display** (Archivo 800, 34px, 1.1, -0.01em, wdth 118): app page titles ("Run 1287").
 - **Headline** (Archivo 800, 22px, 1.2, wdth 118): section headings, docs h2.
 - **Title** (Archivo 750, 18px, 1.25, wdth 118): zone legends, panel headings, h3.
 - **Nav** (Archivo 700, 14px, 1, wdth 118): header navigation tabs.
 - **Body** (Atkinson Hyperlegible Next 400, 15px, 1.45): app and report text; paragraphs capped at 72ch.
+- **Lead** (Atkinson Hyperlegible Next 400, 19px, 1.5): the landing page's opening paragraph; 17px under 640px.
 - **Body, docs** (Atkinson Hyperlegible Next 400, 17px, 1.6): the docs reading register; measure 68ch.
 - **Button** (Atkinson Hyperlegible Next 700, 14px, 1): buttons, page tabs, admonition titles.
 - **Label** (Atkinson Hyperlegible Next 600, 13px, 1.3): tags, field labels, metadata.
@@ -538,7 +560,7 @@ A 4px base with a seven-step scale (4, 8, 12, 16, 24, 32, 48). Density is workin
 
 The run view is a two-column grid: the result zones on the left and a 280px always-visible key and hold panel on the right, collapsing to one column under 1000px. The docs register is a 220px navigation column beside an article capped at 820px. Tables are full width inside a hairline frame and scroll horizontally rather than wrap.
 
-Breakpoints: 1000px (two-column layouts collapse) and 640px (header wraps, docs nav hides, page padding drops to 16px, display-lg drops to 34px). The header is sticky at 56px (52px in compact app frames) above 640px.
+Breakpoints: 1000px (two-column layouts collapse) and 640px (header wraps, docs nav hides, page padding drops to 16px, display-lg drops to 34px). The landing page (Landing register) scales its display type fluidly between the same breakpoints. The header is sticky at 56px (52px in compact app frames) above 640px.
 
 ## Elevation & Depth
 
@@ -613,6 +635,14 @@ Surface, 1px `rule` row lines, 2px ink header underline, header in Atkinson 700 
 
 ### Docs register
 Body-docs type in a 820px article. The current page in the side navigation is an aisle-yellow bar (`docs-nav-current`). Code blocks are `surface-sunk` mono 14px/1.55; inline code is `surface-sunk` at 0.88em. Admonitions are 2px ink-outlined boxes with a filled title strip: **note** ink (`admonition-note`), **warning** inspection orange (`admonition-warning`), **danger** rework red (`admonition-danger`). On the docs site (MkDocs Material) the register is `docs/stylesheets/hillab.css`, which only maps Material onto the tokens; `docs/hooks/design_assets.py` serves `design/tokens.css`, the fonts, the logo files and the status glyphs into the site at build time, so the docs keep no copy of them. Code highlighting stays in ink and ink-muted (keywords bold, comments italic): tape colours mean status, even in code.
+
+### Landing register
+The root of hillab.run (`website/`) is the one Persuade surface: it shows the product's world at full scale and hands the visitor to the docs. It is the only place display type goes above display-lg: the hero headline is `display-xl` (fluid, 44px to 88px), section headings `headline-lg` (28px to 38px), the opening paragraph `lead`, and prose 17px/1.6 as in the docs. Content sits in a 1240px wrap with 32px gutters (16px under 640px); sections are 64px to 112px apart.
+- **Actions**: a 46px row of the primary button (Quickstart) beside the install command in a `surface-sunk`, 2px ink-outlined field with a copy cell; under 640px both go full width. The copy result is announced in a status region.
+- **Attempt strip, full width**: the hero's demonstration is one test's attempt strip running the page's full width inside the header gutter, 76px tall (56px under 640px), labelled "Example data" and keyed by 26px by 14px swatches. Width is always the attempt's real duration, at every viewport: no segment gets a minimum width. Glyphs ride above their segments as small tape flags, so a 9 s attempt keeps its sliver. The selected attempt is marked by a 7px aisle bar with a 2px ink edge under it; Older and Newer buttons beside the readout move the selection, since narrow segments are hard to tap. It lays in once on load: a ground-coloured cover slides off by background-position (800ms, `state-change` curve), removed under reduced motion.
+- **Code samples**: `surface-sunk` blocks in a 2px ink frame with a `surface` file bar in label type; short config lines sit in sunk snippets with a file label. Still ink only.
+- **Closing field**: the page ends on an aisle-yellow field, the way into the docs. It is navigation, not a status, and is pinned light (`.theme-light`) so it reads the same after hours; hovers inside it invert to ink with yellow text.
+- **Proof**: only what is true and checkable (the reference bench, the drills, the limits). There are no testimonials or logos until real teams can be cited; the "used by" section waits as a comment in `website/index.html`.
 
 ### Logo
 For now the logo is the wordmark alone, with no symbol: "HIL Lab" in Archivo ExtraBold (800) at wdth 118, Archivo's own kerning, converted to outlines so it needs no font. Where a square icon is needed (favicon, touch icon, avatar) the wordmark's own H stands in, ink on an aisle-yellow tile. Files are in `design/logo/`: `@design/logo/hillab-wordmark.svg` (ink, for light and yellow grounds), `@design/logo/hillab-wordmark-on-dark.svg` (paper #f2f2ee, for dark grounds), `@design/logo/favicon.svg` and `@design/logo/favicon-16.svg` (the H snapped to whole pixels), favicon.ico and PNGs, `@design/logo/hillab-avatar.svg` and its 512px PNG for the GitHub avatar (the H is half the tile's height, so it survives a round crop). Keep clear space of half the wordmark's height on every side. The wordmark works down to 14px tall; below that use the H tile. In the header, use the ink wordmark on the yellow field in both themes.
