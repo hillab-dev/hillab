@@ -17,6 +17,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - Each plug-in hook's signature is a Protocol in `hillab.extensions`, so pyright can check a
   plug-in against them. A plug-in's public method that isn't a hook is logged as a warning
   when it loads, which catches a misspelled hook.
+- A test can give its runner settings of its own in `with:`, beside `runner:`. A runner declares
+  them with a pydantic `Settings` model, and `hillab check` reports a bad value, a missing
+  setting or one the runner doesn't have, naming the test, the runner and the setting. The
+  runner reads the checked settings, defaults filled in, with `spec.settings_as(self.Settings)`.
+  A `with:` for a runner without `Settings`, as the built-in ones are, is an error.
+- `examples/runner-tap`: an outside runner package that runs a command and reads its TAP
+  output, with two settings (`file`, `todo`).
 
 ### Changed
 
@@ -37,6 +44,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - A new page, "Extending HIL Lab" (Reference), covers the three kinds of extension, how
   HIL Lab finds and loads them, the API version, plug-in hooks, `HILLAB_PLUGINS` and
   `hillab extensions`.
+- New page "Writing runners" (Reference): how to write, package and test a runner, how its
+  results are blamed, and its settings. The plan format describes `with:`.
 - The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the
   dashboard does: the aisle-yellow header with the wordmark, Archivo and Atkinson Hyperlegible
   (self-hosted: the site no longer loads Google Fonts), square ink-outlined tables, code and

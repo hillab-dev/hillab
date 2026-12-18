@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeVar
 
 from pydantic import BaseModel, Field
+
+M = TypeVar("M", bound=BaseModel)
 
 
 class NodeImage(BaseModel):
@@ -47,6 +49,10 @@ class AttemptSpec(BaseModel):
     environment: dict[str, Any] = Field(default_factory=dict)
     seed: int | None = None
     params: dict[str, Any] = Field(default_factory=dict)  # the test's, the variant's over them
+    # The runner's settings, the test's ``with:`` (decision 0030): checked against the runner's
+    # Settings model where the run was planned, defaults filled in, as JSON values. A runner
+    # reads them with ``settings_as(self.Settings)``.
+    settings: dict[str, Any] = Field(default_factory=dict)
     sim_length_s: float | None = None  # bsim: simulated time
     # A container runtime (decision 0008): the simulated nodes run in one container of this
     # image, through this engine (None: the host).
@@ -62,6 +68,12 @@ class AttemptSpec(BaseModel):
     # "lab_labels": the config's labels for its lab}.
     station_proxy: str | None = None
     station_defs: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+    def settings_as(self, model: type[M]) -> M:
+        """The runner's settings as its ``Settings`` model."""
+        from hillab.plan.extension_settings import load
+
+        return load(model, self.settings)
 
 
 def node_images(spec: AttemptSpec, station: Any) -> Any:

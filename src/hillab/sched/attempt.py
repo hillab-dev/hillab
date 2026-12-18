@@ -88,6 +88,11 @@ def execute(spec: AttemptSpec, store: ArtifactBlobs | None = None) -> TestRecord
                     + (f" (installed: {', '.join(registry.names())})" if registry.names() else ""),
                 )
             )
+        elif bad := _bad_settings(runner, spec):
+            record.status = "broken"
+            record.diagnoses.append(
+                DiagnosisRecord(code="bad_settings", kind="test", message=f"runner {name!r}: {bad}")
+            )
         else:
             needs = runner.needs_station
             if callable(needs):
@@ -110,6 +115,15 @@ def execute(spec: AttemptSpec, store: ArtifactBlobs | None = None) -> TestRecord
     record.duration_ms = int((time.monotonic() - t0) * 1000)
     record.attachments = sorted(set(record.attachments) | _attachment_list(attempt_dir))
     return record
+
+
+def _bad_settings(runner: Any, spec: AttemptSpec) -> str | None:
+    """Why the runner here refuses the test's ``with:`` (decision 0030), or None. Where the run
+    was planned without this runner, nothing checked them before."""
+    from hillab.plan import extension_settings as ext
+
+    checked = ext.check(runner, spec.settings, from_json=True)
+    return "; ".join(ext.describe(loc, msg) for loc, msg in checked.errors) or None
 
 
 def _attachment_list(attempt_dir: Path) -> set[str]:

@@ -134,6 +134,20 @@ def count(js: JobState, name: str, n: int) -> None:
     setattr(js.summary, name, (getattr(js.summary, name) or 0) + n)
 
 
+def runner_settings(name: str, given: dict[str, Any]) -> dict[str, Any]:
+    """A test's ``with:`` for its runner (decision 0030): checked, with the defaults filled in,
+    when the runner is installed here (``hillab check`` reported any error before the run); as
+    given when it isn't, for the worker that has it to check."""
+    from hillab.plan import extension_settings
+    from hillab.runners import registry
+
+    runner = registry.get(name)
+    if runner is None:
+        return dict(given)
+    checked = extension_settings.check(runner, given)
+    return checked.as_json() if checked.ok else dict(given)
+
+
 def attempt_spec(eng: Engine, p: PreparedRun, js: JobState, n: int) -> AttemptSpec:
     test = p.plan.test_by_id(js.job.test_id or "")
     assert test is not None
@@ -196,7 +210,7 @@ def attempt_spec(eng: Engine, p: PreparedRun, js: JobState, n: int) -> AttemptSp
         # Fields left at their defaults stay out: an agent or worker a version behind, on the
         # same protocol, forbids fields it doesn't know (params, flaky) even when empty.
         test={
-            **test.model_dump(mode="json", exclude_defaults=True),
+            **test.model_dump(mode="json", exclude_defaults=True, exclude={"with_"}),
             "id": test.id,
             "runner": test.runner,
         },
@@ -217,6 +231,7 @@ def attempt_spec(eng: Engine, p: PreparedRun, js: JobState, n: int) -> AttemptSp
         env=dict(p.plan.defaults.env),
         seed=first_set(p.request.seed, variant.seed, sim_seed(variant.provider)),
         params={**test.params, **variant.params},
+        settings=runner_settings(test.runner, test.with_),
         sim_length_s=parse_duration(variant.sim_length) if variant.sim_length else None,
         runtime_image=js.job.runtime.image if js.job.runtime else None,
         runtime_engine=js.job.runtime.engine if js.job.runtime else None,

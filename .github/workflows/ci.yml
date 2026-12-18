@@ -117,6 +117,10 @@ jobs:
           uv run --no-sync hillab lab drivers | grep -q "power      shelly"
           uv run --no-sync pytest examples/driver-shelly/tests
           HILLAB_TEST_REMOTE=tunnel uv run --no-sync pytest examples/driver-shelly/tests
+      - name: a runner package from outside HIL Lab
+        run: |
+          uv pip install -e examples/runner-tap
+          uv run --no-sync pytest examples/runner-tap/tests
       - name: wheel builds and installs on its own
         run: |
           uv build
