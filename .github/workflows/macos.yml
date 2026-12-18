@@ -1,0 +1,84 @@
+name: macos
+
+# The suite on macOS, a supported coordinator and bench host (docs/macos.md). GitHub's macOS
+# runners are slow and are sometimes never assigned, so this is a workflow of its own: when it
+# can't get a runner, this workflow is red, never `ci`.
+#
+# It runs nightly when main changed in the last day, on a change to the dependencies or to this
+# file, on a pull request labelled `macos` (from its next push), and on demand. A release, or
+# `ci` run by hand, calls it through ci.yml with always: true, and there it must pass.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      always:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # github.workflow is the caller's name when ci.yml calls this, so a release's run never waits
+  # behind main's run of the same commit.
+  group: ${{ github.workflow }}-macos-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  wanted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: (github.event_name == 'push' || github.event_name == 'pull_request') && !inputs.always
+        with:
+          filters: |
+            deps:
+              - '{pyproject.toml,uv.lock,.github/workflows/macos.yml}'
+      - id: decide
+        env:
+          ALWAYS: ${{ inputs.always && 'true' || 'false' }}
+          EVENT: ${{ github.event_name }}
+          DEPS: ${{ steps.filter.outputs.deps }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
+        run: |
+          run=false
+          if [ "$ALWAYS" = true ] || [ "$EVENT" = workflow_dispatch ]; then
+            run=true
+          elif [ "$EVENT" = schedule ]; then
+            # nightly: only if main changed since the last one
+            age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+            [ "$age" -lt 86400 ] && run=true
+          elif [ "$DEPS" = true ] || [ "$LABELLED" = true ]; then
+            run=true
+          fi
+          echo "run=$run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    runs-on: macos-latest
+    # The suite takes ~5 min in parallel; a hang fails at this limit with faulthandler's stacks
+    # in the log. (The limit doesn't count the wait for a runner: GitHub gives up on that by
+    # itself.)
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --group dev
+      - run: uv run pytest -n auto -o faulthandler_timeout=240 --durations=15

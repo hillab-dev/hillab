@@ -6,18 +6,13 @@ name: ci
 #   request, docs-only changes included. It is the whole of CI for those.
 # - the Linux suites (3.11, 3.13, core-only, PostgreSQL, remote, sandbox, image): every push and
 #   pull request that changes more than docs.
-# - macOS (a supported coordinator and bench host, docs/macos.md): GitHub's macOS runners are
-#   slow and sometimes never start, so not on every change. It runs on a release (release.yml
-#   calls this workflow with full: true), nightly when main changed in the last day, on a change
-#   to the dependencies or this file, on a pull request labelled `macos` (from its next push),
-#   and on demand (Actions > ci > Run workflow, on any branch). Only a release or a run by hand
-#   fails when macOS does; elsewhere its result shows without failing the run.
+# - macOS: only on a release (release.yml calls this workflow with full: true) or a run by hand
+#   (Actions > ci > Run workflow, on any branch), and there it must pass. Otherwise macos.yml
+#   runs it, as a workflow of its own, so a macOS runner GitHub never assigns can't fail `ci`.
 on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "0 5 * * *"
   workflow_dispatch:
     inputs:
       full:
@@ -50,7 +45,6 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.decide.outputs.code }}
-      macos: ${{ steps.decide.outputs.macos }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -66,32 +60,14 @@ jobs:
               - '!mkdocs.yml'
               - '!.github/workflows/docs.yml'
               - '!.github/workflows/e2e-qemu.yml'
-            deps:
-              - '{pyproject.toml,uv.lock,.github/workflows/ci.yml}'
       - id: decide
         env:
           FULL: ${{ inputs.full && 'true' || 'false' }}
-          EVENT: ${{ github.event_name }}
           CODE: ${{ steps.filter.outputs.code }}
-          DEPS: ${{ steps.filter.outputs.deps }}
-          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
         run: |
-          if [ "$FULL" = true ]; then
-            code=true macos=true
-          elif [ "$EVENT" = schedule ]; then
-            # nightly: only if main changed since the last one
-            age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
-            if [ "$age" -lt 86400 ]; then code=true macos=true; else code=false macos=false; fi
-          else
-            code=${CODE:-true}
-            macos=false
-            if [ "$code" = true ] && { [ "$DEPS" = true ] || [ "$LABELLED" = true ]; }; then
-              macos=true
-            fi
-          fi
-          echo "code=$code macos=$macos"
+          if [ "$FULL" = true ]; then code=true; else code=${CODE:-true}; fi
+          echo "code=$code"
           echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "macos=$macos" >> "$GITHUB_OUTPUT"
 
   lint:
     # Also the tests that read the docs: commands and drivers they name exist (test_docs_claims),
@@ -357,20 +333,11 @@ jobs:
             deploy/systemd/hillab-backup.service deploy/systemd/hillab-backup.timer
 
   macos:
-    # macOS is a supported coordinator and bench host (see docs/macos.md). When it runs: see the
-    # top of this file. The suite takes a few minutes in parallel; a hang fails at the job's
-    # limit with faulthandler's stacks in the log.
-    needs: changes
-    if: needs.changes.outputs.macos == 'true'
-    runs-on: macos-latest
-    # GitHub's macOS runners are sometimes never assigned. Only a release or a run by hand
-    # (full: true) fails on this job; elsewhere its result shows without failing the run.
-    continue-on-error: ${{ !inputs.full }}
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-        with:
-          python-version: "3.12"
-      - run: uv sync --group dev
-      - run: uv run pytest -n auto -o faulthandler_timeout=240 --durations=15
+    # A release or a run by hand: the macOS suite must pass (macos.yml).
+    if: inputs.full
+    uses: ./.github/workflows/macos.yml
+    with:
+      always: true
+    permissions:
+      contents: read
+      pull-requests: read
