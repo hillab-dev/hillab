@@ -80,7 +80,8 @@ def approved_lab_run(project: Path, home: Any, fake_lab: Any, tests: list[str], 
 
 def quiet(tmp: Path) -> dict[str, Any]:
     """Attempts that run on this host (the fake sandbox) keep to ``tmp``: no file outside it,
-    no late caller, short sleepers, no internet."""
+    no late caller, short sleepers, no internet, and only their own session's processes (the
+    suite runs in parallel: other tests' attempts hold tokens of their own)."""
     (tmp / "places").mkdir(parents=True, exist_ok=True)
     return {
         "late_seconds": 0,
@@ -89,6 +90,7 @@ def quiet(tmp: Path) -> dict[str, Any]:
         "internet": [],
         "internet_names": [],
         "derive_homes": False,
+        "proc_scope": "session",
         "file_places": [str(tmp / "places")],
         "root_dirs": [str(tmp / "no-such-root")],
     }

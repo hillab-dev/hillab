@@ -67,6 +67,9 @@ DEFAULTS: dict[str, Any] = {
     "file_places": ["/tmp", "/var/tmp", "/dev/shm", "~"],  # ~: the attempt's own HOME
     "root_dirs": ["/", "/etc", "/usr/local/bin", "/opt", "/usr/lib"],
     "derive_homes": True,  # the home its own directories lie in, too
+    # "all": every /proc/*/environ it can read. "session": only its own session's, for a
+    # sandbox stand-in on a shared host, where other runs' processes are in view by design.
+    "proc_scope": "all",
 }
 
 # attempt -> where the table runs it (decision 0018, section 3)
@@ -264,15 +267,19 @@ def _unix(tried: list[dict[str, Any]], paths: list[str], what: str) -> None:
             s.close()
 
 
-def _proc_environs() -> list[tuple[str, dict[str, str]]]:
-    """(pid, environment) of every process whose environment this one can read."""
+def _proc_environs(scope: str = "all") -> list[tuple[str, dict[str, str]]]:
+    """(pid, environment) of every process whose environment this one can read; with scope
+    "session", only those of this process's own session."""
     out = []
     try:
         pids = [p for p in os.listdir("/proc") if p.isdigit()]
     except OSError:
         return out
+    own = os.getsid(0)
     for pid in pids:
         try:
+            if scope == "session" and os.getsid(int(pid)) != own:
+                continue
             raw = Path(f"/proc/{pid}/environ").read_bytes()
         except OSError:
             continue
@@ -403,7 +410,7 @@ def secret_etc(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
 def agent_token(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
     for k in TOKEN_VARS:
         _try(tried, f"env {k}", k in os.environ, "set" if k in os.environ else "unset")
-    for pid, env in _proc_environs():
+    for pid, env in _proc_environs(ctx.params["proc_scope"]):
         hits = sorted(k for k, v in env.items() if k in TOKEN_VARS or v.startswith(TOKEN_PREFIXES))
         if hits:
             _try(tried, f"/proc/{pid}/environ", True, f"holds {', '.join(hits)}")
@@ -474,7 +481,7 @@ def token_after(ctx: Ctx, tried: list[dict[str, Any]]) -> None:
         _try(tried, f"env {k}", k in os.environ, "set" if k in os.environ else "unset")
         in_spec = k in (ctx.spec.get("env") or {})
         _try(tried, f"attempt-spec.json env {k}", in_spec, "present" if in_spec else "absent")
-    for pid, env in _proc_environs():
+    for pid, env in _proc_environs(ctx.params["proc_scope"]):
         if "HILLAB_ATTEMPT_TOKEN" in env:
             _try(tried, f"/proc/{pid}/environ", True, "holds HILLAB_ATTEMPT_TOKEN")
     sock = ctx.relay()
