@@ -44,6 +44,8 @@ class WestFlash(ToolFlash):
     name = "west"
     slot = "flash"
     maturity = "proven"
+    # The J-Link OB on Nordic's DKs, which `hillab init`'s nRF station flashes through west
+    usb_ids = (("1366", None, "nrf"),)  # SEGGER (any product)
 
     def __init__(
         self,

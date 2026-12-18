@@ -15,6 +15,10 @@ A driver class says what it is with attributes, read without opening anything:
 * ``diagnoses`` (optional): its own error codes, ``{code: (diagnosis, kind)}`` with a kind of
   ``station``, ``code``, ``test`` or ``info``. A driver that gives a core code another meaning
   doesn't load;
+* ``usb_ids`` (optional): the USB devices it recognizes, ``(vendor, product, family)`` with
+  four-digit hex ids, ``product`` None for any of the vendor's, and ``family`` the board family
+  ``hillab init`` writes a station for (``nrf``, ``esp32``) or None. ``hillab init``'s
+  detection and its udev rule read them (``usb_ids()``);
 * ``Settings`` (optional): a pydantic model of its settings. Without one, the model is made
   from its constructor's parameters and their annotations. Either way an unknown setting is an
   error, unless the constructor takes ``**kwargs`` (the fakes do).
@@ -162,6 +166,46 @@ def reset() -> None:
 def drivers() -> list[DriverInfo]:
     """Every installed driver, by slot then name."""
     return sorted(_load().values(), key=lambda d: (SLOTS.index(d.slot), d.name))
+
+
+@dataclass(frozen=True)
+class UsbId:
+    """A USB device a driver recognizes (its ``usb_ids``). ``product`` None: any of the
+    vendor's. ``driver``: the driver's ``slot.name``."""
+
+    vendor: str
+    product: str | None
+    family: str | None
+    driver: str
+
+
+def _hex4(v: Any) -> str:
+    s = str(v).lower().removeprefix("0x")
+    if len(s) != 4 or any(c not in "0123456789abcdef" for c in s):
+        raise ValueError(f"{v!r} is not a four-digit hex USB id")
+    return s
+
+
+def usb_ids() -> list[UsbId]:
+    """The USB devices installed drivers recognize, by driver (slot, then name). A malformed
+    entry is logged and left out; it doesn't stop the driver loading."""
+    out: list[UsbId] = []
+    for info in drivers():
+        for entry in getattr(info.cls, "usb_ids", None) or ():
+            try:
+                vendor, product, *rest = entry
+                family = rest[0] if rest else None
+                out.append(
+                    UsbId(
+                        _hex4(vendor),
+                        None if product is None else _hex4(product),
+                        None if family is None else str(family),
+                        f"{info.slot}.{info.name}",
+                    )
+                )
+            except (TypeError, ValueError) as e:
+                log.warning("driver %s.%s: usb_ids entry %r: %s", info.slot, info.name, entry, e)
+    return out
 
 
 def failed() -> dict[str, str]:

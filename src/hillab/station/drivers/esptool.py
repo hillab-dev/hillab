@@ -34,6 +34,12 @@ class EsptoolFlash(ToolFlash):
     name = "esptool"
     slot = "flash"
     maturity = "proven"
+    # The USB-serial bridges of ESP32 boards, for `hillab init` (any product of each vendor)
+    usb_ids = (
+        ("10c4", None, "esp32"),  # Silicon Labs CP210x (ESP32 DevKitC)
+        ("1a86", None, "esp32"),  # WCH CH340/CH343
+        ("303a", None, "esp32"),  # Espressif USB-Serial/JTAG
+    )
 
     def __init__(
         self,
