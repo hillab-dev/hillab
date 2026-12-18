@@ -35,7 +35,7 @@ module-scoped fixture does it once for all the tests in a file:
     def booted(dut, hillab):
         dut.flash(hillab.artifact)  # every image in flasher_args.json; esptool resets the chip after
         dut.console.expect(r"ESP-ROM:esp32\w*", timeout="10s")  # the ROM bootloader's banner
-        dut.console.expect(r"demo \S+ ready", timeout="5s")      # your app's own banner
+        dut.console.expect(r"demo \S+ ready", timeout="5s")  # your app's own banner
         yield dut
         dut.power.off()
     ```
