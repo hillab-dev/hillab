@@ -2,6 +2,7 @@
 flow once a second. On BabbleSim (simulated time) or on two boards (host time)."""
 
 import re
+import statistics
 
 import pytest
 
@@ -24,9 +25,26 @@ def _when(con, match):
     return int(h) * 3600 + int(m) * 60 + float(s)
 
 
+def _period(stamps):
+    """Seconds per notification: the median of the slopes between every two of them
+    (Theil-Sen). On the boards a USB serial stall at the bench host can hold a notification back
+    a second or more; the median ignores it, where the span from the first to the last doesn't."""
+    return statistics.median(
+        (stamps[j] - stamps[i]) / (j - i)
+        for i in range(len(stamps))
+        for j in range(i + 1, len(stamps))
+    )
+
+
 def test_notifications(subscribed, measure):
     con = subscribed("central").console
-    # The rate over eight intervals: on the boards notifications can arrive in pairs (3 ms
-    # apart, every 2 s), which a short window would misread.
-    stamps = [_when(con, con.expect(r".*\[NOTIFICATION\] data", timeout="10s")) for _ in range(9)]
-    measure("notify_period_s", (stamps[-1] - stamps[0]) / 8, min=0.95, max=1.05)
+
+    # Notifications arrive in pairs on the boards (3 ms apart, every 2 s): take 17 there.
+    # BabbleSim's simulated time has no stalls, and its run is 10 s: 9 are enough.
+    def expect():
+        return con.expect(r".*\[NOTIFICATION\] data", timeout="10s")
+
+    first = expect()
+    simulated = re.search(r"@\d+:\d\d:\d\d\.\d+", first.group(0)) is not None
+    stamps = [_when(con, first)] + [_when(con, expect()) for _ in range(8 if simulated else 16)]
+    measure("notify_period_s", _period(stamps), min=0.95, max=1.05)

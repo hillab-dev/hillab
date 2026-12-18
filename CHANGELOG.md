@@ -117,6 +117,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- `examples/ble-link`'s `hr-link` failed now and then on the boards (a notification period of
+  0.88 s): a USB serial stall at the bench host held one notification back, and the test timed
+  only the first and last of nine. It now takes the median slope over 17 notifications on the
+  boards (9 on BabbleSim), which a stall doesn't move.
+- `examples/zephyr-hil-demo`'s `stability` waits 5 s for each `pong`, not 2 s: switching power
+  on another port of the same USB hub can hold a console up for over 2 s.
 - Drivers find the tools they run (pyocd and others) next to HIL Lab's own Python when they
   aren't on `PATH`, as west already was. A `uv tool` or pipx install keeps its extras' commands
   there, so the pyocd driver failed with "pyocd not found on PATH" unless a venv was activated.
