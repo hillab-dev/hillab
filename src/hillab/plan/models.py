@@ -42,7 +42,9 @@ def _check_quantity(v: str | int | float) -> str | int | float:
 Duration = Annotated[str | int, AfterValidator(_check_duration)]
 QuantityValue = Annotated[str | int | float, AfterValidator(_check_quantity)]
 
-Provider = Literal["lab", "qemu", "native_sim", "bsim"]
+# An installed provider's name (decision 0031): the built-ins (lab, qemu, native_sim, bsim) or a
+# plug-in's; `hillab check` and the compiler report one that isn't installed.
+Provider = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
 # A registered runner's name (decision 0025): the built-ins (hillab, twister, pytest, command,
 # ptest, oeqa) or a plug-in's; `hillab check` reports one that isn't installed.
 Runner = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
@@ -50,13 +52,6 @@ Runner = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
 # test kit): what a simulator needs, where it runs and its runtime apply to them alike.
 NODE_RUNNERS = frozenset({"hillab", "pytest"})
 VariantKind = Literal["host", "emulated", "hardware"]
-
-PROVIDER_KIND: dict[str, VariantKind] = {
-    "native_sim": "host",
-    "bsim": "host",
-    "qemu": "emulated",
-    "lab": "hardware",
-}
 
 BUILTIN_EVENTS = ("push", "pr", "tag", "manual", "submit")
 
@@ -273,9 +268,16 @@ IMPLICIT_TOPOLOGY = "dut"
 
 class Variant(StrictModel):
     provider: Provider
+    # the provider's own settings (decision 0031), validated by its Settings model
+    with_: dict[str, Any] = Field(
+        default_factory=dict,
+        alias="with",
+        description="Settings for the provider, checked against its Settings model",
+    )
     target: str | None = None
     requires: dict[str, SelectorValue] | list[dict[str, SelectorValue]] | None = None
     seed: int | None = None
+    # bsim's simulated time; the same as `with: { sim_length: ... }`, kept for older plans
     sim_length: Duration | None = None
     machine: str | None = None
     # Overrides the topology medium's impairments (e.g. a lossy nightly variant).
@@ -285,7 +287,10 @@ class Variant(StrictModel):
 
     @property
     def kind(self) -> VariantKind:
-        return PROVIDER_KIND[self.provider]
+        """Its provider's kind; a ValueError when the provider isn't installed."""
+        from hillab.station.providers.registry import kind_of
+
+        return kind_of(self.provider)
 
 
 class Limit(StrictModel):
