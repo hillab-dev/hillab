@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import socket
 import subprocess
 from pathlib import Path
 
@@ -21,6 +20,7 @@ from hillab.home import ApiConfig, Config, RepoConfig, SecretConfig
 from hillab.records.writer import ResultsTree
 from hillab.sched.daemon import Daemon
 from hillab.sched.state import SchedState
+from tests.helpers.ports import free_port
 
 GIT = ["-c", "user.email=t@example.com", "-c", "user.name=t"]
 
@@ -29,12 +29,6 @@ def git(cwd: Path, *args: str) -> str:
     return subprocess.run(
         ["git", *GIT, *args], cwd=cwd, check=True, capture_output=True, text=True
     ).stdout.strip()
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 @pytest.fixture
@@ -395,7 +389,9 @@ def redirecting():
     """A server that redirects every request to a second one (another origin), which records
     the Authorization header it gets."""
     import threading
-    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from http.server import BaseHTTPRequestHandler
+
+    from tests.helpers.ports import LoopbackHTTPServer
 
     seen: dict[str, str | None] = {}
 
@@ -409,7 +405,7 @@ def redirecting():
         def log_message(self, *a):
             pass
 
-    other = HTTPServer(("127.0.0.1", 0), Other)
+    other = LoopbackHTTPServer(("127.0.0.1", 0), Other)
 
     class Redirect(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -420,7 +416,7 @@ def redirecting():
         def log_message(self, *a):
             pass
 
-    first = HTTPServer(("127.0.0.1", 0), Redirect)
+    first = LoopbackHTTPServer(("127.0.0.1", 0), Redirect)
     for srv in (first, other):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{first.server_port}", seen

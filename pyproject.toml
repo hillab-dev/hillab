@@ -95,6 +95,7 @@ command = "hillab.runners.builtin:CommandRunner"
 dev = [
   "pytest>=8",
   "pytest-timeout>=2.3",
+  "pytest-xdist>=3.6",
   "hypothesis>=6.100",
   "ruff>=0.6",
   "pyright>=1.1.380",

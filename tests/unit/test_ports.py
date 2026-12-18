@@ -72,7 +72,9 @@ def test_absent_ambiguous_and_bad_specs(listed):
     assert not ports.is_local("rfc2217://bench:4000")
 
 
-def test_serial_console_opens_by_usb_serial_number(listed, tmp_path):
+def test_serial_console_opens_by_usb_serial_number(listed, tmp_path, monkeypatch):
+    # macOS waits STALE_OPEN_S for a gone port to come back before DeviceGone
+    monkeypatch.setattr("hillab.station.drivers.serial.STALE_OPEN_S", 0.0)
     master, slave = os.openpty()
     listed([PortInfo(os.ttyname(slave), "000683612121", "1-1.2.1:1.0")])
     c = SerialConsole("usb:000683612121", 115200).open()

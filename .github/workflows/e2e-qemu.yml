@@ -7,7 +7,27 @@ on:
   workflow_dispatch:
 
 jobs:
+  changed:
+    # Nightly only if main changed in the last day; on demand always.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.age.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: age
+        run: |
+          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "$GITHUB_EVENT_NAME" != schedule ] || [ "$age" -lt 86400 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main unchanged for $((age / 3600)) h: skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   e2e:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

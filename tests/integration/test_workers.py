@@ -8,7 +8,6 @@ then is unschedulable.
 
 from __future__ import annotations
 
-import socket
 from pathlib import Path
 
 import pytest
@@ -24,17 +23,12 @@ from hillab.sched.engine import RunRequest
 from hillab.station.inventory import Inventory
 from tests.conftest import FIXTURES
 from tests.helpers.agent import loopback_agent
+from tests.helpers.ports import free_port
 
 
 @pytest.fixture
 def local_lab(fake_lab):
     return Inventory.load(FIXTURES / "fake_lab")
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def _register(d: Daemon, lb, stations: Inventory | None = None, runs: list[str] | None = None):
@@ -68,7 +62,7 @@ def _daemon(home, port: int, **execution) -> Daemon:
 def test_a_worker_runs_lab_tests_through_the_station_proxy(project, home, local_lab, tmp_path):
     from hillab.sched.client import DaemonClient
 
-    port = _free_port()
+    port = free_port()
     d = _daemon(home, port)
     d.start()
     try:
@@ -117,7 +111,7 @@ def _unit_only(project: Path) -> Filters:
 def test_without_local_runs_a_job_waits_for_a_worker_then_is_unschedulable(project, home):
     from hillab.sched.client import DaemonClient
 
-    d = _daemon(home, _free_port(), local=False, wait="1s")
+    d = _daemon(home, free_port(), local=False, wait="1s")
     d.start()
     try:
         run = DaemonClient(home).submit_and_follow(
@@ -134,7 +128,7 @@ def test_without_local_runs_a_job_waits_for_a_worker_then_is_unschedulable(proje
 def test_without_local_runs_a_worker_takes_the_job(project, home, tmp_path):
     from hillab.sched.client import DaemonClient
 
-    port = _free_port()
+    port = free_port()
     d = _daemon(home, port, local=False, wait="30s")
     d.start()
     try:
@@ -165,7 +159,7 @@ def test_without_local_runs_an_attempt_no_worker_takes_never_runs_here(
     from hillab.sched.client import DaemonClient
 
     monkeypatch.setattr(job_attempts, "worker_for", lambda eng, p, js, leased, proxied: None)
-    port = _free_port()
+    port = free_port()
     d = _daemon(home, port, local=False, wait="30s")
     d.start()
     try:
@@ -195,7 +189,7 @@ def test_without_local_runs_a_whole_run_goes_to_workers(project, home, local_lab
     """Builds too (decision 0015): the daemon runs no build, test or simulation itself."""
     from hillab.sched.client import DaemonClient
 
-    port = _free_port()
+    port = free_port()
     d = _daemon(home, port, local=False, wait="30s")
     d.start()
     try:

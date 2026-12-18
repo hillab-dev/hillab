@@ -8,11 +8,9 @@ from __future__ import annotations
 
 import json
 import os
-import socket
 import subprocess
 import time
 import urllib.request
-import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -31,6 +29,7 @@ from hillab.service.audit.chain import files
 from hillab.service.ops.manifest import Manifest
 from hillab.service.ops.restore import compare_counts
 from hillab.service.secrets.store import SecretFiles
+from tests.helpers.ports import free_port
 
 GIT = ("-c", "user.email=t@example.com", "-c", "user.name=t")
 NRF_A, NRF_B = "fake-bench/nrf-a", "fake-bench/nrf-b"
@@ -41,12 +40,6 @@ def git(cwd: Path, *args: str) -> str:
     return subprocess.run(
         ["git", *GIT, *args], cwd=cwd, check=True, capture_output=True, text=True
     ).stdout.strip()
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def wait_for(pred, timeout: float = 60):
@@ -78,24 +71,10 @@ def target_index(monkeypatch) -> Iterator[str | None]:
     if not base:
         yield None
         return
-    from sqlalchemy import create_engine, text
-    from sqlalchemy.pool import NullPool
+    from tests.helpers.pg import pg_schema
 
-    schema = "t_" + uuid.uuid4().hex[:12]
-    admin = create_engine(base, poolclass=NullPool)
-    with admin.begin() as c:
-        c.execute(text(f"CREATE SCHEMA {schema}"))
-    sep = "&" if "?" in base else "?"
-    yield f"{base}{sep}options=-csearch_path%3D{schema}"
-    with admin.begin() as c:
-        c.execute(
-            text(
-                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-                "WHERE pid <> pg_backend_pid() AND datname = current_database()"
-            )
-        )
-        c.execute(text(f"DROP SCHEMA {schema} CASCADE"))
-    admin.dispose()
+    with pg_schema(base) as url:
+        yield url
 
 
 def config_yaml(repo: Path, port: int) -> str:

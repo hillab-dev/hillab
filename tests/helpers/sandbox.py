@@ -5,7 +5,6 @@ and the daemon's station proxy alone for engine-level tests."""
 from __future__ import annotations
 
 import contextlib
-import socket
 import sys
 import threading
 import time
@@ -23,6 +22,7 @@ from hillab.remote.workerclient import WorkerClient
 from hillab.service.workers.sandbox import Prepared, Sandbox
 from hillab.station.inventory import Inventory
 from tests.helpers.agent import loopback_agent
+from tests.helpers.ports import free_port
 
 
 class FakeBackend:
@@ -73,18 +73,12 @@ class FakeSandbox(Sandbox):
         return ContainerRuntime(image="fake-image", engine="docker")  # the stub's (stub_engine)
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 @contextlib.contextmanager
 def proxy_server(grants: Grants) -> Iterator[str]:
     """The daemon's station proxy alone, on 127.0.0.1: its URL."""
     app = FastAPI()
     add_station_proxy(app, lambda: grants)
-    port = _free_port()
+    port = free_port()
     server = uvicorn.Server(
         uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", lifespan="off")
     )

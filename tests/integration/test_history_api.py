@@ -33,6 +33,7 @@ from hillab.sched.client import DaemonClient, DaemonError
 from hillab.sched.daemon import Daemon
 from hillab.sched.engine import Engine, RunRequest
 from hillab.util.timefmt import iso, utcnow
+from tests.helpers.ports import free_port
 from tests.integration.test_labs import two_labs  # noqa: F401  (a fixture)
 from tests.integration.test_lease_reuse import _plan
 from tests.unit.test_route_policy import Sessions, person
@@ -43,18 +44,10 @@ THIRD = "https://example.com/acme/third.git"  # no runs
 HW = Filters(kinds=["hardware"], tests=["smoke"])
 
 
-def _free_port() -> int:
-    import socket
-
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 def config() -> Config:
     return Config(
         health=HealthConfig(canary_idle=None),
-        api=ApiConfig(listen=f"127.0.0.1:{_free_port()}"),  # login needs a TCP listener
+        api=ApiConfig(listen=f"127.0.0.1:{free_port()}"),  # login needs a TCP listener
         auth=AuthConfig(
             public_url="https://hl.example",
             admins=["github:root"],

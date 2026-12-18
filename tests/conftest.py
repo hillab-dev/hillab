@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+import contextlib
 import os
-import uuid
 from pathlib import Path
 
 import pytest
@@ -19,7 +19,14 @@ def _isolated_station_locks(tmp_path: Path, tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _index_backend(monkeypatch, request):
+def _fast_worker_polls(monkeypatch):
+    """The coordinator asks a worker how its job is going every 5 s; a fake worker answers at
+    once, so tests would mostly wait."""
+    monkeypatch.setattr("hillab.remote.workerclient.POLL_S", 0.1)
+
+
+@pytest.fixture(autouse=True)
+def _index_backend(monkeypatch):
     """With HILLAB_TEST_PG_URL set (CI's PostgreSQL job), every test's index lives in its own
     PostgreSQL schema, so the whole suite runs on both backends."""
     base = os.environ.get("HILLAB_TEST_PG_URL")
@@ -27,26 +34,11 @@ def _index_backend(monkeypatch, request):
         monkeypatch.delenv("HILLAB_INDEX_URL", raising=False)
         yield
         return
-    from sqlalchemy import create_engine, text
-    from sqlalchemy.pool import NullPool
+    from tests.helpers.pg import pg_schema
 
-    schema = "t_" + uuid.uuid4().hex[:12]
-    admin = create_engine(base, poolclass=NullPool)
-    with admin.begin() as c:
-        c.execute(text(f"CREATE SCHEMA {schema}"))
-    sep = "&" if "?" in base else "?"
-    monkeypatch.setenv("HILLAB_INDEX_URL", f"{base}{sep}options=-csearch_path%3D{schema}")
-    yield
-    with admin.begin() as c:
-        # Indexes the test made keep pooled connections; close them so they don't pile up.
-        c.execute(
-            text(
-                "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-                "WHERE pid <> pg_backend_pid() AND datname = current_database()"
-            )
-        )
-        c.execute(text(f"DROP SCHEMA {schema} CASCADE"))
-    admin.dispose()
+    with pg_schema(base) as url:
+        monkeypatch.setenv("HILLAB_INDEX_URL", url)
+        yield
 
 
 @pytest.fixture
@@ -55,39 +47,16 @@ def fresh_index(monkeypatch):
     the end), for tests with two homes that must not share an index (backup, then restore into
     another home). On SQLite it does nothing: each home has its own ``index.db``."""
     base = os.environ.get("HILLAB_TEST_PG_URL")
-    made: list[str] = []
+    with contextlib.ExitStack() as made:
 
-    def switch() -> None:
-        if not base:
-            return
-        from sqlalchemy import create_engine, text
-        from sqlalchemy.pool import NullPool
+        def switch() -> None:
+            if not base:
+                return
+            from tests.helpers.pg import pg_schema
 
-        schema = "t_" + uuid.uuid4().hex[:12]
-        e = create_engine(base, poolclass=NullPool)
-        with e.begin() as c:
-            c.execute(text(f"CREATE SCHEMA {schema}"))
-        e.dispose()
-        made.append(schema)
-        sep = "&" if "?" in base else "?"
-        monkeypatch.setenv("HILLAB_INDEX_URL", f"{base}{sep}options=-csearch_path%3D{schema}")
+            monkeypatch.setenv("HILLAB_INDEX_URL", made.enter_context(pg_schema(base)))
 
-    yield switch
-    if made:
-        from sqlalchemy import create_engine, text
-        from sqlalchemy.pool import NullPool
-
-        e = create_engine(base, poolclass=NullPool)  # type: ignore[arg-type]
-        with e.begin() as c:
-            c.execute(
-                text(
-                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
-                    "WHERE pid <> pg_backend_pid() AND datname = current_database()"
-                )
-            )
-            for schema in made:
-                c.execute(text(f"DROP SCHEMA {schema} CASCADE"))
-        e.dispose()
+        yield switch
 
 
 @pytest.fixture
@@ -154,9 +123,32 @@ def project(tmp_path: Path, monkeypatch, fake_lab):
     return root
 
 
+def _remote_changes(item: pytest.Item, sources: dict[Path, str]) -> bool:
+    """Whether HILLAB_TEST_REMOTE changes what this test does: it uses the fake lab, or its
+    module starts a loopback agent (which then dials out through a hub under =tunnel)."""
+    if "fake_lab" in getattr(item, "fixturenames", ()):
+        return True
+    path = Path(item.path)
+    if path not in sources:
+        sources[path] = path.read_text(encoding="utf-8")
+    return "loopback_agent" in sources[path]
+
+
 def pytest_collection_modifyitems(config, items):
     """``@pytest.mark.plugin("audit")``: skip when that plug-in isn't loaded (the core-only CI
-    job runs with ``HILLAB_PLUGINS=none``; decision 0020)."""
+    job runs with ``HILLAB_PLUGINS=none``; decision 0020).
+
+    Under HILLAB_TEST_REMOTE, only the tests the remote mode changes run; the rest already ran
+    in the ordinary job and would run the same here."""
+    if REMOTE:
+        sources: dict[Path, str] = {}
+        keep, dropped = [], []
+        for i in items:
+            (keep if _remote_changes(i, sources) else dropped).append(i)
+        if dropped:
+            config.hook.pytest_deselected(items=dropped)
+            items[:] = keep
+
     from hillab import plugins
 
     loaded = {p.name for p in plugins.installed()}

@@ -19,6 +19,7 @@ from hillab.home import (
 )
 from hillab.principal import Principal
 from hillab.service.auth import roles
+from tests.helpers.ports import free_port
 
 FW = "https://github.com/acme/fw"
 DOCS = "https://github.com/acme/docs"
@@ -61,7 +62,7 @@ def auth(admins: list[str] | None = None) -> AuthConfig:
 
 def config(**kw) -> Config:
     defaults = {
-        "api": ApiConfig(listen="127.0.0.1:8780"),  # login needs the TCP listener
+        "api": ApiConfig(listen=f"127.0.0.1:{free_port()}"),  # login needs the TCP listener
         "auth": auth(),
         "repos": [
             RepoConfig(
