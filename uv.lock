@@ -521,6 +521,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/5d/73/0b88aaf4e40cd8a18294ac79fe7cbc8730c027f2567dd324d954a814df38/esptool-5.7.0.tar.gz", hash = "sha256:cc5e66bfa7e0e01ac814c12618abf56e2d793d92827820f65755c6c128034da5", size = 548061, upload-time = "2026-11-24T10:18:09.635Z" }
 
 [[package]]
+name = "execnet"
+version = "2.1.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/bf/89/780e11f9588d9e7128a3f87788354c7946a9cbb1401ad38a48c4db9a4f07/execnet-2.1.2.tar.gz", hash = "sha256:63d83bfdd9a23e35b9c6a3261412324f964c2ec8dcd8d3c6916ee9373e0befcd", size = 166622, upload-time = "2025-11-12T09:56:37.75Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ab/84/02fc1827e8cdded4aa65baef11296a9bbe595c474f0d6d758af082d849fd/execnet-2.1.2-py3-none-any.whl", hash = "sha256:67fba928dd5a544b783f6056f449e5e3931a5c378b128bc18501f7ea79e296ec", size = 40708, upload-time = "2025-11-12T09:56:36.333Z" },
+]
+
+[[package]]
 name = "fastapi"
 version = "0.165.1"
 source = { registry = "https://pypi.org/simple" }
@@ -721,6 +730,101 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/bd/eb/c0676ff1f7e9ec9d99eaa428c66745cdab5b1742808f0c16061c85bd0b18/hidapi-0.15.0-cp314-cp314t-win32.whl", hash = "sha256:005c84c74c940a314b211674edc763a931ace0b63685ace88148496f563e25f9", size = 66288, upload-time = "2025-12-09T09:46:25.246Z" },
     { url = "https://files.pythonhosted.org/packages/cd/5b/f22dbf886824559d3e66d84710c5fb48c09856e6816885da97f2f51700eb/hidapi-0.15.0-cp314-cp314t-win_amd64.whl", hash = "sha256:e384430363d400c4ffb33fe65f22a61c9f288a870158dc5a9f5c9d917b7250c7", size = 74723, upload-time = "2025-12-09T09:46:24.36Z" },
 ]
+
+[[package]]
+name = "hillab"
+source = { editable = "." }
+dependencies = [
+    { name = "croniter" },
+    { name = "fastapi" },
+    { name = "jinja2" },
+    { name = "pydantic" },
+    { name = "pyelftools" },
+    { name = "pyserial" },
+    { name = "pytest" },
+    { name = "python-ulid" },
+    { name = "ruamel-yaml" },
+    { name = "sqlalchemy" },
+    { name = "typer" },
+    { name = "uvicorn" },
+    { name = "websockets" },
+]
+
+[package.optional-dependencies]
+esptool = [
+    { name = "esptool" },
+]
+hardware = [
+    { name = "esptool" },
+    { name = "gpiod", marker = "sys_platform == 'linux'" },
+    { name = "ppk2-api" },
+    { name = "pyocd" },
+    { name = "smbus2", marker = "sys_platform == 'linux'" },
+]
+mcp = [
+    { name = "mcp" },
+]
+postgres = [
+    { name = "psycopg", extra = ["binary"] },
+]
+pyocd = [
+    { name = "pyocd" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "httpx" },
+    { name = "hypothesis" },
+    { name = "import-linter" },
+    { name = "pyright" },
+    { name = "pytest" },
+    { name = "pytest-timeout" },
+    { name = "pytest-xdist" },
+    { name = "ruff" },
+]
+docs = [
+    { name = "mkdocs-material" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "croniter", specifier = ">=2.0" },
+    { name = "esptool", marker = "extra == 'esptool'", specifier = ">=4.7" },
+    { name = "esptool", marker = "extra == 'hardware'", specifier = ">=4.7" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "gpiod", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=2.1" },
+    { name = "jinja2", specifier = ">=3.1" },
+    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3" },
+    { name = "ppk2-api", marker = "extra == 'hardware'", specifier = ">=0.9.2" },
+    { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.1" },
+    { name = "pydantic", specifier = ">=2.7" },
+    { name = "pyelftools", specifier = ">=0.31" },
+    { name = "pyocd", marker = "extra == 'hardware'", specifier = ">=0.36" },
+    { name = "pyocd", marker = "extra == 'pyocd'", specifier = ">=0.36" },
+    { name = "pyserial", specifier = ">=3.5" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "python-ulid", specifier = ">=2.7" },
+    { name = "ruamel-yaml", specifier = ">=0.18" },
+    { name = "smbus2", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=0.4" },
+    { name = "sqlalchemy", specifier = ">=2.0" },
+    { name = "typer", specifier = ">=0.12" },
+    { name = "uvicorn", specifier = ">=0.30" },
+    { name = "websockets", specifier = ">=13" },
+]
+provides-extras = ["esptool", "hardware", "mcp", "postgres", "pyocd"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "hypothesis", specifier = ">=6.100" },
+    { name = "import-linter", specifier = ">=2.17" },
+    { name = "pyright", specifier = ">=1.1.380" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "pytest-timeout", specifier = ">=2.3" },
+    { name = "pytest-xdist", specifier = ">=3.6" },
+    { name = "ruff", specifier = ">=0.6" },
+]
+docs = [{ name = "mkdocs-material", specifier = ">=9.6" }]
 
 [[package]]
 name = "httpcore"
@@ -956,99 +1060,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/53/c3/b2afa612aa0373f3e
 wheels = [
     { url = "https://files.pythonhosted.org/packages/83/7f/8a80a1c7c2ed05822b5a2b312d2995f30c533641f8198366ba2e26a7bb03/intervaltree-3.2.1-py2.py3-none-any.whl", hash = "sha256:a8a8381bbd35d48ceebee932c77ffc988492d22fb1d27d0ba1d74a7694eb8f0b", size = 25929, upload-time = "2025-12-24T04:25:05.298Z" },
 ]
-
-[[package]]
-name = "hillab"
-source = { editable = "." }
-dependencies = [
-    { name = "croniter" },
-    { name = "fastapi" },
-    { name = "jinja2" },
-    { name = "pydantic" },
-    { name = "pyelftools" },
-    { name = "pyserial" },
-    { name = "pytest" },
-    { name = "python-ulid" },
-    { name = "ruamel-yaml" },
-    { name = "sqlalchemy" },
-    { name = "typer" },
-    { name = "uvicorn" },
-    { name = "websockets" },
-]
-
-[package.optional-dependencies]
-esptool = [
-    { name = "esptool" },
-]
-hardware = [
-    { name = "esptool" },
-    { name = "gpiod", marker = "sys_platform == 'linux'" },
-    { name = "ppk2-api" },
-    { name = "pyocd" },
-    { name = "smbus2", marker = "sys_platform == 'linux'" },
-]
-mcp = [
-    { name = "mcp" },
-]
-postgres = [
-    { name = "psycopg", extra = ["binary"] },
-]
-pyocd = [
-    { name = "pyocd" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "httpx" },
-    { name = "hypothesis" },
-    { name = "import-linter" },
-    { name = "pyright" },
-    { name = "pytest" },
-    { name = "pytest-timeout" },
-    { name = "ruff" },
-]
-docs = [
-    { name = "mkdocs-material" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "croniter", specifier = ">=2.0" },
-    { name = "esptool", marker = "extra == 'esptool'", specifier = ">=4.7" },
-    { name = "esptool", marker = "extra == 'hardware'", specifier = ">=4.7" },
-    { name = "fastapi", specifier = ">=0.115" },
-    { name = "gpiod", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=2.1" },
-    { name = "jinja2", specifier = ">=3.1" },
-    { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3" },
-    { name = "ppk2-api", marker = "extra == 'hardware'", specifier = ">=0.9.2" },
-    { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.1" },
-    { name = "pydantic", specifier = ">=2.7" },
-    { name = "pyelftools", specifier = ">=0.31" },
-    { name = "pyocd", marker = "extra == 'hardware'", specifier = ">=0.36" },
-    { name = "pyocd", marker = "extra == 'pyocd'", specifier = ">=0.36" },
-    { name = "pyserial", specifier = ">=3.5" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "python-ulid", specifier = ">=2.7" },
-    { name = "ruamel-yaml", specifier = ">=0.18" },
-    { name = "smbus2", marker = "sys_platform == 'linux' and extra == 'hardware'", specifier = ">=0.4" },
-    { name = "sqlalchemy", specifier = ">=2.0" },
-    { name = "typer", specifier = ">=0.12" },
-    { name = "uvicorn", specifier = ">=0.30" },
-    { name = "websockets", specifier = ">=13" },
-]
-provides-extras = ["esptool", "hardware", "mcp", "postgres", "pyocd"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "httpx", specifier = ">=0.27" },
-    { name = "hypothesis", specifier = ">=6.100" },
-    { name = "import-linter", specifier = ">=2.17" },
-    { name = "pyright", specifier = ">=1.1.380" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "pytest-timeout", specifier = ">=2.3" },
-    { name = "ruff", specifier = ">=0.6" },
-]
-docs = [{ name = "mkdocs-material", specifier = ">=9.6" }]
 
 [[package]]
 name = "jinja2"
@@ -1929,6 +1940,20 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ac/82/4c9ecabab13363e72d880f2fb504c5f750433b2b6f16e99f4ec21ada284c/pytest_timeout-2.4.0.tar.gz", hash = "sha256:7e68e90b01f9eff71332b25001f85c75495fc4e3a836701876183c4bcfd0540a", size = 17973, upload-time = "2025-05-05T19:44:34.99Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fa/b6/3127540ecdf1464a00e5a01ee60a1b09175f6913f0644ac748494d9c4b21/pytest_timeout-2.4.0-py3-none-any.whl", hash = "sha256:c42667e5cdadb151aeb5b26d114aff6bdf5a907f176a007a30b940d3d865b5c2", size = 14382, upload-time = "2025-05-05T19:44:33.502Z" },
+]
+
+[[package]]
+name = "pytest-xdist"
+version = "3.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "execnet" },
+    { name = "pluggy" },
+    { name = "pytest" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c4/b3/4ffa3bf16345aa32a161d0cc68de837fb9a01824e37d855d6bedbe5ee57c/pytest_xdist-3.9.0.tar.gz", hash = "sha256:be6fc4abb8221993f209b7b10ff02a00c98c42b14cf891b917bd56910ac2d1c8", size = 95780, upload-time = "2026-12-11T10:54:03.92Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/65/9e/9993bf7c539a34201a31328348358bab41816f938a448eb59f25b31a2f73/pytest_xdist-3.9.0-py3-none-any.whl", hash = "sha256:e382b84c0dbd00d6183b03ca2e10a1f39778e0fadc9f36a50096417bbb577186", size = 48406, upload-time = "2026-12-11T10:54:02.553Z" },
 ]
 
 [[package]]

@@ -2,11 +2,23 @@ name: docs
 
 # The documentation site (MkDocs, from docs/ plus sections of README.md and CHANGELOG.md),
 # published to GitHub Pages from main. Pull requests build it in strict mode, so a broken link
-# or anchor fails the check before it reaches the site.
+# or anchor fails the check before it reaches the site. Both only when something the site is
+# built from changed.
 on:
   push:
     branches: [main]
+    paths: &site
+      - "docs/**"
+      - "design/**"
+      - "mkdocs.yml"
+      - "README.md"
+      - "CHANGELOG.md"
+      - "CONTRIBUTING.md"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/docs.yml"
   pull_request:
+    paths: *site
   workflow_dispatch:
 
 permissions:

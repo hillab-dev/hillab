@@ -41,6 +41,7 @@ from hillab.records.index import Index
 from hillab.sched.daemon import Daemon
 from hillab.sched.engine import Engine, RunRequest
 from hillab.service.auth import roles
+from tests.helpers.ports import free_port
 from tests.integration.test_labs import two_labs  # noqa: F401  (a fixture)
 
 SRC = Path(__file__).resolve().parents[2] / "src" / "hillab"
@@ -192,7 +193,7 @@ HW = Filters(kinds=["hardware"], tests=["smoke"])
 def config() -> Config:
     return Config(
         health=HealthConfig(canary_idle=None),
-        api=ApiConfig(listen="127.0.0.1:8780"),  # login needs the TCP listener
+        api=ApiConfig(listen=f"127.0.0.1:{free_port()}"),  # login needs the TCP listener
         auth=AuthConfig(
             public_url="https://hl.example",
             admins=["github:root"],

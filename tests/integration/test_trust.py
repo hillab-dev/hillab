@@ -24,9 +24,9 @@ from hillab.sched.state import SchedState
 from hillab.station.drivers.fake import FakeBoard
 from hillab.util.env import run_env
 from tests.helpers.agent import loopback_agent
+from tests.helpers.ports import free_port
 from tests.helpers.replay import Replay
 from tests.helpers.sandbox import (
-    _free_port,
     engine_kwargs,
     register_worker,
     sandboxed_worker,
@@ -248,7 +248,7 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
     comments: list = []
     head = pull("")
     http = github(comments, head)
-    port = _free_port()
+    port = free_port()
     d = Daemon(
         home, Config(repos=[repo], api=ApiConfig(listen=f"127.0.0.1:{port}")), None, poll=True
     )

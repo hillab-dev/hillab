@@ -7,10 +7,12 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 from xml.sax.saxutils import escape
+
+from tests.helpers.ports import ThreadingLoopbackHTTPServer
 
 
 class FakeS3:
@@ -114,7 +116,7 @@ def _handler(s3: FakeS3) -> type[BaseHTTPRequestHandler]:
 @contextmanager
 def fake_s3(bucket: str = "bkt", page: int = 1000) -> Iterator[FakeS3]:
     s3 = FakeS3(bucket, page)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(s3))
+    server = ThreadingLoopbackHTTPServer(("127.0.0.1", 0), _handler(s3))
     s3.url = f"http://127.0.0.1:{server.server_address[1]}"
     t = threading.Thread(target=server.serve_forever, daemon=True)
     t.start()

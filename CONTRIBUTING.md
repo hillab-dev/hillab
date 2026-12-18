@@ -31,10 +31,16 @@ HIL Lab uses [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync --group dev
-uv run pytest                 # unit and integration tests, on fake boards and a fake QEMU
+uv run pytest -n auto         # unit and integration tests, on fake boards and a fake QEMU
 uv run pytest -m e2e_qemu     # real west and QEMU (needs ZEPHYR_BASE and the Zephyr SDK)
 uv run ruff check . && uv run pyright
 ```
+
+`-n auto` runs the tests in parallel, one worker per CPU; leave it out to debug a single test.
+
+A pull request that changes only documentation runs the linters and the tests that check the
+docs. Other changes also run the full suite on Linux. The macOS suite runs nightly and on every
+release. To run it on a pull request sooner, add the `macos` label and push again.
 
 You don't need any hardware to work on HIL Lab. Its tests use fake drivers (`driver: fake` in
 an inventory) that keep their state in files, so tests can inject faults such as an unplugged

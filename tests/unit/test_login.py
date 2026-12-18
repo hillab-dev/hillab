@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import socket
 import stat
 import threading
 import time
@@ -40,14 +39,9 @@ from hillab.service.auth import sessions as sessions_mod
 from hillab.service.auth.routes import safe_next
 from hillab.service.auth.sessions import COOKIE, CSRF_HEADER, require_fresh, session_t
 from tests.helpers.fake_idp import CLIENT_ID, CLIENT_SECRET, FakeIdP, fake_idp
+from tests.helpers.ports import free_port
 
 PUBLIC = "https://testserver"
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def provider_cfg(idp: FakeIdP, kind: str = "oidc", **allow) -> ProviderConfig:

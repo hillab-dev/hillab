@@ -1,15 +1,159 @@
 name: ci
 
+# What runs when:
+#
+# - lint (ruff, pyright, import contracts and the tests that read the docs): every push and pull
+#   request, docs-only changes included. It is the whole of CI for those.
+# - the Linux suites (3.11, 3.13, core-only, PostgreSQL, remote, sandbox, image): every push and
+#   pull request that changes more than docs.
+# - macOS (a supported coordinator and bench host, docs/macos.md): GitHub's macOS runners are
+#   slow and sometimes never start, so not on every change. It runs on a release (release.yml
+#   calls this workflow with full: true), nightly when main changed in the last day, on a change
+#   to the dependencies or this file, on a pull request labelled `macos` (from its next push),
+#   and on demand (Actions > ci > Run workflow, on any branch).
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Everything, macOS included, whatever changed"
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  # A new push to a pull request cancels the run it replaces; runs on main and releases finish.
+  # github.workflow is the caller's name when release.yml calls this, so a release's run never
+  # waits behind main's run of the same commit.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The suites run in parallel (pytest-xdist, -n auto: a worker per CPU).
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      code: ${{ steps.decide.outputs.code }}
+      macos: ${{ steps.decide.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        if: (github.event_name == 'push' || github.event_name == 'pull_request') && !inputs.full
+        with:
+          predicate-quantifier: every
+          filters: |
+            code:
+              - '**'
+              - '!docs/**'
+              - '!**/*.md'
+              - '!mkdocs.yml'
+              - '!.github/workflows/docs.yml'
+              - '!.github/workflows/e2e-qemu.yml'
+            deps:
+              - '{pyproject.toml,uv.lock,.github/workflows/ci.yml}'
+      - id: decide
+        env:
+          FULL: ${{ inputs.full && 'true' || 'false' }}
+          EVENT: ${{ github.event_name }}
+          CODE: ${{ steps.filter.outputs.code }}
+          DEPS: ${{ steps.filter.outputs.deps }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
+        run: |
+          if [ "$FULL" = true ]; then
+            code=true macos=true
+          elif [ "$EVENT" = schedule ]; then
+            # nightly: only if main changed since the last one
+            age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+            if [ "$age" -lt 86400 ]; then code=true macos=true; else code=false macos=false; fi
+          else
+            code=${CODE:-true}
+            macos=false
+            if [ "$code" = true ] && { [ "$DEPS" = true ] || [ "$LABELLED" = true ]; }; then
+              macos=true
+            fi
+          fi
+          echo "code=$code macos=$macos"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
+
+  lint:
+    # Also the tests that read the docs: commands and drivers they name exist (test_docs_claims),
+    # docs/api.md is current (test_schemas), the old name stays in history (test_name). Ruff
+    # formats the Python in the docs' code blocks too.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv sync --group dev --extra mcp
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pyright
+      - name: core never imports plug-ins (decision 0020)
+        run: uv run lint-imports
+      - name: the docs' claims
+        run: >-
+          uv run pytest tests/unit/test_docs_claims.py tests/unit/test_schemas.py
+          tests/unit/test_name.py
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --group dev --extra mcp
+      - name: simulated networks (the netns helper and its AppArmor profile, D30)
+        run: |
+          sudo "$(uv run which hillab)" netns install
+          uv run hillab netns check
+      - run: uv run pytest -n auto --durations=15
+      - name: a driver package from outside HIL Lab (decision 0021)
+        run: |
+          uv pip install -e examples/driver-shelly
+          uv run --no-sync hillab lab drivers | grep -q "power      shelly"
+          uv run --no-sync pytest examples/driver-shelly/tests
+          HILLAB_TEST_REMOTE=tunnel uv run --no-sync pytest examples/driver-shelly/tests
+      - name: wheel builds and installs on its own
+        run: |
+          uv build
+          uv venv /tmp/wheel-venv
+          VIRTUAL_ENV=/tmp/wheel-venv uv pip install dist/*.whl
+          /tmp/wheel-venv/bin/hillab --version
+
   core-only:
     # Decision 0020: core works with no plug-in loaded. Tests marked plugin("name") skip here
     # and run in the other jobs; the skip count is printed so a jump shows in review.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       HILLAB_PLUGINS: none
     steps:
@@ -24,50 +168,20 @@ jobs:
           uv run hillab netns check
       - name: "tests (pipefail: pytest's exit code, not tee's)"
         shell: bash
-        run: uv run pytest -rs | tee pytest.log
+        run: uv run pytest -n auto -rs | tee pytest.log
       - name: tests skipped for want of a plug-in
         run: grep -c "needs the .* plug-in" pytest.log || true
       - name: the dashboard on a core with no other plug-in (decision 0023)
         env:
           HILLAB_PLUGINS: dashboard
         run: uv run pytest tests/integration/test_dashboard.py tests/unit/test_event_stream.py
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python: ["3.11", "3.13"]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - run: uv sync --group dev --extra mcp
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run pyright
-      - name: core never imports plug-ins (decision 0020)
-        run: uv run lint-imports
-      - name: simulated networks (the netns helper and its AppArmor profile, D30)
-        run: |
-          sudo "$(uv run which hillab)" netns install
-          uv run hillab netns check
-      - run: uv run pytest
-      - name: a driver package from outside HIL Lab (decision 0021)
-        run: |
-          uv pip install -e examples/driver-shelly
-          uv run --no-sync hillab lab drivers | grep -q "power      shelly"
-          uv run --no-sync pytest examples/driver-shelly/tests
-          HILLAB_TEST_REMOTE=tunnel uv run --no-sync pytest examples/driver-shelly/tests
-      - name: wheel builds and installs on its own
-        run: |
-          uv build
-          uv venv /tmp/wheel-venv
-          VIRTUAL_ENV=/tmp/wheel-venv uv pip install dist/*.whl
-          /tmp/wheel-venv/bin/hillab --version
 
   postgres:
     # The same suite with the index on PostgreSQL (each test in its own schema).
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -102,11 +216,35 @@ jobs:
           docker logs rustfs
           exit 1
       - run: uv sync --group dev --extra postgres
-      - run: uv run pytest
+      - run: uv run pytest -n auto
+
+  remote:
+    # The tests the fake lab is in, with every station behind a loopback `hillab agent` (M5),
+    # reached at its URL ("1") or through the tunnel it dials out on ("tunnel", D39). The rest
+    # of the suite runs the same either way, so conftest.py deselects it here.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: ["1", "tunnel"]
+    env:
+      HILLAB_TEST_REMOTE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - run: uv sync --group dev
+      - run: uv run pytest -n auto
 
   sandbox:
     # The sandbox's conformance suite (decision 0015) and the fork-PR kit's attempts in a real
     # sandbox, with and without a planted hole (decision 0018): rootless Podman on Linux.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -131,7 +269,10 @@ jobs:
     # The coordinator image (decision 0017, section 3.2), built from this commit's wheel: it
     # turns healthy with a SQLite home and with PostgreSQL, stops cleanly on SIGTERM; and the
     # systemd units in deploy/systemd verify.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -214,34 +355,18 @@ jobs:
           systemd-analyze verify deploy/systemd/hillab.service \
             deploy/systemd/hillab-backup.service deploy/systemd/hillab-backup.timer
 
-  remote:
-    # The same suite with every fake-lab station behind a loopback `hillab agent` (M5),
-    # reached at its URL ("1") or through the tunnel it dials out on ("tunnel", D39).
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: ["1", "tunnel"]
-    env:
-      HILLAB_TEST_REMOTE: ${{ matrix.mode }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-        with:
-          python-version: "3.12"
-      - run: uv sync --group dev
-      - run: uv run pytest
-
   macos:
-    # macOS is a supported coordinator and bench host (see docs/macos.md).
+    # macOS is a supported coordinator and bench host (see docs/macos.md). When it runs: see the
+    # top of this file. The suite takes a few minutes in parallel; a hang fails at the job's
+    # limit with faulthandler's stacks in the log.
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
     runs-on: macos-latest
-    # It takes ~12 min (M5's tests); fail a hang ourselves so its log (and faulthandler's
-    # stacks) are kept.
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
       - run: uv sync --group dev
-      - run: uv run pytest -o faulthandler_timeout=240 --durations=15
+      - run: uv run pytest -n auto -o faulthandler_timeout=240 --durations=15
