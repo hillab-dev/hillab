@@ -67,7 +67,7 @@ Python that runs the daemon or agent.
 
 ## Known gaps
 
-- No power or cable drill has been run on a macOS bench host.
+- Pulling a board's power or cable mid-test hasn't been tried on a macOS bench host.
 - [Building a bench](bench-guide.md#run-the-daemon-as-a-service) covers running as a service
   with systemd only. On a Mac you'd need a launchd agent (`~/Library/LaunchAgents`), plus
   `caffeinate` or `pmset` so the Mac doesn't sleep: an agent on a sleeping Mac drops its link,

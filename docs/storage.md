@@ -129,25 +129,18 @@ repo records where the refs are and starts nothing.
 
 ### Practise a restore
 
-A backup you have never restored might not work.
-[`tests/bench/restore_drill.sh`](https://github.com/hillab-dev/hillab/blob/main/tests/bench/restore_drill.sh),
-in the HIL Lab repository, restores one on another host the way a real recovery would. It uses
-the image and a fresh PostgreSQL container (Docker or Podman), runs `hillab restore`, starts the
-daemon with `--no-poll`, then checks `/readyz`, the counts against the manifest, `audit verify`,
-the stations (drained and quarantined ones must still be drained and quarantined), and a token
-you name.
+A backup you have never restored might not work. After each upgrade, and at least once a quarter,
+restore the latest backup on another host into an empty home (and an empty PostgreSQL database,
+if you use one), start the daemon there with `--no-poll` so it doesn't act on your repos, and
+check:
 
-```sh
-tests/bench/restore_drill.sh hl-2026-12-13.tgz.age --identity ~/.age/drill.txt \
-  --image ghcr.io/hillab-dev/hillab:0.17 --token-file ~/.config/hillab/drill-token
-```
+- `/readyz` answers 200.
+- `hillab audit verify` finds the hash chain intact.
+- `hillab status` shows the same runs and stations as the original, and drained and quarantined
+  stations are still drained and quarantined.
+- One of your tokens still works.
 
-The token comes from a file (or `HILLAB_DRILL_TOKEN`), and the database password reaches the
-containers through `--env-file`, so neither shows up in a process list.
-
-The script writes `restore-drill-<date>.json` with the checks, the counts and each step's
-duration in seconds, then tears everything down. `--keep` leaves it running so you can look
-around. Run it after each upgrade and at least once a quarter.
+Then delete the test home.
 
 ## Rebuilding the index
 

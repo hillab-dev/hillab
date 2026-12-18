@@ -167,9 +167,9 @@ Then run `sudo udevadm control --reload && sudo udevadm trigger` and replug the 
 ### Things to know about hubs
 
 - A 7-port hub is often two 4-port chips, one behind the other (`1-1.2` and `1-1.2.4`). The port
-  numbers printed on the case don't match the logical ports `uhubctl` uses.
-  `tests/bench/unplug_guided.py --map-labels` maps them for you by switching each board off in
-  turn.
+  numbers printed on the case don't match the logical ports `uhubctl` uses. To map them, switch
+  one port off at a time (`sudo uhubctl -l <hub> -p <port> -a off`) and see which board goes
+  dark, then switch it back on.
 - A port stays off for at least 5 s before power returns (`off_time`). This applies within a
   power cycle and between one job switching a port off and the next switching it on. If power
   comes back sooner, an nRF DK's J-Link sometimes enumerates as `1366:0101`, without its serial
@@ -384,56 +384,36 @@ and nothing from `tailscaled` about deleted ip rules.
 ## Stress-test the bench
 
 Once the bench passes `hillab lab check`, check that it reports lab trouble as `broken`, not
-`failed`. The scripts in the HIL Lab repository's `tests/bench/` are the ones used on the
-reference bench. Run them from a checkout of the HIL Lab repository on the bench host (or on the
-coordinator, for remote stations), with `uv run python tests/bench/<script>`, or with any Python
-that has HIL Lab installed.
+`failed`. Start a hardware run of a test that lasts a few seconds, such as the demo's
+`stability` test, and pull a board's USB cable once the test is past boot. The attempt should
+end `broken` with a station diagnosis, the job should run again on a sibling station, and the
+station should go `suspect`, then back to `ready` once its canary passes (or `quarantined` if it
+doesn't). Plug it back in and do the same with a bench host's network cable if it has a remote
+agent.
 
-- `soak.sh <plan-dir> [N]` runs N consecutive hardware runs (100 by default) and writes every
-  job that didn't pass to a TSV file. Check each `failed` row by hand: was it really the code?
-- `power_drill.py` cuts the power of whichever station a hardware job landed on, once the test
-  is past boot. It checks that the attempt is `broken` with a station diagnosis, that the job is
-  retried on a sibling, that the station goes `suspect` or `quarantined`, and that teardown left
-  the port off. It needs `uhubctl` power and a test that runs for a few seconds, such as the
-  demo's `stability` test.
-- `unplug_guided.py` walks you through real cable pulls. It tells you which cable to pull and
-  when, notices the pull, tells you when to plug back in, and checks the same points.
-- `net_drill_guided.py` does the same for a bench host's network cable, with a remote agent.
-
-```sh
-tests/bench/soak.sh examples/zephyr-hil-demo 100
-python tests/bench/power_drill.py --plan examples/zephyr-hil-demo --inventory ~/bench/lab \
-    --target nrf52840dk/nrf52840 --repeat 10 -- --test stability
-python tests/bench/unplug_guided.py --plan examples/zephyr-hil-demo --inventory ~/bench/lab
-```
-
-[tests/bench/unplug_drill.md](https://github.com/hillab-dev/hillab/blob/main/tests/bench/unplug_drill.md)
-covers the power and cable drills in more detail, and each script's `--help` lists its options.
+Then let a hundred hardware runs go by, from a nightly or a loop of `hillab run`, and look at
+every `failed` job ([tallying a soak](history.md#tallying-a-soak)). Each one should really be the
+code's fault.
 
 ### Check the boundary between labs
 
 If one coordinator serves more than one lab, check that each lab's admin can't touch the other
-lab's stations. `tests/bench/lab_boundary.py` does this with each lab's admin token, made with
-`--lab` and no project ([labs and fair share](labs.md#who-may-use-a-lab)):
+lab's stations. Make each lab's admin token with `--lab` and no project
+([labs and fair share](labs.md#who-may-use-a-lab)), then try the other lab's stations with it:
 
 ```sh
-python tests/bench/lab_boundary.py --url http://127.0.0.1:8470 \
-  --lab my-bench=$HOME/tokens/my-bench-admin --lab guest-bench=$HOME/tokens/guest-bench-admin
+export HILLAB_TOKEN=$(cat ~/tokens/my-bench-admin)
+hillab lab lease guest-bench/frdm-imx93-a --hold --url https://ci.example.com      # refused
+curl -s -X POST -H "Authorization: Bearer $HILLAB_TOKEN" -H "Content-Type: application/json" \
+  -d '{"reason": "boundary check"}' \
+  https://ci.example.com/stations/guest-bench~frdm-imx93-a/drain                    # 403 or 404
+curl -s -H "Authorization: Bearer $HILLAB_TOKEN" https://ci.example.com/stations    # its own lab only
 ```
 
-Each token tries to drain, requalify and lease a station of the other lab, and to read that
-station's events and a job that ran on it (its record, attachments and console). Every try must
-be refused (401, 403, 404 or 409), and the listings (`/stations`, `/leases`, `/status`) must show
-nothing of the other lab. The same token must still read its own lab: its stations, a station's
-events, a job and its console. If a change to the other lab goes through, the other lab's token
-undoes it and the check fails. The refusals appear in the audit log as `refused`.
+In a URL, a station's `lab/station` id is written with `~` for the `/`. Every change to the other
+lab must be refused, and listings must show nothing of it. The same
+token must still work on its own lab. The refusals appear in the [audit log](audit-log.md) as
+`refused`.
 
-On each agent's host, `--listeners` reads the TCP listeners (`ss -ltnp`) and fails if a HIL Lab
-process listens on anything but loopback. Run `ss` as root to see every process:
-
-```sh
-python tests/bench/lab_boundary.py --listeners --ss "sudo ss -ltnp"
-```
-
-Both modes write a JSON report and a text one (`--out`; the default is
-`lab-boundary-<time>.json`).
+On each agent's host, check that no HIL Lab process listens on anything but loopback:
+`sudo ss -ltnp | grep hillab` should show only `127.0.0.1` addresses, or nothing.

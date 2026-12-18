@@ -373,7 +373,7 @@ certificate: `sudo tailscale funnel --bg 8470`. To go back to the tailnet only, 
 `hillab backup` takes everything the home must keep while the daemon runs, and `hillab restore`
 puts it back into an empty home and index. [Storage and backups](storage.md) covers both, along
 with a daily backup timer for the system unit, restoring with the unit's user and environment or
-in a container, and a restore drill to practise with.
+in a container, and how to practise a restore.
 
 In a container, take a backup with `docker exec hillab hillab backup -o - > hl.tgz`, and
 restore by running the same image with the same volume and environment
