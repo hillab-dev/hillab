@@ -121,6 +121,13 @@ every attempt that opens one records it. Mark a driver `proven` once it has run 
 - `self_check()` runs in `hillab lab check`. It returns a list of `(ok, message)` pairs.
 - A flash driver can have a classmethod `files(files)` that returns the image files it reads,
   so a remote flash uploads only those.
+- A flash or console driver can have `shell_transport()`, which returns its own way to a Linux
+  board's shell for `dut.shell`, such as adb or telnet. The object needs a `via` name and three
+  methods: `run(command, timeout_s)` returning `hillab.station.linux.Result(rc, output)`,
+  `put(local, remote, timeout_s)` and `get(remote, timeout_s)` returning bytes. Raise
+  `hillab.station.linux.ShellError` when the link stops answering. Return `None` when the
+  board has no such link, and HIL Lab falls back to SSH or the console. The flash driver's
+  transport comes before the console driver's.
 
 ## Errors and diagnoses
 

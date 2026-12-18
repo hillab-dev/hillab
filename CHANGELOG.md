@@ -4,6 +4,23 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Added
+
+- `hillab report --format junit` writes one run's results as JUnit XML (`junit-<run-id>.xml`)
+  for CI systems that read it, such as GitLab and Jenkins. Each test job is a `<testsuite>` and
+  each case a `<testcase>`: `failed` is a `<failure>`, `broken` an `<error>` typed with its
+  diagnosis code, `skipped` a `<skipped>`. `--run` picks the run (default: the newest). Other
+  formats can be added by any installed package, under the `hillab.reporters` entry point group.
+- A flash or console driver can give `dut.shell` its own way to the board (adb, telnet) with a
+  `shell_transport()` method. It comes before SSH and the console, which are chosen as before.
+
+### Changed
+
+- The differences between Docker and Podman (how each reports a rootless engine and its
+  architecture, and whether it can read an image's config from a registry) are a class per
+  engine, so another engine with Docker's command line is one more class. Nothing changes for
+  Docker or Podman.
+
 ### Fixed
 
 - Drivers find the tools they run (pyocd and others) next to HIL Lab's own Python when they

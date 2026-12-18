@@ -184,7 +184,8 @@ The [bench guide](bench-guide.md) shows how to wire a meter, a button and an LED
 ## Linux boards
 
 A Linux node has a shell. HIL Lab uses SSH when the station has a network link to the board,
-and the serial console otherwise. `dut.boot_to_shell()` powers the board on, boots it to a root
+and the serial console otherwise. A driver can bring its own way in, such as adb, and then it
+is used first. `dut.shell.via` says which one a test got. `dut.boot_to_shell()` powers the board on, boots it to a root
 shell (through U-Boot on a board, straight into the kernel under QEMU) and returns how many
 seconds that took. If the boot stops, it raises an error that names the step:
 `bootloader_timeout`, `kernel_panic`, `login_timeout` and so on.

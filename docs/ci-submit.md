@@ -114,6 +114,10 @@ If the project [pins HIL Lab](install.md#pin-hil-lab-in-your-project) in its own
 The job fails when the command exits with anything other than 0. The exit codes are listed
 [below](#exit-codes).
 
+`hillab submit` doesn't bring the results back to the CI job. To show them in your CI's test
+view, export the run as JUnit XML where the results are kept, with
+`hillab report --format junit` ([JUnit XML for CI](operating.md#junit)).
+
 ## Choosing what to run
 
 With no options, `hillab submit` submits the commit the CI job is building:
