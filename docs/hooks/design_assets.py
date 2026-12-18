@@ -37,18 +37,14 @@ def glyphs_css(sprite: str) -> str:
 
 
 def on_files(files: Files, config: MkDocsConfig) -> Files:
-    site = config["site_dir"]
-    for src in [DESIGN / "tokens.css", *sorted((DESIGN / "fonts").glob("*.woff2"))]:
-        rel = src.relative_to(DESIGN).as_posix()
-        files.append(
-            File(rel, str(DESIGN), site, use_directory_urls=False, dest_uri=f"{PREFIX}/{rel}")
-        )
-    for src in sorted((DESIGN / "logo").iterdir()):
-        if src.suffix in {".svg", ".png", ".ico"}:
-            rel = src.relative_to(DESIGN).as_posix()
-            files.append(
-                File(rel, str(DESIGN), site, use_directory_urls=False, dest_uri=f"{PREFIX}/{rel}")
-            )
+    sources = [DESIGN / "tokens.css", *sorted((DESIGN / "fonts").glob("*.woff2"))]
+    sources += [
+        p for p in sorted((DESIGN / "logo").iterdir()) if p.suffix in {".svg", ".png", ".ico"}
+    ]
+    for src in sources:
+        # Registered under the path it is served at, so pages can link to it (the logo).
+        uri = f"{PREFIX}/{src.relative_to(DESIGN).as_posix()}"
+        files.append(File.generated(config, uri, abs_src_path=str(src)))
     sprite = (DESIGN / "icons" / "status.svg").read_text(encoding="utf-8")
     files.append(File.generated(config, f"{PREFIX}/glyphs.css", content=glyphs_css(sprite)))
     return files
