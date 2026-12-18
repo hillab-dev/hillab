@@ -1336,6 +1336,14 @@
       "title": "Notify",
       "type": "array"
     },
+    "plugins": {
+      "additionalProperties": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Plugins",
+      "type": "object"
+    },
     "report": {
       "$ref": "#/$defs/ReportConfig"
     },

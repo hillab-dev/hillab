@@ -248,8 +248,9 @@ HOOKS: dict[str, type] = {
     "commands": CommandsHook,
 }
 
-# A plug-in's public names that aren't hooks.
-NOT_HOOKS = frozenset({"name", "configured", "api"})
+# A plug-in's public names that aren't hooks. ``Settings``: the model of its entry under
+# ``plugins:`` in config.yaml (decision 0036).
+NOT_HOOKS = frozenset({"name", "configured", "api", "Settings"})
 
 
 def unknown_hooks(plugin: Any) -> list[str]:

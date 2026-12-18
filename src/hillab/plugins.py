@@ -195,6 +195,37 @@ def config_errors(config: Any) -> list[str]:
     return out
 
 
+def check_settings(entries: dict[str, dict[str, Any]]) -> tuple[dict[str, Any], list[str]]:
+    """``config.yaml``'s ``plugins:`` (decision 0036): each entry validated by its plug-in's
+    ``Settings`` model, as a plan's ``with:`` is by its runner's. Returns the models by name and
+    the errors, each at ``plugins.<name>.<key>``. An entry for a plug-in ``HILLAB_PLUGINS``
+    leaves out, or one that failed to load, is kept unchecked: the same file must load with
+    and without it."""
+    from hillab.plan import extension_settings
+
+    allowed = _allowed()
+    by_name = {p.name: p for p in installed()}
+    settings: dict[str, Any] = {}
+    errors: list[str] = []
+    for name, given in entries.items():
+        plugin = by_name.get(name)
+        if plugin is None:
+            if (allowed is not None and name not in allowed) or name in _failed:
+                continue
+            known = ", ".join(sorted(by_name)) or "none"
+            errors.append(
+                f"plugins.{name}: no plug-in of that name is installed (installed: {known})"
+            )
+            continue
+        checked = extension_settings.check(plugin, given)
+        errors += [
+            f"plugins.{name}{''.join(f'.{p}' for p in loc)}: {why}" for loc, why in checked.errors
+        ]
+        if checked.settings is not None:
+            settings[name] = checked.settings
+    return settings, errors
+
+
 class NullPublisher:
     """Core's publisher: a run is published nowhere."""
 
