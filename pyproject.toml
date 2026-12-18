@@ -70,6 +70,10 @@ oeqa = "hillab.runners.builtin:OeqaRunner"
 twister = "hillab.runners.builtin:TwisterRunner"
 command = "hillab.runners.builtin:CommandRunner"
 
+# A run's results in another format, beside the HTML report (`hillab report --format`).
+[project.entry-points."hillab.reporters"]
+junit = "hillab.report.junit:JunitExporter"
+
 [project.entry-points."hillab.drivers"]
 "power.fake" = "hillab.station.drivers.fake:FakePower"
 "power.none" = "hillab.station.drivers.none:NonePower"
