@@ -52,6 +52,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   gets a failure once. The default stays `main_failed`, `main_fixed` and `quarantined`. A
   plug-in's publisher can have `station(station, state, detail)` to hear about station states;
   one without it still gets `quarantined`.
+- `hillab submit --junit PATH` writes the finished run's results as JUnit XML, fetched from the
+  coordinator, so a CI job that doesn't keep the results can still show them. A file that
+  can't be fetched is a warning; the exit code is still the run's. `hillab report --format
+  junit --url URL --run R` fetches one run's file the same way. Both use the new
+  `GET /runs/{run_id}/export/{format}`, which runs an installed exporter on the coordinator
+  and needs the `read` scope for the run's project.
 - A flash or console driver can give `dut.shell` its own way to the board (adb, telnet) with a
   `shell_transport()` method. It comes before SSH and the console, which are chosen as before.
 

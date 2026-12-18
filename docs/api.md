@@ -139,6 +139,19 @@ Scope: `read`.
 
 Returns 200: `RunEvents`.
 
+### `GET /runs/{run_id}/export/{fmt}`
+
+A finished run's results in another format: the file that `hillab report --format <fmt>` writes, such as `junit` (JUnit XML), sent as an attachment. The whole run's: a token must see its project. 404 for a format no installed exporter has, 409 while the run is queued or running.
+
+Scope: `read`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `run_id` | path | string | yes |  |
+| `fmt` | path | string | yes |  |
+
+Returns 200: a file.
+
 ### `GET /runs/{run_id}/jobs`
 
 A run's jobs, as indexed (status, station, attempts, timings).

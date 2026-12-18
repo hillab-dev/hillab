@@ -469,3 +469,83 @@ def test_a_session_never_goes_over_plain_http_to_another_machine(monkeypatch, ca
     monkeypatch.setattr("hillab.service.auth.credentials.load", lambda url: "hlsess_abc")
     r = submit("http://ci.example:8780", "--repo", "https://example.com/x.git", "--ref", "main")
     assert r.exit_code == 2 and "https" in r.output, r.output
+
+
+# ------------------------------------------------------------------ results back: JUnit
+def _get(url: str, secret: str) -> tuple[int, bytes, str]:
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {secret}"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return resp.status, resp.read(), resp.headers.get("Content-Disposition") or ""
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), ""
+
+
+def test_submit_writes_the_runs_junit(coordinator, token, repo, tmp_path, monkeypatch):
+    import xml.etree.ElementTree as ET
+
+    monkeypatch.setenv("FAKE_UNIT_FAIL", "1")
+    out = tmp_path / "ci" / "hil.xml"
+    r = submit(url_of(coordinator), "--repo", str(repo), "--only", "host", "--junit", str(out))
+    assert r.exit_code == 1, r.output  # the run's result, file or not
+    assert f"junit: {out}" in r.output
+    root = ET.parse(out).getroot()
+    assert root.tag == "testsuites" and root.find(".//failure") is not None
+
+
+def test_junit_needs_wait(coordinator, token, repo, tmp_path):
+    r = submit(url_of(coordinator), "--repo", str(repo), "--no-wait", "--junit", "x.xml")
+    assert r.exit_code == 2 and "--junit needs --wait" in r.output
+
+
+def test_a_junit_the_coordinator_cant_give_is_a_warning(coordinator, token, repo, monkeypatch):
+    """An older coordinator, without the export route: the exit code is still the run's."""
+    from hillab.cli import submit as submit_cli
+
+    def gone(self, run_id, fmt, timeout=120):
+        raise submit_cli.Refused(404, "Not Found")
+
+    monkeypatch.setattr(submit_cli.Coordinator, "export", gone)
+    r = submit(url_of(coordinator), "--repo", str(repo), "--only", "host", "--junit", "x.xml")
+    assert r.exit_code == 0, r.output
+    assert "warning: no junit file for run" in r.output and "404" in r.output
+
+
+def test_the_export_route_reads_as_the_run_does(coordinator, token, repo, home, tmp_path):
+    r = submit(url_of(coordinator), "--repo", str(repo), "--only", "host", "--json")
+    run_id = json.loads(r.stdout)["data"]["run_id"]
+    base = f"{url_of(coordinator)}/runs/{run_id}/export"
+    status, body, disposition = _get(f"{base}/junit", token)
+    assert status == 200 and body.startswith(b"<?xml")
+    assert disposition == f'attachment; filename="junit-{run_id}.xml"'
+    status, body, _ = _get(f"{base}/sarif", token)
+    assert status == 404 and b"no exporter 'sarif' (known: junit)" in body
+    status, _, _ = _get(f"{base}/html", token)
+    assert status == 404
+    _, other = TokenRegistry(home.tokens).create("other", ["read"], projects=["elsewhere"])
+    assert _get(f"{base}/junit", other)[0] == 404  # as if the run weren't there
+    _, writer = TokenRegistry(home.tokens).create("w", ["submit"])
+    assert _get(f"{base}/junit", writer)[0] == 403  # reading needs read
+    assert _get(f"{url_of(coordinator)}/runs/r_nope/export/junit", token)[0] == 404
+
+    # hillab report --format junit --url: the same file, from anywhere
+    r = CliRunner().invoke(
+        cli,
+        ["report", "--format", "junit", "--url", url_of(coordinator), "--run", run_id,
+         "--out", str(tmp_path)],
+    )  # fmt: skip
+    assert r.exit_code == 0, r.output
+    assert (tmp_path / f"junit-{run_id}.xml").read_bytes() == _get(f"{base}/junit", token)[1]
+    r = CliRunner().invoke(cli, ["report", "--format", "junit", "--url", url_of(coordinator)])
+    assert r.exit_code == 2 and "--run" in r.output
+
+
+def test_a_run_not_yet_finished_has_no_export(coordinator, token, repo):
+    coordinator.max_runs = 0  # the run stays queued
+    r = submit(url_of(coordinator), "--repo", str(repo), "--no-wait", "--json")
+    run_id = json.loads(r.stdout)["data"]["run_id"]
+    status, body, _ = _get(f"{url_of(coordinator)}/runs/{run_id}/export/junit", token)
+    assert status == 409 and b"hasn't finished" in body

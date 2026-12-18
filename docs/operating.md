@@ -181,6 +181,15 @@ with `--out`. It exports the newest run unless you name one with `--run`.
 hillab report --format junit --run r_01JF... --out results/
 ```
 
+From another machine, `--url` fetches the file from the coordinator. It needs `--run` and a
+token with the `read` scope in `HILLAB_TOKEN`, or a session from `hillab login`. A CI job that
+starts the run with `hillab submit` can use `--junit PATH` instead
+([test results in your CI](ci-submit.md#test-results-in-your-ci)).
+
+```sh
+hillab report --format junit --url https://ci.example.com --run r_01JF... --out results/
+```
+
 Each test job becomes a `<testsuite>`, and each of its cases a `<testcase>`. The cases come from
 the job's last attempt. HIL Lab's results map onto JUnit like this:
 
