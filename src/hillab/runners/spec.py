@@ -36,6 +36,8 @@ class AttemptSpec(BaseModel):
     artifact: str | None = None
     artifact_files: dict[str, str] = Field(default_factory=dict)
     build_dir: str | None = None
+    # The first node's ``qemu_command`` (``nodes`` has it). Still written for workers older
+    # than the providers' registry (decision 0031), which read it here; read it from the node.
     qemu_command: list[str] | None = None
     topology: str = "dut"
     nodes: dict[str, NodeImage] = Field(default_factory=dict)  # role -> image, in plan order
@@ -53,7 +55,14 @@ class AttemptSpec(BaseModel):
     # Settings model where the run was planned, defaults filled in, as JSON values. A runner
     # reads them with ``settings_as(self.Settings)``.
     settings: dict[str, Any] = Field(default_factory=dict)
-    sim_length_s: float | None = None  # bsim: simulated time
+    # The provider's settings, the variant's ``with:`` (decision 0031), checked against its
+    # Settings model where the run was planned, defaults filled in, as JSON values. The
+    # provider gets them as its model in ``Opening.settings``.
+    provider_settings: dict[str, Any] = Field(default_factory=dict)
+    # bsim's ``sim_length`` in seconds, now in ``provider_settings``. Still written for workers
+    # older than the providers' registry, and read when a spec without provider settings comes
+    # from a coordinator older than it.
+    sim_length_s: float | None = None
     # A container runtime (decision 0008): the simulated nodes run in one container of this
     # image, through this engine (None: the host).
     runtime_image: str | None = None

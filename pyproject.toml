@@ -95,6 +95,13 @@ oeqa = "hillab.runners.builtin:OeqaRunner"
 twister = "hillab.runners.builtin:TwisterRunner"
 command = "hillab.runners.builtin:CommandRunner"
 
+# What a variant's `provider:` names: opens an attempt's nodes (decision 0031).
+[project.entry-points."hillab.providers"]
+lab = "hillab.station.providers.builtin:LabProvider"
+qemu = "hillab.station.providers.builtin:QemuProvider"
+native_sim = "hillab.station.providers.builtin:NativeSimProvider"
+bsim = "hillab.station.providers.builtin:BsimProvider"
+
 # A run's results in another format, beside the HTML report (`hillab report --format`).
 [project.entry-points."hillab.reporters"]
 junit = "hillab.report.junit:JunitExporter"

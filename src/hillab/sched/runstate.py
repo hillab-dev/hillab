@@ -144,7 +144,9 @@ def first_set(*values: int | None) -> int | None:
 
 def sim_seed(provider: str) -> int | None:
     """A fresh seed for a simulated attempt without one, recorded so it can be replayed."""
-    if provider not in ("native_sim", "bsim"):
+    from hillab.station.providers import registry as providers
+
+    if not providers.seeded(provider):
         return None
     import secrets
 

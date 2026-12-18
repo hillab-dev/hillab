@@ -47,6 +47,7 @@ SECRET_STORES = "hillab.secret_stores"
 AUDIT_SINKS = "hillab.audit_sinks"
 MIRRORS = "hillab.mirrors"
 REPORTERS = "hillab.reporters"
+PROVIDERS = "hillab.providers"
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,7 @@ KINDS: dict[str, Kinds] = {
     AUDIT_SINKS: Kinds("audit backend", "backend", ("from_config", "write")),
     MIRRORS: Kinds("mirror backend", "backend", ("from_config", "put", "get")),
     REPORTERS: Kinds("report format", "name", ("write",)),
+    PROVIDERS: Kinds("provider", "name", ("requires", "open")),
 }
 
 GROUPS = (PLUGINS, DRIVERS, RUNNERS, *KINDS)
