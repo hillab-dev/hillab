@@ -27,7 +27,7 @@ import re
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from hillab.build.provenance import ToolchainCheck
@@ -285,6 +285,7 @@ class Yocto:
         source: Path,
         plan_root: Path | None = None,
         workspace: Path | None = None,
+        settings: Any = None,
     ) -> list[str]:
         root = plan_root or source
         files = [str((root / f).resolve()) for f in (build.kas or "").split(":") if f]

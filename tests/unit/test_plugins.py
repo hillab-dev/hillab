@@ -192,3 +192,119 @@ def test_the_import_contract_covers_every_core_module():
     [contract] = pyproject["tool"]["importlinter"]["contracts"]
     assert {m.removeprefix("hillab.") for m in contract["source_modules"]} == top
     assert "ignore_imports" not in contract
+
+
+class _Pub:
+    """A publisher that records what it was given, wants runs named in ``wanted``, and raises
+    from ``fails``."""
+
+    def __init__(self, calls: list[str], tag: str, wanted=("r_1",), fails=()):
+        self.calls, self.tag, self.wanted, self.fails = calls, tag, wanted, fails
+        self.errors: list[str] = []
+
+    def wants(self, run):
+        return run in self.wanted
+
+    def _call(self, what, *a):
+        if what in self.fails:
+            raise RuntimeError(f"{self.tag} {what} broke")
+        self.calls.append(f"{self.tag}.{what}")
+
+    def started(self, run, gate_ids):
+        self._call("started")
+
+    def finished(self, run, previous_outcome=None):
+        self._call("finished")
+        self.errors.append(f"{self.tag}: kept its own")
+
+    def quarantined(self, station, detail):
+        self._call("quarantined")
+
+
+def _publishing(name: str, make) -> Any:
+    class P:
+        def configured(self, config):
+            return True
+
+        def publisher(self, home, config, http):
+            return make()
+
+    p = P()
+    p.name = name  # type: ignore[attr-defined]
+    return p
+
+
+def test_every_active_publisher_gets_the_run():
+    """Two publishers (a forge and a dashboard, say) both publish; one that raises doesn't stop
+    the other, and what it raised is one of the errors."""
+    calls: list[str] = []
+    plugins._installed = [
+        _publishing("a", lambda: _Pub(calls, "a", fails=("finished", "quarantined"))),
+        _publishing("b", lambda: _Pub(calls, "b")),
+    ]
+    pub = plugins.publisher(object(), Config())
+    assert isinstance(pub, plugins.FanOutPublisher)
+    assert pub.wants("r_1")
+    pub.started("r_1", ["all-jobs"])
+    pub.finished("r_1")
+    pub.quarantined("st-1", "power_failed")
+    assert calls == ["a.started", "b.started", "b.finished", "b.quarantined"]
+    assert pub.errors == [
+        "b: kept its own",
+        "a: a finished broke",
+        "a: a quarantined broke",
+    ]
+
+
+def test_station_states_reach_publishers_old_and_new():
+    """A publisher with ``station`` hears every announced state; one written before it hears
+    only quarantines, through ``quarantined``."""
+    calls: list[str] = []
+
+    class New(_Pub):
+        def station(self, station, state, detail):
+            self._call(f"station:{state}")
+
+    plugins._installed = [
+        _publishing("old", lambda: _Pub(calls, "old")),
+        _publishing("new", lambda: New(calls, "new")),
+    ]
+    pub = plugins.publisher(object(), Config())
+    pub.station("st-1", "suspect", "")
+    pub.station("st-1", "quarantined", "power_failed")
+    pub.quarantined("st-1", "power_failed")
+    assert calls == [
+        "new.station:suspect",
+        "old.quarantined",
+        "new.station:quarantined",
+        "old.quarantined",
+        "new.station:quarantined",
+    ]
+
+
+def test_a_run_goes_only_to_the_publishers_that_want_it():
+    calls: list[str] = []
+    plugins._installed = [
+        _publishing("a", lambda: _Pub(calls, "a", wanted=("r_1",))),
+        _publishing("b", lambda: _Pub(calls, "b", wanted=("r_2",))),
+    ]
+    pub = plugins.publisher(object(), Config())
+    assert pub.wants("r_2") and not pub.wants("r_3")
+    pub.started("r_2", [])
+    pub.finished("r_2")
+    pub.finished("r_3")
+    assert calls == ["b.started", "b.finished"]
+
+
+def test_a_publisher_that_cannot_be_made_is_left_out():
+    calls: list[str] = []
+
+    def broken():
+        raise RuntimeError("no token")
+
+    plugins._installed = [_publishing("a", broken), _publishing("b", lambda: _Pub(calls, "b"))]
+    pub = plugins.publisher(object(), Config())
+    pub.finished("r_1")
+    assert calls == ["b.finished"]
+    plugins._installed = [_publishing("a", broken)]
+    assert isinstance(plugins.publisher(object(), Config()), plugins.NullPublisher)

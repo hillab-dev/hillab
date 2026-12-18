@@ -19,9 +19,11 @@ def experimental_drivers(station: Station) -> list[str]:
             return None
         return getattr(cls, "experimental_because", "not yet proven on the reference bench")
 
+    from hillab.station.drivers.slots import DEVICE_SLOTS
+
     out = []
     for d in station.devices:
-        for kind in ("flash", "console", "power", "gpio"):
+        for kind in DEVICE_SLOTS:
             cfg = getattr(d, kind)
             if cfg is None:
                 continue
@@ -35,11 +37,6 @@ def experimental_drivers(station: Station) -> list[str]:
     return out
 
 
-# A device's slot with no driver: power and flash get the ``none`` driver (they are always
-# called); a console or gpio is simply absent.
-_ABSENT_IS_NONE_DRIVER = ("power", "flash")
-
-
 def make(
     slot: str,
     cfg: DriverConfig | None,
@@ -51,9 +48,12 @@ def make(
 ) -> Any:
     """Open a device's driver for ``slot`` from its inventory entry (decision 0021)."""
     from hillab.station.drivers import registry
+    from hillab.station.drivers.slots import SLOTS
 
+    # a device's slot with no driver: power and flash get the ``none`` driver (they are always
+    # called); a console or gpio is simply absent
     if cfg is None or cfg.driver == "none":
-        if slot not in _ABSENT_IS_NONE_DRIVER:
+        if not SLOTS[slot].always:
             return None
         return registry.make(slot, "none", {}, actions=actions)
     return registry.make(
@@ -111,9 +111,11 @@ def station_requirements(station: Station) -> list[Any]:
         requires = getattr(registry.lookup(kind, driver), "requires", None)
         return out + (requires(settings) if requires is not None else [])
 
+    from hillab.station.drivers.slots import DEVICE_SLOTS
+
     out: list[Any] = []
     for d in station.devices:
-        for kind in ("flash", "console", "power", "gpio"):
+        for kind in DEVICE_SLOTS:
             cfg = getattr(d, kind)
             if cfg is not None:
                 out += of(kind, cfg.driver, dict(cfg.settings), f"{d.role}.{kind}")

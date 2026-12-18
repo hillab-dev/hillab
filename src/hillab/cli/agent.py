@@ -21,7 +21,7 @@ SandboxOpt = Annotated[
     typer.Option(
         "--sandbox",
         help="Run untrusted attempts in a rootless container of this engine each (podman or "
-        "docker; decision 0015). Without it the worker takes no untrusted work.",
+        "docker). Without it the worker takes no untrusted work.",
     ),
 ]
 
@@ -30,7 +30,7 @@ NoSecretsOpt = Annotated[
     bool,
     typer.Option(
         "--no-secrets",
-        help="Refuse secrets for trusted attempts (decision 0016): the coordinator then sends "
+        help="Refuse secrets for trusted attempts: the coordinator then sends "
         "this worker no job that needs one. Implied by --untrusted-only and by a sandbox for "
         "trusted runs.",
     ),
@@ -92,7 +92,7 @@ def agent(
         typer.Option(
             "--builds",
             help="Offer builds of this system to the coordinator (repeatable): zephyr, "
-            "esp-idf, yocto, or command (a plan's own build command). "
+            "esp-idf, yocto, a plug-in's, or command (a plan's own build command). "
             "They run in this home with its config.yaml's build limits.",
         ),
     ] = None,
@@ -185,10 +185,11 @@ def _serve(
         from hillab.station.inventory import Inventory
 
         inv = Inventory()
-    unknown = [s for s in offers if s not in BUILDS]
+    offerable = offerable_builds()
+    unknown = [s for s in offers if s not in offerable]
     if unknown:
         typer.echo(
-            f"can't offer builds of {', '.join(unknown)}: only {', '.join(BUILDS)}", err=True
+            f"can't offer builds of {', '.join(unknown)}: only {', '.join(offerable)}", err=True
         )
         raise typer.Exit(2)
     dial_out = bool(coordinator) and not advertise
@@ -282,8 +283,14 @@ def _serve(
 
 
 RUNS = ("sims", "tests")
-# what --builds offers: a build system, or "command" (a plan's own build command)
-BUILDS = ("command", "esp-idf", "yocto", "zephyr")
+
+
+def offerable_builds() -> tuple[str, ...]:
+    """What --builds offers: an installed build system, or "command" (a plan's own build
+    command)."""
+    from hillab.build import systems
+
+    return ("command", *systems.names())
 
 
 @app.command()
@@ -320,7 +327,7 @@ def worker(
     home: HomeOpt = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
-    """Run jobs for a coordinator daemon (foreground; decision 0015): test code, simulations,
+    """Run jobs for a coordinator daemon (foreground): test code, simulations,
     builds. It serves no stations and dials out like an agent: nothing listens on the network.
 
     The coordinator token (scope `agent`) is read from HILLAB_AGENT_TOKEN. Test code reaches

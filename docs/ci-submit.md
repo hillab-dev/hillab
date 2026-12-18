@@ -1,9 +1,9 @@
-# Run hardware tests from your CI
+# Running from your CI
 
-Most teams already build and test in GitHub Actions, GitLab CI or Jenkins. You don't have to
-replace any of that to use HIL Lab. Add one step that runs `hillab submit`: it hands the
-hardware tests to a HIL Lab coordinator, follows the run, and exits with the result, so your CI
-job passes or fails with the hardware tests.
+If you already build and test in GitHub Actions, GitLab CI or Jenkins, keep that setup and add
+one step that runs `hillab submit`. It hands the hardware tests to a HIL Lab coordinator,
+follows the run, and exits with the result, so your CI job passes or fails with the hardware
+tests.
 
 ```sh
 HILLAB_TOKEN=hlt_... hillab submit --url https://ci.example.com
@@ -16,19 +16,21 @@ needs no boards, toolchains or checkout.
 
 You need three things:
 
-1. **The repo is configured on the coordinator.** It must be listed under `repos` in the
-   coordinator's `config.yaml`. The coordinator runs the plan its config names for that repo.
-2. **A token with the `submit` and `read` scopes.** `submit` starts the run and `read` lets the
+1. The repo listed under `repos` in the coordinator's `config.yaml`. The coordinator runs the
+   plan its config names for that repo.
+2. A token with the `submit` and `read` scopes. `submit` starts the run and `read` lets the
    command follow it. Limit the token to the project:
 
    ```sh
-   hillab token create gh-actions -s submit -s read --project fw-app
+   hillab token create gh-actions --scope submit --scope read --project fw-app
    ```
 
    Store it in your CI's secrets as `HILLAB_TOKEN`. When you run `hillab submit` from a laptop,
    you can use a session from `hillab login` instead, if your role is `developer` or higher.
-3. **The coordinator's address.** Pass it with `--url` or set `HILLAB_URL`. If the coordinator
-   is reachable over the internet, put it behind TLS (see [Security](security.md)).
+3. The coordinator's address. Pass it with `--url` or set `HILLAB_URL`. If the coordinator is
+   reachable over the internet, put it behind TLS
+   ([HTTPS and webhooks](deploying.md#https-and-webhooks)), and read what a
+   [public API](deploying.md#exposing-the-whole-api) exposes.
 
 ## GitHub Actions
 
@@ -114,6 +116,89 @@ If the project [pins HIL Lab](install.md#pin-hil-lab-in-your-project) in its own
 The job fails when the command exits with anything other than 0. The exit codes are listed
 [below](#exit-codes).
 
+## Test results in your CI
+
+Many CI systems show test results they read from JUnit XML. `--junit PATH` writes the finished
+run's results there, fetched from the coordinator:
+
+```sh
+hillab submit --url "$HILLAB_URL" --timeout 60m --junit results/hil.xml
+```
+
+The file is written whatever the run's result, so the CI job can collect it from a failed run
+too. If it can't be fetched, for example from a coordinator older than this option, the command
+prints a warning and still exits with the run's result. `--junit` needs the command to wait, so
+it can't be used with `--no-wait`.
+
+In GitLab CI, collect it even when the job fails:
+
+```yaml
+hil:
+  script:
+    - uvx hillab submit --url "$HILLAB_URL" --timeout 60m --junit results/hil.xml
+  artifacts:
+    when: always
+    reports:
+      junit: results/hil.xml
+```
+
+In Jenkins, the `junit` step reads the same file: `junit 'results/hil.xml'`.
+
+The gates still decide whether a run passed. The JUnit file is for showing results where your
+CI shows them.
+
+### Exporting a run as JUnit XML {#junit}
+
+`hillab report --format junit` writes one run as `junit-<run-id>.xml`, in `<home>/report/junit`
+or in the directory you give with `--out`. On the coordinator it exports the newest run unless
+you name one with `--run`:
+
+```sh
+hillab report --format junit --run r_01JF... --out results/
+```
+
+From another machine, `--url` fetches the file from the coordinator. It needs `--run` and a
+token with the `read` scope in `HILLAB_TOKEN`, or a session from `hillab login`. Use it to export
+a run later, or one started some other way:
+
+```sh
+hillab report --format junit --url "$HILLAB_URL" --run r_01JF... --out results/
+```
+
+A CI job that runs `hillab run` on the bench host itself can export the run the same way. In
+GitLab:
+
+```yaml
+hil:
+  tags: [bench]
+  script:
+    - hillab run --event push
+  after_script:
+    - hillab report --format junit --out results/
+  artifacts:
+    when: always
+    reports:
+      junit: results/junit-*.xml
+```
+
+Each test job becomes a `<testsuite>`, and each of its cases a `<testcase>`. The cases come from
+the job's last attempt. HIL Lab's results map onto JUnit like this:
+
+| Result | JUnit |
+| --- | --- |
+| `passed` | A plain `<testcase>` |
+| `failed` | `<failure>` with the case's message. A failure that a plan's `known_issues:` entry mutes is still a `<failure>`, and its message names the issue |
+| `broken` | `<error>`. Its `type` is the diagnosis code, such as `flash_failed`, and its text lists the attempt's diagnoses |
+| `skipped` | `<skipped>` with the reason |
+| Still queued or running | `<skipped>`, saying the job didn't finish |
+
+`suspect`, `quarantined` and `drained` are station states, not results, so they don't appear.
+A job that a failing board spoiled is `broken`, which is an `<error>`. A job that failed outside
+its cases, in a fixture or while booting, gets one more `<testcase>` named after the test, so
+the counts match the job's result. Builds are left out. When a build fails, its tests are
+`skipped` and say why. Each suite's `<properties>` carry the run and job ids, the station, the
+commit, the number of attempts, and whether the job was flaky or muted.
+
 ## Choosing what to run
 
 With no options, `hillab submit` submits the commit the CI job is building:
@@ -156,13 +241,17 @@ starting, passing and failing, then the gates.
 | --- | --- |
 | 0 | The run passed. |
 | 1 | The run failed: a test or a gate failed. |
-| 2 | The run broke (for example, the commit couldn't be fetched or the plan is invalid), is incomplete, or is waiting for approval. Also used for usage errors: no credentials, a token without the needed scope, or a repo the coordinator doesn't have. |
-| 3 | `--timeout` ran out, or the coordinator couldn't be reached. |
+| 2 | The run ended in `error` (for example, the commit couldn't be fetched or the plan is invalid). Also used for usage errors: no credentials, a token without the needed scope, or a repo the coordinator doesn't have. |
+| 3 | The run is `incomplete`: the only failures were the lab's, so it proves nothing either way. |
+| 4 | No result yet: `--timeout` ran out, the coordinator couldn't be reached, or the run waits for approval. |
+
+These are the codes `hillab run` uses too, with 4 added for a run still going.
 
 `--timeout 60m` stops waiting after an hour, but the run itself carries on. If the coordinator is
-unreachable for a minute while the command waits, it also exits with 3.
+unreachable for a minute while the command waits, it also exits with 4.
 
 `--no-wait` prints the run and exits with 0 straight away.
 
 `--json` prints one envelope at the end, with schema `hillab.cli.submit/1`. It holds the run's
-id, URL, outcome, exit code and the run's record.
+id, URL, outcome, exit code and the run's record. With `--junit`, it also holds the file's path
+as `junit`, or why it couldn't be written as `junit_error`.

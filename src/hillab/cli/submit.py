@@ -18,9 +18,15 @@ import typer
 from hillab.cli import JsonOpt, app
 from hillab.cli.output import emit_json
 
-# Exit codes: the gate's result, then what kept us from knowing it.
-PASSED, FAILED, BROKEN, TIMEOUT = 0, 1, 2, 3
-OUTCOME_EXIT = {"passed": PASSED, "failed": FAILED}
+# Exit codes, as `hillab run`'s: the run's outcome, then 4 for no result yet.
+PASSED, FAILED, ERROR, INCOMPLETE, PENDING = 0, 1, 2, 3, 4
+OUTCOME_EXIT = {
+    "passed": PASSED,
+    "failed": FAILED,
+    "error": ERROR,
+    "incomplete": INCOMPLETE,
+    "awaiting_approval": PENDING,
+}
 DONE = frozenset({"passed", "failed", "incomplete", "awaiting_approval", "error"})
 UNREACHABLE_FOR = 60.0  # seconds the coordinator may be unreachable while we wait
 
@@ -45,6 +51,22 @@ class Coordinator:
     def call(
         self, method: str, path: str, body: dict[str, Any] | None = None, timeout: float = 60
     ) -> Any:
+        try:
+            return json.loads(self._send(method, path, body, timeout)[0] or b"{}")
+        except ValueError as e:  # a non-JSON answer
+            raise Unreachable(str(e)) from e
+
+    def export(self, run_id: str, fmt: str, timeout: float = 120) -> tuple[str, bytes]:
+        """A finished run through one of the coordinator's exporters (``junit``): the file's
+        name and its contents."""
+        data, headers = self._send("GET", f"/runs/{run_id}/export/{fmt}", None, timeout)
+        disposition = headers.get("Content-Disposition") or ""
+        name = disposition.partition('filename="')[2].partition('"')[0]
+        return Path(name).name or f"{fmt}-{run_id}", data
+
+    def _send(
+        self, method: str, path: str, body: dict[str, Any] | None, timeout: float
+    ) -> tuple[bytes, Any]:
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base + path, data=data, method=method)
         # never on a redirect: urllib would send it to wherever the Location points
@@ -53,7 +75,7 @@ class Coordinator:
             req.add_header("Content-Type", "application/json")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                return json.loads(resp.read() or b"{}")
+                return resp.read(), resp.headers
         except urllib.error.HTTPError as e:
             try:
                 payload = json.loads(e.read() or b"{}")
@@ -61,7 +83,7 @@ class Coordinator:
             except ValueError:
                 msg = f"HTTP {e.code}"
             raise Refused(e.code, str(msg)) from e
-        except (OSError, ValueError) as e:  # URLError, timeouts, a reset, a non-JSON answer
+        except (OSError, ValueError) as e:  # URLError, timeouts, a reset, a bad URL
             raise Unreachable(str(getattr(e, "reason", e))) from e
 
 
@@ -141,13 +163,21 @@ def submit(
     timeout: Annotated[
         str | None, typer.Option("--timeout", help="Stop waiting after this long, e.g. 30m.")
     ] = None,
+    junit: Annotated[
+        Path | None,
+        typer.Option(
+            "--junit", help="Write the finished run's results here as JUnit XML.", dir_okay=False
+        ),
+    ] = None,
     json_out: JsonOpt = False,
 ) -> None:
     """Start a run on a coordinator and wait for its gate.
 
     Authenticates with HILLAB_TOKEN (a token with the submit scope), else the session from
-    `hillab login`. Exit code: 0 passed, 1 failed, 2 broken, incomplete or a usage error,
-    3 timed out or the coordinator unreachable.
+    `hillab login`. Exit code, as `hillab run`'s: 0 passed, 1 failed, 2 error or a usage
+    error, 3 incomplete (the lab's fault), 4 no result yet: timed out, the coordinator
+    unreachable, or waiting for approval. A `--junit` file that can't be fetched is
+    a warning: the exit code is still the run's.
     """
     from hillab.sched.client import DaemonError, check_transport, credential_for
     from hillab.util.timefmt import parse_duration
@@ -169,20 +199,22 @@ def submit(
         try:
             deadline = time.monotonic() + parse_duration(timeout)
         except ValueError as e:
-            finish(BROKEN, str(e))
+            finish(ERROR, str(e))
+    if junit is not None and not wait:
+        finish(ERROR, "--junit needs --wait: the file is written once the run is done")
     kinds = list(only) if only else None
     if kinds and not set(kinds) <= {"host", "emulated", "hardware"}:
-        finish(BROKEN, "--only takes host, emulated or hardware")
+        finish(ERROR, "--only takes host, emulated or hardware")
     credential = credential_for(url)
     if not credential:
         finish(
-            BROKEN,
+            ERROR,
             f"no credentials for {url}: set HILLAB_TOKEN or run `hillab login --url {url}`",
         )
     try:
         warning = check_transport(url, credential)
     except DaemonError as e:
-        finish(BROKEN, str(e))
+        finish(ERROR, str(e))
     if warning:
         typer.echo(warning, err=True)
 
@@ -192,7 +224,7 @@ def submit(
     elif not (src["repo"] and _same_repo(repo, src["repo"])):
         src = {"repo": None, "ref": None, "commit": None}  # another repo: nothing to default from
     if not repo:
-        finish(BROKEN, "give --repo (no GitHub Actions environment and no git origin here)")
+        finish(ERROR, "give --repo (no GitHub Actions environment and no git origin here)")
     if commit is None and ref is None:
         ref, commit = src["ref"], src["commit"]
     out.update(repo=repo, ref=ref, commit=commit)
@@ -216,14 +248,14 @@ def submit(
                 raise
             # A coordinator from before `hillab submit`: today's POST /runs, event manual.
             if plan is not None:
-                finish(BROKEN, "this coordinator doesn't take --plan; drop it")
+                finish(ERROR, "this coordinator doesn't take --plan; drop it")
             body.pop("plan", None)
             started = co.call("POST", "/runs", {**body, "event": "manual"})
             started.setdefault("event", "manual")
     except Refused as e:
-        finish(BROKEN, f"refused ({e.status}): {e}")
+        finish(ERROR, f"refused ({e.status}): {e}")
     except Unreachable as e:
-        finish(TIMEOUT, f"coordinator unreachable at {url}: {e}")
+        finish(PENDING, f"coordinator unreachable at {url}: {e}")
     run_id = started["run_id"]
     run_url = f"{co.base}/runs/{run_id}"
     out.update(run_id=run_id, run_url=run_url, event=started.get("event"))
@@ -238,20 +270,41 @@ def submit(
     try:
         record = _follow(co, run_id, deadline, listener)
     except TimeoutError:
-        finish(TIMEOUT, f"timed out waiting for run {run_id}; it goes on: {run_url}")
+        finish(PENDING, f"timed out waiting for run {run_id}; it goes on: {run_url}")
     except Unreachable as e:
-        finish(TIMEOUT, f"lost the coordinator while waiting for run {run_id}: {e}")
+        finish(PENDING, f"lost the coordinator while waiting for run {run_id}: {e}")
     except Refused as e:
-        finish(BROKEN, f"refused ({e.status}) while waiting for run {run_id}: {e}")
+        finish(ERROR, f"refused ({e.status}) while waiting for run {run_id}: {e}")
     outcome = record.get("outcome")
     out.update(outcome=outcome, trust=record.get("trust"), run=record)
-    code = OUTCOME_EXIT.get(outcome or "", BROKEN)
+    if junit is not None:
+        _write_export(co, run_id, "junit", junit, out, json_out)
+    code = OUTCOME_EXIT.get(outcome or "", ERROR)
     message = None
     if outcome == "awaiting_approval":
         message = f"run {run_id} is untrusted and waits for approval (hillab approve)"
     elif outcome == "error" and record.get("message"):
         message = f"run {run_id}: {str(record['message']).strip().splitlines()[-1]}"
     finish(code, message)
+
+
+def _write_export(
+    co: Coordinator, run_id: str, fmt: str, path: Path, out: dict[str, Any], json_out: bool
+) -> None:
+    """The run through the coordinator's exporter, to ``path``. A failure is a warning: the
+    run's result is what the exit code says."""
+    try:
+        _, data = co.export(run_id, fmt)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    except (Refused, Unreachable, OSError) as e:
+        why = f"refused ({e.status}): {e}" if isinstance(e, Refused) else str(e)
+        out[f"{fmt}_error"] = why
+        typer.echo(f"warning: no {fmt} file for run {run_id}: {why}", err=True)
+        return
+    out[fmt] = str(path)
+    if not json_out:
+        typer.echo(f"{fmt}: {path}")
 
 
 def _remaining(deadline: float | None) -> float:

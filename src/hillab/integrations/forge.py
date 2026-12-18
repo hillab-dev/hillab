@@ -3,17 +3,27 @@ GitLab and Forgejo/Gitea, over their REST APIs with a token from ``config.yaml``
 
 States are HIL Lab' own (``pending``, ``success``, ``failure``, ``error``); each client maps
 them to its forge's vocabulary.
+
+A forge is a class registered in the ``hillab.forges`` entry-point group under its ``kind``
+(the built-in four too), so a plug-in package can add one::
+
+    [project.entry-points."hillab.forges"]
+    bitbucket = "acme_hillab.bitbucket:Bitbucket"
+
+It is made as ``cls(api, project, token, http)`` and does what :class:`ForgeClient` says.
+Subclassing :class:`Forge` gives the comment paging and ``upsert_comment``.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal, Protocol
 from urllib.parse import quote
 
-from hillab.home import ForgeConfig, RepoConfig, resolve_secret
+from hillab.home import FORGES, ForgeConfig, RepoConfig, resolve_secret
 from hillab.integrations.webhooks import norm_url
 from hillab.util.http import Http, HttpError, call, urllib_http
+from hillab.util.registry import Registry
 
 State = Literal["pending", "success", "failure", "error"]
 DESCRIPTION_MAX = 140  # GitHub's limit; the others accept more
@@ -55,9 +65,54 @@ class Comment:
 WRITE_PERMISSIONS = {"admin", "maintain", "write", "owner"}
 
 
+class ForgeClient(Protocol):
+    """What publishing and pull-request trust use of a forge. The class is made with
+    ``(api, project, token, http)``; ``default_api`` and ``claims_host`` are class methods."""
+
+    kind: ClassVar[str]
+
+    def __init__(self, api: str, project: str, token: str, http: Http | None = None) -> None: ...
+
+    @classmethod
+    def default_api(cls, host: str) -> str:
+        """The API root when ``forge.api`` isn't set (``host``: the repo URL's)."""
+        ...
+
+    @classmethod
+    def claims_host(cls, host: str) -> bool:
+        """True for a host that is this forge without ``forge.kind`` (github.com)."""
+        ...
+
+    def set_status(
+        self, sha: str, context: str, state: State, description: str, url: str | None
+    ) -> None: ...
+
+    def pull_request_for(self, sha: str) -> PullRequest | None: ...
+
+    def upsert_comment(
+        self, pr: PullRequest, marker: str, body: str
+    ) -> Literal["created", "updated"]: ...
+
+    def comments(self, pr: PullRequest) -> list[Comment]: ...
+
+    def pull(self, number: int) -> PullInfo: ...
+
+    def can_write(self, user: str, user_id: int | None = None) -> bool: ...
+
+
 class Forge:
-    kind = ""
+    """The shared part of the built-in clients: paging through comments, one comment per PR."""
+
+    kind: ClassVar[str] = ""
     per_page = 100
+
+    @classmethod
+    def default_api(cls, host: str) -> str:
+        raise NotImplementedError
+
+    @classmethod
+    def claims_host(cls, host: str) -> bool:
+        return False
 
     def __init__(self, api: str, project: str, token: str, http: Http | None = None):
         self.api = api.rstrip("/")
@@ -138,6 +193,14 @@ def _short(text: str) -> str:
 class GitHub(Forge):
     kind = "github"
 
+    @classmethod
+    def default_api(cls, host: str) -> str:
+        return "https://api.github.com" if host == "github.com" else f"https://{host}/api/v3"
+
+    @classmethod
+    def claims_host(cls, host: str) -> bool:
+        return host == "github.com"
+
     def headers(self) -> dict[str, str]:
         return {
             "Authorization": f"Bearer {self.token}",
@@ -206,6 +269,14 @@ class Gitea(GitHub):
     kind = "gitea"
     per_page = 50  # the server's default maximum
 
+    @classmethod
+    def default_api(cls, host: str) -> str:
+        return f"https://{host}/api/v1"
+
+    @classmethod
+    def claims_host(cls, host: str) -> bool:
+        return False  # not GitHub's
+
     def headers(self) -> dict[str, str]:
         return {"Authorization": f"token {self.token}"}
 
@@ -229,9 +300,26 @@ class Gitea(GitHub):
                 return
 
 
+class Forgejo(Gitea):
+    kind = "forgejo"
+
+    @classmethod
+    def claims_host(cls, host: str) -> bool:
+        return host == "codeberg.org"
+
+
 class GitLab(Forge):
     kind = "gitlab"
     _edit_method = "PUT"
+
+    @classmethod
+    def default_api(cls, host: str) -> str:
+        return f"https://{host}/api/v4"
+
+    @classmethod
+    def claims_host(cls, host: str) -> bool:
+        return host.startswith("gitlab.") or host == "gitlab.com"
+
     STATES = {"pending": "pending", "success": "success", "failure": "failed", "error": "failed"}
 
     @property
@@ -301,6 +389,9 @@ class GitLab(Forge):
         return f"/projects/{self.pid}/merge_requests/{pr.number}/notes/{comment_id}"
 
 
+forges: Registry[type[ForgeClient]] = Registry.of(FORGES)
+
+
 def forge_for(repo: RepoConfig, http: Http | None = None) -> Forge | None:
     """The forge client for a configured repo, or None when it has no ``forge`` section."""
     fc: ForgeConfig | None = repo.forge
@@ -314,20 +405,12 @@ def forge_for(repo: RepoConfig, http: Http | None = None) -> Forge | None:
     host, _, path = norm_url(repo.url).partition("/")
     kind = fc.kind
     if kind is None:
-        if host == "github.com":
-            kind = "github"
-        elif host.startswith("gitlab.") or host == "gitlab.com":
-            kind = "gitlab"
-        elif host == "codeberg.org":
-            kind = "forgejo"
-        else:
-            raise ForgeError(f"{repo.url}: set forge.kind (github, gitlab, gitea or forgejo)")
-    project = fc.project or path
-    if kind == "github":
-        api = fc.api or (
-            "https://api.github.com" if host == "github.com" else f"https://{host}/api/v3"
-        )
-        return GitHub(api, project, token, http)
-    if kind == "gitlab":
-        return GitLab(fc.api or f"https://{host}/api/v4", project, token, http)
-    return Gitea(fc.api or f"https://{host}/api/v1", project, token, http)
+        kind = next((k for k, cls in forges.items() if cls.claims_host(host)), None)
+        if kind is None:
+            raise ForgeError(f"{repo.url}: set forge.kind ({', '.join(forges.names())})")
+    try:
+        cls = forges.require(kind)
+    except ValueError as e:
+        raise ForgeError(f"{repo.url}: {e}") from None
+    client: Any = cls(fc.api or cls.default_api(host), fc.project or path, token, http)
+    return client

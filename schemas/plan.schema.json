@@ -134,11 +134,7 @@
         },
         "system": {
           "default": "zephyr",
-          "enum": [
-            "zephyr",
-            "esp-idf",
-            "yocto"
-          ],
+          "pattern": "^[a-z][a-z0-9_-]*$",
           "title": "System",
           "type": "string"
         },
@@ -163,6 +159,12 @@
           ],
           "default": null,
           "title": "Timeout"
+        },
+        "with": {
+          "additionalProperties": true,
+          "description": "Settings for the build system, checked against its Settings model",
+          "title": "With",
+          "type": "object"
         },
         "zephyr": {
           "anyOf": [
@@ -193,10 +195,6 @@
         "engine": {
           "anyOf": [
             {
-              "enum": [
-                "docker",
-                "podman"
-              ],
               "type": "string"
             },
             {
@@ -204,6 +202,10 @@
             }
           ],
           "default": null,
+          "examples": [
+            "docker",
+            "podman"
+          ],
           "title": "Engine"
         },
         "image": {
@@ -1042,6 +1044,12 @@
           },
           "title": "Variants",
           "type": "object"
+        },
+        "with": {
+          "additionalProperties": true,
+          "description": "Settings for the runner, checked against its Settings model",
+          "title": "With",
+          "type": "object"
         }
       },
       "required": [
@@ -1101,12 +1109,7 @@
         "provider": {
           "anyOf": [
             {
-              "enum": [
-                "lab",
-                "qemu",
-                "native_sim",
-                "bsim"
-              ],
+              "pattern": "^[a-z][a-z0-9_-]*$",
               "type": "string"
             },
             {
@@ -1146,18 +1149,6 @@
           ],
           "default": null,
           "title": "Impairments"
-        },
-        "machine": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Machine"
         },
         "params": {
           "patternProperties": {
@@ -1201,12 +1192,7 @@
           "type": "object"
         },
         "provider": {
-          "enum": [
-            "lab",
-            "qemu",
-            "native_sim",
-            "bsim"
-          ],
+          "pattern": "^[a-z][a-z0-9_-]*$",
           "title": "Provider",
           "type": "string"
         },
@@ -1334,6 +1320,12 @@
           ],
           "default": null,
           "title": "Target"
+        },
+        "with": {
+          "additionalProperties": true,
+          "description": "Settings for the provider, checked against its Settings model",
+          "title": "With",
+          "type": "object"
         }
       },
       "required": [

@@ -16,8 +16,13 @@ Plan
     names a lab, a station or a serial number. See [plan format](plan-format.md).
 
 Build
-:   A plan entry that produces an artifact for one or more targets, with `west`, `idf.py`, kas
-    or a command of your own.
+:   A plan entry that produces an artifact for one or more targets, with a build system or a
+    command of your own.
+
+Build system
+:   What turns a build into a command: `zephyr`, `esp-idf`, `yocto`, or one an installed
+    package adds. A build names it with `system:`. See
+    [writing build systems](writing-build-systems.md).
 
 Target
 :   What a build is for, in its build system's terms: a Zephyr board such as
@@ -33,7 +38,9 @@ Variant
     on with `hillab run --only`.
 
 Provider
-:   What runs a variant: `lab` (real stations), `qemu`, `native_sim` or `bsim` (BabbleSim).
+:   What runs a variant: `lab` (real stations), `qemu`, `native_sim`, `bsim` (BabbleSim), or
+    one an installed package adds. It opens the attempt's nodes and sets the variant's kind. See
+    [writing providers](writing-providers.md).
 
 Selector
 :   The labels a test requires of a station, such as `board: nrf52840dk` or `radio: ble`.
@@ -67,8 +74,9 @@ Baseline
     base; for a push, the last run on the same branch.
 
 Known issue
-:   A plan entry that mutes failures matching a test or diagnosis, with an owner and an expiry
-    date at most 90 days ahead. A muted test still runs, and its failures are still recorded.
+:   A plan entry that mutes a test's failures, optionally only those whose message contains some
+    text or that ran on a given variant, target or station. It has an owner and an expiry date
+    at most 90 days ahead. A muted test still runs, and its failures are still recorded.
     See [flaky tests](flaky-tests.md).
 
 Environment
@@ -96,8 +104,8 @@ Diagnosis
 :   A code attached to a failure that says what went wrong, such as `flash_failed`,
     `device_gone` or `console_silent`. Its kind decides the status: `station` (the lab's fault,
     so `broken`), `code` (your code's fault, so `failed`), `test` (the test is wrong, so
-    `broken`) or `info` (context only). Drivers raise them, and projects can add their own
-    diagnosers.
+    `broken`) or `info` (context only). Drivers raise them, and a project can add its own
+    [diagnosers](writing-tests.md#diagnosers).
 
 Diagnosis scope
 :   Which part of a station a station diagnosis blames: `board` (the device), `bench` (power,
@@ -145,8 +153,8 @@ Test
     pytest runner, each pytest test becomes a phase of the record.
 
 Runner
-:   What executes a test: `pytest`, `hillab` (the test kit), `twister`, `ptest`, `oeqa` or
-    `command`. Other packages can add runners.
+:   What executes a test: `pytest`, `hillab` (the test kit), `twister`, `ptest`, `oeqa`,
+    `command`, or one an installed package adds. See [writing runners](writing-runners.md).
 
 Test kit
 :   HIL Lab's own test library (`runner: hillab`), with phases, declared measurements and
@@ -167,8 +175,9 @@ Measurement
     point (such as per channel).
 
 Limit
-:   The bounds a measurement must stay within: `min`, `max`, `equals` or `matches`. Marginal
-    limits mark a value that passes but is close. Limits in the plan replace the test's own.
+:   The bounds a measurement must stay within: `min`, `max`, `equals`, or a pattern (`matches=`
+    in a test, `regex` in the plan). Marginal limits mark a value that passes but is close.
+    Limits in the plan replace the test's own.
 
 Monitor
 :   A measurement sampled repeatedly while a block of a test runs. Every sample is judged
@@ -184,7 +193,7 @@ Fixture
 ## Stations and labs
 
 Station
-:   A schedulable fixture: one or more boards plus the power switch, console, probe and
+:   A schedulable set of hardware: one or more boards plus the power switch, console, probe and
     instruments wired to them, served by one host.
 
 DUT
@@ -204,7 +213,7 @@ Label
 
 Driver
 :   Code that gives HIL Lab one capability of a bench device. Drivers come from HIL Lab or from
-    any installed Python package. See [writing drivers](writing-drivers.md).
+    an installed package. See [writing drivers](writing-drivers.md).
 
 Slot
 :   The capability a driver fills: `power`, `flash`, `console`, `gpio`, `meter`, or a general
@@ -214,8 +223,12 @@ Instrument
 :   A device on a station that isn't under test: a current meter, a relay, a BLE peer.
 
 Canary
-:   A known-good image for a station, and the check that flashes it and expects its banner. A
-    station runs its canary when it's suspect, and during requalification.
+:   The check that flashes a station's known-good image and expects its banner. A station runs
+    its canary when it's suspect, and during requalification.
+
+Known-good image
+:   The image a station's `canary:` names. HIL Lab writes it back after every job, so the next
+    job starts from known software. On a Linux board that takes a while; see lease reuse.
 
 Requalify
 :   `hillab lab requalify`: running repeated flash, power-cycle and canary cycles that must all
@@ -228,6 +241,13 @@ Lease
 Hold
 :   A lease a person keeps open with `hillab lab lease --hold`, so other commands such as
     `hillab lab console` can drive the station. See [working from your laptop](remote-access.md).
+    The timeline's `held` band is something else: lease reuse.
+
+Lease reuse
+:   Consecutive tests of one run, each with `share_lease: true`, using a Linux board without
+    writing its image again. Between them the station is kept for the run's next job, which the
+    timeline shows as `held`. See
+    [Yocto and embedded Linux](linux-boards.md#sharing-a-board-between-tests).
 
 Drain
 :   `hillab lab drain`: taking a station out of scheduling on purpose, after its current job.
@@ -288,6 +308,31 @@ Audit log
 :   The coordinator's record of who did what: approvals, overrides, drains, tokens, logins and
     secrets.
 
+## Extensions
+
+Extension
+:   A driver, runner, provider, build system, plug-in or backend from a Python package,
+    registered under an entry-point group. HIL Lab's own register the same way.
+    `hillab extensions` lists what is installed. See [extending HIL Lab](extending.md).
+
+Plug-in
+:   An extension that adds to the coordinator: login, publishing, the audit log, the queue's
+    order, commands or API routes. It's active when `configured(config)` returns true. See
+    [writing plug-ins](writing-plugins.md).
+
+Hook
+:   A method with a name HIL Lab knows, such as `after_run`, that it calls on a plug-in at a
+    set point.
+
+Backend
+:   An extension picked by name in `config.yaml`: a forge, a chat service, a sandbox, a
+    secret store, an audit sink or a mirror target. See
+    [writing plug-ins](writing-plugins.md#backends).
+
+API version
+:   The version of an extension group's API that an extension was written for, in its `api`
+    attribute. An extension at a version HIL Lab doesn't support doesn't load.
+
 ## Status words
 
 These words mean the same thing everywhere: in the CLI, the report, the dashboard, the API and
@@ -317,13 +362,6 @@ commit statuses.
 
 ### Stations
 
-| State | Meaning |
-| --- | --- |
-| `ready` | Available for jobs |
-| `leased` | Running a job, or held by a person |
-| `resetting` | Being returned to a known state after a lease |
-| `held` | A Linux station kept for its run's next job, so it doesn't have to be rewritten and rebooted |
-| `restoring` | Having its known-good image written back |
-| `suspect` | Failed with a station diagnosis or a failed reset; waiting for its canary |
-| `quarantined` | Out of scheduling until someone requalifies it |
-| `drained` | Taken out of scheduling on purpose |
+A station is `ready`, `leased`, `resetting`, `suspect`, `quarantined` or `drained`. The
+[inventory format](inventory-format.md#station-states) says what each means and how a station
+moves between them.

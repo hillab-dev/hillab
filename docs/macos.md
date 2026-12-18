@@ -1,7 +1,7 @@
 # HIL Lab on macOS
 
 A Mac works well as a coordinator and can serve as a bench host, with the gaps listed below.
-Linux is the reference platform, and the [bench guide](bench-guide.md) targets a Raspberry Pi.
+Linux is the reference platform, and [building a bench](bench-guide.md) targets a Raspberry Pi.
 CI runs the whole test suite on macOS.
 
 ## What has been tested
@@ -21,7 +21,7 @@ On an Apple-silicon MacBook (macOS 27), with a Raspberry Pi 4 running `hillab ag
 
 Zephyr builds work with Zephyr SDK 1.0.1 and a Zephyr 4.5 west workspace. Install the SDK with
 `west sdk install -t arm-zephyr-eabi`, which gives you the minimal bundle plus the ARM
-toolchain. The SDK has no macOS host tools yet. A blinky for the nRF52840 DK builds in about
+toolchain. The SDK has no macOS host tools. A blinky for the nRF52840 DK builds in about
 8 s.
 
 With Homebrew's CMake 4, Zephyr 4.2 fails unless `ZEPHYR_TOOLCHAIN_VARIANT` is set. When it's
@@ -32,21 +32,20 @@ only. HIL Lab finds `qemu-system-*` on `PATH`.
 
 ## Probes and flash tools
 
-SEGGER J-Link and `nrfutil` have macOS (arm64) builds. `nrfjprog` does not, since Nordic has
-deprecated it; use `nrfutil`. `esptool` and `pyocd` are Python and work on macOS.
+SEGGER J-Link and `nrfutil` have macOS (arm64) builds. `nrfjprog`, which Nordic has deprecated,
+doesn't; use `nrfutil`. `esptool` and `pyocd` are Python and work on macOS.
 
 ## A Mac as a bench host
 
 ### Console ports
 
 macOS has no `/dev/serial/by-id`. Name console ports with `port: usb:<serial number>` instead,
-which resolves through pyserial on macOS and Linux. This has been tested with the Pi's J-Links,
-but not yet on a Mac with a board attached.
+which resolves through pyserial on macOS and Linux. It has been tested on Linux with J-Links and
+on a Mac with an ESP32-S3 DevKitC.
 
 `hillab init` can't detect boards on a Mac, because its detection reads Linux sysfs. On a Mac it
 writes a template that names ports `usb:CHANGE-ME` and tells you to fill in each board's USB
-serial number. List them with `python -m serial.tools.list_ports -v`. Detection through
-pyserial's port list (VID, PID, serial number) is planned.
+serial number. List them with `python -m serial.tools.list_ports -v`.
 
 ### USB hub power
 
@@ -68,9 +67,10 @@ Python that runs the daemon or agent.
 
 ## Known gaps
 
-- No power or cable drill has been run on a macOS bench host yet.
-- The bench guide covers running as a service with systemd only. On a Mac you'd need a launchd
-  agent (`~/Library/LaunchAgents`), plus `caffeinate` or `pmset` so the Mac doesn't sleep. An
-  agent that sleeps is a lost agent.
+- Pulling a board's power or cable mid-test hasn't been tried on a macOS bench host.
+- [Building a bench](bench-guide.md#run-the-daemon-as-a-service) covers running as a service
+  with systemd only. On a Mac you'd need a launchd agent (`~/Library/LaunchAgents`), plus
+  `caffeinate` or `pmset` so the Mac doesn't sleep: an agent on a sleeping Mac drops its link,
+  and the coordinator counts it as lost.
 - Permission hints are only partly platform-specific. The console's hint is right for macOS,
   but uhubctl's still mentions udev.

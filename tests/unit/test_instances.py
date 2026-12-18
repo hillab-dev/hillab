@@ -259,9 +259,7 @@ def test_resolution_builds_what_is_missing(maker, tmp_path, monkeypatch):
         plan,
         plan.builds,
         tmp_path,
-        zephyr_workspace=None,
-        west_freeze=None,
-        idf_root=None,
+        ambient={},
         maker=maker,
     )
     assert not res.problems, res.problems
@@ -276,9 +274,7 @@ def test_resolution_builds_what_is_missing(maker, tmp_path, monkeypatch):
         plan,
         plan.builds,
         tmp_path,
-        zephyr_workspace=None,
-        west_freeze=None,
-        idf_root=None,
+        ambient={},
         maker=maker,
         sdk_dirs=[tmp_path / "toolchains"],
     )
@@ -294,9 +290,7 @@ def test_pins_rebuild_from_the_lock(maker, tmp_path, monkeypatch):
         plan,
         plan.builds,
         tmp_path,
-        zephyr_workspace=None,
-        west_freeze=None,
-        idf_root=None,
+        ambient={},
         maker=maker,
         pins={"a": pin},
     )
@@ -308,9 +302,7 @@ def test_pins_rebuild_from_the_lock(maker, tmp_path, monkeypatch):
         plan,
         plan.builds,
         tmp_path,
-        zephyr_workspace=None,
-        west_freeze=None,
-        idf_root=None,
+        ambient={},
         maker=maker,
         pins={"a": bad},
     )
@@ -494,8 +486,7 @@ def test_a_mismatched_image_is_refused_before_the_environment_is_built(maker, tm
 
     def resolve(image_sdks):
         return envs.resolve(
-            plan, plan.builds, tmp_path, zephyr_workspace=None, west_freeze=None,
-            idf_root=None, maker=maker, host_builds=set(), image_sdks=image_sdks,
+            plan, plan.builds, tmp_path, ambient={}, maker=maker, host_builds=set(), image_sdks=image_sdks,
         )  # fmt: skip
 
     res = resolve({"a": ("1.0.1", "img:sdk1")})

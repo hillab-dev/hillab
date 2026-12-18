@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from hillab import policy
 from hillab.api import visibility
@@ -177,6 +177,46 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             )
         items, done = ev.since(after, wait)
         return RunEvents(events=items, next=after + len(items), done=done)
+
+    @r.get("/runs/{run_id}/export/{fmt}", response_class=Response)
+    def run_export(run_id: str, fmt: str, token: Principal = read) -> Response:
+        """A finished run's results in another format: the file that ``hillab report --format
+        <fmt>`` writes, such as ``junit`` (JUnit XML), sent as an attachment. The whole run's: a
+        token must see its project. 404 for a format no installed exporter has, 409 while the
+        run is queued or running."""
+        import mimetypes
+        import tempfile
+        from pathlib import Path
+
+        from hillab.records.writer import ResultsTree
+        from hillab.report import exporters
+
+        rec = run_json(run_id)
+        if restricted(token) and visible_jobs(token, rec) is not None:
+            raise HTTPException(404, "no such run")
+        exporter = exporters.get(fmt)
+        if exporter is None:
+            known = ", ".join(exporters.names()) or "none"
+            raise HTTPException(404, f"no exporter {fmt!r} (known: {known})")
+        if rec.get("outcome") in ("queued", "running"):
+            raise HTTPException(409, f"run {run_id} hasn't finished")
+        tree = ResultsTree(daemon.home.results)
+        with tempfile.TemporaryDirectory(prefix="hillab-export-") as tmp:
+            files = exporter.write(RunRecord.model_validate(rec), tree, Path(tmp))
+            if len(files) != 1:
+                raise HTTPException(
+                    501,
+                    f"exporter {fmt!r} wrote {len(files)} files; only one can be returned "
+                    "(run `hillab report --format` where the results are kept)",
+                )
+            [path] = files
+            body = path.read_bytes()
+        media = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        return Response(
+            body,
+            media_type=media,
+            headers={"Content-Disposition": f'attachment; filename="{path.name}"'},
+        )
 
     @r.get("/jobs/{job_id}")
     def job(job_id: str, token: Principal = read) -> dict[str, Any]:

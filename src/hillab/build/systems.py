@@ -1,4 +1,4 @@
-"""Build systems: what differs between building Zephyr, ESP-IDF and (later) Yocto (Phase 2b D24).
+"""Build systems: what differs between building Zephyr, ESP-IDF, Yocto, or a plug-in's system.
 
 The build runner (``runner.py``) owns everything the systems share: the work directory, the
 log, timeouts, diagnoses, the artifact store and the build record. A system supplies the rest:
@@ -7,13 +7,21 @@ log, timeouts, diagnoses, the artifact store and the build record. A system supp
 * ``default_artifacts`` (globs in the build dir) and ``extra_files``: what is stored;
 * ``sizes``: ROM and RAM for the size gates;
 * ``tool_versions`` and ``check_toolchain``: provenance and the plan's ``toolchain`` pin;
-* ``preflight``: a reason the system can't build here at all, checked once per run.
+* ``preflight``: a reason the system can't build here at all, checked once per run;
+* optionally ``Settings``: a pydantic model for the build's ``with:`` (decision 0030), passed
+  to ``command`` as ``settings``;
+* optionally ``environment_kind``: how the system's environments are found, checked and keyed
+  (``environments.EnvironmentKind``, decision 0010). A system without one has none.
+
+Every system, the built-in ones too, registers in the ``hillab.build_systems`` entry-point
+group under its ``name`` (decision 0032). ``BaseBuildSystem`` gives the optional methods a
+default, so a plug-in can start from ``name``, ``runner`` and ``command``.
 
 Written with Yocto in view (bitbake through kas) so the seam doesn't fix an MCU-only shape:
 an image is many files, found by globs; per-build provenance (``dependencies.lock``, the kas
 lock) is kept as artifacts, content-addressed like the binaries; a build may take hours, so
 timeouts stay the plan's; ``target`` is whatever the system builds for (a board, a chip, a
-``MACHINE``). The seam is internal: it can change when Yocto lands without a format change.
+``MACHINE``).
 """
 
 from __future__ import annotations
@@ -26,13 +34,16 @@ import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
+from hillab import extensions
 from hillab.build import size
 from hillab.placement import Requirement
+from hillab.util.registry import Registry
 from hillab.util.tools import tool
 
 if TYPE_CHECKING:
+    from hillab.build.environments import EnvironmentKind
     from hillab.build.provenance import ToolchainCheck
     from hillab.plan.models import Build
 
@@ -42,6 +53,9 @@ class BuildSystem(Protocol):
     runner: str  # the build record's ``runner``
     tool_name: str  # named when the build command isn't found
     default_artifacts: tuple[str, ...]
+    # optional: ``Settings`` (a pydantic model for the build's ``with:``) and
+    # ``environment_kind`` (an ``environments.EnvironmentKind``); see ``settings_of`` and
+    # ``environment_kind_of``
 
     def command(
         self,
@@ -51,7 +65,12 @@ class BuildSystem(Protocol):
         source: Path,
         plan_root: Path | None = None,
         workspace: Path | None = None,
-    ) -> list[str]: ...
+        settings: Any = None,
+    ) -> list[str]:
+        """The argv. ``settings``: the build's ``with:``, validated by ``Settings`` with its
+        defaults filled in; None for a system without ``Settings``."""
+        ...
+
     def extra_files(self, build_dir: Path, source: Path) -> dict[str, Path]:
         """Files stored beyond the plan's ``artifacts``, by their name in the artifact."""
         ...
@@ -71,6 +90,61 @@ class BuildSystem(Protocol):
 def _elf_sizes(log_text: str, files: dict[str, Path]) -> tuple[int | None, int | None, str]:
     elf = next((p for rel, p in files.items() if rel.endswith(".elf")), None)
     return size.measure(log_text, elf)
+
+
+class BaseBuildSystem:
+    """Defaults for a build system's optional methods: no extra files, built in the source
+    directory with the environment as it is, sizes from the first ``.elf``, no tool versions
+    or toolchain pins, nothing to check first and nothing to place it by. A plug-in subclasses
+    it and writes ``name``, ``runner`` and ``command``, and whatever else it needs."""
+
+    name: str
+    runner: str
+    tool_name: str = ""
+    default_artifacts: tuple[str, ...] = ()
+
+    def command(
+        self,
+        build: Build,
+        target: str,
+        build_dir: Path,
+        source: Path,
+        plan_root: Path | None = None,
+        workspace: Path | None = None,
+        settings: Any = None,
+    ) -> list[str]:
+        raise NotImplementedError
+
+    def extra_files(self, build_dir: Path, source: Path) -> dict[str, Path]:
+        return {}
+
+    def cwd(self, plan_root: Path, source: Path) -> Path:
+        return source
+
+    def environment(self, env: dict[str, str]) -> dict[str, str]:
+        return env
+
+    def sizes(
+        self, log_text: str, build_dir: Path, files: dict[str, Path]
+    ) -> tuple[int | None, int | None, str]:
+        return _elf_sizes(log_text, files)
+
+    def tool_versions(self) -> dict[str, str]:
+        return {}
+
+    def toolchain_names(self) -> tuple[str, ...]:
+        return ()
+
+    def check_toolchain(self, name: str, want: str, versions: dict[str, str]) -> ToolchainCheck:
+        from hillab.build.provenance import ToolchainCheck
+
+        return ToolchainCheck(False, f"{self.name} has no toolchain {name!r}", f"{name}@{want}")
+
+    def preflight(self, plan_root: Path) -> str | None:
+        return None
+
+    def requirements(self, target: str | None, in_container: bool) -> list[Requirement]:
+        return []
 
 
 PATH_MAP_ROOT = "/hillab"
@@ -115,6 +189,12 @@ class Zephyr:
         "zephyr/zephyr.exe",  # native_sim
     )
 
+    @property
+    def environment_kind(self) -> EnvironmentKind:
+        from hillab.build.environments import ZEPHYR
+
+        return ZEPHYR
+
     def command(
         self,
         build: Build,
@@ -123,6 +203,7 @@ class Zephyr:
         source: Path,
         plan_root: Path | None = None,
         workspace: Path | None = None,
+        settings: Any = None,
     ) -> list[str]:
         argv = [tool("west"), "build", "-b", target, "-d", str(build_dir), "--pristine", "auto"]
         for s in build.snippets:
@@ -379,6 +460,12 @@ class EspIdf:
     # backtraces. Everything flasher_args.json names is added by extra_files.
     default_artifacts: tuple[str, ...] = ("flasher_args.json", "*.elf", "*.bin")
 
+    @property
+    def environment_kind(self) -> EnvironmentKind:
+        from hillab.build.environments import ESP_IDF
+
+        return ESP_IDF
+
     def command(
         self,
         build: Build,
@@ -387,6 +474,7 @@ class EspIdf:
         source: Path,
         plan_root: Path | None = None,
         workspace: Path | None = None,
+        settings: Any = None,
     ) -> list[str]:
         # sdkconfig in the build dir: ESP-IDF writes it into the project by default, which would
         # dirty the checkout and mix up builds for different chips.
@@ -496,17 +584,72 @@ class EspIdf:
         return problem
 
 
-def _systems() -> dict[str, BuildSystem]:
-    from hillab.build.yocto import Yocto
+# ------------------------------------------------------------------------------- registry
 
-    return {"zephyr": Zephyr(), "esp-idf": EspIdf(), "yocto": Yocto()}
+_registry: Registry[Any] = Registry.of(extensions.BUILD_SYSTEMS)
+_made: dict[str, tuple[Any, BuildSystem]] = {}  # name -> (what the entry point named, instance)
 
 
-SYSTEMS: dict[str, BuildSystem] = _systems()
+def _instance(name: str, obj: Any) -> BuildSystem:
+    """The system an entry point names: a class is made once (with no arguments), an object
+    is used as it is."""
+    made = _made.get(name)
+    if made is None or made[0] is not obj:
+        made = (obj, obj() if isinstance(obj, type) else obj)
+        _made[name] = made
+    return made[1]
+
+
+def systems() -> dict[str, BuildSystem]:
+    """Every build system that loaded, by name."""
+    return {name: _instance(name, obj) for name, obj in _registry.items()}
+
+
+def names() -> list[str]:
+    return _registry.names()
+
+
+def get(name: str) -> BuildSystem | None:
+    obj = _registry.get(name)
+    return _instance(name, obj) if obj is not None else None
+
+
+def failed() -> dict[str, str]:
+    """Build systems registered that didn't load, with the reason."""
+    return _registry.failed()
+
+
+def unknown(name: str) -> str:
+    """Why ``name`` isn't a build system here: the ones there are, or that it didn't load."""
+    if name in failed():
+        return f"build system {name!r} is registered but didn't load ({failed()[name]})"
+    known = ", ".join(names()) or "none installed"
+    return (
+        f"build system {name!r} is not installed (installed: {known}); a plug-in adds one "
+        "under the hillab.build_systems entry point group"
+    )
 
 
 def system_for(build: Build) -> BuildSystem:
-    try:
-        return SYSTEMS[build.system]
-    except KeyError:
-        raise ValueError(f"build {build.id!r}: system {build.system!r} is not supported") from None
+    system = get(build.system)
+    if system is None:
+        raise ValueError(f"build {build.id!r}: {unknown(build.system)}")
+    return system
+
+
+def settings_of(system: object) -> type[Any] | None:
+    """The system's ``Settings`` model for a build's ``with:``, or None."""
+    from hillab.plan.extension_settings import settings_class
+
+    return settings_class(system)
+
+
+def environment_kind_of(system: object) -> EnvironmentKind | None:
+    """The system's environments (``environment_kind``), or None when it has none."""
+    return getattr(system, "environment_kind", None)
+
+
+def clear() -> None:
+    """Forget what was loaded (tests that register a build system)."""
+    _registry.clear()
+    _made.clear()

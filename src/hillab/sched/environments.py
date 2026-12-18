@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from hillab.build import provenance as prov
 from hillab.build.environments import Resolution
 from hillab.plan.models import Plan
 from hillab.records.models import (
@@ -54,7 +53,6 @@ def resolve(
     an adopted one when the plan names an environment), record them with their locks
     (kept by key under ``<home>/envs/locks``)."""
     from hillab.build import environments as envs
-    from hillab.build.systems import idf_path
 
     selected = {j.build_id for j in graph.jobs if j.kind == "build"}
     builds = [b for b in plan.builds if b.id in selected]
@@ -71,10 +69,9 @@ def resolve(
         plan,
         builds,
         lp.root,
-        # untrusted source's own .west/ never chooses the workspace (decision 0015)
-        zephyr_workspace=prov.west_workspace(lp.root if req.trust == "trusted" else None),
-        west_freeze=provenance.west_lock,
-        idf_root=idf_path(),
+        # untrusted source never chooses the environment (its own .west/; decision 0015)
+        source=lp.root if req.trust == "trusted" else None,
+        provenance=provenance,
         ref_cache=eng.home.envs / "tags.json",
         envs_dir=eng.home.envs,
         host_builds=host_builds,
@@ -115,35 +112,30 @@ def declared_image_sdks(eng: Engine, graph: Any) -> dict[str, tuple[str, str]]:
 
 def check_image_sdks(eng: Engine, plan: Plan, graph: Any, res: Resolution) -> None:
     """Decision 0010: a container build gets its sources from the chosen environment and
-    its toolchain from the image, so the two must agree. The image's SDK against the one
-    that Zephyr asks for (same major) and the plan's ``zephyr-sdk@`` pin, refused before
-    anything builds; the build's record names the image's SDK."""
-    from hillab.build.environments import image_sdk_problem
-    from hillab.station.container import ContainerEngine, RuntimeUnavailable
+    its toolchain from the image, so the two must agree. Each kind that cares checks its own
+    (``check_image``: for Zephyr, the image's SDK against the one that Zephyr asks for and
+    the plan's ``zephyr-sdk@`` pin), refused before anything builds; the build's record names
+    the image's toolchain."""
+    from hillab.build import environments as envs
+    from hillab.station.container import RuntimeUnavailable
 
-    pin = (plan.defaults.toolchain or "").partition("@")
+    kinds = envs.kinds()
     problems: dict[str, list[str]] = {}
     for j in graph.jobs:
         if j.kind != "build" or j.runtime is None or j.build_id not in res.by_build:
             continue
         env = res.environments.get(res.by_build[j.build_id])
-        wants = env.lock.get("sdk") if env is not None and env.kind == "zephyr" else None
-        if env is None or not wants:
+        check = getattr(kinds.get(env.kind), "check_image", None) if env is not None else None
+        if env is None or check is None:
             continue
         try:
-            has = ContainerEngine(j.runtime).zephyr_sdk()
+            problem, has = check(env, j.runtime, plan)
         except RuntimeUnavailable as e:
             raise RunError(str(e)) from e
-        image = j.runtime.image
-        problem = image_sdk_problem(env.lock.get("version"), wants, has, image)
-        if problem is None and pin[0] == "zephyr-sdk" and pin[2] and pin[2] != has:
-            problem = (
-                f"toolchain zephyr-sdk@{pin[2]} pinned, but the image {image} carries SDK {has}"
-            )
-        if problem is None and has is not None:
-            res.sdks[j.build_id] = has
+        if problem is None:
+            if has is not None:
+                res.sdks[j.build_id] = has
             continue
-        problem = problem or f"the image {image} has no Zephyr SDK"
         if j.build_id not in problems.setdefault(problem, []):
             problems[problem].append(j.build_id)
     if problems:

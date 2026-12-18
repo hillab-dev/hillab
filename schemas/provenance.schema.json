@@ -9,11 +9,6 @@
           "type": "string"
         },
         "kind": {
-          "enum": [
-            "zephyr",
-            "esp-idf",
-            "yocto"
-          ],
           "title": "Kind",
           "type": "string"
         },

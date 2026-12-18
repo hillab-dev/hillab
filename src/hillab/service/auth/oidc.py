@@ -3,6 +3,10 @@
 Both kinds run the authorization code flow with PKCE (S256) and a ``state``; ``oidc`` adds a
 ``nonce``. Each turns a code into the same :class:`Identity`. The coordinator talks to the
 provider; the browser only carries the code back. Provider tokens never leave this module.
+
+Each kind is one class (:data:`KINDS`) that owns what differs between them: its config checks,
+the login flow, and which allow-list entries it can vouch for. The table is closed: a new kind
+changes who may log in, so it is added here, with its review, not by a plug-in.
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -116,9 +120,27 @@ def _with_query(url: str, params: dict[str, str]) -> str:
 class IdentityProvider:
     """One configured provider."""
 
+    kind: ClassVar[str] = ""
+    # a bare name in allow.users (or a role's provider:login) may match the login: only if the
+    # provider doesn't let people choose their own
+    stable_logins: ClassVar[bool] = False
+    # allow-list group names are pinned to the provider's immutable group id (roles.Pins)
+    pins_groups: ClassVar[bool] = False
+
     def __init__(self, config: ProviderConfig):
         self.config = config
         self.name = config.name
+
+    @classmethod
+    def config_errors(cls, p: ProviderConfig, where: str) -> list[str]:
+        """This kind's own checks of a provider's settings and allow-list."""
+        return []
+
+    @classmethod
+    def wanted_groups(cls, allow: AllowConfig) -> set[str]:
+        """The allow-list's group names this kind matches against an identity's groups,
+        lowercased."""
+        return {g.lower() for g in allow.groups}
 
     def authorize_url(self, redirect_uri: str, state: str, challenge: str, nonce: str) -> str:
         raise NotImplementedError
@@ -129,6 +151,31 @@ class IdentityProvider:
 
 class GitHubProvider(IdentityProvider):
     """GitHub's OAuth 2.0 (not OIDC): a small adapter producing an Identity."""
+
+    kind = "github"
+    stable_logins = True  # a GitHub login is unique, pinned to the user's id
+    pins_groups = True
+
+    @classmethod
+    def config_errors(cls, p: ProviderConfig, where: str) -> list[str]:
+        errors = _insecure(where, ("web", p.web), ("api", p.api))
+        if any("@" in u for u in p.allow.users):
+            errors.append(f"{where}.allow.users: GitHub doesn't give a verified email; list logins")
+        if p.allow.domains:
+            errors.append(
+                f"{where}.allow.domains: GitHub doesn't give a verified email; "
+                "use users, orgs or teams"
+            )
+        if p.allow.groups:
+            errors.append(f"{where}.allow.groups: for oidc providers; GitHub has orgs and teams")
+        return errors
+
+    @classmethod
+    def wanted_groups(cls, allow: AllowConfig) -> set[str]:
+        # an org is "acme", a team "acme/fw"
+        return {o.lower() for o in allow.orgs if "/" not in o} | {
+            t.lower() for t in allow.teams if "/" in t
+        }
 
     @property
     def web(self) -> str:
@@ -194,6 +241,22 @@ class GitHubProvider(IdentityProvider):
 
 class OIDCProvider(IdentityProvider):
     """Any OpenID Connect issuer, by discovery."""
+
+    kind = "oidc"
+
+    @classmethod
+    def config_errors(cls, p: ProviderConfig, where: str) -> list[str]:
+        errors = [] if p.issuer else [f"{where}.issuer: an oidc provider needs its issuer URL"]
+        errors += _insecure(where, ("issuer", p.issuer))
+        bare = [u for u in p.allow.users if "@" not in u and not u.startswith(SUBJECT_PREFIX)]
+        if bare:
+            errors.append(
+                f"{where}.allow.users: {', '.join(bare)}: an oidc provider's user name isn't "
+                f"its to vouch for; list a verified email or {SUBJECT_PREFIX}<subject>"
+            )
+        if p.allow.orgs or p.allow.teams:
+            errors.append(f"{where}.allow: orgs and teams are GitHub's; use groups")
+        return errors
 
     def __init__(self, config: ProviderConfig):
         super().__init__(config)
@@ -317,8 +380,19 @@ class OIDCProvider(IdentityProvider):
         return claims
 
 
+KINDS: dict[str, type[IdentityProvider]] = {cls.kind: cls for cls in (GitHubProvider, OIDCProvider)}
+
+
 def provider(config: ProviderConfig) -> IdentityProvider:
-    return GitHubProvider(config) if config.kind == "github" else OIDCProvider(config)
+    return KINDS[config.kind](config)
+
+
+def _insecure(where: str, *urls: tuple[str, str | None]) -> list[str]:
+    return [
+        f"{where}.{name}: must be https:// (only a loopback address may be http)"
+        for name, url in urls
+        if url and not secure_url(url)
+    ]
 
 
 # ------------------------------------------------------------------ the allow-list
@@ -362,6 +436,7 @@ def allowed(
             _pin_mismatch(f"{provider}:{key}", other, ident, provider, subject, login)
         return other is None
 
+    cls = KINDS[kind]
     mail = email.lower() if email and email_verified and "@" in email else None
     for u in allow.users:
         name = u.lower()
@@ -371,21 +446,15 @@ def allowed(
         elif "@" in name:
             if mail is not None and name == mail:
                 return True
-        elif kind == "github" and name == login.lower() and pinned(name, subject):
+        elif cls.stable_logins and name == login.lower() and pinned(name, subject):
             # an OIDC login name (preferred_username) is the person's to choose: never matched
             return True
     by_name: dict[str, str] = {}
     for name, gid in groups:
         by_name.setdefault(name.lower(), gid)
-    if kind == "github":
-        # an org is "acme", a team "acme/fw"
-        wanted = {o.lower() for o in allow.orgs if "/" not in o}
-        wanted |= {t.lower() for t in allow.teams if "/" in t}
-        for name in sorted(wanted & set(by_name)):
-            if pinned(f"@{name}", by_name[name]):
-                return True
-    elif set(by_name) & {g.lower() for g in allow.groups}:
-        return True
+    for name in sorted(cls.wanted_groups(allow) & set(by_name)):
+        if not cls.pins_groups or pinned(f"@{name}", by_name[name]):
+            return True
     if mail is not None:
         domain = mail.rsplit("@", 1)[1]
         if domain in {d.lower().lstrip("@") for d in allow.domains}:
@@ -498,33 +567,5 @@ def validate_config(config: Config) -> list[str]:
                 f"{where}.allow: needs users, orgs, teams, groups or domains "
                 "(without one, anyone with an account could log in)"
             )
-        if p.kind == "oidc" and not p.issuer:
-            errors.append(f"{where}.issuer: an oidc provider needs its issuer URL")
-        for field_name, url in (
-            ("issuer", p.issuer if p.kind == "oidc" else None),
-            ("web", p.web if p.kind == "github" else None),
-            ("api", p.api if p.kind == "github" else None),
-        ):
-            if url and not secure_url(url):
-                errors.append(
-                    f"{where}.{field_name}: must be https:// (only a loopback address may be http)"
-                )
-        if p.kind == "github" and any("@" in u for u in p.allow.users):
-            errors.append(f"{where}.allow.users: GitHub doesn't give a verified email; list logins")
-        if p.kind == "oidc":
-            bare = [u for u in p.allow.users if "@" not in u and not u.startswith(SUBJECT_PREFIX)]
-            if bare:
-                errors.append(
-                    f"{where}.allow.users: {', '.join(bare)}: an oidc provider's user name isn't "
-                    f"its to vouch for; list a verified email or {SUBJECT_PREFIX}<subject>"
-                )
-        if p.kind == "github" and p.allow.domains:
-            errors.append(
-                f"{where}.allow.domains: GitHub doesn't give a verified email; "
-                "use users, orgs or teams"
-            )
-        if p.kind == "github" and p.allow.groups:
-            errors.append(f"{where}.allow.groups: for oidc providers; GitHub has orgs and teams")
-        if p.kind == "oidc" and (p.allow.orgs or p.allow.teams):
-            errors.append(f"{where}.allow: orgs and teams are GitHub's; use groups")
+        errors += KINDS[p.kind].config_errors(p, where)
     return errors

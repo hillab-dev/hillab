@@ -43,7 +43,7 @@ CUTTABLE = {
     "my-bench/nrf52840dk-a": ("rpi4.local", "1-1.2", 1),
     "my-bench/nrf52840dk-b": ("rpi4.local", "1-1.2.4", 3),
 }
-CONSOLE_STATION = "my-bench/esp32c3-b"
+CONSOLE_STATION = "my-bench/esp32c3-a"  # the bench's one C3 since Dec 18 2026
 MUST_PASS = ("smoke", "stability", "tick", "idf-smoke", "idf-unit", "ptest", "linux")
 FLAKY = "link"
 
@@ -245,8 +245,17 @@ def console(args: argparse.Namespace, facts: dict) -> None:
             [HILLAB, "lab", "console", sid, *url],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )  # fmt: skip
-        time.sleep(3)
-        subprocess.run([HILLAB, "lab", "reset", sid, *url], check=True, timeout=120)
+        # the console opens the station through the coordinator; a reset that comes while it
+        # is still opening finds the station locked, so try again for a while
+        for tries in range(10, 0, -1):
+            time.sleep(3)
+            r = subprocess.run(
+                [HILLAB, "lab", "reset", sid, *url], capture_output=True, text=True, timeout=120
+            )
+            if r.returncode == 0:
+                break
+            if tries == 1 or "station lock" not in r.stdout + r.stderr:
+                raise Miss(f"lab reset {sid}: {(r.stdout + r.stderr).strip()[-300:]}")
         time.sleep(5)
         # no more input: the console leaves a second after its input ends
         out, _ = con.communicate(input=b"", timeout=60)

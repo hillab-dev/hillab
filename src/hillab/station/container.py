@@ -19,11 +19,62 @@ import sys
 import tempfile
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from hillab.plan.models import ContainerRuntime
 
-ENGINES = ("docker", "podman")
+
+class EngineKind(Protocol):
+    """What differs between engines whose command line is Docker's (``run``, ``exec``, ``ps``,
+    ``image inspect``, ``build``, ``rm``): only these. Another such engine (nerdctl, say) is one
+    class here and an entry in ``KINDS``; the plan's ``runtime.engine`` accepts any name in
+    ``KINDS``."""
+
+    name: str
+    rootless_format: str  # ``info --format``: says whether the engine runs rootless
+    arch_format: str  # ``info --format``: the architecture it runs natively
+
+    def is_rootless(self, info: str) -> bool:
+        """From ``info --format rootless_format``'s output."""
+        ...
+
+    def registry_config_argv(self, cli: str, image: str) -> list[str] | None:
+        """A command printing the image's config from its registry as JSON (an index: one per
+        platform), without pulling layers; None if the engine can't."""
+        ...
+
+
+def _says_rootless(info: str) -> bool:
+    out = info.strip().lower()
+    return "rootless" in out or out == "true"
+
+
+class Docker:
+    name = "docker"
+    rootless_format = "{{json .SecurityOptions}}"  # name=rootless among them
+    arch_format = "{{.Architecture}}"
+
+    def is_rootless(self, info: str) -> bool:
+        return _says_rootless(info)
+
+    def registry_config_argv(self, cli: str, image: str) -> list[str] | None:
+        return [cli, "buildx", "imagetools", "inspect", image, "--format", "{{json .Image}}"]
+
+
+class Podman:
+    name = "podman"
+    rootless_format = "{{.Host.Security.Rootless}}"  # true or false
+    arch_format = "{{.Host.Arch}}"
+
+    def is_rootless(self, info: str) -> bool:
+        return _says_rootless(info)
+
+    def registry_config_argv(self, cli: str, image: str) -> list[str] | None:
+        return None  # read from the local image once pulled
+
+
+KINDS: dict[str, EngineKind] = {k.name: k for k in (Docker(), Podman())}
+ENGINES = tuple(KINDS)  # in the order one is looked for on PATH
 DERIVED_HOME = "/home/hillab"
 DERIVED_FORMAT = "3"  # bump when the derived image's Dockerfile changes
 LABEL = "dev.hillab"  # label prefix: dev.hillab.owner, dev.hillab.attempt
@@ -44,26 +95,33 @@ class ContainerEngine:
                 f"container runtime {runtime.image}: {' or '.join(names)} not found on PATH"
             )
         self.name, self.cli = found
+        if self.name not in KINDS:
+            raise RuntimeUnavailable(
+                f"container runtime {runtime.image}: unknown engine {self.name!r} "
+                f"(known: {', '.join(ENGINES)})"
+            )
         self.image = runtime.image
         self.base_image = runtime.image  # the plan's, before anything is derived from it
         self._rootless: bool | None = None
         self.home = "/tmp"  # HOME for a --user container (a derived image has its own)
 
     @property
+    def kind(self) -> EngineKind:
+        """What this engine does its own way (``KINDS``)."""
+        return KINDS[self.name]
+
+    @property
     def rootless(self) -> bool:
         """A rootless engine (rootless Docker, Podman as a user): root in the container is the
         calling user already, so ``--user`` would map files to a sub-uid instead."""
         if self._rootless is None:
-            fmt = (
-                "{{.Host.Security.Rootless}}"
-                if self.name == "podman"
-                else "{{json .SecurityOptions}}"
-            )
             res = subprocess.run(
-                [self.cli, "info", "--format", fmt], capture_output=True, text=True, check=False
+                [self.cli, "info", "--format", self.kind.rootless_format],
+                capture_output=True,
+                text=True,
+                check=False,
             )
-            out = res.stdout.strip().lower()
-            self._rootless = res.returncode == 0 and ("rootless" in out or out == "true")
+            self._rootless = res.returncode == 0 and self.kind.is_rootless(res.stdout)
         return self._rootless
 
     @property
@@ -352,14 +410,11 @@ class ContainerEngine:
         return _json_dict(res.stdout) if res.returncode == 0 else None
 
     def _registry_config(self) -> dict[str, Any] | None:
-        if self.name != "docker":
-            return None  # podman: read from the local image once pulled
+        argv = self.kind.registry_config_argv(self.cli, self.image)
+        if argv is None:
+            return None
         try:
-            res = subprocess.run(
-                [self.cli, "buildx", "imagetools", "inspect", self.image, "--format",
-                 "{{json .Image}}"],
-                capture_output=True, text=True, timeout=60, check=False,
-            )  # fmt: skip
+            res = subprocess.run(argv, capture_output=True, text=True, timeout=60, check=False)
         except (OSError, subprocess.TimeoutExpired):
             return None
         doc = _json_dict(res.stdout) if res.returncode == 0 else None

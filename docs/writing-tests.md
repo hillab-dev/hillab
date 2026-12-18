@@ -7,7 +7,7 @@ the result, with its console log, measurements and any diagnosis.
 ## A first test
 
 Every hardware test starts the same way: get the board into a known state, flash the build's
-artifact, and wait for it to boot. Only what "booted" looks like differs by platform. A
+artifact, and wait for it to boot. What "booted" looks like differs by platform. A
 module-scoped fixture does it once for all the tests in a file:
 
 === "Zephyr"
@@ -87,18 +87,22 @@ selectors and limits in full.
 
 ## Fixtures
 
-These fixtures exist when the test runs under `hillab run`. Plain `pytest` reports them as not
-found.
+These fixtures exist when the test runs under `hillab run` (`runner: pytest` in the plan).
+Plain `pytest` reports them as not found.
 
 | Fixture | What it gives you |
 | --- | --- |
-| `dut`, `node(role)`, `station` | The device under test, another node of a multi-board topology, and the station itself |
+| `dut` | The device under test: `power`, `flash()`, `console`, `gpio`, `meter` and `instruments`, plus `shell` and `boot_to_shell()` on a [Linux board](#linux-boards) |
+| `node` | `node(role)`: another node of a [multi-node topology](simulation.md), with the same parts as `dut`, and its build's image as `node(role).image` |
+| `station` | The station itself |
 | `measure(name, value, unit="", *, min=, max=, marginal_min=, marginal_max=, equals=, matches=, dims=)` | Records a measurement on the current test and judges it against its limits |
 | `attach(name, data, mime=None)` | Attaches a file (a path, bytes or text) to the current test |
 | `monitor(name, sample, every="100ms", unit="", **limits)` | Samples `sample()` while a `with` block runs |
 | `subtest(name)` | Reports part of a test on its own, inside a `with` block |
 | `params` | The plan's `params:`, with the variant's taking precedence over the test's |
-| `hillab` | Everything else: `artifact`, `clock()`, `sleep()`, `meter`, `network`, `variant`, `target` |
+| `hillab` | The test kit's `t`: everything above (`hillab.measure`, `hillab.node(role)`, ...), and `artifact`, `clock()`, `sleep()`, `meter`, `network`, `variant`, `target` and `seed` |
+
+The fixtures last the whole pytest session, and the station stays leased for all of it.
 
 ## Measurements and limits
 
@@ -184,10 +188,13 @@ The [bench guide](bench-guide.md) shows how to wire a meter, a button and an LED
 ## Linux boards
 
 A Linux node has a shell. HIL Lab uses SSH when the station has a network link to the board,
-and the serial console otherwise. `dut.boot_to_shell()` powers the board on, boots it to a root
-shell (through U-Boot on a board, straight into the kernel under QEMU) and returns how many
-seconds that took. If the boot stops, it raises an error that names the step:
-`bootloader_timeout`, `kernel_panic`, `login_timeout` and so on.
+and the serial console otherwise. A driver can bring its own way in, such as adb, and then it
+is used first. `dut.shell.via` says which one a test got.
+
+`dut.boot_to_shell()` powers the board on, boots it to a root shell (through U-Boot on a board,
+straight into the kernel under QEMU) and returns how many seconds that took. If the boot stops,
+it raises an error that names the step: `bootloader_timeout`, `kernel_panic`, `login_timeout`
+and so on.
 
 ```python
 @pytest.fixture(scope="module")
@@ -214,13 +221,14 @@ HIL Lab decides who is at fault from where the error came from:
 
 - A failed `assert`, or a measurement outside its limits, is the code's fault. The result is
   `failed`.
-- A driver error becomes a **diagnosis** such as `flash_failed`, `device_gone` or
+- A driver error becomes a diagnosis such as `flash_failed`, `device_gone` or
   `console_silent`. The result is `broken`, the test is retried on a sibling station, and the
   station is sent to run its canary.
 - An error in a fixture or in the test's own code is the test's fault, and is also `broken`.
 
-So a board that drops off USB in the middle of your test doesn't turn your run red. See
-[How HIL Lab works](concepts.md#your-code-or-the-lab) for the full picture.
+A board that drops off USB in the middle of your test therefore doesn't turn your run red. See
+[how HIL Lab works](concepts.md#your-code-or-the-lab) for the full picture. A test written with
+the test kit can also add [diagnosers](#diagnosers) of its own.
 
 ## The test kit, without pytest
 
@@ -271,3 +279,42 @@ A phase returns a `PhaseResult`:
 Teardown phases run whenever setup completed, even after failures and timeouts. The kit also
 has `t.params`, `@monitors(...)`, `checkpoint()`, and measurements with dimensions through
 `Measurement(...).with_dimensions(...)` and `t.measure(name, value, channel=11)`.
+
+### Diagnosers
+
+HIL Lab's own diagnosers turn driver errors and timeouts into diagnoses. A test kit test can add
+its own, to recognize a failure that only your firmware explains, such as a crash dump on the
+console. A diagnoser is a function `fn(t, phase, error)` that returns a `Diagnosis`, a list of
+them, or `None`:
+
+```python
+from hillab import Diagnosis, diagnoses, phase
+
+
+def bt_assert(t, phase, error):
+    """A Bluetooth controller assert on the console is the firmware's bug."""
+    tail = getattr(error, "tail", "")  # an expect timeout carries the console's last output
+    if "ASSERTION FAIL" in tail:
+        return Diagnosis("bt_assert", "code", "the BLE controller asserted")
+    return None
+
+
+@phase(timeout="30s")
+@diagnoses(bt_assert)
+def pair(t):
+    t.dut.console.send(b"ble pair\n")
+    t.dut.console.expect("Connected", timeout="10s")
+```
+
+`Diagnosis(code, kind, message="")` takes the same kinds as HIL Lab's own: `station`, `code`,
+`test` or `info`.
+
+- A phase's diagnosers (`@diagnoses(...)`) run after the phase, whether it passed or not. `phase`
+  is the phase's record, and `error` is the exception it raised, or `None`.
+- A test's diagnosers (`test(..., diagnosers=[...])`) run after every phase that raises. If
+  nothing in the test failed, they run once more at the end, with `phase` and `error` both
+  `None`.
+- Their diagnoses are added to HIL Lab's own; they don't replace them. A `station` or `test`
+  diagnosis makes the attempt `broken`, and otherwise a `code` diagnosis makes it `failed`. An
+  `info` diagnosis is context only.
+- A diagnoser that raises adds `diagnoser_error`, a `test` diagnosis, so the attempt is `broken`.

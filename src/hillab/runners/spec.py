@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypeVar
 
 from pydantic import BaseModel, Field
+
+M = TypeVar("M", bound=BaseModel)
 
 
 class NodeImage(BaseModel):
@@ -34,6 +36,8 @@ class AttemptSpec(BaseModel):
     artifact: str | None = None
     artifact_files: dict[str, str] = Field(default_factory=dict)
     build_dir: str | None = None
+    # The first node's ``qemu_command`` (``nodes`` has it). Still written for workers older
+    # than the providers' registry (decision 0031), which read it here; read it from the node.
     qemu_command: list[str] | None = None
     topology: str = "dut"
     nodes: dict[str, NodeImage] = Field(default_factory=dict)  # role -> image, in plan order
@@ -47,7 +51,18 @@ class AttemptSpec(BaseModel):
     environment: dict[str, Any] = Field(default_factory=dict)
     seed: int | None = None
     params: dict[str, Any] = Field(default_factory=dict)  # the test's, the variant's over them
-    sim_length_s: float | None = None  # bsim: simulated time
+    # The runner's settings, the test's ``with:`` (decision 0030): checked against the runner's
+    # Settings model where the run was planned, defaults filled in, as JSON values. A runner
+    # reads them with ``settings_as(self.Settings)``.
+    settings: dict[str, Any] = Field(default_factory=dict)
+    # The provider's settings, the variant's ``with:`` (decision 0031), checked against its
+    # Settings model where the run was planned, defaults filled in, as JSON values. The
+    # provider gets them as its model in ``Opening.settings``.
+    provider_settings: dict[str, Any] = Field(default_factory=dict)
+    # bsim's ``sim_length`` in seconds, now in ``provider_settings``. Still written for workers
+    # older than the providers' registry, and read when a spec without provider settings comes
+    # from a coordinator older than it.
+    sim_length_s: float | None = None
     # A container runtime (decision 0008): the simulated nodes run in one container of this
     # image, through this engine (None: the host).
     runtime_image: str | None = None
@@ -62,6 +77,12 @@ class AttemptSpec(BaseModel):
     # "lab_labels": the config's labels for its lab}.
     station_proxy: str | None = None
     station_defs: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+    def settings_as(self, model: type[M]) -> M:
+        """The runner's settings as its ``Settings`` model."""
+        from hillab.plan.extension_settings import load
+
+        return load(model, self.settings)
 
 
 def node_images(spec: AttemptSpec, station: Any) -> Any:

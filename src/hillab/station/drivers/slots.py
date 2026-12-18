@@ -1,17 +1,24 @@
-"""Slots (decision 0021): what a device can do, each a small Protocol.
+"""Slots (decisions 0021 and 0033): what a device can do, each a small Protocol.
 
-A driver fills one slot. The Protocols say what the rest of HIL Lab calls; ``REMOTE`` says
-which of those methods an agent runs for the coordinator through its generic call, so the
-coordinator needs no class per slot. The console is not here: it is a stream
-(``remote/agent.py``), and a console driver is a :class:`~hillab.station.drivers.base.Console`.
+A driver fills one slot. Every fact about a slot is in one :class:`Slot` record in ``TABLE``:
+its Protocol (what the rest of HIL Lab calls), the methods an agent runs for the coordinator
+through its generic call (so the coordinator needs no class per slot), the node attribute a
+test reaches it by, and where the inventory names it. ``REMOTE``, ``PROTOCOLS``, ``NAMES``,
+``DEVICE_SLOTS`` and ``INSTRUMENT_KINDS`` are derived from the table. Adding a slot is a new
+Protocol, a row here and, for a device slot, its field on ``inventory.Device`` and its handle
+on the node.
+
+The console has no remote methods: it is a stream (``remote/agent.py``), and a console driver
+is a :class:`~hillab.station.drivers.base.Console`.
 
 ``storage`` (SD mux, USB mass storage) and ``bootmode`` get their Protocols with their first
-driver.
+driver. The table is core's: a package can't add a slot.
 """
 
 from __future__ import annotations
 
 import inspect
+from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
 from hillab.station.drivers.base import Flash, Power
@@ -36,16 +43,50 @@ class Meter(Protocol):
     def sample(self, rate: str | float = "10kHz", duration: str | float = "1s") -> Any: ...
 
 
-PROTOCOLS: dict[str, type] = {"power": Power, "flash": Flash, "gpio": Gpio, "meter": Meter}
+@dataclass(frozen=True)
+class Slot:
+    """One slot. ``remote``: the methods an agent runs for it through its generic call.
+    ``handle``: the node attribute a test reaches its driver by (``dut.power``), or None when
+    the node offers the slot's methods itself (flash: ``dut.flash(image)``, ``dut.reset()``)
+    or the slot is reached otherwise (an instrument, by id). ``device``: a device names its
+    driver under this key in the inventory (``power:``); ``always``: such a device slot left
+    out opens the ``none`` driver, since it is always called. ``instrument``: a station's
+    instrument can be of this kind."""
 
-# The methods an agent runs for each slot. Flash's ``flash`` is among them: its image crosses
-# as file digests, uploaded first. ``device_id`` reads a board-intrinsic id.
-REMOTE: dict[str, tuple[str, ...]] = {
-    "power": ("on", "off", "cycle"),
-    "flash": ("flash", "erase", "reset", "device_id"),
-    "gpio": ("set", "get", "wait_edge"),
-    "meter": ("read", "sample"),
-}
+    name: str
+    protocol: type | None = None
+    remote: tuple[str, ...] = ()
+    handle: str | None = None
+    device: bool = False
+    always: bool = False
+    instrument: bool = False
+
+
+TABLE: tuple[Slot, ...] = (
+    Slot("power", Power, ("on", "off", "cycle"), handle="power", device=True, always=True),
+    # a Console subclass, not a Protocol; it streams, so it has no remote methods
+    Slot("console", handle="console", device=True),
+    # ``flash`` crosses as file digests, uploaded first; ``device_id`` reads a board-intrinsic id
+    Slot(
+        "flash",
+        Flash,
+        ("flash", "erase", "reset", "device_id"),
+        device=True,
+        always=True,
+    ),
+    Slot("gpio", Gpio, ("set", "get", "wait_edge"), handle="gpio", device=True),
+    Slot("meter", Meter, ("read", "sample"), handle="meter", instrument=True),
+    # anything else on a bench: no Protocol; its remote methods are its class's
+    # (``instrument_ops``), and a test reaches it by id, ``dut.instruments["id"]``
+    Slot("instrument", instrument=True),
+)
+
+SLOTS: dict[str, Slot] = {s.name: s for s in TABLE}
+NAMES: tuple[str, ...] = tuple(SLOTS)
+DEVICE_SLOTS: tuple[str, ...] = tuple(s.name for s in TABLE if s.device)
+INSTRUMENT_KINDS: tuple[str, ...] = tuple(s.name for s in TABLE if s.instrument)
+PROTOCOLS: dict[str, type] = {s.name: s.protocol for s in TABLE if s.protocol is not None}
+REMOTE: dict[str, tuple[str, ...]] = {s.name: s.remote for s in TABLE if s.remote}
 
 # Methods of a plain instrument never run remotely: lifecycle and the registry's own.
 _NOT_REMOTE = frozenset({"close", "self_check", "requires", "files", "open"})

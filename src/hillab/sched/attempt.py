@@ -13,7 +13,7 @@ import socket
 import sys
 import time
 import traceback
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +22,6 @@ from hillab.records.models import DiagnosisRecord, TestRecord
 from hillab.records.writer import ResultsTree
 from hillab.runners.spec import AttemptSpec
 from hillab.station.drivers.base import DriverError
-from hillab.station.inventory import Inventory
 from hillab.testkit.runner import TestTimeout
 from hillab.util.timefmt import iso
 
@@ -88,6 +87,11 @@ def execute(spec: AttemptSpec, store: ArtifactBlobs | None = None) -> TestRecord
                     + (f" (installed: {', '.join(registry.names())})" if registry.names() else ""),
                 )
             )
+        elif bad := _bad_settings(runner, spec):
+            record.status = "broken"
+            record.diagnoses.append(
+                DiagnosisRecord(code="bad_settings", kind="test", message=f"runner {name!r}: {bad}")
+            )
         else:
             needs = runner.needs_station
             if callable(needs):
@@ -112,101 +116,20 @@ def execute(spec: AttemptSpec, store: ArtifactBlobs | None = None) -> TestRecord
     return record
 
 
+def _bad_settings(runner: Any, spec: AttemptSpec) -> str | None:
+    """Why the runner here refuses the test's ``with:`` (decision 0030), or None. Where the run
+    was planned without this runner, nothing checked them before."""
+    from hillab.plan import extension_settings as ext
+
+    checked = ext.check(runner, spec.settings, from_json=True)
+    return "; ".join(ext.describe(loc, msg) for loc, msg in checked.errors) or None
+
+
 def _attachment_list(attempt_dir: Path) -> set[str]:
     root = attempt_dir / "attachments"
     if not root.exists():
         return set()
     return {str(p.relative_to(attempt_dir)) for p in root.rglob("*") if p.is_file()}
-
-
-# What a simulated network needs in a runtime's image: ip and tc, and the tools tests run on
-# it (t.network.run)
-NETWORK_PACKAGES = ("iproute2", "iputils-ping", "netcat-openbsd")
-
-
-def _start_container(spec: AttemptSpec, extra_mounts: Iterable[Path] = ()) -> tuple[Any, str]:
-    """The attempt's container (decision 0008): the paths its nodes touch (their images, the
-    work and attempt directories) mounted where they are, labelled with this process, and
-    written to the attempt's ledger before anything runs in it."""
-    from hillab.plan.models import ContainerRuntime
-    from hillab.station import children
-    from hillab.station.container import ContainerEngine, RuntimeUnavailable, owner_labels
-
-    assert spec.runtime_image is not None
-    try:
-        engine = ContainerEngine(
-            ContainerRuntime(image=spec.runtime_image, engine=spec.runtime_engine)  # type: ignore[arg-type]
-        )
-    except RuntimeUnavailable as e:
-        raise DriverError(str(e), code="sim_setup_failed") from e
-    name = f"hl-{spec.job_id}-{spec.attempt}".lower()
-    mounts = {Path(spec.attempt_dir), Path(spec.work_dir or spec.attempt_dir)}
-    for node in spec.nodes.values():
-        mounts |= {Path(f).parent for f in node.files.values()}
-    mounts |= {Path(f).parent for f in spec.artifact_files.values()}
-    mounts |= set(extra_mounts)
-    for m in mounts:
-        m.mkdir(parents=True, exist_ok=True)
-    network = (spec.medium or {}).get("kind") in ("ip", "ethernet")
-    try:
-        if network:  # the container is the simulated network (and the test's end of it)
-            engine.derive(packages=NETWORK_PACKAGES)
-    except RuntimeUnavailable as e:
-        raise DriverError(str(e), code="sim_setup_failed") from e
-    children.register_container(name, engine.cli)  # before it exists: a kill now still sweeps
-    try:
-        engine.start(
-            name,
-            mounts=mounts,
-            labels={**owner_labels(), "attempt": f"{spec.job_id}-{spec.attempt}"},
-            caps=["NET_ADMIN"] if network else [],
-            devices=["/dev/net/tun"] if network else [],
-        )
-    except RuntimeUnavailable as e:
-        raise DriverError(str(e), code="sim_setup_failed") from e
-    return engine, name
-
-
-def _bsim_in_runtime(spec: AttemptSpec) -> Path:
-    """BabbleSim built in the attempt's runtime (the one its builds used: same image, same
-    sources, so this finds what they built)."""
-    from hillab.build.runner import NO_BSIM_SOURCES, bsim_components, bsim_runtime_root
-    from hillab.plan.models import ContainerRuntime
-    from hillab.station.container import ContainerEngine, RuntimeUnavailable
-
-    assert spec.runtime_image is not None
-    components = bsim_components(os.environ, Path(spec.attempt_dir))
-    if components is None:
-        raise DriverError(NO_BSIM_SOURCES, code="sim_setup_failed")
-    work = Path(spec.work_dir).parent.parent if spec.work_dir else Path(spec.attempt_dir)
-    try:
-        engine = ContainerEngine(
-            ContainerRuntime(image=spec.runtime_image, engine=spec.runtime_engine)  # type: ignore[arg-type]
-        )
-        return engine.babblesim(components, bsim_runtime_root(components, work))
-    except RuntimeUnavailable as e:
-        raise DriverError(str(e), code="sim_setup_failed") from e
-
-
-def _stations(spec: AttemptSpec) -> Any:
-    """The attempt's stations: through the daemon's station proxy with the attempt's token
-    (decision 0015), or from the inventory files (``hillab run`` without a daemon)."""
-    if spec.station_proxy is None:
-        return Inventory.load_many([Path(p) for p in spec.inventory])
-    from hillab.station.inventory import AgentRef, Station
-
-    inv = Inventory()
-    for sid, d in spec.station_defs.items():
-        st = Station.model_validate(d["station"])
-        st._lab_labels = dict(d.get("lab_labels") or {})
-        st._agent = AgentRef(
-            name=d.get("agent") or sid,
-            url=f"{spec.station_proxy}/attempts/{spec.job_id}-{spec.attempt}/stations/"
-            + sid.replace("/", "~"),
-            key="env:HILLAB_ATTEMPT_TOKEN",
-        )
-        inv.stations.append(st)
-    return inv
 
 
 def _run_on_node(
@@ -215,82 +138,39 @@ def _run_on_node(
     record: TestRecord,
     attachments: Path,
 ) -> TestRecord:
-    """Open the attempt's node (a leased station, or QEMU) and run ``run`` against it."""
-    handle = None
-    qemu = None
-    sim = None
+    """Open the attempt's nodes through its provider (decision 0031: a leased station, QEMU,
+    a simulator) and run ``run`` against them."""
+    from hillab.plan import extension_settings as ext
+    from hillab.station.providers import registry as providers
+    from hillab.station.providers.base import Opened, Opening
+
+    opened: Opened | None = None
     try:
-        if spec.provider == "lab" and spec.stations:
-            from hillab.station.handle import open_stations
-
-            inv = _stations(spec)
-            picked = {}
-            for role, (sid, dev_role) in spec.stations.items():
-                st = inv.get(sid)
-                picked[role] = (st, next(d for d in st.devices if d.role == dev_role))
-            handle = open_stations(picked, attachments=attachments)
-        elif spec.provider == "lab":
-            from hillab.station.handle import open_station
-
-            if not spec.station_id:
-                raise DriverError("no station leased for a lab job", code="bad_config")
-            station = _stations(spec).get(spec.station_id)
-            handle = open_station(station, attachments=attachments)
-        elif spec.provider == "qemu":
-            from hillab.station.providers.qemu import open_qemu
-
-            handle, qemu = open_qemu(
-                spec.target or "",
-                Path(spec.work_dir or spec.attempt_dir) / "qemu",
-                attachments,
-                spec.qemu_command,
-                qemu_bin=os.environ.get("HILLAB_QEMU_BIN"),
-            )
-        elif spec.provider == "native_sim":
-            from hillab.station.providers.native_sim import open_native_sim
-
-            container = _start_container(spec) if spec.runtime_image else None
-            try:
-                handle, sim = open_native_sim(
-                    list(spec.nodes) or ["dut"],
-                    spec.target or "native_sim",
-                    Path(spec.work_dir or spec.attempt_dir) / "sim",
-                    attachments,
-                    spec.seed,
-                    medium=spec.medium,
-                    container=container,
-                )
-            except BaseException:
-                if container is not None:
-                    container[0].remove(container[1])
-                raise
-        elif spec.provider == "bsim":
-            import secrets
-
-            from hillab.station.providers.bsim import open_bsim
-
-            out = _bsim_in_runtime(spec) if spec.runtime_image else None
-            container = _start_container(spec, [out]) if out is not None else None
-            try:
-                handle, sim = open_bsim(
-                    list(spec.nodes) or ["dut"],
-                    spec.target or "nrf52_bsim",
-                    f"hl_{secrets.token_hex(6)}",  # the simulation id: FIFOs and radio dumps
-                    attachments,
-                    spec.seed,
-                    sim_length_s=spec.sim_length_s,
-                    container=container,
-                    out=out,
-                    workdir=Path(spec.work_dir or spec.attempt_dir) / "bsim",
-                )
-            except BaseException:
-                if container is not None:
-                    container[0].remove(container[1])
-                raise
-        else:
+        provider = providers.get(spec.provider)
+        if provider is None:
             raise DriverError(
-                f"provider {spec.provider!r} can't run the test kit yet", code="not_supported"
+                f"provider {spec.provider!r} is not installed here (installed: "
+                f"{', '.join(providers.names()) or 'none'})",
+                code="not_supported",
             )
+        # checked where the run was planned too; here, against the provider this worker has
+        checked = ext.check(provider, spec.provider_settings, from_json=True)
+        if not checked.ok:
+            bad = "; ".join(ext.describe(loc, msg) for loc, msg in checked.errors)
+            record.status = "broken"
+            record.diagnoses.append(
+                DiagnosisRecord(
+                    code="bad_settings", kind="test", message=f"provider {spec.provider!r}: {bad}"
+                )
+            )
+            return record
+        ctx = Opening(spec, attachments, checked.settings)
+        try:
+            opened = provider.open(ctx)
+        except BaseException:
+            ctx.discard()
+            raise
+        handle = opened.handle
         handle.bind_roles(list(spec.nodes) or ["dut"])
         # several nodes: the record's device is the first node's (each node's console is attached)
         record.dut_id = (handle.nodes.get("dut") or next(iter(handle.nodes.values()))).dut_id
@@ -303,27 +183,15 @@ def _run_on_node(
         record.diagnoses.append(diagnose_exception(e, "open", "setup", False))
         return record
     finally:
-        if handle is not None:
-            handle.close()
-        if sim is not None:
-            sim.stop()
-            left = sim.verify_stopped()
+        if opened is not None:
+            opened.handle.close()
+            left = opened.stop() if opened.stop is not None else []
             if left:
                 record.diagnoses.append(
                     DiagnosisRecord(
                         code="sim_cleanup_failed",
                         kind="station",
                         message=f"still running after teardown: {', '.join(left)}",
-                    )
-                )
-                record.status = "broken"
-        if qemu is not None:
-            qemu.stop()
-            qemu.cleanup()
-            if not qemu.verify_stopped():
-                record.diagnoses.append(
-                    DiagnosisRecord(
-                        code="sim_cleanup_failed", kind="station", message="QEMU did not stop"
                     )
                 )
                 record.status = "broken"

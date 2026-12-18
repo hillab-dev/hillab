@@ -1,8 +1,8 @@
-# Working on a board from your laptop
+# Working from your laptop
 
-A lab's boards sit on bench hosts, often on another network. You don't need to be there to work
-on one. Lease a station through the coordinator, and you can power it, flash it, open its
-console and reach its network ports from your own machine.
+A lab's boards sit on bench hosts, often on another network. Lease a station through the
+coordinator, and you can power it, flash it, open its console and reach its network ports from
+your own machine.
 
 Everything goes through the coordinator, the same way a test's driver calls do. Your laptop
 talks only to the coordinator: `hillab lab lease` asks it for a lease and a token, and the

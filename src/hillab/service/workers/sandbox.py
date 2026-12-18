@@ -9,6 +9,11 @@ never holds a token, a key or a secret.
 The image is the job's runtime image (or the worker's ``sandbox.default_image``) with the
 worker's own HIL Lab installed, from a wheel of the running package (so a dev build works as a
 release does), through the runtime's derived-image mechanism (decision 0008).
+
+That is the ``oci`` backend. A backend is a class registered in the ``hillab.sandboxes``
+entry-point group under its ``name``, made as ``cls(engine, cfg, home)`` (``engine``: the
+``--sandbox`` value), and doing what :class:`Backend` says; ``sandbox.backend`` in
+``config.yaml`` picks one, and ``sandbox.options`` holds its own settings.
 """
 
 from __future__ import annotations
@@ -25,9 +30,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
-from hillab.home import SandboxConfig
+from hillab.home import SANDBOXES, SandboxConfig
 from hillab.plan.models import ContainerRuntime
+from hillab.station import container
 from hillab.station.container import DERIVED_HOME, ContainerEngine, RuntimeUnavailable
+from hillab.util.registry import Registry
 
 INSIDE_SOCKET_DIR = "/run/hillab"  # the relay's socket, as the sandbox sees it
 INSIDE_HOME = "/tmp/home"
@@ -109,6 +116,10 @@ class Backend(Protocol):
 
     name: str
 
+    def __init__(self, engine: str, cfg: SandboxConfig, home: Path) -> None:
+        """``engine``: the ``--sandbox`` value; ``cfg.options``: the backend's own settings."""
+        ...
+
     def check(self) -> None:
         """At the worker's start: it works here, unprivileged; else ``SandboxError``."""
         ...
@@ -161,14 +172,19 @@ class OciBackend:
     CLI, on the engine's default runtime or ``sandbox.runtime`` (``runsc``, ``kata``)."""
 
     name = "oci"
+    ENGINES = container.ENGINES  # --sandbox NAME: an engine container.KINDS knows
 
     def __init__(self, engine: str, cfg: SandboxConfig, home: Path):
+        if engine not in self.ENGINES:
+            raise SandboxError(
+                "sandbox_unknown", f"no sandbox engine {engine!r} ({', '.join(self.ENGINES)})"
+            )
         self.engine_name = engine
         self.cfg = cfg
         self.home = home  # the worker's home: wheels are kept under it
 
     def check(self) -> None:
-        probe = ContainerEngine(ContainerRuntime(image="probe", engine=self.engine_name))  # type: ignore[arg-type]
+        probe = ContainerEngine(ContainerRuntime(image="probe", engine=self.engine_name))
         if not probe.rootless and not self.cfg.allow_rootful:
             raise SandboxError(
                 "sandbox_not_rootless",
@@ -177,7 +193,7 @@ class OciBackend:
             )
 
     def engine(self, image: str) -> ContainerEngine:
-        return ContainerEngine(ContainerRuntime(image=image, engine=self.engine_name))  # type: ignore[arg-type]
+        return ContainerEngine(ContainerRuntime(image=image, engine=self.engine_name))
 
     def prepare(self, image: str, *, hillab: bool) -> Prepared:
         try:
@@ -300,13 +316,16 @@ class OciBackend:
         return out
 
 
-BACKENDS = {"podman": "oci", "docker": "oci"}  # --sandbox NAME -> backend
+backends: Registry[type[Backend]] = Registry.of(SANDBOXES)
 
 
 def backend(name: str, cfg: SandboxConfig, home: Path) -> Backend:
-    if BACKENDS.get(name) == "oci":
-        return OciBackend(name, cfg, home)
-    raise SandboxError("sandbox_unknown", f"no sandbox backend {name!r} (podman, docker)")
+    """``cfg.backend``'s sandbox (``oci`` unless set), for ``--sandbox name``."""
+    try:
+        cls = backends.require(cfg.backend)
+    except ValueError as e:
+        raise SandboxError("sandbox_unknown", str(e)) from None
+    return cls(name, cfg, home)
 
 
 class Sandbox:
@@ -357,7 +376,7 @@ class Sandbox:
         image = self.image_for(runtime.image if runtime is not None else None, system)
         if runtime is not None:
             return runtime.model_copy(update={"engine": self.engine_name})
-        return ContainerRuntime(image=image, engine=self.engine_name)  # type: ignore[arg-type]
+        return ContainerRuntime(image=image, engine=self.engine_name)
 
     def build_wrap(self, labels: dict[str, str], coordinator: str | None = None) -> BuildSandbox:
         """The runner's hook (``BuildContext.sandbox``): a build's command in a sandbox, its

@@ -7,7 +7,9 @@
 * **PR comment:** if the commit belongs to an open PR, one comment per project, edited in place:
   gates, counts, failures by diagnosis (with known-issue links), ROM/RAM deltas, links.
 * **Chat:** a failed run on a watched branch (``main_failed``), the first pass after a failure
-  (``main_fixed``), and station quarantines.
+  (``main_fixed``), any finished run there by outcome (``run_passed``, ``run_failed``,
+  ``run_incomplete``, ``run_error``), and a station becoming quarantined, suspect or drained.
+  A room gets the events in its ``events`` list; one message per run at most.
 
 Only daemon runs of configured repos publish; local directory runs never do. Errors are the
 caller's to log: publishing never changes a run's outcome.
@@ -204,11 +206,37 @@ def comment(
 
 
 # ------------------------------------------------------------------ chat
+RUN_EVENTS = {
+    "passed": "run_passed",
+    "failed": "run_failed",
+    "incomplete": "run_incomplete",
+    "error": "run_error",
+}
+
+
 def chat_message(run: RunRecord, event: str, report_url: str | None) -> str:
     name = f"[{run.run_id}]({report_url})" if report_url else f"`{run.run_id}`"
     where = f"`{run.ref}` @ `{(run.commit or '?')[:10]}`"
     if event == "main_fixed":
         return f"**{run.project}**: {where} passes again (run {name})"
+    if event == "run_passed":
+        return f"**{run.project}**: {where} passed (run {name}, {run.event})"
+    if event == "run_error":
+        why = f": {run.message}" if run.message else ""
+        return f"**{run.project}**: {where} could not run (run {name}, {run.event}){why}"
+    if event == "run_incomplete":
+        broken = [S.job_label(j) for j in run.jobs if j.status == "broken"]
+        lines = [
+            f"**{run.project}**: {where} is **incomplete**: the lab failed, not the code "
+            f"(run {name}, {run.event})"
+        ]
+        if broken:
+            lines.append(
+                "broken: "
+                + ", ".join(broken[:5])
+                + (f" +{len(broken) - 5}" if len(broken) > 5 else "")
+            )
+        return "\n".join(lines)
     failed = [S.job_label(j) for j in run.jobs if j.status == "failed"]
     cats = S.categories(run)
     lines = [f"**{run.project}**: {where} **failed** (run {name}, {run.event})"]
@@ -224,14 +252,33 @@ def chat_message(run: RunRecord, event: str, report_url: str | None) -> str:
     return "\n".join(lines)
 
 
-def chat_event(run: RunRecord, previous_outcome: str | None, branches: list[str]) -> str | None:
+def chat_events(run: RunRecord, previous_outcome: str | None, branches: list[str]) -> list[str]:
+    """The events a finished run is, most specific first: a room is sent the first of them it
+    listens for, so a run is one message at most."""
     if run.ref not in branches:
-        return None
+        return []
+    out: list[str] = []
     if run.outcome == "failed":
-        return "main_failed"
+        out.append("main_failed")
     if run.outcome == "passed" and previous_outcome == "failed":
-        return "main_fixed"
-    return None
+        out.append("main_fixed")
+    if run.outcome in RUN_EVENTS:
+        out.append(RUN_EVENTS[run.outcome])
+    return out
+
+
+def chat_event(run: RunRecord, previous_outcome: str | None, branches: list[str]) -> str | None:
+    """The default rooms' event for a run (``main_failed`` or ``main_fixed``), if any."""
+    return next(
+        (e for e in chat_events(run, previous_outcome, branches) if e.startswith("main_")), None
+    )
+
+
+STATION_TEXT = {
+    "quarantined": "Fix it, then `hillab lab requalify {station}`.",
+    "suspect": "A canary checks it before its next job.",
+    "drained": "It takes no jobs until `hillab lab undrain {station}`.",
+}
 
 
 # ------------------------------------------------------------------ orchestration
@@ -323,8 +370,9 @@ class Publisher:
         if repo_config(self.config, run) is None or run.override is not None:
             return
         for target in self.config.notify:
-            ev = chat_event(run, previous_outcome, target.branches)
-            if ev and ev in target.events:
+            candidates = chat_events(run, previous_outcome, target.branches)
+            ev = next((e for e in candidates if e in target.events), None)
+            if ev:
                 self._try(
                     f"notify {target.kind}",
                     chat.send,
@@ -334,10 +382,15 @@ class Publisher:
                     ev,
                 )
 
-    def quarantined(self, station: str, detail: str) -> None:
-        text = f"station **{station}** quarantined: {detail}. Fix it, then `hillab lab requalify {station}`."
+    def station(self, station: str, state: str, detail: str) -> None:
+        """A station became ``state``: tell the rooms that listen for it."""
+        if state not in STATION_TEXT:
+            return
+        why = f": {detail}" if detail else ""
+        text = f"station **{station}** {state}{why}. " + STATION_TEXT[state].format(station=station)
         for target in self.config.notify:
-            if "quarantined" in target.events:
-                self._try(
-                    f"notify {target.kind}", chat.send, target, text, self.http, "quarantined"
-                )
+            if state in target.events:
+                self._try(f"notify {target.kind}", chat.send, target, text, self.http, state)
+
+    def quarantined(self, station: str, detail: str) -> None:
+        self.station(station, "quarantined", detail)

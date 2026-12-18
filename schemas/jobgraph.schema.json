@@ -7,10 +7,6 @@
         "engine": {
           "anyOf": [
             {
-              "enum": [
-                "docker",
-                "podman"
-              ],
               "type": "string"
             },
             {
@@ -18,6 +14,10 @@
             }
           ],
           "default": null,
+          "examples": [
+            "docker",
+            "podman"
+          ],
           "title": "Engine"
         },
         "image": {

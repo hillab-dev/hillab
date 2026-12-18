@@ -4,8 +4,130 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Added
+
+- `hillab extensions` lists the drivers, runners, plug-ins, kinds and backends installed here, with where each
+  comes from (a package and its version, or a module path), its API version, a driver's
+  maturity and whether a plug-in is active, and any that didn't load, with the reason.
+  `--json` gives `hillab.cli.extensions/1`. `hillab lab drivers` is unchanged.
+- Every extension (a driver, runner, plug-in, kind or backend) can say which API version of its group it was written for,
+  with an `api` attribute (decision 0029). Without one, an extension is taken to be at version
+  1, the current one. One at a version HIL Lab doesn't support doesn't load, and
+  `hillab extensions` says why.
+- Each plug-in hook's signature is a Protocol in `hillab.extensions`, so pyright can check a
+  plug-in against them. A plug-in's public method that isn't a hook is logged as a warning
+  when it loads, which catches a misspelled hook.
+- A test can give its runner settings of its own in `with:`, beside `runner:`. A runner declares
+  them with a pydantic `Settings` model, and `hillab check` reports a bad value, a missing
+  setting or one the runner doesn't have, naming the test, the runner and the setting. The
+  runner reads the checked settings, defaults filled in, with `spec.settings_as(self.Settings)`.
+  A `with:` for a runner without `Settings`, as the built-in ones are, is an error.
+- `examples/runner-tap`: an outside runner package that runs a command and reads its TAP
+  output, with two settings (`file`, `todo`).
+- A driver can list the USB devices it recognizes in `usb_ids`, as `(vendor, product,
+  family)`. `hillab init` uses them to find boards, and its udev rule lets the `dialout` group
+  open each device a driver names by product. The ESP32 USB-serial bridges are now the esptool
+  driver's entries and the nRF DK's J-Link the west driver's, so `hillab init` finds the same
+  boards as before.
+- Forges and chat services are open to plug-ins: a package registers a forge client in the
+  `hillab.forges` entry-point group, or a notifier in `hillab.notifiers`, under the `kind` that
+  `config.yaml` names. HIL Lab's own (github, gitlab, gitea, forgejo; slack, matrix, zulip,
+  ntfy) register the same way. A `kind` that isn't installed is a config error that lists the
+  ones that are. `notify:` rooms take `options:` for a plug-in notifier's own settings.
+- The sandbox, the secret store, the audit log and the mirror each choose a backend by name:
+  `sandbox.backend` (`oci`), `secret_store.backend` (`files`), `audit.backend` (`files`) and
+  `store.mirror.backend` (`s3`), each with `options:` for a plug-in backend's own settings.
+  Plug-ins register backends in `hillab.sandboxes`, `hillab.secret_stores`, `hillab.audit_sinks`
+  and `hillab.mirrors`. The defaults are the existing implementations, so existing
+  `config.yaml` files work unchanged.
+- A new page, "Writing plug-ins", covers plug-ins, their main hooks and each backend group.
+- `hillab report --format junit` writes one run's results as JUnit XML (`junit-<run-id>.xml`)
+  for CI systems that read it, such as GitLab and Jenkins. Each test job is a `<testsuite>` and
+  each case a `<testcase>`: `failed` is a `<failure>`, `broken` an `<error>` typed with its
+  diagnosis code, `skipped` a `<skipped>`. `--run` picks the run (default: the newest). Other
+  formats can be added by any installed package, under the `hillab.reporters` entry point group.
+- A `notify:` room can ask for more events: `run_passed`, `run_failed`, `run_incomplete` and
+  `run_error` for every finished run on its branches, and `suspect` and `drained` for stations.
+  A run sends a room one message at most, so a room with both `main_failed` and `run_failed`
+  gets a failure once. The default stays `main_failed`, `main_fixed` and `quarantined`. A
+  plug-in's publisher can have `station(station, state, detail)` to hear about station states;
+  one without it still gets `quarantined`.
+- `hillab submit --junit PATH` writes the finished run's results as JUnit XML, fetched from the
+  coordinator, so a CI job that doesn't keep the results can still show them. A file that
+  can't be fetched is a warning; the exit code is still the run's. `hillab report --format
+  junit --url URL --run R` fetches one run's file the same way. Both use the new
+  `GET /runs/{run_id}/export/{format}`, which runs an installed exporter on the coordinator
+  and needs the `read` scope for the run's project.
+- A flash or console driver can give `dut.shell` its own way to the board (adb, telnet) with a
+  `shell_transport()` method. It comes before SSH and the console, which are chosen as before.
+- A plug-in from another package takes settings under `plugins:` in `config.yaml`, keyed by its
+  name. It declares them with a pydantic `Settings` model and reads them with
+  `config.plugin_settings(name)`. A bad value, a key the model doesn't have, settings for a
+  plug-in without `Settings`, or an entry for a plug-in that isn't installed stops `config.yaml`
+  loading, with the error at `plugins.<name>.<key>`. An entry for a plug-in `HILLAB_PLUGINS`
+  leaves out isn't checked. HIL Lab's own plug-ins keep their sections, so existing
+  `config.yaml` files mean the same. `hillab extensions --json` says whether each plug-in has
+  `Settings` and an entry.
+- Simulation providers are open to plug-ins: a package registers one in the
+  `hillab.providers` entry-point group, under the name a variant's `provider:` uses. HIL Lab's
+  own (`lab`, `qemu`, `native_sim`, `bsim`) register the same way. A provider declares its kind,
+  what it needs from the host, the targets it runs, and whether it opens several nodes and
+  which media. `hillab extensions` lists providers.
+- A variant can give its provider settings in `with:`, beside `provider:`. `hillab check`
+  checks them against the provider's `Settings` model and reports `provider_settings`. bsim's
+  `sim_length` is its one setting; `sim_length` on the variant still works, and setting it in
+  both places is an error.
+- Build systems are open to packages: a package registers one in the `hillab.build_systems`
+  entry-point group under the name a build's `system:` uses, and HIL Lab's own (`zephyr`,
+  `esp-idf`, `yocto`) register the same way. `hillab check` reports a `system` that isn't
+  installed (`unknown_build_system`) and lists the ones that are. A build system can declare a
+  `Settings` model for a build's `with:`, which `hillab check` checks (`build_settings`) and
+  the system's command gets. The built-in systems take no settings. `hillab worker --builds`
+  offers any installed system.
+- A build system can have environments of its own, as Zephyr and ESP-IDF do: an
+  `environment_kind` says how one is found, adopted, checked against the plan and recorded.
+  `hillab env adopt`, `env list`, `env show` and `env diff` work with them.
+
+### Changed
+
+- `hillab submit`'s exit codes match `hillab run`'s: an `incomplete` run exits 3 (was 2), and a
+  timeout, an unreachable coordinator or a run waiting for approval exits 4 (was 3, or 2 for
+  approval). A CI job that tells these apart needs updating.
+- The `probe-rs` flash driver is no longer experimental: it flashes the reference bench's
+  nRF52840 DK and nRF5340 DK.
+- A plan variant no longer takes `machine:`. Nothing read it; a plan that sets it now fails
+  `hillab check` with an unknown key. A Yocto build's `machine:` is unchanged.
+- Every active plug-in with a `publisher` now publishes a run, where before only the first one
+  did. One that fails doesn't stop the others, and its error is reported with theirs.
+- Each driver slot is one entry in a table in `hillab.station.drivers.slots`, which the driver
+  registry, the inventory check and the agent read, in place of five separate lists. The slots, the instrument kinds and the operations an agent runs are unchanged.
+- Login providers are one class per kind, each with its own config checks and allow-list rules.
+  `github` and `oidc` are still the only kinds, and their behaviour is the same.
+- A provider that isn't installed is reported by `hillab check` as `unknown_provider`, with the
+  installed ones listed, where it was a schema error. A QEMU that won't stop at teardown is
+  reported as `still running after teardown: QEMU`, in the simulators' wording.
+- The attempt spec carries the provider's settings in `provider_settings`. It still writes
+  `sim_length_s` and `qemu_command` for workers a version behind.
+- The differences between Docker and Podman (how each reports a rootless engine and its
+  architecture, and whether it can read an image's config from a registry) are a class per
+  engine, so another engine with Docker's command line is one more class. Nothing changes for
+  Docker or Podman.
+- A plan's `runtime.engine` is checked against those engine classes when the plan loads, in
+  place of a fixed list, and an unknown name's error lists the known ones. A worker's
+  `--sandbox` engine is checked against the same classes. `docker` and `podman` are still the
+  two there are, so no plan changes.
+- Environments belong to the build system that uses them. Zephyr's and ESP-IDF's work as
+  before: the plan's `zephyr:` and `esp-idf:`, the environment records and their keys are
+  unchanged. In the provenance schema, an environment's `kind` is now any string.
+
 ### Fixed
 
+- `examples/ble-link`'s `hr-link` failed now and then on the boards (a notification period of
+  0.88 s): a USB serial stall at the bench host held one notification back, and the test timed
+  only the first and last of nine. It now takes the median slope over 17 notifications on the
+  boards (9 on BabbleSim), which a stall doesn't move.
+- `examples/zephyr-hil-demo`'s `stability` waits 5 s for each `pong`, not 2 s: switching power
+  on another port of the same USB hub can hold a console up for over 2 s.
 - Drivers find the tools they run (pyocd and others) next to HIL Lab's own Python when they
   aren't on `PATH`, as west already was. A `uv tool` or pipx install keeps its extras' commands
   there, so the pyocd driver failed with "pyocd not found on PATH" unless a venv was activated.
@@ -15,6 +137,38 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Docs
 
+- The docs are reorganized. New pages: "Config format" (every `config.yaml` key, with its
+  default and the guide that explains it), "Labs and fair share", "Storage and backups" and "The
+  audit log", split from "Running a lab", which is now the operator's day-to-day guide. The
+  extension pages have their own section, "Extend HIL Lab", and the five "Writing ..." guides
+  follow one layout. Topics explained on several pages now have one home (station states, token
+  scopes, `with:` settings, installing extensions, pytest fixtures, simulation details). New
+  sections cover diagnosers and exit codes. Fixed: the reverse proxy example mounted the API under
+  `/api`, which breaks logins (one root-mounted example now, in "Deploying a coordinator"), and
+  the guides' `uv tool install hillab --with ...` dropped the `hardware` extra and earlier
+  packages.
+- Every page was checked against the code. Among the corrections: the commands page lists every
+  command (`hillab audit` was missing) and their current options; the override rules, BabbleSim
+  (x86-64 Linux, or a container) and simulated networks in "Running a lab"; the inventory's
+  lookup order, `*.yml` files, `schema_version` and canary timeout; how a plug-in's
+  single-answer hooks pick an answer; and exit code 2 of `hillab submit`. The glossary gains
+  entries for build systems and extensions. The HTTP API reference and `--help` texts no longer
+  cite internal design notes. The record format's example is a real pytest record; the fair-share
+  order says that station time counts per `share`; the dashboard lists the `measuring` link
+  state.
+- A new page, "Extending HIL Lab" (Reference), covers the three kinds of extension, how
+  HIL Lab finds and loads them, the API version, plug-in hooks, `HILLAB_PLUGINS` and
+  `hillab extensions`.
+- "Extending HIL Lab" lists `stored_credential` and `mirror_status` among the hooks that take
+  one answer, with why.
+- New page "Writing runners" (Reference): how to write, package and test a runner, how its
+  results are blamed, and its settings. The plan format describes `with:`.
+- New page "Writing providers" (Reference): how to write, register and test a simulation
+  provider and its settings. "Simulation and multi-node tests" lists the built-in providers,
+  and the plan format describes a variant's `with:`.
+- New page "Writing build systems" (Reference): the build system class, its command,
+  artifacts, sizes, toolchain pins, settings and environments, and how to package and test
+  one. The plan format describes a build's `with:`.
 - The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the
   dashboard does: the aisle-yellow header with the wordmark, Archivo and Atkinson Hyperlegible
   (self-hosted: the site no longer loads Google Fonts), square ink-outlined tables, code and

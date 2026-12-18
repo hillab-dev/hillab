@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
@@ -42,7 +42,9 @@ def _check_quantity(v: str | int | float) -> str | int | float:
 Duration = Annotated[str | int, AfterValidator(_check_duration)]
 QuantityValue = Annotated[str | int | float, AfterValidator(_check_quantity)]
 
-Provider = Literal["lab", "qemu", "native_sim", "bsim"]
+# An installed provider's name (decision 0031): the built-ins (lab, qemu, native_sim, bsim) or a
+# plug-in's; `hillab check` and the compiler report one that isn't installed.
+Provider = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
 # A registered runner's name (decision 0025): the built-ins (hillab, twister, pytest, command,
 # ptest, oeqa) or a plug-in's; `hillab check` reports one that isn't installed.
 Runner = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
@@ -50,13 +52,6 @@ Runner = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
 # test kit): what a simulator needs, where it runs and its runtime apply to them alike.
 NODE_RUNNERS = frozenset({"hillab", "pytest"})
 VariantKind = Literal["host", "emulated", "hardware"]
-
-PROVIDER_KIND: dict[str, VariantKind] = {
-    "native_sim": "host",
-    "bsim": "host",
-    "qemu": "emulated",
-    "lab": "hardware",
-}
 
 BUILTIN_EVENTS = ("push", "pr", "tag", "manual", "submit")
 
@@ -70,7 +65,18 @@ class ContainerRuntime(StrictModel):
     digest, through Docker or Podman (the first on PATH when ``engine`` isn't set)."""
 
     image: str
-    engine: Literal["docker", "podman"] | None = None
+    # An engine in hillab.station.container.KINDS (checked below); the examples are for editors
+    engine: str | None = Field(default=None, examples=["docker", "podman"])
+
+    @field_validator("engine")
+    @classmethod
+    def _engine(cls, v: str | None) -> str | None:
+        # imported here: the container module imports this one
+        from hillab.station.container import KINDS
+
+        if v is not None and v not in KINDS:
+            raise ValueError(f"unknown container engine {v!r} (known: {', '.join(KINDS)})")
+        return v
 
     @property
     def digest(self) -> str | None:
@@ -142,9 +148,20 @@ class Defaults(StrictModel):
         return self
 
 
+# A build system's name (decision 0032): checked against the installed ones by ``hillab check``
+# and at compile, not here, so a plan that names a plug-in's system still loads without it.
+BuildSystemName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
+
+
 class Build(StrictModel):
     id: Ident
-    system: Literal["zephyr", "esp-idf", "yocto"] = "zephyr"
+    system: BuildSystemName = "zephyr"
+    # the build system's own settings (decisions 0030, 0032), validated by its Settings model
+    with_: dict[str, Any] = Field(
+        default_factory=dict,
+        alias="with",
+        description="Settings for the build system, checked against its Settings model",
+    )
     source: str = "."
     targets: list[str] = Field(default_factory=list)
     extra_args: list[str] = Field(default_factory=list)
@@ -273,11 +290,17 @@ IMPLICIT_TOPOLOGY = "dut"
 
 class Variant(StrictModel):
     provider: Provider
+    # the provider's own settings (decision 0031), validated by its Settings model
+    with_: dict[str, Any] = Field(
+        default_factory=dict,
+        alias="with",
+        description="Settings for the provider, checked against its Settings model",
+    )
     target: str | None = None
     requires: dict[str, SelectorValue] | list[dict[str, SelectorValue]] | None = None
     seed: int | None = None
+    # bsim's simulated time; the same as `with: { sim_length: ... }`, kept for older plans
     sim_length: Duration | None = None
-    machine: str | None = None
     # Overrides the topology medium's impairments (e.g. a lossy nightly variant).
     impairments: list[Impairment] | None = None
     runtime: RuntimeSpec | None = None  # default: defaults.runtime
@@ -285,7 +308,10 @@ class Variant(StrictModel):
 
     @property
     def kind(self) -> VariantKind:
-        return PROVIDER_KIND[self.provider]
+        """Its provider's kind; a ValueError when the provider isn't installed."""
+        from hillab.station.providers.registry import kind_of
+
+        return kind_of(self.provider)
 
 
 class Limit(StrictModel):
@@ -350,6 +376,12 @@ class Test(StrictModel):
     id: Ident
     build: Ident | None = None
     runner: Runner = "hillab"
+    # the runner's own settings (decision 0030), validated by its Settings model
+    with_: dict[str, Any] = Field(
+        default_factory=dict,
+        alias="with",
+        description="Settings for the runner, checked against its Settings model",
+    )
     entry: str | None = None
     args: list[str] = Field(default_factory=list)
     packages: list[str] = Field(default_factory=list)

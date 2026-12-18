@@ -12,6 +12,12 @@ so one client can't silence others.
 A line cut short by a crash (no newline at the end) is cut off before the next append, and that
 is recorded as ``audit.chain_broken``: otherwise the next event would be glued onto it and lost.
 If that append then fails, the fragment is put back, so it's never lost without a trace.
+
+That is the ``files`` backend. Another is a class registered in the ``hillab.audit_sinks``
+entry-point group under its ``backend`` name, made by ``cls.from_config(home, cfg)`` (``cfg``:
+``config.yaml``'s ``audit``) and doing what :class:`AuditBackend` says. ``hillab audit
+verify``, the audit tables and the mirror read the month files, so they see only what the
+``files`` backend wrote.
 """
 
 from __future__ import annotations
@@ -25,15 +31,17 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
 from hillab.audit import SYSTEM, AuditUnavailable, NullSink, Sink, current, event
+from hillab.home import AUDIT_SINKS
 from hillab.service.audit.chain import encode, file_name, files, last_line, line_hash, locked
 from hillab.util.ids import new_id
+from hillab.util.registry import Registry
 from hillab.util.timefmt import iso
 
 if TYPE_CHECKING:
-    from hillab.home import Config, Home
+    from hillab.home import AuditConfig, Config, Home
 
 log = logging.getLogger("hillab.audit")
 
@@ -47,8 +55,28 @@ SYSTEM_FACTOR = 10
 Key = tuple[str, str]  # (kind, actor id or the originator)
 
 
+class AuditBackend(Protocol):
+    """Where the daemon's audit events go. ``write(event, required)``: a required event that
+    can't be kept raises ``AuditUnavailable`` (the action it records is refused); any other is
+    best effort. ``dropped`` and ``suppressed`` (counts) and ``flush()`` are shown by
+    ``/status`` when the sink has them."""
+
+    backend: ClassVar[str]
+
+    @classmethod
+    def from_config(cls, home: Home, cfg: AuditConfig) -> Sink: ...
+
+    def write(self, event: dict[str, Any], required: bool) -> None: ...
+
+
 class FileSink:
     """Appends events to ``<home>/audit/audit-YYYY-MM.jsonl`` (dir 0700, files 0600)."""
+
+    backend = "files"
+
+    @classmethod
+    def from_config(cls, home: Home, cfg: AuditConfig) -> FileSink:
+        return cls(home.audit, rate_limit=cfg.rate_limit, keep_days=cfg.keep_days)
 
     def __init__(
         self,
@@ -317,13 +345,14 @@ def _cut_fragment(fd: int) -> tuple[int, bytes, str] | None:
     return keep, fragment, "sha256:" + hashlib.sha256(fragment).hexdigest()
 
 
+sinks: Registry[type[AuditBackend]] = Registry.of(AUDIT_SINKS)
+
+
 def open_sink(home: Home, config: Config) -> Sink:
     """The daemon's sink (also offline CLI commands that change state)."""
     if not config.audit.enabled:
         return NullSink()
-    return FileSink(
-        home.audit, rate_limit=config.audit.rate_limit, keep_days=config.audit.keep_days
-    )
+    return sinks.require(config.audit.backend).from_config(home, config.audit)
 
 
 def status(home: Home) -> dict[str, Any]:
@@ -333,12 +362,15 @@ def status(home: Home) -> dict[str, Any]:
     for p in files(home.audit):
         with contextlib.suppress(OSError):
             size += p.stat().st_size
-    out: dict[str, Any] = {"enabled": isinstance(sink, FileSink), "bytes": size}
-    if isinstance(sink, FileSink):
-        sink.flush()
-        out.update(dropped=sink.dropped, suppressed=sink.suppressed)
-    else:
-        out.update(dropped=0, suppressed=0)
+    enabled = isinstance(sink, (FileSink, *(c for _, c in sinks.items())))
+    out: dict[str, Any] = {"enabled": enabled, "bytes": size}
+    flush = getattr(sink, "flush", None)
+    if enabled and callable(flush):
+        flush()
+    out.update(
+        dropped=getattr(sink, "dropped", 0) if enabled else 0,
+        suppressed=getattr(sink, "suppressed", 0) if enabled else 0,
+    )
     return out
 
 

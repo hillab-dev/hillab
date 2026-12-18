@@ -108,9 +108,10 @@ a hub port feeding the board's power input. The console stays up through a power
 
 ### The canary
 
-The canary is a known-good image. HIL Lab writes it and boots it to a login prompt to qualify
-the station. It writes the canary back after every job, so the next job starts from known
-software.
+A Linux station's `canary:` names its known-good image, a disk image such as a `.wic.zst`,
+with its `.bmap` beside it to check the write. The canary check writes that image, boots it to a
+root shell, and looks for the `expect` text, such as `login:`, in what it printed. HIL Lab also
+writes the known-good image back after every job, so the next job starts from known software.
 
 ### How a board boots
 
@@ -134,6 +135,11 @@ All of these are the lab's fault, whether they happen in ptest, oeqa or a pytest
 
 Once the board is up, problems belong to the test. A `dut.shell` command that doesn't finish
 (`shell_timeout`), or that fails under `run_ok` (`command_failed`), makes the job `failed`.
+
+`dut.shell` reaches the board over SSH when its flash driver gives a network link (the
+`recovery` driver does, over the board's USB network), and over the console otherwise. A flash
+or console driver can also offer its own transport, such as adb or telnet, and that comes before
+both ([writing drivers](writing-drivers.md#optional-methods)).
 
 Images log `root` in without a password (`empty-root-password`).
 
@@ -170,8 +176,9 @@ forward.
 
 Writing an image takes a while, so `share_lease: true` lets consecutive tests in one run share
 the board. After a test passes, the next test that shares and tests the same build boots the
-image that is already written. The known-good image goes back only after the last of them. This
-is called lease reuse.
+image that is already written. The known-good image goes back only after the last of them. HIL
+Lab calls this lease reuse. The [station timeline](history.md#the-station-timeline) shows the
+time a board waits for the next test as `held`.
 
 A failure ends the sharing, and so does an untrusted run. The run record counts each job's
 `image_writes` and `known_good_writes`.

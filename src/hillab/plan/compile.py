@@ -5,11 +5,11 @@ Rules (spec: Run lifecycle step 2, Selectors, Variants and ordering):
 * Every build is built for each of its targets, narrowed by ``events.<e>.targets``.
   Builds are cheap next to hardware time, and measurement gates need them on every event.
 * The event selects tests and variants (``test`` or ``test:variant``; omitted = everything).
-* A ``qemu``/``native_sim`` variant runs on ``variant.target``, or else on the build targets that
-  provider can realize.
-* A ``lab`` variant expands to one job per build target for which at least one inventory device
-  has a matching ``target`` and satisfies the selector. Without an inventory it stays one job
-  whose target is resolved when it is scheduled.
+* A simulated variant runs on ``variant.target``, or else on the build targets its provider
+  can realize (its ``realizes``).
+* A ``lab`` variant expands to one job per build target that no simulator claims and for which
+  at least one inventory device has a matching ``target`` and satisfies the selector. Without
+  an inventory it stays one job whose target is resolved when it is scheduled.
 * Edges come only from the build a test uses and from ``needs``.
 """
 
@@ -20,9 +20,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from hillab.plan.models import PROVIDER_KIND, ContainerRuntime, Plan, Test, Variant, VariantKind
+from hillab.plan.models import ContainerRuntime, Plan, Test, Variant, VariantKind
 from hillab.plan.selectors import parse_requires, target_matches
 from hillab.station.inventory import Inventory
+from hillab.station.providers import registry as providers
 from hillab.util.timefmt import parse_duration
 
 
@@ -123,13 +124,8 @@ def _narrow(targets: list[str], allowed: list[str] | None) -> list[str]:
 
 
 def provider_can_realize(provider: str, target: str) -> bool:
-    if provider == "qemu":
-        return target.startswith("qemu_") or target.startswith("qemu")
-    if provider == "native_sim":
-        return target.split("/")[0] in ("native_sim", "native_posix", "native_sim_64")
-    if provider == "bsim":
-        return target.split("/")[0].endswith("_bsim")
-    return True
+    """Whether ``provider`` runs a build for ``target`` (it says, with ``realizes``)."""
+    return providers.realizes(provider, target)
 
 
 def lab_targets(candidates: list[str], variant: Variant, inventory: Inventory) -> list[str]:
@@ -164,11 +160,7 @@ def variant_targets(
         if variant.provider != "lab":
             candidates = [t for t in candidates if provider_can_realize(variant.provider, t)]
         else:
-            candidates = [
-                t
-                for t in candidates
-                if not any(provider_can_realize(p, t) for p in ("qemu", "native_sim", "bsim"))
-            ]
+            candidates = [t for t in candidates if not providers.claimed(t)]
     else:
         return [None]
     candidates = _narrow(candidates, test.targets or None)
@@ -211,8 +203,12 @@ def compile_plan(
     event_targets = list(ev.targets or []) + list(filters.targets or []) or None
     notes: list[str] = []
 
+    from hillab.build import systems
+
     jobs: dict[str, Job] = {}
     for b in plan.builds:
+        if b.command is None and systems.get(b.system) is None:
+            raise CompileError(f"build {b.id!r}: {systems.unknown(b.system)}")
         for target in _narrow(b.targets, event_targets):
             key = job_key("build", b.id, target)
             jobs[key] = Job(
@@ -238,7 +234,11 @@ def compile_plan(
             if filters.variants and vname not in filters.variants:
                 continue
             variant = test.variants[vname]
-            if filters.kinds and variant.kind not in filters.kinds:
+            try:
+                kind = variant.kind
+            except ValueError as e:
+                raise CompileError(f"{test_id}:{vname}: {e}") from None
+            if filters.kinds and kind not in filters.kinds:
                 continue
             targets = variant_targets(plan, test, variant, inventory, event_targets)
             if not targets:
@@ -268,7 +268,7 @@ def compile_plan(
                     build_id=(plan.test_builds(test) or [None])[0],
                     test_id=test_id,
                     variant=vname,
-                    variant_kind=PROVIDER_KIND[variant.provider],
+                    variant_kind=kind,
                     provider=variant.provider,
                     runner=test.runner,
                     target=target,

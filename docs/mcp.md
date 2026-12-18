@@ -1,12 +1,12 @@
-# Use HIL Lab from an AI agent (MCP)
+# AI assistants (MCP)
 
-`hillab mcp` lets an AI agent such as Claude Code or an IDE assistant start runs, wait for them
-and read why a test failed. It serves the coordinator's API as
+`hillab mcp` lets an AI assistant such as Claude Code or an IDE assistant start runs, wait for
+them and read why a test failed. It serves the coordinator's API as
 [MCP](https://modelcontextprotocol.io) tools over stdio. Each tool makes one API call. The
 server keeps no state of its own apart from the station leases it takes.
 
-It needs the `mcp` extra. With uv, the agent can start it straight from `uvx`, with nothing to
-install; with pip, install the extra first:
+It needs the `mcp` extra. With uv, the assistant can start it straight from `uvx`, with nothing
+to install; with pip, install the extra first:
 
 === "uv"
 
@@ -18,7 +18,7 @@ install; with pip, install the extra first:
     pipx install "hillab[mcp]"
     ```
 
-## Connect an agent
+## Connect an assistant
 
 On the coordinator's own machine, the server talks to the daemon over its Unix socket, the same
 way the CLI does:
@@ -35,8 +35,8 @@ way the CLI does:
     { "mcpServers": { "hillab": { "command": "hillab", "args": ["mcp"] } } }
     ```
 
-From another machine, point it at the daemon's TCP API (behind your TLS proxy) and give it a
-token:
+From another machine, point it at the daemon's TCP API, behind your
+[TLS proxy](deploying.md#https-and-webhooks), and give it a token:
 
 === "uv"
 
@@ -69,12 +69,12 @@ token:
 Create the token with:
 
 ```sh
-hillab token create agent -s read -s submit
+hillab token create assistant --scope read --scope submit
 ```
 
-Over TCP the daemon's usual rules apply. The agent can only start runs of repos in the
-coordinator's config, not of local plan directories. The token's scopes decide which tools
-work:
+Over TCP the daemon's usual rules apply. The assistant can only start runs of repos in the
+coordinator's config, not of local plan directories. The token's
+[scopes](operating.md#the-api-tokens-and-tls) decide which tools work:
 
 | Scope | Tools |
 | --- | --- |
@@ -98,7 +98,7 @@ work:
 | `repro_job` | Rebuild a job's commit and rerun it on the same station |
 | `lease_station` | Reserve a station for someone at the bench; held while the server runs |
 | `end_lease` | Give a leased station back |
-| `test_history` | A test's results across runs, per project, variant and target, with pass rate, retries, durations and measurements; filters `since`, `until`, `project`, `variant`, `target`, `lab`, `station`, `limit` (see [History](history.md)) |
+| `test_history` | A test's results across runs, per project, variant and target, with pass rate, retries, durations and measurements; filters `since`, `until`, `project`, `variant`, `target`, `lab`, `station`, `limit` (see [history and the timeline](history.md)) |
 | `station_timeline` | The stations' use over a window: attempts, states (held, restoring, quarantined...) and busy and held time; filters `since`, `until`, `lab`, `station`, `project` |
 
 The read tools are marked read-only.
@@ -110,4 +110,4 @@ Outcomes mean the same as in the CLI. `failed` is the fault of the code or the t
 ## Leases
 
 The MCP server sends heartbeats for every lease it took through `lease_station`, and ends those
-leases when it exits. A lease someone forgot about ends with the agent's session.
+leases when it exits, so a lease the assistant forgets about ends with its session.

@@ -3,6 +3,9 @@
 Linux only (sysfs). Every serial port under ``/dev/serial/by-id`` is traced to its USB device to
 read the vendor, the probe serial number and the hub port it hangs off. A hub port counts as
 switchable only when ``uhubctl`` lists the hub with per-port power switching (``ppps``).
+
+What a USB device is (its board family) comes from the installed drivers' ``usb_ids``
+(``registry.usb_ids``): the ESP32 bridges from esptool, the J-Link from west.
 """
 
 from __future__ import annotations
@@ -12,14 +15,10 @@ import re
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-# USB vendor id -> board family whose console/probe uses it.
-FAMILY_BY_VENDOR = {
-    "1366": "nrf",  # SEGGER J-Link OB (nRF DKs)
-    "10c4": "esp32",  # Silicon Labs CP210x (ESP32 DevKitC)
-    "1a86": "esp32",  # WCH CH340/CH343
-    "303a": "esp32",  # Espressif USB-Serial/JTAG
-}
+if TYPE_CHECKING:
+    from hillab.station.drivers.registry import UsbId
 
 
 @dataclass
@@ -30,6 +29,8 @@ class DetectedPort:
     serial: str | None  # USB serial number (the J-Link serial for nRF DKs)
     usb_path: str  # e.g. "1-1.2.4.3"
     family: str | None
+    product_id: str = ""
+    driver: str | None = None  # the driver that recognized it, ``slot.name``
 
     @property
     def hub(self) -> str | None:
@@ -64,6 +65,20 @@ def _usb_device_dir(tty_device: Path) -> Path | None:
     return None
 
 
+def _installed_usb_ids() -> list[UsbId]:
+    from hillab.station.drivers.registry import usb_ids
+
+    return usb_ids()
+
+
+def recognize(vendor: str, product: str, ids: list[UsbId]) -> UsbId | None:
+    """The entry that names this device: one with its product id first, then one for any of
+    its vendor's products; the first driver's (by slot, then name) when several do."""
+    vendor, product = vendor.lower(), product.lower()
+    exact = next((i for i in ids if i.vendor == vendor and i.product == product), None)
+    return exact or next((i for i in ids if i.vendor == vendor and i.product is None), None)
+
+
 def parse_uhubctl(output: str) -> tuple[dict[str, str], list[tuple[str, str]]]:
     """Hubs with per-port power switching ({location: vid:pid}) and the ports switched off."""
     hubs: dict[str, str] = {}
@@ -86,8 +101,11 @@ def detect(
     by_id_dir: Path = Path("/dev/serial/by-id"),
     sys_root: Path = Path("/sys"),
     uhubctl_output: str | None = None,
+    usb_ids: list[UsbId] | None = None,
 ) -> Detection:
+    """``usb_ids``: what to recognize; by default every installed driver's."""
     det = Detection()
+    ids = _installed_usb_ids() if usb_ids is None else usb_ids
     if uhubctl_output is None:
         uhubctl_output = _run_uhubctl()
     if uhubctl_output is None:
@@ -112,6 +130,8 @@ def detect(
         if usb is None:
             continue
         vendor = _read(usb / "idVendor") or ""
+        product_id = _read(usb / "idProduct") or ""
+        known = recognize(vendor, product_id, ids)
         det.ports.append(
             DetectedPort(
                 by_id=str(link),
@@ -119,7 +139,9 @@ def detect(
                 product=_read(usb / "product") or "",
                 serial=_read(usb / "serial"),
                 usb_path=usb.name,
-                family=FAMILY_BY_VENDOR.get(vendor),
+                family=known.family if known else None,
+                product_id=product_id,
+                driver=known.driver if known else None,
             )
         )
     for p in det.ports:
@@ -164,9 +186,12 @@ def esp_chip(board: str) -> str:
     return m.group(1) if m else "esp32"
 
 
-def udev_rule(hubs: dict[str, str]) -> str:
+def udev_rule(hubs: dict[str, str], usb_ids: list[UsbId] | None = None) -> str:
     """The rule that lets the ``dialout`` group switch the hubs' ports (Linux re-powers a port
-    switched off by uhubctl unless its sysfs ``disable`` file is written too)."""
+    switched off by uhubctl unless its sysfs ``disable`` file is written too), and open the
+    USB devices installed drivers name by product (``usb_ids``, by default every installed
+    driver's). An entry for any of a vendor's products gets no rule: that would open too much."""
+    ids = _installed_usb_ids() if usb_ids is None else usb_ids
     vids = sorted({v.split(":")[0] for v in hubs.values()})
     pids = "|".join(sorted({v.split(":")[1] for v in hubs.values()}))
     lines = ["# /etc/udev/rules.d/52-hillab-uhubctl.rules"]
@@ -177,5 +202,14 @@ def udev_rule(hubs: dict[str, str]) -> str:
         lines.append(
             f'SUBSYSTEM=="usb", DRIVER=="hub", ATTRS{{idVendor}}=="{vid}", ATTRS{{idProduct}}=="{pids}", '
             'RUN+="/bin/sh -c \\"chown -f root:dialout $sys$devpath/*-port*/disable; chmod -f 660 $sys$devpath/*-port*/disable\\""'
+        )
+    devices: dict[tuple[str, str], list[str]] = {}
+    for i in ids:
+        if i.product is not None:
+            devices.setdefault((i.vendor, i.product), []).append(i.driver)
+    for (vid, pid), by in sorted(devices.items()):
+        lines.append(f"# for {', '.join(dict.fromkeys(by))}")  # udev has no trailing comments
+        lines.append(
+            f'SUBSYSTEM=="usb", ATTR{{idVendor}}=="{vid}", ATTR{{idProduct}}=="{pid}", MODE="0660", GROUP="dialout"'
         )
     return "\n".join(lines)

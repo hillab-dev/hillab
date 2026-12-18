@@ -39,8 +39,9 @@ uv run ruff check . && uv run pyright
 `-n auto` runs the tests in parallel, one worker per CPU; leave it out to debug a single test.
 
 A pull request that changes only documentation runs the linters and the tests that check the
-docs. Other changes also run the full suite on Linux. The macOS suite runs nightly and on every
-release. To run it on a pull request sooner, add the `macos` label and push again.
+docs. Other changes also run the full suite on Linux. The macOS suite runs nightly, when the
+dependencies change, and on every release. To run it on a pull request sooner, add the `macos`
+label and push again.
 
 You don't need any hardware to work on HIL Lab. Its tests use fake drivers (`driver: fake` in
 an inventory) that keep their state in files, so tests can inject faults such as an unplugged
@@ -53,7 +54,16 @@ board, a failed flash or a silent console.
   `python -m hillab.plan.schema`. If you change the HTTP API, also regenerate its reference
   with `python -m hillab.api.reference > docs/api.md`. A test checks that both are fresh.
 - Add a line under "Unreleased" in [CHANGELOG.md](https://github.com/hillab-dev/hillab/blob/main/CHANGELOG.md) for anything a user would notice.
-- New drivers can live in your own package; see [writing drivers](https://hillab.run/writing-drivers/).
+- New drivers, runners, providers, build systems and plug-ins can live in your own package;
+  see [extending HIL Lab](https://hillab.run/extending/).
+
+### Adding a driver slot
+
+A package can't add a slot, so a new kind of capability is a change to HIL Lab itself. Each slot
+is one entry in the table in `hillab.station.drivers.slots`: its Protocol, the methods an agent
+may run for it, the attribute a test reaches it by, and where the inventory names it. Adding a
+slot means adding its Protocol and its entry there. A slot that a device names in the inventory
+also needs its field on the inventory's device and its attribute on the node.
 
 ## Documentation
 
@@ -69,13 +79,15 @@ this.
 ## Design
 
 The web UI, the static report, the docs site and the logo follow the design language in
-[DESIGN.md](https://github.com/hillab-dev/hillab/blob/main/DESIGN.md). Its tokens are in `design/tokens.css`, and `design/specimen.html`
-renders all of them. Check changes with `npx @google/design.md lint DESIGN.md`.
+[DESIGN.md](https://github.com/hillab-dev/hillab/blob/main/DESIGN.md). Its tokens are in
+`design/tokens.css`, and `design/specimen.html` renders all of them. Check changes with
+`npx @google/design.md lint DESIGN.md`.
 
-The reasoning behind larger design choices is recorded in [`notes/`](https://github.com/hillab-dev/hillab/tree/main/notes), which the
-source code cites as "decision 00NN".
+The repository also keeps design notes on the reasoning behind larger choices.
 
 <!-- --8<-- [end:body] -->
+
+They are in [`notes/`](notes), and the source code cites them as "decision 00NN".
 
 ## License
 

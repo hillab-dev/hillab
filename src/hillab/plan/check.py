@@ -18,16 +18,12 @@ from hillab.plan.models import (
     Plan,
     Test,
     Topology,
+    Variant,
 )
 from hillab.plan.selectors import SelectorError, board_name, parse_requires, revision_scheme
 from hillab.records.gate_rules import RuleError, parse_rule
 from hillab.station.inventory import Inventory
-
-# What this version can execute. Everything else in the v1 schema is accepted but reported.
-SUPPORTED_PROVIDERS = {"lab", "qemu", "native_sim", "bsim"}
-# Simulators that run the binary their build made: in the runtime it was built in. (What each
-# needs from where it runs, Linux and an architecture, the providers declare: decision 0009.)
-BUILT_BINARY_PROVIDERS = {"native_sim", "bsim"}
+from hillab.station.providers import registry as providers
 
 
 def _check_runtimes(lp: LoadedPlan, plan: Plan) -> None:
@@ -53,7 +49,9 @@ def _check_runtimes(lp: LoadedPlan, plan: Plan) -> None:
             )
     for i, t in enumerate(plan.tests):
         for name, v in t.variants.items():
-            if t.runner not in NODE_RUNNERS or v.provider not in BUILT_BINARY_PROVIDERS:
+            # a simulator that runs the binary its build made runs in the runtime it was built
+            # in (what it needs from where it runs, the provider declares: decision 0009)
+            if t.runner not in NODE_RUNNERS or not providers.runs_in_runtime(v.provider):
                 continue
             here = plan.variant_runtime(v)
             for bid in plan.test_builds(t):
@@ -341,20 +339,106 @@ def _runner_needs_entry(name: str) -> bool:
     return bool(getattr(r, "needs_entry", False))
 
 
+def _check_runner_settings(lp: LoadedPlan, t: Test, i: int) -> None:
+    """The test's ``with:`` against its runner's ``Settings`` (decision 0030)."""
+    from hillab.plan import extension_settings as ext
+    from hillab.runners import registry
+
+    checked = ext.check(registry.get(t.runner), t.with_)
+    for loc, msg in checked.errors:
+        lp.diag(
+            "error",
+            "runner_settings",
+            f"test {t.id!r}: runner {t.runner!r}: {ext.describe(loc, msg)}",
+            "tests",
+            i,
+            "with",
+            *loc,
+        )
+
+
+def _check_provider_settings(lp: LoadedPlan, t: Test, vname: str, v: Variant, i: int) -> None:
+    """The variant's ``with:`` against its provider's ``Settings`` (decision 0031); an older
+    variant key (``sim_length``) counts as the setting of the same name."""
+    from hillab.plan import extension_settings as ext
+
+    loc = ("tests", i, "variants", vname)
+    for key in providers.LEGACY_KEYS:
+        if getattr(v, key, None) is not None and key in v.with_:
+            lp.diag(
+                "error",
+                "provider_settings",
+                f"{t.id}:{vname}: {key} is set twice, on the variant and in its with: "
+                "(keep the one in with:)",
+                *loc,
+                key,
+            )
+    checked = providers.check_settings(v)
+    for where, msg in checked.errors:
+        if where and where[0] not in v.with_ and where[0] in providers.LEGACY_KEYS:
+            at: tuple[str | int, ...] = (where[0],)  # written on the variant itself
+            what = f"{where[0]}: {msg}"
+        else:
+            at = ("with", *where)
+            what = ext.describe(where, msg)
+        lp.diag(
+            "error",
+            "provider_settings",
+            f"{t.id}:{vname}: provider {v.provider!r}: {what}",
+            *loc,
+            *at,
+        )
+
+
+def _check_build_system(lp: LoadedPlan, b: Build, i: int) -> None:
+    """The build's ``system`` is installed, and its ``with:`` fits the system's ``Settings``
+    (decisions 0030, 0032). A build with its own ``command`` doesn't run the system."""
+    from hillab.build import systems
+    from hillab.plan import extension_settings as ext
+
+    system = systems.get(b.system)
+    if system is None:
+        if b.command is None:
+            lp.diag(
+                "error",
+                "unknown_build_system",
+                f"build {b.id!r}: {systems.unknown(b.system)}",
+                "builds",
+                i,
+                "system",
+            )
+        return
+    if b.command is not None and b.with_:
+        lp.diag(
+            "warning",
+            "build_settings_unused",
+            f"build {b.id!r}: with: is for the build system, and a build with its own command "
+            "doesn't run it",
+            "builds",
+            i,
+            "with",
+        )
+        return
+    checked = ext.check(system, b.with_)
+    for loc, msg in checked.errors:
+        lp.diag(
+            "error",
+            "build_settings",
+            f"build {b.id!r}: system {b.system!r}: {ext.describe(loc, msg)}",
+            "builds",
+            i,
+            "with",
+            *loc,
+        )
+
+
 def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
     for i, b in enumerate(plan.builds):
+        _check_build_system(lp, b, i)
         if b.system == "esp-idf":
             _check_esp_idf(lp, b, i)
         elif b.system == "yocto":
             _check_yocto(lp, b, i)
-        elif b.system != "zephyr":
-            lp.diag(
-                "error",
-                "unsupported",
-                f"build {b.id!r}: system {b.system!r} is not supported yet",
-                "builds",
-                i,
-            )
     from hillab.runners import registry
 
     installed = registry.names()
@@ -370,14 +454,16 @@ def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
                 i,
                 "runner",
             )
-        elif t.runner not in BUILTIN_RUNNERS and _runner_needs_entry(t.runner) and not t.entry:
-            lp.diag(
-                "error",
-                "entry_missing",
-                f"test {t.id!r}: runner {t.runner!r} needs 'entry'",
-                "tests",
-                i,
-            )
+        else:
+            if t.runner not in BUILTIN_RUNNERS and _runner_needs_entry(t.runner) and not t.entry:
+                lp.diag(
+                    "error",
+                    "entry_missing",
+                    f"test {t.id!r}: runner {t.runner!r} needs 'entry'",
+                    "tests",
+                    i,
+                )
+            _check_runner_settings(lp, t, i)
         if t.runner in ("ptest", "oeqa"):
             _check_yocto_test(lp, plan, t, i)
         if t.runner == "pytest" and t.entry:
@@ -421,13 +507,16 @@ def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
             )
         for vname, v in t.variants.items():
             loc = ("tests", i, "variants", vname)
-            if v.provider not in SUPPORTED_PROVIDERS:
+            if providers.get(v.provider) is None:
                 lp.diag(
                     "error",
-                    "unsupported",
-                    f"{t.id}:{vname}: provider {v.provider!r} is not supported yet",
+                    "unknown_provider",
+                    f"{t.id}:{vname}: {providers.unknown(v.provider)}",
                     *loc,
+                    "provider",
                 )
+            else:
+                _check_provider_settings(lp, t, vname, v, i)
             if t.runner == "twister" and v.provider != "native_sim":
                 lp.diag(
                     "error",
@@ -439,16 +528,9 @@ def _check_supported(lp: LoadedPlan, plan: Plan) -> None:
                 lp.diag("error", "no_target", f"{t.id}:{vname}: set 'target' on this variant", *loc)
 
 
-# What runs today: one-node topologies on any provider; several nodes on native_sim (each its
-# own process), with an ip/ethernet medium (a bridged TAP per node, station/network.py); several
-# nodes on the lab, a station each; several BabbleSim devices on one simulated 2.4 GHz PHY (bsim,
-# whose implied medium is ble).
-MULTI_NODE_PROVIDERS = {"native_sim", "lab", "bsim"}  # lab: one station per role, leased together
-RUNNABLE_MEDIA: dict[str, set[str]] = {
-    "ip": {"native_sim"},
-    "ethernet": {"native_sim"},
-    "ble": {"bsim", "lab"},  # on the lab, the air between the boards
-}
+# One-node topologies run on any provider; several nodes and a medium where the provider says
+# so (its ``multi_node`` and ``media``: native_sim each node its own process with an ip/ethernet
+# medium, bsim BabbleSim devices on one 2.4 GHz PHY, the lab a station per role).
 
 
 def _check_topologies(lp: LoadedPlan, plan: Plan) -> None:
@@ -541,13 +623,15 @@ def _check_topologies(lp: LoadedPlan, plan: Plan) -> None:
         for vname, v in t.variants.items():
             loc = ("tests", i, "variants", vname)
             medium = topo.medium.kind if topo.medium else None
-            if len(topo.nodes) > 1 and v.provider not in MULTI_NODE_PROVIDERS:
+            known = providers.get(v.provider) is not None  # else: unknown_provider
+            if known and len(topo.nodes) > 1 and not providers.multi_node(v.provider):
+                multi = [p for p in providers.names() if providers.multi_node(p)]
                 lp.diag(
                     "error",
                     "unsupported",
                     f"{t.id}:{vname}: topology {tname!r} has {len(topo.nodes)} nodes; multi-node "
                     f"topologies don't run on {v.provider!r} yet "
-                    f"({', '.join(sorted(MULTI_NODE_PROVIDERS))} only)",
+                    f"({', '.join(multi)} only)",
                     *loc,
                 )
             if len(topo.nodes) > 1 and t.runner not in ("hillab", "pytest"):
@@ -566,7 +650,7 @@ def _check_topologies(lp: LoadedPlan, plan: Plan) -> None:
                     "yet (run a helper with t.network.run, or as a node)",
                     *loc,
                 )
-            if medium and v.provider not in RUNNABLE_MEDIA.get(medium, set()):
+            if known and medium and medium not in providers.media(v.provider):
                 lp.diag(
                     "error",
                     "unsupported",

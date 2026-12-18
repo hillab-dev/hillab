@@ -1,9 +1,9 @@
-# Test history and the station timeline
+# History and the timeline
 
-HIL Lab keeps the record of every attempt. That lets it answer two questions without you writing
-a script over `run.json` files: how has this test done lately, and what were the stations doing?
-The CLI, the HTTP API, the MCP server and the static report all get their answers from the same
-query layer, so they agree.
+HIL Lab keeps the record of every attempt, so it can tell you how a test has done lately and
+what the stations were doing, without a script over `run.json` files. The CLI, the HTTP API,
+the MCP server and the static report all get their answers from the same queries, so they
+agree.
 
 ## A test's history
 
@@ -120,8 +120,8 @@ then its states and attempts in time order.
 | --- | --- |
 | `leased` | A job's or a person's lease (`by`: who), to its end |
 | `resetting` | The lease's end, to the station's teardown passing |
-| `held` | A Linux station kept for its run's next job (lease reuse), to that job's lease or the hold's end |
-| `restoring` | The hold's end, to the known-good image written back |
+| `held` | A Linux station kept for its run's next job ([lease reuse](linux-boards.md#sharing-a-board-between-tests)), to that job's lease, or until no job takes it |
+| `restoring` | The end of a job, or of a `held` band no job took, to the known-good image written back |
 | `suspect`, `quarantined`, `drained` | The station's state, with the reason |
 
 Busy time is time with an attempt or a lease on the station. Held time is the `held` bands.
@@ -170,4 +170,4 @@ same filters, except `run` and `measurement` (see [MCP](mcp.md)).
 
 `hillab report` is the operator's complete view. It has a test page for each series (project,
 test, variant, target), and a timeline with the held and restoring bands behind the bars. See
-[Operating a lab](operating.md).
+[running a lab](operating.md#the-report).

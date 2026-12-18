@@ -13,9 +13,9 @@ class MirrorPlugin:
 
     def start(self, daemon: Any) -> None:
         """Made at start, started once the start has redacted what a stopped daemon left."""
-        from hillab.service.store.mirror import S3Mirror
+        from hillab.service.store.mirror import Mirror
 
-        daemon.store_mirror = S3Mirror(daemon.home, daemon.config.store.mirror)
+        daemon.store_mirror = Mirror(daemon.home, daemon.config.store.mirror)
 
     def ready(self, daemon: Any) -> None:
         mirror = getattr(daemon, "store_mirror", None)

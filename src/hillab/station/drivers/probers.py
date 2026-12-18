@@ -44,8 +44,6 @@ def _same_serial(a: str, b: str) -> bool:
 class ProbeRsFlash(ToolFlash):
     name = "probe-rs"
     slot = "flash"
-    maturity = "experimental"
-    experimental_because = "not yet run on the reference bench"
 
     def __init__(
         self,

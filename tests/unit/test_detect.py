@@ -22,7 +22,15 @@ Current status for hub 1-1.2 [2109:2817 VIA Labs, Inc. USB2.0 Hub, USB 2.10, 4 p
 """
 
 
-def fake_board(root: Path, by_id: str, tty: str, usb_path: str, vendor: str, serial: str | None):
+def fake_board(
+    root: Path,
+    by_id: str,
+    tty: str,
+    usb_path: str,
+    vendor: str,
+    serial: str | None,
+    product: str | None = None,
+):
     """/dev/serial/by-id/<by_id> -> ttyX, and /sys/class/tty/ttyX/device inside the USB device."""
     dev = root / "dev"
     (dev / "serial" / "by-id").mkdir(parents=True, exist_ok=True)
@@ -32,6 +40,8 @@ def fake_board(root: Path, by_id: str, tty: str, usb_path: str, vendor: str, ser
     iface = usb / f"{usb_path}:1.0" / tty
     iface.mkdir(parents=True)
     (usb / "idVendor").write_text(vendor + "\n")
+    if product:
+        (usb / "idProduct").write_text(product + "\n")
     (usb / "product").write_text("probe\n")
     if serial:
         (usb / "serial").write_text(serial + "\n")
@@ -153,3 +163,61 @@ def test_a_template_left_unfilled_is_the_inventorys_fault_not_the_boards(tmp_pat
     assert diagnose_exception(e.value, "open", "setup", False).kind == "test"
     ok, _msg, code = station_teardown(st, None)
     assert ok and code is None
+
+
+class ProbePower:
+    """A driver from a package: it knows its own probe by vendor and product."""
+
+    slot = "power"
+    name = "probepower"
+    usb_ids = (("CAFE", "0x00Ab", "acme"), ("cafe", None, None), ("bad", None, None))
+
+    def on(self) -> None: ...
+    def off(self) -> None: ...
+    def cycle(self) -> None: ...
+
+
+@pytest.fixture
+def probe_driver(monkeypatch):
+    from importlib.metadata import EntryPoint, entry_points
+
+    from hillab.station.drivers import registry
+
+    eps = [
+        *entry_points(group=registry.GROUP),
+        EntryPoint("power.probepower", f"{__name__}:ProbePower", registry.GROUP),
+    ]
+    monkeypatch.setattr(registry, "entry_points", lambda group: eps)
+    registry.reset()
+    yield
+    registry.reset()
+
+
+def test_the_built_in_drivers_recognize_the_boards_they_flash():
+    from hillab.station.drivers.registry import usb_ids
+
+    by_vendor = {(i.vendor, i.product): (i.family, i.driver) for i in usb_ids()}
+    assert by_vendor[("1366", None)] == ("nrf", "flash.west")
+    for vendor in ("10c4", "1a86", "303a"):
+        assert by_vendor[(vendor, None)] == ("esp32", "flash.esptool")
+
+
+def test_an_installed_driver_adds_the_devices_detect_and_the_udev_rule_know(tmp_path, probe_driver):
+    fake_board(tmp_path, "usb-Acme_probe_p1-if00", "ttyACM0", "1-4", "cafe", "p1", "00ab")
+    fake_board(tmp_path, "usb-Acme_other_p2-if00", "ttyACM1", "1-5", "cafe", "p2", "0001")
+    det = detect(tmp_path / "dev" / "serial" / "by-id", tmp_path / "sys", uhubctl_output="")
+    by_serial = {p.serial: p for p in det.ports}
+    assert (by_serial["p1"].family, by_serial["p1"].driver) == ("acme", "power.probepower")
+    # any other product of the vendor: recognized, with no family
+    assert (by_serial["p2"].family, by_serial["p2"].driver) == (None, "power.probepower")
+
+    rule = udev_rule({"1-1.2": "2109:2817"})
+    assert 'ATTR{idVendor}=="cafe", ATTR{idProduct}=="00ab", MODE="0660", GROUP="dialout"' in rule
+    assert "# for power.probepower" in rule
+    # a whole vendor gets no rule, and the built-in drivers name none by product
+    assert rule.count("cafe") == 1 and "1366" not in rule
+
+
+def test_the_udev_rule_without_driver_devices_is_the_hubs_alone():
+    rule = udev_rule({"1-1.2": "2109:2817"}, usb_ids=[])
+    assert len(rule.splitlines()) == 3

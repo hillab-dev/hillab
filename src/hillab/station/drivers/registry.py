@@ -8,6 +8,8 @@ driver kept in a lab's repository before it is packaged.
 A driver class says what it is with attributes, read without opening anything:
 
 * ``slot`` and ``name``: as its entry name;
+* ``api`` (optional): the driver API version it was written against, 1 when it doesn't say;
+  one this HIL Lab doesn't support doesn't load (decision 0029);
 * ``maturity``: ``proven`` (it has run on the reference bench) or ``experimental`` (the
   default when it doesn't say);
 * ``requires(settings)`` (optional): what it needs from the host (decision 0009);
@@ -15,9 +17,14 @@ A driver class says what it is with attributes, read without opening anything:
 * ``diagnoses`` (optional): its own error codes, ``{code: (diagnosis, kind)}`` with a kind of
   ``station``, ``code``, ``test`` or ``info``. A driver that gives a core code another meaning
   doesn't load;
+* ``usb_ids`` (optional): the USB devices it recognizes, ``(vendor, product, family)`` with
+  four-digit hex ids, ``product`` None for any of the vendor's, and ``family`` the board family
+  ``hillab init`` writes a station for (``nrf``, ``esp32``) or None. ``hillab init``'s
+  detection and its udev rule read them (``usb_ids()``);
 * ``Settings`` (optional): a pydantic model of its settings. Without one, the model is made
-  from its constructor's parameters and their annotations. Either way an unknown setting is an
-  error, unless the constructor takes ``**kwargs`` (the fakes do).
+  from its constructor's parameters and their annotations. Either way an unknown setting is
+  dropped with a warning (``check_settings``), unless the constructor takes ``**kwargs`` (the
+  fakes do).
 
 It is opened with its settings as keyword arguments, plus whichever of these its constructor
 names: ``actions`` (the action log), ``exec_`` (runs tools; tests replace it), ``log_path``
@@ -39,15 +46,17 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, ValidationError, create_model
 
+from hillab import extensions
 from hillab.station.drivers.base import Action, ActionLog, DriverError, Exec, default_exec
+from hillab.station.drivers.slots import NAMES
 from hillab.util.timefmt import iso
 
 log = logging.getLogger(__name__)
 
-GROUP = "hillab.drivers"
-# What a driver can be: a device's capabilities, and a station's instruments. ``instrument`` is
-# anything else on a bench, with no Protocol of its own.
-SLOTS = ("power", "console", "flash", "gpio", "meter", "instrument")
+GROUP = extensions.DRIVERS
+# What a driver can be: a device's capabilities, and a station's instruments (``slots.TABLE``).
+# ``instrument`` is anything else on a bench, with no Protocol of its own.
+SLOTS = NAMES
 MATURITY = ("proven", "experimental")
 
 
@@ -97,6 +106,11 @@ def _load() -> dict[tuple[str, str], DriverInfo]:
                 f"{ep.value} says it is {getattr(cls, 'slot', None)}.{getattr(cls, 'name', None)}"
             )
             log.warning("driver %s (%s): %s", ep.name, source, _failed[key])
+            continue
+        refused = extensions.api_refusal(GROUP, cls)
+        if refused:
+            _failed[key] = refused
+            log.warning("driver %s (%s): %s", ep.name, source, refused)
             continue
         if key in found:
             log.warning("driver %s: %s and %s both provide it", ep.name, found[key].source, source)
@@ -163,6 +177,46 @@ def drivers() -> list[DriverInfo]:
     return sorted(_load().values(), key=lambda d: (SLOTS.index(d.slot), d.name))
 
 
+@dataclass(frozen=True)
+class UsbId:
+    """A USB device a driver recognizes (its ``usb_ids``). ``product`` None: any of the
+    vendor's. ``driver``: the driver's ``slot.name``."""
+
+    vendor: str
+    product: str | None
+    family: str | None
+    driver: str
+
+
+def _hex4(v: Any) -> str:
+    s = str(v).lower().removeprefix("0x")
+    if len(s) != 4 or any(c not in "0123456789abcdef" for c in s):
+        raise ValueError(f"{v!r} is not a four-digit hex USB id")
+    return s
+
+
+def usb_ids() -> list[UsbId]:
+    """The USB devices installed drivers recognize, by driver (slot, then name). A malformed
+    entry is logged and left out; it doesn't stop the driver loading."""
+    out: list[UsbId] = []
+    for info in drivers():
+        for entry in getattr(info.cls, "usb_ids", None) or ():
+            try:
+                vendor, product, *rest = entry
+                family = rest[0] if rest else None
+                out.append(
+                    UsbId(
+                        _hex4(vendor),
+                        None if product is None else _hex4(product),
+                        None if family is None else str(family),
+                        f"{info.slot}.{info.name}",
+                    )
+                )
+            except (TypeError, ValueError) as e:
+                log.warning("driver %s.%s: usb_ids entry %r: %s", info.slot, info.name, entry, e)
+    return out
+
+
 def failed() -> dict[str, str]:
     """Drivers that are registered but didn't load, ``slot.name`` -> why."""
     _load()
@@ -189,6 +243,11 @@ def find(slot: str, name: str) -> type:
             raise DriverError(
                 f"{slot} driver {name!r} did not load: {e}", code="unknown_driver"
             ) from e
+        refused = extensions.api_refusal(GROUP, cls)
+        if refused:
+            raise DriverError(
+                f"{slot} driver {name!r} did not load: {refused}", code="unknown_driver"
+            )
         declared = getattr(cls, "slot", slot)
         if declared != slot:
             raise DriverError(

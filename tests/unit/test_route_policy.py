@@ -274,6 +274,7 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/runs/{run_id}": ("GET", None),
     "/runs/{run_id}/jobs": ("GET", None),
     "/runs/{run_id}/events": ("GET", None),
+    "/runs/{run_id}/export/{fmt}": ("GET", None),
     "/runs/{run_id}/override": ("POST", {"reason": "lab trouble"}),
     "/runs/{run_id}/cancel": ("POST", None),
     "/jobs/{job_id}": ("GET", None),
@@ -329,6 +330,7 @@ def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
         "project": "demo",
         "session_id": "s_1",
         "test_id": "smoke",
+        "fmt": "junit",
     }
     checked: set[tuple[str, str]] = set()
     for route in effective_routes(client.app):
@@ -391,9 +393,12 @@ def test_a_person_sees_only_what_its_roles_allow(world):
     assert [s["id"] for s in client.get("/stations", headers=h).json()] == ["fake-bench/nrf-a"]
     run = client.get(f"/runs/{world.run.run_id}", headers=h).json()
     assert [j["job_id"] for j in run["jobs"]] == [world.job.job_id]
+    # but not an export: it is the whole run's
+    assert client.get(f"/runs/{world.run.run_id}/export/junit", headers=h).status_code == 404
     # the maintainer: the whole run, and may submit
     world.d.sessions = Sessions(person("demo-max", world.cfg))
     assert len(client.get(f"/runs/{world.run.run_id}", headers=h).json()["jobs"]) == 2
+    assert client.get(f"/runs/{world.run.run_id}/export/junit", headers=h).status_code == 200
     # an admin: as the socket
     world.d.sessions = Sessions(person("root", world.cfg))
     assert len(client.get("/stations", headers=h).json()) == 2

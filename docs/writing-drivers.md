@@ -1,12 +1,23 @@
 # Writing drivers
 
 A driver lets HIL Lab use one capability of a bench device: power, a console, flashing, GPIO
-lines, a meter, or some other instrument. HIL Lab finds its own drivers and other packages'
-drivers the same way, so you can add one for your bench without changing HIL Lab.
+lines, a meter, or some other instrument. HIL Lab's own drivers (`serial`, `uhubctl`, `west`,
+`esptool`, `pyocd`, `probe-rs`, `gpiod`, `ppk2`, `ina219` and the others) are found the same way
+as other packages' drivers, so you can add one for your bench without changing HIL Lab.
 
 A complete, packaged example is
 [`examples/driver-shelly`](https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly),
 which drives a Shelly smart plug as a power switch and a meter.
+
+## Before you write one
+
+Check the [drivers that come with HIL Lab](inventory-format.md#drivers) first: a USB hub's port
+switching, the common flash tools and probes, serial and RTT consoles, Linux GPIO, and two
+current meters. `hillab lab drivers` lists every driver installed on a host.
+
+A test can also talk to an instrument itself, from its own Python code. Write a driver when the
+station should own the device: then `hillab lab check` checks it, its failures carry a diagnosis
+that blames the lab, and a test on a remote station reaches it through the agent.
 
 ## An example: a relay that switches power
 
@@ -24,7 +35,9 @@ class RelayPower:
     experimental_because = "not yet run on a relay board"
     diagnoses = {"relay_unreachable": ("power_failed", "station")}
 
-    def __init__(self, port: str, channel: int, off_time: float = 2.0, actions: ActionLog = None):
+    def __init__(
+        self, port: str, channel: int, off_time: float = 2.0, actions: ActionLog | None = None
+    ):
         self.port, self.channel, self.off_time = port, channel, off_time
         self.actions = actions or ActionLog()
 
@@ -58,43 +71,27 @@ power: { driver: relay, port: /dev/ttyACM0, channel: 3 }
 
 The rest of this page explains each part.
 
-## Slots
-
-Each driver fills one slot. The slot decides which methods HIL Lab calls on the driver, where it
-goes in the inventory, and how a test reaches it. The slots are defined in
-`hillab.station.drivers.slots`.
-
-| Slot | Methods | Inventory | Reached in a test as |
-| --- | --- | --- | --- |
-| `power` | `on()`, `off()`, `cycle()` | a device's `power:` | `dut.power` |
-| `flash` | `flash(image)`, `erase()`, `reset()`, `device_id()` | a device's `flash:` | `dut.flash(...)`, `dut.reset()` |
-| `console` | a `Console` subclass: `_open()`, `_close()`, `_write(data)`, and `_feed(bytes)` for what arrives | a device's `console:` | `dut.console` |
-| `gpio` | `set(name, value) -> time`, `get(name)`, `wait_edge(name, edge, timeout, after) -> time` | a device's `gpio:` | `dut.gpio` |
-| `meter` | `read(duration) -> amperes`, `sample(rate, duration) -> Series` | an instrument, `kind: meter` | `dut.meter`, `dut.instruments["id"]` |
-| `instrument` | whatever it offers | an instrument, `kind: instrument` | `dut.instruments["id"]` |
-
-`instrument` is for anything else on a bench, such as a temperature probe, a relay board or a
-signal generator. It has no fixed methods. A test calls whatever methods the driver has.
-
 ## The driver class
 
-### Name and slot
+HIL Lab reads these attributes from the class:
 
-`slot` and `name` say what the driver is. The inventory refers to it by `name` under the slot,
-as in `power: { driver: relay, ... }`.
+| Attribute | What it says |
+| --- | --- |
+| `slot` | Which kind of capability it is: `power`, `flash`, `console`, `gpio`, `meter` or `instrument` (see [Slots](#slots)) |
+| `name` | The name the inventory uses under the slot, as in `power: { driver: relay, ... }`. With `slot`, the same as its entry point's name |
+| `maturity` | `proven` or `experimental` (the default), with the reason in `experimental_because` (see [Maturity](#maturity)) |
+| `diagnoses` | Optional. Whose fault each of its error codes is (see [Errors and blame](#errors-and-blame)) |
+| `Settings` | Optional. A pydantic model of its settings, instead of its constructor's arguments (see [Settings](#settings)) |
+| `api` | Optional. The driver API version the class was written for, 1 if it doesn't say (see [the API version](extending.md#the-api-version)) |
+| `usb_ids` | Optional. The USB devices it recognizes, for `hillab init` (see [USB devices](#usb-devices)) |
+| `remote` | Optional, for an `instrument`. The methods a coordinator may call through an agent (see [Drivers behind an agent](#drivers-behind-an-agent)) |
 
-### Settings
+A class registered under a name that doesn't match its `slot` and `name`, one that asks for an
+API version this HIL Lab doesn't support, or one that gives one of HIL Lab's own error codes a
+different meaning doesn't load. The log and `hillab extensions` say why.
 
-A driver's settings are its constructor's keyword arguments. When an inventory loads, HIL Lab
-checks its settings against them:
-
-- A bad value or a missing setting stops the inventory from loading, and the error names the
-  station, the driver and the setting.
-- A setting the driver doesn't have is ignored with a warning.
-
-For a richer schema, give the class a `Settings` pydantic model instead. Give that model
-`model_config = ConfigDict(extra="forbid")` to keep the warning for unknown settings. Without it,
-an unknown setting reaches the constructor and the driver fails to open with `bad_config`.
+HIL Lab makes an instance for each device that names the driver, passing the device's settings
+to the constructor.
 
 ### Arguments HIL Lab passes
 
@@ -121,8 +118,75 @@ every attempt that opens one records it. Mark a driver `proven` once it has run 
 - `self_check()` runs in `hillab lab check`. It returns a list of `(ok, message)` pairs.
 - A flash driver can have a classmethod `files(files)` that returns the image files it reads,
   so a remote flash uploads only those.
+- A flash or console driver can have `shell_transport()`, which returns its own way to a Linux
+  board's shell for `dut.shell`, such as adb or telnet. The object needs a `via` name and three
+  methods: `run(command, timeout_s)` returning `hillab.station.linux.Result(rc, output)`,
+  `put(local, remote, timeout_s)` and `get(remote, timeout_s)` returning bytes. Raise
+  `hillab.station.linux.ShellError` when the link stops answering. Return `None` when the
+  board has no such link, and HIL Lab falls back to SSH or the console. The flash driver's
+  transport comes before the console driver's.
 
-## Errors and diagnoses
+### USB devices
+
+`usb_ids` lists the USB devices the driver recognizes, so `hillab init` can find them. Each
+entry is `(vendor, product, family)`, with the IDs as four hex digits:
+
+```python
+class MyProbeFlash:
+    slot = "flash"
+    name = "myprobe"
+    usb_ids = (
+        ("1fc9", "0143", None),  # one product: NXP's MCU-Link
+        ("1fc9", None, None),  # any other product of this vendor
+    )
+```
+
+- `product` is `None` to match any product of the vendor. An entry with the product wins over
+  one without.
+- `family` is the board family `hillab init` writes a station for, `nrf` or `esp32`. Use
+  `None` for any other device.
+- Each entry that names a product also goes into the udev rule `hillab init` prints, so the
+  `dialout` group can open the device. An entry for a whole vendor doesn't, because that would
+  open too much.
+
+Leave `usb_ids` out for a device that isn't on USB. The Shelly plug, for example, is on the
+network, so its drivers have none.
+
+## Slots
+
+Each driver fills one slot. The slot decides which methods HIL Lab calls on the driver, where it
+goes in the inventory, and how a test reaches it. The slots are defined in
+`hillab.station.drivers.slots`.
+
+| Slot | Methods | Inventory | Reached in a test as |
+| --- | --- | --- | --- |
+| `power` | `on()`, `off()`, `cycle()` | a device's `power:` | `dut.power` |
+| `flash` | `flash(image)`, `erase()`, `reset()`, `device_id()` | a device's `flash:` | `dut.flash(...)`, `dut.reset()` |
+| `console` | a `Console` subclass: `_open()`, `_close()`, `_write(data)`, and `_feed(bytes)` for what arrives | a device's `console:` | `dut.console` |
+| `gpio` | `set(name, value) -> time`, `get(name)`, `wait_edge(name, edge, timeout, after) -> time` | a device's `gpio:` | `dut.gpio` |
+| `meter` | `read(duration) -> amperes`, `sample(rate, duration) -> Series` | an instrument, `kind: meter` | `dut.meter`, `dut.instruments["id"]` |
+| `instrument` | whatever it offers | an instrument, `kind: instrument` | `dut.instruments["id"]` |
+
+`instrument` is for anything else on a bench, such as a temperature probe, a relay board or a
+signal generator. It has no fixed methods. A test calls whatever methods the driver has.
+
+The slots are fixed: a package can't add one. A device that fits none of the others is an
+`instrument`.
+
+## Settings
+
+A driver's settings are its constructor's keyword arguments. They come from the inventory, not
+the plan. When an inventory loads, HIL Lab checks its settings against them:
+
+- A bad value or a missing setting stops the inventory from loading, and the error names the
+  station, the driver and the setting.
+- A setting the driver doesn't have is ignored with a warning.
+
+For a richer schema, give the class a `Settings` pydantic model instead. Give that model
+`model_config = ConfigDict(extra="forbid")` to keep the warning for unknown settings. Without it,
+an unknown setting reaches the constructor and the driver fails to open with `bad_config`.
+
+## Errors and blame
 
 When something goes wrong, raise `DriverError(message, code=...)` with a stable code. The code
 decides whose fault the failure is:
@@ -146,45 +210,6 @@ diagnoses = {
 
 A driver that gives one of HIL Lab's own codes a different meaning doesn't load.
 
-## Packaging
-
-Register each driver in the `hillab.drivers` entry-point group as `<slot>.<name>`:
-
-```toml
-[project.entry-points."hillab.drivers"]
-"power.relay" = "my_bench_drivers:RelayPower"
-"instrument.thermometer" = "my_bench_drivers:Thermometer"
-```
-
-Install the package wherever the station is served, into HIL Lab's own environment. For a
-remote station that is the agent's host; the coordinator doesn't need it. For a station the
-coordinator serves itself, install it on the coordinator.
-
-=== "uv"
-
-    ```sh
-    uv tool install "hillab[hardware]" --with ./my-bench-drivers
-    ```
-
-=== "pip"
-
-    ```sh
-    pipx inject hillab ./my-bench-drivers
-    ```
-
-Then check it:
-
-```sh
-hillab lab drivers        # lists it, with its package and version
-hillab lab check          # opens it on every station that uses it
-```
-
-Restart the agent after installing, so it reports the new drivers. A station that names a
-driver its agent doesn't have isn't given jobs, and the reason names the driver.
-
-Before you package a driver, a lab's own repository can refer to it by its path:
-`power: { driver: "my_lab.relay:RelayPower", port: ... }`.
-
 ## Drivers behind an agent
 
 For a remote station, the agent opens the driver next to the board, and the coordinator calls
@@ -207,12 +232,50 @@ class Thermometer:
 An error keeps its code and its diagnosis on the way back, even when the coordinator doesn't
 have the driver installed.
 
+## Packaging
+
+Register each driver in the `hillab.drivers` entry-point group as `<slot>.<name>`:
+
+```toml
+[project.entry-points."hillab.drivers"]
+"power.relay" = "my_bench_drivers:RelayPower"
+"instrument.thermometer" = "my_bench_drivers:Thermometer"
+```
+
+Install the package into HIL Lab's own environment wherever the station is served, as
+[install](install.md#packages-your-tests-and-extensions-use) describes. For a remote station
+that is the agent's host, and the coordinator doesn't need it. For a station the coordinator
+serves itself, install it on the coordinator. Then check it:
+
+```sh
+hillab extensions         # lists it, with its package, version and API version
+hillab lab check          # opens it on every station that uses it
+```
+
+Restart the agent after installing, so it reports the new drivers. A station that names a
+driver its agent doesn't have isn't given jobs, and the reason names the driver.
+
+Before you package a driver, a lab's own repository can refer to it by its path:
+`power: { driver: "my_lab.relay:RelayPower", port: ... }`.
+
 ## Testing a driver
 
 Where you can, test against a simulated device. The Shelly package, for example, runs a small
-HTTP server that answers like the plug.
+HTTP server that answers like the plug, and its tests switch it and read it through the drivers.
 
-To check a station end to end, put your driver in a test inventory and open the station with
-`hillab.station.handle.open_station`. HIL Lab's test helper
-`tests.helpers.agent.loopback_agent` runs an agent inside the test's process, so the same test
-can also go through the generic call. The Shelly package's tests do all three.
+A driver's tests can use these from HIL Lab:
+
+- `hillab.station.drivers.registry.lookup(slot, name)` returns your class once the package is
+  installed, so a test can check that it registers.
+- `hillab.testkit.diagnosers.diagnose_exception(error, "setup", "setup", False)` turns a
+  `DriverError` into the diagnosis HIL Lab would record, so you can check whose fault each code
+  is.
+- `hillab.station.inventory.Inventory.load(path)` and `hillab.station.handle.open_station()`
+  open a station from a test inventory the way an attempt does. Call the driver through the
+  handle (`h.dut.power.cycle()`) and close it afterwards.
+
+On a remote station, arguments and results cross the network as JSON, so check that what your
+methods take and return survives `json.dumps` (a meter's `Series` has its own encoding). To try
+the whole path through an agent, serve a test inventory with `hillab agent` (see
+[remote stations and workers](remote-agent.md)) and run `hillab lab check` on the coordinator.
+It opens each station through its agent and runs your `self_check()`.

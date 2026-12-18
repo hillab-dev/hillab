@@ -59,6 +59,7 @@ from hillab.sched.runstate import (
 from hillab.sched.state import SchedState
 from hillab.sched.stations import StationBook
 from hillab.station.inventory import Inventory, apply_lab_labels
+from hillab.station.providers import registry as providers
 from hillab.util.env import run_env
 from hillab.util.ids import new_id
 from hillab.util.timefmt import iso
@@ -146,7 +147,7 @@ class Engine:
                 inventory,
                 home,
                 h,
-                on_quarantine=lambda sid, detail: self.publisher().quarantined(sid, detail),
+                on_station=lambda sid, state, detail: self.publisher().station(sid, state, detail),
             )
             if self._own_health
             else None
@@ -216,7 +217,7 @@ class Engine:
             for j in graph.jobs
             if j.runtime is not None
             and j.kind == "test"
-            and not (j.provider in ("native_sim", "bsim") and j.runner in NODE_RUNNERS)
+            and not (providers.runs_in_runtime(j.provider or "") and j.runner in NODE_RUNNERS)
             and j.runner != "oeqa"
         )
         if in_container:
@@ -500,7 +501,7 @@ class Engine:
 
     def _sim_nodes(self, p: PreparedRun, js: JobState) -> int:
         """Simulated nodes this job starts: each takes a worker slot (spec: worker slots)."""
-        if js.job.kind != "test" or js.job.provider not in ("native_sim", "bsim"):
+        if js.job.kind != "test" or js.job.variant_kind == "hardware":
             return 1
         test = p.plan.test_by_id(js.job.test_id or "")
         if test is None or test.runner in ("twister", "command"):

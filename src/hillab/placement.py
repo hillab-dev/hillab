@@ -428,7 +428,9 @@ def container_place(runtime: Any, which: Callable[[str], str | None] | None = No
 
 
 def _engines(engine: str | None) -> tuple[str, ...]:
-    return (engine,) if engine else ("docker", "podman")
+    from hillab.station.container import ENGINES
+
+    return (engine,) if engine else ENGINES
 
 
 @functools.lru_cache(maxsize=8)
@@ -438,8 +440,12 @@ def _engine_arch(engine: str | None, which: Callable[[str], str | None]) -> str 
         cli = which(n)
         if cli is None:
             continue
-        fmt = "{{.Host.Arch}}" if n == "podman" else "{{.Architecture}}"
-        out = _quiet([cli, "info", "--format", fmt])
+        from hillab.station.container import KINDS
+
+        kind = KINDS.get(n)
+        if kind is None:
+            continue
+        out = _quiet([cli, "info", "--format", kind.arch_format])
         if out:
             return norm_arch(out)
     return norm_arch(platform.machine())
@@ -473,20 +479,11 @@ def _quiet(argv: list[str]) -> str | None:
 
 
 def provider_requirements(provider: str | None, target: str | None) -> list[Requirement]:
-    """What a ``runner: hillab`` test's simulator needs (the providers declare it)."""
-    if provider == "native_sim":
-        from hillab.station.providers.native_sim import requirements
+    """What a ``runner: hillab`` test's simulator needs: its provider declares it (``lab``:
+    nothing here, the station's host has it, through its drivers)."""
+    from hillab.station.providers import registry
 
-        return requirements(target)
-    if provider == "bsim":
-        from hillab.station.providers.bsim import requirements
-
-        return requirements(target)
-    if provider == "qemu":
-        from hillab.station.providers.qemu import requirements
-
-        return requirements(target)
-    return []  # lab: the station's host, through its drivers
+    return registry.requirements(provider, target)
 
 
 def job_requirements(job: Any, plan: Any = None) -> list[Requirement]:

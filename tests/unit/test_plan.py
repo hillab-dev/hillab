@@ -102,7 +102,7 @@ def test_qemu_variant_picks_qemu_targets(tmp_path):
         (('toolchain: "zephyr-sdk@0.17.4"', "toolchain: 0.17"), "schema"),
         (("build: app", "build: nope"), "unknown_build"),
         (("emu: { provider: qemu }", "emu: { provider: qemu, bogus: 1 }"), "schema"),
-        (("emu: { provider: qemu }", "emu: { provider: renode }"), "schema"),
+        (("emu: { provider: qemu }", "emu: { provider: renode }"), "unknown_provider"),
         (("board: nrf52840dk }", 'board: nrf52840dk, rev: ">=x1" }'), "selector"),
     ],
 )
@@ -366,6 +366,15 @@ def test_runtime_defaults_and_overrides(tmp_path):
     graph = compile_plan(lp.plan, "manual", None, Filters())
     images = {j.key: j.runtime.image if j.runtime else None for j in graph.jobs}
     assert set(images.values()) == {PINNED}, images
+
+
+def test_runtime_engine_is_one_the_container_module_knows(tmp_path):
+    lp = _runtime_plan(tmp_path, defaults=f"{{ image: {PINNED!r}, engine: podman }}")
+    assert lp.ok and lp.plan is not None
+    lp = _runtime_plan(tmp_path, defaults=f"{{ image: {PINNED!r}, engine: nerdctl }}")
+    assert not lp.ok
+    text = " ".join(d.message for d in lp.diagnostics)
+    assert "unknown container engine 'nerdctl' (known: docker, podman)" in text
 
 
 def test_runtime_images_are_pinned(tmp_path):

@@ -72,6 +72,19 @@ Over the API, `GET /secrets` lists names and bindings, and `PUT` and `DELETE
 /secrets/{project}/{name}` change the store. No route ever returns a value. Secrets defined in
 `config.yaml` are read-only over the API and return 409.
 
+These files are the store's default backend, `files`. Another package can add one, such as a
+vault service, and `secret_store` in `config.yaml` picks it:
+
+```yaml
+secret_store:
+  backend: files      # the default, or another installed backend's name
+  options: {}         # the backend's own settings
+```
+
+Bindings are checked, values delivered and redacted, and deliveries audited the same way
+whatever the backend. [Writing plug-ins](writing-plugins.md#secret-stores) describes what a
+backend must do.
+
 ## How the binding is checked
 
 A job gets a secret only if every one of these holds:
@@ -112,6 +125,7 @@ these diagnoses:
 | `secret_missing` | The secret's variable is unset or its file is gone |
 | `secrets_refused` | The worker refused the values (it sandboxes the job, or runs `--no-secrets`) |
 | `audit_unavailable` | The delivery couldn't be written to the audit log, so nothing was handed over |
+| `secrets_not_configured` | The `secrets` plug-in isn't loaded, for example because `HILLAB_PLUGINS` leaves it out |
 
 ## How secrets are delivered
 
@@ -179,9 +193,9 @@ secret file directories (`hl-secrets-<pid>-*`) of processes that are gone.
 Artifacts are scanned but never changed, because rewriting a binary breaks it. A match adds a
 `secret_in_artifact` note to the record and a `secret.redacted` audit event.
 
-Redaction catches accidents. Test code that has a secret can transform it or send it over the
-network. What limits that is deciding which jobs get which secrets, and reviewing the plans that
-ask for them.
+Redaction catches accidents. Test code that has a secret can still transform it or send it over
+the network, so decide carefully which jobs get which secrets, and review the plans that ask for
+them.
 
 ## The audit log
 

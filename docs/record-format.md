@@ -2,54 +2,53 @@
 
 Every result HIL Lab produces is a plain file you can read, archive or process with your own
 tools. Each attempt at a test or build writes a test record, each run writes a run record, and
-each station keeps a history of what happened to it. The SQLite index (`index.db`) that the CLI,
-API and report query is built from these files, and `hillab index rebuild` recreates it from them
-at any time. The JSON Schemas are in
+each station keeps a history of what happened to it. The index that the CLI, API and report
+query (SQLite's `index.db`, or PostgreSQL) is built from these files, and `hillab index rebuild`
+recreates it from them at any time. The JSON Schemas are in
 [`schemas/`](https://github.com/hillab-dev/hillab/tree/main/schemas).
 
 ## An example
 
-Here is a trimmed `record.json` for an attempt that lost its board partway through. The serial
-port vanished during the `sustained_ping` phase, so the attempt carries a `station` diagnosis and
-its status is `broken`: the lab's problem, not the code's.
+Here is a trimmed `record.json` for an attempt whose board stopped answering partway through. The
+test sends `ping` over the console every 100 ms and expects `pong` within 2 s; one reply was late,
+so the attempt carries a `station` diagnosis and its status is `broken`: the lab's problem, not the
+code's. The job ran again on another station.
 
 ```json
 {
   "schema_version": "2",
   "kind": "test",
-  "test_id": "zephyr-hil-demo/stability",
-  "job_id": "j_01M8YNXVGJ6JZWYMERPDH5M19V",
-  "attempt": 1,
-  "run_id": "r_01M8YNXVGJ6JZWYMERPDH5M19S",
+  "test_id": "hillab-demo/stability",
+  "job_id": "j_01MA5BF9PE7713C851AFHQ5WZC",
+  "attempt": 2,
+  "run_id": "r_01MA5BF938X0RSJWEGAM3H25GJ",
   "variant": "hw",
   "provider": "lab",
-  "runner": "hillab",
-  "dut_id": "probe:000683930094",
-  "station_id": "rpi4/nrf52-b",
+  "runner": "pytest",
+  "dut_id": "probe:000683612121",
+  "station_id": "my-bench/nrf52840dk-a",
   "target": "nrf52840dk/nrf52840",
-  "artifact": "sha256:e2923d82adbcf1acc33069842f4e100919bf2b777ab8d2e4b69910ff77faea7c",
+  "artifact": "sha256:04dd509613d50faae1fd17d2b135dee9439271dbdccf90062664e5e1897b506b",
   "status": "broken",
-  "started_at": "2026-12-03T19:27:01.708Z",
-  "duration_ms": 37716,
+  "started_at": "2026-12-18T19:54:55.991Z",
+  "duration_ms": 64477,
+  "message": "test_stability.py::test_sustained_ping: did not see 'pong' within 2s (console silent while waiting; last output: '\\r\\n')",
   "phases": [
-    { "name": "flash_and_boot", "kind": "setup", "result": "continue", "duration_ms": 17911 },
     {
-      "name": "sustained_ping", "kind": "main", "result": "error", "duration_ms": 12686,
-      "measurements": [
-        { "name": "pongs", "value": null, "validators": [{ "op": "==", "value": 200 }], "outcome": "unset" }
-      ]
-    },
-    { "name": "power_off", "kind": "teardown", "result": "continue", "duration_ms": 3290 }
+      "name": "test_stability.py::test_sustained_ping", "kind": "main", "result": "error",
+      "duration_ms": 56709, "message": "did not see 'pong' within 2s (...)"
+    }
   ],
   "diagnoses": [
     {
-      "code": "device_gone",
+      "code": "console_went_silent",
       "kind": "station",
-      "scope": "bench",
-      "message": "serial port /dev/serial/by-id/usb-SEGGER_J-Link_000683930094-if00 lost: ...",
-      "phase": "sustained_ping"
+      "scope": "board",
+      "message": "did not see 'pong' within 2s (console silent while waiting; last output: '\\r\\n')",
+      "phase": "test_stability.py::test_sustained_ping"
     }
-  ]
+  ],
+  "attachments": ["attachments/console-dut.log", "attachments/driver-actions.log", "attachments/pytest.log"]
 }
 ```
 
@@ -79,7 +78,7 @@ Tests and builds use the same record. `kind` tells them apart.
 
 | Field | Meaning |
 | --- | --- |
-| `schema_version` | `"2"` for records written today; `"1"` for older ones (see [Compatibility](#compatibility)) |
+| `schema_version` | `"2"`, or `"1"` for older records (see [Compatibility](#compatibility)) |
 | `kind` | `test` or `build` |
 | `test_id` | `<plan>/<test>`, or `<plan>/build:<build>` for a build |
 | `job_id`, `attempt`, `run_id` | Which job, which try of it, and which run it belongs to |
@@ -106,7 +105,9 @@ Tests and builds use the same record. `kind` tells them apart.
 
 Each entry in `phases[]` has:
 
-- `name`, and `kind`: `setup`, `main` or `teardown`.
+- `name`, and `kind`: `setup`, `main` or `teardown`. A test kit test names its phases; a pytest
+  test records one `main` phase per test function, named by its node id
+  (`test_stability.py::test_sustained_ping`).
 - `subtest`: the subtest the phase belongs to, such as `wifi`, or `radio/wifi` when subtests are
   nested. It is absent outside subtests.
 - `result`: `continue`, `stop`, `repeat`, `skip`, `fail` or `error`. A phase that returned
@@ -196,7 +197,7 @@ Some events don't change the state, so `from` equals `to`:
 | Kind | When |
 | --- | --- |
 | `hold` | A Linux station is kept for its run's next job (lease reuse). `job_id` is the job that passed |
-| `hold_end` | The hold ended without the next job taking the station. The known-good image is written next |
+| `hold_end` | No next job took the station, so it is no longer kept. The known-good image is written next |
 | `restore` | After an ordinary job, the known-good image is being written back. `job_id` is the job |
 | `known_good` | The known-good image was written back. `detail` is `ok`, the canary's message, or `error: ...` |
 
@@ -215,11 +216,11 @@ Every command's `--json` output has the same envelope:
 
 ## Compatibility
 
-Records written today use `schema_version: "2"`. Version 2 added the fields that track flaky
+This version of HIL Lab writes `schema_version: "2"`. Version 2 added the fields that track flaky
 tests: `flaky_evidence`, `flaky_cases`, `retried_pass`, `muted`, and a station diagnosis's
 `scope`. Every one of them is optional, so version 1 records (`schema_version: "1"`) still load
 as they are. Their new fields take their defaults, and a station diagnosis's scope is worked out
 from its code.
 
 Station histories written before the `hold`, `hold_end`, `restore` and `known_good` events
-existed show a hold only as a reused lease.
+existed show lease reuse only as a reused lease, with no `held` band.

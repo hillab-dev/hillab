@@ -11,20 +11,21 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 
 | Command | What it does |
 | --- | --- |
-| `hillab init [--board B]` | Scaffolds a plan and a sample test, and writes the inventory from the boards it finds on USB |
+| `hillab init [--board B] [--chip C]` | Scaffolds a plan, a sample test and an inventory. On Linux it fills the inventory from the boards it finds on USB |
 | `hillab check [--event E]` | Validates the plan and prints the job graph |
 
 ## Run tests
 
 | Command | What it does |
 | --- | --- |
-| `hillab run [--event E] [--only KIND] [--test T] [--variant V] [--target X] [--station S]` | Runs the plan now, or through the daemon if one is running |
-| `hillab submit --url URL [--test T] [--only KIND] ...` | From a CI job: starts a run on a coordinator and waits for its gates. See [running from your CI](ci-submit.md) |
-| `hillab enqueue <repo> <ref> [--event E]` | Queues a run on the daemon |
+| `hillab run [--event E] [--only KIND] [--test T] [--variant V] [--target X] [--station S]` | Runs the plan now, or through the daemon if one is running. See [exit codes](#hillab-run) |
+| `hillab submit --url URL [--test T] [--only KIND] [--junit PATH] ...` | From a CI job: starts a run on a coordinator and waits for its gates. `--junit` writes its results as JUnit XML. See [running from your CI](ci-submit.md) and [exit codes](#hillab-submit) |
+| `hillab enqueue [repo] [ref] [--event E] [--plan-root DIR]` | Queues a run on the daemon, of a repo's ref or of a plan directory on its host |
 | `hillab status [run-id]` | Shows the queue, stations and recent runs, or one run |
 | `hillab logs <job-id> [-f]` | Shows a job's console and runner logs |
 | `hillab repro <job-id> [--station S]` | Rebuilds a job's commit, reruns it on the same station, and compares the outcome, toolchain and environment |
 | `hillab report [--out DIR]` | Generates the static HTML report |
+| `hillab report --format junit [--run R] [--out DIR] [--url URL]` | Writes one run's results as JUnit XML for CI, from this machine's results or a coordinator's. See [JUnit XML for CI](ci-submit.md#junit) |
 
 ## Read results
 
@@ -40,7 +41,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 
 | Command | What it does |
 | --- | --- |
-| `hillab lab list \| show \| check \| requalify \| drivers` | Lists stations, shows one, runs self-checks, requalifies a quarantined station, or lists installed drivers |
+| `hillab lab list \| show \| check \| requalify` | Lists stations, shows one, runs self-checks, or requalifies a quarantined station |
 | `hillab lab drain \| undrain <station>` | Takes a station out of scheduling once its current job finishes, or puts it back |
 | `hillab lab lease <station\|labels> [--for 30m] [--hold] [--url URL]` | Leases a station and opens a Python shell with its handle, or holds it (`--hold`) for the commands below. With `--url`, leases a coordinator's station from your laptop. See [working from your laptop](remote-access.md) |
 | `hillab lab power\|reset\|console <station>` | Drives a leased station from any terminal: `power on\|off\|cycle`, or a console (press Ctrl-] to leave) |
@@ -50,6 +51,16 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | `hillab agent adopt NAME --token TOKEN` / `disown NAME` | On the coordinator: binds an agent's name to the token allowed to register it, or releases it |
 | `hillab netns install \| uninstall \| check` | Installs the helper behind simulated IP networks for `native_sim` topologies (needs sudo) |
 
+## See what's installed
+
+| Command | What it does |
+| --- | --- |
+| `hillab extensions [--home H]` | Lists every extension installed here: drivers, runners, providers, build systems, plug-ins, kinds and backends. Each shows its API version and the package it comes from. Plug-ins show whether the home's `config.yaml` makes them active, and anything that didn't load is listed with the reason. See [seeing what is installed](extending.md#seeing-what-is-installed) |
+| `hillab lab drivers` | Lists the drivers only, by slot, with their maturity and package, and any that didn't load |
+
+`hillab lab drivers` shows the same drivers as `hillab extensions`, without the API version. Use
+`hillab extensions` to check a new package of any kind.
+
 ## Run the coordinator
 
 | Command | What it does |
@@ -58,9 +69,11 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | `hillab health [--ready] [--url URL]` | Exits 0 if the daemon is healthy, or ready. For probes and containers |
 | `hillab token create \| list \| revoke` | Manages API tokens for the daemon's TCP listener |
 | `hillab githook [--install BARE_REPO]` | Prints or installs a `post-receive` hook that queues pushes |
-| `hillab env show \| list \| diff A B \| adopt PATH \| forget PATH \| prune` | Manages build environments: what a project's builds resolve to on this machine, what changed between two (by key or run id), registering an existing workspace, and deleting built ones unused for 90 days |
-| `hillab index rebuild` | Rebuilds the index from `results/` and the audit log |
-| `hillab mcp [--url URL]` | Serves an MCP server over stdio, so an agent can start runs, read records and hold leases. See [MCP](mcp.md) |
+| `hillab env show \| list \| diff A B \| adopt PATH \| forget PATH \| prune` | Manages build environments: what a project's builds resolve to on this machine, what changed between two (by key or run id), registering an existing workspace or forgetting it, and deleting built ones unused for 90 days (`environments.keep_days`) |
+| `hillab index rebuild [--check]` | Rebuilds the index from `results/` and the audit log. `--check` compares counts and changes nothing. See [storage and backups](storage.md) |
+| `hillab backup [-o FILE\|-] [--with-artifacts] [--no-secrets]` | Writes a tar.gz of everything the home must keep, while the daemon runs. See [backups](storage.md#backups) |
+| `hillab restore FILE [--force]` | Restores a backup into an empty home and index, then checks, rebuilds and verifies it. See [restore](storage.md#restore) |
+| `hillab mcp [--url URL]` | Serves an MCP server over stdio, so an AI assistant can start runs, read records and hold leases. See [AI assistants (MCP)](mcp.md) |
 
 ## The optional service layer
 
@@ -71,10 +84,39 @@ These commands do nothing until their feature is configured. See
 | --- | --- |
 | `hillab worker --coordinator URL [--sandbox podman]` | Runs builds, simulations and test code for a coordinator, with untrusted code in a rootless container |
 | `hillab approve <sha>` | Lets a fork pull request's commit run on hardware, after you've reviewed it |
-| `hillab login \| logout \| whoami [--url URL]` | Logs in to a coordinator through its OIDC provider, and shows who it thinks you are. See [logging in and roles](identity.md) |
+| `hillab login \| logout \| whoami [--url URL]` | Logs in to a coordinator through its identity provider (GitHub or OIDC), and shows who it thinks you are. See [logging in and roles](identity.md) |
 | `hillab session list \| revoke` | Lists or revokes people's sessions on a coordinator (admins only) |
-| `hillab secret set \| list \| rm` | Manages secrets for trusted runs, bound to events and trust levels. See [secrets](secrets.md) |
-| `hillab audit [--since 7d] [--kind K] ...` | Shows the audit log: who did what |
+| `hillab secret set \| list \| rm` | Manages secrets for trusted runs, bound to refs and events. See [secrets](secrets.md) |
+| `hillab audit [--since 7d] [--kind K] ...` | Shows the audit log: who did what. See [the audit log](audit-log.md) |
+| `hillab audit verify \| reconcile` | Checks the audit log's hash chain, or matches the log against the results tree. Exits 1 on a break or a mismatch |
 | `hillab store status \| pull` | Shows the production store's status, and restores runs from the S3 mirror |
-| `hillab backup [-o FILE\|-] [--no-secrets]` | Writes a tar.gz of everything the home must keep, while the daemon runs. See [backups](deploying.md#backups) |
-| `hillab restore FILE [--force]` | Restores a backup into an empty home and index, then checks, rebuilds and verifies it |
+
+## Exit codes
+
+Every command exits 0 when it succeeds and 2 for a usage error, such as an unknown option. The
+two commands that start runs also use the exit code for the run's result, so a script or a CI
+job can act on it.
+
+### `hillab run`
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The run passed |
+| `1` | The run failed: at least one test failed because of the code or the test |
+| `2` | The run never started: a usage error, a plan that doesn't load, or a run that ended in `error` |
+| `3` | The run is incomplete: the only failures were the lab's, so it proves nothing either way |
+
+### `hillab submit`
+
+The same codes, with one more for a run that has no result yet:
+
+| Code | Meaning |
+| --- | --- |
+| `0` | The run passed. Also what `--no-wait` exits with once the run is queued |
+| `1` | The run failed: a test or a gate failed |
+| `2` | The run ended in `error` (the commit couldn't be fetched, the plan is invalid), or a usage error: no credentials, a token without the needed scope, or a repo the coordinator doesn't have |
+| `3` | The run is incomplete: the only failures were the lab's |
+| `4` | No result yet: `--timeout` ran out, the coordinator couldn't be reached, or the run waits for approval. The run itself carries on |
+
+[Running from your CI](ci-submit.md#exit-codes) explains how `hillab submit`
+waits.

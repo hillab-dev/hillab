@@ -74,7 +74,7 @@ def lab_list(inventory: InvOpt = None, home: HomeOpt = None, json_out: JsonOpt =
 
 @lab_app.command("drivers")
 def lab_drivers(json_out: JsonOpt = False) -> None:
-    """The drivers installed here, HIL Lab's own and other packages' (decision 0021)."""
+    """The drivers installed here, HIL Lab's own and other packages'."""
     from hillab.station.drivers import registry
 
     rows = [

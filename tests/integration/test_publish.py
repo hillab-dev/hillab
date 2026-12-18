@@ -256,6 +256,53 @@ def test_quarantine_goes_to_chat(project, home, fake_lab):
     assert "hillab lab requalify fake-bench/nrf-a" in msg.body["text"]
 
 
+def test_rooms_get_the_run_and_station_events_they_list(home):
+    """A room listening for every run gets one message per run (main_fixed over run_passed);
+    the default room still hears nothing of a pass. Station events go only where listed."""
+    from hillab.integrations.publish import Publisher
+
+    cfg = Config(
+        repos=[RepoConfig(url=REPO)],
+        notify=[
+            NotifyConfig(url="env:SLACK_URL_TEST"),
+            NotifyConfig(
+                kind="matrix",
+                url="https://matrix.example/hook",
+                events=["main_fixed", "run_passed", "run_incomplete", "suspect", "drained"],
+            ),
+        ],
+    )
+    http = Replay().on("POST", r"hooks\.slack\.com", 200, "ok").on("POST", "matrix", 200, "ok")
+    pub = Publisher(home, cfg, http)
+    run = RunRecord(
+        run_id="r_01PASS",
+        project="fw",
+        repo=REPO,
+        commit=SHA,
+        ref="main",
+        event="push",
+        outcome="passed",
+    )
+    pub.finished(run, previous_outcome="failed")
+    pub.finished(run, previous_outcome="passed")
+    pub.finished(run.model_copy(update={"outcome": "incomplete"}))
+    pub.station("lab/nrf-a", "suspect", "its agent is unreachable")
+    pub.station("lab/nrf-a", "drained", "")
+    pub.station("lab/nrf-a", "quarantined", "power_failed")
+    assert not pub.errors, pub.errors
+    to_slack = [c.body["text"] for c in http.sent("POST", "slack")]
+    to_matrix = [c.body["text"] for c in http.sent("POST", "matrix")]
+    assert len(to_slack) == 2  # the quarantine and the pass after a failure
+    assert "passes again" in to_slack[0] and "quarantined: power_failed" in to_slack[1]
+    assert len(to_matrix) == 5
+    assert "passes again" in to_matrix[0] and "passed (run" in to_matrix[1]
+    assert "incomplete" in to_matrix[2]
+    assert to_matrix[3].startswith("station **lab/nrf-a** suspect: its agent is unreachable.")
+    assert to_matrix[4] == (
+        "station **lab/nrf-a** drained. It takes no jobs until `hillab lab undrain lab/nrf-a`."
+    )
+
+
 def test_an_unreachable_forge_is_tried_once_per_publish(home):
     from hillab.integrations.publish import Publisher
 

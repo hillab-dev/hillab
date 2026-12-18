@@ -55,7 +55,10 @@ Tests from untrusted and approved runs run only in a sandbox, on a worker starte
 `--sandbox podman` (or rootless `docker`). Each attempt gets a container of its own with:
 
 - no network, no capabilities, a read-only root, no secrets and no home directory;
-- limits on CPU, memory and processes, set with `sandbox:` in the worker's `config.yaml`.
+- limits on CPU, memory and processes.
+
+[The sandbox](remote-agent.md#the-sandbox) covers setting up a sandboxed worker and its
+`sandbox:` settings.
 
 The container's one way out is a socket to the coordinator's station proxy for its own attempt.
 Through it, the test reaches the boards it leased and nothing else, and it never holds a token.
@@ -69,9 +72,7 @@ never run on the coordinator. Boards an untrusted test uses must be behind an ag
 
 ### Builds run in a sandbox
 
-Untrusted builds also run in a sandbox, on a sandboxed worker that offers the build's system
-(`--builds zephyr`, `esp-idf`, `command`, ...). The container image is the build's runtime
-image, or the worker's image for that system (`sandbox.images`), or `sandbox.default_image`.
+Untrusted builds also run in a sandbox, on a sandboxed worker that offers the build's system.
 The same limits apply. The source and the west workspace are mounted read-only, and the build
 directory is the only writable mount. An untrusted run never builds on the coordinator.
 
@@ -104,9 +105,10 @@ workspace is used.
 ## Environment variables
 
 Every run loses the daemon's own secrets. These are the variables `config.yaml` reads with
-`env:NAME` (forge tokens, chat webhook URLs, webhook secrets), `HILLAB_INDEX_URL` (which can
-hold a database password) and `HILLAB_AGENT_TOKEN` (an agent's or worker's own token). Builds
-and tests never need them.
+`env:NAME` (forge tokens, chat webhook URLs, webhook secrets, login providers' client secrets,
+and the values of `secrets:`, which a job gets only through its binding), `HILLAB_INDEX_URL`
+(which can hold a database password) and `HILLAB_AGENT_TOKEN` (an agent's or worker's own
+token). Builds and tests never need them.
 
 Untrusted and approved runs get an allowlist only: `PATH`, `HOME`, locale, `ZEPHYR_*`, `IDF_*`,
 toolchain paths, `HILLAB_*` and whatever `trust.env_allow` adds. After that, anything named like
@@ -139,13 +141,13 @@ After every job and lease, stations with a canary are reflashed with it
 
 The API listens on a Unix socket readable only by its owner (mode 0600). The TCP listener
 (`api.listen`) is off by default. When it's on, a request needs either a token or a person's
-login session. Tokens are created with `hillab token` and stored hashed in `tokens.json` (mode
-0600). Their scopes are `read`, `submit`, `lab`, `agent` and `admin`. The `lab` scope covers
-requalify, drain, leases, overrides, approvals and repro. The routes that answer without a
-token are listed in [Deploying](deploying.md).
+login session. Tokens are stored hashed in `tokens.json` (mode 0600), and each has scopes that
+limit what it can do ([the API, tokens and TLS](operating.md#the-api-tokens-and-tls)). The routes
+that answer without a token are listed in
+[exposing the whole API](deploying.md#exposing-the-whole-api).
 
-The API speaks plain HTTP. If it's reachable from outside the host, put a reverse proxy such as
-Caddy in front of it for TLS.
+The API speaks plain HTTP. If it's reachable from outside the host, put a TLS reverse proxy in
+front of it ([HTTPS and webhooks](deploying.md#https-and-webhooks)).
 
 Over TCP, a run can only be of a repo in `config.yaml`, never a URL or local path the caller
 names, since either would be code the daemon runs.
@@ -167,7 +169,7 @@ unless you pass `--no-secrets`. Encrypt it before it leaves the machine, for exa
 or `gpg`. A backup never holds the index.
 
 A restore refuses links, absolute names, `..` and devices in the archive, and checks every
-file's hash before anything moves into place. See [Deploying](deploying.md).
+file's hash before anything moves into place. See [storage and backups](storage.md).
 
 ## People, sessions and the audit log
 
@@ -195,9 +197,10 @@ secrets, and review. See [Secrets for trusted runs](secrets.md).
 
 ### The audit log
 
-The audit log records approvals, overrides, drains, tokens, secrets and logins. The events that
-matter fail closed: if they can't be recorded, the action doesn't happen. An approval or
-override is recorded with the run's labs, so an admin of any of those labs can read it.
+The [audit log](audit-log.md) records approvals, overrides, drains, tokens, secrets and logins.
+The required events fail closed: if they can't be recorded, the action doesn't happen. An
+approval or override is recorded with the run's labs, so an admin of any of those labs can read
+it.
 
 The log's hash chain detects an edited or truncated log. The daemon's own Unix user can still
 rewrite all of it, so copy `audit/` off the machine if that matters to you.
@@ -218,12 +221,10 @@ trusts only 127.0.0.1 and ::1.
 An `agent` token can register stations and do nothing else. The coordinator keeps each agent's
 key in `<home>/agents/*.yaml` (mode 0600).
 
-An agent's or worker's name belongs to the token that first registered it
-(`<home>/agents/<name>.owner.json`), and no other token can take it over. A name the coordinator
-already knows but that has no owner, such as one registered over the Unix socket or by an older
-version, is refused to every token until an operator runs
-`hillab agent adopt NAME --token TOKEN` on the coordinator. `hillab agent disown NAME` unbinds
-a name. Both commands are audited.
+An agent's or worker's name belongs to the token that first registered it, so another token,
+even another agent's, can't take over its stations. A name with no owner is refused to every
+token until an operator binds it on the coordinator, over the Unix socket only
+([agent names and their tokens](remote-agent.md#agent-names-and-their-tokens)).
 
 A worker with a restricted token takes only the work that token may act for. With `projects`,
 that's those projects' runs. With `labs`, it's tests on those labs' stations, plus builds and
@@ -250,7 +251,7 @@ Forge tokens (`repos[].forge.token`) need only the permissions HIL Lab uses:
 | Forgejo/Gitea | `write:repository` and `write:issue` |
 
 PR comments are posted as the token's owner, so that account appears on every PR. Use a bot
-account to keep your own name off them. GitHub App support isn't built yet.
+account to keep your own name off them. HIL Lab can't post as a GitHub App.
 
 Chat webhook URLs are secrets too: anyone who has one can post.
 

@@ -217,3 +217,49 @@ def test_podman_image_ids_are_bare_hex(tmp_path):
     exe.chmod(0o755)
     eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"podman": str(exe)}.get)
     assert eng._image_id("hillab-runtime:x") == "sha256:" + "c" * 64
+
+
+def test_what_differs_between_engines_is_in_one_class_each(monkeypatch):
+    """Adding an engine with Docker's command line is one class in KINDS: its name is looked
+    for on PATH, and its own formats are used."""
+    from hillab.station import container
+
+    assert container.ENGINES == ("docker", "podman")  # the order they're looked for
+    docker, podman = container.KINDS["docker"], container.KINDS["podman"]
+    assert docker.is_rootless('["name=seccomp","name=rootless"]')
+    assert not docker.is_rootless('["name=seccomp"]')
+    assert podman.is_rootless("true\n") and not podman.is_rootless("false")
+    assert docker.registry_config_argv("/x/docker", "img")[:3] == [
+        "/x/docker",
+        "buildx",
+        "imagetools",
+    ]  # type: ignore[index]
+    assert podman.registry_config_argv("/x/podman", "img") is None
+
+    class Nerdctl(container.Docker):
+        name = "nerdctl"
+        rootless_format = "{{.Rootless}}"
+
+    with pytest.raises(ValueError, match=r"known: docker, podman"):
+        ContainerRuntime(image=IMAGE, engine="nerdctl")
+    kinds = {**container.KINDS, "nerdctl": Nerdctl()}
+    monkeypatch.setattr(container, "KINDS", kinds)
+    monkeypatch.setattr(container, "ENGINES", tuple(kinds))
+    assert ContainerRuntime(image=IMAGE, engine="nerdctl").engine == "nerdctl"  # the plan's too
+    eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"nerdctl": "/x/nerdctl"}.get)
+    eng._rootless = False  # not probed: /x/nerdctl doesn't exist (Linux asks the engine)
+    assert (eng.name, eng.kind.rootless_format) == ("nerdctl", "{{.Rootless}}")
+    assert eng.run_argv(["true"])[:3] == ["/x/nerdctl", "run", "--rm"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a shell-script engine")
+def test_rootless_is_asked_in_each_engines_format(tmp_path):
+    for name, fmt in (
+        ("docker", "{{json .SecurityOptions}}"),
+        ("podman", "{{.Host.Security.Rootless}}"),
+    ):
+        exe = tmp_path / name
+        exe.write_text(f"#!/bin/sh\n[ \"$3\" = '{fmt}' ] && echo true\n")
+        exe.chmod(0o755)
+        eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={name: str(exe)}.get)
+        assert eng.rootless, name
