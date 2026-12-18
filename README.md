@@ -33,8 +33,8 @@ simulator, and a test can drive several boards or simulated nodes at once.
 ### Real hardware, real interfaces
 
 HIL Lab switches USB power, opens serial consoles, and flashes through west, pyOCD, esptool
-and i.MX recovery. Tests can read GPIO lines and current meters, timed next to the board.
-Bench hosts connect out to the coordinator, so a lab behind NAT or a firewall needs no inbound
+and i.MX recovery. Tests can read GPIO lines and current meters, timed on the host the board
+is plugged into, not across the network. Bench hosts connect out to the coordinator, so a lab behind NAT or a firewall needs no inbound
 access. Drivers for other equipment can come from any installed Python package.
 
 ### Your code or the lab

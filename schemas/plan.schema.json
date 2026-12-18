@@ -1150,18 +1150,6 @@
           "default": null,
           "title": "Impairments"
         },
-        "machine": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Machine"
-        },
         "params": {
           "patternProperties": {
             "^[A-Za-z_][A-Za-z0-9_]*$": {

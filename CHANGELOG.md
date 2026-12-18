@@ -90,6 +90,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- A plan variant no longer takes `machine:`. Nothing read it; a plan that sets it now fails
+  `hillab check` with an unknown key. A Yocto build's `machine:` is unchanged.
 - Every active plug-in with a `publisher` now publishes a run, where before only the first one
   did. One that fails doesn't stop the others, and its error is reported with theirs.
 - Each driver slot is one entry in a table in `hillab.station.drivers.slots`, which the driver
@@ -130,7 +132,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   lookup order, `*.yml` files, `schema_version` and canary timeout; how a plug-in's
   single-answer hooks pick an answer; and exit code 2 of `hillab submit`. The glossary gains
   entries for build systems and extensions. The HTTP API reference and `--help` texts no longer
-  cite internal design notes.
+  cite internal design notes. The record format's example is a real pytest record; the fair-share
+  order says that station time counts per `share`; the dashboard lists the `measuring` link
+  state.
 - A new page, "Extending HIL Lab" (Reference), covers the three kinds of extension, how
   HIL Lab finds and loads them, the API version, plug-in hooks, `HILLAB_PLUGINS` and
   `hillab extensions`.

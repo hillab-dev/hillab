@@ -301,7 +301,6 @@ class Variant(StrictModel):
     seed: int | None = None
     # bsim's simulated time; the same as `with: { sim_length: ... }`, kept for older plans
     sim_length: Duration | None = None
-    machine: str | None = None
     # Overrides the topology medium's impairments (e.g. a lossy nightly variant).
     impairments: list[Impairment] | None = None
     runtime: RuntimeSpec | None = None  # default: defaults.runtime

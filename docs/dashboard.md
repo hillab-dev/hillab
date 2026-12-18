@@ -73,6 +73,7 @@ An agent's health is its link's health:
 | good | round trip under 100 ms, jitter under 50 ms, loss under 1% |
 | fair | between good and poor |
 | poor | round trip 300 ms, jitter 150 ms or loss 5%, or worse |
+| measuring | connected, no round trip measured yet |
 | lost | no contact |
 
 Jobs that an agent's link broke count against the agent, not its stations.

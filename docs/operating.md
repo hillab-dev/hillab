@@ -328,10 +328,10 @@ hillab token revoke <id-or-name>
 | Scope | For |
 | --- | --- |
 | `read` | Dashboards, and `hillab mcp` reading results |
-| `submit` | CI starting runs (only of repos in `config.yaml`) |
+| `submit` | CI starting runs (only of repos in `config.yaml`) and cancelling them |
 | `lab` | Leases, drain, requalify, repro, overrides, approvals |
-| `agent` | A bench host's `hillab agent` |
-| `admin` | Everything |
+| `agent` | A bench host's `hillab agent`, or a `hillab worker` |
+| `admin` | Everything, including the audit log, secrets, the store and shutting the daemon down |
 
 The [API reference](api.md) lists every call and the scope it needs. It points elsewhere for the
 dashboard's pages, the agents' tunnel and the station proxy. People can also log in with
@@ -427,7 +427,7 @@ When a station is free, the daemon picks among the jobs waiting for it in this o
 
 1. The higher class.
 2. A project the lab lists in `own_projects`.
-3. The project with the least station time on that lab.
+3. The project with the least station time on that lab, for its `share`.
 4. The oldest job.
 
 A job that needs several stations (a multi-node topology) takes them all at once, and only if
@@ -437,9 +437,12 @@ station it failed on while another matching station can still free up.
 When a run slot is free (`daemon --max-runs`), the order is:
 
 1. The higher class.
-2. The project with the fewest running runs.
-3. The least station time across all labs.
+2. The project with the fewest running runs, for its `share`.
+3. The least station time across all labs, for its `share`.
 4. The oldest run.
+
+"For its `share`" means divided by the project's `share:` weight (1 unless its repo sets one), so
+a project with `share: 2` can use twice the station time before it goes behind another.
 
 Nothing is preempted: a job keeps its station until it ends. Station time counts from when a
 job takes a station until the station is free again, including time it's held for lease reuse.
