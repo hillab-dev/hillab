@@ -37,13 +37,13 @@ class CMake(BaseBuildSystem):
     default_artifacts = ("*.elf", "*.bin", "*.hex")
     Settings = CMakeSettings
 
-    def command(self, build, target, build_dir, source,
-                plan_root=None, workspace=None, settings=None):
+    def command(
+        self, build, target, build_dir, source, plan_root=None, workspace=None, settings=None
+    ):
         script = (
             f'cmake -S "{source}" -B "{build_dir}" --preset {settings.preset} '
-            f'-DBOARD={target} {" ".join(build.extra_args)} && '
-            f'cmake --build "{build_dir}"'
-            + (f" -j {settings.jobs}" if settings.jobs else "")
+            f"-DBOARD={target} {' '.join(build.extra_args)} && "
+            f'cmake --build "{build_dir}"' + (f" -j {settings.jobs}" if settings.jobs else "")
         )
         return ["sh", "-c", script]
 
