@@ -148,6 +148,9 @@
 .md-typeset h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: var(--space-2xl) 0 var(--space-sm); }
 .md-typeset h4, .md-typeset h5, .md-typeset h6 { font: 700 15px/1.4 var(--font-text); letter-spacing: 0; margin: var(--space-xl) 0 var(--space-xs); }
 .md-typeset .headerlink { color: var(--ink-muted); }
+/* Definition lists (the glossary): the term in the text face, bold; its definition indented below. */
+.md-typeset dt { font: 700 15px/1.4 var(--font-text); color: var(--ink); margin-top: var(--space-lg); }
+.md-typeset dd { margin-top: var(--space-xs); margin-bottom: 0; }
 .md-typeset .headerlink:hover, .md-typeset .headerlink:focus { color: var(--on-aisle); background: var(--aisle); }
 
 /* The home page's title is the wordmark itself (the logo files, never live text). */

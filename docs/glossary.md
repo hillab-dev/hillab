@@ -1,0 +1,329 @@
+# Glossary
+
+The terms HIL Lab uses, grouped by topic. [How HIL Lab works](concepts.md) explains how the
+main ones fit together. If you know Jumpstarter, Labgrid, OpenHTF or Allure, see
+[coming from other tools](concept-mapping.md) as well.
+
+## Projects and plans
+
+Project
+:   A repo listed under `repos:` in the coordinator's `config.yaml`. History, roles, secrets
+    and fair share are all kept per project.
+
+Plan
+:   `hillab.yaml` at the root of a repo. It says what to build, which tests to run, what
+    hardware each test needs, the limits and gates, and which tests each event runs. It never
+    names a lab, a station or a serial number. See [plan format](plan-format.md).
+
+Build
+:   A plan entry that produces an artifact for one or more targets, with `west`, `idf.py`, kas
+    or a command of your own.
+
+Target
+:   What a build is for, in its build system's terms: a Zephyr board such as
+    `nrf52840dk/nrf52840`, an ESP-IDF chip such as `esp32c3`, or a Yocto `MACHINE`.
+
+Artifact
+:   A build's output, stored by content hash, with its provenance: the commit, the toolchain and
+    tool versions, and the build flags.
+
+Variant
+:   One way to run a test, such as `hw` on lab hardware, `emu` under QEMU or `sim` on a host
+    simulator. Each variant has a kind, `host`, `emulated` or `hardware`, which you can filter
+    on with `hillab run --only`.
+
+Provider
+:   What runs a variant: `lab` (real stations), `qemu`, `native_sim` or `bsim` (BabbleSim).
+
+Selector
+:   The labels a test requires of a station, such as `board: nrf52840dk` or `radio: ble`.
+    Selectors can compare revisions.
+
+Topology
+:   The nodes a multi-node test needs, by role, and the medium that connects them. See
+    [simulation and multi-node tests](simulation.md).
+
+Node
+:   One role in a topology, such as `client` or `server`. A node is a lab station or a
+    simulated instance. In a test, `dut` is the main node and `node(role)` gives you the others.
+
+Medium
+:   What connects the nodes of a topology: `ble`, `ip`, `ethernet`, or nothing.
+
+Seed
+:   The random seed of a simulated run. It's recorded so the run can be replayed exactly.
+
+Event
+:   What starts a run and decides which tests it selects: `push`, `pr`, `tag`, `manual`,
+    `submit`, or a named schedule such as `nightly` with a `cron` expression.
+
+Gate
+:   A rule over a run's results, such as "these tests pass" or "ROM grows by less than 1%". A
+    gate is `passed`, `failed`, or `unknown` when the lab kept a job in its scope from
+    finishing.
+
+Baseline
+:   The earlier run a gate compares against: for a pull request, the last run on the merge
+    base; for a push, the last run on the same branch.
+
+Known issue
+:   A plan entry that mutes failures matching a test or diagnosis, with an owner and an expiry
+    date at most 90 days ahead. A muted test still runs, and its failures are still recorded.
+    See [flaky tests](flaky-tests.md).
+
+Environment
+:   The toolchain and workspace a build resolves to on a given machine, identified by a key.
+    `hillab env` shows and manages them.
+
+## Runs and results
+
+Run
+:   One execution of a plan for one commit and one event. A run is made of jobs.
+
+Job
+:   One unit of scheduled work: a build, or one variant of one test on one target.
+
+Attempt
+:   One try at a job. A job whose attempt failed because of the lab gets another attempt, on a
+    different station when one matches. Every attempt keeps its own record, and the job's
+    status is that of its last attempt.
+
+Retry
+:   Another attempt at a job. HIL Lab retries `broken` jobs with a station diagnosis on its
+    own. It retries `failed` jobs only when the test sets `retries`.
+
+Diagnosis
+:   A code attached to a failure that says what went wrong, such as `flash_failed`,
+    `device_gone` or `console_silent`. Its kind decides the status: `station` (the lab's fault,
+    so `broken`), `code` (your code's fault, so `failed`), `test` (the test is wrong, so
+    `broken`) or `info` (context only). Drivers raise them, and projects can add their own
+    diagnosers.
+
+Diagnosis scope
+:   Which part of a station a station diagnosis blames: `board` (the device), `bench` (power,
+    hub, cable or tools) or `link` (the network to the station's agent). Only `board` and
+    `bench` faults count against the station's health; `link` faults count against the agent.
+
+Test record
+:   The JSON record of one attempt: phases, measurements, diagnoses, attachments, the station it
+    ran on and its environment. See [record format](record-format.md).
+
+Run record
+:   The JSON record of a run: its commit, event, trust, jobs, gates and outcome.
+
+Index
+:   The database (SQLite, or PostgreSQL for larger setups) the coordinator builds from the
+    records, for history and queries. `hillab index rebuild` recreates it from `results/`.
+
+Report
+:   The static HTML report that `hillab report` generates from the records. It works offline
+    and from a CI artifact.
+
+Flaky
+:   A test that both passed and failed on the same code within the plan's window. A test that
+    failed and then passed on a retry is flaky too, and is also marked `retried_pass`.
+
+Muted
+:   A failure that matches a known issue. It's recorded and shown, but gates don't count it.
+
+Override
+:   `hillab override`: publishing an `incomplete` run as passed, with a reason and your name.
+    Allowed only when every failure has a station diagnosis.
+
+Triage link
+:   `hillab triage link`: a note that shows a known problem, such as an issue URL, next to
+    failures that match a diagnosis code or test. Unlike a known issue, it doesn't mute anything.
+
+Repro
+:   `hillab repro`: rebuilding a job's commit and rerunning it on the same station, to see
+    whether the outcome repeats and whether the toolchain or environment changed.
+
+## Tests
+
+Test
+:   A plan entry naming the code to run, the runner, its variants and its limits. With the
+    pytest runner, each pytest test becomes a phase of the record.
+
+Runner
+:   What executes a test: `pytest`, `hillab` (the test kit), `twister`, `ptest`, `oeqa` or
+    `command`. Other packages can add runners.
+
+Test kit
+:   HIL Lab's own test library (`runner: hillab`), with phases, declared measurements and
+    phase results, for tests written without pytest. See
+    [writing a hardware test](writing-tests.md).
+
+Phase
+:   One step of a test record. A pytest test is one phase. In the test kit, a phase has a kind
+    (`setup`, `teardown` or a test step) and returns a phase result.
+
+Subtest
+:   Part of a test reported as its own case. A failure inside a subtest fails it and the test,
+    and the test carries on.
+
+Measurement
+:   A value a test records, with a unit and limits: a boot time, an idle current, an RSSI.
+    Values are stored in SI base units. A measurement can have dimensions, with one value per
+    point (such as per channel).
+
+Limit
+:   The bounds a measurement must stay within: `min`, `max`, `equals` or `matches`. Marginal
+    limits mark a value that passes but is close. Limits in the plan replace the test's own.
+
+Monitor
+:   A measurement sampled repeatedly while a block of a test runs. Every sample is judged
+    against the limits, and the series is attached as a CSV file.
+
+Attachment
+:   A file stored with a test record: a console log, a meter's samples, or anything the test
+    attaches with `attach()`.
+
+Fixture
+:   A pytest fixture HIL Lab provides under `hillab run`, such as `dut`, `measure` or `monitor`.
+
+## Stations and labs
+
+Station
+:   A schedulable fixture: one or more boards plus the power switch, console, probe and
+    instruments wired to them, served by one host.
+
+DUT
+:   The device under test: the board a test runs on. In a test, the `dut` fixture.
+
+Inventory
+:   The YAML files in `lab/` that describe a host's stations: their boards, drivers, labels and
+    canaries. It belongs to whoever runs the hardware. See [inventory format](inventory-format.md).
+
+Lab
+:   A group of stations, usually at one site, with an owner who decides which projects may use
+    them.
+
+Label
+:   A key and value used to match stations to tests, such as `board: nrf52840dk`. Set on a
+    station or a device; some are added automatically, such as `target` and `lab`.
+
+Driver
+:   Code that gives HIL Lab one capability of a bench device. Drivers come from HIL Lab or from
+    any installed Python package. See [writing drivers](writing-drivers.md).
+
+Slot
+:   The capability a driver fills: `power`, `flash`, `console`, `gpio`, `meter`, or a general
+    `instrument`.
+
+Instrument
+:   A device on a station that isn't under test: a current meter, a relay, a BLE peer.
+
+Canary
+:   A known-good image for a station, and the check that flashes it and expects its banner. A
+    station runs its canary when it's suspect, and during requalification.
+
+Requalify
+:   `hillab lab requalify`: running repeated flash, power-cycle and canary cycles that must all
+    pass before a quarantined station returns to `ready`.
+
+Lease
+:   Exclusive, time-limited use of a station, kept alive by heartbeats. Jobs take leases, and so
+    do people with `hillab lab lease`. Every lease ends with the station being reset.
+
+Hold
+:   A lease a person keeps open with `hillab lab lease --hold`, so other commands such as
+    `hillab lab console` can drive the station. See [working from your laptop](remote-access.md).
+
+Drain
+:   `hillab lab drain`: taking a station out of scheduling on purpose, after its current job.
+    `hillab lab undrain` puts it back.
+
+## The coordinator and access
+
+Coordinator
+:   The machine running `hillab daemon`. It holds the queue, schedules jobs, keeps the records,
+    and serves the API, the report and the dashboard.
+
+Daemon
+:   `hillab daemon`, the coordinator's process. While one is running, `hillab run` on the same
+    machine hands its work to it.
+
+Home
+:   The coordinator's data directory, `~/.local/share/hillab` by default or `$HILLAB_HOME`. It
+    holds `config.yaml`, `results/`, the index and the audit log.
+
+Agent
+:   `hillab agent`, running on a bench host. It serves that host's stations to a coordinator
+    over a connection the agent opens, so the bench needs no inbound access. See
+    [remote stations](remote-agent.md).
+
+Worker
+:   `hillab worker`. It runs builds, simulations and test code for a coordinator, with
+    untrusted code in a sandbox.
+
+Sandbox
+:   A rootless container (Podman or Docker) that a worker runs untrusted code in, one per job.
+
+Fair share
+:   How a coordinator divides its stations between projects when they compete for them.
+
+Token
+:   A credential for machines and CI to use a coordinator's API, with scopes: `read`, `submit`,
+    `lab`, `agent` and `admin`. `hillab token create` makes one.
+
+Session
+:   What a person gets by logging in with `hillab login` or in a browser. See
+    [logging in and roles](identity.md).
+
+Role
+:   What a person may do in a project (`viewer`, `developer` or `maintainer`, each including
+    the one before) or in a lab (`lab-admin`). Admins may do everything.
+
+Trust
+:   Whether a run's code may touch hardware and secrets. `trusted` runs come from the repo's
+    own branches and tags, or from people with write access. `untrusted` runs come from other
+    people's forks, and wait for a maintainer. An untrusted commit a maintainer has reviewed is
+    `approved`. See [security](security.md).
+
+Secret
+:   A named value, such as a signing key, that HIL Lab hands only to trusted runs it's bound to.
+    See [secrets](secrets.md).
+
+Audit log
+:   The coordinator's record of who did what: approvals, overrides, drains, tokens, logins and
+    secrets.
+
+## Status words
+
+These words mean the same thing everywhere: in the CLI, the report, the dashboard, the API and
+commit statuses.
+
+### Jobs and attempts
+
+| Status | Meaning |
+| --- | --- |
+| `passed` | It passed |
+| `failed` | Your code or your test is wrong |
+| `broken` | The lab failed, or the test itself is wrong. The result says nothing about your code |
+| `skipped` | It didn't run |
+| `queued` | Waiting to start |
+| `running` | Running now |
+
+### Runs
+
+| Outcome | Meaning |
+| --- | --- |
+| `passed` | Every gate passed |
+| `failed` | At least one gate failed |
+| `incomplete` | Nothing failed, but the lab kept some job from finishing, so at least one gate is `unknown`. Published to forges as pending |
+| `awaiting_approval` | An untrusted run waiting for a maintainer to approve its commit |
+| `queued`, `running` | Not finished yet |
+| `error` | The run never started |
+
+### Stations
+
+| State | Meaning |
+| --- | --- |
+| `ready` | Available for jobs |
+| `leased` | Running a job, or held by a person |
+| `resetting` | Being returned to a known state after a lease |
+| `held` | A Linux station kept for its run's next job, so it doesn't have to be rewritten and rebooted |
+| `restoring` | Having its known-good image written back |
+| `suspect` | Failed with a station diagnosis or a failed reset; waiting for its canary |
+| `quarantined` | Out of scheduling until someone requalifies it |
+| `drained` | Taken out of scheduling on purpose |

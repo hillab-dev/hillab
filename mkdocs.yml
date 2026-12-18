@@ -60,6 +60,7 @@ nav:
       - Record format: record-format.md
       - HTTP API: api.md
       - Writing drivers: writing-drivers.md
+      - Glossary: glossary.md
       - Coming from other tools: concept-mapping.md
   - Project:
       - Contributing: developing.md
@@ -98,6 +99,7 @@ theme:
 
 markdown_extensions:
   - admonition
+  - def_list
   - attr_list
   - tables
   - toc:
