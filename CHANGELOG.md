@@ -24,11 +24,18 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   A `with:` for a runner without `Settings`, as the built-in ones are, is an error.
 - `examples/runner-tap`: an outside runner package that runs a command and reads its TAP
   output, with two settings (`file`, `todo`).
+- A driver can list the USB devices it recognizes in `usb_ids`, as `(vendor, product,
+  family)`. `hillab init` uses them to find boards, and its udev rule lets the `dialout` group
+  open each device a driver names by product. The ESP32 USB-serial bridges are now the esptool
+  driver's entries and the nRF DK's J-Link the west driver's, so `hillab init` finds the same
+  boards as before.
 
 ### Changed
 
 - Every active plug-in with a `publisher` now publishes a run, where before only the first one
   did. One that fails doesn't stop the others, and its error is reported with theirs.
+- Each driver slot is one entry in a table in `hillab.station.drivers.slots`, which the driver
+  registry, the inventory check and the agent read, in place of five separate lists. The slots, the instrument kinds and the operations an agent runs are unchanged.
 
 ### Fixed
 

@@ -408,9 +408,9 @@ class Agent:
                     if op == "device_id":
                         return node.dut_id
                     return getattr(node, op)()
-                target = {"power": lambda: node.power, "gpio": lambda: node.gpio}.get(
-                    slot, lambda: node.meter
-                )()
+                from hillab.station.drivers.slots import SLOTS
+
+                target = getattr(node, SLOTS[slot].handle or slot)
                 return _wire(getattr(target, op)(*args, **kwargs))
             except DriverError as e:
                 raise AgentError(424, str(e), error_json(e)) from e

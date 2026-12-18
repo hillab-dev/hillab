@@ -113,11 +113,6 @@ def device_chip(device: Device) -> str | None:
     return None
 
 
-# What an instrument can be (decision 0021): a meter (``dut.meter``, ``measure``), or any
-# other bench instrument, reached by id as ``dut.instruments["id"]``.
-INSTRUMENT_KINDS = ("meter", "instrument")
-
-
 class Instrument(_Model):
     model_config = ConfigDict(extra="allow")
     id: str
@@ -128,6 +123,11 @@ class Instrument(_Model):
     @field_validator("kind")
     @classmethod
     def _known_kind(cls, v: str) -> str:
+        # What an instrument can be (``slots.TABLE``): a meter (``dut.meter``, ``measure``),
+        # or any other bench instrument, reached by id as ``dut.instruments["id"]``. Imported
+        # here: the drivers package imports this module.
+        from hillab.station.drivers.slots import INSTRUMENT_KINDS
+
         if v not in INSTRUMENT_KINDS:
             raise ValueError(f"kind {v!r} is not one of {', '.join(INSTRUMENT_KINDS)}")
         return v
@@ -321,6 +321,7 @@ def check_driver_settings(stations: list[Station]) -> tuple[list[str], list[str]
     """Drivers' settings checked against their drivers, for drivers installed here (decision
     0021): errors (a bad value, a missing setting) and warnings (settings a driver ignores)."""
     from hillab.station.drivers.registry import check_settings
+    from hillab.station.drivers.slots import DEVICE_SLOTS
 
     errors: list[str] = []
     warnings: list[str] = []
@@ -336,7 +337,7 @@ def check_driver_settings(stations: list[Station]) -> tuple[list[str], list[str]
     for st in stations:
         at = f"{st._source or 'inventory'}: station {st.id}"
         for d in st.devices:
-            for slot in ("power", "console", "flash", "gpio"):
+            for slot in DEVICE_SLOTS:
                 cfg = getattr(d, slot)
                 if cfg is not None and cfg.driver != "none":
                     one(f"{at}: {d.role}.{slot}", slot, cfg.driver, cfg.settings)
