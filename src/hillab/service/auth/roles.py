@@ -276,7 +276,10 @@ def validate_config(config: Config) -> list[str]:
         return errors
 
     providers = {p.name for p in config.auth.providers}
-    oidc_providers = {p.name for p in config.auth.providers if p.kind == "oidc"}
+    from hillab.service.auth.oidc import KINDS
+
+    # providers whose login names people choose themselves (OpenID Connect's preferred_username)
+    oidc_providers = {p.name for p in config.auth.providers if not KINDS[p.kind].stable_logins}
     for path, text, star_ok in _subject_paths(config):
         try:
             s = parse_subject(text)
