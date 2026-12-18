@@ -1,0 +1,18 @@
+[project]
+name = "hillab-tap"
+version = "0.1.0"
+description = "A HIL Lab runner for test programs that print TAP (the Test Anything Protocol)"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["hillab"]
+
+# What makes it a HIL Lab runner package: an entry named after the runner.
+[project.entry-points."hillab.runners"]
+tap = "hillab_tap:TapRunner"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hillab_tap"]
