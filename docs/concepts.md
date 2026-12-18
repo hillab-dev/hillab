@@ -1,8 +1,8 @@
 # How HIL Lab works
 
-This page introduces the handful of ideas the rest of the documentation builds on. Read it
-once before setting up a lab or writing a plan; the [quickstart](quickstart.md) is enough to
-get your first test running. The [glossary](glossary.md) defines every term in one place.
+This page introduces the ideas the rest of the documentation builds on. Read it once before
+setting up a lab or writing a plan. To get a first test running, the [quickstart](quickstart.md)
+is enough. The [glossary](glossary.md) defines every term in one place.
 
 ## The plan and the inventory
 
@@ -69,9 +69,9 @@ HIL Lab decides which it is from **diagnoses**. Drivers and diagnosers attach a 
 `flash_failed`, `device_gone` or `console_silent` to a failure, and each code has a kind:
 `station` faults are the lab's, `code` faults are yours, and `test` faults mean the test
 itself is wrong (a bad fixture, an invalid limit). A `test` fault makes the job `broken` too,
-since it says nothing about your code, but it isn't retried. Projects can add their own
-diagnosers, for example one that reads a fault dump and reports a crash in the BLE stack as a
-`code` failure.
+since it says nothing about your code, but it isn't retried. A project can add
+[diagnosers](writing-tests.md#diagnosers) of its own, for example one that reads a fault dump
+and reports a crash in the BLE stack as a `code` failure.
 
 A run's outcome follows from that:
 
@@ -88,31 +88,22 @@ allowed when every failure has a station diagnosis.
 
 ## Keeping the lab healthy
 
-A station that fails with a station diagnosis becomes `suspect` and runs its **canary**: a
-known-good image that HIL Lab flashes and expects a banner from. If the canary passes, the
-station goes back to `ready`. If it fails, or the station keeps failing, it's `quarantined` and
-taken out of scheduling until someone fixes it and runs `hillab lab requalify`.
+A station that fails with a station diagnosis becomes `suspect` and runs its **canary**: HIL
+Lab flashes the station's known-good image and expects a banner from it. If the canary passes,
+the station goes back to `ready`. If it fails, or the station keeps failing, it's `quarantined`
+and taken out of scheduling until someone fixes it and runs `hillab lab requalify`. An operator
+can also drain a station on purpose, for maintenance. The
+[inventory format](inventory-format.md#station-states) lists every state.
 
-| State | Meaning |
-| --- | --- |
-| `ready` | Available for jobs |
-| `leased` | Running a job, or held by a person |
-| `resetting` | Being returned to a known state after a job |
-| `held` | A Linux station kept for its run's next job, so it doesn't have to be rewritten and rebooted |
-| `restoring` | Having its known-good image written back |
-| `suspect` | Failed with a station diagnosis or a failed reset; waiting for its canary |
-| `quarantined` | Out of scheduling until requalified |
-| `drained` | Taken out of scheduling on purpose, for maintenance |
+A flaky USB cable therefore costs one retry instead of a red build, and the operator hears about
+it. [Running a lab](operating.md) covers day-to-day operation.
 
-So a flaky USB cable costs one retry instead of a red build, and the operator hears about it.
-[Running a lab](operating.md) covers day-to-day operation.
-
-## Measurements, not just pass or fail
+## Measurements and history
 
 Tests record **measurements** with units and limits: boot time, pairing time, idle current,
-RSSI per channel. Builds record ROM and RAM per target. Limits decide pass or fail; the values
-are kept, so you can see a trend before it crosses a limit, and gates can catch regressions
-such as ROM growth against the base branch.
+RSSI per channel. Builds record ROM and RAM per target. Limits decide pass or fail, and the
+values are kept, so you can see a trend before it crosses a limit, and gates can catch
+regressions such as ROM growth against the base branch.
 
 HIL Lab also tracks **flaky tests**, ones that both passed and failed on the same code, and
 lets you mute a known issue with an owner and an expiry date. See [flaky tests](flaky-tests.md)
@@ -129,8 +120,9 @@ and [history and the timeline](history.md).
 | **Worker** | `hillab worker`. Optional: runs builds, simulations and test code for the coordinator, with untrusted code in a rootless container |
 
 The smallest setup is one machine running `hillab daemon` with boards plugged into it. The
-same pieces scale to several bench hosts in different places ([remote stations](remote-agent.md))
-and a coordinator run as a service ([deploying a coordinator](deploying.md)).
+same pieces scale to several bench hosts in different places
+([remote stations and workers](remote-agent.md)) and a coordinator run as a service
+([deploying a coordinator](deploying.md)).
 
 You can drive HIL Lab from:
 
@@ -141,9 +133,12 @@ You can drive HIL Lab from:
   and a PR comment.
 - **Your laptop**, leasing a remote board to flash it, power it and open its console. See
   [working from your laptop](remote-access.md).
-- **An agent or IDE assistant**, through the [MCP server](mcp.md).
+- **An AI assistant** in your editor or chat, through the [MCP server](mcp.md).
+
+Drivers, runners, simulators, build systems and coordinator plug-ins can come from your own
+Python packages, installed beside HIL Lab. See [extending HIL Lab](extending.md).
 
 ## Coming from another tool
 
-If you know Jumpstarter, Labgrid, OpenHTF or Allure, many terms will be familiar. [Coming from
-other tools](concept-mapping.md) lines them up.
+If you know Jumpstarter, Labgrid, OpenHTF or Allure, many terms will be familiar.
+[Coming from other tools](concept-mapping.md) lines them up.

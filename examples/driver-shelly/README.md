@@ -17,10 +17,12 @@ It talks to the plug's local RPC API over HTTP: no cloud account, no app.
 
 On the host whose agent serves the station (the coordinator doesn't need it):
 
-With uv, add it to HIL Lab's tool environment:
+With uv, add it to HIL Lab's tool environment. `uv tool install` replaces that environment, so
+give it the extras and every `--with` package you already had (see
+[packages your tests and extensions use](https://hillab.run/install/#packages-your-tests-and-extensions-use)):
 
 ```sh
-uv tool install "hillab[hardware]" --with /path/to/examples/driver-shelly
+uv tool install "hillab[hardware]" --with /path/to/examples/driver-shelly   # plus your other --with packages
 hillab lab drivers                               # lists power.shelly and meter.shelly
 ```
 

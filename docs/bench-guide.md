@@ -1,4 +1,4 @@
-# Bench guide
+# Building a bench
 
 This guide takes one Linux host and a few boards to a working bench: the tools installed, the
 boards found, USB power switching set up, and the HIL Lab daemon running as a service.
@@ -56,8 +56,8 @@ Linux host works, and x86 needs nothing different.
 3. Give yourself access to serial ports with `sudo usermod -aG dialout $USER`, then log out and
    back in. Install the udev rules that ship with your probes' tools as well,
    such as J-Link's and nrfutil's.
-4. Stop ModemManager from grabbing new `ttyACM` ports (consoles such as the nRF DKs') for a few seconds
-   after they appear. Either run `sudo systemctl disable --now ModemManager` or tell it to
+4. Stop ModemManager from grabbing new `ttyACM` ports (consoles such as the nRF DKs') for a few
+   seconds after they appear. Either run `sudo systemctl disable --now ModemManager` or tell it to
    ignore your boards.
 
 ## Install the board tools
@@ -383,9 +383,9 @@ and nothing from `tailscaled` about deleted ip rules.
 
 ## Stress-test the bench
 
-Once the bench passes `hillab lab check`, you can check that it reports lab trouble as
-`broken` rather than `failed`. The scripts in `tests/bench/` are the ones used on the reference
-bench. Run them from a checkout of the HIL Lab repository on the bench host (or on the
+Once the bench passes `hillab lab check`, check that it reports lab trouble as `broken`, not
+`failed`. The scripts in the HIL Lab repository's `tests/bench/` are the ones used on the
+reference bench. Run them from a checkout of the HIL Lab repository on the bench host (or on the
 coordinator, for remote stations), with `uv run python tests/bench/<script>`, or with any Python
 that has HIL Lab installed.
 
@@ -412,24 +412,24 @@ covers the power and cable drills in more detail, and each script's `--help` lis
 
 ### Check the boundary between labs
 
-If one coordinator serves more than one lab, `tests/bench/lab_boundary.py` checks that each
-lab's admin cannot touch the other's stations. Give it each lab's admin token, made with no
-project, for example `hillab token create guest-admin -s lab -s read --lab guest-bench`:
+If one coordinator serves more than one lab, check that each lab's admin can't touch the other
+lab's stations. `tests/bench/lab_boundary.py` does this with each lab's admin token, made with
+`--lab` and no project ([labs and fair share](labs.md#who-may-use-a-lab)):
 
 ```sh
-python tests/bench/lab_boundary.py --url http://127.0.0.1:8780 \
+python tests/bench/lab_boundary.py --url http://127.0.0.1:8470 \
   --lab my-bench=$HOME/tokens/my-bench-admin --lab guest-bench=$HOME/tokens/guest-bench-admin
 ```
 
 Each token tries to drain, requalify and lease a station of the other lab, and to read that
-station's events and a job that ran on it (its record, attempts and console). Every attempt
-must be refused (401, 403, 404 or 409), and the listings (`/stations`, `/leases`, `/status`)
-must show nothing of the other lab. The script only reads its own lab: its stations, a
-station's events, a job and its console. If a change to the other lab goes through, the other
-lab's token undoes it and the check fails. The refusals appear in the audit log as `refused`.
+station's events and a job that ran on it (its record, attachments and console). Every try must
+be refused (401, 403, 404 or 409), and the listings (`/stations`, `/leases`, `/status`) must show
+nothing of the other lab. The same token must still read its own lab: its stations, a station's
+events, a job and its console. If a change to the other lab goes through, the other lab's token
+undoes it and the check fails. The refusals appear in the audit log as `refused`.
 
-On each agent's host, `--listeners` lists the TCP listeners (`ss -ltnp`) and fails if a
-HIL Lab process listens on anything but loopback. Run it as root to see every process:
+On each agent's host, `--listeners` reads the TCP listeners (`ss -ltnp`) and fails if a HIL Lab
+process listens on anything but loopback. Run `ss` as root to see every process:
 
 ```sh
 python tests/bench/lab_boundary.py --listeners --ss "sudo ss -ltnp"

@@ -5,10 +5,12 @@ Lab which files to keep and how big the result is. HIL Lab's own systems (`zephy
 and `yocto`) are found the same way as other packages' systems, so you can add one for CMake,
 Make, PlatformIO, cargo or your own tooling without changing HIL Lab.
 
-A build with `command:` in the plan already runs any command. Write a build system when several
-projects build the same way, or when you want what a system gives: default artifacts, size
-measurements, a toolchain pin, settings checked by `hillab check`, and environments recorded by
-key.
+## Before you write one
+
+A build with `command:` in the plan already runs any command (see
+[plan format](plan-format.md#builds)). Write a build system when several projects build the same
+way, or when you want what a system gives: default artifacts, size measurements, a toolchain pin,
+settings checked by `hillab check`, and environments recorded by key.
 
 ## An example: CMake with presets
 
@@ -100,13 +102,14 @@ HIL Lab makes one instance of the class and reads these from it:
 | `requirements(target, in_container)` | What a machine needs to run this build, so HIL Lab places it where that holds |
 | `Settings` | Optional. A pydantic model of the settings a build may give in `with:` (see [Settings](#settings)) |
 | `environment_kind` | Optional. The system's environments (see [Environments](#environments)) |
+| `api` | Optional. The build system API version the class was written for, 1 if it doesn't say (see [the API version](extending.md#the-api-version)) |
 
 Subclass `hillab.build.systems.BaseBuildSystem` and you only need `name`, `runner` and
 `command()`. It gives the rest a default: no extra files, run in the source directory, the
 environment as it is, sizes from the first `.elf` that was kept, no tool versions, no toolchain
 pins, nothing to check first, and no requirements. A class that registers under a name it
 doesn't have, or that lacks one of the methods, isn't loaded. The log and `hillab extensions`
-say why.
+say why. So does a class that asks for an API version this HIL Lab doesn't support.
 
 ## `command()`
 
@@ -129,16 +132,6 @@ The command gets the build environment plus `HILLAB_TARGET`, `HILLAB_BUILD_DIR`,
 `HILLAB_BUILD_ID` and the plan's `defaults.env`, and whatever `environment()` adds. When the plan
 gives the build a container [runtime](plan-format.md#runtimes), HIL Lab runs the same argv in
 the image, by the tool's name. The time limit is the build's `timeout`.
-
-How the exit code counts:
-
-- `0`: the build passed. HIL Lab collects the artifacts and measures the size.
-- `127` (command not found): the build is `broken` with `build_tool_missing`. The machine is
-  missing the tool, which isn't the code's fault.
-- Anything else: the build `failed` with `build_failed`, and the first error line of the log
-  in its message.
-
-A build that runs past its `timeout` is stopped and `failed` with `build_timeout`.
 
 ## Artifacts
 
@@ -170,23 +163,49 @@ and return only the tools you found.
 ## Settings
 
 A build system that needs options of its own gives its class a `Settings` pydantic model. A
-build sets them in `with:`, beside `system:`. `hillab check` checks `with:` against the model,
-and reports a bad value, a missing required setting, and a setting the model doesn't have as
-`build_settings` errors that name the build and the setting. A system without `Settings` takes
-no settings, so any `with:` is an error for it. A model with `extra="allow"` accepts settings it
-doesn't list.
-
-The machine that builds checks `with:` again with its own copy of the system before the build
-starts. If it refuses them, the build is `broken` with `bad_settings`.
+build sets them in `with:`, beside `system:`, and `command()` gets them as its `settings`
+argument. `hillab check` reports a build's bad `with:` as `build_settings`, naming the build and
+the setting. A system without `Settings` takes no settings, so any `with:` is an error for it.
+[Settings in a plan](extending.md#settings-in-a-plan-with) has the rules every kind shares,
+including the second check, with `bad_settings`, on the machine that builds.
 
 ## Environments
 
-An environment is the framework a build compiles against: a Zephyr workspace, an ESP-IDF
-checkout, a vendor SDK. HIL Lab finds the one a build should use, records what it is as a
-*lock*, and identifies it by a key, a hash of the lock. Two builds with the same key built
-against the same thing.
+A build compiles against more than its own source: a Zephyr workspace, an ESP-IDF checkout, a
+vendor SDK. That is its *environment*. When the environment changes, the same commit can build
+differently, so HIL Lab keeps track of it. The plan says which environment a build wants, HIL
+Lab picks a matching one on the machine that builds, and the run records exactly what it was.
+`hillab env diff` and `hillab repro` then tell you what changed between two runs.
 
-A system has environments when it has an `environment_kind`, an object with these:
+HIL Lab describes an environment by its *lock*: what a build depends on, such as versions and
+commits, as a dict. A hash of the lock is the environment's *key*. Two builds with the same key
+built against the same thing. [Plan format](plan-format.md#environments) shows the plan's side
+for Zephyr and ESP-IDF.
+
+A build system has environments when it has an `environment_kind`. HIL Lab's `zephyr` and
+`esp-idf` systems have one each. `yocto` has none, since kas fetches the layers each build names.
+
+### Which environment a build gets
+
+For each build, HIL Lab asks the kind what the plan wants. Zephyr and ESP-IDF builds name theirs
+with the plan's `zephyr:` and `esp-idf:` keys. A build system from a package reads it from the
+build's `with:`. Then:
+
+- If the plan names nothing, the build uses the environment HIL Lab finds on the machine without
+  being told, such as the workspace `$ZEPHYR_BASE` is in. It runs with that environment as it
+  is, without the kind's `variables()`.
+- If the plan names one, the build gets the first that matches among the one HIL Lab finds,
+  those adopted with `hillab env adopt <path>`, and those HIL Lab built.
+- If none matches, HIL Lab builds one, when the kind has a `make` method and the machine's
+  `environments.build` isn't `off`. Otherwise the run doesn't start, and the message says what the
+  plan wanted and what is there.
+
+Zephyr's and ESP-IDF's kinds build a missing environment with their `make` method. A kind
+without `make` builds none, so a missing one has to be adopted.
+
+### The environment kind
+
+`environment_kind` is an object with these:
 
 | Attribute or method | What it does |
 | --- | --- |
@@ -202,8 +221,7 @@ A system has environments when it has an `environment_kind`, an object with thes
 | `variables(env, toolchain, ctx)` | The variables a build of `env` runs with, such as the SDK's path. `toolchain` is `None` for a kind of your own |
 | `summary(lock)` | One line about a lock, for `hillab env list` and `hillab env diff` |
 
-Where a plan names a Zephyr or ESP-IDF environment with `zephyr:` or `esp-idf:`, a build system
-from a package reads what its builds want from their `with:`. For example, with a `sdk` setting:
+For example, a kind for a vendor SDK that a build names with an `sdk` setting in its `with:`:
 
 ```python
 from pathlib import Path
@@ -252,19 +270,32 @@ class VendorSdk:
 
 and on the build system, `environment_kind = VendorSdk()`.
 
-Zephyr's kind has more methods, all optional: `make` to build a missing environment, one to
-pick the SDK a host build gets, and one to check a container image's SDK. They're described on
-`hillab.build.environments.EnvironmentKind`, and a kind of your own doesn't need them.
+Zephyr's kind has more methods, all optional: `make` to build a missing environment, `remake` to
+build one again from its lock for `hillab repro`, `prepare` to finish a built one for a build,
+`toolchain` to pick the SDK a host build gets, and `check_image` to check a container image's
+SDK. They're described on `hillab.build.environments.EnvironmentKind`, and a kind of your own
+doesn't need them.
 
-For each build, HIL Lab uses the ambient environment when the plan names none. When it names
-one, the build gets the first that matches among the ambient one, those adopted with
-`hillab env adopt <path>`, and those HIL Lab built. If none matches, the run doesn't start,
-and the message says what the plan wanted and what is there. HIL Lab can build missing Zephyr
-and ESP-IDF environments. A kind without `make` can't, so a missing one has to be adopted.
+### What goes in the lock
 
-The lock is what the key is computed from, so put in it everything a build depends on, and
-nothing that changes without changing the build: not a path, not a time. A lock you change in
-a new version of your package gives every environment a new key.
+The key is computed from the lock, so put in it everything a build depends on, and nothing that
+changes without changing the build: not a path, not a time. A lock you change in a new version
+of your package gives every environment a new key.
+
+## Errors and blame
+
+The command's exit code decides the build's status:
+
+- `0`: the build passed. HIL Lab collects the artifacts and measures the size.
+- `127` (command not found): the build is `broken` with `build_tool_missing`. The machine is
+  missing the tool, which isn't the code's fault.
+- Anything else: the build `failed` with `build_failed`, and the first error line of the log
+  in its message.
+
+A build that runs past its `timeout` is stopped and `failed` with `build_timeout`.
+
+A build whose `with:` the machine that builds refuses is `broken` with `bad_settings`. A reason
+from `preflight()` stops the run before anything builds, and `hillab check` reports it too.
 
 ## Packaging
 
@@ -277,21 +308,9 @@ cmake = "my_build_systems:CMake"
 
 Install the package into HIL Lab's own environment wherever plans are checked and built: your
 own machine for `hillab check` and `hillab run`, the coordinator, and every worker that offers
-its builds. `hillab check` reports a system that isn't installed (`unknown_build_system`) and
-lists the ones that are. A worker offers builds of a system with
-`hillab worker --builds cmake`.
-
-=== "uv"
-
-    ```sh
-    uv tool install hillab --with ./my-build-systems
-    ```
-
-=== "pip"
-
-    ```sh
-    pipx inject hillab ./my-build-systems
-    ```
+its builds. [Install](install.md#packages-your-tests-and-extensions-use) shows how.
+`hillab check` reports a system that isn't installed (`unknown_build_system`) and lists the ones
+that are. A worker offers builds of a system with `hillab worker --builds cmake`.
 
 `hillab extensions` lists the build systems installed here, with where each comes from.
 

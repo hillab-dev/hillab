@@ -2,9 +2,9 @@
 
 Every result HIL Lab produces is a plain file you can read, archive or process with your own
 tools. Each attempt at a test or build writes a test record, each run writes a run record, and
-each station keeps a history of what happened to it. The SQLite index (`index.db`) that the CLI,
-API and report query is built from these files, and `hillab index rebuild` recreates it from them
-at any time. The JSON Schemas are in
+each station keeps a history of what happened to it. The index that the CLI, API and report
+query (SQLite's `index.db`, or PostgreSQL) is built from these files, and `hillab index rebuild`
+recreates it from them at any time. The JSON Schemas are in
 [`schemas/`](https://github.com/hillab-dev/hillab/tree/main/schemas).
 
 ## An example
@@ -78,7 +78,7 @@ Tests and builds use the same record. `kind` tells them apart.
 
 | Field | Meaning |
 | --- | --- |
-| `schema_version` | `"2"` for records written today; `"1"` for older ones (see [Compatibility](#compatibility)) |
+| `schema_version` | `"2"`, or `"1"` for older records (see [Compatibility](#compatibility)) |
 | `kind` | `test` or `build` |
 | `test_id` | `<plan>/<test>`, or `<plan>/build:<build>` for a build |
 | `job_id`, `attempt`, `run_id` | Which job, which try of it, and which run it belongs to |
@@ -197,7 +197,7 @@ Some events don't change the state, so `from` equals `to`:
 | Kind | When |
 | --- | --- |
 | `hold` | A Linux station is kept for its run's next job (lease reuse). `job_id` is the job that passed |
-| `hold_end` | The hold ended without the next job taking the station. The known-good image is written next |
+| `hold_end` | No next job took the station, so it is no longer kept. The known-good image is written next |
 | `restore` | After an ordinary job, the known-good image is being written back. `job_id` is the job |
 | `known_good` | The known-good image was written back. `detail` is `ok`, the canary's message, or `error: ...` |
 
@@ -216,11 +216,11 @@ Every command's `--json` output has the same envelope:
 
 ## Compatibility
 
-Records written today use `schema_version: "2"`. Version 2 added the fields that track flaky
+This version of HIL Lab writes `schema_version: "2"`. Version 2 added the fields that track flaky
 tests: `flaky_evidence`, `flaky_cases`, `retried_pass`, `muted`, and a station diagnosis's
 `scope`. Every one of them is optional, so version 1 records (`schema_version: "1"`) still load
 as they are. Their new fields take their defaults, and a station diagnosis's scope is worked out
 from its code.
 
 Station histories written before the `hold`, `hold_end`, `restore` and `known_good` events
-existed show a hold only as a reused lease.
+existed show lease reuse only as a reused lease, with no `held` band.

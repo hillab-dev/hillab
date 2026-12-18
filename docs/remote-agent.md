@@ -40,7 +40,7 @@ On the coordinator, listen on the network and make a token with the `agent` scop
 ```yaml
 # <home>/config.yaml on the coordinator
 api:
-  listen: 0.0.0.0:8780
+  listen: 0.0.0.0:8470
 ```
 
 ```sh
@@ -52,7 +52,7 @@ one:
 
 ```sh
 export HILLAB_AGENT_TOKEN=...                 # from the coordinator; never on the command line
-hillab agent -i lab/ --coordinator http://ci-host:8780
+hillab agent -i lab/ --coordinator http://ci-host:8470
 ```
 
 Run the agent with the same `--home` as anything else on that host, so they share its station
@@ -166,31 +166,37 @@ precise, or that isn't on the console, can use calls that run on the agent: GPIO
 
 ## Workers
 
-A worker runs builds, test code and simulations for the coordinator, so the coordinator doesn't
-have to. It serves no stations and dials out like an agent:
+A worker takes builds, test code and simulations off the coordinator. Say the coordinator is a
+small VM and Zephyr builds are slow there. Run a worker on a build server:
 
 ```sh
-HILLAB_AGENT_TOKEN=... hillab worker --coordinator http://ci-host:8780 --home ~/hl-worker
+export HILLAB_AGENT_TOKEN=...      # an agent-scope token from the coordinator
+hillab worker --coordinator http://ci-host:8470 --home ~/hl-worker --builds zephyr
 ```
 
-Choose what it takes with these options:
+The worker serves no stations. Like an agent, it dials out to the coordinator and nothing on it
+listens on the network. This one takes test code for lab stations, simulated tests and Zephyr
+builds. These options choose what a worker takes:
 
-- `--runs tests` takes test code for lab stations.
-- `--runs sims` takes simulated and container tests (native_sim, BabbleSim, QEMU, `command`).
-- With neither, it takes both.
-- `--builds` adds builds of a system (`zephyr`, `esp-idf`, `yocto`) or a plan's own build
-  commands (`command`). It is repeatable.
+| Option | Takes |
+| --- | --- |
+| `--runs tests` | Test code for lab stations, which reaches its stations through the coordinator |
+| `--runs sims` | Simulated and container tests: `native_sim`, BabbleSim, QEMU, `command` |
+| neither | Both of the above |
+| `--builds SYSTEM` | Builds of a system: `zephyr`, `esp-idf`, `yocto`, a plug-in's, or `command` (a plan's own build commands). Repeatable |
 
 An agent that serves stations takes the same `--runs` and `--builds` options, so one bench host
-can run its own boards' tests. An agent that only builds needs no inventory:
+can build and run its own boards' tests. An agent that only builds needs no inventory:
 
 ```sh
-hillab agent --builds yocto --home ~/hl --coordinator http://ci-host:8780
+hillab agent --builds yocto --home ~/hl --coordinator http://ci-host:8470
 ```
 
-The worker's token limits what it takes. A worker whose token has `labs` takes tests on those
-labs' stations only, and a worker with a restricted token never takes a run from a local
-directory.
+The worker's token limits what it takes. With `--project`, it takes those projects' runs. With
+`--lab`, it takes tests on those labs' stations, plus builds and simulations of the projects
+those labs allow ([restricted tokens](labs.md#who-may-use-a-lab)). A worker with a restricted
+token never takes a run from a local directory. `--no-secrets` keeps a worker from receiving
+secrets ([secrets on a worker](secrets.md#on-a-worker)).
 
 ### When the coordinator runs work itself
 
@@ -254,13 +260,33 @@ directories (`hl-secrets-*`) of its dead processes.
 
 ### The sandbox
 
-`hillab worker --sandbox podman` (or `docker`, rootless) takes untrusted work: the tests of fork
-PRs and approved commits. That work never runs anywhere else.
+A worker started with `--sandbox` takes untrusted work: the builds and tests of fork PRs and of
+approved commits. That work runs nowhere else. To add a sandbox to a bench for fork PRs, while
+the bench's own builds and tests stay where they are:
 
-Each attempt runs in a container of the job's runtime image, or of `sandbox.default_image` for
-jobs without one. The worker installs its own HIL Lab into a derived image, built once per image
-and version. Installing HIL Lab's dependencies needs the network at that point. The image needs
-`python3` and `pip`.
+```sh
+HILLAB_AGENT_TOKEN=... hillab worker --coordinator http://ci-host:8470 --home ~/hl-sandbox \
+  --sandbox podman --untrusted-only --builds zephyr
+```
+
+```yaml
+# ~/hl-sandbox/config.yaml
+sandbox:
+  default_image: ghcr.io/embeddedcontainers/zephyr:arm-1.0.1SDK@sha256:...
+  registries: [ghcr.io/embeddedcontainers/]
+```
+
+Each attempt runs in a rootless container of the job's runtime image, or of
+`sandbox.default_image` for a job without one. The worker installs its own HIL Lab into a
+derived image, built once per image and version. Installing HIL Lab's dependencies needs the
+network at that point, and the image needs `python3` and `pip`.
+
+`--untrusted-only` makes a sandboxed worker take nothing else. Trusted runs keep running where
+they did: on the coordinator, or on the workers and agents that took them before. Their
+environments stay where the coordinator already prepared them. Without `--untrusted-only`, a
+sandboxed worker takes trusted work too.
+
+Every setting, with its default where it has one:
 
 ```yaml
 # the worker's config.yaml
@@ -280,12 +306,13 @@ sandbox:
   trusted: false   # true: sandbox trusted runs' attempts too
 ```
 
-`backend: oci` is the only sandbox built in. A plug-in can provide another, such as a microVM,
-and reads its own settings from `sandbox.options`. It has to keep the same promises: no network
-except the egress proxy, no capabilities, a read-only root and these limits
+`backend: oci` is the only sandbox built in: Podman or Docker, one container per job. A plug-in
+can provide another, such as a microVM or a VM per job on macOS, and reads its own settings from
+`sandbox.options`. It has to keep the same promises: no network except the egress proxy, no
+capabilities, a read-only root and these limits
 ([writing plug-ins](writing-plugins.md#sandboxes)).
 
-Untrusted builds run in the sandbox too, if the worker offers their system (`--builds command`,
+Untrusted builds run in the sandbox if the worker offers their system (`--builds command`,
 `zephyr`, `esp-idf`, ...). The image is the build's runtime image, else `images` for its system,
 else `default_image`. The source and workspace are mounted read-only, and the build directory is
 the only writable mount. The image's entrypoint runs first, as in a trusted container build; the
@@ -300,33 +327,26 @@ An untrusted Yocto build (`--builds yocto`, Podman only) fetches through the egr
 builds offline in a work dir and caches of its own. `sandbox.yocto_mirrors` names trusted
 caches it reads as mirrors.
 
-`--untrusted-only` makes a sandboxed worker take nothing else. Trusted runs keep running where
-they did: on the coordinator, or on the workers and agents that took them before. Use it to add
-a sandbox to a bench without moving the bench's own builds and tests, which use the environments
-its coordinator already prepared.
+A few more rules:
 
-Some limits and rules:
-
-- `podman` and `docker` make up the `oci` backend, one container per job. Other backends, such
-  as a microVM or a VM per job on macOS, fit the same interface, and each must pass the same
-  escape tests.
 - The worker refuses a rootful engine, because a container escape there is root on the worker.
   `allow_rootful: true` is for tests only.
 - Simulators run inside the sandbox, with no container inside a container. An `ip` medium gets
   `NET_ADMIN` in the sandbox's own network namespace only.
 
-[Security](security.md) describes what the sandbox keeps out and what untrusted code can still
-do.
+[Security](security.md#how-untrusted-code-is-contained) describes what the sandbox keeps out and
+what untrusted code can still do.
 
 ## Security
 
 The agent's API can power, flash and read every board it serves. It requires its key (or a
 lease token) on every request, but it speaks plain HTTP. Keep agents and the coordinator on a
-private network (a lab VLAN, Tailscale) or put TLS in front.
+private network (a lab VLAN, a VPN) or put TLS in front
+([HTTPS and webhooks](deploying.md#https-and-webhooks)).
 
 An `agent` token can register stations and nothing else. The coordinator only reaches agents at
 the URL they registered, and an agent's name belongs to its token (see
-[Agent names and their tokens](#agent-names-and-their-tokens)).
+[agent names and their tokens](#agent-names-and-their-tokens)).
 
 Test code never holds an agent's key. With a daemon, an attempt reaches its stations through the
 daemon's station proxy, with a token bound to that attempt's stations. The daemon keeps the key,

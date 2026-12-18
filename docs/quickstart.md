@@ -109,7 +109,7 @@ pinning a version per project.
 
 === "Yocto"
 
-    `hillab init` doesn't scaffold Yocto projects yet. Start from the example instead: it builds
+    `hillab init` doesn't scaffold Yocto projects. Start from the example instead: it builds
     `core-image-minimal` for QEMU's arm64 machine and runs the ptests of zlib, lzo and bzip2 and
     Yocto's `oeqa` runtime tests.
 
@@ -203,14 +203,15 @@ hillab status                    # the queue, the stations and recent runs
 
 The daemon polls the repo, so the bench needs no inbound access. While it runs, `hillab run`
 hands work to it and streams the output, so CI and people never fight over a board. To keep it
-running after you log out, use the systemd unit in the [bench guide](bench-guide.md#run-the-daemon-as-a-service).
+running after you log out, use the systemd unit in the
+[bench guide](bench-guide.md#run-the-daemon-as-a-service).
 
 ## Add a second board and a canary
 
 With two boards of the same kind, a lab failure (an unplugged board, a failed flash, a console
 that goes silent) is retried on the other one instead of failing your run. Give each station a
-canary, a known-good image HIL Lab flashes to check a board it suspects, so it can tell a
-broken board from broken code. The Zephyr demo shows
+canary: a known-good image, and the banner it prints. HIL Lab flashes it to check a board it
+suspects, so it can tell a broken board from broken code. The Zephyr demo shows
 [how to set one up](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md),
 and [Yocto and embedded Linux](linux-boards.md) covers canaries for Linux boards.
 

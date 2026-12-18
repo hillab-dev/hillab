@@ -118,38 +118,216 @@ its canary.
 
 ## Drivers
 
-Each capability names its driver and settings, as in `{ driver: west, runner: nrfutil }`. The
-table lists the drivers that come with HIL Lab. Other packages can add more (see
-[Writing drivers](writing-drivers.md)), and `hillab lab drivers` lists every driver installed on
-a host. A driver kept in a lab's own repository can be named by its `module:Class` path until it
-is packaged.
+Each capability names its driver and settings, as in `{ driver: west, runner: nrfutil }`. These
+drivers come with HIL Lab:
+
+| Capability | Driver | Use it for |
+| --- | --- | --- |
+| power | [`uhubctl`](#uhubctl) | Switching a USB hub port |
+| power | [`none`](#none) | No power control |
+| flash | [`west`](#west) | Anything `west flash` supports |
+| flash | [`esptool`](#esptool) | ESP32 chips |
+| flash | [`pyocd`](#pyocd) | CMSIS-DAP probes, without west |
+| flash | [`probe-rs`](#probe-rs) | J-Link, CMSIS-DAP and ST-Link probes |
+| flash | [`fastboot`](#fastboot) | Linux boards whose U-Boot speaks fastboot. Experimental |
+| flash | [`recovery`](#recovery) | Linux boards whose U-Boot has no USB |
+| flash | [`none`](#none) | No flashing |
+| console | [`serial`](#serial) | A UART over USB, or a console on the network |
+| console | [`rtt`](#rtt) | SEGGER RTT through the debug probe. Experimental |
+| gpio | [`gpiod`](#gpiod) | Bench-host GPIO lines on Linux |
+| meter | [`ppk2`](#ppk2) | A Nordic Power Profiler Kit II. Experimental |
+| meter | [`ina219`](#ina219) | An INA219 current sensor on I2C |
+| any | [`fake`](#fake) | Tests of HIL Lab itself |
+
+Other packages can add more (see [writing drivers](writing-drivers.md)), and
+`hillab lab drivers` lists every driver installed on a host. A driver kept in a lab's own
+repository can be named by its `module:Class` path until it is packaged.
 
 HIL Lab checks settings when the inventory loads, for the drivers installed on that host. A bad
 value or a missing setting stops the inventory from loading, and the error names the station,
 the driver and the setting. A setting the driver doesn't have is ignored with a warning in the
 agent's log and in `hillab lab check`. That lets you keep notes such as a hub port's `label`,
-and still catch typos.
-
-| Capability | Driver | Settings |
-| --- | --- | --- |
-| power | `uhubctl` | `hub`, `port`, `sudo` (bool). `off_time`: seconds a port stays off before power returns, default 5. It applies within one power cycle and between one job's off and the next job's on. Shorter can leave on-board probes, such as the nRF DK's J-Link, booting in the wrong mode. `powers_console`: default true. Set it to false when the console's USB-serial bridge has its own power, like the FRDM-IMX93's debug port. The console then keeps reading through a power cycle, so the first lines of the boot aren't missed |
-| power | `none` | No power control. Station teardown resets the board instead |
-| flash | `west` | `runner` (`nrfutil`, `jlink`, `nrfjprog`, `pyocd`, `openocd`), `extra_args`. `serial` comes from the device |
-| flash | `esptool` | `port` (see [Serial ports](#serial-ports)), `chip` (default `auto`), `baud`, `offset` (default `0x0`) |
-| flash | `pyocd` | `target`. `serial` comes from the device |
-| flash | `probe-rs` | Experimental: not yet run on the reference bench. Flashes J-Link, CMSIS-DAP (MCU-Link, DAPLink) and ST-Link probes through the [probe-rs](https://probe.rs) CLI. It flashes an ELF, HEX or BIN (a BIN needs `base_address`), verifies it and resets. Settings: `chip`, probe-rs's name for it from `probe-rs chip list` (`nRF52840_xxAA`, `nRF5340_xxAA`, `MCXA153`); `probe`, as `VID:PID:serial` (default: the device's `serial`, found in `probe-rs list`); `protocol`, `swd` (default) or `jtag`; `speed` in kHz; `connect_under_reset`; `base_address`; `allow_erase_all`, default false, which lets probe-rs unlock a protected chip by erasing all of it. An nRF5340 DK needs `allow_erase_all`, since it locks itself again on every reset. An image too big for the chip's memory is `bad_image`, the code's fault. Needs `probe-rs` on the bench host |
-| flash | `fastboot` | Experimental: never run on a board. For Linux boards whose U-Boot speaks fastboot, such as NXP i.MX. It stops U-Boot's autoboot on the station's console, runs `fastboot <gadget>` and writes the eMMC with NXP's `uuu`. Settings: `usb`, uuu's USB path from `uuu -lsusb`, to pick the board; `gadget`, U-Boot's USB controller (default 0); `mmc` (default 0); `bootloader` (default false), which also writes `imx-boot` to the eMMC's `boot0` and boots from it, and a broken U-Boot then needs serial download by hand; `timeout` (default 900); `device_timeout` (default 30); `uuu`, the tool's path (default `uuu`). Needs `uuu` and its udev rule (`uuu -udev`) |
-| flash | `recovery` | For Linux boards whose U-Boot has no USB. It stops U-Boot on the station's console, starts the recovery Linux (`hillab-recovery`, see `examples/yocto-qemu`) from the eMMC's last blocks, writes the disk image over SSH on its USB network link, then checks the `.bmap`'s ranges. Settings: `usb`, the bench host's USB path of the board's device port, such as `1-1.2`; `recovery_block`, the first 512-byte block of the recovery FIT on the eMMC (images that would reach it are refused); `recovery_blocks`, the blocks U-Boot reads (default `0x30000`); `mmc` (default 0); `device` (default `/dev/mmcblk0`); `timeout` (default 900). Needs `ssh` |
-| flash | `none` | No flashing. Any attempt to flash or erase is refused as not supported |
-| console | `serial` | `port` (see [Serial ports](#serial-ports)), `baud` (default 115200), `dtr` and `rts` (bool: the levels those lines are set to when the port opens; set both to false to keep an ESP32 board's auto-reset circuit quiet) |
-| console | `rtt` | Experimental: run on the reference bench's nRF52840 DK only. SEGGER RTT through the board's debug probe, using pyOCD, for firmware whose console is RTT (in Zephyr, `-S rtt-console` with `CONFIG_UART_CONSOLE=n`). Settings: `target`, pyOCD's name for it (`nrf52840`, `mcxa153`); `probe`, pyOCD's unique id (default: the device's `serial`, without leading zeros for a J-Link); `channel` (default 0); `frequency`, the SWD clock in Hz. It finds the control block by scanning RAM and attaches again after every flash, reset and power cycle. Output written before it attaches stays in the channel's buffer. It lets go of the probe while the board is off and while a flash driver on the same probe runs. J-Link probes need SEGGER's J-Link software, which pyOCD reaches through `pylink-square` (pyOCD installs it) |
-| gpio | `gpiod` | `chip` (default `gpiochip0`), `lines` (see [GPIO](#gpio)). Linux only, libgpiod v2; `hillab[hardware]` installs the bindings. The user needs access to `/dev/gpiochip*`, which on Raspberry Pi OS means the `gpio` group |
-| meter (instrument) | `ppk2` | Experimental: never run on a PPK2. `port` (default: the first PPK2; `usb:<serial>` works). `mode`: `ampere` (default), in series with the board's supply, or `source`, where the PPK2 powers the board. `voltage`: the source voltage, and the VDD level in ampere mode (default `3.0V`). Needs `ppk2-api` (`hillab[hardware]`) |
-| meter (instrument) | `ina219` | `shunt` in ohms, default 0.1, which is the module's own and too coarse for sleep currents (see the [bench guide](bench-guide.md)). `bus`, the I2C bus number (default 1). `address` (default `0x40`). `range` across the shunt: `40mV`, `80mV`, `160mV` or `320mV` (default `40mV`). `average`, conversions per reading, 1 to 128 (default 1, at most about 1.9 kHz). `offset`, a current subtracted from every reading, such as `3uA`: the chip's zero error, read with the board unpowered. Linux only; needs `smbus2` (`hillab[hardware]`) |
-| any | `fake` | A scriptable fake for tests (see `station/drivers/fake.py`): `board`, `state_dir`. For gpio, `lines`, `echo` (`{out_line: in_line}`, where the "firmware" copies one line to the other) and `echo_delay`. For a meter, it reads the board state's `current` (or `currents`, keyed by a substring of the image), 0 while the board is off, plus `noise` |
+and still catch typos. A driver that takes `serial` gets the device's `serial` unless it sets
+its own.
 
 `hillab lab show` and `hillab lab check` name any experimental driver a station uses, and every
 attempt that opens one records it.
+
+### `uhubctl` {#uhubctl}
+
+Switches power on one port of a USB hub with [uhubctl](https://github.com/mvp/uhubctl). See
+[USB hub power switching](bench-guide.md#usb-hub-power-switching).
+
+| Setting | Meaning |
+| --- | --- |
+| `hub` | The hub's location, as uhubctl names it (`-l`), such as `1-1`. Required |
+| `port` | The port on that hub (`-p`). Required |
+| `sudo` | Run uhubctl through `sudo -n`. Default false |
+| `off_time` | Seconds a port stays off before power returns, default 5. It applies within one power cycle and between one job's off and the next job's on. Shorter can leave on-board probes, such as the nRF DK's J-Link, booting in the wrong mode |
+| `powers_console` | Default true. Set it to false when the console's USB-serial bridge has its own power, like the FRDM-IMX93's debug port. The console then keeps reading through a power cycle, so the first lines of the boot aren't missed |
+
+### `none` {#none}
+
+As a power driver, `none` means no power control: station teardown resets the board instead. As
+a flash driver, it refuses any attempt to flash or erase as not supported. A device without
+`power` or `flash` gets `none` for it. It takes no settings.
+
+### `west` {#west}
+
+Flashes with `west flash` from the build directory. Without west on the bench host, or for a
+canary image, it runs the runner's own tool on the `.hex` file instead.
+
+| Setting | Meaning |
+| --- | --- |
+| `runner` | `nrfutil` (the default), `jlink`, `nrfjprog`, `pyocd` or `openocd` |
+| `extra_args` | More arguments for `west flash` |
+| `serial` | The probe to use. Default: the device's `serial` |
+
+### `esptool` {#esptool}
+
+Writes an ESP-IDF build's images at their offsets with esptool, using the build's flash mode,
+size and frequency, then resets the chip.
+
+| Setting | Meaning |
+| --- | --- |
+| `port` | The serial port (see [Serial ports](#serial-ports)). Required |
+| `chip` | The chip, such as `esp32c3`, or `auto` (the default). Unless it is `auto`, it becomes the device's `chip` label, which ESP-IDF builds match on |
+| `baud` | Default 921600 |
+| `offset` | Where a single image goes, default `0x0` |
+
+### `pyocd` {#pyocd}
+
+Flashes through [pyOCD](https://pyocd.io), for CMSIS-DAP probes such as NXP's MCU-Link and
+DAPLink, without west on the bench host.
+
+| Setting | Meaning |
+| --- | --- |
+| `target` | pyOCD's name for the chip, such as `mcxa153` |
+| `serial` | The probe's unique id. Default: the device's `serial` |
+
+### `probe-rs` {#probe-rs}
+
+Flashes J-Link, CMSIS-DAP (MCU-Link, DAPLink) and ST-Link probes through the
+[probe-rs](https://probe.rs) CLI. It flashes an ELF, HEX or BIN, verifies it and resets. Needs
+`probe-rs` on the bench host.
+
+| Setting | Meaning |
+| --- | --- |
+| `chip` | probe-rs's name for the chip, from `probe-rs chip list`, such as `nRF52840_xxAA`, `nRF5340_xxAA` or `MCXA153`. Required |
+| `probe` | The probe, as `VID:PID:serial`. Default: the device's `serial`, found in `probe-rs list` |
+| `protocol` | `swd` (the default) or `jtag` |
+| `speed` | The probe's clock in kHz |
+| `connect_under_reset` | Default false |
+| `base_address` | Where a BIN goes. A BIN needs it |
+| `allow_erase_all` | Default false. Lets probe-rs unlock a protected chip by erasing all of it. An nRF5340 DK needs it, since it locks itself again on every reset |
+
+An image too big for the chip's memory is `bad_image`, the code's fault.
+
+### `fastboot` {#fastboot}
+
+Experimental: it has never run on a board. For Linux boards whose U-Boot speaks fastboot, such
+as NXP's i.MX boards. It stops U-Boot's autoboot on the station's console, runs
+`fastboot <gadget>` and writes the eMMC with NXP's `uuu`. Needs `uuu` and its udev rule
+(`uuu -udev`).
+
+| Setting | Meaning |
+| --- | --- |
+| `usb` | uuu's USB path for the board, from `uuu -lsusb` |
+| `gadget` | U-Boot's USB controller, default 0 |
+| `mmc` | Default 0 |
+| `bootloader` | Default false. Also write `imx-boot` to the eMMC's `boot0` and boot from it. A broken U-Boot then needs serial download by hand |
+| `timeout` | The time limit for writing an image, in seconds, default 900 |
+| `device_timeout` | Seconds to wait for the board's fastboot device, default 30 |
+| `uuu` | The tool's path, default `uuu` |
+
+### `recovery` {#recovery}
+
+For Linux boards whose U-Boot has no USB. It stops U-Boot on the station's console, starts the
+recovery Linux (`hillab-recovery`, see `examples/yocto-qemu`) from the eMMC's last blocks,
+writes the disk image over SSH on its USB network link, then checks the ranges in the image's
+`.bmap`. Needs `ssh`. [Yocto and embedded Linux](linux-boards.md#writing-the-image) explains
+the setup.
+
+| Setting | Meaning |
+| --- | --- |
+| `usb` | The bench host's USB path of the board's device port, such as `1-1.2`. Required |
+| `recovery_block` | The first 512-byte block of the recovery FIT on the eMMC. Images that would reach it are refused. Required |
+| `recovery_blocks` | The blocks U-Boot reads, default `0x30000` |
+| `mmc` | Default 0 |
+| `device` | The eMMC in the recovery Linux, default `/dev/mmcblk0` |
+| `timeout` | The time limit for writing an image, in seconds, default 900 |
+
+### `serial` {#serial}
+
+| Setting | Meaning |
+| --- | --- |
+| `port` | The port (see [Serial ports](#serial-ports)). Required |
+| `baud` | Default 115200 |
+| `dtr`, `rts` | The levels those lines are set to when the port opens. Set both to false to keep an ESP32 board's auto-reset circuit quiet |
+
+### `rtt` {#rtt}
+
+Experimental: it has run on the reference bench's nRF52840 DK only. Reads SEGGER RTT through the
+board's debug probe, using pyOCD, for firmware whose console is RTT (in Zephyr,
+`-S rtt-console` with `CONFIG_UART_CONSOLE=n`).
+
+| Setting | Meaning |
+| --- | --- |
+| `target` | pyOCD's name for the chip, such as `nrf52840` or `mcxa153`. Required |
+| `probe` | pyOCD's unique id for the probe. Default: the device's `serial`, without leading zeros for a J-Link |
+| `channel` | The RTT channel, default 0 |
+| `frequency` | The SWD clock in Hz |
+
+It finds the control block by scanning RAM, and attaches again after every flash, reset and
+power cycle. Output written before it attaches stays in the channel's buffer. It lets go of the
+probe while the board is off and while a flash driver on the same probe runs. J-Link probes
+need SEGGER's J-Link software, which pyOCD reaches through `pylink-square` (pyOCD installs it).
+
+### `gpiod` {#gpiod}
+
+Linux only, through libgpiod v2; `hillab[hardware]` installs the bindings. The user needs
+access to `/dev/gpiochip*`, which on Raspberry Pi OS means the `gpio` group.
+
+| Setting | Meaning |
+| --- | --- |
+| `chip` | Default `gpiochip0` |
+| `lines` | The named lines (see [GPIO](#gpio)). Required |
+
+### `ppk2` {#ppk2}
+
+Experimental: it has never run on a PPK2. A meter instrument (see [Meters](#meters)). Needs
+`ppk2-api` (`hillab[hardware]`).
+
+| Setting | Meaning |
+| --- | --- |
+| `port` | Default: the first PPK2 found. `usb:<serial>` works |
+| `mode` | `ampere` (the default), in series with the board's supply, or `source`, where the PPK2 powers the board |
+| `voltage` | The source voltage, and the VDD level in ampere mode, default `3.0V` |
+
+### `ina219` {#ina219}
+
+A meter instrument (see [Meters](#meters)). Linux only; needs `smbus2` (`hillab[hardware]`).
+
+| Setting | Meaning |
+| --- | --- |
+| `shunt` | The shunt resistor in ohms, default 0.1. That's the module's own, and too coarse for sleep currents (see the [bench guide](bench-guide.md)) |
+| `bus` | The I2C bus number, default 1 |
+| `address` | Default `0x40` |
+| `range` | The range across the shunt: `40mV` (the default), `80mV`, `160mV` or `320mV` |
+| `average` | Conversions per reading: 1 (the default), 2, 4 and so on up to 128. At 1 it reads at most about 1.9 kHz |
+| `offset` | A current subtracted from every reading, such as `3uA`: the chip's zero error, read with the board unpowered |
+
+### `fake` {#fake}
+
+A scriptable fake for HIL Lab's own tests, for every capability (see
+`src/hillab/station/drivers/fake.py`). Its board's state is kept in files, so a test can
+unplug the board or fail a flash.
+
+| Setting | Meaning |
+| --- | --- |
+| `board`, `state_dir` | Which fake board, and where its state is kept |
+| `lines`, `echo`, `echo_delay` | gpio only. `echo` (`{out_line: in_line}`) makes the "firmware" copy one line to the other, after `echo_delay` (default `2ms`) |
+| `noise` | meter only. The relative spread of readings, default 0.05. A fake meter reads the board state's `current` (or `currents`, keyed by a substring of the image), and 0 while the board is off |
 
 ## Serial ports
 
@@ -243,7 +421,22 @@ it. A test that needs a meter and has none gets `no_meter` (kind `test`). A mete
 
 ## Station states
 
-A station moves through `ready`, `leased`, `resetting` and back to `ready` as it runs jobs.
+A station moves from `ready` to `leased` when a job or a person leases it, then through
+`resetting` back to `ready` when the lease ends.
+
+| State | Meaning |
+| --- | --- |
+| `ready` | Available for jobs |
+| `leased` | Running a job, or leased by a person |
+| `resetting` | Being returned to a known state after a lease ends |
+| `suspect` | Failed with a station diagnosis or a failed reset; waiting for its canary |
+| `quarantined` | Out of scheduling until someone requalifies it |
+| `drained` | Taken out of scheduling on purpose, for maintenance |
+
+The [station timeline](history.md#the-station-timeline) also shows two bands that aren't
+states: `held`, while a station is kept for its run's next job ([lease
+reuse](linux-boards.md#sharing-a-board-between-tests)), and `restoring`, while its known-good
+image is written back.
 
 When something goes wrong:
 
@@ -261,12 +454,14 @@ quarantine a healthy board.
 `hillab lab requalify <station>` runs `health.requalify_cycles` canary cycles. All of them must
 pass to return the station to `ready`.
 
-After every job and lease, a station with a canary is reflashed with it
-(`health.reflash_after_job`). A failed reflash makes the station `suspect`.
+After every job and lease, a station with a canary gets its known-good image written back
+(`health.reflash_after_job`). A failed write makes the station `suspect`.
 
 You can also take a station out of service by hand:
 
 - `hillab lab drain <station>` takes it out of scheduling (`drained`). A busy station finishes
   its job or lease first. `hillab lab undrain` returns it.
-- `hillab lab lease` holds a station for a person (`leased`) until they exit, their `--for` time
-  runs out, or their shell stops sending heartbeats.
+- `hillab lab lease` leases a station to a person (`leased`) until they exit, their `--for` time
+  runs out, or their shell stops sending heartbeats. With `--hold`, the lease stays open for
+  other commands, such as `hillab lab console`, to use (see
+  [working from your laptop](remote-access.md)).

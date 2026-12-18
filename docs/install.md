@@ -2,8 +2,8 @@
 
 HIL Lab is one Python package, `hillab`, that needs Python 3.11 or newer. We recommend installing
 it with [uv](https://docs.astral.sh/uv/), which also fetches a suitable Python for you. pip and
-pipx work just as well. Every command in these docs comes in both forms: pick a tab once and
-every page follows.
+pipx work too. Every command in these docs comes in both forms: pick a tab once and every page
+follows.
 
 ## Try it without installing
 
@@ -50,7 +50,7 @@ features need:
 | `esptool` | esptool only | A host that only flashes ESP32 boards |
 | `pyocd` | pyOCD only | A host that only flashes through CMSIS-DAP probes |
 | `mcp` | The MCP server's library | [`hillab mcp`](mcp.md) |
-| `postgres` | The PostgreSQL driver | An index in [PostgreSQL](operating.md#postgresql) |
+| `postgres` | The PostgreSQL driver | An index in [PostgreSQL](storage.md#postgresql) |
 
 To add an extra later, install again with the full list. uv replaces the environment; pipx needs
 `--force`:
@@ -67,10 +67,11 @@ To add an extra later, install again with the full list. uv replaces the environ
     pipx install --force "hillab[hardware,mcp]"
     ```
 
-### Packages your tests and drivers use
+### Packages your tests and extensions use
 
-pytest tests run inside HIL Lab's own Python, and HIL Lab finds drivers and runners in the
-packages installed next to it. So anything your tests import, and any driver package such as
+pytest tests run inside HIL Lab's own Python, and HIL Lab finds drivers, runners, providers,
+build systems and plug-ins in the packages installed next to it. So anything your tests import,
+and any [extension](extending.md) package such as
 [the Shelly example](https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly),
 goes into HIL Lab's environment:
 
@@ -87,7 +88,30 @@ goes into HIL Lab's environment:
     pipx inject hillab numpy ./my-bench-drivers
     ```
 
-uv remembers the `--with` packages, so a later upgrade keeps them.
+With uv, give the whole list every time: the extras and every `--with` package. Running
+`uv tool install hillab --with ./another-package` replaces the environment, so it drops the
+extras and the packages you added before. uv remembers the list, so `uv tool upgrade hillab`
+keeps it. `pipx inject` adds to the environment, so you can inject one package at a time.
+
+A daemon installed as a system service runs from its own virtualenv in `/opt/hillab`
+([deploying a coordinator](deploying.md#a-system-service)). Install packages into that one
+with its own pip, which adds them to what's there:
+
+=== "uv"
+
+    ```sh
+    sudo "$(command -v uv)" pip install --python /opt/hillab/bin/python ./my-lab-plugins
+    ```
+
+=== "pip"
+
+    ```sh
+    sudo /opt/hillab/bin/pip install ./my-lab-plugins
+    ```
+
+[Extending HIL Lab](extending.md#where-to-install-it) says which machines need each kind of
+extension. Restart a daemon, agent or worker after installing, since each loads its extensions
+once and keeps them.
 
 ## Pin HIL Lab in your project
 
@@ -105,7 +129,8 @@ dependencies, declare them in the repo itself. With uv, a small `pyproject.toml`
 
     `uv add` records the dependencies in `pyproject.toml` and the exact versions in `uv.lock`.
     Commit both. `uv run` keeps a `.venv` in the repo in step with them, so `uv run hillab ...`
-    always runs the pinned version with your test dependencies, on any machine.
+    always runs the pinned version with your test dependencies, on any machine. An extension
+    package in the repo goes in the same way: `uv add --dev ./tools/my-runner`.
 
 === "pip"
 
@@ -124,10 +149,11 @@ dependencies, declare them in the repo itself. With uv, a small `pyproject.toml`
 HIL Lab runs `west` to build and flash Zephyr apps, and looks for it on your `PATH` first, then
 next to its own Python. When HIL Lab has its own environment, as above, `west` has to be on the
 `PATH`: activate your Zephyr virtual environment before running `hillab`, or add that
-environment's `bin` directory to the `PATH` of the [daemon's service](bench-guide.md#run-the-daemon-as-a-service).
-`hillab check` tells you if it can't find west.
+environment's `bin` directory to the `PATH` of the
+[daemon's service](bench-guide.md#run-the-daemon-as-a-service). `hillab check` tells you if it
+can't find west.
 
-Alternatively, install HIL Lab into your Zephyr virtual environment itself:
+Or install HIL Lab into your Zephyr virtual environment itself:
 
 === "uv"
 

@@ -104,8 +104,8 @@ Diagnosis
 :   A code attached to a failure that says what went wrong, such as `flash_failed`,
     `device_gone` or `console_silent`. Its kind decides the status: `station` (the lab's fault,
     so `broken`), `code` (your code's fault, so `failed`), `test` (the test is wrong, so
-    `broken`) or `info` (context only). Drivers raise them, and projects can add their own
-    diagnosers.
+    `broken`) or `info` (context only). Drivers raise them, and a project can add its own
+    [diagnosers](writing-tests.md#diagnosers).
 
 Diagnosis scope
 :   Which part of a station a station diagnosis blames: `board` (the device), `bench` (power,
@@ -175,8 +175,9 @@ Measurement
     point (such as per channel).
 
 Limit
-:   The bounds a measurement must stay within: `min`, `max`, `equals` or `matches`. Marginal
-    limits mark a value that passes but is close. Limits in the plan replace the test's own.
+:   The bounds a measurement must stay within: `min`, `max`, `equals`, or a pattern (`matches=`
+    in a test, `regex` in the plan). Marginal limits mark a value that passes but is close.
+    Limits in the plan replace the test's own.
 
 Monitor
 :   A measurement sampled repeatedly while a block of a test runs. Every sample is judged
@@ -222,8 +223,12 @@ Instrument
 :   A device on a station that isn't under test: a current meter, a relay, a BLE peer.
 
 Canary
-:   A known-good image for a station, and the check that flashes it and expects its banner. A
-    station runs its canary when it's suspect, and during requalification.
+:   The check that flashes a station's known-good image and expects its banner. A station runs
+    its canary when it's suspect, and during requalification.
+
+Known-good image
+:   The image a station's `canary:` names. HIL Lab writes it back after every job, so the next
+    job starts from known software. On a Linux board that takes a while; see lease reuse.
 
 Requalify
 :   `hillab lab requalify`: running repeated flash, power-cycle and canary cycles that must all
@@ -236,6 +241,13 @@ Lease
 Hold
 :   A lease a person keeps open with `hillab lab lease --hold`, so other commands such as
     `hillab lab console` can drive the station. See [working from your laptop](remote-access.md).
+    The timeline's `held` band is something else: lease reuse.
+
+Lease reuse
+:   Consecutive tests of one run, each with `share_lease: true`, using a Linux board without
+    writing its image again. Between them the station is kept for the run's next job, which the
+    timeline shows as `held`. See
+    [Yocto and embedded Linux](linux-boards.md#sharing-a-board-between-tests).
 
 Drain
 :   `hillab lab drain`: taking a station out of scheduling on purpose, after its current job.
@@ -350,13 +362,6 @@ commit statuses.
 
 ### Stations
 
-| State | Meaning |
-| --- | --- |
-| `ready` | Available for jobs |
-| `leased` | Running a job, or held by a person |
-| `resetting` | Being returned to a known state after a lease |
-| `held` | A Linux station kept for its run's next job, so it doesn't have to be rewritten and rebooted |
-| `restoring` | Having its known-good image written back |
-| `suspect` | Failed with a station diagnosis or a failed reset; waiting for its canary |
-| `quarantined` | Out of scheduling until someone requalifies it |
-| `drained` | Taken out of scheduling on purpose |
+A station is `ready`, `leased`, `resetting`, `suspect`, `quarantined` or `drained`. The
+[inventory format](inventory-format.md#station-states) says what each means and how a station
+moves between them.

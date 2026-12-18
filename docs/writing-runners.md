@@ -8,6 +8,16 @@ A complete, packaged example is
 [`examples/runner-tap`](https://github.com/hillab-dev/hillab/tree/main/examples/runner-tap),
 which runs a command and reads its TAP output.
 
+## Before you write one
+
+A test with `runner: command` already runs any command: the test's `args`, which write JUnit XML
+to `$HILLAB_OUT`, and optionally measurements to `$HILLAB_OUT/measurements.json`. A pytest suite
+runs under the `pytest` runner. See [plan format](plan-format.md#tests).
+
+Write a runner when your framework reports results some other way, such as TAP or its own log,
+or when you want what a runner gives: settings that `hillab check` checks, cases and
+measurements read from the framework's own output, and diagnoses with codes of your own.
+
 ## An example: a command that prints TAP
 
 This runner runs the test's `args` and turns each `ok` or `not ok` line into a case:
@@ -117,8 +127,28 @@ measurements and diagnoses as your framework reports them, and return it. HIL La
 duration and collects every file under `<attempt_dir>/attachments/` as an attachment.
 
 The runner runs where the attempt runs: in a process of its own on the coordinator (or on your
-machine under `hillab run`), or on a worker. The test's `timeout` applies to the whole attempt. When it runs out, HIL Lab stops the
-process and records the attempt `failed` with `timeout`.
+machine under `hillab run`), or on a worker. The test's `timeout` applies to the whole attempt.
+When it runs out, HIL Lab stops the process and records the attempt `failed` with `timeout`.
+
+## Settings
+
+A runner that needs options of its own gives its class a `Settings` pydantic model. A test sets
+them in `with:`, beside `runner:`:
+
+```python
+class TapSettings(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    file: str | None = None  # read the TAP from this file in $HILLAB_OUT
+    todo: Literal["skip", "fail"] = "skip"
+```
+
+Read them in `run()` with `spec.settings_as(self.Settings)`, which returns an instance of your
+model with your defaults filled in. `hillab check` reports a test's bad `with:` as
+`runner_settings`, naming the test, the runner and the setting. A runner without `Settings` takes
+no settings, so any `with:` is an error for it.
+[Settings in a plan](extending.md#settings-in-a-plan-with) has the rules every kind shares: what
+`hillab check` refuses, the JSON the settings travel as, and the second check, with
+`bad_settings`, on the machine that runs the attempt.
 
 ## Errors and blame
 
@@ -136,32 +166,6 @@ An exception that escapes `run()` is the runner's own fault. The attempt is `bro
 `runner_error` and the exception's message, and the traceback goes to the attempt's
 `runner.log`. Catch what you can explain and turn it into a diagnosis with a stable code instead.
 
-## Settings
-
-A runner that needs options of its own gives its class a `Settings` pydantic model. A test sets
-them in `with:`, beside `runner:`:
-
-```python
-class TapSettings(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    file: str | None = None  # read the TAP from this file in $HILLAB_OUT
-    todo: Literal["skip", "fail"] = "skip"
-```
-
-`hillab check` checks each test's `with:` against the model. A bad value, a missing required
-setting, and a setting the model doesn't have are errors that name the test, the runner and the
-setting. A runner without `Settings` takes no settings, so any `with:` is an error for it. A
-model with `extra="allow"` accepts settings it doesn't list.
-
-The attempt spec carries the checked settings, with your defaults filled in, to wherever the
-attempt runs. Read them with `spec.settings_as(self.Settings)`, which returns an instance of your
-model. They cross the network as JSON, so keep their types to what pydantic can read back from
-JSON: strings, numbers, booleans, lists, dicts, and types such as paths and dates that it parses
-from strings.
-
-A worker checks the settings again with its own copy of the runner before the attempt starts. If
-the worker's version refuses them, the attempt is `broken` with `bad_settings`.
-
 ## Packaging
 
 Register each runner in the `hillab.runners` entry-point group, under its name:
@@ -173,20 +177,9 @@ tap = "my_runners:TapRunner"
 
 Install the package into HIL Lab's own environment wherever plans are checked and tests run:
 your own machine for `hillab check` and `hillab run`, the coordinator, and every worker that takes
-test jobs. `hillab check` reports a runner that isn't installed, and an attempt on a worker
-without it is `broken` with `unsupported_runner`.
-
-=== "uv"
-
-    ```sh
-    uv tool install hillab --with ./my-runners
-    ```
-
-=== "pip"
-
-    ```sh
-    pipx inject hillab ./my-runners
-    ```
+test jobs. [Install](install.md#packages-your-tests-and-extensions-use) shows how.
+`hillab check` reports a runner that isn't installed as `unknown_runner`, and an attempt on a
+worker without it is `broken` with `unsupported_runner`.
 
 Then check a plan that uses it:
 

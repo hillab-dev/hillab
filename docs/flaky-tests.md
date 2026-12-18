@@ -28,8 +28,8 @@ A few rules decide what counts as evidence:
   results, and the test kit's subtests. If one case among hundreds is flaky, the record names
   it in `flaky_cases`.
 
-Being flaky doesn't change a gate. A flaky failure still fails. Flakiness is evidence, shown
-wherever the test appears, together with the runs that disagree.
+Being flaky doesn't change a gate: a flaky failure still fails. HIL Lab shows the flakiness
+wherever the test appears, with the runs that disagree.
 
 ## Where you see it
 
@@ -58,7 +58,7 @@ count it as a pass or a failure, and they list it so it stays visible.
 
 Every mute has an expiry date. Once the date passes, the entry mutes nothing, and if the test
 still fails the gate turns red again on its own. `hillab check` warns you a week before a mute
-expires. The full syntax is in the [plan format](plan-format.md).
+expires. The full syntax is in the [plan format](plan-format.md#known_issues).
 
 Because the mute lives in the plan, it gets reviewed in the pull request that adds it. It also
 works the same with `hillab run` as with a coordinator.
@@ -70,5 +70,5 @@ can see it next to them, and it never changes a gate.
 
 A board that won't flash, a stuck hub port or a dropped link to an agent produces a `broken`
 result. HIL Lab retries the job on another station and counts the fault against the station
-(for board and bench faults) or the agent (for link faults), not against the test. See
-[station states](inventory-format.md#station-states).
+(for board and bench faults) or the agent (for link faults). It never counts toward the test's
+flakiness. See [station states](inventory-format.md#station-states).

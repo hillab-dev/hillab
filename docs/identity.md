@@ -2,8 +2,8 @@
 
 Machines and CI talk to a coordinator with tokens. People log in instead, through GitHub or any
 OpenID Connect provider (Okta, Google, Keycloak, Authentik...), either in a browser or with
-`hillab login`. Logging in gives a person a session, not a token. What they may do with it
-comes from the roles the coordinator's config gives them.
+`hillab login`. Logging in gives a person a session, and the roles in the coordinator's config
+decide what they may do with it.
 
 Login is optional. Without `auth:` in the config, the Unix socket and tokens work as usual and
 there are no `/auth/` routes.
@@ -13,8 +13,8 @@ there are no `/auth/` routes.
 Login needs the TCP listener and an `https://` address the person's browser can reach (see
 [HTTPS in front of the coordinator](#https-in-front-of-the-coordinator)). The coordinator
 doesn't need to be on the internet. The provider sends the browser back to the coordinator and
-never calls the coordinator itself, so a name on your LAN or VPN with a certificate the browsers
-trust is enough.
+never calls it itself, so a name on your LAN or VPN with a certificate the browsers trust is
+enough.
 
 ```yaml
 # <home>/config.yaml
@@ -39,13 +39,13 @@ Put secrets in the environment: `client_secret: env:NAME`.
 
 A provider's `kind` is `github` or `oidc`. GitLab, Google, Keycloak and most other identity
 services speak OpenID Connect, so use `oidc` for them. The two kinds differ in which allow-list
-entries they accept, as the next section explains.
+entries they accept (see the next section).
 
 ### The allow-list
 
 Every provider needs an allow-list. For GitHub it can list `users`, `orgs` and `teams`
 (`org/team`). For OIDC it can list `users`, `groups` and `domains`. A provider without one is a
-config error, because "log in with GitHub" must not mean "anyone with a GitHub account". The
+config error, so that "log in with GitHub" can't mean "anyone with a GitHub account". The
 list is checked at login and again on every request, so removing someone from it takes effect
 at once.
 
@@ -96,54 +96,12 @@ endpoints that discovery finds. Only a loopback address may be `http://`.
 
 ### HTTPS in front of the coordinator
 
-The daemon serves plain HTTP, so put a reverse proxy that terminates TLS in front of it, on the
-same host or another one. Any proxy works if it passes the `Host` and `X-Forwarded-For` headers
-and upgrades websockets. Agents' tunnels and lease consoles use websockets.
-
-With Caddy, which gets and renews the certificate itself:
-
-```
-# Caddyfile
-ci.example.com {
-    reverse_proxy 127.0.0.1:8470
-}
-```
-
-With nginx and a certificate you already have:
-
-```nginx
-server {
-    listen 443 ssl;
-    server_name ci.example.com;
-    ssl_certificate     /etc/ssl/ci.example.com.crt;
-    ssl_certificate_key /etc/ssl/ci.example.com.key;
-    location / {
-        proxy_pass http://127.0.0.1:8470;
-        proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_read_timeout 1h;
-    }
-}
-```
-
-The certificate can come from a public CA or from your organization's own CA. A public CA works
-for any name in DNS, even one that resolves only inside your network, if you use a DNS
-challenge. An internal CA works if the browsers and the machines that run `hillab login` trust
-it.
-
-An overlay network's built-in HTTPS is another option. For example, Tailscale's
-`tailscale serve --bg 8470` gives the tailnet's members `https://<host>.<tailnet>.ts.net`.
-Nothing in HIL Lab depends on it.
-
-Set `auth.public_url` to the proxy's address. If the proxy runs on another host, set
-`FORWARDED_ALLOW_IPS` to its address in the daemon's environment. Then the client addresses in
-the audit log and the rate limits are the clients' own rather than the proxy's (see
-[Security](security.md)). Agents and workers can keep using the plain listener on a private
-network, or use the `https://` address.
+The daemon serves plain HTTP, so login needs a reverse proxy that terminates TLS in front of it,
+mounted at the root of its name. [HTTPS and webhooks](deploying.md#https-and-webhooks) has
+configurations for Caddy and nginx and says where the certificate can come from. Set
+`auth.public_url` to the proxy's address. If the proxy runs on another host, set
+`FORWARDED_ALLOW_IPS` to its address in the daemon's environment, so the audit log and its rate
+limits see the clients' own addresses ([security](security.md#the-audit-log)).
 
 ## Log in
 
@@ -256,7 +214,7 @@ Some rules about subjects:
 override runs. The default for both is `[maintainer]`.
 
 * `lab-admin` in an override policy means an admin of every lab where one of the run's failed or
-  broken jobs ran. By overriding, they vouch that the lab failed, not the code.
+  broken jobs ran. By overriding, they vouch that the lab was at fault.
 * `lab-admin` in an approval policy means an admin of every lab that allows the project, since
   that's where the approved code would run.
 * By default nobody can approve their own pull request: a person whose login on the repo's forge
@@ -278,7 +236,7 @@ rate-limited per caller, so they can't fill the disk. Records keep both `by` (th
 The first time a login or team name matches, HIL Lab pins the name to the provider's immutable
 id in `<home>/auth/pins.json`. If the name later arrives with a different id, because someone
 took over the login or a team was deleted and created again, that entry gives no role and the
-audit log gets `auth.pin_mismatch`. A rename can lose someone access, but it can never grant it.
+audit log gets `auth.pin_mismatch`. A rename can lose someone access, but never grants it.
 
 To fix a wrong pin, remove its line from the file. An `id/` subject needs no pin.
 

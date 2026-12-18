@@ -35,6 +35,7 @@ nav:
       - Install HIL Lab: install.md
       - How HIL Lab works: concepts.md
       - Writing a hardware test: writing-tests.md
+      - Coming from other tools: concept-mapping.md
   - Platforms:
       - Overview: platforms.md
       - Zephyr: zephyr.md
@@ -46,31 +47,35 @@ nav:
       - Flaky tests: flaky-tests.md
       - History and the timeline: history.md
       - Working from your laptop: remote-access.md
-      - Agents and MCP: mcp.md
+      - AI assistants (MCP): mcp.md
   - Run a lab:
       - Building a bench: bench-guide.md
       - Running a lab: operating.md
-      - Remote stations: remote-agent.md
+      - Labs and fair share: labs.md
+      - Remote stations and workers: remote-agent.md
       - The live dashboard: dashboard.md
       - Deploying a coordinator: deploying.md
+      - Storage and backups: storage.md
       - Security: security.md
       - Logging in and roles: identity.md
       - Secrets: secrets.md
+      - The audit log: audit-log.md
       - macOS: macos.md
-  - Reference:
-      - Commands: commands.md
-      - Plan format: plan-format.md
-      - Inventory format: inventory-format.md
-      - Record format: record-format.md
-      - HTTP API: api.md
+  - Extend HIL Lab:
       - Extending HIL Lab: extending.md
       - Writing drivers: writing-drivers.md
       - Writing runners: writing-runners.md
       - Writing providers: writing-providers.md
       - Writing build systems: writing-build-systems.md
       - Writing plug-ins: writing-plugins.md
+  - Reference:
+      - Commands: commands.md
+      - Plan format: plan-format.md
+      - Inventory format: inventory-format.md
+      - Config format: config-format.md
+      - Record format: record-format.md
+      - HTTP API: api.md
       - Glossary: glossary.md
-      - Coming from other tools: concept-mapping.md
   - Project:
       - Contributing: developing.md
       - Changelog: changelog.md

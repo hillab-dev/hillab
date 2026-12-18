@@ -42,8 +42,8 @@ hillab init --board nrf52840dk/nrf52840
 ```
 
 `init` writes the plan, a smoke test, and an inventory, which on Linux it fills in from the
-boards it finds on USB. It also adds an emulated test on `qemu_cortex_m3`. The [quickstart](quickstart.md) walks
-through the rest.
+boards it finds on USB. It also adds an emulated test on `qemu_cortex_m3`. The
+[quickstart](quickstart.md) walks through the rest.
 
 ## Builds
 
@@ -102,7 +102,7 @@ A station's inventory names how its board is flashed. For Zephyr boards the choi
 | --- | --- |
 | `west` | Whatever `west flash` supports, with a `runner`: `nrfutil`, `jlink`, `nrfjprog`, `pyocd` or `openocd` |
 | `pyocd` | CMSIS-DAP probes such as NXP's MCU-Link and DAPLink, without west on the bench host |
-| `probe-rs` | J-Link, CMSIS-DAP and ST-Link probes. Experimental: not yet run on the reference bench |
+| `probe-rs` | J-Link, CMSIS-DAP and ST-Link probes |
 | `esptool` | Zephyr apps on ESP32 boards |
 
 ```yaml
@@ -160,9 +160,10 @@ tests:
       host: { provider: native_sim, target: native_sim/native/64 }
 ```
 
-For now, Twister tests run only on `native_sim`, and not in a container. For hardware tests, pytest gives you HIL Lab's
-diagnoses, measurements and retries on another station; see
-[writing a hardware test](writing-tests.md).
+Twister builds the tests itself, so a `build:` on a Twister test only orders it after that
+build. Twister tests run on `native_sim` on the host, not on boards and not in a container. For
+hardware tests, use pytest, which gives you HIL Lab's diagnoses, measurements and retries on
+another station; see [writing a hardware test](writing-tests.md).
 
 ## Zephyr on macOS
 

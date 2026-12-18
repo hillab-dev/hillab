@@ -22,35 +22,31 @@ to it there, and needs no token.
 
 With `api.listen` set in `config.yaml`, the daemon also serves the API over TCP. There, each call
 needs `Authorization: Bearer <token>` with the scope listed for it, or a person's login session
-(its cookie or bearer; see [identity](identity.md)). A few routes need neither: `/hooks`, which
-is verified by the webhook's secret, `/healthz`, `/readyz`, and the login routes under `/auth`.
-Create tokens with `hillab token create <name> -s <scope>`. A token with `admin` has every scope.
+(its cookie or bearer; see [logging in and roles](identity.md)). A token with `admin` has every
+scope. [The API, tokens and TLS](operating.md#the-api-tokens-and-tls) says what each scope is
+for and how to create tokens. A few routes need neither, such as `/hooks`, which is verified by
+the webhook's secret, `/healthz` and `/readyz`;
+[exposing the whole API](deploying.md#exposing-the-whole-api) lists them all.
 
-Put TLS in front of the TCP listener with a reverse proxy, as [operating](operating.md) shows.
-[Deploying](deploying.md) explains what a public address exposes.
+Put TLS in front of the TCP listener with a reverse proxy mounted at the root of its name
+([HTTPS and webhooks](deploying.md#https-and-webhooks)).
 
 Errors are JSON, `{"error": "..."}`, with the matching HTTP status. Over TCP:
 
-* A request body can be at most 1 MiB, or 5 MiB for `/hooks`. Artifact uploads stream and have no
-  limit. A larger body gets 413 `too_large`.
+* A request body can be at most 1 MiB, or 5 MiB for `/hooks`. A larger body gets 413
+  `too_large`. Artifact uploads through the station proxy are streamed instead, and a lease or
+  attempt may upload up to 8 GiB in all.
 * `POST /runs` only accepts the daemon's configured repos. `plan_root` and `inventory` work only
   on the Unix socket.
 * `by` fields are replaced with the token's name.
 
-This page leaves out the dashboard's pages under `/ui` (see [dashboard](dashboard.md)), the
-agents' tunnel `/agents/{name}/tunnel`, a WebSocket (see [remote agents](remote-agent.md)), and
-the station proxy that leases use to drive boards (see [remote access](remote-access.md)).
+This page leaves out the dashboard's pages under `/ui` (see [the live dashboard](dashboard.md)),
+the agents' tunnel `/agents/{name}/tunnel`, a WebSocket (see
+[remote stations and workers](remote-agent.md)), and the station proxy that leases use to drive
+boards (see [working from your laptop](remote-access.md)).
 
 This page is generated from [`schemas/openapi.json`](https://github.com/hillab-dev/hillab/blob/main/schemas/openapi.json).
 Regenerate both with `python -m hillab.plan.schema` and `python -m hillab.api.reference > docs/api.md`.
-
-| Scope | Allows |
-| --- | --- |
-| `read` | Runs, jobs, records, attachments, stations, leases, agents, status, history |
-| `submit` | Starting runs, and cancelling them |
-| `lab` | Leases, drain, requalify, repro, override, approvals |
-| `agent` | A `hillab agent` registering its stations |
-| `admin` | Everything, and shutting the daemon down |
 """
 
 SECTIONS = [

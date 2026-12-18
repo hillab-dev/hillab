@@ -1,24 +1,24 @@
 # Deploying a coordinator
 
 Run the coordinator, `hillab daemon`, as a long-lived service: from the container image or as a
-hardened system unit, with health checks, HTTPS, daily backups and a restore you have practised.
+hardened system unit, with health checks, HTTPS and daily backups.
 
 This setup is for a coordinator that runs no jobs itself. Its `config.yaml` sets
 `execution.local: false`, so jobs run on [workers](remote-agent.md) and stations are served by
 [agents](remote-agent.md). The coordinator then needs no toolchains and no USB access, only git
 (and ssh for `git@` URLs). Agents and workers keep their own installs. If your boards are plugged
 into the same machine as the daemon, use the
-[bench guide's user unit](bench-guide.md#run-the-daemon-as-a-service) instead.
+[user unit from building a bench](bench-guide.md#run-the-daemon-as-a-service) instead.
 
 ```yaml
-# <home>/config.yaml (the rest as in Operating)
+# <home>/config.yaml
 execution:
   local: false
 api:
   listen: 127.0.0.1:8470     # or --listen; the image listens on 0.0.0.0:8470 inside
 ```
 
-The rest of the configuration is in [operating](operating.md#configyaml).
+[Config format](config-format.md) lists the rest of the configuration.
 
 ## The image
 
@@ -61,7 +61,7 @@ which is why the `chown` runs inside the container. With rootless Podman, use
 `podman unshare chown 10001:10001 FILE` for the host-side file. Otherwise Podman takes the same
 commands.
 
-A few things to get right:
+Some details matter:
 
 * Publish the port on the host's loopback only (`-p 127.0.0.1:8470:8470`) and put a reverse
   proxy in front ([below](#https-and-webhooks)). The daemon then sees the proxy's address, so
@@ -81,10 +81,10 @@ A few things to get right:
 is a complete example with the coordinator, PostgreSQL 16 and Caddy. The database URL and
 password are compose secrets, and only Caddy is published. Its
 [`Caddyfile`](https://github.com/hillab-dev/hillab/blob/main/deploy/Caddyfile) uses the split
-described [below](#https-and-webhooks): a public name that serves only `/hooks`, and the API on a
-private name that answers 404 outside the private address ranges. The secret files must be
-readable by each container's user: `chown 10001:10001 index_url` and `chown 999:999 pg_password`
-(postgres's uid), both mode 0600. The file's header lists every step.
+described [below](#webhooks-from-the-internet): a public name that serves only `/hooks`, and
+the API on a private name that answers 404 outside the private address ranges. The secret files
+must be readable by each container's user: `chown 10001:10001 index_url` and
+`chown 999:999 pg_password` (postgres's uid), both mode 0600. The file's header lists every step.
 
 ## A system service
 
@@ -145,11 +145,11 @@ this unit allows:
 * Add the serial and USB groups: `SupplementaryGroups=dialout plugdev`.
 * Add `AF_NETLINK` to `RestrictAddressFamilies`, for udev.
 * Drop `RestrictNamespaces` if it runs
-  [simulated networks](operating.md#simulated-networks), which use user and network namespaces.
+  [simulated networks](simulation.md#simulated-networks), which use user and network namespaces.
 * Toolchains in the home work as they are. Toolchains elsewhere need `ReadOnlyPaths=` or
   `ProtectHome=read-only`.
 
-Most labs like that are better served by the bench guide's user unit.
+Most labs like that are better served by the user unit from building a bench.
 
 ### Running commands
 
@@ -211,8 +211,74 @@ and `--url https://ci.example.com` asks another coordinator and prints the answe
 
 ## HTTPS and webhooks
 
-The daemon serves plain HTTP. [Logging in](identity.md#https-in-front-of-the-coordinator) shows
-a reverse proxy in front of it with Caddy and nginx, and that setup applies here unchanged.
+The daemon serves plain HTTP, so put a reverse proxy that terminates TLS in front of it, on the
+same host or another one. Mount the API at the root of the proxy's name, not under a path:
+`auth.public_url` is an origin without a path, and logins only work if the API is at its root.
+Any proxy works if it passes the `Host` and `X-Forwarded-For` headers, doesn't buffer responses
+(run events are long polls of up to 30 s, and `/events` is a stream), and upgrades WebSockets,
+which agents' and workers' tunnels and lease consoles use.
+
+The static report can share the name under a path the API doesn't use, such as `/report/`, if
+the proxy can read its directory (`report.out`, by default `<home>/report`). With Caddy, which
+gets and renews the certificate itself:
+
+```
+# Caddyfile
+ci.example.com {
+    handle_path /report/* {
+        root * /var/lib/hillab/report     # <home>/report
+        file_server
+    }
+    handle {
+        reverse_proxy 127.0.0.1:8470
+    }
+}
+```
+
+With nginx and a certificate you already have:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name ci.example.com;
+    ssl_certificate     /etc/ssl/ci.example.com.crt;
+    ssl_certificate_key /etc/ssl/ci.example.com.key;
+    location /report/ {
+        alias /var/lib/hillab/report/;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:8470;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+Then point everything at the proxy's address, `https://ci.example.com`:
+
+* `auth.public_url: https://ci.example.com`, if people [log in](identity.md).
+* `report.url: https://ci.example.com/report`, so statuses and messages link to the report.
+* `hillab submit --url`, `hillab mcp --url`, and agents' and workers' `--coordinator`. Agents
+  and workers on a private network can also keep using the plain listener.
+
+If the proxy runs on another host, set `FORWARDED_ALLOW_IPS` to its address in the daemon's
+environment, so the audit log and its rate limits see the clients' own addresses rather than
+the proxy's ([security](security.md#the-audit-log)).
+
+The certificate can come from a public CA or from your organization's own CA. A public CA works
+for any name in DNS, even one that resolves only inside your network, if you use a DNS
+challenge. An internal CA works if the browsers and the machines that run `hillab login` trust
+it. An overlay network's built-in HTTPS is another option: Tailscale's
+`tailscale serve --bg 8470`, for example, gives the tailnet's members
+`https://<host>.<tailnet>.ts.net`. Nothing in HIL Lab depends on it.
+
+### Webhooks from the internet
 
 Forge webhooks (`POST /hooks`) need no token, because each one is checked against the repo's
 `webhook_secret`. That makes `/hooks` the one route worth exposing more widely than the rest. To
@@ -220,8 +286,8 @@ let a forge on the internet reach a coordinator that otherwise stays private, gi
 public name that serves `/hooks` and nothing else, and keep the API on a private name or
 network. On the public name:
 
-* Pass the body through unchanged. The signature is over its exact bytes, so no rewriting or
-  re-encoding.
+* Pass the body through unchanged. The signature is over its exact bytes, so don't rewrite or
+  re-encode it.
 * Limit its size. 5 MB is more than any push event.
 * Give `/hooks` its own location, so the API's other paths answer 404.
 
@@ -264,7 +330,7 @@ polling wouldn't have started anyway.
 
 Some setups need the API itself on a public name: CI on the internet that runs `hillab submit`
 (GitHub-hosted Actions, say), or developers working off your network. Every route then answers
-anyone, so here is how the coordinator treats callers it doesn't know.
+anyone. This is what a caller without a credential can reach.
 
 Every route needs a credential, except these:
 
@@ -297,132 +363,18 @@ every device flow, the device login (`hillab login`) can be used for phishing: s
 login and sends you its link. The approval page says to approve only a code you just saw in your
 own terminal. Tell your users the same.
 
-The reference bench uses [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) for its public
-name: `sudo tailscale funnel --bg 8780`. To go back to the tailnet only, run
+[Tailscale Funnel](https://tailscale.com/kb/1223/funnel) is one way to get a public name and a
+certificate: `sudo tailscale funnel --bg 8470`. To go back to the tailnet only, run
 `sudo tailscale funnel reset`, which also clears the shared serve configuration, then
-`sudo tailscale serve --bg 8780`. It's one way to get a name and a certificate, not a
-requirement.
+`sudo tailscale serve --bg 8470`.
 
 ## Backups {#backups}
 
-```sh
-hillab backup                         # hillab-backup-<host>-<time>.tgz here
-hillab backup -o /backups/hl.tgz
-hillab backup -o - | age -r age1... > hl-$(date +%F).tgz.age
-```
+`hillab backup` takes everything the home must keep while the daemon runs, and `hillab restore`
+puts it back into an empty home and index. [Storage and backups](storage.md) covers both, along
+with a daily backup timer for the system unit, restoring with the unit's user and environment or
+in a container, and a restore drill to practise with.
 
-A backup is a tar.gz of everything the home must keep (the list is in
-[operating](operating.md#backups-disk-and-the-index)). You take it online, while the daemon keeps
-running. HIL Lab writes its files by atomic replace, so each file in the archive is a complete
-version, and append-only logs (the audit log, station histories) are cut at their last complete
-line.
-
-The archive's first member, `MANIFEST.json`, records the HIL Lab version, the time, the host,
-the index's backend (never its URL), the run count, the index's counts, each audit file's length
-and last line's hash, and a sha256 for every file.
-
-| Option | |
-| --- | --- |
-| `-o FILE` | Written as `FILE.partial` (mode 0600) and renamed when complete. It can't be inside the home. |
-| `-o -` | Write to stdout, for a pipe (refused on a terminal) |
-| `--no-secrets` | Leave out the secrets' values (`secrets/*/*.value`); the manifest says so. Set them again after a restore. Everything else stays in: tokens' hashes, agents' keys, login pins and `config.yaml`. If `config.yaml` holds a credential itself instead of `env:NAME`, the backup warns on stderr and in the manifest. |
-| `--with-artifacts` | Also include `artifacts/` (build outputs; large, and rebuilt by rerunning) |
-| `--json` | Print the file's `path`, its file and run counts, what was left out, and any warnings |
-
-A backup never contains the index, sockets, locks, caches or `work/`. The index is derived, and
-a dump of it would bring back another machine's queue and leases, so a restore rebuilds it
-instead.
-
-A backup does hold tokens' hashes, agents' keys and, unless you pass `--no-secrets`, secrets'
-values. Encrypt it before it leaves the machine. HIL Lab doesn't encrypt it for you; put `age`
-or `gpg` in the pipe.
-
-[`deploy/systemd/hillab-backup.timer`](https://github.com/hillab-dev/hillab/blob/main/deploy/systemd/hillab-backup.timer)
-and its service take a backup once a day into `/var/lib/hillab-backups`. They keep the newest
-`KEEP` finished archives (14 by default, at least 1), delete `.partial` files a failed run left
-behind after a day, and encrypt each archive with `age` when `AGE_RECIPIENT` is set in
-`/etc/hillab/backup.env`. Copy the archives off the machine with whatever tool you already use;
-a backup on the same disk doesn't protect you from losing that disk. In a container, run
-`docker exec hillab hillab backup -o - > hl.tgz`.
-
-## Restore {#restore}
-
-Run the restore the way the service runs. Use the service's user, or the files come back owned
-by root and the service can't read them. Use its environment too, or without
-`HILLAB_INDEX_URL` it restores into a SQLite index the service never reads. `systemd-run` gives
-you both:
-
-```sh
-sudo systemctl stop hillab             # nothing may write the home meanwhile
-sudo systemd-run --pipe --wait --quiet -p User=hillab -p Group=hillab -p UMask=0077 \
-  -p EnvironmentFile=/etc/hillab/env -E HILLAB_HOME=/var/lib/hillab \
-  /opt/hillab/bin/hillab restore - < hl.tgz
-#   encrypted: age -d -i key.txt hl.tgz.age | sudo systemd-run --pipe ... restore -
-sudo systemctl start hillab
-```
-
-In a container, stop the daemon's container and run the same image with the same volume and
-environment, as `tests/bench/restore_drill.sh` does:
-
-```sh
-docker stop hillab
-docker run --rm -i -v hillab:/var/lib/hillab --env-file hillab.env \
-  ghcr.io/hillab-dev/hillab:0.17 restore - < hl.tgz
-docker start hillab
-```
-
-`hillab.env` holds what the daemon's container gets (`HILLAB_INDEX_URL=...`, mode 0600). If you
-use `HILLAB_INDEX_URL_FILE`, mount the same secret file instead.
-
-A restore goes into an empty home and an empty index. It refuses (exit 2) a home that has any of
-the files a backup keeps, an index database with any HIL Lab table, or a home whose daemon is
-running. `--force` empties both first: the home's kept files and every HIL Lab table are deleted.
-
-A restore takes these steps, in order:
-
-1. It extracts the archive into a staging directory inside the home and checks every file's
-   sha256 against the manifest. It refuses absolute names, `..`, links and devices (tarfile's
-   `data` filter plus a check of its own). It also refuses any file outside the paths a backup
-   keeps: the list in operating, an inventory inside the home that the manifest names,
-   `external/N/`, and `artifacts/` with `--with-artifacts`. Never the index, `work/` or a cache.
-   A bad archive puts nothing in place (exit 1).
-2. It checks that nothing in the home is in the way, such as a directory where a file should go
-   or the reverse (exit 2, nothing changed). Then it moves the files in, copying them if the
-   staging directory and their destination are on different file systems, and sets owner-only
-   modes on `audit/`, `secrets/`, `auth/`, `agents/`, `tokens.json` and `config.yaml`. If a move
-   fails midway (a full disk, say), it reports "home partially restored" and what failed
-   (exit 1). Fix the problem and restore again with `--force`.
-3. It finishes as `error` the runs that were queued or running when the backup was taken
-   ("interrupted: restored from a backup taken at ..."), since their processes are gone.
-4. It rebuilds the index from `results/`, refills the audit log's index and verifies its chain.
-5. It compares the index's counts with the manifest's, allowing for runs that were writing while
-   the backup was taken.
-6. It records `home.restored` in the audit log.
-
-Any failed check exits 1 and says which check failed. If `home.restored` can't be recorded, the
-home stays restored, and the command says so and exits 1. An inventory that lived outside the
-home is restored under `<home>/external/`, and the command tells you where to put it back.
-
-Because the index is new, the poller has forgotten which commits it saw. Its first poll of each
-repo records where the refs are and starts nothing.
-
-## The restore drill
-
-A backup you have never restored might not work. `tests/bench/restore_drill.sh` restores one on
-another host the way a real recovery would. It uses the image and a fresh PostgreSQL container
-(Docker or Podman), runs `hillab restore`, starts the daemon with `--no-poll`, then checks
-`/readyz`, the counts against the manifest, `audit verify`, the stations (drained and
-quarantined ones must still be drained and quarantined), and a token you name.
-
-```sh
-tests/bench/restore_drill.sh hl-2026-12-13.tgz.age --identity ~/.age/drill.txt \
-  --image ghcr.io/hillab-dev/hillab:0.17 --token-file ~/.config/hillab/drill-token
-```
-
-The token comes from a file (or `HILLAB_DRILL_TOKEN`), and the database password reaches the
-containers through `--env-file`, so neither shows up in a process list.
-
-The drill writes `restore-drill-<date>.json` with the checks, the counts and each step's
-duration in seconds, then tears everything down. `--keep` leaves it running so you can look
-around. Run it after each upgrade and at least once a quarter. CI runs the same drill in-process
-on SQLite and PostgreSQL (`tests/integration/test_restore_drill.py`).
+In a container, take a backup with `docker exec hillab hillab backup -o - > hl.tgz`, and
+restore by running the same image with the same volume and environment
+([restore](storage.md#restore)).

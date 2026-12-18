@@ -90,6 +90,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- The `probe-rs` flash driver is no longer experimental: it flashes the reference bench's
+  nRF52840 DK and nRF5340 DK.
 - A plan variant no longer takes `machine:`. Nothing read it; a plan that sets it now fails
   `hillab check` with an unknown key. A Yocto build's `machine:` is unchanged.
 - Every active plug-in with a `publisher` now publishes a run, where before only the first one
@@ -132,6 +134,16 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Docs
 
+- The docs are reorganized. New pages: "Config format" (every `config.yaml` key, with its
+  default and the guide that explains it), "Labs and fair share", "Storage and backups" and "The
+  audit log", split from "Running a lab", which is now the operator's day-to-day guide. The
+  extension pages have their own section, "Extend HIL Lab", and the five "Writing ..." guides
+  follow one layout. Topics explained on several pages now have one home (station states, token
+  scopes, `with:` settings, installing extensions, pytest fixtures, simulation details). New
+  sections cover diagnosers and exit codes. Fixed: the reverse proxy example mounted the API under
+  `/api`, which breaks logins (one root-mounted example now, in "Deploying a coordinator"), and
+  the guides' `uv tool install hillab --with ...` dropped the `hardware` extra and earlier
+  packages.
 - Every page was checked against the code. Among the corrections: the commands page lists every
   command (`hillab audit` was missing) and their current options; the override rules, BabbleSim
   (x86-64 Linux, or a container) and simulated networks in "Running a lab"; the inventory's

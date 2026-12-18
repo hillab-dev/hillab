@@ -1,12 +1,20 @@
 # Writing plug-ins
 
 A plug-in adds to what the coordinator does: login, secrets, the audit log, the mirror,
-publishing to forges and chat rooms, workers. HIL Lab's own optional parts are plug-ins too, and
-they are found the same way as other packages' plug-ins. Several of them also take a
-[backend](#backends) by name in `config.yaml`, so you can add another forge, chat service,
-sandbox, secret store, audit sink or mirror target without writing a whole plug-in.
+publishing to forges and chat rooms, workers. HIL Lab's own optional parts are plug-ins too
+(`hillab extensions` lists them: `audit`, `auth`, `publish`, `workers` and the others), and they
+are found the same way as other packages' plug-ins.
 
 For the other kinds of extension, see [extending HIL Lab](extending.md).
+
+## Before you write one
+
+Several of HIL Lab's own plug-ins take a [backend](#backends) by name in `config.yaml`. To send
+results to another forge or chat service, or to keep secrets, the audit log or the mirror
+somewhere else, or to run untrusted tests in another sandbox, write a backend: one class, with
+no plug-in around it. Write a plug-in when you want to act at a point in the coordinator's work
+that has no backend: after a run, when the daemon starts, on a new API route or CLI command, or
+in the order of the queue.
 
 ## An example: a log of runs
 
@@ -49,7 +57,23 @@ plugins:
 
 The rest of this page explains each part.
 
-## `configured()`
+## The plug-in object
+
+The entry point names an object, usually an instance of your class. HIL Lab reads these from
+it:
+
+| Attribute | What it says |
+| --- | --- |
+| `name` | The plug-in's name: its entry point's name, and its key under `plugins:` in `config.yaml` |
+| `configured(config)` | Whether the plug-in is active for this `config.yaml` (see [`configured()`](#configured)) |
+| `Settings` | Optional. A pydantic model of its entry under `plugins:` (see [Settings](#settings)) |
+| `api` | Optional. The plug-in API version it was written for, 1 if it doesn't say (see [the API version](extending.md#the-api-version)) |
+| hooks | Optional methods with names HIL Lab knows, which it calls at set points (see [Hooks](#hooks)) |
+
+An object without `name` and `configured()`, or one that asks for an API version this HIL Lab
+doesn't support, isn't loaded. The log and `hillab extensions` say why.
+
+### `configured()`
 
 A plug-in is active when it is installed and `configured(config)` returns true. `config` is the
 parsed `config.yaml`. HIL Lab's own plug-ins return true when their section is present, so
@@ -59,8 +83,77 @@ A plug-in from another package gets an entry under `plugins:` in `config.yaml`, 
 plug-in ([settings](#settings)). Return true when that entry is there. If `configured()` raises,
 the plug-in is treated as off and the error is logged.
 
-The `HILLAB_PLUGINS` environment variable limits which plug-ins load: `none`, or a
-comma-separated list of names.
+## Hooks
+
+Most hooks are called only on active plug-ins. A few, such as `commands` (which adds CLI
+commands) and `metadata` (which adds database tables), are called on every installed plug-in,
+so the commands and the database don't change with the configuration.
+
+These are the hooks a plug-in is most likely to want. The function that calls each hook is in
+`hillab.plugins`, and its docstring says when.
+
+| Hook | Called |
+| --- | --- |
+| `config_errors(config) -> list[str]` | When `config.yaml` loads, on every installed plug-in. Each string is one error |
+| `after_run(config, root, run)` | When a run is finished and recorded |
+| `commands(app)` | At CLI start, to add Typer commands. Commands exist whether or not the plug-in is configured |
+| `routers(daemon, need, tcp=...) -> list` | At daemon start, for FastAPI routers. `need(scope)` is the API's permission check |
+| `start(daemon)`, `ready(daemon)`, `stop(daemon)` | As the daemon starts, once its start has cleaned up after a stopped daemon, and as it stops |
+| `status(daemon) -> dict` | For `/status`. The dict is merged into the answer |
+| `publisher(home, config, http)` | When runs are published. Returns where they go: an object with `wants(run)`, `started()` and `finished()` (the `Publisher` Protocol), or `None` |
+
+### Checking a hook's signature
+
+Each hook's signature is a Protocol in `hillab.extensions`. Name the ones you implement as base
+classes, and pyright checks your methods against them:
+
+```python
+from hillab.extensions import AfterRunHook
+
+
+class Pager(AfterRunHook):
+    name = "pager"
+
+    def configured(self, config) -> bool:
+        return True
+
+    def after_run(self, config, root, run) -> None:
+        if run.outcome == "failed":
+            ...  # page whoever is on call
+
+
+plugin = Pager()
+```
+
+A public method whose name isn't a hook is logged as a warning when the plug-in loads, and
+`hillab extensions` names it. That catches a misspelled hook, which would otherwise never be
+called. Give helper methods a leading underscore.
+
+### Hooks every plug-in answers
+
+Most hooks are called on every active plug-in that has them. When several plug-ins have a
+`publisher`, each one publishes every run it wants: a forge's statuses and a team dashboard can
+both get a run.
+
+A publisher is told about stations as well as runs. Its `station(station, state, detail)` is
+called when a station becomes `quarantined`, `suspect` or `drained`. A publisher without
+`station` has `quarantined(station, detail)` called for quarantines only.
+
+### Hooks with one answer
+
+A few hooks take one answer, from the first plug-in in name order that gives one. These are the
+ones where two answers can't be combined:
+
+| Hook | Why one answer |
+| --- | --- |
+| `audit_sink` | The audit log is one chain, and an action that must be audited is refused if its event can't be written |
+| `secrets_broker` | A job's secrets come from one place |
+| `queue_rank` | The queue has one order |
+| `identify` | A request has one sender |
+| `decide_pr` | A pull request is trusted or not |
+| `stored_credential` | A request to a coordinator carries one credential |
+| `mirror_status` | `config.yaml` has one `store.mirror` |
+| `worker_sandbox`, `worker_jobs` | A worker runs each job once, in one sandbox |
 
 ## Settings
 
@@ -112,8 +205,8 @@ type, a missing setting or a key the model doesn't have stops it loading, and th
 the setting: `plugins.pager.url: Field required`. Extra keys are allowed only if the model sets
 `extra="allow"`. Two other kinds of entry are errors:
 
-* an entry for a plug-in that isn't installed. The error lists the plug-ins that are.
-* settings for a plug-in that has no `Settings`. An empty entry such as `runlog: {}` is fine,
+- an entry for a plug-in that isn't installed. The error lists the plug-ins that are.
+- settings for a plug-in that has no `Settings`. An empty entry such as `runlog: {}` is fine,
   and is how a plug-in without settings can be turned on.
 
 An entry for a plug-in that `HILLAB_PLUGINS` leaves out, or that failed to load, isn't checked,
@@ -126,45 +219,61 @@ environment and returns anything else as written.
 HIL Lab's own plug-ins keep their own sections (`audit:`, `auth:`, `secrets:` and the others)
 and have no entry under `plugins:`.
 
-## Hooks
+## Errors
 
-These are the hooks a plug-in is most likely to want. Every hook's signature is a Protocol in
-`hillab.extensions`, which a plug-in can name as a base class
-([extending HIL Lab](extending.md#plug-ins)). The function that calls each hook is in
-`hillab.plugins`, and its docstring says when.
+HIL Lab catches an exception from these hooks, so one plug-in can't stop a run or the CLI:
 
-| Hook | Called |
-| --- | --- |
-| `config_errors(config) -> list[str]` | When `config.yaml` loads, on every installed plug-in. Each string is one error |
-| `after_run(config, root, run)` | When a run is finished and recorded. An exception is logged and doesn't change the run |
-| `commands(app)` | At CLI start, to add Typer commands. Commands exist whether or not the plug-in is configured |
-| `routers(daemon, need, tcp=...) -> list` | At daemon start, for FastAPI routers. `need(scope)` is the API's permission check |
-| `start(daemon)`, `ready(daemon)`, `stop(daemon)` | As the daemon starts, once its start has cleaned up after a stopped daemon, and as it stops |
-| `status(daemon) -> dict` | For `/status`. The dict is merged into the answer |
+- An exception from `after_run` is logged and doesn't change the run.
+- A failing publisher doesn't stop the others. Its error is reported like any other publishing
+  error.
+- An exception from `commands` is logged, and the CLI starts without those commands.
+- If `configured()` raises, the plug-in is off.
 
-A hook that returns a single object, such as `audit_sink` or `queue_rank`, takes the first answer
-in plug-in name order. [Extending HIL Lab](extending.md#plug-ins) lists these hooks.
+Other hooks are part of the coordinator's own work, so HIL Lab doesn't catch their errors for
+you. An exception from `start` stops the daemon from starting, and a one-answer hook such as
+`audit_sink` decides whether an action can happen at all. Catch what you can explain, and log it.
+
+## Turning plug-ins off
+
+`HILLAB_PLUGINS` limits which plug-ins load. Set it to a comma-separated list of names, or to
+`none` for no plug-ins at all:
+
+```sh
+HILLAB_PLUGINS=none hillab daemon            # the core only
+HILLAB_PLUGINS=audit,auth hillab daemon      # these two, and no others
+```
+
+`HILLAB_PLUGINS` applies only to plug-ins. Drivers, runners, providers, build systems and
+backends always load.
 
 ## Packaging
 
-Register each plug-in in the `hillab.plugins` entry-point group, under its name. Install the
-package into HIL Lab's own environment on the coordinator, and on any machine that runs one of
-its commands, then restart the daemon.
+Register each plug-in in the `hillab.plugins` entry-point group, under its name:
 
-=== "uv"
+```toml
+[project.entry-points."hillab.plugins"]
+runlog = "my_lab_plugins:plugin"
+```
 
-    ```sh
-    uv tool install hillab --with ./my-lab-plugins
-    ```
-
-=== "pip"
-
-    ```sh
-    pipx inject hillab ./my-lab-plugins
-    ```
+Install the package into HIL Lab's own environment on the coordinator, and on any machine that
+runs one of its commands, as [install](install.md#packages-your-tests-and-extensions-use)
+describes. Then restart the daemon.
 
 `hillab extensions` lists it, says whether the home's `config.yaml` makes it active, and names
 any public method that isn't a hook.
+
+## Testing a plug-in
+
+Most hooks are plain methods, so call them from your tests. Build a config with
+`hillab.home.Config.model_validate({"plugins": {"pager": {...}}})`, which checks your entry
+against your `Settings` as `config.yaml` would, then call `configured(config)` and
+`config.plugin_settings("pager")`. For `after_run`, read a finished run's record with
+`hillab.records.models.RunRecord.model_validate_json()` from its `run.json` under
+`<home>/results/runs/<run-id>/`.
+
+For a run through HIL Lab, add the plug-in's entry to a home's `config.yaml` and run a plan with
+`hillab run`. A run on your own machine calls `after_run` too. `hillab extensions --home <home>`
+shows whether that `config.yaml` makes the plug-in active.
 
 ## Backends
 
@@ -179,6 +288,10 @@ names that are.
 
 A backend that needs settings of its own reads them from `options:` in its section, where
 there is one.
+
+Install a backend's package where its part runs: a sandbox on each worker that uses it, and the
+others on the coordinator. `hillab extensions` lists it as a kind or backend of its group, such
+as `forge kind` or `mirror backend`.
 
 Each Protocol below is in the module named, with a docstring per method.
 

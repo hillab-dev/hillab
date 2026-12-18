@@ -2,10 +2,10 @@
 
 A Zephyr test can run on simulated boards as well as real ones: on `native_sim`, which runs the
 app as a Linux program, and on BabbleSim, where `*_bsim` boards share a simulated 2.4 GHz radio.
-(Emulating a whole board image in QEMU works for Zephyr and Yocto alike, and is covered on their
-[platform pages](platforms.md).) With a topology, one test drives several nodes by role, such as
-a client and a server or a central and a peripheral, on a simulated network or radio. The same test can then
-run on real boards in the lab.
+With a topology, one test drives several nodes by role, such as a client and a server or a
+central and a peripheral, on a simulated network or radio. The same test can then run on real
+boards in the lab. (QEMU, which emulates a whole board image for Zephyr and Yocto alike, is
+covered on the [platform pages](platforms.md).)
 
 This guide walks through setting that up. The [plan format](plan-format.md) lists every key.
 
@@ -39,20 +39,68 @@ Two examples cover it, and both run nightly on the reference bench:
 Simulators are Linux programs. You can run them on a Linux host, or anywhere Docker or Podman
 runs, inside a container runtime pinned by digest. An
 [embeddedcontainers](https://github.com/embeddedcontainers/zephyr) Zephyr image is one option.
-Each attempt gets its own container, which is removed at teardown.
+Each attempt gets its own container, which is removed at teardown. `native_sim` and `bsim`
+variants need Linux on x86-64 or a container runtime
+([where jobs run](plan-format.md#where-jobs-run)); elsewhere, a run refuses them.
 
-`native_sim` with a network needs HIL Lab's network helper, installed once per Linux host with
-`sudo $(which hillab) netns install`. [Running a lab](operating.md#simulated-networks) covers it. Inside a
-container, the container is the network, so nothing needs installing.
-
-BabbleSim on a host needs to be built there, in the west workspace's `tools/bsim` (see
-[running a lab](operating.md#babblesim)). In a container, or when the plan pins a Zephyr version, HIL Lab builds it for you.
 BabbleSim only builds on x86-64. On Apple silicon, give `bsim` tests an amd64 image and Docker
 Desktop will emulate it. `examples/ble-link` then takes about 7 minutes, including BabbleSim's
 build.
 
 `hillab check` tells you when a test can't run where it would be placed, with `linux_only` or
 `runtime_mismatch`.
+
+On a Linux host without a container, two things need setting up once: the network helper, for
+`native_sim` on a simulated network, and BabbleSim itself.
+
+### Simulated networks on a host {#simulated-networks}
+
+A `native_sim` test whose topology has an `ip` or `ethernet` medium runs in a network of its
+own: a bridge, a TAP per node, and the impairments applied with `tc netem`. All of it lives in a
+user and network namespace that disappears with the attempt. No host interface is touched and
+nothing runs as root. On the host, you need Linux with `nsenter` (util-linux), `ip` and `tc`
+(iproute2), and the `tun`, `bridge` and `sch_netem` kernel modules. Inside a container, the
+container is the network, so nothing needs installing ([runtimes](plan-format.md#runtimes)).
+
+Ubuntu 24.04 and later don't let unprivileged programs create user namespaces
+(`kernel.apparmor_restrict_unprivileged_userns=1`). Instead of lifting that for every program,
+install HIL Lab's small `hillab-netns` helper with an AppArmor profile that allows it for that
+one file. Do this once per host:
+
+```sh
+sudo $(which hillab) netns install    # /usr/local/libexec/hillab/hillab-netns + profile
+hillab netns check                    # as yourself: builds and tears down a test network
+```
+
+The helper only creates the namespace and waits; HIL Lab builds the network inside it. It runs
+with `/usr/bin/python3` (3.12 or later), and only the installing user's group may run it.
+`sudo hillab netns uninstall` removes the helper and the profile. Other Linux distributions
+allow unprivileged user namespaces and need no install; `hillab netns check` tells you so.
+Without either, these tests are `broken` with `network_setup_failed` and a hint to install the
+helper.
+
+### BabbleSim on a host {#babblesim}
+
+When the plan names a Zephyr version, or the tests run in a container, HIL Lab builds BabbleSim
+itself ([runtimes](plan-format.md#runtimes), [environments](plan-format.md#environments)). The
+rest of this section is for the Zephyr HIL Lab finds on the host. There, BabbleSim has to be
+built on the host that runs the tests, and the daemon (or `hillab run`) started with
+`BSIM_OUT_PATH` pointing at it. Zephyr's `*_bsim` builds also need `BSIM_COMPONENTS_PATH`.
+
+In a west workspace, add `nrf_hw_models` and the `babblesim_*` projects to the manifest's
+`name-allowlist` (Zephyr's `west.yml` lists them in the `babblesim` group), enable the group with
+`group-filter: [+babblesim]`, and run `west update`. Then build it:
+
+```sh
+cd tools/bsim
+ln -s components/common/Makefile Makefile
+BSIM_OUT_PATH=$PWD BSIM_COMPONENTS_PATH=$PWD/components make everything -j8
+```
+
+Set `BSIM_OUT_PATH=<workspace>/tools/bsim` and
+`BSIM_COMPONENTS_PATH=<workspace>/tools/bsim/components` in the daemon's environment. For
+systemd, that means `Environment=` lines in the unit. A `bsim` attempt without BabbleSim is
+`broken` with `sim_setup_failed`.
 
 ## Define a topology
 
@@ -82,8 +130,7 @@ or `ethernet`. On `bsim` and in the lab it is `ble`.
 Impairments such as `delay`, `jitter` and `loss` apply per link, or to every link with `*`. A
 variant can add its own impairments, so one test can cover both a clean and a lossy network.
 
-A test without `topology` has a single node called `dut`, so existing plans keep working
-unchanged.
+A test without `topology` has a single node called `dut`.
 
 ## Write the test
 
@@ -124,7 +171,7 @@ role order). Builds need `CONFIG_ETH_NATIVE_TAP` but no addresses of their own.
 
 Simulated time runs far faster than real time: ten seconds of a BLE connection take about
 0.1 s. The variant's `sim_length` setting bounds the simulation, and when it ends the consoles
-hold the whole run. Older plans set `sim_length` on the variant itself, which still works.
+hold the whole run. `sim_length` set on the variant itself, as older plans do, still works.
 Measure timing from the simulated timestamps in each line (`d_00: @00:00:01.000000 ...`), not
 from when `expect()` returned.
 
@@ -153,17 +200,23 @@ the DKs.
 
 ## Replay a run from its seed
 
-Every simulated attempt has a seed, stored on its record. Each node gets the seed plus its
-index, and BabbleSim's radio gets the seed itself. The same build with the same seed replays
-the same run:
+Every simulated attempt has a seed, stored on its record. On `native_sim`, node `i` (in role
+order) gets the seed plus `i`. On BabbleSim, the radio gets the seed itself and node `i` the seed
+plus `i + 1`. The same build with the same seed replays
+the same run.
+
+`hillab repro <job-id>` reruns a simulated job with its original seed and compares the two
+records: artifact, seed, outcome, measurements and consoles, ignoring host timestamps. With
+`--exact`, the job counts as reproduced only if all of those match:
 
 ```sh
 hillab repro <job-id> --exact   # rerun with the original seed; the record must match
 ```
 
-On BabbleSim, a replay matches console for console, radio dumps included. On `native_sim` with
-an IP network, outcomes and consoles replay, but measurements taken in real time (such as round
-trips) don't, as with anything on a host network.
+On BabbleSim and on `native_sim` without a network, a replay matches console for console, radio
+dumps included. A `native_sim` node on an IP network talks through the host's network stack, so
+its outcomes and consoles replay, but measurements taken in real time (such as round trips)
+don't.
 
 ## Cleanup
 
@@ -172,7 +225,7 @@ Nothing a simulated attempt starts outlives it, however the attempt ends.
 * When a test passes or fails, its teardown stops its nodes, BabbleSim's radio and FIFOs, and
   its network.
 * A test that ignores its timeout is killed. Every simulator it started is recorded in a ledger,
-  and the executor sweeps the ledger when the attempt ends. After a crash, the next engine to
-  start sweeps it instead.
+  and HIL Lab sweeps the ledger when the attempt ends. If the process running the attempt
+  crashed, the next run on that machine sweeps it instead.
 * Anything that had to be killed is noted on the record as `orphans_killed`. If something is
   still left over, the record gets `sim_cleanup_failed` and the attempt is `broken`.

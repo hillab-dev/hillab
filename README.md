@@ -32,23 +32,24 @@ simulator, and a test can drive several boards or simulated nodes at once.
 
 ### Real hardware, real interfaces
 
-HIL Lab switches USB power, opens serial consoles, and flashes through west, pyOCD, esptool
-and i.MX recovery. Tests can read GPIO lines and current meters, timed on the host the board
-is plugged into, not across the network. Bench hosts connect out to the coordinator, so a lab behind NAT or a firewall needs no inbound
-access. Drivers for other equipment can come from any installed Python package.
+HIL Lab switches USB power, opens serial consoles, and flashes through west, pyOCD, probe-rs,
+esptool and i.MX recovery. Tests can read GPIO lines and current meters, timed on the host the
+board is plugged into rather than across the network. Bench hosts connect out to the
+coordinator, so a lab behind NAT or a firewall needs no inbound access. Drivers for other
+equipment can come from any installed Python package.
 
 ### Your code or the lab
 
 A failure caused by the lab, such as a failed flash, a board that dropped off USB or a console
 that went silent, is marked `broken` and retried on a sibling board. It never turns a run red
-on its own. Misbehaving boards are checked with a known-good canary image and quarantined if
-they keep failing. When a run is red, it's your code.
+on its own. A misbehaving board is checked by flashing its known-good image (its canary), and
+quarantined if it keeps failing. When a run is red, it's your code.
 
-### Measurements, not just pass or fail
+### Measurements and history
 
 Tests record values with units and limits: boot time, pairing time, idle current. Builds record
 ROM and RAM per target, and gates catch regressions against the base branch. History shows
-each test over time, and flaky tests are tracked rather than hidden.
+each test over time, and flags the flaky ones.
 
 ## Status
 
@@ -60,7 +61,7 @@ FRDM-MCXA153 and an FRDM-IMX93 running Linux. On that bench, power cuts, cable p
 cuts in the middle of a test were each reported as `broken`, and a 100-run soak ran across two
 labs.
 
-Not built yet: SD mux and boot-mode control. Support for `fastboot` and the Nordic PPK2 is
+HIL Lab doesn't control SD muxes or boot modes. Support for `fastboot` and the Nordic PPK2 is
 experimental and has never run on hardware. The optional service layer (logins and roles,
 secrets, an audit log, fair share between projects, S3 storage, sandboxed workers) ships in the
 package, but you don't need any of it to get started.
@@ -120,6 +121,8 @@ Everything is at **[hillab.run](https://hillab.run/)**:
 - [Building a bench](https://hillab.run/bench-guide/) and [running a lab](https://hillab.run/operating/)
 - Reference: [commands](https://hillab.run/commands/), [plan format](https://hillab.run/plan-format/),
   [inventory format](https://hillab.run/inventory-format/), [HTTP API](https://hillab.run/api/)
+- [Extending HIL Lab](https://hillab.run/extending/) with your own drivers, runners,
+  simulators, build systems and plug-ins
 
 Complete example projects: [Zephyr](examples/zephyr-hil-demo), [ESP-IDF](examples/esp-idf-demo)
 and [Yocto](examples/yocto-qemu).

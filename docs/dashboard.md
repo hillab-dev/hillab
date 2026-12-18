@@ -8,7 +8,7 @@ station and cancel a run. The dashboard is the lab's live view, and the
 ## Open it
 
 Open `/ui` on the coordinator's TCP listener (`api.listen`), for example
-`http://<coordinator>:8780/ui`. If the coordinator has [logins](identity.md) set up, open
+`http://<coordinator>:8470/ui`. If the coordinator has [logins](identity.md) set up, open
 your `auth.public_url` followed by `/ui`. The dashboard is never served on the local socket.
 
 Sign in in one of two ways:
@@ -17,7 +17,7 @@ Sign in in one of two ways:
   the session cookie.
 - With an API token pasted into the page. The page keeps it in the tab's `sessionStorage`, so
   closing the tab forgets it. To make a token for yourself, run `hillab token create` on the
-  coordinator, for example `hillab token create me -s read -s submit -s lab`.
+  coordinator, for example `hillab token create me --scope read --scope submit --scope lab`.
 
 The dashboard shows only what your credential may read and offers only the actions it may take.
 It asks `GET /me` to find out. A `read` token sees the lab and runs, `lab` adds the station
@@ -135,5 +135,5 @@ your credential, under the same rules as the CLI. The pages load nothing from ot
 `Content-Security-Policy` allows only the coordinator itself. A page's writes carry the CSRF
 header that logins require.
 
-If people use the dashboard from other machines, serve the coordinator over TLS (see
-[deploying](deploying.md)), as you would for any token.
+If people use the dashboard from other machines, serve the coordinator over TLS
+([HTTPS and webhooks](deploying.md#https-and-webhooks)), as you would for any token.

@@ -16,8 +16,11 @@
   [simulation and multi-node tests](simulation.md).
 - **Adding it to your CI?** [Running from your CI](ci-submit.md) shows how a GitHub Actions,
   GitLab CI or Jenkins job hands the hardware tests to HIL Lab.
-- **Setting up a lab?** [Build a bench](bench-guide.md), then read [running a lab](operating.md)
-  and [remote stations](remote-agent.md) for more than one bench host.
+- **Setting up a lab?** Start with [building a bench](bench-guide.md), then read
+  [running a lab](operating.md), and [remote stations and workers](remote-agent.md) for more
+  than one bench host.
+- **Adding to it?** Drivers, runners, simulators, build systems and coordinator plug-ins can
+  come from your own Python packages. See [extending HIL Lab](extending.md).
 
 HIL Lab is open source under the Apache-2.0 license. Questions, bug reports and pull requests
 are welcome on [GitHub](https://github.com/hillab-dev/hillab); see

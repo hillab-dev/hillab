@@ -3,7 +3,7 @@
 HIL Lab supports three target ecosystems: Zephyr, ESP-IDF and Yocto-based embedded Linux. They
 share one plan format, one test API, one record format and one report, so a team that ships an
 MCU and a Linux gateway can test both in the same lab and read the results in the same place.
-What differs is how each one is built, flashed and booted. That's what the platform pages cover.
+The platform pages cover what differs: how each one is built, flashed and booted.
 
 <div class="grid cards" markdown>
 
@@ -36,11 +36,11 @@ What differs is how each one is built, flashed and booted. That's what the platf
 | Build system | `west build` | `idf.py build` | `kas build`, in the kas container |
 | Plan `system` | `zephyr` (the default) | `esp-idf` | `yocto` |
 | `targets` are | Boards, such as `nrf52840dk/nrf52840` | Chips, such as `esp32c3` | Machines, such as `qemuarm64` |
-| Scaffold with `hillab init` | Yes | Yes | Not yet: start from the example |
+| Scaffold with `hillab init` | Yes | Yes | No: start from the example |
 | Flashing | `west flash` (nrfutil, J-Link, pyOCD, OpenOCD), pyOCD, probe-rs | esptool | `recovery`: boots a recovery Linux and writes the image over the board's USB network link; `fastboot` is experimental |
-| Emulation and simulation | QEMU, `native_sim`, BabbleSim | Not yet | QEMU |
+| Emulation and simulation | QEMU, `native_sim`, BabbleSim | No | QEMU |
 | Test runners | pytest, the test kit, Twister | pytest, with Unity test apps | pytest, `ptest`, `oeqa` |
-| Size tracking | ROM and RAM per target | Flash and RAM per chip | Not yet (build time only) |
+| Size tracking | ROM and RAM per target | Flash and RAM per chip | No (build time only) |
 | Pinned framework | `zephyr:` version or west manifest, Zephyr SDK | `esp-idf:` release | The kas lock and each layer's commit |
 | Tested on the reference bench | nRF52840 DK, nRF5340 DK, FRDM-MCXA153 | ESP32-C3 | FRDM-IMX93 |
 | Example | [zephyr-hil-demo](https://github.com/hillab-dev/hillab/tree/main/examples/zephyr-hil-demo) | [esp-idf-demo](https://github.com/hillab-dev/hillab/tree/main/examples/esp-idf-demo) | [yocto-qemu](https://github.com/hillab-dev/hillab/tree/main/examples/yocto-qemu) |
@@ -67,8 +67,8 @@ One plan can build for more than one ecosystem, for example a Zephyr sensor and 
 gateway it talks to. Each build names its own `system`, each test names the build it uses, and
 a single run, gate and report cover all of them.
 
-A single test that drives boards from two ecosystems at once isn't supported yet: the nodes of
-a topology must share a target. Test each side on its own, or against a simulated peer.
+A single test can't drive boards from two ecosystems at once, because the nodes of a topology
+must share a target. Test each side on its own, or against a simulated peer.
 
 ## Another ecosystem
 
@@ -79,3 +79,4 @@ measurement, settings and pinned versions, add it from a Python package: see
 [writing build systems](writing-build-systems.md). Flash tools, power switches and instruments
 HIL Lab doesn't know can come from your own [drivers](writing-drivers.md). Tell us what you'd
 like supported on [GitHub](https://github.com/hillab-dev/hillab/issues).
+[Extending HIL Lab](extending.md) lists everything a package can add.

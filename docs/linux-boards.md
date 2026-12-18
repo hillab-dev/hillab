@@ -108,9 +108,10 @@ a hub port feeding the board's power input. The console stays up through a power
 
 ### The canary
 
-The canary is a known-good image. HIL Lab writes it and boots it to a login prompt to qualify
-the station. It writes the canary back after every job, so the next job starts from known
-software.
+A Linux station's `canary:` names its known-good image, a disk image such as a `.wic.zst`,
+with its `.bmap` beside it to check the write. The canary check writes that image, boots it to a
+root shell, and looks for the `expect` text, such as `login:`, in what it printed. HIL Lab also
+writes the known-good image back after every job, so the next job starts from known software.
 
 ### How a board boots
 
@@ -175,8 +176,9 @@ forward.
 
 Writing an image takes a while, so `share_lease: true` lets consecutive tests in one run share
 the board. After a test passes, the next test that shares and tests the same build boots the
-image that is already written. The known-good image goes back only after the last of them. This
-is called lease reuse.
+image that is already written. The known-good image goes back only after the last of them. HIL
+Lab calls this lease reuse. The [station timeline](history.md#the-station-timeline) shows the
+time a board waits for the next test as `held`.
 
 A failure ends the sharing, and so does an untrusted run. The run record counts each job's
 `image_writes` and `known_good_writes`.
