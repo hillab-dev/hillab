@@ -307,6 +307,7 @@ names its own `runtime`. With `runtime: host` it runs the `kas` on `PATH`.
 | `build` | The build whose artifact the test uses. Required for `runner: hillab` without a `topology` |
 | `topology` | The topology whose nodes the test runs on. The nodes carry the builds (see [Topologies](#topologies)) |
 | `runner` | `hillab` (the test kit), `pytest` (see [pytest tests](#pytest-tests)), `twister` (native_sim), `command` (writes JUnit XML to `$HILLAB_OUT`), `ptest` (see [ptest tests](#ptest-tests)), `oeqa` (see [oeqa tests](#oeqa-tests)), or one a plug-in registers. `hillab check` reports a runner that isn't installed |
+| `with` | Settings for the runner, for a runner that takes them (see [Runner settings](#runner-settings)) |
 | `entry` | For the test kit, `path/to/file.py:name`. For pytest, a file, a directory or a node id (`file.py::test_x`) |
 | `args` | Twister, pytest or `ptest-runner` arguments (`["-k", "not slow"]`), oeqa's suites (`TEST_SUITES`), or the command to run |
 | `packages` | `ptest` only: the packages whose ptests run (default: every installed one) |
@@ -464,6 +465,43 @@ tests:
 - With a `lab` variant on a Linux board's build, the image is written to the board and booted
   through U-Boot first, and oeqa runs the tests the build exported (`testexport`) against the
   board over SSH.
+
+### Runner settings
+
+A runner that needs options of its own takes them in the test's `with:`. The runner defines
+which settings it has, so they are not in this page's tables: its own documentation lists them.
+
+```yaml
+tests:
+  - id: selftest
+    runner: tap
+    args: ["./scripts/selftest.sh"]
+    with:
+      file: result.tap
+      todo: fail
+    variants:
+      host: { provider: native_sim, target: native_sim }
+```
+
+`hillab check` checks `with:` against the runner's settings. These are errors:
+
+- a setting the runner doesn't have, which is often a typo (`with.fiel: not a setting`);
+- a value of the wrong type, or one the runner doesn't accept (`with.todo: Input should be 'skip'
+  or 'fail'`);
+- a setting the runner requires that `with:` leaves out;
+- any `with:` at all, for a runner that takes no settings. The built-in runners take none.
+
+Each error names the test, the runner and the setting, and points at its line in the plan. With
+`todo: maybe` in the example above, `hillab check` prints:
+
+```text
+hillab.yaml:7: error: test 'selftest': runner 'tap': with.todo: Input should be 'skip' or 'fail' [runner_settings]
+```
+
+A setting left out gets the runner's default. When the runner isn't installed where you run
+`hillab check`, the check reports the unknown runner and leaves `with:` alone. A worker that has
+the runner checks `with:` again before each attempt, and an attempt it refuses is `broken`
+(`bad_settings`). To write a runner that takes settings, see [Writing runners](writing-runners.md).
 
 ## Topologies
 

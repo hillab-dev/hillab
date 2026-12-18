@@ -64,6 +64,7 @@ nav:
       - Record format: record-format.md
       - HTTP API: api.md
       - Writing drivers: writing-drivers.md
+      - Writing runners: writing-runners.md
       - Glossary: glossary.md
       - Coming from other tools: concept-mapping.md
   - Project:

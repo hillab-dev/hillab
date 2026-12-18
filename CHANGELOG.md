@@ -4,6 +4,16 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Added
+
+- A test can give its runner settings of its own in `with:`, beside `runner:`. A runner declares
+  them with a pydantic `Settings` model, and `hillab check` reports a bad value, a missing
+  setting or one the runner doesn't have, naming the test, the runner and the setting. The
+  runner reads the checked settings, defaults filled in, with `spec.settings_as(self.Settings)`.
+  A `with:` for a runner without `Settings`, as the built-in ones are, is an error.
+- `examples/runner-tap`: an outside runner package that runs a command and reads its TAP
+  output, with two settings (`file`, `todo`).
+
 ### Fixed
 
 - Drivers find the tools they run (pyocd and others) next to HIL Lab's own Python when they
@@ -15,6 +25,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Docs
 
+- New page "Writing runners" (Reference): how to write, package and test a runner, how its
+  results are blamed, and its settings. The plan format describes `with:`.
 - The docs site at [hillab.run](https://hillab.run) uses HIL Lab's design language, as the
   dashboard does: the aisle-yellow header with the wordmark, Archivo and Atkinson Hyperlegible
   (self-hosted: the site no longer loads Google Fonts), square ink-outlined tables, code and
