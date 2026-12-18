@@ -11,6 +11,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   (self-hosted: the site no longer loads Google Fonts), square ink-outlined tables, code and
   admonitions, and the current page marked in yellow. The tokens, fonts and logo come from
   `design/` at build time.
+- The documentation is rewritten and reorganized around what readers do: get started, your
+  project, run a lab, and reference. New pages: "How HIL Lab works", and a contributing guide
+  (`CONTRIBUTING.md`). The README is shorter and points to the site.
+- Design decisions, phase plans, the specification, audits and drill evidence moved from
+  `docs/` to `notes/` and are no longer published on the site. The early-adopter page is
+  folded into "Running a lab", and the demo runbook moved to `tests/bench/demo.md`.
 
 ## 0.17.0 (Jigworks is now HIL Lab; Phase 4 M0 to M6)
 
@@ -25,7 +31,7 @@ install, follow [what changed](https://hillab.run/name/). The `jigworks` package
 further releases.
 
 It also brings Phase 4's milestones M0 to M6 ([decision
-0019](https://hillab.run/decisions/0019-hardware-loop-identity/): HIL Lab is a hardware loop; the
+0019](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0019-hardware-loop-identity.md): HIL Lab is a hardware loop; the
 CI service is optional and pluggable):
 
 - **M0**: the docs say what the code does.
@@ -262,7 +268,7 @@ Upgrade the coordinator and every agent together: the agent protocol changed.
   adopting, plan format (variant keys, `secrets`, the `submit` event), record format, Linux
   boards, writing drivers, the bench guide and the demo checklist corrected where they had
   drifted from the code.
-- The drift audit (`docs/audits/`), its bench evidence (`docs/evidence/`), decision 0019 and
+- The drift audit (`notes/audits/`), its bench evidence (`notes/evidence/`), decision 0019 and
   the Phase 4 plan.
 
 ### Fixed
@@ -321,7 +327,7 @@ Upgrade the coordinator and every agent together: the agent protocol changed.
 
 ## 0.16.1 (Phase 3 M6 tools: audit reconcile, the two-lab soak, the fork-PR kit)
 
-Tools for milestone M6 ([decision 0018](https://jigworks-dev.github.io/jigworks/decisions/0018-second-lab-and-production-prs/)):
+Tools for milestone M6 ([decision 0018](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0018-second-lab-and-production-prs.md)):
 `jigworks audit reconcile`, and bench scripts for the two-lab soak, the lab boundary and a live
 fork PR. Runs without a daemon now write the audit log, and a CI job runs the sandbox's
 conformance suite in rootless Podman, which found and fixed two bugs below.
@@ -336,7 +342,7 @@ conformance suite in rootless Podman, which found and fixed two bugs below.
   tree: leases against the attempts that held stations, approvals and overrides against runs,
   drains, returns, quarantines and requalifies against stations' histories, and deliveries
   against the secrets attempts got. Files only, so it works on a restored backup; exit 1 on a
-  mismatch ([decision 0018](https://jigworks-dev.github.io/jigworks/decisions/0018-second-lab-and-production-prs/), section 4;
+  mismatch ([decision 0018](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0018-second-lab-and-production-prs.md), section 4;
   docs: operating, "The audit log").
 * A job's `lease.granted` and `lease.released` events name their attempt (`attempt`).
 * `jigworks run` and `jigworks repro` with no daemon, and `jigworks lab requalify` and
@@ -366,7 +372,7 @@ conformance suite in rootless Podman, which found and fixed two bugs below.
 
 ## 0.16.0 (Phase 3 M5: fair share and the production coordinator)
 
-Phase 3 M5 ([decision 0017](https://jigworks-dev.github.io/jigworks/decisions/0017-fair-share-and-production-store/)): fair
+Phase 3 M5 ([decision 0017](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0017-fair-share-and-production-store.md)): fair
 share between projects, PostgreSQL as the reference store with a mirror to object storage, a
 container image, a system unit, health checks, backup and restore, and tests' history and the
 stations' timeline. Four independent reviews' findings are fixed (below).
@@ -993,16 +999,16 @@ and workers that take untrusted runs.
 
 ## 0.14.0 (Phase 3 M2 and M3: labs as boundaries, workers and the sandbox)
 
-Labs bound who may use which stations ([decision 0014](https://jigworks-dev.github.io/jigworks/decisions/0014-labs/)),
+Labs bound who may use which stations ([decision 0014](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0014-labs.md)),
 and untrusted code (fork PRs, approved commits) runs only in a sandbox on a worker
-([decision 0015](https://jigworks-dev.github.io/jigworks/decisions/0015-workers-and-sandbox/)).
+([decision 0015](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0015-workers-and-sandbox.md)).
 On the reference bench a rootless Podman worker on the coordinator's host built and tested
 approved commits on the pi's and the Beelink's boards, through the station proxy, with escape
 probes in the builds and the tests finding no secrets, no network and nothing writable outside
 their build directories. Still to come in M3: preparing environments in a networked sandbox,
 and sandboxed untrusted Yocto and ESP-IDF builds.
 
-* Labs as boundaries, part 1 (Phase 3 M2, [decision 0014](https://jigworks-dev.github.io/jigworks/decisions/0014-labs/)):
+* Labs as boundaries, part 1 (Phase 3 M2, [decision 0014](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0014-labs.md)):
   `labs:` in the coordinator's config gives each lab the projects it allows (`projects: [...]`,
   default `public`) and labels for all its stations (`labels: { region: eu }`). A project is a
   `repos:` entry's `name` (else its URL's last part), never the plan's `name`. A job only goes
@@ -1017,7 +1023,7 @@ and sandboxed untrusted Yocto and ESP-IDF builds.
   project-restricted token starts, overrides, approves and sees only its projects' runs. A
   token restricted to labs acts for no project unless it names some. Unrestricted tokens work
   as before. [Operating guide](https://jigworks-dev.github.io/jigworks/operating/#labs-and-who-may-use-them).
-* Workers and the sandbox, part 1 (Phase 3 M3, [decision 0015](https://jigworks-dev.github.io/jigworks/decisions/0015-workers-and-sandbox/)):
+* Workers and the sandbox, part 1 (Phase 3 M3, [decision 0015](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0015-workers-and-sandbox.md)):
   with a daemon, test code reaches an agent's stations through the daemon's station proxy
   (`/attempts/{id}/stations/{station}/...`, over its Unix socket) with a token for its attempt's
   stations only, instead of the agent's key. A call for any other station is refused
@@ -1073,11 +1079,11 @@ and sandboxed untrusted Yocto and ESP-IDF builds.
 
 ## 0.13.0 (Phase 3 M1: agents dial out)
 
-The first Phase 3 milestone ([plan](https://jigworks-dev.github.io/jigworks/phase3_plan/)): bench
+The first Phase 3 milestone ([plan](https://github.com/hillab-dev/hillab/blob/main/notes/plans/phase3_plan.md)): bench
 hosts need no inbound port. On the reference bench all four agents dial out, and the Beelink runs
 as a second lab from an isolated guest network, reaching only the coordinator's API.
 
-* Agents dial out (Phase 3 M1, decision D39 in the [Phase 3 plan](https://jigworks-dev.github.io/jigworks/phase3_plan/)):
+* Agents dial out (Phase 3 M1, decision D39 in the [Phase 3 plan](https://github.com/hillab-dev/hillab/blob/main/notes/plans/phase3_plan.md)):
   `jigworks agent --coordinator URL` without `--advertise` keeps one WebSocket open to the
   coordinator (`/agents/<name>/tunnel`, scope `agent`) and serves its API on its own localhost
   (`127.0.0.1:8790`); the coordinator reaches it through the tunnel at a port on the
@@ -1098,9 +1104,9 @@ as a second lab from an isolated guest network, reaching only the coordinator's 
 ## 0.12.2 (Phase 2b closed: lease reuse, the gate)
 
 Lease reuse, the last piece of Phase 2b, and its gate review: every criterion met on the
-reference bench and in CI ([decision 0013](https://jigworks-dev.github.io/jigworks/decisions/0013-phase2b-review/)).
+reference bench and in CI ([decision 0013](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0013-phase2b-review.md)).
 
-* Lease reuse (D33, [decision 0012](https://jigworks-dev.github.io/jigworks/decisions/0012-linux-stations/)
+* Lease reuse (D33, [decision 0012](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0012-linux-stations.md)
   section 7): `share_lease: true` on a test. On a Linux station, when such a job passes, the
   station stays the run's for its next job that shares too and tests the same build; that one
   boots the image already on the board instead of writing it, and the known-good image goes
@@ -1110,7 +1116,7 @@ reference bench and in CI ([decision 0013](https://jigworks-dev.github.io/jigwor
   share. `jigworks check` warns about `share_lease` only on a test without a lab variant.
 * A job that hits an engine error mid-run releases its station (`suspect`: no teardown ran)
   instead of keeping it, which hung the run's other jobs waiting for it.
-* Phase 2b's gate review, [decision 0013](https://jigworks-dev.github.io/jigworks/decisions/0013-phase2b-review/): Phase 2b closed: every criterion met on the reference bench and in CI, with what the gate doesn't prove and the inspiration review for Phase 3.
+* Phase 2b's gate review, [decision 0013](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0013-phase2b-review.md): Phase 2b closed: every criterion met on the reference bench and in CI, with what the gate doesn't prove and the inspiration review for Phase 3.
 * Docs: two guides, [Simulation and multi-node tests](https://jigworks-dev.github.io/jigworks/simulation/)
   (topologies, native_sim and its networks, BabbleSim, the same test on boards, seeds and
   replay, cleanup) and [Yocto images and Linux boards](https://jigworks-dev.github.io/jigworks/linux-boards/)
@@ -1122,7 +1128,7 @@ reference bench and in CI ([decision 0013](https://jigworks-dev.github.io/jigwor
 
 ## 0.12.1 (M6 step 5: the bench drills)
 
-The FRDM-IMX93's power and link drills ([decision 0012](https://jigworks-dev.github.io/jigworks/decisions/0012-linux-stations/),
+The FRDM-IMX93's power and link drills ([decision 0012](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0012-linux-stations.md),
 step 5): a power cut mid-write and mid-boot, a broken root filesystem, the USB link pulled.
 Each now ends `broken` with a station diagnosis, and the station goes suspect or quarantined,
 then requalifies; what they found is fixed below. Lease reuse (`share_lease`) is still to come.
@@ -1142,7 +1148,7 @@ then requalifies; what they found is fixed below. Lease reuse (`share_lease`) is
 
 ## 0.12.0 (Phase 2b, M6 steps 1–4)
 
-### Linux stations: write, boot and test a Linux board ([decision 0012](https://jigworks-dev.github.io/jigworks/decisions/0012-linux-stations/), M6)
+### Linux stations: write, boot and test a Linux board ([decision 0012](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0012-linux-stations.md), M6)
 
 M6 so far: a Yocto image built for NXP's FRDM-IMX93, written to its eMMC, booted through U-Boot,
 and its `ptest` and `oeqa` run on the board in the nightly. Still to come in M6: the bench
@@ -1210,7 +1216,7 @@ lease reuse (`share_lease`, still ignored).
 
 ## 0.11.0 (Phase 2b, M5)
 
-### Yocto: builds, QEMU, ptest, oeqa and build agents ([decision 0011](https://jigworks-dev.github.io/jigworks/decisions/0011-yocto/), M5)
+### Yocto: builds, QEMU, ptest, oeqa and build agents ([decision 0011](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0011-yocto.md), M5)
 
 * `system: yocto` builds a kas file (`kas:`) for each machine (`machine:` or `targets:`) in the
   kas image, by digest, with a default timeout of `6h`. Each build keeps its work dir (layers
@@ -1244,7 +1250,7 @@ lease reuse (`share_lease`, still ignored).
 
 ## 0.10.0 (Phase 2b, M4c)
 
-### Tool placement ([decision 0009](https://jigworks-dev.github.io/jigworks/decisions/0009-tool-placement/), M4c)
+### Tool placement ([decision 0009](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0009-tool-placement.md), M4c)
 
 * Tools declare what they need from where they run, next to their use: `native_sim` (Linux;
   x86 unless `native_sim/native/64`), `bsim` (Linux, x86-64), the `ip` medium (network
@@ -1270,7 +1276,7 @@ lease reuse (`share_lease`, still ignored).
   machine serves: `check` often runs elsewhere, in CI or on a laptop). Drivers declare their requirements from
   configuration alone, without opening anything.
 
-### Environments in containers and a shared git store ([decision 0010](https://jigworks-dev.github.io/jigworks/decisions/0010-environments/), M4d step 4)
+### Environments in containers and a shared git store ([decision 0010](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0010-environments.md), M4d step 4)
 
 * A container build takes its sources from the chosen environment and its toolchain from the
   image, and the two are now checked before anything builds: the image's Zephyr SDK against
@@ -1299,7 +1305,7 @@ lease reuse (`share_lease`, still ignored).
 
 ## 0.9.0 (Phase 2b, M4b and M4d)
 
-### Runtimes ([decision 0008](https://jigworks-dev.github.io/jigworks/decisions/0008-runtimes/), M4b)
+### Runtimes ([decision 0008](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0008-runtimes.md), M4b)
 
 * `runtime:` under `defaults`, on a build or a variant: `host`, or a container image pinned by
   digest (`runtime_unpinned` otherwise) run by Docker or Podman. A `native_sim` or `bsim` test
@@ -1352,7 +1358,7 @@ lease reuse (`share_lease`, still ignored).
   `rm -f` of a missing container exits 0 silently, so every container-runtime attempt was
   noted `orphans_killed` after a clean teardown.
 
-### Environments ([decision 0010](https://jigworks-dev.github.io/jigworks/decisions/0010-environments/), M4d)
+### Environments ([decision 0010](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0010-environments.md), M4d)
 
 * Keys and locks (step 1): a plan can name its framework, `zephyr: v4.5.0`,
   `zephyr: { version: ..., projects: [...] }`, `zephyr: { manifest: west.yml }` (`defaults.manifest`, previously ignored, now means this)
@@ -1546,11 +1552,11 @@ lease reuse (`share_lease`, still ignored).
 ### Plan
 
 * Phase 2a's exit gate no longer waits on outside teams
-  ([decision 0005](https://jigworks-dev.github.io/jigworks/decisions/0005-phase2a-gate-without-outside-teams/)): a
+  ([decision 0005](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0005-phase2a-gate-without-outside-teams.md)): a
   clean-environment install rehearsal and a 100-run soak across both bench agents take their
   place.
 * Phase 2a closed: the gate review is
-  [decision 0006](https://jigworks-dev.github.io/jigworks/decisions/0006-phase2a-review/).
+  [decision 0006](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0006-phase2a-review.md).
 
 ## 0.6.0 (Phase 2a, M8)
 
@@ -1829,4 +1835,4 @@ Plans, job graphs and local builds with provenance; stations with `uhubctl`, `we
 `esptool`, `pyocd` and `serial` drivers; the test kit, QEMU and Twister runners; the daemon,
 queue, leases and git poller; canaries, station health, `broken` vs `failed` and retries on a
 sibling; the index, gates and static report; `jigworks init` with board detection. Verified on
-the reference bench ([decision 0003](https://jigworks-dev.github.io/jigworks/decisions/0003-phase1-review/)).
+the reference bench ([decision 0003](https://github.com/hillab-dev/hillab/blob/main/notes/decisions/0003-phase1-review.md)).

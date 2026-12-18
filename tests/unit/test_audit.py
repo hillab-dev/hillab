@@ -548,7 +548,7 @@ def test_a_new_month_prunes(tmp_path, monkeypatch):
 
 
 # ------------------------------------------------------------------ every kind has an emitter
-# Kinds other streams emit (decision 0016; docs/m4_plan.md): login (B) and secrets (D).
+# Kinds other streams emit (decision 0016; notes/plans/m4_plan.md): login (B) and secrets (D).
 OTHER_STREAMS = {k for k in KINDS if k.startswith(("auth.", "secret."))}
 
 

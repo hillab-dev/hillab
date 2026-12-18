@@ -1,5 +1,232 @@
-<!-- Included from README.md (section "writing-tests"): edit it there. -->
-
 # Writing a hardware test
 
---8<-- "README.md:writing-tests"
+Hardware tests in HIL Lab are ordinary pytest tests. HIL Lab leases a station for the test,
+hands you its boards and instruments through fixtures, and records each test as a phase of
+the result, with its console log, measurements and any diagnosis.
+
+## A first test
+
+```python
+import pytest
+
+
+@pytest.fixture(scope="module")
+def booted(dut, hillab):
+    dut.power.cycle()
+    dut.flash(hillab.artifact)
+    dut.console.expect(r"\*\*\* Booting Zephyr", timeout="10s")
+    yield dut
+    dut.power.off()
+
+
+def test_pair(booted, measure):
+    con = booted.console
+    con.send(b"ble pair\n")
+    con.expect("Connected", timeout="10s")
+    # from the send to the reply's arrival, both stamped next to the board (seconds, SI)
+    measure("pair_time", con.matched_at - con.sent_at, "s", max="2s")
+```
+
+The plan points at the test and says what hardware it needs:
+
+```yaml
+tests:
+  - id: ble
+    build: app
+    runner: pytest
+    entry: tests/hil/test_ble.py      # a file, a directory or a node id; args: ["-k", ...]
+    variants:
+      hw: { provider: lab, requires: { board: nrf52840dk } }
+    limits:
+      pair_time: { max: 1500ms }      # the plan's limits replace the test's
+```
+
+Run it with `hillab run --test ble`. The [plan format](plan-format.md) covers variants,
+selectors and limits in full.
+
+## Fixtures
+
+These fixtures exist when the test runs under `hillab run`. Plain `pytest` reports them as not
+found.
+
+| Fixture | What it gives you |
+| --- | --- |
+| `dut`, `node(role)`, `station` | The device under test, another node of a multi-board topology, and the station itself |
+| `measure(name, value, unit="", *, min=, max=, marginal_min=, marginal_max=, equals=, matches=, dims=)` | Records a measurement on the current test and judges it against its limits |
+| `attach(name, data, mime=None)` | Attaches a file (a path, bytes or text) to the current test |
+| `monitor(name, sample, every="100ms", unit="", **limits)` | Samples `sample()` while a `with` block runs |
+| `subtest(name)` | Reports part of a test on its own, inside a `with` block |
+| `params` | The plan's `params:`, with the variant's taking precedence over the test's |
+| `hillab` | Everything else: `artifact`, `clock()`, `sleep()`, `meter`, `network`, `variant`, `target` |
+
+## Measurements and limits
+
+A bare number is in SI base units (seconds, amperes). The unit argument says how to display the
+value and which unit the limits are written in. These two calls record the same thing:
+
+```python
+measure("boot", 0.012, "ms")
+measure("boot", "12ms", "ms")
+```
+
+If the plan sets limits for a measurement, they replace the ones in the test. That lets one
+test serve boards with different budgets.
+
+### Timing console output
+
+To time one piece of output against another, use the moment the matched text arrived, not the
+moment `expect()` returned: the line may already have been waiting in the buffer.
+`console.matched_at` is on the same clock as `hillab.clock()`, and so is `console.sent_at`,
+the time the last `send()` went out. Both are stamped on the bench host, so when the station
+is remote the network between it and the coordinator doesn't distort the result.
+
+### Measurements with dimensions
+
+A measurement can take one value per point, such as per radio channel. Each point is judged by
+the limits, and the report shows them as a table:
+
+```python
+def test_rssi(booted, measure):
+    for ch in (11, 18, 26):
+        measure("rssi", read_rssi(booted, ch), "dBm", min=-90, dims={"channel": ch})
+```
+
+### Monitors
+
+A monitor samples a value for as long as a block runs. Its limits apply to every sample, and
+the whole series is attached as a CSV file. The sampling function runs on its own thread, so
+it should read something the test isn't using at the same moment, such as a meter, a GPIO line
+or a sysfs file, and not the console:
+
+```python
+def test_soak(booted, monitor, hillab):
+    with monitor("vbus", read_vbus, every="500ms", unit="V", min=4.75, max=5.25):
+        hillab.sleep(60)
+```
+
+## Subtests
+
+A subtest reports part of a test as its own case. A failure inside one fails that subtest and
+the test, and the test carries on with the next subtest:
+
+```python
+def test_radios(booted, subtest, measure):
+    with subtest("wifi"):
+        booted.console.send(b"wifi connect\n")
+        booted.console.expect("connected", timeout="15s")
+    with subtest("ble"):
+        booted.console.send(b"ble adv\n")
+        booted.console.expect("advertising", timeout="5s")
+```
+
+## Current and GPIO timing
+
+On a station with a meter (an INA219, or a Nordic PPK2, which is supported but experimental)
+or GPIO lines wired to the board, tests can measure current and response times. Both are read
+next to the board, on the bench host's agent if the station is remote, so the network doesn't
+blur them:
+
+```python
+def test_idle(booted, hillab, measure):
+    series = hillab.meter.sample(rate="10kHz", duration="5s")  # attached as meter-1.csv
+    measure("idle_current", series.mean(), "uA", max="20uA")  # also p99(), max(), charge()
+
+
+def test_response(booted, measure):
+    t0 = booted.gpio.set("button", 1)  # lines are named in the inventory
+    t1 = booted.gpio.wait_edge("led", "rising", timeout="100ms")
+    measure("button_to_led", t1 - t0, "ms", max="10ms")  # times on the bench host's clock
+```
+
+The [bench guide](bench-guide.md) shows how to wire a meter, a button and an LED.
+
+## Linux boards
+
+A Linux node has a shell. HIL Lab uses SSH when the station has a network link to the board,
+and the serial console otherwise. `dut.boot_to_shell()` powers the board on, boots it to a root
+shell (through U-Boot on a board, straight into the kernel under QEMU) and returns how many
+seconds that took. If the boot stops, it raises an error that names the step:
+`bootloader_timeout`, `kernel_panic`, `login_timeout` and so on.
+
+```python
+@pytest.fixture(scope="module")
+def booted(dut, hillab, measure):
+    dut.flash(hillab.artifact)  # writes the image to the board's storage
+    measure("boot_to_shell", dut.boot_to_shell(), "s", max=120)
+    yield dut
+    dut.power.off()
+
+
+def test_service(booted):
+    rc, out = booted.shell.run("systemctl is-active app")
+    assert rc == 0, out
+    booted.shell.put("fixtures/config.json", "/etc/app/config.json")
+    log = booted.shell.get("/var/log/app.log")
+```
+
+[Yocto images and Linux boards](linux-boards.md) covers building images and running Yocto's
+own `ptest` and `oeqa` suites.
+
+## When a test fails: `failed` or `broken`
+
+HIL Lab decides who is at fault from where the error came from:
+
+- A failed `assert`, or a measurement outside its limits, is the code's fault. The result is
+  `failed`.
+- A driver error becomes a **diagnosis** such as `flash_failed`, `device_gone` or
+  `console_silent`. The result is `broken`, the test is retried on a sibling station, and the
+  station is sent to run its canary.
+- An error in a fixture or in the test's own code is the test's fault, and is also `broken`.
+
+So a board that drops off USB in the middle of your test doesn't turn your run red. See
+[How HIL Lab works](concepts.md#your-code-or-the-lab) for the full picture.
+
+## The test kit, without pytest
+
+If you'd rather not use pytest, the same building blocks are available as a library
+(`runner: hillab`, `entry: path.py:name`). It models a test as phases with a kind, declared
+measurements and OpenHTF-style phase results. The `smoke-kit` test in
+`examples/zephyr-hil-demo` uses it:
+
+```python
+from hillab import Measurement, measures, phase, subtest, test, units
+
+
+@phase(kind="setup")
+def flash_and_boot(t):
+    t.dut.power.cycle()
+    t.dut.flash(t.artifact)
+    t.dut.console.expect(r"\*\*\* Booting Zephyr", timeout="10s")
+
+
+@phase(timeout="30s")
+@measures(Measurement("pair_time").with_unit(units.SECOND).in_range(maximum="2s"))
+def pair(t):
+    con = t.dut.console
+    con.send(b"ble pair\n")
+    con.expect("Connected", timeout="10s")
+    t.measure("pair_time", con.matched_at - con.sent_at)
+
+
+@phase(kind="teardown")
+def power_off(t):
+    t.dut.power.off()
+
+
+ble = test("ble", phases=[flash_and_boot, subtest("radio", [pair]), power_off])
+```
+
+A phase returns a `PhaseResult`:
+
+| Result | What happens |
+| --- | --- |
+| `CONTINUE`, or nothing | The next phase runs |
+| `FAIL_AND_CONTINUE` | The phase failed; the next phase still runs |
+| `REPEAT` | The phase runs again, up to its `repeat_limit` |
+| `SKIP` | The phase is skipped |
+| `STOP` | The test ends, and fails |
+| `FAIL` | The phase failed and the rest of its scope is skipped, as after an exception or a measurement out of limits |
+
+Teardown phases run whenever setup completed, even after failures and timeouts. The kit also
+has `t.params`, `@monitors(...)`, `checkpoint()`, and measurements with dimensions through
+`Measurement(...).with_dimensions(...)` and `t.measure(name, value, channel=11)`.

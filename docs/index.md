@@ -1,17 +1,23 @@
-<!-- Included from README.md (section "intro"): edit it there. -->
+<!-- The introduction is included from README.md (section "intro"): edit it there. -->
 
 # ![HIL Lab](assets/design/logo/hillab-wordmark.svg#only-light){ .wordmark } ![HIL Lab](assets/design/logo/hillab-wordmark-on-dark.svg#only-dark){ .wordmark }
 
+**Continuous verification infrastructure for embedded systems.**
+
 --8<-- "README.md:intro"
 
-## Where to start
+## Get started
 
-* **New to HIL Lab:** the [quickstart](quickstart.md) gets a hardware test passing on your board
-  in under an hour; [writing a hardware test](writing-tests.md) covers phases, measurements and
-  limits.
-* **Setting up a lab:** [building a bench](bench-guide.md), then [running a lab](operating.md)
-  and [remote stations](remote-agent.md) for more than one host.
-* **Wiring it into CI:** [adopting HIL Lab](adopting.md) (forges, PR approval, chat), the
-  [plan format](plan-format.md) and the [HTTP API](api.md).
-* **How it's designed:** the [specification](hillab_specification.md) and the
-  [decisions](decisions/0006-phase2a-review.md) behind it.
+- **Trying it out?** The [quickstart](quickstart.md) gets a hardware test passing on your own
+  board in under an hour. [How HIL Lab works](concepts.md) explains the ideas behind it.
+- **Writing tests?** Start with [writing a hardware test](writing-tests.md), then look at
+  [ESP-IDF projects](esp-idf.md), [Yocto images and Linux boards](linux-boards.md) or
+  [simulation and multi-node tests](simulation.md).
+- **Adding it to your CI?** [Running from your CI](ci-submit.md) shows how a GitHub Actions,
+  GitLab CI or Jenkins job hands the hardware tests to HIL Lab.
+- **Setting up a lab?** [Build a bench](bench-guide.md), then read [running a lab](operating.md)
+  and [remote stations](remote-agent.md) for more than one bench host.
+
+HIL Lab is open source under the Apache-2.0 license. Questions, bug reports and pull requests
+are welcome on [GitHub](https://github.com/hillab-dev/hillab); see
+[contributing](developing.md).

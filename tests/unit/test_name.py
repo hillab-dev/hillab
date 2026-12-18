@@ -10,15 +10,15 @@ ROOT = Path(__file__).resolve().parents[2]
 OLD = "jig" + "works"  # spelled in two parts, so this file doesn't name it
 # what records history: past decisions, audits, evidence, earlier phase and milestone plans
 HISTORICAL = (
-    "docs/decisions/",
-    "docs/audits/",
-    "docs/evidence/",
-    "docs/implementation_plan.md",
-    "docs/m4_plan.md",
-    "docs/m5_plan.md",
-    "docs/phase2a_plan.md",
-    "docs/phase2b_plan.md",
-    "docs/phase3_plan.md",
+    "notes/decisions/",
+    "notes/audits/",
+    "notes/evidence/",
+    "notes/plans/implementation_plan.md",
+    "notes/plans/m4_plan.md",
+    "notes/plans/m5_plan.md",
+    "notes/plans/phase2a_plan.md",
+    "notes/plans/phase2b_plan.md",
+    "notes/plans/phase3_plan.md",
     "docs/name.md",  # the announcement: what each old name became
 )
 # the announcement may say what the name was

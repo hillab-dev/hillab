@@ -1,12 +1,59 @@
-# Record formats (v2)
+# Record formats
 
-v2 ([decision 0024](decisions/0024-flaky-tests.md)) adds what makes flaky tests first-class:
-`flaky_evidence`, `flaky_cases`, `retried_pass`, `muted`, and a station diagnosis's `scope`.
-Every new field is optional: v1 records (`schema_version: "1"`) are read as they are, with the
-new fields at their defaults and a diagnosis's scope taken from its code.
+Every result HIL Lab produces is a plain file you can read, archive or process with your own
+tools. Each attempt at a test or build writes a test record, each run writes a run record, and
+each station keeps a history of what happened to it. The SQLite index (`index.db`) that the CLI,
+API and report query is built from these files, and `hillab index rebuild` recreates it from them
+at any time. The JSON Schemas are in
+[`schemas/`](https://github.com/hillab-dev/hillab/tree/main/schemas).
 
-Results are files; the SQLite index (`index.db`) is rebuilt from them with
-`hillab index rebuild`. Schemas: [`schemas/`](https://github.com/hillab-dev/hillab/tree/main/schemas).
+## An example
+
+Here is a trimmed `record.json` for an attempt that lost its board partway through. The serial
+port vanished during the `sustained_ping` phase, so the attempt carries a `station` diagnosis and
+its status is `broken`: the lab's problem, not the code's.
+
+```json
+{
+  "schema_version": "2",
+  "kind": "test",
+  "test_id": "zephyr-hil-demo/stability",
+  "job_id": "j_01M8YNXVGJ6JZWYMERPDH5M19V",
+  "attempt": 1,
+  "run_id": "r_01M8YNXVGJ6JZWYMERPDH5M19S",
+  "variant": "hw",
+  "provider": "lab",
+  "runner": "hillab",
+  "dut_id": "probe:000683930094",
+  "station_id": "rpi4/nrf52-b",
+  "target": "nrf52840dk/nrf52840",
+  "artifact": "sha256:e2923d82adbcf1acc33069842f4e100919bf2b777ab8d2e4b69910ff77faea7c",
+  "status": "broken",
+  "started_at": "2026-12-03T19:27:01.708Z",
+  "duration_ms": 37716,
+  "phases": [
+    { "name": "flash_and_boot", "kind": "setup", "result": "continue", "duration_ms": 17911 },
+    {
+      "name": "sustained_ping", "kind": "main", "result": "error", "duration_ms": 12686,
+      "measurements": [
+        { "name": "pongs", "value": null, "validators": [{ "op": "==", "value": 200 }], "outcome": "unset" }
+      ]
+    },
+    { "name": "power_off", "kind": "teardown", "result": "continue", "duration_ms": 3290 }
+  ],
+  "diagnoses": [
+    {
+      "code": "device_gone",
+      "kind": "station",
+      "scope": "bench",
+      "message": "serial port /dev/serial/by-id/usb-SEGGER_J-Link_000683930094-if00 lost: ...",
+      "phase": "sustained_ping"
+    }
+  ]
+}
+```
+
+## Where the files live
 
 ```
 results/
@@ -23,63 +70,156 @@ results/
 artifacts/sha256/<ab>/<hash>  # content-addressed files; a build's artifact id hashes its manifest
 ```
 
+Every attempt keeps its own record, so a job that was retried has one `attempts/<n>/` directory
+per try.
+
 ## Test record
+
+Tests and builds use the same record. `kind` tells them apart.
 
 | Field | Meaning |
 | --- | --- |
-| `test_id` | `<plan>/<test>` (builds: `<plan>/build:<build>`) |
-| `job_id`, `attempt`, `run_id` | Identity; every attempt keeps its own record |
+| `schema_version` | `"2"` for records written today; `"1"` for older ones (see [Compatibility](#compatibility)) |
+| `kind` | `test` or `build` |
+| `test_id` | `<plan>/<test>`, or `<plan>/build:<build>` for a build |
+| `job_id`, `attempt`, `run_id` | Which job, which try of it, and which run it belongs to |
 | `variant`, `provider`, `runner`, `target`, `seed` | Where and how it ran |
-| `params` | The test's `params:` with its variant's over them: what the test was told |
+| `params` | The test's `params:` with its variant's applied over them, so the record shows exactly what the test was told |
 | `station_id`, `dut_id`, `artifact` | What it ran on, and what it ran |
-| `status` | `passed`, `failed` (the code), `broken` (station, infrastructure or test defect), `skipped` |
-| `marginal` | Passed within marginal limits |
-| `flaky`, `flaky_evidence` | The test both passed and failed on the same commit within the plan's `flaky:` window, this attempt included; the evidence names the other side (run ids, or `attempt N`) |
-| `flaky_cases[]` | Case paths flaky on the same terms (a ptest, oeqa or Unity case, a subtest) |
-| `retried_pass` | Passed only on a retry (`retries:`) after failing in the same job |
-| `muted` | A failure a plan `known_issues:` entry mutes: the entry's issue. Still `failed`; gates count it neither way |
-| `phases[]` | `name`, `kind` (setup/main/teardown), `subtest` (`wifi`, or `radio/wifi` when nested; absent outside subtests), `result` (continue/stop/repeat/skip/fail/error; a phase that returned `FAIL_AND_CONTINUE` is `fail`; `stop` ended the test and failed it), `duration_ms`, `measurements[]`, `attachments[]` |
-| `measurements[]` | `value` in SI base units (`unit`), `display_unit`, `validators`, `marginal`, `outcome`, `limit_source` (test/plan) |
-| `measurements[]` with `dimensions` | `points[]`: `at` (dimension → coordinate), `value`, `outcome`, `is_marginal`, one per coordinate measured. `value` is empty; `outcome` is `fail` if any point is |
-| `phases[].measurements[]` from a monitor | `samples` (count), `summary` (`min`, `max`, `mean`, `p99`, SI), `series` (attachment path of a `t_s,<name>_<unit>` CSV). `value` is empty; `outcome` is `fail` if any sample broke a limit |
-| `cases[]` | Runner results tree: groups → leaves with `status`, `duration_ms`, `message`. For the HIL Lab test kit, one group per subtest with its phases as leaves |
-| `diagnoses[]` | `code`, `kind` (station/code/test/info), `message`, `phase`; a station diagnosis's `scope`: `board` (the device), `bench` (what connects it) or `link` (the way to its agent, counted against the agent, not the station) |
-| `labels`, `environment` | Owner/severity; toolchain, host, lab; `place`, where it ran ([decision 0009](decisions/0009-tool-placement.md)): `kind` (`host` or `container`), `os`, `arch`, and for a run under emulation `emulated: true`, `host_arch` and `emulator` (the container engine). A lab test has none: it ran on its station's host |
+| `started_at`, `duration_ms`, `message` | When it started, how long it took, and a one-line summary of what went wrong, if anything |
+| `status` | `passed`, `failed` (the code), `broken` (a station, infrastructure or test defect) or `skipped` |
+| `marginal` | It passed, but within marginal limits |
+| `flaky`, `flaky_evidence` | The test both passed and failed on the same commit within the plan's `flaky:` window, counting this attempt. The evidence names the other side: run ids, or `attempt N` |
+| `flaky_cases[]` | Case paths that are flaky on the same terms: a ptest, oeqa or Unity case, or a subtest |
+| `retried_pass` | It passed only on a retry (`retries:`) after failing in the same job |
+| `muted` | Set on a failure that a plan `known_issues:` entry mutes, to the entry's issue. The status is still `failed`, but gates count it neither way |
+| `phases[]` | One entry per phase (see below) |
+| `measurements[]` | See below |
+| `cases[]` | The runner's results tree: groups, with leaves that have `status`, `duration_ms` and `message`. For the HIL Lab test kit, there is one group per subtest, with its phases as leaves |
+| `diagnoses[]` | `code`, `kind` (`station`, `code`, `test` or `info`), `message`, `phase`, and for a station diagnosis its `scope` (see below) |
+| `attachments` | Files attached to the attempt as a whole |
+| `artifacts` | Build records only: each artifact's path, mapped to its `sha256:` id |
+| `labels` | `owner` and `severity` |
+| `environment` | Toolchain, host and lab, plus `place` (see below) |
 
-Status rules: any `station` or `test` diagnosis → `broken`; else any failed phase, measurement or
-`code` diagnosis → `failed`; else `passed`.
+### Phases
+
+Each entry in `phases[]` has:
+
+- `name`, and `kind`: `setup`, `main` or `teardown`.
+- `subtest`: the subtest the phase belongs to, such as `wifi`, or `radio/wifi` when subtests are
+  nested. It is absent outside subtests.
+- `result`: `continue`, `stop`, `repeat`, `skip`, `fail` or `error`. A phase that returned
+  `FAIL_AND_CONTINUE` is recorded as `fail`. `stop` ended the test and failed it.
+- `duration_ms`, `measurements[]` and `attachments[]`.
+
+### Measurements
+
+A measurement has a `value` in SI base units (`unit`), a `display_unit`, its `validators`, its
+`marginal` limits, an `outcome`, and `limit_source`, which says whether the limit came from the
+test or the plan.
+
+Two kinds of measurement carry more than one value. In both, `value` is empty.
+
+- A measurement with `dimensions` has `points[]`, one per coordinate measured. Each point has
+  `at` (dimension to coordinate), `value`, `outcome` and `is_marginal`. The measurement's
+  `outcome` is `fail` if any point is.
+- A measurement from a monitor has `samples` (the count), a `summary` (`min`, `max`, `mean` and
+  `p99`, in SI units) and `series`, the attachment path of a CSV with columns
+  `t_s,<name>_<unit>`. Its `outcome` is `fail` if any sample broke a limit.
+
+### Diagnoses and scope
+
+A station diagnosis also has a `scope`, which says what part of the lab was at fault:
+
+| Scope | Meaning |
+| --- | --- |
+| `board` | The device itself |
+| `bench` | What connects it: hub, cable, host, tools |
+| `link` | The way to its agent. This counts against the agent, not the station |
+
+### How the status is decided
+
+1. Any `station` or `test` diagnosis makes the attempt `broken`.
+2. Otherwise, any failed phase, failed measurement or `code` diagnosis makes it `failed`.
+3. Otherwise it `passed`.
+
+### Where it ran
+
+`environment.place` records where a build or simulated test ran: `kind` (`host` or
+`container`), `os` and `arch`. A run under emulation adds `emulated: true`, `host_arch` and
+`emulator` (the container engine). A lab test has no `place`, because it always runs on its
+station's host.
 
 ## Run record
 
-`outcome` is `passed`, `failed` or `incomplete` (no gate failed, some unknown); `queued`,
-`running` and `awaiting_approval` (an untrusted run whose jobs wait for a maintainer) while not
-finished, and `error` for a run that never started. `jobs[]` summarises each job (status, attempts,
-station, diagnoses, `novelty`: `new`, `persistent` or `new (no baseline)`; `flaky`,
-`flaky_evidence`, `flaky_cases`, `retried_pass` and `muted` as on its last attempt); `gates[]`
-holds each gate's result, reasons and `muted` (the muted failures it counted neither way);
-`baseline_run` names the comparison run.
+`run.json` summarizes the whole run.
+
+`outcome` is one of:
+
+| Outcome | When |
+| --- | --- |
+| `passed` | Every gate passed |
+| `failed` | A gate failed |
+| `incomplete` | No gate failed, but at least one is unknown |
+| `queued`, `running` | The run hasn't finished |
+| `awaiting_approval` | An untrusted run whose jobs are waiting for a maintainer |
+| `error` | The run never started |
+
+The other fields:
+
+- `jobs[]` summarizes each job: its status, attempts, station and diagnoses, and its `novelty`
+  (`new`, `persistent` or `new (no baseline)`). It also carries `flaky`, `flaky_evidence`,
+  `flaky_cases`, `retried_pass` and `muted` as they are on the job's last attempt.
+- `gates[]` holds each gate's result, its reasons, and `muted`: the muted failures it counted
+  neither way.
+- `baseline_run` names the run this one was compared with.
 
 ## Station history
 
-`stations/<station>/history.jsonl` has one line per event: `at`, `kind`, `from` and `to` (the
-station's state before and after), `job_id` (the job, or `lease:<who>` for a person's lease) and
-`detail`. The index keeps each as a `station_event`, its kind written `<kind>-><state>` when the
-state changed (`lease->leased`, `end_lease->resetting`, `canary_fail->suspect`).
+`stations/<station>/history.jsonl` has one line per event, with these fields:
 
-Events that change no state ([decision 0017](decisions/0017-fair-share-and-production-store.md),
-section 4.7), so `from` equals `to`:
+| Field | Meaning |
+| --- | --- |
+| `at` | When it happened |
+| `kind` | What happened |
+| `from`, `to` | The station's state before and after |
+| `job_id` | The job, or `lease:<who>` for a person's lease |
+| `detail` | More about the event |
+
+The index stores each line as a `station_event`. When the state changed, its kind is written
+`<kind>-><state>`, for example `lease->leased`, `end_lease->resetting` or
+`canary_fail->suspect`.
+
+Some events don't change the state, so `from` equals `to`:
 
 | Kind | When |
 | --- | --- |
-| `hold` | A Linux station kept for its run's next job (lease reuse); `job_id` is the job that passed |
-| `hold_end` | The hold ended without the next job taking it; the known-good image is written next |
-| `restore` | After an ordinary job, the known-good image is being written back; `job_id` is the job |
-| `known_good` | The known-good image was written back: `detail` is `ok`, the canary's message, or `error: ...` |
+| `hold` | A Linux station is kept for its run's next job (lease reuse). `job_id` is the job that passed |
+| `hold_end` | The hold ended without the next job taking the station. The known-good image is written next |
+| `restore` | After an ordinary job, the known-good image is being written back. `job_id` is the job |
+| `known_good` | The known-good image was written back. `detail` is `ok`, the canary's message, or `error: ...` |
 
-The timeline ([history](history.md)) draws a `held` band from `hold` to the next lease or
-`hold_end`, and a `restoring` band from `hold_end` or `restore` to `known_good`. Holds from before these
-events existed show only as a lease reused.
+The station timeline in [history](history.md) draws a `held` band from `hold` to the next lease
+or `hold_end`, and a `restoring` band from `hold_end` or `restore` to `known_good`.
 
 ## CLI JSON
 
-Every `--json` output is `{"schema": "hillab.cli.<command>/1", "ok": bool, "data": ...}`.
+Every command's `--json` output has the same envelope:
+
+```json
+{"schema": "hillab.cli.<command>/1", "ok": true, "data": ...}
+```
+
+`ok` is a boolean, and `data` holds the command's own result.
+
+## Compatibility
+
+Records written today use `schema_version: "2"`. Version 2 added the fields that track flaky
+tests: `flaky_evidence`, `flaky_cases`, `retried_pass`, `muted`, and a station diagnosis's
+`scope`. Every one of them is optional, so version 1 records (`schema_version: "1"`) still load
+as they are. Their new fields take their defaults, and a station diagnosis's scope is worked out
+from its code.
+
+Station histories written before the `hold`, `hold_end`, `restore` and `known_good` events
+existed show a hold only as a reused lease.

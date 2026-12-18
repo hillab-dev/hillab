@@ -1,26 +1,31 @@
 # HTTP API reference
 
-The daemon serves this API on its Unix socket (`<home>/daemon.sock`; the CLI uses it, no token)
-and, with `api.listen` in `config.yaml`, on TCP, where a call needs `Authorization: Bearer <token>`
-with the scope shown, or a person's login session (its cookie or bearer;
-[identity](identity.md)). Without either: `/hooks` (verified by the webhook's secret),
-`/healthz`, `/readyz` and the login routes under `/auth`. A token with `admin` has every scope.
-Create tokens with `hillab token create <name> -s <scope>`. Put TLS in front with a reverse
-proxy ([operating](operating.md); [deploying](deploying.md#exposing-the-whole-api) says what a
-public address exposes).
+The coordinator's daemon serves this API on its Unix socket, `<home>/daemon.sock`. The CLI talks
+to it there, and needs no token.
 
-Not on this page: the dashboard's pages under `/ui` ([dashboard](dashboard.md)), the agents'
-tunnel (`/agents/{name}/tunnel`, a WebSocket; [remote agents](remote-agent.md)) and the station
-proxy that leases drive boards through ([remote access](remote-access.md)).
+With `api.listen` set in `config.yaml`, the daemon also serves the API over TCP. There, each call
+needs `Authorization: Bearer <token>` with the scope listed for it, or a person's login session
+(its cookie or bearer; see [identity](identity.md)). A few routes need neither: `/hooks`, which
+is verified by the webhook's secret, `/healthz`, `/readyz`, and the login routes under `/auth`.
+Create tokens with `hillab token create <name> -s <scope>`. A token with `admin` has every scope.
 
-Errors are JSON: `{"error": "..."}` with the HTTP status. Over TCP a request body may be at most
-1 MiB (5 MiB for `/hooks`; artifact uploads stream and aren't limited); a bigger one gets 413
-`too_large`. Over TCP, `POST /runs` accepts only
-the daemon's configured repos (`plan_root` and `inventory` are local-only), and `by` fields are
-replaced by the token's name.
+Put TLS in front of the TCP listener with a reverse proxy, as [operating](operating.md) shows.
+[Deploying](deploying.md) explains what a public address exposes.
 
-This page is generated from [`schemas/openapi.json`](https://github.com/hillab-dev/hillab/blob/main/schemas/openapi.json); regenerate both
-with `python -m hillab.plan.schema` and `python -m hillab.api.reference > docs/api.md`.
+Errors are JSON, `{"error": "..."}`, with the matching HTTP status. Over TCP:
+
+* A request body can be at most 1 MiB, or 5 MiB for `/hooks`. Artifact uploads stream and have no
+  limit. A larger body gets 413 `too_large`.
+* `POST /runs` only accepts the daemon's configured repos. `plan_root` and `inventory` work only
+  on the Unix socket.
+* `by` fields are replaced with the token's name.
+
+This page leaves out the dashboard's pages under `/ui` (see [dashboard](dashboard.md)), the
+agents' tunnel `/agents/{name}/tunnel`, a WebSocket (see [remote agents](remote-agent.md)), and
+the station proxy that leases use to drive boards (see [remote access](remote-access.md)).
+
+This page is generated from [`schemas/openapi.json`](https://github.com/hillab-dev/hillab/blob/main/schemas/openapi.json).
+Regenerate both with `python -m hillab.plan.schema` and `python -m hillab.api.reference > docs/api.md`.
 
 | Scope | Allows |
 | --- | --- |
