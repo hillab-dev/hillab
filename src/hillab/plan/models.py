@@ -142,9 +142,20 @@ class Defaults(StrictModel):
         return self
 
 
+# A build system's name (decision 0032): checked against the installed ones by ``hillab check``
+# and at compile, not here, so a plan that names a plug-in's system still loads without it.
+BuildSystemName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]*$")]
+
+
 class Build(StrictModel):
     id: Ident
-    system: Literal["zephyr", "esp-idf", "yocto"] = "zephyr"
+    system: BuildSystemName = "zephyr"
+    # the build system's own settings (decisions 0030, 0032), validated by its Settings model
+    with_: dict[str, Any] = Field(
+        default_factory=dict,
+        alias="with",
+        description="Settings for the build system, checked against its Settings model",
+    )
     source: str = "."
     targets: list[str] = Field(default_factory=list)
     extra_args: list[str] = Field(default_factory=list)

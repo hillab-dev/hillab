@@ -78,10 +78,10 @@ def check(
         apply_lab_labels(inv, {lab.id: lab.labels for lab in labs})
     check_plan(lp, inv, profiles=profiles)
     if lp.plan is not None and any(b.command is None for b in lp.plan.builds):
-        from hillab.build.systems import SYSTEMS
+        from hillab.build import systems
 
         for name in sorted({b.system for b in lp.plan.builds if b.command is None}):
-            system = SYSTEMS.get(name)
+            system = systems.get(name)
             problem = system.preflight(Path(lp.root).resolve()) if system else None
             if problem:
                 code = "no_west_workspace" if name == "zephyr" else f"no_{name.replace('-', '_')}"

@@ -92,7 +92,7 @@ def agent(
         typer.Option(
             "--builds",
             help="Offer builds of this system to the coordinator (repeatable): zephyr, "
-            "esp-idf, yocto, or command (a plan's own build command). "
+            "esp-idf, yocto, a plug-in's, or command (a plan's own build command). "
             "They run in this home with its config.yaml's build limits.",
         ),
     ] = None,
@@ -185,10 +185,11 @@ def _serve(
         from hillab.station.inventory import Inventory
 
         inv = Inventory()
-    unknown = [s for s in offers if s not in BUILDS]
+    offerable = offerable_builds()
+    unknown = [s for s in offers if s not in offerable]
     if unknown:
         typer.echo(
-            f"can't offer builds of {', '.join(unknown)}: only {', '.join(BUILDS)}", err=True
+            f"can't offer builds of {', '.join(unknown)}: only {', '.join(offerable)}", err=True
         )
         raise typer.Exit(2)
     dial_out = bool(coordinator) and not advertise
@@ -282,8 +283,14 @@ def _serve(
 
 
 RUNS = ("sims", "tests")
-# what --builds offers: a build system, or "command" (a plan's own build command)
-BUILDS = ("command", "esp-idf", "yocto", "zephyr")
+
+
+def offerable_builds() -> tuple[str, ...]:
+    """What --builds offers: an installed build system, or "command" (a plan's own build
+    command)."""
+    from hillab.build import systems
+
+    return ("command", *systems.names())
 
 
 @app.command()

@@ -95,6 +95,12 @@ oeqa = "hillab.runners.builtin:OeqaRunner"
 twister = "hillab.runners.builtin:TwisterRunner"
 command = "hillab.runners.builtin:CommandRunner"
 
+# A build's `system:` in a plan (`hillab.build.systems`).
+[project.entry-points."hillab.build_systems"]
+zephyr = "hillab.build.systems:Zephyr"
+esp-idf = "hillab.build.systems:EspIdf"
+yocto = "hillab.build.yocto:Yocto"
+
 # A run's results in another format, beside the HTML report (`hillab report --format`).
 [project.entry-points."hillab.reporters"]
 junit = "hillab.report.junit:JunitExporter"

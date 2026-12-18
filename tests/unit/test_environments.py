@@ -236,7 +236,7 @@ def test_resolve_per_build(workspace, tmp_path, monkeypatch):
         ]
     )
     res = envs.resolve(
-        plan, plan.builds, tmp_path, zephyr_workspace=ws, west_freeze=freeze(rev), idf_root=None
+        plan, plan.builds, tmp_path, ambient={"zephyr": envs.zephyr_ambient(ws, freeze(rev))}
     )
     assert not res.problems
     assert set(res.by_build) == {"a", "b"} and len(set(res.by_build.values())) == 1
@@ -248,15 +248,13 @@ def test_resolve_per_build(workspace, tmp_path, monkeypatch):
         [{"id": "a", "targets": ["x"]}, {"id": "b", "targets": ["y"]}], {"zephyr": "v9.9"}
     )
     res = envs.resolve(
-        plan, plan.builds, tmp_path, zephyr_workspace=ws, west_freeze=freeze(rev), idf_root=None
+        plan, plan.builds, tmp_path, ambient={"zephyr": envs.zephyr_ambient(ws, freeze(rev))}
     )
     assert len(res.problems) == 1 and res.problems[0].startswith("builds a, b: can't resolve")
     assert "hillab env adopt" in res.problems[0]
 
     plan = plan_with([{"id": "a", "targets": ["x"]}], {"zephyr": "v4.5.0"})
-    res = envs.resolve(
-        plan, plan.builds, tmp_path, zephyr_workspace=None, west_freeze=None, idf_root=None
-    )
+    res = envs.resolve(plan, plan.builds, tmp_path, ambient={})
     assert res.problems == [
         "build a: wants zephyr v4.5.0, but none was found here; adopt one that does "
         "(hillab env adopt <path>) or let HIL Lab build it (environments.build: auto)"
@@ -356,9 +354,7 @@ def resolve_two(plan, two, tmp_path, **kw):
         plan,
         plan.builds,
         tmp_path,
-        zephyr_workspace=ws45,
-        west_freeze=freezes[ws45],
-        idf_root=None,
+        ambient={"zephyr": envs.zephyr_ambient(ws45, freezes[ws45])},
         envs_dir=envs_dir,
         sdk_dirs=[toolchains],
         **kw,
@@ -434,7 +430,7 @@ def test_adopt_and_forget(two, tmp_path):
     assert [e["path"] for e in envs.adopted(envs_dir)] == [str(ws42.resolve())]
     envs.adopt(envs_dir, ws42)  # again: no duplicate
     assert len(envs.adopted(envs_dir)) == 1
-    with pytest.raises(ValueError, match="neither a west workspace"):
+    with pytest.raises(ValueError, match="is neither an ESP-IDF checkout nor a west workspace"):
         envs.adopt(envs_dir, tmp_path)
     key = envs.instance("zephyr", ws42).key
     assert envs.forget(envs_dir, key[:8]) == [str(ws42.resolve())]

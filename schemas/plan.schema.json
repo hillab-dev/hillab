@@ -134,11 +134,7 @@
         },
         "system": {
           "default": "zephyr",
-          "enum": [
-            "zephyr",
-            "esp-idf",
-            "yocto"
-          ],
+          "pattern": "^[a-z][a-z0-9_-]*$",
           "title": "System",
           "type": "string"
         },
@@ -163,6 +159,12 @@
           ],
           "default": null,
           "title": "Timeout"
+        },
+        "with": {
+          "additionalProperties": true,
+          "description": "Settings for the build system, checked against its Settings model",
+          "title": "With",
+          "type": "object"
         },
         "zephyr": {
           "anyOf": [

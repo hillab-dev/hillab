@@ -201,7 +201,7 @@ class EnvironmentRecord(_Model):
     """What a run's builds of one framework resolved to (decision 0010): its key (a hash of the
     lock), where it was found, what the plan asked for, and the lock itself."""
 
-    kind: Literal["zephyr", "esp-idf", "yocto"]
+    kind: str  # the build system's environment kind: zephyr, esp-idf, or a plug-in's
     key: str
     source: Literal["ambient", "adopted", "built"] = "ambient"
     path: str | None = None
