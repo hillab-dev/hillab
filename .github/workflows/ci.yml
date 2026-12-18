@@ -10,7 +10,8 @@ name: ci
 #   slow and sometimes never start, so not on every change. It runs on a release (release.yml
 #   calls this workflow with full: true), nightly when main changed in the last day, on a change
 #   to the dependencies or this file, on a pull request labelled `macos` (from its next push),
-#   and on demand (Actions > ci > Run workflow, on any branch).
+#   and on demand (Actions > ci > Run workflow, on any branch). Only a release or a run by hand
+#   fails when macOS does; elsewhere its result shows without failing the run.
 on:
   push:
     branches: [main]
@@ -362,6 +363,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.macos == 'true'
     runs-on: macos-latest
+    # GitHub's macOS runners are sometimes never assigned. Only a release or a run by hand
+    # (full: true) fails on this job; elsewhere its result shows without failing the run.
+    continue-on-error: ${{ !inputs.full }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
