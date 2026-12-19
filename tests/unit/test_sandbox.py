@@ -441,4 +441,6 @@ def test_an_image_with_its_own_user_runs_as_the_workers_user(tmp_path):
     argv = sb.argv(Prepared("sha256:abc", kas, _prep().engine, "builder"), "n", ["t"], **run)
     assert argv[argv.index("--userns") + 1] == "keep-id"
     assert argv[argv.index("--user") + 1] == f"{os.getuid()}:{os.getgid()}"
-    assert "--userns" not in sb.argv(_prep(), "n", ["t"], **run)  # root's image: as before
+    assert argv[argv.index("-w") + 1] == "/tmp/home"  # not builder's home, which it can't enter
+    plain = sb.argv(_prep(), "n", ["t"], **run)
+    assert "--userns" not in plain and "-w" not in plain  # root's image: as before

@@ -278,6 +278,10 @@ class OciBackend:
             argv += ["-v", f"{egress_dir.resolve()}:{egress.INSIDE_DIR}"]
         for k, v in sorted({"HOME": INSIDE_HOME, **env}.items()):
             argv += ["-e", f"{k}={v}"]
+        if workdir is None and prep.user:
+            # the kas image's entrypoint goes to builder's home when it starts in /, and the
+            # worker's uid can't: start in the sandbox's own home instead
+            workdir = Path(INSIDE_HOME)
         if workdir is not None:
             argv += ["-w", str(workdir)]
         # HOME is an empty tmpfs, so it's writable on a read-only root: it starts as a copy of

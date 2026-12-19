@@ -65,7 +65,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   `sandbox_setup_failed` once they ran in the `esp-idf` image.
 - A test in a sandbox image that runs as its own user (the kas image's `builder`) runs as the
   worker's own user, as a sandboxed Yocto build does. Before, Yocto's QEMU ptest and oeqa broke
-  on a sandboxed worker: `builder` couldn't read the attempt's files.
+  on a sandboxed worker: `builder` couldn't read the attempt's files. Such a sandbox starts in
+  its own home, since the kas image's entrypoint otherwise goes to `builder`'s.
 - A sandboxed test starts with the Python HIL Lab was installed into (`hillab-python` in the
   derived image), not the first `python3` on the image's `PATH`. Espressif's `idf` image
   activates IDF's venv, which has no HIL Lab: ESP-IDF tests broke there with `executor_lost`.
