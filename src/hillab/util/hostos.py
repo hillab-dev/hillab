@@ -24,48 +24,59 @@ def lock(fd: int, *, shared: bool = False, blocking: bool = True) -> bool:
     """Lock an open file. True when locked; False when ``blocking`` is off and another process
     holds it. Windows has no shared lock: ``shared`` is exclusive there (an audit chain's
     readers, which only the coordinator has, take turns)."""
-    if WINDOWS:
-        import msvcrt
+    if sys.platform == "win32":
+        return _win_lock(fd, blocking)
+    else:
+        import fcntl
 
-        where = os.lseek(fd, 0, os.SEEK_CUR)
+        op = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
         try:
-            while True:
-                os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
-                try:
-                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-                    return True
-                except OSError:
-                    if not blocking:
-                        return False
-                    time.sleep(0.05)
-        finally:
-            os.lseek(fd, where, os.SEEK_SET)
-    import fcntl
-
-    op = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
-    try:
-        fcntl.flock(fd, op if blocking else op | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    return True
+            fcntl.flock(fd, op if blocking else op | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        return True
 
 
 def unlock(fd: int) -> None:
-    if WINDOWS:
-        import msvcrt
+    if sys.platform == "win32":
+        _win_unlock(fd)
+    else:
+        import fcntl
 
-        where = os.lseek(fd, 0, os.SEEK_CUR)
-        os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
-        try:
-            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-        except OSError:
-            pass  # not locked
-        finally:
-            os.lseek(fd, where, os.SEEK_SET)
-        return
-    import fcntl
+        fcntl.flock(fd, fcntl.LOCK_UN)
 
-    fcntl.flock(fd, fcntl.LOCK_UN)
+
+def _win_lock(fd: int, blocking: bool) -> bool:
+    assert sys.platform == "win32"
+    import msvcrt
+
+    where = os.lseek(fd, 0, os.SEEK_CUR)
+    try:
+        while True:
+            os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
+            try:
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                return True
+            except OSError:
+                if not blocking:
+                    return False
+                time.sleep(0.05)
+    finally:
+        os.lseek(fd, where, os.SEEK_SET)
+
+
+def _win_unlock(fd: int) -> None:
+    assert sys.platform == "win32"
+    import msvcrt
+
+    where = os.lseek(fd, 0, os.SEEK_CUR)
+    os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
+    try:
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    except OSError:
+        pass  # not locked
+    finally:
+        os.lseek(fd, where, os.SEEK_SET)
 
 
 def pid_alive(pid: int) -> bool:
@@ -85,6 +96,7 @@ def pid_alive(pid: int) -> bool:
 
 
 def _win_pid_alive(pid: int) -> bool:
+    assert sys.platform == "win32"
     import ctypes
     from ctypes import wintypes
 
@@ -130,12 +142,14 @@ def user_dir(kind: Kind) -> Path:
 def mine(st: os.stat_result) -> bool:
     """Whether a file is this user's. On Windows, ``st_uid`` is always 0; the temporary
     directory it's used on is per-user there already."""
-    return WINDOWS or st.st_uid == os.getuid()
+    if sys.platform == "win32":
+        return True
+    return st.st_uid == os.getuid()
 
 
 def locks_dir() -> Path:
     """Host-wide station locks for this user (two homes must never drive one board)."""
-    if WINDOWS:
+    if sys.platform == "win32":
         import getpass
 
         return Path(tempfile.gettempdir()) / f"hillab-locks-{getpass.getuser()}"
