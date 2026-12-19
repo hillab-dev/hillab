@@ -63,6 +63,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   Python is in a venv), gets Debian's `python3-pip` before HIL Lab and a workspace's
   requirements are installed into it. Before, ESP-IDF tests on a sandboxed worker broke with
   `sandbox_setup_failed` once they ran in the `esp-idf` image.
+- A test in a sandbox image that runs as its own user (the kas image's `builder`) runs as the
+  worker's own user, as a sandboxed Yocto build does. Before, Yocto's QEMU ptest and oeqa broke
+  on a sandboxed worker: `builder` couldn't read the attempt's files.
 
 - A second run of an approved commit no longer waits forever. A commit that `hillab approve`
   approved runs as approved when it is submitted again (`hillab enqueue`, the API), as the PR

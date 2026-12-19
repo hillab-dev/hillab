@@ -414,3 +414,31 @@ def test_own_wheel_written_by_several_sandboxes_at_once(tmp_path):
     with zipfile.ZipFile(outs[0]) as z:
         assert z.testzip() is None
     assert [p.name for p in tmp_path.iterdir()] == [outs[0].name]  # no temporary left
+
+
+def test_an_image_with_its_own_user_runs_as_the_workers_user(tmp_path):
+    """The kas image runs as builder, who can't read the job's files (they're the sandbox's
+    root's), and oeqa's bitbake refuses root: a test in it runs as the worker's own user."""
+    import json
+
+    from hillab.plan.models import ContainerRuntime
+    from hillab.station.container import ContainerEngine
+    from tests.helpers.fake_engine import install
+
+    exe = install(tmp_path / "bin")
+    state = exe.parent / f"{exe.name}-state"
+    state.mkdir(parents=True, exist_ok=True)
+    kas, zephyr = "ghcr.io/siemens/kas/kas:5.5", "ghcr.io/x/zephyr:1"
+    (state / "users.json").write_text(json.dumps({kas: "builder", zephyr: ""}))
+    sb = Sandbox("podman", SandboxConfig(), tmp_path)
+    sb.backend.engine = lambda image: ContainerEngine(  # type: ignore[method-assign]
+        ContainerRuntime(image=image), which={"docker": str(exe)}.get
+    )
+    assert sb.backend.prepare(kas, hillab=False).user == "builder"
+    assert sb.backend.prepare(zephyr, hillab=False).user == ""
+
+    run = dict(rw=[], ro=[], socket_dir=None, env={}, labels={})
+    argv = sb.argv(Prepared("sha256:abc", kas, _prep().engine, "builder"), "n", ["t"], **run)
+    assert argv[argv.index("--userns") + 1] == "keep-id"
+    assert argv[argv.index("--user") + 1] == f"{os.getuid()}:{os.getgid()}"
+    assert "--userns" not in sb.argv(_prep(), "n", ["t"], **run)  # root's image: as before

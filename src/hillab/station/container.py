@@ -80,6 +80,11 @@ DERIVED_FORMAT = "5"  # bump when the derived image's Dockerfile changes
 LABEL = "dev.hillab"  # label prefix: dev.hillab.owner, dev.hillab.attempt
 
 
+def is_root(user: str | None) -> bool:
+    """An image's ``Config.User`` that is root: unset, ``root`` or uid 0 (None: unknown)."""
+    return user in (None, "", "root", "0", "0:0")
+
+
 class RuntimeUnavailable(Exception):
     """No engine to run the container runtime with."""
 
@@ -291,8 +296,8 @@ class ContainerEngine:
             # an image that runs as its own user (the kas image's builder) installs as root:
             # pip would put HIL Lab in that user's ~/.local, which a job's uid doesn't read, and
             # couldn't remove the files COPY leaves root's. Its user is restored at the end.
-            user = self._image_user(base)
-            as_user = user not in (None, "", "root", "0", "0:0")
+            user = self.image_user(base)
+            as_user = not is_root(user)
             if as_user:
                 lines.append("USER root")
             if pkgs:
@@ -486,7 +491,7 @@ class ContainerEngine:
         _IMAGE_SDK[key] = version
         return version
 
-    def _image_user(self, ref: str) -> str | None:
+    def image_user(self, ref: str) -> str | None:
         """The user an image runs as (``""``: root), pulling it if it isn't here; None if it
         can't be read (the build then fails on its FROM, with the engine's reason)."""
         for pulled in (False, True):
