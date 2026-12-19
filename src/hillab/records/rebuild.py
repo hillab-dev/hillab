@@ -109,7 +109,7 @@ def rebuild(
 
     if store_id is None:
         sid_file = results_root / ".store-id"
-        store_id = sid_file.read_text().strip() if sid_file.exists() else None
+        store_id = sid_file.read_text(encoding="utf-8").strip() if sid_file.exists() else None
     previous = drop(path)
     idx = cls(path)
     if previous is not None and previous != store_id:
@@ -140,7 +140,7 @@ def rebuild(
         sid = f.parent.name.replace("__", "/")
         events: list[dict[str, Any]] = []
         last: str | None = None
-        for line in f.read_text().splitlines():
+        for line in f.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
             try:

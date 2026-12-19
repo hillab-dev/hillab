@@ -31,7 +31,7 @@ def _measurements(
     path: Path, plan_limits: dict[str, Limit], phase: PhaseRecord, record: TestRecord
 ) -> bool:
     failed = False
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     items = [{"name": k, "value": v} for k, v in data.items()] if isinstance(data, dict) else data
     for item in items:
         try:
@@ -72,7 +72,7 @@ def run(spec: AttemptSpec, record: TestRecord) -> TestRecord:
     phase = PhaseRecord(name="run", started_at=iso())
     record.phases.append(phase)
     record.attachments.append("attachments/command.log")
-    with log_path.open("w") as log:
+    with log_path.open("w", encoding="utf-8") as log:
         log.write(f"$ {shlex.join(argv)}\n")
         log.flush()
         try:

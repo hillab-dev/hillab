@@ -15,11 +15,11 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from hillab.util import hostos
+
 
 def path() -> Path:
-    xdg = os.environ.get("XDG_CONFIG_HOME")
-    base = Path(xdg).expanduser() if xdg else Path.home() / ".config"
-    return base / "hillab" / "credentials.json"
+    return hostos.user_dir("config") / "credentials.json"
 
 
 def normalize(url: str) -> str:
@@ -38,7 +38,7 @@ def normalize(url: str) -> str:
 def _read() -> dict[str, Any]:
     p = path()
     try:
-        data = json.loads(p.read_text())
+        data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"schema_version": "1", "sessions": {}}
     if not isinstance(data, dict) or not isinstance(data.get("sessions"), dict):

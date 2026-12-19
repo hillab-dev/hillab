@@ -32,7 +32,7 @@ def read_series(path: Path) -> tuple[str, list[float], list[float]] | None:
         return None
     ts: list[float] = []
     vs: list[float] = []
-    with path.open() as f:
+    with path.open(encoding="utf-8") as f:
         head = f.readline().strip().split(",")
         if len(head) != 2 or head[0] != "t_s":
             return None

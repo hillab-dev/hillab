@@ -122,7 +122,7 @@ def run(spec: AttemptSpec, record: TestRecord) -> TestRecord:
         msg = "the Yocto build's work dir isn't here: oeqa tests run where the image was built"
         return _broken(record, phase, "sim_setup_failed", "station", msg)
     work = Path(str(build_dir))
-    info = json.loads(info_path.read_text())
+    info = json.loads(info_path.read_text(encoding="utf-8"))
     deploy = yocto.deploy_dir(work, spec.target or info["env"].get("KAS_MACHINE", ""))
     log_path = attachments / "oeqa.log"
     record.attachments.append("attachments/oeqa.log")
@@ -134,9 +134,13 @@ def run(spec: AttemptSpec, record: TestRecord) -> TestRecord:
                 "changed): rebuild it"
             )
             return _broken(record, phase, "image_changed", "test", msg)
-        (work / OVERLAY).write_text(overlay(list(test.args)))
+        (work / OVERLAY).write_text(overlay(list(test.args)), encoding="utf-8")
         results_path = work / RESULTS
-        before = set(json.loads(results_path.read_text())) if results_path.exists() else set()
+        before = (
+            set(json.loads(results_path.read_text(encoding="utf-8")))
+            if results_path.exists()
+            else set()
+        )
         kas_args = ["build", "--task", "testimage", f"{info['kas']}:{work / OVERLAY}"]
         env = {**info["env"], **spec.env}
         engine = None
@@ -168,7 +172,7 @@ def run(spec: AttemptSpec, record: TestRecord) -> TestRecord:
             )
         else:
             cmd = ["kas", *kas_args]
-        with log_path.open("w") as log:
+        with log_path.open("w", encoding="utf-8") as log:
             log.write(f"$ {shlex.join(cmd)}\n")
             log.flush()
             rc = _run_logged(
@@ -181,12 +185,12 @@ def run(spec: AttemptSpec, record: TestRecord) -> TestRecord:
                 name,
             )
         changed = _changed(files, deploy)
-    log_text = log_path.read_text(errors="replace")
-    results = json.loads(results_path.read_text()) if results_path.exists() else {}
+    log_text = log_path.read_text(errors="replace", encoding="utf-8")
+    results = json.loads(results_path.read_text(encoding="utf-8")) if results_path.exists() else {}
     new = sorted(set(results) - before)
     if new:
         (attachments / "testresults.json").write_text(
-            json.dumps({k: results[k] for k in new}, indent=1)
+            json.dumps({k: results[k] for k in new}, indent=1), encoding="utf-8"
         )
         record.attachments.append("attachments/testresults.json")
     record.cases = parse(results, new)
@@ -291,7 +295,7 @@ def run_on_board(spec: AttemptSpec, station: Any, record: TestRecord) -> TestRec
         phase.result = "error"
         return record
     phase.duration_ms = int((time.monotonic() - t1) * 1000)
-    (attachments / "oeqa.log").write_text(got.get("log") or "")
+    (attachments / "oeqa.log").write_text(got.get("log") or "", encoding="utf-8")
     record.attachments.append("attachments/oeqa.log")
     results = got.get("results") or {}
     record.cases = parse(results, list(results))

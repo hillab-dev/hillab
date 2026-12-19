@@ -62,7 +62,7 @@ def _git(repo: Path | None, *args: str, timeout: float = 30) -> str | None:
 def zephyr_version(zephyr: Path) -> str | None:
     """``4.5.0`` from Zephyr's ``VERSION`` file."""
     try:
-        text = (zephyr / "VERSION").read_text()
+        text = (zephyr / "VERSION").read_text(encoding="utf-8")
     except OSError:
         return None
     fields = {k.strip(): v.strip() for k, _, v in (ln.partition("=") for ln in text.splitlines())}
@@ -162,7 +162,7 @@ def zephyr_ambient(workspace: Path, freeze: str | None) -> Ambient | None:
 
 def _read(path: Path) -> str | None:
     try:
-        return path.read_text().strip() or None
+        return path.read_text(encoding="utf-8").strip() or None
     except OSError:
         return None
 
@@ -174,7 +174,7 @@ def resolve_ref(zephyr: Path | None, url: str, ref: str, cache: Path | None = No
     tags: dict[str, str] = {}
     if cache is not None:
         try:
-            tags = json.loads(cache.read_text())
+            tags = json.loads(cache.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             tags = {}
         if f"{url} {ref}" in tags:
@@ -208,7 +208,7 @@ def resolve_ref(zephyr: Path | None, url: str, ref: str, cache: Path | None = No
                 tags[f"{url} {ref}"] = found[name]
                 cache.parent.mkdir(parents=True, exist_ok=True)
                 tmp = cache.with_suffix(".tmp")
-                tmp.write_text(json.dumps(tags, indent=1, sort_keys=True))
+                tmp.write_text(json.dumps(tags, indent=1, sort_keys=True), encoding="utf-8")
                 tmp.replace(cache)
             return found[name]
     if f"refs/heads/{ref}" in found:
@@ -310,7 +310,7 @@ def adopted(envs_dir: Path) -> list[dict[str, str]]:
     """Workspaces registered with ``hillab env adopt``: ``[{kind, path}]``. An entry of a kind
     no installed build system has stays in the file, unused, until that system is back."""
     try:
-        data = json.loads((envs_dir / ADOPTED).read_text())
+        data = json.loads((envs_dir / ADOPTED).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     return [e for e in data if isinstance(e, dict) and e.get("kind") and e.get("path")]
@@ -319,7 +319,7 @@ def adopted(envs_dir: Path) -> list[dict[str, str]]:
 def _save_adopted(envs_dir: Path, entries: list[dict[str, str]]) -> None:
     envs_dir.mkdir(parents=True, exist_ok=True)
     tmp = envs_dir / f"{ADOPTED}.tmp"
-    tmp.write_text(json.dumps(entries, indent=1))
+    tmp.write_text(json.dumps(entries, indent=1), encoding="utf-8")
     tmp.replace(envs_dir / ADOPTED)
 
 
@@ -414,7 +414,7 @@ def zephyr_sdks(extra: list[Path] | None = None) -> list[tuple[str, Path]]:
     if reg.is_dir():
         for entry in reg.iterdir():
             with contextlib.suppress(OSError):
-                dirs.append(Path(entry.read_text().strip()).parent.parent)
+                dirs.append(Path(entry.read_text(encoding="utf-8").strip()).parent.parent)
     found: dict[Path, str] = {}
     for d in dirs:
         version = _read(d / "sdk_version")
@@ -737,7 +737,7 @@ def remember(locks_dir: Path, env: EnvironmentRecord) -> Path:
     locks_dir.mkdir(parents=True, exist_ok=True)
     path = locks_dir / f"{env.key}.json"
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(env.model_dump_json(indent=2))
+    tmp.write_text(env.model_dump_json(indent=2), encoding="utf-8")
     tmp.replace(path)
     return path
 
@@ -746,7 +746,7 @@ def known(locks_dir: Path) -> list[EnvironmentRecord]:
     out = []
     for p in sorted(locks_dir.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
         try:
-            out.append(EnvironmentRecord.model_validate_json(p.read_text()))
+            out.append(EnvironmentRecord.model_validate_json(p.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             continue
     return out

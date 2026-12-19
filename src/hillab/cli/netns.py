@@ -90,7 +90,7 @@ def install() -> None:
     os.replace(tmp, INSTALLED_HELPER)
     typer.echo(f"installed {INSTALLED_HELPER}")
     if _apparmor():
-        APPARMOR_PROFILE.write_text(PROFILE)
+        APPARMOR_PROFILE.write_text(PROFILE, encoding="utf-8")
         os.chmod(APPARMOR_PROFILE, 0o644)
         res = subprocess.run(
             ["apparmor_parser", "-r", str(APPARMOR_PROFILE)],

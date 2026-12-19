@@ -17,13 +17,14 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
-import os
 import re
 import shutil
 import tempfile
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from hillab.util import hostos
 
 if TYPE_CHECKING:
     from hillab.home import Home
@@ -45,7 +46,7 @@ def mark(attempt_dir: Path, project: str | None, names: list[str]) -> None:
     """Before an attempt gets its secrets: it has some (names only)."""
     m = marker(attempt_dir)
     m.parent.mkdir(parents=True, exist_ok=True)
-    m.write_text(json.dumps({"project": project, "names": sorted(set(names))}))
+    m.write_text(json.dumps({"project": project, "names": sorted(set(names))}), encoding="utf-8")
 
 
 def unmark(attempt_dir: Path) -> None:
@@ -129,7 +130,7 @@ def mark_worker_attempt(jobs_root: Path, run_id: str, job_id: str, key: str) -> 
     d = jobs_root / WORKER_PENDING
     d.mkdir(mode=0o700, parents=True, exist_ok=True)
     m = d / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', key)}.json"
-    m.write_text(json.dumps({"run": run_id, "job": job_id}))
+    m.write_text(json.dumps({"run": run_id, "job": job_id}), encoding="utf-8")
     return m
 
 
@@ -144,7 +145,7 @@ def recover_worker(jobs_root: Path) -> list[Path]:
         # attempts that held secrets and were never redacted, even with a record (R-S3)
         for m in sorted((jobs_root / WORKER_PENDING).glob("*.json")):
             try:
-                info = json.loads(m.read_text())
+                info = json.loads(m.read_text(encoding="utf-8"))
                 run, job = str(info["run"]), str(info["job"])
             except (OSError, ValueError, KeyError, TypeError):
                 run = job = ""
@@ -168,7 +169,7 @@ def recover_worker(jobs_root: Path) -> list[Path]:
 
 def _read(m: Path) -> tuple[str | None, list[str]]:
     try:
-        info = json.loads(m.read_text())
+        info = json.loads(m.read_text(encoding="utf-8"))
         return info.get("project"), [str(x) for x in info.get("names") or []]
     except (OSError, ValueError, AttributeError):
         return None, []
@@ -189,7 +190,7 @@ def sweep_temp(root: Path | None = None) -> list[Path]:
             st = d.lstat()
         except OSError:
             continue
-        if not d.is_dir() or d.is_symlink() or st.st_uid != os.getuid():
+        if not d.is_dir() or d.is_symlink() or not hostos.mine(st):
             continue
         m = _TEMP.match(d.name)
         if m is not None:
@@ -203,12 +204,4 @@ def sweep_temp(root: Path | None = None) -> list[Path]:
 
 
 def _alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    return hostos.pid_alive(pid)

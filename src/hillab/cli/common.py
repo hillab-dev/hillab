@@ -22,7 +22,7 @@ def resolve_inventory(
     candidate: Path | None = path
     if candidate is None and home is not None and home.config_path.exists():
         candidate = inventory_path(home, home.config())
-    if candidate is None and plan_root is not None and (plan_root / "lab").is_dir():
+    if candidate is None and plan_root is not None and _is_dir(plan_root / "lab"):
         candidate = plan_root / "lab"
     agent_files = (
         sorted((home.root / "agents").glob("*--*.yaml"))
@@ -43,6 +43,16 @@ def resolve_inventory(
         for line in e.errors:
             typer.echo(line, err=True)
         raise typer.Exit(2) from e
+
+
+def _is_dir(path: Path) -> bool:
+    """``path.is_dir()``, but False when it can't be looked at: an agent started in a directory
+    it can't read (a container's working directory owned by another user) has no ``./lab``,
+    rather than a PermissionError."""
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
 
 
 def read_index(h: Home) -> Any:

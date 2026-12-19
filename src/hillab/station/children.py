@@ -23,6 +23,8 @@ import sys
 import time
 from pathlib import Path
 
+from hillab.util import hostos
+
 ENV = "HILLAB_CHILD_LEDGER"
 LEDGER = "children.jsonl"
 
@@ -31,7 +33,7 @@ def process_start(pid: int) -> str | None:
     """An identifier of when ``pid`` started (None if there's no such process)."""
     if sys.platform.startswith("linux"):
         try:
-            stat = Path(f"/proc/{pid}/stat").read_text()
+            stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
         except OSError:
             return None
         return stat.rsplit(")", 1)[1].split()[19]  # field 22: start time in clock ticks
@@ -62,7 +64,7 @@ def register_container(name: str, engine_cli: str, ledger: Path | str | None = N
         "owner": os.getpid(),
         "owner_start": process_start(os.getpid()),
     }
-    with open(ledger, "a") as f:
+    with open(ledger, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
 
 
@@ -96,7 +98,7 @@ def register(pid: int, kind: str, paths: list[Path] | None = None) -> None:
         "owner": os.getpid(),
         "owner_start": process_start(os.getpid()),
     }
-    with open(ledger, "a") as f:
+    with open(ledger, "a", encoding="utf-8") as f:
         f.write(json.dumps(entry) + "\n")
 
 
@@ -109,19 +111,13 @@ def owner_gone(pid: int, start: str | None) -> bool:
     doesn't exist counts as gone."""
     if start:
         return not _alive(pid, start)
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return True
-    except PermissionError:
-        return False
-    return False
+    return not hostos.pid_alive(pid)
 
 
 def _entries(ledger: Path) -> list[dict]:
     out = []
     with contextlib.suppress(OSError):
-        for line in ledger.read_text().splitlines():
+        for line in ledger.read_text(encoding="utf-8").splitlines():
             with contextlib.suppress(ValueError):
                 out.append(json.loads(line))
     return out

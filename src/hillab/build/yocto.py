@@ -20,7 +20,6 @@ A Yocto build differs from a Zephyr or ESP-IDF one in scale, so where it keeps t
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import os
 import re
@@ -28,6 +27,8 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+from hillab.util import hostos
 
 if TYPE_CHECKING:
     from hillab.build.provenance import ToolchainCheck
@@ -81,10 +82,8 @@ def prune_untrusted(work_root: Path, keep_days: float = UNTRUSTED_KEEP_DAYS) -> 
             continue
         if used >= cutoff:
             continue
-        with open(lock, "a+") as f:
-            try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError:
+        with open(lock, "a+", encoding="utf-8") as f:
+            if not hostos.lock(f.fileno(), blocking=False):
                 continue  # a build has it
             shutil.rmtree(d, ignore_errors=True)
             gone.append(d)
@@ -107,8 +106,8 @@ def locked(d: Path) -> Iterator[Path]:
     """The work dir, held for one build at a time (a second build of it waits: another
     directory would mean another first build, hours and tens of GB)."""
     d.mkdir(parents=True, exist_ok=True)
-    with (d.parent / f"{d.name}.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with (d.parent / f"{d.name}.lock").open("a", encoding="utf-8") as lock:
+        hostos.lock(lock.fileno())
         yield d
 
 
@@ -143,7 +142,7 @@ def write_site_conf(
         ]
     for lic in sorted(set(licenses)):
         lines += [f"# accepted by this machine's owner ({lic})", LICENSES[lic]]
-    (conf / "site.conf").write_text("\n".join(lines) + "\n")
+    (conf / "site.conf").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def license_needed(log_text: str) -> str | None:
@@ -199,7 +198,7 @@ def write_build_info(
         "cpus": cpus,
         "memory": memory,
     }
-    (work / BUILD_INFO).write_text(json.dumps(info, indent=1) + "\n")
+    (work / BUILD_INFO).write_text(json.dumps(info, indent=1) + "\n", encoding="utf-8")
 
 
 def lock_commits(lock_text: str) -> dict[str, str]:
@@ -403,7 +402,7 @@ def boot_dir(
     dest.mkdir(parents=True)
     conf: dict[str, str] = {}
     lines = []
-    for line in files[conf_name].read_text().splitlines():
+    for line in files[conf_name].read_text(encoding="utf-8").splitlines():
         key, sep, value = line.partition(" = ")
         if sep and value.startswith("../"):
             value = os.path.normpath(deploy / value)
@@ -415,7 +414,7 @@ def boot_dir(
         raise FileNotFoundError(
             f"the build's QEMU ({conf['staging_bindir_native']}) is gone: rebuild the image here"
         )
-    (dest / Path(conf_name).name).write_text("\n".join(lines) + "\n")
+    (dest / Path(conf_name).name).write_text("\n".join(lines) + "\n", encoding="utf-8")
     rootfs = None
     for name, src in files.items():
         base = Path(name).name

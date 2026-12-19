@@ -12,7 +12,7 @@ def _uv_tool_command(prefix: Path, extra: str) -> str | None:
     """``uv tool install`` with the extras and ``--with`` packages already installed, plus
     ``extra``: re-running it replaces the environment, so leaving any out would drop them."""
     try:
-        receipt = tomllib.loads((prefix / "uv-receipt.toml").read_text())
+        receipt = tomllib.loads((prefix / "uv-receipt.toml").read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         return None
     extras: list[str] = []

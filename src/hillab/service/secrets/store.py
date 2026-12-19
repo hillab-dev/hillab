@@ -196,7 +196,7 @@ def read_value(cfg: SecretConfig) -> str | None:
     p = file_path(cfg)  # a literal value is refused by validate_config: never used
     if p is not None:
         try:
-            text = p.read_text()
+            text = p.read_text(encoding="utf-8")
         except OSError:
             return None
         return text.removesuffix("\n") or None

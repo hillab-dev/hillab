@@ -272,7 +272,7 @@ IFA_F_TENTATIVE = 0x40  # still in duplicate address detection: not usable yet
 def has_link_local(iface: str, path: str = "/proc/net/if_inet6") -> bool:
     """Whether this host has a usable (not tentative) link-local IPv6 address on ``iface``."""
     try:
-        lines = Path(path).read_text().splitlines()
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
     except OSError:
         return False
     for line in lines:

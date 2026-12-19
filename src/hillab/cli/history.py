@@ -78,7 +78,7 @@ def _run_ids(path: Path | None) -> list[str] | None:
     if path is None:
         return None
     try:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
     except OSError as e:
         _fail(f"--runs: {e}", 2)
     ids = re.findall(r"[^\s,]+", re.sub(r"#.*", "", text))

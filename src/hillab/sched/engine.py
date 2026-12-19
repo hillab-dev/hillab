@@ -379,8 +379,8 @@ class Engine:
             argv += ["--station", js.station_id or p.request.station or ""]
         header = f"# commit {p.run.commit or 'unknown'} ({p.run.ref or '-'}); git checkout that commit first"
         path = self.results.write_repro(p.run.run_id, js.job_id, argv, str(p.loaded.root))
-        text = path.read_text().replace("set -e\n", f"set -e\n{header}\n", 1)
-        path.write_text(text)
+        text = path.read_text(encoding="utf-8").replace("set -e\n", f"set -e\n{header}\n", 1)
+        path.write_text(text, encoding="utf-8")
 
     # ------------------------------------------------------------------ execute
     def cancel(self, by: str | None = None) -> None:

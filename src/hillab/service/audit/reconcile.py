@@ -111,7 +111,7 @@ def _int(value: Any) -> int | None:
 
 def _load(path: Path) -> dict[str, Any] | None:
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
@@ -247,7 +247,7 @@ def read_histories(results: Path) -> dict[str, list[dict[str, Any]]]:
         if not path.is_file():
             continue
         entries: list[dict[str, Any]] = []
-        for line in path.read_text(errors="replace").splitlines():
+        for line in path.read_text(errors="replace", encoding="utf-8").splitlines():
             try:
                 e = json.loads(line)
             except ValueError:

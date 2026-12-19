@@ -6,6 +6,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- Groundwork for Windows bench hosts: what differs between operating systems (file locks,
+  whether a process is alive, default directories) is in one place, `hillab.util.hostos`. On
+  Windows, the home defaults to `%LOCALAPPDATA%\hillab`, and `hillab daemon`, `hillab run`
+  and a worker (`hillab worker`, or `hillab agent` with `--builds`, `--runs` or `--sandbox`) say
+  they run on Linux or macOS instead of failing. Text files are read and written as UTF-8
+  everywhere, and the CLI's output is UTF-8.
+
 - The dashboard's lab graph scales to many stations and labs. It starts at the coordinator, with
   a branch to each agent and worker (dashed blue while its link is lost). Each lab is a zone
   that folds to one line with its counts, and each agent sits beside compact tiles for the
@@ -14,6 +21,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   holder, and by state; it is kept in the page's address.
 
 ### Fixed
+
+- `hillab agent` no longer stops with a PermissionError when it starts in a directory it can't
+  read (a container's working directory owned by another user). It looks for `./lab` there
+  only when it can.
 
 - A build whose plan names no Zephyr or ESP-IDF version uses the environment adopted with
   `hillab env adopt` when the machine has none that `west`, `$ZEPHYR_BASE` or `$IDF_PATH` would
