@@ -1,0 +1,41 @@
+<svg class="d" viewBox="0 0 800 262" role="img" aria-labelledby="st-title st-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="st-title">How a station moves between states</title>
+<desc id="st-desc">A ready station is leased when a lease starts, resets when the lease ends, and is ready again when the reset is done. A station diagnosis during a lease, or a failed reset, makes it suspect. A suspect station runs its canary: if the canary passes it is ready again, and if it fails the station is quarantined until someone runs hillab lab requalify. An operator can drain a ready station and undrain it.</desc>
+<defs>
+<marker id="st-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="d-head" d="M0 1 9 5 0 9z"/></marker>
+<pattern id="st-q" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="d-stripe-bg" width="12" height="12"/><rect class="d-stripe-q" width="6" height="12"/></pattern>
+<pattern id="st-d" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="d-stripe-bg" width="12" height="12"/><rect class="d-stripe-d" width="6" height="12"/></pattern>
+</defs>
+<path class="d-line" d="M725 59V28H265V60" marker-end="url(#st-arrow)"/>
+<text class="d-k" x="495" y="20" text-anchor="middle">reset done</text>
+<rect class="d-stripes" x="0" y="60" width="130" height="44" fill="url(#st-d)"/>
+<rect class="d-fill" x="3" y="63" width="124" height="38"/>
+<g class="d-state" transform="translate(14 74)"><use href="#g-drained" width="16" height="16"/><text x="24" y="13">drained</text></g>
+<path class="d-line" d="M132 82H199" marker-start="url(#st-arrow)" marker-end="url(#st-arrow)"/>
+<text class="d-k" x="165" y="74" text-anchor="middle">operator</text>
+<rect class="d-box" x="201" y="61" width="128" height="42"/>
+<g class="d-state" transform="translate(214 74)"><text y="13">ready</text></g>
+<path class="d-line" d="M330 82H429" marker-end="url(#st-arrow)"/>
+<text class="d-k" x="378" y="74" text-anchor="middle">lease starts</text>
+<rect class="d-box" x="431" y="61" width="128" height="42"/>
+<g class="d-state" transform="translate(444 74)"><text y="13">leased</text></g>
+<path class="d-line" d="M560 82H659" marker-end="url(#st-arrow)"/>
+<text class="d-k" x="608" y="74" text-anchor="middle">lease ends</text>
+<rect class="d-box d-dashed" x="661" y="61" width="128" height="42"/>
+<g class="d-state" transform="translate(674 74)"><use href="#g-restoring" width="16" height="16"/><text x="24" y="13">resetting</text></g>
+<path class="d-line" d="M470 104V169" marker-end="url(#st-arrow)"/>
+<text class="d-k" x="460" y="140" text-anchor="end">station diagnosis</text>
+<path class="d-line" d="M700 104V136H530V169" marker-end="url(#st-arrow)"/>
+<text class="d-k" x="615" y="128" text-anchor="middle">failed reset</text>
+<rect class="d-tape-suspect" x="430" y="170" width="130" height="44"/>
+<g class="d-state d-on-bright" transform="translate(444 184)"><use href="#g-suspect" width="16" height="16"/><text x="24" y="13">suspect</text></g>
+<path class="d-line" d="M429 192H300V105" marker-end="url(#st-arrow)"/>
+<text class="d-k" x="365" y="184" text-anchor="middle">canary passes</text>
+<path class="d-line" d="M561 192H658" marker-end="url(#st-arrow)"/>
+<text class="d-k" x="606" y="184" text-anchor="middle">canary fails</text>
+<rect class="d-stripes" x="660" y="170" width="130" height="44" fill="url(#st-q)"/>
+<rect class="d-fill" x="663" y="173" width="124" height="38"/>
+<g class="d-state d-failed-text" transform="translate(672 184)"><use href="#g-quarantined" width="16" height="16"/><text x="24" y="13">quarantined</text></g>
+<path class="d-line" d="M725 215V246H235V105" marker-end="url(#st-arrow)"/>
+<text class="d-m d-ink" x="480" y="240" text-anchor="middle">hillab lab requalify</text>
+</svg>

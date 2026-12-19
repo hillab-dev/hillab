@@ -272,3 +272,40 @@
 }
 .md-typeset .grid.cards > ul > li:hover,
 .md-typeset .grid > .card:hover { border-color: var(--ink); box-shadow: none; }
+
+/* Diagrams: hand-drawn SVG, inlined from docs/diagrams/ by pymdownx.snippets, so they take the
+   tokens and follow light and dark. Square ink boxes on the page ground; tape only for status,
+   always with its glyph (from design/icons/status.svg, included once per page) and its word.
+   Too narrow to read, they scroll sideways like tables. */
+.md-typeset figure.diagram { display: block; margin: var(--space-xl) 0 var(--space-2xl); max-width: none; overflow-x: auto; }
+.md-typeset figure.diagram svg.d { display: block; width: 100%; min-width: 620px; height: auto; }
+.md-typeset figure.diagram figcaption { max-width: 68ch; margin: var(--space-md) 0 0; font: var(--text-label); font-weight: 400; color: var(--ink-muted); text-align: left; }
+.diagram-glyphs { display: none; }
+svg.d text { fill: var(--ink); font: 400 14px var(--font-text); }
+svg.d .d-h { font: 800 18px var(--font-display); font-stretch: var(--display-stretch); }
+svg.d .d-b { font-weight: 700; }
+svg.d .d-k { fill: var(--ink-muted); font: 600 13px var(--font-text); }
+svg.d .d-m { fill: var(--ink-muted); font: 400 13px var(--font-mono); }
+svg.d .d-ink { fill: var(--ink); }
+svg.d .d-box { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
+svg.d .d-sunk { fill: var(--surface-sunk); }
+svg.d .d-dashed { stroke: var(--tape-neutral); stroke-dasharray: 6 4; }
+svg.d .d-fill { fill: var(--surface); }
+svg.d .d-line { fill: none; stroke: var(--ink); stroke-width: 2; }
+svg.d .d-head { fill: var(--ink); }
+svg.d .d-tag text, svg.d .d-state text { fill: currentColor; font: 600 13px var(--font-text); }
+svg.d .d-tag rect { stroke-width: 2; }
+svg.d .d-tag-passed { color: var(--on-tape-bright); }
+svg.d .d-tag-passed rect { fill: var(--tape-passed); stroke: var(--tape-passed); }
+svg.d .d-tag-failed { color: var(--on-tape-deep); }
+svg.d .d-tag-failed rect { fill: var(--tape-failed); stroke: var(--tape-failed); }
+svg.d .d-tag-broken { color: var(--on-tape-deep); }
+svg.d .d-tag-broken rect { fill: var(--tape-broken); stroke: var(--tape-broken); }
+svg.d .d-state { color: var(--ink); }
+svg.d .d-state text { font: 600 14px var(--font-text); }
+svg.d .d-tape-suspect { fill: var(--tape-suspect); }
+svg.d .d-on-bright { color: var(--on-tape-bright); }
+svg.d .d-failed-text { color: var(--text-failed); }
+svg.d .d-stripe-bg { fill: var(--surface); }
+svg.d .d-stripe-q { fill: var(--tape-failed); }
+svg.d .d-stripe-d { fill: var(--ink); }

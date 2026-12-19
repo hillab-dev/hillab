@@ -1,0 +1,55 @@
+<svg class="d" viewBox="0 0 760 482" role="img" aria-labelledby="ov-title ov-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="ov-title">How the pieces of HIL Lab fit together</title>
+<desc id="ov-desc">The plan, in your repo, says what each test needs. The inventory, kept by the lab's operator, says what each station has. Neither names the other. The coordinator reads both and matches each job to a station that has what it needs. Jobs run on stations in a lab, served by an agent, or on an optional worker for builds and simulations.</desc>
+<defs><marker id="ov-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="d-head" d="M0 1 9 5 0 9z"/></marker></defs>
+<text class="d-k" x="0" y="14">In your repo</text>
+<text class="d-k" x="760" y="14" text-anchor="end">Kept by the lab's operator</text>
+<rect class="d-box" x="1" y="24" width="329" height="136"/>
+<text class="d-h" x="17" y="52">Plan</text>
+<text class="d-m" x="17" y="73">hillab.yaml</text>
+<text class="d-t" x="17" y="102">What to build and which tests to run</text>
+<text class="d-t" x="17" y="122">What hardware each test needs</text>
+<text class="d-t" x="17" y="142">Limits on measurements, and gates</text>
+<rect class="d-box" x="430" y="24" width="329" height="136"/>
+<text class="d-h" x="446" y="52">Inventory</text>
+<text class="d-m" x="446" y="73">lab/*.yaml</text>
+<text class="d-t" x="446" y="102">The stations, and the boards on each</text>
+<text class="d-t" x="446" y="122">How to power, flash and talk to them</text>
+<text class="d-t" x="446" y="142">The instruments wired to them</text>
+<text class="d-k" x="380" y="80" text-anchor="middle">Neither</text>
+<text class="d-k" x="380" y="96" text-anchor="middle">names</text>
+<text class="d-k" x="380" y="112" text-anchor="middle">the other</text>
+<path class="d-line" d="M165 161V212" marker-end="url(#ov-arrow)"/>
+<text class="d-k" x="177" y="192">what each test needs</text>
+<path class="d-line" d="M595 161V212" marker-end="url(#ov-arrow)"/>
+<text class="d-k" x="583" y="192" text-anchor="end">what each station has</text>
+<rect class="d-box d-sunk" x="100" y="214" width="560" height="88"/>
+<text class="d-h" x="116" y="242">Coordinator</text>
+<text class="d-m" x="252" y="242">hillab daemon</text>
+<text class="d-t" x="116" y="266">Matches each job to a station that has what it needs,</text>
+<text class="d-t" x="116" y="286">schedules it, and keeps every record.</text>
+<path class="d-line" d="M175 303V342" marker-end="url(#ov-arrow)"/>
+<text class="d-k" x="187" y="328">builds, simulations</text>
+<path class="d-line" d="M505 303V342" marker-end="url(#ov-arrow)"/>
+<text class="d-k" x="517" y="328">jobs on hardware</text>
+<rect class="d-box" x="1" y="344" width="209" height="136"/>
+<text class="d-h" x="17" y="372">Worker</text>
+<text class="d-m" x="17" y="393">hillab worker</text>
+<text class="d-t" x="17" y="422">Optional. Runs builds,</text>
+<text class="d-t" x="17" y="442">simulations and test code</text>
+<text class="d-t" x="17" y="462">in a rootless container.</text>
+<rect class="d-box" x="250" y="344" width="509" height="136"/>
+<text class="d-h" x="266" y="372">Lab</text>
+<text class="d-k" x="310" y="372">a group of stations, with an owner</text>
+<rect class="d-box d-sunk" x="266" y="384" width="477" height="26"/>
+<text class="d-t" x="276" y="402"><tspan class="d-b">Agent</tspan> <tspan class="d-m">hillab agent</tspan> <tspan class="d-k">serves this host's stations; connects out</tspan></text>
+<rect class="d-box" x="266" y="420" width="149" height="46"/>
+<text class="d-m d-ink" x="278" y="438">nrf52-a</text>
+<text class="d-k" x="278" y="456">board, power, console</text>
+<rect class="d-box" x="430" y="420" width="149" height="46"/>
+<text class="d-m d-ink" x="442" y="438">nrf52-b</text>
+<text class="d-k" x="442" y="456">board, power, console</text>
+<rect class="d-box" x="594" y="420" width="149" height="46"/>
+<text class="d-m d-ink" x="606" y="438">esp32-a</text>
+<text class="d-k" x="606" y="456">board, power, console</text>
+</svg>
