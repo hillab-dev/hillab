@@ -2,7 +2,20 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.18.0 (an open extension model)
+
+HIL Lab can now be extended from outside packages in every place it was built to vary:
+drivers, runners, plug-ins, simulation providers, build systems, report exporters, and the
+services a coordinator talks to (forges, chat, sandboxes, secret stores, audit sinks, mirrors).
+Each group is a Python entry point group with an API version, `hillab extensions` lists what's
+installed, and a plan passes settings to a test's runner, a variant's provider or a build's
+system with `with:` ([Extending HIL Lab](https://hillab.run/docs/extending/)). The docs are
+reorganized around it.
+
+Two changes can break a CI job or a plan; both are under Changed:
+
+- `hillab submit`'s exit codes now match `hillab run`'s, with 4 for a run with no result yet.
+- A plan variant no longer takes `machine:`.
 
 ### Added
 

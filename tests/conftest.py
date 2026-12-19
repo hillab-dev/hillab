@@ -6,6 +6,29 @@ from pathlib import Path
 
 import pytest
 
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Under ``-n``, tests in one ``xdist_group`` share a worker: they touch host-wide state.
+
+    Not ``--dist loadgroup`` in ``addopts``, which stops pytest without xdist from starting. On
+    the controller, xdist has turned ``-n`` into ``--dist load`` by now and makes the scheduler
+    later. A worker re-reads the command line, so it learns from ``workerinput`` to name each
+    test's group, which is what the scheduler groups by.
+    """
+    workerinput = getattr(config, "workerinput", None)
+    if workerinput is not None:
+        if workerinput.get("hillab_loadgroup"):
+            config.option.loadgroup = True
+    elif getattr(config.option, "dist", "no") == "load":
+        config.option.dist = "loadgroup"
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_configure_node(node) -> None:
+    """xdist: tell each worker whether tests are scheduled by group."""
+    node.workerinput["hillab_loadgroup"] = node.config.getvalue("dist") == "loadgroup"
+
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 

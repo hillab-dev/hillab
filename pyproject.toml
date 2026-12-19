@@ -180,8 +180,10 @@ markers = [
   "bench: needs the reference bench hardware",
   "plugin(name): needs that plug-in loaded; skipped under HILLAB_PLUGINS without it (decision 0020)",
 ]
-# --dist loadgroup: under -n, tests in one xdist_group share a worker (host-wide state)
-addopts = "-m 'not e2e_qemu and not bench' --dist loadgroup"
+# Under -n, tests/conftest.py makes the distribution loadgroup (tests in one xdist_group share a
+# worker): --dist here would make pytest without xdist refuse to start, as it runs an example's
+# tests from this checkout.
+addopts = "-m 'not e2e_qemu and not bench'"
 
 [tool.pyright]
 include = ["src"]
