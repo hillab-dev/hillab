@@ -129,6 +129,10 @@ class ShellyRpc:
         return DriverError(f"shelly {self.host}: {method}: {msg}", code="plug_error")
 
 
+# how long a switch may take to report its new output after Switch.Set (seconds)
+SETTLE = 2.0
+
+
 class ShellyPower:
     """The plug's relay as a device's power. ``cycle`` turns it off for ``off_time`` seconds
     and checks that it came back on."""
@@ -160,7 +164,13 @@ class ShellyPower:
 
     def _set(self, on: bool) -> None:
         self.rpc.call("Switch.Set", id=self.switch, on=on)
-        status = self.rpc.call("Switch.GetStatus", id=self.switch)
+        # the plug can report its old output for a moment after Switch.Set: poll briefly
+        deadline = time.monotonic() + SETTLE
+        while True:
+            status = self.rpc.call("Switch.GetStatus", id=self.switch)
+            if bool(status.get("output")) == on or time.monotonic() >= deadline:
+                break
+            time.sleep(0.1)
         if bool(status.get("output")) != on:
             raise DriverError(
                 f"shelly {self.rpc.host}: switch:{self.switch} is still "

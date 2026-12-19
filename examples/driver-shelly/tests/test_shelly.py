@@ -52,6 +52,21 @@ def test_power_switches_the_plug_and_cycles_it(plug):
     assert "S4PL-00116US gen4" in power.self_check()[0][1]
 
 
+def test_a_relay_that_reports_its_new_state_late_still_switches():
+    # the real plug read back "off" 0.4 s after Switch.Set on, once in a run
+    with SimPlug(relay_delay=0.4) as p:
+        power = ShellyPower(p.host, off_time=0)
+        power.off()
+        power.on()
+        assert p.output is True
+
+
+def test_a_relay_that_never_switches_is_an_error(monkeypatch):
+    monkeypatch.setattr("hillab_shelly.SETTLE", 0.3)
+    with SimPlug(relay_delay=5) as p, pytest.raises(DriverError, match="still on"):
+        ShellyPower(p.host).off()
+
+
 def test_powers_console_says_whether_the_consoles_port_goes_with_the_plug(plug):
     """As uhubctl's setting: false when the board's debug bridge is powered by the bench host
     (the FRDM-IMX93's), so the console keeps reading through a power cycle."""

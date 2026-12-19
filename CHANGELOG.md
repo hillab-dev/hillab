@@ -29,6 +29,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   spaces as `%20`; the plug kept a `+` literally, so a Wi-Fi name with a space came out wrong.
   Checked on a real Shelly Plug US Gen4 powering the FRDM-IMX93.
 
+- `examples/driver-shelly`: switching the plug waits up to 2 s for it to report the new state.
+  The plug can report its old state for a moment after a switch, which failed a lease with
+  `power_failed` ("switch:0 is still off") once in a run.
+
 - The dashboard's lab graph scales to many stations and labs. It starts at the coordinator, with
   a branch to each agent and worker (dashed blue while its link is lost). Each lab is a zone
   that folds to one line with its counts, and each agent sits beside compact tiles for the
