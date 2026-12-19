@@ -15,12 +15,11 @@ from pathlib import Path
 from typing import Any
 
 from hillab.station.inventory import AgentRef, Station
+from hillab.util import hostos
 
 
 def directory() -> Path:
-    xdg = os.environ.get("XDG_STATE_HOME")
-    base = Path(xdg).expanduser() if xdg else Path.home() / ".local" / "state"
-    return base / "hillab" / "leases"
+    return hostos.user_dir("state") / "leases"
 
 
 def _file(lease_id: str) -> Path:
@@ -47,15 +46,7 @@ def forget(lease_id: str) -> None:
 
 
 def _alive(pid: Any) -> bool:
-    if not isinstance(pid, int) or pid <= 0:
-        return False
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+    return isinstance(pid, int) and hostos.pid_alive(pid)
 
 
 def held() -> list[dict[str, Any]]:
@@ -66,7 +57,7 @@ def held() -> list[dict[str, Any]]:
         return out
     for p in sorted(d.glob("*.json")):
         try:
-            got = json.loads(p.read_text())
+            got = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if not _alive(got.get("pid")):

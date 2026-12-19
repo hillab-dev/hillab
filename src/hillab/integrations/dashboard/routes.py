@@ -48,7 +48,7 @@ def _env() -> Any:
 
 @cache
 def _sprite() -> str:
-    text = (STATIC / "icons" / "status.svg").read_text()
+    text = (STATIC / "icons" / "status.svg").read_text(encoding="utf-8")
     return text[text.index("<svg") :]  # without the file's comment
 
 

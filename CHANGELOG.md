@@ -6,6 +6,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- Groundwork for Windows bench hosts: what differs between operating systems (file locks,
+  whether a process is alive, default directories) is in one place, `hillab.util.hostos`. On
+  Windows, the home defaults to `%LOCALAPPDATA%\hillab`, and `hillab daemon`, `hillab run`
+  and a worker (`hillab worker`, or `hillab agent` with `--builds`, `--runs` or `--sandbox`) say
+  they run on Linux or macOS instead of failing. Text files are read and written as UTF-8
+  everywhere, and the CLI's output is UTF-8.
+
 - `examples/driver-shelly`: `power.shelly` takes `powers_console` (default true), as uhubctl does:
   false when the board's console bridge is powered by the bench host, like the FRDM-IMX93's, so
   the console keeps reading while the plug is off. The plug's RPC calls send compact JSON with
@@ -18,6 +25,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   stations it serves. Workers have their own rows, with what each takes and the jobs running on
   it. A filter above the graph and the table narrows the stations by name, board, agent or
   holder, and by state; it is kept in the page's address.
+
+### Fixed
+
+- `hillab agent` no longer stops with a PermissionError when it starts in a directory it can't
+  read (a container's working directory owned by another user). It looks for `./lab` there
+  only when it can.
 
 ## 0.18.0 (an open extension model)
 

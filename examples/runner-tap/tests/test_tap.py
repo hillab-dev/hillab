@@ -52,7 +52,7 @@ def test_parse_stops_at_bail_out():
 
 
 def spec(tmp_path: Path, script: str, **settings) -> AttemptSpec:
-    (tmp_path / "t.sh").write_text(script)
+    (tmp_path / "t.sh").write_text(script, encoding="utf-8")
     return AttemptSpec(
         run_id="r1",
         job_id="j1",
@@ -79,7 +79,11 @@ def test_a_failing_case_fails_the_attempt(tmp_path):
     assert rec.status == "failed"
     assert rec.message == "1 of 5 failed: reads the sensor"
     assert [c.name for c in rec.cases[0].children][:2] == ["boots", "reads the sensor"]
-    assert (tmp_path / "attempt" / "attachments" / "tap.log").read_text().startswith("$ sh t.sh")
+    assert (
+        (tmp_path / "attempt" / "attachments" / "tap.log")
+        .read_text(encoding="utf-8")
+        .startswith("$ sh t.sh")
+    )
 
 
 def test_settings_change_what_it_reads_and_how_todo_counts(tmp_path):

@@ -105,7 +105,7 @@ def read_provenance(tree: ResultsTree, run_id: str) -> Provenance | None:
     path = tree.run_dir(run_id) / "provenance.json"
     if not path.exists():
         return None
-    return Provenance.model_validate_json(path.read_text())
+    return Provenance.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 HOST_STAMP = re.compile(r"^\[[0-9T:.\-]+Z\] ")  # when the host read the line: not replayed
@@ -124,7 +124,10 @@ def _measurements(rec: TestRecord) -> dict[str, Any]:
 
 
 def _console(path: Path) -> list[str]:
-    return [HOST_STAMP.sub("", ln) for ln in path.read_text(errors="replace").splitlines()]
+    return [
+        HOST_STAMP.sub("", ln)
+        for ln in path.read_text(errors="replace", encoding="utf-8").splitlines()
+    ]
 
 
 def replay_differences(a: tuple[TestRecord, Path], b: tuple[TestRecord, Path]) -> list[str]:

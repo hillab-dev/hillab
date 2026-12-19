@@ -82,7 +82,7 @@ def run_files(run_dir: Path) -> list[Path]:
 
 def read_marker(run_dir: Path) -> dict[str, Any] | None:
     try:
-        data = json.loads((run_dir / MARKER).read_text())
+        data = json.loads((run_dir / MARKER).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) else None
@@ -104,7 +104,9 @@ def _needs_upload(run_dir: Path) -> bool:
 
 def _final(run_dir: Path) -> bool:
     try:
-        return json.loads((run_dir / "run.json").read_text()).get("outcome") in FINAL
+        return (
+            json.loads((run_dir / "run.json").read_text(encoding="utf-8")).get("outcome") in FINAL
+        )
     except (OSError, ValueError):
         return False
 

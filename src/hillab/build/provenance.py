@@ -63,11 +63,11 @@ def find_zephyr_sdk() -> tuple[str | None, Path | None]:
     if reg.exists():
         for entry in reg.iterdir():
             with contextlib.suppress(OSError):
-                candidates.append(Path(entry.read_text().strip()).parent.parent)
+                candidates.append(Path(entry.read_text(encoding="utf-8").strip()).parent.parent)
     for c in candidates:
         vf = c / "sdk_version"
         if vf.exists():
-            return vf.read_text().strip(), c
+            return vf.read_text(encoding="utf-8").strip(), c
     return None, None
 
 

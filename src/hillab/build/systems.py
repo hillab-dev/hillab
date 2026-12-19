@@ -315,7 +315,7 @@ def zephyr_python_minimum(zephyr: Path) -> tuple[int, ...] | None:
     """The oldest Python a Zephyr checkout's ``west build`` accepts: ``PYTHON_MINIMUM_REQUIRED``
     in its ``cmake/modules/python.cmake`` (3.12 for Zephyr 4.5). None if it can't be read."""
     try:
-        text = (zephyr / "cmake" / "modules" / "python.cmake").read_text()
+        text = (zephyr / "cmake" / "modules" / "python.cmake").read_text(encoding="utf-8")
     except OSError:
         return None
     m = _PYTHON_MINIMUM_RX.search(text)
@@ -366,7 +366,7 @@ def idf_path(env: Mapping[str, str] | None = None) -> Path | None:
 def idf_version(root: Path) -> str | None:
     """``6.1.1`` from ``tools/cmake/version.cmake``."""
     try:
-        text = (root / "tools" / "cmake" / "version.cmake").read_text()
+        text = (root / "tools" / "cmake" / "version.cmake").read_text(encoding="utf-8")
     except OSError:
         return None
     parts = [re.search(rf"IDF_VERSION_{k}\s+(\d+)", text) for k in ("MAJOR", "MINOR", "PATCH")]
@@ -498,7 +498,7 @@ class EspIdf:
         if (source / "dependencies.lock").is_file():  # the component manager's lock
             files["dependencies.lock"] = source / "dependencies.lock"
         try:
-            args = json.loads((build_dir / "flasher_args.json").read_text())
+            args = json.loads((build_dir / "flasher_args.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return files
         for rel in (args.get("flash_files") or {}).values():

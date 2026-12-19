@@ -496,7 +496,7 @@ def preparer(
                     egress_dir=tmp,
                 )
                 sb.backend.register(name, ledger)
-                with log.open("a") as out:
+                with log.open("a", encoding="utf-8") as out:
                     return subprocess.run(
                         cmd, stdout=out, stderr=subprocess.STDOUT, timeout=timeout, check=False
                     ).returncode

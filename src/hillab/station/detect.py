@@ -52,7 +52,7 @@ class Detection:
 
 def _read(p: Path) -> str | None:
     try:
-        return p.read_text().strip()
+        return p.read_text(encoding="utf-8").strip()
     except OSError:
         return None
 

@@ -106,7 +106,7 @@ def set_(
 
     if from_file is not None:
         try:
-            value = from_file.read_text()
+            value = from_file.read_text(encoding="utf-8")
         except OSError as e:
             typer.echo(f"can't read {from_file}: {e}", err=True)
             raise typer.Exit(2) from e

@@ -20,7 +20,7 @@ import sys
 
 
 def _write(path: str, text: str) -> None:
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         f.write(text)
 
 

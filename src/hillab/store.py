@@ -132,7 +132,7 @@ def store_id(home: Home) -> str:
 def read_store_id(home: Home) -> str | None:
     """The results tree's id if it has one (nothing is made: for readers)."""
     try:
-        return home.store_id_file.read_text().strip() or None
+        return home.store_id_file.read_text(encoding="utf-8").strip() or None
     except FileNotFoundError:
         return None
 
@@ -161,7 +161,7 @@ def settle_unfinished(results_root: Path, why: str, *, index: Index | None = Non
             continue
         path = tree.run_dir(run_id) / "run.json"
         try:
-            raw = path.read_text()
+            raw = path.read_text(encoding="utf-8")
         except OSError:
             continue
         if not any(f'"{s}"' in raw for s in UNFINISHED):  # most runs: no parsing

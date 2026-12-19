@@ -31,14 +31,16 @@ class TriageLinks:
 
     def load(self) -> dict[str, dict[str, str]]:
         try:
-            data = json.loads(self.path.read_text())
+            data = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
         return data.get("links", {})
 
     def _save(self, links: dict[str, dict[str, str]]) -> None:
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"schema_version": "1", "links": links}, indent=2) + "\n")
+        tmp.write_text(
+            json.dumps({"schema_version": "1", "links": links}, indent=2) + "\n", encoding="utf-8"
+        )
         os.replace(tmp, self.path)
 
     def link(self, key: str, url: str, note: str = "", by: str = "") -> None:

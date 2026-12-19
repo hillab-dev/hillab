@@ -234,7 +234,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         row = job_row(job_id)
         check_job(token, row)
         d, _ = attempt_dir(row, attempt)
-        return json.loads((d / "record.json").read_text())
+        return json.loads((d / "record.json").read_text(encoding="utf-8"))
 
     @r.get("/jobs/{job_id}/attachments")
     def job_attachments(

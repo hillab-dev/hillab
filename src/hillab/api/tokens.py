@@ -64,11 +64,11 @@ class TokenRegistry:
     def _load(self) -> TokenFile:
         if not self.path.exists():
             return TokenFile()
-        return TokenFile.model_validate_json(self.path.read_text())
+        return TokenFile.model_validate_json(self.path.read_text(encoding="utf-8"))
 
     def _save(self, data: TokenFile) -> None:
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(data.model_dump_json(indent=2))
+        tmp.write_text(data.model_dump_json(indent=2), encoding="utf-8")
         os.chmod(tmp, 0o600)
         tmp.replace(self.path)
 
@@ -155,7 +155,7 @@ def token_warnings(config: Any, tokens: Path) -> list[str]:
     from hillab.home import repo_project
 
     try:
-        data: dict[str, Any] = json.loads(tokens.read_text())
+        data: dict[str, Any] = json.loads(tokens.read_text(encoding="utf-8"))
     except (FileNotFoundError, ValueError):
         return []
     projects = {repo_project(r) for r in config.repos}

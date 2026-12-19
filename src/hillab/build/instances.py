@@ -23,7 +23,6 @@ references them; below the free-space floor, the least recently used go first.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import io
 import json
@@ -41,6 +40,7 @@ from typing import Any
 
 from ruamel.yaml import YAML
 
+from hillab.util import hostos
 from hillab.util.tools import tool
 
 ZEPHYR_URL = "https://github.com/zephyrproject-rtos/zephyr"
@@ -166,12 +166,12 @@ def spec_for_lock(lock: dict[str, Any], key: str) -> ZephyrSpec:
 @contextlib.contextmanager
 def _locked(path: Path) -> Iterator[None]:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+    with path.open("w", encoding="utf-8") as f:
+        hostos.lock(f.fileno())
         try:
             yield
         finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+            hostos.unlock(f.fileno())
 
 
 def built(envs_dir: Path) -> list[tuple[str, Path]]:
@@ -186,7 +186,7 @@ def built(envs_dir: Path) -> list[tuple[str, Path]]:
 
 def info(inst: Path) -> dict[str, Any]:
     try:
-        return json.loads((inst / MARKER).read_text())
+        return json.loads((inst / MARKER).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -272,7 +272,7 @@ class Builder:
         log.parent.mkdir(parents=True, exist_ok=True)
         if self.inside:
             assert self.sandboxed is not None
-            with log.open("a") as out:
+            with log.open("a", encoding="utf-8") as out:
                 out.write(f"$ {' '.join(argv)}  (in a sandbox, through the egress proxy)\n")
             try:
                 code = self.sandboxed(system, argv, cwd, dict(env or {}), log, timeout)
@@ -282,7 +282,11 @@ class Builder:
         else:
             res = self._host(argv, cwd, log, env, timeout)
         if res.returncode != 0:
-            tail = [ln for ln in log.read_text(errors="replace").splitlines() if ln.strip()][-3:]
+            tail = [
+                ln
+                for ln in log.read_text(errors="replace", encoding="utf-8").splitlines()
+                if ln.strip()
+            ][-3:]
             raise InstanceError(
                 f"{' '.join(Path(a).name if i == 0 else a for i, a in enumerate(argv[:3]))} "
                 f"failed ({res.returncode}): {' | '.join(tail)} (log: {log})"
@@ -296,7 +300,7 @@ class Builder:
         env: dict[str, str] | None,
         timeout: float,
     ) -> subprocess.CompletedProcess[bytes]:
-        with log.open("a") as out:
+        with log.open("a", encoding="utf-8") as out:
             out.write(f"$ {' '.join(argv)}\n")
             out.flush()
             try:
@@ -342,7 +346,7 @@ class Builder:
             t0 = time.monotonic()
             try:
                 (inst / "manifest").mkdir(parents=True)
-                (inst / "manifest" / "west.yml").write_text(spec.manifest)
+                (inst / "manifest" / "west.yml").write_text(spec.manifest, encoding="utf-8")
                 west = self._west()
                 self._run([west, "init", "-l", "manifest"], inst, log)
                 # the store of git objects: this builder's, else (untrusted) the trusted one's,
@@ -369,10 +373,10 @@ class Builder:
                     self._babblesim(inst, log)
             except BaseException:
                 # keep the log for the error message; the half-built rest goes
-                keep = log.read_text(errors="replace") if log.exists() else ""
+                keep = log.read_text(errors="replace", encoding="utf-8") if log.exists() else ""
                 shutil.rmtree(inst, ignore_errors=True)
                 failed = self.envs_dir / "zephyr" / f"{spec.id}.failed.log"
-                failed.write_text(keep)
+                failed.write_text(keep, encoding="utf-8")
                 raise
             (self.envs_dir / "zephyr" / f"{spec.id}.failed.log").unlink(missing_ok=True)
             (inst / MARKER).write_text(
@@ -385,7 +389,8 @@ class Builder:
                         "babblesim": bsim and (inst / "tools" / "bsim" / "bin").is_dir(),
                     },
                     indent=1,
-                )
+                ),
+                encoding="utf-8",
             )
             touch(inst)
             self.progress(f"built {spec.what} in {round(time.monotonic() - t0)} s")
@@ -414,7 +419,7 @@ class Builder:
         new, kept by a ref per environment (refs/hillab/<id>). Never fails the build."""
         store = self.envs_dir / "git"
         store.mkdir(parents=True, exist_ok=True)
-        with _locked(store / ".lock"), log.open("a") as out:
+        with _locked(store / ".lock"), log.open("a", encoding="utf-8") as out:
             for name, path in self._projects(inst):
                 if _shallow(path):
                     continue  # git would copy from it, and anything cloned from it is shallow too
@@ -557,7 +562,8 @@ class Builder:
             )
             (inst / ".hillab").mkdir(exist_ok=True)
             (inst / MARKER).write_text(
-                json.dumps({"kind": "esp-idf", "spec": f"ESP-IDF {tag}", "chips": want}, indent=1)
+                json.dumps({"kind": "esp-idf", "spec": f"ESP-IDF {tag}", "chips": want}, indent=1),
+                encoding="utf-8",
             )
             touch(inst)
             return inst
@@ -623,7 +629,7 @@ def board_toolchains(zephyr: Path, targets: list[str]) -> tuple[set[str], list[s
         archs: set[str] = set()
         d = Path(dirs.get(name, ""))
         for f in d.glob("*.yaml") if d.is_dir() else []:
-            m = re.search(r"^arch:\s*(\S+)", f.read_text(errors="replace"), re.M)
+            m = re.search(r"^arch:\s*(\S+)", f.read_text(errors="replace", encoding="utf-8"), re.M)
             if m:
                 archs.add(m.group(1))
         if not archs:
@@ -766,7 +772,7 @@ class Maker:
         if want.manifest is not None:
             path = project_root / want.manifest
             try:
-                text = path.read_text()
+                text = path.read_text(encoding="utf-8")
             except OSError as e:
                 raise InstanceError(f"can't read the plan's manifest {want.manifest}: {e}") from e
             spec = spec_for_manifest(text, want.manifest)
@@ -817,7 +823,7 @@ class Maker:
         (sdk / SDK_USED).touch()
         need, _ = board_toolchains(inst.zephyr_dir, targets)
         if any(not has_toolchain(sdk, t) for t in need):
-            version = (sdk / "sdk_version").read_text().strip()
+            version = (sdk / "sdk_version").read_text(encoding="utf-8").strip()
             self.builder.sdk(version, inst.zephyr_dir, need)
 
     def idf_tools(self) -> Path:

@@ -120,7 +120,7 @@ def fetch_artifact(agent: WorkerClient, artifact: str, store: ArtifactBlobs) -> 
     manifest_digest = artifact.removeprefix("sha256:")
     if not store.path(manifest_digest).exists():
         _fetch_file(agent, manifest_digest, store)
-    manifest = json.loads(store.path(manifest_digest).read_text())
+    manifest = json.loads(store.path(manifest_digest).read_text(encoding="utf-8"))
     for digest in manifest.get("files", {}).values():
         h = str(digest).removeprefix("sha256:")
         if not store.path(h).exists():

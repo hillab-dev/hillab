@@ -20,7 +20,7 @@ from pydantic import (
 # the plug-ins. Core only checks the names (``registry.declared``); the plug-in that uses a group
 # loads it.
 from hillab.extensions import AUDIT_SINKS, FORGES, MIRRORS, NOTIFIERS, SANDBOXES, SECRET_STORES
-from hillab.util import registry
+from hillab.util import hostos, registry
 from hillab.util.yamlio import load_yaml
 
 
@@ -616,9 +616,7 @@ def default_home() -> Path:
     env = os.environ.get("HILLAB_HOME")
     if env:
         return Path(env).expanduser()
-    xdg = os.environ.get("XDG_DATA_HOME")
-    base = Path(xdg).expanduser() if xdg else Path.home() / ".local" / "share"
-    return base / "hillab"
+    return hostos.user_dir("data")
 
 
 @dataclass
@@ -651,7 +649,7 @@ class Home:
             else:
                 with os.fdopen(fd, "w") as f:
                     f.write(f"{ULID()}\n")
-        return path.read_text().strip()
+        return path.read_text(encoding="utf-8").strip()
 
     @property
     def store_id_file(self) -> Path:
@@ -719,7 +717,7 @@ class Home:
             )
         if url_file:
             try:
-                from_file = Path(url_file).expanduser().read_text().strip()
+                from_file = Path(url_file).expanduser().read_text(encoding="utf-8").strip()
             except OSError as e:
                 raise ValueError(f"HILLAB_INDEX_URL_FILE: can't read {url_file}: {e}") from e
             if not from_file:
@@ -739,7 +737,7 @@ class Home:
         """Per-station lock files. Host-wide, not per home: two HIL Lab homes on one bench host
         must never drive the same board. ``$HILLAB_LOCK_DIR`` overrides (tests use it)."""
         env = os.environ.get("HILLAB_LOCK_DIR")
-        return Path(env) if env else Path("/tmp") / f"hillab-locks-{os.getuid()}"
+        return Path(env) if env else hostos.locks_dir()
 
     @property
     def work(self) -> Path:

@@ -121,7 +121,7 @@ def locking_kconfig(build_dir: Path | None) -> list[str]:
         if cfg.is_file():
             found += [
                 f"{m.group(0).strip()} ({cfg.relative_to(build_dir)})"
-                for m in LOCKING_KCONFIG.finditer(cfg.read_text(errors="replace"))
+                for m in LOCKING_KCONFIG.finditer(cfg.read_text(errors="replace", encoding="utf-8"))
             ]
     return found
 
@@ -132,7 +132,10 @@ def check_image(image: FlashImage) -> list[str]:
     for rel, path in image.files.items():
         if rel.endswith(".hex") and path.is_file():
             try:
-                problems += [f"{rel}: {p}" for p in protection_writes(hex_data(path.read_text()))]
+                problems += [
+                    f"{rel}: {p}"
+                    for p in protection_writes(hex_data(path.read_text(encoding="utf-8")))
+                ]
             except ValueError as e:
                 problems.append(f"{rel}: unreadable Intel HEX ({e})")
     problems += locking_kconfig(image.build_dir)
