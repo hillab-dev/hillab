@@ -26,6 +26,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   read (a container's working directory owned by another user). It looks for `./lab` there
   only when it can.
 
+- A build whose plan names no Zephyr or ESP-IDF version uses the environment adopted with
+  `hillab env adopt` when the machine has none that `west`, `$ZEPHYR_BASE` or `$IDF_PATH` would
+  find. A worker in a container needed `ZEPHYR_BASE` set by hand before.
+
 ## 0.18.0 (an open extension model)
 
 HIL Lab can now be extended from outside packages in every place it was built to vary:

@@ -409,6 +409,24 @@ def test_two_zephyrs_side_by_side(two, tmp_path):
     assert recs[res.by_build["old"]].source == "adopted"
 
 
+def test_a_build_naming_nothing_uses_the_adopted_one_when_none_is_ambient(two, tmp_path):
+    """A worker in a container: its workspace was adopted, and neither west nor $ZEPHYR_BASE
+    finds it. A plan that names no Zephyr builds with it, rather than finding none."""
+    _, ws42, envs_dir, toolchains, _ = two
+    plan = plan_with([{"id": "any", "targets": ["x"]}])
+    res = envs.resolve(
+        plan, plan.builds, tmp_path, ambient={}, envs_dir=envs_dir, sdk_dirs=[toolchains]
+    )
+    assert not res.problems and not res.unfound
+    assert res.by_build["any"] == envs.instance("zephyr", ws42).key
+    assert res.env_vars["any"]["ZEPHYR_BASE"] == str(ws42 / "zephyr")
+    assert res.workspaces == {"any": ws42}
+
+    # nothing ambient or adopted: still none found
+    res = envs.resolve(plan, plan.builds, tmp_path, ambient={}, envs_dir=tmp_path / "none")
+    assert res.unfound == {"zephyr": ["any"]}
+
+
 def test_container_builds_use_the_image_sdk(two, tmp_path):
     plan = plan_with([{"id": "old", "targets": ["x"], "zephyr": "v4.2.0"}])
     res = resolve_two(plan, two, tmp_path, host_builds=set())

@@ -582,7 +582,8 @@ def resolve(
 ) -> Resolution:
     """Choose each selected build's environment.
 
-    - The plan names none: the ambient one, as before environments.
+    - The plan names none: the ambient one, as before environments; with none, the last one
+      adopted.
     - It names one: the first match among the ambient, the adopted (``envs_dir``) and the
       built ones; with a ``maker``, one is built when none matches.
     - ``pins`` (repro): exactly that environment, by key; rebuilt from its lock if it's gone.
@@ -658,7 +659,11 @@ def resolve(
                     chosen = remade
                 described = described or pins[b.id].wanted
             elif want is None:
-                chosen = next((c for c in cands if c.source == "ambient"), None)
+                # the ambient one; else the last one adopted (a worker in a container, whose
+                # workspace isn't where west or $ZEPHYR_BASE would find it). Never a built one.
+                chosen = next((c for c in cands if c.source == "ambient"), None) or next(
+                    (c for c in reversed(cands) if c.source == "adopted"), None
+                )
                 if chosen is None:
                     res.unfound.setdefault(kind, []).append(b.id)
                     continue

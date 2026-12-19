@@ -944,7 +944,8 @@ key, its lock, where it was found, and what the plan named. Each build record ca
 #### Which environment a build gets
 
 - If the plan names nothing, the build uses the environment HIL Lab finds: the workspace `west`
-  finds, or `$ZEPHYR_BASE`'s, and `$IDF_PATH`. It's recorded the same way as a named one.
+  finds, or `$ZEPHYR_BASE`'s, and `$IDF_PATH`. When it finds none, the build uses the one last
+  adopted on this machine with `hillab env adopt`. It's recorded the same way as a named one.
 - If the plan names one, the build gets the first match among the environments adopted on this
   machine and those HIL Lab built. When none matches, HIL Lab builds one, unless the machine's
   [`environments.build`](config-format.md#environments) is `off`. While it does, the run shows `env  building ...`.
