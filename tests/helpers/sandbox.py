@@ -51,7 +51,10 @@ class FakeBackend:
             )
             return inner
         self.argvs.append(inner)
-        return [sys.executable if inner[0] == "python3" else inner[0], *inner[1:]]
+        from hillab.station.container import HILLAB_PYTHON
+
+        # the derived image's hillab-python: here, this interpreter
+        return [sys.executable if inner[0] == HILLAB_PYTHON else inner[0], *inner[1:]]
 
     def register(self, name: str, ledger: Path) -> None:
         pass

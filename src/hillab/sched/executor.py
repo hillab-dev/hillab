@@ -140,7 +140,10 @@ def run_attempt(
     if sandbox is not None:
         wrap, register = sandbox
         register(ledger)  # before it exists: a kill still sweeps it
-        argv = wrap(["python3", "-m", "hillab.sched.attempt", str(spec_path)])
+        from hillab.station.container import HILLAB_PYTHON
+
+        # the interpreter HIL Lab went into, whatever python3 the image's entrypoint puts first
+        argv = wrap([HILLAB_PYTHON, "-m", "hillab.sched.attempt", str(spec_path)])
     with log.open("ab") as logf:
         proc: subprocess.Popen[bytes] = subprocess.Popen(  # type: ignore[call-overload]
             argv,

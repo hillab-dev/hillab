@@ -150,6 +150,25 @@ def test_pip_is_added_where_the_image_has_none(tmp_path):
     assert "python3-pip" not in (state / "Dockerfile.last").read_text()
 
 
+def test_a_derived_image_names_the_python_hillab_went_into(tmp_path):
+    """Espressif's idf image's entrypoint activates IDF's venv: python3 is then not the one
+    HIL Lab was installed into. The derived image links that one as hillab-python."""
+    from hillab.station.container import HILLAB_PYTHON
+
+    exe = install(tmp_path / "bin")
+    state = exe.parent / f"{exe.name}-state"
+    wheel = tmp_path / "hillab-1.0-py3-none-any.whl"
+    wheel.write_bytes(b"wheel")
+    ContainerEngine(ContainerRuntime(image=IMAGE), which={"docker": str(exe)}.get).derive(
+        wheel=wheel
+    )
+    text = (state / "Dockerfile.last").read_text()
+    assert text.index("pip install --no-cache-dir --break-system-packages") < text.index(
+        HILLAB_PYTHON
+    )
+    assert "sys.executable" in text
+
+
 def test_user_mapping_only_on_a_rootful_linux_engine(tmp_path, monkeypatch):
     """Rootful Docker on Linux runs containers as root: --user keeps mounted files the
     user's. Rootless engines already map root to the user, and Docker Desktop maps ownership."""

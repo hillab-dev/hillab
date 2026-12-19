@@ -76,8 +76,11 @@ class Podman:
 KINDS: dict[str, EngineKind] = {k.name: k for k in (Docker(), Podman())}
 ENGINES = tuple(KINDS)  # in the order one is looked for on PATH
 DERIVED_HOME = "/home/hillab"
-DERIVED_FORMAT = "5"  # bump when the derived image's Dockerfile changes
+DERIVED_FORMAT = "6"  # bump when the derived image's Dockerfile changes
 LABEL = "dev.hillab"  # label prefix: dev.hillab.owner, dev.hillab.attempt
+# in a derived image with HIL Lab: the interpreter it went into. An image's entrypoint may put
+# another python3 first on PATH (Espressif's idf image activates IDF's venv)
+HILLAB_PYTHON = "/usr/local/bin/hillab-python"
 
 
 def is_root(user: str | None) -> bool:
@@ -337,6 +340,8 @@ class ContainerEngine:
                         f" --break-system-packages --ignore-installed /tmp/{wheel.name}"
                         f" || python3 -m pip install --no-cache-dir"
                         f" /tmp/{wheel.name}) && rm /tmp/{wheel.name}",
+                        "RUN ln -sf \"$(python3 -c 'import sys; print(sys.executable)')\""
+                        f" {HILLAB_PYTHON}",
                     ]
                 # a home any user can read, with what the image registered for root (the
                 # Zephyr SDK's CMake package): on Linux processes run as the caller's uid
