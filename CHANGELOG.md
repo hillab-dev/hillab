@@ -2,6 +2,17 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+### Changed
+
+- The dashboard's lab graph scales to many stations and labs. It starts at the coordinator, with
+  a branch to each agent and worker (dashed blue while its link is lost). Each lab is a zone
+  that folds to one line with its counts, and each agent sits beside compact tiles for the
+  stations it serves. Workers have their own rows, with what each takes and the jobs running on
+  it. A filter above the graph and the table narrows the stations by name, board, agent or
+  holder, and by state; it is kept in the page's address.
+
 ## 0.18.0 (an open extension model)
 
 HIL Lab can now be extended from outside packages in every place it was built to vary:

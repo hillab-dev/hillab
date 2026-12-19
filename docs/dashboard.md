@@ -29,16 +29,26 @@ acts on those only.
 ### Lab
 
 Each lab's stations, with their state, board, health, who holds them and their latest event.
-You can view them as a graph (the coordinator, its agents and the stations each one serves) or
-as a table. The counts at the top are stations by state.
+You can view them as a graph or as a table.
 
-Below the stations are the agents, with the health of their link and their last contact.
-"Link details" adds the round trip, jitter, loss and version.
+The graph starts at the coordinator. A line runs down from it with a branch to each machine it
+reaches; a branch is dashed blue while that machine's link is lost. Each lab is a zone, and in
+it each agent sits beside the stations it serves, with the health of its link. A station that
+is ready is plain; any other state carries its tape and its word. Hover a station for its
+board, health, holder and latest event, or open it for the station's page. "Hide stations"
+folds a lab to one line with its counts, and the page remembers it.
+
+Above the stations, filter them by name, board, agent or holder, and by state: the state
+buttons show how many stations are in each and can be combined. The filter stays in the page's
+address, so you can share or bookmark it.
 
 Workers are the machines that build and run tests and simulations but serve no station. They
-show in the graph and in their own table: what each one takes, its link, and the builds and
-tests running on it now. A QEMU or BabbleSim test takes no station, so it shows here. Work the
-coordinator runs itself shows under "On the coordinator".
+have their own section below the stations, one row each: what it takes, its link, and the
+builds and tests running on it now. A QEMU or BabbleSim test takes no station, so it shows
+here. Work the coordinator runs itself shows on the "Coordinator" row.
+
+The table lists each lab's stations with their actions, then the agents and the workers.
+"Link details" adds each agent's round trip, jitter, loss and version.
 
 ### Queue
 
