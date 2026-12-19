@@ -621,7 +621,7 @@ class AgentJobs:
         )
         network_admin = (spec.medium or {}).get("kind") in ("ip", "ethernet")
         labels = {**owner_labels(), "attempt": attempt, "sandbox": "1"}
-        build_dirs = sandbox_build_dirs(spec)
+        build_dirs = sandbox_build_dirs(spec, self.home.root)
 
         def wrap(inner: list[str]) -> list[str]:
             from hillab.station import children
@@ -684,11 +684,15 @@ class AgentJobs:
                 del self.jobs[j.id]
 
 
-def sandbox_build_dirs(spec: Any) -> list[Path]:
+def sandbox_build_dirs(spec: Any, home_root: Path | None = None) -> list[Path]:
     """The work dirs of the builds a sandboxed test uses that are on this worker (a Yocto
     build's): QEMU's runqemu and oeqa's bitbake run in them, so they're mounted, writable.
     With each, the lock beside it (``yocto.locked``): oeqa holds it as a build on this worker
-    does, and a mounted file is the same file, so the lock still keeps them apart."""
+    does, and a mounted file is the same file, so the lock still keeps them apart. For a
+    Yocto work dir, the untrusted caches too, which a sandboxed build used and oeqa's bitbake
+    writes to again (never the trusted ones: decision 0015)."""
+    from hillab.build import yocto
+
     dirs = {spec.build_dir, *(n.build_dir for n in spec.nodes.values())}
     out: list[Path] = []
     for d in sorted(Path(x) for x in dirs if x and Path(x).is_dir()):
@@ -696,4 +700,6 @@ def sandbox_build_dirs(spec: Any) -> list[Path]:
         lock = d.parent / f"{d.name}.lock"
         if lock.is_file():
             out.append(lock)
-    return out
+        if home_root is not None and (d / yocto.BUILD_INFO).is_file():
+            out += [c for c in yocto.caches(home_root, untrusted=True) if c.is_dir()]
+    return sorted(set(out), key=out.index)

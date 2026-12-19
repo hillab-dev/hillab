@@ -458,6 +458,16 @@ def test_a_sandboxed_test_gets_the_build_dirs_on_this_worker(tmp_path):
     assert sandbox_build_dirs(spec) == [work]
     (work.parent / "abc.lock").touch()  # a build took the work dir's lock: oeqa takes it too
     assert sandbox_build_dirs(spec) == [work, work.parent / "abc.lock"]
+    # a Yocto work dir: oeqa's bitbake writes the untrusted caches again, never the trusted
+    from hillab.build import yocto
+
+    home = tmp_path / "home"
+    untrusted = yocto.caches(home, untrusted=True)
+    for c in (*untrusted, *yocto.caches(home)):
+        c.mkdir(parents=True)
+    assert sandbox_build_dirs(spec, home) == [work, work.parent / "abc.lock"]  # not Yocto
+    (work / yocto.BUILD_INFO).write_text("{}")
+    assert sandbox_build_dirs(spec, home) == [work, work.parent / "abc.lock", *untrusted]
     spec = SimpleNamespace(build_dir=str(tmp_path / "elsewhere"), nodes={})
     assert sandbox_build_dirs(spec) == []
     assert sandbox_build_dirs(SimpleNamespace(build_dir=None, nodes={})) == []

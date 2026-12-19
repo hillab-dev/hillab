@@ -73,7 +73,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - A sandboxed test gets the work dir of the build it tests when that's on the same worker (a
   Yocto build's), writable: QEMU's `runqemu` and oeqa's bitbake run there. Before, Yocto's QEMU
   tests on a sandboxed worker broke with `sim_setup_failed`. The work dir's lock comes too, so
-  oeqa and a build of the same work dir still take turns.
+  oeqa and a build of the same work dir still take turns, and so do the untrusted Yocto caches
+  the build used, which oeqa's bitbake writes again.
 
 - A second run of an approved commit no longer waits forever. A commit that `hillab approve`
   approved runs as approved when it is submitted again (`hillab enqueue`, the API), as the PR
