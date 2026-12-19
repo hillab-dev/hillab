@@ -456,6 +456,8 @@ def test_a_sandboxed_test_gets_the_build_dirs_on_this_worker(tmp_path):
     node = SimpleNamespace(build_dir=str(work))
     spec = SimpleNamespace(build_dir=str(work), nodes={"dut": node})
     assert sandbox_build_dirs(spec) == [work]
+    (work.parent / "abc.lock").touch()  # a build took the work dir's lock: oeqa takes it too
+    assert sandbox_build_dirs(spec) == [work, work.parent / "abc.lock"]
     spec = SimpleNamespace(build_dir=str(tmp_path / "elsewhere"), nodes={})
     assert sandbox_build_dirs(spec) == []
     assert sandbox_build_dirs(SimpleNamespace(build_dir=None, nodes={})) == []
