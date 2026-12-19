@@ -58,8 +58,13 @@ class ShellyRpc:
         self._lock = threading.Lock()  # one request at a time: the plug is small
 
     def call(self, method: str, **params: Any) -> Any:
+        # compact JSON, spaces as %20: the plug keeps a `+` literally (an SSID with a space)
         query = urllib.parse.urlencode(
-            {k: json.dumps(v) if not isinstance(v, str) else v for k, v in params.items()}
+            {
+                k: v if isinstance(v, str) else json.dumps(v, separators=(",", ":"))
+                for k, v in params.items()
+            },
+            quote_via=urllib.parse.quote,
         )
         uri = f"/rpc/{method}" + (f"?{query}" if query else "")
         with self._lock:
@@ -141,11 +146,16 @@ class ShellyPower:
         switch: int = 0,
         off_time: float = 5.0,
         timeout: float = 5.0,
+        # False when the console's USB-serial bridge has its own power (the board is on the
+        # plug, its debug port on the bench host's USB): the port stays while the board is
+        # off, so the console keeps reading through a power cycle, as uhubctl's setting
+        powers_console: bool = True,
         actions: ActionLog | None = None,
     ):
         self.rpc = ShellyRpc(host, password, timeout)
         self.switch = int(switch)
         self.off_time = float(off_time)
+        self.powers_console = bool(powers_console)
         self.actions = actions or ActionLog()
 
     def _set(self, on: bool) -> None:
