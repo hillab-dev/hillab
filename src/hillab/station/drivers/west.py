@@ -8,7 +8,6 @@ tool directly.
 from __future__ import annotations
 
 import re
-import shutil
 from typing import Any
 
 from hillab.placement import Requirement
@@ -154,11 +153,11 @@ class WestFlash(ToolFlash):
         else ``nrfjprog`` (deprecated by Nordic)."""
         if self.runner not in ("nrfutil", "jlink", "nrfjprog"):
             return None
-        if shutil.which("nrfutil"):
+        if which("nrfutil"):
             return [
                 "nrfutil", "device", "read", "--address", NRF_FICR_DEVICEID, "--bytes", "8",
             ] + (["--serial-number", self.serial] if self.serial else [])  # fmt: skip
-        if shutil.which("nrfjprog"):
+        if which("nrfjprog"):
             return ["nrfjprog", "--memrd", NRF_FICR_DEVICEID, "--n", "8"] + (
                 ["-s", self.serial] if self.serial else []
             )
@@ -189,9 +188,7 @@ class WestFlash(ToolFlash):
             checks = [(False, f"west is not on PATH (runner {self.runner} needs it)")]
         tool = RUNNER_TOOLS.get(self.runner)
         if tool:
-            checks.append(
-                (shutil.which(tool) is not None, f"{tool} on PATH (runner {self.runner})")
-            )
+            checks.append((which(tool) is not None, f"{tool} on PATH (runner {self.runner})"))
         if not self.serial:
             checks.append(
                 (False, "no probe 'serial' set on the device; flashing may pick the wrong board")

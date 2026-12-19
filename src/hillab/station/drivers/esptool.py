@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import sys
 from pathlib import Path
 
@@ -137,7 +136,7 @@ class EsptoolFlash(ToolFlash):
 
     def self_check(self) -> list[tuple[bool, str]]:
 
-        ok_tool = bool(shutil.which("esptool") or shutil.which("esptool.py"))
+        ok_tool = bool(which("esptool") or which("esptool.py"))
         if not ok_tool:
             import importlib.util
 

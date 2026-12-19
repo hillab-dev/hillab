@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import re
 import shutil
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -12,9 +13,17 @@ from pathlib import Path
 from hillab.placement import Requirement
 from hillab.station.drivers.base import ActionLog, DriverError, Exec, default_exec
 
+# libusb can't switch a hub port's power on Windows (decision 0038, D75)
+WINDOWS_REFUSAL = (
+    "uhubctl can't switch hub port power on Windows (libusb can't there): use power: none, "
+    "or a network switch such as a Shelly plug"
+)
+
 
 def uhubctl_path() -> str | None:
     """uhubctl, also where distros install it outside a normal user's PATH (Debian: /usr/sbin)."""
+    if sys.platform == "win32":
+        return None
     return shutil.which("uhubctl") or shutil.which(
         "uhubctl", path="/usr/local/sbin:/usr/sbin:/sbin"
     )
@@ -60,6 +69,8 @@ class UhubctlPower:
         return (["sudo", "-n"] if self.sudo else []) + argv
 
     def _do(self, action: str) -> None:
+        if sys.platform == "win32":
+            raise DriverError(WINDOWS_REFUSAL, code="bad_config")
         with self.actions.track(self.name, action, f"hub {self.hub} port {self.port}"):
             res = self.exec(self._argv(action), 20)
             if res.returncode != 0:
@@ -164,6 +175,8 @@ class UhubctlPower:
         return self.requires()
 
     def self_check(self) -> list[tuple[bool, str]]:
+        if sys.platform == "win32":
+            return [(False, WINDOWS_REFUSAL)]
         if uhubctl_path() is None:
             return [(False, "uhubctl is not installed")]
         res = self.exec(self._argv(None), 20)

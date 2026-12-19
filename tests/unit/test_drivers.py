@@ -232,8 +232,9 @@ def test_west_flash_direct_without_build_dir(tmp_path):
 def test_west_flash_without_west_programs_the_hex(tmp_path, monkeypatch):
     """An agent's host has the runner's tool but no west: the .hex is enough, and lab check
     shouldn't call the station broken for it."""
-    monkeypatch.setattr("hillab.station.drivers.west.which", lambda name: None)
-    monkeypatch.setattr("shutil.which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(
+        "hillab.station.drivers.west.which", lambda name: None if name == "west" else f"/bin/{name}"
+    )
     rec = Recorder()
     hexf = tmp_path / "zephyr.hex"
     image = FlashImage("sha256:x", {"zephyr/zephyr.hex": hexf}, build_dir=tmp_path)
@@ -553,7 +554,7 @@ def test_nrf_device_id_from_nrfutil(monkeypatch):
     # nrfutil's output on the bench (nrfjprog isn't installed there)
     out = "683930094\n0x10000060: 17AE454D 2A19D7DA                     |ME.....*|\n"
     monkeypatch.setattr(
-        "hillab.station.drivers.west.shutil.which",
+        "hillab.station.drivers.west.which",
         lambda t: f"/x/{t}" if t == "nrfutil" else None,
     )
     rec = Recorder(ExecResult(0, out))
@@ -787,3 +788,19 @@ def test_fake_board_reads_never_see_a_half_written_state(tmp_path):
         stop.set()
         t.join()
     assert empty == 0
+
+
+def test_uhubctl_refuses_on_windows(monkeypatch):
+    """Decision 0038, D75: libusb can't switch hub port power on Windows. lab check says so
+    (self_check), and a lease's power cycle fails with the same reason, not a missing tool."""
+    import sys
+
+    from hillab.station.drivers.uhubctl import UhubctlPower
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    p = UhubctlPower("1-1", "2", off_time=0)
+    ((ok, why),) = p.self_check()
+    assert not ok and "power: none" in why and "Shelly" in why
+    with pytest.raises(DriverError, match="can't switch hub port power on Windows") as e:
+        p.off()
+    assert e.value.code == "bad_config"
