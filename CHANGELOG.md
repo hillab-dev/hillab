@@ -4,12 +4,6 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
-### Fixed
-
-- `hillab agent` no longer stops with a PermissionError when it starts in a directory it can't
-  read (a container's working directory owned by another user). It looks for `./lab` there
-  only when it can.
-
 ### Changed
 
 - The dashboard's lab graph scales to many stations and labs. It starts at the coordinator, with
@@ -18,6 +12,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   stations it serves. Workers have their own rows, with what each takes and the jobs running on
   it. A filter above the graph and the table narrows the stations by name, board, agent or
   holder, and by state; it is kept in the page's address.
+
+### Fixed
+
+- `hillab agent` no longer stops with a PermissionError when it starts in a directory it can't
+  read (a container's working directory owned by another user). It looks for `./lab` there
+  only when it can.
 
 ## 0.18.0 (an open extension model)
 
