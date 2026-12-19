@@ -13,6 +13,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   they run on Linux or macOS instead of failing. Text files are read and written as UTF-8
   everywhere, and the CLI's output is UTF-8.
 
+- `examples/driver-shelly`: `power.shelly` takes `powers_console` (default true), as uhubctl does:
+  false when the board's console bridge is powered by the bench host, like the FRDM-IMX93's, so
+  the console keeps reading while the plug is off. The plug's RPC calls send compact JSON with
+  spaces as `%20`; the plug kept a `+` literally, so a Wi-Fi name with a space came out wrong.
+  Checked on a real Shelly Plug US Gen4 powering the FRDM-IMX93.
+
 - The dashboard's lab graph scales to many stations and labs. It starts at the coordinator, with
   a branch to each agent and worker (dashed blue while its link is lost). Each lab is a zone
   that folds to one line with its counts, and each agent sits beside compact tiles for the

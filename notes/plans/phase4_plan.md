@@ -79,6 +79,7 @@ Numbered on from Phase 3's D39–D48.
 | D68 | Storage | A `storage` slot (`to_host`, `to_dut`, `block_device`) with `usbsdmux` and `sdwire` drivers, and a `storage` flash driver that writes an image through it, guarded | M7 |
 | D69 | Boot mode | A `bootmode` slot: named modes as relay or GPIO line states, set before power-on and back to `normal` at teardown; a `relay` power driver | M7 |
 | D70 | PPK2, fastboot | Run on hardware: proven, or experimental with the reason | M7 |
+| D71–D79 | Windows bench hosts | The agent and the CLI's client commands on Windows 11; a platform layer; COM and `usb:` ports; `power: none` first, Shelly checked on Windows; a scheduled task; UTF-8; a Windows CI job ([0038](../decisions/0038-windows-bench-hosts.md)) | M7b |
 
 ---
 
@@ -271,6 +272,20 @@ and an `rtt` console first, on today's bench; then the `storage` slot (SD mux) a
 wired ship experimental.
 
 **Done when:** criterion 11 passes on the bench, and criterion 9's review is clean.
+
+### M7b · Windows bench hosts
+
+**Status (Dec 19 2026): accepted; runs before M7.** At the maintainer's request.
+[Decision 0038](../decisions/0038-windows-bench-hosts.md) settles D71–D79: the agent and the
+CLI's client commands on Windows 11 (the coordinator, workers and simulation stay on Linux and
+macOS); a small platform layer for locks, process groups and liveness; COM and `usb:` ports;
+no hub power switching on Windows (stations start with `power: none`; the Shelly plug-in checked there); a `windows-latest` CI job. The Lenovo laptop is the Windows
+bench host `jberi-lenovo`, with a spare nRF54L15 DK and an Espressif devkit; the other
+spare nRF54L15 DK on a Linux host is their sibling.
+
+**Done when:** a demo run passes on boards served by the Windows agent, a cable pull there is
+reported `broken` and retried elsewhere, CI's Windows job is green, and the Windows docs pass
+criterion 9's review.
 
 ### After M7 (detail when each starts; order set by demo feedback)
 

@@ -48,7 +48,9 @@ instruments:
 
 Settings (both drivers): `host` (the plug's address), `password` (when the plug has one;
 `env:NAME` reads it from the agent's environment), `switch` (default 0), `timeout`
-(seconds per request, default 5). Power also takes `off_time` (seconds, default 5).
+(seconds per request, default 5). Power also takes `off_time` (seconds, default 5) and
+`powers_console` (default true; false when the board's console is a USB-serial bridge powered
+by the bench host, so its port stays while the plug is off, as with uhubctl).
 
 Give the plug a fixed address (a DHCP reservation) and, on a shared network, a password.
 

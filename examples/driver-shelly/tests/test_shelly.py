@@ -52,6 +52,26 @@ def test_power_switches_the_plug_and_cycles_it(plug):
     assert "S4PL-00116US gen4" in power.self_check()[0][1]
 
 
+def test_powers_console_says_whether_the_consoles_port_goes_with_the_plug(plug):
+    """As uhubctl's setting: false when the board's debug bridge is powered by the bench host
+    (the FRDM-IMX93's), so the console keeps reading through a power cycle."""
+    assert ShellyPower(plug.host).powers_console is True
+    assert ShellyPower(plug.host, powers_console=False).powers_console is False
+
+
+def test_nested_params_are_compact_json_with_spaces_as_percent_20(monkeypatch):
+    """The plug keeps a `+` literally: an SSID with a space set through it came out as
+    "819+Paramount"."""
+    from hillab_shelly import ShellyRpc
+
+    uris: list[str] = []
+    rpc = ShellyRpc("192.0.2.1")
+    monkeypatch.setattr(rpc, "_get", lambda uri, auth: uris.append(uri) or {})
+    rpc.call("Wifi.SetConfig", config={"sta": {"ssid": "819 Paramount"}})
+    assert "+" not in uris[0] and "%20" in uris[0]
+    assert "%3A%20" not in uris[0]  # compact: no space after the colons
+
+
 def test_a_password_protected_plug(tmp_path, monkeypatch):
     with SimPlug(password="hunter22") as p:
         monkeypatch.setenv("PLUG_PW", "hunter22")
