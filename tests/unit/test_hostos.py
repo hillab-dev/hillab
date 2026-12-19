@@ -73,7 +73,8 @@ def test_user_dirs_on_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
 def test_posix_only_refuses_on_windows(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    hostos.posix_only("hillab daemon")  # here: nothing
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+    hostos.posix_only("hillab daemon")  # off Windows: nothing
     monkeypatch.setattr(hostos, "WINDOWS", True)
     with pytest.raises(SystemExit) as e:
         hostos.posix_only("hillab daemon")
