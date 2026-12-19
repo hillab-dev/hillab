@@ -53,6 +53,19 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   through Windows' sharing violations, a canary banner matches a Windows image path, and
   GPIO edges in one tick of Windows' coarse clock keep distinct times.
 
+- Yocto's QEMU tests (ptest, oeqa) run on a sandboxed worker. A test with no runtime of its own
+  runs in the worker's `sandbox.images` entry for the system of the build it tests (the kas
+  image for Yocto), before `sandbox.default_image`; only builds used that entry before. HIL Lab
+  goes into an image that runs as its own user (the kas image's `builder`) as root, and the
+  image's user is restored after; before, pip installed it where a job couldn't import it, and
+  the step failed. A dependency the distribution installed no longer stops that install.
+
+- A second run of an approved commit no longer waits forever. A commit that `hillab approve`
+  approved runs as approved when it is submitted again (`hillab enqueue`, the API), as the PR
+  poller's runs already did. `hillab approve` on an approved commit continues any run still
+  waiting on it under the first approval, which is not recorded twice, instead of refusing
+  with "already approved".
+
 - `hillab agent` no longer stops with a PermissionError when it starts in a directory it can't
   read (a container's working directory owned by another user). It looks for `./lab` there
   only when it can.
