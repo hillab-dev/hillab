@@ -20,6 +20,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   it. A filter above the graph and the table narrows the stations by name, board, agent or
   holder, and by state; it is kept in the page's address.
 
+### Fixed
+
+- `hillab agent` no longer stops with a PermissionError when it starts in a directory it can't
+  read (a container's working directory owned by another user). It looks for `./lab` there
+  only when it can.
+
 ## 0.18.0 (an open extension model)
 
 HIL Lab can now be extended from outside packages in every place it was built to vary:
