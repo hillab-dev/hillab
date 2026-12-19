@@ -15,10 +15,15 @@ from typing import Any
 
 
 class SimPlug:
-    def __init__(self, password: str | None = None, current_on: float = 0.042):
+    def __init__(
+        self, password: str | None = None, current_on: float = 0.042, relay_delay: float = 0.0
+    ):
         self.password = password
         self.current_on = current_on
         self.output = True
+        self.relay_delay = relay_delay  # seconds GetStatus reports the old output after a Set
+        self.stale = True
+        self.stale_until = 0.0
         self.calls: list[str] = []
         self.changes: list[tuple[float, bool]] = []  # (monotonic time, output)
         self.realm = "shellyplugusg4-a0b1c2d3e4f5"
@@ -86,9 +91,12 @@ class SimPlug:
         elif method == "Switch.Set" and params.get("id") == 0:
             was, self.output = self.output, bool(params["on"])
             self.changes.append((time.monotonic(), self.output))
+            # a real plug can report its old output for a moment after Switch.Set
+            self.stale_until = time.monotonic() + self.relay_delay
+            self.stale = was
             self._reply(req, 200, {"was_on": was})
         elif method == "Switch.GetStatus" and params.get("id") == 0:
-            on = self.output
+            on = self.stale if time.monotonic() < self.stale_until else self.output
             self._reply(
                 req,
                 200,
