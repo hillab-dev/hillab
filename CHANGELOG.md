@@ -4,6 +4,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Fixed
+
+- `hillab agent` no longer stops with a PermissionError when it starts in a directory it can't
+  read (a container's working directory owned by another user). It looks for `./lab` there
+  only when it can.
+
 ### Changed
 
 - The dashboard's lab graph scales to many stations and labs. It starts at the coordinator, with
