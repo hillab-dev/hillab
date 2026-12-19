@@ -17,7 +17,6 @@ import contextlib
 import json
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -31,23 +30,7 @@ LEDGER = "children.jsonl"
 
 def process_start(pid: int) -> str | None:
     """An identifier of when ``pid`` started (None if there's no such process)."""
-    if sys.platform.startswith("linux"):
-        try:
-            stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
-        except OSError:
-            return None
-        return stat.rsplit(")", 1)[1].split()[19]  # field 22: start time in clock ticks
-    try:
-        out = subprocess.run(
-            ["ps", "-o", "lstart=", "-p", str(pid)],
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
-        ).stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return out or None
+    return hostos.process_start(pid)
 
 
 def register_container(name: str, engine_cli: str, ledger: Path | str | None = None) -> None:
@@ -142,14 +125,14 @@ def sweep(ledger: Path) -> list[str]:
     for e in entries:
         pid = int(e["pid"])
         if _alive(pid, e.get("start")):
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(pid, signal.SIGKILL)
+            hostos.kill_group(pid)
             killed.append(f"{e.get('kind', '?')}:{pid}")
     deadline = time.monotonic() + 5
     for e in entries:
         while _alive(int(e["pid"]), e.get("start")) and time.monotonic() < deadline:
-            with contextlib.suppress(ChildProcessError, OSError):
-                os.waitpid(int(e["pid"]), os.WNOHANG)  # ours to reap only if we started it
+            if sys.platform != "win32":  # Windows has no zombies to reap
+                with contextlib.suppress(ChildProcessError, OSError):
+                    os.waitpid(int(e["pid"]), os.WNOHANG)  # ours to reap only if we started it
             time.sleep(0.05)
     for e in entries:
         for p in e.get("paths", []):

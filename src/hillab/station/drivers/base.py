@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
+from hillab.util import hostos
 from hillab.util.timefmt import iso, parse_duration
 
 # --- errors -------------------------------------------------------------------------------------
@@ -170,10 +171,11 @@ def default_exec(argv: Sequence[str], timeout: float) -> ExecResult:
             stderr=subprocess.STDOUT,
             text=True,
             errors="replace",
-            start_new_session=True,
+            **hostos.group_popen_kwargs(),
         )
     except FileNotFoundError as e:
         raise DriverError(f"{argv[0]} not found on PATH", code="tool_missing") from e
+    hostos.group_started(proc)
     try:
         out, _ = proc.communicate(timeout=timeout)
     except BaseException as e:
@@ -190,17 +192,13 @@ def default_exec(argv: Sequence[str], timeout: float) -> ExecResult:
             threading.Thread(target=proc.wait, name="reap", daemon=True).start()
             msg += " and didn't exit when killed (stuck in the kernel?); abandoned it"
         raise DriverError(msg, code="tool_timeout") from None
+    hostos.group_done(proc)
     return ExecResult(proc.returncode, out or "")
 
 
 def _kill_group(proc: subprocess.Popen[str]) -> None:
-    import os
-    import signal
-
-    try:
-        os.killpg(proc.pid, signal.SIGKILL)
-    except (ProcessLookupError, PermissionError):
-        proc.kill()
+    """The tool and what it started (its process group; on Windows, its Job Object)."""
+    hostos.kill_group(proc)
 
 
 # --- capability interfaces ----------------------------------------------------------------------

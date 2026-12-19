@@ -7,10 +7,8 @@ Station teardown runs here, in the parent, whatever happened in the child.
 
 from __future__ import annotations
 
-import contextlib
 import os
 import shutil
-import signal
 import subprocess
 import sys
 import threading
@@ -26,6 +24,7 @@ from hillab.sched.attempt import base_record
 from hillab.secrets.deliver import no_core_dumps
 from hillab.station.drivers.base import ActionLog, DriverError
 from hillab.station.inventory import Station
+from hillab.util import hostos
 from hillab.util.fs import atomic_write_text
 
 TERM_GRACE_S = 20.0
@@ -143,14 +142,15 @@ def run_attempt(
         register(ledger)  # before it exists: a kill still sweeps it
         argv = wrap(["python3", "-m", "hillab.sched.attempt", str(spec_path)])
     with log.open("ab") as logf:
-        proc = subprocess.Popen(
+        proc: subprocess.Popen[bytes] = subprocess.Popen(  # type: ignore[call-overload]
             argv,
             stdout=logf,
             stderr=subprocess.STDOUT,
             env=child_env,
-            start_new_session=True,
             preexec_fn=no_core_dumps if no_core else None,
+            **hostos.group_popen_kwargs(),
         )
+        hostos.group_started(proc)
         if on_start:
             on_start(proc)
         deadline = time.monotonic() + spec.timeout_s
@@ -290,15 +290,9 @@ def teardown_stations(
 
 
 def _stop(proc: subprocess.Popen[bytes]) -> None:
-    try:
-        os.killpg(proc.pid, signal.SIGTERM)
-    except ProcessLookupError:
-        return
-    except PermissionError:  # macOS: the group just exited and awaits reaping
-        pass
+    hostos.kill_group(proc, graceful=True)  # the group: what the attempt started, if it's gone
     try:
         proc.wait(timeout=TERM_GRACE_S)
     except subprocess.TimeoutExpired:
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(proc.pid, signal.SIGKILL)
+        hostos.kill_group(proc)
         proc.wait(timeout=10)

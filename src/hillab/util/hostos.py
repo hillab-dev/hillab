@@ -6,12 +6,16 @@ agent and the CLI's client commands run (D71); the rest refuse through ``posix_o
 
 from __future__ import annotations
 
+import contextlib
 import os
+import signal
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 WINDOWS = sys.platform == "win32"
 
@@ -166,3 +170,158 @@ def posix_only(what: str) -> None:
             file=sys.stderr,
         )
         raise SystemExit(2)
+
+
+# --------------------------------------------------------------- tools in their own group (D73)
+#
+# A tool (west flash -> nrfutil -> JLink) is started in its own group so that stopping it stops
+# what it started. POSIX: a new session, killed with killpg. Windows: a new process group (for
+# CTRL_BREAK) in a Job Object; it's started suspended and resumed once in the job, so no child
+# escapes before. Killing it terminates the job: grandchildren too.
+
+_jobs: dict[int, int] = {}  # pid -> its Job Object's handle (Windows)
+_jobs_lock = threading.Lock()
+
+
+def group_popen_kwargs() -> dict[str, Any]:
+    """``subprocess.Popen`` arguments that start a tool in its own group; then call
+    ``group_started`` with the process."""
+    if sys.platform == "win32":
+        return {
+            "creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | _CREATE_SUSPENDED,
+        }
+    return {"start_new_session": True}
+
+
+_CREATE_SUSPENDED = 0x00000004
+
+
+def group_started(proc: subprocess.Popen[Any]) -> None:
+    """Right after ``Popen(..., **group_popen_kwargs())``. Windows: put the process in a Job
+    Object and let it run. Elsewhere: nothing."""
+    if sys.platform == "win32":
+        _win_job_start(proc)
+
+
+def kill_group(target: subprocess.Popen[Any] | int, *, graceful: bool = False) -> None:
+    """Stop a tool and what it started: ``target`` is the process (or a pid) that leads its group.
+    ``graceful``: ask it (SIGTERM; CTRL_BREAK on Windows), else kill. A group that's gone is fine."""
+    pid = target if isinstance(target, int) else target.pid
+    if sys.platform == "win32":
+        _win_kill_group(pid, graceful)
+        return
+    try:
+        os.killpg(pid, signal.SIGTERM if graceful else signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):  # gone; or (macOS) exited, awaiting reaping
+        if not isinstance(target, int) and not graceful:
+            with contextlib.suppress(OSError):
+                target.kill()
+
+
+def group_done(proc: subprocess.Popen[Any]) -> None:
+    """The tool exited: let go of its job (what it left running keeps running, as on POSIX)."""
+    if sys.platform == "win32":
+        with _jobs_lock:
+            job = _jobs.pop(proc.pid, None)
+        if job:
+            _kernel32().CloseHandle(job)
+
+
+def _kernel32() -> Any:
+    assert sys.platform == "win32"
+    import ctypes
+    from ctypes import wintypes
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateJobObjectW.restype = wintypes.HANDLE
+    k.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    k.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    k.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    k.CloseHandle.argtypes = (wintypes.HANDLE,)
+    return k
+
+
+def _win_job_start(proc: subprocess.Popen[Any]) -> None:
+    assert sys.platform == "win32"
+    import ctypes
+    from ctypes import wintypes
+
+    k = _kernel32()
+    handle = int(proc._handle)  # type: ignore[attr-defined]  # Popen's process handle
+    job = k.CreateJobObjectW(None, None)
+    if job and k.AssignProcessToJobObject(job, handle):
+        with _jobs_lock:
+            _jobs[proc.pid] = job
+    elif job:
+        k.CloseHandle(job)  # not in a job: kill_group falls back to taskkill /T
+    ntdll = ctypes.WinDLL("ntdll")
+    ntdll.NtResumeProcess.argtypes = (wintypes.HANDLE,)
+    ntdll.NtResumeProcess(handle)
+
+
+def _win_kill_group(pid: int, graceful: bool) -> None:
+    assert sys.platform == "win32"
+    if graceful:
+        with contextlib.suppress(OSError):  # to its group (CREATE_NEW_PROCESS_GROUP)
+            os.kill(pid, signal.CTRL_BREAK_EVENT)
+        return
+    with _jobs_lock:
+        job = _jobs.pop(pid, None)
+    if job:
+        k = _kernel32()
+        k.TerminateJobObject(job, 1)
+        k.CloseHandle(job)
+        return
+    # not a job of ours (a pid from another process's ledger): the tree, as far as Windows knows
+    subprocess.run(
+        ["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, timeout=30, check=False
+    )
+
+
+def process_start(pid: int) -> str | None:
+    """An identifier of when ``pid`` started (None if there's no such process): with the pid,
+    it tells one process from a later one that got the same pid."""
+    if sys.platform == "win32":
+        return _win_process_start(pid)
+    if sys.platform.startswith("linux"):
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+        except OSError:
+            return None
+        return stat.rsplit(")", 1)[1].split()[19]  # field 22: start time in clock ticks
+    try:
+        out = subprocess.run(
+            ["ps", "-o", "lstart=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        ).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return out or None
+
+
+def _win_process_start(pid: int) -> str | None:
+    assert sys.platform == "win32"
+    import ctypes
+    from ctypes import wintypes
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.OpenProcess.restype = wintypes.HANDLE
+    k.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    k.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
+    k.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        times = [wintypes.FILETIME() for _ in range(4)]
+        if not k.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+            return None
+        if not _win_pid_alive(pid):
+            return None
+        created = times[0]
+        return str((created.dwHighDateTime << 32) | created.dwLowDateTime)
+    finally:
+        k.CloseHandle(handle)
