@@ -6,6 +6,17 @@ from pathlib import Path
 
 import pytest
 
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Under ``-n``, tests in one ``xdist_group`` share a worker: they touch host-wide state.
+
+    xdist has turned ``-n`` into ``--dist load`` by now; the scheduler is made later, so this
+    still counts. Not in ``addopts``, where ``--dist`` stops pytest without xdist from starting.
+    """
+    if getattr(config.option, "dist", "no") == "load":
+        config.option.dist = "loadgroup"
+
+
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
