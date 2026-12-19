@@ -218,7 +218,7 @@ Read on a worker or agent started with `--sandbox`.
 | `default_image` | none | The image when `images` has none. With neither, such a job is `broken` (`sandbox_needs_image`) |
 | `runtime` | the engine's default | The OCI runtime: `crun`, `runc`, `runsc` (gVisor), `kata`, ... |
 | `yocto_mirrors` | this home's own | Trusted Yocto caches (`downloads/` and `sstate/`) untrusted builds read as mirrors |
-| `registries` | `[]`: any | Prefixes an untrusted plan's runtime image must start with |
+| `registries` | `[]`: any | Prefixes every image a sandbox runs must start with: a plan's runtime image, and this worker's own `images` and `default_image`. A job whose image matches none is `broken` (`sandbox_image_refused`). List an image you built locally too, such as `localhost/my-zephyr:` |
 | `trusted` | `false` | Sandbox trusted runs' attempts too |
 | `cpus` | `2` | CPUs per container |
 | `memory` | `4g` | Memory per container |
