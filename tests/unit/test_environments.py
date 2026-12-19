@@ -39,6 +39,29 @@ def make_zephyr(path: Path, version=(4, 5, 0), sdk="1.0.1", req="pyelftools\n") 
     return git(path, "rev-parse", "HEAD")
 
 
+# What GitHub's Zephyr answers to ``git ls-remote`` for the tags these tests ask about: v4.2.0 is
+# a commit none of the fake workspaces has checked out, and v4.6.0 isn't a tag.
+REMOTE_TAGS = {"v4.2.0": "c" * 40}
+
+
+@pytest.fixture(autouse=True)
+def _remote_zephyr_offline(monkeypatch):
+    """The locks below name GitHub's Zephyr: answer ``ls-remote`` here, so no test waits on it.
+
+    Tests that resolve against a remote of their own (a local path) still run git.
+    """
+    real = envs._git
+
+    def git(repo, *args, timeout=30):
+        if args[:1] == ("ls-remote",) and args[1].startswith("https://"):
+            ref = args[2]
+            sha = REMOTE_TAGS.get(ref)
+            return f"{sha}\trefs/tags/{ref}" if sha else ""
+        return real(repo, *args, timeout=timeout)
+
+    monkeypatch.setattr(envs, "_git", git)
+
+
 def freeze(zephyr_rev: str, extra: str = "") -> str:
     return f"""manifest:
   projects:
