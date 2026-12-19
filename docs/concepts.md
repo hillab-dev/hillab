@@ -4,6 +4,16 @@ This page introduces the ideas the rest of the documentation builds on. Read it 
 setting up a lab or writing a plan. To get a first test running, the [quickstart](quickstart.md)
 is enough. The [glossary](glossary.md) defines every term in one place.
 
+<div class="diagram-glyphs" aria-hidden="true">
+--8<-- "design/icons/status.svg"
+</div>
+
+<figure class="diagram">
+--8<-- "docs/diagrams/overview.svg"
+<figcaption>The plan says what each test needs and the inventory says what each station has.
+The coordinator reads both and matches them, so neither has to name the other.</figcaption>
+</figure>
+
 ## The plan and the inventory
 
 HIL Lab keeps two descriptions apart.
@@ -55,6 +65,14 @@ a retry.
 **Gates** are the run-level rules: "these tests pass", "ROM grows by less than 1%". The run's
 outcome comes from its gates.
 
+<figure class="diagram">
+--8<-- "docs/diagrams/run.svg"
+<figcaption>An example run. <code>ble_pair</code> hit a flash failure on <code>nrf52-a</code>, which
+was the lab's fault, so it was retried on <code>nrf52-b</code> and passed. <code>idle_current</code>
+drew more current than its limit allows, which is the code's fault, so it wasn't retried. The
+gate needs every test to pass, so the run fails.</figcaption>
+</figure>
+
 ## Your code or the lab
 
 Every failure in HIL Lab is one of two kinds, and they're kept apart everywhere: in the CLI,
@@ -94,6 +112,12 @@ the station goes back to `ready`. If it fails, or the station keeps failing, it'
 and taken out of scheduling until someone fixes it and runs `hillab lab requalify`. An operator
 can also drain a station on purpose, for maintenance. The
 [inventory format](inventory-format.md#station-states) lists every state.
+
+<figure class="diagram">
+--8<-- "docs/diagrams/station-states.svg"
+<figcaption>How a station moves between states. Only the station's own faults make it
+<code>suspect</code>; a failure in your code never does.</figcaption>
+</figure>
 
 A flaky USB cable therefore costs one retry instead of a red build, and the operator hears about
 it. [Running a lab](operating.md) covers day-to-day operation.

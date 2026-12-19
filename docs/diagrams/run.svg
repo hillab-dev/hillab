@@ -1,0 +1,47 @@
+<svg class="d" viewBox="0 0 760 346" role="img" aria-labelledby="run-title run-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="run-title">An example run, its jobs and their attempts</title>
+<desc id="run-desc">A run for one commit and one event has four jobs. The build passed. Test boot passed on station nrf52-a. Test ble_pair was broken on nrf52-a with the diagnosis flash_failed, was retried, and passed on nrf52-b. Test idle_current failed on nrf52-a: it measured 12.4 mA against a limit of 10 mA. The gate "every test passes" fails, so the run's outcome is failed.</desc>
+<defs><marker id="run-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path class="d-head" d="M0 1 9 5 0 9z"/></marker></defs>
+<text class="d-k" x="190" y="14">Jobs</text>
+<text class="d-k" x="470" y="14">Attempts</text>
+<rect class="d-box" x="1" y="24" width="149" height="236"/>
+<text class="d-h" x="17" y="52">Run</text>
+<text class="d-m" x="17" y="74">a1b2c3d</text>
+<text class="d-t" x="17" y="100">One commit,</text>
+<text class="d-t" x="17" y="120">one event</text>
+<text class="d-k" x="17" y="146">push, pull request,</text>
+<text class="d-k" x="17" y="164">nightly or manual</text>
+<path class="d-line" d="M151 142H170M170 49V235M170 49H190M170 111H190M170 173H190M170 235H190"/>
+<rect class="d-box" x="190" y="24" width="240" height="50"/>
+<text class="d-t d-b" x="204" y="45">Build</text>
+<text class="d-k" x="204" y="64">nrf52840dk</text>
+<rect class="d-box" x="190" y="86" width="240" height="50"/>
+<text class="d-t" x="204" y="107"><tspan class="d-b">Test</tspan> <tspan class="d-m d-ink">boot</tspan></text>
+<text class="d-k" x="204" y="126">hardware variant</text>
+<rect class="d-box" x="190" y="148" width="240" height="50"/>
+<text class="d-t" x="204" y="169"><tspan class="d-b">Test</tspan> <tspan class="d-m d-ink">ble_pair</tspan></text>
+<text class="d-k" x="204" y="188">hardware variant</text>
+<rect class="d-box" x="190" y="210" width="240" height="50"/>
+<text class="d-t" x="204" y="231"><tspan class="d-b">Test</tspan> <tspan class="d-m d-ink">idle_current</tspan></text>
+<text class="d-k" x="204" y="250">hardware variant</text>
+<path class="d-line" d="M431 42H470M431 104H470M431 166H470M431 228H470"/>
+<g class="d-tag d-tag-passed" transform="translate(470 30)"><rect width="82" height="24"/><use href="#g-passed" x="8" y="5" width="14" height="14"/><text x="28" y="16.5">passed</text></g>
+<text class="d-m" x="470" y="70">on a worker</text>
+<g class="d-tag d-tag-passed" transform="translate(470 92)"><rect width="82" height="24"/><use href="#g-passed" x="8" y="5" width="14" height="14"/><text x="28" y="16.5">passed</text></g>
+<text class="d-m" x="470" y="132">nrf52-a</text>
+<g class="d-tag d-tag-broken" transform="translate(470 154)"><rect width="82" height="24"/><use href="#g-broken" x="8" y="5" width="14" height="14"/><text x="28" y="16.5">broken</text></g>
+<text class="d-m" x="470" y="194">nrf52-a · flash_failed</text>
+<text class="d-k" x="614" y="160" text-anchor="middle">retried</text>
+<path class="d-line" d="M560 166H668" marker-end="url(#run-arrow)"/>
+<g class="d-tag d-tag-passed" transform="translate(672 154)"><rect width="82" height="24"/><use href="#g-passed" x="8" y="5" width="14" height="14"/><text x="28" y="16.5">passed</text></g>
+<text class="d-m" x="672" y="194">nrf52-b</text>
+<g class="d-tag d-tag-failed" transform="translate(470 216)"><rect width="74" height="24"/><use href="#g-failed" x="8" y="5" width="14" height="14"/><text x="28" y="16.5">failed</text></g>
+<text class="d-m" x="470" y="256">nrf52-a · 12.4 mA, limit 10 mA</text>
+<path class="d-line" d="M75 261V310H190"/>
+<rect class="d-box" x="190" y="284" width="370" height="52"/>
+<text class="d-h" x="204" y="306">Gates</text>
+<text class="d-k" x="204" y="326">every test passes · ROM grows less than 1%</text>
+<path class="d-line" d="M561 310H608" marker-end="url(#run-arrow)"/>
+<text class="d-k" x="610" y="292">run outcome</text>
+<g class="d-tag d-tag-failed" transform="translate(610 298)"><rect width="74" height="24"/><use href="#g-failed" x="8" y="5" width="14" height="14"/><text x="28" y="16.5">failed</text></g>
+</svg>

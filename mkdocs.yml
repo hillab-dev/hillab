@@ -16,6 +16,7 @@ docs_dir: docs
 site_dir: site/docs
 exclude_docs: |
   hooks/
+  diagrams/
 # The design system (DESIGN.md) comes from design/: tokens, fonts, logo and glyphs, served under
 # assets/design/ by this hook, so the docs keep no copy of them.
 hooks:
