@@ -63,4 +63,12 @@ _plugins.register_commands(app)  # each installed plug-in's commands (decision 0
 
 
 def main() -> None:
+    import sys
+
+    # Windows' console is cp1252 by default: HIL Lab writes UTF-8 everywhere (D78)
+    for stream in (sys.stdout, sys.stderr):
+        if (stream.encoding or "").lower().replace("-", "") != "utf8":
+            reconfigure = getattr(stream, "reconfigure", None)
+            if reconfigure is not None:
+                reconfigure(encoding="utf-8", errors="replace")
     app()

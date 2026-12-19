@@ -158,7 +158,7 @@ def run(spec: AttemptSpec, station: StationHandle, record: TestRecord) -> TestRe
     with contextlib.suppress(ExpectTimeout):
         rc = int(console.expect(RC_RX, timeout=remaining).group(1))
     output = console.output[start:]
-    (attachments / "ptest.log").write_text(output)
+    (attachments / "ptest.log").write_text(output, encoding="utf-8")
     record.attachments.append("attachments/ptest.log")
     record.cases = parse(output)
     main.duration_ms = int((time.monotonic() - t1) * 1000)

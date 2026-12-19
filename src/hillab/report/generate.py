@@ -245,7 +245,7 @@ class ReportBuilder:
         root = "../" * rel.count("/")
         html = self.env.get_template(template).render(root=root, **ctx)
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(html)
+        tmp.write_text(html, encoding="utf-8")
         tmp.replace(path)
 
     def project(self, repo: str | None) -> str | None:

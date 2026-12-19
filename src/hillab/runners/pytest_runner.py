@@ -415,7 +415,11 @@ def run(spec: AttemptSpec, station: StationHandle, record: TestRecord) -> TestRe
         "-rfEs",
     ]
     log = attachments / LOG
-    with log.open("w") as f, contextlib.redirect_stdout(f), contextlib.redirect_stderr(f):
+    with (
+        log.open("w", encoding="utf-8") as f,
+        contextlib.redirect_stdout(f),
+        contextlib.redirect_stderr(f),
+    ):
         f.write(f"$ pytest {' '.join(argv)}\n")
         f.flush()
         code = pytest.main(argv, plugins=[plugin])

@@ -53,7 +53,7 @@ class ArtifactBlobs:
         return f"sha256:{h}"
 
     def get_json(self, digest: str) -> Any:
-        return json.loads(self.path(digest).read_text())
+        return json.loads(self.path(digest).read_text(encoding="utf-8"))
 
     def put_build(
         self, files: dict[str, Path], meta: dict[str, Any] | None = None

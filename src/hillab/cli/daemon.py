@@ -14,6 +14,7 @@ from hillab.cli import HomeOpt, JsonOpt, app
 from hillab.cli.common import resolve_inventory
 from hillab.cli.output import emit_json
 from hillab.home import Config, Home
+from hillab.util import hostos
 
 
 @app.command()
@@ -47,6 +48,7 @@ def daemon(
     verbose: Annotated[bool, typer.Option("--verbose", "-v")] = False,
 ) -> None:
     """Start the queue, poller, scheduler and workers (foreground)."""
+    hostos.posix_only("hillab daemon")
     from hillab.sched.daemon import Daemon
     from hillab.sched.writer_lock import WriterBusy
 

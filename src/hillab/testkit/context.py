@@ -139,7 +139,7 @@ class TestContext:
         elif isinstance(data, bytes):
             dest.write_bytes(data)
         else:
-            dest.write_text(data)
+            dest.write_text(data, encoding="utf-8")
         mime = mime or mimetypes.guess_type(name)[0] or "application/octet-stream"
         rel = str(dest.relative_to(self.attachments_dir.parent))
         self._attachments.append(rel)

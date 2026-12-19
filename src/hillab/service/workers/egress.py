@@ -85,7 +85,7 @@ class EgressProxy:
 
     def log(self, line: str) -> None:
         stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        with self._lock, self.log_path.open("a") as f:
+        with self._lock, self.log_path.open("a", encoding="utf-8") as f:
             f.write(f"{stamp} {line}\n")
 
     def check(self, host: str, port: int) -> tuple[str | None, str]:
@@ -155,7 +155,7 @@ class EgressProxy:
                 proxy.handle(self.request)
 
         self.path.unlink(missing_ok=True)
-        (self.path.parent / FORWARDER).write_text(INSIDE_SOURCE)
+        (self.path.parent / FORWARDER).write_text(INSIDE_SOURCE, encoding="utf-8")
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
         server = socketserver.ThreadingUnixStreamServer(str(self.path), Handler)
         server.daemon_threads = True

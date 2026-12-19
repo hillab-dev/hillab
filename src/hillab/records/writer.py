@@ -41,7 +41,9 @@ class ResultsTree:
         return path
 
     def read_run(self, run_id: str) -> RunRecord:
-        return RunRecord.model_validate_json((self.run_dir(run_id) / "run.json").read_text())
+        return RunRecord.model_validate_json(
+            (self.run_dir(run_id) / "run.json").read_text(encoding="utf-8")
+        )
 
     def write_provenance(self, run_id: str, prov: Provenance) -> Path:
         path = self.run_dir(run_id) / "provenance.json"
@@ -54,7 +56,7 @@ class ResultsTree:
         return path
 
     def read_record(self, path: Path) -> TestRecord:
-        return TestRecord.model_validate_json(path.read_text())
+        return TestRecord.model_validate_json(path.read_text(encoding="utf-8"))
 
     def records(self, run_id: str) -> list[Path]:
         return sorted(self.run_dir(run_id).glob("jobs/*/attempts/*/record.json"))
@@ -82,5 +84,5 @@ class ResultsTree:
     def append_station_event(self, station_id: str, event: dict) -> None:
         path = self.root / "stations" / station_id.replace("/", "__") / "history.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a") as f:
+        with path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(event) + "\n")

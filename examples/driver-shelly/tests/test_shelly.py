@@ -100,7 +100,8 @@ stations:
         power: {{ driver: shelly, host: "{host}", off_time: 0.1 }}
     instruments:
       - {{ id: plug, kind: meter, driver: shelly, host: "{host}" }}
-"""
+""",
+        encoding="utf-8",
     )
     return tmp_path / "lab"
 

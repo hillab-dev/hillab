@@ -709,7 +709,7 @@ def end_grant(eng: Engine, spec: AttemptSpec, attempt: str) -> Any:
     if grant is not None and grant.log:
         path = Path(spec.attempt_dir) / "attachments" / "station-proxy.log"
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a") as f:
+        with path.open("a", encoding="utf-8") as f:
             f.write("\n".join(grant.log) + "\n")
     return grant
 

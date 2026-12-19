@@ -198,7 +198,7 @@ def _run_on_node(
 
 
 def main(argv: list[str]) -> int:
-    spec = AttemptSpec.model_validate_json(Path(argv[1]).read_text())
+    spec = AttemptSpec.model_validate_json(Path(argv[1]).read_text(encoding="utf-8"))
     signal.signal(signal.SIGTERM, _on_term)
     store_root = os.environ.get("HILLAB_ARTIFACTS")
     record = execute(spec, ArtifactBlobs(Path(store_root)) if store_root else None)

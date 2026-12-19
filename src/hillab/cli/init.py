@@ -208,7 +208,7 @@ DEVICE = {
 def is_idf_project(d: Path) -> bool:
     """An ESP-IDF project's CMakeLists.txt includes ESP-IDF's ``project.cmake``."""
     try:
-        text = (d / "CMakeLists.txt").read_text(errors="replace")
+        text = (d / "CMakeLists.txt").read_text(errors="replace", encoding="utf-8")
     except OSError:
         return False
     return "tools/cmake/project.cmake" in text
@@ -217,7 +217,7 @@ def is_idf_project(d: Path) -> bool:
 def idf_chip(d: Path) -> str | None:
     """``CONFIG_IDF_TARGET`` from the project's ``sdkconfig.defaults``, if it sets one."""
     try:
-        text = (d / "sdkconfig.defaults").read_text(errors="replace")
+        text = (d / "sdkconfig.defaults").read_text(errors="replace", encoding="utf-8")
     except OSError:
         return None
     m = re.search(r'^CONFIG_IDF_TARGET="?([a-z0-9]+)"?', text, re.MULTILINE)
@@ -367,7 +367,7 @@ def _write_and_report(
             typer.echo(f"exists, kept: {p.relative_to(root)} (--force overwrites it)")
             continue
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
+        p.write_text(text, encoding="utf-8")
         typer.echo(f"wrote {p.relative_to(root)}")
     for m in found_msgs:
         typer.echo(m)

@@ -112,7 +112,7 @@ def capture_qemu_command(build_dir: Path) -> list[str] | None:
     """The QEMU argv for this build, with ``{kernel}``/``{workdir}`` placeholders, if knowable."""
     hook = build_dir / "qemu-command.json"
     if hook.exists():
-        return list(json.loads(hook.read_text()))
+        return list(json.loads(hook.read_text(encoding="utf-8")))
     if not (build_dir / "build.ninja").exists() or shutil.which("ninja") is None:
         return None
     try:

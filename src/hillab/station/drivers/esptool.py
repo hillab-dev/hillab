@@ -163,7 +163,7 @@ def flash_layout(
     if args_file is None:
         return None
     try:
-        args = json.loads(args_file.read_text())
+        args = json.loads(args_file.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise DriverError(f"unreadable flasher_args.json: {e}", code="flash_failed") from e
     images: list[tuple[str, Path]] = []

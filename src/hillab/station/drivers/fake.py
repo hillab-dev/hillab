@@ -19,7 +19,6 @@ flashes), ``console_silent``, ``unplug_after_calls`` (unplug after N driver call
 
 from __future__ import annotations
 
-import fcntl
 import json
 import os
 import re
@@ -37,6 +36,7 @@ from hillab.station.drivers.base import (
     DriverError,
     FlashImage,
 )
+from hillab.util import hostos
 
 DEFAULT_BANNER = "*** Booting Zephyr OS build fake ***"
 
@@ -59,23 +59,23 @@ class FakeBoard:
     @contextmanager
     def _locked(self):
         self.dir.mkdir(parents=True, exist_ok=True)
-        with (self.dir / f"{self.name}.lock").open("w") as lf:
-            fcntl.flock(lf, fcntl.LOCK_EX)
+        with (self.dir / f"{self.name}.lock").open("w", encoding="utf-8") as lf:
+            hostos.lock(lf.fileno())
             try:
                 yield
             finally:
-                fcntl.flock(lf, fcntl.LOCK_UN)
+                hostos.unlock(lf.fileno())
 
     def _write(self, state: dict[str, Any]) -> None:
         """Replace the state file atomically: ``read()`` takes no lock, and a file truncated
         mid-write read as ``{}`` (a board with no state, the CI failure this fixed)."""
         tmp = self.path.with_name(f".{self.path.name}.{os.getpid()}.{threading.get_ident()}")
-        tmp.write_text(json.dumps(state))
+        tmp.write_text(json.dumps(state), encoding="utf-8")
         os.replace(tmp, self.path)
 
     def read(self) -> dict[str, Any]:
         try:
-            return json.loads(self.path.read_text())
+            return json.loads(self.path.read_text(encoding="utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
             return {}
 

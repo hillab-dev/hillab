@@ -72,6 +72,8 @@ class _UnixConnection(http.client.HTTPConnection):
     def connect(self) -> None:
         import socket
 
+        if not hasattr(socket, "AF_UNIX"):  # Windows' Python: there's no local daemon (D71)
+            raise FileNotFoundError(self._path)
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.settimeout(self.timeout)
         sock.connect(self._path)
@@ -788,7 +790,9 @@ class RemoteStationHandle(StationHandle):
             self.lease = None
             if res and res.get("actions") and self.attachments is not None:
                 with contextlib.suppress(OSError):
-                    (self.attachments / "agent-actions.log").write_text(res["actions"])
+                    (self.attachments / "agent-actions.log").write_text(
+                        res["actions"], encoding="utf-8"
+                    )
 
 
 def open_remote_station(
@@ -851,7 +855,7 @@ def remote_teardown(
         return False, str(e), e.code
     if attachments is not None and r.get("actions"):
         attachments.mkdir(parents=True, exist_ok=True)
-        (attachments / "station-teardown.log").write_text(r["actions"])
+        (attachments / "station-teardown.log").write_text(r["actions"], encoding="utf-8")
     return bool(r.get("ok")), r.get("message", ""), r.get("code")
 
 
@@ -867,5 +871,5 @@ def remote_canary(station: Station, workdir: Path) -> tuple[bool, str, float, st
         busy = getattr(e, "http_status", None) == 409
         return False, str(e), 0.0, "station_busy" if busy else e.code
     workdir.mkdir(parents=True, exist_ok=True)
-    (workdir / "driver-actions.log").write_text(r.get("actions") or "")
+    (workdir / "driver-actions.log").write_text(r.get("actions") or "", encoding="utf-8")
     return bool(r["ok"]), r["message"], float(r["duration_s"]), r.get("code")

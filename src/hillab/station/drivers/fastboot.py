@@ -138,7 +138,7 @@ class FastbootFlash(ToolFlash):
         self._to_fastboot()
         with tempfile.TemporaryDirectory(prefix="hl-uuu-") as tmp:
             script = Path(tmp) / "uuu.lst"
-            script.write_text(uuu_script(disk, boot, self.mmc))
+            script.write_text(uuu_script(disk, boot, self.mmc), encoding="utf-8")
             self._uuu("write", [str(script)])
         self._back_at_prompt()
 
