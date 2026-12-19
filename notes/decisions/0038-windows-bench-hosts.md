@@ -1,8 +1,7 @@
 # 0038 · Windows bench hosts
 
-Status: **proposed** (Dec 19 2026; D75 revised the same day: Windows stations start without
-power switching). Settles D71–D79 of the [Phase 4 plan](../plans/phase4_plan.md)
-for milestone M7b, on the maintainer's request ("add Windows support"). The lab was reset for it
+Status: **accepted** (Dec 19 2026, with the four answers in section 6). Settles D71–D79 of the
+[Phase 4 plan](../plans/phase4_plan.md) for milestone M7b, on the maintainer's request ("add Windows support"). The lab was reset for it
 the same day: the coordinator moved into containers on homelab, and the Lenovo laptop
 (dual boot) became the Windows test machine `jberi-lenovo` (Windows 11 Pro 25H2, reached over
 SSH).
@@ -53,7 +52,7 @@ A survey on Dec 19 2026 (imports run with the POSIX-only modules blocked) found:
 | # | Decision | Proposed default |
 | --- | --- | --- |
 | D71 | Scope | On Windows: **the agent** (stations; no `--builds`, `--runs` or `--sandbox`) and **the CLI's client commands** against a coordinator URL. Not on Windows: `daemon`, `worker`/`--builds`/`--runs`, sandboxes, simulation, `netns`, Yocto, `run --local`. These refuse with one clear message ("runs on Linux or macOS; on Windows, use WSL or a container") instead of a traceback |
-| D72 | Python and install | Python 3.12+ from uv (`uv tool install "hillab[hardware]"`, or a uv venv). The Microsoft Store Python isn't supported (its app-execution alias and sandboxed `%LOCALAPPDATA%` get in the way). Windows 11 only; Windows 10 is out of Microsoft support |
+| D72 | Python and install | Python 3.12+ from uv (`uv tool install "hillab[hardware]"`, or a uv venv; 3.12 rather than the project's 3.11 floor so CI tests one version there, and `docs/windows.md` says so). The Microsoft Store Python isn't supported (its app-execution alias and sandboxed `%LOCALAPPDATA%` get in the way). Windows 11 only; Windows 10 is out of Microsoft support |
 | D73 | A platform layer, no new dependency | One module, `hillab.util.hostos`, holds what differs by OS: the file lock (`fcntl.flock` / `msvcrt.locking`), pid liveness (`os.kill(pid, 0)` / `OpenProcess` + `GetExitCodeProcess` through ctypes), starting a tool in its own group (`start_new_session` / `CREATE_NEW_PROCESS_GROUP` plus a **Job Object**, so killing it ends grandchildren too), killing that group (`killpg` / closing the job), and default directories (`%LOCALAPPDATA%\hillab` for home and state). Callers use these and never test `sys.platform` themselves. psutil isn't needed for this |
 | D74 | Serial ports | `port: usb:<serial number>` is the recommended form on Windows, as on macOS: it survives COM renumbering. `port: COM5` also works: it counts as local, and existence is checked through pyserial's port list. Windows opens COM ports exclusively, so every flash driver that uses the console's port borrows it through the existing handover (`_port_handover`). The interactive console gets an `msvcrt` input loop |
 | D75 | Power | **uhubctl is not supported on Windows**: libusb can't switch hub port power there. Windows stations start with **`power: none`**: flash, console and reset work, and the cable-pull drill is a physical unplug; a hung board gets a reset, not a power cut. Power switching comes from a network switch: the Shelly plug-in (`examples/driver-shelly`, standard library HTTP only) runs unchanged on Windows and is checked there with a load on its socket (a lamp or charger). A board's power goes through a self-powered USB hub on such a plug once there's one to spare, after a check that the hub doesn't feed its ports from the upstream cable when its adapter is off. `hillab lab check` says so for a Windows uhubctl station, instead of failing at lease time |
@@ -77,9 +76,12 @@ A survey on Dec 19 2026 (imports run with the POSIX-only modules blocked) found:
    drivers` lists it; a `power.shelly` cycle and a `meter.shelly` reading succeed).
 4. **CI.** `windows.yml` as D79, green.
 5. **Bench.** `jberi-lenovo` joins lab `my-bench` as agent `lenovo-win`, a scheduled task (D77),
-   with at least one Nordic board (J-Link, via `west` or probe-rs) and one ESP32 (esptool, a COM
-   port) moved from the Pi, both with `power: none` (D75). A demo run passes on both; a cable
-   pull mid-test is reported `broken` and retried on a sibling station on another host.
+   with one of the maintainer's spare **nRF54L15 DKs** (J-Link on board, nrfutil; a probe-flashed
+   board with a separate console port) and one **Espressif devkit** (esptool through the console's
+   own COM port: the exclusive-port handover of D74; one with a CP210x or CH34x bridge, so D76's
+   driver notes are tried), both with `power: none` (D75). The second nRF54L15 DK goes on a Linux
+   host (the Pi or the Beelink) as its sibling, so nothing moves off the Pi. A demo run passes on
+   both boards; a cable pull mid-test is reported `broken` and retried on the sibling.
 6. **Docs.** `docs/windows.md` (like `macos.md`: what has been tested, install, ports, drivers,
    power, running as a task, known gaps); `platforms.md`, `install.md` and `bench-guide.md` point
    to it.
@@ -95,11 +97,13 @@ clean (criterion 9).
 * Hub power switching on Windows (D75); a board powered through a hub on a Shelly plug waits
   for a spare self-powered hub.
 
-## 6. Questions for the maintainer
+## 6. Answers (Dec 19 2026)
 
-1. Is D71's scope right: agent and laptop CLI only, with builds and simulation staying on Linux?
-2. Which boards go on `jberi-lenovo`? The proposal moves one nRF52840 DK and one ESP32 from the
-   Pi, with `power: none`. (The maintainer's Shelly Plug US Gen4 went to the FRDM-IMX93 on the
-   Beelink on Dec 19, its intended use, so there's no plug and no spare hub for Windows yet.)
-3. A scheduled task (D77), or do you want a real Windows service from the start?
-4. M7b now, pausing M7 (hardware breadth), or after M7?
+The maintainer accepted the four recommendations:
+
+1. **Scope:** D71 as written. The agent and the laptop CLI; builds and simulation stay on Linux.
+2. **Boards:** a spare nRF54L15 DK and an Espressif devkit on `jberi-lenovo`, the other spare
+   nRF54L15 DK on a Linux host as the sibling (step 5). Nothing moves off the Pi. The Shelly plug
+   stays on the FRDM-IMX93 on the Beelink, so Windows has no power switching yet.
+3. **Running at startup:** a scheduled task (D77); a Windows service later, if asked for.
+4. **When:** M7b now, before M7 (hardware breadth).

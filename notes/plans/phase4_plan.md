@@ -275,12 +275,13 @@ wired ship experimental.
 
 ### M7b · Windows bench hosts
 
-**Status (Dec 19 2026): proposed**, at the maintainer's request.
-[Decision 0038](../decisions/0038-windows-bench-hosts.md) proposes D71–D79: the agent and the
+**Status (Dec 19 2026): accepted; runs before M7.** At the maintainer's request.
+[Decision 0038](../decisions/0038-windows-bench-hosts.md) settles D71–D79: the agent and the
 CLI's client commands on Windows 11 (the coordinator, workers and simulation stay on Linux and
 macOS); a small platform layer for locks, process groups and liveness; COM and `usb:` ports;
 no hub power switching on Windows (stations start with `power: none`; the Shelly plug-in checked there); a `windows-latest` CI job. The Lenovo laptop is the Windows
-bench host `jberi-lenovo`.
+bench host `jberi-lenovo`, with a spare nRF54L15 DK and an Espressif devkit; the other
+spare nRF54L15 DK on a Linux host is their sibling.
 
 **Done when:** a demo run passes on boards served by the Windows agent, a cable pull there is
 reported `broken` and retried elsewhere, CI's Windows job is green, and the Windows docs pass
