@@ -475,27 +475,262 @@ function projectOf(row) {
   try { return JSON.parse(row.request || "{}").project || null; } catch (e) { return null; }
 }
 
+// ------------------------------------------------------------------ the lab page
+// Two places, two shapes: stations are boards on benches, drawn as tiles inside their lab's
+// zone; workers are machines that run code, drawn as lanes of the jobs on them. A filter (text
+// and states, kept in the address) narrows the stations; a lab folds to one line.
 const URGENCY = ["quarantined", "suspect", "drained", "resetting", "leased", "ready"];
+const filter = (() => {
+  const p = new URLSearchParams(location.hash.slice(1));
+  return { states: new Set((p.get("state") || "").split(",").filter((s) => URGENCY.includes(s))), q: p.get("q") || "" };
+})();
+const filtering = () => filter.states.size > 0 || filter.q.trim() !== "";
+function writeFilter() {
+  const p = new URLSearchParams();
+  if (filter.states.size) p.set("state", [...filter.states].join(","));
+  if (filter.q.trim()) p.set("q", filter.q.trim());
+  const s = p.toString();
+  history.replaceState(null, "", s ? "#" + s : location.pathname + location.search);
+}
+// Which agent serves each station: its bench. A station wired to the coordinator has none.
+function benchOf(st) {
+  const out = {};
+  for (const [name, a] of Object.entries(st.agents || {})) for (const id of a.stations || []) if (st.stations[id]) out[id] = name;
+  return out;
+}
+function matches(id, s, bench) {
+  if (filter.states.size && !filter.states.has(s.state)) return false;
+  const words = filter.q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const labels = state.labels[id] || {};
+  const hay = [id, bench[id] || "coordinator", s.owner || "", ...Object.values(labels)].join(" ").toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+const labName = (name) => name || "Local";
+function folded() {
+  try { return new Set(JSON.parse(localStorage.getItem("hillab-lab-folded") || "[]")); } catch (e) { return new Set(); }
+}
+function setFolded(name, fold) {
+  const f = folded();
+  if (fold) f.add(name); else f.delete(name);
+  try { localStorage.setItem("hillab-lab-folded", JSON.stringify([...f])); } catch (e) { /* this page only */ }
+}
+
+function labMode() {
+  try { return localStorage.getItem("hillab-lab-view") === "table" ? "table" : "graph"; } catch (e) { return "graph"; }
+}
 function renderLab(changed) {
   const st = state.status;
-  const agentsOnly = changed && !changed.has("all") && [...changed].every((c) => c === "agent");
-  if (agentsOnly && document.getElementById("agents")) {
+  const mode = labMode();
+  let shell = document.getElementById("lab-shell");
+  if (!shell || shell.dataset.mode !== mode) {
+    shell = labShell(mode);
+    view().replaceChildren(shell);
+  } else if (mode === "table" && changed && !changed.has("all") && [...changed].every((c) => c === "agent") && document.getElementById("agents")) {
     document.getElementById("agents").replaceChildren(agentsTable(st));
     document.getElementById("workers")?.replaceChildren(workersTable(st));
     return;
   }
-  const byLab = {};
-  for (const [id, s] of Object.entries(st.stations)) (byLab[lab(id) || "(local)"] ||= []).push([id, s]);
-  const counts = {};
-  for (const s of Object.values(st.stations)) counts[s.state] = (counts[s.state] || 0) + 1;
-  const key = h("div", { class: "keyrow", "aria-label": "Stations by state" },
-    URGENCY.filter((k) => counts[k]).map((k) => h("span", {}, tag(k), " ", h("b", {}, counts[k]))));
-  const mode = labMode();
+  labBody();
+}
+function labShell(mode) {
   const switcher = h("div", { class: "seg", role: "group", "aria-label": "Show the lab as" },
-    ["table", "graph"].map((m) => h("button", { type: "button", class: "btn btn-small" + (m === mode ? "" : " btn-secondary"), "aria-pressed": m === mode ? "true" : "false",
+    ["graph", "table"].map((m) => h("button", { type: "button", class: "btn btn-small" + (m === mode ? "" : " btn-secondary"), "aria-pressed": m === mode ? "true" : "false",
       onclick: () => { try { localStorage.setItem("hillab-lab-view", m); } catch (e) { /* this page only */ } renderLab(new Set(["all"])); } },
       m === "table" ? "Table" : "Graph")));
-  const zones = mode === "graph" ? [labGraph(st)] : Object.keys(byLab).sort().map((name) => {
+  const search = h("input", { id: "lab-q", class: "input", type: "search", value: filter.q, placeholder: "Station, board, agent or holder",
+    "aria-label": "Filter stations", autocomplete: "off", spellcheck: "false" });
+  search.addEventListener("input", () => { filter.q = search.value; writeFilter(); labBody(); });
+  search.addEventListener("keydown", (e) => { if (e.key === "Escape" && search.value) { e.stopPropagation(); search.value = ""; filter.q = ""; writeFilter(); labBody(); } });
+  return h("div", { id: "lab-shell", "data-mode": mode },
+    h("div", { class: "title-row" }, h("h1", {}, "The lab"), h("p", { id: "lab-facts", class: "facts-line" }), switcher),
+    h("div", { class: "filterbar", role: "search" },
+      h("label", { class: "field q" }, "Filter", search),
+      h("div", { class: "field" }, h("span", { id: "lab-key-label" }, "States"),
+        h("div", { id: "lab-key", class: "keyrow", role: "group", "aria-labelledby": "lab-key-label" })),
+      h("p", { id: "lab-shown", class: "shown small", "aria-live": "polite" })),
+    h("div", { id: "lab-body" }));
+}
+function clearFilter() {
+  filter.states.clear();
+  filter.q = "";
+  const q = document.getElementById("lab-q");
+  if (q) q.value = "";
+  writeFilter();
+  labBody();
+}
+function labBody() {
+  const st = state.status;
+  const bench = benchOf(st);
+  const all = Object.entries(st.stations);
+  const shown = all.filter(([id, s]) => matches(id, s, bench));
+  // facts about the whole lab, then the state toggles with their counts
+  const labs = new Set(all.map(([id]) => lab(id)));
+  const workers = workerAgents(st).length;
+  document.getElementById("lab-facts").replaceChildren(
+    labs.size + (labs.size === 1 ? " lab" : " labs"), " · ",
+    stationAgents(st).length + (stationAgents(st).length === 1 ? " agent" : " agents"), " · ",
+    all.length + " stations", " · ",
+    workers + (workers === 1 ? " worker" : " workers"));
+  const focused = document.activeElement?.dataset?.key;  // a state toggle keeps the keyboard
+  const counts = {};
+  for (const [, s] of all) counts[s.state] = (counts[s.state] || 0) + 1;
+  document.getElementById("lab-key").replaceChildren(...URGENCY.filter((k) => counts[k] || filter.states.has(k)).map((k) => {
+    const on = filter.states.has(k);
+    return h("button", { type: "button", class: "keychip", "data-key": k, "aria-pressed": on ? "true" : "false",
+      "aria-label": (on ? "Showing " : "Show only ") + k + " stations: " + (counts[k] || 0),
+      onclick: () => { if (filter.states.has(k)) filter.states.delete(k); else filter.states.add(k); writeFilter(); labBody(); } },
+      tag(k), h("b", {}, counts[k] || 0));
+  }));
+  if (focused) document.querySelector('#lab-key [data-key="' + focused + '"]')?.focus();
+  const note = document.getElementById("lab-shown");
+  note.replaceChildren(...(filtering()
+    ? [h("span", {}, shown.length + " of " + all.length + " stations"), h("button", { type: "button", class: "linkish", onclick: clearFilter }, "Show all")]
+    : []));
+  const parts = labMode() === "graph" ? labMap(st, shown, bench) : labTables(st, shown);
+  if (!all.length) parts.unshift(h("p", { class: "empty" }, "No stations yet."));
+  else if (!shown.length) parts.unshift(h("p", { class: "empty" }, "No station matches the filter. ", h("button", { type: "button", class: "linkish", onclick: clearFilter }, "Show all stations")));
+  document.getElementById("lab-body").replaceChildren(...parts);
+  drawEdges();
+}
+
+// The graph: the coordinator at the root, one trunk down the left, and a branch to every machine
+// it reaches: each agent (inside its lab's zone, its stations beside it) and each worker. A
+// branch is dashed blue while the link is lost. The trunk grows a row per machine, so it scales
+// where a fan of curves from one point did not.
+function labMap(st, shown, bench) {
+  const byLab = {};
+  for (const [id, s] of shown) {
+    const l = (byLab[lab(id)] ||= {});
+    (l[bench[id] || ""] ||= []).push([id, s]);
+  }
+  const totals = {};
+  for (const [id, s] of Object.entries(st.stations)) {
+    const t = (totals[lab(id)] ||= { n: 0, counts: {}, benches: new Set() });
+    t.n += 1;
+    t.counts[s.state] = (t.counts[s.state] || 0) + 1;
+    t.benches.add(bench[id] || "");
+  }
+  const fold = folded();
+  const zones = Object.keys(byLab).sort().map((name) => {
+    const t = totals[name];
+    const benches = Object.keys(byLab[name]).sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
+    const open = filtering() || !fold.has(name);
+    const zone = h("details", { class: "labzone", open, "aria-label": "Lab " + labName(name) });
+    const summary = h("summary", { "data-link": "zone" },
+      h("h2", {}, labName(name)),
+      h("span", { class: "labzone-sum" },
+        h("span", { class: "small" }, t.n + (t.n === 1 ? " station on " : " stations on ") + t.benches.size + (t.benches.size === 1 ? " agent" : " agents")),
+        URGENCY.filter((k) => k !== "ready" && t.counts[k]).map((k) => h("span", { class: "count" }, tag(k), h("b", {}, t.counts[k])))),
+      h("span", { class: "fold small", "aria-hidden": "true" }));
+    summary.addEventListener("click", () => { if (!filtering()) setFolded(name, zone.open); });
+    zone.append(summary, h("div", { class: "benches" }, benches.map((b) => benchBlock(b, st.agents[b], byLab[name][b], st, bench))));
+    return zone;
+  });
+  return [h("div", { class: "lgraph" },
+    h("div", { class: "node coord", title: "The coordinator: it schedules every job and reaches each agent and worker." },
+      h("span", { class: "kind" }, "Coordinator"), h("span", { class: "mono" }, location.host)),
+    h("section", { class: "stations", "aria-labelledby": "h-stations" },
+      h("div", { class: "section-head" }, h("h2", { id: "h-stations" }, "Stations"),
+        h("p", { class: "small muted" }, "Boards in each lab, beside the agent that serves them.")),
+      ...zones),
+    computeSection(st))];
+}
+function benchBlock(name, a, list, st, bench) {
+  const lost = a && a.link !== "ok";
+  const total = name ? (a.stations || []).filter((id) => st.stations[id]).length
+    : Object.keys(st.stations).filter((id) => !bench[id] && lab(id) === lab(list[0][0])).length;
+  list.sort((x, y) => x[0].localeCompare(y[0]));
+  return h("section", { class: "bench" + (lost ? " lost" : ""), "aria-label": name ? "Agent " + name : "Wired to the coordinator" },
+    h("header", { class: "node agent" + (lost ? " lost" : ""), "data-link": lost ? "lost" : "ok",
+      title: a ? linkNumbers(a) + (a.version ? ", version " + a.version : "") : "Stations wired to the coordinator's own machine." },
+      h("span", { class: "kind" }, name ? "Agent" : "Coordinator"),
+      name ? h("span", { class: "mono" }, name) : null,
+      h("span", { class: "node-line" }, a ? agentHealthCell(a) : null, h("span", { class: "small muted" }, list.length === total ? total + (total === 1 ? " station" : " stations") : list.length + " of " + total))),
+    h("ul", { class: "tiles" }, list.map(([id, s]) => h("li", {}, stationTile(id, s)))));
+}
+function stationTile(id, s) {
+  const labels = state.labels[id] || {};
+  const last = (state.last[id] || [])[0];
+  const tip = [labels.board, "health " + stationHealth(s), s.owner ? "held by " + s.owner : null, last ? "last: " + last.kind + ", " + ago(last.at) : null]
+    .filter(Boolean).join(" · ");
+  return h("a", { class: "tile st-" + s.state, href: "/ui/stations/" + sid(id), title: tip },
+    h("span", { class: "mono name" }, short(id)),
+    h("span", { class: "sub" }, h("span", { class: "small muted board" }, s.owner && s.state === "leased" ? s.owner : labels.board || ""),
+      s.state === "ready" ? null : tag(s.state)));
+}
+
+// Workers: what each takes, and the builds and tests running on it now. Work an agent with
+// stations or the coordinator runs itself gets a lane too, while it runs.
+function computeSection(st) {
+  const work = runningWork();
+  const lanes = [];
+  if ((work[""] || []).length) lanes.push(lane("", null, "Builds and tests the coordinator runs itself", work[""]));
+  for (const [name, a] of workerAgents(st)) lanes.push(lane(name, a, takes(a), work[name] || []));
+  for (const [name, a] of stationAgents(st)) if ((work[name] || []).length) lanes.push(lane(name, a, "Serves stations; running work too", work[name]));
+  return h("section", { class: "compute", "aria-labelledby": "h-workers" },
+    h("div", { class: "section-head" }, h("h2", { id: "h-workers" }, "Workers"),
+      h("p", { class: "small muted" }, "Machines that build, and run tests and simulations. They serve no station.")),
+    lanes.length ? h("ul", { class: "lanes" }, lanes)
+      : h("p", { class: "empty" }, "No workers registered: the coordinator builds and runs tests itself."));
+}
+function lane(name, a, what, jobs) {
+  const lost = a && a.link !== "ok";
+  return h("li", { class: "lane" + (lost ? " lost" : "") },
+    h("div", { class: "lane-id", "data-link": lost ? "lost" : "ok" }, h("span", { class: "kind" }, name ? (a && (a.stations || []).length ? "Agent" : "Worker") : "Coordinator"),
+      name ? h("span", { class: "mono" }, name) : null, a ? agentHealthCell(a) : null),
+    h("div", { class: "lane-takes small muted" }, what),
+    h("ul", { class: "lane-jobs" }, jobs.length
+      ? jobs.map(([runId, j]) => {
+        const { name: n, about } = jobLabel(runId, j);
+        const href = runHref(runId);
+        return h("li", {}, h(href ? "a" : "span", { class: "jobchip", href, title: j.id + " in run " + runId }, tag("running"), h("span", { class: "mono" }, n), h("span", { class: "small muted" }, about)));
+      })
+      : h("li", { class: "small muted idle" }, "idle")));
+}
+
+function drawEdges() {
+  const g = document.querySelector(".lgraph");
+  if (!g) return;
+  g.querySelector(":scope > svg.edges")?.remove();
+  if (getComputedStyle(g).getPropertyValue("--trunk").trim() === "off") return;  // stacked: the order says it
+  const box = g.getBoundingClientRect();
+  const c = g.querySelector(".node.coord").getBoundingClientRect();
+  const x = c.left - box.left + 20;
+  const taps = [];
+  for (const el of g.querySelectorAll("[data-link]")) {
+    const zone = el.matches("summary") ? el.parentElement : null;
+    if (zone ? zone.open : el.closest("details:not([open])")) continue;  // open: its agents branch; folded: the lab does
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    const left = zone ? zone.getBoundingClientRect().left : r.left - (el.classList.contains("lane-id") ? 8 : 0);
+    taps.push({ y: Math.round(r.top - box.top + Math.min(r.height / 2, 22)), x2: left - box.left, kind: el.dataset.link });
+  }
+  if (!taps.length) return;
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "edges");
+  svg.setAttribute("aria-hidden", "true");
+  const line = (d, cls) => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); p.setAttribute("class", cls); svg.append(p); };
+  line(`M${x},${c.bottom - box.top} V${taps[taps.length - 1].y}`, "trunk");
+  for (const t of taps) {
+    line(`M${x},${t.y} H${t.x2}`, "branch " + t.kind);
+    line(`M${x - 4},${t.y - 4} h8 v8 h-8 z`, "joint " + t.kind);
+  }
+  g.prepend(svg);
+}
+if (PAGE === "lab") {
+  let queued = false;
+  const redraw = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; drawEdges(); }); };
+  new ResizeObserver(redraw).observe(document.getElementById("view"));
+  document.fonts?.ready.then(redraw);
+}
+
+// The table: each lab's stations, then the agents and the workers
+function labTables(st, shown) {
+  const byLab = {};
+  for (const [id, s] of shown) (byLab[labName(lab(id))] ||= []).push([id, s]);
+  const zones = Object.keys(byLab).sort().map((name) => {
     const rows = byLab[name].sort((a, b) => a[0].localeCompare(b[0])).map(([id, s]) => {
       const last = (state.last[id] || [])[0];
       const labels = state.labels[id] || {};
@@ -509,20 +744,16 @@ function renderLab(changed) {
         stationActions(id, s));
     });
     return h("section", { class: "zone", "aria-label": "Lab " + name },
-      h("h2", {}, name, h("small", {}, byLab[name].length + " stations")),
+      h("h2", {}, name, h("small", {}, byLab[name].length + (byLab[name].length === 1 ? " station" : " stations"))),
       table(["Station", "State|Hover a state for what it means.", "Board", "#Health|" + STATION_HEALTH_HELP, "Held by|The job, check (canary, requalify) or person using it now.", "Last event", ""], rows, "No stations."));
   });
-  view().replaceChildren(
-    h("div", { class: "title-row" }, h("h1", {}, "The lab"), switcher), key, ...zones,
+  return [...zones,
     h("div", { class: "title-row h2-row" }, h("h2", {}, "Agents"), detailsToggle()),
     h("div", { id: "agents" }, agentsTable(st)),
     h("h2", {}, "Workers"),
-    h("div", { id: "workers" }, workersTable(st)));
-  if (mode === "graph") drawEdges();
+    h("div", { id: "workers" }, workersTable(st))];
 }
-function labMode() {
-  try { return localStorage.getItem("hillab-lab-view") === "table" ? "table" : "graph"; } catch (e) { return "graph"; }
-}
+
 function linkDetails() {
   try { return localStorage.getItem("hillab-link-details") === "1"; } catch (e) { return false; }
 }
@@ -531,7 +762,7 @@ function detailsToggle() {
   return h("button", { type: "button", class: "linkish small", "aria-pressed": on ? "true" : "false",
     onclick: () => {
       try { if (on) localStorage.removeItem("hillab-link-details"); else localStorage.setItem("hillab-link-details", "1"); } catch (e) { /* this page only */ }
-      renderLab(new Set(["all"]));
+      labBody();
     } }, on ? "Hide link details" : "Link details");
 }
 
@@ -591,13 +822,6 @@ function jobLabel(runId, j) {
   return { name: rest.join(":") || j.id, about: [kind, run && projectOf(run)].filter(Boolean).join(" · ") };
 }
 const runHref = (id) => (REPORT ? REPORT + "/runs/" + encodeURIComponent(id) + ".html" : null);
-function jobNode(runId, j) {
-  const { name, about } = jobLabel(runId, j);
-  const title = j.id + " in run " + runId + (j.station ? ", on " + j.station : "");
-  const href = runHref(runId);
-  return h(href ? "a" : "div", { class: "node job", href, title },
-    h("span", { class: "mono" }, name), h("span", { class: "small muted" }, about), tag("running"));
-}
 function workersTable(st) {
   const work = runningWork();
   const rows = workerAgents(st).map(([name, a]) => h("tr", {},
@@ -615,80 +839,6 @@ function workersTable(st) {
   return table(["Worker|A machine that builds, or runs tests and simulations, for this coordinator. It serves no station.", "Health|" + AGENT_HEALTH_HELP,
     "Takes|The builds and jobs it accepts.", "Running now|Builds and tests running on it, linked to their runs.", "Last contact"], rows, "No workers registered: the coordinator builds and runs tests itself.");
 }
-
-// ------------------------------------------------------------------ the lab as a graph
-// The coordinator, the agents it reaches and the stations each serves, joined by their links.
-function labGraph(st) {
-  const served = new Set();
-  const groups = stationAgents(st).map(([name, a]) => {
-    const ids = (a.stations || []).filter((id) => st.stations[id]).sort();
-    ids.forEach((id) => served.add(id));
-    return { name, a, ids };
-  });
-  const local = Object.keys(st.stations).filter((id) => !served.has(id)).sort();
-  const work = runningWork();
-  const stationNode = (id) => {
-    const s = st.stations[id];
-    return h("a", { class: "node station st-" + s.state, href: "/ui/stations/" + sid(id) },
-      h("span", { class: "mono" }, short(id)), h("span", { class: "small muted" }, (state.labels[id] || {}).board || lab(id)), tag(s.state));
-  };
-  // an agent, then a box of the stations it serves, labelled with their lab
-  const box = (ids, from, lost, jobs) => h("div", { class: "node group" + (lost ? " lost" : ""), "data-from": from },
-    h("span", { class: "small muted" }, [...new Set(ids.map(lab))].join(", ") || "no stations"),
-    h("div", { class: "g-stations" }, ids.map(stationNode), (jobs || []).map(([r, j]) => jobNode(r, j))));
-  // a worker: what it takes, then the builds and tests running on it
-  const workBox = (name, a, jobs) => h("div", { class: "node group work" + (a && a.link !== "ok" ? " lost" : ""), "data-from": "agent:" + name },
-    h("span", { class: "small muted" }, a ? takes(a) : "builds and tests the coordinator runs itself"),
-    h("div", { class: "g-stations" }, jobs.length ? jobs.map(([r, j]) => jobNode(r, j)) : h("span", { class: "small muted idle" }, "idle")));
-  const rows = groups.map((g) => h("div", { class: "g-row" },
-    h("div", { class: "node agent" + (g.a.link === "ok" ? "" : " lost"), "data-from": "coordinator", "data-id": "agent:" + g.name, title: linkNumbers(g.a) },
-      h("span", { class: "small muted" }, "Agent"), h("span", { class: "mono" }, g.name), agentHealthCell(g.a)),
-    box(g.ids, "agent:" + g.name, g.a.link !== "ok", work[g.name])));
-  if (local.length || work[""]) {
-    rows.push(h("div", { class: "g-row" },
-      h("div", { class: "node agent ghost", "data-from": "coordinator", "data-id": "agent:", title: "Stations wired to the coordinator's own machine, and work it runs itself." }, h("span", { class: "small muted" }, "On the coordinator")),
-      local.length ? box(local, "agent:", false, work[""]) : workBox("", null, work[""])));
-  }
-  for (const [name, a] of workerAgents(st)) {
-    rows.push(h("div", { class: "g-row" },
-      h("div", { class: "node agent" + (a.link === "ok" ? "" : " lost"), "data-from": "coordinator", "data-id": "agent:" + name, title: linkNumbers(a) },
-        h("span", { class: "small muted" }, "Worker"), h("span", { class: "mono" }, name), agentHealthCell(a)),
-      workBox(name, a, work[name] || [])));
-  }
-  return h("section", { class: "graph", "aria-label": "The lab as a graph" },
-    h("div", { class: "node coord", "data-id": "coordinator" }, h("span", { class: "small muted" }, "Coordinator"), h("span", { class: "mono" }, location.host)),
-    h("div", { class: "g-rows" }, rows));
-}
-function drawEdges() {
-  const g = view().querySelector(".graph");
-  if (!g) return;
-  g.querySelector("svg.edges")?.remove();
-  const box = g.getBoundingClientRect();
-  const NS = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("class", "edges");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("width", box.width);
-  svg.setAttribute("height", box.height);
-  const nodes = {};
-  for (const n of g.querySelectorAll(".node")) nodes[n.dataset.id] = n;
-  for (const n of g.querySelectorAll(".node[data-from]")) {
-    const src = nodes[n.dataset.from];
-    if (!src) continue;
-    const a = src.getBoundingClientRect(), b = n.getBoundingClientRect();
-    if (a.right > b.left) continue;  // stacked (narrow screens): the order says it
-    const x1 = a.right - box.left, y1 = a.top + a.height / 2 - box.top;
-    const x2 = b.left - box.left, y2 = b.top + b.height / 2 - box.top;
-    const mid = (x1 + x2) / 2;
-    const path = document.createElementNS(NS, "path");
-    path.setAttribute("d", `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`);
-    const lost = n.classList.contains("lost") || src.classList.contains("lost");
-    path.setAttribute("class", lost ? "edge lost" : "edge");
-    svg.append(path);
-  }
-  g.prepend(svg);
-}
-window.addEventListener("resize", () => { if (PAGE === "lab" && labMode() === "graph") drawEdges(); });
 
 // Facts beside a job's status (decision 0024): neutral tags, never a status colour.
 function jobNotes(j) {
