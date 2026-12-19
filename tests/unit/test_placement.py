@@ -447,3 +447,36 @@ def test_what_an_image_declares_about_its_sdk(monkeypatch):
     assert eng.declared_sdk() == ("0.17.4", "ZSDK_VERSION")
     monkeypatch.setattr("platform.machine", lambda: "x86_64")
     assert eng.declared_sdk() == ("1.0.1", "ZSDK_VERSION")
+
+
+def test_a_windows_host_reaches_serial_usb_and_probes():
+    """Decision 0038, D74: COM ports and WinUSB need no group membership."""
+    from hillab.placement import _device_access, norm_os
+
+    assert norm_os("win32") == "windows"
+    assert _device_access("windows") == {"usb", "probe", "serial"}
+
+
+def test_tools_by_their_windows_names(monkeypatch, tmp_path):
+    """Decision 0038, D76: JLinkExe is JLink.exe on Windows, in SEGGER's folder off PATH."""
+    import shutil
+    import sys
+
+    from hillab.util import tools
+
+    segger = tmp_path / "SEGGER" / "JLink_V812"
+    segger.mkdir(parents=True)
+    asked: list[tuple[str, str | None]] = []
+
+    def which(name, path=None):
+        asked.append((name, path))
+        return (
+            str(segger / "JLink.exe") if path and str(segger) in path and name == "JLink" else None
+        )
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("PROGRAMFILES", str(tmp_path))
+    monkeypatch.setattr(shutil, "which", which)
+    assert tools.which("JLinkExe") == str(segger / "JLink.exe")
+    assert {name for name, _ in asked} == {"JLink"}
+    assert tools.which("nrfutil") is None

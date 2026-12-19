@@ -17,6 +17,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   started (`west flash` -> nrfutil -> JLink) on Windows too: it runs in a Job Object there, as it
   runs in its own process group on Linux and macOS.
 
+- Stations on Windows: a console's `port` can be a COM port (`COM5`), as well as `usb:<serial
+  number>`, which finds the COM port by its USB serial number. A Windows agent reports serial, USB
+  and probe access. Tools are found by their Windows names, including in SEGGER's and nrfutil's own
+  folders (`JLinkExe` is `JLink.exe`). `hillab lab console` works there. A uhubctl station on
+  Windows fails `hillab lab check` with the reason (libusb can't switch hub port power there).
+
 - `examples/driver-shelly`: `power.shelly` takes `powers_console` (default true), as uhubctl does:
   false when the board's console bridge is powered by the bench host, like the FRDM-IMX93's, so
   the console keeps reading while the plug is off. The plug's RPC calls send compact JSON with

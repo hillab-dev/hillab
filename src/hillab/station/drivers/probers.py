@@ -9,7 +9,6 @@ device's ``serial``, matched in ``probe-rs list``.
 from __future__ import annotations
 
 import re
-import shutil
 import sys
 
 from hillab.placement import Requirement
@@ -22,6 +21,7 @@ from hillab.station.drivers.base import (
     FlashImage,
     default_exec,
 )
+from hillab.util.tools import which
 
 # `probe-rs list`: "[1]: J-Link -- 1366:1024:000683612121 (J-Link)"
 _LIST_RX = re.compile(r"--\s+([0-9a-fA-F]{4}:[0-9a-fA-F]{4}(?:-\d+)?):(\S+)\s+\(")
@@ -104,7 +104,7 @@ class ProbeRsFlash(ToolFlash):
 
     @staticmethod
     def _tool() -> str:
-        return shutil.which("probe-rs") or "probe-rs"
+        return which("probe-rs") or "probe-rs"
 
     def _run(self, action: str, argv: list[str], code: str, timeout: float | None = None) -> str:
         try:
@@ -198,7 +198,7 @@ class ProbeRsFlash(ToolFlash):
         return self.requires()
 
     def self_check(self) -> list[tuple[bool, str]]:
-        ok = shutil.which("probe-rs") is not None
+        ok = which("probe-rs") is not None
         checks = [
             (
                 ok,
