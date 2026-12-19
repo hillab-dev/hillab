@@ -167,6 +167,7 @@ def test_a_derived_image_names_the_python_hillab_went_into(tmp_path):
         HILLAB_PYTHON
     )
     assert "sys.executable" in text
+    assert "ln -s" not in text  # a link to a venv's python loses the venv: a script execs it
 
 
 def test_user_mapping_only_on_a_rootful_linux_engine(tmp_path, monkeypatch):

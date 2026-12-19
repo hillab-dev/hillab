@@ -340,8 +340,11 @@ class ContainerEngine:
                         f" --break-system-packages --ignore-installed /tmp/{wheel.name}"
                         f" || python3 -m pip install --no-cache-dir"
                         f" /tmp/{wheel.name}) && rm /tmp/{wheel.name}",
-                        "RUN ln -sf \"$(python3 -c 'import sys; print(sys.executable)')\""
-                        f" {HILLAB_PYTHON}",
+                        # a script, not a link: a venv's python found through a link elsewhere
+                        # doesn't see its pyvenv.cfg, so not its packages (the Zephyr image's)
+                        "RUN printf '#!/bin/sh\\nexec %s \"$@\"\\n'"
+                        " \"$(python3 -c 'import sys; print(sys.executable)')\""
+                        f" > {HILLAB_PYTHON} && chmod 755 {HILLAB_PYTHON}",
                     ]
                 # a home any user can read, with what the image registered for root (the
                 # Zephyr SDK's CMake package): on Linux processes run as the caller's uid
