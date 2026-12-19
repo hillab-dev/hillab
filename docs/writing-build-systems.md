@@ -193,7 +193,8 @@ build's `with:`. Then:
 
 - If the plan names nothing, the build uses the environment HIL Lab finds on the machine without
   being told, such as the workspace `$ZEPHYR_BASE` is in. It runs with that environment as it
-  is, without the kind's `variables()`.
+  is, without the kind's `variables()`. When there is none, it uses the one last adopted, with
+  the kind's `variables()`, as for a named one.
 - If the plan names one, the build gets the first that matches among the one HIL Lab finds,
   those adopted with `hillab env adopt <path>`, and those HIL Lab built.
 - If none matches, HIL Lab builds one, when the kind has a `make` method and the machine's
