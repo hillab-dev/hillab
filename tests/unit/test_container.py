@@ -129,6 +129,27 @@ def test_an_image_with_its_own_user_is_derived_as_root(tmp_path):
     assert "USER" not in (state / "Dockerfile.last").read_text()
 
 
+def test_pip_is_added_where_the_image_has_none(tmp_path):
+    """Espressif's idf image has no pip for its system Python (IDF's is in a venv): the
+    derived image installs Debian's before installing HIL Lab or requirements with it."""
+    exe = install(tmp_path / "bin")
+    state = exe.parent / f"{exe.name}-state"
+    req = tmp_path / "requirements.txt"
+    req.write_text("pyelftools>=0.29\n")
+    ContainerEngine(ContainerRuntime(image=IMAGE), which={"docker": str(exe)}.get).derive(
+        requirements=req
+    )
+    lines = (state / "Dockerfile.last").read_text().splitlines()
+    pip = next(i for i, x in enumerate(lines) if "python3 -m pip --version" in x)
+    assert "apt-get install" in lines[pip] and "python3-pip" in lines[pip]
+    assert pip < next(i for i, x in enumerate(lines) if "pip install --no-cache-dir -r" in x)
+
+    ContainerEngine(ContainerRuntime(image=IMAGE), which={"docker": str(exe)}.get).derive(
+        packages=["iproute2"]
+    )  # nothing installed with pip: no pip needed
+    assert "python3-pip" not in (state / "Dockerfile.last").read_text()
+
+
 def test_user_mapping_only_on_a_rootful_linux_engine(tmp_path, monkeypatch):
     """Rootful Docker on Linux runs containers as root: --user keeps mounted files the
     user's. Rootless engines already map root to the user, and Docker Desktop maps ownership."""

@@ -76,7 +76,7 @@ class Podman:
 KINDS: dict[str, EngineKind] = {k.name: k for k in (Docker(), Podman())}
 ENGINES = tuple(KINDS)  # in the order one is looked for on PATH
 DERIVED_HOME = "/home/hillab"
-DERIVED_FORMAT = "4"  # bump when the derived image's Dockerfile changes
+DERIVED_FORMAT = "5"  # bump when the derived image's Dockerfile changes
 LABEL = "dev.hillab"  # label prefix: dev.hillab.owner, dev.hillab.attempt
 
 
@@ -302,6 +302,14 @@ class ContainerEngine:
                     "RUN apt-get update --allow-releaseinfo-change"
                     " && apt-get install -y --no-install-recommends "
                     f"{' '.join(pkgs)} && rm -rf /var/lib/apt/lists/*"
+                )
+            if requirements is not None or wheel is not None:
+                # an image whose system Python has no pip (Espressif's idf image keeps IDF's
+                # own Python in a venv) gets Debian's, so the steps below can install
+                lines.append(
+                    "RUN python3 -m pip --version >/dev/null 2>&1 || (apt-get update"
+                    " --allow-releaseinfo-change && apt-get install -y --no-install-recommends"
+                    " python3-pip && rm -rf /var/lib/apt/lists/*)"
                 )
             with tempfile.TemporaryDirectory(prefix="hl-runtime-") as ctx:
                 if requirements is not None:
