@@ -13,6 +13,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   they run on Linux or macOS instead of failing. Text files are read and written as UTF-8
   everywhere, and the CLI's output is UTF-8.
 
+- A flash or power tool that times out, or whose attempt is stopped, is stopped with everything it
+  started (`west flash` -> nrfutil -> JLink) on Windows too: it runs in a Job Object there, as it
+  runs in its own process group on Linux and macOS.
+
 - `examples/driver-shelly`: `power.shelly` takes `powers_console` (default true), as uhubctl does:
   false when the board's console bridge is powered by the bench host, like the FRDM-IMX93's, so
   the console keeps reading while the plug is off. The plug's RPC calls send compact JSON with

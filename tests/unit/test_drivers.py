@@ -584,6 +584,44 @@ def test_exec_timeout_kills_children_and_returns_promptly(tmp_path):
     assert not marker.exists()
 
 
+def test_exec_timeout_kills_the_tools_grandchildren_on_any_os(tmp_path):
+    """west flash -> nrfutil -> JLink: a timed-out tool's whole tree goes, on Windows too (a Job
+    Object there; decision 0038, D73). Python stands in for both, so this runs anywhere."""
+    import os
+    import signal
+    import subprocess as sp
+    import sys
+    import time as _time
+
+    from hillab.station.drivers.base import default_exec
+    from hillab.util import hostos
+
+    pid_file = tmp_path / "grandchild.pid"
+    grandchild = "import time; time.sleep(60)"
+    tool = (
+        "import subprocess, sys, time\n"
+        f"p = subprocess.Popen([sys.executable, '-c', {grandchild!r}])\n"
+        f"open({str(pid_file)!r}, 'w', encoding='utf-8').write(str(p.pid))\n"
+        "time.sleep(60)\n"
+    )
+    t0 = _time.monotonic()
+    with pytest.raises(DriverError) as e:
+        default_exec([sys.executable, "-c", tool], 3)
+    assert e.value.code == "tool_timeout"
+    assert _time.monotonic() - t0 < 6
+    gpid = int(pid_file.read_text(encoding="utf-8"))
+    deadline = _time.monotonic() + 5
+    while hostos.pid_alive(gpid) and _time.monotonic() < deadline:
+        _time.sleep(0.1)  # killed with the group; init (or nothing, on Windows) reaps it
+    alive = hostos.pid_alive(gpid)
+    if alive:  # don't leave it behind when the test fails
+        if sys.platform == "win32":
+            sp.run(["taskkill", "/F", "/PID", str(gpid)], capture_output=True, check=False)
+        else:
+            os.kill(gpid, signal.SIGKILL)
+    assert not alive
+
+
 def test_exec_abandons_a_process_that_cannot_be_killed(monkeypatch):
     import subprocess as sp
 
