@@ -621,6 +621,7 @@ class AgentJobs:
         )
         network_admin = (spec.medium or {}).get("kind") in ("ip", "ethernet")
         labels = {**owner_labels(), "attempt": attempt, "sandbox": "1"}
+        build_dirs = sandbox_build_dirs(spec)
 
         def wrap(inner: list[str]) -> list[str]:
             from hillab.station import children
@@ -629,7 +630,7 @@ class AgentJobs:
                 prep,
                 name,
                 inner,
-                rw=[Path(spec.attempt_dir), work],
+                rw=[Path(spec.attempt_dir), work, *build_dirs],
                 ro=[source],
                 socket_dir=relay_dir if relay is not None else None,
                 # its own ledger, never the host's: its pids are another namespace's, and
@@ -681,3 +682,10 @@ class AgentJobs:
             )
             for j in done[: max(0, len(done) - KEEP_JOBS)]:
                 del self.jobs[j.id]
+
+
+def sandbox_build_dirs(spec: Any) -> list[Path]:
+    """The work dirs of the builds a sandboxed test uses that are on this worker (a Yocto
+    build's): QEMU's runqemu and oeqa's bitbake run in them, so they're mounted, writable."""
+    dirs = {spec.build_dir, *(n.build_dir for n in spec.nodes.values())}
+    return sorted(Path(d) for d in dirs if d and Path(d).is_dir())

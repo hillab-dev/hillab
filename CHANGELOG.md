@@ -70,6 +70,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - A sandboxed test starts with the Python HIL Lab was installed into (`hillab-python` in the
   derived image), not the first `python3` on the image's `PATH`. Espressif's `idf` image
   activates IDF's venv, which has no HIL Lab: ESP-IDF tests broke there with `executor_lost`.
+- A sandboxed test gets the work dir of the build it tests when that's on the same worker (a
+  Yocto build's), writable: QEMU's `runqemu` and oeqa's bitbake run there. Before, Yocto's QEMU
+  tests on a sandboxed worker broke with `sim_setup_failed`.
 
 - A second run of an approved commit no longer waits forever. A commit that `hillab approve`
   approved runs as approved when it is submitted again (`hillab enqueue`, the API), as the PR

@@ -444,3 +444,18 @@ def test_an_image_with_its_own_user_runs_as_the_workers_user(tmp_path):
     assert argv[argv.index("-w") + 1] == "/tmp/home"  # not builder's home, which it can't enter
     plain = sb.argv(_prep(), "n", ["t"], **run)
     assert "--userns" not in plain and "-w" not in plain  # root's image: as before
+
+
+def test_a_sandboxed_test_gets_the_build_dirs_on_this_worker(tmp_path):
+    """runqemu and oeqa's bitbake run in the Yocto build's work dir: a QEMU test's sandbox
+    mounts it. A build dir that isn't on this worker isn't."""
+    from hillab.service.workers.jobs import sandbox_build_dirs
+
+    work = tmp_path / "work" / "yocto" / "abc"
+    work.mkdir(parents=True)
+    node = SimpleNamespace(build_dir=str(work))
+    spec = SimpleNamespace(build_dir=str(work), nodes={"dut": node})
+    assert sandbox_build_dirs(spec) == [work]
+    spec = SimpleNamespace(build_dir=str(tmp_path / "elsewhere"), nodes={})
+    assert sandbox_build_dirs(spec) == []
+    assert sandbox_build_dirs(SimpleNamespace(build_dir=None, nodes={})) == []
