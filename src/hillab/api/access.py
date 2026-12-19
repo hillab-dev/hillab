@@ -73,7 +73,9 @@ def make_access(daemon: Daemon, *, tcp: bool) -> Access:
                 subject = Subject("run", params["run_id"])
                 path = daemon.home.results / "runs" / params["run_id"] / "run.json"
                 if "/" not in params["run_id"] and path.is_file():
-                    project = daemon.config.project_of(json.loads(path.read_text()).get("repo"))
+                    project = daemon.config.project_of(
+                        json.loads(path.read_text(encoding="utf-8")).get("repo")
+                    )
             elif "station_id" in params:
                 sid = params["station_id"].replace("~", "/")
                 subject, lab = Subject("station", sid), daemon.station_lab(sid)
@@ -158,7 +160,7 @@ def make_access(daemon: Daemon, *, tcp: bool) -> Access:
         path = results() / run_id / "run.json"
         if "/" in run_id or not path.exists():
             raise HTTPException(404, "no such run")
-        return json.loads(path.read_text())
+        return json.loads(path.read_text(encoding="utf-8"))
 
     def job_row(job_id: str) -> dict[str, Any]:
         assert daemon.index is not None

@@ -48,7 +48,7 @@ def read_ref(ref: str) -> str:
         return value
     if kind == "file":
         try:
-            return Path(rest).expanduser().read_text().strip()
+            return Path(rest).expanduser().read_text(encoding="utf-8").strip()
         except OSError as e:
             raise S3Error(f"{ref}: {e}") from None
     raise S3Error(f"{ref}: use env:NAME or file:/path")

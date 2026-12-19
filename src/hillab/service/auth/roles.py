@@ -97,7 +97,7 @@ class Pins:
 
     def load(self) -> dict[str, str]:
         try:
-            data = json.loads(self.path.read_text())
+            data = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
         return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}

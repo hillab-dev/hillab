@@ -54,7 +54,7 @@ def command(test: Test, platform: str, outdir: Path, plan_root: Path | None = No
 
 
 def parse_report(path: Path) -> tuple[list[CaseRecord], dict[str, str]]:
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     groups: list[CaseRecord] = []
     binaries: dict[str, str] = {}
     for suite in data.get("testsuites", []):
@@ -100,7 +100,7 @@ def run(spec: AttemptSpec, record: TestRecord, store: ArtifactBlobs | None) -> T
     phase = PhaseRecord(name="run", started_at=iso())
     record.phases.append(phase)
     record.attachments.append("attachments/twister.log")
-    with log_path.open("w") as log:
+    with log_path.open("w", encoding="utf-8") as log:
         log.write(f"$ {shlex.join(argv)}\n")
         log.flush()
         try:

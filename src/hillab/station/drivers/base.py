@@ -100,7 +100,7 @@ class ActionLog:
             self.entries.append(action)
             if self.path is not None:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
-                with self.path.open("a") as f:
+                with self.path.open("a", encoding="utf-8") as f:
                     f.write(action.line() + "\n")
 
     def track(self, driver: str, action: str, detail: str = "") -> _Tracked:

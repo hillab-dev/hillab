@@ -7,7 +7,6 @@ previous month's last. The very first line has ``prev: null``.
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import os
@@ -17,6 +16,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from hillab.util import hostos
 
 FILE_RE = re.compile(r"audit-(\d{4})-(\d{2})\.jsonl\Z")  # \Z: no trailing newline
 LOCK_NAME = ".lock"
@@ -48,10 +49,10 @@ def locked(directory: Path, exclusive: bool = True) -> Iterator[None]:
     """The directory's append lock: the daemon and CLI commands take turns."""
     fd = os.open(directory / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        hostos.lock(fd, shared=not exclusive)
         yield
     finally:
-        fcntl.flock(fd, fcntl.LOCK_UN)
+        hostos.unlock(fd)
         os.close(fd)
 
 

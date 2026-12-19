@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import glob
 import hashlib
 import os
@@ -27,6 +26,7 @@ from hillab.records.models import (
     PhaseRecord,
     TestRecord,
 )
+from hillab.util import hostos
 from hillab.util.timefmt import iso
 
 if TYPE_CHECKING:
@@ -212,12 +212,11 @@ def _build_dir(ctx: BuildContext, build: Build, target: str, source: Path) -> It
     root = ctx.work / "builds"
     root.mkdir(parents=True, exist_ok=True)
     key = hashlib.sha256(f"{ctx.plan_root.resolve()}\0{build.id}\0{target}".encode()).hexdigest()
-    lock = (root / f"tmp-{key[:16]}.lock").open("a")
+    lock = (root / f"tmp-{key[:16]}.lock").open("a", encoding="utf-8")
     try:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if hostos.lock(lock.fileno(), blocking=False):
             tmp_dir = root / f"tmp-{key[:16]}"
-        except BlockingIOError:
+        else:
             lock.close()
             lock = None
             tmp_dir = root / f"tmp-{ctx.job_id}-{ctx.attempt}"
@@ -364,7 +363,7 @@ def _run_build(
         env = base | inner | _secret_env(ctx, container=True)
     shell = isinstance(cmd, str)
     printable = cmd if shell else shlex.join(cmd)
-    with log_path.open("w") as log:
+    with log_path.open("w", encoding="utf-8") as log:
         log.write(f"$ {printable}\n")
         log.flush()
         try:
@@ -390,7 +389,7 @@ def _run_build(
                 # a client killed by the timeout leaves its container running
                 engine.remove(container)  # pyright: ignore[reportPossiblyUnboundVariable]
     elapsed = time.monotonic() - t0
-    log_text = log_path.read_text(errors="replace")
+    log_text = log_path.read_text(errors="replace", encoding="utf-8")
 
     if rc != 0:
         if rc is None:
@@ -608,9 +607,9 @@ def _run_yocto(
     deadline = t0 + ctx.timeout_s
     name = f"hl-build-{ctx.job_id}-{ctx.attempt}".lower()
     rc: int | None = 0
-    log_path.write_text("")
+    log_path.write_text("", encoding="utf-8")
     # append only: the egress proxy writes its lines into this log too
-    with log_path.open("a") as log:
+    with log_path.open("a", encoding="utf-8") as log:
         if sandbox is not None:
             # the layers and every source, through the egress proxy; then the build, offline
             log.write(
@@ -628,14 +627,14 @@ def _run_yocto(
             log.flush()
             if rc != 0:
                 log.write(f"\n# fetching failed (exit {rc})\n")
-    with log_path.open("a") as log:
+    with log_path.open("a", encoding="utf-8") as log:
         for attempt in (1, 2) if rc == 0 else ():
             # what a build killed before this one left half-written goes first (yocto.py)
             marker = work / yocto.MARKER
             if marker.exists():
                 last = work / yocto.LAST_LOG
                 recipes = yocto.unfinished_recipes(
-                    last.read_text(errors="replace") if last.exists() else ""
+                    last.read_text(errors="replace", encoding="utf-8") if last.exists() else ""
                 )
                 if recipes:
                     log.write(
@@ -651,7 +650,7 @@ def _run_yocto(
                     )
                     if rc != 0:
                         break
-            marker.write_text(str(log_path))
+            marker.write_text(str(log_path), encoding="utf-8")
             start = log.tell()
             cmd = argv(["build", kasfile], name)
             log.write(f"$ {shlex.join(cmd)}\n")
@@ -670,7 +669,7 @@ def _run_yocto(
                     f"{name}-lock",
                 )
                 if lock is not None:
-                    (log_path.parent / "kas.lock.yml").write_text(lock)
+                    (log_path.parent / "kas.lock.yml").write_text(lock, encoding="utf-8")
                     record.attachments.append("attachments/kas.lock.yml")
                     digest = hashlib.sha256(lock.encode()).hexdigest()
                     record.environment["kas.lock"] = f"sha256:{digest}"
@@ -684,7 +683,7 @@ def _run_yocto(
                 marker.unlink(missing_ok=True)  # it ended on its own: nothing half-written
             break
     elapsed = time.monotonic() - t0
-    log_text = log_path.read_text(errors="replace")
+    log_text = log_path.read_text(errors="replace", encoding="utf-8")
     record.environment["build_dir"] = str(work)
     if rc != 0:
         if rc is None:

@@ -669,7 +669,7 @@ class AgentJobs:
                     raise JobError(409, f"artifact file {digest[:12]} doesn't match its hash")
             return dst
 
-        manifest = json.loads(take(artifact.removeprefix("sha256:")).read_text())
+        manifest = json.loads(take(artifact.removeprefix("sha256:")).read_text(encoding="utf-8"))
         for digest in (manifest.get("files") or {}).values():
             take(str(digest).removeprefix("sha256:"))
 

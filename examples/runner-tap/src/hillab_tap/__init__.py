@@ -126,11 +126,13 @@ class TapRunner:
             _diag(record, "tool_missing", "station", str(e))
             return record
         except subprocess.TimeoutExpired as e:
-            log_path.write_text(f"$ {shlex.join(argv)}\n{_text(e.stdout)}{_text(e.stderr)}")
+            log_path.write_text(
+                f"$ {shlex.join(argv)}\n{_text(e.stdout)}{_text(e.stderr)}", encoding="utf-8"
+            )
             record.status = "failed"
             _diag(record, "timeout", "code", f"no result after {spec.timeout_s:.0f}s")
             return record
-        log_path.write_text(f"$ {shlex.join(argv)}\n{proc.stdout}{proc.stderr}")
+        log_path.write_text(f"$ {shlex.join(argv)}\n{proc.stdout}{proc.stderr}", encoding="utf-8")
 
         if settings.file:
             source = out_dir / settings.file
@@ -138,7 +140,7 @@ class TapRunner:
                 record.status = "broken"
                 _diag(record, "no_results", "test", f"$HILLAB_OUT/{settings.file} not written")
                 return record
-            text = source.read_text()
+            text = source.read_text(encoding="utf-8")
         else:
             text = proc.stdout
         tap = parse_tap(text, settings.todo)

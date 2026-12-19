@@ -321,7 +321,7 @@ class ContainerEngine:
                     f" && if [ -d /root/.cmake ]; then cp -a /root/.cmake {DERIVED_HOME}/; fi"
                     f" && chmod -R a+rwX {DERIVED_HOME}"
                 )
-                (Path(ctx) / "Dockerfile").write_text("\n".join(lines) + "\n")
+                (Path(ctx) / "Dockerfile").write_text("\n".join(lines) + "\n", encoding="utf-8")
                 res = subprocess.run(
                     [self.cli, "build", "-q", "-t", tag, ctx],
                     capture_output=True,
@@ -344,7 +344,7 @@ class ContainerEngine:
         once per (image, the components' revisions) into ``out_root/<key>``, a host directory
         mounted where it is, and reused. The sources aren't written to. Returns the directory
         (``BSIM_OUT_PATH``)."""
-        import fcntl
+        from hillab.util import hostos
 
         components = components.resolve()
         parts = [self.base_image]
@@ -360,8 +360,8 @@ class ContainerEngine:
         out = out_root.resolve() / key
         done = out / ".hillab-built"
         out_root.mkdir(parents=True, exist_ok=True)
-        with (out_root / f"{key}.lock").open("w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)  # one build at a time; the others wait and reuse
+        with (out_root / f"{key}.lock").open("w", encoding="utf-8") as lock:
+            hostos.lock(lock.fileno())  # one build at a time; the others wait and reuse
             if done.exists():
                 return out
             shutil.rmtree(out, ignore_errors=True)
@@ -377,7 +377,7 @@ class ContainerEngine:
                 argv, env=os.environ | env, capture_output=True, text=True, check=False
             )
             if res.returncode != 0 or not (out / "bin" / "bs_2G4_phy_v1").exists():
-                (out_root / f"{key}.log").write_text(res.stdout + res.stderr)
+                (out_root / f"{key}.log").write_text(res.stdout + res.stderr, encoding="utf-8")
                 if "'-m32'" in res.stdout + res.stderr:
                     raise RuntimeUnavailable(
                         f"BabbleSim doesn't build in {self.image}: it builds only on x86-64 (each "
@@ -390,7 +390,7 @@ class ContainerEngine:
                     f"{_make_error(res.stdout + res.stderr)} "
                     f"(the whole log: {out_root / f'{key}.log'})"
                 )
-            done.write_text(self.base_image + "\n")
+            done.write_text(self.base_image + "\n", encoding="utf-8")
         return out
 
     def declared_sdk(self) -> tuple[str, str] | None:
@@ -569,7 +569,7 @@ PID_WRAPPER = 'echo $$ > "$0"; exec "$@"'
 def kill_inside(engine: ContainerEngine, name: str, pidfile: Path, grace_s: float = 5) -> None:
     """Stop the process a ``PID_WRAPPER`` command started in container ``name``."""
     try:
-        pid = int(pidfile.read_text().strip())
+        pid = int(pidfile.read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return
     script = (

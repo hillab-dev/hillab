@@ -292,7 +292,7 @@ class Agent:
         actions = ""
         for name in ("driver-actions.log", "station-teardown.log"):
             with contextlib.suppress(OSError):
-                actions += (lease.workdir / name).read_text(errors="replace")
+                actions += (lease.workdir / name).read_text(errors="replace", encoding="utf-8")
         shutil.rmtree(lease.workdir, ignore_errors=True)
         return {"ok": ok, "message": message, "actions": actions, "code": code}
 
@@ -316,7 +316,9 @@ class Agent:
             ok, message, code = station_teardown(st, workdir)
             actions = ""
             with contextlib.suppress(OSError):
-                actions = (workdir / "station-teardown.log").read_text(errors="replace")
+                actions = (workdir / "station-teardown.log").read_text(
+                    errors="replace", encoding="utf-8"
+                )
         finally:
             lock.release()
             shutil.rmtree(workdir, ignore_errors=True)
@@ -521,7 +523,7 @@ class Agent:
             actions = ""
             for name in ("driver-actions.log", "station-teardown.log"):
                 with contextlib.suppress(OSError):
-                    actions += (workdir / name).read_text(errors="replace")
+                    actions += (workdir / name).read_text(errors="replace", encoding="utf-8")
         finally:
             lock.release()
         shutil.rmtree(workdir, ignore_errors=True)

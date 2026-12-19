@@ -43,12 +43,12 @@ def export(outdir: Path) -> list[Path]:
     written = []
     for name, model in SCHEMAS.items():
         p = outdir / name
-        p.write_text(render(model, name))
+        p.write_text(render(model, name), encoding="utf-8")
         written.append(p)
     from hillab.api.app import openapi_document
 
     p = outdir / "openapi.json"
-    p.write_text(openapi_document())
+    p.write_text(openapi_document(), encoding="utf-8")
     written.append(p)
     return written
 

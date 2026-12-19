@@ -15,6 +15,7 @@ import typer
 from hillab.cli import HomeOpt, JsonOpt, app
 from hillab.cli.common import resolve_inventory
 from hillab.home import Home
+from hillab.util import hostos
 
 SandboxOpt = Annotated[
     str | None,
@@ -154,6 +155,10 @@ def _serve(
     untrusted_only: bool = False,
     no_secrets: bool = False,
 ) -> None:
+    if worker or builds or runs or sandbox:
+        hostos.posix_only(
+            "A worker (hillab worker, or an agent with --builds, --runs or --sandbox)"
+        )
     import uvicorn
 
     from hillab.remote.agent import Agent, create_agent_app
@@ -354,7 +359,7 @@ def _key(h: Home) -> str:
     """The agent's own key, kept across restarts so the coordinator's copy stays valid."""
     path = h.root / "agent" / "key"
     if path.exists():
-        return path.read_text().strip()
+        return path.read_text(encoding="utf-8").strip()
     path.parent.mkdir(parents=True, exist_ok=True)
     key = secrets.token_urlsafe(32)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

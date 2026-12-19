@@ -82,7 +82,7 @@ def _anchor_name(node: Node) -> str | None:
 def load_yaml(source: str | Path, *, name: str | None = None) -> LoadedYaml:
     """Load YAML from a path or text, with lint findings in ``.lint`` (not raised)."""
     if isinstance(source, Path):
-        text = source.read_text()
+        text = source.read_text(encoding="utf-8")
         file = name or str(source)
     else:
         text = source

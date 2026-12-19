@@ -34,6 +34,6 @@ def install(bare_repo: Path, home: Path | None = None) -> Path:
     hooks = bare_repo / "hooks" if (bare_repo / "hooks").exists() else bare_repo / ".git" / "hooks"
     hooks.mkdir(parents=True, exist_ok=True)
     path = hooks / "post-receive"
-    path.write_text(render(home))
+    path.write_text(render(home), encoding="utf-8")
     path.chmod(0o755)
     return path

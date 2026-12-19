@@ -92,7 +92,7 @@ def _check_yocto(lp: LoadedPlan, b: Build, i: int) -> None:
                 i,
                 "kas",
             )
-        elif f and _NXP_LAYERS.search((lp.root / f).read_text(errors="replace")):
+        elif f and _NXP_LAYERS.search((lp.root / f).read_text(errors="replace", encoding="utf-8")):
             # decision 0012: the plan can't accept NXP's EULA; each build machine's owner does
             lp.diag(
                 "warning",

@@ -31,7 +31,7 @@ class ApprovalLog:
     def load(self) -> dict[str, dict[str, dict[str, Any]]]:
         if not self.path.exists():
             return {}
-        return json.loads(self.path.read_text())
+        return json.loads(self.path.read_text(encoding="utf-8"))
 
     def get(self, repo: str, sha: str) -> dict[str, Any] | None:
         return self.load().get(norm_url(repo), {}).get(sha)

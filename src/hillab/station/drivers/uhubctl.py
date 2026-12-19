@@ -91,7 +91,7 @@ class UhubctlPower:
             return False
         try:
             with self.actions.track(self.name, "sysfs_disable", str(path)):
-                path.write_text("1")
+                path.write_text("1", encoding="utf-8")
         except OSError:
             return False
         return True

@@ -155,7 +155,7 @@ def run_oe_test(
         fwd.close()
     results: dict[str, Any] = {}
     with contextlib.suppress(OSError, ValueError):
-        results = json.loads((out / "testresults.json").read_text())
+        results = json.loads((out / "testresults.json").read_text(encoding="utf-8"))
     if log.exists():
-        text = log.read_text(errors="replace")
+        text = log.read_text(errors="replace", encoding="utf-8")
     return OeTestResult(rc, results, text[-200_000:], time.monotonic() - t0)

@@ -155,7 +155,7 @@ def write_profile(directory: Path, name: str, profile: dict[str, Any]) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{name}.profile.json"
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(profile, indent=1, sort_keys=True))
+    tmp.write_text(json.dumps(profile, indent=1, sort_keys=True), encoding="utf-8")
     tmp.replace(path)
 
 
@@ -214,7 +214,7 @@ def mark_known(directory: Path, name: str) -> None:
     path = directory / f"{name}.known"
     if not path.exists():
         directory.mkdir(parents=True, exist_ok=True)
-        path.write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()))
+        path.write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ\n", time.gmtime()), encoding="utf-8")
 
 
 def find_token(tokens: list[Any], ref: str) -> Any:
@@ -253,7 +253,7 @@ def read_owners(directory: Path) -> dict[str, dict[str, Any]]:
     out = {}
     for f in sorted(directory.glob("*.owner.json")) if directory.is_dir() else []:
         try:
-            out[f.name.removesuffix(".owner.json")] = json.loads(f.read_text())
+            out[f.name.removesuffix(".owner.json")] = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             # fail closed: bound to no token, so none can take the name until it's removed
             out[f.name.removesuffix(".owner.json")] = {"token": f"unreadable:{f.name}"}
@@ -265,7 +265,7 @@ def read_profiles(directory: Path) -> dict[str, dict[str, Any]]:
     out = {}
     for f in sorted(directory.glob("*.profile.json")) if directory.is_dir() else []:
         try:
-            out[f.name.removesuffix(".profile.json")] = json.loads(f.read_text())
+            out[f.name.removesuffix(".profile.json")] = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
     return out

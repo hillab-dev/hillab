@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import fcntl
 import logging
 import os
 import threading
@@ -11,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from hillab.home import Home
+from hillab.util import hostos
 from hillab.util.timefmt import parse_duration
 
 log = logging.getLogger("hillab.daemon")
@@ -88,9 +88,7 @@ class WriterLock:
     def acquire(self, who: str, *, check_store: bool = True) -> WriterLock:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not hostos.lock(fd, blocking=False):
             holder = os.read(fd, 200).decode(errors="replace").strip()
             os.close(fd)
             raise WriterBusy(
@@ -232,6 +230,6 @@ class WriterLock:
             self._engine.dispose()
             self._engine = None
         if self.fd is not None:
-            fcntl.flock(self.fd, fcntl.LOCK_UN)
+            hostos.unlock(self.fd)
             os.close(self.fd)
             self.fd = None
