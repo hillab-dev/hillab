@@ -1,4 +1,5 @@
-"""Serial port specs: a path, a pyserial URL, or ``usb:<serial number>`` (any OS).
+"""Serial port specs: a path, a Windows ``COM`` port, a pyserial URL, or ``usb:<serial number>``
+(any OS).
 
 ``/dev/serial/by-id`` names are Linux only. ``usb:000683612121`` names a port by its USB
 device's serial number instead, and resolves to whatever the OS calls it right now
@@ -23,6 +24,7 @@ from hillab.station.drivers.base import DriverError
 USB = "usb:"
 NETWORK = ("socket://", "rfc2217://", "loop://")
 _SPEC = re.compile(r"^usb:(?P<serial>[^#\s]+)(?:#(?P<index>\d+))?$")
+_COM = re.compile(r"^(?:\\\\\.\\)?(?P<name>COM\d+)$", re.IGNORECASE)  # COM5, \\.\COM10
 
 
 @dataclass(frozen=True)
@@ -54,9 +56,21 @@ def is_network(spec: str) -> bool:
     return spec.startswith(NETWORK)
 
 
+def is_com(spec: str) -> bool:
+    """A Windows serial port: ``COM5`` (or ``\\\\.\\COM10``)."""
+    return _COM.match(spec) is not None
+
+
+def _com_name(spec: str) -> str:
+    m = _COM.match(spec)
+    assert m is not None
+    return m["name"].upper()
+
+
 def is_local(spec: str) -> bool:
-    """A port on this host (a path or a USB serial number), as opposed to a network console."""
-    return spec.startswith("/") or is_usb(spec)
+    """A port on this host (a path, a COM port or a USB serial number), as opposed to a network
+    console."""
+    return spec.startswith("/") or is_usb(spec) or is_com(spec)
 
 
 def parse(spec: str) -> tuple[str, int | None]:
@@ -98,6 +112,9 @@ def _serial_of(spec: str) -> str | None:
     """The USB serial number behind a local port spec (a ``usb:`` spec, or a path pyserial lists)."""
     if is_usb(spec):
         return parse(spec)[0]
+    if is_com(spec):
+        name = _com_name(spec)
+        return next((p.serial_number for p in list_ports() if p.device.upper() == name), None)
     if not spec.startswith("/"):
         return None
     real = os.path.realpath(spec)
@@ -158,6 +175,9 @@ def resolve(spec: str) -> str | None:
     """The device to open for ``spec`` now, or None if it isn't there."""
     if is_network(spec):
         return spec
+    if is_com(spec):  # not a file: listed while the device is there
+        name = _com_name(spec)
+        return next((p.device for p in list_ports() if p.device.upper() == name), None)
     if not is_usb(spec):
         return spec if os.path.exists(spec) else None
     _, index = parse(spec)
@@ -187,6 +207,8 @@ def same(a: str, b: str) -> bool:
     ra, rb = resolve_quiet(a), resolve_quiet(b)
     if ra is None or rb is None:
         return a == b
+    if is_com(ra) or is_com(rb):
+        return is_com(ra) and is_com(rb) and _com_name(ra) == _com_name(rb)
     return os.path.realpath(ra) == os.path.realpath(rb)
 
 

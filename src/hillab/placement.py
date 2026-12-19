@@ -327,13 +327,14 @@ def _device_access(os_: str) -> set[str]:
         if glob.glob("/dev/i2c-*"):
             out.add("i2c")
         return out
-    if os_ == "darwin":
+    if os_ in ("darwin", "windows"):  # COM ports and WinUSB need no group (decision 0038, D74)
         return {"usb", "probe", "serial"}
     return set()
 
 
 def _can_open_ttys() -> bool:
-    """Root, or a member of the group that owns serial devices (dialout, uucp)."""
+    """Root, or a member of the group that owns serial devices (dialout, uucp). Linux only."""
+    assert sys.platform != "win32"
     import grp
 
     if os.geteuid() == 0:

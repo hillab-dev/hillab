@@ -252,6 +252,11 @@ def _attach(console: Any, copy: Any) -> None:
                 console.send(line)
             time.sleep(1.0)  # what the last line made the board say
             return
+        if sys.platform == "win32":
+            typer.echo("[console: Ctrl-] to leave]", err=True)
+            _keys_windows(console, gone)
+            out.write("\r\n")
+            return
         import select
         import termios
         import tty
@@ -277,6 +282,32 @@ def _attach(console: Any, copy: Any) -> None:
             out.write("\r\n")
     finally:
         console.unsubscribe(tap)
+
+
+def _keys_windows(console: Any, gone: Any) -> None:
+    """The console's keyboard on Windows (no termios): each key as the board expects it, until
+    Ctrl-] or the console goes. The terminal is told to interpret the board's ANSI sequences."""
+    assert sys.platform == "win32"
+    import ctypes
+    import msvcrt
+    import time
+
+    k = ctypes.WinDLL("kernel32")
+    out_handle = k.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+    mode = ctypes.c_uint32()
+    if k.GetConsoleMode(out_handle, ctypes.byref(mode)):
+        k.SetConsoleMode(out_handle, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    while not gone.is_set():
+        if not msvcrt.kbhit():
+            time.sleep(0.02)
+            continue
+        key = msvcrt.getch()
+        if key in (b"\x00", b"\xe0"):  # an arrow or function key: two codes, none for the board
+            msvcrt.getch()
+            continue
+        if key == ESCAPE:
+            return
+        console.send(key)
 
 
 @lab_app.command("forward")

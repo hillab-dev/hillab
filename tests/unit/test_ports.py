@@ -102,3 +102,31 @@ def test_same_port_through_two_spellings(listed):
     finally:
         os.close(master)
         os.close(slave)
+
+
+# pyserial on Windows: COM names, and locations that end in the interface (":x.<n>")
+WINDOWS = [
+    PortInfo("COM3", "000683612121", "1-2:x.0"),
+    # an nRF5340 DK's J-Link: COM numbers in no particular order
+    PortInfo("COM9", "001050099999", "1-3:x.5"),
+    PortInfo("COM7", "001050099999", "1-3:x.0"),
+    PortInfo("COM12", "001050099999", "1-3:x.3"),
+    PortInfo("COM1", None),  # the motherboard's own
+]
+
+
+def test_windows_com_ports(listed):
+    """Decision 0038, D74: COM ports are local, resolve while listed, and usb: names find them."""
+    listed(WINDOWS)
+    assert ports.is_local("COM3") and ports.is_local("com3") and ports.is_local("\\\\.\\COM12")
+    assert not ports.is_local("COMX") and not ports.is_network("COM3")
+    assert ports.resolve("COM3") == "COM3"
+    assert ports.resolve("com12") == "COM12"
+    assert ports.resolve("COM4") is None  # unplugged: not listed
+    assert ports.resolve("usb:000683612121") == "COM3"
+    assert [ports.resolve(f"usb:001050099999#{i}") for i in range(3)] == ["COM7", "COM12", "COM9"]
+    # the flash tool and the console on one port: the handover sees it, by either name
+    assert ports.same("COM3", "usb:000683612121")
+    assert ports.same("\\\\.\\COM3", "com3")
+    assert not ports.same("COM3", "COM7")
+    assert ports._serial_of("COM7") == "001050099999"
