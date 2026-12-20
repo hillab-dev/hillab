@@ -129,6 +129,7 @@ jobs:
           uv venv /tmp/wheel-venv
           VIRTUAL_ENV=/tmp/wheel-venv uv pip install dist/*.whl
           /tmp/wheel-venv/bin/hillab --version
+          /tmp/wheel-venv/bin/hil --version
 
   core-only:
     # Decision 0020: core works with no plug-in loaded. Tests marked plugin("name") skip here

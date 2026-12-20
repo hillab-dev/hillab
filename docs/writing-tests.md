@@ -82,12 +82,12 @@ tests:
       pair_time: { max: 1500ms }      # the plan's limits replace the test's
 ```
 
-Run it with `hillab run --test ble`. The [plan format](plan-format.md) covers variants,
-selectors and limits in full.
+Run it with `hil run --test ble` (`hil` is an alias for `hillab`). The [plan format](plan-format.md)
+covers variants, selectors and limits in full.
 
 ## Fixtures
 
-These fixtures exist when the test runs under `hillab run` (`runner: pytest` in the plan).
+These fixtures exist when the test runs under `hil run` (`runner: pytest` in the plan).
 Plain `pytest` reports them as not found.
 
 | Fixture | What it gives you |

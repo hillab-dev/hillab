@@ -14,10 +14,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   the `uhubctl` driver reports a port's hub and every hub above it, the Shelly example reports
   its plug, and an inventory can name more under `equipment:`. A fault in a piece several
   stations share is charged to it, not to the boards: `uhubctl` hanging is `hub_stuck`, failing
-  `hub_failed`, and the same station fault on two stations behind one piece within
+  `hub_failed`, and the same bench fault on two stations behind one piece within
   `health.equipment_window` is the piece's. A quarantined or drained piece puts its stations on
-  hold, and a hub that enumerates again after a replug is checked and its stations' canaries
-  run without a command. `hillab lab equipment` shows the tree; `hillab lab requalify`, `drain`,
+  hold, and on Linux a quarantined hub that enumerates again after a replug is checked and a
+  canary runs per port without a command. `hillab lab equipment` shows the tree; `hillab lab requalify`, `drain`,
   `undrain` and `show` take equipment ids; `GET /equipment` and its routes; an Equipment page in
   the report; equipment on the dashboard's lab graph; an `equipment_quarantined` chat event;
   `hillab lab check` warns when every station of a board type is behind one piece. Drivers
@@ -29,11 +29,22 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- The docs, README and website name the CLI `hil`, an alias for `hillab`. Each page says so once,
+  at its first mention, and a test keeps it that way. The package is still `hillab`, and CI now
+  checks that pip and `uv tool` install both commands on Linux, macOS and Windows.
 - The `rtt` console is proven: it ran the smoke test on the reference bench's nRF52840 DK,
   nRF5340 DK and FRDM-MCXA153, and a pulled probe drill passed.
 
 ### Fixed
 
+- An image whose ELF has no RTT control block (`_SEGGER_RTT`) is no longer placed on a station
+  whose console is `rtt`, where it could never be heard. With no other matching station the job
+  is `unschedulable`, with a message saying the image needs an RTT console. Images that can't be
+  read that way are placed as before.
+- A retry that couldn't be scheduled (no worker, no healthy station) wrote its record as attempt
+  1, replacing the first attempt's record, so `hillab history` showed one try and the first
+  attempt's diagnosis was lost. It is now the next attempt, and its duration is how long the job
+  waited instead of 0.
 - An image with no RTT console that runs on a station whose console is `rtt` is now
   `no_rtt_block`, with a message saying the image needs an RTT console, in a new diagnosis
   scope, `image`. It used to be `console_silent` and count against the board. The job is still

@@ -23,8 +23,8 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | Dev machine, local home: `status`, `logs` (no `--url`; they read this machine's home) | Verified | Verified | Unknown |
 | Dev machine: `lab flash`, `lab forward`, `lab console` | Verified | Implemented | `lab console`: Implemented. `lab flash` and `lab forward`: Unknown |
 | Dev machine: `lab lease`, `lab power` | Verified | Unknown | Unknown |
-| Local run: `hillab run` | Verified | Verified for the test suite and Zephyr builds. The emulated run: Implemented | Not supported. `hillab run` refuses. Use WSL2 (Unknown) |
-| Coordinator: `hillab daemon` | Verified | Verified | Not supported. Run it on Linux or macOS. WSL2: Unknown |
+| Local run: `hil run` (`hil` is an alias for `hillab`) | Verified | Verified for the test suite and Zephyr builds. The emulated run: Implemented | Not supported. `hil run` refuses. Use WSL2 (Unknown) |
+| Coordinator: `hil daemon` | Verified | Verified | Not supported. Run it on Linux or macOS. WSL2: Unknown |
 | Agent, stations only | Verified | Implemented | Verified |
 | Bench host with boards | Verified | Implemented | Verified on one laptop |
 | Worker: `--builds`, `--runs`, `--sandbox` | Verified | Implemented | Not supported |
@@ -38,9 +38,9 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | Role | What it was verified on |
 | --- | --- |
 | Linux, everything | Raspberry Pi 4 on Debian 13, Orange Pi 5, and an x86 Beelink mini PC as bench hosts; CI on Linux with Python 3.11 and 3.13 |
-| Linux, Level 1 Zephyr run | A fresh Ubuntu 24.04 container (4 CPUs, 8 GB) on an x86 host, Zephyr 4.5.0, SDK 1.0.1, west 1.5.0, hillab 0.18.1, on 2026-12-20: from nothing to a second green `hillab run --only emulated` in about 13 minutes (times in [Level 1](quickstart.md#how-long-it-takes)) |
-| Linux, Level 1 ESP-IDF build-only run | The same kind of container, ESP-IDF v6.1.1, the demo project, `hillab init --chip esp32c3` and `hillab run --builds-only`, on 2026-12-20: both builds passed, in about 11 and a half minutes from nothing to a second run |
-| macOS, coordinator and client | A MacBook on macOS 27 (Apple silicon) as coordinator, with a Raspberry Pi 4 running `hillab agent`; the test suite in CI on macOS |
+| Linux, Level 1 Zephyr run | A fresh Ubuntu 24.04 container (4 CPUs, 8 GB) on an x86 host, Zephyr 4.5.0, SDK 1.0.1, west 1.5.0, hillab 0.18.1, on 2026-12-20: from nothing to a second green `hil run --only emulated` in about 13 minutes (times in [Level 1](quickstart.md#how-long-it-takes)) |
+| Linux, Level 1 ESP-IDF build-only run | The same kind of container, ESP-IDF v6.1.1, the demo project, `hil init --chip esp32c3` and `hil run --builds-only`, on 2026-12-20: both builds passed, in about 11 and a half minutes from nothing to a second run |
+| macOS, coordinator and client | A MacBook on macOS 27 (Apple silicon) as coordinator, with a Raspberry Pi 4 running `hil agent`; the test suite in CI on macOS |
 | macOS, Zephyr builds | An nRF52840 DK blinky builds in about 8 s with Zephyr SDK 1.0.1 and Zephyr 4.5 |
 | macOS, USB hub power switching | uhubctl 2.6.0 on an Intel MacBook Pro on macOS 13, with a VIA VL817 hub |
 | Windows 11, agent and client | Windows 11 Pro 25H2 on a Lenovo laptop, with an nRF54L15 DK and an ESP32-C6, against a Linux coordinator; a CI job runs a set of test files on Windows |
@@ -82,7 +82,7 @@ On Windows, it needs WSL2, which is Unknown.
 
 - **Local run**, and the bench-host and agent rows.
 - Board tools and drivers: see [Linux](#linux), [macOS](#macos) and [Windows](#windows).
-- `hillab init` fills the inventory in from the boards it finds on Linux only. On macOS and
+- `hil init` fills the inventory in from the boards it finds on Linux only. On macOS and
   Windows it writes a template with `usb:CHANGE-ME` values.
 
 ### Level 3: A bench on your desk {#level-3}
@@ -115,7 +115,7 @@ On Windows, it needs WSL2, which is Unknown.
 
 ### Linux {#linux}
 
-The reference platform. Everything in the table above is Verified here. Board detection in `hillab init`
+The reference platform. Everything in the table above is Verified here. Board detection in `hil init`
 works only on Linux. Per-port power uses uhubctl.
 
 ### macOS {#macos}

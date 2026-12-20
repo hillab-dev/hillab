@@ -2,8 +2,8 @@
 
 Machines and CI talk to a coordinator with tokens. People log in instead, through GitHub or any
 OpenID Connect provider (Okta, Google, Keycloak, Authentik...), either in a browser or with
-`hillab login`. Logging in gives a person a session, and the roles in the coordinator's config
-decide what they may do with it.
+`hil login` (`hil` is an alias for `hillab`). Logging in gives a person a session, and the roles in
+the coordinator's config decide what they may do with it.
 
 Login is optional. Without `auth:` in the config, the Unix socket and tokens work as usual and
 there are no `/auth/` routes.
@@ -110,7 +110,7 @@ In a browser, open `<public_url>/auth/login`. If there are several providers, yo
 On the command line, log in from any machine, even over SSH:
 
 ```console
-$ hillab login --url https://ci.example.com
+$ hil login --url https://ci.example.com
 Open https://ci.example.com/auth/device?code=BCDF-GHJK
 and check that it shows the code BCDF-GHJK.
 Logged in to https://ci.example.com as github:alice until 2026-12-14T02:10:00.000Z.
@@ -125,18 +125,18 @@ another. The new session ends no later than the browser session that approved it
 
 The CLI keeps the session in `~/.config/hillab/credentials.json` (mode 0600), one per
 coordinator. If `HILLAB_TOKEN` is set, it takes precedence. `--url` must be `https://` or a
-loopback address. `hillab login` refuses plain `http://` to another machine before it sends
+loopback address. `hil login` refuses plain `http://` to another machine before it sends
 anything, because the answer carries the session.
 
 ```console
-$ hillab whoami --url https://ci.example.com
+$ hil whoami --url https://ci.example.com
 github:alice (person, until 2026-12-14T02:10:00.000Z)
-$ hillab whoami                      # this machine's daemon, over its Unix socket
+$ hil whoami                         # this machine's daemon, over its Unix socket
 local (alice)
-$ hillab logout                       # --all: every session of yours, everywhere
+$ hil logout                          # --all: every session of yours, everywhere
 ```
 
-`hillab logout` ends the session on the coordinator and forgets it locally. If the coordinator
+`hil logout` ends the session on the coordinator and forgets it locally. If the coordinator
 can't be reached, the CLI still forgets the session and tells you so. The session then ends when
 it expires.
 
@@ -246,16 +246,16 @@ To fix a wrong pin, remove its line from the file. An `id/` subject needs no pin
 | --- | --- |
 | Lifetime | Browser: 12 h, and 2 h without use. Command line: 12 h. Set them in `auth.session`. |
 | Storage | The coordinator keeps a hash of each session, never the session itself. |
-| Ending one | `hillab logout`, `logout --all`, or an admin's `hillab session revoke`. It stops working on the next request. If the audit log can't be written, the session is revoked anyway and the answer is an error saying the revocation isn't recorded. |
+| Ending one | `hil logout`, `logout --all`, or an admin's `hil session revoke`. It stops working on the next request. If the audit log can't be written, the session is revoked anyway and the answer is an error saying the revocation isn't recorded. |
 | Fresh login | Approving, overriding, secrets, tokens, sessions and the audit log need a login younger than `auth.fresh` (1 h). Otherwise: 401 "log in again". |
 | Browser | A `__Host-hl_session` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). Writes from a page need the `X-Hillab-CSRF` header (from `GET /auth/session`) and an `Origin` equal to `public_url`. |
 
 Admins can see and end everyone's sessions:
 
 ```console
-$ hillab session list --url https://ci.example.com
+$ hil session list --url https://ci.example.com
 s_01JF...  github:alice  web  until 2026-12-14T02:10:00.000Z  100.64.0.7  Mozilla/5.0 ...
-$ hillab session revoke s_01JF... --url https://ci.example.com
+$ hil session revoke s_01JF... --url https://ci.example.com
 ```
 
 Logins, failed logins, logouts, device approvals and revocations go to the audit log. No

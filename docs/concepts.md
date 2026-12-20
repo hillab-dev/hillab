@@ -54,7 +54,8 @@ several simulated nodes talking over a simulated radio or network, describes the
 ## Runs, jobs and attempts
 
 A **run** is one execution of the plan for one commit and one event: a push, a pull request,
-a nightly schedule or a manual `hillab run`. Each event can select a different set of tests.
+a nightly schedule or a manual `hil run` (`hil` is an alias for `hillab`). Each event can select a
+different set of tests.
 
 A run is made of **jobs**. A job is a build, or one variant of one test on one target. Jobs run
 in parallel wherever stations and workers allow.
@@ -102,7 +103,7 @@ A run's outcome follows from that:
 
 An `incomplete` run is published to your forge as **pending**, never green and never red. A lab
 problem can't block a merge by turning a PR red, and untested code can't slip through as
-passed. Re-run it, or, if you're sure, `hillab override` it with a reason. An override is only
+passed. Re-run it, or, if you're sure, `hil override` it with a reason. An override is only
 allowed when every failure has a station diagnosis.
 
 ## Keeping the lab healthy
@@ -110,7 +111,7 @@ allowed when every failure has a station diagnosis.
 A station that fails with a station diagnosis becomes `suspect` and runs its **canary**: HIL
 Lab flashes the station's known-good image and expects a banner from it. If the canary passes,
 the station goes back to `ready`. If it fails, or the station keeps failing, it's `quarantined`
-and taken out of scheduling until someone fixes it and runs `hillab lab requalify`. An operator
+and taken out of scheduling until someone fixes it and runs `hil lab requalify`. An operator
 can also drain a station on purpose, for maintenance. The
 [inventory format](inventory-format.md#station-states) lists every state.
 
@@ -123,7 +124,9 @@ can also drain a station on purpose, for maintenance. The
 A board doesn't have to fail a job to be noticed. While a station is idle, its agent checks every
 few seconds that the board's serial ports and probe are still on USB, if the board should be
 there: a board whose power HIL Lab switched off after its last job is meant to be off USB, and
-a board whose power state can't be read isn't checked. A board missing for 15 seconds
+a board whose power state can't be read isn't checked. A board with no power driver is always
+checked; one with a power driver only when the driver can say the power is on, which today is
+`uhubctl` on Linux. A board missing for 15 seconds
 ([`health.board_check`](config-format.md), `null` to turn the check off) makes its station
 `suspect`, with "board not on USB" and what's missing. Its canary waits for the board, and once
 the board is back and the canary passes, the station is `ready` again. Probes are checked by
@@ -143,12 +146,16 @@ hub, and the hubs above it, from its location), and the inventory can name what 
 see, such as a passive hub. A diagnosis can name the **equipment** at fault, and then it counts
 against that piece, not the board:
 
-- A fault a driver traces to the piece itself, such as `uhubctl` hanging on a hub
-  (`hub_stuck`), makes the piece `suspect`. A second one quarantines it. A fault on one port of
-  a hub counts against the hub when another port of that hub had one shortly before.
-- The same station fault, with the same code, on two stations behind one piece within ten
-  minutes is charged to the piece, and it's quarantined at once. The first station's fault is
-  taken back.
+- A fault a driver traces to the piece itself makes the piece `suspect`, and a second one
+  quarantines it. `uhubctl` hanging on a port (`hub_stuck`) is charged to that hub port; a fault
+  on one port of a hub counts against the hub when another port of that hub had one within
+  [`health.equipment_window`](config-format.md) (ten minutes).
+- A `suspect` piece holds nothing: its stations still take jobs, and a job or canary that gets
+  through it returns it to `ready` and clears its faults.
+- The same bench fault (a fault in what connects a board, such as `tool_timeout`, not a board
+  fault such as `flash_failed`), with the same code, from jobs on two stations behind one piece
+  within `health.equipment_window` is charged to the piece, and it's quarantined at once. The
+  first station's fault is taken back.
 - A hub that drops off USB (its cable pulled, its power lost) is charged with `hub_gone`. A
   station fault behind it within 15 seconds either way, such as a flash that failed as the hub
   went, is the hub's too: it doesn't count against the board, and isn't charged a second time.
@@ -156,10 +163,12 @@ against that piece, not the board:
   their own state and health, but get no jobs and no canaries.
 
 A piece comes back when its check passes (for a hub, `uhubctl` can read it again) and then a
-canary passes on each station behind it. For a hub this happens by itself: when the hub
-enumerates again after you replug it, HIL Lab notices and requalifies it.
-`hillab lab requalify <piece>` does the same by hand. `hillab lab equipment` shows the tree of
-equipment and the stations behind each piece.
+canary passes on one station per hub port behind it (stations without a canary, or busy ones,
+are skipped). A quarantined hub does this by itself on Linux: when it enumerates again after you
+replug it, HIL Lab notices and requalifies it. Anything else, a hub port, a drained piece or any
+piece on macOS, needs `hil lab requalify <piece>` (or `undrain`). `hil lab equipment`
+shows the tree of equipment and the stations behind each piece, and `hil lab show <piece>`
+its state and history.
 
 ## Measurements and history
 
@@ -176,21 +185,21 @@ and [history and the timeline](history.md).
 
 | Piece | What it does |
 | --- | --- |
-| **Coordinator** | `hillab daemon`. Holds the queue, schedules jobs onto stations, keeps the records and serves the API, report and dashboard |
+| **Coordinator** | `hil daemon`. Holds the queue, schedules jobs onto stations, keeps the records and serves the API, report and dashboard |
 | **Station** | A board, or a set of boards, plus the power switch, console and instruments wired to it, served by one host |
 | **Lab** | A group of stations, usually at one site, with an owner who decides who may use them |
-| **Agent** | `hillab agent` on a bench host. Serves that host's stations to the coordinator. It connects out to the coordinator, so a bench behind NAT or a firewall needs no inbound access |
-| **Worker** | `hillab worker`. Optional: runs builds, simulations and test code for the coordinator, with untrusted code in a rootless container |
+| **Agent** | `hil agent` on a bench host. Serves that host's stations to the coordinator. It connects out to the coordinator, so a bench behind NAT or a firewall needs no inbound access |
+| **Worker** | `hil worker`. Optional: runs builds, simulations and test code for the coordinator, with untrusted code in a rootless container |
 
-The smallest setup is one machine running `hillab daemon` with boards plugged into it. The
+The smallest setup is one machine running `hil daemon` with boards plugged into it. The
 same pieces scale to several bench hosts in different places
 ([remote stations and workers](remote-agent.md)) and a coordinator run as a service
 ([deploying a coordinator](deploying.md)).
 
 You can drive HIL Lab from:
 
-- **The command line**, with `hillab run` on your own machine. See [commands](commands.md).
-- **The CI you already have.** A CI job runs `hillab submit` and waits for the result. See
+- **The command line**, with `hil run` on your own machine. See [commands](commands.md).
+- **The CI you already have.** A CI job runs `hil submit` and waits for the result. See
   [running from your CI](ci-submit.md).
 - **The daemon itself**, which can poll your repo or take webhooks, then post commit statuses
   and a PR comment.

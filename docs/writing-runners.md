@@ -15,8 +15,9 @@ to `$HILLAB_OUT`, and optionally measurements to `$HILLAB_OUT/measurements.json`
 runs under the `pytest` runner. See [plan format](plan-format.md#tests).
 
 Write a runner when your framework reports results some other way, such as TAP or its own log,
-or when you want what a runner gives: settings that `hillab check` checks, cases and
-measurements read from the framework's own output, and diagnoses with codes of your own.
+or when you want what a runner gives: settings that `hil check` (`hil` is an alias for `hillab`)
+checks, cases and measurements read from the framework's own output, and diagnoses with codes of
+your own.
 
 ## An example: a command that prints TAP
 
@@ -98,13 +99,13 @@ HIL Lab makes one instance of the class and reads these attributes from it:
 | --- | --- |
 | `name` | The name a plan uses in `runner:`. The same as its entry point's name: lower case letters, digits, `-` and `_`, starting with a letter |
 | `needs_station` | `True`: the variant's [provider](writing-providers.md) opens the attempt's station, or its QEMU or simulated nodes, and HIL Lab passes the handle to `run()`. `False`: `station` is `None` and the runner reaches what it needs itself. It may be a method that takes the attempt spec and returns either |
-| `needs_entry` | `True`: a test that uses this runner must set `entry`. `hillab check` reports one that doesn't |
+| `needs_entry` | `True`: a test that uses this runner must set `entry`. `hil check` reports one that doesn't |
 | `Settings` | Optional. A pydantic model of the settings a test may give in `with:` (see [Settings](#settings)) |
 | `api` | Optional. The runner API version the class was written for, 1 if it doesn't say (see [the API version](extending.md#the-api-version)) |
 | `run(spec, station, record)` | Runs the attempt and returns the record |
 
 A class that registers under a name it doesn't have, that has no `run()`, or that asks for an API
-version this HIL Lab doesn't support isn't loaded. The log and `hillab extensions` say why.
+version this HIL Lab doesn't support isn't loaded. The log and `hil extensions` say why.
 
 ## `run()`
 
@@ -127,7 +128,7 @@ measurements and diagnoses as your framework reports them, and return it. HIL La
 duration and collects every file under `<attempt_dir>/attachments/` as an attachment.
 
 The runner runs where the attempt runs: in a process of its own on the coordinator (or on your
-machine under `hillab run`), or on a worker. The test's `timeout` applies to the whole attempt.
+machine under `hil run`), or on a worker. The test's `timeout` applies to the whole attempt.
 When it runs out, HIL Lab stops the process and records the attempt `failed` with `timeout`.
 
 ## Settings
@@ -143,11 +144,11 @@ class TapSettings(BaseModel):
 ```
 
 Read them in `run()` with `spec.settings_as(self.Settings)`, which returns an instance of your
-model with your defaults filled in. `hillab check` reports a test's bad `with:` as
+model with your defaults filled in. `hil check` reports a test's bad `with:` as
 `runner_settings`, naming the test, the runner and the setting. A runner without `Settings` takes
 no settings, so any `with:` is an error for it.
 [Settings in a plan](extending.md#settings-in-a-plan-with) has the rules every kind shares: what
-`hillab check` refuses, the JSON the settings travel as, and the second check, with
+`hil check` refuses, the JSON the settings travel as, and the second check, with
 `bad_settings`, on the machine that runs the attempt.
 
 ## Errors and blame
@@ -176,15 +177,15 @@ tap = "my_runners:TapRunner"
 ```
 
 Install the package into HIL Lab's own environment wherever plans are checked and tests run:
-your own machine for `hillab check` and `hillab run`, the coordinator, and every worker that takes
+your own machine for `hil check` and `hil run`, the coordinator, and every worker that takes
 test jobs. [Install](install.md#packages-your-tests-and-extensions-use) shows how.
-`hillab check` reports a runner that isn't installed as `unknown_runner`, and an attempt on a
+`hil check` reports a runner that isn't installed as `unknown_runner`, and an attempt on a
 worker without it is `broken` with `unsupported_runner`.
 
 Then check a plan that uses it:
 
 ```sh
-hillab check
+hil check
 ```
 
 ## Testing a runner
@@ -194,6 +195,6 @@ Test the parts that read your framework's output on their own, with saved output
 `hillab.sched.attempt.base_record(spec)`. The TAP package's tests do this with a small shell
 script in place of a real test program.
 
-For a run through the whole scheduler, put the runner in a plan and run `hillab run`. A runner
+For a run through the whole scheduler, put the runner in a plan and run `hil run`. A runner
 with `needs_station = False` needs no build and no board, so a `native_sim` variant runs it on
 your own machine.

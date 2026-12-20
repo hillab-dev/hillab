@@ -1,7 +1,7 @@
 # Deploying a coordinator
 
-Run the coordinator, `hillab daemon`, as a long-lived service: from the container image or as a
-hardened system unit, with health checks, HTTPS and daily backups.
+Run the coordinator, `hil daemon` (`hil` is an alias for `hillab`), as a long-lived service: from
+the container image or as a hardened system unit, with health checks, HTTPS and daily backups.
 
 This setup is for a coordinator that runs no jobs itself. Its `config.yaml` sets
 `execution.local: false`, so jobs run on [workers](remote-agent.md) and stations are served by
@@ -37,12 +37,12 @@ own wheel (`hillab[postgres]`) and pushes it once that wheel is on PyPI. The tag
 | Runs | `tini -- hillab daemon --listen 0.0.0.0:8470` |
 | Health | `hillab health --ready` (the Unix socket in the home) |
 
-Any `hillab` command runs in it: the arguments you pass replace `daemon --listen ...`.
+Any `hil` command runs in it: the arguments you pass replace `daemon --listen ...`.
 
 ```sh
 sudo chown 10001:10001 /etc/hillab/index_url && sudo chmod 600 /etc/hillab/index_url
 docker volume create hillab
-docker run -d --name hillab --restart unless-stopped \
+docker run -d --name hil --restart unless-stopped \
   -v hillab:/var/lib/hillab \
   -p 127.0.0.1:8470:8470 \
   -e HILLAB_INDEX_URL_FILE=/run/secrets/index_url \
@@ -206,7 +206,7 @@ messages.
 | `index` | `SELECT 1` on the index failed or took more than 2 s |
 | `audit` | The audit log is on but can't be written (full disk, wrong owner) |
 
-`hillab health` asks over the Unix socket and exits 0 or 1. `--ready` asks `/readyz` instead,
+`hil health` asks over the Unix socket and exits 0 or 1. `--ready` asks `/readyz` instead,
 and `--url https://ci.example.com` asks another coordinator and prints the answer.
 
 ## HTTPS and webhooks
@@ -264,7 +264,7 @@ Then point everything at the proxy's address, `https://ci.example.com`:
 
 * `auth.public_url: https://ci.example.com`, if people [log in](identity.md).
 * `report.url: https://ci.example.com/report`, so statuses and messages link to the report.
-* `hillab submit --url`, `hillab mcp --url`, and agents' and workers' `--coordinator`. Agents
+* `hil submit --url`, `hil mcp --url`, and agents' and workers' `--coordinator`. Agents
   and workers on a private network can also keep using the plain listener.
 
 If the proxy runs on another host, set `FORWARDED_ALLOW_IPS` to its address in the daemon's
@@ -273,7 +273,7 @@ the proxy's ([security](security.md#the-audit-log)).
 
 The certificate can come from a public CA or from your organization's own CA. A public CA works
 for any name in DNS, even one that resolves only inside your network, if you use a DNS
-challenge. An internal CA works if the browsers and the machines that run `hillab login` trust
+challenge. An internal CA works if the browsers and the machines that run `hil login` trust
 it. An overlay network's built-in HTTPS is another option: Tailscale's
 `tailscale serve --bg 8470`, for example, gives the tailnet's members
 `https://<host>.<tailnet>.ts.net`. Nothing in HIL Lab depends on it.
@@ -328,7 +328,7 @@ polling wouldn't have started anyway.
 
 ### Exposing the whole API
 
-Some setups need the API itself on a public name: CI on the internet that runs `hillab submit`
+Some setups need the API itself on a public name: CI on the internet that runs `hil submit`
 (GitHub-hosted Actions, say), or developers working off your network. Every route then answers
 anyone. This is what a caller without a credential can reach.
 
@@ -359,7 +359,7 @@ Starting a login needs no credential, so when the table of pending logins is ful
 is dropped rather than new ones refused.
 
 Set `auth.public_url` to the public name, or logins and the browser's CSRF check fail. Like
-every device flow, the device login (`hillab login`) can be used for phishing: someone starts a
+every device flow, the device login (`hil login`) can be used for phishing: someone starts a
 login and sends you its link. The approval page says to approve only a code you just saw in your
 own terminal. Tell your users the same.
 
@@ -370,17 +370,17 @@ certificate: `sudo tailscale funnel --bg 8470`. To go back to the tailnet only, 
 
 ## Backups {#backups}
 
-`hillab backup` takes everything the home must keep while the daemon runs, and `hillab restore`
+`hil backup` takes everything the home must keep while the daemon runs, and `hil restore`
 puts it back into an empty home and index. [Storage and backups](storage.md) covers both, along
 with a daily backup timer for the system unit, restoring with the unit's user and environment or
 in a container, and how to practise a restore.
 
-In a container, take a backup with `docker exec hillab hillab backup -o - > hl.tgz`, and
+In a container, take a backup with `docker exec hillab hil backup -o - > hl.tgz`, and
 restore by running the same image with the same volume and environment
 ([restore](storage.md#restore)).
 
 ## Next
 
-[Level 4](level-4-ci.md) points your CI at this coordinator with `hillab submit`.
+[Level 4](level-4-ci.md) points your CI at this coordinator with `hil submit`.
 [Level 5](level-5-team-lab.md) adds labs, roles, secrets and an audit log for a shared one. The
 whole map is on [Your path](levels.md).

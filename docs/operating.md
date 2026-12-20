@@ -12,25 +12,25 @@ with [building a bench](bench-guide.md). Other topics have pages of their own:
 
 ## What runs where {#what-runs-where}
 
-The daemon, `hillab daemon`, runs on one machine, the coordinator. It polls your repos, queues
-runs, builds, runs host and QEMU tests, schedules hardware jobs on stations, writes the results
-and the report, and posts commit statuses and chat messages. There is one daemon per home
-directory.
+The daemon, `hil daemon` (`hil` is an alias for `hillab`), runs on one machine, the coordinator. It
+polls your repos, queues runs, builds, runs host and QEMU tests, schedules hardware jobs on
+stations, writes the results and the report, and posts commit statuses and chat messages. There is
+one daemon per home directory.
 
 Stations are either local to the daemon (listed in its inventory) or served by an agent,
-`hillab agent`, on a bench host elsewhere on the network. Workers, `hillab worker`, can take
+`hil agent`, on a bench host elsewhere on the network. Workers, `hil worker`, can take
 test code, simulations and builds off the coordinator. Both are covered in
 [remote stations and workers](remote-agent.md).
 
-The CLI and `hillab mcp` on the coordinator talk to the daemon over its Unix socket. CI, other
+The CLI and `hil mcp` on the coordinator talk to the daemon over its Unix socket. CI, other
 machines, agents and workers use the TCP API with a token.
 
 ## Make a repo run continuously
 
-First get the repo passing `hillab run` on the bench host. The [quickstart](quickstart.md) and
+First get the repo passing `hil run` on the bench host. The [quickstart](quickstart.md) and
 [Level 2](level-2-first-board.md) walk through it, [Level 3](level-3-desk-bench.md) builds the
 bench, and [building a bench](bench-guide.md) sets up the host, the boards and USB power
-switching. Then list the repo under `repos:` in `<home>/config.yaml` and start `hillab daemon`.
+switching. Then list the repo under `repos:` in `<home>/config.yaml` and start `hil daemon`.
 The daemon polls the repo, so it needs no inbound access.
 
 A few more lines of `config.yaml` connect it to the rest of your tools:
@@ -43,7 +43,7 @@ A few more lines of `config.yaml` connect it to the rest of your tools:
   ([chat rooms](#chat-rooms)).
 * `report.url`, if you serve `<home>/report` with any static file server, makes statuses and
   messages link to the run ([the report](#the-report)).
-* `api.listen` and a token from `hillab token create` let your CI start runs
+* `api.listen` and a token from `hil token create` let your CI start runs
   ([running from your CI](ci-submit.md)).
 
 ```yaml
@@ -69,35 +69,35 @@ finish their station teardown first.
 
 If your jobs run on workers and your stations on agents, the coordinator can run from the
 container image or as a hardened system unit instead. [Deploying a coordinator](deploying.md)
-covers both, along with the health checks `/healthz`, `/readyz` and `hillab health`.
+covers both, along with the health checks `/healthz`, `/readyz` and `hil health`.
 
 ## Day to day
 
-`hillab status`, `hillab lab list`, the [dashboard](dashboard.md) and the report show what the
+`hil status`, `hil lab list`, the [dashboard](dashboard.md) and the report show what the
 daemon is doing.
 
 A run ends `failed` when the code or the test is wrong, and `incomplete` when the lab is: a
 broken board, a flaky cable. An incomplete run stays pending on the forge. It never shows green.
 
-When the lab blocks a run you need merged, `hillab override <run-id> --reason "..."` publishes
+When the lab blocks a run you need merged, `hil override <run-id> --reason "..."` publishes
 it as a success under your name. HIL Lab allows it only when every failed or broken job has
 station diagnoses alone. It refuses if a job has a code or test diagnosis or none at all, if a
 job was cancelled, or if a ROM or RAM gate failed.
 
-To mark a known problem, run `hillab triage link <diagnosis-code-or-test> <issue-url>`. Reports
+To mark a known problem, run `hil triage link <diagnosis-code-or-test> <issue-url>`. Reports
 and PR comments then show the link next to matching failures.
 
-`hillab repro <job-id>` rebuilds a failed job's commit and reruns it on the same station. It
+`hil repro <job-id>` rebuilds a failed job's commit and reruns it on the same station. It
 tells you whether the outcome repeated and whether the toolchain has changed since. A simulated
 job reruns with its original seed
 ([replay a run from its seed](simulation.md#replay-a-run-from-its-seed)).
 
-Before you unplug anything on the bench, run `hillab lab drain <station>`. The station finishes
-its current job first. `hillab lab lease <station>` gives you a Python shell with the board's
+Before you unplug anything on the bench, run `hil lab drain <station>`. The station finishes
+its current job first. `hil lab lease <station>` gives you a Python shell with the board's
 handle, and the scheduler stays off the station until you're done. From another machine, see
 [working from your laptop](remote-access.md).
 
-`hillab mcp` gives an AI assistant, such as Claude Code or an IDE assistant, tools to start runs,
+`hil mcp` gives an AI assistant, such as Claude Code or an IDE assistant, tools to start runs,
 wait for them, and read records and logs ([AI assistants](mcp.md)).
 
 With `pull_requests: true` on the repo and an `events.pr` in the plan, pull requests run too. A
@@ -107,7 +107,7 @@ PR from a fork, opened by someone without write access, waits until you comment
 ### Quarantine and requalify
 
 A station that keeps failing is quarantined, and the daemon announces it if `notify` is set. Fix
-the station, then run `hillab lab requalify <station>`. Requalifying runs the canary
+the station, then run `hil lab requalify <station>`. Requalifying runs the canary
 `health.requalify_cycles` times (3 by default). When every cycle passes, the station is `ready`
 again and its fault rate starts over from zero. [Station states](inventory-format.md#station-states)
 says what moves a station between states.
@@ -115,19 +115,21 @@ says what moves a station between states.
 ### Shared equipment
 
 When a hub or a power plug that several stations share is at fault, it's quarantined instead
-of its boards (see [shared equipment](concepts.md#shared-equipment)). `hillab daemon status`
-lists the equipment that isn't ready and the stations on hold behind it, and the daemon sends
+of its boards (see [shared equipment](concepts.md#shared-equipment)). `hil daemon status`
+lists the equipment that isn't ready and the stations behind it (on hold only when the piece is
+quarantined or drained; a `suspect` piece's stations still take jobs), and the daemon sends
 one `equipment_quarantined` message to rooms that listen for it or for `quarantined`.
 
-A hub usually comes back by itself: replug it (or its upstream cable), and once it enumerates
-again the daemon checks it and runs a canary on each station behind it. To requalify a piece by
+A quarantined hub usually comes back by itself on Linux: replug it (or its upstream cable), and
+once it enumerates again the daemon checks it and runs a canary on one station per port behind
+it. A hub port, a hub on a Mac, or a piece you drained needs a command. To requalify a piece by
 hand, or to take it out for maintenance:
 
 ```sh
-hillab lab equipment                           # the tree, with ids
-hillab lab requalify bench-pi/hub:1-1.2        # its check, then a canary per station
-hillab lab drain bench-pi/hub:1-1.2 --reason "rewiring"
-hillab lab undrain bench-pi/hub:1-1.2
+hil lab equipment                           # the tree, with ids
+hil lab requalify bench-pi/hub:1-1.2        # its check, then a canary per port
+hil lab drain bench-pi/hub:1-1.2 --reason "rewiring"
+hil lab undrain bench-pi/hub:1-1.2
 ```
 
 `health.equipment_min_stations` (2) and `health.equipment_window` (`10m`) set when the same
@@ -170,7 +172,7 @@ notify:
 ### The report {#the-report}
 
 With `report.auto`, the default, the daemon regenerates the static report in `<home>/report`
-after every run. You can also run `hillab report` yourself. It has these pages:
+after every run. You can also run `hil report` yourself. It has these pages:
 
 * Runs: each run's jobs, gates, failure categories, size deltas and traces.
 * Tests: one page per test, variant, target and project, over the last `report.history` runs.
@@ -191,11 +193,11 @@ after every run. You can also run `hillab report` yourself. It has these pages:
 
 The report is the operator's view, and it shows everything, unfiltered. Serve it only to people
 who may see every project. For a soak's tally, a time window or one project's view, use
-`hillab history` and `hillab timeline`, or the API's `/tests` and `/timeline`. Those show each
+`hil history` and `hil timeline`, or the API's `/tests` and `/timeline`. Those show each
 caller only what it may see ([history](history.md)). The live [dashboard](dashboard.md) is
 served from the API listener.
 
-For CI systems that read JUnit XML, `hillab report --format junit` writes one run's results in
+For CI systems that read JUnit XML, `hil report --format junit` writes one run's results in
 that format ([JUnit XML](ci-submit.md#junit)).
 
 ## The home directory
@@ -252,19 +254,19 @@ login session; [deploying](deploying.md#exposing-the-whole-api) lists the few ro
 answer without one.
 
 ```sh
-hillab token create ci --scope submit --scope read   # the secret is printed once
-hillab token list
-hillab token revoke <id-or-name>
+hil token create ci --scope submit --scope read      # the secret is printed once
+hil token list
+hil token revoke <id-or-name>
 ```
 
 Tokens are stored hashed in `<home>/tokens.json`. Each has one or more scopes:
 
 | Scope | For |
 | --- | --- |
-| `read` | Runs, jobs, records, consoles, stations, leases, history and status: dashboards, and `hillab mcp` reading results |
+| `read` | Runs, jobs, records, consoles, stations, leases, history and status: dashboards, and `hil mcp` reading results |
 | `submit` | CI starting runs (only of repos in `config.yaml`) and cancelling them |
 | `lab` | Leases, drain, requalify, repro, overrides, approvals |
-| `agent` | A bench host's `hillab agent` registering its stations, or a `hillab worker` |
+| `agent` | A bench host's `hil agent` registering its stations, or a `hil worker` |
 | `admin` | Everything, including the audit log, secrets, the store and shutting the daemon down |
 
 `--lab` restricts a token to one lab's stations, and `--project` to one project's runs
@@ -276,11 +278,11 @@ The listener speaks plain HTTP. When anything reaches it from another host, keep
 `127.0.0.1` and put a TLS reverse proxy in front, mounted at the root of its own name.
 [HTTPS and webhooks](deploying.md#https-and-webhooks) has the Caddy and nginx configurations,
 and how to expose only `/hooks` to a forge on the internet. Clients then use the proxy's address
-as the daemon's URL: `hillab mcp --url`, agents' `--coordinator`, and CI's `hillab submit`.
+as the daemon's URL: `hil mcp --url`, agents' `--coordinator`, and CI's `hil submit`.
 
 ### Remote agents and workers
 
-Each bench host runs `hillab agent` with an `agent`-scope token. The agent dials out: it keeps
+Each bench host runs `hil agent` with an `agent`-scope token. The agent dials out: it keeps
 one WebSocket open to the coordinator's API, and the coordinator reaches it through that for
 flashing, consoles and meters. A bench host therefore needs no inbound port and can sit behind
 NAT.
@@ -308,7 +310,7 @@ The daemon records who did what (approvals, overrides, drains, tokens, leases, s
 
 ## Backups and the index
 
-`hillab backup` takes what the home must keep while the daemon runs, and `hillab restore` puts
+`hil backup` takes what the home must keep while the daemon runs, and `hil restore` puts
 it back. The index can always be rebuilt from the records, and can live in PostgreSQL. See
 [storage and backups](storage.md).
 
@@ -321,7 +323,7 @@ HIL Lab refuses an index a newer one wrote, so the only way back is a restore.
 === "uv"
 
     ```sh
-    hillab backup -o ~/hl-before-upgrade.tgz
+    hil backup -o ~/hl-before-upgrade.tgz
     systemctl --user stop hillab          # running jobs finish their teardown
     uv tool upgrade hillab                # then the same on each agent and worker
     systemctl --user start hillab
@@ -330,7 +332,7 @@ HIL Lab refuses an index a newer one wrote, so the only way back is a restore.
 === "pip"
 
     ```sh
-    hillab backup -o ~/hl-before-upgrade.tgz
+    hil backup -o ~/hl-before-upgrade.tgz
     systemctl --user stop hillab          # running jobs finish their teardown
     pipx upgrade hillab                   # then the same on each agent and worker
     systemctl --user start hillab
@@ -354,13 +356,13 @@ With the [system unit](deploying.md#a-system-service), upgrade `/opt/hillab` and
 
 With the [container image](deploying.md#the-image), pull the new tag and recreate the container
 on the same volume (`docker compose pull && docker compose up -d`). Either way, check
-`hillab health --ready` afterwards.
+`hil health --ready` afterwards.
 
-The daemon migrates the index's schema when the new version starts, and so do `hillab run`,
+The daemon migrates the index's schema when the new version starts, and so do `hil run`,
 `index rebuild` and other commands that write. Commands that only read (`status`, `history`,
 `report`, `store status`, `lab list` and so on) never migrate, because an older daemon may still
 be using the index. Run against an index older than themselves, they stop with "the index is
-older than this HIL Lab: restart the daemon (or run `hillab index rebuild`) to upgrade it". An
+older than this HIL Lab: restart the daemon (or run `hil index rebuild`) to upgrade it". An
 index written by a newer HIL Lab is refused rather than downgraded.
 
 Records carry a `schema_version`. Records written by 0.16 and later are version `2`; HIL Lab

@@ -23,8 +23,8 @@ A variant's `provider` says what opens the test's nodes:
 A provider can take settings of its own in `with:`, beside `provider:`. Of the four, only
 `bsim` has any: `sim_length`, the simulated time. Other packages can add providers, for
 simulators such as Renode or an Arm FVP. They are named in a plan the same way, and
-`hillab extensions` lists the ones installed. [Writing providers](writing-providers.md) shows
-how to write one.
+`hil extensions` (`hil` is an alias for `hillab`) lists the ones installed.
+[Writing providers](writing-providers.md) shows how to write one.
 
 Two examples cover it. Both have run on the reference bench, and no CI job runs them:
 
@@ -59,15 +59,15 @@ Where each provider runs, by host operating system:
 | `qemu` | Yes. Zephyr's SDK ships QEMU, and `HILLAB_QEMU_BIN` overrides the one it finds | Install QEMU with `brew install qemu`. No QEMU test run on a Mac is recorded | Not supported |
 | `lab` | On a bench host with the boards | On a Mac bench host. Boards plugged into a Mac haven't had a flash-and-run drill | Through a Windows agent, which runs the lab side only |
 
-`hillab run` refuses to start on Windows, and a coordinator and its workers don't run there, so
+`hil run` refuses to start on Windows, and a coordinator and its workers don't run there, so
 a Windows host runs no simulator. Only the lab side works there, through an agent.
 
 !!! warning "Windows: not yet verified"
     Running HIL Lab inside WSL2 should give you the Linux column, but nobody has tried it.
-    Docker Desktop doesn't help on Windows itself: `hillab run` refuses before it reaches a
+    Docker Desktop doesn't help on Windows itself: `hil run` refuses before it reaches a
     container engine.
 
-`hillab check` tells you when a test can't run where it would be placed, with `linux_only` or
+`hil check` tells you when a test can't run where it would be placed, with `linux_only` or
 `runtime_mismatch`.
 
 On a Linux host without a container, two things need setting up once: the network helper, for
@@ -89,13 +89,13 @@ one file. Do this once per host:
 
 ```sh
 sudo $(which hillab) netns install    # /usr/local/libexec/hillab/hillab-netns + profile
-hillab netns check                    # as yourself: builds and tears down a test network
+hil netns check                       # as yourself: builds and tears down a test network
 ```
 
 The helper only creates the namespace and waits; HIL Lab builds the network inside it. It runs
 with `/usr/bin/python3` (3.12 or later), and only the installing user's group may run it.
-`sudo hillab netns uninstall` removes the helper and the profile. Other Linux distributions
-allow unprivileged user namespaces and need no install; `hillab netns check` tells you so.
+`sudo hil netns uninstall` removes the helper and the profile. Other Linux distributions
+allow unprivileged user namespaces and need no install; `hil netns check` tells you so.
 Without either, these tests are `broken` with `network_setup_failed` and a hint to install the
 helper.
 
@@ -104,7 +104,7 @@ helper.
 When the plan names a Zephyr version, or the tests run in a container, HIL Lab builds BabbleSim
 itself ([runtimes](plan-format.md#runtimes), [environments](plan-format.md#environments)). The
 rest of this section is for the Zephyr HIL Lab finds on the host. There, BabbleSim has to be
-built on the host that runs the tests, and the daemon (or `hillab run`) started with
+built on the host that runs the tests, and the daemon (or `hil run`) started with
 `BSIM_OUT_PATH` pointing at it. Zephyr's `*_bsim` builds also need `BSIM_COMPONENTS_PATH`.
 
 In a west workspace, add `nrf_hw_models` and the `babblesim_*` projects to the manifest's
@@ -152,7 +152,7 @@ variant can add its own impairments, so one test can cover both a clean and a lo
 
 A test without `topology` has a single node called `dut`.
 
-`hillab check` refuses what HIL Lab doesn't run yet:
+`hil check` refuses what HIL Lab doesn't run yet:
 
 * **Several nodes on QEMU.** `qemu` runs one node. A topology with more nodes needs `native_sim`,
   `bsim`, `lab` or a provider from a package.
@@ -240,12 +240,12 @@ order) gets the seed plus `i`. On BabbleSim, the radio gets the seed itself and 
 plus `i + 1`. The same build with the same seed replays
 the same run.
 
-`hillab repro <job-id>` reruns a simulated job with its original seed and compares the two
+`hil repro <job-id>` reruns a simulated job with its original seed and compares the two
 records: artifact, seed, outcome, measurements and consoles, ignoring host timestamps. With
 `--exact`, the job counts as reproduced only if all of those match:
 
 ```sh
-hillab repro <job-id> --exact   # rerun with the original seed; the record must match
+hil repro <job-id> --exact      # rerun with the original seed; the record must match
 ```
 
 On BabbleSim and on `native_sim` without a network, a replay matches console for console, radio

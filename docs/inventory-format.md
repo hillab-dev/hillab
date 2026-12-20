@@ -101,7 +101,7 @@ do this for boards you are willing to lose.
 ### Forwarding ports
 
 A device can set `forward` to let the person holding a lease reach some of its TCP ports from
-their own machine with `hillab lab forward`:
+their own machine with `hil lab forward` (`hil` is an alias for `hillab`):
 
 ```yaml
 devices:
@@ -142,17 +142,17 @@ drivers come with HIL Lab:
 | any | [`fake`](#fake) | Tests of HIL Lab itself |
 
 Other packages can add more (see [writing drivers](writing-drivers.md)), and
-`hillab lab drivers` lists every driver installed on a host. A driver kept in a lab's own
+`hil lab drivers` lists every driver installed on a host. A driver kept in a lab's own
 repository can be named by its `module:Class` path until it is packaged.
 
 HIL Lab checks settings when the inventory loads, for the drivers installed on that host. A bad
 value or a missing setting stops the inventory from loading, and the error names the station,
 the driver and the setting. A setting the driver doesn't have is ignored with a warning in the
-agent's log and in `hillab lab check`. That lets you keep notes such as a hub port's `label`,
+agent's log and in `hil lab check`. That lets you keep notes such as a hub port's `label`,
 and still catch typos. A driver that takes `serial` gets the device's `serial` unless it sets
 its own.
 
-`hillab lab show` and `hillab lab check` name any experimental driver a station uses, and every
+`hil lab show` and `hil lab check` name any experimental driver a station uses, and every
 attempt that opens one records it.
 
 ### `uhubctl` {#uhubctl}
@@ -286,10 +286,16 @@ and attaches again after every flash, reset and power cycle. Output written befo
 stays in the channel's buffer. It lets go of the probe while the board is off and while a flash
 driver on the same probe runs. A probe that disappears mid-test (pulled, or its USB died) is
 `device_gone`, a station fault: the attempt is `broken`, and the station is suspect until its
-canary passes. An image with no RTT at all (built for a UART console) is `no_rtt_block`: the
-console never found a control block in the running firmware. The job is retried on another
-station and nothing counts against this one, but only images built with an RTT console can run
-on it.
+canary passes.
+
+Only images built with an RTT console can talk on this station. HIL Lab reads the image's ELF
+before placing a job: when it has symbols and no `_SEGGER_RTT` (the RTT control block), the job
+isn't placed on stations whose console is `rtt`, and if no other station matches it's
+`unschedulable`, saying why. An image it can't read that way (no ELF, or a stripped one) is placed
+as before. If it then runs here, the
+console never finds a control block and the attempt is `no_rtt_block`: the job is retried on
+another station, and it doesn't count against this one's health (the station is `suspect`
+until its canary passes, as after any station fault).
 
 J-Link probes need SEGGER's J-Link software, which pyOCD reaches through `pylink-square` (pyOCD
 installs it). J-Link software V10 or later needs pyOCD 0.47 or later, which `hillab[hardware]`
@@ -354,7 +360,7 @@ A `port` for a serial console or `esptool` can take any of these forms:
 | A pyserial URL | `socket://bench:4000`, `rfc2217://bench:4000` | A console on the network |
 
 Because `usb:` works the same on Linux and macOS, one inventory can move between hosts.
-`hillab lab check` shows what each port resolved to.
+`hil lab check` shows what each port resolved to.
 
 ## GPIO
 
@@ -455,17 +461,18 @@ stations:
 
 | Key | | |
 | --- | --- | --- |
-| `id` | required | `<kind>:<address>`. A driver's pieces use `hub:<location>`, `hub-port:<location>#<port>` and `plug:<host>`; your own pieces may use any kind |
+| `id` | required | `<kind>:<address>`. The `uhubctl` driver's pieces are `hub:<location>` and `hub-port:<location>#<port>`; the Shelly example's are `plug:<host>`. Your own pieces may use any kind of lower-case letters, digits and `-`, starting with a letter |
 | `name`, `label` | none | Shown with the piece |
 | `behind` | none | The piece this one depends on |
 | `stations` | `[]` | Stations behind it, beyond those its drivers report |
 
 A station's own `equipment:` list adds pieces it sits behind. Ids are local to the host. Across
-the lab, `hillab lab equipment` shows them prefixed with the agent that serves them, such as
+the lab, `hil lab equipment` shows them prefixed with the agent that serves them, such as
 `bench-pi/hub:1-1.2` (`local/` for stations wired to the coordinator).
 [Shared equipment](concepts.md#shared-equipment) says how faults are charged to a piece.
-`hillab lab check` warns when every station of one `board` sits behind one piece, since one
-fault there takes that board type out.
+`hil lab check` (without a station) warns when two or more stations of one `board` all sit
+behind one piece, since one fault there takes that board type out. It sees the stations the
+host it runs on serves, so run it on each bench host.
 
 ## Station states
 
@@ -505,7 +512,7 @@ device) or `bench` (power, hub, cable, tools). A `link` fault, where the station
 unreachable or stopping, counts against the agent instead, so a dropped network can't
 quarantine a healthy board.
 
-`hillab lab requalify <station>` runs `health.requalify_cycles` canary cycles. All of them must
+`hil lab requalify <station>` runs `health.requalify_cycles` canary cycles. All of them must
 pass to return the station to `ready`.
 
 After every job and lease, a station with a canary gets its known-good image written back
@@ -513,12 +520,12 @@ After every job and lease, a station with a canary gets its known-good image wri
 
 You can also take a station out of service by hand:
 
-- `hillab lab drain <station>` takes it out of scheduling (`drained`). A busy station finishes
-  its job or lease first. `hillab lab undrain` returns it.
-- `hillab lab forget <lab>/<station>` forgets a station you've taken out of its station file,
+- `hil lab drain <station>` takes it out of scheduling (`drained`). A busy station finishes
+  its job or lease first. `hil lab undrain` returns it.
+- `hil lab forget <lab>/<station>` forgets a station you've taken out of its station file,
   or whose agent no longer offers it. It leaves the station list and the report; its history
   and results stay. A station that's still in the inventory is refused.
-- `hillab lab lease` leases a station to a person (`leased`) until they exit, their `--for` time
+- `hil lab lease` leases a station to a person (`leased`) until they exit, their `--for` time
   runs out, or their shell stops sending heartbeats. With `--hold`, the lease stays open for
-  other commands, such as `hillab lab console`, to use (see
+  other commands, such as `hil lab console`, to use (see
   [working from your laptop](remote-access.md)).

@@ -1,7 +1,7 @@
 # HTTP API reference
 
-The coordinator's daemon serves this API on its Unix socket, `<home>/daemon.sock`. The CLI talks
-to it there, and needs no token.
+The coordinator's daemon serves this API on its Unix socket, `<home>/daemon.sock`. The CLI, `hil`
+(an alias for `hillab`), talks to it there, and needs no token.
 
 With `api.listen` set in `config.yaml`, the daemon also serves the API over TCP. There, each call
 needs `Authorization: Bearer <token>` with the scope listed for it, or a person's login session
@@ -83,7 +83,7 @@ Body: `SubmitRequest`
 | `repo` | string |  |  | Repo URL; over TCP one of the daemon's repos |
 | `requested_by` | string |  |  | Set from the token over TCP |
 | `station` | string |  |  |  |
-| `trigger` | `manual` \| `api` \| `hook` |  |  | hook: a git post-receive hook (hillab enqueue); over TCP always api |
+| `trigger` | `manual` \| `api` \| `hook` |  |  | hook: a git post-receive hook (hil enqueue); over TCP always api |
 
 `filters` (`FiltersIn`):
 
@@ -137,7 +137,7 @@ Returns 200: `RunEvents`.
 
 ### `GET /runs/{run_id}/export/{fmt}`
 
-A finished run's results in another format: the file that `hillab report --format <fmt>` writes, such as `junit` (JUnit XML), sent as an attachment. The whole run's: a token must see its project. 404 for a format no installed exporter has, 409 while the run is queued or running.
+A finished run's results in another format: the file that `hil report --format <fmt>` writes, such as `junit` (JUnit XML), sent as an attachment. The whole run's: a token must see its project. 404 for a format no installed exporter has, 409 while the run is queued or running.
 
 Scope: `read`.
 
@@ -265,7 +265,7 @@ Returns 201: object.
 
 ### `GET /equipment`
 
-Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as far as the token sees them.
+Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as far as the token sees them. In the routes below, write a piece's id with `~` for `/` and `%23` for `#`, such as `bench-pi~hub-port:1-1.2%234`.
 
 Scope: `read`.
 
@@ -343,7 +343,7 @@ Returns 200: list of object.
 
 ### `POST /leases`
 
-Lease a station to a person for interactive work (`hillab lab lease`).
+Lease a station to a person for interactive work (`hil lab lease`).
 
 Scope: `lab`.
 
@@ -560,7 +560,7 @@ Returns 200: object.
 
 ### `POST /submit`
 
-Start a run for a CI job (`hillab submit`): one of the coordinator's repos at a ref or commit. The coordinator sets the event, trigger and trust.
+Start a run for a CI job (`hil submit`): one of the coordinator's repos at a ref or commit. The coordinator sets the event, trigger and trust.
 
 Scope: `submit`.
 
@@ -684,7 +684,7 @@ Returns 200: object.
 
 ### `POST /agents/register`
 
-A `hillab agent` offers its stations; repeated every few seconds as its heartbeat. A token restricted to labs registers stations in those labs only.
+A `hil agent` offers its stations; repeated every few seconds as its heartbeat. A token restricted to labs registers stations in those labs only.
 
 Scope: `agent`.
 
@@ -713,7 +713,7 @@ Returns 200: object.
 
 ### `POST /agents/{name}/adopt`
 
-Bind an agent name to the token it registers with (`hillab agent adopt`; Unix socket only). A name the coordinator knows with no owner is refused to every token until then.
+Bind an agent name to the token it registers with (`hil agent adopt`; Unix socket only). A name the coordinator knows with no owner is refused to every token until then.
 
 Scope: `admin`.
 
@@ -725,13 +725,13 @@ Body: `AgentAdopt`
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `token` | string | yes |  | The token's name or id, as `hillab token list` shows it |
+| `token` | string | yes |  | The token's name or id, as `hil token list` shows it |
 
 Returns 200: object.
 
 ### `POST /agents/{name}/disown`
 
-Unbind an agent name from its token (`hillab agent disown`; Unix socket only).
+Unbind an agent name from its token (`hil agent disown`; Unix socket only).
 
 Scope: `admin`.
 

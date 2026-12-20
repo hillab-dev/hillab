@@ -14,8 +14,8 @@ audit:
 ```
 
 The rest of this page is about the `files` backend. A plug-in can send events elsewhere
-instead ([writing plug-ins](writing-plugins.md#audit-sinks)), but `hillab audit` and
-`hillab audit verify` read only the files.
+instead ([writing plug-ins](writing-plugins.md#audit-sinks)), but `hil audit` and `hil audit verify`
+(`hil` is an alias for `hillab`) read only the files.
 
 ## How it's stored
 
@@ -26,7 +26,7 @@ take turns through a lock.
 
 Each line's `prev` field is the SHA-256 of the line before it, and a month's first line chains to
 the previous month's last. When the daemon starts it checks the end of the log, and records
-`audit.chain_broken` if the log was cut or changed. `hillab audit verify` walks the whole chain
+`audit.chain_broken` if the log was cut or changed. `hil audit verify` walks the whole chain
 and exits 1 where it breaks. This catches an edited or truncated log. It can't stop the daemon's
 own Unix user from rewriting all of it; only a copy on another machine protects against that.
 
@@ -53,12 +53,12 @@ appended to, each copy just adds lines. [Backups](storage.md#backups) include th
 ## Reading it
 
 ```sh
-hillab audit --since 7d                    # the newest 100, as a table
-hillab audit --kind 'station.*' --lab bench
-hillab audit --actor github:alice --json   # or --jsonl: the lines as written
-hillab audit --run r_01JF...
-hillab audit verify
-hillab audit reconcile --since 30d
+hil audit --since 7d                       # the newest 100, as a table
+hil audit --kind 'station.*' --lab bench
+hil audit --actor github:alice --json      # or --jsonl: the lines as written
+hil audit --run r_01JF...
+hil audit verify
+hil audit reconcile --since 30d
 ```
 
 The filters are `--since` and `--until` (`7d`, `12h` or an ISO time), `--kind` (a kind or a
@@ -70,7 +70,7 @@ in can read their project's or lab's events if their role allows it
 
 ## Checking it against the results
 
-`hillab audit reconcile` checks the log against the results tree. It lists each mismatch and
+`hil audit reconcile` checks the log against the results tree. It lists each mismatch and
 exits 1 if it finds any. It checks:
 
 * Leases. Every attempt that held a station has a `lease.granted` and a `lease.released`, and
@@ -91,7 +91,7 @@ where the log starts.
 
 Some gaps have an explanation and are listed as notes, not mismatches: a run still running, a
 run lost by a restore or an index rebuild, a daemon that restarted while a run held a lease, and
-an in-process run (`hillab run` with no daemon) from before those were audited. `--json` gives
+an in-process run (`hil run` with no daemon) from before those were audited. `--json` gives
 the same as one document: `checked` (counts by rule), `mismatches` and `notes` (each with its
 rule, message and ids), and the window.
 

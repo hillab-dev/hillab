@@ -27,10 +27,28 @@ by name in `config.yaml` or on the command line:
 | `hillab.secret_stores` | Where secrets are kept | `secret_store.backend` |
 | `hillab.audit_sinks` | Where the audit log is written | `audit.backend` |
 | `hillab.mirrors` | Where the results store is copied offsite | `store.mirror.backend` |
-| `hillab.reporters` | A file format for one run's results, such as JUnit XML | `hillab report --format` |
+| `hillab.reporters` | A file format for one run's results, such as JUnit XML | `hil report --format` (`hil` is an alias for `hillab`) |
 
 [Writing plug-ins](writing-plugins.md#backends) describes what each of the first six needs. A
 reporter has a `name` and a `write(run, tree, out_dir)` method that returns the files it wrote.
+
+### Shared equipment
+
+[Shared equipment](concepts.md#shared-equipment) isn't a kind of its own: drivers and plug-ins
+take part in it through optional hooks, so a relay board, a power strip or a network switch can
+be blamed instead of the boards behind it.
+
+| Hook | On | What it does | Guide |
+| --- | --- | --- | --- |
+| `equipment(settings)` | a driver | Names the pieces a station sits behind | [Writing drivers](writing-drivers.md#shared-equipment) |
+| `equipment_check(piece_id, settings)` | a driver | Checks a piece without switching anything, when it's requalified | [Writing drivers](writing-drivers.md#shared-equipment) |
+| `equipment_seen(piece_id, settings)` | a driver | Says when a piece has gone or come back, so it can return by itself | [Writing drivers](writing-drivers.md#shared-equipment) |
+| `DriverError(..., equipment=...)` | a driver | Charges a fault to a piece instead of the board | [Writing drivers](writing-drivers.md#errors-and-blame) |
+| `powered(settings)` | a power driver | Says whether the board's power is on, so the idle board check can run | [Writing drivers](writing-drivers.md#is-the-board-switched-on) |
+| `equipment(piece, state, detail, stations)` | a plug-in's publisher | Hears when a piece changes state, for chat, a pager or a team dashboard | [Writing plug-ins](writing-plugins.md#hooks-every-plug-in-answers) |
+
+Pieces no driver can see, such as a passive hub, are named in the
+[inventory](inventory-format.md#equipment).
 
 ## How HIL Lab finds an extension
 
@@ -61,7 +79,7 @@ digits, `-` and `_`, starting with a letter.
 Each process reads a group the first time it needs it, and keeps what it found. An extension
 doesn't load if it fails to import, if it lacks what its group needs, if its name doesn't match,
 or if it asks for an [API version](#the-api-version) this HIL Lab doesn't support. HIL Lab logs
-why and carries on with the rest, and `hillab extensions` lists it with the reason. When two
+why and carries on with the rest, and `hil extensions` lists it with the reason. When two
 packages register the same name, one of them loads and the other is logged and ignored.
 
 ## Where to install it
@@ -73,13 +91,13 @@ machines need it depends on its kind:
 - A driver goes wherever the station is served: the agent's host for a remote station, or the
   coordinator for a station it serves itself.
 - A runner goes wherever plans are checked and its tests run: your own machine for
-  `hillab check`, the coordinator, and every worker that takes test jobs.
+  `hil check`, the coordinator, and every worker that takes test jobs.
 - A provider goes in the same places as a runner. The coordinator always needs it, since it
   plans runs from it.
 - A build system goes wherever plans are checked and built: your own machine, the coordinator,
-  and every worker that offers its builds (`hillab worker --builds <system>`).
+  and every worker that offers its builds (`hil worker --builds <system>`).
 - A plug-in goes on the coordinator, and on any machine that runs one of its commands:
-  `hillab login` on a laptop, or `hillab worker` on a worker.
+  `hil login` on a laptop, or `hil worker` on a worker.
 
 Restart a daemon, agent or worker after you install an extension, so it loads it.
 
@@ -99,7 +117,7 @@ Without `api`, the extension is taken to be written for version 1. The current v
 group is 1.
 
 When a change to HIL Lab would break extensions, the group's version goes up. If HIL Lab doesn't
-support an extension's version, the extension doesn't load. `hillab extensions` shows it with the
+support an extension's version, the extension doesn't load. `hil extensions` shows it with the
 version it asked for and the versions HIL Lab supports.
 
 ## Settings in a plan (`with:`)
@@ -107,7 +125,7 @@ version it asked for and the versions HIL Lab supports.
 Runners, providers and build systems take settings from the plan, in a `with:` beside the key
 that names them:
 
-| Kind | `with:` goes beside | `hillab check` reports errors as | Your code reads them from |
+| Kind | `with:` goes beside | `hil check` reports errors as | Your code reads them from |
 | --- | --- | --- | --- |
 | Runner | a test's `runner:` | `runner_settings` | `spec.settings_as(self.Settings)` in `run()` |
 | Provider | a variant's `provider:` | `provider_settings` | `ctx.settings` in `open()` |
@@ -134,7 +152,7 @@ class TapRunner:
     Settings = TapSettings
 ```
 
-`hillab check` checks each `with:` against the model, and each error names the test, variant or
+`hil check` checks each `with:` against the model, and each error names the test, variant or
 build, the extension and the setting (`with.todo: Input should be 'skip' or 'fail'`). These are
 errors:
 
@@ -144,7 +162,7 @@ errors:
 - any `with:` at all, for an extension without `Settings`.
 
 A setting left out gets the model's default, and your code gets an instance of the model with
-the defaults filled in. When the extension isn't installed where `hillab check` runs, the check
+the defaults filled in. When the extension isn't installed where `hil check` runs, the check
 reports the unknown name and leaves `with:` alone. A build with its own `command:` doesn't run
 its system, so a `with:` on it is a warning, `build_settings_unused`.
 
@@ -160,13 +178,13 @@ The plan's side of `with:` is in [plan format](plan-format.md#settings).
 
 ## Seeing what is installed
 
-`hillab extensions` lists every driver, runner, provider, build system, plug-in and backend
+`hil extensions` lists every driver, runner, provider, build system, plug-in and backend
 installed here. For each it shows its API version and where it comes from: a package and its
 version, or a module path. Drivers also show their maturity, and plug-ins show whether the
 home's `config.yaml` makes them active or off.
 
 ```sh
-hillab extensions
+hil extensions
 ```
 
 ```text
@@ -184,4 +202,4 @@ that aren't hooks are named too. `--json` gives the same in a versioned envelope
 whether each plug-in has `Settings` and whether `config.yaml` has an entry for it. `--home`
 checks another home's `config.yaml`.
 
-`hillab lab drivers` lists only the drivers, by slot, without their API version.
+`hil lab drivers` lists only the drivers, by slot, without their API version.

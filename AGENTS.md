@@ -32,6 +32,27 @@ Design assets live in `design/`:
   `docs/developing.md`; edit those at the source.
 - Tagline: "Continuous verification infrastructure for embedded systems."
 
+## Naming the CLI: `hil`, an alias for `hillab`
+
+The package is `hillab`, and installing it puts two commands on `PATH` that run the same CLI:
+`hillab` and its alias `hil` (`[project.scripts]` in `pyproject.toml`; CI checks both on Linux,
+macOS and Windows). In `docs/`, the README, CONTRIBUTING.md and `website/`:
+
+- Write `hil` for the command a person runs or copies: `hil run`, `hil lab check`, `hil --version`,
+  and in prose ("run `hil submit`").
+- On each page, at the first mention of the CLI, say once that it's an alias, for example
+  "`hil init` (`hil` is an alias for `hillab`)" or "use `hil`, an alias for `hillab`". Once per
+  page, not again further down. `tests/unit/test_docs_claims.py` fails a page that uses `hil`
+  without this, says it twice, or says it after the first mention.
+- Keep `hillab` where it names the package or something other than a typed command: `pip install
+  hillab`, `uvx hillab ...` and `pipx run hillab ...` (they take a package name: `uvx hil` would
+  fetch a different package), `uvx --from hillab hil ...`, the `hillab.*` modules and entry
+  points, paths (`/opt/hillab/bin/hillab`, `~/.local/share/hillab`), the system user, systemd
+  units, containers, the `hillab` runner and pytest fixture, and `hillab.yaml`.
+- Keep what files really contain: a Containerfile, systemd unit or MCP config that runs `hillab`
+  is quoted as it is. Quoted CLI output stays verbatim, `hillab` included.
+- `docs/api.md` is generated: change the docstrings in `src/hillab/api/` and regenerate.
+
 ## Design rules that are easy to break
 
 - Each status colour means one thing everywhere: red `failed` (your code), blue `broken` (the

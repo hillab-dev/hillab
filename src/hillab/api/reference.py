@@ -17,8 +17,8 @@ _DECISION = re.compile(
 INTRO = """\
 # HTTP API reference
 
-The coordinator's daemon serves this API on its Unix socket, `<home>/daemon.sock`. The CLI talks
-to it there, and needs no token.
+The coordinator's daemon serves this API on its Unix socket, `<home>/daemon.sock`. The CLI, `hil`
+(an alias for `hillab`), talks to it there, and needs no token.
 
 With `api.listen` set in `config.yaml`, the daemon also serves the API over TCP. There, each call
 needs `Authorization: Bearer <token>` with the scope listed for it, or a person's login session

@@ -13,10 +13,11 @@ which drives a Shelly smart plug as a power switch and a meter.
 
 Check the [drivers that come with HIL Lab](inventory-format.md#drivers) first: a USB hub's port
 switching, the common flash tools and probes, serial and RTT consoles, Linux GPIO, and two
-current meters. `hillab lab drivers` lists every driver installed on a host.
+current meters. `hil lab drivers` (`hil` is an alias for `hillab`) lists every driver installed on a
+host.
 
 A test can also talk to an instrument itself, from its own Python code. Write a driver when the
-station should own the device: then `hillab lab check` checks it, its failures carry a diagnosis
+station should own the device: then `hil lab check` checks it, its failures carry a diagnosis
 that blames the lab, and a test on a remote station reaches it through the agent.
 
 ## An example: a relay that switches power
@@ -83,12 +84,12 @@ HIL Lab reads these attributes from the class:
 | `diagnoses` | Optional. Whose fault each of its error codes is (see [Errors and blame](#errors-and-blame)) |
 | `Settings` | Optional. A pydantic model of its settings, instead of its constructor's arguments (see [Settings](#settings)) |
 | `api` | Optional. The driver API version the class was written for, 1 if it doesn't say (see [the API version](extending.md#the-api-version)) |
-| `usb_ids` | Optional. The USB devices it recognizes, for `hillab init` (see [USB devices](#usb-devices)) |
+| `usb_ids` | Optional. The USB devices it recognizes, for `hil init` (see [USB devices](#usb-devices)) |
 | `remote` | Optional, for an `instrument`. The methods a coordinator may call through an agent (see [Drivers behind an agent](#drivers-behind-an-agent)) |
 
 A class registered under a name that doesn't match its `slot` and `name`, one that asks for an
 API version this HIL Lab doesn't support, or one that gives one of HIL Lab's own error codes a
-different meaning doesn't load. The log and `hillab extensions` say why.
+different meaning doesn't load. The log and `hil extensions` say why.
 
 HIL Lab makes an instance for each device that names the driver, passing the device's settings
 to the constructor.
@@ -107,15 +108,15 @@ Besides the settings, HIL Lab passes these arguments, but only to a constructor 
 ### Maturity
 
 `maturity` is `proven` or `experimental`, and the default is `experimental`. Give the reason in
-`experimental_because`. `hillab lab show` and `hillab lab check` name experimental drivers, and
+`experimental_because`. `hil lab show` and `hil lab check` name experimental drivers, and
 every attempt that opens one records it. Mark a driver `proven` once it has run on real hardware.
 
 ### Optional methods
 
 - `requires(settings)`, a classmethod, says what the host must have: a tool on `PATH`, device
   access (`serial`, `usb`, `probe`, `gpio`), or an OS. The scheduler uses it to place jobs, and
-  `hillab lab check` reports anything missing.
-- `self_check()` runs in `hillab lab check`. It returns a list of `(ok, message)` pairs.
+  `hil lab check` reports anything missing.
+- `self_check()` runs in `hil lab check`. It returns a list of `(ok, message)` pairs.
 - A flash driver can have a classmethod `files(files)` that returns the image files it reads,
   so a remote flash uploads only those.
 - A flash or console driver can have `shell_transport()`, which returns its own way to a Linux
@@ -128,7 +129,7 @@ every attempt that opens one records it. Mark a driver `proven` once it has run 
 
 ### USB devices
 
-`usb_ids` lists the USB devices the driver recognizes, so `hillab init` can find them. Each
+`usb_ids` lists the USB devices the driver recognizes, so `hil init` can find them. Each
 entry is `(vendor, product, family)`, with the IDs as four hex digits:
 
 ```python
@@ -143,9 +144,9 @@ class MyProbeFlash:
 
 - `product` is `None` to match any product of the vendor. An entry with the product wins over
   one without.
-- `family` is the board family `hillab init` writes a station for, `nrf` or `esp32`. Use
+- `family` is the board family `hil init` writes a station for, `nrf` or `esp32`. Use
   `None` for any other device.
-- Each entry that names a product also goes into the udev rule `hillab init` prints, so the
+- Each entry that names a product also goes into the udev rule `hil init` prints, so the
   `dialout` group can open the device. An entry for a whole vendor doesn't, because that would
   open too much.
 
@@ -224,7 +225,7 @@ from hillab.station.drivers.base import DriverError, EquipmentRef
 class RelayPower:
     @staticmethod
     def equipment(settings):
-        """What this station sits behind: one piece per board, nearest last."""
+        """What this station sits behind; `behind` links them into a chain."""
         return [EquipmentRef("relay", settings["host"], name="Relay board")]
 
     @staticmethod
@@ -251,6 +252,25 @@ class RelayPower:
 the id of the piece it depends on. Passing `equipment=` to a `DriverError` names the piece at
 fault, using the same id. Leave it out when you can't tell the piece from the board: HIL Lab
 still charges a piece when stations behind it fail the same way at about the same time.
+
+### Is the board switched on?
+
+A power driver can also say whether the board's power is on right now, without switching
+anything. HIL Lab's idle board check uses it: while a station is idle, a board that should be
+on USB and isn't makes the station `suspect`. Without this hook, a station whose power driver
+lacks it isn't checked at all, since a board HIL Lab switched off after a job is meant to be off
+USB:
+
+```python
+class RelayPower:
+    @staticmethod
+    def powered(settings):
+        """True when the board is powered, False when it's off, None when you can't tell."""
+        return _read_relay(settings["host"], settings["channel"])
+```
+
+Read the state cheaply: it's called every few seconds for each idle station. `uhubctl` reads the
+port's `disable` file in sysfs rather than asking the hub.
 
 ## Drivers behind an agent
 
@@ -290,8 +310,8 @@ that is the agent's host, and the coordinator doesn't need it. For a station the
 serves itself, install it on the coordinator. Then check it:
 
 ```sh
-hillab extensions         # lists it, with its package, version and API version
-hillab lab check          # opens it on every station that uses it
+hil extensions            # lists it, with its package, version and API version
+hil lab check             # opens it on every station that uses it
 ```
 
 Restart the agent after installing, so it reports the new drivers. A station that names a
@@ -318,6 +338,6 @@ A driver's tests can use these from HIL Lab:
 
 On a remote station, arguments and results cross the network as JSON, so check that what your
 methods take and return survives `json.dumps` (a meter's `Series` has its own encoding). To try
-the whole path through an agent, serve a test inventory with `hillab agent` (see
-[remote stations and workers](remote-agent.md)) and run `hillab lab check` on the coordinator.
+the whole path through an agent, serve a test inventory with `hil agent` (see
+[remote stations and workers](remote-agent.md)) and run `hil lab check` on the coordinator.
 It opens each station through its agent and runs your `self_check()`.

@@ -57,7 +57,8 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
     @r.get("/equipment", response_model=list[EquipmentOut])
     def equipment(token: Principal = read) -> list[EquipmentOut]:
         """Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as
-        far as the token sees them."""
+        far as the token sees them. In the routes below, write a piece's id with `~` for `/` and
+        `%23` for `#`, such as `bench-pi~hub-port:1-1.2%234`."""
         from hillab.sched.equipment import of_daemon, status
 
         out = []
@@ -221,7 +222,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
 
     @r.post("/leases", status_code=201)
     def lease_start(body: LeaseRequest, token: Principal = lease_scope) -> dict[str, Any]:
-        """Lease a station to a person for interactive work (``hillab lab lease``)."""
+        """Lease a station to a person for interactive work (``hil lab lease``)."""
         from hillab.sched.operator import OperatorError
 
         inv = daemon.inventory.stations if daemon.inventory is not None else []

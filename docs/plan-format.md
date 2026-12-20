@@ -3,8 +3,8 @@
 A plan, `hillab.yaml` at the root of your repository, tells HIL Lab what to build, which tests
 to run, what hardware they need, and which results decide whether a run passes. It describes the
 hardware by what it is (a board, a revision, a meter), never by lab, station or serial number, so
-the same plan runs on any lab that has matching boards. `hillab check` validates everything on
-this page and prints the jobs each event would run. The JSON Schema is
+the same plan runs on any lab that has matching boards. `hil check` (`hil` is an alias for `hillab`)
+validates everything on this page and prints the jobs each event would run. The JSON Schema is
 [`schemas/plan.schema.json`](https://github.com/hillab-dev/hillab/blob/main/schemas/plan.schema.json).
 
 ## An example
@@ -229,7 +229,7 @@ Each entry in `builds[]` produces one build job per target.
 Every build records three measurements in its `build` phase: `rom_bytes`, `ram_bytes` and
 `build_time`.
 
-`hillab check` reports a `system` that isn't installed where it runs, and lists the ones that
+`hil check` reports a `system` that isn't installed where it runs, and lists the ones that
 are:
 
 ```text
@@ -265,7 +265,7 @@ runner.
 | the build's `source` | `/hillab/src` |
 | the build directory | `/hillab/build` |
 
-This is what lets `hillab repro`, which rebuilds from a fresh checkout, compare artifacts byte
+This is what lets `hil repro`, which rebuilds from a fresh checkout, compare artifacts byte
 for byte. To point a debugger at your sources, add a substitution. In gdb, for example:
 `set substitute-path /hillab/src <your source>`, plus `/hillab/ws` for Zephyr's own sources.
 
@@ -300,7 +300,7 @@ names its own `runtime`. With `runtime: host` it runs the `kas` on `PATH`.
   and i.MX's boot image `imx-boot`.
 - A kas file with NXP's layers (meta-freescale, meta-imx) builds only on a machine
   whose owner accepted NXP's EULA, with `builds: {accept_licenses: [fsl-eula]}` in its
-  `config.yaml`. `hillab check` warns about it (`needs_license`). A plan can't accept a license
+  `config.yaml`. `hil check` warns about it (`needs_license`). A plan can't accept a license
   on the machine owner's behalf.
 - The record keeps the kas lock (`kas dump --lock`) as the attachment
   `kas.lock.yml`, its hash as `environment.kas.lock`, and each layer's commit as
@@ -317,7 +317,7 @@ names its own `runtime`. With `runtime: host` it runs the `kas` on `PATH`.
 | `id` | The test's id |
 | `build` | The build whose artifact the test uses. Required for `runner: hillab` without a `topology` |
 | `topology` | The topology whose nodes the test runs on. The nodes carry the builds (see [Topologies](#topologies)) |
-| `runner` | `hillab` (the test kit), `pytest` (see [pytest tests](#pytest-tests)), `twister` (native_sim), `command` (writes JUnit XML to `$HILLAB_OUT`), `ptest` (see [ptest tests](#ptest-tests)), `oeqa` (see [oeqa tests](#oeqa-tests)), or one an installed package adds. `hillab check` reports a runner that isn't installed |
+| `runner` | `hillab` (the test kit), `pytest` (see [pytest tests](#pytest-tests)), `twister` (native_sim), `command` (writes JUnit XML to `$HILLAB_OUT`), `ptest` (see [ptest tests](#ptest-tests)), `oeqa` (see [oeqa tests](#oeqa-tests)), or one an installed package adds. `hil check` reports a runner that isn't installed |
 | `with` | Settings for the runner, for a runner that takes them (see [Settings](#settings)) |
 | `entry` | For the test kit, `path/to/file.py:name`. For pytest, a file, a directory or a node id (`file.py::test_x`) |
 | `args` | Twister, pytest or `ptest-runner` arguments (`["-k", "not slow"]`), oeqa's suites (`TEST_SUITES`), or the command to run |
@@ -341,7 +341,7 @@ several, and events pick which ones run.
 
 | Key | Meaning |
 | --- | --- |
-| `provider` | `lab` (hardware), `qemu` (emulated), `native_sim` (a Zephyr `native_sim` build run as a process on the host; works with every runner), `bsim` (BabbleSim, see [BabbleSim nodes](#babblesim-nodes-bsim)), or one an installed package adds. `native_sim` and `bsim` need Linux, either a Linux host or a container runtime (see [Where jobs run](#where-jobs-run)). Elsewhere, a run refuses a `hillab` or `pytest` test on them before building, and `hillab check` warns. `hillab check` reports a provider that isn't installed (`unknown_provider`) |
+| `provider` | `lab` (hardware), `qemu` (emulated), `native_sim` (a Zephyr `native_sim` build run as a process on the host; works with every runner), `bsim` (BabbleSim, see [BabbleSim nodes](#babblesim-nodes-bsim)), or one an installed package adds. `native_sim` and `bsim` need Linux, either a Linux host or a container runtime (see [Where jobs run](#where-jobs-run)). Elsewhere, a run refuses a `hillab` or `pytest` test on them before building, and `hil check` warns. `hil check` reports a provider that isn't installed (`unknown_provider`) |
 | `with` | Settings for the provider, for a provider that takes them (see [Settings](#settings)) |
 | `target` | For `qemu` and `native_sim`, the target to run. For `lab`, it narrows the expansion |
 | `requires` | `lab` only. A selector (see [Selectors](#selectors)), or a list with one selector per topology role (`- { role: client, board: nrf52840dk }`) |
@@ -478,7 +478,7 @@ tests:
 A build system, runner or provider can take settings of its own. Give them in `with:`, beside
 the key that names it:
 
-| `with:` on | Beside | Built-ins that take settings | `hillab check` error |
+| `with:` on | Beside | Built-ins that take settings | `hil check` error |
 | --- | --- | --- | --- |
 | A build | `system:` | None | `build_settings` |
 | A test | `runner:` | None | `runner_settings` |
@@ -509,7 +509,7 @@ tests:
 Each extension defines its settings, so its own documentation lists them. The `tap` runner is
 [`examples/runner-tap`](https://github.com/hillab-dev/hillab/tree/main/examples/runner-tap).
 
-`hillab check` checks `with:` against the settings the extension declares. These are errors:
+`hil check` checks `with:` against the settings the extension declares. These are errors:
 
 - a setting it doesn't have, which is often a typo
   (`with.fiel: not a setting (settings: file, todo)`);
@@ -520,7 +520,7 @@ Each extension defines its settings, so its own documentation lists them. The `t
   except `bsim`.
 
 Each error names the build or test (and variant), the extension and the setting, and points at
-its line in the plan. With `todo: maybe` on the `tap` test, `hillab check` prints something like:
+its line in the plan. With `todo: maybe` on the `tap` test, `hil check` prints something like:
 
 ```text
 hillab.yaml:7: error: test 'selftest': runner 'tap': with.todo: Input should be 'skip' or 'fail' [runner_settings]
@@ -529,9 +529,9 @@ hillab.yaml:7: error: test 'selftest': runner 'tap': with.todo: Input should be 
 Other rules:
 
 - A setting left out gets the extension's default.
-- When the extension isn't installed where you run `hillab check`, the check reports it as
+- When the extension isn't installed where you run `hil check`, the check reports it as
   unknown and leaves `with:` alone.
-- A build with its own `command` doesn't run its build system, so `hillab check` warns that its
+- A build with its own `command` doesn't run its build system, so `hil check` warns that its
   `with:` is unused (`build_settings_unused`).
 - `bsim`'s `sim_length` can also be set on the variant itself, as older plans do. Set it in one
   place or the other.
@@ -572,7 +572,7 @@ tests:
 | --- | --- |
 | `nodes` | One or more `{ role, build }`. Roles are unique. A test's jobs run on the targets that every node's build shares. A per-node `provider` is reserved for topologies that mix providers, which HIL Lab doesn't run |
 | `medium.kind` | `ip`, `ethernet` or `ble`, at most one per topology. The schema refuses other media |
-| `medium.services` | Reserved for helper services on the network, such as an echo server or a broker. `hillab check` refuses it: run a helper with `network.run()`, or as a node |
+| `medium.services` | Reserved for helper services on the network, such as an echo server or a broker. `hil check` refuses it: run a helper with `network.run()`, or as a node |
 | `medium.impairments` | `{ link, delay, jitter, loss, duplicate, reorder, rate }`. `link` is two roles joined by `-` (`client-server`), or `*` for every link. Only an `ip` or `ethernet` medium takes impairments |
 
 A test without a `topology` gets an implicit one-node topology, `dut`, with the test's `build`.
@@ -591,7 +591,7 @@ that device's role in the inventory, and the record notes the topology in its `e
 
 A provider from a package says what it runs. One-node topologies run on every provider. Only the
 `hillab` and `pytest` runners address a topology's nodes, so a test with several nodes needs one
-of them. `hillab check` refuses a topology that its variant's provider or its runner can't run.
+of them. `hil check` refuses a topology that its variant's provider or its runner can't run.
 
 ### Several stations at once
 
@@ -613,7 +613,7 @@ Each node is the matching device of its station, flashed with its role's image
 (`node("central").image`) and logged as `console-<role>.log`. The record's `environment` lists
 the stations by role.
 
-- A role that no device matches stops the run at `hillab check` (`lab_no_target`).
+- A role that no device matches stops the run at `hil check` (`lab_no_target`).
 - Roles that can't each get a station of their own are `unschedulable`.
 - The canary, teardown and health accounting run per station. A station diagnosis on such an
   attempt counts against all of its stations, since the record doesn't say which board
@@ -755,14 +755,14 @@ known_issues:
 | --- | --- |
 | `test` | A test id, or `test::case` for a case in its results tree (`ptest::net/tcp-*`). Globs are allowed. With a case, every failing case of the job must match, so another failure in the same suite still counts |
 | `issue`, `owner` | Where the issue is tracked, and who is fixing it (both required) |
-| `expires` | Required, at most 90 days ahead. From the day after, the entry mutes nothing and the test gates again. `hillab check` warns a week before and again once it has expired |
+| `expires` | Required, at most 90 days ahead. From the day after, the entry mutes nothing and the test gates again. `hil check` warns a week before and again once it has expired |
 | `match` | Mute only failures whose message, code diagnoses or failing cases' messages contain this text |
 | `variant`, `target`, `station` | Narrow the entry to these (globs) |
 
 Only `failed` is muted. `broken` is the lab's fault and already counts separately. A muted
 failure is recorded as `failed` with `muted: <issue>`.
 
-`hillab triage link` does something different: it adds a note shown next to failures and never
+`hil triage link` does something different: it adds a note shown next to failures and never
 changes a gate.
 
 ## Events
@@ -776,7 +776,7 @@ event. Selecting a test without the tests it `needs` is an error.
 | `push` | On a push. `branches` takes globs |
 | `tag` | On a tag. `tags` takes globs |
 | `manual` | When you start it by hand |
-| `submit` | When another CI hands a run over with `hillab submit` (see [running from your CI](ci-submit.md)) |
+| `submit` | When another CI hands a run over with `hil submit` (see [running from your CI](ci-submit.md)) |
 | `pr` | On pull request heads, when the repository's entry in `config.yaml` has `pull_requests: true`. `branches` takes globs for the PR's base. PRs from forks wait for approval (see [security](security.md)) |
 | Any other name | A scheduled event, which needs `cron` |
 
@@ -785,7 +785,7 @@ starts a run on the head of the repository's default branch, or on the event's f
 `branches` entry. Times are in the coordinator's local time. Times missed while the daemon was
 down aren't caught up.
 
-`hillab run --event <name>` runs any event by hand.
+`hil run --event <name>` runs any event by hand.
 
 ## Where builds and tests run
 
@@ -808,7 +808,7 @@ A build's own setting wins over `defaults`. The guides:
 | Value | Meaning |
 | --- | --- |
 | `host` | The default: run on the machine itself |
-| `{ image: <ref>@sha256:..., engine: docker }` | Run in a container of this image, pinned by digest, such as `ghcr.io/embeddedcontainers/zephyr:posix-1.0.1SDK@sha256:...`. `engine` is `docker` or `podman`, by default whichever is first on `PATH`. Another name is an error when the plan loads, and `hillab check` lists the engines it knows |
+| `{ image: <ref>@sha256:..., engine: docker }` | Run in a container of this image, pinned by digest, such as `ghcr.io/embeddedcontainers/zephyr:posix-1.0.1SDK@sha256:...`. `engine` is `docker` or `podman`, by default whichever is first on `PATH`. Another name is an error when the plan loads, and `hil check` lists the engines it knows |
 
 Rules for containers:
 
@@ -871,7 +871,7 @@ Each tool says what it needs from the place it runs: an OS, an architecture, som
 
 A build or simulated test runs on the host or in a container runtime. A container runtime is
 Linux, with the image's architecture once the image is here, and an unknown architecture until
-it's pulled. `hillab check` prints under each job where it runs, or why it can't, with these
+it's pulled. `hil check` prints under each job where it runs, or why it can't, with these
 warnings:
 
 | Warning | Meaning |
@@ -892,9 +892,9 @@ serial access, `nrfutil`, `uhubctl`, ...) against that host:
   against the job.
 - A station this machine serves is checked against this machine.
 
-`hillab check` prints the stations a job can run on and their host. It warns (`placement`), with
+`hil check` prints the stations a job can run on and their host. It warns (`placement`), with
 what's missing, only when every candidate station belongs to an agent and none of their hosts
-can run the job. It doesn't warn about stations this machine serves, because `hillab check`
+can run the job. It doesn't warn about stations this machine serves, because `hil check`
 often runs somewhere else, such as in CI or on a laptop, whose tools say nothing about the bench.
 
 ### Toolchain pins
@@ -932,26 +932,26 @@ key, its lock, where it was found, and what the plan named. Each build record ca
 
 | Command | What it does |
 | --- | --- |
-| `hillab env show` | Resolves a project's environments without running it |
-| `hillab env list` | Lists the environments on this machine, then others seen in runs |
-| `hillab env diff` | Compares two environments, by key or by run id |
-| `hillab env adopt <path>` | Lets runs use a west workspace or an ESP-IDF checkout you already have |
-| `hillab env forget` | Stops using an adopted environment. Its files stay |
-| `hillab env prune` | Deletes unused environments (see [Cleaning up](#cleaning-up)) |
+| `hil env show` | Resolves a project's environments without running it |
+| `hil env list` | Lists the environments on this machine, then others seen in runs |
+| `hil env diff` | Compares two environments, by key or by run id |
+| `hil env adopt <path>` | Lets runs use a west workspace or an ESP-IDF checkout you already have |
+| `hil env forget` | Stops using an adopted environment. Its files stay |
+| `hil env prune` | Deletes unused environments (see [Cleaning up](#cleaning-up)) |
 
-`hillab repro` also reports how the rerun's environment differs from the original's.
+`hil repro` also reports how the rerun's environment differs from the original's.
 
 #### Which environment a build gets
 
 - If the plan names nothing, the build uses the environment HIL Lab finds: the workspace `west`
   finds, or `$ZEPHYR_BASE`'s, and `$IDF_PATH`. When it finds none, the build uses the one last
-  adopted on this machine with `hillab env adopt`. It's recorded the same way as a named one.
+  adopted on this machine with `hil env adopt`. It's recorded the same way as a named one.
 - If the plan names one, the build gets the first match among the environments adopted on this
   machine and those HIL Lab built. When none matches, HIL Lab builds one, unless the machine's
   [`environments.build`](config-format.md#environments) is `off`. While it does, the run shows `env  building ...`.
 - If nothing matches and building is off or fails, the run fails, saying what the plan wanted
   and what is there.
-- `hillab repro` rebuilds each build against the environment the original used, by key. If
+- `hil repro` rebuilds each build against the environment the original used, by key. If
   that environment is gone, it rebuilds it from the recorded lock.
 
 When HIL Lab builds an environment, it does so once, under a lock, in `<home>/envs/<kind>/<id>`:
@@ -991,5 +991,5 @@ HIL Lab deletes environments it built, and SDKs it installed, that haven't been 
 (20 GB), the least recently used go first, but never one used in the last day. If that doesn't
 free enough space, nothing is built.
 
-`hillab env prune [--dry-run] [--days N]` does the same by hand. Adopted environments, and the
+`hil env prune [--dry-run] [--days N]` does the same by hand. Adopted environments, and the
 ones HIL Lab finds on the machine without being told, are never touched.
