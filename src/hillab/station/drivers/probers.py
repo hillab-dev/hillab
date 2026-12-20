@@ -43,6 +43,7 @@ def _same_serial(a: str, b: str) -> bool:
 
 class ProbeRsFlash(ToolFlash):
     name = "probe-rs"
+    maturity = "proven"  # flashes the reference bench's nRF52840 and nRF5340 DKs
     slot = "flash"
 
     def __init__(

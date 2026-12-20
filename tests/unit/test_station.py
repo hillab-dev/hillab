@@ -16,6 +16,10 @@ def test_inventory_labels_and_matching(fake_lab):
     labels = st.device_labels(st.device())
     assert labels["board"] == "nrf52840dk" and labels["target"] == "nrf52840dk/nrf52840"
     assert st.matching_device(parse_selector({"board": "nrf52840dk", "rev": ">=A"}))
+    # the console driver's name: RTT firmware asks for `console: rtt`, UART firmware `serial`
+    assert labels["console"] == st.device().console.driver
+    assert st.matching_device(parse_selector({"console": st.device().console.driver}))
+    assert not st.matching_device(parse_selector({"console": "no-such-console"}))
     if st.agent is None:  # behind a loopback agent, the coordinator's copy lives elsewhere
         assert st.source_dir == FIXTURES / "fake_lab"
 
