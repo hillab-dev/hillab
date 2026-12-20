@@ -36,9 +36,9 @@ engine: the build requires a Linux host.
 
 The first build takes hours. Later builds take minutes, because each build keeps a work
 directory per machine, and every build on the machine shares the downloads and sstate. The
-first build also needs a lot of CPU, memory and disk. The figures of 8 cores, 32 GB of memory and
-300 GB of disk are the reference machine's plan, not a limit HIL Lab enforces or a minimum it
-has tested. Cap a shared machine with `builds: {cpus, memory}` (below).
+first build also needs a lot of CPU, memory and disk. The reference machine is planned for
+8 cores, 32 GB of memory and 300 GB of disk. HIL Lab doesn't enforce those figures, and it hasn't
+tested them as a minimum. Cap a shared machine with `builds: {cpus, memory}` (below).
 
 If you can, give Yocto builds a machine of their own: a [worker](remote-agent.md) with CPU and
 memory limits (`builds: {cpus, memory}` in its `config.yaml`). That way a build doesn't starve
@@ -275,8 +275,8 @@ How you keep the host's network manager from interfering depends on the host:
 HIL Lab has no way yet to switch a board's boot mode or to move its SD card between the host and
 the board (an SD mux). Nothing in the inventory models either.
 
-The consequence is for a board that stops booting from its eMMC, for example one whose recovery
-Linux is overwritten or whose U-Boot is damaged. HIL Lab can't recover it. The station goes
+This matters when a board stops booting from its eMMC, for example because its recovery Linux
+is overwritten or its U-Boot is damaged. HIL Lab can't recover it. The station goes
 `quarantined` when its canary fails, and a person has to fix the board: set the boot switch (SW1
 on the FRDM-IMX93) to serial download by hand, and write the eMMC again with NXP's `uuu`,
 for example `uuu -b emmc_all <imx-boot> <image>`. Not yet verified: the SW1 positions and the `uuu`

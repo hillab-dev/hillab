@@ -107,7 +107,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
         Do this inside WSL2, as on Linux. See the warning above.
 
-    No app handy? Copy `zephyr/samples/hello_world` into a new git repository.
+    If you have no app, copy `zephyr/samples/hello_world` into a new git repository.
 
 === "ESP-IDF"
 
@@ -117,7 +117,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     `$IDF_PATH` or at `~/esp/esp-idf`, and sets up its environment itself, so you don't need to
     source `export.sh`. This works on Linux and macOS, not on native Windows.
 
-    No project handy? Clone
+    If you have no project, clone
     [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf).
 
 === "Yocto"

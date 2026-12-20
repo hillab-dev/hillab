@@ -307,7 +307,7 @@ The other exit codes your CI will see: 2 for an error or a usage mistake (no tok
 scope, a repo the coordinator doesn't have), and 4 when `--timeout` ran out, the coordinator
 couldn't be reached for a minute, or the run waits for approval.
 
-A latency note: no measurement exists for the console over a WAN. The numbers in
+No measurement exists for the console over a WAN. The numbers in
 [remote stations and workers](remote-agent.md#console-timing-across-the-network) come from a LAN
 and from Tailscale. A test that times console lines gets a 250 ms jitter buffer; `hillab status`
 shows each agent's round trip, jitter and loss, and notes `link_jitter` past 250 ms (Not yet verified: the note's wording).

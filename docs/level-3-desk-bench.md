@@ -72,7 +72,7 @@ Layout A is the smallest, and the [bench guide](bench-guide.md) and
 [running a lab](operating.md) describe it. Layout B is for leasing from your laptop, and it is
 the only one a Windows host can use. [Remote stations and workers](remote-agent.md) covers it. If
 you want leasing and have one box, run the agent and the coordinator on that box, and point the
-agent at `http://127.0.0.1:8470`. HIL Lab starts and registers that way on a Mac;
+agent at `http://127.0.0.1:8470`. HIL Lab starts and registers that way on a Mac.
 Not yet verified: do a full hardware run on a bench host with both on it.
 
 ## Steps
@@ -255,8 +255,8 @@ the power check.
     ```
 
     The daemon reads the inventory from `inventory:` in `config.yaml`, or from `-i`
-    ([where HIL Lab finds it](inventory-format.md#where-hil-lab-finds-it)). While it runs, `hillab run` on the host hands work to it and
-    streams the output.
+    ([where HIL Lab finds it](inventory-format.md#where-hil-lab-finds-it)). While it runs,
+    `hillab run` on the host hands work to it and streams the output.
 
 === "Layout B: agent and coordinator"
 
@@ -337,8 +337,8 @@ itself. Use your system's service manager.
     ZEPHYR_BASE and the SDK, and `sudo loginctl enable-linger $USER`.
 
     No agent unit ships with HIL Lab. An agent unit adapted from the daemon's, with the token
-    in an `EnvironmentFile`, would look like this. Not yet verified: run it on a real host, because nothing runs
-    it today.
+    in an `EnvironmentFile`, would look like this. Not yet verified: run it on a real host,
+    because nothing runs it today.
 
     ```ini
     # ~/.config/systemd/user/hillab-agent.service
@@ -470,8 +470,8 @@ Stop the host from sleeping:
 === "Mac mini"
 
     `sudo pmset -a sleep 0` turns system sleep off, and `caffeinate -s` (in the launchd file
-    above) holds it off while a command runs. Not yet verified: check both on the Mac: HIL Lab gives no
-    command line for this. An agent on a sleeping Mac drops its link, and the coordinator counts
+    above) holds it off while a command runs. Not yet verified: check both on the Mac; HIL Lab
+    gives no command line for this. An agent on a sleeping Mac drops its link, and the coordinator counts
     it as lost.
 
 === "Windows mini PC"
@@ -642,9 +642,9 @@ hillab run --test wrong-on-purpose --only hardware
 Expect the job `failed`, exit code `1`, and one attempt, not two. The station stays `ready`: a
 failing assertion is not a station fault.
 
-Not yet verified: no example of a deliberately failing test ships, so run this one on the bench and
-confirm `failed`, exit `1`, no retry, and no change to the station's state. Delete the test when
-you're done.
+Not yet verified: no example of a deliberately failing test ships, so run this one on the
+bench and confirm `failed`, exit `1`, no retry, and no change to the station's state. Delete
+the test when you're done.
 
 ### Exit codes
 

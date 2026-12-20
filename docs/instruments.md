@@ -2,9 +2,8 @@
 
 A bench can measure a board as well as run it. A current meter in series with the board's supply
 gives its idle current. GPIO lines from the bench host to the board let a test press a button
-and time the LED that answers. This page covers which instrument fits which job, what each needs
-from the bench host, how to wire it, how to declare it in the inventory and the plan, how a test
-reads it, and how far to trust the numbers.
+and time the LED that answers. Below: which instrument fits which job, what each needs from the
+bench host, how to wire and declare it, how a test reads it, and how far to trust the numbers.
 
 ## Which instrument for which job
 
@@ -259,8 +258,8 @@ through a remote agent. Don't compare them with `hillab.clock()`. A missing edge
 outside `min` or `max` makes the test `failed`. A value outside `marginal_min` or `marginal_max`
 but inside the limits passes and is recorded as `marginal` ([record format](record-format.md)).
 
-A fixed limit catches a broken board. It doesn't catch an idle current that creeps up from 12 µA
-to 28 µA over a month, all inside a 30 µA limit. Two gates cover both:
+A fixed limit catches a broken board. It misses an idle current that creeps up from 12 µA to
+28 µA over a month, all inside a 30 µA limit. Two gates cover both:
 
 ```yaml
 gates:

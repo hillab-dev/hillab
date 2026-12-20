@@ -65,8 +65,8 @@ release with the same number connects without a warning. Upgrade them together
 ### 3: workers
 
 Without a worker or an agent started with `--builds`, a coordinator with `execution.local: false`
-ends jobs `broken` with `no_worker` after `execution.wait`. Workers and `--builds` are Linux-only in practice: Linux is the tested path,
-macOS has no recorded evidence, and Windows is refused.
+ends jobs `broken` with `no_worker` after `execution.wait`. Workers and `--builds` are Linux-only in practice: Linux is
+the tested path, macOS has no recorded evidence, and Windows is refused.
 
 ### 4 and 5: labs and the boundary
 
@@ -122,7 +122,7 @@ and become `broken` (`no_worker`); they never run on the coordinator.
 
 ## Next
 
-You have the whole map. For the platforms each role runs on, see
+For the platforms each role runs on, see
 [platform support](platform-support.md). For measuring power and signals on the bench, see
 [instruments](instruments.md). To write your own driver, plug-in or runner, start at
 [extending](extending.md).
