@@ -112,6 +112,28 @@ the station, then run `hillab lab requalify <station>`. Requalifying runs the ca
 again and its fault rate starts over from zero. [Station states](inventory-format.md#station-states)
 says what moves a station between states.
 
+### Shared equipment
+
+When a hub or a power plug that several stations share is at fault, it's quarantined instead
+of its boards (see [shared equipment](concepts.md#shared-equipment)). `hillab daemon status`
+lists the equipment that isn't ready and the stations on hold behind it, and the daemon sends
+one `equipment_quarantined` message to rooms that listen for it or for `quarantined`.
+
+A hub usually comes back by itself: replug it (or its upstream cable), and once it enumerates
+again the daemon checks it and runs a canary on each station behind it. To requalify a piece by
+hand, or to take it out for maintenance:
+
+```sh
+hillab lab equipment                           # the tree, with ids
+hillab lab requalify bench-pi/hub:1-1.2        # its check, then a canary per station
+hillab lab drain bench-pi/hub:1-1.2 --reason "rewiring"
+hillab lab undrain bench-pi/hub:1-1.2
+```
+
+`health.equipment_min_stations` (2) and `health.equipment_window` (`10m`) set when the same
+fault on several stations is charged to what they share; 0 stations turns that off. The report
+has an Equipment page with each piece's faults and the stations behind it.
+
 ### Chat rooms {#chat-rooms}
 
 Each `notify:` entry is one room. Its `events` list says what the room is told about, and its
@@ -128,6 +150,7 @@ but not about every passing run.
 | `run_incomplete` | A run there is incomplete: no gate failed, but jobs were `broken` by the lab |
 | `run_error` | A run there could not start, for example because the plan didn't load |
 | `quarantined` | A station was quarantined |
+| `equipment_quarantined` | A hub, hub port or power plug was quarantined, with the stations behind it. A room listening for `quarantined` gets it too |
 | `suspect` | A station became suspect; a canary checks it before its next job |
 | `drained` | A station was drained |
 

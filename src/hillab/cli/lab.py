@@ -407,6 +407,12 @@ def lab_check(
                 typer.echo(f"  [--] warning: {line}")
             for line in res["ignored_settings"]:
                 typer.echo(f"  [--] warning: {line.split(': ', 1)[-1]}")
+    from hillab.station.equipment import of_inventory, one_point
+
+    # shared equipment (decision 0039, D86): a warning, the lab works
+    spof = [] if station else one_point(inv.stations, of_inventory(inv))
+    for line in spof:
+        typer.echo(f"[--] warning: {line}", err=json_out)
     if json_out:
         emit_json("lab.check", results, ok=all_ok)
     raise typer.Exit(0 if all_ok else 1)

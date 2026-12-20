@@ -4,7 +4,9 @@ Status: **accepted** (Dec 20 2026), with the answers in section 8. Settles D80â€
 [Phase 4 plan](../plans/phase4_plan.md). Raised by the maintainer after a stuck USB hub on the
 Pi took four stations out on Dec 20 ("something like a hub is a source of flakiness, can we
 track/manage/report that better, like we do with faulty devices?"). It runs after M7 (the
-maintainer's answer), so M7's SD mux and relay drivers get the `equipment` hook then.
+maintainer's first answer). Later that day the maintainer moved it ahead of the rest of M7
+("do it now instead"), so M7's SD mux and relay drivers get the `equipment` hook when they're
+written. Section 9 says how the build differs from sections 4 and 5.
 
 ## 1. The question
 
@@ -119,8 +121,38 @@ stuck hub again, and requalifying a station would have done it once more. Nothin
 1. **The name:** "equipment".
 2. **Inferred quarantine:** configurable, with sane defaults. D82 has
    `health.equipment_min_stations` (default 2) and `health.equipment_window` (default `10m`).
-3. **Order:** after M7.
+3. **Order:** after M7. Changed the same day: now, before the rest of M7.
 4. **Today's hub:** undecided. The maintainer restarted the hub on Dec 20, and every port
    enumerated again, port 2 included. `esp32c3-a` stays where it is for now. After the restart,
    `nrf52840dk-b`'s J-Link came up as `1366:0101` (no virtual COM port), and its first
    requalify failed. The second passed all three cycles.
+
+## 9. As built (Dec 20 2026)
+
+Where the build differs from sections 4 and 5:
+
+* **Topology comes from the location string, not sysfs (D81).** A uhubctl location encodes
+  its parents: `1-1.2.4` is port 4 of `1-1.2`, which is port 2 of `1-1`. So uhubctl declares
+  the whole chain on every OS, and sysfs is read only for presence: `equipment_seen` returns
+  the hub's `busnum-devnum`, or nothing when the hub is gone.
+* **No new driver API version (D81, D87).** The three hooks (`equipment`, `equipment_check`,
+  `equipment_seen`) are optional static methods that HIL Lab looks for, so drivers written for
+  API version 1 load unchanged.
+* **Inference needs the same code (D82).** Two `bench` faults behind one piece count only when
+  they have the same diagnosis code. A `tool_timeout` on one station and a `console_open_failed`
+  on another are probably two problems. The earlier station's fault is forgiven: its health goes
+  back to what it was before that job.
+* **Roll-up (D82).** A direct fault on a port counts against its hub when another port of the
+  same hub had a direct fault within `health.equipment_window`.
+* **A hub that vanishes (D83).** When an agent's registration (or, for the coordinator's own
+  stations, a poll every 5 s) shows a hub gone, that's a direct `hub_gone` fault. When it comes
+  back with a new bus address while quarantined, the daemon requalifies it by itself (D84).
+* **"On hold", not "held" (D83).** "Held" already means lease reuse on the timeline, so users
+  see "on hold" for a station behind equipment that's out of service. The API key is still
+  `held`.
+* **State lives on the coordinator.** `<home>/equipment/state.json` and `events.jsonl` (faults,
+  state changes, sightings, requalifications); `hillab lab show <piece>` and the report read
+  them.
+
+Steps 1â€“5 and 7 are done; the fake lab replays Dec 20 locally and through a loopback agent
+(`tests/integration/test_equipment_replay.py`). Step 6, the bench test, is next.

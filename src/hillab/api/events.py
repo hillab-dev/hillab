@@ -12,6 +12,8 @@ Events, each a JSON object:
 * ``station``: ``{"id", "station"}``, the station's ``/status`` entry; ``null`` when it's gone.
 * ``agent``: ``{"name", "agent"}``, the agent's ``/status`` entry, sent when it changes, and
   at most every :data:`AGENT_REFRESH_S` for its link quality and last contact; ``null`` when gone.
+* ``equipment``: ``{"equipment"}``, the shared equipment not ready (as ``/status``), when it
+  changes. A station behind it has ``held`` in its own entry.
 * ``queue``: ``{"queue", "running", "leases"}`` (and ``share`` with fair share).
 * ``run``: ``{"run"}``, a recent run's row, new or changed.
 * ``job``: ``{"run_id", "job"}``, a running run's job, new or changed: ``id`` (the plan's job
@@ -80,6 +82,9 @@ class Differ:
             if old is None or _steady(old) != _steady(new) or (due and old != new):
                 out.append(("agent", {"name": name, "agent": new}))
                 self._agent_sent[name] = now
+
+        if ps.get("equipment") != cs.get("equipment"):  # the pieces not ready, few
+            out.append(("equipment", {"equipment": cs.get("equipment", [])}))
 
         queue = {k: cs.get(k) for k in ("queue", "running", "leases", "share") if k in cs}
         if queue != {k: ps.get(k) for k in queue}:

@@ -183,6 +183,8 @@ tr.detail table { background: var(--surface); }
 .node.agent.lost { border-style: dashed; border-color: var(--tape-broken); }
 .kind { font: var(--text-label); color: var(--ink-muted); }
 .node-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-md); }
+.equipment { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.equipment > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-sm); cursor: help; }
 .tiles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 .tiles > li { width: 196px; }
 

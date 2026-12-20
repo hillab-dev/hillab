@@ -1,0 +1,10 @@
+{% extends "base.html.j2" %}
+{% block body %}
+<h1>Equipment</h1>
+<div class="card"><table><tr><th>Equipment</th><th>State</th><th>Stations behind it</th><th class="num">Faults</th><th>Why</th></tr>
+{% for p in pieces %}<tr><td><a href="{{ p.page }}" class="mono">{{ p.id }}</a>{% if p.name %} <span class="muted">{{ p.name }}</span>{% endif %}</td><td>{{ p.state }}</td>
+<td>{% for s in p.stations %}<a href="{{ s.page }}">{{ s.id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td><td class="num">{{ p.faults }}</td><td class="muted">{{ p.detail }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">No shared equipment reported yet.</td></tr>{% endfor %}
+</table></div>
+<p class="muted">Shared equipment is what several stations depend on: a USB hub, one of its ports, a network power plug. Its faults aren't charged to the boards behind it, and while it's quarantined or drained those stations take no jobs.</p>
+{% endblock %}

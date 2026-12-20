@@ -304,7 +304,13 @@ class Daemon:
             "queue": queue,
             "running": sorted(self.running),
             "stations": {
-                sid: {"state": i.state, "health": round(i.health, 3), "owner": i.owner}
+                sid: {
+                    "state": i.state,
+                    "health": round(i.health, 3),
+                    "owner": i.owner,
+                    # behind quarantined or drained equipment: no jobs, whatever its state
+                    **({"held": why} if (why := self.stations.held(sid)) is not None else {}),
+                }
                 for sid, i in self.stations.info.items()
             },
             "leases": self.state.active_leases(),

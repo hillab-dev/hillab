@@ -340,6 +340,7 @@ class ReportBuilder:
         for run in runs:
             self.build_run(run, test_pages)
         self.build_stations()
+        self.build_equipment()
         self.build_timeline()
         self.build_trends()
         return self.out / "index.html"
@@ -554,6 +555,42 @@ class ReportBuilder:
         pages = {self.out / r["page"] for r in rows}
         for old in (self.out / "stations").glob("*.html"):
             if old not in pages:  # a forgotten station's
+                old.unlink(missing_ok=True)
+
+    def build_equipment(self) -> None:
+        """Shared equipment (decision 0039): each piece the agents last reported, its state,
+        the stations behind it, and its history (faults by station, requalifications)."""
+        from hillab.remote.registry import read_equipment
+        from hillab.sched.equipment import lab_pieces, read_events, read_states
+
+        root = self.home.root / "equipment"
+        states = read_states(root)
+        pieces = {p["id"]: p for p in lab_pieces(read_equipment(self.home.root / "agents"))}
+        for pid in states:  # a piece of the coordinator's own stations: what's known of it
+            pieces.setdefault(pid, {"id": pid, "stations": [], "behind": None, "name": None})
+        rows = []
+        for pid, p in sorted(pieces.items()):
+            st = states.get(pid, {})
+            events = list(reversed(read_events(root, pid, limit=100)))
+            page = f"equipment/{slug(pid)}.html"
+            info = {
+                "id": pid,
+                "name": p.get("name"),
+                "behind": p.get("behind"),
+                "state": st.get("state", "ready"),
+                "detail": st.get("detail", ""),
+                "stations": [
+                    {"id": s, "page": f"stations/{slug(s)}.html"} for s in p.get("stations") or []
+                ],
+                "faults": sum(1 for e in events if e["kind"] == "fault"),
+                "page": page,
+            }
+            rows.append(info)
+            self.write(page, "piece.html.j2", title=f"Equipment {pid}", p=info, events=events)
+        self.write("equipment.html", "equipment.html.j2", title="Equipment", pieces=rows)
+        keep = {self.out / r["page"] for r in rows}
+        for old in (self.out / "equipment").glob("*.html"):
+            if old not in keep:
                 old.unlink(missing_ok=True)
 
     def build_timeline(self) -> None:

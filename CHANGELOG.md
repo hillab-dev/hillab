@@ -6,6 +6,19 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Added
 
+- Shared equipment. HIL Lab knows which hub, hub port or power plug each station sits behind:
+  the `uhubctl` driver reports a port's hub and every hub above it, the Shelly example reports
+  its plug, and an inventory can name more under `equipment:`. A fault in a piece several
+  stations share is charged to it, not to the boards: `uhubctl` hanging is `hub_stuck`, failing
+  `hub_failed`, and the same station fault on two stations behind one piece within
+  `health.equipment_window` is the piece's. A quarantined or drained piece puts its stations on
+  hold, and a hub that enumerates again after a replug is checked and its stations' canaries
+  run without a command. `hillab lab equipment` shows the tree; `hillab lab requalify`, `drain`,
+  `undrain` and `show` take equipment ids; `GET /equipment` and its routes; an Equipment page in
+  the report; equipment on the dashboard's lab graph; an `equipment_quarantined` chat event;
+  `hillab lab check` warns when every station of a board type is behind one piece. Drivers
+  declare equipment with the optional `equipment`, `equipment_check` and `equipment_seen` hooks
+  and name it in `DriverError(..., equipment=...)`.
 - A device's console driver is a label, `console` (`serial`, `rtt`). Firmware whose console is
   RTT runs only on a station whose console reads RTT: its test asks for `console: rtt`, and a
   test of UART firmware on the same board type asks for `console: serial`.

@@ -429,6 +429,41 @@ A meter takes one acquisition at a time, so a monitor reading it waits while the
 it. A test that needs a meter and has none gets `no_meter` (kind `test`). A meter error is
 `meter_failed` (kind `station`).
 
+## Shared equipment {#equipment}
+
+HIL Lab learns what each station sits behind from its drivers: a `uhubctl` port, its hub and
+every hub above it. Name those pieces, or add ones no driver can see, in an `equipment:` list
+beside `stations:`:
+
+```yaml
+equipment:
+  - id: hub:1-1.2                       # the uhubctl driver declares it; this gives it a name
+    name: VL817 7-port hub, shelf 2
+    label: H2                           # what's written on the hub
+  - id: strip:shelf-2                   # a power strip no driver can see
+    name: Shelf 2 power strip
+    stations: [nrf52-a, esp32-a]        # stations plugged into it
+  - id: hub:passive-1                   # a hub without power switching
+    behind: strip:shelf-2
+stations:
+  - id: nrf52-b
+    equipment: [hub:passive-1]          # behind it too
+```
+
+| Key | | |
+| --- | --- | --- |
+| `id` | required | `<kind>:<address>`. A driver's pieces use `hub:<location>`, `hub-port:<location>#<port>` and `plug:<host>`; your own pieces may use any kind |
+| `name`, `label` | none | Shown with the piece |
+| `behind` | none | The piece this one depends on |
+| `stations` | `[]` | Stations behind it, beyond those its drivers report |
+
+A station's own `equipment:` list adds pieces it sits behind. Ids are local to the host. Across
+the lab, `hillab lab equipment` shows them prefixed with the agent that serves them, such as
+`bench-pi/hub:1-1.2` (`local/` for stations wired to the coordinator).
+[Shared equipment](concepts.md#shared-equipment) says how faults are charged to a piece.
+`hillab lab check` warns when every station of one `board` sits behind one piece, since one
+fault there takes that board type out.
+
 ## Station states
 
 A station moves from `ready` to `leased` when a job or a person leases it, then through
@@ -455,6 +490,8 @@ When something goes wrong:
   back to `ready`. If it fails, the station is `quarantined`.
 - Two failed canaries in a row, or a station-diagnosis rate above
   `health.quarantine_threshold`, also quarantine it.
+- A fault charged to [shared equipment](#equipment) doesn't count against the station. While
+  that equipment is quarantined or drained, the station keeps its state but gets no jobs.
 
 A canary that can't find the board, because its USB cable is out or its port is gone, doesn't
 count either. The station stays `suspect`, gets no jobs, and runs its canary again every 30

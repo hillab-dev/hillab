@@ -73,12 +73,11 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
 
         queue = [q for q in st["queue"] if run_visible(q)]
         shown = {q["run_id"] for q in queue}
+        seen = {s for s in st["stations"] if visibility.sees_station(daemon, token, s)}
         out: dict[str, Any] = {
             "queue": queue,
             "running": [r for r in st["running"] if r in shown],
-            "stations": {
-                s: v for s, v in st["stations"].items() if visibility.sees_station(daemon, token, s)
-            },
+            "stations": {s: v for s, v in st["stations"].items() if s in seen},
             "leases": [
                 x
                 for x in st["leases"]
@@ -90,6 +89,12 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
                 if token.labs is None
                 or any(visibility.sees_station(daemon, token, s) for s in a["stations"])
             },
+            "held": {s: v for s, v in st.get("held", {}).items() if s in seen},
+            "equipment": [
+                {**p, "stations": [s for s in p["stations"] if s in seen]}
+                for p in st.get("equipment", [])
+                if any(s in seen for s in p["stations"])
+            ],
         }
         if "share" in st:  # the fairshare plug-in's
             out["share"] = {

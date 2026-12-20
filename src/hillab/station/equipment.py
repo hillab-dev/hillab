@@ -218,3 +218,26 @@ def seen(stations: list[Station], pieces: list[Piece]) -> dict[str, str | None]:
                 out[p.id] = token
             break
     return out
+
+
+def one_point(stations: list[Any], pieces: list[Piece]) -> list[str]:
+    """Pieces every station of one board type sits behind (two at least): a fault there takes the
+    board type out entirely. The lowest such piece is named, once per board."""
+    boards: dict[str, set[str]] = {}
+    for st in stations:
+        if b := st.labels.get("board"):
+            boards.setdefault(b, set()).add(st.qualified_id)
+    out = []
+    for board, sids in sorted(boards.items()):
+        if len(sids) < 2:
+            continue
+        covering = [p for p in pieces if sids <= set(p.stations)]
+        if covering:
+            by_id = {q.id: q for q in pieces}
+            # the nearest to the boards: fewest stations, then deepest (a hub, not its port)
+            p = min(covering, key=lambda p: (len(p.stations), -len(chain(by_id, p.id))))
+            out.append(
+                f"every {board} station ({len(sids)}) is behind {p.id}: one fault there takes "
+                "them all out; move one behind other equipment"
+            )
+    return out

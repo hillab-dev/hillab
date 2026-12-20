@@ -672,6 +672,7 @@ failures were the lab's). The full list is in
 | `hub 1-1 has no port 3` | The inventory names a port the hub doesn't have. Map the ports again |
 | `uhubctl can't switch hub port power on Windows ...: use power: none, or a network switch such as a Shelly plug` | Windows has no hub power switching. Use `power: { driver: none }` |
 | `port_not_enumerating` | A port stopped enumerating anything (`dmesg` shows "device not accepting address, error -71"). HIL Lab switches it off. Move the board to another port |
+| `hub_stuck` or `hub_failed`, and the boards behind the hub are on hold | `uhubctl` hung on the hub or lost it. HIL Lab quarantined the hub, not the boards. Replug the hub or its upstream cable; when it enumerates again its boards come back by themselves. `hillab lab equipment` shows its state |
 | `lab check` passes, then a power cycle hits the wrong board | Cables were swapped after the last check. Run `hillab lab check` again; its wiring check reports it. Don't use `--no-wiring` |
 | An nRF DK shows up as `1366:0101`, without a serial port | Power came back sooner than `off_time` (default 5 s). Leave it alone |
 | `agent bench1 speaks protocol 2, this daemon 3: run the same hillab version on both` | Upgrade the agent and the coordinator together: `uv tool upgrade hillab` on both (the numbers vary) |

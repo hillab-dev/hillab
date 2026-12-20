@@ -181,6 +181,29 @@ Then run `sudo udevadm control --reload && sudo udevadm trigger` and replug the 
 - A port can stop enumerating anything (`dmesg` shows "device not accepting address, error
   -71"). Linux then retries forever and stalls requests to the whole hub. HIL Lab switches such
   a port off and reports `port_not_enumerating`. Move the board to another port.
+- A hub can hang: `uhubctl` then waits forever on every port of it. HIL Lab stops waiting
+  after `tool_timeout`, reports `hub_stuck` against the hub rather than the board, and stops
+  sending jobs to the boards behind it. Replug the hub (or its upstream cable): once it
+  enumerates again, HIL Lab checks it and runs a canary on each board, and they return by
+  themselves ([shared equipment](concepts.md#shared-equipment)).
+- Spread boards of one type over more than one hub, so a hub's fault can't take the board type
+  out. `hillab lab check` warns when every board of a type is behind one hub.
+
+### Stress-test a hub before you trust it
+
+Before you put a new hub into service, switch every port off and on many times while boards
+enumerate behind it, and watch `dmesg` for errors:
+
+```sh
+for i in $(seq 50); do
+  for p in 1 2 3 4; do sudo uhubctl -l 1-1.2 -p $p -a cycle -d 5; done
+done
+dmesg | grep -E "unable to enumerate|cannot enable|error -71" | tail
+```
+
+A hub that hangs here will hang under jobs too. Then, during a run, pull the hub's upstream
+cable and plug it back in: `hillab lab equipment` should show the hub `suspect`, then `ready`
+again once its boards' canaries pass.
 
 ## Find the boards { #find-the-identifiers }
 

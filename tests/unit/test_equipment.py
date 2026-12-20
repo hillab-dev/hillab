@@ -326,3 +326,43 @@ def test_uhubctl_charges_the_port_or_the_hub_that_vanished(tmp_path):
     with pytest.raises(DriverError) as e:
         p.off()
     assert e.value.equipment == "hub-port:1-1.2.4#3"
+
+
+def test_lab_check_warns_when_a_board_type_sits_behind_one_piece():
+    from types import SimpleNamespace
+
+    from hillab.station.equipment import Piece, one_point
+
+    def st(sid, board):
+        return SimpleNamespace(qualified_id=sid, labels={"board": board})
+
+    stations = [
+        st("l/a", "nrf"),
+        st("l/b", "nrf"),
+        st("l/c", "mcx"),
+        st("l/d", "esp"),
+        st("l/e", "esp"),
+    ]
+    pieces = [
+        Piece("local/hub:1-1", "hub", "1-1", stations=["l/a", "l/b", "l/c", "l/d"]),
+        Piece(
+            "local/hub-port:1-1#2",
+            "hub-port",
+            "1-1#2",
+            behind="local/hub:1-1",
+            stations=["l/a", "l/b", "l/c"],
+        ),
+        Piece(
+            "local/hub:1-1.2",
+            "hub",
+            "1-1.2",
+            behind="local/hub-port:1-1#2",
+            stations=["l/a", "l/b", "l/c"],
+        ),
+    ]
+    # both nRF boards behind hub 1-1.2 (named, not the port that feeds it); the ESP boards
+    # aren't all behind anything; one MCX board is no board type to lose
+    assert one_point(stations, pieces) == [
+        "every nrf station (2) is behind local/hub:1-1.2: one fault there takes them all out; "
+        "move one behind other equipment"
+    ]

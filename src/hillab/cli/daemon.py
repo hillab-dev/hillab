@@ -250,7 +250,7 @@ def status(
         typer.echo(
             f"  station {sid:<28} {st['state']:<11} health {st['health']:.2f}"
             + (f"  owner {st['owner']}" if st.get("owner") else "")
-            + (f"  held: {held[sid]}" if sid in held else "")
+            + (f"  on hold: {held[sid]}" if sid in held else "")
         )
     # shared equipment that isn't ready (decision 0039), with the stations behind it
     for p in data.get("equipment") or []:

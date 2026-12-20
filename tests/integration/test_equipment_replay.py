@@ -168,3 +168,35 @@ def test_through_an_agent_the_hub_is_the_agents(home, hub_lab, tmp_path):
             assert d.stations.available(A) and d.stations.available(B)
         finally:
             d.stop()
+
+
+def test_the_report_has_an_equipment_page(home, tmp_path):
+    from hillab.records.index import Index
+    from hillab.remote.registry import write_equipment
+    from hillab.report.generate import generate
+    from hillab.sched.equipment import EquipmentBook, lab_pieces
+
+    home.ensure()
+    reported = [
+        {
+            "id": "hub:1-1.2",
+            "kind": "hub",
+            "address": "1-1.2",
+            "behind": None,
+            "name": "AmazonBasics 7-port",
+            "stations": ["my-bench/a", "my-bench/b"],
+        },
+    ]
+    write_equipment(home.root / "agents", "pi", reported)
+    book = EquipmentBook(lambda: lab_pieces({"pi": reported}), home.root / "equipment")
+    book.fault("pi/hub:1-1.2", "hub_stuck", "my-bench/a", "j1")
+    book.fault("pi/hub:1-1.2", "hub_stuck", "my-bench/b", "j2")
+    out = generate(home, Index(home.index_location), Config(), tmp_path / "site").parent
+    listing = (out / "equipment.html").read_text()
+    assert "pi/hub:1-1.2" in listing and "quarantined" in listing and "AmazonBasics" in listing
+    page = (
+        (out / "equipment" / "pi_hub_1-1.2.html").read_text()
+        if (out / "equipment" / "pi_hub_1-1.2.html").exists()
+        else next((out / "equipment").glob("*.html")).read_text()
+    )
+    assert "hub_stuck" in page and "my-bench/b" in page and "quarantined" in page

@@ -353,6 +353,9 @@ function apply(kind, data) {
     if (data.agent === null) delete state.status.agents[data.name];
     else state.status.agents[data.name] = data.agent;
     changed.add("agent");
+  } else if (kind === "equipment") {
+    state.status.equipment = data.equipment;
+    changed.add("agent");
   } else if (kind === "queue") {
     Object.assign(state.status, data);
     changed.add("queue");
@@ -646,18 +649,29 @@ function benchBlock(name, a, list, st, bench) {
       title: a ? linkNumbers(a) + (a.version ? ", version " + a.version : "") : "Stations wired to the coordinator's own machine." },
       h("span", { class: "kind" }, name ? "Agent" : "Coordinator"),
       name ? h("span", { class: "mono" }, name) : null,
-      h("span", { class: "node-line" }, a ? agentHealthCell(a) : null, h("span", { class: "small muted" }, list.length === total ? total + (total === 1 ? " station" : " stations") : list.length + " of " + total))),
+      h("span", { class: "node-line" }, a ? agentHealthCell(a) : null, h("span", { class: "small muted" }, list.length === total ? total + (total === 1 ? " station" : " stations") : list.length + " of " + total)),
+      equipmentLines(st, name || "local")),
     h("ul", { class: "tiles" }, list.map(([id, s]) => h("li", {}, stationTile(id, s)))));
+}
+// Shared equipment on this agent that isn't ready: a hub, a port, a plug. Its stations are
+// held while it's quarantined or drained; its faults aren't theirs.
+function equipmentLines(st, agent) {
+  const pieces = (st.equipment || []).filter((p) => p.id.startsWith(agent + "/"));
+  if (!pieces.length) return null;
+  return h("ul", { class: "equipment" }, pieces.map((p) => h("li", { title: [p.detail, (p.stations || []).length + " stations behind it"].filter(Boolean).join(" · ") },
+    tag(p.state), h("span", { class: "mono small" }, p.id.slice(agent.length + 1)))));
 }
 function stationTile(id, s) {
   const labels = state.labels[id] || {};
   const last = (state.last[id] || [])[0];
-  const tip = [labels.board, "health " + stationHealth(s), s.owner ? "held by " + s.owner : null, last ? "last: " + last.kind + ", " + ago(last.at) : null]
+  const tip = [labels.board, "health " + stationHealth(s), s.owner ? "held by " + s.owner : null, s.held, last ? "last: " + last.kind + ", " + ago(last.at) : null]
     .filter(Boolean).join(" · ");
   return h("a", { class: "tile st-" + s.state, href: "/ui/stations/" + sid(id), title: tip },
     h("span", { class: "mono name" }, short(id)),
     h("span", { class: "sub" }, h("span", { class: "small muted board" }, s.owner && s.state === "leased" ? s.owner : labels.board || ""),
-      s.state === "ready" ? null : tag(s.state)));
+      s.state === "ready" ? null : tag(s.state),
+      // held by its equipment, not its own fault: a plain word, never the equipment's tape
+      s.held ? h("span", { class: "tag t-plain", title: s.held[0].toUpperCase() + s.held.slice(1) + ". No jobs until it's back." }, "on hold") : null));
 }
 
 // Workers: what each takes, and the builds and tests running on it now. Work an agent with
