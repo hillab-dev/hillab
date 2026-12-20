@@ -644,18 +644,31 @@ And in `hillab.yaml`, under `tests:`:
       hw: { provider: lab, requires: { board: nrf52840dk } }
 ```
 
-It's in no gate, so it never fails your real runs. `hillab check` accepts the plan. Run it on the coordinator host:
+A gate decides the run's result and the exit code, so for the run to fail, put the test in one:
+
+```yaml
+gates:
+  - id: wrong-gate
+    tests: [wrong-on-purpose]
+    rule: passed
+```
+
+Without that gate the job still shows `failed`, but the run passes and the command exits `0`,
+which keeps the test from failing your real runs. `hillab check` accepts the plan either way.
+Run it on the coordinator host:
 
 ```sh
 hillab run --test wrong-on-purpose --only hardware
 ```
 
-Expect the job `failed`, exit code `1` and one attempt, not two. The station stays `ready`: a
-failing assertion is not a station fault.
+Expect the job `failed` after one attempt, not two; the gate `wrong-gate` `failed`; the run
+`failed` and exit code `1`. The station stays `ready`: a failing assertion is not a station
+fault.
 
-Not yet verified: no example of a deliberately failing test ships, so run this one on the
-bench and confirm `failed`, exit `1`, no retry, and no change to the station's state. Delete
-the test when you're done.
+This ran through `hillab submit --test wrong-on-purpose --only hardware` against a shared lab
+on an nRF52840 DK (2026-12-20): the job `failed` with one attempt, `submit` exited `1` with the
+gate and `0` without it, and the station stayed `ready`. Not yet verified: the same with
+`hillab run` on the coordinator host. Delete the test and the gate when you're done.
 
 ### Exit codes
 
