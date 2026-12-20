@@ -80,6 +80,7 @@ Numbered on from Phase 3's D39–D48.
 | D69 | Boot mode | A `bootmode` slot: named modes as relay or GPIO line states, set before power-on and back to `normal` at teardown; a `relay` power driver | M7 |
 | D70 | PPK2, fastboot | Run on hardware: proven, or experimental with the reason | M7 |
 | D71–D79 | Windows bench hosts | The agent and the CLI's client commands on Windows 11; a platform layer; COM and `usb:` ports; `power: none` first, Shelly checked on Windows; a scheduled task; UTF-8; a Windows CI job ([0038](../decisions/0038-windows-bench-hosts.md)) | M7b |
+| D80–D87 | Shared equipment | Hubs, hub ports, network plugs and other equipment several stations share: declared by drivers, charged with their faults (an `equipment` scope), quarantined and requalified as a whole, reported once ([0039](../decisions/0039-shared-equipment.md)) | M7c |
 
 ---
 
@@ -286,6 +287,19 @@ spare nRF54L15 DK on a Linux host is their sibling.
 **Done when:** a demo run passes on boards served by the Windows agent, a cable pull there is
 reported `broken` and retried elsewhere, CI's Windows job is green, and the Windows docs pass
 criterion 9's review.
+
+### M7c · Shared equipment
+
+**Status (Dec 20 2026): accepted; runs after M7.** Raised by the maintainer after a stuck hub
+on the Pi took four stations out.
+[Decision 0039](../decisions/0039-shared-equipment.md) proposes D80–D87: equipment (hubs, hub
+ports, network plugs, relay boards, SD muxes) declared by the drivers; faults charged to it
+instead of each board; quarantine and recovery for the whole piece; one report and one chat
+message for it.
+
+**Done when:** a fake-lab replay of Dec 20 quarantines the hub and no board, a hub unplugged on
+the bench holds its stations and returns them when plugged back in, and criterion 9's review
+of the new docs is clean.
 
 ### After M7 (detail when each starts; order set by demo feedback)
 
