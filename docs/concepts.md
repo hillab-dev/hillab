@@ -149,6 +149,9 @@ against that piece, not the board:
 - The same station fault, with the same code, on two stations behind one piece within ten
   minutes is charged to the piece, and it's quarantined at once. The first station's fault is
   taken back.
+- A hub that drops off USB (its cable pulled, its power lost) is charged with `hub_gone`. A
+  station fault behind it within 15 seconds either way, such as a flash that failed as the hub
+  went, is the hub's too: it doesn't count against the board, and isn't charged a second time.
 - While a piece is `quarantined` or `drained`, the stations behind it are on hold: they keep
   their own state and health, but get no jobs and no canaries.
 

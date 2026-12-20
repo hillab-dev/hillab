@@ -180,6 +180,15 @@ class HealthKeeper:
             return
         if res.ok and equipment is not None:
             equipment.worked(sid)
+        pid = None
+        if not res.ok and res.code not in NO_VERDICT and equipment is not None:
+            pid = equipment.gone_near(sid)
+        if pid is not None:
+            # its hub left USB at the same time: the hub's (charged as hub_gone)
+            log.warning("canary %s: charged to %s (it left USB): %s", sid, pid, res.message)
+            self._link_wait[sid] = time.monotonic() + LINK_RETRY_S
+            self.book.note(sid, "forgiven", f"canary charged to {pid}: it left USB")
+            return
         if not res.ok and res.code in NO_VERDICT:
             log.warning("canary %s: not counted (%s): %s", sid, res.code, res.message)
             self._link_wait[sid] = time.monotonic() + LINK_RETRY_S
@@ -191,6 +200,8 @@ class HealthKeeper:
             return
         self._link_wait.pop(sid, None)
         self.book.report_canary(sid, res.ok, res.message)
+        if not res.ok and equipment is not None:
+            equipment.station_fault(sid, res.code or "canary_failed", "canary")
 
     def _canary(self, sid: str, why: str) -> CanaryResult:
         assert self.inventory is not None

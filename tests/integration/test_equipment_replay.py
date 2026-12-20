@@ -117,6 +117,42 @@ def test_a_hub_that_vanishes_is_charged_at_once(home, hub_lab):
         d.stop()
 
 
+def test_a_canary_that_fails_as_its_hub_goes_is_the_hubs(home, hub_lab):
+    """Dec 20 on the Pi: a reflash failed as the hub's cable was pulled, and its station was
+    made suspect. A fault on a board whose hub just left USB is the hub's."""
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.equipment is not None and d.stations is not None
+        _wait(lambda: d.equipment.state(HUB).seen == "1-5", "the hub to be seen")
+        FakeBoard("hub-1-1.2").update(seen=None)  # its upstream cable pulled
+        _wait(lambda: d.equipment.state(HUB).state == "suspect", "the hub to go suspect")
+        FakeBoard("nrf-a").update(flash_failures=1)  # the reflash under way fails
+        _canary(d, A)
+        assert d.stations.state(A) == "ready" and d.stations.info[A].canary_failures == 0
+        # the hub has its one fault, not a second (which would quarantine it)
+        faults = [e for e in d.equipment.events(HUB) if e["kind"] == "fault"]
+        assert [e["code"] for e in faults] == ["hub_gone"]
+    finally:
+        d.stop()
+
+
+def test_a_canary_that_failed_just_before_its_hub_went_is_forgiven(home, hub_lab):
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.equipment is not None and d.stations is not None
+        _wait(lambda: d.equipment.state(HUB).seen == "1-5", "the hub to be seen")
+        FakeBoard("nrf-a").update(flash_failures=1)
+        _canary(d, A)  # fails before the agent's report says the hub went
+        assert d.stations.info[A].canary_failures == 1
+        FakeBoard("hub-1-1.2").update(seen=None)
+        _wait(lambda: d.equipment.state(HUB).state == "suspect", "the hub to go suspect")
+        _wait(lambda: d.stations.info[A].canary_failures == 0, "the canary to be forgiven")
+    finally:
+        d.stop()
+
+
 def test_draining_equipment_holds_its_stations(home, hub_lab):
     from hillab.sched import equipment
 

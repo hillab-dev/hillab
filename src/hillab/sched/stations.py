@@ -458,6 +458,17 @@ class StationBook:
             self.note(sid, "forgiven", detail)
             self._save(sid)
 
+    def forgive_canary(self, sid: str, detail: str) -> None:
+        """A canary failure later charged to shared equipment: it doesn't count towards the
+        two that quarantine the station."""
+        with self._lock:
+            i = self.info.get(sid)
+            if i is None or i.canary_failures <= 0:
+                return
+            i.canary_failures -= 1
+            self.note(sid, "forgiven", detail)
+            self._save(sid)
+
     def report_device_gone(self, sid: str, detail: str) -> StationState:
         """A canary that couldn't find the board (unplugged, its port gone): suspect until a
         canary finds it again, and not counted as a canary failure."""

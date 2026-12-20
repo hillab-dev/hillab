@@ -3,6 +3,7 @@ how agents report it and what the coordinator shows."""
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -420,3 +421,32 @@ def test_a_pulled_cable_is_charged_to_the_topmost_hub_that_went(tmp_path):
     book.observe(report("1-26", "1-30"))
     book.observe(report("1-26", None))
     assert book.state("pi/hub:1-1.2.4").state == "suspect"
+
+
+def test_a_station_fault_near_its_hub_going_is_the_hubs(tmp_path):
+    from hillab.sched.equipment import EquipmentBook
+
+    def report(seen):
+        return [
+            {
+                "id": "pi/hub:1-1.2",
+                "kind": "hub",
+                "behind": None,
+                "seen": seen,
+                "stations": ["l/a", "l/b"],
+            },
+            {"id": "pi/hub:2-1", "kind": "hub", "behind": None, "seen": "2-1", "stations": ["l/c"]},
+        ]
+
+    pieces = report("1-25")
+    book = EquipmentBook(lambda: pieces, tmp_path)
+    book.observe(report("1-25"))
+    book.station_fault("l/a", "flash_failed", "canary")  # before the hub is seen to go
+    book.station_fault("l/c", "flash_failed", "canary")  # another hub's station
+    since = time.monotonic()
+    book.observe(report(None))
+    assert book.gone_near("l/b") == "pi/hub:1-1.2" and book.gone_near("l/c") is None
+    claimed = book.claim_gone(since)
+    assert [(pid, f.sid) for pid, f in claimed] == [("pi/hub:1-1.2", "l/a")]
+    assert book.claim_gone(since) == []  # each once
+    assert book.gone_near("l/a", within=0.0) is None  # outside the window

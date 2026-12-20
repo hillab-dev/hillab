@@ -30,6 +30,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A job or canary that fails on a board as its hub drops off USB, within 15 seconds either way,
+  is charged to the hub instead of the board. A reflash under way when a hub's cable was pulled
+  used to make its station `suspect` and count as one of the two canary failures that
+  quarantine it.
 - A board that drops off USB while its station is idle and powered (a probe that died, a
   cable that came loose) makes the station `suspect` after `health.board_check` (15 seconds;
   `null` turns the check off). It used to stay `ready` until a job tried to use it. A board
