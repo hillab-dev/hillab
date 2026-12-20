@@ -130,3 +130,12 @@ def test_a_protected_chip_is_unlocked_only_when_the_inventory_allows_it(tmp_path
     drv = ProbeRsFlash(chip="nRF5340_xxAA", probe="1366:1065:1", exec_=Tool(ExecResult(1, out)))
     with pytest.raises(DriverError, match="power-cycle it instead"):
         drv.reset()
+
+
+def test_probe_rs_is_proven():
+    """0.18.0 made it stable by deleting its maturity line, but a driver without one is
+    experimental: it has to say proven."""
+    from hillab.station.drivers.probers import ProbeRsFlash
+    from hillab.station.drivers.registry import maturity
+
+    assert maturity(ProbeRsFlash) == "proven"

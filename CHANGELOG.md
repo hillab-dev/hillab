@@ -4,6 +4,17 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Added
+
+- A device's console driver is a label, `console` (`serial`, `rtt`). Firmware whose console is
+  RTT runs only on a station whose console reads RTT: its test asks for `console: rtt`, and a
+  test of UART firmware on the same board type asks for `console: serial`.
+
+### Fixed
+
+- The `probe-rs` flash driver is proven, as 0.18.0 said. It still warned that it was
+  experimental on every flash: 0.18.0 removed its maturity instead of setting it.
+
 ## 0.18.1 (Windows bench hosts)
 
 A Windows 11 PC can be a bench host: it runs `hillab agent` for the boards plugged into it, and
