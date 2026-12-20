@@ -110,47 +110,60 @@ Label: **Level**. I found no other term on the site ("stage", "step" and "milest
 - Start: Level 4. End: a map. Mostly links to labs, identity, secrets, audit-log, storage, dashboard, security and remote-agent, in the order in answer 21.
 - Blocking: sandboxes are Linux-only in practice; the boundary check script is a bench tool.
 
-## 3. Proposed GitHub issues, by level
+## 3. Proposed GitHub issues
 
-`gh issue list --state all` returned nothing, so none exist. I will not file them; the list goes in the final summary.
+`gh issue list --state all` returned nothing, so none exist. I have not filed them. Eight issues, each with a checklist, ordered by the first level they block. The first draft listed 28 items; they are now checklist lines.
 
-Level 1
-1. Add `hillab init --emulated` (or `--no-board`): a plan with only emulated variants and no `lab/` template, so a laptop with no board gets a green gate.
-2. Run `e2e_qemu` on macOS in CI (`brew install qemu`), so the macOS emulated claim becomes verified.
-3. Run `examples/yocto-qemu` in a nightly Linux CI job, and record its first and second build times.
-4. Measure and publish first-run times for Zephyr, ESP-IDF and Yocto.
-5. Provide a hardware-free ESP-IDF path: a build-only gate, or an Espressif QEMU recipe for the `qemu` provider.
-6. Windows: support `hillab run` natively for host and emulated variants, or document and test WSL2 and Docker Desktop paths (the refusal message points at them and no page describes them).
-7. Make `hillab report` and the quickstart open the report portably (`xdg-open` is Linux only).
+1. **Windows: run HIL Lab without leaving Windows** (Levels 1, 2, 3)
+   - [ ] Decide: native `hillab run` for host and emulated variants, or a supported WSL2 route
+   - [ ] If WSL2: verify install, usbipd-win board passthrough, `usb:<serial>` resolution and flashing; promote the docs from "not yet verified"
+   - [ ] Docker Desktop: confirm `hillab run` refuses before looking for an engine, and say so in the message
+   - [ ] Test `lab console` (msvcrt loop), `lab flash`, `lab forward` from Windows
+   - [ ] Hardware evidence for CMSIS-DAP, probe-rs, ST-Link and CH34x; confirm or drop the Zadig/WinUSB remark
+   - [ ] A Windows mini PC (not a laptop), and Windows 11 versions other than 25H2
 
-Level 2
-8. `hillab init` board detection on macOS (IORegistry, pyserial) and Windows (pyserial `list_ports`).
-9. Fix the macOS hints: the udev text in `uhubctl.py:186` and `apt install uhubctl` in `detect()`.
-10. State and test what `power.cycle()` and `power.off()` do with `power: { driver: none }`.
-11. Hardware evidence: CMSIS-DAP, probe-rs, CH34x and ST-Link on Windows; J-Link, pyOCD and ST-Link flashing on macOS; document usbipd-win and WSL2 for boards.
+2. **A hardware-free first run on every target** (Level 1)
+   - [ ] `hillab init --emulated` (or `--no-board`): emulated variants only, no `lab/` template
+   - [ ] ESP-IDF: a build-only gate or an Espressif QEMU recipe for the `qemu` provider
+   - [ ] CI: `e2e_qemu` on macOS (`brew install qemu`); `examples/yocto-qemu` nightly on Linux
+   - [ ] Record first-run and second-run times for Zephyr, ESP-IDF and Yocto, and replace the unsourced "hours" and "under an hour"
+   - [ ] Make report opening portable (`xdg-open` is Linux only)
 
-Level 3
-12. Ship and document service units for an agent and worker (systemd user unit, launchd plist, Windows scheduled task), and consider `hillab service install`.
-13. A macOS sleep recipe (`caffeinate`, `pmset`) and a Linux note; decide on a Windows service.
-14. Test `lab console`, `lab flash` and `lab forward` from macOS and Windows laptops; state client OS support in remote-access.md.
-15. Test `Home.socket`'s 100-character fallback and the macOS 104-byte limit.
-16. Run Pi 5, a Mac mini and a Windows mini PC as bench hosts and record them.
-17. A recipe for a deliberate `failed` result to pair with the unplug demo of `broken`.
+3. **`hillab init` and hints on macOS and Windows** (Level 2)
+   - [ ] Board detection on macOS (IORegistry, pyserial) and Windows (pyserial `list_ports`)
+   - [ ] Fix `uhubctl.py:186` (udev hint) and `apt install uhubctl` in `detect()` on a Mac
+   - [ ] State and test what `power.cycle()` and `power.off()` do with `driver: none`
+   - [ ] Hardware evidence on macOS: J-Link, pyOCD and ST-Link flashing, a pulled cable
 
-Level 4
-18. Coordinator sizing guidance (CPU, RAM, disk, PostgreSQL by station and runs per day).
-19. A GitLab CI example file in `examples/ci/`, and a CI check that the example files parse.
-20. Compare the release version, not only `PROTOCOL_VERSION`, when an agent or worker registers, and show both in `hillab status`; or reword the docs to "same protocol version".
-21. Test an agent and worker connecting through `https://` with Caddy, including WebSocket upgrade and timeouts.
-22. Measure console timing and `link_jitter` over a real WAN.
-23. Fix the stale image tags in deploying.md, `deploy/compose.yaml` and ci-submit.md, or generate them from the release.
-24. Fix the exit-code contradiction in ci-submit.md (2 versus 4 for "waits for approval").
+4. **Services and sleep for agents and workers** (Level 3)
+   - [ ] Ship systemd user unit, launchd plist and Windows scheduled-task script for an agent and worker, or `hillab service install`
+   - [ ] Decide on a Windows service
+   - [ ] Sleep recipes: `caffeinate`/`pmset`, `powercfg`, and a Linux note
+   - [ ] Promote the `TODO-verify` unit, plist and sleep commands in `level-3-desk-bench.md` once run
 
-Level 5 and existing pages
-25. State in macos.md whether sandboxes and simulation run on a Mac, and that macOS CI isn't a PR gate.
-26. Enforce or document the Windows limits (Windows 10, ARM, Python 3.11).
-27. Document the first-time `hillab-recovery` write, and producing the `.wic.zst` and `.bmap` canary (no command or kas setting found; how the reference bench got its canary is U).
-28. Decide PPK2 support off Linux (`ppk2-api` has no platform marker).
+5. **Bench-host evidence and drills** (Level 3)
+   - [ ] Run Pi 5, a Mac mini and a Windows mini PC as bench hosts
+   - [ ] Laptop `lab console`, `flash`, `forward` from macOS (Windows is in issue 1); state client OS support in `remote-access.md`
+   - [ ] Test `Home.socket`'s 100-character fallback and the macOS 104-byte limit
+   - [ ] A shipped recipe for a deliberate `failed` result, next to the unplug demo of `broken`
+
+6. **Coordinator deployment and CI examples** (Level 4)
+   - [ ] Sizing guidance: CPU, RAM, disk and PostgreSQL by stations and runs per day
+   - [ ] Test agents and workers through `https://` (Caddy), including WebSocket upgrade and timeouts
+   - [ ] Measure console timing and `link_jitter` over a real WAN
+   - [ ] A GitLab CI example in `examples/ci/`, and a CI check that the examples parse
+   - [ ] Generate image tags from the release (they went stale: 0.16, 0.17)
+
+7. **Enforce what the docs promise** (Levels 3, 4)
+   - [ ] Compare the release version, not only `PROTOCOL_VERSION`, at agent and worker registration, and show both in `hillab status`; or reword the docs to "same protocol version"
+   - [ ] Windows limits (Windows 10, ARM, Python 3.11) are docs only: add a check or soften the docs
+
+8. **Embedded Linux boards and instruments** (existing pages)
+   - [ ] Document or script the first-time `hillab-recovery` write, and the canary `.wic.zst` and `.bmap` build
+   - [ ] Settle the PPK2: experimental status, and macOS and Windows support (`ppk2-api` has no platform marker)
+   - [ ] Settle the Shelly plug status (code says experimental; windows.md lists it as tested)
+
+Already done in the docs, no issue needed: the `ci-submit.md` exit codes, stale tags in the docs, the `macos.md` CI and container wording, and the `bench-guide` PPK2 claim.
 
 ## 4. Page list
 
