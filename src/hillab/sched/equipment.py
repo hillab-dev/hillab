@@ -88,6 +88,11 @@ def tree(pieces: list[dict[str, Any]]) -> list[tuple[int, dict[str, Any]]]:
 # | drained     | yes                | `lab undrain`                                         |
 
 OUT = ("quarantined", "drained")  # the states that hold a piece's stations
+# A station fault this close to its hub leaving the kernel's list (before or after it) is the
+# hub's: the probe went with it. The agent reports a hub's going within a heartbeat or two, and
+# a job or canary on a board behind it can fail first (bench, Dec 20 2026: a reflash failed
+# 0.01 s after the hub went, and its station was made suspect).
+GONE_NEAR_S = 15.0
 STATES = ("ready", "suspect", *OUT)
 
 
@@ -106,6 +111,18 @@ class PieceState:
             "detail": self.detail,
             "since": self.since,
         }
+
+
+@dataclass
+class _StationFault:
+    """A fault a station was charged with, kept a while in case its hub turns out to have gone."""
+
+    sid: str
+    code: str
+    at: float
+    kind: str  # "job" (health, jobs_seen to forgive) or "canary" (a canary failure to forgive)
+    health: float
+    jobs_seen: int
 
 
 @dataclass
@@ -140,6 +157,8 @@ class EquipmentBook:
         self.info: dict[str, PieceState] = {}
         self._bench: list[_BenchFault] = []
         self._direct: dict[str, float] = {}  # hub-port -> when it last had a direct fault
+        self._gone_at: dict[str, float] = {}  # hub -> when it left the kernel's list
+        self._station_faults: list[_StationFault] = []
         self._cache: dict[str, dict[str, Any]] | None = None
         # state changes to announce once the lock is released: the callback takes the station
         # book's lock, which asks this book about holds under its own
@@ -345,7 +364,52 @@ class EquipmentBook:
                 up = behind.get(up)
             if up is None:
                 self.fault(pid, "hub_gone", None, None)
+                with self._lock:
+                    self._gone_at[pid] = time.monotonic()
         return back
+
+    # ---------------------------------------------------------------------- a hub that went
+    def gone_near(self, sid: str, within: float = GONE_NEAR_S) -> str | None:
+        """The piece the station depends on that left the kernel's list in the last
+        ``within`` seconds, if any: a fault on the station now is that piece's."""
+        now = time.monotonic()
+        chain = self.chain_of(sid)
+        with self._lock:
+            for pid in chain:
+                at = self._gone_at.get(pid)
+                if at is not None and now - at <= within:
+                    return pid
+        return None
+
+    def station_fault(
+        self, sid: str, code: str, kind: str, health: float = 0.0, jobs_seen: int = 0
+    ) -> None:
+        """A fault charged to the station itself: kept GONE_NEAR_S, in case a piece it depends
+        on turns out to have left the kernel's list at the same time."""
+        now = time.monotonic()
+        with self._lock:
+            self._station_faults = [
+                f for f in self._station_faults if now - f.at <= GONE_NEAR_S
+            ] + [_StationFault(sid, code, now, kind, health, jobs_seen)]
+
+    def claim_gone(
+        self, since: float, within: float = GONE_NEAR_S
+    ) -> list[tuple[str, _StationFault]]:
+        """Pieces that left the kernel's list after ``since``, each with the station faults
+        behind it from the ``within`` seconds before: those were the piece's, not the
+        stations'. Each is returned once."""
+        pieces = self.pieces()
+        out = []
+        with self._lock:
+            for pid, at in self._gone_at.items():
+                if at < since:
+                    continue
+                behind = set(pieces.get(pid, {}).get("stations") or [])
+                for f in list(self._station_faults):
+                    if f.sid in behind and at - within <= f.at <= at + within:
+                        self._station_faults.remove(f)
+                        out.append((pid, f))
+        return out
 
     # ---------------------------------------------------------------------- internals
     def _set(self, pid: str, new: str, detail: str, pieces: dict[str, dict[str, Any]]) -> None:
@@ -409,11 +473,13 @@ def read_states(root: Path) -> dict[str, dict[str, Any]]:
 
 def charge(book: EquipmentBook, stations: Any, record: Any, leased: list[Any]) -> bool:
     """A finished attempt's faults, charged to shared equipment (decision 0039): the ones that
-    name a piece, and bench faults that several stations behind one piece had within the
-    window (their scope becomes ``equipment``, their code stays). An attempt with no station
-    fault got through every piece its stations depend on. True if the record changed."""
+    name a piece, the ones on a station whose hub just left the kernel's list, and bench faults
+    that several stations behind one piece had within the window (their scope becomes
+    ``equipment``, their code stays). An attempt with no station fault got through every piece
+    its stations depend on. True if the record changed."""
     changed = False
     faults = [d for d in record.diagnoses if d.kind == "station"]
+    gone: set[int] = set()  # faults put down to a hub that went: charged once, as hub_gone
     for st in leased:
         sid = st.qualified_id
         if not faults:
@@ -421,8 +487,16 @@ def charge(book: EquipmentBook, stations: Any, record: Any, leased: list[Any]) -
                 book.worked(sid)
             continue
         for d in faults:
+            if id(d) in gone:
+                continue
             if d.equipment:
                 book.fault(d.equipment, d.code, sid, record.job_id)
+            elif d.scope not in ("link", "equipment") and (pid := book.gone_near(sid)):
+                # the hub went at the same time: its fault (already charged as hub_gone)
+                gone.add(id(d))
+                d.equipment, d.scope = pid, "equipment"
+                d.message = f"{d.message}\n(charged to {pid}: it left USB at the same time)".strip()
+                changed = True
             elif d.scope == "bench":
                 i = stations.info.get(sid)
                 if i is None:
@@ -442,6 +516,10 @@ def charge(book: EquipmentBook, stations: Any, record: Any, leased: list[Any]) -
                 for f in behind:
                     if f.sid != sid:
                         stations.forgive(f.sid, f.health, f.jobs_seen, f"{f.code} charged to {pid}")
+        own = [d for d in faults if not d.equipment and d.scope not in ("link", "equipment")]
+        if own and (i := stations.info.get(sid)) is not None:
+            # kept a while: if its hub turns out to have gone just now, it's forgiven
+            book.station_fault(sid, own[0].code, "job", i.health, i.jobs_seen + 1)
     return changed
 
 
@@ -497,7 +575,18 @@ def reported(dm: Daemon, agent: str, pieces: list[dict[str, Any]]) -> None:
     if book is None:
         return
     book.refresh()
+    since = time.monotonic()
     back = book.observe(lab_pieces({agent: pieces}))
+    stations = getattr(dm, "stations", None)
+    for pid, f in book.claim_gone(since):
+        # a station fault from just before its hub was seen to go: the hub's
+        if stations is None:
+            continue
+        why = f"{f.code} charged to {pid}: it left USB at the same time"
+        if f.kind == "job":
+            stations.forgive(f.sid, f.health, f.jobs_seen, why)
+        else:
+            stations.forgive_canary(f.sid, why)
     for pid in back:
         threading.Thread(
             target=_auto_requalify, args=(dm, pid), name=f"requalify {pid}", daemon=True

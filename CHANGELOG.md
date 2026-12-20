@@ -30,6 +30,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A job or canary that fails on a board as its hub drops off USB, within 15 seconds either way,
+  is charged to the hub instead of the board. A reflash under way when a hub's cable was pulled
+  used to make its station `suspect` and count as one of the two canary failures that
+  quarantine it.
 - An `oeqa` test no longer ends `broken` when the project is a git repository. kas refuses
   config files that don't all belong to one repository, and HIL Lab's overlay was in the work
   directory, outside the project's. In a git working tree the overlay now goes beside the
