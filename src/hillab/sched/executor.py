@@ -16,6 +16,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 from hillab.records.models import LINK_CODES, DiagnosisRecord, TestRecord
 from hillab.records.writer import ResultsTree
@@ -42,13 +43,19 @@ class AttemptResult:
     teardown: dict[str, bool] = field(default_factory=dict)  # station -> its teardown worked
 
 
-def station_teardown(station: Station, attachments: Path | None) -> tuple[bool, str, str | None]:
-    """Stop captures, power off (or reset when there's no power control), release handles.
-    (ok, message, the error code when it failed on one: ``agent_unreachable`` is the link's)."""
+class Teardown(NamedTuple):
+    ok: bool
+    message: str
+    code: str | None = None  # the error code when it failed on one: agent_unreachable is the link's
+    equipment: str | None = None  # the shared equipment the error named (decision 0039)
+
+
+def station_teardown(station: Station, attachments: Path | None) -> Teardown:
+    """Stop captures, power off (or reset when there's no power control), release handles."""
     from hillab.station.handle import open_station, placeholders
 
     if placeholders(station):  # never opened: the attempt was refused as bad_config
-        return True, "nothing to tear down: the inventory isn't filled in", None
+        return Teardown(True, "nothing to tear down: the inventory isn't filled in")
     if station.agent is not None:
         from hillab.remote.client import remote_teardown
 
@@ -58,9 +65,9 @@ def station_teardown(station: Station, attachments: Path | None) -> tuple[bool, 
     try:
         handle = open_station(station, actions=actions, open_consoles=False)
     except DriverError as e:
-        return False, f"teardown could not open station: {e}", e.code
+        return Teardown(False, f"teardown could not open station: {e}", e.code, e.equipment)
     errors = []
-    code = None
+    code = equipment = None
     try:
         for node in handle.nodes.values():
             power_driver = getattr(node.power, "name", "none")
@@ -72,9 +79,10 @@ def station_teardown(station: Station, attachments: Path | None) -> tuple[bool, 
             except DriverError as e:
                 errors.append(f"{node.role}: {e}")
                 code = code or e.code
+                equipment = equipment or e.equipment
     finally:
         handle.close()
-    return (not errors), "; ".join(errors) or "station powered off", code
+    return Teardown(not errors, "; ".join(errors) or "station powered off", code, equipment)
 
 
 def run_attempt(
@@ -297,7 +305,7 @@ def teardown_stations(
     """Station teardown after an attempt, here or on a worker: its failures go on the record."""
     result = AttemptResult(record)
     for st in stations:
-        ok, msg, code = station_teardown(st, attempt_dir / "attachments")
+        ok, msg, code, equipment = station_teardown(st, attempt_dir / "attachments")
         if len(stations) > 1:
             msg = f"{st.qualified_id}: {msg}"
         result.teardown[st.qualified_id] = ok
@@ -307,7 +315,13 @@ def teardown_stations(
             # a teardown the link stopped says nothing about the board (decision 0024)
             scope = "link" if code in LINK_CODES else None
             record.diagnoses.append(
-                DiagnosisRecord(code="teardown_failed", kind="station", message=msg, scope=scope)
+                DiagnosisRecord(
+                    code="teardown_failed",
+                    kind="station",
+                    message=msg,
+                    scope=scope,
+                    equipment=_lab_wide(equipment),
+                )
             )
             record.status = "broken"
         elif result.teardown_ok and not result.teardown_message:
@@ -323,6 +337,12 @@ def teardown_stations(
         }
     )
     return result
+
+
+def _lab_wide(equipment: str | None) -> str | None:
+    from hillab.station.equipment import qualify
+
+    return equipment if not equipment or "/" in equipment else qualify(None, equipment)
 
 
 def _stop(proc: subprocess.Popen[bytes]) -> None:

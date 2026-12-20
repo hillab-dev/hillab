@@ -253,6 +253,15 @@ Drain
 :   `hillab lab drain`: taking a station out of scheduling on purpose, after its current job.
     `hillab lab undrain` puts it back.
 
+Equipment
+:   Something several stations share and depend on: a USB hub, one of its ports, a network
+    power plug. A fault charged to it doesn't count against the boards behind it, and while it's
+    quarantined or drained they're on hold. See [shared equipment](concepts.md#shared-equipment).
+
+On hold
+:   A station behind quarantined or drained equipment: it keeps its own state but gets no jobs
+    until the equipment is back.
+
 ## The coordinator and access
 
 Coordinator

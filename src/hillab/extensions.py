@@ -124,7 +124,8 @@ class Publisher(Protocol):
 
     It may also have ``station(station, state, detail)``, called when a station becomes
     ``quarantined``, ``suspect`` or ``drained``. One without it is told about quarantines
-    through ``quarantined``."""
+    through ``quarantined``. And ``equipment(piece, state, detail, stations)``, called when
+    shared equipment changes state (decision 0039); one without it isn't told."""
 
     errors: list[str]
 

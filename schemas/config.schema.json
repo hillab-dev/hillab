@@ -328,6 +328,24 @@
           "default": "30m",
           "title": "Canary Idle"
         },
+        "equipment_min_stations": {
+          "default": 2,
+          "minimum": 0,
+          "title": "Equipment Min Stations",
+          "type": "integer"
+        },
+        "equipment_window": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "10m",
+          "title": "Equipment Window"
+        },
         "ewma_alpha": {
           "default": 0.3,
           "title": "Ewma Alpha",
@@ -565,7 +583,8 @@
               "run_error",
               "quarantined",
               "suspect",
-              "drained"
+              "drained",
+              "equipment_quarantined"
             ],
             "type": "string"
           },

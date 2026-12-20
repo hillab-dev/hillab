@@ -143,6 +143,8 @@ How many jobs of each kind the daemon runs at once, per run.
 | `quarantine_min_jobs` | `4` | Jobs a station must have run before its rate can quarantine it |
 | `retry_budget` | `2` | Retries of a job after station failures, on other stations |
 | `requalify_cycles` | `3` | Canary cycles `hillab lab requalify` runs |
+| `equipment_min_stations` | `2` | Stations behind one piece of [shared equipment](concepts.md#shared-equipment) that must have the same fault for the piece to be charged with it. `0`: never infer |
+| `equipment_window` | `10m` | How close together those faults must be |
 | `reflash_after_job` | `true` | Reflash the canary after every job and lease |
 | `notify_command` | none | A shell command run when a station is quarantined, with `HILLAB_STATION`, `HILLAB_EVENT` and `HILLAB_DETAIL` set |
 

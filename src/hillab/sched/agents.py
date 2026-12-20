@@ -266,6 +266,13 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
 
             write_profile(dm.agents_dir, name, profile)
             a.profile = profile
+        pieces = _equipment(body.get("equipment"), set(a.stations))
+        report_equipment = pieces != a.equipment or changed
+        if pieces != a.equipment:
+            from hillab.remote.registry import write_equipment
+
+            write_equipment(dm.agents_dir, name, pieces)
+            a.equipment = pieces
         a.key = body["key"]
         a.version = body.get("version", "")
         if list(body.get("builds") or []) != a.builds:
@@ -282,6 +289,10 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
         a.last_seen = now
         back = a.lost
         a.lost = False
+    if report_equipment:
+        from hillab.sched.equipment import reported
+
+        reported(dm, name, pieces)  # takes the daemon's lock: after it's released here
     if back:
         log.info("agent %s is back", name)
         if dm.stations is not None:
@@ -289,6 +300,40 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
                 # suspect stations get a canary from the health loop now the agent answers
                 dm.stations.note(sid, "agent_back", f"agent {name} reachable again")
     return {"ok": True, "stations": a.stations}
+
+
+def _equipment(raw: Any, own: set[str]) -> list[dict[str, Any]]:
+    """An agent's shared equipment (decision 0039) as it reports it, kept to well-formed pieces
+    and its own stations: an agent speaks for nothing else."""
+    from hillab.station.equipment import parse
+
+    out = []
+    for p in raw if isinstance(raw, list) else []:
+        try:
+            kind, address = parse(str(p["id"]))
+            behind = p.get("behind")
+            if behind is not None:
+                parse(str(behind))
+        except (KeyError, TypeError, ValueError):
+            continue
+        out.append(
+            {
+                "id": f"{kind}:{address}",
+                "kind": kind,
+                "address": address,
+                "name": p.get("name") if isinstance(p.get("name"), str) else None,
+                "label": p.get("label") if isinstance(p.get("label"), str) else None,
+                "behind": behind,
+                "stations": sorted({str(x) for x in p.get("stations") or []} & own),
+                "declared": "inventory" if p.get("declared") == "inventory" else "driver",
+                **(
+                    {"seen": str(p["seen"])[:64] if p["seen"] is not None else None}
+                    if "seen" in p
+                    else {}
+                ),
+            }
+        )
+    return sorted(out, key=lambda p: p["id"])
 
 
 def connected_workers(dm: Daemon, project: Any = UNSET) -> list[Any]:
@@ -349,7 +394,10 @@ def reachable(dm: Daemon, sid: str) -> bool:
 
 def watch(dm: Daemon) -> None:
     """D19: an agent silent for protocol.LOST_S makes its free stations suspect."""
+    from hillab.sched.equipment import watch_local
+
     while not dm.stop_event.wait(1.0):
+        watch_local(dm)  # the hubs of stations served here: no agent reports them
         for a in list(dm.agents.values()):
             if a.lost or a.link() == "ok":
                 continue

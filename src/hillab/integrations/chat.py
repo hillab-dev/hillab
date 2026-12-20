@@ -56,6 +56,7 @@ NTFY_STYLE = {
     "quarantined": (["wrench"], 4),
     "suspect": (["mag"], 3),
     "drained": (["no_entry"], 2),
+    "equipment_quarantined": (["electric_plug"], 4),
 }
 
 

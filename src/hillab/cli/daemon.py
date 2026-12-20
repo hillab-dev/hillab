@@ -245,11 +245,17 @@ def status(
                 f"    {name:<20} weight {p['weight']:g}  used {p['usage_s']:g}s"
                 f"  running {p['running']}  queued {p['queued']}" + (f"  ({labs})" if labs else "")
             )
+    held = data.get("held") or {}
     for sid, st in sorted(data.get("stations", {}).items()):
         typer.echo(
             f"  station {sid:<28} {st['state']:<11} health {st['health']:.2f}"
             + (f"  owner {st['owner']}" if st.get("owner") else "")
+            + (f"  on hold: {held[sid]}" if sid in held else "")
         )
+    # shared equipment that isn't ready (decision 0039), with the stations behind it
+    for p in data.get("equipment") or []:
+        typer.echo(f"  equipment {p['id']:<26} {p['state']:<11} {p.get('detail') or ''}".rstrip())
+        typer.echo(f"            behind it: {', '.join(p['stations']) or 'no stations'}")
     for n, ag in sorted(data.get("agents", {}).items()):
         typer.echo(
             f"  agent   {n:<28} {ag['link']:<11} "

@@ -520,6 +520,13 @@ def _port_not_enumerating(power: Any, port: str, what: str) -> DriverError:
     """
     from hillab.station.drivers.base import DeviceGone
 
+    # the kernel's word that the hub port failed enumeration makes it the port's fault, not
+    # the board's (decision 0039); without it, it could be either
+    check = getattr(power, "enumeration_failed", None)
+    equipment = None
+    if check is not None:
+        with contextlib.suppress(Exception):
+            equipment = check()
     try:
         power.off()
         state = "the port is now powered off"
@@ -528,6 +535,7 @@ def _port_not_enumerating(power: Any, port: str, what: str) -> DriverError:
     return DeviceGone(
         f"console port {port} {what} (USB enumeration failed or nothing attached); {state}",
         code="port_not_enumerating",
+        equipment=equipment,
     )
 
 

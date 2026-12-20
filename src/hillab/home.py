@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -108,7 +108,9 @@ class ApiConfig(BaseModel):
 # What a room can be told about. On the room's branches: main_failed (a run failed), main_fixed
 # (the first pass after a failure), and run_<outcome> for every finished run with that outcome
 # (run_failed is the code, run_incomplete the lab: never one event for both). A station
-# becoming quarantined, suspect or drained. A run sends a room one message at most: main_* wins.
+# becoming quarantined, suspect or drained; shared equipment quarantined (one message for all
+# the stations behind it; a room told of quarantines is told of it too). A run sends a room one
+# message at most: main_* wins.
 NotifyEvent = Literal[
     "main_failed",
     "main_fixed",
@@ -119,6 +121,7 @@ NotifyEvent = Literal[
     "quarantined",
     "suspect",
     "drained",
+    "equipment_quarantined",
 ]
 
 
@@ -154,6 +157,10 @@ class HealthConfig(BaseModel):
     # half-flashed image) is left running and the next job starts from a known state.
     reflash_after_job: bool = True
     notify_command: str | None = None
+    # Shared equipment (decision 0039): bench faults with the same code on this many stations
+    # behind one piece, within the window, are charged to that piece and quarantine it. 0: never.
+    equipment_min_stations: Annotated[int, Field(ge=0)] = 2
+    equipment_window: str | int = "10m"
 
 
 class LeasesConfig(BaseModel):

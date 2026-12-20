@@ -95,7 +95,7 @@ Tests and builds use the same record. `kind` tells them apart.
 | `phases[]` | One entry per phase (see below) |
 | `measurements[]` | See below |
 | `cases[]` | The runner's results tree: groups, with leaves that have `status`, `duration_ms` and `message`. For the HIL Lab test kit, there is one group per subtest, with its phases as leaves |
-| `diagnoses[]` | `code`, `kind` (`station`, `code`, `test` or `info`), `message`, `phase`, and for a station diagnosis its `scope` (see below) |
+| `diagnoses[]` | `code`, `kind` (`station`, `code`, `test` or `info`), `message`, `phase`, and for a station diagnosis its `scope` and, when shared equipment was at fault, `equipment` (see below) |
 | `attachments` | Files attached to the attempt as a whole |
 | `artifacts` | Build records only: each artifact's path, mapped to its `sha256:` id |
 | `labels` | `owner` and `severity` |
@@ -138,6 +138,7 @@ A station diagnosis also has a `scope`, which says what part of the lab was at f
 | `board` | The device itself |
 | `bench` | What connects it: hub, cable, host, tools |
 | `link` | The way to its agent. This counts against the agent, not the station |
+| `equipment` | Shared equipment several stations sit behind, named in the diagnosis's `equipment` field (such as `bench-pi/hub:1-1.2`). This counts against that equipment, not the station |
 
 ### How the status is decided
 

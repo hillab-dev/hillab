@@ -31,11 +31,20 @@ class DriverError(Exception):
     # (decision 0021): an agent's driver the coordinator doesn't have
     diagnosis: tuple[str, str] | None = None
 
-    def __init__(self, message: str, code: str | None = None, detail: str | None = None):
+    def __init__(
+        self,
+        message: str,
+        code: str | None = None,
+        detail: str | None = None,
+        equipment: str | None = None,
+    ):
         super().__init__(message)
         if code:
             self.code = code
         self.detail = detail
+        # the shared equipment at fault (decision 0039): ``kind:address`` on the host that
+        # raised it, ``agent/kind:address`` once it has crossed from an agent
+        self.equipment = equipment
 
 
 class DeviceGone(DriverError):
@@ -71,6 +80,23 @@ class NotSupported(DriverError):
 
 
 # --- action log ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EquipmentRef:
+    """Shared equipment a driver depends on (decision 0039): a hub, one of its ports, a network
+    plug. Its id, ``<kind>:<address>``, is unique on its host: ``hub:1-1.2``,
+    ``hub-port:1-1.2#2``, ``plug:192.168.8.215``. ``behind``: the id of the piece it depends on
+    in turn (a hub behind a port of another hub)."""
+
+    kind: str
+    address: str
+    behind: str | None = None
+    name: str | None = None
+
+    @property
+    def id(self) -> str:
+        return f"{self.kind}:{self.address}"
 
 
 @dataclass

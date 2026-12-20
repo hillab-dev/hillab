@@ -123,6 +123,32 @@ can also drain a station on purpose, for maintenance. The
 A flaky USB cable therefore costs one retry instead of a red build, and the operator hears about
 it. [Running a lab](operating.md) covers day-to-day operation.
 
+## Shared equipment
+
+Some faults belong to neither the board nor your code but to something several stations share: a
+USB hub, one of its ports, a network power plug. When a hub hangs, every board behind it fails
+its canary, and without anything else to blame each board would end up quarantined.
+
+HIL Lab knows what each station sits behind. Drivers say so (the `uhubctl` driver knows a port's
+hub, and the hubs above it, from its location), and the inventory can name what drivers can't
+see, such as a passive hub. A diagnosis can name the **equipment** at fault, and then it counts
+against that piece, not the board:
+
+- A fault a driver traces to the piece itself, such as `uhubctl` hanging on a hub
+  (`hub_stuck`), makes the piece `suspect`. A second one quarantines it. A fault on one port of
+  a hub counts against the hub when another port of that hub had one shortly before.
+- The same station fault, with the same code, on two stations behind one piece within ten
+  minutes is charged to the piece, and it's quarantined at once. The first station's fault is
+  taken back.
+- While a piece is `quarantined` or `drained`, the stations behind it are on hold: they keep
+  their own state and health, but get no jobs and no canaries.
+
+A piece comes back when its check passes (for a hub, `uhubctl` can read it again) and then a
+canary passes on each station behind it. For a hub this happens by itself: when the hub
+enumerates again after you replug it, HIL Lab notices and requalifies it.
+`hillab lab requalify <piece>` does the same by hand. `hillab lab equipment` shows the tree of
+equipment and the stations behind each piece.
+
 ## Measurements and history
 
 Tests record **measurements** with units and limits: boot time, pairing time, idle current,

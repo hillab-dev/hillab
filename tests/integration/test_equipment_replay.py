@@ -1,0 +1,242 @@
+"""Dec 20 on the fake lab (decision 0039): two stations behind one USB hub whose uhubctl hangs.
+The hub is charged and quarantined, no board is, its stations are held; when the hub
+enumerates again its check and canaries return them without a command."""
+
+from __future__ import annotations
+
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+
+from hillab.home import Config
+from hillab.sched.daemon import Daemon
+from hillab.station.drivers.fake import FakeBoard
+from hillab.station.inventory import Inventory
+from tests.conftest import FIXTURES, REMOTE
+
+pytestmark = pytest.mark.skipif(REMOTE, reason="the loopback agent's inventory is the fixture's")
+
+A, B = "fake-bench/nrf-a", "fake-bench/nrf-b"
+HUB, PORT_A, PORT_B = "local/hub:1-1.2", "local/hub-port:1-1.2#1", "local/hub-port:1-1.2#2"
+
+
+@pytest.fixture
+def hub_lab(tmp_path: Path, fake_dir: Path) -> Inventory:
+    lab = tmp_path / "lab"
+    shutil.copytree(FIXTURES / "fake_lab", lab)
+    f = lab / "stations.yaml"
+    text = f.read_text()
+    for board, port in (("nrf-a", 1), ("nrf-b", 2)):
+        text = text.replace(
+            f"power: {{ driver: fake, board: {board} }}",
+            f'power: {{ driver: fake, board: {board}, hub: "1-1.2", port: {port} }}',
+        )
+    f.write_text(text)
+    for name in ("nrf-a", "nrf-b"):
+        FakeBoard(name).reset(banners={"canaries/": "canary ok"})
+    FakeBoard("hub-1-1.2").reset(seen="1-5")
+    return Inventory.load(lab)
+
+
+def _canary(d: Daemon, sid: str) -> None:
+    assert d.stations is not None and d.health is not None
+    assert d.stations.acquire(sid, "test", lease=False, held_ok=True)
+    try:
+        d.health.pre_lease_canary(sid)
+    finally:
+        d.stations.release(sid)
+
+
+def _wait(cond, what: str, timeout: float = 20.0) -> None:
+    deadline = time.monotonic() + timeout
+    while not cond():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"timed out waiting for {what}")
+        time.sleep(0.1)
+
+
+def test_a_stuck_hub_is_quarantined_and_no_board_is(home, hub_lab):
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.stations is not None and d.equipment is not None
+        assert {HUB, PORT_A, PORT_B} <= set(d.equipment.pieces())
+        FakeBoard("hub-1-1.2").update(stuck=True)  # uhubctl hangs in the kernel
+        _canary(d, B)  # the Dec 20 canaries on nrf52840dk-b
+        assert d.equipment.state(PORT_B).state == "suspect"
+        _canary(d, A)  # another port of the same hub: the hub's
+        assert d.equipment.state(HUB).state == "suspect"
+        _canary(d, B)
+        assert d.equipment.state(HUB).state == "quarantined"
+        # no board is charged: each keeps its state and its health
+        for sid in (A, B):
+            assert d.stations.state(sid) == "ready" and d.stations.health(sid) == 0.0
+            assert d.stations.held(sid) == f"behind {HUB}, quarantined"
+            assert not d.stations.available(sid)
+        st = d.status()
+        assert st["held"] == {A: f"behind {HUB}, quarantined", B: f"behind {HUB}, quarantined"}
+        assert [(p["id"], p["state"]) for p in st["equipment"]] == [
+            (PORT_B, "suspect"),
+            (HUB, "quarantined"),
+        ]
+        # a station's requalify points at the equipment
+        res = d.requalify(A)
+        assert not res["ok"] and HUB in res["message"]
+        # requalifying the hub while it's still stuck fails its check, and changes nothing
+        from hillab.sched import equipment
+
+        res = equipment.requalify(d, HUB)
+        assert not res["ok"] and res["steps"][0]["step"] == "check"
+        assert d.equipment.state(HUB).state == "quarantined"
+        # the hub is replugged: it enumerates again with a new bus address, and the daemon
+        # returns its stations by itself (its check, then a canary on each port)
+        FakeBoard("hub-1-1.2").update(stuck=False, seen="1-9")
+        _wait(lambda: d.equipment.state(HUB).state == "ready", "the hub to be requalified")
+        for sid in (A, B):
+            assert d.stations.held(sid) is None and d.stations.available(sid)
+        kinds = [e["kind"] for e in d.equipment.events(HUB)]
+        assert "seen" in kinds and kinds[-1] == "requalify_pass"
+    finally:
+        d.stop()
+
+
+def test_a_hub_that_vanishes_is_charged_at_once(home, hub_lab):
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.equipment is not None
+        _wait(lambda: d.equipment.state(HUB).seen == "1-5", "the hub to be seen")
+        FakeBoard("hub-1-1.2").update(seen=None)  # its upstream cable pulled
+        _wait(lambda: d.equipment.state(HUB).state == "suspect", "the hub to go suspect")
+        assert [e.get("code") for e in d.equipment.events(HUB) if e["kind"] == "fault"] == [
+            "hub_gone"
+        ]
+    finally:
+        d.stop()
+
+
+def test_draining_equipment_holds_its_stations(home, hub_lab):
+    from hillab.sched import equipment
+
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.stations is not None
+        res = equipment.drain(d, HUB, by="me", reason="moving it")
+        assert res["state"] == "drained"
+        assert not d.stations.available(A) and not d.stations.available(B)
+        with pytest.raises(equipment.EquipmentError, match="drained"):
+            equipment.requalify(d, HUB)
+        assert equipment.undrain(d, HUB, by="me")["state"] == "ready"
+        assert d.stations.available(A) and d.stations.available(B)
+        with pytest.raises(equipment.EquipmentError, match="not drained"):
+            equipment.undrain(d, HUB, by="me")
+    finally:
+        d.stop()
+
+
+def test_through_an_agent_the_hub_is_the_agents(home, hub_lab, tmp_path):
+    """The same hub behind a loopback agent: it reports the hub and its bus address with each
+    registration, its check runs there, and the ids carry its name."""
+    from hillab.station.inventory import Inventory as Inv
+    from tests.helpers.agent import loopback_agent
+
+    with loopback_agent(hub_lab, tmp_path / "agent", name="pi") as lb:
+        d = Daemon(home, Config(), Inv(), poll=False)
+        d.start()
+        try:
+
+            def heartbeat() -> None:
+                d.register_agent({**lb.agent.info(), "url": lb.url, "key": lb.agent.key})
+
+            heartbeat()
+            assert d.equipment is not None and d.stations is not None
+            hub = "pi/hub:1-1.2"
+            assert {hub, "pi/hub-port:1-1.2#1"} <= set(d.equipment.pieces())
+            assert d.equipment.state(hub).seen == "1-5"
+            FakeBoard("hub-1-1.2").update(stuck=True)
+            for sid in (B, A, B):
+                _canary(d, sid)
+            assert d.equipment.state(hub).state == "quarantined"
+            assert all(d.stations.health(s) == 0.0 for s in (A, B))
+            assert not d.stations.available(A)
+            FakeBoard("hub-1-1.2").update(stuck=False, seen="1-8")
+            heartbeat()  # the agent's next registration: the hub enumerated again
+            _wait(lambda: d.equipment.state(hub).state == "ready", "the hub to be requalified")
+            assert d.stations.available(A) and d.stations.available(B)
+        finally:
+            d.stop()
+
+
+def test_the_report_has_an_equipment_page(home, tmp_path):
+    from hillab.records.index import Index
+    from hillab.remote.registry import write_equipment
+    from hillab.report.generate import generate
+    from hillab.sched.equipment import EquipmentBook, lab_pieces
+
+    home.ensure()
+    reported = [
+        {
+            "id": "hub:1-1.2",
+            "kind": "hub",
+            "address": "1-1.2",
+            "behind": None,
+            "name": "AmazonBasics 7-port",
+            "stations": ["my-bench/a", "my-bench/b"],
+        },
+    ]
+    write_equipment(home.root / "agents", "pi", reported)
+    book = EquipmentBook(lambda: lab_pieces({"pi": reported}), home.root / "equipment")
+    book.fault("pi/hub:1-1.2", "hub_stuck", "my-bench/a", "j1")
+    book.fault("pi/hub:1-1.2", "hub_stuck", "my-bench/b", "j2")
+    out = generate(home, Index(home.index_location), Config(), tmp_path / "site").parent
+    listing = (out / "equipment.html").read_text()
+    assert "pi/hub:1-1.2" in listing and "quarantined" in listing and "AmazonBasics" in listing
+    page = (
+        (out / "equipment" / "pi_hub_1-1.2.html").read_text()
+        if (out / "equipment" / "pi_hub_1-1.2.html").exists()
+        else next((out / "equipment").glob("*.html")).read_text()
+    )
+    assert "hub_stuck" in page and "my-bench/b" in page and "quarantined" in page
+
+
+def test_the_coordinators_own_pieces_reach_the_report(home, hub_lab, tmp_path):
+    from hillab.records.index import Index
+    from hillab.report.generate import generate, slug
+    from hillab.sched import equipment
+
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        for sid in (A, B):  # the index knows a station once it has done something
+            _canary(d, sid)
+        equipment.drain(d, HUB, by="me", reason="moving it")
+        _wait(lambda: equipment.read_local(home.root / "equipment"), "the local pieces on disk")
+        st = d.status()
+        assert st["equipment"] == [
+            {
+                "id": HUB,
+                "name": None,
+                "behind": None,  # the fake driver declares no hub above its own
+                "state": "drained",
+                "detail": "drained by me: moving it",
+                "since": st["equipment"][0]["since"],
+                "stations": [A, B],
+            }
+        ]
+        assert st["stations"][A]["held"] == f"behind {HUB}, drained"
+    finally:
+        d.stop()
+    out = generate(home, Index(home.index_location), Config(), tmp_path / "site").parent
+    listing = (out / "equipment.html").read_text()
+    assert PORT_A in listing  # ready, and known from the inventory alone
+    page = (out / "equipment" / f"{slug(HUB)}.html").read_text()
+    assert A in page and B in page and "tape-drained" in page
+    assert f"hillab lab undrain {HUB}" in page  # what to do about it
+    assert f"{slug(PORT_A)}.html" in page  # the ports behind the hub, linked
+    # the station's own pages say it's on hold, and behind what
+    station = (out / "stations" / f"{slug(A)}.html").read_text()
+    assert "On hold" in station and f"equipment/{slug(HUB)}.html" in station
+    assert "on hold" in (out / "stations.html").read_text()

@@ -18,6 +18,7 @@ class CanaryResult:
     message: str
     duration_s: float
     code: str | None = None  # diagnosis code when not ok
+    equipment: str | None = None  # the shared equipment it named (decision 0039)
 
 
 def run_canary(station: Station, workdir: Path, inventory_root: Path | None = None) -> CanaryResult:
@@ -41,7 +42,7 @@ def run_canary(station: Station, workdir: Path, inventory_root: Path | None = No
     try:
         handle = open_station(station, attachments=workdir, actions=actions)
     except DriverError as e:
-        return CanaryResult(False, f"open: {e}", time.monotonic() - t0, e.code)
+        return CanaryResult(False, f"open: {e}", time.monotonic() - t0, e.code, e.equipment)
     try:
         node = handle.dut
         if getattr(node, "bootloader", False):  # a Linux board (decision 0012)
@@ -54,7 +55,7 @@ def run_canary(station: Station, workdir: Path, inventory_root: Path | None = No
             )
         return CanaryResult(True, f"banner {station.canary.expect!r} seen", time.monotonic() - t0)
     except DriverError as e:
-        return CanaryResult(False, str(e), time.monotonic() - t0, e.code)
+        return CanaryResult(False, str(e), time.monotonic() - t0, e.code, e.equipment)
     finally:
         handle.close()
 

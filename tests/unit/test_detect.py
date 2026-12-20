@@ -164,7 +164,7 @@ def test_a_template_left_unfilled_is_the_inventorys_fault_not_the_boards(tmp_pat
         open_station(st)
     assert e.value.code == "bad_config" and "CHANGE-ME" in str(e.value)
     assert diagnose_exception(e.value, "open", "setup", False).kind == "test"
-    ok, _msg, code = station_teardown(st, None)
+    ok, _msg, code, _equipment = station_teardown(st, None)
     assert ok and code is None
 
 

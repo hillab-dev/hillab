@@ -16,8 +16,9 @@ PhaseResult = Literal["continue", "stop", "repeat", "skip", "fail", "error"]
 Outcome = Literal["pass", "fail", "unset"]
 DiagnosisKind = Literal["station", "code", "test", "info"]
 # What a station-kind diagnosis is about (decision 0024, section 4): the device, what connects it
-# (hub, cable, host, tools), or the way to its agent. Link faults don't count against the board.
-DiagnosisScope = Literal["board", "bench", "link"]
+# (hub, cable, host, tools), the way to its agent, or shared equipment it depends on (decision
+# 0039, named in ``equipment``). Link and equipment faults don't count against the board.
+DiagnosisScope = Literal["board", "bench", "link", "equipment"]
 BOARD_CODES = frozenset(
     {
         "flash_failed",
@@ -96,14 +97,19 @@ class DiagnosisRecord(_Model):
     message: str = ""
     phase: str | None = None
     scope: DiagnosisScope | None = None  # station-kind only; from the code unless a driver says
+    # the shared equipment at fault (decision 0039), ``agent/kind:address``: scope
+    # ``equipment``. Inferred from several stations' faults, the code stays the station's own.
+    equipment: str | None = None
 
     @model_validator(mode="after")
     def _scope(self) -> DiagnosisRecord:
         # v1 records have no scope: theirs comes from the code, as a new record's does
-        if self.kind == "station" and self.scope is None:
+        if self.kind == "station" and self.equipment:
+            self.scope = "equipment"
+        elif self.kind == "station" and self.scope in (None, "equipment"):
             self.scope = scope_of(self.code)
         elif self.kind != "station":
-            self.scope = None
+            self.scope = self.equipment = None
         return self
 
 

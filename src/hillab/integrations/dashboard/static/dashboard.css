@@ -183,12 +183,22 @@ tr.detail table { background: var(--surface); }
 .node.agent.lost { border-style: dashed; border-color: var(--tape-broken); }
 .kind { font: var(--text-label); color: var(--ink-muted); }
 .node-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-md); }
+/* Shared equipment that isn't ready, under its agent: each piece's id, its tape below */
+.equipment { display: grid; gap: 4px; justify-self: stretch; margin-top: 4px; padding-top: 6px; border-top: var(--hairline) solid var(--rule); }
+.equipment ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.equipment li { display: grid; justify-items: start; gap: 2px; cursor: help; }
+.equipment li + li { margin-top: 4px; }
+tr.target > td { background: var(--aisle-soft); }  /* the piece a station's page linked to */
 .tiles { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 .tiles > li { width: 196px; }
 
 /* A station: a small plate. Ready is quiet; any other state carries its tape and its word */
-.tile { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-height: 52px; height: 100%; padding: 6px var(--space-sm) 6px 10px; background: var(--surface);
+.tile { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; min-height: 52px; height: 100%; padding: 6px var(--space-sm) 6px 10px; background: var(--surface);
   border: var(--outline) solid var(--rule); text-decoration: none; color: inherit; }
+/* On hold behind equipment that's out: no tape of its own (the equipment carries it), the word
+   and the piece it waits on */
+.tile .hold { display: flex; flex-wrap: wrap; gap: 0 4px; color: var(--ink); overflow-wrap: anywhere; }
+.tile .hold .piece { font-size: inherit; }
 .tile .name { overflow: hidden; text-overflow: ellipsis; }
 .tile .sub { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 22px; }
 .tile .board { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

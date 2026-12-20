@@ -133,6 +133,21 @@ class Instrument(_Model):
         return v
 
 
+EQUIPMENT_ID = r"^[a-z][a-z0-9-]*:[^\s/]+$"
+
+
+class EquipmentSpec(_Model):
+    """Shared equipment named in an inventory file (decision 0039): a name and label for a piece
+    a driver declares, or a piece no driver can see (a passive hub, a power strip). ``behind``:
+    what it depends on; ``stations``: stations that depend on it beyond what their drivers say."""
+
+    id: str = Field(pattern=EQUIPMENT_ID)
+    name: str | None = None
+    label: str | None = None
+    behind: str | None = Field(None, pattern=EQUIPMENT_ID)
+    stations: list[str] = Field(default_factory=list)
+
+
 class AgentRef(_Model):
     """The ``hillab agent`` that serves a file's stations (written by the coordinator when an
     agent registers, under ``<home>/agents/``)."""
@@ -156,6 +171,8 @@ class Station(_Model):
     canary: Canary | None = None
     devices: list[Device]
     instruments: list[Instrument] = Field(default_factory=list)
+    # shared equipment it depends on that its drivers don't declare (decision 0039)
+    equipment: list[str] = Field(default_factory=list)
     lab: str = ""  # filled from the file's ``lab``
     _source: Path | None = PrivateAttr(default=None)
     _agent: AgentRef | None = PrivateAttr(default=None)
@@ -247,6 +264,7 @@ class InventoryFile(_Model):
     lab: str
     agent: AgentRef | None = None
     stations: list[Station] = Field(default_factory=list)
+    equipment: list[EquipmentSpec] = Field(default_factory=list)
 
 
 def apply_lab_labels(inventory: Inventory, labs: dict[str, dict[str, str]]) -> None:
@@ -267,6 +285,8 @@ class Inventory(BaseModel):
     sources: list[str] = Field(default_factory=list)
     # settings a station's drivers don't have (decision 0021): shown by `lab check`
     warnings: list[str] = Field(default_factory=list)
+    # shared equipment the files name (decision 0039); ``stations`` qualified with the lab
+    equipment: list[EquipmentSpec] = Field(default_factory=list)
 
     def get(self, station_id: str) -> Station:
         for s in self.stations:
@@ -282,6 +302,7 @@ class Inventory(BaseModel):
             inv.stations += part.stations
             inv.sources += part.sources
             inv.warnings += part.warnings
+            inv.equipment += part.equipment
         return inv
 
     @classmethod
@@ -310,12 +331,24 @@ class Inventory(BaseModel):
                 s._source = f
                 s._agent = parsed.agent
                 inv.stations.append(s)
+            for e in parsed.equipment:
+                inv.equipment.append(
+                    e.model_copy(
+                        update={
+                            "stations": [
+                                f"{parsed.lab}/{x}" if "/" not in x else x for x in e.stations
+                            ]
+                        }
+                    )
+                )
             inv.sources.append(str(f))
         bad, inv.warnings = check_driver_settings(inv.stations)
         errors.extend(bad)
         ids = [s.qualified_id for s in inv.stations]
         dupes = {i for i in ids if ids.count(i) > 1}
         errors.extend(f"duplicate station id {d!r}" for d in sorted(dupes))
+        for e in inv.equipment:
+            errors.extend(f"equipment {e.id}: no station {x!r}" for x in e.stations if x not in ids)
         if errors:
             raise InventoryError(errors)
         return inv

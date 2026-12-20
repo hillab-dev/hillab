@@ -210,6 +210,48 @@ diagnoses = {
 
 A driver that gives one of HIL Lab's own codes a different meaning doesn't load.
 
+## Shared equipment
+
+If your driver goes through something other stations share, such as a networked relay board, a
+power strip or a USB hub, it can say so, and then HIL Lab can blame that equipment instead of
+the board (see [shared equipment](concepts.md#shared-equipment)). All three hooks are optional
+static methods that receive the station's settings for the driver:
+
+```python
+from hillab.station.drivers.base import DriverError, EquipmentRef
+
+
+class RelayPower:
+    @staticmethod
+    def equipment(settings):
+        """What this station sits behind: one piece per board, nearest last."""
+        return [EquipmentRef("relay", settings["host"], name="Relay board")]
+
+    @staticmethod
+    def equipment_check(piece_id, settings):
+        """Is the piece working? Must not switch anything. Returns (ok, message)."""
+        return _ping(settings["host"]), "answers on port 80"
+
+    @staticmethod
+    def equipment_seen(piece_id, settings):
+        """An address that changes when the piece is replugged, None when it's gone, or ""
+        when the driver can't tell. A change returns its stations by itself."""
+        return ""
+
+    def cycle(self):
+        try:
+            self._switch(...)
+        except TimeoutError as e:
+            raise DriverError(
+                "the relay board didn't answer", code="power_failed", equipment=f"relay:{self.host}"
+            ) from e
+```
+
+`EquipmentRef(kind, address, behind=None, name=None)` has the id `kind:address`; `behind` is
+the id of the piece it depends on. Passing `equipment=` to a `DriverError` names the piece at
+fault, using the same id. Leave it out when you can't tell the piece from the board: HIL Lab
+still charges a piece when stations behind it fail the same way at about the same time.
+
 ## Drivers behind an agent
 
 For a remote station, the agent opens the driver next to the board, and the coordinator calls

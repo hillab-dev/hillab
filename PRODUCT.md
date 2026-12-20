@@ -51,7 +51,7 @@ pass/fail.
 Surfaces in scope for design work:
 
 1. **Static report** (`hillab report`, `src/hillab/report/templates/`): runs, tests,
-   test detail, stations, station timeline, size trends.
+   test detail, stations, equipment, station timeline, size trends.
 2. **Docs site** (hillab.run, mkdocs-material, `docs/`).
 3. **Coordinator HTML pages** (login and other pages from `src/hillab/service/auth/routes.py`).
 4. **A future live web UI** on the coordinator. It does not exist yet.
@@ -65,7 +65,9 @@ Binding constraints:
 Terminology to keep exactly: job/attempt statuses `passed`, `failed`, `broken`, `incomplete`,
 `unknown`, `skipped`, `queued`, `running`, `error`; station states `held`, `restoring`,
 `resetting`, `suspect`, `quarantined`, `drained`; run, job, attempt, station, lab, coordinator,
-agent, plan, variant, target, project, canary, diagnosis.
+agent, plan, variant, target, project, canary, diagnosis, equipment (a hub, hub port or power
+plug several stations share; it has the station states `ready`, `suspect`, `quarantined`,
+`drained`, and a station behind it is "on hold", never "held", which is lease reuse).
 
 Open (not decided): whether the report must avoid JS frameworks (today it is plain HTML/CSS with
 small inline scripts); the tech stack for the future live web UI; a formal accessibility

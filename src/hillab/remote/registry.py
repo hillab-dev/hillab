@@ -7,6 +7,7 @@ sources, so a job's child process opens the station through the agent without kn
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import hashlib
 import json
@@ -37,6 +38,7 @@ class AgentState:
     last_seen: float = field(default_factory=time.monotonic)
     lost: bool = False
     profile: dict[str, Any] = field(default_factory=dict)  # its host (decision 0009)
+    equipment: list[dict[str, Any]] = field(default_factory=list)  # decision 0039, on its host
     builds: list[str] = field(default_factory=list)  # the systems it builds (decision 0011)
     holds: list[str] = field(default_factory=list)  # its Yocto work dirs
     runs: list[str] = field(default_factory=list)  # a worker (decision 0015): tests, sims
@@ -257,6 +259,26 @@ def read_owners(directory: Path) -> dict[str, dict[str, Any]]:
         except (OSError, ValueError):
             # fail closed: bound to no token, so none can take the name until it's removed
             out[f.name.removesuffix(".owner.json")] = {"token": f"unreadable:{f.name}"}
+    return out
+
+
+def write_equipment(directory: Path, name: str, pieces: list[dict[str, Any]]) -> None:
+    """Keep an agent's shared equipment (decision 0039) next to its stations."""
+    if not NAME.match(name):
+        raise ValueError(f"bad agent name {name!r}")
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{name}.equipment.json"
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(pieces, indent=1, sort_keys=True), encoding="utf-8")
+    tmp.replace(path)
+
+
+def read_equipment(directory: Path) -> dict[str, list[dict[str, Any]]]:
+    """Every registered agent's last equipment, by agent name."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for f in sorted(directory.glob("*.equipment.json")) if directory.is_dir() else []:
+        with contextlib.suppress(OSError, ValueError):
+            out[f.name.removesuffix(".equipment.json")] = json.loads(f.read_text(encoding="utf-8"))
     return out
 
 

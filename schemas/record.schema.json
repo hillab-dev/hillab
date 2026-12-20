@@ -115,6 +115,18 @@
           "title": "Code",
           "type": "string"
         },
+        "equipment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Equipment"
+        },
         "kind": {
           "enum": [
             "station",
@@ -148,7 +160,8 @@
               "enum": [
                 "board",
                 "bench",
-                "link"
+                "link",
+                "equipment"
               ],
               "type": "string"
             },

@@ -169,6 +169,66 @@
       "title": "DriverConfig",
       "type": "object"
     },
+    "EquipmentSpec": {
+      "additionalProperties": false,
+      "description": "Shared equipment named in an inventory file (decision 0039): a name and label for a piece\na driver declares, or a piece no driver can see (a passive hub, a power strip). ``behind``:\nwhat it depends on; ``stations``: stations that depend on it beyond what their drivers say.",
+      "properties": {
+        "behind": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9-]*:[^\\s/]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Behind"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9-]*:[^\\s/]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "stations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "EquipmentSpec",
+      "type": "object"
+    },
     "Forward": {
       "additionalProperties": false,
       "description": "What a lease's holder may forward to a device (``hillab lab forward``, decision 0022):\nthese TCP ports, at ``address``. ``link`` (the default) is the board's address on the\nagent's own link to it (``network_host()``: the FRDM-IMX93's USB network); else an IP\naddress the agent can reach.",
@@ -250,6 +310,13 @@
           "title": "Devices",
           "type": "array"
         },
+        "equipment": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Equipment",
+          "type": "array"
+        },
         "host": {
           "anyOf": [
             {
@@ -308,6 +375,13 @@
         }
       ],
       "default": null
+    },
+    "equipment": {
+      "items": {
+        "$ref": "#/$defs/EquipmentSpec"
+      },
+      "title": "Equipment",
+      "type": "array"
     },
     "lab": {
       "title": "Lab",

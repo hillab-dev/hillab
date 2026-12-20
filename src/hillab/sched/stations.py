@@ -83,6 +83,10 @@ class StationBook:
         self.reachable: Callable[[str], bool] = lambda sid: True
         # False while another host's process holds a remote station (its agent says so).
         self.free_elsewhere: Callable[[str], bool] = lambda sid: True
+        # why a station is held by shared equipment out of service (decision 0039), or None:
+        # nothing takes it then, jobs or canaries, so nothing switches that equipment
+        self.held: Callable[[str], str | None] = lambda sid: None
+        self.equipment: Any = None  # the daemon's EquipmentBook (sched/equipment.py)
         self._lock = threading.RLock()
         self._waiters: dict[str, dict[str, tuple[int, float]]] = {}
         # each waiter's project (decision 0017, section 1.4): stream F's arbitration key uses it
@@ -141,7 +145,12 @@ class StationBook:
     def available(self, sid: str) -> bool:
         with self._lock:
             i = self.info.get(sid)
-            return i is not None and i.state in SCHEDULABLE and i.owner is None
+            return (
+                i is not None
+                and i.state in SCHEDULABLE
+                and i.owner is None
+                and self.held(sid) is None
+            )
 
     # priority arbitration -----------------------------------------------------------------------
     def want(
@@ -260,14 +269,22 @@ class StationBook:
 
     # ownership ----------------------------------------------------------------------------------
     def acquire(
-        self, sid: str, owner: str, *, allow_states: set[str] | None = None, lease: bool = True
+        self,
+        sid: str,
+        owner: str,
+        *,
+        allow_states: set[str] | None = None,
+        lease: bool = True,
+        held_ok: bool = False,
     ) -> bool:
         """Take a station for ``owner``: state, priority and the per-station OS lock.
 
         ``lease=False`` is for maintenance (canaries, requalification): the station is held but
         not moved to ``leased``, since no job will end the lease.
         """
-        return self.acquire_all([sid], owner, allow_states=allow_states, lease=lease)
+        return self.acquire_all(
+            [sid], owner, allow_states=allow_states, lease=lease, held_ok=held_ok
+        )
 
     def acquire_all(
         self,
@@ -276,6 +293,7 @@ class StationBook:
         *,
         allow_states: set[str] | None = None,
         lease: bool = True,
+        held_ok: bool = False,  # requalifying the equipment that holds it (decision 0039)
     ) -> bool:
         """Take every station in ``sids`` for ``owner``, or none (a multi-station job): each
         must be free and ``owner`` outranked on none of them, decided before any is taken, so
@@ -285,6 +303,11 @@ class StationBook:
             for sid in sids:
                 i = self.info[sid]
                 if i.owner is not None or i.state not in (allow_states or SCHEDULABLE):
+                    return False
+            for sid in sids if not held_ok else []:
+                why = self.held(sid)
+                if why is not None:
+                    self.info[sid].detail = why
                     return False
             outranked = [sid for sid in sids if self._outranked(sid, owner)]  # every reason
             if outranked:
@@ -394,9 +417,13 @@ class StationBook:
         with self._lock:
             i = self.info[sid]
             # Board and bench faults count against the station; a link fault is the agent's
-            # (decision 0024, section 4): the board stays as healthy as it was.
+            # (decision 0024, section 4), and an equipment fault the equipment's (0039): the
+            # board stays as healthy as it was.
             station_diag = any(d.kind == "station" for d in record.diagnoses)
-            own = any(d.kind == "station" and d.scope != "link" for d in record.diagnoses)
+            own = any(
+                d.kind == "station" and d.scope not in ("link", "equipment")
+                for d in record.diagnoses
+            )
             i.jobs_seen += 1
             if own or not station_diag:
                 i.health = self.alpha * (1.0 if own else 0.0) + (1 - self.alpha) * i.health
@@ -419,6 +446,17 @@ class StationBook:
                 self._set(sid, "reset_ok", record.job_id, "")
             self._save(sid)
             return i.state
+
+    def forgive(self, sid: str, health: float, jobs_seen: int, detail: str) -> None:
+        """A fault later charged to shared equipment (decision 0039): the station's health goes
+        back to what it was before, if no job has run on it since."""
+        with self._lock:
+            i = self.info[sid]
+            if i.jobs_seen != jobs_seen or i.health <= health:
+                return
+            i.health = health
+            self.note(sid, "forgiven", detail)
+            self._save(sid)
 
     def report_device_gone(self, sid: str, detail: str) -> StationState:
         """A canary that couldn't find the board (unplugged, its port gone): suspect until a

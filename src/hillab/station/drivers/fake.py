@@ -132,6 +132,11 @@ def _plugged(state: dict[str, Any]) -> bool:
 
 
 class FakePower:
+    """A board's power; with ``hub`` and ``port`` settings, through a fake USB hub that is
+    shared equipment (decision 0039). The hub's own state (``FakeBoard("hub-<hub>")``):
+    ``stuck`` (every switch on it hangs, as uhubctl did in the kernel) and ``seen`` (its bus
+    address; None: unplugged)."""
+
     name = "fake"
     slot = "power"
     maturity = "proven"
@@ -141,12 +146,53 @@ class FakePower:
         board: str = "fake",
         state_dir: str | None = None,
         actions: ActionLog | None = None,
+        hub: str | None = None,
+        port: int | str | None = None,
         **_: Any,
     ):
         self.board = FakeBoard(board, state_dir)
         self.actions = actions or ActionLog()
+        self.hub = FakeBoard(f"hub-{hub}", state_dir) if hub else None
+        self.port_id = f"hub-port:{hub}#{port}" if hub else None
+
+    @staticmethod
+    def equipment(settings: dict[str, Any] | None = None) -> list[Any]:
+        from hillab.station.drivers.base import EquipmentRef
+
+        hub, port = (settings or {}).get("hub"), (settings or {}).get("port")
+        if not hub:
+            return []
+        return [
+            EquipmentRef("hub-port", f"{hub}#{port}", behind=f"hub:{hub}"),
+            EquipmentRef("hub", str(hub)),
+        ]
+
+    @staticmethod
+    def equipment_check(piece_id: str, settings: dict[str, Any] | None = None) -> tuple[bool, str]:
+        hub = FakeBoard(f"hub-{(settings or {}).get('hub')}", (settings or {}).get("state_dir"))
+        state = hub.read()
+        if state.get("stuck") or state.get("seen", "1-1") is None:
+            return False, f"fake hub {piece_id} doesn't answer"
+        return True, f"fake hub {piece_id} answers"
+
+    @staticmethod
+    def equipment_seen(piece_id: str, settings: dict[str, Any] | None = None) -> str | None:
+        if not piece_id.startswith("hub:"):
+            return ""
+        hub = FakeBoard(f"hub-{(settings or {}).get('hub')}", (settings or {}).get("state_dir"))
+        return hub.read().get("seen", "1-1")
+
+    def _through_hub(self, action: str) -> None:
+        if self.hub is not None and self.hub.read().get("stuck"):
+            raise DriverError(
+                f"fake uhubctl {action} on {self.port_id} timed out after 20s and didn't exit "
+                "when killed (stuck in the kernel?)",
+                code="hub_stuck",
+                equipment=self.port_id,
+            )
 
     def on(self) -> None:
+        self._through_hub("on")
         with self.actions.track(self.name, "on", self.board.name):
             state = self.board.call("power.on")
             self.board.update(powered=True)
@@ -154,11 +200,13 @@ class FakePower:
                 self.board.boot()
 
     def off(self) -> None:
+        self._through_hub("off")
         with self.actions.track(self.name, "off", self.board.name):
             self.board.call("power.off")
             self.board.update(powered=False)
 
     def cycle(self) -> None:
+        self._through_hub("cycle")
         with self.actions.track(self.name, "cycle", self.board.name):
             state = self.board.call("power.cycle")
             self.board.update(powered=True)

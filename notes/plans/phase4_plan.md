@@ -290,8 +290,9 @@ criterion 9's review.
 
 ### M7c · Shared equipment
 
-**Status (Dec 20 2026): accepted; runs after M7.** Raised by the maintainer after a stuck hub
-on the Pi took four stations out.
+**Status (Dec 20 2026): built, before the rest of M7 (the maintainer moved it up); the bench
+test (step 6) is next.** Raised by the maintainer after a stuck hub on the Pi took four
+stations out. Section 9 of the decision lists where the build differs from the proposal.
 [Decision 0039](../decisions/0039-shared-equipment.md) proposes D80–D87: equipment (hubs, hub
 ports, network plugs, relay boards, SD muxes) declared by the drivers; faults charged to it
 instead of each board; quarantine and recovery for the whole piece; one report and one chat
