@@ -4,6 +4,18 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.18.1 (Windows bench hosts)
+
+A Windows 11 PC can be a bench host: it runs `hillab agent` for the boards plugged into it, and
+the CLI's client commands. nRF boards flash through nrfutil and J-Link, ESP32 boards through
+esptool on the same COM port as their console, and the agent runs as a scheduled task
+([HIL Lab on Windows](https://hillab.run/docs/windows/)). The coordinator, workers and builds
+stay on Linux or macOS.
+
+The release also fixes sandboxed tests in Espressif's and the kas images, a pulled cable
+quarantining a healthy board, and cancelling a run that waits for approval, and adds
+`hillab lab forget` for a station that's gone.
+
 ### Changed
 
 - Groundwork for Windows bench hosts: what differs between operating systems (file locks,
