@@ -33,6 +33,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- An image whose ELF has no RTT control block (`_SEGGER_RTT`) is no longer placed on a station
+  whose console is `rtt`, where it could never be heard. With no other matching station the job
+  is `unschedulable`, with a message saying the image needs an RTT console. Images that can't be
+  read that way are placed as before.
 - A retry that couldn't be scheduled (no worker, no healthy station) wrote its record as attempt
   1, replacing the first attempt's record, so `hillab history` showed one try and the first
   attempt's diagnosis was lost. It is now the next attempt, and its duration is how long the job
