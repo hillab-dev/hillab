@@ -84,13 +84,13 @@ pipx install "hillab[hardware]"
 ```
 
 To try it without installing anything, run `uvx hillab --help` (or `pipx run hillab --help`).
-Then, in your project:
+Then, in your project, use `hil`, an alias for `hillab`:
 
 ```sh
 cd your-project
-hillab init --board nrf52840dk/nrf52840   # a Zephyr app; for ESP-IDF: hillab init --chip esp32c3
-hillab lab check                          # power-cycles each board and flashes a known image
-hillab run                                # builds, flashes and runs the tests
+hil init --board nrf52840dk/nrf52840      # a Zephyr app; for ESP-IDF: hil init --chip esp32c3
+hil lab check                             # power-cycles each board and flashes a known image
+hil run                                   # builds, flashes and runs the tests
 ```
 
 A hardware test is a pytest test. Here `booted` is a fixture in the project's `conftest.py` that
@@ -118,7 +118,7 @@ The documentation is at **[hillab.run/docs](https://hillab.run/docs/)**:
 - Platforms: [Zephyr](https://hillab.run/docs/zephyr/), [ESP-IDF](https://hillab.run/docs/esp-idf/),
   [Yocto and embedded Linux](https://hillab.run/docs/linux-boards/)
 - [Writing a hardware test](https://hillab.run/docs/writing-tests/)
-- [Running from your CI](https://hillab.run/docs/ci-submit/) with `hillab submit`
+- [Running from your CI](https://hillab.run/docs/ci-submit/) with `hil submit`
 - [Building a bench](https://hillab.run/docs/bench-guide/) and [running a lab](https://hillab.run/docs/operating/)
 - Reference: [commands](https://hillab.run/docs/commands/), [plan format](https://hillab.run/docs/plan-format/),
   [inventory format](https://hillab.run/docs/inventory-format/), [HTTP API](https://hillab.run/docs/api/)

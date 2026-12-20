@@ -101,19 +101,19 @@ HIL Lab makes one instance of the class and reads these attributes from it:
 | Attribute | What it says |
 | --- | --- |
 | `name` | The name a plan uses in `provider:`. The same as its entry point's name: lower case letters, digits, `-` and `_`, starting with a letter |
-| `kind` | `host` (runs as a program on the host), `emulated` or `hardware`. It is the variant's kind, which `hillab run --only` filters on |
+| `kind` | `host` (runs as a program on the host), `emulated` or `hardware`. It is the variant's kind, which `hil run --only` filters on (`hil` is an alias for `hillab`) |
 | `requires(target)` | What the machine that runs the attempt needs, as a list of `hillab.placement.Requirement` (an OS or an architecture). Return `[]` when it runs anywhere |
 | `open(ctx)` | Opens the attempt's nodes and returns them (see [`open()`](#open)) |
 | `Settings` | Optional. A pydantic model of the settings a variant may give in `with:` (see [Settings](#settings)) |
 | `realizes(target)` | Optional. Whether it can run a build for `target` |
 | `multi_node` | Optional, `False` by default. Whether it opens a topology of several nodes |
 | `media` | Optional, empty by default. The topology media it simulates: `ip`, `ethernet` or `ble` |
-| `seeded` | Optional, `False` by default. Whether an attempt without a seed gets a fresh one, stored on the record so `hillab repro --exact` can replay it |
+| `seeded` | Optional, `False` by default. Whether an attempt without a seed gets a fresh one, stored on the record so `hil repro --exact` can replay it |
 | `runs_in_runtime` | Optional, `False` by default. Whether it runs the binary its build made, in the container runtime the build ran in |
 | `api` | Optional. The provider API version the class was written for, 1 if it doesn't say (see [the API version](extending.md#the-api-version)) |
 
 A class that registers under a name it doesn't have, that has no `requires()` or `open()`, or
-that asks for an API version this HIL Lab doesn't support isn't loaded. `hillab extensions`
+that asks for an API version this HIL Lab doesn't support isn't loaded. `hil extensions`
 lists it with the reason.
 
 `realizes` decides which build targets a variant runs on when it doesn't name a `target`. A
@@ -122,7 +122,7 @@ lists it with the reason.
 variant skips the targets that a simulator's `realizes` accepts, so the same build can list
 both kinds of target.
 
-`hillab check` uses `multi_node` and `media` to refuse a topology the provider can't open,
+`hil check` uses `multi_node` and `media` to refuse a topology the provider can't open,
 before anything runs. With `runs_in_runtime`, it also requires the test's runtime to match its
 builds' runtime, since a binary runs where it was built.
 
@@ -162,7 +162,7 @@ start it. HIL Lab sweeps the ledger when the attempt ends.
 
 A provider that needs options of its own gives its class a `Settings` pydantic model. A variant
 sets them in `with:`, beside `provider:`, and `open()` reads them as `ctx.settings`.
-`hillab check` reports a variant's bad `with:` as `provider_settings`, naming the test, the
+`hil check` reports a variant's bad `with:` as `provider_settings`, naming the test, the
 variant, the provider and the setting. A provider without `Settings` takes no settings, so any
 `with:` is an error for it. [Settings in a plan](extending.md#settings-in-a-plan-with) has the
 rules every kind shares, including the second check, with `bad_settings`, on the machine that
@@ -192,18 +192,18 @@ mysim = "my_sim.provider:MySim"
 ```
 
 Install the package into HIL Lab's own environment wherever plans are checked and tests run:
-your own machine for `hillab check` and `hillab run`, the coordinator, and every worker that
+your own machine for `hil check` and `hil run`, the coordinator, and every worker that
 takes test jobs. [Install](install.md#packages-your-tests-and-extensions-use) shows how. The
 coordinator needs it even when only workers run its tests, since it plans the run from the
 provider's kind and targets.
 
-`hillab check` reports a provider that isn't installed with `unknown_provider`, and lists the
+`hil check` reports a provider that isn't installed with `unknown_provider`, and lists the
 ones that are. An attempt on a worker without it is `broken` with `unsupported_driver_call`.
 
 ## Testing a provider
 
 Open the provider against an `AttemptSpec` you build by hand, and check what `open()` returns
 and that `stop()` leaves nothing behind. For a run through the whole scheduler, add a variant
-with your provider to a plan and run `hillab run`. HIL Lab's own tests do this with a provider
+with your provider to a plan and run `hil run`. HIL Lab's own tests do this with a provider
 whose nodes are its fake drivers (`hillab.station.drivers.fake`), which keep a pretend board's
 state in a file.

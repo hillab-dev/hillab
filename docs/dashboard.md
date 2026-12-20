@@ -16,8 +16,9 @@ Sign in in one of two ways:
 - With your login, when the coordinator has logins set up. The page offers "Log in" and uses
   the session cookie.
 - With an API token pasted into the page. The page keeps it in the tab's `sessionStorage`, so
-  closing the tab forgets it. To make a token for yourself, run `hillab token create` on the
-  coordinator, for example `hillab token create me --scope read --scope submit --scope lab`.
+  closing the tab forgets it. To make a token for yourself, run `hil token create` (`hil` is an
+  alias for `hillab`) on the coordinator, for example
+  `hil token create me --scope read --scope submit --scope lab`.
 
 The dashboard shows only what your credential may read and offers only the actions it may take.
 It asks `GET /me` to find out. A `read` token sees the lab and runs, `lab` adds the station
@@ -115,10 +116,10 @@ Each action asks for confirmation in its row and then calls the same API the CLI
 
 | Action | API | CLI |
 | --- | --- | --- |
-| Drain a station (with a reason) | `POST /stations/{id}/drain` | `hillab lab drain` |
-| Undrain | `POST /stations/{id}/undrain` | `hillab lab undrain` |
-| Requalify | `POST /stations/{id}/requalify` | `hillab lab requalify` |
-| Drain, undrain or requalify equipment | `POST /equipment/{id}/drain`, `/undrain`, `/requalify` | `hillab lab drain`, `undrain`, `requalify` with the equipment's id |
+| Drain a station (with a reason) | `POST /stations/{id}/drain` | `hil lab drain` |
+| Undrain | `POST /stations/{id}/undrain` | `hil lab undrain` |
+| Requalify | `POST /stations/{id}/requalify` | `hil lab requalify` |
+| Drain, undrain or requalify equipment | `POST /equipment/{id}/drain`, `/undrain`, `/requalify` | `hil lab drain`, `undrain`, `requalify` with the equipment's id |
 | Cancel a run | `POST /runs/{id}/cancel` | none |
 
 A station on hold can't be requalified on its own: requalify the equipment it waits on. That
@@ -147,7 +148,7 @@ anything with a `read` token can read. The stream starts with a `snapshot` of ev
 caller may see, then sends `station`, `agent`, `queue`, `run` and `job` events as they change.
 When you reconnect, you get a new snapshot.
 
-`hillab events [--url URL]` prints one JSON line per event. The [API reference](api.md) has the
+`hil events [--url URL]` prints one JSON line per event. The [API reference](api.md) has the
 details.
 
 ## Security

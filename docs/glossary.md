@@ -35,7 +35,7 @@ Artifact
 Variant
 :   One way to run a test, such as `hw` on lab hardware, `emu` under QEMU or `sim` on a host
     simulator. Each variant has a kind, `host`, `emulated` or `hardware`, which you can filter
-    on with `hillab run --only`.
+    on with `hil run --only` (`hil` is an alias for `hillab`).
 
 Provider
 :   What runs a variant: `lab` (real stations), `qemu`, `native_sim`, `bsim` (BabbleSim), or
@@ -81,7 +81,7 @@ Known issue
 
 Environment
 :   The toolchain and workspace a build resolves to on a given machine, identified by a key.
-    `hillab env` shows and manages them.
+    `hil env` shows and manages them.
 
 ## Runs and results
 
@@ -121,10 +121,10 @@ Run record
 
 Index
 :   The database (SQLite, or PostgreSQL for larger setups) the coordinator builds from the
-    records, for history and queries. `hillab index rebuild` recreates it from `results/`.
+    records, for history and queries. `hil index rebuild` recreates it from `results/`.
 
 Report
-:   The static HTML report that `hillab report` generates from the records. It works offline
+:   The static HTML report that `hil report` generates from the records. It works offline
     and from a CI artifact.
 
 Flaky
@@ -135,15 +135,15 @@ Muted
 :   A failure that matches a known issue. It's recorded and shown, but gates don't count it.
 
 Override
-:   `hillab override`: publishing an `incomplete` run as passed, with a reason and your name.
+:   `hil override`: publishing an `incomplete` run as passed, with a reason and your name.
     Allowed only when every failure has a station diagnosis.
 
 Triage link
-:   `hillab triage link`: a note that shows a known problem, such as an issue URL, next to
+:   `hil triage link`: a note that shows a known problem, such as an issue URL, next to
     failures that match a diagnosis code or test. Unlike a known issue, it doesn't mute anything.
 
 Repro
-:   `hillab repro`: rebuilding a job's commit and rerunning it on the same station, to see
+:   `hil repro`: rebuilding a job's commit and rerunning it on the same station, to see
     whether the outcome repeats and whether the toolchain or environment changed.
 
 ## Tests
@@ -188,7 +188,7 @@ Attachment
     attaches with `attach()`.
 
 Fixture
-:   A pytest fixture HIL Lab provides under `hillab run`, such as `dut`, `measure` or `monitor`.
+:   A pytest fixture HIL Lab provides under `hil run`, such as `dut`, `measure` or `monitor`.
 
 ## Stations and labs
 
@@ -231,16 +231,16 @@ Known-good image
     job starts from known software. On a Linux board that takes a while; see lease reuse.
 
 Requalify
-:   `hillab lab requalify`: running repeated flash, power-cycle and canary cycles that must all
+:   `hil lab requalify`: running repeated flash, power-cycle and canary cycles that must all
     pass before a quarantined station returns to `ready`.
 
 Lease
 :   Exclusive, time-limited use of a station, kept alive by heartbeats. Jobs take leases, and so
-    do people with `hillab lab lease`. Every lease ends with the station being reset.
+    do people with `hil lab lease`. Every lease ends with the station being reset.
 
 Hold
-:   A lease a person keeps open with `hillab lab lease --hold`, so other commands such as
-    `hillab lab console` can drive the station. See [working from your laptop](remote-access.md).
+:   A lease a person keeps open with `hil lab lease --hold`, so other commands such as
+    `hil lab console` can drive the station. See [working from your laptop](remote-access.md).
     The timeline's `held` band is something else: lease reuse.
 
 Lease reuse
@@ -250,8 +250,8 @@ Lease reuse
     [Yocto and embedded Linux](linux-boards.md#sharing-a-board-between-tests).
 
 Drain
-:   `hillab lab drain`: taking a station out of scheduling on purpose, after its current job.
-    `hillab lab undrain` puts it back.
+:   `hil lab drain`: taking a station out of scheduling on purpose, after its current job.
+    `hil lab undrain` puts it back.
 
 Equipment
 :   Something several stations share and depend on: a USB hub, one of its ports, a network
@@ -265,11 +265,11 @@ On hold
 ## The coordinator and access
 
 Coordinator
-:   The machine running `hillab daemon`. It holds the queue, schedules jobs, keeps the records,
+:   The machine running `hil daemon`. It holds the queue, schedules jobs, keeps the records,
     and serves the API, the report and the dashboard.
 
 Daemon
-:   `hillab daemon`, the coordinator's process. While one is running, `hillab run` on the same
+:   `hil daemon`, the coordinator's process. While one is running, `hil run` on the same
     machine hands its work to it.
 
 Home
@@ -277,12 +277,12 @@ Home
     holds `config.yaml`, `results/`, the index and the audit log.
 
 Agent
-:   `hillab agent`, running on a bench host. It serves that host's stations to a coordinator
+:   `hil agent`, running on a bench host. It serves that host's stations to a coordinator
     over a connection the agent opens, so the bench needs no inbound access. See
     [remote stations](remote-agent.md).
 
 Worker
-:   `hillab worker`. It runs builds, simulations and test code for a coordinator, with
+:   `hil worker`. It runs builds, simulations and test code for a coordinator, with
     untrusted code in a sandbox.
 
 Sandbox
@@ -293,10 +293,10 @@ Fair share
 
 Token
 :   A credential for machines and CI to use a coordinator's API, with scopes: `read`, `submit`,
-    `lab`, `agent` and `admin`. `hillab token create` makes one.
+    `lab`, `agent` and `admin`. `hil token create` makes one.
 
 Session
-:   What a person gets by logging in with `hillab login` or in a browser. See
+:   What a person gets by logging in with `hil login` or in a browser. See
     [logging in and roles](identity.md).
 
 Role
@@ -322,7 +322,7 @@ Audit log
 Extension
 :   A driver, runner, provider, build system, plug-in or backend from a Python package,
     registered under an entry-point group. HIL Lab's own register the same way.
-    `hillab extensions` lists what is installed. See [extending HIL Lab](extending.md).
+    `hil extensions` lists what is installed. See [extending HIL Lab](extending.md).
 
 Plug-in
 :   An extension that adds to the coordinator: login, publishing, the audit log, the queue's

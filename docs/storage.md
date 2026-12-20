@@ -27,10 +27,12 @@ directory, then [rebuild the index](#rebuilding-the-index).
 
 ## Backups {#backups}
 
+Take one with `hil backup` (`hil` is an alias for `hillab`):
+
 ```sh
-hillab backup                         # hillab-backup-<host>-<time>.tgz here
-hillab backup -o /backups/hl.tgz
-hillab backup -o - | age -r age1... > hl-$(date +%F).tgz.age
+hil backup                            # hillab-backup-<host>-<time>.tgz here
+hil backup -o /backups/hl.tgz
+hil backup -o - | age -r age1... > hl-$(date +%F).tgz.age
 ```
 
 A backup is a tar.gz of everything in the table above. You take it online, while the daemon keeps
@@ -64,7 +66,7 @@ and its service take a backup once a day into `/var/lib/hillab-backups`. They ke
 behind after a day, and encrypt each archive with `age` when `AGE_RECIPIENT` is set in
 `/etc/hillab/backup.env`. Copy the archives off the machine with whatever tool you already use;
 a backup on the same disk doesn't protect you from losing that disk. In a container, run
-`docker exec hillab hillab backup -o - > hl.tgz`.
+`docker exec hillab hil backup -o - > hl.tgz`.
 
 ## Restore {#restore}
 
@@ -75,7 +77,7 @@ by root and the service can't read them. Use its environment too, or without
 
 ```sh
 sudo systemctl stop hillab             # nothing may write the home meanwhile
-sudo systemd-run --pipe --wait --quiet -p User=hillab -p Group=hillab -p UMask=0077 \
+sudo systemd-run --pipe --wait --quiet -p User=hil -p Group=hil -p UMask=0077 \
   -p EnvironmentFile=/etc/hillab/env -E HILLAB_HOME=/var/lib/hillab \
   /opt/hillab/bin/hillab restore - < hl.tgz
 #   encrypted: age -d -i key.txt hl.tgz.age | sudo systemd-run --pipe ... restore -
@@ -135,8 +137,8 @@ if you use one), start the daemon there with `--no-poll` so it doesn't act on yo
 check:
 
 - `/readyz` answers 200.
-- `hillab audit verify` finds the hash chain intact.
-- `hillab status` shows the same runs and stations as the original, and drained and quarantined
+- `hil audit verify` finds the hash chain intact.
+- `hil status` shows the same runs and stations as the original, and drained and quarantined
   stations are still drained and quarantined.
 - One of your tokens still works.
 
@@ -148,19 +150,19 @@ The index is derived from the files. After a restore, or if the index is ever lo
 stop the daemon and rebuild it:
 
 ```sh
-hillab index rebuild            # refuses while the daemon runs
-hillab index rebuild --check    # compare the index with the records; changes nothing
+hil index rebuild               # refuses while the daemon runs
+hil index rebuild --check       # compare the index with the records; changes nothing
 ```
 
 A rebuild reads `results/` and `audit/`. Stations keep the state their history ends in, so
 quarantined and drained stations stay that way, while health starts over. The queue isn't in the
 records, so runs left queued or running are finished as `error` ("lost: the coordinator was
-restored or its index rebuilt while this run was ..."). Logins are kept. `hillab report
+restored or its index rebuilt while this run was ..."). Logins are kept. `hil report
 --rebuild-index` does the same rebuild before generating the report.
 
 A `run.json` or record that can't be read is skipped and listed, and the rest is rebuilt. A
 rebuild that stops halfway (a crash, Ctrl-C) leaves a mark in the index, and the daemon and
-`hillab run` refuse the index until `hillab index rebuild` finishes. A rebuild pointed at
+`hil run` refuse the index until `hil index rebuild` finishes. A rebuild pointed at
 another results tree's index also drops that index's logins.
 
 The index remembers which results tree it belongs to (`results/.store-id`). If the daemon is
@@ -188,9 +190,9 @@ store:
 
 To move from SQLite:
 
-1. Let the queue empty (check with `hillab status`), then stop the daemon.
+1. Let the queue empty (check with `hil status`), then stop the daemon.
 2. Set `HILLAB_INDEX_URL` (or `HILLAB_INDEX_URL_FILE`) in the daemon's environment.
-3. Run `hillab index rebuild`.
+3. Run `hil index rebuild`.
 4. Start the daemon.
 
 Only one coordinator writes to a database at a time. A second daemon with the same URL refuses
@@ -246,7 +248,7 @@ server or connection error), the sweep stops until the next interval. If the buc
 particular run (say, a key it won't accept), that run is listed with the reason and the others
 carry on.
 
-`hillab store status` (or `GET /store`, admin scope) shows the backend, schema version, store id,
+`hil store status` (or `GET /store`, admin scope) shows the backend, schema version, store id,
 the index's counts and the mirror's state: runs pending, the last success and the last error,
 and the runs that failed and why.
 
@@ -256,8 +258,8 @@ To restore from the bucket into a new home, copy `config.yaml` there (it says wh
 is), then:
 
 ```sh
-hillab store pull --home /new/home     # refuses a used home; --merge to add to one
-hillab index rebuild --home /new/home
+hil store pull --home /new/home        # refuses a used home; --merge to add to one
+hil index rebuild --home /new/home
 ```
 
 Without `--merge`, `store pull` wants a home with no runs, no station histories and no audit log.

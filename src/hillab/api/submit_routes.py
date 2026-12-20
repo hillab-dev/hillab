@@ -69,7 +69,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
 
     @r.post("/submit", status_code=201, response_model=SubmitOut)
     def submit(body: SubmitIn, principal: Principal = submit_scope) -> SubmitOut:
-        """Start a run for a CI job (``hillab submit``): one of the coordinator's repos at a
+        """Start a run for a CI job (``hil submit``): one of the coordinator's repos at a
         ref or commit. The coordinator sets the event, trigger and trust."""
         repo = next(
             (c for c in daemon.config.repos if norm_url(c.url) == norm_url(body.repo)),

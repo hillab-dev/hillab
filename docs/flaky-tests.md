@@ -1,8 +1,8 @@
 # Flaky tests
 
 A flaky test is one that both passed and failed on the same code. HIL Lab works this out when
-each job ends and stores the answer with the job. Gates, `hillab history`, the API, the
-dashboard and the report all read that stored answer, so they always agree.
+each job ends and stores the answer with the job. Gates, `hil history` (`hil` is an alias for
+`hillab`), the API, the dashboard and the report all read that stored answer, so they always agree.
 
 ## How HIL Lab decides a test is flaky
 
@@ -33,7 +33,7 @@ wherever the test appears, with the runs that disagree.
 
 ## Where you see it
 
-* `hillab history <test>` shows the flaky count and rate, passes that only came on a retry, and
+* `hil history <test>` shows the flaky count and rate, passes that only came on a retry, and
   the flaky cases.
 * The report's test page shows the same, plus a chart of the flaky rate by week, the evidence on
   the latest attempt, and every attempt of the job.
@@ -57,13 +57,13 @@ A muted test still runs. A failure is recorded as `failed`, with `muted: <issue>
 count it as a pass or a failure, and they list it so it stays visible.
 
 Every mute has an expiry date. Once the date passes, the entry mutes nothing, and if the test
-still fails the gate turns red again on its own. `hillab check` warns you a week before a mute
+still fails the gate turns red again on its own. `hil check` warns you a week before a mute
 expires. The full syntax is in the [plan format](plan-format.md#known_issues).
 
 Because the mute lives in the plan, it gets reviewed in the pull request that adds it. It also
-works the same with `hillab run` as with a coordinator.
+works the same with `hil run` as with a coordinator.
 
-`hillab triage link` is a different tool. It attaches an operator's note to failures so people
+`hil triage link` is a different tool. It attaches an operator's note to failures so people
 can see it next to them, and it never changes a gate.
 
 ## Lab faults are not flaky tests

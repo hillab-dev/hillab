@@ -7,7 +7,7 @@ HIL Lab grows with you in five levels. Each one adds a piece, and you can stop a
 | [1. Try it, no hardware](quickstart.md) | Install HIL Lab and run your tests in an emulator on your laptop | You wanted to see it work, or emulation is enough |
 | [2. Add your first board](level-2-first-board.md) | One board on USB on the same laptop, and a run that flashes and tests it | One developer, one board, run by hand |
 | [3. A bench on your desk](level-3-desk-bench.md) | A bench host that stays on, a hub, more than one board, a canary, and leasing from your laptop | A small team sharing one bench |
-| [4. Your bench in CI](level-4-ci.md) | A coordinator that your CI submits to with `hillab submit` | Every push is tested on real hardware |
+| [4. Your bench in CI](level-4-ci.md) | A coordinator that your CI submits to with `hil submit` (`hil` is an alias for `hillab`) | Every push is tested on real hardware |
 | [5. A team or multi-site lab](level-5-team-lab.md) | Labs, TLS, a database, roles, secrets, an audit log, backups and a dashboard | Several teams or sites share the hardware |
 
 ## What changes at each step

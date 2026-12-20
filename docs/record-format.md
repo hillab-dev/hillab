@@ -3,8 +3,8 @@
 Every result HIL Lab produces is a plain file you can read, archive or process with your own
 tools. Each attempt at a test or build writes a test record, each run writes a run record, and
 each station keeps a history of what happened to it. The index that the CLI, API and report
-query (SQLite's `index.db`, or PostgreSQL) is built from these files, and `hillab index rebuild`
-recreates it from them at any time. The JSON Schemas are in
+query (SQLite's `index.db`, or PostgreSQL) is built from these files, and `hil index rebuild`
+(`hil` is an alias for `hillab`) recreates it from them at any time. The JSON Schemas are in
 [`schemas/`](https://github.com/hillab-dev/hillab/tree/main/schemas).
 
 ## An example
@@ -61,7 +61,7 @@ results/
     provenance.json          # commit, west manifest lock, SDK and tool versions, flags, builder,
                              # environments (kind -> key, lock, source, what the plan named)
     jobs/<job-id>/
-      repro.sh               # the equivalent `hillab run` invocation
+      repro.sh               # the equivalent `hil run` invocation
       attempts/<n>/
         record.json          # TestRecord (tests and builds share the shape)
         attachments/         # console-<role>.log, driver-actions.log, build.log, your files

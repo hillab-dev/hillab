@@ -30,14 +30,14 @@ flashes ESP32 boards needs just the `esptool` extra:
 1. Install ESP-IDF by following its own guide, for example into `~/esp/esp-idf` with
     `./install.sh esp32c3`. HIL Lab finds it through `$IDF_PATH`, or at `~/esp/esp-idf`. It sets
     up the ESP-IDF environment itself, so you don't need to source `export.sh` first.
-2. In your project, run `hillab init --chip esp32c3`. HIL Lab recognizes an ESP-IDF project by
-    its `CMakeLists.txt` including `project.cmake`. It pins the installed ESP-IDF release and
-    writes a smoke test. If the project has a Unity test app in `test/`, it also adds a build
-    and a test for that app. Without `--chip`, it uses `CONFIG_IDF_TARGET` from
-    `sdkconfig.defaults`, and falls back to `esp32c3`.
-3. Run `hillab check`, `hillab lab check` and `hillab run`. [Level 1](quickstart.md) covers
-    `hillab check` and a build-only `hillab run --builds-only`, and
-    [Level 2](level-2-first-board.md) covers `hillab lab check` and running on a board.
+2. In your project, run `hil init --chip esp32c3` (`hil` is an alias for `hillab`). HIL Lab
+    recognizes an ESP-IDF project by its `CMakeLists.txt` including `project.cmake`. It pins the
+    installed ESP-IDF release and writes a smoke test. If the project has a Unity test app in
+    `test/`, it also adds a build and a test for that app. Without `--chip`, it uses
+    `CONFIG_IDF_TARGET` from `sdkconfig.defaults`, and falls back to `esp32c3`.
+3. Run `hil check`, `hil lab check` and `hil run`. [Level 1](quickstart.md) covers
+    `hil check` and a build-only `hil run --builds-only`, and
+    [Level 2](level-2-first-board.md) covers `hil lab check` and running on a board.
 
 ## Write the plan
 
@@ -62,7 +62,7 @@ tests:
 
 How ESP-IDF builds work:
 
-* `targets` are ESP-IDF targets, the names `idf.py --list-targets` prints. `hillab check` warns
+* `targets` are ESP-IDF targets, the names `idf.py --list-targets` prints. `hil check` warns
   about a target it doesn't know, such as a board name.
 * `extra_args` are passed to `idf.py` before `build`. `snippets` only apply to Zephyr.
 * Each build runs `idf.py -B <build dir> -DIDF_TARGET=<chip> -DSDKCONFIG=<build dir>/sdkconfig

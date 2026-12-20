@@ -185,7 +185,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
 
     @r.get("/runs/{run_id}/export/{fmt}", response_class=Response)
     def run_export(run_id: str, fmt: str, token: Principal = read) -> Response:
-        """A finished run's results in another format: the file that ``hillab report --format
+        """A finished run's results in another format: the file that ``hil report --format
         <fmt>`` writes, such as ``junit`` (JUnit XML), sent as an attachment. The whole run's: a
         token must see its project. 404 for a format no installed exporter has, 409 while the
         run is queued or running."""

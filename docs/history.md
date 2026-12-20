@@ -7,27 +7,28 @@ agree.
 
 ## A test's history
 
-To see how every test has done over the last 7 days:
+To see how every test has done over the last 7 days, run `hil history` (`hil` is an alias for
+`hillab`):
 
 ```sh
-hillab history
+hil history
 ```
 
 To see one test:
 
 ```sh
-hillab history smoke
+hil history smoke
 ```
 
 To see every job that didn't pass, newest first:
 
 ```sh
-hillab history --failures
+hil history --failures
 ```
 
-Run on the coordinator, `hillab history` reads that machine's index and shows everything. That's
+Run on the coordinator, `hil history` reads that machine's index and shows everything. That's
 the operator's view. From anywhere else, add `--url` to ask a coordinator's API. It uses
-`HILLAB_TOKEN` or the session from `hillab login`, and shows only what that caller may see. Add
+`HILLAB_TOKEN` or the session from `hil login`, and shows only what that caller may see. Add
 `--json` to get the same document as JSON either way.
 
 ### How history is grouped
@@ -44,7 +45,7 @@ You name a test by its id in the plan (`smoke`). To limit it to the runs of one 
 
 ### The summary
 
-With no test named, `hillab history` prints a tally of the runs by outcome, then one line per
+With no test named, `hil history` prints a tally of the runs by outcome, then one line per
 test series:
 
 | Column | Meaning |
@@ -62,7 +63,7 @@ stations, attempts and diagnosis codes.
 
 ### One test
 
-With a test named, `hillab history` prints its rows, newest first. Each row has the run, start
+With a test named, `hil history` prints its rows, newest first. Each row has the run, start
 time, commit, status, the attempts with the station of each, the duration, up to four
 measurement values, and the diagnoses. After the rows comes a summary per station: attempts,
 passes, failures and median duration.
@@ -73,13 +74,13 @@ To tally a soak, list its run ids in a file and pass it with `--runs`. Put one i
 separate them with spaces or commas. `#` starts a comment.
 
 ```sh
-hillab history --runs soak-runs.txt --failures
+hil history --runs soak-runs.txt --failures
 ```
 
 ### Options
 
 ```
-hillab history [TEST] [--variant V] [--target T] [--project P] [--lab L] [--station S]
+hil history [TEST] [--variant V] [--target T] [--project P] [--lab L] [--station S]
                  [--ref R] [--event E] [--since 7d] [--until T] [--runs FILE] [--limit 50]
                  [--failures] [--measurement phase.name] [--url URL] [--json] [--home H]
 ```
@@ -104,11 +105,11 @@ coordinator itself without `--url`, where it reads the index directly.
 
 ## The station timeline
 
-`hillab timeline` shows how the stations were used over a window. The default window is the
+`hil timeline` shows how the stations were used over a window. The default window is the
 last 24 hours. It can be at most 7 days and covers the newest 5000 attempts.
 
 ```
-hillab timeline [--since 24h] [--until T] [--lab L] [--station S] [--project P]
+hil timeline [--since 24h] [--until T] [--lab L] [--station S] [--project P]
                   [--url URL] [--json] [--home H]
 ```
 
@@ -168,6 +169,6 @@ same filters, except `run` and `measurement` (see [MCP](mcp.md)).
 
 ## The static report
 
-`hillab report` is the operator's complete view. It has a test page for each series (project,
+`hil report` is the operator's complete view. It has a test page for each series (project,
 test, variant, target), and a timeline with the held and restoring bands behind the bars. See
 [running a lab](operating.md#the-report).

@@ -5,31 +5,31 @@ coordinator, and you can power it, flash it, open its console and reach its netw
 your own machine.
 
 Everything goes through the coordinator, the same way a test's driver calls do. Your laptop
-talks only to the coordinator: `hillab lab lease` asks it for a lease and a token, and the
-`lab power`, `flash`, `reset`, `console` and `forward` commands go to its station proxy. The
-proxy passes them through the agent's tunnel to the bench host, which runs the drivers or
-connects to the board's port. Your laptop needs no route to the bench host, and nothing on the
-bench host listens on its network.
+talks only to the coordinator: `hil lab lease` (`hil` is an alias for `hillab`) asks it for a lease
+and a token, and the `lab power`, `flash`, `reset`, `console` and `forward` commands go to its
+station proxy. The proxy passes them through the agent's tunnel to the bench host, which runs the
+drivers or connects to the board's port. Your laptop needs no route to the bench host, and nothing
+on the bench host listens on its network.
 
 ## What you need
 
 - The coordinator's URL, reachable from where you are (`https://ci.example`).
-- A credential that may lease stations: run `hillab login --url https://ci.example` (developer
+- A credential that may lease stations: run `hil login --url https://ci.example` (developer
   role or above), or set `HILLAB_TOKEN` to a token made with
-  `hillab token create alice --scope lab`.
-- The station's id: `hillab lab list` on the coordinator, or `GET /stations`.
+  `hil token create alice --scope lab`.
+- The station's id: `hil lab list` on the coordinator, or `GET /stations`.
 
 Set `HILLAB_URL` once and every command below uses it; `--url` on a command overrides it.
 
 ```sh
 export HILLAB_URL=https://ci.example
-hillab login --url $HILLAB_URL
+hil login --url $HILLAB_URL
 ```
 
 ## Hold a lease
 
 ```sh
-hillab lab lease frdm-imx93 --for 2h --hold
+hil lab lease frdm-imx93 --for 2h --hold
 ```
 
 ```
@@ -54,10 +54,10 @@ token.
 From another terminal:
 
 ```sh
-hillab lab power frdm-imx93 cycle           # on, off or cycle
-hillab lab flash frdm-imx93 build/zephyr/zephyr.hex
-hillab lab reset frdm-imx93
-hillab lab console frdm-imx93 --log console.txt
+hil lab power frdm-imx93 cycle              # on, off or cycle
+hil lab flash frdm-imx93 build/zephyr/zephyr.hex
+hil lab reset frdm-imx93
+hil lab console frdm-imx93 --log console.txt
 ```
 
 - `--role ROLE` picks another device on a multi-device station (default: `dut`).
@@ -69,7 +69,7 @@ hillab lab console frdm-imx93 --log console.txt
   Linux stays in recovery until you run `lab reset` (or `lab power ... cycle`), which boots the
   new image.
 - `lab console` is interactive: what you type goes to the board, and Ctrl-] leaves. Without a
-  terminal it sends its standard input, so `echo help | hillab lab console frdm-imx93` works
+  terminal it sends its standard input, so `echo help | hil lab console frdm-imx93` works
   in a script.
 - Between commands the board stays as you left it: powered, flashed, booted. The station is torn
   down (powered off) only when the lease ends.
@@ -93,7 +93,7 @@ devices:
 Then, while you hold the lease:
 
 ```sh
-hillab lab forward frdm-imx93 2222:22
+hil lab forward frdm-imx93 2222:22
 ssh -p 2222 root@127.0.0.1
 ```
 
@@ -111,12 +111,12 @@ Then the station's teardown runs. If you flashed the station or forwarded to it,
 runs too, so the next job starts from known firmware. A lease that only watched the console or
 cycled power gives the station straight back as `ready`.
 
-A lease taken on the coordinator's own host (`hillab lab lease` without `--url`) could drive
+A lease taken on the coordinator's own host (`hil lab lease` without `--url`) could drive
 the board by other means, so its canary always runs. It has no idle limit.
 
 ## Check the link
 
-The coordinator pings every agent's tunnel every 2 seconds. `hillab status` shows each agent's
+The coordinator pings every agent's tunnel every 2 seconds. `hil status` shows each agent's
 round-trip time, jitter and loss:
 
 ```

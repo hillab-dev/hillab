@@ -24,12 +24,12 @@ A job then goes only to stations in labs that allow its project. A test can ask 
 multi-node job come from one lab.
 
 People get rights in a lab through its `admins:` list ([roles](identity.md#roles)). Tokens can
-be restricted to labs and projects:
+be restricted to labs and projects with `hil token create` (`hil` is an alias for `hillab`):
 
 ```sh
-hillab token create guest-admin --scope lab --scope read --lab guest-bench   # a lab's admin
-hillab token create guest-agent --scope agent --lab guest-bench              # its agent
-hillab token create demo-ci --scope submit --scope read --project demo       # one project's CI
+hil token create guest-admin --scope lab --scope read --lab guest-bench      # a lab's admin
+hil token create guest-agent --scope agent --lab guest-bench                 # its agent
+hil token create demo-ci --scope submit --scope read --project demo          # one project's CI
 ```
 
 A token with `--lab` drains, requalifies, leases and repros only that lab's stations. As an
@@ -101,7 +101,7 @@ each project builds and simulations in proportion.
 
 ### Seeing the shares
 
-`hillab status` shows each queued run's project and a table of shares: weight, station seconds
+`hil status` shows each queued run's project and a table of shares: weight, station seconds
 used (across all labs and per lab, after decay), and running and queued runs. `GET /status` has
 the same under `share`. A token restricted to projects sees only its projects there, and a token
 restricted to labs sees only those labs' usage. When fair share holds a job back, the run's

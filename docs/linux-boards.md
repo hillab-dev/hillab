@@ -53,8 +53,8 @@ builds:
   accept_licenses: [fsl-eula]
 ```
 
-A plan can't accept it on the owner's behalf. `hillab check` warns about kas files that need it
-(`needs_license`).
+A plan can't accept it on the owner's behalf. `hil check` (`hil` is an alias for `hillab`) warns
+about kas files that need it (`needs_license`).
 
 The record keeps the kas lock and each layer's commit, so you can repeat a build.
 
@@ -135,8 +135,8 @@ without it. What HIL Lab expects of the result:
 Not yet verified: the exact command that writes the `.itb` to the eMMC the first time (for
 example `uuu` in serial download mode, or U-Boot's `mmc write` over its console) isn't recorded
 in the repository. A human who has done it on the reference FRDM-IMX93 should write the steps
-down here. The check: after the write, the station's `hillab lab check` and a first
-`hillab lab flash` of a canary image reach `HL-RECOVERY-READY` on the console.
+down here. The check: after the write, the station's `hil lab check` and a first
+`hil lab flash` of a canary image reach `HL-RECOVERY-READY` on the console.
 
 ### Power
 
@@ -190,7 +190,7 @@ Not yet verified: nothing in the repository says how the reference bench's canar
 human should confirm that a build of `core-image-minimal` for `imx93-11x11-lpddr4x-frdm` leaves a
 `.wic.zst` and a `.wic.bmap` in `tmp/deploy/images/<machine>/` (HIL Lab's default artifact set
 includes `*.rootfs.wic*`), and record the `IMAGE_FSTYPES` and `bmaptool` settings that make it so.
-The check: copy both files into the station's `canary:` path and run `hillab lab check`; the
+The check: copy both files into the station's `canary:` path and run `hil lab check`; the
 canary must reach `login:`.
 
 ## Run tests on the board
@@ -261,7 +261,7 @@ How you keep the host's network manager from interfering depends on the host:
   interface a profile that uses IPv6 link-local only and no IPv4, for example
   `nmcli connection add type ethernet ifname enx024a57000001 con-name hillab-board ipv4.method disabled ipv6.method link-local`.
   Not yet verified: the command above is written from NetworkManager's documentation, not run on a
-  bench host. The check: boot the board once with `hillab lab requalify <station> --cycles 1`,
+  bench host. The check: boot the board once with `hil lab requalify <station> --cycles 1`,
   then `ip -6 addr show dev enx024a57000001` must list an `fe80::` address, and `journalctl`
   must show no DHCP on that interface.
 * **ifupdown** (Debian without a network manager). Give the interface an `inet6` stanza that
