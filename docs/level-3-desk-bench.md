@@ -412,7 +412,7 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     The agent dials out and listens on nothing, so Windows Firewall needs no rule. These files ran
     on a Windows 11 laptop with an nRF54L15 DK and an ESP32-C6: the task started `hillab`
     installed with `uv tool install`, the agent registered with both stations, a reset worked on
-    each, and after a `kill -9` the script started the agent again 11 seconds later. The task
+    each and the console from a lease showed each board booting, and after a `kill -9` the script started the agent again 11 seconds later. The task
     starting at boot, and a mini PC, are covered by the warning in [step 1](#1-set-up-the-host).
 
 ## Keep it awake

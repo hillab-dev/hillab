@@ -195,9 +195,7 @@ start; the script's loop covers the agent stopping.
     and an ESP32-C6, a reset from a leased station worked on each, and after a `kill -9` the
     script started the agent again 11 seconds later. An earlier version of the task, with the
     command written into the script, started at boot on the same laptop. Not yet verified: these
-    files starting at boot, another Windows machine, and `hillab lab console` from a lease on
-    this laptop's stations, which streamed nothing in this test (a station on a Linux agent
-    streamed its boot output).
+    files starting at boot, and another Windows machine.
 
 Stop the PC from sleeping, or the agent drops its link and the coordinator counts it as lost:
 
