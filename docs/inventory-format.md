@@ -446,6 +446,10 @@ When something goes wrong:
 - Two failed canaries in a row, or a station-diagnosis rate above
   `health.quarantine_threshold`, also quarantine it.
 
+A canary that can't find the board, because its USB cable is out or its port is gone, doesn't
+count either. The station stays `suspect`, gets no jobs, and runs its canary again every 30
+seconds until the board is back.
+
 Only the station's own faults count toward that rate: diagnoses whose scope is `board` (the
 device) or `bench` (power, hub, cable, tools). A `link` fault, where the station's agent is
 unreachable or stopping, counts against the agent instead, so a dropped network can't

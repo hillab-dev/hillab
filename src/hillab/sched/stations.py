@@ -420,6 +420,14 @@ class StationBook:
             self._save(sid)
             return i.state
 
+    def report_device_gone(self, sid: str, detail: str) -> StationState:
+        """A canary that couldn't find the board (unplugged, its port gone): suspect until a
+        canary finds it again, and not counted as a canary failure."""
+        with self._lock:
+            self._set(sid, "device_gone", None, detail)
+            self._save(sid)
+            return self.info[sid].state
+
     def report_canary(self, sid: str, ok: bool, detail: str) -> StationState:
         with self._lock:
             i = self.info[sid]

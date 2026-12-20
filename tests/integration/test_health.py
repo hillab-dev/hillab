@@ -49,7 +49,7 @@ def test_quarantine_notifies_and_requalify_restores(project, home, fake_lab, tmp
     home.config_path.write_text(
         f"health:\n  canary_idle: null\n  notify_command: 'echo $HILLAB_STATION $HILLAB_EVENT >> {marker}'\n"
     )
-    FakeBoard("nrf-a").update(plugged=False)
+    FakeBoard("nrf-a").update(console_silent=True)  # boots, says nothing: canaries fail
     record, engine = run(
         project,
         home,
@@ -58,7 +58,7 @@ def test_quarantine_notifies_and_requalify_restores(project, home, fake_lab, tmp
         filters=Filters(kinds=["hardware"]),
         station="nrf-a",
     )
-    assert job(record, "test:smoke:hw").status == "broken"
+    assert job(record, "test:smoke:hw").status in ("broken", "failed")
     assert engine.stations.state("fake-bench/nrf-a") == "quarantined"
     assert "fake-bench/nrf-a quarantined" in marker.read_text()
 
@@ -66,7 +66,7 @@ def test_quarantine_notifies_and_requalify_restores(project, home, fake_lab, tmp
     inv = str(FIXTURES / "fake_lab")
     r = runner.invoke(app, ["lab", "requalify", "nrf-a", "-i", inv, "--home", str(home.root)])
     assert r.exit_code == 1 and "still quarantined" in r.output
-    FakeBoard("nrf-a").update(plugged=True)
+    FakeBoard("nrf-a").update(console_silent=False)
     r = runner.invoke(app, ["lab", "requalify", "nrf-a", "-i", inv, "--home", str(home.root)])
     assert r.exit_code == 0, r.output
     assert (
@@ -208,6 +208,58 @@ def test_a_canary_the_link_failed_does_not_count_against_the_board(home, fake_la
     )
     keeper.background_canary(sid)
     assert book.state(sid) == "quarantined"  # the board's own failure still counts
+
+
+def test_an_unplugged_board_is_suspect_until_it_is_back(project, home, fake_lab):
+    """The cable-pull drill on the fake lab: the job is broken, and the station waits, suspect,
+    for its board instead of being quarantined; once it's back, its canary returns it."""
+    FakeBoard("nrf-a").update(plugged=False)
+    cfg = Config(health=HealthConfig(canary_idle=None))
+    record, engine = run(
+        project, home, fake_lab, config=cfg, filters=Filters(kinds=["hardware"]), station="nrf-a"
+    )
+    assert job(record, "test:smoke:hw").status == "broken"
+    sid = "fake-bench/nrf-a"
+    assert engine.stations.state(sid) == "suspect"
+    FakeBoard("nrf-a").update(plugged=True)
+    assert engine.health is not None
+    engine.health._link_wait.pop(sid, None)
+    engine.health.background_canary(sid)
+    assert engine.stations.state(sid) == "ready"
+
+
+def test_a_canary_that_finds_no_board_waits_for_it(home, fake_lab, monkeypatch):
+    """Bench finding: a cable pulled mid-test quarantined an nRF54L15 DK, whose teardown canary
+    ran with the cable still out. A canary that finds no board leaves the station suspect,
+    uncounted, from any state, until a canary finds the board again."""
+    from hillab.sched import health
+    from hillab.sched.health import HealthKeeper
+    from hillab.sched.stations import StationBook
+    from hillab.station.canary import CanaryResult
+
+    gone = CanaryResult(False, "open: serial port usb:1#1 does not exist", 0.1, "device_gone")
+    book = StationBook(fake_lab, home.locks)
+    keeper = HealthKeeper(book, fake_lab, home, HealthConfig())
+    sid = "fake-bench/nrf-a"
+    monkeypatch.setattr(health, "run_canary", lambda *a, **k: gone)
+    assert book.acquire(sid, "job-1")
+    keeper.teardown_reflash(sid)  # a ready (here leased) station whose board is gone
+    book.release(sid)
+    assert book.state(sid) == "suspect"
+    assert keeper.link_down(sid)  # no job waits for it
+    for _ in range(3):
+        keeper._link_wait.pop(sid, None)
+        keeper.background_canary(sid)
+        assert book.state(sid) == "suspect"
+    assert book.info[sid].canary_failures == 0
+    book.set_state(sid, "canary_fail_twice", "for the requalify below")
+    assert not keeper.requalify(sid, 1).ok and book.state(sid) == "quarantined"  # no verdict
+    book.set_state(sid, "requalify_pass", "reset")
+    book.set_state(sid, "station_diagnosis", "suspect again")
+    monkeypatch.setattr(health, "run_canary", lambda *a, **k: CanaryResult(True, "ok", 0.1))
+    keeper._link_wait.pop(sid, None)
+    keeper.background_canary(sid)  # the cable is back
+    assert book.state(sid) == "ready"
 
 
 def test_announced_station_states_go_to_on_station(home, fake_lab):

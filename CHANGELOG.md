@@ -52,6 +52,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A board whose cable is pulled is no longer quarantined by the canary that runs while it's out.
+  A canary that finds no board (`device_gone`) leaves the station `suspect` and uncounted, and
+  runs again until the board is back; no `hillab lab requalify` is needed.
 - Cancelling a run that waits for approval ends it (`incomplete`). Before, the cancel was
   accepted and the run kept waiting.
 - A failure inside a sandbox on a worker that sandboxes trusted runs no longer counts against

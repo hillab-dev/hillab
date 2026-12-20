@@ -39,6 +39,11 @@ CANARY_OWNER = "canary"
 NO_VERDICT = LINK_CODES | {"station_busy"}
 ANNOUNCED = ("quarantined", "suspect", "drained")  # station states the chat rooms can be told of
 LINK_RETRY_S = 30.0  # a suspect station's next background canary after one the link failed
+# A canary that found no board (its cable pulled, its port gone) says nothing about the board
+# either. The station is suspect, so it gets no jobs, and its canary runs again until the board
+# is back. Bench finding: a cable pulled mid-test quarantined an nRF54L15 DK, whose teardown
+# canary ran with the cable still out (Dec 19 2026).
+DEVICE_CODES = frozenset({"device_gone"})
 
 
 @dataclass
@@ -140,8 +145,8 @@ class HealthKeeper:
             if not res.ok:
                 break
         ok = len(results) == n and all(r.ok for r in results)
-        if not ok and results and results[-1].code in NO_VERDICT:
-            return RequalifyResult(False, results)  # the link failed, not the board: no verdict
+        if not ok and results and results[-1].code in NO_VERDICT | DEVICE_CODES:
+            return RequalifyResult(False, results)  # the link or cable, not the board: no verdict
         if ok:
             self.book.set_state(sid, "requalify_pass", f"{n} canary cycles passed")
         else:
@@ -160,6 +165,11 @@ class HealthKeeper:
         if not res.ok and res.code in NO_VERDICT:
             log.warning("canary %s: not counted (%s): %s", sid, res.code, res.message)
             self._link_wait[sid] = time.monotonic() + LINK_RETRY_S
+            return
+        if not res.ok and res.code in DEVICE_CODES:
+            log.warning("canary %s: no board (%s): %s", sid, res.code, res.message)
+            self._link_wait[sid] = time.monotonic() + LINK_RETRY_S
+            self.book.report_device_gone(sid, res.message)
             return
         self._link_wait.pop(sid, None)
         self.book.report_canary(sid, res.ok, res.message)
