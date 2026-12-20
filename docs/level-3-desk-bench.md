@@ -59,6 +59,10 @@ the reference bench uses. Read [Things to know about hubs](bench-guide.md#things
 before you plug boards in: a 7-port hub is often two chips, and the numbers on its case don't
 match `uhubctl`'s port numbers.
 
+A hub is shared by every board plugged into it. When it hangs, HIL Lab blames the hub instead of
+quarantining each board behind it, and holds their jobs until the hub is back
+([shared equipment](concepts.md#shared-equipment)). `hillab lab equipment` shows the tree.
+
 ## Pick a layout
 
 Boards are served to the scheduler in one of two ways.
@@ -597,6 +601,12 @@ Check:
 4. Plug the cable back in. A suspect station whose board went missing retries its canary about
    every 30 seconds, so it is `ready` again soon after (or `quarantined`, if the canary fails
    with the board there).
+
+A board pulled while its station is idle is noticed too: after `health.board_check` (15 seconds
+by default; `null` turns it off) the station goes `suspect` with no job involved. A board whose
+power was switched off after its last job isn't checked, because it's meant to be off USB. Not yet
+verified on a bench: this comes from the [config format](config-format.md#health) and the
+changelog, and no one has recorded pulling a cable on an idle station.
 
 Look at it on the coordinator host (`hillab history` also takes `--url` for a remote coordinator):
 

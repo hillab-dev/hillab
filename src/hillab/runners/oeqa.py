@@ -53,6 +53,21 @@ _BOOT_FAILED_RX = re.compile(
 )
 
 
+def _in_git_repo(path: Path) -> bool:
+    """Whether ``path`` is inside a git working tree (kas looks for ``.git`` up the tree)."""
+    return any((d / ".git").exists() for d in (path, *path.parents))
+
+
+def overlay_path(work: Path, kas: str, plan_root: Path, job_id: str, attempt: int) -> Path:
+    """Where HIL Lab's kas file goes. kas refuses config files that don't all belong to one
+    repository, so when the project's kas file is in a git working tree, the overlay goes beside
+    it (under a name of its own, removed after the run); otherwise it stays in the work dir."""
+    first = (plan_root / kas.split(":")[0]).resolve()
+    if _in_git_repo(first.parent):
+        return first.parent / f".hillab-oeqa-{job_id}-{attempt}.yml"
+    return work / OVERLAY
+
+
 def overlay(suites: list[str]) -> str:
     """HIL Lab's kas file. Its section sorts after a plan's own, so the test's suites win."""
     lines = [
@@ -134,14 +149,16 @@ def run(spec: AttemptSpec, record: TestRecord) -> TestRecord:
                 "changed): rebuild it"
             )
             return _broken(record, phase, "image_changed", "test", msg)
-        (work / OVERLAY).write_text(overlay(list(test.args)), encoding="utf-8")
+        overlay_file = overlay_path(
+            work, info["kas"], Path(info["plan_root"]), spec.job_id, spec.attempt
+        )
         results_path = work / RESULTS
         before = (
             set(json.loads(results_path.read_text(encoding="utf-8")))
             if results_path.exists()
             else set()
         )
-        kas_args = ["build", "--task", "testimage", f"{info['kas']}:{work / OVERLAY}"]
+        kas_args = ["build", "--task", "testimage", f"{info['kas']}:{overlay_file}"]
         env = {**info["env"], **spec.env}
         engine = None
         name = f"hl-oeqa-{spec.job_id}-{spec.attempt}".lower()
@@ -172,18 +189,23 @@ def run(spec: AttemptSpec, record: TestRecord) -> TestRecord:
             )
         else:
             cmd = ["kas", *kas_args]
-        with log_path.open("w", encoding="utf-8") as log:
-            log.write(f"$ {shlex.join(cmd)}\n")
-            log.flush()
-            rc = _run_logged(
-                cmd,
-                Path(info["plan_root"]),
-                {**os.environ, **env},
-                log,
-                t0 + max(60.0, spec.timeout_s - 15),
-                engine,
-                name,
-            )
+        overlay_file.write_text(overlay(list(test.args)), encoding="utf-8")
+        try:
+            with log_path.open("w", encoding="utf-8") as log:
+                log.write(f"$ {shlex.join(cmd)}\n")
+                log.flush()
+                rc = _run_logged(
+                    cmd,
+                    Path(info["plan_root"]),
+                    {**os.environ, **env},
+                    log,
+                    t0 + max(60.0, spec.timeout_s - 15),
+                    engine,
+                    name,
+                )
+        finally:
+            if overlay_file.parent != work:
+                overlay_file.unlink(missing_ok=True)
         changed = _changed(files, deploy)
     log_text = log_path.read_text(errors="replace", encoding="utf-8")
     results = json.loads(results_path.read_text(encoding="utf-8")) if results_path.exists() else {}

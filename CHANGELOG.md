@@ -34,6 +34,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   is charged to the hub instead of the board. A reflash under way when a hub's cable was pulled
   used to make its station `suspect` and count as one of the two canary failures that
   quarantine it.
+- An `oeqa` test no longer ends `broken` when the project is a git repository. kas refuses
+  config files that don't all belong to one repository, and HIL Lab's overlay was in the work
+  directory, outside the project's. In a git working tree the overlay now goes beside the
+  project's kas file for the run and is removed afterwards (#56).
 - A board that drops off USB while its station is idle and powered (a probe that died, a
   cable that came loose) makes the station `suspect` after `health.board_check` (15 seconds;
   `null` turns the check off). It used to stay `ready` until a job tried to use it. A board

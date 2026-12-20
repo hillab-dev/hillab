@@ -63,6 +63,11 @@ same HIL Lab version. Only the protocol number is checked when an agent register
 release with the same number connects without a warning. Upgrade them together
 ([upgrading](operating.md#upgrading)).
 
+Stations that share a hub or a power plug share its faults. HIL Lab charges those to the hub
+or plug, not to each board, and holds the stations behind a quarantined one; with several
+benches, `hillab lab equipment` shows each piece with the agent that serves it
+([shared equipment](concepts.md#shared-equipment)).
+
 ### 3: workers
 
 Without a worker or an agent started with `--builds`, a coordinator with `execution.local: false`
