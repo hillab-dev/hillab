@@ -337,9 +337,10 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
 
     @r.post("/runs/{run_id}/cancel")
     def cancel(run_id: str, token: Principal = cancel_scope) -> dict[str, Any]:
-        """Cancel a queued or running run (decision 0023): queued, it leaves the queue; running,
-        its jobs stop and end ``skipped`` (``cancelled``), and each station gets its known-good
-        image back. The run ends ``incomplete``. 409 when it has already finished."""
+        """Cancel a queued, running or held run (decision 0023): queued, it leaves the queue;
+        held for approval, it stops waiting, and approving its commit later doesn't start it;
+        running, its jobs stop and end ``skipped`` (``cancelled``), and each station gets its
+        known-good image back. The run ends ``incomplete``. 409 when it has already finished."""
         run_rec = run_json(run_id)  # 404 for unknown (or malformed) ids
         try:
             check_project(token, run_rec, "submit")

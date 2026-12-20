@@ -514,8 +514,8 @@ class Daemon:
         return {"run_id": rid, "original_run": run.run_id, "job_id": job_id}
 
     def cancel_run(self, run_id: str, *, by: str, principal: Any = None) -> str:
-        """Cancel a queued or running run (decision 0023): ``"dequeued"`` (it never started;
-        its record ends ``incomplete``), ``"stopping"`` (its engine stops its jobs) or
+        """Cancel a queued, running or held run (decision 0023): ``"dequeued"`` (it never
+        started, or waited for an approval; its record ends ``incomplete``), ``"stopping"`` (its engine stops its jobs) or
         ``"finished"`` (nothing to do). KeyError: no such run."""
         from hillab import audit
         from hillab.principal import local
@@ -535,9 +535,16 @@ class Daemon:
             project=self.config.project_of(run.repo),
             by=by,
         )
-        if self.state.queue_cancel(run_id):
+        held = run.outcome == "awaiting_approval"
+        if self.state.queue_cancel(run_id) or held:
+            # a run held for approval is in no queue and has no engine: nothing else ends it,
+            # and an approval later must not continue it
             run.outcome = "incomplete"
-            run.message = f"cancelled by {by} before it started"
+            run.message = (
+                f"cancelled by {by} while awaiting approval"
+                if held
+                else f"cancelled by {by} before it started"
+            )
             run.finished_at = iso()
             tree.write_run(run)
             assert self.index is not None

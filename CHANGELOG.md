@@ -52,6 +52,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- Cancelling a run that waits for approval ends it (`incomplete`). Before, the cancel was
+  accepted and the run kept waiting.
 - A failure inside a sandbox on a worker that sandboxes trusted runs no longer counts against
   the board unless the station proxy saw it, as for untrusted runs. A sandbox that died
   (`executor_lost`) was blamed on the station, and a healthy ESP32-C3 was quarantined.

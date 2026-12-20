@@ -4938,7 +4938,7 @@
     },
     "/runs/{run_id}/cancel": {
       "post": {
-        "description": "Cancel a queued or running run (decision 0023): queued, it leaves the queue; running,\nits jobs stop and end ``skipped`` (``cancelled``), and each station gets its known-good\nimage back. The run ends ``incomplete``. 409 when it has already finished.",
+        "description": "Cancel a queued, running or held run (decision 0023): queued, it leaves the queue;\nheld for approval, it stops waiting, and approving its commit later doesn't start it;\nrunning, its jobs stop and end ``skipped`` (``cancelled``), and each station gets its\nknown-good image back. The run ends ``incomplete``. 409 when it has already finished.",
         "operationId": "cancel_runs__run_id__cancel_post",
         "parameters": [
           {
