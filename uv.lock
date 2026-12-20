@@ -799,8 +799,8 @@ requires-dist = [
     { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.1" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyelftools", specifier = ">=0.31" },
-    { name = "pyocd", marker = "extra == 'hardware'", specifier = ">=0.36" },
-    { name = "pyocd", marker = "extra == 'pyocd'", specifier = ">=0.36" },
+    { name = "pyocd", marker = "extra == 'hardware'", specifier = ">=0.47" },
+    { name = "pyocd", marker = "extra == 'pyocd'", specifier = ">=0.47" },
     { name = "pyserial", specifier = ">=3.5" },
     { name = "pytest", specifier = ">=8" },
     { name = "python-ulid", specifier = ">=2.7" },
@@ -1814,15 +1814,14 @@ crypto = [
 
 [[package]]
 name = "pylink-square"
-version = "1.7.0"
+version = "2.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "psutil" },
-    { name = "six" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/e7/26/12865d2b7784d2ff687d6dc29eea38013688d47a5499df60010e1f13ba4f/pylink_square-1.7.0.tar.gz", hash = "sha256:9a4c4b1cf0cffedd15e00f82c3e23745252a5094c96b27560daac25a0d08aa36", size = 173502, upload-time = "2025-08-28T15:56:47.46Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/61/17/c5076b70526ba4b6893e6ddd68f831097ebcb5a8d15c8fdcd1c41823824c/pylink_square-2.1.2.tar.gz", hash = "sha256:b5c1f5271218d6f638e5ff4ae7ad60e8e40c15d2a911d45f69634522d5fdfbf0", size = 176456, upload-time = "2026-12-08T05:19:20.123Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/07/b8/db67ffbb71881b02c169b638bc53c9a1bf0d8f41828e3b48974e77f34419/pylink_square-1.7.0-py2.py3-none-any.whl", hash = "sha256:f418db3479b3b86e45f821f88cea5397357beed382eb441ab2fd11e1d4d9e1e3", size = 86908, upload-time = "2025-08-28T15:56:46.171Z" },
+    { url = "https://files.pythonhosted.org/packages/cf/61/ccb4e9804836c4304e700564bd1237e22724c09b3551a5e15913cdcf950d/pylink_square-2.1.2-py3-none-any.whl", hash = "sha256:5fd07da3baf0c2f050c85dac0d23df0cc058f16132c7c37e4a1c9289e547afec", size = 87847, upload-time = "2026-12-08T05:19:19.041Z" },
 ]
 
 [[package]]
@@ -1866,7 +1865,7 @@ wheels = [
 
 [[package]]
 name = "pyocd"
-version = "0.46.1"
+version = "0.47.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "capstone" },
@@ -1887,9 +1886,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c0/62/733659ca14879c9bf10e40d2d1a9dc515846a19a881ca6bf8f52b61fccd7/pyocd-0.46.1.tar.gz", hash = "sha256:869ca848e876caaad6212c708d3444b00b95782af3a00e9f191ae6f38c9fffba", size = 16390583, upload-time = "2026-11-02T11:26:07.103Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/be/97/dabb93ce11ca9aaa6e3f70177c52f993ba32b2d19177d08deeb120363c9d/pyocd-0.47.0.tar.gz", hash = "sha256:27d4cdfe690c6928be75a105143e970b14e740055ffecf115f924fe8cfd4ee04", size = 16401769, upload-time = "2026-12-10T13:58:10.637Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0a/c2/76ae8c90a0c20eb2cf1e3c8573cf73915d009ac7880ae524ed506d04a068/pyocd-0.46.1-py3-none-any.whl", hash = "sha256:82e44dfff3ee00c525256249ace4ebd74da3aa8ec2e10a8d0d3909b58b1b9f7e", size = 14811851, upload-time = "2026-11-02T11:26:03.211Z" },
+    { url = "https://files.pythonhosted.org/packages/be/0a/3a5c55d7ae4873dfd19543c313c45d6e0e839f7b67e25bfc501b408051bc/pyocd-0.47.0-py3-none-any.whl", hash = "sha256:9a24e2b78c375107d6214bf91a4618efd2533a9bebcac4d924024485961de4d5", size = 14820509, upload-time = "2026-12-10T13:58:06.265Z" },
 ]
 
 [[package]]
@@ -2346,15 +2345,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/58/15/8b3609fd3830ef7b27b655beb4b4e9c62313a4e8da8c676e142cc210d58e/shellingham-1.5.4.tar.gz", hash = "sha256:8dbca0739d487e5bd35ab3ca4b36e11c4078f3a234bfce294b0a0291363404de", size = 10310, upload-time = "2023-10-24T04:13:40.426Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/e0/f9/0595336914c5619e5f28a1fb793285925a8cd4b432c9da0a987836c7f822/shellingham-1.5.4-py2.py3-none-any.whl", hash = "sha256:7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686", size = 9755, upload-time = "2023-10-24T04:13:38.866Z" },
-]
-
-[[package]]
-name = "six"
-version = "1.17.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68a0e064b6af791aa332cf192da575fd474ed7d6f16a2/six-1.17.0.tar.gz", hash = "sha256:ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81", size = 34031, upload-time = "2024-12-04T17:35:28.174Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", hash = "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", size = 11050, upload-time = "2024-12-04T17:35:26.475Z" },
 ]
 
 [[package]]

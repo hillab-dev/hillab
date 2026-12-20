@@ -33,6 +33,29 @@ def pyocd_serial(serial: str) -> str:
     return serial.lstrip("0") or serial
 
 
+def find_control_block(target: Any, block_type: Any) -> Any:
+    """The RTT control block, started: in pyOCD's default RAM region, else in each RAM region of
+    the target's memory map. pyOCD searches only the default one, which isn't always where the
+    firmware's RAM is: the MCXA153's is SRAMX at 0x04000000, and Zephyr puts the block in SRAM
+    at 0x20000000. Raises what the default region's search raised if no region has it (the
+    firmware hasn't set the block up yet, or has no RTT)."""
+    cb = block_type.from_target(target)
+    try:
+        cb.start()
+        return cb
+    except Exception as first:
+        for region in target.memory_map:
+            if not getattr(region, "is_ram", False):
+                continue
+            cb = block_type.from_target(target, address=region.start, size=region.length)
+            try:
+                cb.start()
+            except Exception:
+                continue
+            return cb
+        raise first
+
+
 class _Link:
     """One pyOCD session on the probe, with the RTT control block found in it."""
 
@@ -57,8 +80,7 @@ class _Link:
         try:
             if session.board is None:
                 raise DriverError("pyocd opened no board for RTT", code="device_gone")
-            cb = GenericRTTControlBlock.from_target(session.board.target)
-            cb.start()  # raises if the firmware hasn't set the block up (yet)
+            cb = find_control_block(session.board.target, GenericRTTControlBlock)
         except Exception:
             self.close()
             raise

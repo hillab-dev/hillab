@@ -164,3 +164,52 @@ def test_the_console_lets_go_of_the_probe_while_the_boards_power_is_off(chip, mo
         assert con.expect("booted again", timeout=2)
     finally:
         con.close()
+
+
+class Region:
+    def __init__(self, start, length, is_ram=True):
+        self.start, self.length, self.is_ram = start, length, is_ram
+
+
+class Block:
+    """pyOCD's control block search: found only in the range that holds ``at``."""
+
+    at: int | None = 0x20000410
+    searched: list = []
+
+    def __init__(self, address=None, size=None):
+        self.address, self.size = address, size
+
+    @classmethod
+    def from_target(cls, target, address=None, size=None):
+        return cls(address, size)
+
+    def start(self):
+        Block.searched.append(self.address)
+        if self.address is None:  # pyOCD's default region: the first RAM, SRAMX on an MCXA153
+            raise RuntimeError("Control block not found")
+        if self.at is None or not (self.address <= self.at < self.address + self.size):
+            raise RuntimeError("Control block not found")
+
+
+class Target:
+    memory_map = [
+        Region(0x0, 0x20000, is_ram=False),
+        Region(0x04000000, 0x2000),
+        Region(0x20000000, 0x6000),
+    ]
+
+
+def test_the_control_block_is_found_in_ram_pyocd_does_not_search(monkeypatch):
+    """The MCXA153: pyOCD looks in SRAMX only; Zephyr's block is in SRAM."""
+    monkeypatch.setattr(Block, "searched", [])
+    cb = rtt.find_control_block(Target(), Block)
+    assert cb.address == 0x20000000
+    assert Block.searched == [None, 0x04000000, 0x20000000]  # never the flash
+
+
+def test_no_control_block_anywhere_raises_the_first_error(monkeypatch):
+    monkeypatch.setattr(Block, "searched", [])
+    monkeypatch.setattr(Block, "at", None)
+    with pytest.raises(RuntimeError, match="Control block not found"):
+        rtt.find_control_block(Target(), Block)

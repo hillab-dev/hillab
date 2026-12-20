@@ -12,6 +12,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- The `rtt` console finds the control block on chips whose default RAM region isn't where the
+  firmware's RAM is, such as the MCXA153 (pyOCD searched only SRAMX; Zephyr's block is in SRAM).
+  It now searches every RAM region in turn.
+- `hillab[hardware]` needs pyOCD 0.47 or later. With J-Link software V10 or later, older pyOCD
+  couldn't open a J-Link at all: its `pylink-square` compared versions as text and refused with
+  "Version 5.02 required".
 - The `probe-rs` flash driver is proven, as 0.18.0 said. It still warned that it was
   experimental on every flash: 0.18.0 removed its maturity instead of setting it.
 

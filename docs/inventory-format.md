@@ -269,21 +269,27 @@ the setup.
 
 ### `rtt` {#rtt}
 
-Experimental: it has run on the reference bench's nRF52840 DK only. Reads SEGGER RTT through the
-board's debug probe, using pyOCD, for firmware whose console is RTT (in Zephyr,
-`-S rtt-console` with `CONFIG_UART_CONSOLE=n`).
+Experimental: it has run on the reference bench's nRF52840 DK, nRF5340 DK and FRDM-MCXA153.
+Reads SEGGER RTT through the board's debug probe, using pyOCD, for firmware whose console is RTT.
+In Zephyr that takes `CONFIG_USE_SEGGER_RTT=y`, `CONFIG_RTT_CONSOLE=y` and
+`CONFIG_UART_CONSOLE=n`, plus `CONFIG_SHELL_BACKEND_RTT=y` and `CONFIG_SHELL_BACKEND_SERIAL=n`
+for a shell. The `rtt-console` snippet sets only the first two, so the shell stays on the UART.
 
 | Setting | Meaning |
 | --- | --- |
-| `target` | pyOCD's name for the chip, such as `nrf52840` or `mcxa153`. Required |
+| `target` | pyOCD's name for the chip, such as `nrf52840`, `mcxa153` or `nrf5340_xxaa`. Required. A chip pyOCD doesn't build in comes from its vendor's pack: `pyocd pack install nrf5340_xxaa` on the bench host |
 | `probe` | pyOCD's unique id for the probe. Default: the device's `serial`, without leading zeros for a J-Link |
 | `channel` | The RTT channel, default 0 |
 | `frequency` | The SWD clock in Hz |
 
-It finds the control block by scanning RAM, and attaches again after every flash, reset and
+It finds the control block by scanning RAM, every RAM region of the chip's memory map in turn,
+and attaches again after every flash, reset and
 power cycle. Output written before it attaches stays in the channel's buffer. It lets go of the
 probe while the board is off and while a flash driver on the same probe runs. J-Link probes
 need SEGGER's J-Link software, which pyOCD reaches through `pylink-square` (pyOCD installs it).
+J-Link software V10 or later needs pyOCD 0.47 or later, which `hillab[hardware]` installs:
+older pyOCD pins an older `pylink-square`, which reads V10 as older than V5 and refuses to open
+the probe ("Version 5.02 required").
 
 ### `gpiod` {#gpiod}
 
