@@ -366,3 +366,57 @@ def test_lab_check_warns_when_a_board_type_sits_behind_one_piece():
         "every nrf station (2) is behind local/hub:1-1.2: one fault there takes them all out; "
         "move one behind other equipment"
     ]
+
+
+def test_a_pulled_cable_is_charged_to_the_topmost_hub_that_went(tmp_path):
+    from hillab.sched.equipment import EquipmentBook
+
+    def report(top, below):
+        return [
+            {
+                "id": "pi/hub:1-1",
+                "kind": "hub",
+                "behind": None,
+                "seen": "1-2",
+                "stations": ["l/a", "l/b"],
+            },
+            {
+                "id": "pi/hub-port:1-1#2",
+                "kind": "hub-port",
+                "behind": "pi/hub:1-1",
+                "stations": ["l/a", "l/b"],
+            },
+            {
+                "id": "pi/hub:1-1.2",
+                "kind": "hub",
+                "behind": "pi/hub-port:1-1#2",
+                "seen": top,
+                "stations": ["l/a", "l/b"],
+            },
+            {
+                "id": "pi/hub-port:1-1.2#4",
+                "kind": "hub-port",
+                "behind": "pi/hub:1-1.2",
+                "stations": ["l/b"],
+            },
+            {
+                "id": "pi/hub:1-1.2.4",
+                "kind": "hub",
+                "behind": "pi/hub-port:1-1.2#4",
+                "seen": below,
+                "stations": ["l/b"],
+            },
+        ]
+
+    pieces = report("1-25", "1-29")
+    book = EquipmentBook(lambda: pieces, tmp_path)
+    assert book.observe(report("1-25", "1-29")) == []
+    book.observe(report(None, None))  # the cable into hub 1-1.2 pulled: both hubs vanish
+    assert book.state("pi/hub:1-1.2").state == "suspect"
+    assert book.state("pi/hub:1-1.2.4").state == "ready"  # it went with its parent
+    assert [e["code"] for e in book.events("pi/hub:1-1.2") if e["kind"] == "fault"] == ["hub_gone"]
+    assert not [e for e in book.events("pi/hub:1-1.2.4") if e["kind"] == "fault"]
+    # a hub that goes by itself is still charged
+    book.observe(report("1-26", "1-30"))
+    book.observe(report("1-26", None))
+    assert book.state("pi/hub:1-1.2.4").state == "suspect"
