@@ -4938,7 +4938,7 @@
     },
     "/runs/{run_id}/cancel": {
       "post": {
-        "description": "Cancel a queued or running run (decision 0023): queued, it leaves the queue; running,\nits jobs stop and end ``skipped`` (``cancelled``), and each station gets its known-good\nimage back. The run ends ``incomplete``. 409 when it has already finished.",
+        "description": "Cancel a queued, running or held run (decision 0023): queued, it leaves the queue;\nheld for approval, it stops waiting, and approving its commit later doesn't start it;\nrunning, its jobs stop and end ``skipped`` (``cancelled``), and each station gets its\nknown-good image back. The run ends ``incomplete``. 409 when it has already finished.",
         "operationId": "cancel_runs__run_id__cancel_post",
         "parameters": [
           {
@@ -5509,6 +5509,60 @@
         "summary": "Station Events",
         "x-hillab-action": "read",
         "x-hillab-scope": "read"
+      }
+    },
+    "/stations/{station_id}/forget": {
+      "post": {
+        "description": "Forget a station that's no longer in the inventory: it leaves the station list and\nthe report; its events and results stay. 409 while an agent or station file still\noffers it.",
+        "operationId": "forget_stations__station_id__forget_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "station_id",
+            "required": true,
+            "schema": {
+              "title": "Station Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ByRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Forget Stations  Station Id  Forget Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget",
+        "x-hillab-action": "station.operate",
+        "x-hillab-scope": "lab"
       }
     },
     "/stations/{station_id}/requalify": {

@@ -287,6 +287,7 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/stations/{station_id}/requalify": ("POST", None),
     "/stations/{station_id}/drain": ("POST", {"reason": "x"}),
     "/stations/{station_id}/undrain": ("POST", {}),
+    "/stations/{station_id}/forget": ("POST", {}),
     "/leases/{lease_id}/heartbeat": ("POST", None),
     "/leases/{lease_id}/end": ("POST", None),
     "/secrets/{project}/{name}": ("PUT", {"value": "v", "refs": ["refs/heads/main"]}),

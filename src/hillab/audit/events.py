@@ -16,6 +16,7 @@ KINDS: dict[str, Class] = {
     "run.cancelled": "required",  # decision 0023
     "station.drained": "required",
     "station.returned": "required",
+    "station.forgotten": "required",
     "token.created": "required",
     "token.revoked": "required",
     "auth.session_revoked": "required",

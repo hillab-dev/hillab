@@ -18,8 +18,9 @@ from tests.helpers.linuxboard import FakeBoard
 @pytest.fixture(autouse=True)
 def short_timeouts(monkeypatch):
     s = linux.BOOTLOADER
-    monkeypatch.setattr(linux, "BOOTLOADER", linux.Stage(s.name, s.pattern, 0.5, s.code))
-    monkeypatch.setattr(linux, "UBOOT_PROMPT_TIMEOUT_S", 0.5)
+    # long enough for a loaded CI runner to see the fake U-Boot (0.5 s flaked on 3.11)
+    monkeypatch.setattr(linux, "BOOTLOADER", linux.Stage(s.name, s.pattern, 3.0, s.code))
+    monkeypatch.setattr(linux, "UBOOT_PROMPT_TIMEOUT_S", 2.0)
     monkeypatch.setattr(FastbootFlash, "SETTLE_S", 0.1)
 
 

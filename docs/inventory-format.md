@@ -465,6 +465,9 @@ You can also take a station out of service by hand:
 
 - `hillab lab drain <station>` takes it out of scheduling (`drained`). A busy station finishes
   its job or lease first. `hillab lab undrain` returns it.
+- `hillab lab forget <lab>/<station>` forgets a station you've taken out of its station file,
+  or whose agent no longer offers it. It leaves the station list and the report; its history
+  and results stay. A station that's still in the inventory is refused.
 - `hillab lab lease` leases a station to a person (`leased`) until they exit, their `--for` time
   runs out, or their shell stops sending heartbeats. With `--hold`, the lease stays open for
   other commands, such as `hillab lab console`, to use (see

@@ -111,7 +111,7 @@ Returns 200: `RunRecord`.
 
 ### `POST /runs/{run_id}/cancel`
 
-Cancel a queued or running run: queued, it leaves the queue; running, its jobs stop and end `skipped` (`cancelled`), and each station gets its known-good image back. The run ends `incomplete`. 409 when it has already finished.
+Cancel a queued, running or held run: queued, it leaves the queue; held for approval, it stops waiting, and approving its commit later doesn't start it; running, its jobs stop and end `skipped` (`cancelled`), and each station gets its known-good image back. The run ends `incomplete`. 409 when it has already finished.
 
 Scope: `submit`.
 
@@ -351,6 +351,24 @@ Scope: `read`.
 | `limit` | query | integer |  | `50` |
 
 Returns 200: list of object.
+
+### `POST /stations/{station_id}/forget`
+
+Forget a station that's no longer in the inventory: it leaves the station list and the report; its events and results stay. 409 while an agent or station file still offers it.
+
+Scope: `lab`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `station_id` | path | string | yes |  |
+
+Body: `ByRequest`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `by` | string |  |  |  |
+
+Returns 200: object.
 
 ### `POST /stations/{station_id}/requalify`
 

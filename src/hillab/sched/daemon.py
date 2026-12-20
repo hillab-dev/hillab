@@ -26,7 +26,7 @@ from hillab.remote.registry import AgentState
 from hillab.sched import agents, approvals, leasing, loops
 from hillab.sched.engine import PRIORITY_VALUE, Engine
 from hillab.sched.health import HealthKeeper
-from hillab.sched.operator import OperatorError
+from hillab.sched.operator import OperatorError, forgotten_lab
 from hillab.sched.projects import row_project
 from hillab.sched.runstate import EventLog
 from hillab.sched.state import SchedState
@@ -403,6 +403,36 @@ class Daemon:
         )
         return {"station": sid, "state": self.stations.undrain(sid, f"returned by {by}")}
 
+    def forget_station(self, station: str, *, by: str, principal: Any = None) -> dict[str, Any]:
+        """Forget a station no agent or station file offers any more: its state row goes, so
+        the report stops listing it; its events and results stay. KeyError: no such station.
+        OperatorError: it's still in the inventory."""
+        from hillab import audit
+        from hillab.principal import local
+
+        assert self.inventory is not None
+        sid = station.replace("~", "/")
+        try:
+            live = self.inventory.get(sid).qualified_id
+        except KeyError:
+            live = None
+        if live is not None:
+            raise OperatorError(
+                f"{live} is in the inventory; take it out of its station file (or stop its "
+                "agent) first"
+            )
+        if sid not in self.state.station_states():
+            raise KeyError(sid)
+        audit.emit(  # required, before the change
+            "station.forgotten",
+            actor=principal or local(by),
+            subject=audit.Subject("station", sid),
+            lab=forgotten_lab(sid),
+            by=by,
+        )
+        self.state.forget_station(sid)
+        return {"station": sid, "forgotten": True}
+
     def lease_start(
         self,
         selector: str,
@@ -484,8 +514,8 @@ class Daemon:
         return {"run_id": rid, "original_run": run.run_id, "job_id": job_id}
 
     def cancel_run(self, run_id: str, *, by: str, principal: Any = None) -> str:
-        """Cancel a queued or running run (decision 0023): ``"dequeued"`` (it never started;
-        its record ends ``incomplete``), ``"stopping"`` (its engine stops its jobs) or
+        """Cancel a queued, running or held run (decision 0023): ``"dequeued"`` (it never
+        started, or waited for an approval; its record ends ``incomplete``), ``"stopping"`` (its engine stops its jobs) or
         ``"finished"`` (nothing to do). KeyError: no such run."""
         from hillab import audit
         from hillab.principal import local
@@ -505,9 +535,16 @@ class Daemon:
             project=self.config.project_of(run.repo),
             by=by,
         )
-        if self.state.queue_cancel(run_id):
+        held = run.outcome == "awaiting_approval"
+        if self.state.queue_cancel(run_id) or held:
+            # a run held for approval is in no queue and has no engine: nothing else ends it,
+            # and an approval later must not continue it
             run.outcome = "incomplete"
-            run.message = f"cancelled by {by} before it started"
+            run.message = (
+                f"cancelled by {by} while awaiting approval"
+                if held
+                else f"cancelled by {by} before it started"
+            )
             run.finished_at = iso()
             tree.write_run(run)
             assert self.index is not None

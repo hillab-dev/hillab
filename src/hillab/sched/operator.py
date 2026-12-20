@@ -1,4 +1,4 @@
-"""Operator commands on stations (M4): drain, undrain and interactive leases.
+"""Operator commands on stations (M4): drain, undrain, forget and interactive leases.
 
 Shared by the daemon (over its API) and the CLI when no daemon runs. An interactive lease
 takes a station out of scheduling for a person at a Python shell; when it ends (or its time
@@ -18,6 +18,11 @@ from hillab.station.inventory import Inventory, Station
 
 class OperatorError(Exception):
     pass
+
+
+def forgotten_lab(sid: str) -> str | None:
+    """The lab of a station no longer in the inventory: its qualified id's first part."""
+    return sid.split("/", 1)[0] if "/" in sid else None
 
 
 def stations_for(inventory: Inventory, selector: str) -> list[Station]:

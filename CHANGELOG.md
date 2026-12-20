@@ -44,11 +44,19 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   it. A filter above the graph and the table narrows the stations by name, board, agent or
   holder, and by state; it is kept in the page's address.
 
+### Added
+
+- `hillab lab forget <station>` (and `POST /stations/{id}/forget`) forgets a station that's no
+  longer in the inventory, so the station list and the report stop showing it. Its events and
+  results stay; the change is audited as `station.forgotten`.
+
 ### Fixed
 
 - A board whose cable is pulled is no longer quarantined by the canary that runs while it's out.
   A canary that finds no board (`device_gone`) leaves the station `suspect` and uncounted, and
   runs again until the board is back; no `hillab lab requalify` is needed.
+- Cancelling a run that waits for approval ends it (`incomplete`). Before, the cancel was
+  accepted and the run kept waiting.
 - A failure inside a sandbox on a worker that sandboxes trusted runs no longer counts against
   the board unless the station proxy saw it, as for untrusted runs. A sandbox that died
   (`executor_lost`) was blamed on the station, and a healthy ESP32-C3 was quarantined.

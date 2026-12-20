@@ -1,8 +1,8 @@
 # The audit log
 
 The daemon records who did what in `<home>/audit/`: approvals, overrides, drains, tokens,
-leases, secrets, logins, runs started by a person or by CI, stations added and quarantined, and
-its own starts. It's on by default.
+leases, secrets, logins, runs started by a person or by CI, stations added, quarantined and
+forgotten, and its own starts. It's on by default.
 
 ```yaml
 audit:
