@@ -10,10 +10,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   the `uhubctl` driver reports a port's hub and every hub above it, the Shelly example reports
   its plug, and an inventory can name more under `equipment:`. A fault in a piece several
   stations share is charged to it, not to the boards: `uhubctl` hanging is `hub_stuck`, failing
-  `hub_failed`, and the same station fault on two stations behind one piece within
+  `hub_failed`, and the same bench fault on two stations behind one piece within
   `health.equipment_window` is the piece's. A quarantined or drained piece puts its stations on
-  hold, and a hub that enumerates again after a replug is checked and its stations' canaries
-  run without a command. `hillab lab equipment` shows the tree; `hillab lab requalify`, `drain`,
+  hold, and on Linux a quarantined hub that enumerates again after a replug is checked and a
+  canary runs per port without a command. `hillab lab equipment` shows the tree; `hillab lab requalify`, `drain`,
   `undrain` and `show` take equipment ids; `GET /equipment` and its routes; an Equipment page in
   the report; equipment on the dashboard's lab graph; an `equipment_quarantined` chat event;
   `hillab lab check` warns when every station of a board type is behind one piece. Drivers
@@ -33,6 +33,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- An image with no RTT console that runs on a station whose console is `rtt` is now
+  `no_rtt_block`, with a message saying the image needs an RTT console, in a new diagnosis
+  scope, `image`. It used to be `console_silent` and count against the board. The job is still
+  retried on another station.
 - A job or canary that fails on a board as its hub drops off USB, within 15 seconds either way,
   is charged to the hub instead of the board. A reflash under way when a hub's cable was pulled
   used to make its station `suspect` and count as one of the two canary failures that

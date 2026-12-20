@@ -57,7 +57,8 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
     @r.get("/equipment", response_model=list[EquipmentOut])
     def equipment(token: Principal = read) -> list[EquipmentOut]:
         """Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as
-        far as the token sees them."""
+        far as the token sees them. In the routes below, write a piece's id with `~` for `/` and
+        `%23` for `#`, such as `bench-pi~hub-port:1-1.2%234`."""
         from hillab.sched.equipment import of_daemon, status
 
         out = []

@@ -593,7 +593,8 @@
                   "board",
                   "bench",
                   "link",
-                  "equipment"
+                  "equipment",
+                  "image"
                 ],
                 "type": "string"
               },
@@ -4345,7 +4346,7 @@
     },
     "/equipment": {
       "get": {
-        "description": "Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as\nfar as the token sees them.",
+        "description": "Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as\nfar as the token sees them. In the routes below, write a piece's id with `~` for `/` and\n`%23` for `#`, such as `bench-pi~hub-port:1-1.2%234`.",
         "operationId": "equipment_equipment_get",
         "responses": {
           "200": {

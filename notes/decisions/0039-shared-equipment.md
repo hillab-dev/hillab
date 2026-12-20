@@ -155,4 +155,47 @@ Where the build differs from sections 4 and 5:
   them.
 
 Steps 1–5 and 7 are done; the fake lab replays Dec 20 locally and through a loopback agent
-(`tests/integration/test_equipment_replay.py`). Step 6, the bench test, is next.
+(`tests/integration/test_equipment_replay.py`).
+
+## 10. The bench test (Dec 20 2026)
+
+Step 6 passed on the Pi bench, on `eb8c2f4`, with every agent on the same build. The 7-port
+hub is two VIA hubs in one case: `1-1.2`, with `1-1.2.4` on its port 4, and six stations
+behind them.
+
+* **A pull with no job running (20:24 UTC).** The hub's upstream cable was pulled and put back
+  after a minute or two. `pi/hub:1-1.2` got one `hub_gone` fault and went `suspect`; `1-1.2.4`
+  went with it and wasn't charged. On the replug every board enumerated again, and the next
+  passing job on nrf52840dk-a returned the hub to `ready`.
+* **A pull during a job (21:22:51–21:23:07 UTC).** A test was running on nrf52840dk-a. Its
+  power switch failed (`hub_failed`) and the hub left the kernel's list (`hub_gone`) in the
+  same second: two direct faults, so the hub was quarantined. `1-1.2.4` wasn't charged, the six
+  stations were on hold, and no board was quarantined. On the replug the agent reported a new
+  bus address; the daemon ran the hub's check and a canary on each of the four stations with
+  one, and the hub was `ready` at 21:25:32 with no command. The queued runs carried on.
+* **Not checked on the bench:** the chat message. Homelab has no chat room configured; the
+  message is covered by the tests.
+
+The test turned up three things, each fixed before M7c closed:
+
+* **A pulled cable charged every hub below the one pulled** (#53). Each hub that left the
+  kernel's list got `hub_gone`, so `1-1.2.4` would have gone suspect with `1-1.2`. Now only the
+  topmost hub that went is charged.
+* **A board whose reflash failed as the hub went was charged** (#59). nrf52840dk-b's canary
+  failed 0.01 s after `hub_gone`; the error named no equipment, so the station went `suspect`.
+  Now a station fault within 15 s of a hub it depends on leaving USB, either way, is the hub's.
+* **Boards that looked lost weren't** (#54). Three boards were off USB for half an hour while
+  listed `ready`. The first fix flagged them; reading the hub ports showed the station teardown
+  had switched them off, as it does after every job. The board check that shipped
+  (`health.board_check`, 15 s, `null` turns it off) only judges boards that should be on USB:
+  no power driver, or its power on (uhubctl reads the port's sysfs `disable` file).
+
+Separately, nrf52840dk-b's three `console_silent` runs were an image that printed to the UART on
+a station whose console was RTT. The station is back on its serial console; `no_rtt_block`
+(#60) names the mismatch and doesn't count it against the board, and issue #61 tracks keeping
+such images off such stations.
+
+Criterion 9's review of the docs found sixteen places where they said more than the code does;
+all are fixed in the PR that closes M7c. Two of them are gaps in the code, filed as issues:
+equipment named only in the inventory can't be checked or come back by itself (#66), and only a
+`uhubctl` hub on Linux comes back by itself after a replug (#67).

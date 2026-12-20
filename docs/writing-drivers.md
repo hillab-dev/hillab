@@ -225,7 +225,7 @@ from hillab.station.drivers.base import DriverError, EquipmentRef
 class RelayPower:
     @staticmethod
     def equipment(settings):
-        """What this station sits behind: one piece per board, nearest last."""
+        """What this station sits behind; `behind` links them into a chain."""
         return [EquipmentRef("relay", settings["host"], name="Relay board")]
 
     @staticmethod
@@ -252,6 +252,25 @@ class RelayPower:
 the id of the piece it depends on. Passing `equipment=` to a `DriverError` names the piece at
 fault, using the same id. Leave it out when you can't tell the piece from the board: HIL Lab
 still charges a piece when stations behind it fail the same way at about the same time.
+
+### Is the board switched on?
+
+A power driver can also say whether the board's power is on right now, without switching
+anything. HIL Lab's idle board check uses it: while a station is idle, a board that should be
+on USB and isn't makes the station `suspect`. Without this hook, a station whose power driver
+lacks it isn't checked at all, since a board HIL Lab switched off after a job is meant to be off
+USB:
+
+```python
+class RelayPower:
+    @staticmethod
+    def powered(settings):
+        """True when the board is powered, False when it's off, None when you can't tell."""
+        return _read_relay(settings["host"], settings["channel"])
+```
+
+Read the state cheaply: it's called every few seconds for each idle station. `uhubctl` reads the
+port's `disable` file in sysfs rather than asking the hub.
 
 ## Drivers behind an agent
 

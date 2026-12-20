@@ -116,16 +116,18 @@ says what moves a station between states.
 
 When a hub or a power plug that several stations share is at fault, it's quarantined instead
 of its boards (see [shared equipment](concepts.md#shared-equipment)). `hil daemon status`
-lists the equipment that isn't ready and the stations on hold behind it, and the daemon sends
+lists the equipment that isn't ready and the stations behind it (on hold only when the piece is
+quarantined or drained; a `suspect` piece's stations still take jobs), and the daemon sends
 one `equipment_quarantined` message to rooms that listen for it or for `quarantined`.
 
-A hub usually comes back by itself: replug it (or its upstream cable), and once it enumerates
-again the daemon checks it and runs a canary on each station behind it. To requalify a piece by
+A quarantined hub usually comes back by itself on Linux: replug it (or its upstream cable), and
+once it enumerates again the daemon checks it and runs a canary on one station per port behind
+it. A hub port, a hub on a Mac, or a piece you drained needs a command. To requalify a piece by
 hand, or to take it out for maintenance:
 
 ```sh
-hil lab equipment                              # the tree, with ids
-hil lab requalify bench-pi/hub:1-1.2           # its check, then a canary per station
+hil lab equipment                           # the tree, with ids
+hil lab requalify bench-pi/hub:1-1.2        # its check, then a canary per port
 hil lab drain bench-pi/hub:1-1.2 --reason "rewiring"
 hil lab undrain bench-pi/hub:1-1.2
 ```

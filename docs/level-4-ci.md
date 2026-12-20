@@ -309,8 +309,9 @@ echo $?
 ```
 
 Expect a job `broken` with `no_worker`, and not `failed`. The run is `incomplete`, which the
-command reports as exit 3. Not yet verified: confirm the exit code on your coordinator. Restore
-`wait: 10m` and restart the worker. Exit 1 would mean the code failed, which this isn't. See
+command reports as exit 3. With the default `wait: 10m`, a test job on a 0.18.1 coordinator with
+no worker ended `broken` (`no_worker`) 602 s after `hil submit`, and the command exited 3.
+Restore `wait: 10m` and restart the worker. Exit 1 would mean the code failed, which this isn't. See
 [exit codes](ci-submit.md#exit-codes).
 
 The other exit codes your CI will see: 2 for an error or a usage mistake (no token, wrong
@@ -327,6 +328,12 @@ shows each agent's round trip, jitter and loss, and notes `link_jitter` past 250
 * **`no_worker` after 10 minutes.** `execution.local: false` and nothing connected that offers
   what the job needs. Start a worker, or an agent with `--builds` and `--runs`. Check the agents
   with `hil status`.
+* **A worker died during a job, and the run took about 20 minutes to end.** The coordinator
+  waits 10 minutes for a worker that stops answering, and then the attempt is `broken`
+  (`agent_error`). That's the lab's fault, so the job is retried. If no other worker is
+  connected, the retry waits for one for `execution.wait` (10 minutes by default) and ends
+  `broken` (`no_worker`). `hil status` shows the worker `lost` within about 15 seconds;
+  restart it, or start another, and the retry takes it.
 * **Exit 2, "repo the coordinator doesn't have".** The repo URL in CI must match one under
   `repos:`. On GitHub it is `GITHUB_SERVER_URL` plus `GITHUB_REPOSITORY`.
 * **Exit 2, a scope error.** The token needs `submit` and `read`.

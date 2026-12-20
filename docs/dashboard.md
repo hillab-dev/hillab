@@ -44,7 +44,8 @@ is listed under the agent it belongs to, with its tape. A station behind equipme
 quarantined or drained is **on hold**: it keeps its own state, and its tile says "on hold" and
 which piece it waits on. A port behind a hub that's out isn't listed; the hub is what to fix.
 
-Above the stations, filter them by name, board, agent, holder or equipment, and by state: the
+Above the stations, filter them by name, board, agent, holder or (for stations on hold) the
+equipment they wait on, and by state: the
 state buttons show how many stations are in each and can be combined, and "on hold" shows the
 stations waiting on equipment. The filter stays in the page's
 address, so you can share or bookmark it.
@@ -122,7 +123,7 @@ Each action asks for confirmation in its row and then calls the same API the CLI
 | Cancel a run | `POST /runs/{id}/cancel` | none |
 
 A station on hold can't be requalified on its own: requalify the equipment it waits on. That
-runs the equipment's check, then a canary on each station behind it.
+runs the equipment's check, then a canary on one station per hub port behind it.
 
 Cancelling a queued run takes it out of the queue. Cancelling a running run stops its jobs at
 once. They end `skipped` with the reason `cancelled`, and the run ends `incomplete`. Each

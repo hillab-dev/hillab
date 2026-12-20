@@ -265,7 +265,7 @@ Returns 201: object.
 
 ### `GET /equipment`
 
-Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as far as the token sees them.
+Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as far as the token sees them. In the routes below, write a piece's id with `~` for `/` and `%23` for `#`, such as `bench-pi~hub-port:1-1.2%234`.
 
 Scope: `read`.
 

@@ -44,7 +44,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | `hil lab list \| show \| check \| requalify` | Lists stations, shows one, runs self-checks, or requalifies a quarantined station |
 | `hil lab drain \| undrain <station>` | Takes a station out of scheduling once its current job finishes, or puts it back |
 | `hil lab equipment` | Shows the shared equipment (hubs, hub ports, power plugs) and the stations behind each piece. See [shared equipment](concepts.md#shared-equipment) |
-| `hil lab show \| requalify \| drain \| undrain <piece>` | The same commands with an equipment id, such as `bench-pi/hub:1-1.2`, act on that piece: requalifying runs its check, then a canary on each station behind it. They need the daemon |
+| `hil lab show \| requalify \| drain \| undrain <piece>` | The same commands with an equipment id, such as `bench-pi/hub:1-1.2`, act on that piece: `show` prints its state and history, and requalifying runs its check, then a canary on one station per hub port behind it. `requalify`, `drain` and `undrain` need the daemon |
 | `hil lab forget <station>` | Forgets a station that's no longer in the inventory, so the station list and the report stop showing it |
 | `hil lab lease <station\|labels> [--for 30m] [--hold] [--url URL]` | Leases a station and opens a Python shell with its handle, or holds it (`--hold`) for the commands below. With `--url`, leases a coordinator's station from your laptop. See [working from your laptop](remote-access.md) |
 | `hil lab power\|reset\|console <station>` | Drives a leased station from any terminal: `power on\|off\|cycle`, or a console (press Ctrl-] to leave) |
