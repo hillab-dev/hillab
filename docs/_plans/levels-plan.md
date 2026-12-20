@@ -136,7 +136,7 @@ Label: **Level**. I found no other term on the site ("stage", "step" and "milest
    - [ ] Hardware evidence on macOS: J-Link, pyOCD and ST-Link flashing, a pulled cable
 
 4. **Services and sleep for agents and workers** (Level 3)
-   - [ ] Ship systemd user unit, launchd plist and Windows scheduled-task script for an agent and worker, or `hillab service install`
+   - [ ] Ship systemd user unit, launchd plist and Windows scheduled-task script for an agent and worker, or a `service install` command
    - [ ] Decide on a Windows service
    - [ ] Sleep recipes: `caffeinate`/`pmset`, `powercfg`, and a Linux note
    - [ ] Promote the `TODO-verify` unit, plist and sleep commands in `level-3-desk-bench.md` once run

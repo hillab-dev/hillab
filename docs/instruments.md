@@ -219,8 +219,8 @@ network doesn't blur the numbers.
 def test_idle_current(booted, hillab, measure):
     booted.console.send(b"idle 4\r\n")
     booted.console.expect("idle 4s", timeout="2s")
-    hillab.sleep(0.5)                                          # let the console go quiet
-    series = hillab.meter.sample(rate="1kHz", duration="2s")   # attached as meter-1.csv
+    hillab.sleep(0.5)  # let the console go quiet
+    series = hillab.meter.sample(rate="1kHz", duration="2s")  # attached as meter-1.csv
     measure("idle_current", series.mean(), "uA")
     measure("idle_p99", series.p99(), "uA")
 ```
@@ -237,7 +237,7 @@ GPIO:
 
 ```python
 def test_button_to_led(booted, measure):
-    pressed = booted.gpio.set("button", 1)               # when the line moved
+    pressed = booted.gpio.set("button", 1)  # when the line moved
     seen = booted.gpio.wait_edge("led", "rising", timeout="100ms")
     measure("button_to_led", seen - pressed, "ms")
 ```
