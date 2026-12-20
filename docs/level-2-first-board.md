@@ -1,12 +1,13 @@
 # Level 2: Add your first board
 
 This is the second of five [levels](levels.md). You start with Level 1 done: a project with a
-plan (`hillab.yaml`) and a green `hillab run --only emulated`. You finish with one board plugged
-into the same machine, `hillab lab check` passing, and your test running on the board.
+plan (`hillab.yaml`) and a green `hil run --only emulated` (`hil` is an alias for `hillab`). You
+finish with one board plugged into the same machine, `hil lab check` passing, and your test running
+on the board.
 
 ```text
 your machine
-  ├─ hillab run          the plan and the scheduler, in one process
+  ├─ hil run             the plan and the scheduler, in one process
   ├─ build               west or idf.py
   └─ station             lab/stations.yaml
        └─ board          USB: flash tool, console port, no power switch
@@ -17,7 +18,7 @@ you work on. Nothing on this page has a measured time. The first build is the sl
 [Level 1](quickstart.md).
 
 !!! note "Windows is different"
-    `hillab run` doesn't run on Windows. See [Windows](#windows-wsl2-or-a-second-machine) before
+    `hil run` doesn't run on Windows. See [Windows](#windows-wsl2-or-a-second-machine) before
     you buy or plug in anything.
 
 ## What you need
@@ -26,8 +27,8 @@ you work on. Nothing on this page has a measured time. The first build is the sl
 | --- | --- | --- |
 | A board on USB, with a data cable | The device under test. An nRF52840 DK and an ESP32-C3 DevKitC are the boards the docs have run | Any board your plan targets. One is enough at this level |
 | The board's flash tool | Writes your build to it. Nordic boards: [nrfutil](https://www.nordicsemi.com/Products/Development-tools/nRF-Util) with its `device` command, and SEGGER J-Link. ESP32: esptool, which `hillab[hardware]` brings | A CMSIS-DAP probe uses pyOCD, also in the extra (see [the bench guide](bench-guide.md#install-the-board-tools)) |
-| Your plan from Level 1 | It already has a hardware variant: `hillab init` wrote one | |
-| A known-good image (optional) | The canary: HIL Lab flashes it to check the board. `hillab lab check` has nothing to flash without one | Zephyr's `hello_world`; see [the demo's note](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md) |
+| Your plan from Level 1 | It already has a hardware variant: `hil init` wrote one | |
+| A known-good image (optional) | The canary: HIL Lab flashes it to check the board. `hil lab check` has nothing to flash without one | Zephyr's `hello_world`; see [the demo's note](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md) |
 
 You don't need a USB hub. Without one, HIL Lab can't cut the board's power, only reset it; see
 [power](#power-driver-none) below. A switching hub comes at [Level 3](level-3-desk-bench.md).
@@ -79,12 +80,12 @@ You need two things from the board: its probe or flash serial number, and its co
 
 === "Linux"
 
-    Plug the board in and run `hillab init` again with `--force`. On Linux, it finds the board and
+    Plug the board in and run `hil init` again with `--force`. On Linux, it finds the board and
     writes `lab/stations.yaml` for you: the probe serial, a stable console port and the flash
     driver.
 
     ```sh
-    hillab init --force --board nrf52840dk/nrf52840
+    hil init --force --board nrf52840dk/nrf52840
     ```
 
     `--force` overwrites `hillab.yaml` and your smoke test, so commit them first. If you'd
@@ -97,7 +98,7 @@ You need two things from the board: its probe or flash serial number, and its co
 
 === "macOS"
 
-    `hillab init` can't detect boards on a Mac: its detection reads Linux sysfs. It wrote a
+    `hil init` can't detect boards on a Mac: its detection reads Linux sysfs. It wrote a
     template with `usb:CHANGE-ME` values. List what is plugged in, and fill in the serial
     numbers:
 
@@ -108,7 +109,7 @@ You need two things from the board: its probe or flash serial number, and its co
 
 === "Windows"
 
-    `hillab init` can't detect boards on Windows either, and writes the same `usb:CHANGE-ME`
+    `hil init` can't detect boards on Windows either, and writes the same `usb:CHANGE-ME`
     template. List what is plugged in:
 
     ```powershell
@@ -128,7 +129,7 @@ and, on Windows, a new COM number. This works on Linux, macOS and Windows.
 | `usb:000683000001#1` | The board has several. The number counts from 0, in USB interface order. A J-Link on a Windows PC has two, and the DK's console was the second |
 | `COM5` (Windows), `/dev/serial/by-id/...` (Linux) | A fixed name. Also works. A COM name can change when the board moves to another USB port |
 
-`hillab lab check` prints what each port resolved to. The full list of forms is in
+`hil lab check` prints what each port resolved to. The full list of forms is in
 [serial ports](inventory-format.md#serial-ports).
 
 ## Power: driver `none` { #power-driver-none }
@@ -139,13 +140,13 @@ Without a switching hub, say so in the inventory:
 power: { driver: none }
 ```
 
-`hillab init` writes this line for you when it finds no switchable hub. With `none`:
+`hil init` writes this line for you when it finds no switchable hub. With `none`:
 
 - `t.dut.power.on()`, `off()` and `cycle()` are accepted and do nothing to the board. The
   scaffolded smoke test calls `cycle()` and `off()`, and both are no-ops here. They are logged
   as "no power control".
 - After a job, station teardown resets the board instead of powering it off.
-- `hillab lab check` skips the power-wiring check, because there is no switch to check.
+- `hil lab check` skips the power-wiring check, because there is no switch to check.
 - A board that hangs gets a reset, not a power cut. A wedged board that a reset can't
   recover needs you to replug it.
 
@@ -195,14 +196,14 @@ stations:
         power: { driver: none }
 ```
 
-The station's labels have to match what your plan asks for. `hillab init` wrote
+The station's labels have to match what your plan asks for. `hil init` wrote
 `requires: { board: nrf52840dk }` in the hardware variant, so the station needs
 `labels: { board: nrf52840dk }`. The [inventory format](inventory-format.md) lists every key.
 
 Check the plan against the inventory:
 
 ```sh
-hillab check
+hil check
 ```
 
 The hardware job in the output says which stations can run it. If none can, it says why:
@@ -215,7 +216,7 @@ test   smoke:hw [hardware/lab] @ nrf52840dk/nrf52840
 ## Check the lab
 
 ```sh
-hillab lab check
+hil lab check
 ```
 
 With a canary, this runs the driver self-checks, then flashes the canary and waits for its
@@ -237,29 +238,29 @@ the device the port resolved to. The failures you'll see first are in
 nothing is flashed.
 
 !!! note "On Windows"
-    [Windows](windows.md#tools-and-usb-drivers) says `hillab lab check` checks each station's
-    tools and ports once the station file is written. Nobody has recorded `hillab lab check`
+    [Windows](windows.md#tools-and-usb-drivers) says `hil lab check` checks each station's
+    tools and ports once the station file is written. Nobody has recorded `hil lab check`
     output on native Windows with `driver: none`. Not yet verified: run it and compare it to the
     block above.
 
 ## Run the test on the board
 
 ```sh
-hillab run --only hardware
+hil run --only hardware
 ```
 
-`--only hardware` runs just the variant that needs a board. A bare `hillab run` also runs the
+`--only hardware` runs just the variant that needs a board. A bare `hil run` also runs the
 emulated variant, which needs QEMU (see [Level 1](quickstart.md)). The run builds, flashes,
 boots the board, reads its console and prints a result. It exits `0` when the gate passes.
 
 ## Verify
 
 Open the report, as at Level 1. It shows the test's console log, its measurements and the
-station it ran on: `hillab report` prints where it wrote the report.
+station it ran on: `hil report` prints where it wrote the report.
 
 You have a green run on hardware when you see:
 
-- `hillab run` exits `0`.
+- `hil run` exits `0`.
 - The report shows your test `passed` on `my-bench/nrf52840dk-a`.
 
 ## Break something on purpose
@@ -267,7 +268,7 @@ You have a green run on hardware when you see:
 With one board there is no sibling to retry on, so a lab failure ends the run `broken`, and a
 run that failed only because of the lab exits `3` (incomplete), not `1`. Breaking something on
 purpose, with a retry on a second board, is [Level 3](level-3-desk-bench.md#verify). You can
-see the split on one board already: unplug its USB cable while `hillab run --only hardware` is
+see the split on one board already: unplug its USB cable while `hil run --only hardware` is
 running its test. The attempt should end `broken` with a station diagnosis, and the run should
 exit `3`.
 
@@ -277,13 +278,13 @@ sibling board to retry on.
 
 ## Windows: WSL2 or a second machine { #windows-wsl2-or-a-second-machine }
 
-`hillab run` refuses on Windows: the command stops and says to use WSL or a container. What
+`hil run` refuses on Windows: the command stops and says to use WSL or a container. What
 Windows does run is the agent, which serves the boards plugged into the PC to a coordinator, and
 the client commands. That gives two ways to add a board.
 
 **The route that has been verified: a Windows agent and a coordinator on another machine.** A
-Windows PC runs `hillab agent` for its boards. A Linux or macOS machine runs the coordinator
-(`hillab daemon`) and your project, and runs the hardware job on the PC's station. This has run
+Windows PC runs `hil agent` for its boards. A Linux or macOS machine runs the coordinator
+(`hil daemon`) and your project, and runs the hardware job on the PC's station. This has run
 on one Lenovo laptop with an nRF54L15 DK and an ESP32-C6, with the coordinator on Linux. It is
 the layout [Level 3](level-3-desk-bench.md#windows-layout) builds, and
 [Windows](windows.md) has the details. This is not one laptop: you need a second machine that
@@ -291,8 +292,8 @@ stays on while you work.
 
 ```text
 Windows PC                                   Linux or macOS machine
-  ├─ hillab agent    ── dials out ─────────▶   hillab daemon  (coordinator)
-  └─ station                                    your project, hillab run, hillab status
+  ├─ hil agent       ── dials out ─────────▶   hil daemon     (coordinator)
+  └─ station                                    your project, hil run, hil status
        └─ board (USB)
 ```
 
@@ -311,10 +312,10 @@ tabs on this page inside WSL2. Nobody has run this path.
       <id>`.
     - Whether the board's serial number and USB interfaces appear inside WSL2 so that
       `usb:<serial number>` resolves, and whether the flash tools work through the pass-through.
-    - Running `hillab lab check` and `hillab run --only hardware` inside WSL2, and the board
+    - Running `hil lab check` and `hil run --only hardware` inside WSL2, and the board
       still being usable when Windows replugs it.
-    - Docker Desktop on Windows: `hillab run` refuses before it looks for a container engine.
-    - `hillab lab check` with `power: { driver: none }` on native Windows, for a Windows agent.
+    - Docker Desktop on Windows: `hil run` refuses before it looks for a container engine.
+    - `hil lab check` with `power: { driver: none }` on native Windows, for a Windows agent.
 
     What is verified on Windows is the agent and the client commands; see [Windows](windows.md).
 
@@ -327,7 +328,7 @@ These are the messages HIL Lab prints for the usual first-board problems, and wh
 
 | You see | Cause and fix |
 | --- | --- |
-| `[!!] dut.flash: nrfutil on PATH (runner nrfutil)`, or `runner nrfutil needs nrfutil on PATH` from `hillab check` | The flash tool isn't installed, or isn't on `PATH`. Install it ([nrfutil](https://www.nordicsemi.com/Products/Development-tools/nRF-Util)), then `nrfutil install device`. A tool installed in a shell profile isn't on `PATH` for a service |
+| `[!!] dut.flash: nrfutil on PATH (runner nrfutil)`, or `runner nrfutil needs nrfutil on PATH` from `hil check` | The flash tool isn't installed, or isn't on `PATH`. Install it ([nrfutil](https://www.nordicsemi.com/Products/Development-tools/nRF-Util)), then `nrfutil install device`. A tool installed in a shell profile isn't on `PATH` for a service |
 | `console port usb:000683000001 does not exist` | The serial number is wrong, or the board isn't on USB. Compare it with `python -m serial.tools.list_ports -v`. On Windows, a bridge with no driver shows up without a COM port |
 | `no read/write access to ... (add yourself to the dialout group)` | Linux only. `sudo usermod -aG dialout $USER`, then log out and back in |
 | `canary image .../nrf52840dk.hex not found` | The `image` path is relative to the inventory file. Put the image there, or leave `canary` out for now |
@@ -335,7 +336,7 @@ These are the messages HIL Lab prints for the usual first-board problems, and wh
 | A new nRF5340 DK won't flash | It ships with AP-Protect on. Unlock it once with `nrfutil device recover --serial-number <J-Link serial>`, which erases the chip. See [nRF DKs](bench-guide.md#nrf-dks) |
 | `usb:CHANGE-ME` in a failing check | You didn't fill in the template. See [Find the board's identifiers](#find-the-boards-identifiers) |
 | The console opens, and an ESP32 resets | Set `dtr: false, rts: false` on the console, as above |
-| Your run is `broken`, not `failed`, on the first try | The lab was at fault, not your code. `hillab history --failures` shows the diagnosis and the station |
+| Your run is `broken`, not `failed`, on the first try | The lab was at fault, not your code. `hil history --failures` shows the diagnosis and the station |
 
 ## Next: a bench that stays on
 

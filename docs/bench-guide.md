@@ -32,10 +32,10 @@ too, with gaps: see [macOS](macos.md) and [Windows](windows.md).
         [getting started guide](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
         (west workspace, Python venv, Zephyr SDK). [Install HIL Lab](install.md) and keep that venv
         activated, or install HIL Lab into it, so HIL Lab can find west.
-        Note the SDK version, because `hillab init` pins it as `defaults.toolchain`. If your app
-        lives outside the workspace, you also need `export ZEPHYR_BASE=<workspace>/zephyr`;
-        `hillab check` tells you when that's the case. The `west` flash driver needs west on the
-        bench host even when builds happen elsewhere.
+        Note the SDK version, because `hil init` (`hil` is an alias for `hillab`) pins it as
+        `defaults.toolchain`. If your app lives outside the workspace, you also need
+        `export ZEPHYR_BASE=<workspace>/zephyr`; `hil check` tells you when that's the case. The
+        `west` flash driver needs west on the bench host even when builds happen elsewhere.
 
         On an aarch64 host, use `native_sim/native/64` for host unit tests, as the example
         does. Zephyr's `native_sim` board is 32-bit by default.
@@ -85,7 +85,7 @@ J-Link's third serial port (`...-if04`), not the first.
 
 Nothing beyond `hillab[hardware]`, which brings esptool. Flashing and the console share the
 board's USB-UART, and HIL Lab hands the port between them. The console opens with DTR and RTS
-released (`dtr: false, rts: false`, written by `hillab init`), so opening it doesn't reset the
+released (`dtr: false, rts: false`, written by `hil init`), so opening it doesn't reset the
 chip.
 
 ### CMSIS-DAP probes with pyOCD (NXP MCU-Link, DAPLink, ...) { #cmsis-dap-probes-pyocd-nxp-mcu-link-daplink }
@@ -119,7 +119,7 @@ sudo udevadm control --reload && sudo udevadm trigger
 ```
 
 pyOCD's own `udev/` rules cover many more vendors. Until the probe can be opened,
-`hillab lab check` reports "probe ... not visible to pyocd".
+`hil lab check` reports "probe ... not visible to pyocd".
 
 ### probe-rs (J-Link, CMSIS-DAP, ST-Link)
 
@@ -129,7 +129,7 @@ GitHub release (`probe-rs-tools-<target>.tar.xz`, checked against its `.sha256`)
 
 probe-rs opens probes through the same udev rules as the vendors' tools: J-Link's, and the
 CMSIS-DAP rule above. `probe-rs list` shows the probes it can open. Until it can open yours,
-`hillab lab check` reports "probe ... not visible to probe-rs".
+`hil lab check` reports "probe ... not visible to probe-rs".
 
 ### Linux boards
 
@@ -158,7 +158,7 @@ them.
 
 Linux powers a port straight back on unless the port's sysfs `disable` file is written too.
 The hub's device and those files must therefore be writable by the user running HIL Lab.
-`hillab init` prints the rule for your hub when one is needed. For the VL817 it is:
+`hil init` prints the rule for your hub when one is needed. For the VL817 it is:
 
 ```
 # /etc/udev/rules.d/52-hillab-uhubctl.rules
@@ -187,7 +187,7 @@ Then run `sudo udevadm control --reload && sudo udevadm trigger` and replug the 
   enumerates again, HIL Lab checks it and runs a canary on each board, and they return by
   themselves ([shared equipment](concepts.md#shared-equipment)).
 - Spread boards of one type over more than one hub, so a hub's fault can't take the board type
-  out. `hillab lab check` warns when every board of a type is behind one hub.
+  out. `hil lab check` warns when every board of a type is behind one hub.
 
 ### Stress-test a hub before you trust it
 
@@ -202,12 +202,12 @@ dmesg | grep -E "unable to enumerate|cannot enable|error -71" | tail
 ```
 
 A hub that hangs here will hang under jobs too. Then, during a run, pull the hub's upstream
-cable and plug it back in: `hillab lab equipment` should show the hub `suspect`, then `ready`
+cable and plug it back in: `hil lab equipment` should show the hub `suspect`, then `ready`
 again once its boards' canaries pass.
 
 ## Find the boards { #find-the-identifiers }
 
-`hillab init --board <board>` finds the identifiers of every board plugged in and writes
+`hil init --board <board>` finds the identifiers of every board plugged in and writes
 `lab/stations.yaml`. This works on Linux. Boards on switched-off hub ports aren't visible, so
 `init` lists those ports. Switch them on with `uhubctl -a on -l <hub> -p <port>` and run `init`
 again with `--force`.
@@ -233,11 +233,11 @@ Add canary images too, so HIL Lab can tell a bad board from bad code. The demo e
 ## Check the bench
 
 ```sh
-hillab lab check                  # self-checks; with canaries, power-cycle + canary per station
-hillab run --only hardware
+hil lab check                     # self-checks; with canaries, power-cycle + canary per station
+hil run --only hardware
 ```
 
-`hillab lab check` explains the usual problems: missing tools, port permissions, ModemManager,
+`hil lab check` explains the usual problems: missing tools, port permissions, ModemManager,
 or a hub uhubctl can't see. It also switches each board's power off and on to prove that the
 hub port in the inventory powers that board. The board's console port must disappear and come
 back. Run it after you move or recable the bench. Otherwise a swapped cable goes unnoticed
@@ -333,13 +333,13 @@ EOF
 sudo systemctl restart systemd-networkd   # the first file is read only at start
 ```
 
-To check, boot the board once with `hillab lab requalify <station> --cycles 1`. `journalctl`
+To check, boot the board once with `hil lab requalify <station> --cycles 1`. `journalctl`
 should show `enx024a57000001: Configuring with /etc/systemd/network/10-hillab-board-usbnet.network`,
 and nothing from `tailscaled` about deleted ip rules.
 
 ## Stress-test the bench
 
-Once the bench passes `hillab lab check`, check that it reports lab trouble as `broken`, not
+Once the bench passes `hil lab check`, check that it reports lab trouble as `broken`, not
 `failed`. Start a hardware run of a test that lasts a few seconds, such as the demo's
 `stability` test, and pull a board's USB cable once the test is past boot. The attempt should
 end `broken` with a station diagnosis, the job should run again on a sibling station, and the
@@ -348,7 +348,7 @@ in: within a minute its canary passes and it's `ready` again (or `quarantined` i
 fails with the board there). Then do the same with a bench host's network cable if it has a remote
 agent.
 
-Then let a hundred hardware runs go by, from a nightly or a loop of `hillab run`, and look at
+Then let a hundred hardware runs go by, from a nightly or a loop of `hil run`, and look at
 every `failed` job ([tallying a soak](history.md#tallying-a-soak)). Each one should really be the
 code's fault.
 
@@ -360,7 +360,7 @@ lab's stations. Make each lab's admin token with `--lab` and no project
 
 ```sh
 export HILLAB_TOKEN=$(cat ~/tokens/my-bench-admin)
-hillab lab lease guest-bench/frdm-imx93-a --hold --url https://ci.example.com      # refused
+hil lab lease guest-bench/frdm-imx93-a --hold --url https://ci.example.com         # refused
 curl -s -X POST -H "Authorization: Bearer $HILLAB_TOKEN" -H "Content-Type: application/json" \
   -d '{"reason": "boundary check"}' \
   https://ci.example.com/stations/guest-bench~frdm-imx93-a/drain                    # 403 or 404

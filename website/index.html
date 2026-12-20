@@ -156,8 +156,8 @@ rom       184.2 KiB  +0.3 KiB</code></dd>
     <div class="split-text">
       <h2 id="how">A hardware test is a pytest&nbsp;test.</h2>
       <p>Tests drive the console, read GPIO lines and current meters, and record measurements with units and limits. The same test runs on a board, under QEMU and on a simulator, and one test can drive several boards or simulated nodes at once.</p>
-      <p><code>hillab init</code> writes a plan, a first test and your bench’s inventory. <code>hillab lab check</code> power-cycles each board and flashes a known image. <code>hillab run</code> builds, flashes and runs the tests.</p>
-      <p>From CI, <code>hillab submit</code> hands the hardware tests to a coordinator from GitHub Actions, GitLab CI or Jenkins. <a href="docs/ci-submit/">Running from your CI</a></p>
+      <p><code>hil init</code> (<code>hil</code> is an alias for <code>hillab</code>) writes a plan, a first test and your bench’s inventory. <code>hil lab check</code> power-cycles each board and flashes a known image. <code>hil run</code> builds, flashes and runs the tests.</p>
+      <p>From CI, <code>hil submit</code> hands the hardware tests to a coordinator from GitHub Actions, GitLab CI or Jenkins. <a href="docs/ci-submit/">Running from your CI</a></p>
     </div>
     <div class="split-code">
 <pre class="code" aria-label="tests/test_ble.py"><span class="file">tests/test_ble.py</span><code><span class="k">def</span> test_pair(booted, measure):
@@ -165,9 +165,9 @@ rom       184.2 KiB  +0.3 KiB</code></dd>
     con.send(<span class="s">b"ble pair\n"</span>)
     con.expect(<span class="s">"Connected"</span>, timeout=<span class="s">"10s"</span>)
     measure(<span class="s">"pair_time"</span>, con.matched_at - con.sent_at, <span class="s">"s"</span>, max=<span class="s">"2s"</span>)</code></pre>
-<pre class="code" aria-label="Terminal"><span class="file">your-project</span><code><span class="p">$</span> hillab init --board nrf52840dk/nrf52840
-<span class="p">$</span> hillab lab check
-<span class="p">$</span> hillab run</code></pre>
+<pre class="code" aria-label="Terminal"><span class="file">your-project</span><code><span class="p">$</span> hil init --board nrf52840dk/nrf52840
+<span class="p">$</span> hil lab check
+<span class="p">$</span> hil run</code></pre>
     </div>
   </div>
 </section>

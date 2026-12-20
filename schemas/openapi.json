@@ -2,10 +2,10 @@
   "components": {
     "schemas": {
       "AgentAdopt": {
-        "description": "`hillab agent adopt`: the token the agent registers with.",
+        "description": "`hil agent adopt`: the token the agent registers with.",
         "properties": {
           "token": {
-            "description": "The token's name or id, as `hillab token list` shows it",
+            "description": "The token's name or id, as `hil token list` shows it",
             "title": "Token",
             "type": "string"
           }
@@ -17,7 +17,7 @@
         "type": "object"
       },
       "AgentRegistration": {
-        "description": "What `hillab agent` sends to register (and to heartbeat).",
+        "description": "What `hil agent` sends to register (and to heartbeat).",
         "properties": {
           "builds": {
             "default": [],
@@ -3135,7 +3135,7 @@
                 "type": "null"
               }
             ],
-            "description": "hook: a git post-receive hook (hillab enqueue); over TCP always api",
+            "description": "hook: a git post-receive hook (hil enqueue); over TCP always api",
             "title": "Trigger"
           }
         },
@@ -3925,7 +3925,7 @@
     },
     "/agents/register": {
       "post": {
-        "description": "A `hillab agent` offers its stations; repeated every few seconds as its heartbeat.\nA token restricted to labs registers stations in those labs only.",
+        "description": "A `hil agent` offers its stations; repeated every few seconds as its heartbeat.\nA token restricted to labs registers stations in those labs only.",
         "operationId": "register_agent_agents_register_post",
         "requestBody": {
           "content": {
@@ -3968,7 +3968,7 @@
     },
     "/agents/{name}/adopt": {
       "post": {
-        "description": "Bind an agent name to the token it registers with (`hillab agent adopt`; Unix\nsocket only). A name the coordinator knows with no owner is refused to every token\nuntil then.",
+        "description": "Bind an agent name to the token it registers with (`hil agent adopt`; Unix\nsocket only). A name the coordinator knows with no owner is refused to every token\nuntil then.",
         "operationId": "adopt_agent_agents__name__adopt_post",
         "parameters": [
           {
@@ -4022,7 +4022,7 @@
     },
     "/agents/{name}/disown": {
       "post": {
-        "description": "Unbind an agent name from its token (`hillab agent disown`; Unix socket only).",
+        "description": "Unbind an agent name from its token (`hil agent disown`; Unix socket only).",
         "operationId": "disown_agent_agents__name__disown_post",
         "parameters": [
           {
@@ -4950,7 +4950,7 @@
         "x-hillab-scope": "read"
       },
       "post": {
-        "description": "Lease a station to a person for interactive work (``hillab lab lease``).",
+        "description": "Lease a station to a person for interactive work (``hil lab lease``).",
         "operationId": "lease_start_leases_post",
         "requestBody": {
           "content": {
@@ -5389,7 +5389,7 @@
     },
     "/runs/{run_id}/export/{fmt}": {
       "get": {
-        "description": "A finished run's results in another format: the file that ``hillab report --format\n<fmt>`` writes, such as ``junit`` (JUnit XML), sent as an attachment. The whole run's: a\ntoken must see its project. 404 for a format no installed exporter has, 409 while the\nrun is queued or running.",
+        "description": "A finished run's results in another format: the file that ``hil report --format\n<fmt>`` writes, such as ``junit`` (JUnit XML), sent as an attachment. The whole run's: a\ntoken must see its project. 404 for a format no installed exporter has, 409 while the\nrun is queued or running.",
         "operationId": "run_export_runs__run_id__export__fmt__get",
         "parameters": [
           {
@@ -6070,7 +6070,7 @@
     },
     "/submit": {
       "post": {
-        "description": "Start a run for a CI job (``hillab submit``): one of the coordinator's repos at a\nref or commit. The coordinator sets the event, trigger and trust.",
+        "description": "Start a run for a CI job (``hil submit``): one of the coordinator's repos at a\nref or commit. The coordinator sets the event, trigger and trust.",
         "operationId": "submit_submit_post",
         "requestBody": {
           "content": {

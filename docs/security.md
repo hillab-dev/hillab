@@ -33,7 +33,7 @@ Approval is per commit. A maintainer (someone with write access) reviews the com
 either:
 
 - comments `/hillab approve <sha>` on the PR, or
-- runs `hillab approve <sha>` (over TCP this needs the `lab` scope).
+- runs `hil approve <sha>` (`hil` is an alias for `hillab`; over TCP this needs the `lab` scope).
 
 The command must name the commit, so a push that lands while the maintainer is typing isn't
 approved by accident. The commit then reruns as `approved`, and a new push needs a new approval.
@@ -118,7 +118,7 @@ pattern allowed it. `SSH_AUTH_SOCK` is not passed, so fork code can't use your S
 ## Flash guardrails
 
 Before any flash, HIL Lab refuses images that would lock the part or change it permanently.
-This covers a test's flash, a canary's, and one from `hillab lab lease`. It refuses:
+This covers a test's flash, a canary's, and one from `hil lab lease`. It refuses:
 
 - Intel HEX data in nRF52 `UICR.APPROTECT`, in nRF53/nRF91 `APPROTECT`, `SECUREAPPROTECT` and
   `ERASEPROTECT` (except the erased value and the values that keep debug open), and in STM32
@@ -156,7 +156,7 @@ Webhooks need the repo's `webhook_secret`: HMAC for GitHub and Forgejo/Gitea, th
 for GitLab. A verified push only makes the daemon poll the repo, so a webhook can't start
 anything that polling wouldn't.
 
-An override (`hillab override`) is refused unless every failed or broken job has only station
+An override (`hil override`) is refused unless every failed or broken job has only station
 diagnoses. The run records who overrode it and why.
 
 `/healthz` and `/readyz` need no token, like `/hooks`. They answer with a status and codes
@@ -164,7 +164,7 @@ diagnoses. The run records who overrode it and why.
 
 ### Backups
 
-A backup (`hillab backup`) holds the tokens' hashes, the agents' keys and the secrets' values,
+A backup (`hil backup`) holds the tokens' hashes, the agents' keys and the secrets' values,
 unless you pass `--no-secrets`. Encrypt it before it leaves the machine, for example with `age`
 or `gpg`. A backup never holds the index.
 

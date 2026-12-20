@@ -2,8 +2,8 @@
 
 A plug-in adds to what the coordinator does: login, secrets, the audit log, the mirror,
 publishing to forges and chat rooms, workers. HIL Lab's own optional parts are plug-ins too
-(`hillab extensions` lists them: `audit`, `auth`, `publish`, `workers` and the others), and they
-are found the same way as other packages' plug-ins.
+(`hil extensions`, where `hil` is an alias for `hillab`, lists them: `audit`, `auth`, `publish`,
+`workers` and the others), and they are found the same way as other packages' plug-ins.
 
 For the other kinds of extension, see [extending HIL Lab](extending.md).
 
@@ -71,7 +71,7 @@ it:
 | hooks | Optional methods with names HIL Lab knows, which it calls at set points (see [Hooks](#hooks)) |
 
 An object without `name` and `configured()`, or one that asks for an API version this HIL Lab
-doesn't support, isn't loaded. The log and `hillab extensions` say why.
+doesn't support, isn't loaded. The log and `hil extensions` say why.
 
 ### `configured()`
 
@@ -126,7 +126,7 @@ plugin = Pager()
 ```
 
 A public method whose name isn't a hook is logged as a warning when the plug-in loads, and
-`hillab extensions` names it. That catches a misspelled hook, which would otherwise never be
+`hil extensions` names it. That catches a misspelled hook, which would otherwise never be
 called. Give helper methods a leading underscore.
 
 ### Hooks every plug-in answers
@@ -239,8 +239,8 @@ you. An exception from `start` stops the daemon from starting, and a one-answer 
 `none` for no plug-ins at all:
 
 ```sh
-HILLAB_PLUGINS=none hillab daemon            # the core only
-HILLAB_PLUGINS=audit,auth hillab daemon      # these two, and no others
+HILLAB_PLUGINS=none hil daemon               # the core only
+HILLAB_PLUGINS=audit,auth hil daemon         # these two, and no others
 ```
 
 `HILLAB_PLUGINS` applies only to plug-ins. Drivers, runners, providers, build systems and
@@ -259,7 +259,7 @@ Install the package into HIL Lab's own environment on the coordinator, and on an
 runs one of its commands, as [install](install.md#packages-your-tests-and-extensions-use)
 describes. Then restart the daemon.
 
-`hillab extensions` lists it, says whether the home's `config.yaml` makes it active, and names
+`hil extensions` lists it, says whether the home's `config.yaml` makes it active, and names
 any public method that isn't a hook.
 
 ## Testing a plug-in
@@ -272,7 +272,7 @@ against your `Settings` as `config.yaml` would, then call `configured(config)` a
 `<home>/results/runs/<run-id>/`.
 
 For a run through HIL Lab, add the plug-in's entry to a home's `config.yaml` and run a plan with
-`hillab run`. A run on your own machine calls `after_run` too. `hillab extensions --home <home>`
+`hil run`. A run on your own machine calls `after_run` too. `hil extensions --home <home>`
 shows whether that `config.yaml` makes the plug-in active.
 
 ## Backends
@@ -290,7 +290,7 @@ A backend that needs settings of its own reads them from `options:` in its secti
 there is one.
 
 Install a backend's package where its part runs: a sandbox on each worker that uses it, and the
-others on the coordinator. `hillab extensions` lists it as a kind or backend of its group, such
+others on the coordinator. `hil extensions` lists it as a kind or backend of its group, such
 as `forge kind` or `mirror backend`.
 
 Each Protocol below is in the module named, with a docstring per method.
@@ -357,7 +357,7 @@ Group `hillab.sandboxes`, chosen by `sandbox.backend` in the worker's `config.ya
 `hillab.service.workers.sandbox`.
 
 The class is made as `cls(engine, cfg, home)`, where `engine` is the value of
-`hillab worker --sandbox` and `cfg` is the `sandbox:` section. It has `check()`, `prepare()`,
+`hil worker --sandbox` and `cfg` is the `sandbox:` section. It has `check()`, `prepare()`,
 `command()`, `adopt()`, `register()` and `describe()`. `command()` returns the host command that
 runs a job's command inside the sandbox. That command must keep what the `oci` sandbox
 promises: no network except the egress proxy, no capabilities, a read-only root, and the limits
@@ -374,7 +374,7 @@ secret_store:
   options: { address: https://vault.lan:8200 }
 ```
 
-It is made by `cls.from_config(home, cfg)`, and keeps what `hillab secret set` stores:
+It is made by `cls.from_config(home, cfg)`, and keeps what `hil secret set` stores:
 `projects()`, `names()`, `binding()`, `all()`, `exists()`, `value()`, `set()` and `remove()`.
 Secrets written in `config.yaml` don't go through it. Binding checks, delivery, redaction and
 the audit events stay the same whatever the store.
@@ -386,7 +386,7 @@ Group `hillab.audit_sinks`, chosen by `audit.backend`. Built in: `files`. Protoc
 
 It is made by `cls.from_config(home, cfg)` and has `write(event, required)`. When `required` is
 true and the event can't be kept, raise `hillab.audit.AuditUnavailable`: the action it records is
-refused. `hillab audit`, `hillab audit verify` and the mirror read the month files that the
+refused. `hil audit`, `hil audit verify` and the mirror read the month files that the
 `files` sink writes, so they don't see events sent elsewhere.
 
 ### Mirrors
@@ -397,7 +397,7 @@ Group `hillab.mirrors`, chosen by `store.mirror.backend`. Built in: `s3`. Protoc
 It is made by `cls.from_config(cfg, url)` and has `key()`, `put()`, `get()`, `get_to()`,
 `head()`, `list()` and `describe()`, plus `max_put`, the largest object one `put()` takes. Raise
 `BucketError` with `status=404` for a key that isn't there, and with `status=0` or a 5xx when the
-service can't be reached, so the mirror tries again at its next interval. `hillab store pull`
+service can't be reached, so the mirror tries again at its next interval. `hil store pull`
 uses the same class.
 
 ## Identity providers

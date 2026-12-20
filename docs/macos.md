@@ -9,9 +9,10 @@ and the [levels](levels.md) for what has been verified.
 
 ## What has been tested
 
-On an Apple-silicon MacBook (macOS 27), with a Raspberry Pi 4 running `hillab agent`:
+On an Apple-silicon MacBook (macOS 27), with a Raspberry Pi 4 running `hil agent` (`hil` is an alias
+for `hillab`):
 
-- `hillab daemon` with the TCP API, and an agent on the Pi registering over the LAN.
+- `hil daemon` with the TCP API, and an agent on the Pi registering over the LAN.
 - Leasing a Pi board from the Mac: power cycle, flash, boot banner, console send and expect,
   reset, and reading the device id. A reset-to-banner round trip takes about 1.8 s.
 - Canaries and requalification through the agent, and freezing the agent mid-test (see
@@ -46,7 +47,7 @@ macOS has no `/dev/serial/by-id`. Name console ports with `port: usb:<serial num
 which resolves through pyserial on macOS and Linux. It has been tested on Linux with J-Links and
 on a Mac with an ESP32-S3 DevKitC.
 
-`hillab init` can't detect boards on a Mac, because its detection reads Linux sysfs. On a Mac it
+`hil init` can't detect boards on a Mac, because its detection reads Linux sysfs. On a Mac it
 writes a template that names ports `usb:CHANGE-ME` and tells you to fill in each board's USB
 serial number. List them with `python -m serial.tools.list_ports -v`.
 
@@ -60,7 +61,7 @@ macOS 13, with a VIA VL817 hub. Install it with `brew install uhubctl`; it needs
 - Power really goes off, but macOS keeps the device (and its `/dev/cu.*`) while the port is off,
   and replaces it when power returns. HIL Lab tells the new device from the old one by its
   IORegistry id. The console reattaches to the new device after a power cycle, and
-  `hillab lab check --wiring` passes when the device is replaced.
+  `hil lab check --wiring` passes when the device is replaced.
 - There is no equivalent of the Linux sysfs fallback for a port stuck in enumeration.
 
 ### Application firewall

@@ -55,13 +55,14 @@ secrets:
 ### In the secret store
 
 The store lets you manage secrets without editing the config. The value comes from stdin or a
-file, never from the command line:
+file, never from the command line. The commands are `hil secret`, where `hil` is an alias for
+`hillab`:
 
 ```sh
-hillab secret set firmware CLOUD_TOKEN --ref refs/heads/main < token.txt
-hillab secret set firmware CERT --ref 'refs/tags/v*' --event tag --as file --from-file cert.pem
-hillab secret list
-hillab secret rm firmware CLOUD_TOKEN
+hil secret set firmware CLOUD_TOKEN --ref refs/heads/main < token.txt
+hil secret set firmware CERT --ref 'refs/tags/v*' --event tag --as file --from-file cert.pem
+hil secret list
+hil secret rm firmware CLOUD_TOKEN
 ```
 
 The store lives in `<home>/secrets/<project>/`. The value is in `NAME.value` (mode 0600) and the
@@ -103,7 +104,7 @@ HIL Lab checks the binding when the run is prepared and again for each attempt.
 ### Matching refs
 
 Each entry in `refs` is a full ref, `refs/heads/...` or `refs/tags/...`, and may use globs after
-the prefix. A short ref such as `main` is a config error, and `hillab secret set` refuses it,
+the prefix. A short ref such as `main` is a config error, and `hil secret set` refuses it,
 because it would match a tag named `main` as well as the branch.
 
 A run's short ref is a branch, or a tag for `tag` runs. For `pr` runs it's the PR's base branch,

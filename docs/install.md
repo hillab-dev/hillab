@@ -19,7 +19,7 @@ follows.
     pipx run hillab --help
     ```
 
-This is also the simplest way to run one-off commands, such as `hillab submit` in a CI job.
+This is also the simplest way to run one-off commands, such as `uvx hillab submit` in a CI job.
 Don't run the daemon, an agent or a worker this way: they need a stable install.
 
 ## Install on a workstation or bench host
@@ -36,8 +36,8 @@ Don't run the daemon, an agent or a worker this way: they need a stable install.
     pipx install "hillab[hardware]"
     ```
 
-Both put `hillab` (and its short alias `hil`) in `~/.local/bin`, each in an environment of its
-own. Run `hillab --version` to check that it's on your `PATH`.
+Both put `hil`, an alias for `hillab`, in `~/.local/bin` next to `hillab` itself, each in an
+environment of its own. The docs use `hil`. Run `hil --version` to check that it's on your `PATH`.
 
 On Windows, install with Python 3.12 as [HIL Lab on Windows](windows.md#install) shows. A
 Windows PC can be a bench host and run the client commands, but not the coordinator or a worker.
@@ -52,7 +52,7 @@ features need:
 | `hardware` | esptool, pyOCD, the PPK2 library, and on Linux gpiod and smbus2 | A bench host: flashing ESP32 and CMSIS-DAP boards, GPIO and current meters |
 | `esptool` | esptool only | A host that only flashes ESP32 boards |
 | `pyocd` | pyOCD only | A host that only flashes through CMSIS-DAP probes |
-| `mcp` | The MCP server's library | [`hillab mcp`](mcp.md) |
+| `mcp` | The MCP server's library | [`hil mcp`](mcp.md) |
 | `postgres` | The PostgreSQL driver | An index in [PostgreSQL](storage.md#postgresql) |
 
 To add an extra later, install again with the full list. uv replaces the environment; pipx needs
@@ -127,11 +127,11 @@ dependencies, declare them in the repo itself. With uv, a small `pyproject.toml`
     ```sh
     uv init --bare                       # a minimal pyproject.toml, if the repo has none
     uv add --dev "hillab[hardware]" numpy
-    uv run hillab run
+    uv run hil run
     ```
 
     `uv add` records the dependencies in `pyproject.toml` and the exact versions in `uv.lock`.
-    Commit both. `uv run` keeps a `.venv` in the repo in step with them, so `uv run hillab ...`
+    Commit both. `uv run` keeps a `.venv` in the repo in step with them, so `uv run hil ...`
     always runs the pinned version with your test dependencies, on any machine. An extension
     package in the repo goes in the same way: `uv add --dev ./tools/my-runner`.
 
@@ -151,9 +151,9 @@ dependencies, declare them in the repo itself. With uv, a small `pyproject.toml`
 
 HIL Lab runs `west` to build and flash Zephyr apps, and looks for it on your `PATH` first, then
 next to its own Python. When HIL Lab has its own environment, as above, `west` has to be on the
-`PATH`: activate your Zephyr virtual environment before running `hillab`, or add that
+`PATH`: activate your Zephyr virtual environment before running `hil`, or add that
 environment's `bin` directory to the `PATH` of the
-[daemon's service](bench-guide.md#run-the-daemon-as-a-service). `hillab check` tells you if it
+[daemon's service](bench-guide.md#run-the-daemon-as-a-service). `hil check` tells you if it
 can't find west.
 
 Or install HIL Lab into your Zephyr virtual environment itself:

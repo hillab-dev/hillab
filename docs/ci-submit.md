@@ -1,12 +1,12 @@
 # Running from your CI
 
 If you already build and test in GitHub Actions, GitLab CI or Jenkins, keep that setup and add
-one step that runs `hillab submit`. It hands the hardware tests to a HIL Lab coordinator,
-follows the run, and exits with the result, so your CI job passes or fails with the hardware
-tests.
+one step that runs `hil submit` (`hil` is an alias for `hillab`). It hands the hardware tests to a
+HIL Lab coordinator, follows the run, and exits with the result, so your CI job passes or fails with
+the hardware tests.
 
 ```sh
-HILLAB_TOKEN=hlt_... hillab submit --url https://ci.example.com
+HILLAB_TOKEN=hlt_... hil submit --url https://ci.example.com
 ```
 
 The coordinator fetches the commit itself and runs the plan on its own stations. Your CI runner
@@ -22,11 +22,11 @@ You need three things:
    command follow it. Limit the token to the project:
 
    ```sh
-   hillab token create gh-actions --scope submit --scope read --project fw-app
+   hil token create gh-actions --scope submit --scope read --project fw-app
    ```
 
-   Store it in your CI's secrets as `HILLAB_TOKEN`. When you run `hillab submit` from a laptop,
-   you can use a session from `hillab login` instead, if your role is `developer` or higher.
+   Store it in your CI's secrets as `HILLAB_TOKEN`. When you run `hil submit` from a laptop,
+   you can use a session from `hil login` instead, if your role is `developer` or higher.
 3. The coordinator's address. Pass it with `--url` or set `HILLAB_URL`. If the coordinator is
    reachable over the internet, put it behind TLS
    ([HTTPS and webhooks](deploying.md#https-and-webhooks)), and read what a
@@ -73,7 +73,7 @@ to `.github/workflows/hil.yml` in your repo. Then, in the repo's settings, add a
             with:
               python-version: "3.12"
           - run: pip install hillab
-          - run: hillab submit --timeout 60m
+          - run: hil submit --timeout 60m
             env:
               HILLAB_URL: ${{ vars.HILLAB_URL }}
               HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}
@@ -82,7 +82,7 @@ to `.github/workflows/hil.yml` in your repo. Then, in the repo's settings, add a
 To run the same HIL Lab version every time, pin it: `uvx hillab@0.18.1 submit`, or
 `pip install hillab==0.18.1`. Use the version your coordinator runs.
 
-The job doesn't check out the code. `hillab submit` reads the repo, ref and commit from the
+The job doesn't check out the code. `hil submit` reads the repo, ref and commit from the
 variables GitHub Actions sets, and the coordinator fetches the commit.
 
 Run this workflow on pushes to your own branches. Don't use it for pull requests. In a
@@ -93,7 +93,7 @@ forge, and a fork's PR waits for a maintainer's approval.
 
 ## Other CI systems
 
-Outside GitHub Actions, `hillab submit` reads the git checkout in the current directory: the URL
+Outside GitHub Actions, `hil submit` reads the git checkout in the current directory: the URL
 of `origin`, the current branch and `HEAD`. Any CI job that has a checkout, uv or Python, and the
 token can run it:
 
@@ -107,11 +107,11 @@ token can run it:
 
     ```sh
     pip install hillab
-    hillab submit --url "$HILLAB_URL" --timeout 60m
+    hil submit --url "$HILLAB_URL" --timeout 60m
     ```
 
 If the project [pins HIL Lab](install.md#pin-hil-lab-in-your-project) in its own
-`pyproject.toml`, use `uv run hillab submit` instead, so CI runs the pinned version.
+`pyproject.toml`, use `uv run hil submit` instead, so CI runs the pinned version.
 
 The job fails when the command exits with anything other than 0. The exit codes are listed
 [below](#exit-codes).
@@ -122,7 +122,7 @@ Many CI systems show test results they read from JUnit XML. `--junit PATH` write
 run's results there, fetched from the coordinator:
 
 ```sh
-hillab submit --url "$HILLAB_URL" --timeout 60m --junit results/hil.xml
+hil submit --url "$HILLAB_URL" --timeout 60m --junit results/hil.xml
 ```
 
 The file is written whatever the run's result, so the CI job can collect it from a failed run
@@ -149,32 +149,32 @@ CI shows them.
 
 ### Exporting a run as JUnit XML {#junit}
 
-`hillab report --format junit` writes one run as `junit-<run-id>.xml`, in `<home>/report/junit`
+`hil report --format junit` writes one run as `junit-<run-id>.xml`, in `<home>/report/junit`
 or in the directory you give with `--out`. On the coordinator it exports the newest run unless
 you name one with `--run`:
 
 ```sh
-hillab report --format junit --run r_01JF... --out results/
+hil report --format junit --run r_01JF... --out results/
 ```
 
 From another machine, `--url` fetches the file from the coordinator. It needs `--run` and a
-token with the `read` scope in `HILLAB_TOKEN`, or a session from `hillab login`. Use it to export
+token with the `read` scope in `HILLAB_TOKEN`, or a session from `hil login`. Use it to export
 a run later, or one started some other way:
 
 ```sh
-hillab report --format junit --url "$HILLAB_URL" --run r_01JF... --out results/
+hil report --format junit --url "$HILLAB_URL" --run r_01JF... --out results/
 ```
 
-A CI job that runs `hillab run` on the bench host itself can export the run the same way. In
+A CI job that runs `hil run` on the bench host itself can export the run the same way. In
 GitLab:
 
 ```yaml
 hil:
   tags: [bench]
   script:
-    - hillab run --event push
+    - hil run --event push
   after_script:
-    - hillab report --format junit --out results/
+    - hil report --format junit --out results/
   artifacts:
     when: always
     reports:
@@ -201,7 +201,7 @@ commit, the number of attempts, and whether the job was flaky or muted.
 
 ## Choosing what to run
 
-With no options, `hillab submit` submits the commit the CI job is building:
+With no options, `hil submit` submits the commit the CI job is building:
 
 | Where | Repo | Ref | Commit |
 | --- | --- | --- | --- |
@@ -213,7 +213,7 @@ taken from the environment. Give `--ref` or `--commit` as well, or the coordinat
 head of that repo's default branch.
 
 To run part of the plan, use `--test`, `--variant`, `--only`, `--target` and `--builds-only`.
-They work as they do for `hillab run`. A narrowed run is partial, so it posts no commit status
+They work as they do for `hil run`. A narrowed run is partial, so it posts no commit status
 of its own.
 
 ## What the coordinator decides
@@ -245,7 +245,7 @@ starting, passing and failing, then the gates.
 | 3 | The run is `incomplete`: the only failures were the lab's, so it proves nothing either way. |
 | 4 | No result yet: `--timeout` ran out, the coordinator couldn't be reached, or the run waits for approval. |
 
-These are the codes `hillab run` uses too, with 4 added for a run still going.
+These are the codes `hil run` uses too, with 4 added for a run still going.
 
 `--timeout 60m` stops waiting after an hour, but the run itself carries on. If the coordinator is
 unreachable for a minute while the command waits, it also exits with 4.
