@@ -28,6 +28,10 @@ from hillab.util import hostos
 from hillab.util.fs import atomic_write_text
 
 TERM_GRACE_S = 20.0
+# The test process writes its record as its last step: if it hasn't exited this long after, it
+# is stuck on the way out (a sandbox container that podman doesn't finish removing), and the
+# attempt stops waiting for it. The record's verdict stands; the test isn't at fault.
+EXIT_GRACE_S = 30.0
 
 
 @dataclass
@@ -88,6 +92,7 @@ def run_attempt(
     sandbox: tuple[Callable[[list[str]], list[str]], Callable[[Path], None]] | None = None,
     no_core: bool = False,
     before_record: Callable[[TestRecord], None] | None = None,
+    on_stuck: Callable[[Path], None] | None = None,
 ) -> AttemptResult:
     """Run the attempt and return its record (also written to disk).
 
@@ -104,6 +109,9 @@ def run_attempt(
     its directory has no ``record.json`` (the API serves an attempt's files only once it has
     one), so the test process writes its own record into a private tree beside it
     (``pending_dir``), never into the attempt's.
+    ``on_stuck``: called with the attachments directory when the test process wrote its record
+    but didn't exit within ``EXIT_GRACE_S``, before it is stopped: a sandbox saves what its
+    engine says about the container there.
     """
     attempt_dir = Path(spec.attempt_dir)
     attempt_dir.mkdir(parents=True, exist_ok=True)
@@ -159,10 +167,17 @@ def run_attempt(
         deadline = time.monotonic() + spec.timeout_s
         next_beat = time.monotonic() + heartbeat_every
         reason: str | None = None
+        recorded_at: float | None = None  # when the test process's record appeared
         while proc.poll() is None:
             now = time.monotonic()
+            if recorded_at is None and record_path.exists():
+                recorded_at = now
+            if recorded_at is not None and now - recorded_at >= EXIT_GRACE_S:
+                reason = "exit_stuck"
+                break
             if now >= deadline:
-                reason = "timeout"
+                # finished in time, but stuck on the way out: not the test's timeout
+                reason = "exit_stuck" if recorded_at is not None else "timeout"
                 break
             if cancelled is not None and cancelled.is_set():
                 # Ctrl-C on the run: stop the test like a timeout does (its teardown phases
@@ -175,6 +190,13 @@ def run_attempt(
                     reason = "lease_revoked"
                     break
             time.sleep(0.05)
+        if reason == "exit_stuck" and on_stuck is not None:
+            try:
+                on_stuck(attempt_dir / "attachments")
+            except Exception as e:  # evidence only: never in the way of ending the attempt
+                (attempt_dir / "attachments" / "exit-stuck.log").write_text(
+                    f"collecting the evidence failed: {e}\n", encoding="utf-8"
+                )
         if reason is not None:
             _stop(proc)
 
@@ -220,6 +242,17 @@ def run_attempt(
                 code="lease_revoked",
                 kind="station",
                 message="lease heartbeat lost; attempt stopped",
+            )
+        )
+    elif reason == "exit_stuck":
+        record.diagnoses.append(
+            DiagnosisRecord(
+                code="exit_stuck",
+                kind="info",
+                message=(
+                    "the test finished and wrote its record, but its process didn't exit within "
+                    f"{EXIT_GRACE_S:g}s; stopped (the result stands)"
+                ),
             )
         )
     elif reason == "timeout" and not any(d.code == "timeout" for d in record.diagnoses):

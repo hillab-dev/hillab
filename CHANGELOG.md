@@ -29,6 +29,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - `hillab[hardware]` needs pyOCD 0.47 or later. With J-Link software V10 or later, older pyOCD
   couldn't open a J-Link at all: its `pylink-square` compared versions as text and refused with
   "Version 5.02 required".
+- A test that finished but whose sandbox container didn't exit no longer fails as a timeout. The
+  worker now stops waiting 30 seconds after the test writes its result. The result stands, with
+  an `exit_stuck` note, and `exit-stuck.log` saves what the container engine said about the
+  container. On the reference bench, Podman sometimes couldn't finish removing a test's container
+  while an ESP-IDF build ran beside it, and a passing `stability` test ran out its 180 seconds
+  and counted as failed.
 - The `probe-rs` flash driver is proven, as 0.18.0 said. It still warned that it was
   experimental on every flash: 0.18.0 removed its maturity instead of setting it.
 

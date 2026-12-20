@@ -647,6 +647,7 @@ class AgentJobs:
                 env={},
                 cancelled=job.cancel,
                 sandbox=(wrap, lambda ledger: sb.backend.register(name, ledger)),
+                on_stuck=lambda attachments: sb.backend.stuck_evidence(name, attachments),
             )
         finally:
             if relay is not None:
