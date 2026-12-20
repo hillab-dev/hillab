@@ -146,6 +146,34 @@ def test_testimage_runs_in_the_builds_work_dir_and_records_this_runs_results(fak
     assert "attachments/testresults.json" in rec.attachments
 
 
+def test_in_a_git_repo_the_overlay_goes_beside_the_kas_file_and_is_removed(fake_kas, tmp_path):
+    # kas: "All concatenated config files must belong to the same repository or all must be
+    # outside of versioning control" (found in a timed Yocto run: oeqa broken in a git project)
+    work, files = _built(tmp_path)
+    (tmp_path / ".git").mkdir()
+    (work / "results").write_text(json.dumps(RESULTS))
+    rec = execute(_spec(tmp_path, work, files))
+    assert rec.status == "failed"  # the case fails; the run itself worked
+    beside = tmp_path / ".hillab-oeqa-j-1.yml"
+    assert (work / "calls").read_text() == (
+        f"kas build --task testimage {tmp_path / 'kas.yml'}:{beside}\n"
+    )
+    assert not beside.exists() and not (work / oeqa.OVERLAY).exists()
+
+
+def test_overlay_path_follows_the_kas_files_repo(tmp_path):
+    work = tmp_path / "work"
+    plain = tmp_path / "plain"
+    repo = tmp_path / "repo"
+    for d in (work, plain, repo / "kas"):
+        d.mkdir(parents=True)
+    (repo / ".git").write_text("gitdir: elsewhere\n")  # a worktree's .git is a file
+    assert oeqa.overlay_path(work, "kas.yml", plain, "j", 2) == work / oeqa.OVERLAY
+    assert oeqa.overlay_path(work, "kas/a.yml:kas/b.yml", repo, "j", 2) == (
+        repo / "kas" / ".hillab-oeqa-j-2.yml"
+    )
+
+
 def test_a_failed_oeqa_case_fails_the_test(fake_kas, tmp_path):
     work, files = _built(tmp_path)
     (work / "results").write_text(json.dumps(RESULTS))
