@@ -111,7 +111,7 @@ Returns 200: `RunRecord`.
 
 ### `POST /runs/{run_id}/cancel`
 
-Cancel a queued or running run: queued, it leaves the queue; running, its jobs stop and end `skipped` (`cancelled`), and each station gets its known-good image back. The run ends `incomplete`. 409 when it has already finished.
+Cancel a queued, running or held run: queued, it leaves the queue; held for approval, it stops waiting, and approving its commit later doesn't start it; running, its jobs stop and end `skipped` (`cancelled`), and each station gets its known-good image back. The run ends `incomplete`. 409 when it has already finished.
 
 Scope: `submit`.
 
