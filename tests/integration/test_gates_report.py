@@ -228,3 +228,33 @@ def test_the_report_tables_a_dimensioned_measurement(project, home, fake_lab, tm
     assert "2 points, -95dBm..-61dBm" in page
     assert '<table class="points"><tr><th>channel</th><th class="num">rssi</th>' in page
     assert '<td class="mono">26</td><td class="num">-95dBm</td>' in page
+
+
+def test_a_forgotten_stations_page_leaves_the_report(home, tmp_path):
+    """A station the report no longer lists (forgotten) leaves no page behind."""
+    from types import SimpleNamespace
+
+    from hillab.report.generate import generate
+    from hillab.sched.state import SchedState
+
+    home.ensure()
+    index = Index(home.index_location)
+    state = SchedState(index)
+    info = SimpleNamespace(
+        state="ready",
+        health=0.0,
+        jobs_seen=1,
+        last_used=None,
+        last_canary=None,
+        canary_failures=0,
+        owner=None,
+    )
+    state.save_station("bench/kept", info)
+    state.save_station("bench/gone", info)
+    out = generate(home, index, Config(), tmp_path / "site").parent
+    assert (out / "stations" / "bench_gone.html").exists()
+    state.forget_station("bench/gone")
+    out = generate(home, index, Config(), tmp_path / "site").parent
+    assert not (out / "stations" / "bench_gone.html").exists()
+    assert (out / "stations" / "bench_kept.html").exists()
+    assert "bench/gone" not in (out / "stations.html").read_text()

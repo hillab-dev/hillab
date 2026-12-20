@@ -5511,6 +5511,60 @@
         "x-hillab-scope": "read"
       }
     },
+    "/stations/{station_id}/forget": {
+      "post": {
+        "description": "Forget a station that's no longer in the inventory: it leaves the station list and\nthe report; its events and results stay. 409 while an agent or station file still\noffers it.",
+        "operationId": "forget_stations__station_id__forget_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "station_id",
+            "required": true,
+            "schema": {
+              "title": "Station Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ByRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Forget Stations  Station Id  Forget Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget",
+        "x-hillab-action": "station.operate",
+        "x-hillab-scope": "lab"
+      }
+    },
     "/stations/{station_id}/requalify": {
       "post": {
         "description": "Return a quarantined or suspect station to ready after repeated canary cycles pass.",

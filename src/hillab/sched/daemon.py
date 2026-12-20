@@ -26,7 +26,7 @@ from hillab.remote.registry import AgentState
 from hillab.sched import agents, approvals, leasing, loops
 from hillab.sched.engine import PRIORITY_VALUE, Engine
 from hillab.sched.health import HealthKeeper
-from hillab.sched.operator import OperatorError
+from hillab.sched.operator import OperatorError, forgotten_lab
 from hillab.sched.projects import row_project
 from hillab.sched.runstate import EventLog
 from hillab.sched.state import SchedState
@@ -402,6 +402,36 @@ class Daemon:
             by=by,
         )
         return {"station": sid, "state": self.stations.undrain(sid, f"returned by {by}")}
+
+    def forget_station(self, station: str, *, by: str, principal: Any = None) -> dict[str, Any]:
+        """Forget a station no agent or station file offers any more: its state row goes, so
+        the report stops listing it; its events and results stay. KeyError: no such station.
+        OperatorError: it's still in the inventory."""
+        from hillab import audit
+        from hillab.principal import local
+
+        assert self.inventory is not None
+        sid = station.replace("~", "/")
+        try:
+            live = self.inventory.get(sid).qualified_id
+        except KeyError:
+            live = None
+        if live is not None:
+            raise OperatorError(
+                f"{live} is in the inventory; take it out of its station file (or stop its "
+                "agent) first"
+            )
+        if sid not in self.state.station_states():
+            raise KeyError(sid)
+        audit.emit(  # required, before the change
+            "station.forgotten",
+            actor=principal or local(by),
+            subject=audit.Subject("station", sid),
+            lab=forgotten_lab(sid),
+            by=by,
+        )
+        self.state.forget_station(sid)
+        return {"station": sid, "forgotten": True}
 
     def lease_start(
         self,

@@ -104,6 +104,31 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         except OperatorError as e:
             raise HTTPException(409, str(e)) from e
 
+    @r.post("/stations/{station_id}/forget")
+    def forget(
+        station_id: str, body: ByRequest, token: Principal = operate_scope
+    ) -> dict[str, Any]:
+        """Forget a station that's no longer in the inventory: it leaves the station list and
+        the report; its events and results stay. 409 while an agent or station file still
+        offers it."""
+        from hillab.audit import Subject
+        from hillab.sched.operator import OperatorError, forgotten_lab
+
+        sid = station_id.replace("~", "/")
+        lab = forgotten_lab(sid)
+        if not policy.may(token, "station.operate", lab=lab, config=daemon.config):
+            err = acc.forbid(token, f"lab {lab!r}")
+            policy.audit_refused(
+                "station.forgotten", token, Subject("station", sid), None, str(err.detail), lab=lab
+            )
+            raise err
+        try:
+            return daemon.forget_station(sid, by=who(token, body.by), principal=token)
+        except KeyError as e:
+            raise HTTPException(404, f"no station {station_id}") from e
+        except OperatorError as e:
+            raise HTTPException(409, str(e)) from e
+
     def check_lease(token: Principal, lease_id: str) -> None:
         sid = daemon.lease_station(lease_id)
         if sid is not None:  # an unknown lease: the route's own answer

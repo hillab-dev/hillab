@@ -44,6 +44,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   it. A filter above the graph and the table narrows the stations by name, board, agent or
   holder, and by state; it is kept in the page's address.
 
+### Added
+
+- `hillab lab forget <station>` (and `POST /stations/{id}/forget`) forgets a station that's no
+  longer in the inventory, so the station list and the report stop showing it. Its events and
+  results stay; the change is audited as `station.forgotten`.
+
 ### Fixed
 
 - A failure inside a sandbox on a worker that sandboxes trusted runs no longer counts against

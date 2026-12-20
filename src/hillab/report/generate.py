@@ -551,6 +551,10 @@ class ReportBuilder:
             rows.append(info)
             self.write(page, "station.html.j2", title=f"Station {sid}", s=info, events=events)
         self.write("stations.html", "stations.html.j2", title="Stations", stations=rows)
+        pages = {self.out / r["page"] for r in rows}
+        for old in (self.out / "stations").glob("*.html"):
+            if old not in pages:  # a forgotten station's
+                old.unlink(missing_ok=True)
 
     def build_timeline(self) -> None:
         self.write(

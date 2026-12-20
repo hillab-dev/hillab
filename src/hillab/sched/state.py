@@ -59,6 +59,11 @@ class SchedState:
         with self.engine.connect() as c:
             return {r.id: dict(r._mapping) for r in c.execute(select(station_t))}
 
+    def forget_station(self, sid: str) -> bool:
+        """Drop a station's state row (its events stay, as history): False if it had none."""
+        with self._lock, self.engine.begin() as c:
+            return c.execute(delete(station_t).where(station_t.c.id == sid)).rowcount > 0
+
     def save_station(self, sid: str, info: Any) -> None:
         row = {
             "id": sid,
