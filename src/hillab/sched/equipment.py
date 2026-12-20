@@ -336,8 +336,15 @@ class EquipmentBook:
                 elif i.seen is not None and before != i.seen and i.state in ("quarantined",):
                     back.append(p["id"])
                     self._event(p["id"], "seen", seen=i.seen)
+        # a hub behind one that went too went with it: only the topmost is at fault (a pulled
+        # upstream cable takes every hub below it out of the kernel's list)
+        behind = {p["id"]: p.get("behind") for p in pieces}
         for pid in gone:
-            self.fault(pid, "hub_gone", None, None)
+            up = behind.get(pid)
+            while up is not None and up not in gone:
+                up = behind.get(up)
+            if up is None:
+                self.fault(pid, "hub_gone", None, None)
         return back
 
     # ---------------------------------------------------------------------- internals
