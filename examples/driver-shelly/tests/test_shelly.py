@@ -182,3 +182,12 @@ def test_through_an_agent(plug, tmp_path):
             assert e.value.diagnosis == ("power_failed", "station")
         finally:
             h.close()
+
+
+def test_the_plug_is_shared_equipment():
+    from hillab_shelly import ShellyMeter, ShellyPower
+
+    for cls in (ShellyPower, ShellyMeter):
+        (ref,) = cls.equipment({"host": "192.168.8.215", "switch": 0})
+        assert ref.id == "plug:192.168.8.215" and ref.behind is None
+    assert ShellyPower.equipment({}) == []

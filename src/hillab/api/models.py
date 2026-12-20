@@ -47,6 +47,8 @@ class AgentRegistration(BaseModel):
     leases: dict[str, str] = {}
     busy: list[str] = []
     profile: dict[str, Any] = {}  # its host (decision 0009); older agents send none
+    # shared equipment its stations depend on (decision 0039); older agents send none
+    equipment: list[dict[str, Any]] = Field(default_factory=list, max_length=2000)
     builds: list[str] = []  # a worker's systems (decision 0011)
     holds: list[str] = []  # and the Yocto work dirs it has
     runs: list[str] = []  # a worker's other jobs: tests, sims (decision 0015)
@@ -91,6 +93,18 @@ class StationOut(BaseModel):
     health: float | None = None
     owner: str | None = None
     labels: dict[str, Any] = Field(default_factory=dict)
+
+
+class EquipmentOut(BaseModel):
+    id: str  # <agent>/<kind>:<address>
+    kind: str
+    address: str
+    agent: str
+    name: str | None = None
+    label: str | None = None
+    behind: str | None = None
+    stations: list[str] = Field(default_factory=list)
+    declared: str = "driver"
 
 
 class ByRequest(BaseModel):

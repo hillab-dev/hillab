@@ -9,7 +9,14 @@ from fastapi import APIRouter, HTTPException, Query
 from hillab import policy
 from hillab.api import visibility
 from hillab.api.access import Access
-from hillab.api.models import ByRequest, DrainRequest, LeaseRequest, RequalifyRequest, StationOut
+from hillab.api.models import (
+    ByRequest,
+    DrainRequest,
+    EquipmentOut,
+    LeaseRequest,
+    RequalifyRequest,
+    StationOut,
+)
 from hillab.principal import Principal
 
 if TYPE_CHECKING:
@@ -46,6 +53,19 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             for sid, i in sorted(daemon.stations.info.items())
             if visibility.sees_station(daemon, token, sid)
         ]
+
+    @r.get("/equipment", response_model=list[EquipmentOut])
+    def equipment(token: Principal = read) -> list[EquipmentOut]:
+        """Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as
+        far as the token sees them."""
+        from hillab.sched.equipment import of_daemon
+
+        out = []
+        for p in of_daemon(daemon):
+            seen = [s for s in p["stations"] if visibility.sees_station(daemon, token, s)]
+            if seen:
+                out.append(EquipmentOut(**{**p, "stations": seen}))
+        return out
 
     @r.get("/stations/{station_id}/events")
     def station_events(

@@ -133,6 +133,17 @@ class ShellyRpc:
 SETTLE = 2.0
 
 
+def _equipment(settings: dict[str, Any] | None = None) -> list[Any]:
+    """The plug, as shared equipment (the drivers' ``equipment`` hook): every station on it
+    goes when it does. Nothing on a HIL Lab older than the hook."""
+    try:
+        from hillab.station.drivers.base import EquipmentRef
+    except ImportError:  # pragma: no cover
+        return []
+    host = str((settings or {}).get("host") or "")
+    return [EquipmentRef("plug", host)] if host else []
+
+
 class ShellyPower:
     """The plug's relay as a device's power. ``cycle`` turns it off for ``off_time`` seconds
     and checks that it came back on."""
@@ -142,6 +153,7 @@ class ShellyPower:
     maturity = "experimental"
     experimental_because = "tested against a simulated plug only"
     diagnoses = DIAGNOSES
+    equipment = staticmethod(_equipment)
 
     def __init__(
         self,
@@ -218,6 +230,7 @@ class ShellyMeter:
     maturity = "experimental"
     experimental_because = "tested against a simulated plug only"
     diagnoses = DIAGNOSES
+    equipment = staticmethod(_equipment)
     max_rate_hz = 2.0
 
     def __init__(

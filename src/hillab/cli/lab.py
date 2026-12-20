@@ -91,12 +91,78 @@ def lab_drivers(json_out: JsonOpt = False) -> None:
         typer.echo(f"{name}: did not load ({why})", err=True)
 
 
+def _equipment(h: Home, inv: Any) -> list[dict]:
+    from hillab.sched.equipment import of_home
+
+    return of_home(h.root / "agents", inv)
+
+
+def _piece_line(p: dict) -> str:
+    name = f"  {p['name']}" if p.get("name") else ""
+    label = f"  label {p['label']}" if p.get("label") else ""
+    return f"{p['id']}{name}{label}"
+
+
+@lab_app.command("equipment")
+def lab_equipment(
+    inventory: InvOpt = None, home: HomeOpt = None, json_out: JsonOpt = False
+) -> None:
+    """List shared equipment (hubs, hub ports, network plugs), each under what it's behind,
+    with the stations that depend on it."""
+    from hillab.sched.equipment import tree
+
+    h, inv = _inventory(inventory, home)
+    pieces = _equipment(h, inv)
+    if json_out:
+        emit_json("lab.equipment", pieces)
+        return
+    if not pieces:
+        typer.echo("no shared equipment: no station's drivers or inventory name any")
+        return
+    for depth, p in tree(pieces):
+        typer.echo(
+            "  " * depth + _piece_line(p) + f"  ({', '.join(p['stations']) or 'no stations'})"
+        )
+
+
+def _show_equipment(h: Home, inv: Any, piece_id: str, json_out: bool) -> None:
+    from hillab.station.equipment import split
+
+    try:
+        split(piece_id)
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from e
+    pieces = {p["id"]: p for p in _equipment(h, inv)}
+    p = pieces.get(piece_id)
+    if p is None:
+        typer.echo(f"no equipment {piece_id!r} (see `hillab lab equipment`)", err=True)
+        raise typer.Exit(2)
+    under = sorted(q["id"] for q in pieces.values() if q["behind"] == piece_id)
+    data = {**p, "under": under}
+    if json_out:
+        emit_json("lab.show", data)
+        return
+    typer.echo(_piece_line(p))
+    if p.get("behind"):
+        typer.echo(f"  behind: {p['behind']}")
+    for q in under:
+        typer.echo(f"  holds: {q}")
+    typer.echo(f"  stations: {', '.join(p['stations']) or 'none'}")
+    if p.get("declared") == "inventory":
+        typer.echo("  named in the inventory only: no driver checks it")
+
+
 @lab_app.command("show")
 def lab_show(
     station: str, inventory: InvOpt = None, home: HomeOpt = None, json_out: JsonOpt = False
 ) -> None:
-    """Show one station: devices, drivers, state and recent events."""
+    """Show one station (devices, drivers, state and recent events), or a piece of shared
+    equipment by its id (``pi/hub:1-1.2``)."""
     h, inv = _inventory(inventory, home)
+    if ":" in station:
+        _show_equipment(h, inv, station, json_out)
+        return
     try:
         st = inv.get(station)
     except KeyError as e:

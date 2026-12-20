@@ -263,6 +263,14 @@ Returns 201: object.
 
 ## Stations and leases
 
+### `GET /equipment`
+
+Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as far as the token sees them.
+
+Scope: `read`.
+
+Returns 200: list of EquipmentOut.
+
 ### `GET /leases`
 
 Active leases (on the stations the token sees).
@@ -624,6 +632,7 @@ Body: `AgentRegistration`
 | --- | --- | --- | --- | --- |
 | `builds` | list of string |  | `[]` |  |
 | `busy` | list of string |  | `[]` |  |
+| `equipment` | list of object |  |  |  |
 | `holds` | list of string |  | `[]` |  |
 | `key` | string | yes |  |  |
 | `leases` | object |  | `{}` |  |

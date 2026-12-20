@@ -35,6 +35,15 @@
             "title": "Busy",
             "type": "array"
           },
+          "equipment": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 2000,
+            "title": "Equipment",
+            "type": "array"
+          },
           "holds": {
             "default": [],
             "items": {
@@ -635,6 +644,79 @@
           "max"
         ],
         "title": "Durations",
+        "type": "object"
+      },
+      "EquipmentOut": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "behind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Behind"
+          },
+          "declared": {
+            "default": "driver",
+            "title": "Declared",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "stations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "address",
+          "agent"
+        ],
+        "title": "EquipmentOut",
         "type": "object"
       },
       "Failure": {
@@ -4232,6 +4314,31 @@
         "summary": "Audit Log",
         "x-hillab-action": "audit.read",
         "x-hillab-scope": "admin"
+      }
+    },
+    "/equipment": {
+      "get": {
+        "description": "Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as\nfar as the token sees them.",
+        "operationId": "equipment_equipment_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EquipmentOut"
+                  },
+                  "title": "Response Equipment Equipment Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Equipment",
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
       }
     },
     "/events": {

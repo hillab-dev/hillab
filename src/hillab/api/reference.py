@@ -52,7 +52,7 @@ Regenerate both with `python -m hillab.plan.schema` and `python -m hillab.api.re
 SECTIONS = [
     ("Runs", ("/runs", "/status", "/events", "/me")),
     ("Jobs and records", ("/jobs",)),
-    ("Stations and leases", ("/stations", "/leases")),
+    ("Stations and leases", ("/stations", "/equipment", "/leases")),
     ("History", ("/tests", "/timeline")),
     ("Decisions", ("/approvals", "/submit")),
     ("Identity", ("/auth",)),

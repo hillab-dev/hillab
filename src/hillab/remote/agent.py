@@ -152,6 +152,7 @@ class Agent:
             "leases": {lid: lz.station.qualified_id for lid, lz in self.leases.items()},
             "busy": self.busy(),
             "profile": self.profile(),
+            "equipment": self.equipment(),
             # a worker (decision 0011): the systems it builds, the work dirs it holds
             # a worker (decision 0015): the jobs it takes, besides builds
             **(
@@ -172,6 +173,17 @@ class Agent:
                 else {}
             ),
         }
+
+    def equipment(self) -> list[dict[str, Any]]:
+        """The shared equipment its stations depend on (decision 0039), from their drivers'
+        settings and the inventory: nothing is opened."""
+        from hillab.station.equipment import of_inventory
+
+        try:
+            return [p.as_json() for p in of_inventory(self.inventory)]
+        except Exception as e:  # never in the way of registering
+            log.warning("can't work out this host's equipment: %s", e)
+            return []
 
     def profile(self) -> dict[str, Any]:
         """What this host has (decision 0009): probed at start and every PROFILE_S, so a tool

@@ -73,6 +73,23 @@ class NotSupported(DriverError):
 # --- action log ---------------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class EquipmentRef:
+    """Shared equipment a driver depends on (decision 0039): a hub, one of its ports, a network
+    plug. Its id, ``<kind>:<address>``, is unique on its host: ``hub:1-1.2``,
+    ``hub-port:1-1.2#2``, ``plug:192.168.8.215``. ``behind``: the id of the piece it depends on
+    in turn (a hub behind a port of another hub)."""
+
+    kind: str
+    address: str
+    behind: str | None = None
+    name: str | None = None
+
+    @property
+    def id(self) -> str:
+        return f"{self.kind}:{self.address}"
+
+
 @dataclass
 class Action:
     at: str

@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from hillab.placement import Requirement
-from hillab.station.drivers.base import ActionLog, DriverError, Exec, default_exec
+from hillab.station.drivers.base import ActionLog, DriverError, EquipmentRef, Exec, default_exec
 
 # libusb can't switch a hub port's power on Windows (decision 0038, D75)
 WINDOWS_REFUSAL = (
@@ -173,6 +173,25 @@ class UhubctlPower:
 
     def requirements(self) -> list[Requirement]:
         return self.requires()
+
+    @staticmethod
+    def equipment(settings: dict | None = None) -> list[EquipmentRef]:
+        """The port, its hub, and the hubs above it (decision 0039). A location names its
+        parent: ``1-1.2.4`` is the hub on port 4 of ``1-1.2``."""
+        settings = settings or {}
+        hub, port = str(settings.get("hub") or ""), str(settings.get("port") or "")
+        if not hub or not port:
+            return []
+        out = [EquipmentRef("hub-port", f"{hub}#{port}", behind=f"hub:{hub}")]
+        while hub:
+            parent, dot, n = hub.rpartition(".")
+            above = f"hub-port:{parent}#{n}" if dot and "-" in parent else None
+            out.append(EquipmentRef("hub", hub, behind=above))
+            if above is None:
+                break
+            out.append(EquipmentRef("hub-port", f"{parent}#{n}", behind=f"hub:{parent}"))
+            hub = parent
+        return out
 
     def self_check(self) -> list[tuple[bool, str]]:
         if sys.platform == "win32":
