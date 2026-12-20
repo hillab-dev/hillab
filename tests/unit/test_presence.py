@@ -28,7 +28,7 @@ def _lab(tmp_path: Path, port: Path, serial: str | None = None) -> Inventory:
     return Inventory.load(lab)
 
 
-def test_a_missing_port_and_probe_are_named(tmp_path, monkeypatch):
+def test_a_missing_port_and_probe_are_named(tmp_path, monkeypatch, fake_dir):
     port = tmp_path / "ttyACM0"
     inv = _lab(tmp_path, port, serial="1057755079")
     st = inv.get("fake-bench/nrf-a")
@@ -47,25 +47,56 @@ def test_a_missing_port_and_probe_are_named(tmp_path, monkeypatch):
     assert presence.missing(inv.get("fake-bench/nrf-b"), set()) == []
 
 
-def test_only_a_board_missing_past_the_grace_while_idle_is_reported(tmp_path):
+def test_a_board_switched_off_is_meant_to_be_off_usb(tmp_path, fake_dir):
+    from hillab.station.drivers.fake import FakeBoard
+
+    inv = _lab(tmp_path, tmp_path / "ttyACM0")
+    st = inv.get("fake-bench/nrf-a")
+    FakeBoard("nrf-a").reset(powered=True)
+    assert presence.missing(st) == [str(tmp_path / "ttyACM0")]
+    FakeBoard("nrf-a").update(powered=False)  # the teardown after a job switched it off
+    assert presence.missing(st) == []
+
+
+def test_a_uhubctl_port_reads_its_power_from_sysfs(tmp_path):
+    from hillab.station.drivers.uhubctl import UhubctlPower
+
+    port = tmp_path / "1-1.2:1.0" / "1-1.2-port3"
+    port.mkdir(parents=True)
+    settings = {"hub": "1-1.2", "port": 3}
+    assert UhubctlPower.powered(settings, tmp_path) is None  # no such file: can't tell
+    (port / "disable").write_text("1\n")
+    assert UhubctlPower.powered(settings, tmp_path) is False
+    (port / "disable").write_text("0\n")
+    assert UhubctlPower.powered(settings, tmp_path) is True
+
+
+def test_only_a_board_missing_past_the_grace_while_idle_is_reported(tmp_path, fake_dir):
     inv = _lab(tmp_path, tmp_path / "ttyACM0")
     sid = "fake-bench/nrf-a"
-    a = presence.Absence(grace_s=0.2)
-    assert a.check(inv.stations, set()) == {}  # just gone: a probe re-enumerating
+    scope = [s.qualified_id for s in inv.stations]
+    assert presence.check(inv.stations, {sid}) == {}  # busy: a job resets it
+    grace = presence.Grace(0.2)
+    assert grace(scope, presence.check(inv.stations, set())) == {}  # just gone
+    assert grace.missing(sid)
     time.sleep(0.25)
-    assert a.check(inv.stations, {sid}) == {}  # busy: a job resets it
-    assert a.check(inv.stations, set()) == {}  # the grace starts again
-    time.sleep(0.25)
-    assert list(a.check(inv.stations, set())) == [sid]
-    (tmp_path / "ttyACM0").touch()
-    assert a.check(inv.stations, set()) == {}
+    assert list(grace(scope, presence.check(inv.stations, set()))) == [sid]
+    assert grace(scope, {}) == {} and not grace.missing(sid)  # back: the grace starts again
+    assert grace(scope, presence.check(inv.stations, set())) == {}
+
+
+def _daemon(home, inv, board_check):
+    from hillab.home import Config, HealthConfig
+    from hillab.sched.daemon import Daemon
+
+    d = Daemon(home, Config(health=HealthConfig(board_check=board_check)), inv, poll=False)
+    d.start()
+    return d
 
 
 @pytest.mark.skipif(REMOTE, reason="the coordinator's own stations")
 def test_an_idle_board_that_leaves_is_suspect_and_its_canary_returns_it(home, tmp_path, fake_dir):
-    from hillab.home import Config
     from hillab.sched import agents
-    from hillab.sched.daemon import Daemon
     from hillab.station.drivers.fake import FakeBoard
 
     port = tmp_path / "ttyACM0"
@@ -74,24 +105,38 @@ def test_an_idle_board_that_leaves_is_suspect_and_its_canary_returns_it(home, tm
     for name in ("nrf-a", "nrf-b"):
         FakeBoard(name).reset(banners={"canaries/": "canary ok"})
     sid = "fake-bench/nrf-a"
-    d = Daemon(home, Config(), inv, poll=False)
-    d.start()
+    d = _daemon(home, inv, 0)
     try:
         assert d.stations is not None
-        agents._local_absence[id(d)] = presence.Absence(grace_s=0.0)
-        port.unlink()  # its probe dropped off the bus while idle
+        port.unlink()  # its probe dropped off the bus while idle and powered
         agents._watch_local_boards(d)
         assert d.stations.state(sid) == "suspect"
         assert d.stations.state("fake-bench/nrf-b") == "ready"
-        # its canary finds no board: no verdict, it stays suspect (never quarantined)
+        # its canary waits for the board: it stays suspect, never quarantined
         time.sleep(1.0)
         assert d.stations.state(sid) == "suspect"
-        assert d.health is not None
-        d.health._link_wait.pop(sid, None)  # don't wait out the retry
         port.touch()  # the board is back
+        agents._watch_local_boards(d)
         deadline = time.monotonic() + 20
         while d.stations.state(sid) != "ready":
             assert time.monotonic() < deadline, "the board's canary to return it"
             time.sleep(0.1)
+    finally:
+        d.stop()
+
+
+@pytest.mark.skipif(REMOTE, reason="the coordinator's own stations")
+def test_the_board_check_can_be_turned_off(home, tmp_path, fake_dir):
+    from hillab.sched import agents
+    from hillab.station.drivers.fake import FakeBoard
+
+    inv = _lab(tmp_path, tmp_path / "ttyACM0")  # never there
+    FakeBoard("nrf-a").reset()
+    d = _daemon(home, inv, None)
+    try:
+        assert d.stations is not None
+        agents._watch_local_boards(d)
+        agents.boards_gone(d, ["fake-bench/nrf-a"], {"fake-bench/nrf-a": "a probe"})
+        assert d.stations.state("fake-bench/nrf-a") == "ready"
     finally:
         d.stop()

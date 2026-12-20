@@ -243,6 +243,23 @@ class UhubctlPower:
         return True, f"uhubctl reads hub {hub}" + (f" port {port}" if port else "")
 
     @staticmethod
+    def powered(
+        settings: dict | None = None, sysfs_root: str | Path = "/sys/bus/usb/devices"
+    ) -> bool | None:
+        """Is the port switched on, read without asking the hub: the kernel's ``disable`` file,
+        which ``off`` sets first (None where there's no such file). A board whose port is off
+        is meant to be off USB."""
+        s = settings or {}
+        hub, port = s.get("hub"), s.get("port")
+        if hub is None or port is None:
+            return None
+        path = Path(sysfs_root) / f"{hub}:1.0" / f"{hub}-port{port}" / "disable"
+        try:
+            return path.read_text(encoding="utf-8").strip() == "0"
+        except OSError:
+            return None
+
+    @staticmethod
     def equipment_seen(
         piece_id: str, settings: dict | None = None, sysfs_root: str | Path = "/sys/bus/usb/devices"
     ) -> str | None:

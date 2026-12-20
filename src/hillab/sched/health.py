@@ -61,12 +61,16 @@ class HealthKeeper:
         config: HealthConfig,
         on_station: Callable[[str, str, str], None] | None = None,
         reachable: Callable[[str], bool] | None = None,
+        board_missing: Callable[[str], bool] | None = None,
     ):
         # (station, state, detail) when a station becomes one of ANNOUNCED: the chat rooms
         self.on_station = on_station
         # False for a station whose agent is lost: no canary until it's back (a canary would
         # fail on the network, not the board, and quarantine it).
         self.reachable = reachable or (lambda sid: True)
+        # True while the station's board is off USB (health.board_check): its canary waits
+        # for the board rather than find nothing
+        self.board_missing = board_missing or (lambda sid: False)
         self.book = book
         self.inventory = inventory
         self.home = home
@@ -99,6 +103,7 @@ class HealthKeeper:
                     and self.reachable(sid)
                     and time.monotonic() >= self._link_wait.get(sid, 0.0)
                     and self.book.held(sid) is None  # behind equipment out of service
+                    and not self.board_missing(sid)
                 ):
                     self.background_canary(sid)
 

@@ -160,6 +160,7 @@ class Daemon:
             self.config.health,
             on_station=lambda sid, state, detail: self.publisher().station(sid, state, detail),
             reachable=self.agent_reachable,
+            board_missing=lambda sid: agents.board_missing(self, sid),
         ).start()
         self._start_server()
         for target, name in (

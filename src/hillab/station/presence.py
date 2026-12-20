@@ -9,6 +9,11 @@ What's checked, per device: the local serial ports its flash and console name, a
 USB serial number (the device's ``serial``, or the flash driver's ``serial`` setting). Serial
 numbers are checked on Linux only, where sysfs lists every USB device; elsewhere a probe
 without a serial port can't be told from one that's gone.
+
+Only a board that should be on USB is checked: one with no power driver, or whose power driver
+says its power is on (``powered``: a uhubctl port reads its state from sysfs). After a job the
+station's teardown switches its power off, and its probe leaves the bus as it should. A board
+whose power state can't be read isn't checked.
 """
 
 from __future__ import annotations
@@ -22,9 +27,6 @@ from typing import Any
 from hillab.station import ports
 
 SYSFS = "/sys/bus/usb/devices"
-# A board missing for this long is reported: a probe re-enumerating after a reset (a few
-# seconds) isn't.
-GRACE_S = 15.0
 
 
 def _norm(serial: str) -> str:
@@ -67,9 +69,32 @@ def _signals(station: Any) -> tuple[list[str], list[str]]:
     return specs, serials
 
 
+def powered(station: Any) -> bool:
+    """Should the station's board be on USB now: every power driver it has says it's on."""
+    from hillab.station.drivers import registry
+
+    for d in station.devices:
+        cfg = d.power
+        if cfg is None or cfg.driver == "none":
+            continue
+        cls = registry.lookup("power", cfg.driver)
+        hook = getattr(cls, "powered", None)
+        if hook is None:
+            return False  # can't tell: don't judge
+        try:
+            if hook(dict(cfg.settings)) is not True:
+                return False
+        except Exception:
+            return False
+    return True
+
+
 def missing(station: Any, serials: set[str] | None = None) -> list[str]:
-    """What of the station's board isn't there now (empty: all of it is, or nothing can be
-    checked). ``serials``: from usb_serials(), to list the bus once for several stations."""
+    """What of the station's board isn't there now (empty: all of it is, nothing can be
+    checked, or it's switched off). ``serials``: from usb_serials(), to list the bus once for
+    several stations."""
+    if not powered(station):
+        return []
     specs, probes = _signals(station)
     gone = [s for s in specs if not ports.present(s)]
     if serials is not None:
@@ -77,34 +102,43 @@ def missing(station: Any, serials: set[str] | None = None) -> list[str]:
     return gone
 
 
-class Absence:
-    """Which idle stations' boards have been missing for GRACE_S, with what's missing."""
+def check(stations: Iterable[Any], busy: set[str]) -> dict[str, str]:
+    """The idle stations whose board is missing now, with what's missing. A busy one is
+    skipped: a job resets and reflashes it, and its probe comes and goes."""
+    serials = usb_serials()
+    out: dict[str, str] = {}
+    for st in stations:
+        if st.qualified_id in busy:
+            continue
+        try:
+            gone = missing(st, serials)
+        except Exception:  # a check that can't run says nothing
+            continue
+        if gone:
+            out[st.qualified_id] = ", ".join(gone)
+    return out
 
-    def __init__(self, grace_s: float = GRACE_S):
+
+class Grace:
+    """Of the boards reported missing, those missing for ``grace_s`` without a break: a probe
+    re-enumerating after a reset (a few seconds) isn't reported."""
+
+    def __init__(self, grace_s: float):
         self.grace_s = grace_s
         self._since: dict[str, float] = {}
 
-    def check(self, stations: Iterable[Any], busy: set[str]) -> dict[str, str]:
+    def __call__(self, scope: Iterable[str], now_missing: dict[str, str]) -> dict[str, str]:
+        """``scope``: the stations this report covers (one agent's); those not missing in it
+        are back."""
         now = time.monotonic()
-        serials = usb_serials()
-        out: dict[str, str] = {}
-        seen = set()
-        for st in stations:
-            sid = st.qualified_id
-            seen.add(sid)
-            if sid in busy:  # a job resets and reflashes it: its probe comes and goes
-                self._since.pop(sid, None)
-                continue
-            try:
-                gone = missing(st, serials)
-            except Exception:  # a check that can't run says nothing
-                gone = []
-            if not gone:
-                self._since.pop(sid, None)
-                continue
-            first = self._since.setdefault(sid, now)
-            if now - first >= self.grace_s:
-                out[sid] = ", ".join(gone)
-        for sid in set(self._since) - seen:
-            del self._since[sid]
-        return out
+        for sid in set(scope) - set(now_missing):
+            self._since.pop(sid, None)
+        return {
+            sid: what
+            for sid, what in now_missing.items()
+            if now - self._since.setdefault(sid, now) >= self.grace_s
+        }
+
+    def missing(self, sid: str) -> bool:
+        """Is the board missing as of the latest report (grace or not)."""
+        return sid in self._since
