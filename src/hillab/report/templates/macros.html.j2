@@ -1,3 +1,14 @@
+{# Shared equipment's state in Floor tape (DESIGN.md): orange suspect, red/white stripes
+   quarantined, black/white stripes drained, each with its glyph and word; ready is a plain word #}
+{% macro eqstate(state) -%}
+{%- set paths = {
+  "suspect": '<circle cx="6.75" cy="6.75" r="4.25"/><path d="M10 10l4.5 4.5"/>',
+  "quarantined": '<path d="M1.5 4.5h13v7h-13z"/><path d="M5.5 4.5l-3 7M10 4.5l-3 7M14.5 4.5l-3 7"/>',
+  "drained": '<circle cx="8" cy="8" r="6"/><path d="M4.5 8h7"/>'} -%}
+{%- if state in paths -%}
+<span class="tape tape-{{ state }}"><span><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">{{ paths[state]|safe }}</g></svg>{{ state }}</span></span>
+{%- else -%}<span class="tape tape-plain">{{ state }}</span>{%- endif -%}
+{%- endmacro %}
 {% macro status(s) %}<span class="st st-{{ s }}">{{ s }}</span>{% endmacro %}
 {% macro strip(items, root) %}<span class="strip" aria-label="history, oldest to newest">{% for h in items %}<a class="s-{{ h.status }}" href="{{ root }}runs/{{ h.run_id }}.html" title="{{ h.status }} · {{ h.run_id }} · {{ (h.commit or '')[:10] }}"></a>{% endfor %}</span>{% endmacro %}
 {% macro line_chart(c) %}

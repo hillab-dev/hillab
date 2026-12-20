@@ -210,6 +210,8 @@ def test_the_coordinators_own_pieces_reach_the_report(home, hub_lab, tmp_path):
     d = Daemon(home, Config(), hub_lab, poll=False)
     d.start()
     try:
+        for sid in (A, B):  # the index knows a station once it has done something
+            _canary(d, sid)
         equipment.drain(d, HUB, by="me", reason="moving it")
         _wait(lambda: equipment.read_local(home.root / "equipment"), "the local pieces on disk")
         st = d.status()
@@ -231,4 +233,10 @@ def test_the_coordinators_own_pieces_reach_the_report(home, hub_lab, tmp_path):
     listing = (out / "equipment.html").read_text()
     assert PORT_A in listing  # ready, and known from the inventory alone
     page = (out / "equipment" / f"{slug(HUB)}.html").read_text()
-    assert A in page and B in page and "drained" in page
+    assert A in page and B in page and "tape-drained" in page
+    assert f"hillab lab undrain {HUB}" in page  # what to do about it
+    assert f"{slug(PORT_A)}.html" in page  # the ports behind the hub, linked
+    # the station's own pages say it's on hold, and behind what
+    station = (out / "stations" / f"{slug(A)}.html").read_text()
+    assert "On hold" in station and f"equipment/{slug(HUB)}.html" in station
+    assert "on hold" in (out / "stations.html").read_text()

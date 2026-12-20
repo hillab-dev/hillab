@@ -1,6 +1,7 @@
 {% extends "base.html.j2" %}
 {% block body %}
 <h1>Station {{ s.id }}</h1>
+{% if s.on_hold %}<p class="on-hold"><b>On hold</b> behind <a href="{{ root }}{{ s.on_hold.page }}" class="mono">{{ s.on_hold.id }}</a>, {{ s.on_hold.state }}: it takes no jobs until that equipment is back.</p>{% endif %}
 <div class="card counts"><div><b>{{ s.state }}</b><span class="muted">state</span></div><div><b>{{ '%.2f'|format(s.health) }}</b><span class="muted">health</span></div><div><b>{{ s.jobs_seen }}</b><span class="muted">jobs</span></div></div>
 <h2>Events</h2>
 <div class="card"><table><tr><th>When</th><th>Event</th><th>Job</th><th>Detail</th></tr>

@@ -86,8 +86,24 @@ const HELP = {
   unknown: "No result recorded.",
   lost: "The coordinator can't reach this agent. Its stations are suspect until it is back.",
 };
-function tag(status, word) {
-  const title = HELP[status] || null;
+// The same states on shared equipment (a hub, port or plug) mean something else: it takes no
+// jobs, its stations do
+const EQUIPMENT_HELP = {
+  suspect: "Faulted once. Its stations still take jobs; a second fault quarantines it.",
+  quarantined: "Faulted repeatedly. Its stations are on hold until it is requalified.",
+  drained: "Taken out of use by an operator. Its stations are on hold until it is undrained.",
+  ready: "Working.",
+};
+// A piece's id as typed in commands: its agent (local: the coordinator's own stations) muted
+function pieceId(id, withAgent) {
+  const i = id.indexOf("/");
+  const rest = i < 0 ? id : id.slice(i + 1);
+  return h("span", { class: "mono piece" }, withAgent && i >= 0 ? h("span", { class: "muted" }, id.slice(0, i + 1)) : null, rest);
+}
+// The piece a held station waits on, from its reason ("behind local/hub:1-1.2, quarantined")
+const heldBy = (s) => (s.held || "").replace(/^behind /, "").split(", ")[0];
+function tag(status, word, help) {
+  const title = help || HELP[status] || null;
   if (status === "quarantined" || status === "drained") {
     return h("span", { class: "tag t-" + status, title }, h("span", {}, glyph(status), word || status));
   }
@@ -438,10 +454,35 @@ function stationActions(id, st, wrapper) {
     cell.append(b);
   }
   if (["suspect", "quarantined", "drained", "ready"].includes(st.state)) {
-    const q = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !allowed }, "Requalify");
-    q.dataset.tip = DO.requalify;
+    const q = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !allowed || !!st.held }, "Requalify");
+    q.dataset.tip = st.held ? "On hold " + st.held + ": requalify " + heldBy(st) + " instead, under Equipment." : DO.requalify;
     q.addEventListener("click", () => act(q, "POST", path + "/requalify", undefined,
       (r) => short(id) + ": " + (r.ok === false ? "requalify failed: " + (r.message || "") : "requalified, " + (r.state || "ready"))));
+    cell.append(q);
+  }
+  return cell;
+}
+// Shared equipment: drain or undrain it, and requalify it (its check, then a canary per port)
+function equipmentActions(p) {
+  const cell = h("td", { class: "actions" });
+  const allowed = (p.stations || []).every((s) => may("station.operate", { lab: lab(s) }));
+  const path = "/equipment/" + encodeURIComponent(p.id.replace("/", "~"));
+  const name = p.id;
+  if (p.state === "drained") {
+    const b = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !allowed }, "Undrain");
+    b.dataset.tip = "Put it back in use. Its stations come off hold.";
+    b.addEventListener("click", () => act(b, "POST", path + "/undrain", {}, (r) => name + ": " + (r.state || "back")));
+    cell.append(b);
+  } else {
+    const b = h("button", { class: "btn btn-small btn-danger", type: "button", disabled: !allowed }, "Drain");
+    b.dataset.tip = "Take it out of use. Its stations go on hold.";
+    b.addEventListener("click", () => confirmInline(cell, "Drain " + name + "? Its stations go on hold.", "Drain", true, true,
+      (why) => act(b, "POST", path + "/drain", { reason: why }, (r) => name + ": " + (r.state || "drained")), "Keep in use"));
+    cell.append(b);
+    const q = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !allowed }, "Requalify");
+    q.dataset.tip = "Check it without switching anything, then run a canary on each station behind it. If all pass, it and its stations are back in use.";
+    q.addEventListener("click", () => act(q, "POST", path + "/requalify", undefined,
+      (r) => name + ": " + (r.ok === false ? "requalify failed: " + ((r.steps || []).filter((x) => !x.ok).map((x) => x.message).join("; ") || r.message || "") : "requalified, " + (r.state || "ready"))));
     cell.append(q);
   }
   return cell;
@@ -483,9 +524,10 @@ function projectOf(row) {
 // zone; workers are machines that run code, drawn as lanes of the jobs on them. A filter (text
 // and states, kept in the address) narrows the stations; a lab folds to one line.
 const URGENCY = ["quarantined", "suspect", "drained", "resetting", "leased", "ready"];
+const ON_HOLD = "on_hold";  // a filter key beside the states: stations behind equipment that's out
 const filter = (() => {
   const p = new URLSearchParams(location.hash.slice(1));
-  return { states: new Set((p.get("state") || "").split(",").filter((s) => URGENCY.includes(s))), q: p.get("q") || "" };
+  return { states: new Set((p.get("state") || "").split(",").filter((s) => URGENCY.includes(s) || s === ON_HOLD)), q: p.get("q") || "" };
 })();
 const filtering = () => filter.states.size > 0 || filter.q.trim() !== "";
 function writeFilter() {
@@ -502,11 +544,11 @@ function benchOf(st) {
   return out;
 }
 function matches(id, s, bench) {
-  if (filter.states.size && !filter.states.has(s.state)) return false;
+  if (filter.states.size && !filter.states.has(s.state) && !(filter.states.has(ON_HOLD) && s.held)) return false;
   const words = filter.q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
   const labels = state.labels[id] || {};
-  const hay = [id, bench[id] || "coordinator", s.owner || "", ...Object.values(labels)].join(" ").toLowerCase();
+  const hay = [id, bench[id] || "coordinator", s.owner || "", s.held ? "on hold " + s.held : "", ...Object.values(labels)].join(" ").toLowerCase();
   return words.every((w) => hay.includes(w));
 }
 const labName = (name) => name || "Local";
@@ -519,7 +561,10 @@ function setFolded(name, fold) {
   try { localStorage.setItem("hillab-lab-folded", JSON.stringify([...f])); } catch (e) { /* this page only */ }
 }
 
+// /ui?equipment=<id>, from a station on hold: the table, at that piece
+const EQUIPMENT_LINK = new URLSearchParams(location.search).get("equipment");
 function labMode() {
+  if (EQUIPMENT_LINK) return "table";
   try { return localStorage.getItem("hillab-lab-view") === "table" ? "table" : "graph"; } catch (e) { return "graph"; }
 }
 function renderLab(changed) {
@@ -584,7 +629,16 @@ function labBody() {
       "aria-label": (on ? "Showing " : "Show only ") + k + " stations: " + (counts[k] || 0),
       onclick: () => { if (filter.states.has(k)) filter.states.delete(k); else filter.states.add(k); writeFilter(); labBody(); } },
       tag(k), h("b", {}, counts[k] || 0));
-  }));
+  }), ...(() => {
+    // on hold isn't a state: a plain word, no tape, beside the states it cuts across
+    const n = all.filter(([, s]) => s.held).length;
+    const on = filter.states.has(ON_HOLD);
+    if (!n && !on) return [];
+    return [h("button", { type: "button", class: "keychip", "data-key": ON_HOLD, "aria-pressed": on ? "true" : "false",
+      "aria-label": (on ? "Showing " : "Show only ") + "stations on hold: " + n, title: "Behind equipment that's quarantined or drained: no jobs until it's back.",
+      onclick: () => { if (on) filter.states.delete(ON_HOLD); else filter.states.add(ON_HOLD); writeFilter(); labBody(); } },
+      h("span", { class: "tag t-plain" }, "on hold"), h("b", {}, n))];
+  })());
   if (focused) document.querySelector('#lab-key [data-key="' + focused + '"]')?.focus();
   const note = document.getElementById("lab-shown");
   note.replaceChildren(...(filtering()
@@ -595,6 +649,11 @@ function labBody() {
   else if (!shown.length) parts.unshift(h("p", { class: "empty" }, "No station matches the filter. ", h("button", { type: "button", class: "linkish", onclick: clearFilter }, "Show all stations")));
   document.getElementById("lab-body").replaceChildren(...parts);
   drawEdges();
+  const row = EQUIPMENT_LINK && document.getElementById("eq-" + sid(EQUIPMENT_LINK));
+  if (row) {
+    row.classList.add("target");  // on every redraw: live events replace the row
+    if (!labBody.scrolled) { labBody.scrolled = true; row.scrollIntoView({ block: "center" }); }  // once
+  }
 }
 
 // The graph: the coordinator at the root, one trunk down the left, and a branch to every machine
@@ -609,8 +668,9 @@ function labMap(st, shown, bench) {
   }
   const totals = {};
   for (const [id, s] of Object.entries(st.stations)) {
-    const t = (totals[lab(id)] ||= { n: 0, counts: {}, benches: new Set() });
+    const t = (totals[lab(id)] ||= { n: 0, counts: {}, benches: new Set(), held: 0 });
     t.n += 1;
+    if (s.held) t.held += 1;
     t.counts[s.state] = (t.counts[s.state] || 0) + 1;
     t.benches.add(bench[id] || "");
   }
@@ -624,7 +684,10 @@ function labMap(st, shown, bench) {
       h("h2", {}, labName(name)),
       h("span", { class: "labzone-sum" },
         h("span", { class: "small" }, t.n + (t.n === 1 ? " station on " : " stations on ") + t.benches.size + (t.benches.size === 1 ? " agent" : " agents")),
-        URGENCY.filter((k) => k !== "ready" && t.counts[k]).map((k) => h("span", { class: "count" }, tag(k), h("b", {}, t.counts[k])))),
+        URGENCY.filter((k) => k !== "ready" && t.counts[k]).map((k) => h("span", { class: "count" }, tag(k), h("b", {}, t.counts[k]))),
+        // folded, the lab still says its boards are on hold, and behind what
+        t.held ? h("span", { class: "count", title: "Behind equipment that's quarantined or drained: no jobs until it's back." },
+          h("span", { class: "tag t-plain" }, "on hold"), h("b", {}, t.held)) : null),
       h("span", { class: "fold small", "aria-hidden": "true" }));
     summary.addEventListener("click", () => { if (!filtering()) setFolded(name, zone.open); });
     zone.append(summary, h("div", { class: "benches" }, benches.map((b) => benchBlock(b, st.agents[b], byLab[name][b], st, bench))));
@@ -666,8 +729,8 @@ function equipmentLines(st, agent) {
     h("ul", {}, pieces.map((p) => {
       const n = (p.stations || []).length;
       const tip = [p.name, p.detail, n + (n === 1 ? " station" : " stations") + " behind it" + (p.state === "quarantined" || p.state === "drained" ? ", on hold" : "")];
-      return h("li", { title: tip.filter(Boolean).join(" · ") },
-        h("span", { class: "mono small" }, p.id.slice(agent.length + 1)), tag(p.state));
+      return h("li", { title: tip.filter(Boolean).join(" · "), tabindex: "0" },
+        pieceId(p.id, true), tag(p.state, null, EQUIPMENT_HELP[p.state]));
     })));
 }
 function stationTile(id, s) {
@@ -675,15 +738,15 @@ function stationTile(id, s) {
   const last = (state.last[id] || [])[0];
   const tip = [labels.board, "health " + stationHealth(s), s.owner ? "held by " + s.owner : null, s.held, last ? "last: " + last.kind + ", " + ago(last.at) : null]
     .filter(Boolean).join(" · ");
-  return h("a", { class: "tile st-" + s.state + (s.held ? " on-hold" : ""), href: "/ui/stations/" + sid(id), title: tip },
+  return h("a", { class: "tile st-" + s.state, href: "/ui/stations/" + sid(id), title: tip },
     h("span", { class: "mono name" }, short(id)),
     h("span", { class: "sub" }, h("span", { class: "small muted board" }, s.owner && s.state === "leased" ? s.owner : labels.board || ""),
-      s.state === "ready" ? null : tag(s.state),
-      s.held ? onHold(s) : null));
+      s.state === "ready" ? null : tag(s.state)),
+    s.held ? h("span", { class: "hold small" }, h("b", {}, "on hold"), " · ", pieceId(heldBy(s), false)) : null);
 }
 // Held by its equipment, not its own fault: a plain word, never the equipment's tape
 function onHold(s) {
-  return h("span", { class: "tag t-plain", title: s.held[0].toUpperCase() + s.held.slice(1) + ". No jobs until it's back." }, "on hold");
+  return h("span", { class: "tag t-plain", title: "On hold " + s.held + ". No jobs until it's back." }, "on hold");
 }
 
 // Workers: what each takes, and the builds and tests running on it now. Work an agent with
@@ -774,7 +837,9 @@ function labTables(st, shown) {
       table(["Station", "State|Hover a state for what it means.", "Board", "#Health|" + STATION_HEALTH_HELP, "Held by|The job, check (canary, requalify) or person using it now.", "Last event", ""], rows, "No stations."));
   });
   return [...zones,
-    ...((st.equipment || []).length ? [h("h2", {}, "Equipment"), h("div", { id: "equipment" }, equipmentTable(st))] : []),
+    h("div", { class: "section-head" }, h("h2", {}, "Equipment"),
+      h("p", { class: "small muted" }, "Hubs, ports and plugs several stations share. While one is quarantined or drained, the stations behind it are on hold.")),
+    h("div", { id: "equipment" }, equipmentTable(st)),
     h("div", { class: "title-row h2-row" }, h("h2", {}, "Agents"), detailsToggle()),
     h("div", { id: "agents" }, agentsTable(st)),
     h("h2", {}, "Workers"),
@@ -782,14 +847,22 @@ function labTables(st, shown) {
 }
 
 // Shared equipment that isn't ready: what it is, its state, why, and the stations it holds
+const EQUIPMENT_ORDER = ["quarantined", "drained", "suspect", "ready"];
 function equipmentTable(st) {
-  const rows = (st.equipment || []).map((p) => h("tr", {},
-    h("td", {}, h("span", { class: "mono" }, p.id), p.name ? h("span", { class: "small muted" }, " " + p.name) : null),
-    h("td", {}, tag(p.state)),
+  const all = st.equipment || [];
+  const byId = Object.fromEntries(all.map((p) => [p.id, p]));
+  const out = (p) => p && (p.state === "quarantined" || p.state === "drained");
+  const covered = (p) => { for (let b = byId[p.behind]; b; b = byId[b.behind]) if (out(b)) return true; return false; };
+  const list = all.filter((p) => !covered(p))
+    .sort((a, b) => EQUIPMENT_ORDER.indexOf(a.state) - EQUIPMENT_ORDER.indexOf(b.state) || a.id.localeCompare(b.id));
+  const rows = list.map((p) => h("tr", { id: "eq-" + sid(p.id) },
+    h("td", {}, pieceId(p.id, true), p.name ? h("div", { class: "small muted" }, p.name) : null),
+    h("td", {}, tag(p.state, null, EQUIPMENT_HELP[p.state])),
     h("td", { class: "small" }, (p.stations || []).map(short).join(", ")),
     h("td", { class: "small muted" }, p.detail || ""),
-    h("td", { class: "small muted" }, p.since ? ago(p.since) : "")));
-  return table(["Equipment|A hub, hub port or power plug several stations share.", "State", "Stations behind it|On hold while it's quarantined or drained.", "Why", "Since"], rows, "All equipment is ready.");
+    h("td", { class: "small muted" }, p.since ? ago(p.since) : ""),
+    equipmentActions(p)));
+  return table(["Equipment|A hub, hub port or power plug several stations share.", "State", "Stations behind it|On hold while it's quarantined or drained.", "Why", "Since", ""], rows, "All equipment is ready.");
 }
 
 function linkDetails() {
@@ -977,7 +1050,9 @@ function renderStation() {
     h("td", { class: "small" }, e.detail || "")));
   view().replaceChildren(
     h("div", { class: "crumb" }, h("a", { href: "/ui" }, "The lab"), " / ", lab(id)),
-    h("div", { class: "title-row" }, h("h1", {}, short(id)), tag(s.state)),
+    h("div", { class: "title-row" }, h("h1", {}, short(id)), tag(s.state), s.held ? onHold(s) : null),
+    s.held ? h("p", {}, "On hold behind ", h("a", { href: "/ui?equipment=" + encodeURIComponent(heldBy(s)) }, pieceId(heldBy(s), true)),
+      ", " + s.held.split(", ").slice(1).join(", ") + ". It takes no jobs until that equipment is requalified or undrained.") : null,
     h("div", { class: "plate", "aria-label": "Station plate" }, h("span", {}, short(id)), h("span", {}, lab(id)), h("span", {}, labels.board || "—"), stateCell),
     h("div", { class: "facts" },
       h("div", {}, h("b", { class: "hint", title: STATION_HEALTH_HELP }, "Health"), stationHealth(s)),

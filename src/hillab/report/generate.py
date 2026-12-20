@@ -537,6 +537,7 @@ class ReportBuilder:
 
     def build_stations(self) -> None:
         states = self.state.station_states()
+        held = self.on_hold()
         rows = []
         for sid, st in sorted(states.items()):
             events = self.state.station_events(sid, limit=100)
@@ -548,6 +549,15 @@ class ReportBuilder:
                 "jobs_seen": st["jobs_seen"] or 0,
                 "page": page,
                 "last_event": f"{events[0]['kind']} {events[0]['at']}" if events else "",
+                "on_hold": (
+                    {
+                        "id": held[sid][0],
+                        "state": held[sid][1],
+                        "page": f"equipment/{slug(held[sid][0])}.html",
+                    }
+                    if sid in held
+                    else None
+                ),
             }
             rows.append(info)
             self.write(page, "station.html.j2", title=f"Station {sid}", s=info, events=events)
@@ -557,11 +567,11 @@ class ReportBuilder:
             if old not in pages:  # a forgotten station's
                 old.unlink(missing_ok=True)
 
-    def build_equipment(self) -> None:
-        """Shared equipment (decision 0039): each piece the agents last reported, its state,
-        the stations behind it, and its history (faults by station, requalifications)."""
+    def equipment(self) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+        """Shared equipment (decision 0039): each piece the agents and the coordinator last
+        reported, and each piece's state, by id."""
         from hillab.remote.registry import read_equipment
-        from hillab.sched.equipment import LOCAL, lab_pieces, read_events, read_local, read_states
+        from hillab.sched.equipment import LOCAL, lab_pieces, read_local, read_states
 
         root = self.home.root / "equipment"
         states = read_states(root)
@@ -569,27 +579,61 @@ class ReportBuilder:
         if local := read_local(root):  # the coordinator's own stations'
             reported[LOCAL] = local
         pieces = {p["id"]: p for p in lab_pieces(reported)}
-        for pid in states:  # a piece of the coordinator's own stations: what's known of it
+        for pid in states:  # known only from its state: what's known of it
             pieces.setdefault(pid, {"id": pid, "stations": [], "behind": None, "name": None})
-        rows = []
+        return pieces, states
+
+    def on_hold(self) -> dict[str, tuple[str, str]]:
+        """Stations behind equipment that's quarantined or drained: (piece, its state)."""
+        pieces, states = self.equipment()
+        out: dict[str, tuple[str, str]] = {}
         for pid, p in sorted(pieces.items()):
+            state = states.get(pid, {}).get("state", "ready")
+            if state in ("quarantined", "drained"):
+                for sid in p.get("stations") or []:
+                    out.setdefault(sid, (pid, state))
+        return out
+
+    def build_equipment(self) -> None:
+        """Each piece: its state, the stations behind it, the ports below it, and its history
+        (faults by station, requalifications)."""
+        from hillab.sched.equipment import read_events
+
+        root = self.home.root / "equipment"
+        pieces, states = self.equipment()
+        page_of = {pid: f"equipment/{slug(pid)}.html" for pid in pieces}
+        order = ["quarantined", "drained", "suspect", "ready"]
+        rows = []
+        for pid, p in pieces.items():
             st = states.get(pid, {})
             events = list(reversed(read_events(root, pid, limit=100)))
-            page = f"equipment/{slug(pid)}.html"
             info = {
                 "id": pid,
                 "name": p.get("name"),
                 "behind": p.get("behind"),
+                "behind_page": page_of.get(p.get("behind") or ""),
+                "below": [
+                    {"id": q, "page": page_of[q], "state": states.get(q, {}).get("state", "ready")}
+                    for q, c in sorted(pieces.items())
+                    if c.get("behind") == pid
+                ],
                 "state": st.get("state", "ready"),
                 "detail": st.get("detail", ""),
                 "stations": [
                     {"id": s, "page": f"stations/{slug(s)}.html"} for s in p.get("stations") or []
                 ],
                 "faults": sum(1 for e in events if e["kind"] == "fault"),
-                "page": page,
+                "page": page_of[pid],
             }
+            for e in events:
+                if e.get("station"):
+                    e["station_page"] = f"stations/{slug(e['station'])}.html"
             rows.append(info)
-            self.write(page, "piece.html.j2", title=f"Equipment {pid}", p=info, events=events)
+            self.write(
+                info["page"], "piece.html.j2", title=f"Equipment {pid}", p=info, events=events
+            )
+        # what's out first, then the tree's order (a hub before its ports)
+        rows.sort(key=lambda r: (order.index(r["state"]) if r["state"] in order else 9, r["id"]))
         self.write("equipment.html", "equipment.html.j2", title="Equipment", pieces=rows)
         keep = {self.out / r["page"] for r in rows}
         for old in (self.out / "equipment").glob("*.html"):

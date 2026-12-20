@@ -362,7 +362,9 @@ class Daemon:
         if held is not None:
             return {
                 "ok": False,
-                "message": f"{sid} is held ({held}): requalify that equipment instead",
+                # held reads "behind <piece>, <state>"; users say "on hold" ("held" is lease reuse)
+                "message": f"{sid} is on hold {held}: requalify it with "
+                f"`hillab lab requalify {held.removeprefix('behind ').split(', ')[0]}`",
             }
         if not self.stations.acquire(
             sid,
