@@ -375,7 +375,9 @@ def add_station_proxy(
 
         async def down() -> None:  # the board's output, with the agent's timestamps
             async for msg in upstream:
-                await ws.send_text(msg if isinstance(msg, str) else msg.decode())
+                text = msg if isinstance(msg, str) else msg.decode()
+                note_console_gone(grant, text)
+                await ws.send_text(text)
 
         async def up() -> None:  # what the test types
             while True:
@@ -397,6 +399,22 @@ def add_station_proxy(
                 await upstream.close()
             with contextlib.suppress(Exception):
                 await ws.close()
+
+
+def note_console_gone(grant: Grant, text: str) -> None:
+    """A console stream's ``gone`` message (its port or probe went: device_gone) is an error
+    the proxy saw, like a failed operation's: a sandboxed test that reports it gets a station
+    diagnosis, not a test one (job_attempts.as_data)."""
+    if '"gone"' not in text:  # cheap: most messages are the board's output
+        return
+    try:
+        msg = json.loads(text)
+    except ValueError:
+        return
+    if isinstance(msg, dict) and msg.get("t") == "gone":
+        error = msg.get("error")
+        code = error.get("code") if isinstance(error, dict) else None
+        grant.saw(str(code or "device_gone"))
 
 
 # node operations that only read: anything else a lease's holder runs (an oeqa suite installs

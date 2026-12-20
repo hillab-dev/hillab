@@ -10,8 +10,19 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   RTT runs only on a station whose console reads RTT: its test asks for `console: rtt`, and a
   test of UART firmware on the same board type asks for `console: serial`.
 
+### Changed
+
+- The `rtt` console is proven: it ran the smoke test on the reference bench's nRF52840 DK,
+  nRF5340 DK and FRDM-MCXA153, and a pulled probe drill passed.
+
 ### Fixed
 
+- A probe pulled mid-test under an `rtt` console is `device_gone`, a station fault: the attempt
+  is `broken` and the station suspect until its canary passes. It used to read as a silent
+  console and count against the board, which two pulls quarantined.
+- A console that loses its port or probe during a sandboxed test is a station diagnosis. The
+  station proxy didn't count a console stream's `gone` as an error it saw, so the coordinator
+  filed it as the test's.
 - The `rtt` console finds the control block on chips whose default RAM region isn't where the
   firmware's RAM is, such as the MCXA153 (pyOCD searched only SRAMX; Zephyr's block is in SRAM).
   It now searches every RAM region in turn.
