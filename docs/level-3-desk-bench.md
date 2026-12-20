@@ -144,7 +144,7 @@ it.
         - A Windows mini PC as the bench host, and Windows 11 versions other than 25H2.
         - CMSIS-DAP probes, probe-rs and CH34x bridges on a Windows bench host. The Zadig and
           WinUSB remark in [Windows](windows.md#tools-and-usb-drivers) has no test behind it.
-        - The scheduled task below on a second machine, and after a reboot.
+        - The scheduled task below on a second machine, and after a reboot with nobody signed in.
         - Whether `powercfg` keeps the agent connected (see [Keep it awake](#keep-it-awake)).
         - A coordinator in WSL2 with a Windows agent connecting to it.
         - `hillab lab console`, `lab flash` and `lab forward` from a Windows laptop.
@@ -439,10 +439,8 @@ itself. Use your system's service manager.
     --inventory lab` and starts it again 10 seconds after it stops. The agent dials out and
     listens on nothing, so Windows Firewall needs no rule.
 
-    !!! warning "Windows: not yet verified"
-
-        The scheduled task is verified on one Windows 11 laptop only. A second machine, and a
-        reboot with nobody signed in, are not.
+    The scheduled task has run on one laptop only; see the warning in
+    [step 1](#1-set-up-the-host).
 
 ## Keep it awake
 
