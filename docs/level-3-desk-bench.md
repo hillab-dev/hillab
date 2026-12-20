@@ -376,9 +376,10 @@ itself. Use your system's service manager.
 
 === "Mac mini"
 
-    HIL Lab ships no launchd file, and nobody has run one. A launchd user agent that starts at
-    login would be the natural fit, and `caffeinate` in front keeps the Mac awake while it runs.
-    Not yet verified: check all of it on a Mac.
+    HIL Lab ships no launchd file. A launchd user agent that starts at login is the natural fit,
+    and `caffeinate` in front keeps the Mac awake while it runs. The files below were loaded on an
+    Apple-silicon MacBook (macOS 27) against a coordinator on the same machine, with fake
+    stations. They haven't run on a Mac mini or with a real board.
 
     `~/bench/run-agent.sh`, mode 0700, with the token in a file only you can read:
 
@@ -424,9 +425,15 @@ itself. Use your system's service manager.
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.hillab.agent.plist
     ```
 
-    The file is well-formed (`plutil -lint` accepts it). Not yet verified: whether
-    `launchctl bootstrap` loads it, whether it starts after a reboot with nobody logged in, and
-    whether `caffeinate -s` keeps the agent connected.
+    `plutil -lint` accepts the file, and `launchctl bootstrap` loaded it. The agent registered
+    with the coordinator, and after the agent process was killed, launchd started it again
+    within the 10 s throttle and it registered again. `caffeinate -s` held a system-sleep
+    assertion on the agent's behalf. That assertion only holds on AC power, which a Mac mini
+    always has.
+
+    A launchd user agent runs while you are logged in, so after a reboot the agent starts when
+    you log in, not before. Not yet verified: that the agent stays connected through a long idle
+    stretch, and a bench host that logs in automatically after a power cut.
 
 === "Windows mini PC"
 
@@ -471,8 +478,9 @@ Stop the host from sleeping:
 === "Mac mini"
 
     `sudo pmset -a sleep 0` turns system sleep off, and `caffeinate -s` (in the launchd file
-    above) holds it off while a command runs. Not yet verified: check both on the Mac; HIL Lab
-    gives no command line for this. An agent on a sleeping Mac drops its link, and the
+    above) holds it off while a command runs, on AC power only. Not yet verified: that the
+    agent stays connected through a long idle stretch with these settings; HIL Lab gives no
+    command line for this. An agent on a sleeping Mac drops its link, and the
     coordinator counts it as lost.
 
 === "Windows mini PC"
