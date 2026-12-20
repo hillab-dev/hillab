@@ -80,6 +80,8 @@ labels you write, every device also has:
 - the lab's `labels` from the coordinator's `labs:` config;
 - `chip`, for a device flashed with `esptool`, taken from the driver's `chip` setting unless
   it is `auto`. ESP-IDF builds find their boards by this label;
+- `console`, its console driver's name (`serial`, `rtt`), so a test of firmware whose console
+  is RTT can ask for `console: rtt`, and tests of firmware on a UART for `console: serial`;
 - `gpio: "true"` if it has `gpio` lines;
 - one label per instrument wired to it, named for the instrument's kind, with the instrument's id
   as its value (`meter: ppk2-a`).

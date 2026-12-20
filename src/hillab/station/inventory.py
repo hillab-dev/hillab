@@ -215,6 +215,10 @@ class Station(_Model):
         chip = device_chip(device)
         if chip:
             labels.setdefault("chip", chip)  # ESP-IDF builds target a chip (Phase 2b D25)
+        if device.console is not None:
+            # `requires: { console: rtt }`: firmware whose console is RTT runs only where the
+            # console reads RTT, and firmware on a UART only where it reads a serial port
+            labels.setdefault("console", device.console.driver)
         if device.gpio is not None:
             labels.setdefault("gpio", "true")  # `requires: { gpio: true }`
         for inst in self.instruments:
