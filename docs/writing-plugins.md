@@ -139,6 +139,12 @@ A publisher is told about stations as well as runs. Its `station(station, state,
 called when a station becomes `quarantined`, `suspect` or `drained`. A publisher without
 `station` has `quarantined(station, detail)` called for quarantines only.
 
+It's told about [shared equipment](concepts.md#shared-equipment) too:
+`equipment(piece, state, detail, stations)` is called when a hub, hub port or power plug changes
+state, with the piece's lab-wide id (such as `bench-pi/hub:1-1.2`), its new state (`ready`,
+`suspect`, `quarantined` or `drained`), why, and the stations behind it. A publisher without
+`equipment` isn't told.
+
 ### Hooks with one answer
 
 A few hooks take one answer, from the first plug-in in name order that gives one. These are the
