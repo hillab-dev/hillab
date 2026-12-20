@@ -439,3 +439,24 @@ def test_an_untrusted_only_worker_never_gets_trusted_work(project, home, fake_la
     tree = ResultsTree(home.results)
     for r in (tree.read_record(p) for p in tree.records(record.run_id)):
         assert "agent" not in r.environment and "worker" not in r.environment, r.environment
+
+
+@pytest.mark.plugin("publish")
+def test_cancelling_a_run_held_for_approval_ends_it(home, fake_lab, fork_pr):
+    """A held run is in no queue and has no engine: cancel ends it, and approving the commit
+    afterwards finds nothing waiting."""
+    sha = pr_head(fork_pr, 9, "cancel-me")
+    d = Daemon(home, Config(), fake_lab, poll=False)
+    d.start()
+    tree = ResultsTree(home.results)
+    try:
+        rid = d.submit({"repo": str(fork_pr), "commit": sha, "event": "pr", "trigger": "api"})
+        wait_for(lambda: tree.read_run(rid).outcome == "awaiting_approval")
+        assert d.cancel_run(rid, by="maint") == "dequeued"
+        run = tree.read_run(rid)
+        assert run.outcome == "incomplete" and "while awaiting approval" in (run.message or "")
+        assert d.index is not None and not d.index.awaiting_approval(sha[:10])
+        with pytest.raises(ApprovalError, match="no run is waiting"):
+            d.approve(sha, by="maint")
+    finally:
+        d.stop()
