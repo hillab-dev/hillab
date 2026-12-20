@@ -448,26 +448,22 @@ def test_an_image_with_its_own_user_runs_as_the_workers_user(tmp_path):
 
 def test_a_sandboxed_test_gets_the_build_dirs_on_this_worker(tmp_path):
     """runqemu and oeqa's bitbake run in the Yocto build's work dir: a QEMU test's sandbox
-    mounts it. A build dir that isn't on this worker isn't."""
-    from hillab.service.workers.jobs import sandbox_build_dirs
-
-    work = tmp_path / "work" / "yocto" / "abc"
-    work.mkdir(parents=True)
-    node = SimpleNamespace(build_dir=str(work))
-    spec = SimpleNamespace(build_dir=str(work), nodes={"dut": node})
-    assert sandbox_build_dirs(spec) == [work]
-    (work.parent / "abc.lock").touch()  # a build took the work dir's lock: oeqa takes it too
-    assert sandbox_build_dirs(spec) == [work, work.parent / "abc.lock"]
-    # a Yocto work dir: oeqa's bitbake writes the untrusted caches again, never the trusted
+    mounts it, its lock and the untrusted caches. Another build's dir, or one that isn't on
+    this worker, isn't mounted: the test reads no more of the worker than it must."""
     from hillab.build import yocto
+    from hillab.service.workers.jobs import sandbox_build_dirs
 
     home = tmp_path / "home"
     untrusted = yocto.caches(home, untrusted=True)
     for c in (*untrusted, *yocto.caches(home)):
         c.mkdir(parents=True)
-    assert sandbox_build_dirs(spec, home) == [work, work.parent / "abc.lock"]  # not Yocto
+    work = tmp_path / "work" / "yocto" / "abc"
+    work.mkdir(parents=True)
+    (work.parent / "abc.lock").touch()
+    spec = SimpleNamespace(build_dir=str(work), nodes={"dut": SimpleNamespace(build_dir=str(work))})
+    assert sandbox_build_dirs(spec, home) == []  # a Zephyr build's dir: not mounted
     (work / yocto.BUILD_INFO).write_text("{}")
     assert sandbox_build_dirs(spec, home) == [work, work.parent / "abc.lock", *untrusted]
     spec = SimpleNamespace(build_dir=str(tmp_path / "elsewhere"), nodes={})
-    assert sandbox_build_dirs(spec) == []
-    assert sandbox_build_dirs(SimpleNamespace(build_dir=None, nodes={})) == []
+    assert sandbox_build_dirs(spec, home) == []
+    assert sandbox_build_dirs(SimpleNamespace(build_dir=None, nodes={}), home) == []
