@@ -8,6 +8,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
+from hillab.build.consoles import RTT_SYMBOL
 from hillab.records.models import (
     DiagnosisRecord,
 )
@@ -95,12 +96,48 @@ def missing_drivers(eng: Engine, cands: list[Candidate]) -> dict[str, str]:
     return out
 
 
+def consoles_fit(
+    eng: Engine, p: PreparedRun, js: JobState, cands: list[Candidate]
+) -> list[Candidate]:
+    """The candidates whose console the job's image can talk on (issue #61): an image whose
+    ELF has no RTT control block can't be heard on a station whose console is RTT. Where the
+    image can't be told (no ELF, or a stripped one), every candidate fits."""
+    rtt = [c for c in cands if c.device.console is not None and c.device.console.driver == "rtt"]
+    if not rtt:
+        return cands
+    from hillab.build.consoles import has_rtt
+
+    for dep_key in js.job.depends_on:
+        dep = p.jobs.get(dep_key)
+        if dep is None or dep.job.kind != "build" or not dep.artifact:
+            continue
+        if has_rtt(eng.store, dep.artifact) is False:
+            return [c for c in cands if c not in rtt]
+    return cands
+
+
 def pick_station(eng: Engine, p: PreparedRun, js: JobState) -> Candidate | None:
     assert eng.inventory is not None
     cands = could_match(eng.inventory, js.job.requires, js.job.target)
     if p.request.station:
         cands = [c for c in cands if p.request.station in (c.station.id, c.station.qualified_id)]
     matched, cands = cands, allowed(eng, p, cands)
+    if cands and not (cands := consoles_fit(eng, p, js, cands)):
+        eng._finish(
+            p,
+            js,
+            "broken",
+            reason="unschedulable",
+            diagnosis=DiagnosisRecord(
+                code="unschedulable",
+                kind="station",
+                message=f"the image has no RTT ({RTT_SYMBOL} isn't in its ELF), and every "
+                "matching station's console is RTT: build it with an RTT console "
+                "(Zephyr: CONFIG_USE_SEGGER_RTT=y, CONFIG_RTT_CONSOLE=y) or add a station "
+                "with a serial console",
+            ),
+        )
+        return None
     if not cands:
         eng._finish(
             p,

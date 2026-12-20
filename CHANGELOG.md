@@ -30,6 +30,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- An image whose ELF has no RTT control block (`_SEGGER_RTT`) is no longer placed on a station
+  whose console is `rtt`, where it could never be heard. With no other matching station the job
+  is `unschedulable`, with a message saying the image needs an RTT console. Images that can't be
+  read that way are placed as before.
 - An image with no RTT console that runs on a station whose console is `rtt` is now
   `no_rtt_block`, with a message saying the image needs an RTT console, in a new diagnosis
   scope, `image`. It used to be `console_silent` and count against the board. The job is still

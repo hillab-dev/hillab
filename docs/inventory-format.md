@@ -286,11 +286,16 @@ and attaches again after every flash, reset and power cycle. Output written befo
 stays in the channel's buffer. It lets go of the probe while the board is off and while a flash
 driver on the same probe runs. A probe that disappears mid-test (pulled, or its USB died) is
 `device_gone`, a station fault: the attempt is `broken`, and the station is suspect until its
-canary passes. An image with no RTT at all (built for a UART console) is `no_rtt_block`: the
-console never found a control block in the running firmware. The job is retried on another
-station and it doesn't count against this one's health (the station is `suspect` until its
-canary passes, as after any station fault), but only images built with an RTT console can run
-on it.
+canary passes.
+
+Only images built with an RTT console can talk on this station. HIL Lab reads the image's ELF
+before placing a job: when it has symbols and no `_SEGGER_RTT` (the RTT control block), the job
+isn't placed on stations whose console is `rtt`, and if no other station matches it's
+`unschedulable`, saying why. An image it can't read that way (no ELF, or a stripped one) is placed
+as before. If it then runs here, the
+console never finds a control block and the attempt is `no_rtt_block`: the job is retried on
+another station, and it doesn't count against this one's health (the station is `suspect`
+until its canary passes, as after any station fault).
 
 J-Link probes need SEGGER's J-Link software, which pyOCD reaches through `pylink-square` (pyOCD
 installs it). J-Link software V10 or later needs pyOCD 0.47 or later, which `hillab[hardware]`
