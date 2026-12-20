@@ -220,6 +220,7 @@ static methods that receive the station's settings for the driver:
 ```python
 from hillab.station.drivers.base import DriverError, EquipmentRef
 
+
 class RelayPower:
     @staticmethod
     def equipment(settings):
@@ -241,8 +242,9 @@ class RelayPower:
         try:
             self._switch(...)
         except TimeoutError as e:
-            raise DriverError("the relay board didn't answer", code="power_failed",
-                              equipment=f"relay:{self.host}") from e
+            raise DriverError(
+                "the relay board didn't answer", code="power_failed", equipment=f"relay:{self.host}"
+            ) from e
 ```
 
 `EquipmentRef(kind, address, behind=None, name=None)` has the id `kind:address`; `behind` is
