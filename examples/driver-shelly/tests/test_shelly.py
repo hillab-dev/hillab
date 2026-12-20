@@ -47,7 +47,8 @@ def test_power_switches_the_plug_and_cycles_it(plug):
     power.cycle()
     assert plug.output is True
     (t_off, off), (t_on, on) = plug.changes[-2:]
-    assert (off, on) == (False, True) and t_on - t_off >= 0.2
+    # off for off_time, less one tick of Windows' 15.6 ms clock between the two stamps
+    assert (off, on) == (False, True) and t_on - t_off >= 0.2 - 0.02
     assert power.self_check()[0][0] is True
     assert "S4PL-00116US gen4" in power.self_check()[0][1]
 
