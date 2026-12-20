@@ -33,6 +33,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A hub port quarantined for a stuck hub (`hub_stuck` twice) now comes back by itself on Linux
+  when its hub is replugged, as the hub does. It used to need `hillab lab requalify`.
 - An image whose ELF has no RTT control block (`_SEGGER_RTT`) is no longer placed on a station
   whose console is `rtt`, where it could never be heard. With no other matching station the job
   is `unschedulable`, with a message saying the image needs an RTT console. Images that can't be
