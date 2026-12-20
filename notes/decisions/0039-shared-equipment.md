@@ -1,10 +1,10 @@
 # 0039 · Shared equipment: hubs, plugs and other things several stations depend on
 
-Status: **proposed** (Dec 20 2026), for the maintainer's review. Settles D80–D87 of the
+Status: **accepted** (Dec 20 2026), with the answers in section 8. Settles D80–D87 of the
 [Phase 4 plan](../plans/phase4_plan.md). Raised by the maintainer after a stuck USB hub on the
 Pi took four stations out on Dec 20 ("something like a hub is a source of flakiness, can we
-track/manage/report that better, like we do with faulty devices?"). Proposed to run before the
-rest of M7, so M7's SD mux and relay drivers declare their equipment from the start.
+track/manage/report that better, like we do with faulty devices?"). It runs after M7 (the
+maintainer's answer), so M7's SD mux and relay drivers get the `equipment` hook then.
 
 ## 1. The question
 
@@ -59,8 +59,8 @@ stuck hub again, and requalifying a station would have done it once more. Nothin
 | --- | --- | --- |
 | D80 | The concept | **Equipment**: something one or more stations depend on that can fail by itself and isn't the board. A USB hub, each of its ports, a network power plug, a relay board, an SD mux. Each piece has an id within its agent, `<kind>:<address>`: `hub:1-1.2`, `hub-port:1-1.2#2`, `plug:192.168.8.215`. Shown with its agent, `pi/hub:1-1.2`. The agent and its link stay as they are: D82 adds a scope beside `link` and doesn't replace it. |
 | D81 | Where it comes from | **The drivers declare it**, so most station files need nothing new. Drivers get an optional hook, `equipment(settings) -> list[EquipmentRef]` (a new minor API version of the driver groups). uhubctl declares its port and hub, and on Linux the hubs above it from sysfs (`1-1.2.4` is behind `hub-port:1-1.2#4`). The Shelly plug-in declares its plug. An optional `equipment:` list in a station file names pieces (`name: AmazonBasics 7-port`, `label: "3"`) and adds what no driver can see (`behind:`, for a hub powered from a Shelly plug). The agent sends the result with its registration. |
-| D82 | Charging faults | A station diagnosis gets a fourth scope, **`equipment`**, naming the piece. Like `link`, it doesn't count against the board's health. **Direct evidence:** a uhubctl call stuck in the kernel (`hub_stuck`), uhubctl failing on its hub (`hub_failed`), and on Linux agents a kernel-log enumeration failure on the station's port (`port_not_enumerating`). Each is charged to the port, or to the hub when more than one of its ports shows it. **Inferred:** `bench` faults on two or more stations sharing a piece within 10 minutes are recharged to the nearest piece they share. The stations' own records keep the original diagnosis, with the equipment named beside it. |
-| D83 | Equipment states | `ready`, `suspect`, `quarantined`, `drained`, as stations have. One direct fault makes a piece `suspect`. Two in a row, or an inferred fault from two stations, quarantines it. A station behind equipment that's out of service isn't scheduled and isn't canaried. There's no new station state: the station keeps its own, and `status` says why it's held (`behind pi/hub:1-1.2, quarantined`). Nothing switches a quarantined hub or port, so its stations' power drivers aren't called until it's back. |
+| D82 | Charging faults | A station diagnosis gets a fourth scope, **`equipment`**, naming the piece. Like `link`, it doesn't count against the board's health. **Direct evidence:** a uhubctl call stuck in the kernel (`hub_stuck`), uhubctl failing on its hub (`hub_failed`), and on Linux agents a kernel-log enumeration failure on the station's port (`port_not_enumerating`). Each is charged to the port, or to the hub when more than one of its ports shows it. **Inferred:** `bench` faults on `health.equipment_min_stations` or more stations (default 2) sharing a piece within `health.equipment_window` (default `10m`) are recharged to the nearest piece they share. Both are settings, so a lab can make inference stricter, or turn it off with `equipment_min_stations: 0`. The stations' own records keep the original diagnosis, with the equipment named beside it. |
+| D83 | Equipment states | `ready`, `suspect`, `quarantined`, `drained`, as stations have. One direct fault makes a piece `suspect`. Two in a row, or an inferred fault (D82's settings), quarantines it. A station behind equipment that's out of service isn't scheduled and isn't canaried. There's no new station state: the station keeps its own, and `status` says why it's held (`behind pi/hub:1-1.2, quarantined`). Nothing switches a quarantined hub or port, so its stations' power drivers aren't called until it's back. |
 | D84 | Recovery | Each kind has a **check** that changes nothing: for a hub, uhubctl lists it and reads its ports' status without switching any; for a plug, its status call. `hillab lab requalify pi/hub:1-1.2` runs the check, then one canary per port that has a station. The agent reruns the check by itself when the hub enumerates again (a replug or power cycle shows in sysfs), so a fixed hub returns its stations without a command. `hillab lab drain` and `undrain` take equipment ids too. |
 | D85 | Reporting | `hillab status` lists equipment that isn't `ready`, with its stations. `hillab lab show <id>` gives its history: faults, by station and port. There's a `GET /equipment` route. The report gets an equipment page. The dashboard's lab graph gets an equipment layer between agent and station, matching the wiring. Chat gets one `equipment_quarantined` message naming the stations, instead of one per station. Audit kinds `equipment.drained`, `equipment.returned`, `equipment.quarantined` and `equipment.requalified` match the station ones. |
 | D86 | Lab check | `hillab lab check` warns when every station with the same `board` label sits behind one piece of equipment, since that piece can take out a board type entirely. Today both nRF52840 DKs are behind `hub:1-1.2`. It's a warning, not an error. |
@@ -113,3 +113,14 @@ stuck hub again, and requalifying a station would have done it once more. Nothin
 4. **Today's hub.** Until this is built, `esp32c3-a` stays on the port that wedges the hub
    (`1-1.2` port 2). Move it to `1-1.2.4` port 4 now, as `esp32.yaml`'s note says, or keep it
    there as the bench's test case for step 6?
+
+## 8. Answers (Dec 20 2026)
+
+1. **The name:** "equipment".
+2. **Inferred quarantine:** configurable, with sane defaults. D82 has
+   `health.equipment_min_stations` (default 2) and `health.equipment_window` (default `10m`).
+3. **Order:** after M7.
+4. **Today's hub:** undecided. The maintainer restarted the hub on Dec 20, and every port
+   enumerated again, port 2 included. `esp32c3-a` stays where it is for now. After the restart,
+   `nrf52840dk-b`'s J-Link came up as `1366:0101` (no virtual COM port), and its first
+   requalify failed. The second passed all three cycles.
