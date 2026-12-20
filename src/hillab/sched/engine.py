@@ -701,7 +701,8 @@ class Engine:
         rec = TestRecord(
             test_id=f"{p.plan.name}/{js.job.test_id}",
             job_id=js.job_id,
-            attempt=1,
+            # the attempt that never ran: after any that did, so their records stay
+            attempt=len(js.attempts) + 1,
             run_id=p.run.run_id,
             variant=js.job.variant,
             provider=js.job.provider,

@@ -30,6 +30,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A retry that ends unschedulable (no worker connected, say) no longer replaces the job's
+  earlier attempt. Its record was always written as attempt 1, so when a worker died mid-job,
+  the retry's `no_worker` record overwrote the first attempt's `agent_error` and `hillab
+  history` showed one try (#63).
 - An image with no RTT console that runs on a station whose console is `rtt` is now
   `no_rtt_block`, with a message saying the image needs an RTT console, in a new diagnosis
   scope, `image`. It used to be `console_silent` and count against the board. The job is still
