@@ -24,12 +24,18 @@ class CanaryResult:
 def run_canary(station: Station, workdir: Path, inventory_root: Path | None = None) -> CanaryResult:
     """Power-cycle, flash ``canary.image`` on the ``dut`` (or only) device, expect ``canary.expect``."""
     t0 = time.monotonic()
-    if station.canary is None:
-        return CanaryResult(True, "no canary configured", 0.0)
     if station.agent is not None:  # the agent has the image and the board
         from hillab.remote.client import remote_canary
 
         return CanaryResult(*remote_canary(station, workdir))
+    from hillab.station.presence import missing, usb_serials
+
+    if gone := missing(station, usb_serials()):  # no verdict on a board that isn't there
+        return CanaryResult(
+            False, f"board not on USB: {', '.join(gone)}", time.monotonic() - t0, "device_gone"
+        )
+    if station.canary is None:
+        return CanaryResult(True, "no canary configured", 0.0)
     image_path = Path(station.canary.image)
     if not image_path.is_absolute():
         image_path = (inventory_root or station.source_dir) / image_path

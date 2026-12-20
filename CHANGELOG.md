@@ -30,6 +30,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A board that drops off USB while its station is idle (its probe didn't come back after a
+  flash, a cable came loose) makes the station `suspect` within about 15 seconds. It used to
+  stay `ready` until a job tried to use it. Its canary returns it once the board is back, and
+  a canary on a board that isn't there is `device_gone`, not a failure. Probes are checked by
+  USB serial number on Linux.
 - A probe pulled mid-test under an `rtt` console is `device_gone`, a station fault: the attempt
   is `broken` and the station suspect until its canary passes. It used to read as a silent
   console and count against the board, which two pulls quarantined.

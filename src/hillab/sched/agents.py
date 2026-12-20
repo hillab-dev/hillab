@@ -289,6 +289,8 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
         a.last_seen = now
         back = a.lost
         a.lost = False
+        absent = {str(k): str(v) for k, v in (body.get("absent") or {}).items() if k in a.stations}
+    boards_gone(dm, absent)
     if report_equipment:
         from hillab.sched.equipment import reported
 
@@ -392,12 +394,45 @@ def reachable(dm: Daemon, sid: str) -> bool:
     return a is None or a.link() == "ok"
 
 
+def boards_gone(dm: Daemon, absent: dict[str, str]) -> None:
+    """Idle stations whose board is off the USB bus (an agent's report, or this host's): suspect
+    now, not when a job finds out. Their canary returns them once the board is back."""
+    if dm.stations is None:
+        return
+    for sid, what in absent.items():
+        i = dm.stations.info.get(sid)
+        if i is None or i.state != "ready" or i.owner is not None:
+            continue
+        log.warning("station %s: its board isn't on USB (%s): suspect", sid, what)
+        dm.stations.report_device_gone(sid, f"board not on USB: {what}")
+
+
+_local_absence: dict[int, Any] = {}
+
+
+def _watch_local_boards(dm: Daemon) -> None:
+    """The boards of stations the coordinator serves itself, as an agent's report says."""
+    if dm.inventory is None or dm.stations is None:
+        return
+    from hillab.station.presence import Absence
+
+    local = [s for s in dm.inventory.stations if s.agent is None]
+    if not local:
+        return
+    absence = _local_absence.setdefault(id(dm), Absence())
+    busy = {sid for sid, i in dm.stations.info.items() if i.owner is not None}
+    boards_gone(dm, absence.check(local, busy))
+
+
 def watch(dm: Daemon) -> None:
     """D19: an agent silent for protocol.LOST_S makes its free stations suspect."""
     from hillab.sched.equipment import watch_local
 
+    n = 0
     while not dm.stop_event.wait(1.0):
         watch_local(dm)  # the hubs of stations served here: no agent reports them
+        if (n := n + 1) % 5 == 0:
+            _watch_local_boards(dm)  # and their boards, every 5 s
         for a in list(dm.agents.values()):
             if a.lost or a.link() == "ok":
                 continue

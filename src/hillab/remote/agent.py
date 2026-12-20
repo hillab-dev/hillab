@@ -109,6 +109,9 @@ class Agent:
         self.lost_s = lost_s
         self.leases: dict[str, AgentSession] = {}
         self._closing: set[str] = set()  # stations whose lease is being torn down
+        from hillab.station.presence import Absence
+
+        self._absence = Absence()  # idle boards off the USB bus
         self._lock = threading.Lock()
         self._stop = threading.Event()
         # set by the service's signal handler on SIGTERM, before in-flight requests finish
@@ -153,6 +156,9 @@ class Agent:
             "busy": self.busy(),
             "profile": self.profile(),
             "equipment": self.equipment(),
+            # idle stations whose board has been off the USB bus a while: the coordinator
+            # makes them suspect rather than wait for a job to find out
+            "absent": self.absent(),
             # a worker (decision 0011): the systems it builds, the work dirs it holds
             # a worker (decision 0015): the jobs it takes, besides builds
             **(
@@ -173,6 +179,14 @@ class Agent:
                 else {}
             ),
         }
+
+    def absent(self) -> dict[str, str]:
+        try:
+            busy = {lz.station.qualified_id for lz in list(self.leases.values())}
+            busy |= set(self._closing) | set(self.busy())
+            return self._absence.check(self.inventory.stations, busy)
+        except Exception:  # pragma: no cover - a check that can't run says nothing
+            return {}
 
     def equipment(self) -> list[dict[str, Any]]:
         """The shared equipment its stations depend on (decision 0039), from their drivers'
