@@ -286,7 +286,10 @@ and attaches again after every flash, reset and power cycle. Output written befo
 stays in the channel's buffer. It lets go of the probe while the board is off and while a flash
 driver on the same probe runs. A probe that disappears mid-test (pulled, or its USB died) is
 `device_gone`, a station fault: the attempt is `broken`, and the station is suspect until its
-canary passes.
+canary passes. An image with no RTT at all (built for a UART console) is `no_rtt_block`: the
+console never found a control block in the running firmware. The job is retried on another
+station and nothing counts against this one, but only images built with an RTT console can run
+on it.
 
 J-Link probes need SEGGER's J-Link software, which pyOCD reaches through `pylink-square` (pyOCD
 installs it). J-Link software V10 or later needs pyOCD 0.47 or later, which `hillab[hardware]`

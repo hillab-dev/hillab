@@ -256,3 +256,46 @@ def test_no_control_block_anywhere_raises_the_first_error(monkeypatch):
     monkeypatch.setattr(Block, "at", None)
     with pytest.raises(RuntimeError, match="Control block not found"):
         rtt.find_control_block(Target(), Block)
+
+
+def test_an_image_with_no_rtt_says_so_and_spares_the_board(chip):
+    """Dec 20 on the Pi: images built for a UART console ran on the RTT station and were
+    `console_silent`, counted against the board. No control block the whole wait: the image's."""
+    from hillab.records.models import scope_of
+    from hillab.station.drivers.base import ExpectTimeout
+    from hillab.testkit.diagnosers import diagnose_exception
+
+    chip.running.clear()  # firmware with no RTT: never a control block
+    con = RttConsole(target="nrf52840").open()
+    try:
+        with pytest.raises(DriverError, match="no RTT control block") as info:
+            con.expect("Booting Zephyr", timeout=0.3)
+        assert info.value.code == "no_rtt_block"
+        d = diagnose_exception(info.value, "run", "run", console_ever_spoke=False)
+        assert (d.code, d.kind, d.scope) == ("no_rtt_block", "station", "image")
+        assert scope_of("no_rtt_block") == "image"
+        # firmware with RTT that says nothing is still a silent console
+        chip.running.set()
+        with pytest.raises(ExpectTimeout):
+            con.expect("Booting Zephyr", timeout=0.3)
+    finally:
+        con.close()
+
+
+def test_an_image_fault_does_not_count_against_the_board(tmp_path):
+    from hillab.records.models import DiagnosisRecord, TestRecord
+    from hillab.sched.stations import StationBook
+
+    book = StationBook(None, tmp_path / "locks")
+    book.add("l/a")
+    rec = TestRecord(
+        test_id="t",
+        job_id="j",
+        run_id="r",
+        started_at="2026-12-20T00:00:00Z",
+        status="broken",
+        diagnoses=[DiagnosisRecord(code="no_rtt_block", kind="station", message="x")],
+    )
+    assert book.acquire("l/a", "j", lease=True)
+    book.report_job("l/a", rec, True)
+    assert book.health("l/a") == 0.0

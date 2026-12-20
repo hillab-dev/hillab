@@ -491,7 +491,7 @@ def charge(book: EquipmentBook, stations: Any, record: Any, leased: list[Any]) -
                 continue
             if d.equipment:
                 book.fault(d.equipment, d.code, sid, record.job_id)
-            elif d.scope not in ("link", "equipment") and (pid := book.gone_near(sid)):
+            elif d.scope not in ("link", "equipment", "image") and (pid := book.gone_near(sid)):
                 # the hub went at the same time: its fault (already charged as hub_gone)
                 gone.add(id(d))
                 d.equipment, d.scope = pid, "equipment"
@@ -516,7 +516,9 @@ def charge(book: EquipmentBook, stations: Any, record: Any, leased: list[Any]) -
                 for f in behind:
                     if f.sid != sid:
                         stations.forgive(f.sid, f.health, f.jobs_seen, f"{f.code} charged to {pid}")
-        own = [d for d in faults if not d.equipment and d.scope not in ("link", "equipment")]
+        own = [
+            d for d in faults if not d.equipment and d.scope not in ("link", "equipment", "image")
+        ]
         if own and (i := stations.info.get(sid)) is not None:
             # kept a while: if its hub turns out to have gone just now, it's forgiven
             book.station_fault(sid, own[0].code, "job", i.health, i.jobs_seen + 1)

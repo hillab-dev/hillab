@@ -18,7 +18,7 @@ DiagnosisKind = Literal["station", "code", "test", "info"]
 # What a station-kind diagnosis is about (decision 0024, section 4): the device, what connects it
 # (hub, cable, host, tools), the way to its agent, or shared equipment it depends on (decision
 # 0039, named in ``equipment``). Link and equipment faults don't count against the board.
-DiagnosisScope = Literal["board", "bench", "link", "equipment"]
+DiagnosisScope = Literal["board", "bench", "link", "equipment", "image"]
 BOARD_CODES = frozenset(
     {
         "flash_failed",
@@ -35,12 +35,17 @@ BOARD_CODES = frozenset(
     }
 )
 LINK_CODES = frozenset({"agent_unreachable", "agent_stopping"})
+# The image doesn't fit the station (an RTT console, and no RTT in the firmware): retried on
+# another station, and not counted against this one's board.
+IMAGE_CODES = frozenset({"no_rtt_block"})
 
 
 def scope_of(code: str) -> DiagnosisScope:
     """A station diagnosis's scope from its code; codes not known here are the bench's."""
     if code in LINK_CODES:
         return "link"
+    if code in IMAGE_CODES:
+        return "image"
     return "board" if code in BOARD_CODES else "bench"
 
 

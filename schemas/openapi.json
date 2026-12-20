@@ -593,7 +593,8 @@
                   "board",
                   "bench",
                   "link",
-                  "equipment"
+                  "equipment",
+                  "image"
                 ],
                 "type": "string"
               },

@@ -30,6 +30,8 @@ STATION_CODES: dict[str, tuple[str, str]] = {
     "hub_stuck": ("hub_stuck", "station"),
     "hub_failed": ("hub_failed", "station"),
     "console_open_failed": ("console_open_failed", "station"),
+    # an RTT console that never found RTT in the firmware: the image doesn't fit the station
+    "no_rtt_block": ("no_rtt_block", "station"),
     "tool_missing": ("tool_missing", "station"),
     "tool_timeout": ("tool_timeout", "station"),
     "lease_revoked": ("lease_revoked", "station"),
