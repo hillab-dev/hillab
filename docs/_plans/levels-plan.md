@@ -246,3 +246,5 @@ Added by the review fixes (also marked "Not yet verified" on the pages):
 - `level-3-desk-bench.md`: the macOS Application Firewall rule.
 - `level-5-team-lab.md`: "Break it on purpose": a fork PR's hardware jobs wait for `hillab approve <sha>`.
 - `platform-support.md`: `lab lease` and `lab power` on macOS and Windows, and `status` and `logs` on Windows, are Unknown.
+
+Verified after the merge (2026-12-20, Apple-silicon MacBook, macOS 27.2.1, a throwaway coordinator on 127.0.0.1:18470 with fake stations; the shared lab was not touched): the launchd plist and `run-agent.sh` in Level 3. `launchctl bootstrap` loaded the plist, the agent registered, a killed agent was restarted by launchd and registered again, and `caffeinate -s` held a PreventSystemSleep assertion for the agent while on AC power. Still open: a reboot with automatic login, a long idle stretch, a Mac mini, a real board. The plist ran with `HILLAB_HOME` set in the script to keep the test's state out of the real home; the doc's script doesn't set it.
