@@ -332,6 +332,7 @@ def audit_kinds(home) -> list[str]:
     ]
 
 
+@pytest.mark.plugin("audit")
 def test_forget_drops_a_gone_stations_row_offline(home):
     from hillab.cli.common import read_index
     from hillab.sched.state import SchedState
