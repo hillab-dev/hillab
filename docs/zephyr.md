@@ -114,9 +114,11 @@ devices:
     console: { driver: serial, port: usb:001050012345 }
 ```
 
-The console is usually the board's UART over USB. For firmware that logs over RTT instead
-(`-S rtt-console` with `CONFIG_UART_CONSOLE=n`), the `rtt` console reads it through the debug
-probe; it's experimental and has run only on the nRF52840 DK. The
+The console is usually the board's UART over USB. For firmware that logs over RTT instead, the
+`rtt` console reads it through the debug probe. The `rtt-console` snippet moves the console to
+RTT but leaves the shell on the UART: for a shell over RTT, also set
+`CONFIG_SHELL_BACKEND_RTT=y`, `CONFIG_SHELL_BACKEND_SERIAL=n` and `CONFIG_UART_CONSOLE=n`
+([`rtt`](inventory-format.md#rtt) lists what it needs). The
 [inventory format](inventory-format.md) lists every driver's settings, and the
 [bench guide](bench-guide.md) covers installing nrfutil, J-Link, pyOCD and probe-rs.
 

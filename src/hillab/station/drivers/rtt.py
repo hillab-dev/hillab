@@ -100,8 +100,7 @@ class _Link:
 class RttConsole(Console):
     name = "rtt"
     slot = "console"
-    maturity = "experimental"
-    experimental_because = "run on the reference bench's nRF52840 DK only"
+    maturity = "proven"  # the reference bench's nRF52840 DK, nRF5340 DK and FRDM-MCXA153
 
     def __init__(
         self,
