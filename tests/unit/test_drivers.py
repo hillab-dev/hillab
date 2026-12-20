@@ -384,7 +384,16 @@ def test_station_lock_across_processes(tmp_path):
     finally:
         p.kill()
         p.wait()
-    StationLock(tmp_path, "x").acquire().release()
+    # Windows frees a killed process's locks soon after it exits, not always by then
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            StationLock(tmp_path, "x").acquire().release()
+            break
+        except StationBusy:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.05)
 
 
 @pytest.mark.posix_only
