@@ -79,8 +79,8 @@ to `.github/workflows/hil.yml` in your repo. Then, in the repo's settings, add a
               HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}
     ```
 
-To run the same HIL Lab version every time, pin it: `uvx hillab@0.17.0 submit`, or
-`pip install hillab==0.17.0`.
+To run the same HIL Lab version every time, pin it: `uvx hillab@0.18.1 submit`, or
+`pip install hillab==0.18.1`. Use the version your coordinator runs.
 
 The job doesn't check out the code. `hillab submit` reads the repo, ref and commit from the
 variables GitHub Actions sets, and the coordinator fetches the commit.
@@ -223,7 +223,7 @@ Some things are always up to the coordinator, whatever the caller asks for.
 The coordinator decides whether the commit is trusted. A commit on one of the repo's branches
 or tags is trusted. Any other commit, such as the head of a pull request from a fork, is
 untrusted. It waits for a maintainer's approval just as a fork PR does, and the command exits
-with 2. A token can't make fork code trusted.
+with 4. A token can't make fork code trusted.
 
 The run is recorded with event `submit`, as submitted by the token or person that called it.
 

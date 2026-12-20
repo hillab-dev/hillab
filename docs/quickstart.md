@@ -1,102 +1,148 @@
-# Quickstart
+# Level 1: Try it, no hardware
 
-This guide takes a project from zero to a test passing on a real board, then sets it up to run
-on every push. Pick your platform in the tabs below; the steps after them are the same for all
-three.
+This is the first of five [levels](levels.md). You start with a laptop and a git repository.
+You finish with a passing `hillab run --only emulated` and a report to open, all without a
+board. The test runs in an emulator on the same machine, and no daemon is involved.
 
-## Before you start
+```text
+your laptop
+  ├─ hillab run          the plan and the scheduler, in one process
+  ├─ build               west, idf.py or kas
+  └─ test, emulated      QEMU on this machine
+```
 
-Hardware tests are best on **Linux**. On macOS, builds and emulated tests work, but boards
-plugged into a Mac have had little testing; see [macOS](macos.md). A Windows PC can serve its
-boards to a coordinator on Linux or macOS; see [Windows](windows.md). You also need your project
-in a git repository, and either
-[uv](https://docs.astral.sh/uv/getting-started/installation/), which fetches a suitable Python
-itself, or pipx with Python 3.11 or newer.
+How long it takes depends mostly on installing the toolchain; HIL Lab itself installs in
+seconds. A Yocto first build takes hours (later builds take minutes). Nothing else on this
+page has a measured time.
+
+## What you need
+
+- **A laptop** running Linux, macOS or Windows 11. What each can do is in
+  [platform support](platform-support.md#level-1).
+- **Your project in a git repository.**
+- **uv**, which fetches a suitable Python itself ([install uv](https://docs.astral.sh/uv/getting-started/installation/)),
+  or pipx with Python 3.11 or newer.
+- **A toolchain for your target.** Pick your target in the steps below.
+
+Which targets can run without a board:
+
+| Target | Without hardware | Needs |
+| --- | --- | --- |
+| Zephyr | A run in QEMU (`qemu_cortex_m3`) | A Zephyr workspace and SDK; QEMU |
+| ESP-IDF | None. There is no emulated run. You can build only, with `hillab run --builds-only`, and test on a board at [Level 2](level-2-first-board.md) | ESP-IDF v6.1, on Linux or macOS |
+| Yocto | A run in QEMU | Linux with Docker or Podman |
+
+## Steps
+
+### 1. Install HIL Lab
+
+=== "Linux"
+
+    ```sh
+    uv tool install hillab
+    ```
+
+=== "macOS"
+
+    ```sh
+    uv tool install hillab
+    ```
+
+=== "Windows"
+
+    `hillab run` refuses to run on native Windows. It prints:
+
+    ```text
+    hillab run (a local run) runs on Linux or macOS; on Windows, use WSL or a container. Here, HIL Lab runs the agent (hillab agent, without --builds, --runs or --sandbox) and the client commands with --url.
+    ```
+
+    So Level 1 on Windows means WSL2. Open a WSL2 Ubuntu shell and follow the Linux tabs
+    inside it.
+
+    ```sh
+    uv tool install hillab
+    ```
+
+    !!! warning "Windows: not yet verified"
+
+        WSL2 isn't a path anyone has run end to end. These steps are unverified on Windows:
+
+        - Installing WSL2 (`wsl --install -d Ubuntu`) and then following the Linux tabs inside it.
+        - Reaching a green `hillab run --only emulated` inside WSL2.
+        - Opening the report, which sits in WSL2's filesystem, from a Windows browser.
+        - Docker Desktop on Windows: `hillab run` refuses before it looks for a container engine.
+
+        What is verified on Windows is the agent and the client commands; see
+        [Windows](windows.md).
+
+`uv tool install hillab` puts `hillab` and `hil` in `~/.local/bin`. The base install is enough
+here. [Install HIL Lab](install.md) covers extras and pinning a version per project.
+
+### 2. Install the toolchain and an emulator
 
 === "Zephyr"
 
-    You need:
+    You need a [Zephyr workspace and SDK](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)
+    and Python 3.12 or newer, which Zephyr requires. If
+    `west build -b qemu_cortex_m3 samples/hello_world` works, you're set. HIL Lab finds `west`
+    on your `PATH`, so keep your Zephyr virtual environment activated, or see
+    [Install HIL Lab](install.md) for the alternatives.
 
-    - **A working [Zephyr workspace and SDK](https://docs.zephyrproject.org/latest/develop/getting_started/index.html)**,
-      and Python 3.12 or newer, which Zephyr requires. If
-      `west build -b <your board> samples/hello_world` works, you're set.
-    - **Your app.** No app handy? Copy `zephyr/samples/hello_world` into a new git repo.
-    - **A board on USB.** An nRF52840 DK works (it also needs
-      [nrfutil](https://www.nordicsemi.com/Products/Development-tools/nRF-Util) with its
-      `device` command, and SEGGER J-Link), and so does an ESP32 DevKitC.
-    - Optional: `qemu-system-arm` and the SDK's Arm toolchain
-      (`west sdk install -t arm-zephyr-eabi`). `hillab init` adds an emulated test on
-      `qemu_cortex_m3` whatever your board is. Without these, delete that test's `emu` variant
-      from `hillab.yaml`, or it fails the gate.
+    === "Linux"
 
-    Plan on under an hour, most of it spent on the first build.
+        The Zephyr SDK ships QEMU for Linux. Install the Arm toolchain with
+        `west sdk install -t arm-zephyr-eabi`.
+
+    === "macOS"
+
+        The SDK has no macOS QEMU, so install it with Homebrew. HIL Lab finds `qemu-system-*`
+        on `PATH`.
+
+        ```sh
+        brew install qemu
+        west sdk install -t arm-zephyr-eabi
+        ```
+
+    === "Windows"
+
+        Do this inside WSL2, as on Linux. See the warning above.
+
+    No app handy? Copy `zephyr/samples/hello_world` into a new git repository.
 
 === "ESP-IDF"
 
-    You need:
+    Install **ESP-IDF v6.1** by following
+    [Espressif's guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/),
+    for example into `~/esp/esp-idf` with `./install.sh esp32c3`. HIL Lab finds it through
+    `$IDF_PATH` or at `~/esp/esp-idf`, and sets up its environment itself, so you don't need to
+    source `export.sh`. This works on Linux and macOS, not on native Windows.
 
-    - **ESP-IDF v6.1**, installed by following
-      [Espressif's guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/),
-      for example into `~/esp/esp-idf` with `./install.sh esp32c3`. HIL Lab finds it through
-      `$IDF_PATH` or at `~/esp/esp-idf`, and sets up its environment itself, so you don't need to
-      source `export.sh`.
-    - **Your project.** No project handy? Clone
-      [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf).
-    - **An ESP32 board on USB**, such as an ESP32-C3 DevKitC.
-
-    Plan on under an hour, most of it spent on the first build.
+    No project handy? Clone
+    [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf).
 
 === "Yocto"
 
-    You need:
+    You need a **Linux machine with Docker or Podman**. HIL Lab runs kas in its container
+    image, so you don't install kas or Yocto's host tools. Leave plenty of disk space: a Yocto
+    build uses tens of gigabytes. On macOS, and on Windows with Docker Desktop, the run fails
+    its host-OS requirement: there is no green Yocto run on either.
 
-    - **A Linux machine with Docker or Podman.** HIL Lab runs kas in its container image, so you
-      don't install kas or Yocto's host tools yourself. Leave plenty of disk space: a Yocto build
-      uses tens of gigabytes.
-    - **Time for the first build.** It takes hours. Later builds reuse the downloads and sstate
-      and take minutes.
-    - **No board, to start.** The example's tests boot the image in QEMU. Adding a Linux board,
-      such as NXP's FRDM-IMX93, comes after; see [Yocto and embedded Linux](linux-boards.md).
-
-A USB hub that can switch power per port is optional for every platform. It lets HIL Lab
-power-cycle a board instead of only resetting it; see
-[USB hub power switching](bench-guide.md#usb-hub-power-switching). The [bench guide](bench-guide.md)
-covers tool installs, USB permissions and common pitfalls.
-
-## Install HIL Lab
-
-=== "uv"
-
-    ```sh
-    uv tool install "hillab[hardware]"
-    ```
-
-=== "pip"
-
-    ```sh
-    pipx install "hillab[hardware]"
-    ```
-
-The `hardware` extra brings esptool, pyOCD and the GPIO and meter libraries a bench host uses.
-For Zephyr, keep your Zephyr virtual environment activated so HIL Lab can find `west`, or
-install HIL Lab into it instead. [Install HIL Lab](install.md) covers that, other extras, and
-pinning a version per project.
-
-## Scaffold your project
+### 3. Scaffold the project
 
 === "Zephyr"
-
-    Plug the board in first, because on Linux `init` looks for it.
 
     ```sh
     cd your-zephyr-app
     export ZEPHYR_BASE=~/zephyrproject/zephyr   # only if the app lives outside your west workspace
-    hillab init --board nrf52840dk/nrf52840     # or esp32c3_devkitc/esp32c3, esp32s3_devkitc/esp32s3/procpu, ...
+    hillab init
     ```
 
-=== "ESP-IDF"
+    `init` writes `hillab.yaml`, a first test in `tests/hil/smoke.py` and an inventory in
+    `lab/stations.yaml`. It scaffolds for an nRF52840 DK unless you pass `--board`, but you
+    don't need that board: the emulated test runs on `qemu_cortex_m3` whatever the board is.
+    Ignore `lab/stations.yaml` for now. [Level 2](level-2-first-board.md) fills it in.
 
-    Plug the board in first, because on Linux `init` looks for it.
+=== "ESP-IDF"
 
     ```sh
     cd your-esp-idf-project
@@ -124,42 +170,95 @@ pinning a version per project.
     FRDM-IMX93, which needs NXP's EULA accepted on the build machine; until you add that board,
     run only the QEMU tests, as below.
 
-For Zephyr and ESP-IDF, `init` writes the plan, `hillab.yaml`, a first hardware test in
-`tests/hil/smoke.py`, and your bench's inventory in `lab/stations.yaml`. On Linux it fills the
-inventory in from the boards it found on USB: the probe serial, a stable console port and, on a
-switchable hub, the hub port. Elsewhere it writes a template with `CHANGE-ME` values to fill
-in. The test uses HIL Lab's test kit; you can write the next ones with pytest, as [writing a
-hardware test](writing-tests.md) shows.
+## The plan it wrote
 
-The plan belongs to the project and never names a specific board or serial port. The inventory
-in `lab/` belongs to whoever runs the hardware. [How HIL Lab works](concepts.md) explains why
-they're kept apart.
+=== "Zephyr"
 
-## Check the plan and the lab
+    `hillab init` writes this `hillab.yaml` (the name and `toolchain` follow your directory
+    and the SDK it finds):
+
+    ```yaml
+    schema_version: "1"
+    name: your-zephyr-app
+
+    defaults:
+      toolchain: "zephyr-sdk@1.0.1"
+      timeout: 10m
+
+    builds:
+      - id: app
+        source: .
+        targets: [nrf52840dk/nrf52840, qemu_cortex_m3]
+
+    tests:
+      - id: smoke
+        build: app
+        runner: hillab
+        entry: tests/hil/smoke.py:test
+        variants:
+          emu: { provider: qemu, target: qemu_cortex_m3 }
+          hw:
+            provider: lab
+            requires: { board: nrf52840dk }
+
+    gates:
+      - id: must-pass
+        tests: [smoke]
+        rule: passed
+
+    events:
+      push:
+        branches: [main]
+      manual: {}
+    ```
+
+    The test has two variants. `emu` runs in QEMU and is the one you run now. `hw` asks the lab
+    for an nRF52840 DK, which you don't have yet, so you select only the emulated variant with
+    `--only emulated`. [How HIL Lab works](concepts.md) explains why the plan never names a
+    specific board.
+
+=== "ESP-IDF"
+
+    `init` writes a plan with an `esp-idf` build for your chip and a hardware variant
+    (`hw: { provider: lab }`) of the smoke test. It has no emulated variant. See the
+    [ESP-IDF page](esp-idf.md) for the plan.
+
+=== "Yocto"
+
+    The example's `hillab.yaml` has a QEMU variant for the ptests and the `oeqa` tests. See
+    [Yocto and embedded Linux](linux-boards.md).
+
+Validate it:
 
 ```sh
 hillab check            # validates the plan and prints the job graph for each event
-hillab lab check        # runs driver self-checks, then power-cycles each board and flashes its canary
 ```
 
-If something is missing, such as a tool, a USB permission or the framework, both commands say
-what it is and how to fix it. With no board yet, skip `hillab lab check`.
+With no board, `hillab check` still prints the hardware job and says why it can't run, for
+example `can't run on any station: ... runner nrfutil needs nrfutil on PATH`. That's expected
+at this level. It ends with `plan ok` when the plan itself is sound. Skip `hillab lab check`;
+it needs a board.
 
-## Run it
+## Verify
 
 === "Zephyr"
 
     ```sh
-    hillab run                       # everything: builds, QEMU and hardware
-    hillab run --only hardware       # just the boards
+    hillab run --only emulated
     ```
+
+    `--only emulated` runs the build and the QEMU test and leaves out the board's job. The
+    gate `must-pass` then sees only the jobs you selected. You see `PASS` for the build and for
+    `smoke:emu`, then `gate must-pass: passed`.
 
 === "ESP-IDF"
 
     ```sh
-    hillab run                       # build, flash and test on the board
-    hillab run --test smoke          # one test
+    hillab run --builds-only
     ```
+
+    This builds for your chip and runs no test. A green test run needs a board: go to
+    [Level 2](level-2-first-board.md).
 
 === "Yocto"
 
@@ -167,14 +266,7 @@ what it is and how to fix it. With no board yet, skip `hillab lab check`.
     hillab run --only emulated       # build the QEMU image and boot it for ptest and oeqa
     ```
 
-Then open the report:
-
-```sh
-hillab report && xdg-open ~/.local/share/hillab/report/index.html
-```
-
-The first run takes a while because of the builds. The report shows each test, its
-console log, its measurements and which board it ran on.
+    The first build takes hours. Later builds reuse the downloads and sstate and take minutes.
 
 `hillab run` exits with:
 
@@ -185,46 +277,47 @@ console log, its measurements and which board it ran on.
 | `3` | Incomplete: the only failures were the lab's, so the run proves nothing either way |
 | `2` | Usage or plan error; the run never started |
 
-## Run on every push
+Then generate the report. `hillab report` prints where it wrote it, so you can open it with
+your own tools, or use the command for your system:
 
-Add your repo to `~/.local/share/hillab/config.yaml`:
+=== "Linux"
 
-```yaml
-repos:
-  - url: git@github.com:you/your-app.git
-    poll_interval: 60s
-```
+    ```sh
+    hillab report && xdg-open ~/.local/share/hillab/report/index.html
+    ```
 
-Then start the daemon:
+=== "macOS"
 
-```sh
-hillab daemon                    # queue, scheduler, repo poller and health checks
-hillab status                    # the queue, the stations and recent runs
-```
+    On a Mac, HIL Lab keeps its data in the same XDG location.
 
-The daemon polls the repo, so the bench needs no inbound access. While it runs, `hillab run`
-hands work to it and streams the output, so CI and people never fight over a board. To keep it
-running after you log out, use the systemd unit in the
-[bench guide](bench-guide.md#run-the-daemon-as-a-service).
+    ```sh
+    hillab report && open ~/.local/share/hillab/report/index.html
+    ```
 
-## Add a second board and a canary
+=== "Windows"
 
-With two boards of the same kind, a lab failure (an unplugged board, a failed flash, a console
-that goes silent) is retried on the other one instead of failing your run. Give each station a
-canary: a known-good image, and the banner it prints. HIL Lab flashes it to check a board it
-suspects, so it can tell a broken board from broken code. The Zephyr demo shows
-[how to set one up](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md),
-and [Yocto and embedded Linux](linux-boards.md) covers canaries for Linux boards.
+    Inside WSL2, run `hillab report` and open the file it prints from your Windows browser.
+    Reaching that path from Windows is covered by the warning above.
 
-## Next steps
+The report shows each test, its console log, its measurements and where it ran.
 
-- [Write hardware tests](writing-tests.md) with measurements, limits and fixtures.
-- Read the page for your platform: [Zephyr](zephyr.md), [ESP-IDF](esp-idf.md) or
-  [Yocto and embedded Linux](linux-boards.md). [Platforms](platforms.md) compares them.
-- [Run from your existing CI](ci-submit.md) with `hillab submit`, or post commit statuses and
-  a PR comment straight from the daemon ([running a lab](operating.md)).
-- Before running pull requests from forks, read [security](security.md).
-- Look at a complete example:
-  [zephyr-hil-demo](https://github.com/hillab-dev/hillab/tree/main/examples/zephyr-hil-demo),
-  [esp-idf-demo](https://github.com/hillab-dev/hillab/tree/main/examples/esp-idf-demo) or
-  [yocto-qemu](https://github.com/hillab-dev/hillab/tree/main/examples/yocto-qemu).
+## Pitfalls
+
+- **`no plan at hillab.yaml; run 'hillab init' to create one`**: you're not in the project's
+  directory, or you haven't run `hillab init`.
+- **A Windows refusal** (the text above) means you ran `hillab run` natively. Use WSL2.
+- **The run fails its `hw` variant, or a gate wants a board**: you left out `--only emulated`.
+  Without it, `hillab run` also wants the board.
+- **The emulated test can't start on a Mac**: install QEMU with `brew install qemu`. HIL Lab
+  looks for `qemu-system-*` on `PATH`; `HILLAB_QEMU_BIN` overrides which binary it uses.
+- **`west` isn't found**: keep your Zephyr virtual environment activated so HIL Lab finds it.
+  Set `ZEPHYR_BASE` if the app lives outside the west workspace.
+- **ESP-IDF isn't found**: set `IDF_PATH`, or install it at `~/esp/esp-idf`. HIL Lab looks for
+  ESP-IDF on Linux and macOS only.
+
+## Next: add a board
+
+You have a green run with no hardware. [Level 2: Add your first board](level-2-first-board.md)
+plugs one board into this laptop and runs the `hw` variant. After that,
+[Level 3](level-3-desk-bench.md) moves the boards to a bench host that stays on. The whole map
+is on [Your path](levels.md).

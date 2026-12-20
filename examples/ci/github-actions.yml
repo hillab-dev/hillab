@@ -17,11 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      # uvx runs HIL Lab without installing it; pin a version with `uvx hillab@0.17.0 submit`.
+      # uvx runs HIL Lab without installing it; pin a version with `uvx hillab@0.18.1 submit`.
       # With pip instead: actions/setup-python, then `pip install hillab` and `hillab submit`.
       - uses: astral-sh/setup-uv@v5
       # The coordinator fetches the commit itself (GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA):
-      # no checkout needed here. Exit code: 0 passed, 1 failed, 2 broken, 3 timed out.
+      # no checkout needed here. Exit code: 0 passed, 1 failed, 2 error or usage, 3 incomplete, 4 no result yet.
       - run: uvx hillab submit --timeout 60m
         env:
           HILLAB_URL: ${{ vars.HILLAB_URL }}

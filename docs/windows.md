@@ -2,7 +2,7 @@
 
 A Windows 11 PC can be a bench host: it runs `hillab agent` for the boards plugged into it, and
 the CLI's client commands (`hillab login`, `submit`, `status`, `logs` and the rest) against a
-coordinator. The coordinator, workers, builds, sandboxes and simulation need Linux or macOS. On
+coordinator. `hillab run`, a local run, stops entirely on Windows. See [platform support](platform-support.md) and [Level 3](level-3-desk-bench.md) for the layout. The coordinator, workers, builds, sandboxes and simulation need Linux or macOS. On
 Windows those commands stop and tell you to use WSL or a container.
 
 CI runs the agent-side tests on Windows: the drivers, serial ports, placement, station locks and

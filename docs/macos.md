@@ -2,7 +2,10 @@
 
 A Mac works well as a coordinator and can serve as a bench host, with the gaps listed below.
 Linux is the reference platform, and [building a bench](bench-guide.md) targets a Raspberry Pi.
-CI runs the whole test suite on macOS.
+CI runs the whole test suite on macOS nightly (when main changed), on every release, and on
+dependency changes or PRs labelled `macos`; it doesn't gate merges. Simulation and sandboxes
+need a container runtime on a Mac. See [platform support](platform-support.md) and the
+[levels](levels.md) for what has been verified.
 
 ## What has been tested
 

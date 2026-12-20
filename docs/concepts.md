@@ -2,7 +2,7 @@
 
 This page introduces the ideas the rest of the documentation builds on. Read it once before
 setting up a lab or writing a plan. To get a first test running, the [quickstart](quickstart.md)
-is enough. The [glossary](glossary.md) defines every term in one place.
+is enough; [your path](levels.md) shows where to go after it. The [glossary](glossary.md) defines every term in one place.
 
 <div class="diagram-glyphs" aria-hidden="true">
 --8<-- "design/icons/status.svg"

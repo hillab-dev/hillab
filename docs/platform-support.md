@@ -1,0 +1,125 @@
+# Platform support
+
+What runs where. The table is by role and host operating system. Each cell is one status:
+
+| Status | Meaning |
+| --- | --- |
+| **Verified** | A test, a CI job or a recorded run on real hardware exercises it |
+| **Implemented** | The code exists and nothing exercises it, so it may not work |
+| **In progress** | Being built |
+| **Not supported** | It refuses to run, or can't work on that system |
+| **Unknown** | Nobody has tried it |
+
+Statuses are words, not colours, and nothing here is a test result for your machine.
+[Linux](#linux), [macOS](#macos) and [Windows](#windows) have the details.
+
+## Roles by operating system
+
+| Role | Linux | macOS | Windows 11 |
+| --- | --- | --- | --- |
+| Dev machine: `login`, `submit`, `status`, `logs`, `history` | Verified | Verified | Verified. Needs `--url`: there is no local daemon socket on Windows |
+| Dev machine: `lab lease`, `lab flash`, `lab forward`, `lab console` | Verified | Implemented | `lab console`: Implemented. `lab flash` and `lab forward`: Unknown |
+| Local run: `hillab run` | Verified | Verified for the test suite and Zephyr builds. The emulated run: Implemented | Not supported. `hillab run` refuses. Use WSL2 (Unknown) |
+| Coordinator: `hillab daemon` | Verified | Verified | Not supported. Run it on Linux or macOS. WSL2: Unknown |
+| Agent, stations only | Verified | Implemented | Verified |
+| Bench host with boards | Verified | Implemented | Verified on one laptop |
+| Worker: `--builds`, `--runs`, `--sandbox` | Verified | Implemented | Not supported |
+| Builds | Verified for Zephyr, ESP-IDF and Yocto | Verified for Zephyr. ESP-IDF and kas: Unknown | Not supported |
+| Sandboxes | Verified | Unknown | Not supported |
+| Simulation | Verified (network namespaces, `native_sim`, BabbleSim on x86-64) | Not supported natively. In a container on Apple silicon: Verified | Not supported |
+| Instrumented bench: meter, GPIO | Verified (INA219 and gpiod on a Raspberry Pi) | Not supported for gpiod and INA219. PPK2: Unknown. Shelly plug: Implemented | Not supported for gpiod and INA219. PPK2: Unknown. Shelly plug: Verified |
+
+### Verified on
+
+| Role | What it was verified on |
+| --- | --- |
+| Linux, everything | Raspberry Pi 4 on Debian 13, Orange Pi 5, and an x86 Beelink mini PC as bench hosts; CI on Linux with Python 3.11 and 3.13 |
+| macOS, coordinator and client | A MacBook on macOS 27 (Apple silicon) as coordinator, with a Raspberry Pi 4 running `hillab agent`; the test suite in CI on macOS |
+| macOS, Zephyr builds | An nRF52840 DK blinky builds in about 8 s with Zephyr SDK 1.0.1 and Zephyr 4.5 |
+| macOS, USB hub power switching | uhubctl 2.6.0 on an Intel MacBook Pro on macOS 13, with a VIA VL817 hub |
+| Windows 11, agent and client | Windows 11 Pro 25H2 on a Lenovo laptop, with an nRF54L15 DK and an ESP32-C6, against a Linux coordinator; a CI job runs a set of test files on Windows |
+
+The hosts that run as bench hosts are listed above. Raspberry Pi 5, a Mac mini and a Windows
+mini PC as bench hosts are Unknown. The only Windows bench host tried is a laptop.
+
+## Targets by operating system
+
+| Target | Without hardware | Linux | macOS | Windows 11 |
+| --- | --- | --- | --- | --- |
+| Zephyr | `qemu_cortex_m3` | Verified | Implemented (`brew install qemu`) | Not supported natively; WSL2 Unknown |
+| ESP-IDF | No emulated run on any system | Builds: Verified | Builds: Unknown | Not supported |
+| Yocto | QEMU | Implemented | Not supported: the run needs Linux with Docker or Podman | Not supported |
+
+## Python
+
+HIL Lab needs Python 3.11 or newer. Zephyr 4.5 needs 3.12, and CI on macOS and Windows uses
+3.12. On Windows, use Python 3.12 from uv, not the Microsoft Store's. Windows 10 and Windows on ARM
+aren't supported; the code doesn't enforce that, so it is documentation only.
+
+## Rows each level depends on {#level-rows}
+
+Each level guide links to the anchor for its level. A row is only as good as its status:
+where it says Implemented or Unknown, follow the guide's warning.
+
+### Level 1: Try it, no hardware {#level-1}
+
+[Level 1](quickstart.md) depends on:
+
+- **Local run** and **Simulation**, in [Roles by operating system](#roles-by-operating-system).
+- **Zephyr**, **ESP-IDF** and **Yocto** in [Targets by operating system](#targets-by-operating-system).
+
+On Windows, it needs WSL2, which is Unknown.
+
+### Level 2: Add your first board {#level-2}
+
+[Level 2](level-2-first-board.md) depends on:
+
+- **Local run**, and the bench-host and agent rows.
+- Board tools and drivers: see [Linux](#linux), [macOS](#macos) and [Windows](#windows).
+- `hillab init` fills the inventory in from the boards it finds on Linux only. On macOS and
+  Windows it writes a template with `usb:CHANGE-ME` values.
+
+### Level 3: A bench on your desk {#level-3}
+
+[Level 3](level-3-desk-bench.md) depends on:
+
+- **Bench host with boards**, **Agent, stations only** and **Dev machine** (`lab lease`,
+  `lab flash`, `lab forward`, `lab console`).
+- Per-port USB power: Linux with uhubctl is Verified; macOS is Verified on one hub and
+  laptop; Windows is Not supported, so use `power: { driver: none }` or the Shelly plug.
+- A service that keeps the agent running: a systemd unit, a Windows scheduled task. macOS has
+  none documented.
+
+### Level 4: Your bench in CI {#level-4}
+
+[Level 4](level-4-ci.md) depends on:
+
+- **Coordinator**: Linux or macOS.
+- **Dev machine**: `submit`, `status`, `logs`, which are Verified on all three systems.
+
+### Level 5: A team or multi-site lab {#level-5}
+
+[Level 5](level-5-team-lab.md) depends on:
+
+- **Coordinator**, **Worker** and **Sandboxes**. Sandboxes in practice need Linux with
+  Podman or rootless Docker; rootful Docker is refused.
+- **Instrumented bench**, for labs with meters.
+
+## Details by system
+
+### Linux {#linux}
+
+The reference platform. Everything above is Verified here. Board detection in `hillab init`
+works only on Linux. Per-port power uses uhubctl.
+
+### macOS {#macos}
+
+See [macOS](macos.md) for the tested setup. Flashing evidence on a board plugged into a Mac is
+Unknown, and `lab console`, `lab flash` and `lab forward` from a Mac are Implemented. There is no
+documented service for an agent.
+
+### Windows {#windows}
+
+See [Windows](windows.md). A Windows PC can be an agent and a client of a coordinator on
+Linux or macOS. Verified there: `nrfutil` and J-Link on an nRF54L15 DK, and esptool through a
+CP2102N. Implemented: CMSIS-DAP, probe-rs and CH34x. Unknown: ST-Link on any system.

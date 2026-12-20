@@ -208,3 +208,21 @@ None block Phase 1. I'm proceeding on these defaults; tell me if any is wrong.
 4. Is `hillab init --emulated` planned? Without it, Level 1 must say to delete or ignore the `hw` variant by running `--only emulated`.
 5. Are you willing to commit to a launchd plist and an agent systemd unit in the docs before they ship in the repo? I'll mark them `TODO-verify`.
 6. The proposed issues are in this file only. Do you want me to file them?
+
+## 7. Addendum after authoring (2026-12-20)
+
+`mkdocs build --strict` passes. Every `TODO-verify` in the pages is listed here; `grep -n TODO-verify docs/*.md` finds them. Windows steps sit in `!!! warning "Windows: not yet verified"` admonitions in `quickstart.md`, `level-2-first-board.md`, `level-3-desk-bench.md` (two), `simulation.md`.
+
+Run once, by me, on macOS arm64: `hillab init`, `hillab check` and `hillab run --only emulated` on Zephyr `hello_world` (2 jobs passed, gate passed, about 15 s with SDK, west and QEMU installed). One manual run, not CI, so the matrix keeps macOS at Implemented. Also run: a coordinator and an agent on the same Mac (agent registered, `hillab status` showed 2 stations), and `hillab check` and `hillab lab check` on scratch projects without boards.
+
+Additional checks for a human:
+
+- Level 2: the scaffolded smoke test with `power: { driver: none }` on a board (the driver's `cycle()` and `off()` are no-ops, `station/drivers/none.py`); a pulled cable on a one-board station gives `broken`, exit 3; the canary line in the example is a placeholder; the WSL2 and usbipd-win steps.
+- Level 3: layout B on one host; the systemd agent unit; the launchd plist and `run-agent.sh` (`plutil -lint` passed, `launchctl bootstrap`, reboot, `caffeinate -s` not run); sleep settings per OS; the Windows mini PC items; laptop `lab console`, `flash`, `forward` from macOS and Windows; the deliberate `failed` recipe (`tests/hil/wrong.py`: expect `failed`, exit 1, one attempt, station stays `ready`); Pi 5.
+- Level 4: a real GitLab pipeline; a `no_worker` run with `wait: 1s` exits 3 (inferred from the exit-code table); what `hillab status` prints past 250 ms of jitter.
+- Level 5: the priority classes in labs.md against the scheduler; the secrets and fork-PR checks were taken from secrets.md and security.md and not run.
+- `linux-boards.md`: the first-time `hillab-recovery` write, the canary image build, the `nmcli` and ifupdown snippets, SW1 positions and `uuu -b emmc_all` arguments.
+- Conflict to settle: the Shelly driver is labelled experimental in code ("tested against a simulated plug only") while windows.md lists it as tested on Windows. `instruments.md` keeps "experimental".
+- `inventory-format.md`, `writing-tests.md` and `macos.md` still say "see the bench guide" for meter and GPIO wiring; that works through the pointer. Repoint them to `instruments.md` when convenient.
+
+Fixed outside the guides: `ci-submit.md` exit code for a run waiting on approval (4, matches `cli/submit.py`) and version pin; stale tags in `deploying.md`, `deploy/compose.yaml` and `examples/ci/github-actions.yml`, whose comment also gave wrong exit codes.

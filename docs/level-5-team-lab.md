@@ -1,0 +1,128 @@
+# Level 5: A team or multi-site lab
+
+**Where you are.** CI from [Level 4](level-4-ci.md) calls one coordinator, which schedules one
+bench. **Where you'll be.** Several projects and people share stations across more than one
+bench host or site, each with the rights it should have, with secrets handled, a log of who did
+what, backups you've restored once, and untrusted code kept away from your boards.
+
+This page is a map, not a walkthrough. Every step is a page that already exists. What follows is
+the order that works, what each step is for, and how to check it.
+
+```text
+  CI, laptops, browsers          coordinator (TLS, PostgreSQL, local: false)
+  --------------------   --->    labs, roles, secrets, audit log, backups
+                                      ^                    ^
+                    agents dial out   |                    |  workers dial out
+                     bench host A     |  bench host B      |  build and sandbox hosts
+                     (lab a)          |  (lab b)           |
+```
+
+## What you need
+
+* The Level 4 coordinator, reachable over TLS.
+* A second bench host, or a second project, or both. A team lab is the point at which the
+  coordinator has more than one lab or more than one project.
+* PostgreSQL for the coordinator's index. SQLite is the default and the docs say to use
+  PostgreSQL in production ([deploying](deploying.md#the-image)).
+* Linux for anything that sandboxes untrusted code. Sandboxes and workers are Linux-only today;
+  see [platform support](platform-support.md).
+* Nothing has been measured for the number of stations, runs or sites a coordinator handles.
+  There is no sizing guidance. The largest recorded test is a 100-run soak across two labs
+  (README).
+
+## The order
+
+Do these in order. Each one makes the next safer.
+
+| # | Step | What it's for | Read | Check |
+| --- | --- | --- | --- | --- |
+| 1 | Coordinator behind TLS, with PostgreSQL and `execution.local: false` | A coordinator that runs no jobs itself and keeps its index in a database | [Deploying](deploying.md) | `hillab health --ready --url https://hl.example.com` exits 0 |
+| 2 | One agent per bench host | Stations on every bench, each dialing out | [Remote stations and workers](remote-agent.md) | `hillab status` lists each agent `ok` and its stations |
+| 3 | Workers for builds and test code | Builds off the coordinator, which has no toolchains | [Workers](remote-agent.md#workers) | A job with no worker ends `broken` (`no_worker`); with one it runs |
+| 4 | Labs, and `--lab` and `--project` tokens | Who may use which stations | [Labs and fair share](labs.md) | The boundary check, below |
+| 5 | The boundary check | Proof that one lab's admin can't touch another's stations | [Check the boundary between labs](bench-guide.md#check-the-boundary-between-labs) | Every change is refused and listings show nothing of the other lab |
+| 6 | Logins and roles | People get rights by role instead of sharing tokens | [Logging in and roles](identity.md) | `hillab whoami --url ...` names you and your roles |
+| 7 | Secrets | Signing keys and tokens for trusted runs only | [Secrets](secrets.md) | A job that names a secret gets it; a fork's job doesn't |
+| 8 | The audit log | A record of approvals, overrides, tokens and logins | [The audit log](audit-log.md) | `hillab audit verify` passes (see the page) |
+| 9 | Backups and a restore drill | A coordinator you can rebuild | [Storage and backups](storage.md) | A restore into an empty home passes its own checks |
+| 10 | The dashboard | A live view for operators | [The dashboard](dashboard.md) | `/ui` shows the labs, agents and workers you set up |
+| 11 | A sandboxed worker and `pull_requests` | Running fork PRs without trusting them | [The sandbox](remote-agent.md#the-sandbox) and [security](security.md) | A fork PR's job runs only on the sandboxed worker, and waits for approval for hardware |
+| 12 | Fair share, when projects compete | Whose job goes first | [Fair share](labs.md#fair-share) | `hillab status` shows each project's share |
+
+### 1 and 2: the coordinator and its benches
+
+Level 4 gave you the layout. At this level the coordinator has several agents, one per bench
+host, each with its own `agent` token. An agent's name belongs to the token that first registers
+it, so give each bench host its own token ([agent names and
+tokens](remote-agent.md#agent-names-and-their-tokens)). A bench host in another city is the same
+as one on the LAN: it dials out, so it needs no inbound port.
+
+Agents don't need to run in a particular order, but the coordinator and every agent must run the
+same HIL Lab version. Only the protocol number is checked when an agent registers; a different
+release with the same number connects without a warning. Upgrade them together
+([upgrading](operating.md#upgrading)).
+
+### 3: workers
+
+Without a worker or an agent started with `--builds`, a coordinator with `execution.local: false`
+ends jobs `broken` with `no_worker` after `execution.wait`. Workers and `--builds` are Linux-only in practice: Linux is the tested path,
+macOS has no recorded evidence, and Windows is refused.
+
+### 4 and 5: labs and the boundary
+
+A lab is an ownership boundary. List which projects each lab allows in `labs:`, and give each
+lab's admins and agents tokens restricted with `--lab`:
+
+```sh
+hillab token create guest-admin --scope lab --scope read --lab guest-bench
+hillab token create guest-agent --scope agent --lab guest-bench
+hillab token create demo-ci --scope submit --scope read --project demo
+```
+
+Then check the boundary with the other lab's stations before you trust it. The page walks
+through it with `hillab lab lease`, a `drain` call and a station listing. A script that does the
+same checks is [`tests/bench/lab_boundary.py`](https://github.com/hillab-dev/hillab/blob/main/tests/bench/lab_boundary.py);
+it's a tool for the reference bench and not a command, so read it before you run it.
+
+### 6 to 8: people, secrets, log
+
+People log in through GitHub or an OpenID Connect provider and get `viewer`, `developer` or
+`maintainer` per project and `lab-admin` per lab. Without roles, a person who logs in can do
+nothing, not even read. Secrets go only to trusted runs: never to a fork, an approved commit or a
+sandbox. The audit log's required events fail closed, so the coordinator won't take an
+approval or an override it can't record. Its hash chain detects an edited log, but not a rewrite
+by the daemon's own user, so copy `audit/` off the machine if that matters.
+
+### 9: backups and a restore drill
+
+A backup is `hillab backup`, taken while the daemon runs. It holds tokens' hashes, agents' keys
+and secrets, so encrypt it. A restore goes into an empty home and rebuilds the index. Practise
+it before you need it: [practise a restore](storage.md#practise-a-restore).
+
+### 11: untrusted code
+
+A sandboxed worker (`--sandbox podman`, or rootless Docker) is the only place a fork's builds
+and tests run. It needs Linux and a rootless engine; a rootful one is refused. A test that
+needs hardware waits for approval, and then still runs in the sandbox. Set `pull_requests: true`
+on the repo only after the sandbox works. If no sandboxed worker is connected, those tests wait
+and become `broken` (`no_worker`); they never run on the coordinator.
+
+## What this level doesn't cover
+
+* **Sizing.** No guidance for CPU, memory, disk or database by stations and runs.
+* **Scale.** No measurement beyond the two-lab soak. Many sites over a WAN are untested; the
+  console timing figures come from a LAN and one Tailscale link.
+* **TLS on the agent path.** No test runs agents and workers through an HTTPS proxy.
+* **Priority classes.** [Labs and fair share](labs.md#fair-share) names five classes
+  (`release`, `interactive`, `pr`, `nightly`, `background`); the scheduler wasn't checked
+  against that list for this guide (`TODO-verify`).
+* **Sandboxes off Linux.** macOS is unknown. Windows has none.
+* **High availability.** There is one coordinator per home. Nothing here fails over; the
+  recovery path is the restore.
+
+## Next
+
+You have the whole map. For the platforms each role runs on, see
+[platform support](platform-support.md). For measuring power and signals on the bench, see
+[instruments](instruments.md). To write your own driver, plug-in or runner, start at
+[extending](extending.md).

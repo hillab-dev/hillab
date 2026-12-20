@@ -38,11 +38,17 @@ validation:
 nav:
   - Home: index.md
   - Get started:
-      - Quickstart: quickstart.md
       - Install HIL Lab: install.md
       - How HIL Lab works: concepts.md
       - Writing a hardware test: writing-tests.md
       - Coming from other tools: concept-mapping.md
+  - Levels:
+      - Your path: levels.md
+      - "Level 1: Try it, no hardware": quickstart.md
+      - "Level 2: Add your first board": level-2-first-board.md
+      - "Level 3: A bench on your desk": level-3-desk-bench.md
+      - "Level 4: Your bench in CI": level-4-ci.md
+      - "Level 5: A team or multi-site lab": level-5-team-lab.md
   - Platforms:
       - Overview: platforms.md
       - Zephyr: zephyr.md
@@ -57,6 +63,7 @@ nav:
       - AI assistants (MCP): mcp.md
   - Run a lab:
       - Building a bench: bench-guide.md
+      - Instruments and measurement: instruments.md
       - Running a lab: operating.md
       - Labs and fair share: labs.md
       - Remote stations and workers: remote-agent.md
@@ -81,6 +88,7 @@ nav:
       - Plan format: plan-format.md
       - Inventory format: inventory-format.md
       - Config format: config-format.md
+      - Platform support: platform-support.md
       - Record format: record-format.md
       - HTTP API: api.md
       - Glossary: glossary.md

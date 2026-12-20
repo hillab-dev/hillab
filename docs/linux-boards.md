@@ -11,7 +11,8 @@ kernel and a login. The [plan format](plan-format.md) lists every key mentioned 
 The example is
 [examples/yocto-qemu](https://github.com/hillab-dev/hillab/tree/main/examples/yocto-qemu). It
 builds `core-image-minimal` for QEMU's arm64 machine and for NXP's FRDM-IMX93, with the ptests of
-zlib, lzo and bzip2 and an SSH server. Both run nightly on the reference bench.
+zlib, lzo and bzip2 and an SSH server. The reference bench has built and run both; no CI job
+runs them.
 
 ## Build an image
 
@@ -27,20 +28,33 @@ builds:
     machine: imx93-11x11-lpddr4x-frdm
 ```
 
-A Yocto build runs `kas build` in the kas container image, pinned by digest. It needs a Linux
-machine with Docker or Podman.
+A Yocto build runs `kas build` in the kas container image (`ghcr.io/siemens/kas/kas:5.5`, pinned
+by digest). It needs a Linux machine with Docker or Podman, and nothing else: you don't install
+kas. Only a build that sets `runtime: host` runs the `kas` on `PATH`, and that machine needs it
+(`pip install kas`). A Mac or a Windows PC can't build Yocto images, with or without a container
+engine: the build requires a Linux host.
 
 The first build takes hours. Later builds take minutes, because each build keeps a work
-directory per machine, and every build on the machine shares the downloads and sstate.
+directory per machine, and every build on the machine shares the downloads and sstate. The
+first build also needs a lot of CPU, memory and disk. The figures of 8 cores, 32 GB of memory and
+300 GB of disk are the reference machine's plan, not a limit HIL Lab enforces or a minimum it
+has tested. Cap a shared machine with `builds: {cpus, memory}` (below).
 
 If you can, give Yocto builds a machine of their own: a [worker](remote-agent.md) with CPU and
 memory limits (`builds: {cpus, memory}` in its `config.yaml`). That way a build doesn't starve
 the coordinator or anyone else using the machine.
 
 NXP's BSP (meta-imx) is covered by NXP's EULA. A machine builds it only if the machine's owner
-has accepted the EULA, with `builds: {accept_licenses: [fsl-eula]}` in that machine's
-`config.yaml`. A plan can't accept it on the owner's behalf. `hillab check` warns about kas files
-that need it.
+has accepted the EULA. Add this to the `config.yaml` in that machine's home directory
+(`<home>/config.yaml`, see the [config format](config-format.md#builds)):
+
+```yaml
+builds:
+  accept_licenses: [fsl-eula]
+```
+
+A plan can't accept it on the owner's behalf. `hillab check` warns about kas files that need it
+(`needs_license`).
 
 The record keeps the kas lock and each layer's commit, so you can repeat a build.
 
@@ -94,12 +108,35 @@ The device's `target` is the Yocto machine, so any build for that machine runs o
 Two flash drivers write Linux images. The [inventory format](inventory-format.md) lists each
 driver's settings.
 
-* `fastboot` uses U-Boot's fastboot over USB. Use it for boards whose U-Boot supports USB.
+* `fastboot` uses U-Boot's fastboot over USB. Use it for boards whose U-Boot supports USB. It is
+  experimental: it has never run on a board. It writes with NXP's `uuu`, which the bench host
+  needs, and `uuu`'s udev rule, which `uuu -udev` prints. Install the rule as `uuu`'s documentation
+  describes, and check that `uuu -lsusb` shows the board.
 * `recovery` is for boards whose U-Boot can't use USB, such as the FRDM-IMX93 as shipped. A small
   recovery Linux lives in the last blocks of the board's eMMC. U-Boot starts it, and it writes
   the image over a USB network link, then reads back the ranges in the image's `.bmap` and
   checks them. The example builds the recovery image (`hillab-recovery`). You write it to the
   board once, by hand.
+
+#### Writing the recovery Linux the first time
+
+A board with nothing on its eMMC can't start the recovery Linux, so the first write happens
+without it. What HIL Lab expects of the result:
+
+* The example's kas file builds `hillab-recovery`, and bitbake deploys it as
+  `hillab-recovery-<machine>.itb`, a FIT image holding the kernel, device tree and the recovery
+  initramfs.
+* The FIT sits raw on the eMMC, starting at block `recovery_block` (512-byte blocks), the value
+  in the station's `flash:` settings. The driver has U-Boot read `recovery_blocks` blocks from
+  there (default `0x30000`, 96 MiB) and `bootm` them.
+* Images are written from the start of the eMMC, and the driver refuses one that would reach
+  `recovery_block`. Choose a block past the end of any image you'll write.
+
+`TODO-verify`: the exact command that writes the `.itb` to the eMMC the first time (for
+example `uuu` in serial download mode, or U-Boot's `mmc write` over its console) isn't recorded
+in the repository. A human who has done it on the reference FRDM-IMX93 should write the steps
+down here. The check: after the write, the station's `hillab lab check` and a first
+`hillab lab flash` of a canary image reach `HL-RECOVERY-READY` on the console.
 
 ### Power
 
@@ -108,8 +145,8 @@ a hub port feeding the board's power input. The console stays up through a power
 
 ### The canary
 
-A Linux station's `canary:` names its known-good image, a disk image such as a `.wic.zst`,
-with its `.bmap` beside it to check the write. The canary check writes that image, boots it to a
+A Linux station's `canary:` names its known-good image, a disk image with the suffix `.wic.zst`,
+`.wic.gz` or `.wic`, and the `.bmap` beside it (`name.wic.bmap`) to check the write. The canary check writes that image, boots it to a
 root shell, and looks for the `expect` text, such as `login:`, in what it printed. HIL Lab also
 writes the known-good image back after every job, so the next job starts from known software.
 
@@ -142,6 +179,19 @@ or console driver can also offer its own transport, such as adb or telnet, and t
 both ([writing drivers](writing-drivers.md#optional-methods)).
 
 Images log `root` in without a password (`empty-root-password`).
+
+### Making the canary image
+
+The example's kas file adds `EXTRA_IMAGE_FEATURES` for an SSH server and an empty root password,
+so a `core-image-minimal` built from it boots to a root shell. Put that image's disk image
+(`*.rootfs.wic.zst`) and its `.bmap` in `canaries/` beside the plan, and name it in `canary:`.
+
+`TODO-verify`: nothing in the repository says how the reference bench's canary was produced. A
+human should confirm that a build of `core-image-minimal` for `imx93-11x11-lpddr4x-frdm` leaves a
+`.wic.zst` and a `.wic.bmap` in `tmp/deploy/images/<machine>/` (HIL Lab's default artifact set
+includes `*.rootfs.wic*`), and record the `IMAGE_FSTYPES` and `bmaptool` settings that make it so.
+The check: copy both files into the station's `canary:` path and run `hillab lab check`; the
+canary must reach `login:`.
 
 ## Run tests on the board
 
@@ -188,11 +238,50 @@ A failure ends the sharing, and so does an untrusted run. The run record counts 
 The bench host is usually a [remote agent](remote-agent.md). It needs `ssh`, plus NXP's `uuu`
 if you use the `fastboot` driver. Images are decompressed on the board, not on the host.
 
-Each time the board boots, its USB device port shows up on the host as a network interface. HIL
-Lab only needs that interface up with an IPv6 link-local address. On a host managed by
-`systemd-networkd`, set the interface up once as the [bench guide](bench-guide.md) describes.
-Otherwise networkd may disturb the host's other routes (Tailscale's, for example) every time the
-board boots.
+A bench host for a Linux board is a Linux host. The `recovery` driver finds the board's network
+interface in Linux's sysfs, and the Yocto builds need Linux. A Mac or a Windows PC can lease
+such a station from a coordinator, but it can't be the bench host that writes the board.
+
+### The USB network link
+
+Each time the board boots, its USB device port shows up on the host as a network interface. For
+the example's images that is `enx024a57000001`, with the host-side MAC `02:4a:57:00:00:01`. The
+board's end is at the fixed address `fe80::4a:57ff:fe00:2`. HIL Lab needs only that interface up
+with an IPv6 link-local address on the host. It finds the interface through the station's `usb`
+setting, so the interface's name doesn't matter. It sets nothing up itself: it waits for the
+address to appear, and a flash fails with `recovery_timeout` if the interface never appears or
+never gets one.
+
+How you keep the host's network manager from interfering depends on the host:
+
+* **systemd-networkd** (Ubuntu Server). Add the two files the
+  [bench guide](bench-guide.md#a-linux-boards-usb-network-link) gives. Otherwise networkd may
+  disturb the host's other routes (Tailscale's, for example) every time the board boots.
+* **NetworkManager** (Ubuntu Desktop, Fedora). It will try DHCP on the new interface. Give that
+  interface a profile that uses IPv6 link-local only and no IPv4, for example
+  `nmcli connection add type ethernet ifname enx024a57000001 con-name hillab-board ipv4.method disabled ipv6.method link-local`.
+  `TODO-verify`: the command above is written from NetworkManager's documentation, not run on a
+  bench host. The check: boot the board once with `hillab lab requalify <station> --cycles 1`,
+  then `ip -6 addr show dev enx024a57000001` must list an `fe80::` address, and `journalctl`
+  must show no DHCP on that interface.
+* **ifupdown** (Debian without a network manager). Give the interface an `inet6` stanza that
+  brings it up with a link-local address, for example in `/etc/network/interfaces.d/hillab-board`:
+  `allow-hotplug enx024a57000001` and `iface enx024a57000001 inet6 manual` with
+  `up ip link set dev enx024a57000001 up`. `TODO-verify`: same check as above. This stanza isn't
+  from a bench host.
+
+## What the lab can't do yet
+
+HIL Lab has no way yet to switch a board's boot mode or to move its SD card between the host and
+the board (an SD mux). Nothing in the inventory models either.
+
+The consequence is for a board that stops booting from its eMMC, for example one whose recovery
+Linux is overwritten or whose U-Boot is damaged. HIL Lab can't recover it. The station goes
+`quarantined` when its canary fails, and a person has to fix the board: set the boot switch (SW1
+on the FRDM-IMX93) to serial download by hand, and write the eMMC again with NXP's `uuu`,
+for example `uuu -b emmc_all <imx-boot> <image>`. `TODO-verify`: the SW1 positions and the `uuu`
+arguments for your board revision come from NXP's board guide, not from HIL Lab; a human with the
+board should confirm them before this goes into a runbook.
 
 ## How long it takes
 
