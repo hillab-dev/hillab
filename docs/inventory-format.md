@@ -288,7 +288,8 @@ driver on the same probe runs. A probe that disappears mid-test (pulled, or its 
 `device_gone`, a station fault: the attempt is `broken`, and the station is suspect until its
 canary passes. An image with no RTT at all (built for a UART console) is `no_rtt_block`: the
 console never found a control block in the running firmware. The job is retried on another
-station and nothing counts against this one, but only images built with an RTT console can run
+station and it doesn't count against this one's health (the station is `suspect` until its
+canary passes, as after any station fault), but only images built with an RTT console can run
 on it.
 
 J-Link probes need SEGGER's J-Link software, which pyOCD reaches through `pylink-square` (pyOCD
@@ -455,7 +456,7 @@ stations:
 
 | Key | | |
 | --- | --- | --- |
-| `id` | required | `<kind>:<address>`. A driver's pieces use `hub:<location>`, `hub-port:<location>#<port>` and `plug:<host>`; your own pieces may use any kind |
+| `id` | required | `<kind>:<address>`. The `uhubctl` driver's pieces are `hub:<location>` and `hub-port:<location>#<port>`; the Shelly example's are `plug:<host>`. Your own pieces may use any kind of lower-case letters, digits and `-`, starting with a letter |
 | `name`, `label` | none | Shown with the piece |
 | `behind` | none | The piece this one depends on |
 | `stations` | `[]` | Stations behind it, beyond those its drivers report |
@@ -464,8 +465,9 @@ A station's own `equipment:` list adds pieces it sits behind. Ids are local to t
 the lab, `hillab lab equipment` shows them prefixed with the agent that serves them, such as
 `bench-pi/hub:1-1.2` (`local/` for stations wired to the coordinator).
 [Shared equipment](concepts.md#shared-equipment) says how faults are charged to a piece.
-`hillab lab check` warns when every station of one `board` sits behind one piece, since one
-fault there takes that board type out.
+`hillab lab check` (without a station) warns when two or more stations of one `board` all sit
+behind one piece, since one fault there takes that board type out. It sees the stations the
+host it runs on serves, so run it on each bench host.
 
 ## Station states
 

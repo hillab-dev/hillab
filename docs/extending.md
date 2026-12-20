@@ -32,6 +32,24 @@ by name in `config.yaml` or on the command line:
 [Writing plug-ins](writing-plugins.md#backends) describes what each of the first six needs. A
 reporter has a `name` and a `write(run, tree, out_dir)` method that returns the files it wrote.
 
+### Shared equipment
+
+[Shared equipment](concepts.md#shared-equipment) isn't a kind of its own: drivers and plug-ins
+take part in it through optional hooks, so a relay board, a power strip or a network switch can
+be blamed instead of the boards behind it.
+
+| Hook | On | What it does | Guide |
+| --- | --- | --- | --- |
+| `equipment(settings)` | a driver | Names the pieces a station sits behind | [Writing drivers](writing-drivers.md#shared-equipment) |
+| `equipment_check(piece_id, settings)` | a driver | Checks a piece without switching anything, when it's requalified | [Writing drivers](writing-drivers.md#shared-equipment) |
+| `equipment_seen(piece_id, settings)` | a driver | Says when a piece has gone or come back, so it can return by itself | [Writing drivers](writing-drivers.md#shared-equipment) |
+| `DriverError(..., equipment=...)` | a driver | Charges a fault to a piece instead of the board | [Writing drivers](writing-drivers.md#errors-and-blame) |
+| `powered(settings)` | a power driver | Says whether the board's power is on, so the idle board check can run | [Writing drivers](writing-drivers.md#is-the-board-switched-on) |
+| `equipment(piece, state, detail, stations)` | a plug-in's publisher | Hears when a piece changes state, for chat, a pager or a team dashboard | [Writing plug-ins](writing-plugins.md#hooks-every-plug-in-answers) |
+
+Pieces no driver can see, such as a passive hub, are named in the
+[inventory](inventory-format.md#equipment).
+
 ## How HIL Lab finds an extension
 
 An extension is a Python object named in your package's `pyproject.toml`, under its group's

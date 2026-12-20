@@ -182,12 +182,15 @@ Then run `sudo udevadm control --reload && sudo udevadm trigger` and replug the 
   -71"). Linux then retries forever and stalls requests to the whole hub. HIL Lab switches such
   a port off and reports `port_not_enumerating`. Move the board to another port.
 - A hub can hang: `uhubctl` then waits forever on every port of it. HIL Lab stops waiting
-  after `tool_timeout`, reports `hub_stuck` against the hub rather than the board, and stops
-  sending jobs to the boards behind it. Replug the hub (or its upstream cable): once it
-  enumerates again, HIL Lab checks it and runs a canary on each board, and they return by
-  themselves ([shared equipment](concepts.md#shared-equipment)).
+  after 20 seconds and reports `hub_stuck` against the hub port rather than the board (against
+  the hub when it has left USB, or when another of its ports failed too). A second fault
+  quarantines the piece, and only then do the boards behind it stop getting jobs. Replug the hub
+  (or its upstream cable): on Linux, once a quarantined hub enumerates again, HIL Lab checks it
+  and runs a canary on one board per port, and they return by themselves. A quarantined hub
+  port needs `hillab lab requalify <piece>` ([shared equipment](concepts.md#shared-equipment)).
 - Spread boards of one type over more than one hub, so a hub's fault can't take the board type
-  out. `hillab lab check` warns when every board of a type is behind one hub.
+  out. `hillab lab check`, run on each bench host, warns when every board of a type that host
+  serves is behind one hub.
 
 ### Stress-test a hub before you trust it
 
@@ -202,8 +205,9 @@ dmesg | grep -E "unable to enumerate|cannot enable|error -71" | tail
 ```
 
 A hub that hangs here will hang under jobs too. Then, during a run, pull the hub's upstream
-cable and plug it back in: `hillab lab equipment` should show the hub `suspect`, then `ready`
-again once its boards' canaries pass.
+cable and plug it back in: `hillab lab show <agent>/hub:<location>` should show the hub
+`suspect` (or `quarantined`, if the pull also failed a job), then `ready` again once a job or
+its canaries pass.
 
 ## Find the boards { #find-the-identifiers }
 
