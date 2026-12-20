@@ -46,6 +46,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A board whose cable is pulled is no longer quarantined by the canary that runs while it's out.
+  A canary that finds no board (`device_gone`) leaves the station `suspect` and uncounted, and
+  runs again until the board is back; no `hillab lab requalify` is needed.
 - A failure inside a sandbox on a worker that sandboxes trusted runs no longer counts against
   the board unless the station proxy saw it, as for untrusted runs. A sandbox that died
   (`executor_lost`) was blamed on the station, and a healthy ESP32-C3 was quarantined.

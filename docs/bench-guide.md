@@ -388,8 +388,9 @@ Once the bench passes `hillab lab check`, check that it reports lab trouble as `
 `failed`. Start a hardware run of a test that lasts a few seconds, such as the demo's
 `stability` test, and pull a board's USB cable once the test is past boot. The attempt should
 end `broken` with a station diagnosis, the job should run again on a sibling station, and the
-station should go `suspect`, then back to `ready` once its canary passes (or `quarantined` if it
-doesn't). Plug it back in and do the same with a bench host's network cable if it has a remote
+station should go `suspect`. It stays `suspect` while the cable is out. Plug the cable back
+in: within a minute its canary passes and it's `ready` again (or `quarantined` if the canary
+fails with the board there). Then do the same with a bench host's network cable if it has a remote
 agent.
 
 Then let a hundred hardware runs go by, from a nightly or a loop of `hillab run`, and look at

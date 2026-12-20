@@ -246,7 +246,7 @@ def test_local_runs_publish_nothing(project, home, fake_lab):
 
 @pytest.mark.plugin("publish")
 def test_quarantine_goes_to_chat(project, home, fake_lab):
-    FakeBoard("nrf-a").update(plugged=False)
+    FakeBoard("nrf-a").update(console_silent=True)  # its canaries fail
     cfg = config()
     cfg.notify = [NotifyConfig(kind="matrix", url="env:SLACK_URL_TEST", events=["quarantined"])]
     http = forge_http()

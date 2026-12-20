@@ -5,7 +5,8 @@
 | ready         | yes         | leased, canary fails (suspect), drained                        |
 | leased        | no          | the job ends or the lease is revoked (resetting)               |
 | resetting     | no          | verified reset (ready) or failure (suspect)                    |
-| suspect       | no          | canary passes (ready) or fails (quarantined)                   |
+| suspect       | no          | canary passes (ready) or fails (quarantined); not while its     |
+|               |             | device is gone                                                 |
 | quarantined   | no          | ``hillab lab requalify`` passes                              |
 | drained       | no          | the maintainer returns it                                      |
 """
@@ -32,15 +33,18 @@ _T: dict[tuple[str, str], StationState] = {
     ("ready", "drain"): "drained",
     ("ready", "station_diagnosis"): "suspect",
     ("ready", "health_threshold"): "quarantined",
+    ("ready", "device_gone"): "suspect",  # a canary found its board unplugged: no verdict
     ("leased", "end_lease"): "resetting",
     ("leased", "revoke"): "resetting",
     ("leased", "reset_failed"): "suspect",
     ("leased", "canary_fail"): "suspect",  # canary before the job, on a station just leased
     ("leased", "canary_fail_twice"): "quarantined",
+    ("leased", "device_gone"): "suspect",
     ("resetting", "reset_ok"): "ready",
     ("resetting", "reset_failed"): "suspect",
     ("resetting", "station_diagnosis"): "suspect",
     ("resetting", "health_threshold"): "quarantined",
+    ("resetting", "device_gone"): "suspect",
     ("suspect", "canary_pass"): "ready",
     ("suspect", "canary_fail"): "quarantined",
     ("suspect", "canary_fail_twice"): "quarantined",
