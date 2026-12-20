@@ -17,9 +17,8 @@ you work on. Nothing on this page has a measured time. The first build is the sl
 [Level 1](quickstart.md).
 
 !!! note "Windows is different"
-    `hillab run` doesn't run on Windows. A Windows PC can't be "one board, one laptop"; it
-    needs either WSL2 or a second machine. Read [Windows](#windows-wsl2-or-a-second-machine)
-    before you buy or plug in anything.
+    `hillab run` doesn't run on Windows. See [Windows](#windows-wsl2-or-a-second-machine) before
+    you buy or plug in anything.
 
 ## What you need
 
@@ -231,8 +230,9 @@ my-bench/nrf52840dk-a: ok
   [ok] canary: <message> (<seconds>s)
 ```
 
-The `console` line shows the device the port resolved to, and the `canary` line carries the
-canary's own message and its duration. The failures you'll see first are in
+In the `canary` line, `<message>` and `<seconds>` are placeholders: the line carries the
+canary's own message and its duration in seconds, such as `(4.2s)`. The `console` line shows
+the device the port resolved to. The failures you'll see first are in
 [pitfalls](#pitfalls). Without a canary, the last line reads `canary: none configured`, and
 nothing is flashed.
 
@@ -252,6 +252,8 @@ hillab run --only hardware
 emulated variant, which needs QEMU (see [Level 1](quickstart.md)). The run builds, flashes,
 boots the board, reads its console and prints a result. It exits `0` when the gate passes.
 
+## Verify
+
 Open the report, as at Level 1. It shows the test's console log, its measurements and the
 station it ran on: `hillab report` prints where it wrote the report.
 
@@ -259,6 +261,8 @@ You have a green run on hardware when you see:
 
 - `hillab run` exits `0`.
 - The report shows your test `passed` on `my-bench/nrf52840dk-a`.
+
+## Break something on purpose
 
 With one board there is no sibling to retry on, so a lab failure ends the run `broken`, and a
 run that failed only because of the lab exits `3` (incomplete), not `1`. Breaking something on

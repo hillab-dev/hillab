@@ -10,6 +10,8 @@ What runs where. The table is by role and host operating system. Each cell is on
 | **Not supported** | It refuses to run, or can't work on that system |
 | **Unknown** | Nobody has tried it |
 
+[Instruments](instruments.md) uses its own words: Proven means Verified, Experimental means Implemented.
+
 Statuses are words, not colours, and nothing here is a test result for your machine.
 [Linux](#linux), [macOS](#macos) and [Windows](#windows) have the details.
 
@@ -17,14 +19,16 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 
 | Role | Linux | macOS | Windows 11 |
 | --- | --- | --- | --- |
-| Dev machine: `login`, `submit`, `status`, `logs`, `history` | Verified | Verified | Verified. Needs `--url`: there is no local daemon socket on Windows |
-| Dev machine: `lab lease`, `lab flash`, `lab forward`, `lab console` | Verified | Implemented | `lab console`: Implemented. `lab flash` and `lab forward`: Unknown |
+| Dev machine, against a coordinator: `login`, `submit`, `history` (these take `--url`) | Verified | Verified | Verified. Needs `--url`: there is no local daemon socket on Windows |
+| Dev machine, local home: `status`, `logs` (no `--url`; they read this machine's home) | Verified | Verified | Unknown |
+| Dev machine: `lab flash`, `lab forward`, `lab console` | Verified | Implemented | `lab console`: Implemented. `lab flash` and `lab forward`: Unknown |
+| Dev machine: `lab lease`, `lab power` | Verified | Unknown | Unknown |
 | Local run: `hillab run` | Verified | Verified for the test suite and Zephyr builds. The emulated run: Implemented | Not supported. `hillab run` refuses. Use WSL2 (Unknown) |
 | Coordinator: `hillab daemon` | Verified | Verified | Not supported. Run it on Linux or macOS. WSL2: Unknown |
 | Agent, stations only | Verified | Implemented | Verified |
 | Bench host with boards | Verified | Implemented | Verified on one laptop |
 | Worker: `--builds`, `--runs`, `--sandbox` | Verified | Implemented | Not supported |
-| Builds | Verified for Zephyr, ESP-IDF and Yocto | Verified for Zephyr. ESP-IDF and kas: Unknown | Not supported |
+| Builds | Verified for Zephyr and ESP-IDF. Yocto: Implemented | Verified for Zephyr. ESP-IDF and kas: Unknown | Not supported |
 | Sandboxes | Verified | Unknown | Not supported |
 | Simulation | Verified (network namespaces, `native_sim`, BabbleSim on x86-64) | Not supported natively. In a container on Apple silicon: Verified | Not supported |
 | Instrumented bench: meter, GPIO | Verified (INA219 and gpiod on a Raspberry Pi) | Not supported for gpiod and INA219. PPK2: Unknown. Shelly plug: Implemented | Not supported for gpiod and INA219. PPK2: Unknown. Shelly plug: Verified |
@@ -109,7 +113,7 @@ On Windows, it needs WSL2, which is Unknown.
 
 ### Linux {#linux}
 
-The reference platform. Everything above is Verified here. Board detection in `hillab init`
+The reference platform. Everything in the table above is Verified here except Yocto builds, which are Implemented. Board detection in `hillab init`
 works only on Linux. Per-port power uses uhubctl.
 
 ### macOS {#macos}

@@ -72,8 +72,8 @@ Layout A is the smallest, and the [bench guide](bench-guide.md) and
 [running a lab](operating.md) describe it. Layout B is for leasing from your laptop, and it is
 the only one a Windows host can use. [Remote stations and workers](remote-agent.md) covers it. If
 you want leasing and have one box, run the agent and the coordinator on that box, and point the
-agent at `http://127.0.0.1:8470`. HIL Lab starts and registers that way on a Mac.
-Not yet verified: do a full hardware run on a bench host with both on it.
+agent at `http://127.0.0.1:8470`. That setup was started once by hand on a Mac, and the agent
+registered. Not yet verified: do a full hardware run on a bench host with both on it.
 
 ## Steps
 
@@ -117,7 +117,7 @@ it.
     3. Name console ports with `usb:<serial number>`. macOS has no `/dev/serial/by-id`.
     4. If the Application Firewall is on, allow incoming connections for the Python that runs the
        daemon or agent. An agent dials out and needs no inbound rule; a coordinator listening on
-       the network does.
+       the network does. Not yet verified: no one has tested this on a Mac with the firewall on.
 
     Boards plugged into a Mac have had little testing. Pulling a board's power or cable mid-test
     hasn't been tried on a macOS bench host. Hub power switching on macOS is documented in
@@ -238,19 +238,17 @@ the power check.
 
 === "Layout A: one box"
 
-    Put the repo in `<home>/config.yaml` on the bench host, and start the daemon. The daemon polls
-    the repo, so the bench needs no inbound access.
+    Point `<home>/config.yaml` on the bench host at the inventory, and start the daemon.
 
     ```yaml
     # <home>/config.yaml  (default home: ~/.local/share/hillab)
     inventory: /home/you/bench/lab    # the lab/ folder from step 4
-    repos:
-      - url: git@github.com:you/your-app.git
-        poll_interval: 60s
     ```
 
+    Polling a repo for pushes is optional here and arrives at [Level 4](level-4-ci.md).
+
     ```sh
-    hillab daemon                    # queue, scheduler, repo poller and health checks
+    hillab daemon                    # queue, scheduler and health checks
     hillab status                    # the queue, the stations and recent runs
     ```
 
@@ -313,11 +311,15 @@ the power check.
 
 ### 7. Run on the bench
 
-On the coordinator, or any machine with its URL and a token:
+On the coordinator host (the bench host in layout A), run:
 
 ```sh
 hillab run --only hardware
 ```
+
+`hillab run` has no `--url`: it runs on the machine it's on. From your laptop, use
+`hillab submit --url` ([Level 4](level-4-ci.md)) or lease a station ([Work from your
+laptop](#work-from-your-laptop)).
 
 A plan with `requires: { board: nrf52840dk }` runs on one of the two stations. That is your first
 green run on the bench. With the daemon running, `hillab run` hands the work to it, so a push
@@ -471,8 +473,8 @@ Stop the host from sleeping:
 
     `sudo pmset -a sleep 0` turns system sleep off, and `caffeinate -s` (in the launchd file
     above) holds it off while a command runs. Not yet verified: check both on the Mac; HIL Lab
-    gives no command line for this. An agent on a sleeping Mac drops its link, and the coordinator counts
-    it as lost.
+    gives no command line for this. An agent on a sleeping Mac drops its link, and the
+    coordinator counts it as lost.
 
 === "Windows mini PC"
 
@@ -515,8 +517,9 @@ Two limits:
 
 ## Work from your laptop
 
-With layout B, your laptop reaches a board through the coordinator: no route to the bench host,
-nothing listening on it. Log in once, and lease a station:
+This needs layout B: a station the coordinator serves itself (layout A) can't be leased from
+another machine. With layout B, your laptop reaches a board through the coordinator: no route to
+the bench host, nothing listening on it. Log in once, and lease a station:
 
 ```sh
 export HILLAB_URL=https://ci.example
@@ -544,7 +547,7 @@ Here is everything this page wrote, in one place.
 
 ```yaml
 # <home>/config.yaml on the coordinator
-repos:
+repos:                        # optional until Level 4
   - url: git@github.com:you/your-app.git
     poll_interval: 60s
 health:
@@ -584,17 +587,20 @@ Check:
 3. The attempt ends `broken` with a station diagnosis (`device_gone`, `console_silent` or
    similar), never `failed`. The job runs again on the sibling station, and passes. The pulled
    station goes `suspect`, and stays `suspect` while the cable is out.
-4. Plug the cable back in. Within a minute its canary runs, and the station is `ready` again
-   (or `quarantined`, if the canary fails with the board there).
+4. Plug the cable back in. A suspect station whose board went missing retries its canary about
+   every 30 seconds, so it is `ready` again soon after (or `quarantined`, if the canary fails
+   with the board there).
 
 Look at it with:
+
+Run these on the coordinator host (`hillab history` also takes `--url` for a remote coordinator):
 
 ```sh
 hillab status                    # the stations: one suspect, then ready
 hillab history --failures        # the job that didn't pass: its reason, station, attempts, diagnoses
 ```
 
-The first has run before: pulling a cable on a Windows bench host gave `broken` and a retry on a
+This has run before: pulling a cable on a Windows bench host gave `broken` and a retry on a
 Raspberry Pi, and the Linux drill is in [the bench guide](bench-guide.md#stress-test-the-bench).
 
 ### A `failed` for contrast: a test that's wrong
@@ -639,7 +645,7 @@ It's in no gate, so it never fails your real runs. `hillab check` accepts the pl
 hillab run --test wrong-on-purpose --only hardware
 ```
 
-Expect the job `failed`, exit code `1`, and one attempt, not two. The station stays `ready`: a
+Run it on the coordinator host. Expect the job `failed`, exit code `1`, and one attempt, not two. The station stays `ready`: a
 failing assertion is not a station fault.
 
 Not yet verified: no example of a deliberately failing test ships, so run this one on the
@@ -648,12 +654,9 @@ the test when you're done.
 
 ### Exit codes
 
-| Code | Meaning |
-| --- | --- |
-| `0` | Passed |
-| `1` | Failed: the code or the test is at fault |
-| `3` | Incomplete: the only failures were the lab's |
-| `2` | Usage or plan error |
+This page uses `0` (passed), `1` (failed: your code or test) and `3` (incomplete: the only
+failures were the lab's). The full list is in
+[exit codes](ci-submit.md#exit-codes).
 
 ## Pitfalls
 
@@ -671,7 +674,7 @@ the test when you're done.
 | `set HILLAB_AGENT_TOKEN to a coordinator token with scope agent` | Make a token with `hillab token create bench1 --scope agent` and export it |
 | `agent bench1 is registered with another token`, or `... is known to this coordinator but bound to no token` | An agent's name belongs to the token that first registered it. On the coordinator, `hillab agent adopt bench1 --token <name or id>`, or `hillab agent disown bench1` to move it. See [agent names and their tokens](remote-agent.md#agent-names-and-their-tokens) |
 | `no credentials for https://ci.example: set HILLAB_TOKEN or run hillab login --url https://ci.example` | You haven't logged in from this machine. See [working from your laptop](remote-access.md#what-you-need) |
-| A station is `suspect` and gets no jobs while its board is plugged in | Its canary can't find the board, or the board fails it. It runs the canary again every 30 s. Fix the cable or port, or `hillab lab requalify <station>` |
+| A station is `suspect` and gets no jobs while its board is plugged in | Its canary can't find the board, or the board fails it. It retries the canary about every 30 s when it can't find the board. Fix the cable or port, or `hillab lab requalify <station>` |
 | A run is `incomplete` (exit `3`) | Only lab failures stopped it. Look at `hillab history --failures`. Nothing was wrong with your code, and nothing proves it right either |
 | Two boards, but a lab failure still ends the run `broken` | The sibling must match what the plan asks for (`requires: { board: ... }`) and be `ready`. Check labels with `hillab lab list` |
 | The agent drops off overnight | The host went to sleep. See [Keep it awake](#keep-it-awake) |

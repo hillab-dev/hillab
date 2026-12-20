@@ -7,6 +7,9 @@ bench host, how to wire and declare it, how a test reads it, and how far to trus
 
 ## Which instrument for which job
 
+The State column says Proven where a run on real hardware exists and Experimental where it
+doesn't. [Platform support](platform-support.md) calls these Verified and Implemented.
+
 | Job | Instrument | State |
 | --- | --- | --- |
 | Idle and sleep current, down to a few microamps | INA219 module on the bench host's I2C bus, `driver: ina219`, with its shunt swapped for 10 ohm | Proven on a Raspberry Pi |
@@ -45,8 +48,7 @@ remote. The coordinator and the worker don't need it.
 Linux only. A bench host that needs GPIO lines or an INA219 is a Linux host: a Raspberry Pi, or
 any machine with a GPIO chip or an I2C bus.
 
-!!! warning "Windows: not yet verified"
-    Nobody has run a PPK2 from macOS or Windows, and `ppk2-api` carries no platform marker.
+Not yet verified: nobody has run a PPK2 from macOS or Windows, and `ppk2-api` carries no platform marker.
 
 The Shelly plug's drivers are pure Python. The [Windows page](windows.md) lists switching a
 board's power and reading its current through the plug among the things tested on a Windows
@@ -140,8 +142,6 @@ the Pi's pull-down: `gpioget -b pull-down -c gpiochip0 17 27` (libgpiod 2). Both
 `active` when the wiring is right, because the nRF's pull-up holds the button line high and the
 nRF drives the LED line high while LED 1 is off. A line that reads `inactive` isn't on that pin.
 If the two wires are swapped, swap the two `line:` numbers rather than the wires.
-
-On an nRF52840 DK and a Pi 4, the test measures about 60 µs from press to LED.
 
 ## Declare them in the inventory
 

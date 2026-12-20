@@ -1,9 +1,10 @@
 # Level 5: A team or multi-site lab
 
-**Where you are.** CI from [Level 4](level-4-ci.md) calls one coordinator, which schedules one
-bench. **Where you'll be.** Several projects and people share stations across more than one
-bench host or site, each with the rights it should have, with secrets handled, a log of who did
-what, backups you've restored once, and untrusted code kept away from your boards.
+This is the last of five [levels](levels.md). You start with the CI from
+[Level 4](level-4-ci.md), which calls one coordinator that schedules one bench. You finish with
+several projects and people sharing stations across more than one bench host or site, each with
+the rights it should have, with secrets handled, a log of who did what, backups you've restored
+once, and untrusted code kept away from your boards.
 
 This page is a map, not a walkthrough. Every step is a page that already exists. What follows is
 the order that works, what each step is for, and how to check it.
@@ -28,16 +29,16 @@ the order that works, what each step is for, and how to check it.
   see [platform support](platform-support.md).
 * Nothing has been measured for the number of stations, runs or sites a coordinator handles.
   There is no sizing guidance. The largest recorded test is a 100-run soak across two labs
-  (README).
+  ([README](https://github.com/hillab-dev/hillab/blob/main/README.md)).
 
-## The order
+## Steps
 
 Do these in order. Each one makes the next safer.
 
 | # | Step | What it's for | Read | Check |
 | --- | --- | --- | --- | --- |
-| 1 | Coordinator behind TLS, with PostgreSQL and `execution.local: false` | A coordinator that runs no jobs itself and keeps its index in a database | [Deploying](deploying.md) | `hillab health --ready --url https://hl.example.com` exits 0 |
-| 2 | One agent per bench host | Stations on every bench, each dialing out | [Remote stations and workers](remote-agent.md) | `hillab status` lists each agent `ok` and its stations |
+| 1 | Coordinator behind TLS, with PostgreSQL and `execution.local: false` | A coordinator that runs no jobs itself and keeps its index in a database | [Deploying](deploying.md) | From any machine, `hillab health --ready --url https://hl.example.com` exits 0 |
+| 2 | One agent per bench host | Stations on every bench, each dialing out | [Remote stations and workers](remote-agent.md) | On the coordinator host, `hillab status` lists each agent `ok` and its stations |
 | 3 | Workers for builds and test code | Builds off the coordinator, which has no toolchains | [Workers](remote-agent.md#workers) | A job with no worker ends `broken` (`no_worker`); with one it runs |
 | 4 | Labs, and `--lab` and `--project` tokens | Who may use which stations | [Labs and fair share](labs.md) | The boundary check, below |
 | 5 | The boundary check | Proof that one lab's admin can't touch another's stations | [Check the boundary between labs](bench-guide.md#check-the-boundary-between-labs) | Every change is refused and listings show nothing of the other lab |
@@ -47,7 +48,7 @@ Do these in order. Each one makes the next safer.
 | 9 | Backups and a restore drill | A coordinator you can rebuild | [Storage and backups](storage.md) | A restore into an empty home passes its own checks |
 | 10 | The dashboard | A live view for operators | [The dashboard](dashboard.md) | `/ui` shows the labs, agents and workers you set up |
 | 11 | A sandboxed worker and `pull_requests` | Running fork PRs without trusting them | [The sandbox](remote-agent.md#the-sandbox) and [security](security.md) | A fork PR's job runs only on the sandboxed worker, and waits for approval for hardware |
-| 12 | Fair share, when projects compete | Whose job goes first | [Fair share](labs.md#fair-share) | `hillab status` shows each project's share |
+| 12 | Fair share, when projects compete | Whose job goes first | [Fair share](labs.md#fair-share) | On the coordinator host, `hillab status` shows each project's share |
 
 ### 1 and 2: the coordinator and its benches
 
@@ -106,6 +107,15 @@ and tests run. It needs Linux and a rootless engine; a rootful one is refused. A
 needs hardware waits for approval, and then still runs in the sandbox. Set `pull_requests: true`
 on the repo only after the sandbox works. If no sandboxed worker is connected, those tests wait
 and become `broken` (`no_worker`); they never run on the coordinator.
+
+## Break it on purpose
+
+A fork PR's test must wait for approval. With `pull_requests: true` set and a sandboxed worker
+connected, open a pull request from a fork that touches a test. The run should list its hardware
+jobs as waiting for approval and start none of them. Approve it with `hillab approve <sha>` and check that the job then runs
+on the sandboxed worker, never on the coordinator. If a hardware job starts before you
+approve it, `pull_requests` is not behaving as [security](security.md#approving-fork-code) describes, so
+turn it off. Not yet verified: no recorded run of this exact check.
 
 ## What this level doesn't cover
 

@@ -11,9 +11,8 @@ your laptop
   └─ test, emulated      QEMU on this machine
 ```
 
-How long it takes depends mostly on installing the toolchain; HIL Lab itself installs in
-seconds. A Yocto first build takes hours (later builds take minutes). Nothing else on this
-page has a measured time.
+How long it takes depends mostly on installing the toolchain. A Yocto first build is slow and uses a lot of disk (not measured). Nothing on this page has a
+measured time.
 
 ## What you need
 
@@ -31,6 +30,10 @@ Which targets can run without a board:
 | Zephyr | A run in QEMU (`qemu_cortex_m3`) | A Zephyr workspace and SDK; QEMU |
 | ESP-IDF | None. There is no emulated run. You can build only, with `hillab run --builds-only`, and test on a board at [Level 2](level-2-first-board.md) | ESP-IDF v6.1, on Linux or macOS |
 | Yocto | A run in QEMU | Linux with Docker or Podman |
+
+Not yet verified: Level 1 on macOS with Zephyr has one manual run on an Apple-silicon Mac that
+passed, which no CI job repeats, and no QEMU run on a Mac is in CI. The ESP-IDF build-only run
+and the Yocto run are unconfirmed on every system here. Check them on yours.
 
 ## Steps
 
@@ -266,7 +269,8 @@ it needs a board.
     hillab run --only emulated       # build the QEMU image and boot it for ptest and oeqa
     ```
 
-    The first build takes hours. Later builds reuse the downloads and sstate and take minutes.
+    The first build is slow and uses a lot of disk (not measured). Later builds reuse the downloads
+    and sstate.
 
 `hillab run` exits with:
 
@@ -274,8 +278,10 @@ it needs a board.
 | --- | --- |
 | `0` | Passed |
 | `1` | Failed: at least one test failed because of the code or the test |
-| `3` | Incomplete: the only failures were the lab's, so the run proves nothing either way |
 | `2` | Usage or plan error; the run never started |
+| `3` | Incomplete: the only failures were the lab's, so the run proves nothing either way |
+
+`hillab submit` adds a code 4; see [the exit codes](ci-submit.md#exit-codes).
 
 Then generate the report. `hillab report` prints where it wrote it, so you can open it with
 your own tools, or use the command for your system:
@@ -305,7 +311,8 @@ The report shows each test, its console log, its measurements and where it ran.
 
 - **`no plan at hillab.yaml; run 'hillab init' to create one`**: you're not in the project's
   directory, or you haven't run `hillab init`.
-- **A Windows refusal** (the text above) means you ran `hillab run` natively. Use WSL2.
+- **A Windows refusal** means you ran `hillab run` natively. Use WSL2, as
+  [step 1](#1-install-hil-lab) says.
 - **The run fails its `hw` variant, or a gate wants a board**: you left out `--only emulated`.
   Without it, `hillab run` also wants the board.
 - **The emulated test can't start on a Mac**: install QEMU with `brew install qemu`. HIL Lab

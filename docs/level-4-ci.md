@@ -1,9 +1,11 @@
 # Level 4: Your bench in CI
 
-**Where you are.** The bench from [Level 3](level-3-desk-bench.md) runs hardware tests when you
-ask it to. **Where you'll be.** Every push to your repo makes your CI job call `hillab submit`,
-and the job goes green or red with the hardware tests. Failures that are the lab's fault show up
-as `broken`, not `failed`, and don't turn your code red.
+This is the fourth of five [levels](levels.md). You start with the bench from
+[Level 3](level-3-desk-bench.md), which runs hardware tests when you ask it to. You finish with
+a CI job that calls `hillab submit` on every push, and the job goes green or red with the
+hardware tests. If the lab is at fault, the run is reported as `broken` (exit 3), not `failed`
+(exit 1), so you can tell the two apart. The CI job still stops, because any nonzero exit fails
+it.
 
 ```text
   your CI runner                coordinator                    bench host
@@ -12,7 +14,7 @@ as `broken`, not `failed`, and don't turn your code red.
                    submit        results)
 ```
 
-This guide gets you from that bench to a working CI job, and says where the coordinator can
+This page gets you from that bench to a working CI job, and says where the coordinator can
 live. It doesn't repeat the reference pages. [Running from your CI](ci-submit.md) covers
 `hillab submit` in full, and [Deploying a coordinator](deploying.md) covers the image, the
 system unit, HTTPS and backups.
@@ -34,7 +36,9 @@ There is no sizing guidance yet for a coordinator: no CPU, memory or disk figure
 stations or runs a day. A coordinator that runs no jobs itself needs only git and ssh
 ([deploying](deploying.md)); beyond that, watch your own machine.
 
-## Pick where the coordinator runs
+## Steps
+
+### Pick where the coordinator runs
 
 The coordinator is one process, `hillab daemon`. The bench host's agent connects to it, and CI
 calls its API. The three layouts differ in who must reach whom.
@@ -97,7 +101,7 @@ calls its API. The three layouts differ in who must reach whom.
     This is the layout where `execution.local: false` matters. See
     [no toolchains on the coordinator](#no-toolchains-on-the-coordinator) below.
 
-### No toolchains on the coordinator
+#### No toolchains on the coordinator
 
 With `execution.local: false` the coordinator runs no test code and resolves no toolchain. A job
 waits for a worker or an agent that offers what it needs. If none connects within
@@ -140,7 +144,7 @@ repos:
 The coordinator also needs git, and ssh keys for `git@` URLs ([deploying](deploying.md#the-image)).
 There are no figures here for what such a VPS needs.
 
-## Put TLS in front
+### Put TLS in front
 
 The daemon and the agent's traffic are plain HTTP. If anything crosses a network you don't
 control, put a reverse proxy that terminates TLS in front of the daemon and point everything at
@@ -161,7 +165,7 @@ No test runs an agent through an `https://` proxy. The documented route is
     it, `tailscale serve --bg 8470` is in [deploying](deploying.md#https-and-webhooks).
     GitHub-hosted runners aren't on your tailnet.
 
-## Let CI reach it
+### Let CI reach it
 
 How CI gets to the coordinator is the main decision.
 
@@ -169,35 +173,22 @@ How CI gets to the coordinator is the main decision.
 
     Expose only `/hooks` and keep the API private. The daemon polls your repo, and a verified
     forge webhook only makes it poll sooner, so the webhook can't start anything polling
-    wouldn't. Pushes then run with no CI step at all, and the result appears as a commit status
-    if you set `forge:` ([running a lab](operating.md#make-a-repo-run-continuously)).
-
-    ```yaml
-    repos:
-      - url: https://github.com/acme/fw.git
-        webhook_secret: env:FW_WEBHOOK_SECRET
-        forge: { token: env:GITHUB_TOKEN }
-    ```
-
-    The proxy setup, with a public name serving only `/hooks`, is in
+    wouldn't. Pushes then run with no CI step at all. Your CI job doesn't wait for the hardware
+    in this setup. If you want the job to pass or fail with it, use the next tab. The setup is in
     [deploying](deploying.md#webhooks-from-the-internet) and
-    [`deploy/Caddyfile`](https://github.com/hillab-dev/hillab/blob/main/deploy/Caddyfile).
-    Your CI job doesn't wait for the hardware in this setup. If you want the job to pass or fail
-    with it, use the next tab.
+    [running a lab](operating.md#make-a-repo-run-continuously).
 
 === "Expose the API for CI"
 
     A GitHub-hosted runner is on the internet, so `hillab submit` needs the API on a public
-    name. That is allowed, but every route then answers anyone: read
-    [exposing the whole API](deploying.md#exposing-the-whole-api) first. Tokens are the only
-    thing between the internet and your lab, so limit each to one project and the scopes it
-    needs.
+    name. That is allowed, but every route then answers anyone, and tokens are the only thing
+    between the internet and your lab. Read
+    [exposing the whole API](deploying.md#exposing-the-whole-api) first, and limit each token to
+    one project and the scopes it needs:
 
     ```sh
     hillab token create gh-actions --scope submit --scope read --project fw-app
     ```
-
-    Set `auth.public_url` to the public name if people log in ([identity](identity.md)).
 
 === "Self-hosted runner"
 
@@ -205,7 +196,7 @@ How CI gets to the coordinator is the main decision.
     and the job calls it over the LAN. This is how you keep the API private and still have the
     job wait for the result.
 
-## Add the CI step
+### Add the CI step
 
 === "GitHub Actions"
 
@@ -253,20 +244,39 @@ How CI gets to the coordinator is the main decision.
     the ref from the current branch and the commit from `HEAD`.
 
 !!! warning "Don't run this on fork pull requests"
-    Use the workflow on pushes to your own branches. In a `pull_request` workflow the commit is a
-    merge commit the coordinator can't fetch, and fork PRs don't get your token. To test pull
-    requests, set `pull_requests: true` on the repo in the coordinator's config and let the
-    coordinator watch it. A fork's PR then waits for a maintainer's approval, and its tests run
-    only in a sandbox on a Linux worker. Read [security](security.md#approving-fork-code) before
-    you turn it on.
+    Use the workflow on pushes to your own branches. Fork PRs don't get your token, and a
+    `pull_request` workflow's merge commit isn't one the coordinator can fetch. Testing pull
+    requests is a different setup, with approval and a sandbox: see
+    [Level 5](level-5-team-lab.md#11-untrusted-code) and
+    [security](security.md#approving-fork-code) before you turn it on.
 
-### Version
+#### Version
 
 Run the same HIL Lab version on the coordinator, the agents and the workers, and upgrade them
 together. Today the coordinator enforces only the agent protocol number: an agent that speaks a
 different protocol is refused with "run the same hillab version on both". Two releases that share
 a protocol number connect even if they differ, and nothing warns you. Pin CI to the version your
-coordinator runs (`uvx hillab@0.18.1 submit`, the current release at the time of writing).
+coordinator runs, for example `uvx hillab@<version> submit`, where `<version>` is what
+`hillab --version` reports on the coordinator.
+
+## Config you'll end up with
+
+On a coordinator with `execution.local: false` behind a TLS proxy:
+
+```yaml
+# <home>/config.yaml on the coordinator
+execution:
+  local: false
+  wait: 10m
+api:
+  listen: 127.0.0.1:8470     # behind the proxy
+repos:
+  - url: https://github.com/acme/fw.git
+    plan: hillab.yaml
+```
+
+CI has `HILLAB_URL` and `HILLAB_TOKEN`, and the bench host runs `hillab agent` with
+`--coordinator https://hl.example.com`.
 
 ## Verify
 
@@ -310,7 +320,7 @@ couldn't be reached for a minute, or the run waits for approval.
 No measurement exists for the console over a WAN. The numbers in
 [remote stations and workers](remote-agent.md#console-timing-across-the-network) come from a LAN
 and from Tailscale. A test that times console lines gets a 250 ms jitter buffer; `hillab status`
-shows each agent's round trip, jitter and loss, and notes `link_jitter` past 250 ms (Not yet verified: the note's wording).
+shows each agent's round trip, jitter and loss, and notes `link_jitter` past 250 ms. Not yet verified: the note's wording.
 
 ## Pitfalls
 
@@ -324,8 +334,8 @@ shows each agent's round trip, jitter and loss, and notes `link_jitter` past 250
   `hillab approve <sha>` or `/hillab approve <sha>` on the PR.
 * **The agent works on the LAN and not through the proxy.** The proxy must upgrade WebSockets
   and not buffer; see [deploying](deploying.md#https-and-webhooks).
-* **Logins fail behind the proxy.** Mount the API at the root of its name and set
-  `auth.public_url` to it.
+* **Logins fail behind the proxy.** Mount the API at the root of its name and set the login
+  origin to match ([deploying](deploying.md#https-and-webhooks)).
 * **Jobs end `broken` after the bench host sleeps.** After 15 s without a heartbeat an attempt is
   `broken` with `agent_unreachable` and retried elsewhere
   ([when the network fails](remote-agent.md#when-the-network-fails)).
