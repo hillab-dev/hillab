@@ -73,7 +73,7 @@ Layout A is the smallest, and the [bench guide](bench-guide.md) and
 the only one a Windows host can use. [Remote stations and workers](remote-agent.md) covers it. If
 you want leasing and have one box, run the agent and the coordinator on that box, and point the
 agent at `http://127.0.0.1:8470`. HIL Lab starts and registers that way on a Mac;
-`TODO-verify` a full hardware run on a bench host with both on it.
+Not yet verified: do a full hardware run on a bench host with both on it.
 
 ## Steps
 
@@ -337,7 +337,7 @@ itself. Use your system's service manager.
     ZEPHYR_BASE and the SDK, and `sudo loginctl enable-linger $USER`.
 
     No agent unit ships with HIL Lab. An agent unit adapted from the daemon's, with the token
-    in an `EnvironmentFile`, would look like this. `TODO-verify` it on a real host: nothing runs
+    in an `EnvironmentFile`, would look like this. Not yet verified: run it on a real host, because nothing runs
     it today.
 
     ```ini
@@ -377,7 +377,7 @@ itself. Use your system's service manager.
 
     HIL Lab ships no launchd file, and nobody has run one. A launchd user agent that starts at
     login would be the natural fit, and `caffeinate` in front keeps the Mac awake while it runs.
-    This is untested. `TODO-verify` all of it on a Mac.
+    This is untested. Not yet verified: check all of it on a Mac.
 
     `~/bench/run-agent.sh`, mode 0700, with the token in a file only you can read:
 
@@ -456,7 +456,7 @@ Stop the host from sleeping:
 
 === "Raspberry Pi"
 
-    A Pi running headless doesn't sleep on its own. `TODO-verify` with
+    A Pi running headless doesn't sleep on its own. Not yet verified: check with
     `systemctl status sleep.target` on your image, and that nothing suspends it.
 
 === "Linux mini PC"
@@ -467,12 +467,12 @@ Stop the host from sleeping:
     sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
     ```
 
-    `TODO-verify`: this is systemd's own mechanism, not something HIL Lab documents or tests.
+    Not yet verified: this is systemd's own mechanism, not something HIL Lab documents or tests.
 
 === "Mac mini"
 
     `sudo pmset -a sleep 0` turns system sleep off, and `caffeinate -s` (in the launchd file
-    above) holds it off while a command runs. `TODO-verify` both on the Mac: HIL Lab gives no
+    above) holds it off while a command runs. Not yet verified: check both on the Mac: HIL Lab gives no
     command line for this. An agent on a sleeping Mac drops its link, and the coordinator counts
     it as lost.
 
@@ -538,7 +538,7 @@ Ctrl-C on the lease gives the station back, and its canary runs if you flashed i
 job starts from known firmware. [Working from your laptop](remote-access.md) covers leases,
 `lab forward` for a board's network port, the idle limit (30 minutes) and what each command
 does. It says nothing about the laptop's operating system. Tests exist for Linux; a macOS or
-Windows laptop for `lab console`, `flash` and `forward` is `TODO-verify`.
+Windows laptop for `lab console`, `flash` and `forward` is not yet verified.
 
 ## Config you'll end up with
 
@@ -644,7 +644,7 @@ hillab run --test wrong-on-purpose --only hardware
 Expect the job `failed`, exit code `1`, and one attempt, not two. The station stays `ready`: a
 failing assertion is not a station fault.
 
-`TODO-verify`: no example of a deliberately failing test ships, so run this one on the bench and
+Not yet verified: no example of a deliberately failing test ships, so run this one on the bench and
 confirm `failed`, exit `1`, no retry, and no change to the station's state. Delete the test when
 you're done.
 

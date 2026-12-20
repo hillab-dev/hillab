@@ -132,7 +132,7 @@ without it. What HIL Lab expects of the result:
 * Images are written from the start of the eMMC, and the driver refuses one that would reach
   `recovery_block`. Choose a block past the end of any image you'll write.
 
-`TODO-verify`: the exact command that writes the `.itb` to the eMMC the first time (for
+Not yet verified: the exact command that writes the `.itb` to the eMMC the first time (for
 example `uuu` in serial download mode, or U-Boot's `mmc write` over its console) isn't recorded
 in the repository. A human who has done it on the reference FRDM-IMX93 should write the steps
 down here. The check: after the write, the station's `hillab lab check` and a first
@@ -186,7 +186,7 @@ The example's kas file adds `EXTRA_IMAGE_FEATURES` for an SSH server and an empt
 so a `core-image-minimal` built from it boots to a root shell. Put that image's disk image
 (`*.rootfs.wic.zst`) and its `.bmap` in `canaries/` beside the plan, and name it in `canary:`.
 
-`TODO-verify`: nothing in the repository says how the reference bench's canary was produced. A
+Not yet verified: nothing in the repository says how the reference bench's canary was produced. A
 human should confirm that a build of `core-image-minimal` for `imx93-11x11-lpddr4x-frdm` leaves a
 `.wic.zst` and a `.wic.bmap` in `tmp/deploy/images/<machine>/` (HIL Lab's default artifact set
 includes `*.rootfs.wic*`), and record the `IMAGE_FSTYPES` and `bmaptool` settings that make it so.
@@ -260,14 +260,14 @@ How you keep the host's network manager from interfering depends on the host:
 * **NetworkManager** (Ubuntu Desktop, Fedora). It will try DHCP on the new interface. Give that
   interface a profile that uses IPv6 link-local only and no IPv4, for example
   `nmcli connection add type ethernet ifname enx024a57000001 con-name hillab-board ipv4.method disabled ipv6.method link-local`.
-  `TODO-verify`: the command above is written from NetworkManager's documentation, not run on a
+  Not yet verified: the command above is written from NetworkManager's documentation, not run on a
   bench host. The check: boot the board once with `hillab lab requalify <station> --cycles 1`,
   then `ip -6 addr show dev enx024a57000001` must list an `fe80::` address, and `journalctl`
   must show no DHCP on that interface.
 * **ifupdown** (Debian without a network manager). Give the interface an `inet6` stanza that
   brings it up with a link-local address, for example in `/etc/network/interfaces.d/hillab-board`:
   `allow-hotplug enx024a57000001` and `iface enx024a57000001 inet6 manual` with
-  `up ip link set dev enx024a57000001 up`. `TODO-verify`: same check as above. This stanza isn't
+  `up ip link set dev enx024a57000001 up`. Not yet verified: same check as above. This stanza isn't
   from a bench host.
 
 ## What the lab can't do yet
@@ -279,7 +279,7 @@ The consequence is for a board that stops booting from its eMMC, for example one
 Linux is overwritten or whose U-Boot is damaged. HIL Lab can't recover it. The station goes
 `quarantined` when its canary fails, and a person has to fix the board: set the boot switch (SW1
 on the FRDM-IMX93) to serial download by hand, and write the eMMC again with NXP's `uuu`,
-for example `uuu -b emmc_all <imx-boot> <image>`. `TODO-verify`: the SW1 positions and the `uuu`
+for example `uuu -b emmc_all <imx-boot> <image>`. Not yet verified: the SW1 positions and the `uuu`
 arguments for your board revision come from NXP's board guide, not from HIL Lab; a human with the
 board should confirm them before this goes into a runbook.
 

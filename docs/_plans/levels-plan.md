@@ -224,7 +224,7 @@ None block Phase 1. I'm proceeding on these defaults; tell me if any is wrong.
 
 ## 7. Addendum after authoring (2026-12-20)
 
-`mkdocs build --strict` passes. Every `TODO-verify` in the pages is listed here; `grep -n TODO-verify docs/*.md` finds them. Windows steps sit in `!!! warning "Windows: not yet verified"` admonitions in `quickstart.md`, `level-2-first-board.md`, `level-3-desk-bench.md` (two), `simulation.md`.
+`mkdocs build --strict` passes. Unverified items on the pages read "Not yet verified" (the `TODO-verify` marker is only used in this plan); `grep -n "Not yet verified" docs/*.md` finds them, and they are listed here. Windows steps sit in `!!! warning "Windows: not yet verified"` admonitions in `quickstart.md`, `level-2-first-board.md`, `level-3-desk-bench.md` (two), `simulation.md`.
 
 Run once, by me, on macOS arm64: `hillab init`, `hillab check` and `hillab run --only emulated` on Zephyr `hello_world` (2 jobs passed, gate passed, about 15 s with SDK, west and QEMU installed). One manual run, not CI, so the matrix keeps macOS at Implemented. Also run: a coordinator and an agent on the same Mac (agent registered, `hillab status` showed 2 stations), and `hillab check` and `hillab lab check` on scratch projects without boards.
 

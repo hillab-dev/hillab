@@ -115,7 +115,7 @@ and become `broken` (`no_worker`); they never run on the coordinator.
 * **TLS on the agent path.** No test runs agents and workers through an HTTPS proxy.
 * **Priority classes.** [Labs and fair share](labs.md#fair-share) names five classes
   (`release`, `interactive`, `pr`, `nightly`, `background`); the scheduler wasn't checked
-  against that list for this guide (`TODO-verify`).
+  against that list for this guide (not yet verified).
 * **Sandboxes off Linux.** macOS is unknown. Windows has none.
 * **High availability.** There is one coordinator per home. Nothing here fails over; the
   recovery path is the restore.

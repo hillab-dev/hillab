@@ -154,7 +154,7 @@ This is also how a Windows station starts; see [Windows](windows.md#power).
 
 !!! warning "Open question"
     The scaffolded smoke test calls `power.cycle()` before flashing. Reading the code, that is a
-    no-op with `driver: none`. No test or doc exercises that sequence on hardware. `TODO-verify`: run the scaffolded test on a
+    no-op with `driver: none`. No test or doc exercises that sequence on hardware. Not yet verified: run the scaffolded test on a
     board with `driver: none` and confirm that the console banner arrives after the flash, with
     no manual reset.
 
@@ -239,7 +239,7 @@ nothing is flashed.
 !!! note "On Windows"
     [Windows](windows.md#tools-and-usb-drivers) says `hillab lab check` checks each station's
     tools and ports once the station file is written. Nobody has recorded `hillab lab check`
-    output on native Windows with `driver: none`. `TODO-verify`: run it and compare it to the
+    output on native Windows with `driver: none`. Not yet verified: run it and compare it to the
     block above.
 
 ## Run the test on the board
@@ -267,7 +267,7 @@ see the split on one board already: unplug its USB cable while `hillab run --onl
 running its test. The attempt should end `broken` with a station diagnosis, and the run should
 exit `3`.
 
-`TODO-verify`: on a one-board station, pull the cable mid-test and confirm the attempt is
+Not yet verified: on a one-board station, pull the cable mid-test and confirm the attempt is
 `broken`, not `failed`, and that the exit code is `3`. The recorded cable-pull drills had a
 sibling board to retry on.
 
