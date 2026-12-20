@@ -287,9 +287,18 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
             "pr",
         )
         assert flashes("nrf-a") == flashes("nrf-b") == 0
-        [body] = [c.body["body"] for c in http.sent("POST", r"/issues/7/comments$")]
+        # the run is indexed as waiting a moment before its comment is posted
+        sent = wait_for(lambda: http.sent("POST", r"/issues/7/comments$"))
+        [body] = [c.body["body"] for c in sent]
         assert f"/hillab approve {sha[:10]}" in body
-        statuses = {c.body["context"]: c.body for c in http.sent("POST", r"/statuses/")}
+        statuses = wait_for(
+            lambda: (
+                (d := {c.body["context"]: c.body for c in http.sent("POST", r"/statuses/")}).get(
+                    "hillab/demo"
+                )
+                and d
+            )
+        )
         assert statuses["hillab/demo"]["state"] == "pending"
         assert "wait for approval" in statuses["hillab/demo"]["description"]
 

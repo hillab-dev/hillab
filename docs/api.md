@@ -352,6 +352,24 @@ Scope: `read`.
 
 Returns 200: list of object.
 
+### `POST /stations/{station_id}/forget`
+
+Forget a station that's no longer in the inventory: it leaves the station list and the report; its events and results stay. 409 while an agent or station file still offers it.
+
+Scope: `lab`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `station_id` | path | string | yes |  |
+
+Body: `ByRequest`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `by` | string |  |  |  |
+
+Returns 200: object.
+
 ### `POST /stations/{station_id}/requalify`
 
 Return a quarantined or suspect station to ready after repeated canary cycles pass.

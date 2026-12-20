@@ -43,6 +43,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | --- | --- |
 | `hillab lab list \| show \| check \| requalify` | Lists stations, shows one, runs self-checks, or requalifies a quarantined station |
 | `hillab lab drain \| undrain <station>` | Takes a station out of scheduling once its current job finishes, or puts it back |
+| `hillab lab forget <station>` | Forgets a station that's no longer in the inventory, so the station list and the report stop showing it |
 | `hillab lab lease <station\|labels> [--for 30m] [--hold] [--url URL]` | Leases a station and opens a Python shell with its handle, or holds it (`--hold`) for the commands below. With `--url`, leases a coordinator's station from your laptop. See [working from your laptop](remote-access.md) |
 | `hillab lab power\|reset\|console <station>` | Drives a leased station from any terminal: `power on\|off\|cycle`, or a console (press Ctrl-] to leave) |
 | `hillab lab flash <station> <image>` | Flashes an image to a station you hold a lease on |

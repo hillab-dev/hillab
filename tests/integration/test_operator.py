@@ -302,3 +302,66 @@ def test_cancelling_a_queued_run_takes_it_out_of_the_queue(daemon, home, project
     assert client.get("/status")["queue"] == []
     run = client.get(f"/runs/{rid}")
     assert run["outcome"] == "incomplete" and "before it started" in run["message"]
+
+
+# ------------------------------------------------------------------ forget
+def gone_station(state, sid: str = "fake-bench/gone") -> str:
+    """A station row left by a station its agent no longer offers."""
+    from types import SimpleNamespace
+
+    info = SimpleNamespace(
+        state="ready",
+        health=0.0,
+        jobs_seen=3,
+        last_used=None,
+        last_canary=None,
+        canary_failures=0,
+        owner=None,
+    )
+    state.save_station(sid, info)
+    return sid
+
+
+def audit_kinds(home) -> list[str]:
+    import json
+
+    return [
+        json.loads(line)["kind"]
+        for f in sorted((home.root / "audit").glob("*.jsonl"))
+        for line in f.read_text().splitlines()
+    ]
+
+
+@pytest.mark.plugin("audit")
+def test_forget_drops_a_gone_stations_row_offline(home):
+    from hillab.cli.common import read_index
+    from hillab.sched.state import SchedState
+
+    lab = ["--inventory", str(LAB)]
+    home.ensure()
+    state = SchedState(read_index(home))
+    sid = gone_station(state)
+    r = invoke(home, "lab", "forget", "fake-bench/nrf-a", *lab)
+    assert r.exit_code == 1 and "in the inventory" in r.output, r.output
+    r = invoke(home, "lab", "forget", sid, *lab)
+    assert r.exit_code == 0 and "forgotten" in r.output, r.output
+    assert sid not in SchedState(read_index(home)).station_states()
+    assert "station.forgotten" in audit_kinds(home)
+    r = invoke(home, "lab", "forget", sid, *lab)
+    assert r.exit_code == 1 and "no station" in r.output, r.output
+
+
+def test_forget_through_the_daemon(daemon, home):
+    from hillab.sched.client import DaemonError
+
+    sid = gone_station(daemon.state)
+    client = DaemonClient(home)
+    with pytest.raises(DaemonError, match="in the inventory"):
+        client.post("/stations/fake-bench~nrf-a/forget", {"by": "ann"})
+    assert client.post(f"/stations/{sid.replace('/', '~')}/forget", {"by": "ann"}) == {
+        "station": sid,
+        "forgotten": True,
+    }
+    assert sid not in daemon.state.station_states()
+    with pytest.raises(DaemonError, match="no station"):
+        client.post(f"/stations/{sid.replace('/', '~')}/forget", {"by": "ann"})

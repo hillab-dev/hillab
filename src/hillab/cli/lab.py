@@ -534,6 +534,58 @@ def lab_undrain(
     typer.echo(f"{sid}: {res['state']}")
 
 
+@lab_app.command("forget")
+def lab_forget(
+    station: Annotated[str, typer.Argument(help="Its full id, as `hillab status` showed it.")],
+    inventory: InvOpt = None,
+    home: HomeOpt = None,
+    json_out: JsonOpt = False,
+) -> None:
+    """Forget a station that's no longer in the inventory, so the station list and the report
+    stop showing it. Its events and results stay."""
+    import getpass
+
+    from hillab.sched.client import DaemonClient, DaemonError
+
+    h, inv = _inventory(inventory, home)
+    h.ensure()
+    sid = station.replace("~", "/")
+    by = getpass.getuser()
+    client = DaemonClient(h)
+    try:
+        if client.alive():
+            res = client.post(f"/stations/{sid.replace('/', '~')}/forget", {"by": by})
+        else:
+            try:
+                live = inv.get(sid).qualified_id
+            except KeyError:
+                live = None
+            if live is not None:
+                raise DaemonError(
+                    f"{live} is in the inventory; take it out of its station file first"
+                )
+            writer = _writer(h, "lab forget")
+            try:
+                from hillab.cli.common import read_index
+                from hillab.sched.state import SchedState
+
+                state = SchedState(read_index(h))
+                if sid not in state.station_states():
+                    raise DaemonError(f"no station {sid}")
+                _audit(h, "station.forgotten", sid, by=by)  # required, before the change
+                state.forget_station(sid)
+                res = {"station": sid, "forgotten": True}
+            finally:
+                writer.release()
+    except DaemonError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    if json_out:
+        emit_json("lab.forget", res)
+        return
+    typer.echo(f"{sid}: forgotten")
+
+
 LEASE_BANNER = """\
 Station {sid} is yours until {until} (lease {lid}).
   station      the station handle; station.dut, station.node("role")
