@@ -63,6 +63,18 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   Python is in a venv), gets Debian's `python3-pip` before HIL Lab and a workspace's
   requirements are installed into it. Before, ESP-IDF tests on a sandboxed worker broke with
   `sandbox_setup_failed` once they ran in the `esp-idf` image.
+- A test in a sandbox image that runs as its own user (the kas image's `builder`) runs as the
+  worker's own user, as a sandboxed Yocto build does. Before, Yocto's QEMU ptest and oeqa broke
+  on a sandboxed worker: `builder` couldn't read the attempt's files. Such a sandbox starts in
+  its own home, since the kas image's entrypoint otherwise goes to `builder`'s.
+- A sandboxed test starts with the Python HIL Lab was installed into (`hillab-python` in the
+  derived image), not the first `python3` on the image's `PATH`. Espressif's `idf` image
+  activates IDF's venv, which has no HIL Lab: ESP-IDF tests broke there with `executor_lost`.
+- A sandboxed test gets the work dir of the build it tests when that's on the same worker (a
+  Yocto build's), writable: QEMU's `runqemu` and oeqa's bitbake run there. Before, Yocto's QEMU
+  tests on a sandboxed worker broke with `sim_setup_failed`. The work dir's lock comes too, so
+  oeqa and a build of the same work dir still take turns, and so do the untrusted Yocto caches
+  the build used, which oeqa's bitbake writes again.
 
 - A second run of an approved commit no longer waits forever. A commit that `hillab approve`
   approved runs as approved when it is submitted again (`hillab enqueue`, the API), as the PR

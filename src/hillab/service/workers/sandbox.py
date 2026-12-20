@@ -33,7 +33,7 @@ from typing import Any, Literal, Protocol
 from hillab.home import SANDBOXES, SandboxConfig
 from hillab.plan.models import ContainerRuntime
 from hillab.station import container
-from hillab.station.container import DERIVED_HOME, ContainerEngine, RuntimeUnavailable
+from hillab.station.container import DERIVED_HOME, ContainerEngine, RuntimeUnavailable, is_root
 from hillab.util.registry import Registry
 
 INSIDE_SOCKET_DIR = "/run/hillab"  # the relay's socket, as the sandbox sees it
@@ -108,6 +108,9 @@ class Prepared:
     image: str  # what the backend runs: for ``oci``, the derived image's id
     base: str  # the plan's (or the worker's) image, as named
     engine: Any = None  # the backend's own handle (``oci``: its ContainerEngine)
+    # the image's own user, when not root (the kas image's builder): its files and the job's
+    # aren't that user's, so it runs as the worker's own user, as a Yocto build does
+    user: str = ""
 
 
 class Backend(Protocol):
@@ -200,9 +203,10 @@ class OciBackend:
             engine = self.engine(image)
             # without HIL Lab the engine pulls the image as it starts the container
             derived = engine.derive(wheel=own_wheel(self.home / "sandbox")) if hillab else image
+            user = engine.image_user(image)
         except (RuntimeUnavailable, OSError) as e:
             raise SandboxError("sandbox_setup_failed", str(e)) from e
-        return Prepared(derived, image, engine)
+        return Prepared(derived, image, engine, "" if is_root(user) else str(user))
 
     def command(
         self,
@@ -246,6 +250,7 @@ class OciBackend:
             argv += ["--memory", cfg.memory, "--memory-swap", cfg.memory]
         for t in ("/tmp", INSIDE_HOME):
             argv += ["--tmpfs", f"{t}:rw,size={cfg.tmpfs},mode=1777"]
+        as_user = as_user or bool(prep.user)
         if as_user and cli.endswith("podman") and not (e is not None and e.maps_user):
             # the worker's uid inside too (its mounts writable), with no capability to change it
             argv += ["--userns", "keep-id", "--user", f"{os.getuid()}:{os.getgid()}"]
@@ -273,6 +278,10 @@ class OciBackend:
             argv += ["-v", f"{egress_dir.resolve()}:{egress.INSIDE_DIR}"]
         for k, v in sorted({"HOME": INSIDE_HOME, **env}.items()):
             argv += ["-e", f"{k}={v}"]
+        if workdir is None and prep.user:
+            # the kas image's entrypoint goes to builder's home when it starts in /, and the
+            # worker's uid can't: start in the sandbox's own home instead
+            workdir = Path(INSIDE_HOME)
         if workdir is not None:
             argv += ["-w", str(workdir)]
         # HOME is an empty tmpfs, so it's writable on a read-only root: it starts as a copy of

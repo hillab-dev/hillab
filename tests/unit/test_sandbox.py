@@ -414,3 +414,56 @@ def test_own_wheel_written_by_several_sandboxes_at_once(tmp_path):
     with zipfile.ZipFile(outs[0]) as z:
         assert z.testzip() is None
     assert [p.name for p in tmp_path.iterdir()] == [outs[0].name]  # no temporary left
+
+
+def test_an_image_with_its_own_user_runs_as_the_workers_user(tmp_path):
+    """The kas image runs as builder, who can't read the job's files (they're the sandbox's
+    root's), and oeqa's bitbake refuses root: a test in it runs as the worker's own user."""
+    import json
+
+    from hillab.plan.models import ContainerRuntime
+    from hillab.station.container import ContainerEngine
+    from tests.helpers.fake_engine import install
+
+    exe = install(tmp_path / "bin")
+    state = exe.parent / f"{exe.name}-state"
+    state.mkdir(parents=True, exist_ok=True)
+    kas, zephyr = "ghcr.io/siemens/kas/kas:5.5", "ghcr.io/x/zephyr:1"
+    (state / "users.json").write_text(json.dumps({kas: "builder", zephyr: ""}))
+    sb = Sandbox("podman", SandboxConfig(), tmp_path)
+    sb.backend.engine = lambda image: ContainerEngine(  # type: ignore[method-assign]
+        ContainerRuntime(image=image), which={"docker": str(exe)}.get
+    )
+    assert sb.backend.prepare(kas, hillab=False).user == "builder"
+    assert sb.backend.prepare(zephyr, hillab=False).user == ""
+
+    run = dict(rw=[], ro=[], socket_dir=None, env={}, labels={})
+    argv = sb.argv(Prepared("sha256:abc", kas, _prep().engine, "builder"), "n", ["t"], **run)
+    assert argv[argv.index("--userns") + 1] == "keep-id"
+    assert argv[argv.index("--user") + 1] == f"{os.getuid()}:{os.getgid()}"
+    assert argv[argv.index("-w") + 1] == "/tmp/home"  # not builder's home, which it can't enter
+    plain = sb.argv(_prep(), "n", ["t"], **run)
+    assert "--userns" not in plain and "-w" not in plain  # root's image: as before
+
+
+def test_a_sandboxed_test_gets_the_build_dirs_on_this_worker(tmp_path):
+    """runqemu and oeqa's bitbake run in the Yocto build's work dir: a QEMU test's sandbox
+    mounts it, its lock and the untrusted caches. Another build's dir, or one that isn't on
+    this worker, isn't mounted: the test reads no more of the worker than it must."""
+    from hillab.build import yocto
+    from hillab.service.workers.jobs import sandbox_build_dirs
+
+    home = tmp_path / "home"
+    untrusted = yocto.caches(home, untrusted=True)
+    for c in (*untrusted, *yocto.caches(home)):
+        c.mkdir(parents=True)
+    work = tmp_path / "work" / "yocto" / "abc"
+    work.mkdir(parents=True)
+    (work.parent / "abc.lock").touch()
+    spec = SimpleNamespace(build_dir=str(work), nodes={"dut": SimpleNamespace(build_dir=str(work))})
+    assert sandbox_build_dirs(spec, home) == []  # a Zephyr build's dir: not mounted
+    (work / yocto.BUILD_INFO).write_text("{}")
+    assert sandbox_build_dirs(spec, home) == [work, work.parent / "abc.lock", *untrusted]
+    spec = SimpleNamespace(build_dir=str(tmp_path / "elsewhere"), nodes={})
+    assert sandbox_build_dirs(spec, home) == []
+    assert sandbox_build_dirs(SimpleNamespace(build_dir=None, nodes={}), home) == []

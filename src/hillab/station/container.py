@@ -76,8 +76,16 @@ class Podman:
 KINDS: dict[str, EngineKind] = {k.name: k for k in (Docker(), Podman())}
 ENGINES = tuple(KINDS)  # in the order one is looked for on PATH
 DERIVED_HOME = "/home/hillab"
-DERIVED_FORMAT = "5"  # bump when the derived image's Dockerfile changes
+DERIVED_FORMAT = "6"  # bump when the derived image's Dockerfile changes
 LABEL = "dev.hillab"  # label prefix: dev.hillab.owner, dev.hillab.attempt
+# in a derived image with HIL Lab: the interpreter it went into. An image's entrypoint may put
+# another python3 first on PATH (Espressif's idf image activates IDF's venv)
+HILLAB_PYTHON = "/usr/local/bin/hillab-python"
+
+
+def is_root(user: str | None) -> bool:
+    """An image's ``Config.User`` that is root: unset, ``root`` or uid 0 (None: unknown)."""
+    return user in (None, "", "root", "0", "0:0")
 
 
 class RuntimeUnavailable(Exception):
@@ -291,8 +299,8 @@ class ContainerEngine:
             # an image that runs as its own user (the kas image's builder) installs as root:
             # pip would put HIL Lab in that user's ~/.local, which a job's uid doesn't read, and
             # couldn't remove the files COPY leaves root's. Its user is restored at the end.
-            user = self._image_user(base)
-            as_user = user not in (None, "", "root", "0", "0:0")
+            user = self.image_user(base)
+            as_user = not is_root(user)
             if as_user:
                 lines.append("USER root")
             if pkgs:
@@ -332,6 +340,11 @@ class ContainerEngine:
                         f" --break-system-packages --ignore-installed /tmp/{wheel.name}"
                         f" || python3 -m pip install --no-cache-dir"
                         f" /tmp/{wheel.name}) && rm /tmp/{wheel.name}",
+                        # a script, not a link: a venv's python found through a link elsewhere
+                        # doesn't see its pyvenv.cfg, so not its packages (the Zephyr image's)
+                        "RUN printf '#!/bin/sh\\nexec %s \"$@\"\\n'"
+                        " \"$(python3 -c 'import sys; print(sys.executable)')\""
+                        f" > {HILLAB_PYTHON} && chmod 755 {HILLAB_PYTHON}",
                     ]
                 # a home any user can read, with what the image registered for root (the
                 # Zephyr SDK's CMake package): on Linux processes run as the caller's uid
@@ -486,7 +499,7 @@ class ContainerEngine:
         _IMAGE_SDK[key] = version
         return version
 
-    def _image_user(self, ref: str) -> str | None:
+    def image_user(self, ref: str) -> str | None:
         """The user an image runs as (``""``: root), pulling it if it isn't here; None if it
         can't be read (the build then fails on its FROM, with the engine's reason)."""
         for pulled in (False, True):
