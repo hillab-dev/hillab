@@ -11,8 +11,8 @@ your laptop
   └─ test, emulated      QEMU on this machine
 ```
 
-How long it takes depends mostly on installing the toolchain. A Yocto first build is slow and uses a lot of disk (not measured). Nothing on this page has a
-measured time.
+How long it takes depends mostly on installing the toolchain. A Yocto first build is slow and
+uses a lot of disk (not measured). Nothing on this page has a measured time.
 
 ## What you need
 

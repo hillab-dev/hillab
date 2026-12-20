@@ -17,8 +17,8 @@ your laptop                         bench host (stays on)
 ```
 
 [Building a bench](bench-guide.md) is the Linux and Raspberry Pi reference: tool installs, udev
-rules, hubs, meters. This page is the front door. It picks a host, lays out the pieces, and
-sends you to the reference for the detail. Nothing here has a measured time.
+rules, hubs, meters. This page picks a host, lays out the pieces and links to the reference for the
+detail. Nothing here has a measured time.
 
 ## Choose a bench host
 
@@ -80,8 +80,7 @@ registered. Not yet verified: do a full hardware run on a bench host with both o
 ### 1. Set up the host
 
 Set up the host for your operating system, then install the board tools. The tabs say what
-differs. Where the Linux bench guide has the detail, this page links to it instead of copying
-it.
+differs; the Linux bench guide has the detail.
 
 === "Raspberry Pi"
 
@@ -117,7 +116,7 @@ it.
     3. Name console ports with `usb:<serial number>`. macOS has no `/dev/serial/by-id`.
     4. If the Application Firewall is on, allow incoming connections for the Python that runs the
        daemon or agent. An agent dials out and needs no inbound rule; a coordinator listening on
-       the network does. Not yet verified: no one has tested this on a Mac with the firewall on.
+       the network does. Not yet verified: run an agent and a coordinator on a Mac with the firewall on.
 
     Boards plugged into a Mac have had little testing. Pulling a board's power or cable mid-test
     hasn't been tried on a macOS bench host. Hub power switching on macOS is documented in
@@ -379,7 +378,7 @@ itself. Use your system's service manager.
 
     HIL Lab ships no launchd file, and nobody has run one. A launchd user agent that starts at
     login would be the natural fit, and `caffeinate` in front keeps the Mac awake while it runs.
-    This is untested. Not yet verified: check all of it on a Mac.
+    Not yet verified: check all of it on a Mac.
 
     `~/bench/run-agent.sh`, mode 0700, with the token in a file only you can read:
 
@@ -425,9 +424,9 @@ itself. Use your system's service manager.
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.hillab.agent.plist
     ```
 
-    The file is well-formed (`plutil -lint` accepts it). Whether `launchctl bootstrap` loads it,
-    whether it starts after a reboot with nobody logged in, and whether `caffeinate -s` keeps the
-    agent connected are not known.
+    The file is well-formed (`plutil -lint` accepts it). Not yet verified: whether
+    `launchctl bootstrap` loads it, whether it starts after a reboot with nobody logged in, and
+    whether `caffeinate -s` keeps the agent connected.
 
 === "Windows mini PC"
 
@@ -538,8 +537,8 @@ hillab lab console nrf52840dk-a --log console.txt
 Ctrl-C on the lease gives the station back, and its canary runs if you flashed it, so the next
 job starts from known firmware. [Working from your laptop](remote-access.md) covers leases,
 `lab forward` for a board's network port, the idle limit (30 minutes) and what each command
-does. It says nothing about the laptop's operating system. Tests exist for Linux; a macOS or
-Windows laptop for `lab console`, `flash` and `forward` is not yet verified.
+does. It says nothing about the laptop's operating system. Tests exist for Linux. Not yet verified:
+`lab console`, `flash` and `forward` from a macOS or Windows laptop.
 
 ## Config you'll end up with
 
@@ -591,9 +590,7 @@ Check:
    every 30 seconds, so it is `ready` again soon after (or `quarantined`, if the canary fails
    with the board there).
 
-Look at it with:
-
-Run these on the coordinator host (`hillab history` also takes `--url` for a remote coordinator):
+Look at it on the coordinator host (`hillab history` also takes `--url` for a remote coordinator):
 
 ```sh
 hillab status                    # the stations: one suspect, then ready
@@ -639,13 +636,13 @@ And in `hillab.yaml`, under `tests:`:
       hw: { provider: lab, requires: { board: nrf52840dk } }
 ```
 
-It's in no gate, so it never fails your real runs. `hillab check` accepts the plan. Run it:
+It's in no gate, so it never fails your real runs. `hillab check` accepts the plan. Run it on the coordinator host:
 
 ```sh
 hillab run --test wrong-on-purpose --only hardware
 ```
 
-Run it on the coordinator host. Expect the job `failed`, exit code `1`, and one attempt, not two. The station stays `ready`: a
+Expect the job `failed`, exit code `1` and one attempt, not two. The station stays `ready`: a
 failing assertion is not a station fault.
 
 Not yet verified: no example of a deliberately failing test ships, so run this one on the

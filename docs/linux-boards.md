@@ -11,7 +11,7 @@ kernel and a login. The [plan format](plan-format.md) lists every key mentioned 
 The example is
 [examples/yocto-qemu](https://github.com/hillab-dev/hillab/tree/main/examples/yocto-qemu). It
 builds `core-image-minimal` for QEMU's arm64 machine and for NXP's FRDM-IMX93, with the ptests of
-zlib, lzo and bzip2 and an SSH server. The reference bench has built and run both; no CI job
+zlib, lzo and bzip2 and an SSH server. Both have built and run on the reference bench, and no CI job
 runs them.
 
 ## Build an image
@@ -146,8 +146,8 @@ a hub port feeding the board's power input. The console stays up through a power
 ### The canary
 
 A Linux station's `canary:` names its known-good image, a disk image with the suffix `.wic.zst`,
-`.wic.gz` or `.wic`, and the `.bmap` beside it (`name.wic.bmap`) to check the write. The canary check writes that image, boots it to a
-root shell, and looks for the `expect` text, such as `login:`, in what it printed. HIL Lab also
+`.wic.gz` or `.wic`, and the `.bmap` beside it (`name.wic.bmap`) to check the write. The canary
+check writes that image, boots it to a root shell, and looks for the `expect` text, such as `login:`, in what it printed. HIL Lab also
 writes the known-good image back after every job, so the next job starts from known software.
 
 ### How a board boots

@@ -14,10 +14,10 @@ it.
                    submit        results)
 ```
 
-This page gets you from that bench to a working CI job, and says where the coordinator can
-live. It doesn't repeat the reference pages. [Running from your CI](ci-submit.md) covers
-`hillab submit` in full, and [Deploying a coordinator](deploying.md) covers the image, the
-system unit, HTTPS and backups.
+This page takes you from that bench to a working CI job and covers where the coordinator can
+live. It doesn't repeat the reference pages:
+[Running from your CI](ci-submit.md) covers `hillab submit` in full, and
+[Deploying a coordinator](deploying.md) covers the image, the system unit, HTTPS and backups.
 
 No setup times have been measured for this level.
 
@@ -227,7 +227,7 @@ How CI gets to the coordinator is the main decision.
     There is no GitLab example file in the repository, only snippets in
     [running from your CI](ci-submit.md#other-ci-systems) and
     [test results in your CI](ci-submit.md#test-results-in-your-ci). This job is built from
-    them, and nobody has run it, so it is not yet verified.
+    them and nobody has run it. Not yet verified.
 
     ```yaml
     hil:
@@ -309,7 +309,7 @@ echo $?
 ```
 
 Expect a job `broken` with `no_worker`, and not `failed`. The run is `incomplete`, which the
-command reports as exit 3 (Not yet verified: confirm the exit code on your coordinator). Restore
+command reports as exit 3. Not yet verified: confirm the exit code on your coordinator. Restore
 `wait: 10m` and restart the worker. Exit 1 would mean the code failed, which this isn't. See
 [exit codes](ci-submit.md#exit-codes).
 
@@ -320,7 +320,7 @@ couldn't be reached for a minute, or the run waits for approval.
 No measurement exists for the console over a WAN. The numbers in
 [remote stations and workers](remote-agent.md#console-timing-across-the-network) come from a LAN
 and from Tailscale. A test that times console lines gets a 250 ms jitter buffer; `hillab status`
-shows each agent's round trip, jitter and loss, and notes `link_jitter` past 250 ms. Not yet verified: the note's wording.
+shows each agent's round trip, jitter and loss, and notes `link_jitter` past 250 ms. Not yet verified: the wording of that note.
 
 ## Pitfalls
 

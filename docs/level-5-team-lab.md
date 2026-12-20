@@ -6,8 +6,8 @@ several projects and people sharing stations across more than one bench host or 
 the rights it should have, with secrets handled, a log of who did what, backups you've restored
 once, and untrusted code kept away from your boards.
 
-This page is a map, not a walkthrough. Every step is a page that already exists. What follows is
-the order that works, what each step is for, and how to check it.
+This page is a map. Each step below points to an existing page, with the order that works, what
+the step is for and how to check it.
 
 ```text
   CI, laptops, browsers          coordinator (TLS, PostgreSQL, local: false)
@@ -33,7 +33,7 @@ the order that works, what each step is for, and how to check it.
 
 ## Steps
 
-Do these in order. Each one makes the next safer.
+Do these in order.
 
 | # | Step | What it's for | Read | Check |
 | --- | --- | --- | --- | --- |
@@ -52,7 +52,7 @@ Do these in order. Each one makes the next safer.
 
 ### 1 and 2: the coordinator and its benches
 
-Level 4 gave you the layout. At this level the coordinator has several agents, one per bench
+At this level the coordinator has several agents, one per bench
 host, each with its own `agent` token. An agent's name belongs to the token that first registers
 it, so give each bench host its own token ([agent names and
 tokens](remote-agent.md#agent-names-and-their-tokens)). A bench host in another city is the same
@@ -66,8 +66,9 @@ release with the same number connects without a warning. Upgrade them together
 ### 3: workers
 
 Without a worker or an agent started with `--builds`, a coordinator with `execution.local: false`
-ends jobs `broken` with `no_worker` after `execution.wait`. Workers and `--builds` are Linux-only in practice: Linux is
-the tested path, macOS has no recorded evidence, and Windows is refused.
+ends jobs `broken` with `no_worker` after `execution.wait`. Workers and `--builds` are
+Linux-only in practice: Linux is the tested path, macOS has no recorded evidence, and Windows
+is refused.
 
 ### 4 and 5: labs and the boundary
 
@@ -80,10 +81,10 @@ hillab token create guest-agent --scope agent --lab guest-bench
 hillab token create demo-ci --scope submit --scope read --project demo
 ```
 
-Then check the boundary with the other lab's stations before you trust it. The page walks
+Check the boundary against the other lab's stations before you trust it. The page walks
 through it with `hillab lab lease`, a `drain` call and a station listing. A script that does the
-same checks is [`tests/bench/lab_boundary.py`](https://github.com/hillab-dev/hillab/blob/main/tests/bench/lab_boundary.py);
-it's a tool for the reference bench and not a command, so read it before you run it.
+same checks is [`tests/bench/lab_boundary.py`](https://github.com/hillab-dev/hillab/blob/main/tests/bench/lab_boundary.py).
+It is a tool for the reference bench, not a command, so read it before you run it.
 
 ### 6 to 8: people, secrets, log
 
@@ -112,10 +113,11 @@ and become `broken` (`no_worker`); they never run on the coordinator.
 
 A fork PR's test must wait for approval. With `pull_requests: true` set and a sandboxed worker
 connected, open a pull request from a fork that touches a test. The run should list its hardware
-jobs as waiting for approval and start none of them. Approve it with `hillab approve <sha>` and check that the job then runs
-on the sandboxed worker, never on the coordinator. If a hardware job starts before you
-approve it, `pull_requests` is not behaving as [security](security.md#approving-fork-code) describes, so
-turn it off. Not yet verified: no recorded run of this exact check.
+jobs as waiting for approval and start none of them. Approve it with `hillab approve <sha>` and
+check that the job then runs on the sandboxed worker, never on the coordinator. If a hardware
+job starts before you approve it, `pull_requests` is not behaving as
+[security](security.md#approving-fork-code) describes, so turn it off. Not yet verified: no
+recorded run of this exact check.
 
 ## What this level doesn't cover
 
@@ -125,7 +127,7 @@ turn it off. Not yet verified: no recorded run of this exact check.
 * **TLS on the agent path.** No test runs agents and workers through an HTTPS proxy.
 * **Priority classes.** [Labs and fair share](labs.md#fair-share) names five classes
   (`release`, `interactive`, `pr`, `nightly`, `background`); the scheduler wasn't checked
-  against that list for this guide (not yet verified).
+  against that list for this guide. Not yet verified.
 * **Sandboxes off Linux.** macOS is unknown. Windows has none.
 * **High availability.** There is one coordinator per home. Nothing here fails over; the
   recovery path is the restore.

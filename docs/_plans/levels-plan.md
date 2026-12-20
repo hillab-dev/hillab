@@ -239,3 +239,10 @@ Additional checks for a human:
 - `inventory-format.md`, `writing-tests.md` and `macos.md` still say "see the bench guide" for meter and GPIO wiring; that works through the pointer. Repoint them to `instruments.md` when convenient.
 
 Fixed outside the guides: `ci-submit.md` exit code for a run waiting on approval (4, matches `cli/submit.py`) and version pin; stale tags in `deploying.md`, `deploy/compose.yaml` and `examples/ci/github-actions.yml`, whose comment also gave wrong exit codes.
+
+Added by the review fixes (also marked "Not yet verified" on the pages):
+
+- `quickstart.md`: one paragraph for macOS Zephyr (one manual arm64 run, not in CI), ESP-IDF build-only (`hillab init --chip esp32c3`, `hillab run --builds-only`) and Yocto (Linux only, build time not measured).
+- `level-3-desk-bench.md`: the macOS Application Firewall rule.
+- `level-5-team-lab.md`: "Break it on purpose": a fork PR's hardware jobs wait for `hillab approve <sha>`.
+- `platform-support.md`: `lab lease` and `lab power` on macOS and Windows, and `status` and `logs` on Windows, are Unknown.

@@ -3,7 +3,7 @@
 A bench can measure a board as well as run it. A current meter in series with the board's supply
 gives its idle current. GPIO lines from the bench host to the board let a test press a button
 and time the LED that answers. Below: which instrument fits which job, what each needs from the
-bench host, how to wire and declare it, how a test reads it, and how far to trust the numbers.
+bench host, how to wire and declare it, how a test reads it and how far to trust the numbers.
 
 ## Which instrument for which job
 
@@ -48,7 +48,7 @@ remote. The coordinator and the worker don't need it.
 Linux only. A bench host that needs GPIO lines or an INA219 is a Linux host: a Raspberry Pi, or
 any machine with a GPIO chip or an I2C bus.
 
-Not yet verified: nobody has run a PPK2 from macOS or Windows, and `ppk2-api` carries no platform marker.
+Not yet verified: nobody has run a PPK2 from macOS or Windows, and `ppk2-api` has no platform marker.
 
 The Shelly plug's drivers are pure Python. The [Windows page](windows.md) lists switching a
 board's power and reading its current through the plug among the things tested on a Windows
