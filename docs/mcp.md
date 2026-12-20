@@ -10,7 +10,7 @@ to install; with pip, install the extra first:
 
 === "uv"
 
-    Nothing to install: the configurations below use `uvx --from "hillab[mcp]" hil mcp`.
+    Nothing to install: the configurations below use `uvx --from "hillab[mcp]" hillab mcp`.
 
 === "pip"
 

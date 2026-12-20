@@ -22,6 +22,9 @@ follows.
 This is also the simplest way to run one-off commands, such as `uvx hillab submit` in a CI job.
 Don't run the daemon, an agent or a worker this way: they need a stable install.
 
+With `uvx` and `pipx run`, use `hillab`: `uvx hillab submit`. To run `hil`, an alias for `hillab`,
+name the package: `uvx --from hillab hil submit` or `pipx run --spec hillab hil submit`.
+
 ## Install on a workstation or bench host
 
 === "uv"
@@ -36,8 +39,7 @@ Don't run the daemon, an agent or a worker this way: they need a stable install.
     pipx install "hillab[hardware]"
     ```
 
-Both put `hil`, an alias for `hillab`, in `~/.local/bin` next to `hillab` itself, each in an
-environment of its own. The docs use `hil`. Run `hil --version` to check that it's on your `PATH`.
+Both put `hillab` and `hil` in `~/.local/bin`, each in an environment of its own. The docs use `hil`. Run `hil --version` to check that it's on your `PATH`.
 
 On Windows, install with Python 3.12 as [HIL Lab on Windows](windows.md#install) shows. A
 Windows PC can be a bench host and run the client commands, but not the coordinator or a worker.
