@@ -39,6 +39,9 @@ Don't run the daemon, an agent or a worker this way: they need a stable install.
 Both put `hillab` (and its short alias `hil`) in `~/.local/bin`, each in an environment of its
 own. Run `hillab --version` to check that it's on your `PATH`.
 
+On Windows, install with Python 3.12 as [HIL Lab on Windows](windows.md#install) shows. A
+Windows PC can be a bench host and run the client commands, but not the coordinator or a worker.
+
 ### Extras
 
 The base package has everything a coordinator needs. Extras add what particular hardware or

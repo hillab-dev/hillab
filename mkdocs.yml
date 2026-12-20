@@ -67,6 +67,7 @@ nav:
       - Secrets: secrets.md
       - The audit log: audit-log.md
       - macOS: macos.md
+      - Windows: windows.md
   - Extend HIL Lab:
       - Extending HIL Lab: extending.md
       - Writing drivers: writing-drivers.md

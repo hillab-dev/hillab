@@ -93,6 +93,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   `hillab env adopt` when the machine has none that `west`, `$ZEPHYR_BASE` or `$IDF_PATH` would
   find. A worker in a container needed `ZEPHYR_BASE` set by hand before.
 
+### Docs
+
+- [HIL Lab on Windows](https://hillab.run/docs/windows/): what has been tested on a Windows
+  bench host, installing with Python 3.12, flash tools and USB drivers, console ports, power, and
+  running the agent as a scheduled task.
+
 ## 0.18.0 (an open extension model)
 
 HIL Lab can now be extended from outside packages in every place it was built to vary:

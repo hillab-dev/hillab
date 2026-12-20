@@ -107,3 +107,35 @@ The maintainer accepted the four recommendations:
    stays on the FRDM-IMX93 on the Beelink, so Windows has no power switching yet.
 3. **Running at startup:** a scheduled task (D77); a Windows service later, if asked for.
 4. **When:** M7b now, before M7 (hardware breadth).
+
+## 7. As built (Dec 19 2026)
+
+Steps 1–6 are done: step 3 in #21, step 4 (`windows.yml`) in #25, and step 6
+(`docs/windows.md`) in the PR that adds this section.
+
+- **D78:** Ruff's `PLW1514` is preview-only, so it isn't turned on. A test does the job instead:
+  `test_text_io_names_its_encoding` (tests/unit/test_hostos.py) fails on any text-mode
+  open/read/write in `src/` that names no encoding.
+- **Step 5, the bench.** `lenovo-win` is a scheduled task (D77: at startup, S4U), whose
+  `run-agent.cmd` loops to restart the agent (Task Scheduler's restart covers only a task that
+  fails to start). An S4U task runs in session 0, as a service would, and J-Link and nrfutil
+  work there, so D77's reason against a service doesn't hold; no service wrapper is the reason
+  left. The agent has nrfutil 9 and J-Link 8.18 from winget and Silicon Labs' CP210x driver.
+  Stations: `nrf54l15dk-a` (J-Link 001057753045, console `usb:001057753045#1`) and `esp32c6-w`
+  (CP2102N; esptool and the console share the COM port through the handover, D74), both
+  `power: none`. Siblings: `nrf54l15dk-b` on the Pi (hub label 6) and the Beelink's
+  `esp32c6-a`. hillab-demo's `smoke` covers both boards (hillab-demo #2); its run passed on
+  both, and so did the whole demo.
+- **The cable pull** had to be by hand. `pnputil /disable-device` on a device whose COM port is
+  open doesn't disable it: Windows queues the change for the next restart (ConfigFlags 1),
+  which would have turned the DK off at the next boot; it was reset to 0. A real pull at
+  00:13 UTC: attempt 1 `broken` (`device_gone`, `teardown_failed`, scope bench) on
+  `nrf54l15dk-a`, attempt 2 passed on `nrf54l15dk-b`.
+- **Found on the way** (fixed): the Shelly switch read back its state before the relay
+  settled (#22); a second approved run of an approved commit stuck (#23); sandboxed tests ran
+  in the wrong image, and then couldn't run in the kas or idf image (#24, #26, #27); a
+  sandbox's own failure counted against a board and quarantined it (#28); two Windows CI
+  tests were flaky on the 15.6 ms clock and late lock release (#27, #28).
+- **Gaps left:** no command removes a station its agent stopped serving (the old `win-smoke`
+  lingers); cancelling a run held for approval leaves it held; a board pulled mid-test gets
+  its canary at once, fails it while unplugged, and is quarantined until requalified.
