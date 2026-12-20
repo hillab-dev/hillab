@@ -7,7 +7,8 @@ three.
 ## Before you start
 
 Hardware tests are best on **Linux**. On macOS, builds and emulated tests work, but boards
-plugged into a Mac have had little testing; see [macOS](macos.md). You also need your project
+plugged into a Mac have had little testing; see [macOS](macos.md). A Windows PC can serve its
+boards to a coordinator on Linux or macOS; see [Windows](windows.md). You also need your project
 in a git repository, and either
 [uv](https://docs.astral.sh/uv/getting-started/installation/), which fetches a suitable Python
 itself, or pipx with Python 3.11 or newer.

@@ -70,6 +70,12 @@ a single run, gate and report cover all of them.
 A single test can't drive boards from two ecosystems at once, because the nodes of a topology
 must share a target. Test each side on its own, or against a simulated peer.
 
+## Host operating systems
+
+Linux is the reference platform for every part of HIL Lab. A Mac can run the coordinator and
+serve as a bench host; see [macOS](macos.md). A Windows PC can be a bench host and run the
+command-line client against a coordinator; see [Windows](windows.md).
+
 ## Another ecosystem
 
 If your build system isn't one of these, a build can run a command of your own
