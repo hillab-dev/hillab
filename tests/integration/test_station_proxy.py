@@ -189,3 +189,21 @@ def test_unix_urls_round_trip(tmp_path):
     url = unix_url(tmp_path / "d.sock", "/attempts/j-1/stations/lab~a")
     assert split_unix_url(url) == (str(tmp_path / "d.sock"), "/attempts/j-1/stations/lab~a")
     assert split_unix_url("http://127.0.0.1:8780") is None
+
+
+def test_a_console_gone_on_the_stream_is_an_error_the_proxy_saw():
+    """A pulled probe or port mid-test comes down the console stream, not as a failed call:
+    the proxy notes it, so the sandbox's device_gone stays a station diagnosis."""
+    from hillab.remote.proxy import note_console_gone
+    from hillab.station.drivers.base import DeviceGone
+
+    grants = Grants()
+    token = grants.grant("j1-1", {"lab/nrf-a": object()}, ttl_s=60)
+    g = grants.check("j1-1", token)
+    note_console_gone(g, json.dumps({"t": "data", "d": 'say "gone"\n', "at": 1.0}))
+    note_console_gone(g, 'not json, but mentions "gone"')
+    assert g.seen_errors == set()
+    note_console_gone(
+        g, json.dumps({"t": "gone", "error": protocol.error_json(DeviceGone("rtt: probe gone"))})
+    )
+    assert g.seen_errors == {"device_gone"}
