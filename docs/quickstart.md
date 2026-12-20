@@ -45,8 +45,25 @@ The ESP-IDF route is build-only. In the same kind of container, with ESP-IDF v6.
 | First `hillab run --builds-only` (the app and the test app) | 1 min 28 s |
 | Second run | 1 min 28 s |
 
-The second ESP-IDF run takes as long as the first. A Yocto first build is slow and uses a lot of
-disk (not measured). macOS and Windows haven't been timed.
+The second ESP-IDF run takes as long as the first. macOS and Windows haven't been timed.
+
+The Yocto route is slow the first time, because it builds an image. One timed run on Linux used
+an `ubuntu:24.04` container with 4 CPUs that started the build in Docker through the host's
+socket, with the build container capped at 8 CPUs and 20 GB, on a shared 16-thread server:
+
+| Step | Time |
+| --- | --- |
+| apt packages | 19 s |
+| `uv tool install hillab`, clone, `hillab check` | 7 s |
+| First `hillab run --only emulated`: the build of `core-image-minimal` | 2 h 21 min |
+| The `ptest` test in QEMU | about 9 min |
+| Second run, with the build reused | 10 min |
+
+The whole first run took 2 h 31 min and left about 60 GB in the HIL Lab home after the second
+run. The build is most of the time and disk; a faster machine will be quicker, and so will a
+machine that already holds the downloads and sstate. The second run was still 10 minutes: it
+repeats the QEMU tests, not the build. This is one run, so treat the figures as an order of
+magnitude.
 
 ## What you need
 
@@ -67,8 +84,8 @@ Which targets can run without a board:
 
 Not yet verified: Level 1 on macOS with Zephyr has one manual run on an Apple-silicon Mac that
 passed, which no CI job repeats, and no QEMU run on a Mac is in CI. The ESP-IDF build-only run
-has one passing run on Linux, and nothing else is confirmed for it. The Yocto run is
-unconfirmed on every system here. Check them on yours.
+has one passing run on Linux, and nothing else is confirmed for it. The Yocto build and `ptest`
+passed once on Linux, as timed above; no other system has a Yocto run. Check them on yours.
 
 ## Steps
 
@@ -201,8 +218,13 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     ```sh
     git clone https://github.com/hillab-dev/hillab
     cp -r hillab/examples/yocto-qemu my-image && cd my-image
-    git init && git add . && git commit -m "Start from the HIL Lab Yocto example"
     ```
+
+    Leave `my-image` as a plain directory, not a git repository. In a timed run, the `oeqa` test ended
+    `broken` with a kas error ("All concatenated config files must belong to the same repository
+    or all must be outside of versioning control") when the project directory held a `.git`, and
+    passed once the `.git` was removed. `ptest` and the build were fine either way. Not yet
+    verified: why the lab's nightly `oeqa` run passes, and a fix.
 
     The plan, `hillab.yaml`, names the kas files in `kas/`. The example also builds for the
     FRDM-IMX93, which needs NXP's EULA accepted on the build machine; until you add that board,
@@ -304,8 +326,8 @@ it needs a board.
     hillab run --only emulated       # build the QEMU image and boot it for ptest and oeqa
     ```
 
-    The first build is slow and uses a lot of disk (not measured). Later builds reuse the downloads
-    and sstate.
+    The first build took 2 h 21 min and about 60 GB of disk in the run described in
+    [How long it takes](#how-long-it-takes). Later builds reuse the downloads and sstate.
 
 `hillab run` exits with:
 
