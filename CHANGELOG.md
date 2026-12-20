@@ -30,6 +30,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A board that drops off USB while its station is idle and powered (a probe that died, a
+  cable that came loose) makes the station `suspect` after `health.board_check` (15 seconds;
+  `null` turns the check off). It used to stay `ready` until a job tried to use it. A board
+  whose power was switched off after its last job isn't checked: it's meant to be off USB. Its
+  canary waits for the board and returns the station once it's back. Probes are checked by USB
+  serial number on Linux.
 - A probe pulled mid-test under an `rtt` console is `device_gone`, a station fault: the attempt
   is `broken` and the station suspect until its canary passes. It used to read as a silent
   console and count against the board, which two pulls quarantined.

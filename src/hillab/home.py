@@ -161,6 +161,9 @@ class HealthConfig(BaseModel):
     # behind one piece, within the window, are charged to that piece and quarantine it. 0: never.
     equipment_min_stations: Annotated[int, Field(ge=0)] = 2
     equipment_window: str | int = "10m"
+    # An idle, powered board missing from USB this long makes its station suspect, before a job
+    # finds out (its serial ports; on Linux its probe's serial number). null: no such check.
+    board_check: str | int | None = "15s"
 
 
 class LeasesConfig(BaseModel):

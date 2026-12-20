@@ -120,6 +120,15 @@ can also drain a station on purpose, for maintenance. The
 <code>suspect</code>; a failure in your code never does.</figcaption>
 </figure>
 
+A board doesn't have to fail a job to be noticed. While a station is idle, its agent checks every
+few seconds that the board's serial ports and probe are still on USB, if the board should be
+there: a board whose power HIL Lab switched off after its last job is meant to be off USB, and
+a board whose power state can't be read isn't checked. A board missing for 15 seconds
+([`health.board_check`](config-format.md), `null` to turn the check off) makes its station
+`suspect`, with "board not on USB" and what's missing. Its canary waits for the board, and once
+the board is back and the canary passes, the station is `ready` again. Probes are checked by
+serial number on Linux hosts only.
+
 A flaky USB cable therefore costs one retry instead of a red build, and the operator hears about
 it. [Running a lab](operating.md) covers day-to-day operation.
 

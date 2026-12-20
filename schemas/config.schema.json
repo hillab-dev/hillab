@@ -313,6 +313,21 @@
     "HealthConfig": {
       "additionalProperties": false,
       "properties": {
+        "board_check": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "15s",
+          "title": "Board Check"
+        },
         "canary_idle": {
           "anyOf": [
             {

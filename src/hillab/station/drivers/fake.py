@@ -168,6 +168,13 @@ class FakePower:
         ]
 
     @staticmethod
+    def powered(settings: dict[str, Any] | None = None) -> bool | None:
+        s = settings or {}
+        return bool(
+            FakeBoard(str(s.get("board", "fake")), s.get("state_dir")).read().get("powered", True)
+        )
+
+    @staticmethod
     def equipment_check(piece_id: str, settings: dict[str, Any] | None = None) -> tuple[bool, str]:
         hub = FakeBoard(f"hub-{(settings or {}).get('hub')}", (settings or {}).get("state_dir"))
         state = hub.read()

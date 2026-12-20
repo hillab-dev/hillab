@@ -145,6 +145,7 @@ How many jobs of each kind the daemon runs at once, per run.
 | `requalify_cycles` | `3` | Canary cycles `hillab lab requalify` runs |
 | `equipment_min_stations` | `2` | Stations behind one piece of [shared equipment](concepts.md#shared-equipment) that must have the same fault for the piece to be charged with it. `0`: never infer |
 | `equipment_window` | `10m` | How close together those faults must be |
+| `board_check` | `15s` | How long an idle board that should be on USB (no power driver, or its power switched on) may be missing before its station is `suspect`. `null`: no such check, and a missing board is found by the next job |
 | `reflash_after_job` | `true` | Reflash the canary after every job and lease |
 | `notify_command` | none | A shell command run when a station is quarantined, with `HILLAB_STATION`, `HILLAB_EVENT` and `HILLAB_DETAIL` set |
 
