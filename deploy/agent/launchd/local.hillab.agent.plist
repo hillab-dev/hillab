@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  An HIL Lab agent or worker as a launchd user agent: it starts when you log in, launchd starts
+  it again 10 s after it stops, and caffeinate -s keeps the Mac awake on AC power while it runs.
+  Replace YOU with your user name (the paths must be absolute), then:
+
+    mkdir -p ~/.config/hillab
+    install -m 0755 run-hillab.sh ~/.config/hillab/
+    install -m 0600 ../hillab.env.example ~/.config/hillab/agent.env      # then edit it
+    install -m 0644 local.hillab.agent.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.hillab.agent.plist
+
+  For a worker as well, copy this file with another Label and environment file.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.hillab.agent</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/bin/caffeinate</string>
+        <string>-s</string>
+        <string>/Users/YOU/.config/hillab/run-hillab.sh</string>
+        <string>/Users/YOU/.config/hillab/agent.env</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/YOU/.config/hillab/agent.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/YOU/.config/hillab/agent.log</string>
+</dict>
+</plist>
