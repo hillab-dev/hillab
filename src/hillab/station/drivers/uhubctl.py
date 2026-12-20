@@ -264,10 +264,13 @@ class UhubctlPower:
         piece_id: str, settings: dict | None = None, sysfs_root: str | Path = "/sys/bus/usb/devices"
     ) -> str | None:
         """A hub's bus address while the kernel lists it (it changes when the hub enumerates
-        again: a replug, a power cycle), None when it doesn't, "" where there's no sysfs."""
+        again: a replug, a power cycle), None when it doesn't, "" where there's no sysfs. A hub
+        port is seen as its hub, so a port quarantined for a stuck hub comes back with it."""
         kind, _, hub = piece_id.partition(":")
+        if kind == "hub-port":
+            hub = hub.partition("#")[0]
         root = Path(sysfs_root)
-        if kind != "hub" or not root.is_dir():
+        if kind not in ("hub", "hub-port") or not hub or not root.is_dir():
             return ""
         try:
             bus = (root / hub / "busnum").read_text(encoding="utf-8").strip()

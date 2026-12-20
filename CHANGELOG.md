@@ -30,6 +30,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A hub port quarantined for a stuck hub (`hub_stuck` twice) now comes back by itself on Linux
+  when its hub is replugged, as the hub does. It used to need `hillab lab requalify`.
 - An image with no RTT console that runs on a station whose console is `rtt` is now
   `no_rtt_block`, with a message saying the image needs an RTT console, in a new diagnosis
   scope, `image`. It used to be `console_silent` and count against the board. The job is still

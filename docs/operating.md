@@ -120,9 +120,9 @@ lists the equipment that isn't ready and the stations behind it (on hold only wh
 quarantined or drained; a `suspect` piece's stations still take jobs), and the daemon sends
 one `equipment_quarantined` message to rooms that listen for it or for `quarantined`.
 
-A quarantined hub usually comes back by itself on Linux: replug it (or its upstream cable), and
-once it enumerates again the daemon checks it and runs a canary on one station per port behind
-it. A hub port, a hub on a Mac, or a piece you drained needs a command. To requalify a piece by
+A quarantined hub or hub port usually comes back by itself on Linux: replug the hub (or its
+upstream cable), and once it enumerates again the daemon checks it and runs a canary on one
+station per port behind it. A hub on a Mac, or a piece you drained, needs a command. To requalify a piece by
 hand, or to take it out for maintenance:
 
 ```sh

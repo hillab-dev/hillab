@@ -450,3 +450,50 @@ def test_a_station_fault_near_its_hub_going_is_the_hubs(tmp_path):
     assert [(pid, f.sid) for pid, f in claimed] == [("pi/hub:1-1.2", "l/a")]
     assert book.claim_gone(since) == []  # each once
     assert book.gone_near("l/a", within=0.0) is None  # outside the window
+
+
+def test_a_hub_port_is_seen_as_its_hub_and_comes_back_with_it(tmp_path):
+    """Issue #67: a port quarantined for a stuck hub returns by itself when the hub is replugged."""
+    from hillab.sched.equipment import EquipmentBook
+
+    sysfs = tmp_path / "sys"
+    (sysfs / "1-1.2").mkdir(parents=True)
+    (sysfs / "1-1.2" / "busnum").write_text("1\n")
+    (sysfs / "1-1.2" / "devnum").write_text("25\n")
+    seen = UhubctlPower.equipment_seen
+    assert seen("hub-port:1-1.2#4", sysfs_root=sysfs) == seen("hub:1-1.2", sysfs_root=sysfs)
+    assert seen("hub-port:1-1.2#4", sysfs_root=sysfs) == "1-25"
+    assert seen("hub-port:1-1.3#1", sysfs_root=sysfs) is None  # its hub isn't there
+    assert seen("hub-port:1-1.2#4", sysfs_root=tmp_path / "no-sysfs") == ""
+
+    def report(addr):
+        return [
+            {
+                "id": "pi/hub:1-1.2",
+                "kind": "hub",
+                "behind": None,
+                "seen": addr,
+                "stations": ["l/a"],
+            },
+            {
+                "id": "pi/hub-port:1-1.2#4",
+                "kind": "hub-port",
+                "behind": "pi/hub:1-1.2",
+                "seen": addr,
+                "stations": ["l/a"],
+            },
+        ]
+
+    pieces = report("1-25")
+    book = EquipmentBook(lambda: pieces, tmp_path / "book")
+    book.observe(report("1-25"))
+    for _ in range(2):  # uhubctl stuck on the port twice
+        book.fault("pi/hub-port:1-1.2#4", "hub_stuck", "l/a", None)
+    assert book.state("pi/hub-port:1-1.2#4").state == "quarantined"
+    book.observe(report(None))  # unplugged: only the hub is charged
+    assert not [
+        e
+        for e in book.events("pi/hub-port:1-1.2#4")
+        if e["kind"] == "fault" and e["code"] == "hub_gone"
+    ]
+    assert book.observe(report("1-31")) == ["pi/hub-port:1-1.2#4"]  # replugged: requalify it

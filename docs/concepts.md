@@ -163,9 +163,10 @@ against that piece, not the board:
 
 A piece comes back when its check passes (for a hub, `uhubctl` can read it again) and then a
 canary passes on one station per hub port behind it (stations without a canary, or busy ones,
-are skipped). A quarantined hub does this by itself on Linux: when it enumerates again after you
-replug it, HIL Lab notices and requalifies it. Anything else, a hub port, a drained piece or any
-piece on macOS, needs `hillab lab requalify <piece>` (or `undrain`). `hillab lab equipment`
+are skipped). A quarantined hub, or hub port, does this by itself on Linux: when the hub
+enumerates again after you replug it, HIL Lab notices and requalifies it. A drained piece, a
+piece on macOS, or one named only in the inventory needs `hillab lab requalify <piece>` (or
+`undrain`). `hillab lab equipment`
 shows the tree of equipment and the stations behind each piece, and `hillab lab show <piece>`
 its state and history.
 
