@@ -19,6 +19,7 @@ import threading
 import time
 import traceback
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -62,7 +63,7 @@ from hillab.station.inventory import Inventory, apply_lab_labels
 from hillab.station.providers import registry as providers
 from hillab.util.env import run_env
 from hillab.util.ids import new_id
-from hillab.util.timefmt import iso
+from hillab.util.timefmt import iso, utcnow
 
 # imported from here by the rest of HIL Lab (they moved to runstate.py)
 __all__ = [
@@ -696,19 +697,24 @@ class Engine:
         diagnosis: DiagnosisRecord | None,
         reason: str | None,
     ) -> None:
-        """Skipped and unschedulable jobs still get a record, so history and reports see them."""
+        """Skipped and unschedulable jobs still get a record, so history and reports see them.
+        It's the attempt that never ran: after any earlier ones, never in place of them, and it
+        lasted as long as the job waited for a station or a worker."""
         test = p.plan.test_by_id(js.job.test_id or "")
+        waits = [t for t in (js.waiting_since, js.worker_wait_since) if t is not None]
+        waited = max(0.0, time.monotonic() - min(waits)) if waits else 0.0
         rec = TestRecord(
             test_id=f"{p.plan.name}/{js.job.test_id}",
             job_id=js.job_id,
-            attempt=1,
+            attempt=len(js.attempts) + 1,
             run_id=p.run.run_id,
             variant=js.job.variant,
             provider=js.job.provider,
             runner=js.job.runner,
             target=js.job.target,
             status=status,  # type: ignore[arg-type]
-            started_at=iso(),
+            started_at=iso(utcnow() - timedelta(seconds=waited)),
+            duration_ms=int(waited * 1000),
             message=reason,
             diagnoses=[diagnosis] if diagnosis else [],
             labels={

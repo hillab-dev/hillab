@@ -30,6 +30,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A retry that couldn't be scheduled (no worker, no healthy station) wrote its record as attempt
+  1, replacing the first attempt's record, so `hillab history` showed one try and the first
+  attempt's diagnosis was lost. It is now the next attempt, and its duration is how long the job
+  waited instead of 0.
 - An image with no RTT console that runs on a station whose console is `rtt` is now
   `no_rtt_block`, with a message saying the image needs an RTT console, in a new diagnosis
   scope, `image`. It used to be `console_silent` and count against the board. The job is still
