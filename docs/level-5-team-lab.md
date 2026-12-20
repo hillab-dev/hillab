@@ -33,22 +33,22 @@ the step is for and how to check it.
 
 ## Steps
 
-Do these in order.
+Do these in order. The checks use `hil`, an alias for `hillab`.
 
 | # | Step | What it's for | Read | Check |
 | --- | --- | --- | --- | --- |
-| 1 | Coordinator behind TLS, with PostgreSQL and `execution.local: false` | A coordinator that runs no jobs itself and keeps its index in a database | [Deploying](deploying.md) | From any machine, `hillab health --ready --url https://hl.example.com` exits 0 |
-| 2 | One agent per bench host | Stations on every bench, each dialing out | [Remote stations and workers](remote-agent.md) | On the coordinator host, `hillab status` lists each agent `ok` and its stations |
+| 1 | Coordinator behind TLS, with PostgreSQL and `execution.local: false` | A coordinator that runs no jobs itself and keeps its index in a database | [Deploying](deploying.md) | From any machine, `hil health --ready --url https://hl.example.com` exits 0 |
+| 2 | One agent per bench host | Stations on every bench, each dialing out | [Remote stations and workers](remote-agent.md) | On the coordinator host, `hil status` lists each agent `ok` and its stations |
 | 3 | Workers for builds and test code | Builds off the coordinator, which has no toolchains | [Workers](remote-agent.md#workers) | A job with no worker ends `broken` (`no_worker`); with one it runs |
 | 4 | Labs, and `--lab` and `--project` tokens | Who may use which stations | [Labs and fair share](labs.md) | The boundary check, below |
 | 5 | The boundary check | Proof that one lab's admin can't touch another's stations | [Check the boundary between labs](bench-guide.md#check-the-boundary-between-labs) | Every change is refused and listings show nothing of the other lab |
-| 6 | Logins and roles | People get rights by role instead of sharing tokens | [Logging in and roles](identity.md) | `hillab whoami --url ...` names you and your roles |
+| 6 | Logins and roles | People get rights by role instead of sharing tokens | [Logging in and roles](identity.md) | `hil whoami --url ...` names you and your roles |
 | 7 | Secrets | Signing keys and tokens for trusted runs only | [Secrets](secrets.md) | A job that names a secret gets it; a fork's job doesn't |
-| 8 | The audit log | A record of approvals, overrides, tokens and logins | [The audit log](audit-log.md) | `hillab audit verify` passes (see the page) |
+| 8 | The audit log | A record of approvals, overrides, tokens and logins | [The audit log](audit-log.md) | `hil audit verify` passes (see the page) |
 | 9 | Backups and a restore drill | A coordinator you can rebuild | [Storage and backups](storage.md) | A restore into an empty home passes its own checks |
 | 10 | The dashboard | A live view for operators | [The dashboard](dashboard.md) | `/ui` shows the labs, agents and workers you set up |
 | 11 | A sandboxed worker and `pull_requests` | Running fork PRs without trusting them | [The sandbox](remote-agent.md#the-sandbox) and [security](security.md) | A fork PR's job runs only on the sandboxed worker, and waits for approval for hardware |
-| 12 | Fair share, when projects compete | Whose job goes first | [Fair share](labs.md#fair-share) | On the coordinator host, `hillab status` shows each project's share |
+| 12 | Fair share, when projects compete | Whose job goes first | [Fair share](labs.md#fair-share) | On the coordinator host, `hil status` shows each project's share |
 
 ### 1 and 2: the coordinator and its benches
 
@@ -65,7 +65,7 @@ release with the same number connects without a warning. Upgrade them together
 
 Stations that share a hub or a power plug share its faults. HIL Lab charges those to the hub
 or plug, not to each board, and holds the stations behind a quarantined one; with several
-benches, `hillab lab equipment` shows each piece with the agent that serves it
+benches, `hil lab equipment` shows each piece with the agent that serves it
 ([shared equipment](concepts.md#shared-equipment)).
 
 ### 3: workers
@@ -81,13 +81,13 @@ A lab is an ownership boundary. List which projects each lab allows in `labs:`, 
 lab's admins and agents tokens restricted with `--lab`:
 
 ```sh
-hillab token create guest-admin --scope lab --scope read --lab guest-bench
-hillab token create guest-agent --scope agent --lab guest-bench
-hillab token create demo-ci --scope submit --scope read --project demo
+hil token create guest-admin --scope lab --scope read --lab guest-bench
+hil token create guest-agent --scope agent --lab guest-bench
+hil token create demo-ci --scope submit --scope read --project demo
 ```
 
 Check the boundary against the other lab's stations before you trust it. The page walks
-through it with `hillab lab lease`, a `drain` call and a station listing. A script that does the
+through it with `hil lab lease`, a `drain` call and a station listing. A script that does the
 same checks is [`tests/bench/lab_boundary.py`](https://github.com/hillab-dev/hillab/blob/main/tests/bench/lab_boundary.py).
 It is a tool for the reference bench, not a command, so read it before you run it.
 
@@ -102,7 +102,7 @@ by the daemon's own user, so copy `audit/` off the machine if that matters.
 
 ### 9: backups and a restore drill
 
-A backup is `hillab backup`, taken while the daemon runs. It holds tokens' hashes, agents' keys
+A backup is `hil backup`, taken while the daemon runs. It holds tokens' hashes, agents' keys
 and secrets, so encrypt it. A restore goes into an empty home and rebuilds the index. Practise
 it before you need it: [practise a restore](storage.md#practise-a-restore).
 
@@ -118,7 +118,7 @@ and become `broken` (`no_worker`); they never run on the coordinator.
 
 A fork PR's test must wait for approval. With `pull_requests: true` set and a sandboxed worker
 connected, open a pull request from a fork that touches a test. The run should list its hardware
-jobs as waiting for approval and start none of them. Approve it with `hillab approve <sha>` and
+jobs as waiting for approval and start none of them. Approve it with `hil approve <sha>` and
 check that the job then runs on the sandboxed worker, never on the coordinator. If a hardware
 job starts before you approve it, `pull_requests` is not behaving as
 [security](security.md#approving-fork-code) describes, so turn it off. Not yet verified: no

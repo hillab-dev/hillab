@@ -1,10 +1,10 @@
 # HIL Lab on Windows
 
-A Windows 11 PC can be a bench host: it runs `hillab agent` for the boards plugged into it, and
-the CLI's client commands that take `--url` (`hillab login`, `submit` and `history`) against a
-coordinator. `hillab status` and `hillab logs` read this machine's own home, so they have nothing
-to show there unless you run them against one. `hillab run`, a local run, stops entirely on
-Windows. The coordinator, workers, builds, sandboxes and simulation need Linux or macOS. On
+A Windows 11 PC can be a bench host: it runs `hil agent` (`hil` is an alias for `hillab`) for the
+boards plugged into it, and the CLI's client commands that take `--url` (`hil login`, `submit` and
+`history`) against a coordinator. `hil status` and `hil logs` read this machine's own home, so they
+have nothing to show there unless you run them against one. `hil run`, a local run, stops entirely
+on Windows. The coordinator, workers, builds, sandboxes and simulation need Linux or macOS. On
 Windows those commands stop and tell you to use WSL or a container. See
 [platform support](platform-support.md) and [Level 3](level-3-desk-bench.md) for the layout.
 
@@ -38,7 +38,7 @@ private copy of `%LOCALAPPDATA%` get in the way of a long-running agent.
     ```powershell
     winget install astral-sh.uv
     uv tool install --python 3.12 "hillab[hardware]"
-    hillab --version
+    hil --version
     ```
 
 === "pip"
@@ -69,7 +69,7 @@ HIL Lab keeps its home and saved login in `%LOCALAPPDATA%\hillab`, and its stati
 
 ## Tools and USB drivers
 
-`hillab agent` finds these tools by their Windows names (`JLink.exe`, `nrfutil.exe` and so on)
+`hil agent` finds these tools by their Windows names (`JLink.exe`, `nrfutil.exe` and so on)
 on `PATH`, then in SEGGER's install folder and `~\.nrfutil\bin`:
 
 | For | Install | USB driver |
@@ -85,7 +85,7 @@ Advanced options > Optional updates**; otherwise install Silicon Labs' "CP210x U
 Driver". Until a bridge has its driver it shows up without a COM port. You shouldn't need Zadig.
 
 `nrfutil device list` and `python -m serial.tools.list_ports -v` show what's plugged in. Once
-the station file is written, `hillab lab check` checks each station's tools and ports.
+the station file is written, `hil lab check` checks each station's tools and ports.
 
 ## Stations on Windows
 
@@ -106,7 +106,7 @@ Windows lets one program open a COM port at a time. When a board is flashed thro
 port, as an ESP32 is with esptool, HIL Lab closes the console for the flash and opens it again
 afterwards.
 
-`hillab init` can't detect boards on Windows, because detection reads Linux's sysfs. It writes
+`hil init` can't detect boards on Windows, because detection reads Linux's sysfs. It writes
 a template whose ports are `usb:CHANGE-ME`, for you to fill in.
 
 An nRF54L15 DK and an ESP32 devkit, as a station file on Windows. The agent reads every station
@@ -139,7 +139,7 @@ runner's own tool (`nrfutil device program`).
 
 ### Power
 
-`uhubctl` can't turn USB hub ports off on Windows, and `hillab lab check` says so for a
+`uhubctl` can't turn USB hub ports off on Windows, and `hil lab check` says so for a
 station that uses it. Start a Windows station with `power: { driver: none }`. Flashing, the
 console and resets all work. A board that hangs gets a reset instead of a power cut, and its
 canary runs without a power cycle.
@@ -168,7 +168,7 @@ cd /d %LOCALAPPDATA%\hillab-agent
 for /f "usebackq tokens=1,* delims==" %%a in ("agent.env") do set "%%a=%%b"
 set "PATH=%LOCALAPPDATA%\Microsoft\WinGet\Links;%PATH%"
 :run
-hillab agent --coordinator https://hillab.example.com --name bench-win --inventory lab >> agent.log 2>&1
+hil agent --coordinator https://hillab.example.com --name bench-win --inventory lab >> agent.log 2>&1
 powershell -NoProfile -Command Start-Sleep 10
 goto run
 ```
@@ -211,7 +211,7 @@ rule for it.
 
 - Only the agent and the client commands run on Windows; see the top of this page.
 - No USB hub power switching. Only a network-controlled outlet can cut a board's power.
-- `hillab init` doesn't detect boards.
+- `hil init` doesn't detect boards.
 - Windows on ARM and Windows 10 aren't supported.
 - CMSIS-DAP probes, probe-rs and CH34x bridges haven't been tried on a Windows bench host yet.
 - A cable-pull drill needs a real pull. Windows won't disable a USB device while one of its COM

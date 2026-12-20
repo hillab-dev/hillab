@@ -222,7 +222,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
 
     @r.post("/leases", status_code=201)
     def lease_start(body: LeaseRequest, token: Principal = lease_scope) -> dict[str, Any]:
-        """Lease a station to a person for interactive work (``hillab lab lease``)."""
+        """Lease a station to a person for interactive work (``hil lab lease``)."""
         from hillab.sched.operator import OperatorError
 
         inv = daemon.inventory.stations if daemon.inventory is not None else []

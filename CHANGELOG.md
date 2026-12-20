@@ -25,6 +25,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- The docs, README and website name the CLI `hil`, an alias for `hillab`. Each page says so once,
+  at its first mention, and a test keeps it that way. The package is still `hillab`, and CI now
+  checks that pip and `uv tool` install both commands on Linux, macOS and Windows.
 - The `rtt` console is proven: it ran the smoke test on the reference bench's nRF52840 DK,
   nRF5340 DK and FRDM-MCXA153, and a pulled probe drill passed.
 
@@ -32,6 +35,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 - A hub port quarantined for a stuck hub (`hub_stuck` twice) now comes back by itself on Linux
   when its hub is replugged, as the hub does. It used to need `hillab lab requalify`.
+- A retry that couldn't be scheduled (no worker, no healthy station) wrote its record as attempt
+  1, replacing the first attempt's record, so `hillab history` showed one try and the first
+  attempt's diagnosis was lost. It is now the next attempt, and its duration is how long the job
+  waited instead of 0.
 - An image with no RTT console that runs on a station whose console is `rtt` is now
   `no_rtt_block`, with a message saying the image needs an RTT console, in a new diagnosis
   scope, `image`. It used to be `console_silent` and count against the board. The job is still

@@ -10,7 +10,8 @@ and pull requests are all welcome.
 Open an issue at [github.com/hillab-dev/hillab/issues](https://github.com/hillab-dev/hillab/issues).
 The most useful reports include:
 
-- the HIL Lab version (`hillab --version`), your OS, and the boards and tools involved;
+- the HIL Lab version (`hil --version`; `hil` is an alias for `hillab`), your OS, and the boards and
+  tools involved;
 - what you ran, what you expected, and what happened;
 - for a wrong verdict, meaning a run marked `failed` that was really the lab, or `broken` when
   it was really the code, the run id and, if you can share it, the run's directory under

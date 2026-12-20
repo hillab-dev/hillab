@@ -107,7 +107,8 @@ read 0, and put that reading in `offset`. HIL Lab subtracts it from every sample
       - { id: ina-a, kind: meter, driver: ina219, wired_to: dut, shunt: 10, offset: 3uA }
 ```
 
-`hillab lab check` reads the chip back and reports its resolution, range and offset.
+`hil lab check` (`hil` is an alias for `hillab`) reads the chip back and reports its resolution,
+range and offset.
 
 ### A button and an LED
 
@@ -171,7 +172,7 @@ stations:
   `mode` (`ampere`, in series with the board's supply, or `source`, where the PPK2 powers the
   board) and `voltage`. A GPIO line takes `line`, `direction`, `bias`, `initial`, `drive` and
   `active_low`. The [inventory format](inventory-format.md#drivers) says what each means.
-* `hillab lab check` self-checks each instrument. For an INA219 it reports the shunt, the step
+* `hil lab check` self-checks each instrument. For an INA219 it reports the shunt, the step
   size, the full-scale current and the offset, and it notes when steps are too coarse for sleep
   currents.
 * GPIO lines are requested for the length of a job and released afterwards.
@@ -295,7 +296,7 @@ carries both tests and this pair of gates as comments in its `hillab.yaml`, with
   that is 100 µA a step, so sleep currents read as zero. With 10 Ω it is 1 µA a step, up to
   4 mA on the 40 mV range. Beyond the range the reading clips at its maximum.
 * **INA219 zero error.** Up to 100 µV across the shunt, 10 µA at 10 Ω. Set `offset` from a
-  reading with the board unpowered. `hillab lab check` shows the offset in use.
+  reading with the board unpowered. `hil lab check` shows the offset in use.
 * **INA219 burden.** The shunt drops voltage off the board's supply: 150 mV at 15 mA with 10 Ω.
   The nRF52840 tolerates that. Check your board.
 * **INA219 timing.** The host paces the readings; the chip doesn't clock them. If the I2C bus

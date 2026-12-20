@@ -54,7 +54,8 @@ several simulated nodes talking over a simulated radio or network, describes the
 ## Runs, jobs and attempts
 
 A **run** is one execution of the plan for one commit and one event: a push, a pull request,
-a nightly schedule or a manual `hillab run`. Each event can select a different set of tests.
+a nightly schedule or a manual `hil run` (`hil` is an alias for `hillab`). Each event can select a
+different set of tests.
 
 A run is made of **jobs**. A job is a build, or one variant of one test on one target. Jobs run
 in parallel wherever stations and workers allow.
@@ -102,7 +103,7 @@ A run's outcome follows from that:
 
 An `incomplete` run is published to your forge as **pending**, never green and never red. A lab
 problem can't block a merge by turning a PR red, and untested code can't slip through as
-passed. Re-run it, or, if you're sure, `hillab override` it with a reason. An override is only
+passed. Re-run it, or, if you're sure, `hil override` it with a reason. An override is only
 allowed when every failure has a station diagnosis.
 
 ## Keeping the lab healthy
@@ -110,7 +111,7 @@ allowed when every failure has a station diagnosis.
 A station that fails with a station diagnosis becomes `suspect` and runs its **canary**: HIL
 Lab flashes the station's known-good image and expects a banner from it. If the canary passes,
 the station goes back to `ready`. If it fails, or the station keeps failing, it's `quarantined`
-and taken out of scheduling until someone fixes it and runs `hillab lab requalify`. An operator
+and taken out of scheduling until someone fixes it and runs `hil lab requalify`. An operator
 can also drain a station on purpose, for maintenance. The
 [inventory format](inventory-format.md#station-states) lists every state.
 
@@ -163,11 +164,18 @@ against that piece, not the board:
 
 A piece comes back when its check passes (for a hub, `uhubctl` can read it again) and then a
 canary passes on one station per hub port behind it (stations without a canary, or busy ones,
+<<<<<<< HEAD
 are skipped). A quarantined hub, or hub port, does this by itself on Linux: when the hub
 enumerates again after you replug it, HIL Lab notices and requalifies it. A drained piece, a
 piece on macOS, or one named only in the inventory needs `hillab lab requalify <piece>` (or
 `undrain`). `hillab lab equipment`
 shows the tree of equipment and the stations behind each piece, and `hillab lab show <piece>`
+=======
+are skipped). A quarantined hub does this by itself on Linux: when it enumerates again after you
+replug it, HIL Lab notices and requalifies it. Anything else, a hub port, a drained piece or any
+piece on macOS, needs `hil lab requalify <piece>` (or `undrain`). `hil lab equipment`
+shows the tree of equipment and the stations behind each piece, and `hil lab show <piece>`
+>>>>>>> origin/main
 its state and history.
 
 ## Measurements and history
@@ -185,21 +193,21 @@ and [history and the timeline](history.md).
 
 | Piece | What it does |
 | --- | --- |
-| **Coordinator** | `hillab daemon`. Holds the queue, schedules jobs onto stations, keeps the records and serves the API, report and dashboard |
+| **Coordinator** | `hil daemon`. Holds the queue, schedules jobs onto stations, keeps the records and serves the API, report and dashboard |
 | **Station** | A board, or a set of boards, plus the power switch, console and instruments wired to it, served by one host |
 | **Lab** | A group of stations, usually at one site, with an owner who decides who may use them |
-| **Agent** | `hillab agent` on a bench host. Serves that host's stations to the coordinator. It connects out to the coordinator, so a bench behind NAT or a firewall needs no inbound access |
-| **Worker** | `hillab worker`. Optional: runs builds, simulations and test code for the coordinator, with untrusted code in a rootless container |
+| **Agent** | `hil agent` on a bench host. Serves that host's stations to the coordinator. It connects out to the coordinator, so a bench behind NAT or a firewall needs no inbound access |
+| **Worker** | `hil worker`. Optional: runs builds, simulations and test code for the coordinator, with untrusted code in a rootless container |
 
-The smallest setup is one machine running `hillab daemon` with boards plugged into it. The
+The smallest setup is one machine running `hil daemon` with boards plugged into it. The
 same pieces scale to several bench hosts in different places
 ([remote stations and workers](remote-agent.md)) and a coordinator run as a service
 ([deploying a coordinator](deploying.md)).
 
 You can drive HIL Lab from:
 
-- **The command line**, with `hillab run` on your own machine. See [commands](commands.md).
-- **The CI you already have.** A CI job runs `hillab submit` and waits for the result. See
+- **The command line**, with `hil run` on your own machine. See [commands](commands.md).
+- **The CI you already have.** A CI job runs `hil submit` and waits for the result. See
   [running from your CI](ci-submit.md).
 - **The daemon itself**, which can poll your repo or take webhooks, then post commit statuses
   and a PR comment.

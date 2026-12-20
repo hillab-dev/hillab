@@ -5,12 +5,12 @@ This is the third of five [levels](levels.md). You start with one board on your 
 plugged in behind a hub that can switch their power, two of each kind so a lab failure retries
 on the other one, a canary on every station, and your laptop leasing a board to flash it and open
 its console. You'll also have pulled a cable on purpose and watched HIL Lab call it `broken`,
-not `failed`.
+not `failed`. The commands below use `hil`, an alias for `hillab`.
 
 ```text
 your laptop                         bench host (stays on)
-  ├─ hillab lab lease/flash/console    ├─ hillab agent      serves the stations, dials out
-  └─ hillab run, status, history       ├─ hillab daemon     the coordinator (here, or elsewhere)
+  ├─ hil lab lease/flash/console       ├─ hil agent         serves the stations, dials out
+  └─ hil run, status, history          ├─ hil daemon        the coordinator (here, or elsewhere)
                                        └─ switching USB hub
                                             ├─ board A1   board A2     two of each kind
                                             └─ board B1   board B2
@@ -36,7 +36,7 @@ decide most of it:
 
 - **Do you want power-cycling?** Then the host needs a hub that really switches each port, and
   `uhubctl`. That works on Linux and macOS, never on Windows.
-- **Windows** can serve its boards, but it can't be the coordinator, and `hillab run` refuses on
+- **Windows** can serve its boards, but it can't be the coordinator, and `hil run` refuses on
   it. It needs a Linux or macOS machine for the coordinator. See the
   [Windows layout](#windows-layout).
 
@@ -50,7 +50,7 @@ decide most of it:
 | Short USB data cables | One per board | |
 | A canary image for each board type | HIL Lab flashes it to check a board it suspects, and writes it back after every job | Zephyr's `hello_world` ([how the demo builds it](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md)) |
 | A second machine that stays on (only if the host is Windows) | The coordinator | A Linux box, or your Mac. A laptop that sleeps makes a poor coordinator |
-| Your laptop | `hillab lab lease`, `flash`, `console` | |
+| Your laptop | `hil lab lease`, `flash`, `console` | |
 
 Most USB hubs can't switch ports. Choose one by reading
 [Choose a hub](bench-guide.md#choose-a-hub) and
@@ -61,7 +61,7 @@ match `uhubctl`'s port numbers.
 
 A hub is shared by every board plugged into it. When it hangs, HIL Lab blames the hub instead of
 quarantining each board behind it, and holds their jobs until the hub is back
-([shared equipment](concepts.md#shared-equipment)). `hillab lab equipment` shows the tree.
+([shared equipment](concepts.md#shared-equipment)). `hil lab equipment` shows the tree.
 
 ## Pick a layout
 
@@ -69,8 +69,8 @@ Boards are served to the scheduler in one of two ways.
 
 | Layout | What runs on the bench host | Leasing from your laptop |
 | --- | --- | --- |
-| **A. One box.** The host is the coordinator and owns the stations | `hillab daemon` with the inventory in `lab/` | No. A station the coordinator serves itself can't be leased from another machine. Run `hillab lab lease` on the host, over ssh |
-| **B. Agent and coordinator.** The host runs an agent. The coordinator is the host itself, or another machine | `hillab agent` with the inventory | Yes, through the coordinator, from any machine that reaches its URL |
+| **A. One box.** The host is the coordinator and owns the stations | `hil daemon` with the inventory in `lab/` | No. A station the coordinator serves itself can't be leased from another machine. Run `hil lab lease` on the host, over ssh |
+| **B. Agent and coordinator.** The host runs an agent. The coordinator is the host itself, or another machine | `hil agent` with the inventory | Yes, through the coordinator, from any machine that reaches its URL |
 
 Layout A is the smallest, and the [bench guide](bench-guide.md) and
 [running a lab](operating.md) describe it. Layout B is for leasing from your laptop, and it is
@@ -150,7 +150,7 @@ differs; the Linux bench guide has the detail.
         - The scheduled task below on a second machine, and after a reboot with nobody signed in.
         - Whether `powercfg` keeps the agent connected (see [Keep it awake](#keep-it-awake)).
         - A coordinator in WSL2 with a Windows agent connecting to it.
-        - `hillab lab console`, `lab flash` and `lab forward` from a Windows laptop.
+        - `hil lab console`, `lab flash` and `lab forward` from a Windows laptop.
 
 ### 2. Plug the boards in behind the hub
 
@@ -167,7 +167,7 @@ DK's J-Link from enumerating without its serial port.
 
 ### 3. Find each board's identifiers
 
-On Linux, `hillab init --force` finds every board plugged in and writes `lab/stations.yaml`,
+On Linux, `hil init --force` finds every board plugged in and writes `lab/stations.yaml`,
 including the hub port. It overwrites `hillab.yaml` and your smoke test too, so commit them
 first. Boards on switched-off hub ports aren't visible, so switch them on
 first ([Find the boards](bench-guide.md#find-the-identifiers)). On macOS and Windows `init` writes a
@@ -228,13 +228,13 @@ whose station file you can copy.
 ### 5. Check the bench
 
 ```sh
-hillab lab check
+hil lab check
 ```
 
 For each station this runs the driver checks, switches the board's power off and on to prove
 the hub port in the inventory powers that board, then flashes the canary and waits for its
 banner. The wiring check catches a swapped cable: the hub port exists, but it switches another
-board. Run `hillab lab check` again whenever you move or recable the bench. `--no-wiring` skips
+board. Run `hil lab check` again whenever you move or recable the bench. `--no-wiring` skips
 the power check.
 
 ### 6. Start the coordinator and the agent
@@ -251,13 +251,13 @@ the power check.
     Polling a repo for pushes is optional here and arrives at [Level 4](level-4-ci.md).
 
     ```sh
-    hillab daemon                    # queue, scheduler and health checks
-    hillab status                    # the queue, the stations and recent runs
+    hil daemon                       # queue, scheduler and health checks
+    hil status                       # the queue, the stations and recent runs
     ```
 
     The daemon reads the inventory from `inventory:` in `config.yaml`, or from `-i`
     ([where HIL Lab finds it](inventory-format.md#where-hil-lab-finds-it)). While it runs,
-    `hillab run` on the host hands work to it and streams the output.
+    `hil run` on the host hands work to it and streams the output.
 
 === "Layout B: agent and coordinator"
 
@@ -274,8 +274,8 @@ the power check.
     ```
 
     ```sh
-    hillab daemon                                 # keep it running: see "Keep it running"
-    hillab token create bench1 --scope agent      # the secret is printed once
+    hil daemon                                    # keep it running: see "Keep it running"
+    hil token create bench1 --scope agent         # the secret is printed once
     ```
 
     On the bench host, start the agent with its inventory. The token goes in the environment,
@@ -283,7 +283,7 @@ the power check.
 
     ```sh
     export HILLAB_AGENT_TOKEN=...                 # from the coordinator
-    hillab agent -i lab/ --coordinator http://ci-host:8470
+    hil agent -i lab/ --coordinator http://ci-host:8470
     ```
 
     The agent dials out and opens one WebSocket to the coordinator. The bench host listens only
@@ -294,8 +294,8 @@ the power check.
     Check that it registered, on the coordinator:
 
     ```sh
-    hillab status
-    hillab lab list
+    hil status
+    hil lab list
     ```
 
     `status` shows the agent and its stations, and the agent's host profile (which tools it has
@@ -306,7 +306,7 @@ the power check.
               linux/arm64; reaches gpio, i2c, probe, serial, usb; has nrfutil 9.0.0, JLinkExe, ...
     ```
 
-    From then on `hillab lab lease`, `lab requalify` and `run` on the coordinator use the remote
+    From then on `hil lab lease`, `lab requalify` and `run` on the coordinator use the remote
     stations too. See [remote stations and workers](remote-agent.md#set-up-an-agent).
 
     Use a name you can recognise for each host (`--name`, the host name by default). An agent's
@@ -317,15 +317,15 @@ the power check.
 On the coordinator host (the bench host in layout A), run:
 
 ```sh
-hillab run --only hardware
+hil run --only hardware
 ```
 
-`hillab run` has no `--url`: it runs on the machine it's on. From your laptop, use
-`hillab submit --url` ([Level 4](level-4-ci.md)) or lease a station ([Work from your
+`hil run` has no `--url`: it runs on the machine it's on. From your laptop, use
+`hil submit --url` ([Level 4](level-4-ci.md)) or lease a station ([Work from your
 laptop](#work-from-your-laptop)).
 
 A plan with `requires: { board: nrf52840dk }` runs on one of the two stations. That is your first
-green run on the bench. With the daemon running, `hillab run` hands the work to it, so a push
+green run on the bench. With the daemon running, `hil run` hands the work to it, so a push
 and a person don't fight over a board.
 
 ## Keep it running
@@ -447,7 +447,7 @@ itself. Use your system's service manager.
     [Run the agent as a scheduled task](windows.md#run-the-agent-as-a-scheduled-task). It has
     been run on one laptop with nrfutil, J-Link and esptool.
 
-    `run-agent.cmd` runs `hillab agent --coordinator https://hillab.example.com --name bench-win
+    `run-agent.cmd` runs `hil agent --coordinator https://hillab.example.com --name bench-win
     --inventory lab` and starts it again 10 seconds after it stops. The agent dials out and
     listens on nothing, so Windows Firewall needs no rule.
 
@@ -499,14 +499,14 @@ Stop the host from sleeping:
 
 ## Windows layout { #windows-layout }
 
-A Windows mini PC runs the agent and serves its boards. It can't run the coordinator, `hillab
-run`, builds, workers or simulation. `hillab daemon` refuses on Windows, as does `hillab run`,
+A Windows mini PC runs the agent and serves its boards. It can't run the coordinator, `hil run`,
+builds, workers or simulation. `hil daemon` refuses on Windows, as does `hil run`,
 and tells you to use WSL or a container. So the coordinator goes on another machine.
 
 ```text
 Windows mini PC                              Linux or macOS machine (stays on)
-  ├─ hillab agent   ── dials out ──────────▶   hillab daemon  (coordinator, api.listen)
-  ├─ station A1, A2                             your repos, builds, hillab run, hillab status
+  ├─ hil agent      ── dials out ──────────▶   hil daemon     (coordinator, api.listen)
+  ├─ station A1, A2                             your repos, builds, hil run, hil status
   └─ boards (USB)                               Linux agents, other stations
 ```
 
@@ -518,12 +518,12 @@ pool, so a lab failure on one retries on the other. Follow
 machine, and the Windows agent from the scheduled-task recipe above.
 
 Your Windows machine can then drive its boards through the coordinator from the command line,
-with `hillab login --url <coordinator>`. See [working from your laptop](remote-access.md).
+with `hil login --url <coordinator>`. See [working from your laptop](remote-access.md).
 
 Two limits:
 
 - A coordinator in WSL2 beside a Windows agent hasn't been tried.
-- On Windows, `hillab lab flash`, `lab forward` and `lab console` as a client are untested. The
+- On Windows, `hil lab flash`, `lab forward` and `lab console` as a client are untested. The
   `lab console` loop is written for Windows, but nobody has run it.
 
 ## Work from your laptop
@@ -534,16 +534,16 @@ the bench host, nothing listening on it. Log in once, and lease a station:
 
 ```sh
 export HILLAB_URL=https://ci.example
-hillab login --url $HILLAB_URL
-hillab lab lease nrf52840dk-a --for 2h --hold
+hil login --url $HILLAB_URL
+hil lab lease nrf52840dk-a --for 2h --hold
 ```
 
 From another terminal:
 
 ```sh
-hillab lab power nrf52840dk-a cycle
-hillab lab flash nrf52840dk-a build/zephyr/zephyr.hex
-hillab lab console nrf52840dk-a --log console.txt
+hil lab power nrf52840dk-a cycle
+hil lab flash nrf52840dk-a build/zephyr/zephyr.hex
+hil lab console nrf52840dk-a --log console.txt
 ```
 
 Ctrl-C on the lease gives the station back, and its canary runs if you flashed it, so the next
@@ -563,7 +563,7 @@ repos:                        # optional until Level 4
     poll_interval: 60s
 health:
   retry_budget: 2             # retries of a job after lab failures, on other stations (the default)
-  requalify_cycles: 3         # canary cycles `hillab lab requalify` runs (the default)
+  requalify_cycles: 3         # canary cycles `hil lab requalify` runs (the default)
 leases: { idle: 30m }         # a lease from another machine ends after this long unused (the default)
 api:
   listen: 0.0.0.0:8470        # layout B only: agents and your laptop reach the coordinator here
@@ -581,8 +581,8 @@ The plan from Level 2 needs no change, because it asks for a board by label, not
 
 ## Verify
 
-You have a working bench when `hillab status` shows the agent `ok` and every station `ready`,
-`hillab lab check` passes for every station, and `hillab run --only hardware` is green. Then
+You have a working bench when `hil status` shows the agent `ok` and every station `ready`,
+`hil lab check` passes for every station, and `hil run --only hardware` is green. Then
 break something.
 
 ### Pull a cable: `broken`, with a retry on the sibling
@@ -608,11 +608,11 @@ power was switched off after its last job isn't checked, because it's meant to b
 verified on a bench: this comes from the [config format](config-format.md#health) and the
 changelog, and no one has recorded pulling a cable on an idle station.
 
-Look at it on the coordinator host (`hillab history` also takes `--url` for a remote coordinator):
+Look at it on the coordinator host (`hil history` also takes `--url` for a remote coordinator):
 
 ```sh
-hillab status                    # the stations: one suspect, then ready
-hillab history --failures        # the job that didn't pass: its reason, station, attempts, diagnoses
+hil status                       # the stations: one suspect, then ready
+hil history --failures           # the job that didn't pass: its reason, station, attempts, diagnoses
 ```
 
 This has run before: pulling a cable on a Windows bench host gave `broken` and a retry on a
@@ -664,21 +664,21 @@ gates:
 ```
 
 Without that gate the job still shows `failed`, but the run passes and the command exits `0`,
-which keeps the test from failing your real runs. `hillab check` accepts the plan either way.
+which keeps the test from failing your real runs. `hil check` accepts the plan either way.
 Run it on the coordinator host:
 
 ```sh
-hillab run --test wrong-on-purpose --only hardware
+hil run --test wrong-on-purpose --only hardware
 ```
 
 Expect the job `failed` after one attempt, not two; the gate `wrong-gate` `failed`; the run
 `failed` and exit code `1`. The station stays `ready`: a failing assertion is not a station
 fault.
 
-This ran through `hillab submit --test wrong-on-purpose --only hardware` against a shared lab
+This ran through `hil submit --test wrong-on-purpose --only hardware` against a shared lab
 on an nRF52840 DK (2026-12-20): the job `failed` with one attempt, `submit` exited `1` with the
 gate and `0` without it, and the station stayed `ready`. Not yet verified: the same with
-`hillab run` on the coordinator host. Delete the test and the gate when you're done.
+`hil run` on the coordinator host. Delete the test and the gate when you're done.
 
 ### Exit codes
 
@@ -691,27 +691,32 @@ failures were the lab's). The full list is in
 | You see | Cause and fix |
 | --- | --- |
 | `uhubctl not found on PATH` or `uhubctl is not installed` | Install `uhubctl`. On Debian it lives in `/usr/sbin`, which HIL Lab also searches |
-| `uhubctl cannot see hub 1-1: ...` with `(needs root or a udev rule for the hub, or sudo: true ...)` | The user running HIL Lab can't open the hub. Install the udev rule that `hillab init` prints, reload udev, replug the hub. On a Mac, the hint still says udev, but `uhubctl` needs no root there |
+| `uhubctl cannot see hub 1-1: ...` with `(needs root or a udev rule for the hub, or sudo: true ...)` | The user running HIL Lab can't open the hub. Install the udev rule that `hil init` prints, reload udev, replug the hub. On a Mac, the hint still says udev, but `uhubctl` needs no root there |
 | `hub 1-1 has no port 3` | The inventory names a port the hub doesn't have. Map the ports again |
 | `uhubctl can't switch hub port power on Windows ...: use power: none, or a network switch such as a Shelly plug` | Windows has no hub power switching. Use `power: { driver: none }` |
 | `port_not_enumerating` | A port stopped enumerating anything (`dmesg` shows "device not accepting address, error -71"). HIL Lab switches it off. Move the board to another port |
+<<<<<<< HEAD
 | `hub_stuck` or `hub_failed`, and the boards behind the hub are on hold | `uhubctl` hung on the hub or lost it, twice: HIL Lab quarantined the hub (or the hub port), not the boards. Replug the hub or its upstream cable; on Linux a quarantined hub or hub port comes back by itself once the hub enumerates again. On a Mac, run `hillab lab requalify <piece>`. `hillab lab show <piece>` shows its state |
 | `lab check` passes, then a power cycle hits the wrong board | Cables were swapped after the last check. Run `hillab lab check` again; its wiring check reports it. Don't use `--no-wiring` |
+=======
+| `hub_stuck` or `hub_failed`, and the boards behind the hub are on hold | `uhubctl` hung on the hub or lost it, twice: HIL Lab quarantined the hub (or the hub port), not the boards. Replug the hub or its upstream cable; on Linux a quarantined hub that enumerates again brings its boards back by itself. A hub port, or a hub on a Mac, needs `hil lab requalify <piece>`. `hil lab show <piece>` shows its state |
+| `lab check` passes, then a power cycle hits the wrong board | Cables were swapped after the last check. Run `hil lab check` again; its wiring check reports it. Don't use `--no-wiring` |
+>>>>>>> origin/main
 | An nRF DK shows up as `1366:0101`, without a serial port | Power came back sooner than `off_time` (default 5 s). Leave it alone |
 | `agent bench1 speaks protocol 2, this daemon 3: run the same hillab version on both` | Upgrade the agent and the coordinator together: `uv tool upgrade hillab` on both (the numbers vary) |
 | `agent bench1: its tunnel to this daemon isn't connected (yet)` | The agent hasn't connected. Check that `api.listen` isn't loopback on the coordinator, that the URL is reachable from the bench host, and the agent's log |
-| `set HILLAB_AGENT_TOKEN to a coordinator token with scope agent` | Make a token with `hillab token create bench1 --scope agent` and export it |
-| `agent bench1 is registered with another token`, or `... is known to this coordinator but bound to no token` | An agent's name belongs to the token that first registered it. On the coordinator, `hillab agent adopt bench1 --token <name or id>`, or `hillab agent disown bench1` to move it. See [agent names and their tokens](remote-agent.md#agent-names-and-their-tokens) |
-| `no credentials for https://ci.example: set HILLAB_TOKEN or run hillab login --url https://ci.example` | You haven't logged in from this machine. See [working from your laptop](remote-access.md#what-you-need) |
-| A station is `suspect` and gets no jobs while its board is plugged in | Its canary can't find the board, or the board fails it. It retries the canary about every 30 s when it can't find the board. Fix the cable or port, or `hillab lab requalify <station>` |
-| A run is `incomplete` (exit `3`) | Only lab failures stopped it. Look at `hillab history --failures`. Nothing was wrong with your code, and nothing proves it right either |
-| Two boards, but a lab failure still ends the run `broken` | The sibling must match what the plan asks for (`requires: { board: ... }`) and be `ready`. Check labels with `hillab lab list` |
+| `set HILLAB_AGENT_TOKEN to a coordinator token with scope agent` | Make a token with `hil token create bench1 --scope agent` and export it |
+| `agent bench1 is registered with another token`, or `... is known to this coordinator but bound to no token` | An agent's name belongs to the token that first registered it. On the coordinator, `hil agent adopt bench1 --token <name or id>`, or `hil agent disown bench1` to move it. See [agent names and their tokens](remote-agent.md#agent-names-and-their-tokens) |
+| `no credentials for https://ci.example: set HILLAB_TOKEN or run hil login --url https://ci.example` | You haven't logged in from this machine. See [working from your laptop](remote-access.md#what-you-need) |
+| A station is `suspect` and gets no jobs while its board is plugged in | Its canary can't find the board, or the board fails it. It retries the canary about every 30 s when it can't find the board. Fix the cable or port, or `hil lab requalify <station>` |
+| A run is `incomplete` (exit `3`) | Only lab failures stopped it. Look at `hil history --failures`. Nothing was wrong with your code, and nothing proves it right either |
+| Two boards, but a lab failure still ends the run `broken` | The sibling must match what the plan asks for (`requires: { board: ... }`) and be `ready`. Check labels with `hil lab list` |
 | The agent drops off overnight | The host went to sleep. See [Keep it awake](#keep-it-awake) |
 
 ## Next: your bench in CI
 
 You have a bench that stays on and reports lab trouble as `broken`. At
-[Level 4: Your bench in CI](level-4-ci.md) a CI job calls `hillab submit` and waits for the
+[Level 4: Your bench in CI](level-4-ci.md) a CI job calls `hil submit` and waits for the
 result, with the coordinator on the bench host, a VM or a VPS. For the bench itself, add a
 current meter or GPIO wiring ([Instruments and measurement](instruments.md)). To share the bench
 between teams, see [Level 5](level-5-team-lab.md). What each operating system can do is in
