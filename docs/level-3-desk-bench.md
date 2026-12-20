@@ -388,9 +388,14 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     restarts at least 10 seconds apart). An earlier version of this recipe showed that `caffeinate
     -s` holds a system-sleep assertion only on AC power, which a Mac mini always has.
 
+    They also ran an agent with a real board, on an Intel Mac with macOS 13: an ESP32-S3 DevKitC
+    behind a VIA VL817 hub, leased from the coordinator. The agent registered with its station,
+    `caffeinate` held `PreventSystemSleep` on its behalf, a power cycle through `uhubctl` and the
+    serial console worked (the board's ROM printed `rst:0x1 (POWERON)`), and after a `kill -9`
+    launchd started it again a second later.
+
     After a reboot the agent starts when you log in, not before. Not yet verified: on a Mac mini,
-    with real boards, through a long idle stretch, and on a host that logs in by itself after a
-    power cut.
+    through a long idle stretch, and on a host that logs in by itself after a power cut.
 
 === "Windows mini PC"
 
@@ -404,8 +409,11 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     --8<-- "deploy/agent/windows/run-hillab.cmd"
     ```
 
-    The agent dials out and listens on nothing, so Windows Firewall needs no rule. These files
-    are not yet verified on Windows; see the warning in [step 1](#1-set-up-the-host).
+    The agent dials out and listens on nothing, so Windows Firewall needs no rule. These files ran
+    on a Windows 11 laptop with an nRF54L15 DK and an ESP32-C6: the task started `hillab`
+    installed with `uv tool install`, the agent registered with both stations, a reset worked on
+    each, and after a `kill -9` the script started the agent again 11 seconds later. The task
+    starting at boot, and a mini PC, are covered by the warning in [step 1](#1-set-up-the-host).
 
 ## Keep it awake
 

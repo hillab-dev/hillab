@@ -190,9 +190,14 @@ powershell -ExecutionPolicy Bypass -File .\install-task.ps1
 start; the script's loop covers the agent stopping.
 
 !!! warning "Windows: not yet verified"
-    The same task, with the agent's command written into the script instead of read from
-    `agent.env`, ran on one Windows 11 laptop with nrfutil, J-Link and esptool. These shipped
-    files haven't run on Windows yet.
+    These files ran on one Windows 11 laptop (25H2), with `hillab` installed by `uv tool install`
+    and found on the user's `PATH` by the S4U task. The agent registered with an nRF54L15 DK
+    and an ESP32-C6, a reset from a leased station worked on each, and after a `kill -9` the
+    script started the agent again 11 seconds later. An earlier version of the task, with the
+    command written into the script, started at boot on the same laptop. Not yet verified: these
+    files starting at boot, another Windows machine, and `hillab lab console` from a lease on
+    this laptop's stations, which streamed nothing in this test (a station on a Linux agent
+    streamed its boot output).
 
 Stop the PC from sleeping, or the agent drops its link and the coordinator counts it as lost:
 
