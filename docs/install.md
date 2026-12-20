@@ -139,7 +139,7 @@ dependencies, declare them in the repo itself. With uv, a small `pyproject.toml`
 
     ```sh
     python3 -m venv .venv
-    echo 'hillab[hardware]==0.17.0' > requirements-hil.txt
+    echo 'hillab[hardware]==0.18.1' > requirements-hil.txt
     echo 'numpy' >> requirements-hil.txt
     .venv/bin/pip install -r requirements-hil.txt
     .venv/bin/hillab run
@@ -204,3 +204,8 @@ A daemon, agent or worker that runs under systemd needs a fixed path to `hillab`
 
 There's also a container image, `ghcr.io/hillab-dev/hillab`; see
 [the image](deploying.md#the-image).
+
+## Next
+
+[Level 1](quickstart.md) runs your first test in an emulator with no board. [Your path](levels.md)
+maps the levels after it.

@@ -8,8 +8,9 @@
 
 ## Get started
 
-- **Trying it out?** The [quickstart](quickstart.md) gets a hardware test passing on your own
-  board in under an hour. [How HIL Lab works](concepts.md) explains the ideas behind it.
+- **Trying it out?** The [quickstart](quickstart.md) is Level 1: a first green run with no
+  hardware. [Your path](levels.md) maps the five levels from there to a team lab, and
+  [How HIL Lab works](concepts.md) explains the ideas behind it.
 - **Choosing a platform?** HIL Lab supports [Zephyr](zephyr.md), [ESP-IDF](esp-idf.md) and
   [Yocto-based embedded Linux](linux-boards.md). [Platforms](platforms.md) compares them.
 - **Writing tests?** Start with [writing a hardware test](writing-tests.md), then

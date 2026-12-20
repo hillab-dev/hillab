@@ -26,7 +26,7 @@ simulators such as Renode or an Arm FVP. They are named in a plan the same way, 
 `hillab extensions` lists the ones installed. [Writing providers](writing-providers.md) shows
 how to write one.
 
-Two examples cover it, and both run nightly on the reference bench:
+Two examples cover it. Both have run on the reference bench, and no CI job runs them:
 
 * [examples/ip-ping](https://github.com/hillab-dev/hillab/tree/main/examples/ip-ping) runs two
   `native_sim` nodes on an IP network, once clean and once with impairments.
@@ -39,13 +39,33 @@ Two examples cover it, and both run nightly on the reference bench:
 Simulators are Linux programs. You can run them on a Linux host, or anywhere Docker or Podman
 runs, inside a container runtime pinned by digest. An
 [embeddedcontainers](https://github.com/embeddedcontainers/zephyr) Zephyr image is one option.
-Each attempt gets its own container, which is removed at teardown. `native_sim` and `bsim`
-variants need Linux on x86-64 or a container runtime
-([where jobs run](plan-format.md#where-jobs-run)); elsewhere, a run refuses them.
+Each attempt gets its own container, which is removed at teardown.
 
-BabbleSim only builds on x86-64. On Apple silicon, give `bsim` tests an amd64 image and Docker
-Desktop will emulate it. `examples/ble-link` then takes about 7 minutes, including BabbleSim's
-build.
+* `native_sim` needs Linux. On the host it also needs x86, unless the target is
+  `native_sim/native/64`, a 64-bit build that runs on x86-64 and aarch64 hosts. Zephyr's default
+  `native_sim` is a 32-bit x86 build. The demo uses `native_sim/native/64`.
+* `bsim` needs Linux and x86-64, because BabbleSim only builds there. On Apple silicon, give
+  `bsim` tests an amd64 image and Docker Desktop will emulate it. `examples/ble-link` then takes
+  about 7 minutes, including BabbleSim's build.
+* `qemu` runs the QEMU the build recorded, found on the host. It needs no container.
+* `lab` needs a station with the boards, wherever that is.
+
+Where each provider runs, by host operating system:
+
+| Provider | Linux | macOS | Windows |
+| --- | --- | --- | --- |
+| `native_sim` | On the host (x86, or `native_sim/native/64`), or in a container | In a container only. The host refuses it | Not supported |
+| `bsim` | On the host (x86-64), or in a container | In an amd64 container only, emulated on Apple silicon | Not supported |
+| `qemu` | Yes. Zephyr's SDK ships QEMU, and `HILLAB_QEMU_BIN` overrides the one it finds | Install QEMU with `brew install qemu`. No QEMU test run on a Mac is recorded | Not supported |
+| `lab` | On a bench host with the boards | On a Mac bench host. Boards plugged into a Mac haven't had a flash-and-run drill | Through a Windows agent, which runs the lab side only |
+
+`hillab run` refuses to start on Windows, and a coordinator and its workers don't run there, so
+a Windows host runs no simulator. Only the lab side works there, through an agent.
+
+!!! warning "Windows: not yet verified"
+    Running HIL Lab inside WSL2 should give you the Linux column, but nobody has tried it.
+    Docker Desktop doesn't help on Windows itself: `hillab run` refuses before it reaches a
+    container engine.
 
 `hillab check` tells you when a test can't run where it would be placed, with `linux_only` or
 `runtime_mismatch`.
@@ -131,6 +151,21 @@ Impairments such as `delay`, `jitter` and `loss` apply per link, or to every lin
 variant can add its own impairments, so one test can cover both a clean and a lossy network.
 
 A test without `topology` has a single node called `dut`.
+
+`hillab check` refuses what HIL Lab doesn't run yet:
+
+* **Several nodes on QEMU.** `qemu` runs one node. A topology with more nodes needs `native_sim`,
+  `bsim`, `lab` or a provider from a package.
+* **A medium the provider doesn't carry.** `native_sim` takes `ip` and `ethernet`. `bsim` and
+  `lab` take only `ble`. An `ip` medium on a `lab` variant is refused.
+* **Impairments on any medium but `ip` and `ethernet`.** A `ble` topology can't be impaired,
+  and neither can one with no medium.
+* **A mix of providers in one topology.** A per-node `provider` is rejected.
+* **`medium.services`.** Run a helper with `network.run()`, or as a node.
+* **Other runners.** With more than one node, only the `hillab` and `pytest` runners address
+  the nodes by role. Twister tests can't use a topology at all.
+* **Builds with no target in common.** The builds of a topology's nodes must share a target,
+  unless a variant names its own `target`.
 
 ## Write the test
 

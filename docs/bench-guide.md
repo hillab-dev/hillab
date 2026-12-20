@@ -1,5 +1,8 @@
 # Building a bench
 
+[Level 3](level-3-desk-bench.md) is the front door for building a bench on any host; this page
+is its Linux and Raspberry Pi reference.
+
 This guide takes one Linux host and a few boards to a working bench: the tools installed, the
 boards found, USB power switching set up, and the HIL Lab daemon running as a service.
 
@@ -16,7 +19,7 @@ too, with gaps: see [macOS](macos.md) and [Windows](windows.md).
 | Two of each board type (e.g. 2× nRF52840 DK, 2× ESP32-C3 DevKitC) | A lab failure is retried on the sibling |
 | A USB hub that really switches per-port power (uhubctl "ppps") | Power-cycles boards without relays. Most hubs can't; see [USB hub power switching](#usb-hub-power-switching) |
 | Short USB data cables, two jumper wires | The demo's GPIO loopback (P0.03↔P0.04 on the DK) |
-| Optional: a current meter (Nordic PPK2, or an INA219 module with a 10 Ω shunt) | Idle-current tests and power gates; see [A current meter](#a-current-meter) |
+| Optional: a current meter (an INA219 module with a 10 Ω shunt, or an experimental Nordic PPK2) | Idle-current tests and power gates; see [Instruments](instruments.md) |
 
 ## Set up the host
 
@@ -264,87 +267,16 @@ can run as a hardened system unit or from the container image instead. See
 ## A current meter
 
 Idle-current tests, such as the demo's `tests/hil/test_power.py`, need a meter in series with
-the board's supply. A Nordic PPK2 works as it comes (`driver: ppk2`). An INA219 module on the
-bench host's I2C bus is the cheap alternative (`driver: ina219`), but it needs two changes.
-
-First, swap the shunt. The INA219 measures the voltage across its shunt resistor in 10 µV steps.
-Modules ship with a 0.1 Ω shunt (marked `R100`), which gives 100 µA steps and can't see sleep
-currents. Replace it with 10 Ω, which gives 1 µA steps up to 4 mA on the 40 mV range, and set
-`shunt: 10` in the inventory. When the board draws more (boot, radio), the reading clips at the
-top of the range and the shunt drops more voltage (150 mV at 15 mA). The nRF52840 tolerates
-this.
-
-Second, enable I2C on the host. On Raspberry Pi OS, run `sudo raspi-config nonint do_i2c 0` and
-check that `/dev/i2c-1` exists. The user running HIL Lab must be in the `i2c` group.
-
-### Wire it to an nRF52840 DK
-
-Check the "Current measurement" section of the DK user guide for your board revision.
-
-1. Cut SB40, the solder bridge that shorts P22. P22 is the nRF `VDD` current-measurement header
-   (P23 is `VDDH`). With the board unplugged, score the thin track between the bridge's pads.
-   Check the cut from P22's pins, not the pads. Powered, with nothing on P22, you should read
-   about 3 V across them, and the nRF won't boot. If you read 0 V, the track still conducts.
-2. Find the supply side. Measure each P22 pin to ground. The one at about 3 V goes to `VIN+`,
-   the other to `VIN-`. Getting it backwards does no harm; the meter just reads negative.
-3. Wire the chip side. `VCC`, `GND`, `SDA` and `SCL` go to the Pi's pins 1 (3.3 V), 6,
-   3 (GPIO2) and 5 (GPIO3). These modules print labels above and below alternate pins, so SDA
-   and SCL are easy to swap. If `i2cdetect -y 1` (from `i2c-tools`) shows nothing at `40`,
-   check that first. The DK and the module already share ground through the DK's USB cable.
-4. Set the switches: SW9 (nRF power source) on `VDD`, SW10 off, SW6 on `DEFAULT`. `nRF ONLY`
-   gives the lowest readings, but it switches off the on-board debugger, so nothing can flash
-   the board or read its console.
-
-With SB40 cut, the nRF gets no power unless something bridges P22: the meter or a jumper.
-
-### Zero the meter
-
-The INA219's zero error is up to 100 µV across the shunt, which is 10 µA at 10 Ω. That's a lot
-against a sleep-current limit. Read the meter with the board's hub port off, where it should
-read 0, and put that reading in `offset`. HIL Lab subtracts it from every sample.
-
-```yaml
-    instruments:
-      - { id: ina-a, kind: meter, driver: ina219, wired_to: dut, shunt: 10, offset: 3uA }
-```
-
-`hillab lab check` reads the chip back and reports its resolution, range and offset.
+the board's supply. An INA219 module on the bench host's I2C bus (`driver: ina219`) is the
+proven, cheap choice. It needs a 10 Ω shunt and I2C enabled on the host. A Nordic PPK2
+(`driver: ppk2`) is experimental: the driver has never run on a PPK2. The wiring, the shunt swap
+and zeroing the meter are on the [instruments page](instruments.md#a-current-meter).
 
 ## Wiring a button and an LED
 
 The demo's `response` test (`tests/hil/test_response.py`) presses a board's button from the
-bench host and times its LED. It needs two wires from the host's GPIO header. On an nRF52840 DK
-and a Raspberry Pi:
-
-| Pi | DK | |
-| --- | --- | --- |
-| pin 11 (GPIO17) | P0.11 (button 1) | open-drain: the Pi pulls it low, the nRF's pull-up raises it |
-| pin 13 (GPIO27) | P0.13 (LED 1) | the nRF drives it, low when lit |
-
-The DK's USB cable already joins the grounds. Add the lines to the station's device:
-
-```yaml
-        gpio:
-          driver: gpiod
-          chip: gpiochip0
-          lines:
-            button: { line: 17, direction: out, active_low: true, drive: open_drain }
-            led:    { line: 27, direction: in, active_low: true }
-```
-
-The user running HIL Lab must be in the `gpio` group. While a job holds the lines, `gpioinfo`
-(from `gpiod`) shows them as `hillab`.
-
-The DK's headers also carry P1.11 and P1.13, which are easy to mistake for P0.11 and P0.13.
-Wires on those pins, or one row off on the Pi, make the test fail with `no both edge on led`.
-
-To check the wiring, run `button_echo on` on the board's console, then read both Pi lines with
-the Pi's pull-down: `gpioget -b pull-down -c gpiochip0 17 27` (libgpiod 2). Both lines read
-`active` when the wiring is right, because the nRF's pull-up holds the button line high and the
-nRF drives the LED line high while LED 1 is off. A line that reads `inactive` isn't on that pin.
-If the two wires are swapped, swap the two `line:` numbers rather than the wires.
-
-On an nRF52840 DK and a Pi 4, the test measures about 60 µs from press to LED.
+bench host and times its LED, through two GPIO lines. The wiring, the inventory lines and how to
+check them are on the [instruments page](instruments.md#a-button-and-an-led).
 
 ## A Linux board's USB network link
 

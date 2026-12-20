@@ -27,8 +27,9 @@ machines, agents and workers use the TCP API with a token.
 
 ## Make a repo run continuously
 
-First get the repo passing `hillab run` on the bench host. The [quickstart](quickstart.md) walks
-through it, and [building a bench](bench-guide.md) sets up the host, the boards and USB power
+First get the repo passing `hillab run` on the bench host. The [quickstart](quickstart.md) and
+[Level 2](level-2-first-board.md) walk through it, [Level 3](level-3-desk-bench.md) builds the
+bench, and [building a bench](bench-guide.md) sets up the host, the boards and USB power
 switching. Then list the repo under `repos:` in `<home>/config.yaml` and start `hillab daemon`.
 The daemon polls the repo, so it needs no inbound access.
 

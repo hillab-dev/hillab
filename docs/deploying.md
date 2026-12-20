@@ -47,7 +47,7 @@ docker run -d --name hillab --restart unless-stopped \
   -p 127.0.0.1:8470:8470 \
   -e HILLAB_INDEX_URL_FILE=/run/secrets/index_url \
   -v /etc/hillab/index_url:/run/secrets/index_url:ro \
-  ghcr.io/hillab-dev/hillab:0.17
+  ghcr.io/hillab-dev/hillab:0.18
 docker cp config.yaml hillab:/var/lib/hillab/config.yaml
 docker exec -u 0 hillab sh -c \
   'chown 10001:10001 /var/lib/hillab/config.yaml && chmod 600 /var/lib/hillab/config.yaml'
@@ -378,3 +378,9 @@ in a container, and how to practise a restore.
 In a container, take a backup with `docker exec hillab hillab backup -o - > hl.tgz`, and
 restore by running the same image with the same volume and environment
 ([restore](storage.md#restore)).
+
+## Next
+
+[Level 4](level-4-ci.md) points your CI at this coordinator with `hillab submit`.
+[Level 5](level-5-team-lab.md) adds labs, roles, secrets and an audit log for a shared one. The
+whole map is on [Your path](levels.md).

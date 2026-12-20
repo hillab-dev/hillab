@@ -105,9 +105,9 @@ def test_pair(booted, measure):
 ```
 
 `init` writes a plan, a first test and your bench's inventory. Yocto projects start from
-[the example](examples/yocto-qemu) instead. The [quickstart](https://hillab.run/docs/quickstart/)
-covers all three platforms, from an empty repo to a test passing on your board and running on
-every push.
+[the example](examples/yocto-qemu) instead. The [levels page](https://hillab.run/docs/levels/)
+maps the path from a first run in an emulator, with no board, to a board on your desk, your CI and a
+shared lab. The [quickstart](https://hillab.run/docs/quickstart/) is the first level.
 
 ## Documentation
 

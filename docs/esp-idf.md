@@ -35,8 +35,9 @@ flashes ESP32 boards needs just the `esptool` extra:
     writes a smoke test. If the project has a Unity test app in `test/`, it also adds a build
     and a test for that app. Without `--chip`, it uses `CONFIG_IDF_TARGET` from
     `sdkconfig.defaults`, and falls back to `esp32c3`.
-3. Run `hillab check`, `hillab lab check` and `hillab run`. The [quickstart](quickstart.md)
-    walks through these.
+3. Run `hillab check`, `hillab lab check` and `hillab run`. [Level 1](quickstart.md) covers
+    `hillab check` and a build-only `hillab run --builds-only`, and
+    [Level 2](level-2-first-board.md) covers `hillab lab check` and running on a board.
 
 ## Write the plan
 
