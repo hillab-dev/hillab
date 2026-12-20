@@ -321,7 +321,10 @@ class Daemon:
                 if (why := self.stations.held(sid)) is not None
             },
             "equipment": [
-                {k: p[k] for k in ("id", "state", "detail", "since", "stations")}
+                {
+                    k: p.get(k)
+                    for k in ("id", "name", "behind", "state", "detail", "since", "stations")
+                }
                 for p in equipment_status(self)
                 if p["state"] != "ready"
             ],

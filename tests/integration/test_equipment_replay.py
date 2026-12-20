@@ -200,3 +200,35 @@ def test_the_report_has_an_equipment_page(home, tmp_path):
         else next((out / "equipment").glob("*.html")).read_text()
     )
     assert "hub_stuck" in page and "my-bench/b" in page and "quarantined" in page
+
+
+def test_the_coordinators_own_pieces_reach_the_report(home, hub_lab, tmp_path):
+    from hillab.records.index import Index
+    from hillab.report.generate import generate, slug
+    from hillab.sched import equipment
+
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        equipment.drain(d, HUB, by="me", reason="moving it")
+        _wait(lambda: equipment.read_local(home.root / "equipment"), "the local pieces on disk")
+        st = d.status()
+        assert st["equipment"] == [
+            {
+                "id": HUB,
+                "name": None,
+                "behind": None,  # the fake driver declares no hub above its own
+                "state": "drained",
+                "detail": "drained by me: moving it",
+                "since": st["equipment"][0]["since"],
+                "stations": [A, B],
+            }
+        ]
+        assert st["stations"][A]["held"] == f"behind {HUB}, drained"
+    finally:
+        d.stop()
+    out = generate(home, Index(home.index_location), Config(), tmp_path / "site").parent
+    listing = (out / "equipment.html").read_text()
+    assert PORT_A in listing  # ready, and known from the inventory alone
+    page = (out / "equipment" / f"{slug(HUB)}.html").read_text()
+    assert A in page and B in page and "drained" in page

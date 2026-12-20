@@ -2,7 +2,7 @@
 {% block body %}
 <h1>Equipment</h1>
 <div class="card"><table><tr><th>Equipment</th><th>State</th><th>Stations behind it</th><th class="num">Faults</th><th>Why</th></tr>
-{% for p in pieces %}<tr><td><a href="{{ p.page }}" class="mono">{{ p.id }}</a>{% if p.name %} <span class="muted">{{ p.name }}</span>{% endif %}</td><td>{{ p.state }}</td>
+{% for p in pieces %}<tr><td><a href="{{ p.page }}" class="mono">{{ p.id }}</a>{% if p.name %} <span class="muted">{{ p.name }}</span>{% endif %}</td><td><span class="st st-{{ 'passed' if p.state == 'ready' else ('failed' if p.state == 'quarantined' else ('broken' if p.state == 'suspect' else 'skipped')) }}">{{ p.state }}</span></td>
 <td>{% for s in p.stations %}<a href="{{ s.page }}">{{ s.id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td><td class="num">{{ p.faults }}</td><td class="muted">{{ p.detail }}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">No shared equipment reported yet.</td></tr>{% endfor %}
 </table></div>

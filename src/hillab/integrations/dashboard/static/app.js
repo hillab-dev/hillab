@@ -355,7 +355,7 @@ function apply(kind, data) {
     changed.add("agent");
   } else if (kind === "equipment") {
     state.status.equipment = data.equipment;
-    changed.add("agent");
+    changed.add("equipment");
   } else if (kind === "queue") {
     Object.assign(state.status, data);
     changed.add("queue");
@@ -656,22 +656,34 @@ function benchBlock(name, a, list, st, bench) {
 // Shared equipment on this agent that isn't ready: a hub, a port, a plug. Its stations are
 // held while it's quarantined or drained; its faults aren't theirs.
 function equipmentLines(st, agent) {
-  const pieces = (st.equipment || []).filter((p) => p.id.startsWith(agent + "/"));
+  const all = st.equipment || [];
+  const byId = Object.fromEntries(all.map((p) => [p.id, p]));
+  // a port behind a hub that's out says nothing more: the hub is what to fix
+  const covered = (p) => { for (let b = byId[p.behind]; b; b = byId[b.behind]) if (b.state === "quarantined" || b.state === "drained") return true; return false; };
+  const pieces = all.filter((p) => p.id.startsWith(agent + "/") && !covered(p));
   if (!pieces.length) return null;
-  return h("ul", { class: "equipment" }, pieces.map((p) => h("li", { title: [p.detail, (p.stations || []).length + " stations behind it"].filter(Boolean).join(" · ") },
-    tag(p.state), h("span", { class: "mono small" }, p.id.slice(agent.length + 1)))));
+  return h("div", { class: "equipment" }, h("span", { class: "kind" }, "Equipment"),
+    h("ul", {}, pieces.map((p) => {
+      const n = (p.stations || []).length;
+      const tip = [p.name, p.detail, n + (n === 1 ? " station" : " stations") + " behind it" + (p.state === "quarantined" || p.state === "drained" ? ", on hold" : "")];
+      return h("li", { title: tip.filter(Boolean).join(" · ") },
+        h("span", { class: "mono small" }, p.id.slice(agent.length + 1)), tag(p.state));
+    })));
 }
 function stationTile(id, s) {
   const labels = state.labels[id] || {};
   const last = (state.last[id] || [])[0];
   const tip = [labels.board, "health " + stationHealth(s), s.owner ? "held by " + s.owner : null, s.held, last ? "last: " + last.kind + ", " + ago(last.at) : null]
     .filter(Boolean).join(" · ");
-  return h("a", { class: "tile st-" + s.state, href: "/ui/stations/" + sid(id), title: tip },
+  return h("a", { class: "tile st-" + s.state + (s.held ? " on-hold" : ""), href: "/ui/stations/" + sid(id), title: tip },
     h("span", { class: "mono name" }, short(id)),
     h("span", { class: "sub" }, h("span", { class: "small muted board" }, s.owner && s.state === "leased" ? s.owner : labels.board || ""),
       s.state === "ready" ? null : tag(s.state),
-      // held by its equipment, not its own fault: a plain word, never the equipment's tape
-      s.held ? h("span", { class: "tag t-plain", title: s.held[0].toUpperCase() + s.held.slice(1) + ". No jobs until it's back." }, "on hold") : null));
+      s.held ? onHold(s) : null));
+}
+// Held by its equipment, not its own fault: a plain word, never the equipment's tape
+function onHold(s) {
+  return h("span", { class: "tag t-plain", title: s.held[0].toUpperCase() + s.held.slice(1) + ". No jobs until it's back." }, "on hold");
 }
 
 // Workers: what each takes, and the builds and tests running on it now. Work an agent with
@@ -750,7 +762,7 @@ function labTables(st, shown) {
       const labels = state.labels[id] || {};
       return h("tr", { id: "st-" + sid(id) },
         h("td", {}, h("a", { href: "/ui/stations/" + sid(id), class: "mono" }, short(id))),
-        h("td", {}, tag(s.state)),
+        h("td", {}, tag(s.state), s.held ? [" ", onHold(s)] : null),
         h("td", { class: "small muted" }, labels.board || ""),
         h("td", { class: "num mono" }, stationHealth(s)),
         h("td", { class: "small" }, s.owner || ""),
@@ -762,10 +774,22 @@ function labTables(st, shown) {
       table(["Station", "State|Hover a state for what it means.", "Board", "#Health|" + STATION_HEALTH_HELP, "Held by|The job, check (canary, requalify) or person using it now.", "Last event", ""], rows, "No stations."));
   });
   return [...zones,
+    ...((st.equipment || []).length ? [h("h2", {}, "Equipment"), h("div", { id: "equipment" }, equipmentTable(st))] : []),
     h("div", { class: "title-row h2-row" }, h("h2", {}, "Agents"), detailsToggle()),
     h("div", { id: "agents" }, agentsTable(st)),
     h("h2", {}, "Workers"),
     h("div", { id: "workers" }, workersTable(st))];
+}
+
+// Shared equipment that isn't ready: what it is, its state, why, and the stations it holds
+function equipmentTable(st) {
+  const rows = (st.equipment || []).map((p) => h("tr", {},
+    h("td", {}, h("span", { class: "mono" }, p.id), p.name ? h("span", { class: "small muted" }, " " + p.name) : null),
+    h("td", {}, tag(p.state)),
+    h("td", { class: "small" }, (p.stations || []).map(short).join(", ")),
+    h("td", { class: "small muted" }, p.detail || ""),
+    h("td", { class: "small muted" }, p.since ? ago(p.since) : "")));
+  return table(["Equipment|A hub, hub port or power plug several stations share.", "State", "Stations behind it|On hold while it's quarantined or drained.", "Why", "Since"], rows, "All equipment is ready.");
 }
 
 function linkDetails() {
@@ -1018,7 +1042,7 @@ window.addEventListener("scroll", hideTip, true);
 const RENDER = { lab: renderLab, queue: renderQueue, runs: renderRuns, station: renderStation };
 // what each page shows: other changes don't redraw it
 const SHOWS = {
-  lab: (c) => c.startsWith("station:") || c === "agent" || c === "job" || c === "queue" || c === "tick",
+  lab: (c) => c.startsWith("station:") || c === "agent" || c === "equipment" || c === "job" || c === "queue" || c === "tick",
   queue: (c) => c === "queue" || c === "job" || c === "tick",
   runs: (c) => c === "run" || c === "tick",
   station: (c) => c === "station:" + STATION || c === "tick",

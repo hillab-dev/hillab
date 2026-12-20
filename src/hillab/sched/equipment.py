@@ -664,6 +664,28 @@ def status(dm: Daemon) -> list[dict[str, Any]]:
     return out
 
 
+LOCAL_FILE = "local.json"  # under <home>/equipment: the coordinator's own stations' pieces
+
+
+def read_local(root: Path) -> list[dict[str, Any]]:
+    """The pieces of the coordinator's own stations, as an agent's equipment file has them."""
+    with contextlib.suppress(OSError, ValueError):
+        return json.loads((root / LOCAL_FILE).read_text(encoding="utf-8"))
+    return []
+
+
+def _keep_local(dm: Daemon, pieces: list[dict[str, Any]]) -> None:
+    """For the report, which reads files only: written when the pieces change."""
+    root = dm.home.root / "equipment"
+    if read_local(root) == pieces:
+        return
+    with contextlib.suppress(OSError):
+        root.mkdir(parents=True, exist_ok=True)
+        tmp = root / (LOCAL_FILE + ".tmp")
+        tmp.write_text(json.dumps(pieces, indent=1, sort_keys=True), encoding="utf-8")
+        tmp.replace(root / LOCAL_FILE)
+
+
 _LOCAL_EVERY_S = 5.0
 _local_at: dict[int, float] = {}
 
@@ -683,6 +705,7 @@ def watch_local(dm: Daemon) -> None:
     pieces = of_inventory(dm.inventory)
     if not pieces:
         return
+    _keep_local(dm, [p.as_json() for p in pieces])
     now_seen = seen(local, pieces)
     reported(
         dm,

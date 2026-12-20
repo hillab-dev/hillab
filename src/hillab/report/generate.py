@@ -561,11 +561,14 @@ class ReportBuilder:
         """Shared equipment (decision 0039): each piece the agents last reported, its state,
         the stations behind it, and its history (faults by station, requalifications)."""
         from hillab.remote.registry import read_equipment
-        from hillab.sched.equipment import lab_pieces, read_events, read_states
+        from hillab.sched.equipment import LOCAL, lab_pieces, read_events, read_local, read_states
 
         root = self.home.root / "equipment"
         states = read_states(root)
-        pieces = {p["id"]: p for p in lab_pieces(read_equipment(self.home.root / "agents"))}
+        reported = read_equipment(self.home.root / "agents")
+        if local := read_local(root):  # the coordinator's own stations'
+            reported[LOCAL] = local
+        pieces = {p["id"]: p for p in lab_pieces(reported)}
         for pid in states:  # a piece of the coordinator's own stations: what's known of it
             pieces.setdefault(pid, {"id": pid, "stations": [], "behind": None, "name": None})
         rows = []
