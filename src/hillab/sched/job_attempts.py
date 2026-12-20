@@ -690,7 +690,7 @@ def on_worker(
         record = got
         record.variant, record.provider = spec.variant, spec.provider
         record.environment["worker"] = worker.name
-        if p.request.trust != "trusted":
+        if written_in_sandbox(p, record):
             as_data(p, js, n, record, grant.seen_errors if grant else set())
     else:
         record = builds.worker_broken(eng, p, js, "test", f"{p.plan.name}/{js.job.test_id}", n, got)
@@ -713,6 +713,13 @@ def end_grant(eng: Engine, spec: AttemptSpec, attempt: str) -> Any:
         with path.open("a", encoding="utf-8") as f:
             f.write("\n".join(grant.log) + "\n")
     return grant
+
+
+def written_in_sandbox(p: PreparedRun, record: TestRecord) -> bool:
+    """Untrusted code's record, or one from a worker that sandboxes trusted runs too (it says
+    so, after the sandbox has gone): a failure in there isn't a station's unless the station
+    proxy saw it. A sandbox that dies (``executor_lost``) never touched the board."""
+    return p.request.trust != "trusted" or "sandbox" in record.environment
 
 
 def as_data(p: PreparedRun, js: JobState, n: int, record: TestRecord, seen: set[str]) -> None:

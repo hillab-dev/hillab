@@ -104,6 +104,27 @@ def test_a_sandboxed_record_cant_blame_a_station_the_proxy_never_saw_fail():
     assert kinds == {"device_gone": "test", "agent_unreachable": "station"}
 
 
+def test_a_trusted_sandboxed_record_is_data_too():
+    """A worker that sandboxes trusted runs: its sandbox dying (executor_lost, kind station)
+    mustn't count against the board. An agent's own record (no sandbox) still can."""
+    from hillab.sched.job_attempts import written_in_sandbox
+
+    trusted = SimpleNamespace(request=SimpleNamespace(trust="trusted"))
+    untrusted = SimpleNamespace(request=SimpleNamespace(trust="untrusted"))
+    rec = TestRecord(
+        test_id="demo/t",
+        job_id="j",
+        attempt=1,
+        run_id="r",
+        status="broken",
+        started_at="2026-12-19T00:00:00Z",
+    )
+    assert not written_in_sandbox(trusted, rec)  # type: ignore[arg-type]
+    assert written_in_sandbox(untrusted, rec)  # type: ignore[arg-type]
+    rec.environment["sandbox"] = {"backend": "oci"}
+    assert written_in_sandbox(trusted, rec)  # type: ignore[arg-type]
+
+
 def test_the_sandbox_gets_this_hillab_as_a_wheel(tmp_path: Path):
     import hillab
 
