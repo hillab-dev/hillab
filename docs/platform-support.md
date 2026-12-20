@@ -28,7 +28,7 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | Agent, stations only | Verified | Implemented | Verified |
 | Bench host with boards | Verified | Implemented | Verified on one laptop |
 | Worker: `--builds`, `--runs`, `--sandbox` | Verified | Implemented | Not supported |
-| Builds | Verified for Zephyr and ESP-IDF. Yocto: Implemented | Verified for Zephyr. ESP-IDF and kas: Unknown | Not supported |
+| Builds | Verified for Zephyr, ESP-IDF and Yocto | Verified for Zephyr. ESP-IDF and kas: Unknown | Not supported |
 | Sandboxes | Verified | Unknown | Not supported |
 | Simulation | Verified (network namespaces, `native_sim`, BabbleSim on x86-64) | Not supported natively. In a container on Apple silicon: Verified | Not supported |
 | Instrumented bench: meter, GPIO | Verified (INA219 and gpiod on a Raspberry Pi) | Not supported for gpiod and INA219. PPK2: Unknown. Shelly plug: Implemented | Not supported for gpiod and INA219. PPK2: Unknown. Shelly plug: Verified |
@@ -54,7 +54,7 @@ mini PC as bench hosts are Unknown. The only Windows bench host tried is a lapto
 | --- | --- | --- | --- | --- |
 | Zephyr | `qemu_cortex_m3` | Verified | Implemented (`brew install qemu`) | Not supported natively; WSL2 Unknown |
 | ESP-IDF | No emulated run on any system | Builds: Verified | Builds: Unknown | Not supported |
-| Yocto | QEMU | Implemented | Not supported: the run needs Linux with Docker or Podman | Not supported |
+| Yocto | QEMU | Verified for the build and `ptest`. `oeqa`: Verified outside a git repository, `broken` inside one | Not supported: the run needs Linux with Docker or Podman | Not supported |
 
 ## Python
 
@@ -115,7 +115,7 @@ On Windows, it needs WSL2, which is Unknown.
 
 ### Linux {#linux}
 
-The reference platform. Everything in the table above is Verified here except Yocto builds, which are Implemented. Board detection in `hillab init`
+The reference platform. Everything in the table above is Verified here. Board detection in `hillab init`
 works only on Linux. Per-port power uses uhubctl.
 
 ### macOS {#macos}

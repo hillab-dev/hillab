@@ -34,7 +34,7 @@ kas. Only a build that sets `runtime: host` runs the `kas` on `PATH`, and that m
 (`pip install kas`). A Mac or a Windows PC can't build Yocto images, with or without a container
 engine: the build requires a Linux host.
 
-The first build takes hours. Later builds take minutes, because each build keeps a work
+The first build of `core-image-minimal` for QEMU took 2 h 21 min with 8 CPUs, and the cache grew to about 60 GB (one run, on a shared server). Later builds take minutes, because each build keeps a work
 directory per machine, and every build on the machine shares the downloads and sstate. The
 first build also needs a lot of CPU, memory and disk. The reference machine is planned for
 8 cores, 32 GB of memory and 300 GB of disk. HIL Lab doesn't enforce those figures, and it hasn't
