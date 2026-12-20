@@ -30,6 +30,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- An image with no RTT console that runs on a station whose console is `rtt` is now
+  `no_rtt_block`, with a message saying the image needs an RTT console, in a new diagnosis
+  scope, `image`. It used to be `console_silent` and count against the board. The job is still
+  retried on another station.
 - A job or canary that fails on a board as its hub drops off USB, within 15 seconds either way,
   is charged to the hub instead of the board. A reflash under way when a hub's cable was pulled
   used to make its station `suspect` and count as one of the two canary failures that

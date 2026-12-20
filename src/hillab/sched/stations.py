@@ -421,7 +421,7 @@ class StationBook:
             # board stays as healthy as it was.
             station_diag = any(d.kind == "station" for d in record.diagnoses)
             own = any(
-                d.kind == "station" and d.scope not in ("link", "equipment")
+                d.kind == "station" and d.scope not in ("link", "equipment", "image")
                 for d in record.diagnoses
             )
             i.jobs_seen += 1

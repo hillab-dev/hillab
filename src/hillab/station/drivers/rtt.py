@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from hillab.placement import Requirement
-from hillab.station.drivers.base import ActionLog, Console, DeviceGone, DriverError
+from hillab.station.drivers.base import ActionLog, Console, DeviceGone, DriverError, ExpectTimeout
 
 POLL_S = 0.02  # between reads of the up channel while it has nothing
 SEND_TIMEOUT_S = 5.0  # for the board to take what's sent (its down buffer is small)
@@ -123,6 +123,7 @@ class RttConsole(Console):
         self._thread: threading.Thread | None = None
         self._gen = 0
         self.attached = threading.Event()  # set while the control block is found
+        self.found = False  # the control block was found since the reader last started
         self.paused = False  # let go of the probe while the board's power is off (handle.py)
 
     @property
@@ -156,6 +157,7 @@ class RttConsole(Console):
                             return
                         self._link = self._connect()
                     self.attached.set()
+                    self.found = True
                     missing_since = None
                     seen = True
                 except Exception as e:
@@ -191,6 +193,7 @@ class RttConsole(Console):
 
     def _start(self) -> None:
         self._gen += 1
+        self.found = False  # a flash or power cycle since: the new firmware's block
         self._thread = threading.Thread(
             target=self._reader, args=(self._gen,), name=f"rtt:{self.target}", daemon=True
         )
@@ -235,6 +238,21 @@ class RttConsole(Console):
                         code="console_open_failed",
                     )
                 time.sleep(POLL_S)
+
+    def expect(self, pattern: Any, timeout: str | float = 10) -> Any:
+        try:
+            return super().expect(pattern, timeout)
+        except ExpectTimeout as e:
+            if e.received_any or self.found or self._link is not None:
+                raise
+            # nothing, and no control block in RAM the whole time: the image has no RTT
+            # console (built for a UART), not a board that stopped talking
+            raise DriverError(
+                f"rtt: no RTT control block in the running firmware within {e.timeout:g}s: "
+                "is the image built with an RTT console (Zephyr: CONFIG_USE_SEGGER_RTT=y, "
+                "CONFIG_RTT_CONSOLE=y)? This station's console is RTT.",
+                code="no_rtt_block",
+            ) from e
 
     # sharing the probe with a flash tool ----------------------------------------------------
     def pause(self) -> None:

@@ -139,6 +139,7 @@ A station diagnosis also has a `scope`, which says what part of the lab was at f
 | `bench` | What connects it: hub, cable, host, tools |
 | `link` | The way to its agent. This counts against the agent, not the station |
 | `equipment` | Shared equipment several stations sit behind, named in the diagnosis's `equipment` field (such as `bench-pi/hub:1-1.2`). This counts against that equipment, not the station |
+| `image` | The image doesn't fit the station, such as firmware with no RTT on a station whose console is RTT (`no_rtt_block`). The job is retried on another station, and nothing counts against this one |
 
 ### How the status is decided
 
