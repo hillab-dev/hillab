@@ -38,6 +38,7 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | Role | What it was verified on |
 | --- | --- |
 | Linux, everything | Raspberry Pi 4 on Debian 13, Orange Pi 5, and an x86 Beelink mini PC as bench hosts; CI on Linux with Python 3.11 and 3.13 |
+| Linux, Level 1 Zephyr run | A fresh Ubuntu 24.04 container (4 CPUs, 8 GB) on an x86 host, Zephyr 4.5.0, SDK 1.0.1, west 1.5.0, hillab 0.18.1, on 2026-12-20: from nothing to a second green `hillab run --only emulated` in about 13 minutes (times in [Level 1](quickstart.md#how-long-it-takes)) |
 | macOS, coordinator and client | A MacBook on macOS 27 (Apple silicon) as coordinator, with a Raspberry Pi 4 running `hillab agent`; the test suite in CI on macOS |
 | macOS, Zephyr builds | An nRF52840 DK blinky builds in about 8 s with Zephyr SDK 1.0.1 and Zephyr 4.5 |
 | macOS, USB hub power switching | uhubctl 2.6.0 on an Intel MacBook Pro on macOS 13, with a VIA VL817 hub |

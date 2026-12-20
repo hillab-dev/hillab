@@ -11,8 +11,26 @@ your laptop
   └─ test, emulated      QEMU on this machine
 ```
 
-How long it takes depends mostly on installing the toolchain. A Yocto first build is slow and
-uses a lot of disk (not measured). Nothing on this page has a measured time.
+## How long it takes {#how-long-it-takes}
+
+Installing the toolchain is most of it. One timed run of the Zephyr route on Linux, in a fresh
+Ubuntu 24.04 container with 4 CPUs and 8 GB, with Zephyr 4.5.0 and SDK 1.0.1, reached a second
+green run in about 13 minutes:
+
+| Step | Time |
+| --- | --- |
+| apt packages for Zephyr | 56 s |
+| `uv tool install hillab` | 4 s |
+| `west` and the workspace (`west init`, `west update`) | 8 min 37 s |
+| Zephyr Python requirements | 1 min 26 s |
+| `west sdk install -t arm-zephyr-eabi` | 39 s |
+| `hillab init` and `hillab check` | 2 s |
+| First `hillab run --only emulated` (build, then QEMU) | 27 s |
+| Second run | 19 s |
+
+`west update` is the long step and depends on your network. This is one run, so treat it as an
+order of magnitude. A Yocto first build is slow and uses a lot of disk (not measured). ESP-IDF,
+macOS and Windows haven't been timed.
 
 ## What you need
 

@@ -246,3 +246,5 @@ Added by the review fixes (also marked "Not yet verified" on the pages):
 - `level-3-desk-bench.md`: the macOS Application Firewall rule.
 - `level-5-team-lab.md`: "Break it on purpose": a fork PR's hardware jobs wait for `hillab approve <sha>`.
 - `platform-support.md`: `lab lease` and `lab power` on macOS and Windows, and `status` and `logs` on Windows, are Unknown.
+
+Timed on 2026-12-20: Level 1, Zephyr on Linux, in a fresh `ubuntu:24.04` container on homelab (4 CPUs, 8 GB, removed afterwards): 759 s from nothing to a second green run (apt 56, uv and hillab 4, west 9, `west init` and `update` 517, Python requirements 86, SDK 39, `init` and `check` 2, first run 27, second run 19). A `west zephyr-export` printed `AttributeError: 'NoneType' object has no attribute 'err'` once; a rerun exited 0 and the run passed. The first attempt died silently after the west stage because the script used `set -e` with errors discarded; its numbers were thrown away.
