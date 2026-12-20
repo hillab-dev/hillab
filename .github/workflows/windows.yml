@@ -92,6 +92,21 @@ jobs:
       - run: uv sync --group dev
       - run: uv pip install -e examples/driver-shelly
       - run: uv run ruff check .
+      # `hil` is the short name for `hillab` (pyproject.toml's [project.scripts]): both must land
+      # on PATH whether the wheel goes in with pip or with uv tool, as docs/install.md says.
+      - name: the hil alias, from pip and from uv tool
+        run: |
+          uv build --wheel --out-dir alias-dist
+          uv venv --seed alias-pip
+          bin=alias-pip/bin; [ -d alias-pip/Scripts ] && bin=alias-pip/Scripts
+          "$bin/python" -m pip install --quiet alias-dist/*.whl
+          "$bin/hil" --version
+          "$bin/hillab" --version
+          uv tool install alias-dist/*.whl
+          tools="$(uv tool dir --bin)"
+          command -v cygpath > /dev/null && tools="$(cygpath -u "$tools")"
+          "$tools/hil" --version
+          "$tools/hillab" --version
       # what a Windows bench host starts: the CLI, the agent and every installed driver
       - name: import smoke test
         run: |

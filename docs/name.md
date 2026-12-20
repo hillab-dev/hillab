@@ -13,7 +13,7 @@ new name describes that.
 | Was | Now |
 | --- | --- |
 | `pip install jigworks` | `pip install hillab` |
-| the `jigworks` command | `hillab`, or `hil` for short |
+| the `jigworks` command | `hil`, an alias for `hillab` |
 | `jigworks.yaml` | `hillab.yaml` |
 | `JIGWORKS_*` environment variables | `HILLAB_*` |
 | `~/.local/share/jigworks`, `/etc/jigworks`, `/var/lib/jigworks`, `/opt/jigworks` | the same under `hillab` |
@@ -30,4 +30,4 @@ HIL Lab doesn't read the old names. The `jigworks` package on PyPI will get no m
 1. Install `hillab`.
 2. Rename your `jigworks.yaml` files and your `JIGWORKS_*` environment variables.
 3. Move the home and config directories to their `hillab` paths.
-4. Create new tokens with `hillab token create`. Old tokens stop working.
+4. Create new tokens with `hil token create`. Old tokens stop working.

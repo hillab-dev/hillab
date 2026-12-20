@@ -2,21 +2,21 @@
 
 This is the fourth of five [levels](levels.md). You start with the bench from
 [Level 3](level-3-desk-bench.md), which runs hardware tests when you ask it to. You finish with
-a CI job that calls `hillab submit` on every push, and the job goes green or red with the
-hardware tests. If the lab is at fault, the run is reported as `broken` (exit 3), not `failed`
-(exit 1), so you can tell the two apart. The CI job still stops, because any nonzero exit fails
-it.
+a CI job that calls `hil submit` (`hil` is an alias for `hillab`) on every push, and the job goes
+green or red with the hardware tests. If the lab is at fault, the run is reported as `broken` (exit
+3), not `failed` (exit 1), so you can tell the two apart. The CI job still stops, because any
+nonzero exit fails it.
 
 ```text
   your CI runner                coordinator                    bench host
-  GitHub Actions   --HTTPS-->   hillab daemon    <--agent--    boards
-  GitLab CI        hillab       (plan, queue,     dials out    (hillab agent)
+  GitHub Actions   --HTTPS-->   hil daemon       <--agent--    boards
+  GitLab CI        hil          (plan, queue,     dials out    (hil agent)
                    submit        results)
 ```
 
 This page takes you from that bench to a working CI job and covers where the coordinator can
 live. It doesn't repeat the reference pages:
-[Running from your CI](ci-submit.md) covers `hillab submit` in full, and
+[Running from your CI](ci-submit.md) covers `hil submit` in full, and
 [Deploying a coordinator](deploying.md) covers the image, the system unit, HTTPS and backups.
 
 No setup times have been measured for this level.
@@ -25,10 +25,10 @@ No setup times have been measured for this level.
 
 | You need | For | Cheaper or simpler |
 | --- | --- | --- |
-| The Level 3 bench host, with `hillab lab check` green | The boards | None: a CI job with no boards can't run hardware tests |
-| A coordinator you can reach from CI: `hillab daemon`, with `api.listen` set | Taking `hillab submit` calls, fetching the commit, scheduling | Run it on the bench host you already have |
+| The Level 3 bench host, with `hil lab check` green | The boards | None: a CI job with no boards can't run hardware tests |
+| A coordinator you can reach from CI: `hil daemon`, with `api.listen` set | Taking `hil submit` calls, fetching the commit, scheduling | Run it on the bench host you already have |
 | TLS in front of the coordinator, if CI reaches it over the internet | Tokens and agent keys travel in plain HTTP otherwise | A private network that CI can join (a self-hosted runner on the LAN, or a VPN) |
-| A token with the `submit` and `read` scopes, limited to your project | CI to start and follow the run | A session from `hillab login` works from a laptop, not from CI |
+| A token with the `submit` and `read` scopes, limited to your project | CI to start and follow the run | A session from `hil login` works from a laptop, not from CI |
 | Your repo listed under `repos:` in the coordinator's `config.yaml` | The coordinator runs the plan its config names for the repo | None |
 | A worker, or an agent started with `--builds`, if the coordinator has `execution.local: false` | Builds and test code, because that coordinator has no toolchains | Keep `execution.local: true` and run the coordinator on a machine that has them |
 
@@ -40,7 +40,7 @@ stations or runs a day. A coordinator that runs no jobs itself needs only git an
 
 ### Pick where the coordinator runs
 
-The coordinator is one process, `hillab daemon`. The bench host's agent connects to it, and CI
+The coordinator is one process, `hil daemon`. The bench host's agent connects to it, and CI
 calls its API. The three layouts differ in who must reach whom.
 
 === "On the bench host"
@@ -66,7 +66,7 @@ calls its API. The three layouts differ in who must reach whom.
 
 === "On a LAN or on-prem machine"
 
-    The coordinator runs on a VM or server on your network. Bench hosts run `hillab agent` and
+    The coordinator runs on a VM or server on your network. Bench hosts run `hil agent` and
     dial out to it. CI reaches the coordinator through a self-hosted runner on the same network,
     or through a name you publish.
 
@@ -118,7 +118,7 @@ So start something that takes the work. On the bench host, an agent can do both 
 
 ```sh
 export HILLAB_AGENT_TOKEN=...      # an agent-scope token from the coordinator
-hillab agent -i lab/ --coordinator https://hl.example.com \
+hil agent -i lab/ --coordinator https://hl.example.com \
   --runs tests --builds zephyr
 ```
 
@@ -148,7 +148,7 @@ There are no figures here for what such a VPS needs.
 
 The daemon and the agent's traffic are plain HTTP. If anything crosses a network you don't
 control, put a reverse proxy that terminates TLS in front of the daemon and point everything at
-its address: `hillab submit --url`, and the agent's and worker's `--coordinator https://...`.
+its address: `hil submit --url`, and the agent's and worker's `--coordinator https://...`.
 The proxy must pass `Host` and `X-Forwarded-For`, not buffer responses, and upgrade WebSockets,
 which agents' and workers' tunnels use.
 [HTTPS and webhooks](deploying.md#https-and-webhooks) has the Caddy and nginx configurations.
@@ -157,7 +157,7 @@ sees the real clients.
 
 No test runs an agent through an `https://` proxy. The documented route is
 `--coordinator https://...` with WebSocket upgrade passed; check that your agent registers
-(`hillab status` on the coordinator) before you rely on it.
+(`hil status` on the coordinator) before you rely on it.
 
 !!! note "Tailscale is optional"
     A tailnet gives you private addresses and, with `tailscale serve`, HTTPS inside it.
@@ -180,14 +180,14 @@ How CI gets to the coordinator is the main decision.
 
 === "Expose the API for CI"
 
-    A GitHub-hosted runner is on the internet, so `hillab submit` needs the API on a public
+    A GitHub-hosted runner is on the internet, so `hil submit` needs the API on a public
     name. That is allowed, but every route then answers anyone, and tokens are the only thing
     between the internet and your lab. Read
     [exposing the whole API](deploying.md#exposing-the-whole-api) first, and limit each token to
     one project and the scopes it needs:
 
     ```sh
-    hillab token create gh-actions --scope submit --scope read --project fw-app
+    hil token create gh-actions --scope submit --scope read --project fw-app
     ```
 
 === "Self-hosted runner"
@@ -240,7 +240,7 @@ How CI gets to the coordinator is the main decision.
     ```
 
     The job needs a git checkout (GitLab gives it one), uv or Python, and `HILLAB_TOKEN` as a
-    masked CI variable. Outside GitHub Actions, `hillab submit` takes the repo from `origin`,
+    masked CI variable. Outside GitHub Actions, `hil submit` takes the repo from `origin`,
     the ref from the current branch and the commit from `HEAD`.
 
 !!! warning "Don't run this on fork pull requests"
@@ -257,7 +257,7 @@ together. Today the coordinator enforces only the agent protocol number: an agen
 different protocol is refused with "run the same hillab version on both". Two releases that share
 a protocol number connect even if they differ, and nothing warns you. Pin CI to the version your
 coordinator runs, for example `uvx hillab@<version> submit`, where `<version>` is what
-`hillab --version` reports on the coordinator.
+`hil --version` reports on the coordinator.
 
 ## Config you'll end up with
 
@@ -275,7 +275,7 @@ repos:
     plan: hillab.yaml
 ```
 
-CI has `HILLAB_URL` and `HILLAB_TOKEN`, and the bench host runs `hillab agent` with
+CI has `HILLAB_URL` and `HILLAB_TOKEN`, and the bench host runs `hil agent` with
 `--coordinator https://hl.example.com`.
 
 ## Verify
@@ -285,7 +285,7 @@ The job prints the run's id and URL, then follows the jobs, and exits 0 when the
 Confirm on the coordinator:
 
 ```sh
-hillab status                  # on the coordinator: the run and its jobs
+hil status                     # on the coordinator: the run and its jobs
 ```
 
 Or open `/ui` on the [dashboard](dashboard.md).
@@ -304,13 +304,13 @@ execution:
 Restart the daemon, stop the worker (or the agent with `--builds`), and submit:
 
 ```sh
-hillab submit --url https://hl.example.com --timeout 5m
+hil submit --url https://hl.example.com --timeout 5m
 echo $?
 ```
 
 Expect a job `broken` with `no_worker`, and not `failed`. The run is `incomplete`, which the
 command reports as exit 3. With the default `wait: 10m`, a test job on a 0.18.1 coordinator with
-no worker ended `broken` (`no_worker`) 602 s after `hillab submit`, and the command exited 3.
+no worker ended `broken` (`no_worker`) 602 s after `hil submit`, and the command exited 3.
 Restore `wait: 10m` and restart the worker. Exit 1 would mean the code failed, which this isn't. See
 [exit codes](ci-submit.md#exit-codes).
 
@@ -320,25 +320,25 @@ couldn't be reached for a minute, or the run waits for approval.
 
 No measurement exists for the console over a WAN. The numbers in
 [remote stations and workers](remote-agent.md#console-timing-across-the-network) come from a LAN
-and from Tailscale. A test that times console lines gets a 250 ms jitter buffer; `hillab status`
+and from Tailscale. A test that times console lines gets a 250 ms jitter buffer; `hil status`
 shows each agent's round trip, jitter and loss, and notes `link_jitter` past 250 ms. Not yet verified: the wording of that note.
 
 ## Pitfalls
 
 * **`no_worker` after 10 minutes.** `execution.local: false` and nothing connected that offers
   what the job needs. Start a worker, or an agent with `--builds` and `--runs`. Check the agents
-  with `hillab status`.
+  with `hil status`.
 * **A worker died during a job, and the run took about 20 minutes to end.** The coordinator
   waits 10 minutes for a worker that stops answering, and then the attempt is `broken`
   (`agent_error`). That's the lab's fault, so the job is retried. If no other worker is
   connected, the retry waits for one for `execution.wait` (10 minutes by default) and ends
-  `broken` (`no_worker`). `hillab status` shows the worker `lost` within about 15 seconds;
+  `broken` (`no_worker`). `hil status` shows the worker `lost` within about 15 seconds;
   restart it, or start another, and the retry takes it.
 * **Exit 2, "repo the coordinator doesn't have".** The repo URL in CI must match one under
   `repos:`. On GitHub it is `GITHUB_SERVER_URL` plus `GITHUB_REPOSITORY`.
 * **Exit 2, a scope error.** The token needs `submit` and `read`.
 * **Exit 4 on a fork PR.** The coordinator decided the commit is untrusted. It waits for
-  `hillab approve <sha>` or `/hillab approve <sha>` on the PR.
+  `hil approve <sha>` or `/hillab approve <sha>` on the PR.
 * **The agent works on the LAN and not through the proxy.** The proxy must upgrade WebSockets
   and not buffer; see [deploying](deploying.md#https-and-webhooks).
 * **Logins fail behind the proxy.** Mount the API at the root of its name and set the login

@@ -35,10 +35,12 @@ HIL Lab can find `west` (or install HIL Lab into it; see
     pipx install "hillab[hardware]"
     ```
 
+Then scaffold your app with `hil init` (`hil` is an alias for `hillab`):
+
 ```sh
 cd your-zephyr-app
 export ZEPHYR_BASE=~/zephyrproject/zephyr   # only if the app lives outside your west workspace
-hillab init --board nrf52840dk/nrf52840
+hil init --board nrf52840dk/nrf52840
 ```
 
 `init` writes the plan, a smoke test, and an inventory, which on Linux it fills in from the
@@ -72,7 +74,7 @@ gates:
 ```
 
 Zephyr builds are reproducible: HIL Lab maps the workspace, project, source and build paths to
-fixed names, so `hillab repro` can compare a rebuild byte for byte. See
+fixed names, so `hil repro` can compare a rebuild byte for byte. See
 [reproducible builds](plan-format.md#reproducible-builds).
 
 ## Pinning Zephyr and the SDK
@@ -89,7 +91,7 @@ defaults:
 `zephyr:` can also name your own west manifest (`{ manifest: west.yml }`) or require certain
 projects (`{ version: v4.5.0, projects: [hal_nordic, cmsis_6] }`). If no workspace on the machine
 matches, HIL Lab builds one, and installs the SDK it needs. To use workspaces you already have,
-register them with `hillab env adopt <path>`; one per Zephyr version works well. See
+register them with `hil env adopt <path>`; one per Zephyr version works well. See
 [environments](plan-format.md#environments).
 
 Builds can also run in a container image pinned by digest, such as one of Zephyr's CI images.

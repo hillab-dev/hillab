@@ -13,7 +13,7 @@ The notes column says where the meaning differs, or where HIL Lab doesn't have a
 | Driver | Driver | Driver | Plug | – | Fills one slot (`power`, `flash`, `console`, `gpio`, `meter`, or a plain `instrument`). Drivers come from any installed package's `hillab.drivers` entry points; see [writing drivers](writing-drivers.md) |
 | Boot sequence | – | Strategy | – | – | Narrower than Labgrid's: one fixed U-Boot sequence for Linux stations. There are no per-board strategies and no `transition()` for tests |
 | Label / selector | Labels / selectors | Matches | – | – | The same idea. Selectors can also compare revisions |
-| Lease | Lease | Acquire / reserve | – | – | Exclusive, time-bounded and heartbeated, and always ends with station teardown. From a laptop, `hillab lab lease --url` holds one through the coordinator; see [working from your laptop](remote-access.md) |
+| Lease | Lease | Acquire / reserve | – | – | Exclusive, time-bounded and heartbeated, and always ends with station teardown. From a laptop, `hil lab lease --url` (`hil` is an alias for `hillab`) holds one through the coordinator; see [working from your laptop](remote-access.md) |
 | DUT | DUT | – | DUT | – | `dut_id` comes from the board itself when it can be read |
 | Test, phase | – | – | Test, phase | Test, step | A pytest test is one phase of the record. The test kit's phase results match OpenHTF's: `STOP` ends the test and fails it, and `FAIL_AND_CONTINUE` carries on. HIL Lab adds `FAIL`, which skips the rest of its scope |
 | Measurement, validator | – | – | Measurement, validator | – | Values are stored in SI base units, with marginal limits as in OpenHTF. A measurement with dimensions takes one value per point (`dims=` in pytest), and the limits judge each one |
@@ -23,6 +23,6 @@ The notes column says where the meaning differs, or where HIL Lab doesn't have a
 | `broken` | – | – | – | `broken` | Narrower than Allure's: a station, infrastructure or test defect only. A `broken` result says nothing about the code |
 | Flaky | – | – | – | Flaky | Allure's meaning, applied across runs. A test is `flaky` when it both passed and failed on the same commit within the plan's window, tracked per job and per case. A pass on a retry is flaky by itself, and is also marked `retried_pass`; see [flaky tests](flaky-tests.md) |
 | Category | – | – | – | Category | There is no rule file. Failures are grouped by diagnosis code |
-| Known issue | – | – | – | Known issue | The plan's `known_issues` mute matching failures, with an owner and an expiry at most 90 days ahead, and gates respect them; see [flaky tests](flaky-tests.md). `hillab triage link` only shows an issue next to failures |
+| Known issue | – | – | – | Known issue | The plan's `known_issues` mute matching failures, with an owner and an expiry at most 90 days ahead, and gates respect them; see [flaky tests](flaky-tests.md). `hil triage link` only shows an issue next to failures |
 | History | – | – | – | History | Keyed by test, variant and target, not by case path. Stored in the index and queried by time window |
 | Plan, run, job, variant, gate | – | – | – | – | HIL Lab's own orchestration layer, with no equivalent in the other four. See [how HIL Lab works](concepts.md) |

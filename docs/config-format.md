@@ -69,7 +69,7 @@ plugins:                       # plug-ins from other packages, each under its na
 | [`labs`](#labs) | Who may use each lab, and its labels | [labs and fair share](labs.md) |
 | [`auth`](#auth) | People's logins | [logging in and roles](identity.md) |
 | [`secrets`](#secrets) | Secrets for trusted runs | [secrets for trusted runs](secrets.md) |
-| [`secret_store`](#secret_store) | Where `hillab secret set` keeps values | [secrets for trusted runs](secrets.md#in-the-secret-store) |
+| [`secret_store`](#secret_store) | Where `hil secret set` keeps values (`hil` is an alias for `hillab`) | [secrets for trusted runs](secrets.md#in-the-secret-store) |
 | [`audit`](#audit) | The audit log | [the audit log](audit-log.md) |
 | [`scheduling`](#scheduling) | Fair share between projects | [labs and fair share](labs.md#fair-share) |
 | [`store`](#store) | The PostgreSQL pool and the records' mirror | [storage and backups](storage.md) |
@@ -142,7 +142,7 @@ How many jobs of each kind the daemon runs at once, per run.
 | `quarantine_threshold` | `0.5` | The fault rate above which a station is quarantined |
 | `quarantine_min_jobs` | `4` | Jobs a station must have run before its rate can quarantine it |
 | `retry_budget` | `2` | Retries of a job after station failures, on other stations |
-| `requalify_cycles` | `3` | Canary cycles `hillab lab requalify` runs |
+| `requalify_cycles` | `3` | Canary cycles `hil lab requalify` runs |
 | `equipment_min_stations` | `2` | Stations behind one piece of [shared equipment](concepts.md#shared-equipment) that must have the same fault for the piece to be charged with it. `0`: never infer |
 | `equipment_window` | `10m` | How close together those faults must be |
 | `board_check` | `15s` | How long an idle board that should be on USB (no power driver, or its power switched on) may be missing before its station is `suspect`. `null`: no such check, and a missing board is found by the next job |
@@ -180,7 +180,7 @@ How many jobs of each kind the daemon runs at once, per run.
 
 | Key | Default | |
 | --- | --- | --- |
-| `listen` | none: off | The TCP listener, `host:port`, such as `127.0.0.1:8470`. `hillab daemon --listen` overrides it |
+| `listen` | none: off | The TCP listener, `host:port`, such as `127.0.0.1:8470`. `hil daemon --listen` overrides it |
 
 ### `notify`
 

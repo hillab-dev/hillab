@@ -1,9 +1,9 @@
 # Remote stations and workers
 
-The coordinator doesn't have to sit next to the boards. Run `hillab agent` on each bench host,
-and it registers that host's stations with the coordinator, which schedules them like its own.
-You can also run `hillab worker` on other machines to take builds, test code and simulations
-off the coordinator.
+The coordinator doesn't have to sit next to the boards. Run `hil agent` (`hil` is an alias for
+`hillab`) on each bench host, and it registers that host's stations with the coordinator, which
+schedules them like its own. You can also run `hil worker` on other machines to take builds, test
+code and simulations off the coordinator.
 
 A test can't tell a remote station from a local one. It gets the same handle, the same errors
 and the same records.
@@ -44,7 +44,7 @@ api:
 ```
 
 ```sh
-hillab token create bench1 --scope agent      # the secret is printed once
+hil token create bench1 --scope agent         # the secret is printed once
 ```
 
 On the bench host, start the agent with its inventory, which uses the same format as a local
@@ -52,7 +52,7 @@ one:
 
 ```sh
 export HILLAB_AGENT_TOKEN=...                 # from the coordinator; never on the command line
-hillab agent -i lab/ --coordinator http://ci-host:8470
+hil agent -i lab/ --coordinator http://ci-host:8470
 ```
 
 Run the agent with the same `--home` as anything else on that host, so they share its station
@@ -60,7 +60,7 @@ locks (see [Sharing a bench host](#sharing-a-bench-host)).
 
 ### Check that it registered
 
-`hillab status` and `hillab lab list` on the coordinator show the agent and its stations.
+`hil status` and `hil lab list` on the coordinator show the agent and its stations.
 `status` also shows the agent's host profile. The agent sends it with each registration and
 probes it again every 10 minutes, so a newly installed tool or a user newly added to `dialout`
 shows up without a restart:
@@ -71,9 +71,9 @@ shows up without a restart:
 ```
 
 The coordinator keeps the last profile in `<home>/agents/<agent>.profile.json`, and
-`hillab check` uses it to tell you which stations a lab job can run on.
+`hil check` uses it to tell you which stations a lab job can run on.
 
-From then on, `hillab lab lease`, `lab requalify`, `run` and `repro` on the coordinator use
+From then on, `hil lab lease`, `lab requalify`, `run` and `repro` on the coordinator use
 remote stations too. To work on a remote station from your own machine, see
 [working from your laptop](remote-access.md).
 
@@ -100,9 +100,9 @@ it. This happens with an agent registered before names had owners, or one regist
 coordinator's Unix socket. Bind or unbind it on the coordinator:
 
 ```sh
-hillab token list                             # the token's name or id
-hillab agent adopt bench1 --token bench1      # only this token may register `bench1` now
-hillab agent disown bench1                    # unbind it (to move it to another token)
+hil token list                                # the token's name or id
+hil agent adopt bench1 --token bench1         # only this token may register `bench1` now
+hil agent disown bench1                       # unbind it (to move it to another token)
 ```
 
 Both commands work only over the Unix socket, never over the network, or directly on the home
@@ -116,7 +116,7 @@ use an agent without registering it: write that file yourself with `key: env:NAM
 
 ## Sharing a bench host
 
-The agent takes the host's station locks. A local daemon or `hillab lab lease` on the bench host
+The agent takes the host's station locks. A local daemon or `hil lab lease` on the bench host
 never uses a board the agent has leased, and the agent never uses one they hold. Each
 registration lists the stations something else on the host holds, and the coordinator doesn't
 schedule those.
@@ -171,7 +171,7 @@ small VM and Zephyr builds are slow there. Run a worker on a build server:
 
 ```sh
 export HILLAB_AGENT_TOKEN=...      # an agent-scope token from the coordinator
-hillab worker --coordinator http://ci-host:8470 --home ~/hl-worker --builds zephyr
+hil worker --coordinator http://ci-host:8470 --home ~/hl-worker --builds zephyr
 ```
 
 The worker serves no stations. Like an agent, it dials out to the coordinator and nothing on it
@@ -189,7 +189,7 @@ An agent that serves stations takes the same `--runs` and `--builds` options, so
 can build and run its own boards' tests. An agent that only builds needs no inventory:
 
 ```sh
-hillab agent --builds yocto --home ~/hl --coordinator http://ci-host:8470
+hil agent --builds yocto --home ~/hl --coordinator http://ci-host:8470
 ```
 
 The worker's token limits what it takes. With `--project`, it takes those projects' runs. With
@@ -265,7 +265,7 @@ approved commits. That work runs nowhere else. To add a sandbox to a bench for f
 the bench's own builds and tests stay where they are:
 
 ```sh
-HILLAB_AGENT_TOKEN=... hillab worker --coordinator http://ci-host:8470 --home ~/hl-sandbox \
+HILLAB_AGENT_TOKEN=... hil worker --coordinator http://ci-host:8470 --home ~/hl-sandbox \
   --sandbox podman --untrusted-only --builds zephyr
 ```
 

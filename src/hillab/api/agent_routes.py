@@ -44,7 +44,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
 
     @r.post("/agents/register")
     def register_agent(body: AgentRegistration, token: Principal = agent_scope) -> dict[str, Any]:
-        """A `hillab agent` offers its stations; repeated every few seconds as its heartbeat.
+        """A `hil agent` offers its stations; repeated every few seconds as its heartbeat.
         A token restricted to labs registers stations in those labs only."""
         for lab in sorted({str(s.get("lab") or "") for s in body.stations}):
             if not policy.may(token, "agent.register", lab=lab, config=daemon.config):
@@ -65,7 +65,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
     def adopt_agent(
         name: str, body: AgentAdopt, token: Principal = shutdown_scope
     ) -> dict[str, Any]:
-        """Bind an agent name to the token it registers with (`hillab agent adopt`; Unix
+        """Bind an agent name to the token it registers with (`hil agent adopt`; Unix
         socket only). A name the coordinator knows with no owner is refused to every token
         until then."""
         _socket_only(token, "adopting an agent")
@@ -76,7 +76,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
 
     @r.post("/agents/{name}/disown")
     def disown_agent(name: str, token: Principal = shutdown_scope) -> dict[str, Any]:
-        """Unbind an agent name from its token (`hillab agent disown`; Unix socket only)."""
+        """Unbind an agent name from its token (`hil agent disown`; Unix socket only)."""
         _socket_only(token, "disowning an agent")
         try:
             return daemon.disown_agent(name, actor=token)

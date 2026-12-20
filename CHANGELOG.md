@@ -25,6 +25,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- The docs, README and website name the CLI `hil`, an alias for `hillab`. Each page says so once,
+  at its first mention, and a test keeps it that way. The package is still `hillab`, and CI now
+  checks that pip and `uv tool` install both commands on Linux, macOS and Windows.
 - The `rtt` console is proven: it ran the smoke test on the reference bench's nRF52840 DK,
   nRF5340 DK and FRDM-MCXA153, and a pulled probe drill passed.
 

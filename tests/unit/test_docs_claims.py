@@ -1,8 +1,10 @@
 """The docs name only commands and drivers that exist.
 
 Scans README.md, CONTRIBUTING.md and docs/ (not the changelog: released entries are a record of
-their time) for ``hillab <command> [<subcommand>]`` in code spans and blocks, and for
-``driver: <name>`` in YAML snippets, and checks each against the CLI and the driver registry.
+their time) for ``hil <command> [<subcommand>]`` (or ``hillab ...``) in code spans and blocks,
+and for ``driver: <name>`` in YAML snippets, and checks each against the CLI and the driver
+registry. A page that names the CLI as ``hil`` says once, at its first mention, that ``hil`` is
+an alias for ``hillab``.
 """
 
 from __future__ import annotations
@@ -51,7 +53,7 @@ def _driver_names() -> set[str]:
 
 
 WORD = r"[a-z][a-z0-9-]*"
-CMD = re.compile(rf"(?<![\w/.-])hillab[ \t]+({WORD})(?:[ \t]+({WORD}))?")
+CMD = re.compile(rf"(?<![\w/.-])(?:hillab|hil)[ \t]+({WORD})(?:[ \t]+({WORD}))?")
 # What may stand before a command on its line: nothing, a prompt, a shell operator, or a
 # command that runs another (sudo -u hillab, uv run). Not "from hillab import", nor a
 # container named hillab (docker exec hillab ...).
@@ -74,13 +76,13 @@ def test_docs_name_only_existing_commands():
     missing = []
     for where, top, sub in _commands():
         if top not in tree:
-            missing.append(f"{where}: hillab {top}")
+            missing.append(f"{where}: hil {top}")
             continue
         subs = tree[top]
         # a group's second word must be one of its commands, unless the group runs on its own
         # (agent) and the word is an argument
         if subs and sub and sub not in subs and top not in {"agent"}:
-            missing.append(f"{where}: hillab {top} {sub}")
+            missing.append(f"{where}: hil {top} {sub}")
     assert not missing, "docs name commands that don't exist:\n" + "\n".join(sorted(set(missing)))
 
 
@@ -115,3 +117,33 @@ def test_scans_are_not_vacuous():
         for m in re.finditer(r"\bdriver:\s*([a-z0-9_]+)", _code(p.read_text()))
     ]
     assert len(drivers) > 10
+
+
+# `hil` used as the command: `hil` in a code span, or `hil` and then a command, an option or
+# `<command>`. Not tests/hil/, hil.yml, a CI job named `hil:` or `uvx --from hillab hil`.
+HIL_USE = re.compile(r"(?<![\w/.-])hil(?=`|[ \t]+(?:[a-z<]|--?[a-z]))")
+HIL_ALIAS = re.compile(r"`hil`[,\s(]*(?:is\s+)?\(?an\s+alias\s+for\s+`hillab`")
+
+
+def test_pages_say_hil_is_an_alias_once():
+    """The docs call the CLI `hil`; each page says once, where it first does, that it's `hillab`."""
+    wrong = []
+    for p in [*_doc_files(), ROOT / "website" / "index.html"]:
+        if "_plans" in p.parts:  # not published
+            continue
+        text = re.sub(r"</?code>", "`", p.read_text())
+        uses = [m.start() for m in HIL_USE.finditer(text)]
+        aliases = [m.start() for m in HIL_ALIAS.finditer(text)]
+        where = str(p.relative_to(ROOT))
+        if not uses:
+            continue
+        if len(aliases) != 1:
+            wrong.append(
+                f"{where}: says `hil` is an alias for `hillab` {len(aliases)} times, not once"
+            )
+        elif aliases[0] - uses[0] > 120:
+            line = text.count("\n", 0, uses[0]) + 1
+            wrong.append(
+                f"{where}:{line}: first names `hil` before saying it's an alias for `hillab`"
+            )
+    assert not wrong, "\n".join(wrong)

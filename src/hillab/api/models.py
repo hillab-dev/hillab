@@ -25,13 +25,13 @@ class FiltersIn(BaseModel):
 
 
 class AgentAdopt(BaseModel):
-    """`hillab agent adopt`: the token the agent registers with."""
+    """`hil agent adopt`: the token the agent registers with."""
 
-    token: str = Field(description="The token's name or id, as `hillab token list` shows it")
+    token: str = Field(description="The token's name or id, as `hil token list` shows it")
 
 
 class AgentRegistration(BaseModel):
-    """What `hillab agent` sends to register (and to heartbeat)."""
+    """What `hil agent` sends to register (and to heartbeat)."""
 
     name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
     # where the coordinator reaches the agent's API; "tunnel" for an agent that dials out
@@ -69,7 +69,7 @@ class SubmitRequest(BaseModel):
     station: str | None = None
     priority: Priority = "interactive"
     trigger: Literal["manual", "api", "hook"] | None = Field(
-        None, description="hook: a git post-receive hook (hillab enqueue); over TCP always api"
+        None, description="hook: a git post-receive hook (hil enqueue); over TCP always api"
     )
     requested_by: str | None = Field(None, description="Set from the token over TCP")
     project: str | None = None

@@ -1,9 +1,9 @@
 # AI assistants (MCP)
 
-`hillab mcp` lets an AI assistant such as Claude Code or an IDE assistant start runs, wait for
-them and read why a test failed. It serves the coordinator's API as
-[MCP](https://modelcontextprotocol.io) tools over stdio. Each tool makes one API call. The
-server keeps no state of its own apart from the station leases it takes.
+`hil mcp` (`hil` is an alias for `hillab`) lets an AI assistant such as Claude Code or an IDE
+assistant start runs, wait for them and read why a test failed. It serves the coordinator's API as
+[MCP](https://modelcontextprotocol.io) tools over stdio. Each tool makes one API call. The server
+keeps no state of its own apart from the station leases it takes.
 
 It needs the `mcp` extra. With uv, the assistant can start it straight from `uvx`, with nothing
 to install; with pip, install the extra first:
@@ -69,7 +69,7 @@ From another machine, point it at the daemon's TCP API, behind your
 Create the token with:
 
 ```sh
-hillab token create assistant --scope read --scope submit
+hil token create assistant --scope read --scope submit
 ```
 
 Over TCP the daemon's usual rules apply. The assistant can only start runs of repos in the

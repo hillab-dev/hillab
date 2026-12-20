@@ -1,12 +1,13 @@
 # Level 1: Try it, no hardware
 
 This is the first of five [levels](levels.md). You start with a laptop and a git repository.
-You finish with a passing `hillab run --only emulated` and a report to open, all without a
-board. The test runs in an emulator on the same machine, and no daemon is involved.
+You finish with a passing `hil run --only emulated` (`hil` is an alias for `hillab`) and a report to
+open, all without a board. The test runs in an emulator on the same machine, and no daemon is
+involved.
 
 ```text
 your laptop
-  ├─ hillab run          the plan and the scheduler, in one process
+  ├─ hil run             the plan and the scheduler, in one process
   ├─ build               west, idf.py or kas
   └─ test, emulated      QEMU on this machine
 ```
@@ -24,8 +25,8 @@ green run in about 13 minutes:
 | `west` and the workspace (`west init`, `west update`) | 8 min 37 s |
 | Zephyr Python requirements | 1 min 26 s |
 | `west sdk install -t arm-zephyr-eabi` | 39 s |
-| `hillab init` and `hillab check` | 2 s |
-| First `hillab run --only emulated` (build, then QEMU) | 27 s |
+| `hil init` and `hil check` | 2 s |
+| First `hil run --only emulated` (build, then QEMU) | 27 s |
 | Second run | 19 s |
 
 `west update` is the long step and depends on your network. This is one run, so treat it as an
@@ -33,7 +34,7 @@ order of magnitude.
 
 The ESP-IDF route is build-only. In the same kind of container, with ESP-IDF v6.1.1 and the
 [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf) project, it took about
-11 and a half minutes from nothing to a second passing `hillab run --builds-only`:
+11 and a half minutes from nothing to a second passing `hil run --builds-only`:
 
 | Step | Time |
 | --- | --- |
@@ -41,8 +42,8 @@ The ESP-IDF route is build-only. In the same kind of container, with ESP-IDF v6.
 | `uv tool install hillab` | 4 s |
 | `git clone --recursive` of ESP-IDF | 6 min 16 s |
 | `./install.sh esp32c3` | 1 min 43 s |
-| `hillab init --chip esp32c3` and `hillab check` | 2 s |
-| First `hillab run --builds-only` (the app and the test app) | 1 min 28 s |
+| `hil init --chip esp32c3` and `hil check` | 2 s |
+| First `hil run --builds-only` (the app and the test app) | 1 min 28 s |
 | Second run | 1 min 28 s |
 
 The second ESP-IDF run takes as long as the first. macOS and Windows haven't been timed.
@@ -54,8 +55,8 @@ socket, with the build container capped at 8 CPUs and 20 GB, on a shared 16-thre
 | Step | Time |
 | --- | --- |
 | apt packages | 19 s |
-| `uv tool install hillab`, clone, `hillab check` | 7 s |
-| First `hillab run --only emulated`: the build of `core-image-minimal` | 2 h 21 min |
+| `uv tool install hillab`, clone, `hil check` | 7 s |
+| First `hil run --only emulated`: the build of `core-image-minimal` | 2 h 21 min |
 | The `ptest` test in QEMU | about 9 min |
 | Second run, with the build reused | 10 min |
 
@@ -79,7 +80,7 @@ Which targets can run without a board:
 | Target | Without hardware | Needs |
 | --- | --- | --- |
 | Zephyr | A run in QEMU (`qemu_cortex_m3`) | A Zephyr workspace and SDK; QEMU |
-| ESP-IDF | None. There is no emulated run. You can build only, with `hillab run --builds-only`, and test on a board at [Level 2](level-2-first-board.md) | ESP-IDF v6.1, on Linux or macOS |
+| ESP-IDF | None. There is no emulated run. You can build only, with `hil run --builds-only`, and test on a board at [Level 2](level-2-first-board.md) | ESP-IDF v6.1, on Linux or macOS |
 | Yocto | A run in QEMU | Linux with Docker or Podman |
 
 Not yet verified: Level 1 on macOS with Zephyr has one manual run on an Apple-silicon Mac that
@@ -105,7 +106,7 @@ passed once on Linux, as timed above; no other system has a Yocto run. Check the
 
 === "Windows"
 
-    `hillab run` refuses to run on native Windows. It prints:
+    `hil run` refuses to run on native Windows. It prints:
 
     ```text
     hillab run (a local run) runs on Linux or macOS; on Windows, use WSL or a container. Here, HIL Lab runs the agent (hillab agent, without --builds, --runs or --sandbox) and the client commands with --url.
@@ -123,9 +124,9 @@ passed once on Linux, as timed above; no other system has a Yocto run. Check the
         WSL2 isn't a path anyone has run end to end. These steps are unverified on Windows:
 
         - Installing WSL2 (`wsl --install -d Ubuntu`) and then following the Linux tabs inside it.
-        - Reaching a green `hillab run --only emulated` inside WSL2.
+        - Reaching a green `hil run --only emulated` inside WSL2.
         - Opening the report, which sits in WSL2's filesystem, from a Windows browser.
-        - Docker Desktop on Windows: `hillab run` refuses before it looks for a container engine.
+        - Docker Desktop on Windows: `hil run` refuses before it looks for a container engine.
 
         What is verified on Windows is the agent and the client commands; see
         [Windows](windows.md).
@@ -189,7 +190,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     ```sh
     cd your-zephyr-app
     export ZEPHYR_BASE=~/zephyrproject/zephyr   # only if the app lives outside your west workspace
-    hillab init
+    hil init
     ```
 
     `init` writes `hillab.yaml`, a first test in `tests/hil/smoke.py` and an inventory in
@@ -201,7 +202,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
     ```sh
     cd your-esp-idf-project
-    hillab init --chip esp32c3
+    hil init --chip esp32c3
     ```
 
     `init` recognizes an ESP-IDF project by its `CMakeLists.txt` including `project.cmake`, and
@@ -211,7 +212,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
 === "Yocto"
 
-    `hillab init` doesn't scaffold Yocto projects. Start from the example instead: it builds
+    `hil init` doesn't scaffold Yocto projects. Start from the example instead: it builds
     `core-image-minimal` for QEMU's arm64 machine and runs the ptests of zlib, lzo and bzip2 and
     Yocto's `oeqa` runtime tests.
 
@@ -234,7 +235,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
 === "Zephyr"
 
-    `hillab init` writes this `hillab.yaml` (the name and `toolchain` follow your directory
+    `hil init` writes this `hillab.yaml` (the name and `toolchain` follow your directory
     and the SDK it finds):
 
     ```yaml
@@ -291,12 +292,12 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 Validate it:
 
 ```sh
-hillab check            # validates the plan and prints the job graph for each event
+hil check               # validates the plan and prints the job graph for each event
 ```
 
-With no board, `hillab check` still prints the hardware job and says why it can't run, for
+With no board, `hil check` still prints the hardware job and says why it can't run, for
 example `can't run on any station: ... runner nrfutil needs nrfutil on PATH`. That's expected
-at this level. It ends with `plan ok` when the plan itself is sound. Skip `hillab lab check`;
+at this level. It ends with `plan ok` when the plan itself is sound. Skip `hil lab check`;
 it needs a board.
 
 ## Verify
@@ -304,7 +305,7 @@ it needs a board.
 === "Zephyr"
 
     ```sh
-    hillab run --only emulated
+    hil run --only emulated
     ```
 
     `--only emulated` runs the build and the QEMU test and leaves out the board's job. The
@@ -314,7 +315,7 @@ it needs a board.
 === "ESP-IDF"
 
     ```sh
-    hillab run --builds-only
+    hil run --builds-only
     ```
 
     This builds for your chip and runs no test. A green test run needs a board: go to
@@ -323,13 +324,13 @@ it needs a board.
 === "Yocto"
 
     ```sh
-    hillab run --only emulated       # build the QEMU image and boot it for ptest and oeqa
+    hil run --only emulated          # build the QEMU image and boot it for ptest and oeqa
     ```
 
     The first build took 2 h 21 min and about 60 GB of disk in the run described in
     [How long it takes](#how-long-it-takes). Later builds reuse the downloads and sstate.
 
-`hillab run` exits with:
+`hil run` exits with:
 
 | Code | Meaning |
 | --- | --- |
@@ -338,15 +339,15 @@ it needs a board.
 | `2` | Usage or plan error; the run never started |
 | `3` | Incomplete: the only failures were the lab's, so the run proves nothing either way |
 
-`hillab submit` adds a code 4; see [the exit codes](ci-submit.md#exit-codes).
+`hil submit` adds a code 4; see [the exit codes](ci-submit.md#exit-codes).
 
-Then generate the report. `hillab report` prints where it wrote it, so you can open it with
+Then generate the report. `hil report` prints where it wrote it, so you can open it with
 your own tools, or use the command for your system:
 
 === "Linux"
 
     ```sh
-    hillab report && xdg-open ~/.local/share/hillab/report/index.html
+    hil report && xdg-open ~/.local/share/hillab/report/index.html
     ```
 
 === "macOS"
@@ -354,12 +355,12 @@ your own tools, or use the command for your system:
     On a Mac, HIL Lab keeps its data in the same XDG location.
 
     ```sh
-    hillab report && open ~/.local/share/hillab/report/index.html
+    hil report && open ~/.local/share/hillab/report/index.html
     ```
 
 === "Windows"
 
-    Inside WSL2, run `hillab report` and open the file it prints from your Windows browser.
+    Inside WSL2, run `hil report` and open the file it prints from your Windows browser.
     Reaching that path from Windows is covered by the warning above.
 
 The report shows each test, its console log, its measurements and where it ran.
@@ -367,11 +368,11 @@ The report shows each test, its console log, its measurements and where it ran.
 ## Pitfalls
 
 - **`no plan at hillab.yaml; run 'hillab init' to create one`**: you're not in the project's
-  directory, or you haven't run `hillab init`.
-- **A Windows refusal** means you ran `hillab run` natively. Use WSL2, as
+  directory, or you haven't run `hil init`.
+- **A Windows refusal** means you ran `hil run` natively. Use WSL2, as
   [step 1](#1-install-hil-lab) says.
 - **The run fails its `hw` variant, or a gate wants a board**: you left out `--only emulated`.
-  Without it, `hillab run` also wants the board.
+  Without it, `hil run` also wants the board.
 - **The emulated test can't start on a Mac**: install QEMU with `brew install qemu`. HIL Lab
   looks for `qemu-system-*` on `PATH`; `HILLAB_QEMU_BIN` overrides which binary it uses.
 - **`west` isn't found**: keep your Zephyr virtual environment activated so HIL Lab finds it.
