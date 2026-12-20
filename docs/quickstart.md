@@ -11,8 +11,42 @@ your laptop
   └─ test, emulated      QEMU on this machine
 ```
 
-How long it takes depends mostly on installing the toolchain. A Yocto first build is slow and
-uses a lot of disk (not measured). Nothing on this page has a measured time.
+## How long it takes {#how-long-it-takes}
+
+Installing the toolchain is most of it. One timed run of the Zephyr route on Linux, in a fresh
+Ubuntu 24.04 container with 4 CPUs and 8 GB, with Zephyr 4.5.0 and SDK 1.0.1, reached a second
+green run in about 13 minutes:
+
+| Step | Time |
+| --- | --- |
+| apt packages for Zephyr | 56 s |
+| `uv tool install hillab` | 4 s |
+| `west` and the workspace (`west init`, `west update`) | 8 min 37 s |
+| Zephyr Python requirements | 1 min 26 s |
+| `west sdk install -t arm-zephyr-eabi` | 39 s |
+| `hillab init` and `hillab check` | 2 s |
+| First `hillab run --only emulated` (build, then QEMU) | 27 s |
+| Second run | 19 s |
+
+`west update` is the long step and depends on your network. This is one run, so treat it as an
+order of magnitude.
+
+The ESP-IDF route is build-only. In the same kind of container, with ESP-IDF v6.1.1 and the
+[hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf) project, it took about
+11 and a half minutes from nothing to a second passing `hillab run --builds-only`:
+
+| Step | Time |
+| --- | --- |
+| apt packages for ESP-IDF | 28 s |
+| `uv tool install hillab` | 4 s |
+| `git clone --recursive` of ESP-IDF | 6 min 16 s |
+| `./install.sh esp32c3` | 1 min 43 s |
+| `hillab init --chip esp32c3` and `hillab check` | 2 s |
+| First `hillab run --builds-only` (the app and the test app) | 1 min 28 s |
+| Second run | 1 min 28 s |
+
+The second ESP-IDF run takes as long as the first. A Yocto first build is slow and uses a lot of
+disk (not measured). macOS and Windows haven't been timed.
 
 ## What you need
 
@@ -33,7 +67,8 @@ Which targets can run without a board:
 
 Not yet verified: Level 1 on macOS with Zephyr has one manual run on an Apple-silicon Mac that
 passed, which no CI job repeats, and no QEMU run on a Mac is in CI. The ESP-IDF build-only run
-and the Yocto run are unconfirmed on every system here. Check them on yours.
+has one passing run on Linux, and nothing else is confirmed for it. The Yocto run is
+unconfirmed on every system here. Check them on yours.
 
 ## Steps
 

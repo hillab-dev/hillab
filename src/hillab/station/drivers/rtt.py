@@ -21,11 +21,16 @@ from pathlib import Path
 from typing import Any
 
 from hillab.placement import Requirement
-from hillab.station.drivers.base import ActionLog, Console, DriverError
+from hillab.station.drivers.base import ActionLog, Console, DeviceGone, DriverError
 
 POLL_S = 0.02  # between reads of the up channel while it has nothing
 SEND_TIMEOUT_S = 5.0  # for the board to take what's sent (its down buffer is small)
 RETRY_S = 0.5  # between attempts to attach while the probe, chip or control block isn't there
+# How long a probe not yet seen since the console started may be missing before it counts as
+# gone (device_gone): a J-Link takes a few seconds to enumerate after its board is powered on.
+# A probe that was attached and then disappears is gone at once: the console lets go of the
+# probe for power cycles and flashing, so nothing else takes it off the bus.
+GONE_AFTER_S = 10.0
 
 
 def pyocd_serial(serial: str) -> str:
@@ -95,8 +100,7 @@ class _Link:
 class RttConsole(Console):
     name = "rtt"
     slot = "console"
-    maturity = "experimental"
-    experimental_because = "run on the reference bench's nRF52840 DK only"
+    maturity = "proven"  # the reference bench's nRF52840 DK, nRF5340 DK and FRDM-MCXA153
 
     def __init__(
         self,
@@ -142,6 +146,8 @@ class RttConsole(Console):
             link.close()
 
     def _reader(self, gen: int) -> None:
+        missing_since: float | None = None  # since when pyOCD hasn't found the probe
+        seen = False  # attached to the probe since this reader started
         while not self._closed and gen == self._gen:
             if self._link is None:
                 try:
@@ -150,7 +156,22 @@ class RttConsole(Console):
                             return
                         self._link = self._connect()
                     self.attached.set()
-                except Exception:
+                    missing_since = None
+                    seen = True
+                except Exception as e:
+                    if isinstance(e, DriverError) and e.code == "device_gone":  # no probe
+                        now = time.monotonic()
+                        if missing_since is None:
+                            missing_since = now
+                        if seen or now - missing_since >= GONE_AFTER_S:
+                            # pulled, or its USB died: an expect or send now says so
+                            why = "was attached" if seen else f"not seen for {GONE_AFTER_S:g}s"
+                            self._set_gone(
+                                DeviceGone(f"rtt: probe {self._uid() or ''} gone ({why})")
+                            )
+                            return
+                    else:
+                        missing_since = None
                     time.sleep(RETRY_S)  # the chip is resetting, off, or not yet running RTT
                     continue
             try:

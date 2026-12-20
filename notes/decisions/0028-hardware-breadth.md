@@ -68,6 +68,34 @@ opening it, and SEGGER's J-Link library crashed the agent (a segmentation fault)
 lets go of the probe before power goes off and takes it back once the probe has enumerated
 again, as a serial console does with its port.
 
+### Amendment 2 (Dec 20 2026): RTT as built, and proven
+
+The done-when (section 7) passed on all three boards: `smoke-rtt` in hillab-demo, the smoke test
+unchanged on the `hil` app built with its console and shell on RTT, sent and expected over RTT
+after a power cycle and a probe-rs flash, on the nRF52840 DK, nRF5340 DK and FRDM-MCXA153 (run
+`r_01MA9X8DNGNJQQKQ173FV0S9QC`). The two other boards were RTT stations for that trial only;
+the nRF52840 DK `nrf52840dk-b` stays one. A pulled-probe drill (the probe's USB cable pulled by
+hand during ten minutes of pings over RTT) ended `broken`, `device_gone` scoped to the station,
+the station suspect and back to ready after its canary (run `r_01MAA68Y4ZP6R2GQ07Y3C0GZXE`).
+Pulled during the flash instead, probe-rs said the same (run `r_01MAA4S3QPB4Q2XFYKHZSWAHCW`).
+
+Found on the way:
+
+* Zephyr's `rtt-console` snippet moves the console, not the shell: an RTT shell also needs
+  `CONFIG_SHELL_BACKEND_RTT=y`, `CONFIG_SHELL_BACKEND_SERIAL=n` and `CONFIG_UART_CONSOLE=n`.
+* pyOCD searches only the target's default RAM region for the control block. On the MCXA153
+  that is SRAMX; Zephyr's block is in SRAM. The console searches every RAM region in turn.
+* pyOCD 0.46 pins `pylink-square` 1.x, which compares the J-Link DLL's version as text: with
+  J-Link V10.12 (the Beelink) every J-Link open failed. `hillab[hardware]` needs pyOCD 0.47.
+* The nRF5340 has no pyOCD built-in target: Nordic's pack provides `nrf5340_xxaa`.
+* A pulled probe first read as a silent console, charged to the board (`console_went_silent`;
+  two quarantined it). The console now calls a probe that was attached and then disappears
+  gone at once (one never seen since it started gets 10 s to enumerate), and the station proxy
+  counts a console stream's `gone` as an error it saw, so a sandboxed test's `device_gone`
+  stays the station's. A serial port lost mid-test had the same proxy gap.
+
+`rtt` is `proven`. probe-rs reading RTT (amendment 1) is still wanted.
+
 ## 4. Storage: SD muxes (D68)
 
 A new `storage` slot: a medium both the bench host and the board can reach, one at a time.

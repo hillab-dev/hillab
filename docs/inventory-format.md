@@ -135,7 +135,7 @@ drivers come with HIL Lab:
 | flash | [`recovery`](#recovery) | Linux boards whose U-Boot has no USB |
 | flash | [`none`](#none) | No flashing |
 | console | [`serial`](#serial) | A UART over USB, or a console on the network |
-| console | [`rtt`](#rtt) | SEGGER RTT through the debug probe. Experimental |
+| console | [`rtt`](#rtt) | SEGGER RTT through the debug probe |
 | gpio | [`gpiod`](#gpiod) | Bench-host GPIO lines on Linux |
 | meter | [`ppk2`](#ppk2) | A Nordic Power Profiler Kit II. Experimental |
 | meter | [`ina219`](#ina219) | An INA219 current sensor on I2C |
@@ -269,8 +269,7 @@ the setup.
 
 ### `rtt` {#rtt}
 
-Experimental: it has run on the reference bench's nRF52840 DK, nRF5340 DK and FRDM-MCXA153.
-Reads SEGGER RTT through the board's debug probe, using pyOCD, for firmware whose console is RTT.
+Proven on the reference bench's nRF52840 DK, nRF5340 DK and FRDM-MCXA153. Reads SEGGER RTT through the board's debug probe, using pyOCD, for firmware whose console is RTT.
 In Zephyr that takes `CONFIG_USE_SEGGER_RTT=y`, `CONFIG_RTT_CONSOLE=y` and
 `CONFIG_UART_CONSOLE=n`, plus `CONFIG_SHELL_BACKEND_RTT=y` and `CONFIG_SHELL_BACKEND_SERIAL=n`
 for a shell. The `rtt-console` snippet sets only the first two, so the shell stays on the UART.
@@ -283,13 +282,16 @@ for a shell. The `rtt-console` snippet sets only the first two, so the shell sta
 | `frequency` | The SWD clock in Hz |
 
 It finds the control block by scanning RAM, every RAM region of the chip's memory map in turn,
-and attaches again after every flash, reset and
-power cycle. Output written before it attaches stays in the channel's buffer. It lets go of the
-probe while the board is off and while a flash driver on the same probe runs. J-Link probes
-need SEGGER's J-Link software, which pyOCD reaches through `pylink-square` (pyOCD installs it).
-J-Link software V10 or later needs pyOCD 0.47 or later, which `hillab[hardware]` installs:
-older pyOCD pins an older `pylink-square`, which reads V10 as older than V5 and refuses to open
-the probe ("Version 5.02 required").
+and attaches again after every flash, reset and power cycle. Output written before it attaches
+stays in the channel's buffer. It lets go of the probe while the board is off and while a flash
+driver on the same probe runs. A probe that disappears mid-test (pulled, or its USB died) is
+`device_gone`, a station fault: the attempt is `broken`, and the station is suspect until its
+canary passes.
+
+J-Link probes need SEGGER's J-Link software, which pyOCD reaches through `pylink-square` (pyOCD
+installs it). J-Link software V10 or later needs pyOCD 0.47 or later, which `hillab[hardware]`
+installs: older pyOCD pins an older `pylink-square`, which reads V10 as older than V5 and
+refuses to open the probe ("Version 5.02 required").
 
 ### `gpiod` {#gpiod}
 

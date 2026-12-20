@@ -22,6 +22,7 @@ import base64
 import hashlib
 import importlib.metadata
 import os
+import subprocess
 import tempfile
 import zipfile
 from collections.abc import Iterator
@@ -35,6 +36,7 @@ from hillab.plan.models import ContainerRuntime
 from hillab.station import container
 from hillab.station.container import DERIVED_HOME, ContainerEngine, RuntimeUnavailable, is_root
 from hillab.util.registry import Registry
+from hillab.util.timefmt import iso
 
 INSIDE_SOCKET_DIR = "/run/hillab"  # the relay's socket, as the sandbox sees it
 INSIDE_HOME = "/tmp/home"
@@ -164,6 +166,11 @@ class Backend(Protocol):
 
     def describe(self, prep: Prepared) -> dict[str, Any]:
         """What the record says ran it (``environment.sandbox``)."""
+        ...
+
+    def stuck_evidence(self, name: str, attachments: Path) -> None:
+        """Sandbox ``name`` didn't exit after its test finished: save what the engine says
+        about it, and about the other containers, in ``attachments/exit-stuck.log``."""
         ...
 
 
@@ -315,6 +322,30 @@ class OciBackend:
         from hillab.station import children
 
         children.register_container(name, self.engine("probe").cli, ledger)
+
+    def stuck_evidence(self, name: str, attachments: Path) -> None:
+        cli = self.engine("probe").cli
+        asks = [
+            ["ps", "-a", "--format", "{{.Names}}\t{{.Status}}\t{{.CreatedAt}}\t{{.Image}}"],
+            ["inspect", "--format", "{{json .State}}", name],
+            ["top", name],
+        ]
+        out = [f"{iso()} sandbox {name} wrote its record but hadn't exited"]
+        for args in asks:
+            out.append(f"$ {cli} {' '.join(args)}")
+            try:
+                res = subprocess.run(
+                    [cli, *args], capture_output=True, text=True, timeout=20, check=False
+                )
+                out.append(
+                    (res.stdout + res.stderr).rstrip() or f"(no output, exit {res.returncode})"
+                )
+            except subprocess.TimeoutExpired:
+                out.append("(no answer within 20 s: the engine itself is stuck)")
+            except OSError as e:
+                out.append(f"({e})")
+        attachments.mkdir(parents=True, exist_ok=True)
+        (attachments / "exit-stuck.log").write_text("\n".join(out) + "\n", encoding="utf-8")
 
     def describe(self, prep: Prepared) -> dict[str, Any]:
         out = {"backend": self.name, "image": prep.base, "id": prep.image}

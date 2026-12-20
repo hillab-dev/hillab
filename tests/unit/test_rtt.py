@@ -7,7 +7,7 @@ import threading
 import pytest
 
 from hillab.station.drivers import rtt
-from hillab.station.drivers.base import DriverError
+from hillab.station.drivers.base import DeviceGone, DriverError
 from hillab.station.drivers.rtt import RttConsole, pyocd_serial
 
 
@@ -19,6 +19,7 @@ class Chip:
         self.got = bytearray()
         self.running = threading.Event()  # the control block is there to be found
         self.running.set()
+        self.probe = True  # the probe is on USB
         self.links = 0
 
 
@@ -44,6 +45,8 @@ class Down:
 
 class Link:
     def __init__(self, chip):
+        if not chip.probe:  # what _Link raises when pyOCD finds no probe
+            raise DriverError("no probe for RTT", code="device_gone")
         if not chip.running.is_set():
             raise RuntimeError("Control block not found")
         chip.links += 1
@@ -109,6 +112,46 @@ def test_sending_with_no_control_block_says_so(chip, monkeypatch):
     try:
         with pytest.raises(DriverError, match="didn't take input"):
             con._write(b"x")
+    finally:
+        con.close()
+
+
+def test_a_pulled_probe_is_device_gone_at_once(chip):
+    """Mid-test, after it was attached: device_gone (a station fault) before a test's 2 s
+    expect gives up, not a silent console. No grace: GONE_AFTER_S stays at its 10 s."""
+    con = RttConsole(target="nrf52840", serial="000683930094").open()
+    try:
+        assert con.attached.wait(2)
+        chip.probe = False  # pulled: reads fail, and pyOCD no longer lists it
+        con._link.dead = True
+        with pytest.raises(DeviceGone, match=r"probe 683930094 gone \(was attached\)"):
+            con.expect("pong", timeout=2)
+        with pytest.raises(DeviceGone):
+            con.send("ping\n")
+    finally:
+        con.close()
+
+
+def test_a_probe_never_seen_is_gone_after_the_grace(chip, monkeypatch):
+    monkeypatch.setattr(rtt, "GONE_AFTER_S", 0.2)
+    chip.probe = False
+    con = RttConsole(target="nrf52840", serial="000683930094").open()
+    try:
+        with pytest.raises(DeviceGone, match=r"not seen for 0\.2s"):
+            con.expect("app ready", timeout=3)
+    finally:
+        con.close()
+
+
+def test_a_probe_still_enumerating_is_not_gone(chip, monkeypatch):
+    """After power-on a J-Link takes seconds to appear: shorter than GONE_AFTER_S is fine."""
+    monkeypatch.setattr(rtt, "GONE_AFTER_S", 1.0)
+    chip.probe = False
+    con = RttConsole(target="nrf52840").open()
+    try:
+        threading.Timer(0.3, lambda: setattr(chip, "probe", True)).start()
+        chip.out += b"app ready\n"
+        assert con.expect("app ready", timeout=3)
     finally:
         con.close()
 
