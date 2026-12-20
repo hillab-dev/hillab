@@ -271,6 +271,68 @@ Scope: `read`.
 
 Returns 200: list of EquipmentOut.
 
+### `POST /equipment/{piece_id}/drain`
+
+Take a piece out of service: its stations get no jobs or canaries.
+
+Scope: `lab`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `piece_id` | path | string | yes |  |
+
+Body: `DrainRequest`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `by` | string |  |  |  |
+| `reason` | string |  | `""` |  |
+
+Returns 200: object.
+
+### `GET /equipment/{piece_id}/events`
+
+A piece's history: faults by station, state changes, requalifications.
+
+Scope: `read`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `piece_id` | path | string | yes |  |
+| `limit` | query | integer |  | `50` |
+
+Returns 200: list of object.
+
+### `POST /equipment/{piece_id}/requalify`
+
+Run the piece's check, then one canary per port behind it with a station; it returns its stations if they all pass.
+
+Scope: `lab`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `piece_id` | path | string | yes |  |
+
+Returns 200: object.
+
+### `POST /equipment/{piece_id}/undrain`
+
+Return a drained piece to service.
+
+Scope: `lab`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `piece_id` | path | string | yes |  |
+
+Body: `ByRequest`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `by` | string |  |  |  |
+
+Returns 200: object.
+
 ### `GET /leases`
 
 Active leases (on the stations the token sees).

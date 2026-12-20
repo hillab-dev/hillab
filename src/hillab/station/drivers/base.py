@@ -31,11 +31,20 @@ class DriverError(Exception):
     # (decision 0021): an agent's driver the coordinator doesn't have
     diagnosis: tuple[str, str] | None = None
 
-    def __init__(self, message: str, code: str | None = None, detail: str | None = None):
+    def __init__(
+        self,
+        message: str,
+        code: str | None = None,
+        detail: str | None = None,
+        equipment: str | None = None,
+    ):
         super().__init__(message)
         if code:
             self.code = code
         self.detail = detail
+        # the shared equipment at fault (decision 0039): ``kind:address`` on the host that
+        # raised it, ``agent/kind:address`` once it has crossed from an agent
+        self.equipment = equipment
 
 
 class DeviceGone(DriverError):

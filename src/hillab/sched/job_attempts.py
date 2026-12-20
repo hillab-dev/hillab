@@ -442,6 +442,11 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
     if eng.link_fault is not None and any(d.scope == "link" for d in record.diagnoses):
         for name in {st.agent.name for st in leased if st.agent is not None}:
             eng.link_fault(name)
+    if eng.stations.equipment is not None:
+        from hillab.sched.equipment import charge
+
+        if charge(eng.stations.equipment, eng.stations, record, leased):
+            eng.results.write_record(record)
     for station in leased:
         sid = station.qualified_id
         # A station diagnosis on a multi-station attempt counts against every station in

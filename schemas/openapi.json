@@ -549,6 +549,17 @@
             "title": "Code",
             "type": "string"
           },
+          "equipment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equipment"
+          },
           "kind": {
             "enum": [
               "station",
@@ -581,7 +592,8 @@
                 "enum": [
                   "board",
                   "bench",
-                  "link"
+                  "link",
+                  "equipment"
                 ],
                 "type": "string"
               },
@@ -672,6 +684,11 @@
             "title": "Declared",
             "type": "string"
           },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -701,6 +718,16 @@
               }
             ],
             "title": "Name"
+          },
+          "since": {
+            "default": "",
+            "title": "Since",
+            "type": "string"
+          },
+          "state": {
+            "default": "ready",
+            "title": "State",
+            "type": "string"
           },
           "stations": {
             "items": {
@@ -4339,6 +4366,216 @@
         "summary": "Equipment",
         "x-hillab-action": "read",
         "x-hillab-scope": "read"
+      }
+    },
+    "/equipment/{piece_id}/drain": {
+      "post": {
+        "description": "Take a piece out of service: its stations get no jobs or canaries.",
+        "operationId": "equipment_drain_equipment__piece_id__drain_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "piece_id",
+            "required": true,
+            "schema": {
+              "title": "Piece Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DrainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Equipment Drain Equipment  Piece Id  Drain Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Equipment Drain",
+        "x-hillab-action": "station.operate",
+        "x-hillab-scope": "lab"
+      }
+    },
+    "/equipment/{piece_id}/events": {
+      "get": {
+        "description": "A piece's history: faults by station, state changes, requalifications.",
+        "operationId": "equipment_events_equipment__piece_id__events_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "piece_id",
+            "required": true,
+            "schema": {
+              "title": "Piece Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 500,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Equipment Events Equipment  Piece Id  Events Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Equipment Events",
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
+      }
+    },
+    "/equipment/{piece_id}/requalify": {
+      "post": {
+        "description": "Run the piece's check, then one canary per port behind it with a station; it returns\nits stations if they all pass.",
+        "operationId": "equipment_requalify_equipment__piece_id__requalify_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "piece_id",
+            "required": true,
+            "schema": {
+              "title": "Piece Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Equipment Requalify Equipment  Piece Id  Requalify Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Equipment Requalify",
+        "x-hillab-action": "station.operate",
+        "x-hillab-scope": "lab"
+      }
+    },
+    "/equipment/{piece_id}/undrain": {
+      "post": {
+        "description": "Return a drained piece to service.",
+        "operationId": "equipment_undrain_equipment__piece_id__undrain_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "piece_id",
+            "required": true,
+            "schema": {
+              "title": "Piece Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ByRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Equipment Undrain Equipment  Piece Id  Undrain Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Equipment Undrain",
+        "x-hillab-action": "station.operate",
+        "x-hillab-scope": "lab"
       }
     },
     "/events": {

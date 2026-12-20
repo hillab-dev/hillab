@@ -249,6 +249,9 @@ class NullPublisher:
     def quarantined(self, station: str, detail: str) -> None:
         pass
 
+    def equipment(self, piece: str, state: str, detail: str, stations: list[str]) -> None:
+        pass
+
 
 class FanOutPublisher:
     """Every active plug-in's publisher, behind one publisher's interface. A run goes to each
@@ -304,6 +307,16 @@ class FanOutPublisher:
 
     def quarantined(self, station: str, detail: str) -> None:
         self.station(station, "quarantined", detail)
+
+    def equipment(self, piece: str, state: str, detail: str, stations: list[str]) -> None:
+        """Shared equipment changed state (decision 0039). A publisher without ``equipment``
+        (written before it) isn't told."""
+        for name, pub in self.publishers:
+            try:
+                if callable(getattr(pub, "equipment", None)):
+                    pub.equipment(piece, state, detail, stations)
+            except Exception as e:  # one publisher failing mustn't stop the others
+                self._errors.append(f"{name}: {e}")
 
 
 def publisher(home: Any, config: Any, http: Any = None) -> Any:

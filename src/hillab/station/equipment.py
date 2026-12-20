@@ -155,3 +155,66 @@ def chain(pieces: dict[str, Piece], pid: str) -> list[str]:
         out.append(cur)
         cur = pieces[cur].behind
     return out
+
+
+def _declarers(stations: list[Station], pid: str) -> list[tuple[type, dict[str, Any]]]:
+    """The driver classes (with their settings) that declare piece ``pid``."""
+    from hillab.station.drivers import registry
+    from hillab.station.drivers.slots import DEVICE_SLOTS
+
+    out = []
+    for st in stations:
+        configs = [
+            (slot, getattr(d, slot))
+            for d in st.devices
+            for slot in DEVICE_SLOTS
+            if getattr(d, slot)
+        ]
+        configs += [(i.kind, i) for i in st.instruments]
+        for slot, cfg in configs:
+            settings = (
+                dict(cfg.settings) if hasattr(cfg, "settings") else dict(cfg.model_extra or {})
+            )
+            cls = registry.lookup(slot, cfg.driver)
+            hook = getattr(cls, "equipment", None)
+            if cls is None or hook is None:
+                continue
+            try:
+                if any(r.id == pid for r in hook(settings)):
+                    out.append((cls, settings))
+            except Exception:  # its hook failed: it declares nothing
+                continue
+    return out
+
+
+def check(stations: list[Station], pid: str) -> tuple[bool | None, str]:
+    """Run piece ``pid``'s check, which changes nothing (decision 0039): the declaring
+    driver's ``equipment_check``. None: no driver here can check it."""
+    for cls, settings in _declarers(stations, pid):
+        hook = getattr(cls, "equipment_check", None)
+        if hook is not None:
+            try:
+                ok, message = hook(pid, settings)
+            except Exception as e:
+                return False, f"its check failed: {e}"
+            return bool(ok), str(message)
+    return None, f"no driver here checks {pid}"
+
+
+def seen(stations: list[Station], pieces: list[Piece]) -> dict[str, str | None]:
+    """What the drivers see of each piece now (a hub's bus address; None: gone), for those
+    whose driver can tell."""
+    out: dict[str, str | None] = {}
+    for p in pieces:
+        for cls, settings in _declarers(stations, p.id):
+            hook = getattr(cls, "equipment_seen", None)
+            if hook is None:
+                continue
+            try:
+                token = hook(p.id, settings)
+            except Exception:
+                continue
+            if token != "":
+                out[p.id] = token
+            break
+    return out

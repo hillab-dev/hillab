@@ -145,7 +145,7 @@ class AgentClient:
                     code="lease_revoked",
                 ) from None
             if err.get("type"):
-                raise_error(err)
+                raise_error(err, self.ref.name)
             failed = DriverError(
                 f"agent {self.ref.name}: HTTP {e.code} on {path}: {err.get('message', '')}",
                 code="agent_error",
@@ -841,10 +841,10 @@ def open_remote_station(
     return handle
 
 
-def remote_teardown(
-    station: Station, attachments: Path | None = None
-) -> tuple[bool, str, str | None]:
+def remote_teardown(station: Station, attachments: Path | None = None) -> Any:
     """Station teardown through the agent: ends any lease the coordinator left, then tears down."""
+    from hillab.sched.executor import Teardown
+
     assert station.agent is not None
     try:
         r = AgentClient(station.agent).request(
@@ -852,14 +852,30 @@ def remote_teardown(
         )
     except DriverError as e:
         # Unreachable: the agent tears down on its own when the lease's heartbeats stop (D19).
-        return False, str(e), e.code
+        return Teardown(False, str(e), e.code, e.equipment)
     if attachments is not None and r.get("actions"):
         attachments.mkdir(parents=True, exist_ok=True)
         (attachments / "station-teardown.log").write_text(r["actions"], encoding="utf-8")
-    return bool(r.get("ok")), r.get("message", ""), r.get("code")
+    return Teardown(
+        bool(r.get("ok")),
+        r.get("message", ""),
+        r.get("code"),
+        _agents_equipment(station, r.get("equipment")),
+    )
 
 
-def remote_canary(station: Station, workdir: Path) -> tuple[bool, str, float, str | None]:
+def _agents_equipment(station: Station, equipment: Any) -> str | None:
+    """An equipment id an agent's answer names, lab-wide (``pi/hub:1-1.2``)."""
+    if not isinstance(equipment, str) or not equipment:
+        return None
+    if "/" in equipment or station.agent is None or "/" in station.agent.name:
+        return equipment
+    return f"{station.agent.name}/{equipment}"
+
+
+def remote_canary(
+    station: Station, workdir: Path
+) -> tuple[bool, str, float, str | None, str | None]:
     """Run the station's canary on its agent (the image lives there)."""
     assert station.agent is not None
     try:
@@ -869,7 +885,13 @@ def remote_canary(station: Station, workdir: Path) -> tuple[bool, str, float, st
     except DriverError as e:
         # 409: the station is held on the agent (a lease still ending): no verdict on the board
         busy = getattr(e, "http_status", None) == 409
-        return False, str(e), 0.0, "station_busy" if busy else e.code
+        return False, str(e), 0.0, "station_busy" if busy else e.code, e.equipment
     workdir.mkdir(parents=True, exist_ok=True)
     (workdir / "driver-actions.log").write_text(r.get("actions") or "", encoding="utf-8")
-    return bool(r["ok"]), r["message"], float(r["duration_s"]), r.get("code")
+    return (
+        bool(r["ok"]),
+        r["message"],
+        float(r["duration_s"]),
+        r.get("code"),
+        _agents_equipment(station, r.get("equipment")),
+    )

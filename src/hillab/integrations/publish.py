@@ -394,3 +394,25 @@ class Publisher:
 
     def quarantined(self, station: str, detail: str) -> None:
         self.station(station, "quarantined", detail)
+
+    def equipment(self, piece: str, state: str, detail: str, stations: list[str]) -> None:
+        """Shared equipment was quarantined (decision 0039): one message, naming its stations,
+        to the rooms told of quarantines."""
+        if state != "quarantined":
+            return
+        why = f": {detail}" if detail else ""
+        held = ", ".join(f"**{s}**" for s in stations) or "no stations"
+        text = (
+            f"equipment **{piece}** quarantined{why}. It holds {held}: they take no jobs until "
+            f"it's fixed. Replug or power-cycle it, or `hillab lab requalify {piece}`."
+        )
+        for target in self.config.notify:
+            if "equipment_quarantined" in target.events or "quarantined" in target.events:
+                self._try(
+                    f"notify {target.kind}",
+                    chat.send,
+                    target,
+                    text,
+                    self.http,
+                    "equipment_quarantined",
+                )

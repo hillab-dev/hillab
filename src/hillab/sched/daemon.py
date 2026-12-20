@@ -25,6 +25,7 @@ from hillab.records.writer import ResultsTree
 from hillab.remote.registry import AgentState
 from hillab.sched import agents, approvals, leasing, loops
 from hillab.sched.engine import PRIORITY_VALUE, Engine
+from hillab.sched.equipment import status as equipment_status
 from hillab.sched.health import HealthKeeper
 from hillab.sched.operator import OperatorError, forgotten_lab
 from hillab.sched.projects import row_project
@@ -69,6 +70,7 @@ class Daemon:
         self.engines: dict[str, Engine] = {}
         self.stations: StationBook | None = None
         self.health: HealthKeeper | None = None
+        self.equipment: Any = None  # sched/equipment.py's EquipmentBook (decision 0039)
         self._lock = threading.Lock()
         self._servers: list[Any] = []
         self._next_poll: dict[str, float] = {}
@@ -147,6 +149,9 @@ class Daemon:
         )
         self.stations.reachable = self.agent_reachable
         self.stations.free_elsewhere = self.agent_free
+        from hillab.sched import equipment
+
+        self.equipment = equipment.start(self)
         plugins.stations_ready(self)  # fair share: its ledger, seeded from the index
         self.health = HealthKeeper(
             self.stations,
@@ -304,6 +309,16 @@ class Daemon:
             },
             "leases": self.state.active_leases(),
             "agents": {n: self.agent_json(n, a) for n, a in sorted(self.agents.items())},
+            "held": {
+                sid: why
+                for sid in self.stations.info
+                if (why := self.stations.held(sid)) is not None
+            },
+            "equipment": [
+                {k: p[k] for k in ("id", "state", "detail", "since", "stations")}
+                for p in equipment_status(self)
+                if p["state"] != "ready"
+            ],
             **plugins.status(self),  # audit; fair share's "share"
         }
 
@@ -334,6 +349,12 @@ class Daemon:
     ) -> dict[str, Any]:
         assert self.stations is not None and self.health is not None and self.inventory is not None
         sid = self.inventory.get(station).qualified_id
+        held = self.stations.held(sid)
+        if held is not None:
+            return {
+                "ok": False,
+                "message": f"{sid} is held ({held}): requalify that equipment instead",
+            }
         if not self.stations.acquire(
             sid,
             "requalify",

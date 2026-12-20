@@ -180,7 +180,8 @@ def test_uhubctl_commands_and_verification():
         UhubctlPower(
             "1-1", 3, exec_=Recorder(ExecResult(1, "No compatible devices detected")), off_time=0
         ).on()
-    assert e.value.code == "power_failed"
+    # uhubctl can't find the hub: the hub's fault (decision 0039)
+    assert (e.value.code, e.value.equipment) == ("hub_failed", "hub:1-1")
 
 
 @pytest.mark.posix_only
@@ -524,7 +525,7 @@ def test_uhubctl_on_that_hangs_switches_the_port_back_off(tmp_path):
 
     with pytest.raises(DriverError, match="the port is now off") as e:
         UhubctlPower("1-1.2", 3, exec_=exec_, sysfs_root=tmp_path).on()
-    assert e.value.code == "tool_timeout"
+    assert e.value.code == "hub_stuck"  # uhubctl waited on the hub: shared equipment
     assert [c[-1] for c in calls] == ["on", "off"] and disable.read_text() == "1"
 
 

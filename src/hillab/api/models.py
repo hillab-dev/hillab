@@ -105,6 +105,9 @@ class EquipmentOut(BaseModel):
     behind: str | None = None
     stations: list[str] = Field(default_factory=list)
     declared: str = "driver"
+    state: str = "ready"  # ready, suspect, quarantined or drained (decision 0039)
+    detail: str = ""
+    since: str = ""
 
 
 class ByRequest(BaseModel):

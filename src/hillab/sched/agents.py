@@ -267,6 +267,7 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
             write_profile(dm.agents_dir, name, profile)
             a.profile = profile
         pieces = _equipment(body.get("equipment"), set(a.stations))
+        report_equipment = pieces != a.equipment or changed
         if pieces != a.equipment:
             from hillab.remote.registry import write_equipment
 
@@ -288,6 +289,10 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
         a.last_seen = now
         back = a.lost
         a.lost = False
+    if report_equipment:
+        from hillab.sched.equipment import reported
+
+        reported(dm, name, pieces)  # takes the daemon's lock: after it's released here
     if back:
         log.info("agent %s is back", name)
         if dm.stations is not None:
@@ -321,6 +326,11 @@ def _equipment(raw: Any, own: set[str]) -> list[dict[str, Any]]:
                 "behind": behind,
                 "stations": sorted({str(x) for x in p.get("stations") or []} & own),
                 "declared": "inventory" if p.get("declared") == "inventory" else "driver",
+                **(
+                    {"seen": str(p["seen"])[:64] if p["seen"] is not None else None}
+                    if "seen" in p
+                    else {}
+                ),
             }
         )
     return sorted(out, key=lambda p: p["id"])
@@ -384,7 +394,10 @@ def reachable(dm: Daemon, sid: str) -> bool:
 
 def watch(dm: Daemon) -> None:
     """D19: an agent silent for protocol.LOST_S makes its free stations suspect."""
+    from hillab.sched.equipment import watch_local
+
     while not dm.stop_event.wait(1.0):
+        watch_local(dm)  # the hubs of stations served here: no agent reports them
         for a in list(dm.agents.values()):
             if a.lost or a.link() == "ok":
                 continue

@@ -17,6 +17,8 @@ KINDS: dict[str, Class] = {
     "station.drained": "required",
     "station.returned": "required",
     "station.forgotten": "required",
+    "equipment.drained": "required",  # decision 0039
+    "equipment.returned": "required",
     "token.created": "required",
     "token.revoked": "required",
     "auth.session_revoked": "required",
@@ -33,6 +35,8 @@ KINDS: dict[str, Class] = {
     "station.added": "best_effort",
     "station.quarantined": "best_effort",
     "station.requalified": "best_effort",
+    "equipment.quarantined": "best_effort",
+    "equipment.requalified": "best_effort",
     "auth.login": "best_effort",
     "auth.logout": "best_effort",
     "auth.login_failed": "best_effort",

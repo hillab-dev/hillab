@@ -68,22 +68,51 @@ class UhubctlPower:
             argv += ["-a", action]
         return (["sudo", "-n"] if self.sudo else []) + argv
 
+    @property
+    def _port_id(self) -> str:
+        return f"hub-port:{self.hub}#{self.port}"
+
+    def _gone_hub(self) -> str | None:
+        """The topmost hub above this port that the kernel no longer lists (unplugged, or its
+        own power lost): the fault is that hub's, not the port's. None where there's no sysfs."""
+        if not self.sysfs_root.is_dir():
+            return None
+        gone = None
+        hub = self.hub
+        while hub and "-" in hub:
+            if (self.sysfs_root / hub).exists():
+                break
+            gone = hub
+            hub = hub.rpartition(".")[0]
+        return f"hub:{gone}" if gone else None
+
     def _do(self, action: str) -> None:
         if sys.platform == "win32":
             raise DriverError(WINDOWS_REFUSAL, code="bad_config")
         with self.actions.track(self.name, action, f"hub {self.hub} port {self.port}"):
-            res = self.exec(self._argv(action), 20)
+            try:
+                res = self.exec(self._argv(action), 20)
+            except DriverError as e:
+                if e.code != "tool_timeout":
+                    raise
+                # uhubctl waits on the hub: stuck there, the hub is (decision 0039)
+                raise DriverError(
+                    str(e), code="hub_stuck", equipment=self._gone_hub() or self._port_id
+                ) from None
             if res.returncode != 0:
+                missing = "No compatible devices" in res.output
                 raise DriverError(
                     f"uhubctl {action} failed on hub {self.hub} port {self.port}: {res.output.strip()[-300:]}",
-                    code="power_failed",
+                    code="hub_failed",
+                    equipment=self._gone_hub() or (f"hub:{self.hub}" if missing else self._port_id),
                 )
             state = self._parse_state(res.output)
             want = {"on": True, "off": False}.get(action)
             if want is not None and state is not None and state != want:
                 raise DriverError(
                     f"uhubctl reports hub {self.hub} port {self.port} still {'on' if state else 'off'}",
-                    code="power_failed",
+                    code="hub_failed",
+                    equipment=self._port_id,
                 )
 
     def _parse_state(self, output: str) -> bool | None:
@@ -133,7 +162,9 @@ class UhubctlPower:
             # A device that fails USB enumeration makes uhubctl hang (and, while the port stays
             # powered, every other request to this hub): switch the port back off.
             state = "the port is now off" if self._force_off() else "switching it off failed too"
-            raise DriverError(f"{e}; {state}", code=e.code, detail=e.detail) from e
+            raise DriverError(
+                f"{e}; {state}", code=e.code, detail=e.detail, equipment=e.equipment
+            ) from e
 
     def _stamp_off(self) -> None:
         with contextlib.suppress(OSError):
@@ -164,6 +195,23 @@ class UhubctlPower:
     def describe(self) -> str:
         return f"hub {self.hub} port {self.port}"
 
+    def enumeration_failed(self, since_s: float = 120.0) -> str | None:
+        """Linux: the kernel log's word that this port failed USB enumeration lately
+        (``usb 1-1.2-port2: unable to enumerate USB device``), as the equipment at fault;
+        None when it says nothing or can't be read."""
+        if not sys.platform.startswith("linux"):
+            return None
+        try:
+            res = self.exec(
+                ["journalctl", "-k", "--no-pager", "-q", "--since", f"-{int(since_s)}s"], 10
+            )
+        except DriverError:
+            return None
+        if res.returncode != 0:
+            return None
+        pat = rf"\busb {re.escape(self.hub)}-port{re.escape(self.port)}: (unable to enumerate|cannot enable|Cannot enable)"
+        return self._port_id if re.search(pat, res.output) else None
+
     @staticmethod
     def requires(settings: dict | None = None) -> list[Requirement]:
         return [
@@ -173,6 +221,43 @@ class UhubctlPower:
 
     def requirements(self) -> list[Requirement]:
         return self.requires()
+
+    @staticmethod
+    def equipment_check(piece_id: str, settings: dict | None = None) -> tuple[bool, str]:
+        """Ask uhubctl for a hub's (or one port's) status, switching nothing (decision 0039)."""
+        kind, _, address = piece_id.partition(":")
+        if sys.platform == "win32":
+            return False, WINDOWS_REFUSAL
+        hub, _, port = address.partition("#")
+        argv = [uhubctl_path() or "uhubctl", "-l", hub] + (
+            ["-p", port] if kind == "hub-port" else []
+        )
+        if (settings or {}).get("sudo"):
+            argv = ["sudo", "-n", *argv]
+        try:
+            res = default_exec(argv, 20)
+        except DriverError as e:
+            return False, str(e)
+        if res.returncode != 0 or f"status for hub {hub} " not in res.output:
+            return False, f"uhubctl doesn't see hub {hub}: {res.output.strip()[-200:]}"
+        return True, f"uhubctl reads hub {hub}" + (f" port {port}" if port else "")
+
+    @staticmethod
+    def equipment_seen(
+        piece_id: str, settings: dict | None = None, sysfs_root: str | Path = "/sys/bus/usb/devices"
+    ) -> str | None:
+        """A hub's bus address while the kernel lists it (it changes when the hub enumerates
+        again: a replug, a power cycle), None when it doesn't, "" where there's no sysfs."""
+        kind, _, hub = piece_id.partition(":")
+        root = Path(sysfs_root)
+        if kind != "hub" or not root.is_dir():
+            return ""
+        try:
+            bus = (root / hub / "busnum").read_text(encoding="utf-8").strip()
+            dev = (root / hub / "devnum").read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+        return f"{bus}-{dev}"
 
     @staticmethod
     def equipment(settings: dict | None = None) -> list[EquipmentRef]:

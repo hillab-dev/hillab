@@ -125,6 +125,46 @@ def lab_equipment(
         )
 
 
+def _piece_path(piece_id: str) -> str:
+    """A piece's id in a daemon route: ``~`` for ``/``, ``#`` escaped."""
+    from urllib.parse import quote
+
+    from hillab.station.equipment import split
+
+    try:
+        split(piece_id)
+    except ValueError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from e
+    return quote(piece_id.replace("/", "~"), safe=":~")
+
+
+def _equipment_op(h: Home, piece_id: str, op: str, body: dict, json_out: bool) -> None:
+    """requalify, drain, undrain a piece of shared equipment: through the daemon only (its
+    check runs on the piece's agent)."""
+    from hillab.sched.client import DaemonClient, DaemonError
+
+    path = f"/equipment/{_piece_path(piece_id)}/{op}"
+    client = DaemonClient(h)
+    if not client.alive():
+        typer.echo(f"{op} of equipment needs the daemon running", err=True)
+        raise typer.Exit(2)
+    try:
+        res = client.post(path, body, timeout=CANARY_WAIT_S)
+    except DaemonError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from e
+    if json_out:
+        emit_json(f"lab.{op}", res)
+        return
+    for s in res.get("steps") or []:
+        mark = {True: "ok", False: "!!", None: "--"}[s["ok"]]
+        typer.echo(f"  [{mark}] {s['step']}: {s['message']}")
+    typer.echo(f"{res['equipment']}: {res['state']}")
+    if op == "requalify" and not res.get("ok"):
+        raise typer.Exit(1)
+
+
 def _show_equipment(h: Home, inv: Any, piece_id: str, json_out: bool) -> None:
     from hillab.station.equipment import split
 
@@ -138,12 +178,18 @@ def _show_equipment(h: Home, inv: Any, piece_id: str, json_out: bool) -> None:
     if p is None:
         typer.echo(f"no equipment {piece_id!r} (see `hillab lab equipment`)", err=True)
         raise typer.Exit(2)
+    from hillab.sched.equipment import read_events, read_states
+
     under = sorted(q["id"] for q in pieces.values() if q["behind"] == piece_id)
-    data = {**p, "under": under}
+    state = read_states(h.root / "equipment").get(piece_id, {"state": "ready"})
+    events = read_events(h.root / "equipment", piece_id, limit=20)
+    data = {**p, "under": under, "state": state, "events": events}
     if json_out:
         emit_json("lab.show", data)
         return
-    typer.echo(_piece_line(p))
+    typer.echo(_piece_line(p) + f"  state={state['state']}")
+    if state.get("detail"):
+        typer.echo(f"  why: {state['detail']}")
     if p.get("behind"):
         typer.echo(f"  behind: {p['behind']}")
     for q in under:
@@ -151,6 +197,10 @@ def _show_equipment(h: Home, inv: Any, piece_id: str, json_out: bool) -> None:
     typer.echo(f"  stations: {', '.join(p['stations']) or 'none'}")
     if p.get("declared") == "inventory":
         typer.echo("  named in the inventory only: no driver checks it")
+    for ev in events:
+        what = ev.get("state") or ev.get("code") or ""
+        who = f" on {ev['station']}" if ev.get("station") else ""
+        typer.echo(f"  {ev['at']}  {ev['kind']:<15} {what}{who}  {ev.get('detail') or ''}".rstrip())
 
 
 @lab_app.command("show")
@@ -372,7 +422,8 @@ def lab_requalify(
     home: HomeOpt = None,
     json_out: JsonOpt = False,
 ) -> None:
-    """Return a quarantined (or suspect) station to ready after repeated canary cycles pass."""
+    """Return a quarantined (or suspect) station to ready after repeated canary cycles pass;
+    or shared equipment (``pi/hub:1-1.2``) after its check and a canary per port behind it."""
     from hillab.records.index import Index
     from hillab.records.writer import ResultsTree
     from hillab.sched.client import DaemonClient
@@ -383,6 +434,9 @@ def lab_requalify(
 
     h, inv = _inventory(inventory, home)
     h.ensure()
+    if ":" in station:  # shared equipment: its check, then a canary per port behind it
+        _equipment_op(h, station, "requalify", {}, json_out)
+        return
     sid = inv.get(station).qualified_id
     client = DaemonClient(h)
     if client.alive():
@@ -531,15 +585,19 @@ def lab_drain(
     home: HomeOpt = None,
     json_out: JsonOpt = False,
 ) -> None:
-    """Take a station out of scheduling (a busy one finishes its job first)."""
+    """Take a station out of scheduling (a busy one finishes its job first), or shared
+    equipment and every station behind it."""
     import getpass
 
     from hillab.sched.client import DaemonClient
 
     h, inv = _inventory(inventory, home)
     h.ensure()
-    sid = inv.get(station).qualified_id
     by = getpass.getuser()
+    if ":" in station:  # shared equipment: holds every station behind it
+        _equipment_op(h, station, "drain", {"reason": reason, "by": by}, json_out)
+        return
+    sid = inv.get(station).qualified_id
     client = DaemonClient(h)
     if client.alive():
         res = client.post(f"/stations/{sid.replace('/', '~')}/drain", {"reason": reason, "by": by})
@@ -566,15 +624,18 @@ def lab_drain(
 def lab_undrain(
     station: str, inventory: InvOpt = None, home: HomeOpt = None, json_out: JsonOpt = False
 ) -> None:
-    """Return a drained station to scheduling."""
+    """Return a drained station (or piece of shared equipment) to scheduling."""
     import getpass
 
     from hillab.sched.client import DaemonClient, DaemonError
 
     h, inv = _inventory(inventory, home)
     h.ensure()
-    sid = inv.get(station).qualified_id
     by = getpass.getuser()
+    if ":" in station:
+        _equipment_op(h, station, "undrain", {"by": by}, json_out)
+        return
+    sid = inv.get(station).qualified_id
     client = DaemonClient(h)
     try:
         if client.alive():

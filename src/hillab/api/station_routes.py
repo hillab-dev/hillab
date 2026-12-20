@@ -58,10 +58,10 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
     def equipment(token: Principal = read) -> list[EquipmentOut]:
         """Shared equipment (hubs, hub ports, network plugs) and the stations behind each, as
         far as the token sees them."""
-        from hillab.sched.equipment import of_daemon
+        from hillab.sched.equipment import of_daemon, status
 
         out = []
-        for p in of_daemon(daemon):
+        for p in status(daemon) if daemon.equipment is not None else of_daemon(daemon):
             seen = [s for s in p["stations"] if visibility.sees_station(daemon, token, s)]
             if seen:
                 out.append(EquipmentOut(**{**p, "stations": seen}))
@@ -123,6 +123,71 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             raise HTTPException(404, f"no station {station_id}") from e
         except OperatorError as e:
             raise HTTPException(409, str(e)) from e
+
+    # Shared equipment (decision 0039): ``~`` for ``/`` in its id, ``%23`` for ``#``. The
+    # caller must be allowed the action in the lab of every station behind the piece.
+    def piece_labs(token: Principal, piece_id: str, action: str, audit_kind: str) -> str:
+        pid = piece_id.replace("~", "/")
+        assert daemon.equipment is not None
+        p = daemon.equipment.pieces().get(pid)
+        if p is None or not any(visibility.sees_station(daemon, token, s) for s in p["stations"]):
+            raise HTTPException(404, f"no equipment {pid}")
+        for sid in p["stations"]:
+            station_lab(token, sid, action, audit_kind)
+        return pid
+
+    def equipment_call(fn: Any, *a: Any, **kw: Any) -> dict[str, Any]:
+        from hillab.sched.equipment import EquipmentError
+
+        try:
+            return fn(daemon, *a, **kw)
+        except KeyError as e:
+            raise HTTPException(404, str(e).strip("'\"")) from e
+        except EquipmentError as e:
+            raise HTTPException(409, str(e)) from e
+
+    @r.get("/equipment/{piece_id}/events")
+    def equipment_events(
+        piece_id: str, limit: int = Query(50, le=500), token: Principal = read
+    ) -> list[dict[str, Any]]:
+        """A piece's history: faults by station, state changes, requalifications."""
+        pid = piece_id.replace("~", "/")
+        assert daemon.equipment is not None
+        p = daemon.equipment.pieces().get(pid)
+        if p is None or not any(visibility.sees_station(daemon, token, s) for s in p["stations"]):
+            raise HTTPException(404, f"no equipment {pid}")
+        return daemon.equipment.events(pid, limit)
+
+    @r.post("/equipment/{piece_id}/requalify")
+    def equipment_requalify(piece_id: str, token: Principal = requalify_scope) -> dict[str, Any]:
+        """Run the piece's check, then one canary per port behind it with a station; it returns
+        its stations if they all pass."""
+        from hillab.sched import equipment
+
+        pid = piece_labs(token, piece_id, "station.operate", "equipment.requalified")
+        return equipment_call(equipment.requalify, pid, principal=token)
+
+    @r.post("/equipment/{piece_id}/drain")
+    def equipment_drain(
+        piece_id: str, body: DrainRequest, token: Principal = operate_scope
+    ) -> dict[str, Any]:
+        """Take a piece out of service: its stations get no jobs or canaries."""
+        from hillab.sched import equipment
+
+        pid = piece_labs(token, piece_id, "station.operate", "equipment.drained")
+        return equipment_call(
+            equipment.drain, pid, by=who(token, body.by), reason=body.reason, principal=token
+        )
+
+    @r.post("/equipment/{piece_id}/undrain")
+    def equipment_undrain(
+        piece_id: str, body: ByRequest, token: Principal = undrain_scope
+    ) -> dict[str, Any]:
+        """Return a drained piece to service."""
+        from hillab.sched import equipment
+
+        pid = piece_labs(token, piece_id, "station.operate", "equipment.returned")
+        return equipment_call(equipment.undrain, pid, by=who(token, body.by), principal=token)
 
     @r.post("/stations/{station_id}/forget")
     def forget(

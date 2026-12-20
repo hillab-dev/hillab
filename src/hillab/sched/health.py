@@ -98,6 +98,7 @@ class HealthKeeper:
                     and info.owner is None
                     and self.reachable(sid)
                     and time.monotonic() >= self._link_wait.get(sid, 0.0)
+                    and self.book.held(sid) is None  # behind equipment out of service
                 ):
                     self.background_canary(sid)
 
@@ -162,6 +163,18 @@ class HealthKeeper:
         return time.monotonic() < self._link_wait.get(sid, 0.0)
 
     def _report(self, sid: str, res: CanaryResult) -> None:
+        equipment = self.book.equipment
+        if not res.ok and res.equipment and equipment is not None:
+            # shared equipment's fault (decision 0039), not the board's: no verdict on it
+            from hillab.station.equipment import qualify
+
+            named = res.equipment if "/" in res.equipment else qualify(None, res.equipment)
+            pid = equipment.fault(named, res.code or "canary_failed", sid, None)
+            log.warning("canary %s: charged to %s (%s): %s", sid, pid, res.code, res.message)
+            self._link_wait[sid] = time.monotonic() + LINK_RETRY_S
+            return
+        if res.ok and equipment is not None:
+            equipment.worked(sid)
         if not res.ok and res.code in NO_VERDICT:
             log.warning("canary %s: not counted (%s): %s", sid, res.code, res.message)
             self._link_wait[sid] = time.monotonic() + LINK_RETRY_S

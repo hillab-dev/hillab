@@ -177,13 +177,28 @@ class Agent:
     def equipment(self) -> list[dict[str, Any]]:
         """The shared equipment its stations depend on (decision 0039), from their drivers'
         settings and the inventory: nothing is opened."""
-        from hillab.station.equipment import of_inventory
+        from hillab.station.equipment import of_inventory, seen
 
         try:
-            return [p.as_json() for p in of_inventory(self.inventory)]
+            pieces = of_inventory(self.inventory)
+            now = seen(self.inventory.stations, pieces)
+            # a hub's bus address while the kernel lists it: the coordinator sees it go and
+            # come back (decision 0039)
+            return [{**p.as_json(), **({"seen": now[p.id]} if p.id in now else {})} for p in pieces]
         except Exception as e:  # never in the way of registering
             log.warning("can't work out this host's equipment: %s", e)
             return []
+
+    def check_equipment(self, piece: str) -> dict[str, Any]:
+        """A piece's check, which switches nothing (decision 0039)."""
+        from hillab.station.equipment import check, parse
+
+        try:
+            parse(piece)
+        except ValueError as e:
+            raise AgentError(400, str(e)) from e
+        ok, message = check(self.inventory.stations, piece)
+        return {"ok": ok, "message": message}
 
     def profile(self) -> dict[str, Any]:
         """What this host has (decision 0009): probed at start and every PROFILE_S, so a tool
@@ -292,7 +307,7 @@ class Agent:
                 lease.handle.close()
             except Exception:  # pragma: no cover - closing must not stop teardown
                 log.warning("lease %s: close: %s", lease_id, traceback.format_exc())
-            ok, message, code = station_teardown(lease.station, lease.workdir)
+            ok, message, code, equipment = station_teardown(lease.station, lease.workdir)
             lease.lock.release()
         log.info(
             "lease %s on %s ended (%s): teardown %s",
@@ -306,7 +321,13 @@ class Agent:
             with contextlib.suppress(OSError):
                 actions += (lease.workdir / name).read_text(errors="replace", encoding="utf-8")
         shutil.rmtree(lease.workdir, ignore_errors=True)
-        return {"ok": ok, "message": message, "actions": actions, "code": code}
+        return {
+            "ok": ok,
+            "message": message,
+            "actions": actions,
+            "code": code,
+            "equipment": equipment,
+        }
 
     def teardown_station(self, station: str) -> dict[str, Any]:
         """End whatever lease holds the station (the coordinator gave up on it), or tear it down."""
@@ -325,7 +346,7 @@ class Agent:
             raise AgentError(409, str(e)) from e
         workdir = self.home / "teardown" / new_id("lease")
         try:
-            ok, message, code = station_teardown(st, workdir)
+            ok, message, code, equipment = station_teardown(st, workdir)
             actions = ""
             with contextlib.suppress(OSError):
                 actions = (workdir / "station-teardown.log").read_text(
@@ -334,7 +355,13 @@ class Agent:
         finally:
             lock.release()
             shutil.rmtree(workdir, ignore_errors=True)
-        return {"ok": ok, "message": message, "actions": actions, "code": code}
+        return {
+            "ok": ok,
+            "message": message,
+            "actions": actions,
+            "code": code,
+            "equipment": equipment,
+        }
 
     def expire(self) -> list[str]:
         now = time.monotonic()
@@ -544,6 +571,7 @@ class Agent:
             "message": res.message,
             "duration_s": res.duration_s,
             "code": res.code,
+            "equipment": res.equipment,
             "actions": actions,
         }
 
@@ -623,6 +651,12 @@ def create_agent_app(agent: Agent) -> Any:
     def info(request: Request) -> dict[str, Any]:
         agent.check_key(bearer(request))
         return agent.info()
+
+    @app.post("/equipment/check")
+    async def equipment_check(request: Request) -> dict[str, Any]:
+        agent.check_key(bearer(request))
+        body = await request.json()
+        return await asyncio.to_thread(agent.check_equipment, str(body.get("id") or ""))
 
     @app.post("/leases", status_code=201)
     async def lease(request: Request) -> dict[str, Any]:

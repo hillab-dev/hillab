@@ -190,3 +190,139 @@ def test_an_agent_reports_its_equipment_and_speaks_for_its_own_stations_only(tmp
         assert c.get("/equipment").json() == []
     finally:
         d.stop()
+
+
+def test_bench_faults_on_two_stations_behind_a_hub_are_the_hubs():
+    from hillab.records.models import DiagnosisRecord, TestRecord
+    from hillab.sched.equipment import EquipmentBook, charge
+    from hillab.sched.stations import StationInfo
+
+    pieces = [
+        {"id": "pi/hub:1-1.2", "kind": "hub", "behind": None, "stations": ["l/a", "l/b", "l/c"]},
+        {
+            "id": "pi/hub-port:1-1.2#1",
+            "kind": "hub-port",
+            "behind": "pi/hub:1-1.2",
+            "stations": ["l/a"],
+        },
+        {
+            "id": "pi/hub-port:1-1.2#2",
+            "kind": "hub-port",
+            "behind": "pi/hub:1-1.2",
+            "stations": ["l/b"],
+        },
+    ]
+    changes = []
+    book = EquipmentBook(lambda: pieces, on_change=lambda *a: changes.append(a[:3]))
+
+    class Stations:
+        info = {
+            "l/a": StationInfo(health=0.1, jobs_seen=3),
+            "l/b": StationInfo(health=0.0, jobs_seen=5),
+        }
+        forgiven: list = []
+
+        def forgive(self, sid, health, jobs_seen, detail):
+            self.forgiven.append((sid, health, jobs_seen))
+
+    class St:
+        def __init__(self, sid):
+            self.qualified_id = sid
+
+    def rec(code):
+        return TestRecord.model_validate(
+            {
+                "run_id": "r",
+                "job_id": "j",
+                "test_id": "t",
+                "attempt": 1,
+                "status": "broken",
+                "started_at": "2026-12-20T00:00:00Z",
+                "diagnoses": [DiagnosisRecord(code=code, kind="station").model_dump()],
+            }
+        )
+
+    stations = Stations()
+    first = rec("tool_timeout")
+    assert not charge(book, stations, first, [St("l/a")])  # one station: its own
+    assert first.diagnoses[0].scope == "bench"
+    other = rec("flash_failed")  # another code on the other: not the same fault
+    assert not charge(book, stations, rec("console_open_failed"), [St("l/b")])
+    second = rec("tool_timeout")
+    assert charge(book, stations, second, [St("l/b")])
+    d = second.diagnoses[0]
+    assert (d.code, d.scope, d.equipment) == ("tool_timeout", "equipment", "pi/hub:1-1.2")
+    assert "the same fault on l/a" in d.message
+    assert book.state("pi/hub:1-1.2").state == "quarantined"
+    assert changes == [("pi/hub:1-1.2", "ready", "quarantined")]
+    assert stations.forgiven == [("l/a", 0.1, 4)]  # l/a's earlier fault isn't held against it
+    assert book.held("l/c") == "behind pi/hub:1-1.2, quarantined"
+    assert other.diagnoses[0].equipment is None
+    # min_stations 0 turns inference off
+    off = EquipmentBook(lambda: pieces, min_stations=0)
+    for sid in ("l/a", "l/b"):
+        assert not charge(off, stations, rec("tool_timeout"), [St(sid)])
+
+
+def test_a_record_names_its_equipment():
+    from hillab.records.models import DiagnosisRecord
+    from hillab.station.drivers.base import DriverError
+    from hillab.testkit.diagnosers import diagnose_exception
+
+    d = diagnose_exception(
+        DriverError("uhubctl hung", code="hub_stuck", equipment="hub-port:1-1.2#2"),
+        "setup",
+        "setup",
+        False,
+    )
+    assert (d.code, d.kind, d.scope, d.equipment) == (
+        "hub_stuck",
+        "station",
+        "equipment",
+        "local/hub-port:1-1.2#2",
+    )
+    assert DiagnosisRecord(code="hub_stuck", kind="station").scope == "bench"  # no piece named
+    assert DiagnosisRecord(code="x", kind="code", equipment="pi/hub:1").equipment is None
+
+
+def test_an_agents_error_names_its_equipment_with_the_agent():
+    from hillab.remote.protocol import error_json, raise_error
+    from hillab.station.drivers.base import DriverError
+
+    wire = error_json(DriverError("hung", code="hub_stuck", equipment="hub:1-1.2"))
+    assert wire["equipment"] == "hub:1-1.2"
+    with pytest.raises(DriverError) as e:
+        raise_error(wire, "pi")
+    assert e.value.equipment == "pi/hub:1-1.2"
+    with pytest.raises(DriverError) as e:  # through the station proxy: named once
+        raise_error({**wire, "equipment": "pi/hub:1-1.2"}, "pi")
+    assert e.value.equipment == "pi/hub:1-1.2"
+
+
+def test_uhubctl_charges_the_port_or_the_hub_that_vanished(tmp_path):
+    from hillab.station.drivers.base import DriverError, ExecResult
+
+    sysfs = tmp_path / "sys"
+    (sysfs / "1-1").mkdir(parents=True)
+
+    def hung(argv, timeout):
+        raise DriverError("uhubctl timed out after 20s", code="tool_timeout")
+
+    def missing(argv, timeout):
+        return ExecResult(1, "No compatible devices detected at location 1-1.2.4!")
+
+    p = UhubctlPower("1-1.2.4", 3, exec_=hung, sysfs_root=sysfs, off_time=0)
+    with pytest.raises(DriverError) as e:
+        p.off()
+    # 1-1.2 and 1-1.2.4 are both gone: the topmost is at fault (its cable was pulled)
+    assert (e.value.code, e.value.equipment) == ("hub_stuck", "hub:1-1.2")
+    (sysfs / "1-1.2" / "1-1.2.4").mkdir(parents=True)
+    (sysfs / "1-1.2.4").mkdir()
+    p = UhubctlPower("1-1.2.4", 3, exec_=missing, sysfs_root=sysfs, off_time=0)
+    with pytest.raises(DriverError) as e:
+        p.off()
+    assert (e.value.code, e.value.equipment) == ("hub_failed", "hub:1-1.2.4")
+    p = UhubctlPower("1-1.2.4", 3, exec_=hung, sysfs_root=sysfs, off_time=0)
+    with pytest.raises(DriverError) as e:
+        p.off()
+    assert e.value.equipment == "hub-port:1-1.2.4#3"

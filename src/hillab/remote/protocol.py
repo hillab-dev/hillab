@@ -64,6 +64,8 @@ def error_json(err: BaseException) -> dict[str, Any]:
         "message": str(err),
         "detail": getattr(err, "detail", None),
     }
+    if isinstance(err, DriverError) and err.equipment:
+        out["equipment"] = err.equipment
     if isinstance(err, DriverError):
         # a driver's own code, mapped here where the driver is (decision 0021): the
         # coordinator may not have it installed
@@ -75,21 +77,27 @@ def error_json(err: BaseException) -> dict[str, Any]:
     return out
 
 
-def raise_error(e: dict[str, Any]) -> None:
+def raise_error(e: dict[str, Any], agent: str | None = None) -> None:
+    """Raise what an agent's error says. ``agent``: its name, which an equipment id it names
+    gets in front (``pi/hub:1-1.2``), unless it has one already (through a station proxy)."""
     kind, code, message, detail = (
         e.get("type"),
         e.get("code"),
         e.get("message", ""),
         e.get("detail"),
     )
+    equipment = e.get("equipment") if isinstance(e.get("equipment"), str) else None
+    # a station the coordinator serves itself has no agent: its stays bare (``local/`` later)
+    if equipment and "/" not in equipment and agent and "/" not in agent:
+        equipment = f"{agent}/{equipment}"
     if kind == "AgentUnreachable":
         raise AgentUnreachable(message, detail=detail)
     if kind == "DeviceGone":
-        raise DeviceGone(message, code=code or "device_gone", detail=detail)
+        raise DeviceGone(message, code=code or "device_gone", detail=detail, equipment=equipment)
     if kind == "NotSupported":
         raise NotSupported(message)
     if kind in ("DriverError", "ExpectTimeout"):
-        err = DriverError(message, code=code, detail=detail)
+        err = DriverError(message, code=code, detail=detail, equipment=equipment)
         mapped = e.get("diagnosis")
         if isinstance(mapped, list) and len(mapped) == 2:
             err.diagnosis = (str(mapped[0]), str(mapped[1]))

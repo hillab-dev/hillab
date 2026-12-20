@@ -26,6 +26,9 @@ STATION_CODES: dict[str, tuple[str, str]] = {
     "power_failed": ("power_failed", "station"),
     "device_gone": ("device_gone", "station"),
     "port_not_enumerating": ("port_not_enumerating", "station"),
+    # shared equipment (decision 0039): a hub that hung uhubctl in the kernel, or failed it
+    "hub_stuck": ("hub_stuck", "station"),
+    "hub_failed": ("hub_failed", "station"),
     "console_open_failed": ("console_open_failed", "station"),
     "tool_missing": ("tool_missing", "station"),
     "tool_timeout": ("tool_timeout", "station"),
@@ -86,6 +89,17 @@ def _driver_diagnosis(err: DriverError) -> tuple[str, str]:
     return diagnosis_for(err.code) or (err.code, "station")
 
 
+def equipment_of(err: DriverError) -> str | None:
+    """The equipment a driver error names, lab-wide: a station the coordinator serves itself
+    names it bare (``local/hub:1-1.2``)."""
+    from hillab.station.equipment import qualify
+
+    e = getattr(err, "equipment", None)
+    if not e:
+        return None
+    return e if "/" in e else qualify(None, e)
+
+
 @dataclass
 class Diagnosis:
     """What a project diagnoser returns."""
@@ -124,11 +138,23 @@ def diagnose_exception(
             )
         return DiagnosisRecord(code="expect_timeout", kind="code", message=str(err), phase=phase)
     if isinstance(err, DeviceGone):
-        return DiagnosisRecord(code=err.code, kind="station", message=str(err), phase=phase)
+        return DiagnosisRecord(
+            code=err.code,
+            kind="station",
+            message=str(err),
+            phase=phase,
+            equipment=equipment_of(err),
+        )
     if isinstance(err, DriverError):
         code, kind = _driver_diagnosis(err)
         msg = str(err) + (f"\n{err.detail}" if err.detail else "")
-        return DiagnosisRecord(code=code, kind=kind, message=msg, phase=phase)  # type: ignore[arg-type]
+        return DiagnosisRecord(
+            code=code,
+            kind=kind,  # type: ignore[arg-type]
+            message=msg,
+            phase=phase,
+            equipment=equipment_of(err) if kind == "station" else None,
+        )
     if isinstance(err, AssertionError):
         return DiagnosisRecord(
             code="assertion_failed",
