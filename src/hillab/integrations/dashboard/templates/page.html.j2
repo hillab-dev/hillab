@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% if page == "station" %}{{ station }} · {% elif page in pages %}{{ pages[page] }} · {% endif %}HIL Lab</title>
+<title>{% if page == "station" %}{{ station }} · {% elif page == "equipment" %}{{ equipment }} · {% elif page in pages %}{{ pages[page] }} · {% endif %}HIL Lab</title>
 <link rel="icon" href="/ui/static/logo/favicon.svg" type="image/svg+xml">
 <script src="/ui/static/theme.js"></script>
 <link rel="preload" href="/ui/static/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -13,12 +13,12 @@
 <link rel="stylesheet" href="/ui/static/dashboard.css">
 <script src="/ui/static/app.js" defer></script>
 </head>
-<body data-page="{{ page }}"{% if station %} data-station="{{ station }}"{% endif %} data-report="{{ report }}"{% if login %} data-login="/auth/login"{% endif %}>
+<body data-page="{{ page }}"{% if station %} data-station="{{ station }}"{% endif %}{% if equipment %} data-equipment="{{ equipment }}"{% endif %} data-report="{{ report }}"{% if login %} data-login="/auth/login"{% endif %}>
 <div hidden aria-hidden="true">{{ sprite|safe }}</div>
 <header class="site-header">
   <a class="brand" href="/ui" aria-label="HIL Lab: the lab"><img class="wordmark" src="/ui/static/logo/hillab-wordmark.svg" alt="HIL Lab"></a>
   <nav aria-label="Dashboard">
-    {% for key, label in pages.items() %}<a href="/ui{% if key != 'lab' %}/{{ key }}{% endif %}"{% if key == page or (page == "station" and key == "lab") %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    {% for key, label in pages.items() %}<a href="/ui{% if key != 'lab' %}/{{ key }}{% endif %}"{% if key == page or (page in ("station", "equipment") and key == "lab") %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
   </nav>
   <div class="meta"><span id="live" class="live" data-state="off" role="status"></span>
     <label class="theme" data-tip="Colour theme: your system's, or always light or dark">Theme <select id="theme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label><span id="who" class="who"></span><button id="signout" class="linkish" type="button" hidden>Log out</button></div>

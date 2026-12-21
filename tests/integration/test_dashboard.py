@@ -47,13 +47,15 @@ def test_the_copies_of_the_design_are_the_design():
 
 def test_pages_are_frames_served_to_anyone(daemon):
     api = TestClient(create_app(daemon, tcp=True))
-    for path in ("/ui", "/ui/queue", "/ui/runs", "/ui/stations/fake-bench~nrf-a"):
+    piece = "/ui/equipment/bench-pi~hub-port:1-1.2%234"  # a piece's id has a "/" and may have "#"
+    for path in ("/ui", "/ui/queue", "/ui/runs", "/ui/stations/fake-bench~nrf-a", piece):
         r = api.get(path)
         assert r.status_code == 200, path
         assert "default-src 'self'" in r.headers["content-security-policy"]
         assert 'id="g-passed"' in r.text  # the glyphs, inline
         assert "fake-bench/nrf-a" not in r.text or path.endswith("nrf-a")  # no data in a frame
     assert 'data-station="fake-bench/nrf-a"' in api.get("/ui/stations/fake-bench~nrf-a").text
+    assert 'data-equipment="bench-pi/hub-port:1-1.2#4"' in api.get(piece).text
     js = api.get("/ui/static/app.js")
     assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
     font = api.get("/ui/static/fonts/archivo-latin.woff2")

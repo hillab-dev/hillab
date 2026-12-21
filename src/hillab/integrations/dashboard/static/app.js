@@ -5,12 +5,13 @@
 const body = document.body;
 const PAGE = body.dataset.page;
 const STATION = body.dataset.station || null;
+const EQUIPMENT = body.dataset.equipment || null;
 const REPORT = body.dataset.report || "";
 const LOGIN = body.dataset.login || null;
 const TOKEN_KEY = "hillab-token";
 
 const auth = { token: null, csrf: null, me: null };
-const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {}, openJob: new Set(), evidence: {} };
+const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {}, openJob: new Set(), evidence: {}, pieceEvents: null };
 let stream = null;
 let everLive = false;  // this page has had the live stream: a drop is a reconnect
 
@@ -97,6 +98,8 @@ const EQUIPMENT_HELP = {
   drained: "Taken out of use by an operator. Its stations are on hold until it is undrained.",
   ready: "Working.",
 };
+// A piece's page: /ui/equipment/<agent>~<kind>:<address>
+const pieceHref = (id) => "/ui/equipment/" + encodeURIComponent(id.replace("/", "~")).replace(/%3A/g, ":");
 // A piece's id as typed in commands: its agent (local: the coordinator's own stations) muted
 function pieceId(id, withAgent) {
   const i = id.indexOf("/");
@@ -375,6 +378,7 @@ function apply(kind, data) {
   } else if (kind === "equipment") {
     state.status.equipment = data.equipment;
     changed.add("equipment");
+    if (PAGE === "equipment") loadPieceEvents();  // a change of state is a line in its history
   } else if (kind === "queue") {
     Object.assign(state.status, data);
     changed.add("queue");
@@ -470,8 +474,8 @@ function stationActions(id, st, wrapper) {
   return cell;
 }
 // Shared equipment: drain or undrain it, and requalify it (its check, then a canary per port)
-function equipmentActions(p) {
-  const cell = h("td", { class: "actions" });
+function equipmentActions(p, wrapper) {
+  const cell = wrapper || h("td", { class: "actions" });
   const allowed = (p.stations || []).every((s) => may("station.operate", { lab: lab(s) }));
   const path = "/equipment/" + encodeURIComponent(p.id.replace("/", "~"));
   const name = p.id;
@@ -798,8 +802,8 @@ function equipmentLines(st, agent) {
     h("ul", {}, pieces.map((p) => {
       const n = (p.stations || []).length;
       const tip = [p.name, p.detail, n + (n === 1 ? " station" : " stations") + " behind it" + (p.state === "quarantined" || p.state === "drained" ? ", on hold" : "")];
-      return h("li", { title: tip.filter(Boolean).join(" · "), tabindex: "0" },
-        pieceId(p.id, true), tag(p.state, null, EQUIPMENT_HELP[p.state]));
+      return h("li", { title: tip.filter(Boolean).join(" · ") },
+        h("a", { href: pieceHref(p.id) }, pieceId(p.id, true)), tag(p.state, null, EQUIPMENT_HELP[p.state]));
     })));
 }
 function stationTile(id, s) {
@@ -925,7 +929,7 @@ function equipmentTable(st) {
   const list = all.filter((p) => !covered(p))
     .sort((a, b) => EQUIPMENT_ORDER.indexOf(a.state) - EQUIPMENT_ORDER.indexOf(b.state) || a.id.localeCompare(b.id));
   const rows = list.map((p) => h("tr", { id: "eq-" + sid(p.id) },
-    h("td", {}, pieceId(p.id, true), p.name ? h("div", { class: "small muted" }, p.name) : null),
+    h("td", {}, h("a", { href: pieceHref(p.id) }, pieceId(p.id, true)), p.name ? h("div", { class: "small muted" }, p.name) : null),
     h("td", {}, tag(p.state, null, EQUIPMENT_HELP[p.state])),
     h("td", { class: "small" }, (p.stations || []).map(short).join(", ")),
     h("td", { class: "small muted" }, p.detail || ""),
@@ -1272,7 +1276,7 @@ function renderStation() {
   fill(view(), 
     h("div", { class: "crumb" }, h("a", { href: "/ui" }, "The lab"), " / ", lab(id)),
     h("div", { class: "title-row" }, h("h1", {}, short(id)), tag(s.state), s.held ? onHold(s) : null),
-    s.held ? h("p", {}, "On hold behind ", h("a", { href: "/ui?equipment=" + encodeURIComponent(heldBy(s)) }, pieceId(heldBy(s), true)),
+    s.held ? h("p", {}, "On hold behind ", h("a", { href: pieceHref(heldBy(s)) }, pieceId(heldBy(s), true)),
       ", " + s.held.split(", ").slice(1).join(", ") + ". It takes no jobs until that equipment is requalified or undrained.") : null,
     h("div", { class: "plate", "aria-label": "Station plate" }, h("span", {}, short(id)), h("span", {}, lab(id)), h("span", {}, labels.board || "—"), stateCell),
     h("div", { class: "facts" },
@@ -1282,6 +1286,65 @@ function renderStation() {
     acts,
     h("h2", {}, "History"),
     table(["When", "Event", "Job", "Detail"], history, "Nothing recorded yet."));
+}
+
+// One piece of shared equipment (decision 0040, section 8): its state, its actions, the
+// stations behind it and its history
+async function loadPieceEvents() {
+  try {
+    const ev = await api("GET", "/equipment/" + encodeURIComponent(EQUIPMENT.replace("/", "~")) + "/events?limit=100");
+    state.pieceEvents = ev.slice().reverse();  // the API's are newest last
+  } catch (e) { state.pieceEvents = { error: e.message }; }
+  render(new Set(["equipment"]));
+}
+function pieceEventWord(e) {
+  if (e.kind === "state") return e.state || "state";
+  if (e.kind === "fault") return "fault" + (e.code ? ": " + e.code : "");
+  if (e.kind === "requalify_pass") return "requalified";
+  if (e.kind === "requalify_fail") return "requalify failed";
+  return eventWord(e.kind);
+}
+function renderEquipment() {
+  const id = EQUIPMENT;
+  const p = (state.status.equipment || []).find((x) => x.id === id);
+  const agent = id.includes("/") ? id.slice(0, id.indexOf("/")) : "";
+  const crumb = h("div", { class: "crumb" }, h("a", { href: "/ui" }, "The lab"), " / ", agent === "local" || !agent ? "the coordinator" : agent);
+  if (!p) {
+    fill(view(), crumb, h("h1", {}, pieceId(id, false)), h("p", { class: "empty" }, "No such equipment, or none you may see."));
+    return;
+  }
+  if (state.pieceEvents === null) { state.pieceEvents = []; loadPieceEvents(); }
+  const stations = (p.stations || []).filter((sid0) => state.status.stations[sid0]);
+  const out = p.state === "quarantined" || p.state === "drained";
+  const behind = stations.map((s0) => {
+    const st = state.status.stations[s0];
+    return h("tr", {},
+      h("td", {}, h("a", { href: "/ui/stations/" + sid(s0), class: "mono" }, short(s0))),
+      h("td", { class: "small" }, lab(s0)),
+      h("td", {}, tag(st.state), st.held ? onHold(st) : null));
+  });
+  const evs = Array.isArray(state.pieceEvents) ? state.pieceEvents : [];
+  const history = evs.map((e) => h("tr", {},
+    h("td", { class: "small muted" }, ago(e.at)),
+    h("td", { title: e.kind }, pieceEventWord(e)),
+    h("td", {}, e.station ? h("a", { href: "/ui/stations/" + sid(e.station), class: "mono small" }, short(e.station)) : ""),
+    h("td", { class: "small" }, e.detail || (e.previous ? "was " + e.previous : ""))));
+  fill(view(),
+    crumb,
+    h("div", { class: "title-row" }, h("h1", {}, pieceId(id, false)), tag(p.state, null, EQUIPMENT_HELP[p.state])),
+    p.name ? h("p", { class: "muted" }, p.name) : null,
+    h("div", { class: "facts" },
+      p.detail ? h("div", {}, h("b", {}, "Why"), p.detail) : null,
+      p.since ? h("div", {}, h("b", {}, "Since"), ago(p.since)) : null,
+      p.behind ? h("div", {}, h("b", {}, "Behind"), h("a", { href: pieceHref(p.behind) }, pieceId(p.behind, false))) : null),
+    equipmentActions(p, h("div", { class: "row" })),
+    h("h2", {}, "Stations behind it"),
+    out ? h("p", { class: "small muted" }, "On hold while it's " + p.state + ": they take no jobs until it's back.") : null,
+    table(["Station", "Lab", "State"], behind, "No stations you may see are behind it."),
+    stations.length ? h("p", { class: "small" }, h("a", { href: "/ui?equipment=" + encodeURIComponent(id) }, "Show these stations in the lab")) : null,
+    h("h2", {}, "History"),
+    state.pieceEvents && state.pieceEvents.error ? h("p", { class: "empty" }, state.pieceEvents.error)
+      : table(["When", "Event", "Station", "Detail"], history, "Nothing recorded yet."));
 }
 
 // ------------------------------------------------------------------ tips
@@ -1335,13 +1398,14 @@ document.addEventListener("focusout", () => hideTip());
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip(); });
 window.addEventListener("scroll", hideTip, true);
 
-const RENDER = { lab: renderLab, queue: renderQueue, runs: renderRuns, station: renderStation };
+const RENDER = { lab: renderLab, queue: renderQueue, runs: renderRuns, station: renderStation, equipment: renderEquipment };
 // what each page shows: other changes don't redraw it
 const SHOWS = {
   lab: (c) => c.startsWith("station:") || c === "agent" || c === "equipment" || c === "job" || c === "queue" || c === "tick",
   queue: (c) => c === "queue" || c === "job" || c === "tick",
   runs: (c) => c === "run" || c === "tick",
   station: (c) => c === "station:" + STATION || c === "tick",
+  equipment: (c) => c === "equipment" || c.startsWith("station:") || c === "tick",
 };
 let pressed = false;
 let pending = null;

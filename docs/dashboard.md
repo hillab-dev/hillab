@@ -91,7 +91,14 @@ read the change first, then approve it from its row.
 ### Station
 
 At `/ui/stations/<lab>~<station>`: the station's labels and state, its actions, and its history
-of events. A station on hold names the equipment it waits on and links to it.
+of events. A station on hold names the equipment it waits on and links to its page.
+
+### Equipment
+
+At `/ui/equipment/<agent>~<piece>`, such as `/ui/equipment/bench-pi~hub:1-1.2`: a hub, hub port
+or power plug, with its state and why, its actions, the stations behind it, and its history:
+the faults stations saw on it, its changes of state and its requalifications. Every piece of
+equipment the Lab page lists links here.
 
 ## Reading states and health
 
