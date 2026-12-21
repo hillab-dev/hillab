@@ -206,7 +206,7 @@ def test_only_the_old_wording_is_recognised():
 V5_STATION_EVENT = """
 CREATE TABLE meta (key VARCHAR PRIMARY KEY, value TEXT);
 INSERT INTO meta VALUES ('schema_version', '5');
-CREATE TABLE station_event (id INTEGER PRIMARY KEY, station_id VARCHAR, at VARCHAR,
+CREATE TABLE station_event (id {id}, station_id VARCHAR, at VARCHAR,
   kind VARCHAR, job_id VARCHAR, detail TEXT);
 INSERT INTO station_event VALUES (1, 'bench/a', '2026-12-20T10:00:00.000Z',
   'station_diagnosis->suspect', NULL, 'agent bee unreachable');
@@ -216,8 +216,10 @@ INSERT INTO station_event VALUES (1, 'bench/a', '2026-12-20T10:00:00.000Z',
 def test_a_v5_index_gains_the_cause_on_either_backend(index_location):
     url = str(index_location) if is_db_url(index_location) else f"sqlite:///{index_location}"
     engine = create_engine(url)
+    # as the index's own table: an id the database numbers (SQLite's rowid, Postgres' SERIAL)
+    pk = "SERIAL PRIMARY KEY" if engine.dialect.name == "postgresql" else "INTEGER PRIMARY KEY"
     with engine.begin() as c:
-        for stmt in V5_STATION_EVENT.split(";"):
+        for stmt in V5_STATION_EVENT.format(id=pk).split(";"):
             if stmt.strip():
                 c.execute(text(stmt))
     engine.dispose()
