@@ -40,6 +40,11 @@
 {% for c in categories %}<tr><td><span class="diag">{{ c.code }}</span></td><td class="num">{{ c.jobs|length }}</td><td>{% for j in c.jobs[:4] %}<span class="chip">{{ j }}</span>{% endfor %}{% if c.jobs|length > 4 %}<span class="muted">+{{ c.jobs|length - 4 }}</span>{% endif %}</td><td>{% if c.known %}<a href="{{ c.known.url }}">{{ c.known.note or c.known.url }}</a>{% endif %}</td></tr>{% endfor %}
 </table></div>{% endif %}
 
+{% if causes %}<h2>Failures by message</h2>
+<div class="card"><table><tr><th>Result</th><th>Message, first line</th><th class="num">Cases</th><th>Examples</th></tr>
+{% for c in causes %}<tr><td>{{ status(c.status) }}</td><td>{% if c.message %}<span class="mono">{{ c.message }}</span>{% else %}<span class="muted">no message</span>{% endif %}</td><td class="num">{{ c.cases|length }}</td><td>{% for x in c.cases[:4] %}<span class="chip">{{ x }}</span>{% endfor %}{% if c.cases|length > 4 %}<span class="muted">+{{ c.cases|length - 4 }}</span>{% endif %}</td></tr>{% endfor %}
+</table></div>{% endif %}
+
 {% if sizes %}<h2>Size</h2>
 <div class="card"><table><tr><th>Build</th><th class="num">ROM</th><th class="num">Δ ROM</th><th class="num">RAM</th><th class="num">Δ RAM</th></tr>
 {% for s in sizes %}<tr><td>{{ s.label }}</td><td class="num">{{ s.rom }}</td><td class="num">{{ s.drom }}</td><td class="num">{{ s.ram }}</td><td class="num">{{ s.dram }}</td></tr>{% endfor %}

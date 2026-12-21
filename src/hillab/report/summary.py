@@ -89,6 +89,50 @@ def categories(run: RunRecord, links: dict[str, dict[str, str]] | None = None) -
     return sorted(cats.values(), key=lambda c: (-len(c.jobs), c.code))
 
 
+@dataclass
+class Cause:
+    """Cases that failed the same way, by the first line of their message: what an imported
+    run has instead of diagnoses (no lab looked at it)."""
+
+    status: str  # failed or broken
+    message: str  # the first line, or "" for none
+    cases: list[str] = field(default_factory=list)
+
+
+def first_line(text: str | None) -> str:
+    for line in (text or "").splitlines():
+        if line.strip():
+            return line.strip()[:200]
+    return ""
+
+
+def case_causes(tree: ResultsTree, run: RunRecord) -> list[Cause]:
+    """An imported run's non-passing cases grouped by status and the first line of the
+    message the JUnit file gave them, most cases first. A job with no failing case (a file
+    with none, say) counts as one, with the job's own message."""
+    causes: dict[tuple[str, str], Cause] = {}
+
+    def add(status: str, message: str, case: str) -> None:
+        c = causes.setdefault((status, message), Cause(status, message))
+        c.cases.append(case)
+
+    for j in run.jobs:
+        if j.status not in NOT_PASSING:
+            continue
+        rec = latest_record(tree, run.run_id, j.job_id)
+        bad = [
+            (path, leaf)
+            for case in (rec.cases if rec else [])
+            for path, leaf in case.leaves()
+            if leaf.status in NOT_PASSING
+        ]
+        for path, leaf in bad:
+            add(str(leaf.status), first_line(leaf.message), path)
+        if not bad:
+            add(j.status, first_line((rec.message if rec else None) or j.reason), job_label(j))
+    return sorted(causes.values(), key=lambda c: (-len(c.cases), c.status, c.message))
+
+
 # ------------------------------------------------------------------ sizes
 @dataclass
 class Size:

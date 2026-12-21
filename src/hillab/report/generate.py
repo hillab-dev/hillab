@@ -32,6 +32,7 @@ from hillab.records.writer import ResultsTree
 from hillab.report.history import history_rows, timeline
 from hillab.report.summary import (
     TriageLinks,
+    case_causes,
     fmt_bytes,
     fmt_delta,
     read_baseline,
@@ -583,7 +584,9 @@ class ReportBuilder:
             run=run,
             counts=counts,
             jobs=jobs,
-            categories=run_categories(run, self.links),
+            # an imported run has no diagnoses: its failures go by their messages instead
+            categories=[] if run.trigger == "import" else run_categories(run, self.links),
+            causes=case_causes(self.tree, run) if run.trigger == "import" else [],
             sizes=sizes,
             traces=run_traces,
             built=built,
