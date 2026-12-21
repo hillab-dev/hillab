@@ -114,7 +114,8 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         ``approve``: approve a fork's commit; ``override``: publish a lab-blocked run as
         passed; ``rerun``: repro a job), whether it may anywhere, and the projects and labs it
         may in (null: all). The routes still decide: a person's override or repro has checks
-        this can't summarise."""
+        this can't summarise. ``version``: the coordinator's build (only for a caller with a
+        credential; the public routes never say it)."""
         labs = sorted(
             {daemon.station_lab(s) or "" for s in (daemon.stations.info if daemon.stations else {})}
             - {""}
@@ -127,7 +128,9 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
                 "projects": list(v.projects) if v.projects is not None else None,
                 "labs": list(v.labs) if v.labs is not None else None,
             }
-        return {"kind": token.kind, "name": token.name, "may": may}
+        from hillab import __version__
+
+        return {"kind": token.kind, "name": token.name, "may": may, "version": __version__}
 
     @r.get("/runs")
     def runs(

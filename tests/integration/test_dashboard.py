@@ -94,6 +94,21 @@ def test_me_says_where_a_token_may_act(daemon, home):
     assert api.get("/me").status_code == 401
 
 
+def test_the_build_is_told_only_to_a_caller_with_a_credential(daemon, home):
+    """Bug reports need the coordinator's build: /me and /status say it, for the dashboard's
+    footer and ``hil status``. Nothing public does (the API may face the internet)."""
+    from hillab import __version__
+
+    api = TestClient(create_app(daemon, tcp=True))
+    _, reader = TokenRegistry(home.tokens).create("viewer", ["read"])
+    assert api.get("/me", headers=bearer(reader)).json()["version"] == __version__
+    assert api.get("/status", headers=bearer(reader)).json()["version"] == __version__
+    for public in ("/ui", "/ui/runs", "/healthz", "/readyz", "/ui/static/app.js"):
+        assert __version__ not in api.get(public).text, public
+    page = api.get("/ui").text
+    assert 'id="footer"' in page and 'id="build"' in page
+
+
 def test_views_are_filled_without_printing_null():
     """``replaceChildren(null)`` prints "null" (it showed on every station page): the pages
     fill their view through ``fill()``, which drops null, undefined and false as ``h()`` does."""

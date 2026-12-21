@@ -43,7 +43,7 @@ Returns 200: a stream of server-sent events.
 
 ### `GET /me`
 
-Who the caller is and where it may act: for each action the dashboard offers (`submit`: cancel a run; `station.operate`: drain, undrain, requalify; `approve`: approve a fork's commit; `override`: publish a lab-blocked run as passed; `rerun`: repro a job), whether it may anywhere, and the projects and labs it may in (null: all). The routes still decide: a person's override or repro has checks this can't summarise.
+Who the caller is and where it may act: for each action the dashboard offers (`submit`: cancel a run; `station.operate`: drain, undrain, requalify; `approve`: approve a fork's commit; `override`: publish a lab-blocked run as passed; `rerun`: repro a job), whether it may anywhere, and the projects and labs it may in (null: all). The routes still decide: a person's override or repro has checks this can't summarise. `version`: the coordinator's build (only for a caller with a credential; the public routes never say it).
 
 Scope: `read`.
 

@@ -228,7 +228,9 @@ def status(
     if json_out:
         emit_json("status", data)
         return
-    typer.echo(f"daemon: {'running' if data['daemon'] else 'not running'}")
+    running = "running" if data["daemon"] else "not running"
+    built = f" (hillab {data['version']})" if data.get("version") else ""
+    typer.echo(f"daemon: {running}{built}")
     for q in data.get("queue", []):
         project = f"  {q['project']}" if q.get("project") else ""
         typer.echo(f"  {q['state']:<8} {q['run_id']}  priority {q['priority']}{project}")

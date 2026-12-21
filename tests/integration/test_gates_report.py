@@ -278,3 +278,6 @@ def test_the_report_is_floor_tape_and_opens_from_disk(project, home, fake_lab):
         assert "✓" not in html and "⚠" not in html  # glyphs come from the design's sprite
     run_page = next((out / "runs").glob("*.html")).read_text()
     assert '<span class="tag t-passed"><svg class="g"' in run_page
+    from hillab import __version__
+
+    assert f"by hillab {__version__}</span>" in run_page  # the build, for bug reports

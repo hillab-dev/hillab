@@ -15,7 +15,7 @@
     <a href="{{ root }}{{ href }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
   {%- endfor %}
   </nav>
-  <span class="meta">Generated {{ generated }}</span>
+  <span class="meta">Generated {{ generated }} by hillab {{ version }}</span>
 </header>
 <main>
 {% block body %}{% endblock %}

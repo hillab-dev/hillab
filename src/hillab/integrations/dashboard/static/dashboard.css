@@ -267,6 +267,11 @@ tr.evidence-row > td { background: var(--surface); padding: var(--space-md) var(
 .facts b { font: var(--text-label); display: block; color: var(--ink-muted); }
 
 /* Toast: an action's outcome, in ink */
+/* The coordinator's build, under everything, for bug reports */
+.site-footer { max-width: 1320px; margin: 0 auto; padding: 0 var(--space-xl) var(--space-xl); }
+.site-footer .linkish { color: var(--ink-muted); font: var(--text-mono); font-size: 12px; }
+.site-footer .linkish:hover { color: var(--aisle); }
+.offscreen { position: fixed; left: -9999px; top: 0; opacity: 0; }
 .toast { position: fixed; right: var(--space-xl); bottom: var(--space-xl); max-width: 460px; z-index: 10; background: var(--ink); color: var(--ground); padding: var(--space-md) var(--space-lg); font-size: 14px; border: var(--outline) solid var(--ink); }
 /* a refusal or an error: not a test failure, so ink, not failed-red (DESIGN.md's One Meaning Rule) */
 .toast.bad { background: var(--surface); color: var(--ink); border-color: var(--ink); font-weight: 700; }
