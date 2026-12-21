@@ -29,6 +29,8 @@ from hillab.records.history import HistoryView, Window, test_history
 from hillab.records.index import Index
 from hillab.records.models import MeasurementRecord, RunRecord, TestRecord
 from hillab.records.writer import ResultsTree
+from hillab.report import evidence
+from hillab.report.cases import CasePages
 from hillab.report.history import history_rows, timeline
 from hillab.report.summary import (
     TriageLinks,
@@ -89,6 +91,7 @@ SECTIONS = {
     "index": "runs",
     "runs": "runs",
     "tests": "tests",
+    "cases": "tests",
     "stations": "stations",
     "equipment": "equipment",
     "timeline": "timeline",
@@ -311,6 +314,7 @@ class ReportBuilder:
             version=__version__,
             lab_pages=project is None,  # the stations and equipment pages: the whole lab's
             only_project=project,
+            scrub=evidence.scrub,  # a record's message, without HIL Lab's tokens
         )
         self.depth = config.report.history
         self.triage = TriageLinks(home.triage)
@@ -318,6 +322,7 @@ class ReportBuilder:
         self._repos: dict[str | None, list[str | None]] | None = None
         self.copied: set[Path] = set()  # files/ this build links: the rest is pruned
         self.pages: set[Path] = set()  # runs/ and tests/ pages this build wrote
+        self.cases = CasePages(self)  # the case pages (report/cases.py)
 
     def write(self, rel: str, template: str, **ctx: Any) -> None:
         path = self.out / rel
@@ -523,6 +528,7 @@ class ReportBuilder:
         self.build_timeline()
         self.build_trends()
         self.prune()
+        self.cases.prune()
         return self.out / "index.html"
 
     def build_run(self, run: RunRecord, test_pages: dict[tuple[Any, ...], str]) -> None:
@@ -642,6 +648,7 @@ class ReportBuilder:
             }
         )
         for ident in tests:
+            case_series = self.cases.series(ident)
             got = test_history(
                 self.index,
                 self.config,
@@ -653,7 +660,11 @@ class ReportBuilder:
             for series in got["series"]:
                 if self.only is not None and series["project"] != self.only:
                     continue
-                page, row = self.build_test(ident, series)
+                page, row = self.build_test(
+                    ident,
+                    series,
+                    case_series.get((series["project"], series["variant"], series["target"])),
+                )
                 key = (series["project"], "test", ident, series["variant"], series["target"])
                 pages[key] = page
                 rows.append(row)
@@ -661,7 +672,9 @@ class ReportBuilder:
         self.write("tests.html", "tests.html.j2", title="Tests", tests=rows)
         return pages
 
-    def build_test(self, ident: str, series: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    def build_test(
+        self, ident: str, series: dict[str, Any], case_series: dict[str, Any] | None = None
+    ) -> tuple[str, dict[str, Any]]:
         project, variant, target = series["project"], series["variant"], series["target"]
         page = f"tests/{slug(ident, variant, target, project)}.html"
         newest = series["rows"]
@@ -711,12 +724,16 @@ class ReportBuilder:
         repro = self.repro_file(run_id, job_id)
         attach_root = ""
         test_traces: list[dict[str, Any]] = []
+        shown: dict[str, Any] = {}
         if latest is not None:
             linked = [*latest.attachments, *(a for p in latest.phases for a in p.attachments)]
-            attach_root = "../" + self.attempt_files(run_id, job_id, latest.attempt, linked)
+            folder = self.attempt_files(run_id, job_id, latest.attempt, linked)
+            attach_root = "../" + folder
             test_traces = traces(
                 latest, self.tree.attempt_dir(run_id, job_id, latest.attempt), attach_root
             )
+            drawn = [c["href"].removeprefix(attach_root) for c in test_traces]
+            shown = evidence.page_evidence(self.out, folder, latest, attach_root, drawn)
         if len(native) >= 2:
             charts.insert(
                 0,
@@ -750,6 +767,9 @@ class ReportBuilder:
             repro=f"../{repro}" if repro else None,
             attach_root=attach_root,
             traces=test_traces,
+            evidence=shown,
+            phase_tree=evidence.phase_tree(latest.phases) if latest else [],
+            case_links=self.cases.build(case_series, label, page),
         )
         return page, {
             "label": label,
