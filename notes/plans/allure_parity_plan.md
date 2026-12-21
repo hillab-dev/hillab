@@ -257,3 +257,12 @@ to large, R7 medium.
 4. All of it is core, as the table above sets out.
 5. The dashboard stays the live lab view. History, case pages and charts go in the static
    report only; the dashboard links to them.
+
+## Carried into wave 2
+
+- The dashboard's top bar gets a **Report** link to `/report`, shown only when the coordinator
+  serves the report and the caller may open it.
+- Wide report tables (Size, Failures by cause) are cut at the card's edge on a phone.
+- The run page's counts card shows red and blue status tags at a count of 0.
+- An imported run shows "Failures by cause" with only "failed: no diagnosis"; say something
+  useful there or leave the section out.
