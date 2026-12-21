@@ -221,11 +221,11 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     cp -r hillab/examples/yocto-qemu my-image && cd my-image
     ```
 
-    Leave `my-image` as a plain directory, not a git repository. In a timed run, the `oeqa` test ended
-    `broken` with a kas error ("All concatenated config files must belong to the same repository
-    or all must be outside of versioning control") when the project directory held a `.git`, and
-    passed once the `.git` was removed. `ptest` and the build were fine either way. Not yet
-    verified: why the lab's nightly `oeqa` run passes, and a fix.
+    With HIL Lab 0.18.1, leave `my-image` as a plain directory, not a git repository: the `oeqa`
+    test ends `broken` with a kas error ("All concatenated config files must belong to the same
+    repository or all must be outside of versioning control") when the project holds a `.git`.
+    The next release fixes it. A build of `main` with the fix ran this example as a git
+    repository, and the build, `ptest` and `oeqa` all passed, leaving the working tree clean.
 
     The plan, `hillab.yaml`, names the kas files in `kas/`. The example also builds for the
     FRDM-IMX93, which needs NXP's EULA accepted on the build machine; until you add that board,
