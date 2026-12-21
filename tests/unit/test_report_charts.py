@@ -88,3 +88,16 @@ def test_a_horizontal_bar_scales_to_its_table():
         100
     )
     assert full["parts"][1]["x"] == pytest.approx(150 + c.GAP)
+
+
+def test_column_labels_name_a_day_once():
+    cols = [{"counts": {"passed": 1}, "label": d} for d in ["Dec 01"] * 3 + ["Dec 02"] * 6]
+    assert [x["label"] for x in c.stacked_columns(cols)["xlabels"]] == ["Dec 01", "Dec 02"]
+
+
+def test_a_line_of_durations_keeps_its_axis_at_or_above_zero():
+    from hillab.report.generate import line_chart
+
+    rows = [{"run_id": str(i), "ms": v} for i, v in enumerate([0, 250_000, 260_000, 270_000])]
+    chart = line_chart("Run time", "run time", rows, "ms", str)
+    assert min(float(g["label"]) for g in chart["grid"]) == 0

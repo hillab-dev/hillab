@@ -4,16 +4,16 @@
 {# The filters need the script below: without it they stay hidden and every run is listed #}
 <form class="filters" id="run-filters" hidden aria-label="Filter runs">
   {% for key, label in [("project", "Project"), ("ref", "Ref"), ("event", "Event")] %}<label>{{ label }}
-    <select name="{{ key }}"><option value="">All</option></select></label>{% endfor %}
+    <span class="tt-sel"><select name="{{ key }}"><option value="">All</option></select></span></label>{% endfor %}
   <output class="muted" name="shown" aria-live="polite"></output>
 </form>
 <div class="card"><table id="runs">
-<tr><th>Run</th><th>Outcome</th><th>Project</th><th>Event</th><th>Ref</th><th>Commit</th><th class="num">Jobs</th><th>Started</th></tr>
-{% for r in runs %}<tr data-project="{{ r.project }}" data-ref="{{ r.ref or '' }}" data-event="{{ r.event }}">
+<tr><th>Run</th><th>Outcome</th><th>Project</th><th>Plan</th><th>Event</th><th>Ref</th><th>Commit</th><th class="num">Jobs</th><th>Started</th></tr>
+{% for r in runs %}{% set project = projects[r.run_id] %}<tr data-project="{{ project or '' }}" data-ref="{{ short_ref(r.ref) or '' }}" data-event="{{ r.event }}">
 <td class="mono"><a href="runs/{{ r.run_id }}.html">{{ r.run_id }}</a></td><td>{{ status(r.outcome) }}{% if r.override %} <span class="chip">overridden</span>{% endif %}{% if r.trigger == 'import' %} <span class="chip">imported</span>{% endif %}</td>
-<td>{{ r.project }}</td><td>{{ r.event }}{% if r.ci_url %} <a class="ci" href="{{ r.ci_url }}" rel="noopener noreferrer" title="{{ ci_label(r.ci_url) }}">CI job</a>{% endif %}</td><td>{{ r.ref or '' }}</td><td class="mono">{{ (r.commit or '')[:10] }}</td>
-<td class="num">{{ r.jobs|length }}</td><td class="muted">{{ r.started_at or '' }}</td></tr>
-{% else %}<tr><td colspan="8" class="muted">No runs yet.</td></tr>{% endfor %}
+<td>{{ project or '' }}</td><td>{{ r.project }}</td><td>{{ r.event }}{% if r.ci_url %} <a class="ci" href="{{ r.ci_url }}" rel="noopener noreferrer" title="{{ ci_label(r.ci_url) }}">CI job</a>{% endif %}</td><td class="mono">{{ short_ref(r.ref) or '' }}</td><td class="mono">{{ (r.commit or '')[:10] }}</td>
+<td class="num">{{ r.jobs|length }}</td><td class="muted">{% if r.started_at %}<time datetime="{{ r.started_at }}" title="{{ r.started_at }}">{{ stamp(r.started_at) }}</time>{% endif %}</td></tr>
+{% else %}<tr><td colspan="9" class="muted">No runs yet.</td></tr>{% endfor %}
 </table></div>
 {% if runs %}<script>
 // Filter the runs by project, ref and event: the choices are the values the rows carry.

@@ -135,3 +135,12 @@ def test_one_projects_overview(home, tmp_path):
     text = page + (site / "runs.html").read_text()
     assert not [i for i in app if i in text]
     assert broken_links(site) == []
+
+
+def test_the_runs_list_names_project_and_plan_as_the_overview_does(home, tmp_path):
+    site, ids = build(home, tmp_path, 4)
+    runs = (site / "runs.html").read_text()
+    row = runs.split(f'href="runs/{ids[3]}.html"')[0].rsplit("<tr", 1)[1]
+    assert 'data-project="app"' in row  # the repo's project; the run's own field is its plan
+    assert "<th>Plan</th>" in runs
+    assert re.search(r'<time datetime="[^"]+" title="[^"]+">\w{3} \d\d \d\d:\d\d</time>', runs)

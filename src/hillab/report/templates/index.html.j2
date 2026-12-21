@@ -91,7 +91,7 @@
 {% if timing %}<div class="card">
   {% for t in timing %}<h3>{{ t.title }}</h3>{{ line_chart(t) }}{% endfor %}
   <details><summary>Numbers</summary><table><tr><th>Run</th><th>Started</th><th class="num">Run time</th><th class="num">Median job</th><th class="num">Native jobs</th></tr>
-  {% for p in per_run|reverse %}<tr><td class="mono"><a href="runs/{{ p.run_id }}.html">{{ p.run_id[-8:] }}</a></td><td class="muted">{{ p.when }}</td><td class="num mono">{{ p.wall }}</td><td class="num mono">{{ p.median }}</td><td class="num">{{ p.jobs }}</td></tr>{% endfor %}
+  {% for p in per_run|reverse %}<tr><td class="mono"><a href="runs/{{ p.run_id }}.html">{{ p.run_id[-8:] }}</a></td><td class="muted">{{ p.when }}</td><td class="num mono">{{ p.wall or '–' }}</td><td class="num mono">{{ p.median }}</td><td class="num">{{ p.jobs }}</td></tr>{% endfor %}
   </table></details>
 </div>{% endif %}
 </div>

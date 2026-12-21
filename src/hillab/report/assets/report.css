@@ -26,6 +26,9 @@ pre.evidence { background: var(--surface-sunk); padding: var(--space-sm) var(--s
   text-decoration: none; border-bottom: var(--tape) solid transparent; white-space: nowrap; min-height: 56px; }
 .site-header nav a:hover { background: transparent; color: inherit; border-bottom-color: currentColor; }
 .site-header nav a[aria-current] { border-bottom-color: currentColor; }
+/* the yellow field would hide the ring's aisle band, and a scrolling nav clips its outer ones:
+   draw it inside, in ink, as the dashboard does */
+.site-header nav a:focus-visible, .site-header .brand:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 .site-header .meta { margin-left: auto; display: flex; align-items: center; font: var(--text-label); white-space: nowrap; }
 
 main { max-width: 1320px; margin: 0 auto; padding: var(--space-2xl) var(--space-xl) var(--space-3xl); }
@@ -165,6 +168,9 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 @media (max-width: 640px) {
   .site-header { padding: 0 var(--space-md); gap: 0 var(--space-md); }
   .site-header .brand { min-height: 48px; }
+  /* every section stays in sight: the links wrap to a second row rather than scroll away */
+  .site-header nav { flex-wrap: wrap; overflow: visible; }
+  .site-header nav a { min-height: 44px; padding: 5px var(--space-md) 0; }
   .site-header .meta { margin-left: 0; padding-bottom: var(--space-sm); white-space: normal; }
   /* the run's facts: each label over its value, so a path or the lock gets the full width */
   table.facts, table.facts tbody, table.facts tr, table.facts th, table.facts td { display: block; width: auto; }
@@ -345,7 +351,7 @@ details.text-file > a { font: var(--text-label); }
 .shots figure { margin: 0; min-width: 0; }
 .shots a { display: block; border: var(--hairline) solid var(--rule); background: var(--surface-sunk); }
 .shots a:hover { background: var(--surface-sunk); border-color: var(--ink); }
-.shots img { display: block; width: 100%; height: auto; max-height: 320px; object-fit: contain; }
+.shots img { display: block; max-width: 100%; height: auto; max-height: 320px; margin: 0 auto; object-fit: contain; }  /* never enlarged past its pixels */
 .shots figcaption { font: var(--text-label); font-family: var(--font-mono); margin-top: var(--space-xs); overflow-wrap: anywhere; }
 
 /* Phases as a tree: a subtest is a row of its own, its phases indented under it */
@@ -443,5 +449,5 @@ form.filters output { font: var(--text-label); padding-bottom: 10px; }
 .counts b.zero { color: var(--ink-muted); }
 /* on a phone a chart is drawn at about two thirds of its size: its text grows to stay legible */
 @media (max-width: 640px) {
-  .viz text.tick, .grid2.overview .chart text { font-size: 17px; }
+  .viz text.tick, .chart text { font-size: 17px; }
 }
