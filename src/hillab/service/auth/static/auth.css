@@ -1,0 +1,24 @@
+/* The login pages: the dashboard's Floor tape (tokens.css, dashboard.css), plus what only they
+   need. Nothing here picks a colour of its own. */
+
+.auth .signin > :last-child { margin-bottom: 0; }
+.auth .actions { display: flex; flex-wrap: wrap; gap: var(--space-md); margin: var(--space-xl) 0 0; }
+.auth .actions .btn { text-decoration: none; }
+.auth .providers { list-style: none; margin: var(--space-lg) 0 0; padding: 0; display: grid; gap: var(--space-sm); }
+.auth .providers .btn { display: flex; justify-content: space-between; width: 100%; text-decoration: none; font-size: 15px; padding: 14px var(--space-lg); }
+.auth .providers .btn .kind { font: var(--text-label); font-weight: 400; }
+
+/* A command to type: sunk, mono, whole (it wraps rather than overflow) */
+.auth .command { display: block; font: var(--text-mono); background: var(--surface-sunk); padding: var(--space-sm) var(--space-md); margin: 0 0 var(--space-md);
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+code { font: var(--text-mono); background: var(--surface-sunk); padding: 0 4px; }
+
+/* The code a person compares with their terminal: the one thing on the page to read closely */
+.auth .usercode { display: inline-flex; border: var(--outline) solid var(--ink); margin: 0 0 var(--space-lg); }
+.auth .usercode span { font: 700 28px/1 var(--font-mono); letter-spacing: 0.08em; padding: var(--space-md) var(--space-lg); }
+.auth .usercode span + span { border-left: var(--outline) solid var(--ink); }
+.auth dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-xs) var(--space-lg); margin: 0 0 var(--space-md); font-size: 14px; }
+.auth dt { font-weight: 700; }
+.auth dd { margin: 0; overflow-wrap: anywhere; }
+.auth .codeinput { font: 700 20px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; min-width: 0; width: 12ch; }
+.auth .err-input { font: var(--text-label); color: var(--text-failed); margin: 0 0 var(--space-md); }

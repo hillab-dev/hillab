@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · HIL Lab</title>
+<link rel="icon" href="/auth/static/logo/favicon.svg" type="image/svg+xml">
+<script src="/auth/static/theme.js"></script>
+<link rel="preload" href="/auth/static/fonts/archivo-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/auth/static/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/auth/static/tokens.css">
+<link rel="stylesheet" href="/auth/static/dashboard.css">
+<link rel="stylesheet" href="/auth/static/auth.css">
+</head>
+<body class="auth">
+<header class="site-header">
+  <a class="brand" href="{{ home }}" aria-label="HIL Lab"><img class="wordmark" src="/auth/static/logo/hillab-wordmark.svg" alt="HIL Lab"></a>
+</header>
+<main>
+  <section class="panel signin">
+    <h1>{{ title }}</h1>
+    {{ body }}
+  </section>
+</main>
+</body>
+</html>

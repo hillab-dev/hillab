@@ -99,15 +99,21 @@ def router(daemon: Any) -> APIRouter:
 
     @r.get("/ui/static/{path:path}")
     def static(path: str) -> FileResponse:
-        target = (STATIC / path).resolve()
-        if not target.is_relative_to(STATIC.resolve()) or not target.is_file():
-            raise HTTPException(404, "no such file")
-        # fonts and the logo change only with a release; script and styles are checked each time
-        cache = "public, max-age=86400" if target.suffix in (".woff2", ".svg") else "no-cache"
-        return FileResponse(
-            target,
-            media_type=TYPES.get(target.suffix, "application/octet-stream"),
-            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": cache},
-        )
+        return static_file(STATIC, path)
 
     return r
+
+
+def static_file(root: Path, path: str) -> FileResponse:
+    """A file under ``root`` (the dashboard's, or the login pages' which share its design
+    files), or 404 for anything else, ``..`` included."""
+    target = (root / path).resolve()
+    if not target.is_relative_to(root.resolve()) or not target.is_file():
+        raise HTTPException(404, "no such file")
+    # fonts and the logo change only with a release; script and styles are checked each time
+    cache = "public, max-age=86400" if target.suffix in (".woff2", ".svg") else "no-cache"
+    return FileResponse(
+        target,
+        media_type=TYPES.get(target.suffix, "application/octet-stream"),
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": cache},
+    )
