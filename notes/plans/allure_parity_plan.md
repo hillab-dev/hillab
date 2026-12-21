@@ -124,6 +124,24 @@ the report breaks: statuses, PR comments, chat and the dashboard all link to
   quarantined in the window.
 - Runs index: filter by project, ref and event.
 
+The charts are the core of R2, since they are most of what Allure's front page is. Each one is
+inline SVG drawn at build time, needs no network, has a data table under it or a fold that
+gives the same numbers, and pairs every status colour with its glyph and word. Use the
+`dataviz` skill for form and colour, inside DESIGN.md's tokens:
+
+- **Status of the newest run**: a single stacked bar or a donut of passed, failed, broken and
+  skipped, with the count beside each. This is Allure's summary pie.
+- **Status trend**: counts per run over the window, stacked, with `main` and other refs kept
+  apart. This is Allure's history trend.
+- **Duration trend**: total and median job duration per run; **duration distribution**: a
+  histogram of job durations in the newest run, with the slowest named.
+- **Retries and flaky trend**: per run, jobs that needed a retry, jobs that passed only on a
+  retry, and flaky jobs.
+- **Causes trend**: the top diagnosis codes per run, as small multiples, not one tangled chart.
+- **Severity and owner**: failing and broken jobs by `severity` label and by `owner`, as bars.
+
+The run page gets the status bar and the duration distribution of its own jobs.
+
 ### R3. Finding a test among hundreds
 
 - Tests page grouped as a tree: project, plan, test, then each variant and target (the board)
