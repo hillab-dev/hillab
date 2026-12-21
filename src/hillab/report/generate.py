@@ -32,7 +32,7 @@ from hillab.records.writer import ResultsTree
 from hillab.report import evidence
 from hillab.report.cases import CasePages
 from hillab.report.history import history_rows, timeline
-from hillab.report.overview import overview, run_charts
+from hillab.report.overview import overview, run_charts, short_ref, stamp
 from hillab.report.summary import (
     TriageLinks,
     case_causes,
@@ -191,6 +191,8 @@ def line_chart(
     else:
         pad = (hi - lo) * 0.15
         lo, hi = lo - pad, hi + pad
+    if min(vals) >= 0:  # a duration or a count: the padding never takes the axis below zero
+        lo = max(lo, 0.0)
     plot_w, plot_h = w - left - right, h - top - bottom
 
     def x_of(i: int) -> float:
@@ -524,7 +526,17 @@ class ReportBuilder:
                 continue
             if self.only is None or self.project(run.repo) == self.only:
                 runs.append(run)
-        self.write("runs.html", "runs.html.j2", title="Runs", runs=runs)
+        self.write(
+            "runs.html",
+            "runs.html.j2",
+            title="Runs",
+            runs=runs,
+            # the policy project, as on the overview and in --project; a run's own project
+            # field is its plan's name
+            projects={r.run_id: self.project(r.repo) for r in runs},
+            stamp=stamp,
+            short_ref=short_ref,
+        )
         test_pages = self.build_tests()
         self.write(
             "index.html", "index.html.j2", title="Overview", **overview(self, runs, test_pages)
@@ -749,7 +761,12 @@ class ReportBuilder:
             )
             drawn = [c["href"].removeprefix(attach_root) for c in test_traces]
             shown = evidence.page_evidence(self.out, folder, latest, attach_root, drawn)
-        if len(native) >= 2:
+        passes = [
+            {"run_id": r["run_id"], "commit": r["commit"], "ms": r["duration_ms"]}
+            for r in reversed(native)
+            if r["status"] == "passed" and r["duration_ms"] is not None
+        ]
+        if len(passes) >= 2:  # one pass is a dot on an empty axis, not a trend
             charts.insert(
                 0,
                 line_chart(
@@ -757,11 +774,7 @@ class ReportBuilder:
                     if len(native) < len(newest)
                     else "Duration (final attempt)",
                     "duration",
-                    [
-                        {"run_id": r["run_id"], "commit": r["commit"], "ms": r["duration_ms"]}
-                        for r in reversed(native)
-                        if r["status"] == "passed"
-                    ],
+                    passes,
                     "ms",
                     lambda v: f"{v / 1000:.4g} s",
                 ),

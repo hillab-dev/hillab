@@ -143,7 +143,12 @@ def stacked_columns(
             x, anchor = left + (slot - bar) / 2, "start"
         elif n > 1 and i == n - 1:
             x, anchor = left + slot * i + (slot + bar) / 2, "end"
-        labels.append({"x": _r(x), "label": columns[i].get("label", ""), "anchor": anchor})
+        text = columns[i].get("label", "")
+        if labels and labels[-1]["label"] == text:
+            if i == n - 1:  # the same day twice: keep it under the newest column
+                labels[-1] = {"x": _r(x), "label": text, "anchor": anchor}
+            continue
+        labels.append({"x": _r(x), "label": text, "anchor": anchor})
     return {
         "w": w,
         "h": h,

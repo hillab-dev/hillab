@@ -34,7 +34,7 @@
 
 <h2>Gates</h2>
 <div class="card"><table><tr><th>Gate</th><th>Result</th><th>Details</th></tr>
-{% for g in run.gates %}<tr><td>{{ g.id }}</td><td>{{ status(g.result) }}</td><td>{% for d in g.details %}<div>{{ d }}</div>{% endfor %}{% for n in g.notes %}<div class="muted">{{ n }}</div>{% endfor %}</td></tr>{% endfor %}
+{% for g in run.gates %}<tr><td>{{ g.id }}</td><td>{{ status(g.result) }}</td><td>{% for d in g.details %}<div>{{ d }}</div>{% endfor %}{% for n in g.notes %}<div class="muted">{{ n }}</div>{% endfor %}</td></tr>{% else %}<tr><td colspan="3" class="muted">No gate was judged on this run.</td></tr>{% endfor %}
 </table></div>
 
 {% if categories %}<h2>Failures by cause</h2>

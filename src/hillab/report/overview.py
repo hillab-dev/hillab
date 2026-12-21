@@ -69,7 +69,7 @@ def _day(s: str | None) -> str:
     return dt.astimezone().strftime("%b %d") if dt else ""
 
 
-def _stamp(s: str | None) -> str:
+def stamp(s: str | None) -> str:
     dt = _when(s)
     return dt.astimezone().strftime("%b %d %H:%M") if dt else ""
 
@@ -168,7 +168,7 @@ def _column(r: RunRecord, counts: dict[str, int]) -> dict[str, Any]:
         "counts": counts,
         "label": _day(r.started_at),
         "href": f"runs/{r.run_id}.html",
-        "tip": f"{_stamp(r.started_at)} · {ref} · {(r.commit or '')[:10]}: {counts_text(counts)}",
+        "tip": f"{stamp(r.started_at)} · {ref} · {(r.commit or '')[:10]}: {counts_text(counts)}",
     }
 
 
@@ -186,14 +186,14 @@ def status_trend(runs: Sequence[RunRecord], depth: int, watched: list[str]) -> l
         cols = [_column(r, status_counts(tests_of(r))) for r in reversed(chosen)]
         if len({_day(r.started_at) for r in chosen}) == 1:  # one day: the axis says the time
             for c, r in zip(cols, reversed(chosen), strict=True):
-                c["label"] = _stamp(r.started_at).rpartition(" ")[2]
+                c["label"] = stamp(r.started_at).rpartition(" ")[2]
         groups.append(
             {
                 "key": key,
                 "title": title,
                 "chart": charts.stacked_columns(cols),
                 "rows": [
-                    {"run_id": r.run_id, "when": _stamp(r.started_at), "ref": short_ref(r.ref), **c}
+                    {"run_id": r.run_id, "when": stamp(r.started_at), "ref": short_ref(r.ref), **c}
                     for r, c in zip(reversed(chosen), cols, strict=True)
                 ],
             }
@@ -221,7 +221,7 @@ def latest_by_branch(
                 "ref": ref,
                 "counts": counts,
                 "bar": charts.segmented(counts, w=120, h=8) if any(counts.values()) else None,
-                "when": _stamp(r.started_at),
+                "when": stamp(r.started_at),
             }
         )
     return rows, max(0, len(keys) - LATEST_ROWS)
@@ -241,7 +241,7 @@ def causes(b: ReportBuilder, window: Sequence[RunRecord]) -> dict[str, Any]:
     ranked = sorted(per.items(), key=lambda kv: (-sum(kv[1]), kv[0]))
     shown = ranked[:MAX_CAUSES]
     hi = max((max(v) for _, v in shown), default=0)
-    labels = [f"{_stamp(r.started_at)} · {r.run_id[-8:]}" for r in order]
+    labels = [f"{stamp(r.started_at)} · {r.run_id[-8:]}" for r in order]
     rows = []
     for code, counts in shown:
         tips = [f"{lab}: {n}" for lab, n in zip(labels, counts, strict=True)]
@@ -258,7 +258,7 @@ def causes(b: ReportBuilder, window: Sequence[RunRecord]) -> dict[str, Any]:
     return {
         "rows": rows,
         "more": [{"code": c, "total": sum(v)} for c, v in ranked[MAX_CAUSES:]],
-        "runs": [{"run_id": r.run_id, "when": _stamp(r.started_at)} for r in order],
+        "runs": [{"run_id": r.run_id, "when": stamp(r.started_at)} for r in order],
         "hi": hi,
     }
 
@@ -286,7 +286,7 @@ def newly_failing(
                 "page": test_pages.get((project, "test", test, variant, target)),
                 "run_id": js[0]["run_id"],
                 "passed_run": js[1]["run_id"],
-                "when": _stamp(js[0]["started_at"]),
+                "when": stamp(js[0]["started_at"]),
             }
         )
     out.sort(key=lambda r: (r["run_id"], r["label"]), reverse=True)
@@ -347,7 +347,7 @@ def stations(b: ReportBuilder, since: str | None) -> list[dict[str, Any]]:
             "page": f"stations/{slug(sid)}.html",
             "suspect": s["suspect"],
             "quarantined": s["quarantined"],
-            "when": _stamp(s["last"]),
+            "when": stamp(s["last"]),
             "at": s["last"],
             "state": (now.get(sid) or {}).get("state") or "ready",
         }
@@ -408,7 +408,7 @@ def overview(
         newest_ctx = {
             "run": newest,
             "ref": short_ref(newest.ref),
-            "when": _stamp(newest.started_at),
+            "when": stamp(newest.started_at),
             "counts": counts,
             "bar": charts.segmented(counts),
             "durations": distribution(
@@ -422,13 +422,18 @@ def overview(
         native = finals.native(tests_of(r))
         ds = [d for j in native if (d := finals.duration.get(j.job_id)) is not None]
         start, end = _when(r.started_at), _when(r.finished_at)
-        wall = (end - start).total_seconds() * 1000 if start and end else None
+        # an imported run's start and finish are when its files came in, not a run time
+        wall = (
+            (end - start).total_seconds() * 1000
+            if start and end and r.trigger != "import"
+            else None
+        )
         median = statistics.median(ds) if ds else None
         per_run.append(
             {
                 "run_id": r.run_id,
                 "commit": r.commit,
-                "when": _stamp(r.started_at),
+                "when": stamp(r.started_at),
                 "wall_ms": wall,
                 "median_ms": median,
                 "wall": fmt_ms(wall),
