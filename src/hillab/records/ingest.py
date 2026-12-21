@@ -45,6 +45,7 @@ def upsert_run(c: Connection, run: RunRecord) -> None:
         "started_at": run.started_at,
         "finished_at": run.finished_at,
         "baseline_run": run.baseline_run,
+        "ci_url": run.ci_url,
     }
     c.execute(delete(run_t).where(run_t.c.id == run.run_id))
     c.execute(insert(run_t).values(**row))

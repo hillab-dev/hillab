@@ -64,6 +64,18 @@ table.points tr:hover > td { background: transparent; }
 .counts b { font: var(--text-headline); font-stretch: var(--display-stretch); }
 .counts b.mono { font: 400 20px/1.2 var(--font-mono); }
 .card > .counts + div, .card > .counts { margin-top: var(--space-sm); }
+.card > .counts:first-child { margin-top: 0; }
+td a.ci { font: var(--text-label); margin-left: var(--space-xs); }
+
+/* "Built and ran with": the run's provenance, folded under its counts. Supporting facts, so
+   label type, ink only, and nothing open until asked for */
+details.built { margin-top: var(--space-md); border-top: var(--hairline) solid var(--rule); padding-top: var(--space-xs); }
+details.built > summary .mono { color: var(--ink); }
+table.facts { width: auto; margin: var(--space-sm) 0 var(--space-xs); background: transparent; }
+table.facts th { font: var(--text-label); color: var(--ink-muted); border-bottom: 0; padding: var(--space-xs) var(--space-lg) var(--space-xs) 0; white-space: nowrap; }
+table.facts td { border-bottom: 0; padding: var(--space-xs) 0; overflow-wrap: anywhere; }
+table.facts tr:hover > td { background: transparent; }
+table.facts pre.evidence { max-height: 24em; overflow: auto; }
 
 /* Tags: glyph then word; one meaning per tape, the same as the dashboard */
 .tag { display: inline-flex; align-items: center; gap: 6px; font: var(--text-label); padding: 3px 9px 3px 7px; border: var(--outline) solid transparent;

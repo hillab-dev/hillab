@@ -243,6 +243,7 @@ class Daemon:
                 trust=body.get("trust") or "trusted",
                 pr=body.get("pr"),
                 author=body.get("author"),
+                ci_url=body.get("ci_url"),
             )
         )
         self.state.enqueue(

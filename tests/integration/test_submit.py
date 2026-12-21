@@ -42,7 +42,10 @@ def repo(project: Path) -> Path:
 @pytest.fixture
 def coordinator(home, fake_lab, repo, monkeypatch):
     """A daemon listening on TCP, the repo configured; yields its URL."""
-    for k in ("GITHUB_REPOSITORY", "GITHUB_SERVER_URL", "GITHUB_REF", "GITHUB_SHA"):
+    for k in (
+        *("GITHUB_REPOSITORY", "GITHUB_SERVER_URL", "GITHUB_REF", "GITHUB_SHA"),
+        *("GITHUB_ACTIONS", "GITHUB_RUN_ID", "GITLAB_CI", "CI_JOB_URL", "HILLAB_CI_URL"),
+    ):
         monkeypatch.delenv(k, raising=False)
     port = free_port()
     cfg = Config(repos=[RepoConfig(url=str(repo))], api=ApiConfig(listen=f"127.0.0.1:{port}"))
@@ -249,12 +252,94 @@ def test_falls_back_to_post_runs_on_an_older_coordinator(home, fake_lab, repo, m
     cfg = Config(repos=[RepoConfig(url=str(repo))], api=ApiConfig(listen=f"127.0.0.1:{port}"))
     d = Daemon(home, cfg, fake_lab, poll=False)
     d.start()
+    monkeypatch.setenv("HILLAB_CI_URL", "https://ci.example.test/job/7")  # POST /runs has none
     try:
         r = submit(f"http://127.0.0.1:{port}", "--repo", str(repo), "--only", "host", "--json")
         assert r.exit_code == 0, r.output
         data = json.loads(r.stdout)["data"]
         run = ResultsTree(home.results).read_run(data["run_id"])
         assert (run.event, run.trigger, run.outcome) == ("manual", "api", "passed")
+        assert run.ci_url is None
+    finally:
+        d.stop()
+
+
+def test_the_run_links_back_to_the_ci_job(coordinator, token, repo, home, monkeypatch):
+    """The CI job's URL goes with the run: on its record, in the index, in --json."""
+    from hillab.records.index import Index
+
+    job = "https://github.com/acme/fw/actions/runs/42/attempts/2"
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "acme/fw")
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
+    r = submit(url_of(coordinator), "--repo", str(repo), "--only", "host", "--json")
+    assert r.exit_code == 0, r.output
+    data = json.loads(r.stdout)["data"]
+    assert data["ci_url"] == job
+    assert ResultsTree(home.results).read_run(data["run_id"]).ci_url == job
+    rows = Index(home.index_location).runs()
+    assert [row["ci_url"] for row in rows if row["id"] == data["run_id"]] == [job]
+
+
+def test_a_ci_url_that_isnt_a_plain_link_is_refused_or_dropped(
+    coordinator, token, repo, home, monkeypatch
+):
+    api = TestClient(create_app(coordinator, tcp=True))
+    for bad in (
+        "javascript:alert(1)",
+        'https://x.test/"><script>alert(1)</script>',
+        "https://x.test/a b",
+        "ftp://x.test/job",
+        "https:///nohost",
+    ):
+        res = api.post(
+            "/submit",
+            json={"repo": str(repo), "ci_url": bad},
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 422, (bad, res.text)
+    # the CLI warns and submits without it
+    monkeypatch.setenv("HILLAB_CI_URL", "javascript:alert(1)")
+    r = submit(url_of(coordinator), "--repo", str(repo), "--only", "host", "--json")
+    assert r.exit_code == 0, r.output
+    assert "won't link to its CI job" in r.stderr
+    data = json.loads(r.stdout)["data"]
+    assert "ci_url" not in data
+    assert ResultsTree(home.results).read_run(data["run_id"]).ci_url is None
+
+
+def test_a_coordinator_that_doesnt_know_ci_url_still_takes_the_run(
+    home, fake_lab, repo, monkeypatch
+):
+    """A coordinator from before runs linked to their CI job refuses the field (422): the CLI
+    submits again without it."""
+    from pydantic import BaseModel, ConfigDict, Field
+
+    from hillab.api.models import FiltersIn
+
+    class Before(BaseModel):  # SubmitIn as it was
+        model_config = ConfigDict(extra="forbid")
+        repo: str
+        ref: str | None = None
+        commit: str | None = None
+        plan: str | None = None
+        filters: FiltersIn = Field(default_factory=FiltersIn)
+        ci_url: None = Field(None, exclude=True)
+
+    monkeypatch.setattr(submit_routes, "SubmitIn", Before)
+    _, secret = TokenRegistry(home.tokens).create("ci", ["submit", "read"])
+    monkeypatch.setenv("HILLAB_TOKEN", secret)
+    monkeypatch.setenv("HILLAB_CI_URL", "https://ci.example.test/job/7")
+    port = free_port()
+    cfg = Config(repos=[RepoConfig(url=str(repo))], api=ApiConfig(listen=f"127.0.0.1:{port}"))
+    d = Daemon(home, cfg, fake_lab, poll=False)
+    d.start()
+    try:
+        r = submit(f"http://127.0.0.1:{port}", "--repo", str(repo), "--only", "host", "--json")
+        assert r.exit_code == 0, r.output
+        data = json.loads(r.stdout)["data"]
+        assert ResultsTree(home.results).read_run(data["run_id"]).ci_url is None
     finally:
         d.stop()
 

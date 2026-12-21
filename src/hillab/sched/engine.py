@@ -260,6 +260,7 @@ class Engine:
             pr=req.pr,
             author=req.author,
             approval=req.approval,
+            ci_url=req.ci_url,
             baseline_run=req.baseline_run,
             partial=partial_filters(req.filters),
         )

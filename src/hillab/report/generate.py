@@ -39,6 +39,7 @@ from hillab.report.summary import categories as run_categories
 from hillab.report.summary import sizes as run_sizes
 from hillab.report.trace import traces
 from hillab.sched.state import SchedState
+from hillab.util.ci import ci_label, ci_parts
 from hillab.util.quantity import parse_unit
 from hillab.util.timefmt import iso
 
@@ -302,6 +303,8 @@ class ReportBuilder:
             bounds=fmt_bounds,
             slug=slug,
             glyph=glyph,
+            ci_label=ci_label,
+            ci_parts=ci_parts,
             generated=iso(),
             version=__version__,
             lab_pages=project is None,  # the stations and equipment pages: the whole lab's
@@ -550,6 +553,7 @@ class ReportBuilder:
                     else None,
                 }
             )
+        built = self.built_with(run)
         sizes = [
             {
                 "label": s.label,
@@ -570,7 +574,48 @@ class ReportBuilder:
             categories=run_categories(run, self.links),
             sizes=sizes,
             traces=run_traces,
+            built=built,
         )
+
+    def built_with(self, run: RunRecord) -> dict[str, Any] | None:
+        """What the run's "Built and ran with" card shows: its provenance as recorded, and the
+        stations and agents its jobs' last attempts used. None when there is nothing to show."""
+        try:
+            prov = self.tree.read_provenance(run.run_id)
+        except (OSError, ValueError):
+            prov = None
+        stations = sorted({j.station_id for j in run.jobs if j.station_id})
+        agents: set[str] = set()
+        for j in run.jobs:
+            if j.attempts:
+                try:
+                    rec = self.latest_record(run.run_id, j.job_id)
+                except (OSError, ValueError):
+                    continue
+                for key in ("agent", "worker"):
+                    if rec is not None and isinstance(rec.environment.get(key), str):
+                        agents.add(rec.environment[key])
+        if prov is None and not stations and not agents:
+            return None
+        envs = sorted((prov.environments if prov else {}).values(), key=lambda e: (e.kind, e.key))
+        summary = [
+            *([(prov.commit or "")[:10]] if prov and prov.commit else []),
+            *([prov.toolchain] if prov and prov.toolchain else []),
+            *(f"{e.kind} {e.wanted}" if e.wanted else e.kind for e in envs),
+            *([f"{len(stations)} station{'s' * (len(stations) != 1)}"] if stations else []),
+            *([f"{len(agents)} agent{'s' * (len(agents) != 1)}"] if agents else []),
+        ]
+        return {
+            "prov": prov,
+            "environments": envs,
+            "flags": {b: f for b, f in (prov.build_flags if prov else {}).items() if f},
+            "stations": [
+                {"id": s, "page": f"stations/{slug(s)}.html" if self.only is None else None}
+                for s in stations
+            ],
+            "agents": sorted(agents),
+            "summary": summary,
+        }
 
     def build_tests(self) -> dict[tuple[Any, ...], str]:
         """A page per test series: (project, test, variant, target), the project being the

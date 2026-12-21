@@ -44,7 +44,7 @@ def stored(path) -> str | None:
 
 def test_a_fresh_index_is_current(index_location):
     idx = Index(index_location)
-    assert CURRENT == 4
+    assert CURRENT == 5
     assert schema_version(idx.engine) == CURRENT
     have = sa_inspect(idx.engine)
     assert "project" in {c["name"] for c in have.get_columns("queue")}
@@ -141,6 +141,8 @@ def test_a_v2_index_is_migrated_on_either_backend(index_location):
     assert "scope" in {c["name"] for c in have.get_columns("diagnosis")}
     if have.has_table("case"):
         assert "ix_case_path" in {ix["name"] for ix in have.get_indexes("case")}
+    # step 5: the CI job a submitted run came from
+    assert "ci_url" in {c["name"] for c in have.get_columns("run")}
 
 
 def test_a_version_1_index_is_migrated_on_either_backend(index_location):

@@ -50,6 +50,7 @@ run_t = Table(
     Column("started_at", String, index=True),
     Column("finished_at", String),
     Column("baseline_run", String),
+    Column("ci_url", Text),  # the CI job that started it (hillab submit)
     SAIndex("ix_run_repo", "repo"),
 )
 
