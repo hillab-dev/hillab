@@ -6,6 +6,16 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Added
 
+- `hillab import junit`: JUnit XML from your own CI goes into HIL Lab's history, flaky
+  detection, report and gates without moving the tests. Each `<testsuite>` becomes a job and
+  each `<testcase>` a case; `<error>` is `broken` with the diagnosis `imported_error`. The
+  suites' output and files a case names (`[[ATTACHMENT|path]]`, an `attachment` property) come
+  in as attachments. A CI matrix shares one run with `--run-key`, and `--close` judges its
+  gate; a coordinator closes a run after `imports.close_after` (2h) without a new file.
+  Imported runs have `trigger: import`, no station and no retries, never count toward station
+  health, and are marked `imported` in the report and on the dashboard. `POST /imports/junit`
+  takes the `submit` scope. A guide, "Bring results from your CI", and a section on moving from
+  Allure.
 - `hillab submit` in a GitLab CI job takes the repo, ref and commit from GitLab's variables
   (`CI_PROJECT_URL`, `CI_COMMIT_TAG` or `CI_COMMIT_BRANCH`, `CI_COMMIT_SHA`; a merge request's
   head ref and commit in a merge request pipeline), like it does in GitHub Actions. Before, it
@@ -35,6 +45,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- The `command` runner's JUnit reader, now shared with `hillab import junit`: a nested
+  `<testsuite>` is a group of cases instead of being flattened, a Twister case whose name
+  already starts with its class isn't prefixed twice (`kernel.common.errno`, not
+  `kernel.common.kernel.common.errno`), and a failure's message carries its text (the
+  traceback) after the one-line message. Case paths of such results change once.
 - The Shelly example's `power.shelly` and `meter.shelly` drivers are `proven`: they have run on
   a Shelly Plug US Gen4, locally and through an agent.
 - The docs, README and website name the CLI `hil`, an alias for `hillab`. Each page says so once,

@@ -73,6 +73,7 @@ plugins:                       # plug-ins from other packages, each under its na
 | [`audit`](#audit) | The audit log | [the audit log](audit-log.md) |
 | [`scheduling`](#scheduling) | Fair share between projects | [labs and fair share](labs.md#fair-share) |
 | [`store`](#store) | The PostgreSQL pool and the records' mirror | [storage and backups](storage.md) |
+| [`imports`](#imports) | When an imported run closes by itself | [bring results from your CI](import-results.md#one-run-for-the-whole-matrix) |
 | [`plugins`](#plugins) | Settings of plug-ins from other packages | [writing plug-ins](writing-plugins.md#settings) |
 
 ### `schema_version`
@@ -360,6 +361,12 @@ A list. Each entry is one secret and its binding.
 | `interval` | `1m` | How often finished runs are uploaded |
 | `history_interval` | `5m` | How often station histories and the audit log are uploaded |
 | `options` | `{}` | A plug-in backend's own settings |
+
+### `imports`
+
+| Key | Default | |
+| --- | --- | --- |
+| `close_after` | `2h` | An imported run that no file has come to for this long is closed and its gate judged. `null`: only `--close` closes it |
 
 ### `plugins`
 
