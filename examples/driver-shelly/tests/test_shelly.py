@@ -36,7 +36,7 @@ def test_installed_drivers_register_under_their_slots():
     assert found[("power", "shelly")].cls is ShellyPower
     assert found[("meter", "shelly")].cls is ShellyMeter
     assert found[("power", "shelly")].source.startswith("hillab-shelly ")
-    assert found[("power", "shelly")].maturity == "experimental"
+    assert found[("power", "shelly")].maturity == "proven"
 
 
 def test_power_switches_the_plug_and_cycles_it(plug):

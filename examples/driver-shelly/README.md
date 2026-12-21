@@ -72,5 +72,5 @@ uv run --no-sync pytest examples/driver-shelly/tests
 ```
 
 They run against a simulated plug (`tests/simplug.py`), on their own, through a station,
-and through an agent. Both drivers are `experimental` until they have run on a real plug on
-the reference bench.
+and through an agent. Both drivers are `proven`: they have run on a Shelly Plug US Gen4 (Gen2+
+RPC), locally and through an agent.

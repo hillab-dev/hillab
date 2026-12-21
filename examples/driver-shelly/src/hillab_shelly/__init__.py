@@ -150,8 +150,7 @@ class ShellyPower:
 
     slot = "power"
     name = "shelly"
-    maturity = "experimental"
-    experimental_because = "tested against a simulated plug only"
+    maturity = "proven"  # on a Shelly Plug US Gen4, locally and through an agent
     diagnoses = DIAGNOSES
     equipment = staticmethod(_equipment)
 
@@ -227,8 +226,7 @@ class ShellyMeter:
 
     slot = "meter"
     name = "shelly"
-    maturity = "experimental"
-    experimental_because = "tested against a simulated plug only"
+    maturity = "proven"  # on a Shelly Plug US Gen4, locally and through an agent
     diagnoses = DIAGNOSES
     equipment = staticmethod(_equipment)
     max_rate_hz = 2.0
