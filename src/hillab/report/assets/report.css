@@ -199,6 +199,8 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 .card:has(> table:only-child) { padding: 0; }
 .card > table:only-child { margin: 0; width: 100%; }
 td.num { white-space: nowrap; }
+td.num > .muted { white-space: normal; }  /* a note under a number wraps; the number doesn't */
+a.id { white-space: nowrap; }  /* bench/nrf52-1 never breaks at its hyphen */
 /* -- end wide tables -- */
 
 /* ---------------------------------------------------------------- Tests page (tests.html)

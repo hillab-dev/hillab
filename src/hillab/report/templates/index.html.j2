@@ -73,9 +73,9 @@
 {% if stations is not none %}<div class="card">
   <h3>Stations</h3>
   {% if stations %}<table class="list"><tr><th>Station</th><th>Went</th><th>Now</th></tr>
-  {% for s in stations %}<tr><td><a class="mono" href="{{ s.page }}">{{ s.id }}</a><div class="muted">last {{ s.when }}</div></td><td>{% if s.quarantined %}quarantined {{ times(s.quarantined) }}{% endif %}{% if s.quarantined and s.suspect %}, {% endif %}{% if s.suspect %}suspect {{ times(s.suspect) }}{% endif %}</td><td>{{ state(s.state) }}</td></tr>{% endfor %}
-  </table>{% else %}<p class="muted">No station went suspect or quarantined since {{ w.from }}{% if agents %} through trouble of its own{% endif %}.</p>{% endif %}
-  {% if agents %}<p class="muted">Stations that went suspect only because their agent was away are counted under Agents.</p>{% endif %}
+  {% for s in stations %}<tr><td><a class="mono id" href="{{ s.page }}">{{ s.id }}</a><div class="muted">last {{ s.when }}</div></td><td>{% if s.quarantined %}quarantined {{ times(s.quarantined) }}{% endif %}{% if s.quarantined and s.suspect %}, {% endif %}{% if s.suspect %}suspect {{ times(s.suspect) }}{% endif %}</td><td>{{ state(s.state) }}</td></tr>{% endfor %}
+  </table>{% if agents %}<p class="muted">Stations that went suspect only because their agent was away are counted under Agents.</p>{% endif %}
+  {% else %}<p class="muted">No station went suspect or quarantined since {{ w.from }}{% if agents %} through trouble of its own; those whose agent was away are counted under Agents{% endif %}.</p>{% endif %}
 </div>{% endif %}
 {% if agents %}<div class="card">
   <h3>Agents</h3>
