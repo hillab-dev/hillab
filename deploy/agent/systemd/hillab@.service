@@ -1,0 +1,30 @@
+# An HIL Lab agent or worker as a systemd user service, one instance per environment file:
+# hillab@agent reads ~/.config/hillab/agent.env, hillab@worker reads worker.env. See
+# deploy/agent/hillab.env.example for what goes in it. For the coordinator, see
+# deploy/systemd/hillab.service.
+#
+#   mkdir -p ~/.config/systemd/user ~/.config/hillab
+#   install -m 0644 hillab@.service ~/.config/systemd/user/
+#   install -m 0600 hillab.env.example ~/.config/hillab/agent.env   # then edit it
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now hillab@agent
+#   sudo loginctl enable-linger "$USER"     # start at boot, without a login
+#   journalctl --user-unit hillab@agent -f
+
+[Unit]
+Description=HIL Lab %i
+Documentation=https://hillab.run/docs/level-3-desk-bench/#keep-it-running
+After=network-online.target
+
+[Service]
+# where `uv tool install hillab` puts it; the environment file may set its own PATH
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=%h/.config/hillab/%i.env
+ExecStart=%h/.local/bin/hillab $HILLAB_ARGS
+Restart=always
+RestartSec=10s
+# SIGTERM: a running attempt finishes its station teardown first
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

@@ -330,129 +330,91 @@ and a person don't fight over a board.
 
 ## Keep it running
 
-A bench host that you reboot, or that you log out of, needs its daemon or agent to start by
-itself. Use your system's service manager.
+A bench host that you reboot, or that you log out of, needs its agent to start by itself. HIL
+Lab ships a service file for each system in
+[`deploy/agent/`](https://github.com/hillab-dev/hillab/tree/main/deploy/agent). They all
+read one environment file per service, the same on every system: the agent's token and the
+command after `hillab`. The same files run an agent or a worker; only `HILLAB_ARGS` differs.
+
+```sh title="deploy/agent/hillab.env.example"
+--8<-- "deploy/agent/hillab.env.example"
+```
 
 === "Raspberry Pi"
 
-    Use a systemd user unit, with lingering so it starts at boot without a login. For the
-    daemon, the unit in
-    [Run the daemon as a service](bench-guide.md#run-the-daemon-as-a-service) is the reference:
-    `ExecStart=%h/.local/bin/hillab daemon`, its `PATH` and its `Environment=` lines for
-    ZEPHYR_BASE and the SDK, and `sudo loginctl enable-linger $USER`.
+    A systemd user unit, with lingering so it starts at boot without a login. It's a template:
+    `hillab@agent` reads `~/.config/hillab/agent.env`, and `hillab@worker` reads `worker.env`.
 
-    No agent unit ships with HIL Lab. An agent unit adapted from the daemon's, with the token
-    in an `EnvironmentFile`, would look like this. Not yet verified: run it on a real host,
-    because nothing runs it today.
-
-    ```ini
-    # ~/.config/systemd/user/hillab-agent.service
-    [Unit]
-    Description=HIL Lab agent
-    After=network-online.target
-
-    [Service]
-    # HILLAB_AGENT_TOKEN=...  one line, mode 0600
-    EnvironmentFile=%h/.config/hillab/agent.env
-    # nrfutil, JLink and west must be on this PATH; the unit doesn't read your shell profile
-    Environment=PATH=%h/.local/bin:%h/zephyrproject/.venv/bin:/usr/local/bin:/usr/bin:/bin
-    ExecStart=%h/.local/bin/hillab agent -i %h/bench/lab --coordinator http://ci-host:8470
-    Restart=on-failure
-    TimeoutStopSec=60
-
-    [Install]
-    WantedBy=default.target
+    ```ini title="deploy/agent/systemd/hillab@.service"
+    --8<-- "deploy/agent/systemd/hillab@.service"
     ```
 
-    ```sh
-    systemctl --user daemon-reload
-    systemctl --user enable --now hillab-agent
-    sudo loginctl enable-linger $USER
-    journalctl --user-unit hillab-agent -f
-    ```
+    This unit ran in an Ubuntu 24.04 container with systemd, hillab 0.18.1 and lingering on, as
+    `hillab@daemon` (`HILLAB_ARGS=daemon`) and `hillab@worker` side by side. The worker
+    registered; after `kill -9`, systemd started it again 10 seconds later and it registered
+    again. After a restart of the container with nobody logged in, both came back and the worker
+    registered. `systemctl --user stop` keeps it stopped. Not yet verified: on a Pi, and as an
+    agent with real boards.
+
+    The daemon on a bench host can be the same template, `hillab@daemon`, or the unit in
+    [Run the daemon as a service](bench-guide.md#run-the-daemon-as-a-service), which also sets
+    ZEPHYR_BASE and the SDK for builds.
 
 === "Linux mini PC"
 
-    The same as the Raspberry Pi tab: a systemd user unit, and `loginctl enable-linger`. A bench
-    of boards only is a user unit's job. A coordinator with no boards, that serves its
-    stations through agents and runs jobs on workers, can run as a hardened system unit or a
-    container instead. See [Deploying a coordinator](deploying.md).
+    The same as the Raspberry Pi tab: the `hillab@.service` user unit, and `loginctl
+    enable-linger`. A bench of boards only is a user unit's job. A coordinator with no boards,
+    that serves its stations through agents and runs jobs on workers, can run as a hardened
+    system unit or a container instead. See [Deploying a coordinator](deploying.md).
 
 === "Mac mini"
 
-    HIL Lab ships no launchd file. A launchd user agent that starts at login is the natural fit,
-    and `caffeinate` in front keeps the Mac awake while it runs. The files below were loaded on an
-    Apple-silicon MacBook (macOS 27) against a coordinator on the same machine, with fake
-    stations. They haven't run on a Mac mini or with a real board.
+    A launchd user agent, which starts when you log in. `caffeinate -s` in front keeps the Mac
+    awake while it runs. `run-hillab.sh` reads the environment file, because launchd doesn't
+    read your shell profile:
 
-    `~/bench/run-agent.sh`, mode 0700, with the token in a file only you can read:
-
-    ```sh
-    #!/bin/sh
-    # nrfutil, JLink and west must be on this PATH; launchd doesn't read your shell profile
-    export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
-    export HILLAB_AGENT_TOKEN="$(cat "$HOME/bench/agent.token")"
-    exec "$HOME/.local/bin/hillab" agent -i "$HOME/bench/lab" --coordinator http://ci-host:8470
+    ```sh title="deploy/agent/launchd/run-hillab.sh"
+    --8<-- "deploy/agent/launchd/run-hillab.sh"
     ```
 
-    `~/Library/LaunchAgents/local.hillab.agent.plist` (the `Label` is yours to choose; replace
-    `YOU`):
-
-    ```xml
-    <?xml version="1.0" encoding="UTF-8"?>
-    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-    <plist version="1.0">
-    <dict>
-        <key>Label</key>
-        <string>local.hillab.agent</string>
-        <key>ProgramArguments</key>
-        <array>
-            <string>/usr/bin/caffeinate</string>
-            <string>-s</string>
-            <string>/Users/YOU/bench/run-agent.sh</string>
-        </array>
-        <key>RunAtLoad</key>
-        <true/>
-        <key>KeepAlive</key>
-        <true/>
-        <key>ThrottleInterval</key>
-        <integer>10</integer>
-        <key>StandardOutPath</key>
-        <string>/Users/YOU/bench/agent.log</string>
-        <key>StandardErrorPath</key>
-        <string>/Users/YOU/bench/agent.log</string>
-    </dict>
-    </plist>
+    ```xml title="deploy/agent/launchd/local.hillab.agent.plist"
+    --8<-- "deploy/agent/launchd/local.hillab.agent.plist"
     ```
 
-    ```sh
-    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.hillab.agent.plist
-    ```
+    On an Apple-silicon MacBook (macOS 27), with a coordinator on the same machine: `plutil
+    -lint` accepts the plist, `launchctl bootstrap` loaded it, and the worker it ran registered.
+    `caffeinate` runs the script as launchd's own process, so after a `kill -9` of `hillab`,
+    launchd started it again a second later and it registered again (`ThrottleInterval` keeps
+    restarts at least 10 seconds apart). An earlier version of this recipe showed that `caffeinate
+    -s` holds a system-sleep assertion only on AC power, which a Mac mini always has.
 
-    `plutil -lint` accepts the file, and `launchctl bootstrap` loaded it. The agent registered
-    with the coordinator, and after the agent process was killed, launchd started it again
-    within the 10 s throttle and it registered again. `caffeinate -s` held a system-sleep
-    assertion on the agent's behalf. That assertion only holds on AC power, which a Mac mini
-    always has.
+    They also ran an agent with a real board, on an Intel Mac with macOS 13: an ESP32-S3 DevKitC
+    behind a VIA VL817 hub, leased from the coordinator. The agent registered with its station,
+    `caffeinate` held `PreventSystemSleep` on its behalf, a power cycle through `uhubctl` and the
+    serial console worked (the board's ROM printed `rst:0x1 (POWERON)`), and after a `kill -9`
+    launchd started it again a second later.
 
-    A launchd user agent runs while you are logged in, so after a reboot the agent starts when
-    you log in, not before. Not yet verified: that the agent stays connected through a long idle
-    stretch, and a bench host that logs in automatically after a power cut.
+    After a reboot the agent starts when you log in, not before. Not yet verified: on a Mac mini,
+    through a long idle stretch, and on a host that logs in by itself after a power cut.
 
 === "Windows mini PC"
 
-    Run the agent as a scheduled task that starts at boot, under your own account. The recipe
-    (a folder with `agent.env` and `run-agent.cmd`, then `Register-ScheduledTask` with an S4U
-    principal) is in
-    [Run the agent as a scheduled task](windows.md#run-the-agent-as-a-scheduled-task). It has
-    been run on one laptop with nrfutil, J-Link and esptool.
+    A scheduled task that starts at boot under your own account. Put `run-hillab.cmd`,
+    `install-task.ps1`, `agent.env` (from the example above) and the station files in `lab\`
+    in one folder, such as `%LOCALAPPDATA%\hillab-agent`, then run
+    `powershell -ExecutionPolicy Bypass -File .\install-task.ps1` there. Details are in
+    [Run the agent as a scheduled task](windows.md#run-the-agent-as-a-scheduled-task).
 
-    `run-agent.cmd` runs `hil agent --coordinator https://hillab.example.com --name bench-win
-    --inventory lab` and starts it again 10 seconds after it stops. The agent dials out and
-    listens on nothing, so Windows Firewall needs no rule.
+    ```bat title="deploy/agent/windows/run-hillab.cmd"
+    --8<-- "deploy/agent/windows/run-hillab.cmd"
+    ```
 
-    The scheduled task has run on one laptop only; see the warning in
-    [step 1](#1-set-up-the-host).
+    The agent dials out and listens on nothing, so Windows Firewall needs no rule. These files ran
+    on a Windows 11 laptop with an nRF54L15 DK and an ESP32-C6: the task started `hillab`
+    installed with `uv tool install`, the agent registered with both stations, a reset worked on
+    each and the console from a lease showed each board booting, and after a `kill -9` the script
+    started the agent again 11 seconds later. The task starting at boot, and a mini PC, are
+    covered by the warning in [step 1](#1-set-up-the-host).
 
 ## Keep it awake
 

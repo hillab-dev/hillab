@@ -1,0 +1,2 @@
+# cmd.exe reads labels and goto reliably only with CRLF line endings
+deploy/agent/windows/* text eol=crlf

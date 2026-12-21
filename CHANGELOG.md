@@ -6,6 +6,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Added
 
+- Service files for an agent or a worker, in `deploy/agent/`: a systemd user unit template
+  (`hillab@agent`, `hillab@worker`), a launchd plist with its `run-hillab.sh`, and a Windows
+  scheduled task (`run-hillab.cmd`, `install-task.ps1`). All three read one environment file
+  per service, `HILLAB_AGENT_TOKEN` and `HILLAB_ARGS`, so the same files run an agent or a worker.
 - Shared equipment. HIL Lab knows which hub, hub port or power plug each station sits behind:
   the `uhubctl` driver reports a port's hub and every hub above it, the Shelly example reports
   its plug, and an inventory can name more under `equipment:`. A fault in a piece several

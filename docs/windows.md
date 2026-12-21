@@ -151,49 +151,51 @@ needs nothing but Python, so it runs unchanged on Windows.
 ## Run the agent as a scheduled task
 
 A scheduled task that starts at boot runs the agent under your own account, with no extra
-software. This setup has been tested with nrfutil, J-Link and esptool.
+software. HIL Lab ships the files in
+[`deploy/agent/windows/`](https://github.com/hillab-dev/hillab/tree/main/deploy/agent/windows).
 
 Make a folder for the agent, such as `%LOCALAPPDATA%\hillab-agent`, with the station files in
-`lab\`. Put the agent's token in `agent.env` there, one line that only your account can read:
+`lab\`, and copy `run-hillab.cmd` and `install-task.ps1` into it. Put the agent's settings in
+`agent.env` there, readable only by your account. The format is the same on every system
+([the example](https://github.com/hillab-dev/hillab/blob/main/deploy/agent/hillab.env.example)):
 
 ```bat
 HILLAB_AGENT_TOKEN=...
+HILLAB_ARGS=agent --coordinator https://hillab.example.com --name bench-win --inventory lab
 ```
 
-Beside it, `run-agent.cmd` starts the agent, and starts it again 10 seconds after it stops:
+`run-hillab.cmd` reads `agent.env`, starts `hillab %HILLAB_ARGS%`, and starts it again 10 seconds
+after it stops:
 
-```bat
-@echo off
-cd /d %LOCALAPPDATA%\hillab-agent
-for /f "usebackq tokens=1,* delims==" %%a in ("agent.env") do set "%%a=%%b"
-set "PATH=%LOCALAPPDATA%\Microsoft\WinGet\Links;%PATH%"
-:run
-hil agent --coordinator https://hillab.example.com --name bench-win --inventory lab >> agent.log 2>&1
-powershell -NoProfile -Command Start-Sleep 10
-goto run
+```bat title="deploy/agent/windows/run-hillab.cmd"
+--8<-- "deploy/agent/windows/run-hillab.cmd"
 ```
 
-The `PATH` line is there because a task doesn't read your shell's settings: it adds the folder
-where winget puts `nrfutil`. If you installed with pip or over SSH, write the full path,
-`C:\hillab\venv\Scripts\hillab.exe`, instead of `hillab`.
+Its `PATH` line is there because a task doesn't read your shell's settings: it adds the folder
+where winget puts `nrfutil`. If you installed HIL Lab with pip or over SSH, put its folder on
+`PATH` too, or write the full path, `C:\hillab\venv\Scripts\hillab.exe`, in place of `hillab`.
 
-Then register the task from PowerShell:
+Then register the task, from PowerShell in that folder:
 
 ```powershell
-$dir = "$env:LOCALAPPDATA\hillab-agent"
-$action = New-ScheduledTaskAction -Execute $env:ComSpec -Argument "/c `"$dir\run-agent.cmd`"" -WorkingDirectory $dir
-$trigger = New-ScheduledTaskTrigger -AtStartup
-$settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
-  -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-$principal = New-ScheduledTaskPrincipal -UserId (whoami) -LogonType S4U -RunLevel Limited
-Register-ScheduledTask -TaskName "HIL Lab agent" -Action $action -Trigger $trigger `
-  -Settings $settings -Principal $principal
-Start-ScheduledTask -TaskName "HIL Lab agent"
+powershell -ExecutionPolicy Bypass -File .\install-task.ps1
+```
+
+```powershell title="deploy/agent/windows/install-task.ps1"
+--8<-- "deploy/agent/windows/install-task.ps1"
 ```
 
 `-LogonType S4U` runs the task without storing your password, whether or not you're signed in.
-Use `whoami` for the account: it gives the name Windows expects. The restart settings cover the
-task failing to start; the script's loop covers the agent stopping.
+`whoami` gives the account name Windows expects. The restart settings cover the task failing to
+start; the script's loop covers the agent stopping.
+
+!!! warning "Windows: not yet verified"
+    These files ran on one Windows 11 laptop (25H2), with `hillab` installed by `uv tool install`
+    and found on the user's `PATH` by the S4U task. The agent registered with an nRF54L15 DK
+    and an ESP32-C6, a reset from a leased station worked on each, and after a `kill -9` the
+    script started the agent again 11 seconds later. An earlier version of the task, with the
+    command written into the script, started at boot on the same laptop. Not yet verified: these
+    files starting at boot, and another Windows machine.
 
 Stop the PC from sleeping, or the agent drops its link and the coordinator counts it as lost:
 
