@@ -568,6 +568,7 @@ Body: `SubmitIn`
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `ci_url` | string |  |  | The CI job that submits the run, an http(s) URL; the run links back to it |
 | `commit` | string |  |  | Commit SHA; else the ref's head |
 | `filters` | FiltersIn |  |  |  |
 | `plan` | string |  |  | The plan's path in the repo; must be the one the coordinator's config names |

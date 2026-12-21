@@ -7,7 +7,9 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from hillab.util.ci import check_ci_url
 
 RECORD_SCHEMA_VERSION = "1"
 
@@ -288,6 +290,8 @@ class RunRecord(_Model):
     pr: int | None = None
     author: str | None = None  # the PR's author, for PR runs
     approval: dict[str, str] | None = None  # {by, at} for approved runs
+    # the CI job that started it (hillab submit): a link back to it, checked when it came in
+    ci_url: str | None = None
     # Only some of the event's jobs ran (filters, repro): such a run says nothing about the
     # commit as a whole, so it publishes no statuses, PR comment or chat message.
     partial: bool = False
@@ -305,3 +309,8 @@ class RunRecord(_Model):
     gates: list[GateRecord] = Field(default_factory=list)
     override: dict[str, str] | None = None
     message: str | None = None
+
+    @field_validator("ci_url")
+    @classmethod
+    def _ci_url(cls, v: str | None) -> str | None:
+        return None if v is None else check_ci_url(v)

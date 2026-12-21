@@ -352,6 +352,18 @@
       "default": null,
       "title": "Baseline Run"
     },
+    "ci_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Ci Url"
+    },
     "commit": {
       "anyOf": [
         {

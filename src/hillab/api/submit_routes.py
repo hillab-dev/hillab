@@ -12,11 +12,12 @@ from collections.abc import Callable
 from typing import Any, get_args
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from hillab import policy
 from hillab.api.models import COMMIT, REF, FiltersIn
 from hillab.principal import Principal
+from hillab.util.ci import MAX_LENGTH, check_ci_url
 from hillab.util.urls import norm_url
 
 log = logging.getLogger(__name__)
@@ -35,6 +36,16 @@ class SubmitIn(BaseModel):
         description="The plan's path in the repo; must be the one the coordinator's config names",
     )
     filters: FiltersIn = Field(default_factory=FiltersIn)
+    ci_url: str | None = Field(
+        None,
+        max_length=MAX_LENGTH,
+        description="The CI job that submits the run, an http(s) URL; the run links back to it",
+    )
+
+    @field_validator("ci_url")
+    @classmethod
+    def _ci_url(cls, v: str | None) -> str | None:
+        return None if v is None else check_ci_url(v)
 
 
 class SubmitOut(BaseModel):
@@ -96,6 +107,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             "filters": body.filters.model_dump(),
             "priority": "interactive",
             "requested_by": principal.name,
+            "ci_url": body.ci_url,
         }
         # the daemon records run.submitted with the caller (one event per run)
         run_id = daemon.submit(

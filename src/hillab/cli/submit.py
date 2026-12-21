@@ -248,6 +248,15 @@ def submit(
     if commit is None and ref is None:
         ref, commit = src["ref"], src["commit"]
     out.update(repo=repo, ref=ref, commit=commit)
+    from hillab.util.ci import ci_job_url
+
+    try:
+        ci_url = ci_job_url(os.environ)
+    except ValueError as e:
+        ci_url = None
+        typer.echo(f"warning: the run won't link to its CI job: {e}", err=True)
+    if ci_url:
+        out["ci_url"] = ci_url
 
     filters = {
         "tests": test or None,
@@ -256,13 +265,19 @@ def submit(
         "targets": target or None,
         "builds_only": builds_only,
     }
-    body: dict[str, Any] = {"repo": repo, "ref": ref, "commit": commit, "plan": plan}
+    body: dict[str, Any] = {
+        "repo": repo,
+        "ref": ref,
+        "commit": commit,
+        "plan": plan,
+        "ci_url": ci_url,
+    }
     body["filters"] = {k: v for k, v in filters.items() if v}
     body = {k: v for k, v in body.items() if v is not None}
     co = Coordinator(url, credential)
     try:
         try:
-            started = co.call("POST", "/submit", body)
+            started = _post_submit(co, body)
         except Refused as e:
             if e.status not in (404, 405):
                 raise
@@ -270,6 +285,7 @@ def submit(
             if plan is not None:
                 finish(ERROR, "this coordinator doesn't take --plan; drop it")
             body.pop("plan", None)
+            body.pop("ci_url", None)
             started = co.call("POST", "/runs", {**body, "event": "manual"})
             started.setdefault("event", "manual")
     except Refused as e:
@@ -306,6 +322,17 @@ def submit(
     elif outcome == "error" and record.get("message"):
         message = f"run {run_id}: {str(record['message']).strip().splitlines()[-1]}"
     finish(code, message)
+
+
+def _post_submit(co: Coordinator, body: dict[str, Any]) -> Any:
+    """POST /submit; to a coordinator from before runs linked to their CI job (it refuses the
+    field it doesn't know), again without the link."""
+    try:
+        return co.call("POST", "/submit", body)
+    except Refused as e:
+        if e.status != 422 or "ci_url" not in body or "ci_url" not in str(e):
+            raise
+        return co.call("POST", "/submit", {k: v for k, v in body.items() if k != "ci_url"})
 
 
 def _write_export(

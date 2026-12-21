@@ -79,6 +79,7 @@ class RunRequest:
     # repro: build id -> the environment key the original built against (decision 0010)
     environments: dict[str, str] | None = None
     base_ref: str | None = None  # a PR's base branch: what its secrets' refs match (0016)
+    ci_url: str | None = None  # hillab submit: the CI job that started the run
 
 
 @dataclass
@@ -253,4 +254,5 @@ def request_from_json(d: dict[str, Any], plan_root: Path) -> RunRequest:
         seed=d.get("seed"),
         environments=d.get("environments"),
         base_ref=d.get("base_ref"),
+        ci_url=d.get("ci_url"),
     )

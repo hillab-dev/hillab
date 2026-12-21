@@ -2392,6 +2392,17 @@
             ],
             "title": "Baseline Run"
           },
+          "ci_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci Url"
+          },
           "commit": {
             "anyOf": [
               {
@@ -2927,6 +2938,19 @@
         "additionalProperties": false,
         "description": "What a CI job hands over. No event, trigger, trust or requester: the coordinator sets\nthem (an unknown field, ``trust`` included, is refused with 422).",
         "properties": {
+          "ci_url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The CI job that submits the run, an http(s) URL; the run links back to it",
+            "title": "Ci Url"
+          },
           "commit": {
             "anyOf": [
               {

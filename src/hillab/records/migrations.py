@@ -84,6 +84,11 @@ def _m4_flaky(conn: Connection, dialect: str) -> None:
             ix.create(conn, checkfirst=True)
 
 
+def _m5_ci_url(conn: Connection, dialect: str) -> None:
+    """``run.ci_url``: the CI job a submitted run came from. Rows from before have none."""
+    _add_column(conn, "run", "ci_url", "TEXT")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[Connection, str], None]]] = [
     (2, "attempt.emulated", _m2_attempt_emulated),
     (3, "queue.project; history's indexes; meta.store_id", _m3_fair_share_and_history),
@@ -92,6 +97,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[Connection, str], None]]] = [
         "run.dirty; job.retried_pass, flaky_cases, muted; diagnosis.scope; case-path index",
         _m4_flaky,
     ),
+    (5, "run.ci_url", _m5_ci_url),
 ]
 CURRENT = MIGRATIONS[-1][0]
 
