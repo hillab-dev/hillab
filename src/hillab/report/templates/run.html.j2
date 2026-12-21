@@ -6,7 +6,7 @@
   <div><b>{{ run.event }}</b><span class="muted">event · {{ run.trigger }}</span></div>
   <div><b class="mono">{{ (run.commit or '–')[:10] }}</b><span class="muted">{{ run.ref or '' }}</span></div>
   <div><b class="mono">{% if run.baseline_run %}<a href="{{ run.baseline_run }}.html">{{ run.baseline_run[-8:] }}</a>{% else %}–{% endif %}</b><span class="muted">baseline</span></div>
-  {% if run.ci_url %}{% set ci = ci_parts(run.ci_url) %}<div><b class="mono"><a href="{{ run.ci_url }}" rel="noopener noreferrer">{{ ci[0] }}</a></b><span class="muted">{{ ci[1] }}</span></div>{% endif %}
+  {% if run.ci_url %}{% set ci = ci_parts(run.ci_url) %}<div><b class="mono"><a href="{{ run.ci_url }}" rel="noopener noreferrer" aria-label="{{ ci_label(run.ci_url) }}">{{ ci[0] }}</a></b><span class="muted">{{ ci[1] }}</span></div>{% endif %}
 </div>
 {% if built %}{% set p = built.prov %}<details class="built">
 <summary>Built and ran with{% if built.summary %}: <span class="mono">{{ built.summary|join(' · ') }}</span>{% endif %}</summary>

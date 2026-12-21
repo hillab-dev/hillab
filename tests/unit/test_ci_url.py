@@ -186,7 +186,7 @@ def test_the_report_shows_the_link_and_what_the_run_was_built_with(home, tmp_pat
     out = generate(home, Index(home.index_location), Config(), tmp_path / "site").parent
     page = (out / "runs" / "run_1.html").read_text()
     assert (
-        f'<a href="{url.replace("&", "&amp;")}" rel="noopener noreferrer">ci.test</a></b><span class="muted">CI job</span>'
+        f'<a href="{url.replace("&", "&amp;")}" rel="noopener noreferrer" aria-label="ci.test">ci.test</a></b><span class="muted">CI job</span>'
         in page
     )
     assert "<script>alert(1)" not in page and "refs/heads/&lt;script&gt;" in page
