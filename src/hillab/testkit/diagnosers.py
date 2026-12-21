@@ -34,9 +34,13 @@ STATION_CODES: dict[str, tuple[str, str]] = {
     "no_rtt_block": ("no_rtt_block", "station"),
     "tool_missing": ("tool_missing", "station"),
     "tool_timeout": ("tool_timeout", "station"),
+    # a tool stopped by a signal HIL Lab didn't send (drivers.base.killed_by): the host's,
+    # not the board's; agent_stopping when it was the agent's own service stopping (a link fault)
+    "tool_killed": ("tool_killed", "station"),
     "lease_revoked": ("lease_revoked", "station"),
     # Remote agent (D19): the network or the agent, never the code.
     "agent_unreachable": ("agent_unreachable", "station"),
+    "agent_stopping": ("agent_stopping", "station"),
     "agent_error": ("agent_error", "station"),
     "station_busy": ("station_busy", "station"),
     "sim_setup_failed": ("sim_setup_failed", "station"),

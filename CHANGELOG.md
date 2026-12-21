@@ -124,6 +124,17 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- Restarting a bench agent while it ran a canary no longer quarantines a healthy board. systemd
+  sent SIGTERM to the agent and its flash tool at the same instant, and the tool's failure came
+  back before the agent knew it was stopping. A flash or power tool that dies of SIGTERM,
+  SIGINT, SIGHUP or SIGKILL, which HIL Lab never sends it, is now `tool_killed`. On an agent
+  that stops within 3 seconds it becomes `agent_stopping`, for canaries and for a job's flash
+  or power call alike, and doesn't count against the station. A `tool_killed` canary without a
+  stop (a kill by hand, the OOM killer) isn't counted either: it runs again 30 seconds later.
+  HIL Lab's own timeout is still `tool_timeout`. The agent's systemd unit
+  (`deploy/agent/systemd/hillab@.service`) and the daemon's unit in the bench guide now set
+  `KillMode=mixed`, so SIGTERM goes to `hillab` alone and a running tool gets up to
+  `TimeoutStopSec` to finish. Add it to a unit you wrote yourself.
 - A passing gate with one job says "1 job passed", not "1 jobs passed".
 - A sandboxed worker (`--sandbox podman` or `docker`) whose engine fails `info` no longer
   says the engine "runs as root". It says that `info` failed, with the engine's exit code and

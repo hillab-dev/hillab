@@ -274,6 +274,8 @@ Environment=PATH=%h/.local/bin:%h/zephyrproject/.venv/bin:/usr/local/bin:/usr/bi
 ExecStart=%h/.local/bin/hillab daemon
 Restart=on-failure
 TimeoutStopSec=60
+# SIGTERM to hillab alone: a running flash tool gets up to TimeoutStopSec to finish
+KillMode=mixed
 
 [Install]
 WantedBy=default.target
@@ -286,7 +288,7 @@ sudo loginctl enable-linger $USER      # start at boot, without a login
 journalctl --user-unit hillab -f   # needs the adm or systemd-journal group
 ```
 
-`systemctl --user stop hillab` sends SIGTERM, which the daemon handles like Ctrl-C.
+`systemctl --user stop hillab` sends SIGTERM, which the daemon handles like Ctrl-C. `KillMode=mixed` sends it to the daemon alone, not also to a flash tool it's running, so a restart doesn't fail the board the tool was writing.
 
 A coordinator with no boards of its own, where stations are on agents and jobs run on workers,
 can run as a hardened system unit or from the container image instead. See

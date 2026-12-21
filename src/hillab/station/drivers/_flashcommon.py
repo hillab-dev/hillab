@@ -6,7 +6,15 @@ import re
 import shlex
 from collections.abc import Sequence
 
-from hillab.station.drivers.base import ActionLog, DeviceGone, DriverError, Exec, default_exec
+from hillab.station.drivers.base import (
+    ActionLog,
+    DeviceGone,
+    DriverError,
+    Exec,
+    default_exec,
+    killed_by,
+    tool_killed,
+)
 
 # Output that means the probe or board isn't there, as opposed to a failed write.
 GONE_PATTERNS = [
@@ -50,6 +58,8 @@ class ToolFlash:
             res = self.exec(argv, timeout or self.timeout)
             if res.returncode != 0:
                 out = res.output.strip()
+                if killed_by(argv, res.returncode) is not None:
+                    raise tool_killed(f"{self.name} {action}", argv, res.returncode, out[-2000:])
                 if any(re.search(p, out, re.IGNORECASE) for p in GONE_PATTERNS):
                     raise DeviceGone(
                         f"{self.name} {action}: probe or board not found", detail=out[-2000:]

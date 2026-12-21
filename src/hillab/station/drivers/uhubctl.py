@@ -11,7 +11,15 @@ import time
 from pathlib import Path
 
 from hillab.placement import Requirement
-from hillab.station.drivers.base import ActionLog, DriverError, EquipmentRef, Exec, default_exec
+from hillab.station.drivers.base import (
+    ActionLog,
+    DriverError,
+    EquipmentRef,
+    Exec,
+    default_exec,
+    killed_by,
+    tool_killed,
+)
 
 # libusb can't switch a hub port's power on Windows (decision 0038, D75)
 WINDOWS_REFUSAL = (
@@ -91,7 +99,8 @@ class UhubctlPower:
             raise DriverError(WINDOWS_REFUSAL, code="bad_config")
         with self.actions.track(self.name, action, f"hub {self.hub} port {self.port}"):
             try:
-                res = self.exec(self._argv(action), 20)
+                argv = self._argv(action)
+                res = self.exec(argv, 20)
             except DriverError as e:
                 if e.code != "tool_timeout":
                     raise
@@ -99,6 +108,8 @@ class UhubctlPower:
                 raise DriverError(
                     str(e), code="hub_stuck", equipment=self._gone_hub() or self._port_id
                 ) from None
+            if killed_by(argv, res.returncode) is not None:  # not the hub's doing
+                raise tool_killed(f"uhubctl {action}", argv, res.returncode, res.output[-2000:])
             if res.returncode != 0:
                 missing = "No compatible devices" in res.output
                 raise DriverError(

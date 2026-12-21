@@ -25,6 +25,9 @@ Restart=always
 RestartSec=10s
 # SIGTERM: a running attempt finishes its station teardown first
 TimeoutStopSec=60
+# SIGTERM to hillab alone: a flash tool it is running gets up to TimeoutStopSec to finish,
+# instead of being killed at the same instant and failing a healthy board's canary
+KillMode=mixed
 
 [Install]
 WantedBy=default.target

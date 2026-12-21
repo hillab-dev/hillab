@@ -35,8 +35,14 @@ CANARY_OWNER = "canary"
 # it runs again once the agent is back. Bench finding: an upgrade restart mid-canary quarantined
 # a healthy FRDM-IMX93 (Dec 13 2026), and a protocol cutover three nRF boards (Dec 15).
 # (LINK_CODES, from records.models: one list for health and the station book, decision 0024)
-# Nor do these: the station was busy on its agent (a lease from before an outage, still ending)
-NO_VERDICT = LINK_CODES | {"station_busy"}
+# Nor do these: the station was busy on its agent (a lease from before an outage, still ending);
+# or its flash or power tool was stopped by a signal HIL Lab didn't send (tool_killed: SIGTERM,
+# SIGINT, SIGHUP or SIGKILL from outside, never HIL Lab's own timeout, which is tool_timeout).
+# On an agent, that is agent_stopping once the stop is seen: systemd's SIGTERM reaches the tool
+# before the agent's handler runs (bench, Dec 21 2026). Without a stop it was a hand-sent kill
+# or the OOM killer: the host's doing, not the board's, so the canary runs again instead. A job
+# that hits it still counts it as a bench fault (it isn't in LINK_CODES).
+NO_VERDICT = LINK_CODES | {"station_busy", "tool_killed"}
 ANNOUNCED = ("quarantined", "suspect", "drained")  # station states the chat rooms can be told of
 LINK_RETRY_S = 30.0  # a suspect station's next background canary after one the link failed
 # A canary that found no board (its cable pulled, its port gone) says nothing about the board
