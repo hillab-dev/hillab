@@ -175,16 +175,12 @@ notify:
 With `report.auto`, the default, the daemon regenerates the static report in `<home>/report`
 after every run. You can also run `hil report` yourself. It has these pages:
 
-* Runs: each run's jobs, gates, failure categories, size deltas and traces. A run that came
-  from a CI job links back to that job. Under the counts, a folded "Built and ran with" section
-  lists the commit, toolchain, SDK environments, tools, west manifest, and the stations and
-  agents the run used.
-* Tests: one page per test, variant, target and project, over the last `report.history` runs.
-  Each shows the pass rate, first-try passes, retries and lab (`broken`) results, each
-  station's share and median duration, charts of the duration and of each measurement, and a
-  table with one row per run (when, commit, event, the station of every attempt, diagnoses,
-  measurement values, result). The project comes from the repo (`repos:`), so two repos whose
-  plans share a name get separate pages.
+* Overview, the front page: charts and lists over the last `report.history` runs
+  ([overview](#report-overview)).
+* Runs: every run, with filters, and a page for each run ([runs](#report-runs)).
+* Tests: every test series in one list you can filter, and a page for each series
+  ([tests](#report-tests)).
+* Cases: a page for each case inside a test series ([cases](#report-cases)).
 * Stations: state, health and events per station.
 * Timeline: which station ran what and when, over the week up to the newest attempt. Each
   attempt is a bar coloured by its result, with extra lanes for builds and for host or emulated
@@ -199,8 +195,8 @@ The report is one folder. Its pages link copies of the console logs, attachments
 repro scripts they show, kept under `files/` in the same folder, so the report opens from disk
 and still works after you copy or move it. Each rebuild copies only what changed and removes
 files that no page links to any more. `hil report --project fw-app` builds a report of one
-project's runs only: its runs, tests, timeline and size trends, without the Stations and
-Equipment pages, which belong to the whole lab.
+project's runs only: its overview, runs, tests, timeline and size trends. It has no Stations
+or Equipment pages, which belong to the whole lab, and its overview has no stations list.
 
 The whole report is the operator's view, and it shows everything, unfiltered. For a soak's
 tally, a time window or a view limited to what each caller may see, use `hil history` and
@@ -209,6 +205,78 @@ tally, a time window or a view limited to what each caller may see, use `hil his
 
 For CI systems that read JUnit XML, `hil report --format junit` writes one run's results in
 that format ([JUnit XML](ci-submit.md#junit)).
+
+#### Overview {#report-overview}
+
+The front page covers the last `report.history` runs:
+
+* The newest run of each project and branch.
+* The newest run's jobs by status, and the status counts of each run. Runs on the branches your
+  chat rooms watch (`notify[].branches`, or `main` and `master` if no room lists any) are
+  counted apart from runs on other refs.
+* "Failures by cause": diagnosis codes ranked by the jobs they hit, each with its count per run
+  and the known-issue link `hil triage link` gave it, if any.
+* The tests that failed after passing in their previous run, the most flaky tests, and the
+  stations that went suspect or quarantined.
+* Job durations, retries and flaky jobs per run, and failed and broken jobs by their `severity`
+  and `owner` labels.
+
+Every chart has its numbers in a table under it. Status counts include every test job, emulated
+and imported ones too. Durations, retries and flaky counts leave out jobs that ran under
+emulation, as the test pages do, because emulation's timing isn't the board's. Imported jobs
+count in both. They ran on no station, so they add nothing to the stations list.
+
+#### Runs {#report-runs}
+
+The runs list, `runs.html`, has every run and filters for project, ref and event. Each run's
+page has its jobs, gates, failure categories, size deltas, traces and a chart of its job
+durations. A run that came from a CI job links back to that job. Under the counts, a folded
+"Built and ran with" section lists the commit, toolchain, SDK environments, tools, west
+manifest, and the stations and agents the run used. An imported run's page has "Failures by
+message" instead of "Failures by cause" ([importing results](import-results.md)).
+
+#### Tests {#report-tests}
+
+The Tests page lists every test series, grouped by project, plan and test, with a row per
+variant and target. A row shows the latest result, the history, the pass rate, whether the
+series is flaky, muted or imported, and its `owner` and `severity` labels. Each group counts
+its rows by result (`failed`, `broken`, `passed`, `skipped`), and failing and broken rows come
+first. You can filter by result, flaky, muted, owner and severity, search by name, or group by
+target to see what's wrong on one board. The filters are kept in the page's URL, so a link
+opens the same view.
+
+Each series also has a page over the last `report.history` runs: the pass rate, first-try
+passes, retries and lab (`broken`) results, each station's share and median duration, charts of
+the duration and of each measurement, and a table with one row per run (when, commit, event,
+the station of every attempt, diagnoses, measurement values, result). The project comes from
+the repo (`repos:`), so two repos whose plans share a name get separate pages.
+
+#### Cases {#report-cases}
+
+A case is one test inside a series: a pytest test, a Twister case, a subtest. Its page has its
+history strip, pass rate, flaky count, a chart of its durations, the last messages it failed
+with, the console log from while it ran, and every run that ran it. The test page's Cases
+table links each case to its page and gives it its own history strip.
+
+A series of up to 100 cases has a page for each. In a bigger series, only the cases that
+failed, broke, were flaky, passed only on a retry or changed status in the window get a page;
+the rest are only in the Cases table.
+
+#### Logs and attachments {#report-evidence}
+
+Test and case pages show their evidence inline:
+
+* A console log shows its last 200 lines, folded until you open it, with a link to the whole
+  file. If the runner records when each case started and ended, as the pytest runner does with
+  one phase per test, a case page shows only the log lines stamped while that case ran.
+  Twister and other runners record no times per case, so their case pages show the end of the
+  attempt's log and say so.
+* PNG, JPEG and SVG attachments appear as images. An SVG is always loaded as an image, never
+  put into the page as markup, so a script inside it doesn't run.
+* Text attachments under 64 KiB open in place. Anything else is a link.
+* Phases inside subtests are indented under them, and each subtest shows its total time.
+
+All of it is read from the copies under `files/`, which have HIL Lab's tokens removed.
 
 #### Publishing the report {#publish-the-report}
 

@@ -29,15 +29,20 @@ from hillab.records.history import HistoryView, Window, test_history
 from hillab.records.index import Index
 from hillab.records.models import MeasurementRecord, RunRecord, TestRecord
 from hillab.records.writer import ResultsTree
+from hillab.report import evidence
+from hillab.report.cases import CasePages
 from hillab.report.history import history_rows, timeline
+from hillab.report.overview import overview, run_charts, short_ref, stamp
 from hillab.report.summary import (
     TriageLinks,
+    case_causes,
     fmt_bytes,
     fmt_delta,
     read_baseline,
 )
 from hillab.report.summary import categories as run_categories
 from hillab.report.summary import sizes as run_sizes
+from hillab.report.tests_page import TestsPage
 from hillab.report.trace import traces
 from hillab.sched.state import SchedState
 from hillab.secrets.redact import Redactor
@@ -86,9 +91,10 @@ def glyph(name: str | None) -> Markup:
 
 # The header's sections, by the first part of a page's path
 SECTIONS = {
-    "index": "runs",
+    "index": "overview",
     "runs": "runs",
     "tests": "tests",
+    "cases": "tests",
     "stations": "stations",
     "equipment": "equipment",
     "timeline": "timeline",
@@ -185,6 +191,8 @@ def line_chart(
     else:
         pad = (hi - lo) * 0.15
         lo, hi = lo - pad, hi + pad
+    if min(vals) >= 0:  # a duration or a count: the padding never takes the axis below zero
+        lo = max(lo, 0.0)
     plot_w, plot_h = w - left - right, h - top - bottom
 
     def x_of(i: int) -> float:
@@ -311,13 +319,17 @@ class ReportBuilder:
             version=__version__,
             lab_pages=project is None,  # the stations and equipment pages: the whole lab's
             only_project=project,
+            scrub=evidence.scrub,  # a record's message, without HIL Lab's tokens
         )
         self.depth = config.report.history
         self.triage = TriageLinks(home.triage)
         self.links = self.triage.load()
         self._repos: dict[str | None, list[str | None]] | None = None
+        # a series' last runs are the same on every run page that shows one of its jobs
+        self._history: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
         self.copied: set[Path] = set()  # files/ this build links: the rest is pruned
         self.pages: set[Path] = set()  # runs/ and tests/ pages this build wrote
+        self.cases = CasePages(self)  # the case pages (report/cases.py)
 
     def write(self, rel: str, template: str, **ctx: Any) -> None:
         path = self.out / rel
@@ -349,7 +361,11 @@ class ReportBuilder:
         variant: str | None,
         target: str | None,
     ) -> list[dict[str, Any]]:
-        """One job key's last runs in its project, oldest first."""
+        """One job key's last runs in its project, oldest first. Asked once per series in a
+        build: every run page with a job of the series shows the same strip."""
+        key = (project, kind, ident, variant, target)
+        if key in self._history:
+            return self._history[key]
         rows = self.index.history_jobs(
             kind=kind,
             test_id=ident,
@@ -359,7 +375,8 @@ class ReportBuilder:
             per_series=self.depth,
         )
         rows = [r for r in rows if r["variant"] == variant and r["target"] == target]
-        return list(reversed(rows[: self.depth]))
+        self._history[key] = list(reversed(rows[: self.depth]))
+        return self._history[key]
 
     def latest_record(self, run_id: str, job_id: str) -> TestRecord | None:
         attempts = sorted(
@@ -509,8 +526,21 @@ class ReportBuilder:
                 continue
             if self.only is None or self.project(run.repo) == self.only:
                 runs.append(run)
-        self.write("index.html", "index.html.j2", title="Runs", runs=runs)
+        self.write(
+            "runs.html",
+            "runs.html.j2",
+            title="Runs",
+            runs=runs,
+            # the policy project, as on the overview and in --project; a run's own project
+            # field is its plan's name
+            projects={r.run_id: self.project(r.repo) for r in runs},
+            stamp=stamp,
+            short_ref=short_ref,
+        )
         test_pages = self.build_tests()
+        self.write(
+            "index.html", "index.html.j2", title="Overview", **overview(self, runs, test_pages)
+        )
         for run in runs:
             self.build_run(run, test_pages)
         if self.only is None:
@@ -523,6 +553,7 @@ class ReportBuilder:
         self.build_timeline()
         self.build_trends()
         self.prune()
+        self.cases.prune()
         return self.out / "index.html"
 
     def build_run(self, run: RunRecord, test_pages: dict[tuple[Any, ...], str]) -> None:
@@ -583,10 +614,13 @@ class ReportBuilder:
             run=run,
             counts=counts,
             jobs=jobs,
-            categories=run_categories(run, self.links),
+            # an imported run has no diagnoses: its failures go by their messages instead
+            categories=[] if run.trigger == "import" else run_categories(run, self.links),
+            causes=case_causes(self.tree, run) if run.trigger == "import" else [],
             sizes=sizes,
             traces=run_traces,
             built=built,
+            charts=run_charts(self, run, test_pages),
         )
 
     def built_with(self, run: RunRecord) -> dict[str, Any] | None:
@@ -633,7 +667,7 @@ class ReportBuilder:
         """A page per test series: (project, test, variant, target), the project being the
         policy project of the runs' repo (decision 0017, section 4.2)."""
         pages: dict[tuple[Any, ...], str] = {}
-        rows = []
+        listing = TestsPage(self.tree)
         tests = sorted(
             {
                 k["test_id"]
@@ -642,6 +676,7 @@ class ReportBuilder:
             }
         )
         for ident in tests:
+            case_series = self.cases.series(ident)
             got = test_history(
                 self.index,
                 self.config,
@@ -653,15 +688,20 @@ class ReportBuilder:
             for series in got["series"]:
                 if self.only is not None and series["project"] != self.only:
                     continue
-                page, row = self.build_test(ident, series)
+                page, row = self.build_test(
+                    ident,
+                    series,
+                    case_series.get((series["project"], series["variant"], series["target"])),
+                )
                 key = (series["project"], "test", ident, series["variant"], series["target"])
                 pages[key] = page
-                rows.append(row)
-        rows.sort(key=lambda r: (r["latest"] == "passed", r["label"], r["project"] or ""))
-        self.write("tests.html", "tests.html.j2", title="Tests", tests=rows)
+                listing.add(ident, series, page, row["labels"])
+        self.write("tests.html", "tests.html.j2", title="Tests", **listing.context(_glyphs()))
         return pages
 
-    def build_test(self, ident: str, series: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+    def build_test(
+        self, ident: str, series: dict[str, Any], case_series: dict[str, Any] | None = None
+    ) -> tuple[str, dict[str, Any]]:
         project, variant, target = series["project"], series["variant"], series["target"]
         page = f"tests/{slug(ident, variant, target, project)}.html"
         newest = series["rows"]
@@ -711,13 +751,22 @@ class ReportBuilder:
         repro = self.repro_file(run_id, job_id)
         attach_root = ""
         test_traces: list[dict[str, Any]] = []
+        shown: dict[str, Any] = {}
         if latest is not None:
             linked = [*latest.attachments, *(a for p in latest.phases for a in p.attachments)]
-            attach_root = "../" + self.attempt_files(run_id, job_id, latest.attempt, linked)
+            folder = self.attempt_files(run_id, job_id, latest.attempt, linked)
+            attach_root = "../" + folder
             test_traces = traces(
                 latest, self.tree.attempt_dir(run_id, job_id, latest.attempt), attach_root
             )
-        if len(native) >= 2:
+            drawn = [c["href"].removeprefix(attach_root) for c in test_traces]
+            shown = evidence.page_evidence(self.out, folder, latest, attach_root, drawn)
+        passes = [
+            {"run_id": r["run_id"], "commit": r["commit"], "ms": r["duration_ms"]}
+            for r in reversed(native)
+            if r["status"] == "passed" and r["duration_ms"] is not None
+        ]
+        if len(passes) >= 2:  # one pass is a dot on an empty axis, not a trend
             charts.insert(
                 0,
                 line_chart(
@@ -725,11 +774,7 @@ class ReportBuilder:
                     if len(native) < len(newest)
                     else "Duration (final attempt)",
                     "duration",
-                    [
-                        {"run_id": r["run_id"], "commit": r["commit"], "ms": r["duration_ms"]}
-                        for r in reversed(native)
-                        if r["status"] == "passed"
-                    ],
+                    passes,
                     "ms",
                     lambda v: f"{v / 1000:.4g} s",
                 ),
@@ -750,6 +795,9 @@ class ReportBuilder:
             repro=f"../{repro}" if repro else None,
             attach_root=attach_root,
             traces=test_traces,
+            evidence=shown,
+            phase_tree=evidence.phase_tree(latest.phases) if latest else [],
+            case_links=self.cases.build(case_series, label, page),
         )
         return page, {
             "label": label,
@@ -759,6 +807,7 @@ class ReportBuilder:
             "history": hist,
             "flaky": bool(flaky),
             "owner": (latest.labels.get("owner") if latest else None),
+            "labels": latest.labels if latest else {},
         }
 
     def build_stations(self) -> None:

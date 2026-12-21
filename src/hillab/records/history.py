@@ -843,6 +843,50 @@ def series_cases(
     }
 
 
+def series_case_rows(
+    index: Index,
+    config: Config | None,
+    results: ResultsTree,
+    test_id: str,
+    window: Window = Window(),
+    scope: HistoryView = HistoryView.ALL,
+    variant: str | None = None,
+    target: str | None = None,
+    *,
+    now: datetime | None = None,
+) -> list[dict[str, Any]]:
+    """Every case's rows, per series of the test, in one pass over the jobs' records: what
+    :func:`case_history` gives one case, for all of them (the report's case pages). Per
+    series: its head, ``runs`` (the jobs read) and ``cases``, a list of ``{path, rows,
+    summary}`` sorted by path, the rows newest first."""
+    _, _, _, _, _, groups = _test_series(
+        index, config, test_id, window, scope, variant, target, now
+    )
+    out = []
+    for key, jobs, truncated in groups[:MAX_SERIES]:
+        rows, _ = _rows(index, jobs, with_values=False, scope=scope)
+        leaves = _job_leaves(results, rows)
+        by_path: dict[str, list[dict[str, Any]]] = {}
+        for r, lv in zip(rows, leaves, strict=True):
+            if not r["tries"]:
+                continue
+            for path in lv.get(r["tries"][-1]["n"], {}):
+                if cr := _case_row(r, lv, path):
+                    by_path.setdefault(path, []).append(cr)
+        out.append(
+            {
+                **_series_head(key, jobs),
+                "truncated": truncated,
+                "runs": len(rows),
+                "cases": [
+                    {"path": p, "rows": crs, "summary": _case_summary(crs)}
+                    for p, crs in sorted(by_path.items())
+                ],
+            }
+        )
+    return out
+
+
 # ------------------------------------------------------------------ the timeline
 def lane_of(a: dict[str, Any]) -> str:
     """An attempt's lane: its station, else ``builds``, ``host`` or ``emulated``."""

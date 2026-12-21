@@ -271,6 +271,8 @@ function signOut(message) {
   document.getElementById("who").textContent = "";
   document.getElementById("signout").hidden = true;
   document.getElementById("footer").hidden = true;
+  const report = document.getElementById("report-link");
+  if (report) report.hidden = true;
   showSignIn(message);
 }
 async function begin() {
@@ -292,6 +294,11 @@ function showView() {
   document.getElementById("view").hidden = false;
   document.getElementById("who").textContent = auth.me.name;
   document.getElementById("signout").hidden = false;
+  // The whole report shows every project and lab: offered only to a caller that may open it.
+  // A link sends the login's cookie but never a pasted token, so a token opens this
+  // coordinator's own /report only from the command line (hil report --url).
+  const report = document.getElementById("report-link");
+  if (report) report.hidden = !auth.me.report || (!!auth.token && new URL(report.href).origin === location.origin);
   // the coordinator's build, shown only to a caller with a credential (the API says it no other way)
   const footer = document.getElementById("footer");
   footer.hidden = !auth.me.version;

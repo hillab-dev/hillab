@@ -187,7 +187,9 @@ An imported run is marked `imported` in the report and on the dashboard, and its
 where the results came from. HIL Lab only knows what the file says, so:
 
 - **No station and no lab diagnosis.** HIL Lab didn't watch the board, so a flash that failed
-  or a console that went silent is whatever your test framework made of it.
+  or a console that went silent is whatever your test framework made of it. Instead of
+  "Failures by cause", the report's run page has "Failures by message": the cases that failed
+  or broke, grouped by status and by the first line of the message the file gave them.
 - **`broken` is the framework's `<error>`.** In native runs, `broken` means the lab failed.
   Here it means the test framework reported an error, not a failure: in pytest, an exception
   in a fixture rather than in the test. It is only as reliable as the framework's split. A

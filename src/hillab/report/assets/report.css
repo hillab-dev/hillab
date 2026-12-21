@@ -26,6 +26,9 @@ pre.evidence { background: var(--surface-sunk); padding: var(--space-sm) var(--s
   text-decoration: none; border-bottom: var(--tape) solid transparent; white-space: nowrap; min-height: 56px; }
 .site-header nav a:hover { background: transparent; color: inherit; border-bottom-color: currentColor; }
 .site-header nav a[aria-current] { border-bottom-color: currentColor; }
+/* the yellow field would hide the ring's aisle band, and a scrolling nav clips its outer ones:
+   draw it inside, in ink, as the dashboard does */
+.site-header nav a:focus-visible, .site-header .brand:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 .site-header .meta { margin-left: auto; display: flex; align-items: center; font: var(--text-label); white-space: nowrap; }
 
 main { max-width: 1320px; margin: 0 auto; padding: var(--space-2xl) var(--space-xl) var(--space-3xl); }
@@ -41,9 +44,9 @@ p { margin: 0 0 var(--space-md); max-width: 72ch; }
 .card { background: var(--surface); border: var(--hairline) solid var(--rule); padding: var(--space-md) var(--space-lg); margin-bottom: var(--space-lg); overflow-x: auto; }
 .card > table { margin: calc(-1 * var(--space-md)) calc(-1 * var(--space-lg)); width: calc(100% + 2 * var(--space-lg)); }
 .card > div + div { margin-top: var(--space-sm); }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-lg); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--space-lg); }
 .grid2 .card { margin-bottom: 0; }
-.grid2.charts { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); margin-top: var(--space-md); }
+.grid2.charts { grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); margin-top: var(--space-md); }
 .try { white-space: nowrap; display: flex; align-items: center; gap: 4px; }
 
 /* Tables: hairline rows, an ink rule under the heads */
@@ -165,6 +168,9 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 @media (max-width: 640px) {
   .site-header { padding: 0 var(--space-md); gap: 0 var(--space-md); }
   .site-header .brand { min-height: 48px; }
+  /* every section stays in sight: the links wrap to a second row rather than scroll away */
+  .site-header nav { flex-wrap: wrap; overflow: visible; }
+  .site-header nav a { min-height: 44px; padding: 5px var(--space-md) 0; }
   .site-header .meta { margin-left: 0; padding-bottom: var(--space-sm); white-space: normal; }
   /* the run's facts: each label over its value, so a path or the lock gets the full width */
   table.facts, table.facts tbody, table.facts tr, table.facts th, table.facts td { display: block; width: auto; }
@@ -174,3 +180,274 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
   h1 { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* -- Wide tables on a phone --------------------------------------------------------------
+   A table wider than its card scrolls inside the card (DESIGN.md: tables scroll rather than
+   wrap). An ink edge stands where columns are hidden, at either side, and goes once the
+   table is scrolled to that end: the surface-coloured covers scroll with the table and sit
+   over the edges at its ends. A card that holds only a table has no padding, so the table
+   fills it and nothing past its last column scrolls. */
+.card {
+  background:
+    linear-gradient(var(--surface), var(--surface)) left / 8px calc(100% + 4px) no-repeat local,
+    linear-gradient(var(--surface), var(--surface)) right / 8px calc(100% + 4px) no-repeat local,
+    linear-gradient(var(--ink), var(--ink)) left / var(--outline) 100% no-repeat scroll,
+    linear-gradient(var(--ink), var(--ink)) right / var(--outline) 100% no-repeat scroll,
+    var(--surface);
+}
+.card > table { background: transparent; }
+.card:has(> table:only-child) { padding: 0; }
+.card > table:only-child { margin: 0; width: 100%; }
+td.num { white-space: nowrap; }
+/* -- end wide tables -- */
+
+/* ---------------------------------------------------------------- Tests page (tests.html)
+   A tree of project, plan and test in <details>, then a row per variant and target. Every
+   level shares one column grid, so status, history and pass rate line up down the page; only
+   the name column indents. Filters are ink-outlined toggles that turn aisle yellow when on
+   (selection, never a status); the grouping is a pair of page tabs. */
+.tt { --tt-cols: minmax(15rem, 1.4fr) 7.5rem 15rem 4.5rem minmax(9rem, 1fr); --tt-step: var(--space-lg);
+  padding: 0; overflow: visible; }
+.tt-head, .tt summary, .tt-r { display: grid; grid-template-columns: var(--tt-cols); gap: 0 var(--space-lg); align-items: center;
+  padding: var(--space-sm) var(--space-lg); }
+.tt-head { font: 700 13px/1.3 var(--font-text); border-bottom: var(--outline) solid var(--ink); }
+.tt-head .num, .tt-rate { text-align: right; }
+.tt details > summary { list-style: none; cursor: pointer; color: var(--ink); font: var(--text-body); margin: 0; border-top: var(--hairline) solid var(--rule); }
+.tt details > summary::-webkit-details-marker { display: none; }
+.tt summary:hover { background: var(--aisle-soft); }
+.tt-name { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; overflow-wrap: anywhere; }
+.tt-name::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 3px 3px 1px; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: rotate(-45deg); }
+.tt details[open] > summary > .tt-name::before { transform: rotate(45deg); margin-bottom: 5px; }
+.tt-tally { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; }
+.tt-tally .c { padding: 1px 7px 1px 5px; }
+.tt-tally .c b { font-weight: 700; }
+.tt-tally .c.zero { background: transparent; border-color: transparent; color: var(--ink-muted); padding-left: 0; font-weight: 400; }
+.tt-tally .c.zero svg, .tt-tally .c.zero b { display: none; }
+.tt-tally .c.zero::before { content: "0"; }
+/* the levels: a project in Title type under an ink rule, a plan, a test in mono */
+.tt .tt-p > summary { font: var(--text-title); font-stretch: var(--display-stretch); border-top: var(--outline) solid var(--ink); padding-top: var(--space-md); padding-bottom: var(--space-md); }
+.tt > .tt-head + .tt-p > summary { border-top: 0; }
+.tt-l > summary .tt-name { padding-left: var(--tt-step); font: var(--text-label); }
+.tt-l > summary .mono { font: 700 13px/1.45 var(--font-mono); }
+.tt-t > summary .tt-name { padding-left: calc(2 * var(--tt-step)); }
+.tt-t > summary .tt-name.mono { font: var(--text-mono); }
+.tt-rows { list-style: none; margin: 0; padding: 0; }
+.tt-r { border-top: var(--hairline) solid var(--rule); padding-top: 6px; padding-bottom: 6px; }
+.tt-r:hover { background: var(--aisle-soft); }
+.tt-r .tag { margin: 0; justify-self: start; }
+.tt-n { padding-left: calc(3 * var(--tt-step) + 15px); min-width: 0; overflow-wrap: anywhere; }
+.tt-at { color: var(--ink-muted); }
+.tt-ctx { display: none; color: var(--ink-muted); }
+.tt-by-target .tt-ctx { display: inline; }
+.tt-by-target .tt-at { display: none; }  /* the group already names the board */
+.tt-by-target .tt-n { padding-left: 15px; }
+.tt-rate { font: var(--text-mono); }
+.tt-notes { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
+/* the history strip, compact: a cell per run with no link of its own (the row links the test's
+   page, whose strip has one per run) */
+.tt-strip { display: flex; gap: 2px; }
+.tt-strip i { width: 10px; height: 16px; flex: none; background: var(--tape-neutral); }
+.tt-strip .p { background: var(--tape-passed); } .tt-strip .f { background: var(--tape-failed); }
+.tt-strip .b { background: var(--tape-broken); } .tt-strip .e { background: var(--tape-error); }
+.tt-strip .i, .tt-strip .u { background: var(--surface); box-shadow: inset 0 0 0 2px var(--tape-broken); }
+.tt-strip .q, .tt-strip .r { background: var(--surface); box-shadow: inset 0 0 0 2px var(--tape-neutral); }
+/* totals and the filters */
+.tt-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); max-width: none; color: var(--ink-muted); }
+.tt-sum .tt-tally .c.zero { color: var(--ink-muted); }
+.tt-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md) var(--space-xl); margin: var(--space-lg) 0; }
+.tt-bar .tt-show { order: 1; flex-basis: 100%; }
+.tt-bar .tt-by { margin-left: auto; }
+.tt-field { display: grid; gap: var(--space-xs); font: var(--text-label); }
+.tt-chips, .tt-tabs { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.tt-chip, .tt-clear { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 var(--space-md) 0 10px; font: 700 14px/1 var(--font-text);
+  color: var(--ink); background: var(--surface); border: var(--outline) solid var(--ink); border-radius: 0; cursor: pointer;
+  transition: background-color var(--dur-state) var(--ease-out), color var(--dur-state) var(--ease-out); }
+.tt-chip .n { font: var(--text-mono); color: var(--ink-muted); }
+.tt-chip[data-chip="failed"] svg, .tt-chip[data-chip="flaky"] svg { color: var(--text-failed); }
+.tt-chip[data-chip="broken"] svg { color: var(--text-broken); }
+.tt-chip[data-chip="passed"] svg { color: var(--text-passed); }
+.tt-chip[data-chip="skipped"] svg { color: var(--text-neutral); }
+.tt-chip:hover, .tt-clear:hover { background: var(--aisle-soft); }
+.tt-chip[aria-pressed="true"] { background: var(--aisle); color: var(--on-aisle); border-color: var(--on-aisle); }
+.tt-chip[aria-pressed="true"] svg, .tt-chip[aria-pressed="true"] .n { color: var(--on-aisle); }
+.tt-clear { padding: 0 var(--space-md); }
+.tt-input { font: var(--text-body); color: var(--ink); background: var(--surface); border: var(--outline) solid var(--ink); border-radius: var(--radius-sm);
+  height: 38px; padding: 0 var(--space-md); min-width: 15rem; }
+.tt-input::placeholder { color: var(--ink-muted); }
+.tt-input:focus-visible { box-shadow: var(--focus-ring); }
+.tt-sel { position: relative; display: block; }
+.tt-sel select { appearance: none; width: 100%; min-width: 11rem; padding-right: 36px; cursor: pointer; }
+.tt-sel::after { content: ""; position: absolute; right: 14px; top: 13px; width: 7px; height: 7px; border: solid var(--ink); border-width: 0 2px 2px 0;
+  transform: rotate(45deg); pointer-events: none; }
+/* page tabs: muted ink over a rule baseline, the current one ink with a tape underline */
+.tt-tabs { gap: 0; box-shadow: inset 0 calc(-1 * var(--outline)) 0 var(--rule); }
+.tt-tab { height: 38px; padding: 8px var(--space-lg) 6px; font: 700 14px/1 var(--font-text); color: var(--ink-muted); background: transparent;
+  border: 0; border-bottom: var(--tape) solid transparent; cursor: pointer; }
+.tt-tab:hover { color: var(--ink); border-bottom-color: var(--rule); }
+.tt-tab[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.tt-showing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); font: var(--text-label); }
+.tt-showing[hidden], .tt-none[hidden], .tt[hidden], .tt-bar[hidden], .tt-r[hidden], .tt details[hidden] { display: none; }
+.tt-none { padding: var(--space-xl) 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
+@media (max-width: 1000px) {
+  .tt { --tt-cols: minmax(12rem, 1fr) 7.5rem 15rem 4rem; }
+  .tt-notes { grid-column: 1 / -1; padding-left: calc(3 * var(--tt-step) + 15px); }
+  .tt-notes:empty { display: none; }
+  .tt-head span:last-child { display: none; }
+}
+@media (max-width: 640px) {
+  /* each row: its name, then latest, pass rate and the strip, then its notes */
+  .tt { --tt-step: var(--space-md); }
+  .tt-head { display: none; }
+  .tt summary, .tt-r { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); padding: var(--space-sm) var(--space-md); }
+  .tt-name, .tt-n { flex: 1 0 100%; }
+  .tt-tally { padding-left: calc(var(--tt-step) + 15px); }
+  .tt-l > summary .tt-tally { padding-left: calc(2 * var(--tt-step) + 15px); }
+  .tt-t > summary .tt-tally, .tt-r > :not(.tt-n) { margin-left: 0; }
+  .tt-t > summary .tt-tally { padding-left: calc(3 * var(--tt-step) + 15px); }
+  .tt-r > .tag { margin-left: calc(3 * var(--tt-step) + 15px); }
+  .tt-by-target .tt-r > .tag { margin-left: 15px; }
+  .tt-notes { flex: 1 0 100%; }
+  .tt-chips { gap: var(--space-xs); }
+  .tt-bar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
+  .tt-bar > .tt-field { min-width: 0; }
+  .tt-bar > .tt-field:first-child, .tt-bar .tt-show, .tt-bar .tt-by { grid-column: 1 / -1; }
+  .tt-bar .tt-by { margin-left: 0; order: 2; }
+  .tt-input, .tt-sel select { width: 100%; min-width: 0; }
+}
+@media (max-width: 640px) {
+  .tt summary .c.zero { display: none; }  /* a phone keeps a group's counts to one line */
+}
+
+/* ---- Case pages and inline evidence (report/cases.py, report/evidence.py) ----------------
+   Logs and text files are ink on the sunk surface, as every evidence block; long lines
+   scroll inside their box, so a phone page never scrolls sideways. Images are framed in a
+   hairline, never cropped. */
+.crumb { font: var(--text-label); margin-bottom: var(--space-xs); overflow-wrap: anywhere; }
+.crumb + h1 .mono { overflow-wrap: anywhere; }
+.case-chart { max-width: 720px; }
+.case-latest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+.strip.cs { gap: 1px; }
+.strip i { width: 6px; height: 14px; display: inline-block; background: var(--tape-neutral); }
+.strip i.s-incomplete, .strip i.s-unknown { background: var(--surface); box-shadow: inset 0 0 0 2px var(--tape-broken); }
+table.cases td:first-child { overflow-wrap: anywhere; min-width: 12em; }
+table.cases td:nth-child(3) { white-space: nowrap; }
+
+.log + .log { margin-top: var(--space-lg); padding-top: var(--space-md); border-top: var(--hairline) solid var(--rule); }
+.log-bar { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-xs) var(--space-md); }
+.log-bar .mono { color: var(--ink); overflow-wrap: anywhere; }
+.log-bar .muted { font: var(--text-label); }
+.log-bar a { font: var(--text-label); margin-left: auto; }
+.log-note { font: var(--text-label); margin: var(--space-xs) 0; }
+.log details summary, details.text-file summary { margin-top: var(--space-xs); }
+pre.log-lines { background: var(--surface-sunk); padding: var(--space-sm) var(--space-md); white-space: pre; word-break: normal;
+  overflow: auto; max-height: 32em; margin-top: var(--space-sm); tab-size: 4; }
+pre.log-lines .lt { color: var(--ink-muted); user-select: none; margin-right: var(--space-md); }
+details.text-file { margin: var(--space-xs) 0; }
+details.text-file pre.evidence { white-space: pre; word-break: normal; overflow: auto; max-height: 24em; }
+details.text-file > a { font: var(--text-label); }
+
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md); margin-bottom: var(--space-md); }
+.shots figure { margin: 0; min-width: 0; }
+.shots a { display: block; border: var(--hairline) solid var(--rule); background: var(--surface-sunk); }
+.shots a:hover { background: var(--surface-sunk); border-color: var(--ink); }
+.shots img { display: block; max-width: 100%; height: auto; max-height: 320px; margin: 0 auto; object-fit: contain; }  /* never enlarged past its pixels */
+.shots figcaption { font: var(--text-label); font-family: var(--font-mono); margin-top: var(--space-xs); overflow-wrap: anywhere; }
+
+/* Phases as a tree: a subtest is a row of its own, its phases indented under it */
+td[style*="--depth"] { padding-left: calc(var(--space-md) + var(--depth, 0) * 20px); }
+tr.subtest > td { background: var(--surface-sunk); }
+tr.subtest .tree { font-weight: 700; }
+/* on a phone a chart takes the card's width (the 420px floor above would push the page wide) */
+.messages .message + .message { margin-top: var(--space-md); }
+.message-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); font: var(--text-label); }
+
+/* ------------------------------------------------------------------ overview and charts
+   The overview page, the runs list's filters and the run page's charts (report/charts.py).
+   Status marks are tape fills; everything that isn't a status is ink. Square, no shadows. */
+h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 var(--space-xs); }
+.grid2.overview { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
+.card > h3 + p.muted, .card .trend > p.muted { font: var(--text-label); margin-bottom: var(--space-sm); }
+.card > p.muted:last-child, .card .list + p.muted { margin: var(--space-sm) 0 0; font: var(--text-label); }
+main > p.muted { max-width: 90ch; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* status fills, the same tape as the tags and the history strip */
+.m-passed { fill: var(--tape-passed); } .m-failed { fill: var(--tape-failed); }
+.m-broken { fill: var(--tape-broken); } .m-skipped { fill: var(--tape-neutral); }
+.viz-legend .sw.m-passed { background: var(--tape-passed); } .viz-legend .sw.m-failed { background: var(--tape-failed); }
+.viz-legend .sw.m-broken { background: var(--tape-broken); } .viz-legend .sw.m-skipped { background: var(--tape-neutral); }
+.st-passed { color: var(--text-passed); } .st-failed { color: var(--text-failed); }
+.st-broken { color: var(--text-broken); } .st-skipped { color: var(--text-neutral); }
+.ink { fill: var(--ink); }
+
+/* a legend: tape swatch, then the glyph and word in the status's text colour, then a count */
+.viz-legend { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); margin-top: var(--space-sm); font: var(--text-label); }
+.viz-legend .key { display: inline-flex; align-items: center; gap: 6px; }
+.viz-legend .sw { width: 26px; height: 14px; display: inline-block; }
+.viz-legend .word { display: inline-flex; align-items: center; gap: 4px; }
+.viz-legend b { font: 700 15px/1 var(--font-text); color: var(--ink); }
+.viz-legend .key.zero .sw { background: transparent; box-shadow: inset 0 0 0 var(--hairline) var(--rule); }
+.viz-legend .key.zero .word, .viz-legend .key.zero b { color: var(--ink-muted); }
+
+/* one whole split into parts */
+svg.seg { display: block; width: 100%; height: 28px; }
+.jobs-cell { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+.jobs-cell svg.seg { height: 8px; width: 120px; }
+.jobs-cell .muted { font: var(--text-label); white-space: nowrap; }
+.run-bar { margin-top: var(--space-md); }
+.run-bar svg.seg { height: 12px; }
+
+/* axes, grid and marks; the mark under the pointer or in focus gets the hover row's tint */
+.viz { position: relative; }
+.viz svg { display: block; width: 100%; height: auto; }
+.viz .grid { stroke: var(--rule); stroke-width: 1; }
+.viz .axis, svg.mini .axis { stroke: var(--ink-muted); stroke-width: 1; }
+.viz text.tick { font: 11px var(--font-text); fill: var(--ink-muted); }
+.viz .mark { outline: none; }
+.viz .mark .hit { fill: transparent; }
+.viz .mark:hover .hit { fill: var(--aisle-soft); }
+.viz .mark:focus-visible .hit { fill: var(--aisle-soft); stroke: var(--ink); stroke-width: 2; }
+.viz a.mark:hover { background: transparent; }
+.readout { font: var(--text-label); color: var(--ink-muted); min-height: 1.3em; margin: var(--space-xs) 0 0; max-width: none; }
+svg.mini { display: block; width: 100%; min-width: 120px; max-width: 480px; height: 32px; }
+table.multiples svg.mini { height: 40px; }
+svg.hbar { display: block; width: 100%; height: 14px; }
+
+/* the status trend's ref switch: in-page tabs over a rule baseline */
+.ref-switch { display: flex; flex-wrap: wrap; gap: 0 var(--space-lg); border-bottom: var(--outline) solid var(--rule); margin: var(--space-xs) 0 var(--space-md); }
+.ref-switch button { font: 700 14px/1 var(--font-text); color: var(--ink-muted); background: none; border: 0; padding: var(--space-sm) 0;
+  margin-bottom: calc(-1 * var(--outline)); border-bottom: var(--tape) solid transparent; cursor: pointer; }
+.ref-switch button:hover { color: var(--ink); }
+.ref-switch button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.trend + .trend { margin-top: var(--space-xl); }
+.ref-switch:not([hidden]) ~ .trend + .trend { margin-top: 0; }
+
+/* tables inside overview cards: the card's own padding, no bleed */
+.card table.list, .card table.multiples { margin: var(--space-sm) 0 0; width: 100%; }
+table.list th, table.list td, table.multiples th, table.multiples td { padding: var(--space-xs) var(--space-sm) var(--space-xs) 0; }
+table.multiples th { font: var(--text-label); color: var(--ink); border-bottom: var(--hairline) solid var(--rule); white-space: normal; width: 12em; }
+table.multiples td.num { width: 3em; padding-right: var(--space-md); }
+table.causes td:nth-child(4) { width: 40%; min-width: 140px; }
+table.causes svg.mini { max-width: 280px; }
+table.labelled .bar-col { width: 50%; }
+.card details table { margin-top: var(--space-xs); }
+details.pad { padding: var(--space-xs) var(--space-lg) var(--space-md); }
+.durations .grid2 { align-items: start; }
+.durations .slowest { margin: 0; }
+
+/* the runs list's filters */
+form.filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-sm) var(--space-lg); margin-bottom: var(--space-md); }
+form.filters[hidden] { display: none; }
+form.filters label { display: flex; flex-direction: column; gap: var(--space-xs); font: var(--text-label); }
+form.filters select { font: var(--text-body); color: var(--ink); background: var(--surface); border: var(--outline) solid var(--ink); border-radius: var(--radius-sm);
+  height: 38px; padding: 0 var(--space-md); min-width: 10em; max-width: 100%; }
+form.filters output { font: var(--text-label); padding-bottom: 10px; }
+
+/* a status count at 0 on the run page: labelled, no tape */
+.t-zero { color: var(--ink-muted); padding-left: 0; }
+.counts b.zero { color: var(--ink-muted); }
+/* on a phone a chart is drawn at about two thirds of its size: its text grows to stay legible */
+@media (max-width: 640px) {
+  .viz text.tick, .chart text { font-size: 17px; }
+}

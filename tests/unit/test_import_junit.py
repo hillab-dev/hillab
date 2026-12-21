@@ -378,3 +378,45 @@ def test_the_command_refuses_without_a_target(tmp_path):
         cli, ["import", "junit", str(f), "--plan", "fw", "--home", str(tmp_path)]
     )
     assert r.exit_code == 2 and "--target" in r.output
+
+
+# ------------------------------------------------------------------ the report
+def test_an_imported_runs_failures_go_by_their_message(tmp_path, tree, index):
+    """No lab diagnosed an imported run, so its failures are grouped by the first line of
+    each case's message rather than shown as "failed: no diagnosis"."""
+    from hillab.report.summary import case_causes
+
+    twice = PYTEST_XML.replace(
+        '<testcase classname="tests.test_board" name="test_lte"',
+        '<testcase classname="tests.test_board" name="test_ble" time="0.1">'
+        '<failure message="AssertionError: no AP">x</failure></testcase>'
+        '<testcase classname="tests.test_board" name="test_lte"',
+    )
+    run = apply_import(tree, index, request(suites_of(tmp_path, twice), close=True)).run
+    got = [(c.status, c.message, c.cases) for c in case_causes(tree, run)]
+    assert got == [
+        (
+            "failed",
+            "AssertionError: no AP",
+            ["tests.test_board.test_wifi", "tests.test_board.test_ble"],
+        ),
+        (
+            "broken",
+            'failed on setup with "RuntimeError: probe gone"',
+            ["tests.test_board.test_flash"],
+        ),
+    ]
+
+
+def test_an_imported_run_page_shows_failures_by_message(tmp_path, monkeypatch):
+    for k in [k for k in os.environ if k.startswith(("GITHUB_", "GITLAB", "CI_", "HILLAB_"))]:
+        monkeypatch.delenv(k)
+    monkeypatch.chdir(tmp_path)
+    f = xml(tmp_path, "esp32.xml", PYTEST_XML)
+    home = tmp_path / "home"
+    args = ["import", "junit", str(f), "--plan", "fw", "--target", "esp32", "--home", str(home)]
+    args += ["--repo", REPO, "--commit", COMMIT, "--json"]
+    run_id = json.loads(CliRunner().invoke(cli, args).stdout)["data"]["run_id"]
+    page = (home / "report" / "runs" / f"{run_id}.html").read_text(encoding="utf-8")
+    assert "Failures by message" in page and "AssertionError: no AP" in page
+    assert "Failures by cause" not in page and "no diagnosis" not in page

@@ -1,4 +1,4 @@
-{% extends "base.html.j2" %}{% from "macros.html.j2" import status, mark, strip, flaky, line_chart, trace_chart %}
+{% extends "base.html.j2" %}{% from "macros.html.j2" import status, mark, strip, flaky, line_chart, trace_chart %}{% from "evidence.html.j2" import log_block, files_block, case_strip %}
 {% block body %}
 <h1>{{ key.label }}</h1>
 {% if key.project %}<p class="muted">Project {{ key.project }}{% if key.plan %} · plan {{ key.plan }}{% endif %}</p>{% endif %}
@@ -7,12 +7,12 @@
   {% set sm = th.summary %}
   <div class="counts">
     <div><b>{{ sm.pass_rate or '–' }}</b><span class="muted">passed ({{ sm.passed }}/{{ sm.passed + sm.failed }} decided)</span></div>
-    <div><b>{{ sm.first_try }}</b><span class="muted">passed first try</span></div>
-    <div><b>{{ sm.retried }}</b><span class="muted">retried</span></div>
-    <div><b>{{ sm.flaky }}</b><span class="muted">flaky{% if sm.flaky_rate %} ({{ sm.flaky_rate }}){% endif %}</span></div>
+    <div><b{% if not sm.first_try %} class="zero"{% endif %}>{{ sm.first_try }}</b><span class="muted">passed first try</span></div>
+    <div><b{% if not sm.retried %} class="zero"{% endif %}>{{ sm.retried }}</b><span class="muted">retried</span></div>
+    <div><b{% if not sm.flaky %} class="zero"{% endif %}>{{ sm.flaky }}</b><span class="muted">flaky{% if sm.flaky_rate %} ({{ sm.flaky_rate }}){% endif %}</span></div>
     {% if sm.retried_pass %}<div><b>{{ sm.retried_pass }}</b><span class="muted">passed only on retry</span></div>{% endif %}
     {% if sm.muted %}<div><b>{{ sm.muted }}</b><span class="muted">muted failures</span></div>{% endif %}
-    <div><b>{{ sm.broken }}</b><span class="muted">broken (lab)</span></div>
+    <div><b{% if not sm.broken %} class="zero"{% endif %}>{{ sm.broken }}</b><span class="muted">broken (lab)</span></div>
     <div><b>{{ sm.median or '–' }}</b><span class="muted">median pass{% if sm.fastest %} ({{ sm.fastest }}–{{ sm.slowest }}){% endif %}</span></div>
   </div>
   <div class="muted">Last {{ sm.runs }} {% if sm.emulated %}native {% endif %}runs{% if sm.other %}; {{ sm.other }} not decided (skipped, waiting or running){% endif %}.</div>
@@ -23,13 +23,6 @@
   {% if labels %}<div>{% for k, v in labels.items() %}<span class="chip">{{ k }}: {{ v }}</span>{% endfor %}</div>{% endif %}
 </div>
 {% if charts %}<div class="grid2 charts">{% for c in charts %}<div class="card"><div class="muted">{{ c.title }}</div>{{ line_chart(c) }}</div>{% endfor %}</div>{% endif %}
-{% if th.rows %}<h2>History</h2>
-<div class="card"><table><tr><th>Run</th><th>Started</th><th>Commit</th><th>Event</th><th>Station</th><th class="num">Attempts</th><th class="num">Duration</th>{% for c in th.columns %}<th class="num">{{ c }}</th>{% endfor %}<th>Diagnoses</th><th>Result</th></tr>
-{% for r in th.rows %}<tr><td class="mono"><a href="../runs/{{ r.run_id }}.html">{{ r.run_id[-8:] }}</a></td><td class="muted">{{ r.started }}</td><td class="mono">{{ r.commit }}</td><td>{{ r.event }}</td>
-<td>{% for t in r.tries %}{% if t.station %}<div class="try">{% if r.tries|length > 1 %}<span class="muted">#{{ t.n }}</span> {% endif %}{{ t.station }}{% if r.tries|length > 1 %} {{ mark(t.status) }}{% endif %}</div>{% endif %}{% endfor %}</td>
-<td class="num">{{ r.attempts }}</td><td class="num">{{ r.duration }}</td>{% for v in r.vals %}<td class="num">{{ v }}</td>{% endfor %}
-<td>{% for code in r.codes %}<span class="diag">{{ code }}</span>{% endfor %}</td><td>{{ status(r.status) }}{% if r.muted %}<span class="chip">muted: {{ r.muted }}</span>{% endif %}{% if r.flaky %}{{ flaky() }}{% endif %}{% if r.retried_pass %}<span class="chip">passed on retry</span>{% endif %}{% if r.emulated %}<span class="chip">emulated</span>{% endif %}</td></tr>{% endfor %}
-</table></div>{% endif %}
 {% if latest %}
 <h2>Latest attempt {{ status(latest.status) }}<span class="muted">run <a href="../runs/{{ latest.run_id }}.html" class="mono">{{ latest.run_id }}</a>, attempt {{ latest.attempt }}</span></h2>
 <div class="card">
@@ -37,20 +30,30 @@
   {% if latest.muted %}<div><span class="chip">muted: {{ latest.muted }}</span> <span class="muted">A known issue in the plan: recorded as failed, counted by gates neither way until it expires.</span></div>{% endif %}
   {% if latest.flaky %}<div>{{ flaky() }} <span class="muted">Also {{ 'failed' if latest.status == 'passed' else 'passed' }} on this commit: {% for e in latest.flaky_evidence %}{% if e.startswith('attempt') %}{{ e }}{% else %}<a class="mono" href="../runs/{{ e }}.html">{{ e[-8:] }}</a>{% endif %}{{ ', ' if not loop.last }}{% endfor %}.</span></div>{% endif %}
   {% if latest.flaky_cases %}<div><span class="muted">Flaky cases:</span> {% for c in latest.flaky_cases %}<span class="chip mono">{{ c }}</span>{% endfor %}</div>{% endif %}
-  {% if latest.message %}<pre class="evidence">{{ latest.message }}</pre>{% endif %}
+  {% if latest.message %}<pre class="evidence">{{ scrub(latest.message) }}</pre>{% endif %}
   {% if repro %}<div class="muted">Reproduce: <a class="mono" href="{{ repro }}">repro.sh</a></div>{% endif %}
 </div>
 {% if latest.diagnoses %}<h2>Diagnoses</h2><div class="card"><table><tr><th>Code</th><th>Kind</th><th>Phase</th><th>Message</th></tr>
-{% for d in latest.diagnoses %}<tr><td><span class="diag">{{ d.code }}</span></td><td>{{ d.kind }}{% if d.scope %} <span class="muted">({{ d.scope }})</span>{% endif %}</td><td>{{ d.phase or '' }}</td><td><pre>{{ d.message }}</pre></td></tr>{% endfor %}</table></div>{% endif %}
+{% for d in latest.diagnoses %}<tr><td><span class="diag">{{ d.code }}</span></td><td>{{ d.kind }}{% if d.scope %} <span class="muted">({{ d.scope }})</span>{% endif %}</td><td>{{ d.phase or '' }}</td><td><pre>{{ scrub(d.message) }}</pre></td></tr>{% endfor %}</table></div>{% endif %}
+{% if evidence.logs %}<h2>{{ evidence.log_title }}</h2><div class="card">{% for log in evidence.logs %}{{ log_block(log) }}{% endfor %}</div>{% endif %}
 {% if latest.phases %}<h2>Phases</h2><div class="card"><table><tr><th>Phase</th><th>Result</th><th class="num">ms</th><th>Measurements</th><th>Attachments</th></tr>
-{% for p in latest.phases %}<tr><td>{% if p.subtest %}<span class="muted">{{ p.subtest }} /</span> {% endif %}{{ p.name }} <span class="muted">{{ p.kind }}</span></td><td>{{ p.result }}{% if p.message %}<div class="muted">{{ p.message }}</div>{% endif %}</td><td class="num">{{ p.duration_ms }}</td>
+{% for item in phase_tree %}{% if item.group %}<tr class="subtest"><td style="--depth: {{ item.depth }}"><span class="tree">{{ item.name }}</span> <span class="muted">subtest</span></td><td>{% if item.bad %}{{ item.bad }}{% endif %}</td><td class="num">{{ item.ms }}</td><td></td><td></td></tr>{% else %}{% set p = item.phase %}<tr><td style="--depth: {{ item.depth }}"><span class="tree">{{ p.name }}</span> <span class="muted">{{ p.kind }}</span></td><td>{{ p.result }}{% if p.message %}<div class="muted">{{ scrub(p.message) }}</div>{% endif %}</td><td class="num">{{ p.duration_ms }}</td>
 <td>{% for m in p.measurements %}<div>{{ m.name }} = <b>{{ fmt(m) }}</b> {% if m.validators %}<span class="muted">[{{ bounds(m) }}] {{ m.limit_source }}</span>{% endif %} {{ mark('passed' if m.outcome == 'pass' else ('failed' if m.outcome == 'fail' else 'skipped')) }}{% if m.is_marginal %} <span class="chip">marginal</span>{% endif %}</div>{% if m.points %}<table class="points"><tr>{% for d in m.dimensions %}<th>{{ d }}</th>{% endfor %}<th class="num">{{ m.name }}</th><th></th></tr>{% for pt in m.points %}<tr>{% for d in m.dimensions %}<td class="mono">{{ pt.at[d] }}</td>{% endfor %}<td class="num">{{ fmt_point(m, pt.value) }}</td><td>{{ mark('passed' if pt.outcome == 'pass' else ('failed' if pt.outcome == 'fail' else 'skipped')) }}{% if pt.is_marginal %} <span class="chip">marginal</span>{% endif %}</td></tr>{% endfor %}</table>{% endif %}{% endfor %}</td>
-<td>{% for a in p.attachments %}<div><a href="{{ attach_root }}{{ a }}">{{ a.split('/')[-1] }}</a></div>{% endfor %}</td></tr>{% endfor %}</table></div>{% endif %}
-{% if latest.cases %}<h2>Cases</h2><div class="card"><table><tr><th>Case</th><th>Status</th><th class="num">ms</th><th>Message</th></tr>
-{% for path, c in leaves %}<tr><td class="mono">{{ path }}</td><td>{{ status(c.status or 'skipped') }}</td><td class="num">{{ c.duration_ms }}</td><td class="muted">{{ c.message or '' }}</td></tr>{% endfor %}</table></div>{% endif %}
+<td>{% for a in p.attachments %}<div><a href="{{ attach_root }}{{ a }}">{{ a.split('/')[-1] }}</a></div>{% endfor %}</td></tr>{% endif %}{% endfor %}</table></div>{% endif %}
+{% if latest.cases %}<h2>Cases <span class="muted">{{ leaves|length }} in the latest attempt</span></h2>
+{% set paged = case_links.values()|selectattr('page')|list|length %}{% if case_links and paged < case_links|length %}<p class="muted">{{ paged }} of these {{ case_links|length }} cases have a page of their own: the ones that failed, broke, were flaky, passed only on a retry or changed status in the last {{ history|length }} runs. The others passed or were skipped every time.</p>{% endif %}
+<div class="card"><table class="cases"><tr><th>Case</th><th>Status</th><th>History</th><th class="num">ms</th><th>Message</th></tr>
+{% for path, c in leaves %}{% set cl = case_links.get(path) %}<tr><td class="mono">{% if cl and cl.page %}<a href="../{{ cl.page }}">{{ path }}</a>{% else %}{{ path }}{% endif %}</td><td>{{ status(c.status or 'skipped') }}</td><td>{% if cl %}{{ case_strip(cl.history) }}{% endif %}</td><td class="num">{{ c.duration_ms }}</td><td class="muted">{{ scrub(c.message) }}</td></tr>{% endfor %}</table></div>{% endif %}
 {% if earlier %}<h2>Earlier attempts</h2><div class="card"><table><tr><th class="num">#</th><th>Result</th><th>Station</th><th class="num">ms</th><th>Diagnoses</th><th>Message</th><th>Files</th></tr>
-{% for e in earlier %}{% set a = e.rec %}<tr><td class="num">{{ a.attempt }}</td><td>{{ status(a.status) }}</td><td>{{ a.station_id or '' }}</td><td class="num">{{ a.duration_ms }}</td><td>{% for d in a.diagnoses %}<span class="diag">{{ d.code }}</span>{% if d.scope %}<span class="muted">({{ d.scope }})</span> {% endif %}{% endfor %}</td><td><pre>{{ (a.message or '')[:400] }}</pre></td><td>{% for f in a.attachments %}<div><a href="{{ e.href }}{{ f }}">{{ f.split('/')[-1] }}</a></div>{% endfor %}</td></tr>{% endfor %}</table></div>{% endif %}
+{% for e in earlier %}{% set a = e.rec %}<tr><td class="num">{{ a.attempt }}</td><td>{{ status(a.status) }}</td><td>{{ a.station_id or '' }}</td><td class="num">{{ a.duration_ms }}</td><td>{% for d in a.diagnoses %}<span class="diag">{{ d.code }}</span>{% if d.scope %}<span class="muted">({{ d.scope }})</span> {% endif %}{% endfor %}</td><td><pre>{{ scrub(a.message)[:400] }}</pre></td><td>{% for f in a.attachments %}<div><a href="{{ e.href }}{{ f }}">{{ f.split('/')[-1] }}</a></div>{% endfor %}</td></tr>{% endfor %}</table></div>{% endif %}
 {% if traces %}<h2>Traces</h2>{% for c in traces %}<div class="card"><div class="muted">{{ c.title }}</div>{{ trace_chart(c) }}</div>{% endfor %}{% endif %}
-<h2>Attachments</h2><div class="card">{% for a in latest.attachments %}<div><a href="{{ attach_root }}{{ a }}">{{ a }}</a></div>{% else %}<span class="muted">None.</span>{% endfor %}</div>
+<h2>Attachments</h2><div class="card">{{ files_block(evidence) }}</div>
 {% endif %}
+{% if th.rows %}<h2>History</h2>
+<div class="card"><table><tr><th>Run</th><th>Started</th><th>Commit</th><th>Event</th><th>Station</th><th class="num">Attempts</th><th class="num">Duration</th>{% for c in th.columns %}<th class="num">{{ c }}</th>{% endfor %}<th>Diagnoses</th><th>Result</th></tr>
+{% for r in th.rows %}<tr><td class="mono"><a href="../runs/{{ r.run_id }}.html">{{ r.run_id[-8:] }}</a></td><td class="muted">{{ r.started }}</td><td class="mono">{{ r.commit }}</td><td>{{ r.event }}</td>
+<td>{% for t in r.tries %}{% if t.station %}<div class="try">{% if r.tries|length > 1 %}<span class="muted">#{{ t.n }}</span> {% endif %}{{ t.station }}{% if r.tries|length > 1 %} {{ mark(t.status) }}{% endif %}</div>{% endif %}{% endfor %}</td>
+<td class="num">{{ r.attempts }}</td><td class="num">{{ r.duration }}</td>{% for v in r.vals %}<td class="num">{{ v }}</td>{% endfor %}
+<td>{% for code in r.codes %}<span class="diag">{{ code }}</span>{% endfor %}</td><td>{{ status(r.status) }}{% if r.muted %}<span class="chip">muted: {{ r.muted }}</span>{% endif %}{% if r.flaky %}{{ flaky() }}{% endif %}{% if r.retried_pass %}<span class="chip">passed on retry</span>{% endif %}{% if r.emulated %}<span class="chip">emulated</span>{% endif %}</td></tr>{% endfor %}
+</table></div>{% endif %}
 {% endblock %}
