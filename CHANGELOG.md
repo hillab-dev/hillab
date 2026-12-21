@@ -35,6 +35,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   `read` token not limited to some labs or projects. `hillab report --url URL` downloads it
   (`GET /report.tar.gz`) to publish elsewhere, and `--project` limits a report, built or
   downloaded, to one project's runs, without the Stations and Equipment pages.
+- The dashboard's Report link works with a pasted token too: a click trades the token for a
+  15-minute cookie that opens `/report` and nothing else (`POST /report/session`, the token in
+  the `Authorization` header). The cookie is `HttpOnly`, `SameSite=Strict`, `Path=/report`,
+  `Secure` over https, stops working when its token is revoked, and is audited as
+  `report.cookie_issued`. Only a token that may read every project gets one; `/report.tar.gz`
+  still takes the bearer only.
 - The report folder holds copies of the logs, attachments, traces and repro scripts its pages
   link, under `files/`, so it opens from disk and can be moved. HIL Lab's own API and session
   tokens are removed from every copy.

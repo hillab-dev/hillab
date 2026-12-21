@@ -5,6 +5,10 @@
 The whole report shows every project and lab, so only a caller that may read all of them gets
 it: the Unix socket's user, an admin, or a token with the read scope and no list of labs or
 projects. One project's archive follows the ordinary read rule for that project.
+
+``POST /report/session`` trades such a token, sent as a bearer, for a short-lived cookie that
+opens ``/report/...`` in a browser (``api/report_cookie.py``): the dashboard's way to open the
+report for someone who pasted a token.
 """
 
 from __future__ import annotations
@@ -17,11 +21,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, RedirectResponse
 from starlette.background import BackgroundTask
 
 from hillab import policy
+from hillab.api import report_cookie
+from hillab.api.tokens import TokenRegistry
 from hillab.principal import Principal
 
 # The report's own pages: its stylesheet and logo from the same folder, fonts embedded, one
@@ -92,6 +98,21 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     if not tcp:
         return r
     read = Depends(need("read"))
+    bearer_read = need("read")
+    cookies = report_cookie.ReportCookies(TokenRegistry(daemon.home.tokens))
+
+    def page_reader(request: Request) -> Principal:
+        """The caller of a report page: the report cookie, when the request sends no
+        ``Authorization`` header and the cookie is live; else the ordinary credentials."""
+        if "authorization" not in request.headers:
+            p = cookies.resolve(request.cookies.get(report_cookie.COOKIE))
+            if p is not None:
+                return p
+        return bearer_read(request)
+
+    page_reader.scope = "read"  # type: ignore[attr-defined]
+    page_reader.action = "read"  # type: ignore[attr-defined]
+    page = Depends(page_reader)
 
     def whole(p: Principal) -> None:
         if not policy.reads_everything(p):
@@ -102,14 +123,57 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
                 "(GET /report.tar.gz?project=NAME)",
             )
 
+    @r.post("/report/session")
+    def report_session(request: Request, response: Response, p: Principal = read) -> dict[str, str]:
+        """A cookie that opens the whole report at ``/report/`` in a browser, for an API token
+        sent as ``Authorization: Bearer``, never in the URL or a form. Only for a token that may
+        read every project and lab (403 otherwise). The cookie is ``HttpOnly``,
+        ``SameSite=Strict``, ``Path=/report``, ``Secure`` over https, and lasts 15 minutes
+        (``expires_at``); it stops working as soon as the token is revoked. It opens the
+        report's pages only, not ``/report.tar.gz`` or any other route. A login's session
+        cookie opens the report already, so a session gets no report cookie."""
+        if "authorization" not in request.headers:
+            raise HTTPException(401, "send the token as Authorization: Bearer ...")
+        if p.kind != "token":
+            raise HTTPException(
+                403, "only an API token gets a report cookie: a login opens the report already"
+            )
+        whole(p)
+        from hillab import audit
+
+        value, expires = cookies.issue(p)
+        assert p.token is not None
+        audit.emit(
+            "report.cookie_issued",
+            actor=p,
+            subject=audit.Subject("token", p.token.id),
+            client_addr=request.client.host if request.client else None,
+            expires_in=report_cookie.TTL_S,
+        )
+        from datetime import UTC, datetime
+
+        from hillab.util.timefmt import iso
+
+        response.headers["Cache-Control"] = "no-store"
+        response.set_cookie(
+            report_cookie.COOKIE,
+            value,
+            max_age=report_cookie.TTL_S,
+            path=report_cookie.path(request),
+            secure=report_cookie.secure(request, getattr(daemon, "config", None)),
+            httponly=True,
+            samesite="strict",
+        )
+        return {"expires_at": iso(datetime.fromtimestamp(expires, UTC))}
+
     @r.get("/report", include_in_schema=False)
-    def report_root(p: Principal = read) -> RedirectResponse:
+    def report_root(p: Principal = page) -> RedirectResponse:
         whole(p)
         # relative: right behind a proxy that serves the coordinator under a path too
         return RedirectResponse("report/", status_code=307)
 
     @r.get("/report/{path:path}", include_in_schema=False)
-    def report_file(path: str, p: Principal = read) -> FileResponse:
+    def report_file(path: str, p: Principal = page) -> FileResponse:
         whole(p)
         root = _out(daemon)
         if not (root / "index.html").is_file():

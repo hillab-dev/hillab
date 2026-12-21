@@ -98,10 +98,20 @@ open: `report.url` if it's set, otherwise the coordinator's own `/report` after 
 one.
 
 The whole report covers every project and lab, so the link shows only for someone who may read
-all of them: an admin, or a token with the `read` scope and no list of labs or projects. A link
-can't send a pasted token, so with a token the dashboard leaves out a link to the coordinator's
-own `/report`; download that report with `hil report --url <coordinator>` instead. With your
-login, the link works. A token limited to some projects can download one project's report with
+all of them: an admin, or a token with the `read` scope and no list of labs or projects. With
+your login, the link sends your session cookie. A link can't send a pasted token, so with a
+token, clicking **Report** first trades the token for a cookie that opens the coordinator's own
+`/report` (`POST /report/session`, with the token in the `Authorization` header), then opens the
+report. That cookie:
+
+- opens only the report's pages under `/report`, not the API and not `/report.tar.gz`;
+- is `HttpOnly`, `SameSite=Strict`, `Path=/report`, and `Secure` when the coordinator is reached
+  over https;
+- lasts 15 minutes; after that, click **Report** again;
+- stops working at once when its token is revoked, or when the daemon restarts.
+
+Each cookie is recorded in the [audit log](audit-log.md) as `report.cookie_issued`. A token
+limited to some projects gets no cookie; it can download one project's report with
 `hil report --url <coordinator> --project <name>`.
 
 ### Station

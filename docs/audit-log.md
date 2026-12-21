@@ -102,6 +102,7 @@ Other pages describe the events of their own area:
 - Refused approvals, overrides and other refused actions: [who may approve and
   override](identity.md#who-may-approve-and-override).
 - Logins, logouts and sessions: [sessions](identity.md#sessions).
+- Cookies that open the report for a token: [the dashboard's report link](dashboard.md#report).
 - Secrets set, removed, delivered and redacted: [secrets](secrets.md#the-audit-log).
 - Agent names adopted and disowned:
   [agent names and their tokens](remote-agent.md#agent-names-and-their-tokens).

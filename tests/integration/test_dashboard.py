@@ -123,11 +123,11 @@ def test_the_top_bar_links_the_report_when_there_is_one(daemon, home):
     daemon.config.report = ReportConfig(url="https://ci.example.com/hil-report")
     assert 'href="https://ci.example.com/hil-report" hidden>Report</a>' in api.get("/ui").text
     script = (STATIC / "app.js").read_text(encoding="utf-8")
-    # a link carries the login's cookie, never a pasted token: no link to our own /report then
-    assert (
-        "report.hidden = !auth.me.report || (!!auth.token && new URL(report.href).origin"
-        " === location.origin)" in script
-    )
+    assert "report.hidden = !auth.me.report;" in script
+    # a link carries the login's cookie, never a pasted token: with a token, a click on our own
+    # /report first trades it for the report cookie (POST /report/session), then follows it
+    assert 'api("POST", url.pathname.replace(/\\/+$/, "") + "/session")' in script
+    assert "location.assign(link.href)" in script
 
 
 def test_me_says_whether_the_whole_report_is_the_callers_to_open(daemon, home):

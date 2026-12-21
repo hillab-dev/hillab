@@ -42,6 +42,7 @@ KINDS: dict[str, Class] = {
     "auth.login_failed": "best_effort",
     "auth.device_approved": "best_effort",
     "auth.pin_mismatch": "best_effort",
+    "report.cookie_issued": "best_effort",
     "secret.refused": "best_effort",
     "secret.redacted": "best_effort",
     "config.changed": "best_effort",
