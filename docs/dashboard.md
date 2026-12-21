@@ -2,7 +2,7 @@
 
 The coordinator serves a live dashboard at `/ui`. It shows the lab, the queue, recent runs and
 each station, and updates as things change. From it you can drain, undrain and requalify a
-station and cancel a run. The dashboard is the lab's live view, and the
+station, cancel a run, and approve a fork's pull request so its hardware jobs run. The dashboard is the lab's live view, and the
 [static report](operating.md#the-report) is the record of what ran.
 
 ## Open it
@@ -22,7 +22,7 @@ Log in in one of two ways:
 
 The dashboard shows only what your credential may read and offers only the actions it may take.
 It asks `GET /me` to find out. A `read` token sees the lab and runs, `lab` adds the station
-actions, and `submit` adds cancelling runs. A token restricted to some labs or projects sees and
+actions and approving, and `submit` adds cancelling runs. A token restricted to some labs or projects sees and
 acts on those only.
 
 ## The pages
@@ -68,6 +68,10 @@ finish. The page also lists the leases held.
 
 The recent runs and their outcomes. Open a row to see its jobs. If `report.url` is set, each run
 links to its page in the static report.
+
+A run from a fork's pull request waits for a maintainer before its hardware jobs run (see
+[approving fork code](security.md#approving-fork-code)). Its row says "awaiting approval" and offers **Approve**:
+read the change first, then approve it from its row.
 
 ### Station
 
@@ -121,6 +125,7 @@ Each action asks for confirmation in its row and then calls the same API the CLI
 | Requalify | `POST /stations/{id}/requalify` | `hil lab requalify` |
 | Drain, undrain or requalify equipment | `POST /equipment/{id}/drain`, `/undrain`, `/requalify` | `hil lab drain`, `undrain`, `requalify` with the equipment's id |
 | Cancel a run | `POST /runs/{id}/cancel` | none |
+| Approve a fork's commit | `POST /approvals` | `hil approve <sha>` |
 
 A station on hold can't be requalified on its own: requalify the equipment it waits on. That
 runs the equipment's check, then a canary on one station per hub port behind it.

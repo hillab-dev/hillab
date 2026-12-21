@@ -254,7 +254,8 @@ ul.jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 
 /* Toast: an action's outcome, in ink */
 .toast { position: fixed; right: var(--space-xl); bottom: var(--space-xl); max-width: 460px; z-index: 10; background: var(--ink); color: var(--ground); padding: var(--space-md) var(--space-lg); font-size: 14px; border: var(--outline) solid var(--ink); }
-.toast.bad { background: var(--surface); color: var(--text-failed); border-color: var(--tape-failed); }
+/* a refusal or an error: not a test failure, so ink, not failed-red (DESIGN.md's One Meaning Rule) */
+.toast.bad { background: var(--surface); color: var(--ink); border-color: var(--ink); font-weight: 700; }
 
 @media (max-width: 640px) {
   main { padding: var(--space-xl) var(--space-lg) var(--space-3xl); }

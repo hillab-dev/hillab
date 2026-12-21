@@ -430,6 +430,7 @@ const DO = {
   undrain: "Put it back in use.",
   requalify: "Run its canary several times in a row. If every run passes it goes back into use; if one fails it is quarantined.",
   cancel: "Stop this run. Queued: it leaves the queue. Running: its jobs stop and their stations run their canaries.",
+  approve: "Let this commit's hardware jobs run. It comes from a fork's pull request: approve it only after you've read the change.",
 };
 function confirmInline(cell, question, yes, danger, withReason, run, no) {
   const keep = Array.from(cell.childNodes);
@@ -437,7 +438,8 @@ function confirmInline(cell, question, yes, danger, withReason, run, no) {
   const back = () => cell.replaceChildren(...keep);
   const ok = h("button", { class: "btn btn-small" + (danger ? " btn-danger" : ""), type: "button" }, yes);
   ok.addEventListener("click", () => { back(); run(reason ? reason.value.trim() : ""); });
-  cell.replaceChildren(h("span", { class: "row confirming" }, h("span", { class: "small" }, question), reason, ok,
+  // in a run's row, a click here is the confirmation's, not the row's (which opens its jobs)
+  cell.replaceChildren(h("span", { class: "row confirming", onclick: (e) => e.stopPropagation() }, h("span", { class: "small" }, question), reason, ok,
     h("button", { class: "btn btn-small btn-secondary", type: "button", onclick: back }, no || "Back")));
   (reason || ok).focus();
 }
@@ -490,8 +492,16 @@ function equipmentActions(p) {
   }
   return cell;
 }
-function cancelButton(runId, project) {
+// A run's actions, in one cell: Approve while a fork's commit waits, Cancel while it's live
+const LIVE_OUTCOMES = new Set(["running", "queued", "awaiting_approval"]);
+function runActions(runId, project) {
   const cell = h("td", { class: "actions" });
+  const run = (state.runs || []).find((r) => r.id === runId);
+  if (run && run.outcome === "awaiting_approval" && run.commit && may("approve", {})) cell.append(approveButton(cell, run));
+  if (!run || LIVE_OUTCOMES.has(run.outcome)) cell.append(cancelButton(cell, runId, project));
+  return cell;
+}
+function cancelButton(cell, runId, project) {
   const b = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !may("submit", { project }) }, "Cancel");
   b.dataset.tip = DO.cancel;
   b.addEventListener("click", (e) => {
@@ -499,8 +509,20 @@ function cancelButton(runId, project) {
     confirmInline(cell, "Cancel " + runId + "? Running jobs stop.", "Cancel run", false, false,
       () => act(b, "POST", "/runs/" + encodeURIComponent(runId) + "/cancel", {}, (r) => runId + ": " + (r.result === "dequeued" ? "taken out of the queue" : "stopping")), "Keep running");
   });
-  cell.append(b);
-  return cell;
+  return b;
+}
+// A fork's commit (decision 0040, section 4): its hardware jobs wait for a maintainer
+function approveButton(cell, run) {
+  const sha = run.commit.slice(0, 10);
+  const b = h("button", { class: "btn btn-small", type: "button" }, "Approve");
+  b.dataset.tip = DO.approve;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    confirmInline(cell, h("span", {}, "Run the hardware jobs of ", h("span", { class: "mono" }, sha), ", from a fork? Approve it only after you've read the change."), "Approve", false, false,
+      () => act(b, "POST", "/approvals", { commit: run.commit, repo: run.repo || null },
+        (r) => sha + ": approved" + ((r.approved_runs || []).length > 1 ? ", " + r.approved_runs.length + " runs go ahead" : ", its run goes ahead")), "Not yet");
+  });
+  return b;
 }
 
 // ------------------------------------------------------------------ pages
@@ -989,7 +1011,7 @@ function renderQueue() {
     h("td", {}, projectOf(q) || ""),
     h("td", { class: "num" }, q.priority),
     h("td", { class: "small muted" }, ago(q.enqueued_at)),
-    cancelButton(q.run_id, projectOf(q))));
+    runActions(q.run_id, projectOf(q))));
   const live = Object.entries(state.jobs).filter(([r]) => running.has(r)).map(([runId, jobs]) =>
     h("div", { class: "panel" }, h("h3", {}, runLink(runId)),
       table(JOB_HEAD, jobRows(jobs), "No jobs started yet.")));
@@ -1011,7 +1033,6 @@ function renderRuns() {
   const rows = [];
   for (const r of state.runs) {
     const open = state.open.has(r.id);
-    const live = r.outcome === "running" || r.outcome === "queued" || r.outcome === "awaiting_approval";
     const tr = h("tr", { class: open ? "sel" : null, tabindex: 0, "aria-expanded": open ? "true" : "false" },
       h("td", {}, runLink(r.id)),
       h("td", {}, tag(r.outcome || "unknown")),
@@ -1019,7 +1040,7 @@ function renderRuns() {
       h("td", { class: "mono small" }, (r.ref || "") + (r.commit ? "@" + r.commit.slice(0, 10) : "")),
       h("td", { class: "small" }, r.event || ""),
       h("td", { class: "small muted" }, ago(r.started_at)),
-      live ? cancelButton(r.id, undefined) : h("td", {}));  // r.project is the plan's name
+      runActions(r.id, undefined));  // r.project is the plan's name
     const toggle = () => {
       if (state.open.has(r.id)) state.open.delete(r.id);
       else { state.open.add(r.id); loadRunJobs(r.id); }
