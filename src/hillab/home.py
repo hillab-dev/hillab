@@ -500,6 +500,15 @@ class StoreConfig(BaseModel):
         return self
 
 
+class ImportsConfig(BaseModel):
+    """Results imported from a team's own CI (``hillab import junit``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    # an imported run that no file has come to for this long is closed and its gate judged;
+    # null: only ``--close`` closes it
+    close_after: str | int | None = "2h"
+
+
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: Literal["1"] = "1"
@@ -526,6 +535,7 @@ class Config(BaseModel):
     audit: AuditConfig = Field(default_factory=AuditConfig)
     scheduling: SchedulingConfig = Field(default_factory=SchedulingConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)
+    imports: ImportsConfig = Field(default_factory=ImportsConfig)
     # Settings of plug-ins from other packages, by plug-in name (decision 0036). Each entry is
     # validated by that plug-in's own ``Settings`` model; read it with ``plugin_settings()``.
     # HIL Lab's own plug-ins keep their sections above.

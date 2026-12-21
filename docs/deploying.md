@@ -334,11 +334,12 @@ Every route needs a credential, except these:
 
 There is no `/docs`, `/redoc` or `/openapi.json` over TCP. The API document is in the repository.
 
-Request bodies are capped before anything reads them: 1 MiB, or 5 MiB for `/hooks`. Larger
-bodies get `413`. Artifact uploads through the station proxy are the exception: they check
+Request bodies are capped before anything reads them: 1 MiB, 5 MiB for `/hooks`, or 24 MiB
+for `/imports/junit`, which carries a test suite's output and files. Larger bodies get `413`. Artifact uploads through the station proxy are the exception: they check
 their grant and their own size cap, and they're streamed, never held in memory. Your proxy may
 cap bodies too (`request_body` in Caddy, `client_max_body_size` in nginx), as long as uploads to
-the proxy's `.../artifacts/...` paths still fit, because firmware images go there.
+the proxy's `.../artifacts/...` paths still fit, because firmware images go there, and
+`/imports/junit` if your CI [imports results](import-results.md).
 
 `/hooks` gives the same refusal whether the repo is unknown, has no `webhook_secret`, or the
 signature is wrong. The coordinator's log says which.

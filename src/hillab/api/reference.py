@@ -56,6 +56,7 @@ SECTIONS = [
     ("History", ("/tests", "/timeline")),
     ("Report", ("/report",)),
     ("Decisions", ("/approvals", "/submit")),
+    ("Imported results", ("/imports",)),
     ("Identity", ("/auth",)),
     ("Secrets", ("/secrets",)),
     ("Audit log", ("/audit",)),

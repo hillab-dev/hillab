@@ -227,6 +227,16 @@ class Index:
         with self.engine.connect() as c:
             return [dict(r._mapping) for r in c.execute(q.order_by(run_t.c.id.desc()))]
 
+    def open_imports(self) -> list[str]:
+        """Imported runs not closed yet (``hillab import junit``), oldest first."""
+        q = (
+            select(run_t.c.id)
+            .where(run_t.c.trigger == "import", run_t.c.outcome == "running")
+            .order_by(run_t.c.id)
+        )
+        with self.engine.connect() as c:
+            return list(c.execute(q).scalars())
+
     def measurements(self, run_id: str, phase: str, name: str) -> list[dict[str, Any]]:
         q = select(measurement_t).where(
             and_(

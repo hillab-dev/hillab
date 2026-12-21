@@ -75,6 +75,8 @@ CORE_CODES = frozenset(
         "assertion_failed",
         "timeout",
         "test_error",
+        # an <error> in an imported JUnit file (records/importer.py): kind test, so broken
+        "imported_error",
     }
 )
 

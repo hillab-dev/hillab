@@ -20,6 +20,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | --- | --- |
 | `hil run [--event E] [--only KIND] [--test T] [--variant V] [--target X] [--station S]` | Runs the plan now, or through the daemon if one is running. See [exit codes](#hillab-run) |
 | `hil submit --url URL [--test T] [--only KIND] [--junit PATH] ...` | From a CI job: starts a run on a coordinator and waits for its gates. `--junit` writes its results as JUnit XML. See [running from your CI](ci-submit.md) and [exit codes](#hillab-submit) |
+| `hil import junit FILE... --plan P --target T [--run-key K] [--close] [--url URL]` | Imports JUnit XML that your own CI produced into a run, for history, flaky detection, the report and a gate. See [bring results from your CI](import-results.md) and [exit codes](import-results.md#exit-codes) |
 | `hil enqueue [repo] [ref] [--event E] [--plan-root DIR]` | Queues a run on the daemon, of a repo's ref or of a plan directory on its host |
 | `hil status [run-id]` | Shows the queue, stations and recent runs, or one run |
 | `hil logs <job-id> [-f]` | Shows a job's console and runner logs |
@@ -99,7 +100,8 @@ These commands do nothing until their feature is configured. See
 
 Every command exits 0 when it succeeds and 2 for a usage error, such as an unknown option. The
 two commands that start runs also use the exit code for the run's result, so a script or a CI
-job can act on it.
+job can act on it. So does `hil import junit` once it closes a run
+([its exit codes](import-results.md#exit-codes)).
 
 ### `hil run` {#hillab-run}
 

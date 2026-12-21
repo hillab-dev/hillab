@@ -312,6 +312,15 @@ PARAMS = (
 BODY_CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/runs": ("POST", {"repo": REPO, "ref": "main"}),
     "/submit": ("POST", {"repo": REPO, "ref": "main"}),
+    "/imports/junit": (
+        "POST",
+        {
+            "plan": "demo",
+            "repo": REPO,
+            "target": "nrf",
+            "suites": [{"name": "s", "cases": [{"name": "c", "status": "passed"}]}],
+        },
+    ),
 }
 
 

@@ -273,6 +273,16 @@ class JobSummary(_Model):
     known_good_writes: int | None = None
 
 
+class ImportRecord(_Model):
+    """Where an imported run's results came from (``hillab import junit``): no station ran
+    them and no lab diagnosed them."""
+
+    format: Literal["junit"] = "junit"
+    key: str | None = None  # the --run-key the CI jobs importing into the run share
+    files: list[str] = Field(default_factory=list)  # the files' names, in the order they came
+    last_at: str | None = None  # when the last one came: an open run closes when idle
+
+
 class RunRecord(_Model):
     schema_version: Literal["1", "2"] = "2"  # decision 0024: v1 runs load as they are
     run_id: str
@@ -282,7 +292,7 @@ class RunRecord(_Model):
     ref: str | None = None
     event: str
     trigger: Literal[
-        "manual", "poller", "hook", "api", "schedule", "approval", "repro", "submit"
+        "manual", "poller", "hook", "api", "schedule", "approval", "repro", "submit", "import"
     ] = "manual"
     # trusted: the repo's own branches, or a PR by someone with write access; untrusted: a PR
     # from a fork; approved: an untrusted commit a maintainer approved (hillab approve).
@@ -309,6 +319,7 @@ class RunRecord(_Model):
     gates: list[GateRecord] = Field(default_factory=list)
     override: dict[str, str] | None = None
     message: str | None = None
+    imported: ImportRecord | None = None  # trigger import: the files, the key
 
     @field_validator("ci_url")
     @classmethod

@@ -19,10 +19,39 @@ The notes column says where the meaning differs, or where HIL Lab doesn't have a
 | Measurement, validator | – | – | Measurement, validator | – | Values are stored in SI base units, with marginal limits as in OpenHTF. A measurement with dimensions takes one value per point (`dims=` in pytest), and the limits judge each one |
 | Diagnosis | – | – | Diagnosis | – | Adds a kind (station, code, test or info) that decides between `broken` and `failed` |
 | Attachment | – | – | Attachment | Attachment | Console logs and driver actions are attached automatically |
-| Test record | – | – | Test record | Result | HIL Lab's own JSON format, one record per attempt. There is no import or export |
+| Test record | – | – | Test record | Result | HIL Lab's own JSON format, one record per attempt. JUnit XML goes in with `hil import junit` and comes out with `hil report --format junit`. Allure's own results format isn't read or written |
 | `broken` | – | – | – | `broken` | Narrower than Allure's: a station, infrastructure or test defect only. A `broken` result says nothing about the code |
 | Flaky | – | – | – | Flaky | Allure's meaning, applied across runs. A test is `flaky` when it both passed and failed on the same commit within the plan's window, tracked per job and per case. A pass on a retry is flaky by itself, and is also marked `retried_pass`; see [flaky tests](flaky-tests.md) |
 | Category | – | – | – | Category | There is no rule file. Failures are grouped by diagnosis code |
 | Known issue | – | – | – | Known issue | The plan's `known_issues` mute matching failures, with an owner and an expiry at most 90 days ahead, and gates respect them; see [flaky tests](flaky-tests.md). `hil triage link` only shows an issue next to failures |
 | History | – | – | – | History | Keyed by test, variant and target, not by case path. Stored in the index and queried by time window |
 | Plan, run, job, variant, gate | – | – | – | – | HIL Lab's own orchestration layer, with no equivalent in the other four. See [how HIL Lab works](concepts.md) |
+
+## Moving from Allure
+
+A common Allure setup for hardware tests: each job of a CI matrix runs pytest on one board and
+uploads its Allure results, a later job merges them, and a last one generates the report and
+publishes it with the history of earlier runs. With HIL Lab, each job imports its JUnit file
+into one run with `hil import junit --run-key`, and a last step closes the run. That replaces
+the merge job and the history you carry between runs: the coordinator keeps the history, builds
+the static report after each run and serves the live dashboard. See [bring results from your CI](import-results.md).
+
+What carries over, and what changes:
+
+- **Board grouping.** A pytest plug-in that makes the board Allure's parent suite isn't needed.
+  `--target` names the board, and the history is kept per test, variant and target.
+- **`broken`.** Allure calls an unexpected exception `broken`. An imported `<error>` is
+  `broken` too, so the meaning is the same as Allure's. Only results that ran on HIL Lab's own
+  stations get its narrower meaning: the lab failed, not the code.
+- **Flaky.** Allure marks a test flaky from its retries in one run. HIL Lab compares runs on
+  the same commit, case by case, and stores the answer.
+- **Categories.** No regex rules. Imported failures keep their messages, and an `<error>` gets
+  the diagnosis `imported_error`.
+- **Steps, parameters and Allure attachments** don't come through JUnit XML. Output and files
+  named with `[[ATTACHMENT|path]]` do.
+- **Environment and executor widgets.** The run records the repo, ref and commit from the CI
+  job.
+
+To go further, run the tests on HIL Lab's stations themselves with `hil submit`. Then lab
+failures are retried on a sibling board, diagnosed, and kept apart from your code's failures
+([running from your CI](ci-submit.md)).

@@ -184,6 +184,12 @@ The other fields:
   [Running from your CI](ci-submit.md#link-back-to-the-ci-job)). It is always an `http` or `https`
   URL. The coordinator refuses any other value, and any URL with spaces, quotes, angle brackets,
   parentheses, backticks or pipes.
+- `trigger` says what started the run: `manual`, `poller`, `hook`, `api`, `schedule`,
+  `approval`, `repro`, `submit`, or `import` for results from your own CI
+  ([bring results from your CI](import-results.md)).
+- `imported`, on an imported run only: `format` (`junit`), the `key` its CI jobs shared, the
+  `files` it was given in order, and `last_at`, when the last one came. Its jobs have no
+  station, one attempt each, and `variant_kind: imported`.
 
 ## Station history
 

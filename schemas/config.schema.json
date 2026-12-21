@@ -407,6 +407,29 @@
       "title": "HealthConfig",
       "type": "object"
     },
+    "ImportsConfig": {
+      "additionalProperties": false,
+      "description": "Results imported from a team's own CI (``hillab import junit``).",
+      "properties": {
+        "close_after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "2h",
+          "title": "Close After"
+        }
+      },
+      "title": "ImportsConfig",
+      "type": "object"
+    },
     "LabConfig": {
       "additionalProperties": false,
       "description": "A lab as an owner boundary (decision 0014): who may use its stations, and labels for all\nof them.",
@@ -1346,6 +1369,9 @@
     },
     "health": {
       "$ref": "#/$defs/HealthConfig"
+    },
+    "imports": {
+      "$ref": "#/$defs/ImportsConfig"
     },
     "inventory": {
       "anyOf": [

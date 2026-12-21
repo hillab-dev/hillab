@@ -143,7 +143,7 @@ UNFINISHED = ("queued", "running")
 
 def settle_unfinished(results_root: Path, why: str, *, index: Index | None = None) -> list[str]:
     """Finish as ``error`` the runs whose ``run.json`` is ``queued`` or ``running`` with no
-    queue row in ``index`` (None: no queue at all, as after a rebuild or a restore), with
+    queue row in ``index`` (an imported run waiting for more files aside) (None: no queue at all, as after a rebuild or a restore), with
     ``why`` (``{state}`` becomes the state it was in); returns their ids. The file first, then
     the index's row. Nothing is published."""
     from hillab.records.writer import ResultsTree
@@ -173,6 +173,8 @@ def settle_unfinished(results_root: Path, why: str, *, index: Index | None = Non
             continue
         if run.outcome not in UNFINISHED:
             continue
+        if run.trigger == "import":
+            continue  # open for more files: it has no queue row, and closes when idle
         state = run.outcome
         run.outcome = "error"
         run.message = why.replace("{state}", state)

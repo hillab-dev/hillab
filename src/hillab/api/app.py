@@ -83,6 +83,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
     from hillab.api import (
         agent_routes,
         history_routes,
+        import_routes,
         ops_routes,
         report_routes,
         run_routes,
@@ -98,6 +99,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         app.include_router(included)
     for routes in (
         submit_routes,
+        import_routes,
         history_routes,
         store_routes,
         ops_routes,
