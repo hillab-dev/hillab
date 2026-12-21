@@ -137,6 +137,8 @@ table.facts pre.evidence { max-height: 24em; overflow: auto; white-space: pre; w
 /* a line chart's marks are the x axis's slots under the line: the line and dots let the pointer through */
 .chart .line, .chart .dot, .chart text.last { pointer-events: none; }
 .chart + .muted, .card > .muted:first-child { font: var(--text-label); margin-bottom: var(--space-xs); }
+/* a chart's Numbers: a row per line, scrolling in its card on a phone rather than wrapping a week or a date */
+details > table:not(.facts) td { white-space: nowrap; }
 details summary { cursor: pointer; color: var(--ink-muted); font: var(--text-label); margin-top: var(--space-sm); }
 
 /* Timeline: bars in tape by result; a station's states shaded behind them */

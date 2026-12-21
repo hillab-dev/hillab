@@ -238,7 +238,10 @@ async function start() {
   document.getElementById("signout").addEventListener("click", () => signOut(null));
   document.getElementById("build").addEventListener("click", copyBuild);
   const reportLink = document.getElementById("report-link");
-  if (reportLink) reportLink.addEventListener("click", openReport);
+  if (reportLink) {
+    reportLink.addEventListener("click", openReport);
+    reportLink.addEventListener("auxclick", (e) => { if (e.button === 1) openReport(e); });
+  }
   // a person's browser login (the auth plug-in), else a token kept in this tab only
   if (LOGIN) {
     try {
@@ -319,7 +322,9 @@ async function openReport(e) {
     if (err.status !== 401) toast("Couldn't open the report: " + err.message, true);
     return;
   }
-  location.assign(link.href);
+  // a middle or modified click asked for another tab; a browser that blocks it, this one
+  const another = e.button === 1 || e.metaKey || e.ctrlKey || e.shiftKey;
+  if (!another || !window.open(link.href, "_blank")) location.assign(link.href);
 }
 
 // "0.18.2.dev102+gca2e90364" reads as "0.18.2.dev102 · ca2e903": the release, then the commit
