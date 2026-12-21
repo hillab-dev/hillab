@@ -103,12 +103,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
-- The report's overview no longer counts a station that went suspect only because its agent was
-  unreachable or stopping. A coordinator restart used to list every station of every agent
-  there. A new Agents list under "Needs a look" counts those outages once per agent instead,
-  with when it was last and how many stations it took. Station events record why in a new
-  `cause` field (`agent_unreachable` or `agent_stopping`) and name the `agent`, in
-  `history.jsonl` and the index (schema version 6; the coordinator migrates it on start).
+- The report's overview no longer lists a station that went suspect only because its agent was
+  unreachable or stopping. After a coordinator restart it used to list every station of every
+  agent. A new Agents list under "Needs a look" counts each outage once per agent, with when
+  it was last and how many of the agent's stations went suspect. Station events say why in a
+  new `cause` field (`agent_unreachable` or `agent_stopping`) and name the `agent`, in
+  `history.jsonl` and the index (schema version 6; the coordinator migrates the index on
+  start).
 - With `report.url` unset, statuses, PR comments, chat messages and the dashboard link to the
   coordinator's own `/report` when `api.listen` and `auth.public_url` are set. The reverse proxy
   examples no longer serve the report folder themselves.
@@ -133,14 +134,15 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - Restarting a bench agent while it ran a canary no longer quarantines a healthy board. systemd
   sent SIGTERM to the agent and its flash tool at the same instant, and the tool's failure came
   back before the agent knew it was stopping. A flash or power tool that dies of SIGTERM,
-  SIGINT, SIGHUP or SIGKILL, which HIL Lab never sends it, is now `tool_killed`. On an agent
-  that stops within 3 seconds it becomes `agent_stopping`, for canaries and for a job's flash
-  or power call alike, and doesn't count against the station. A `tool_killed` canary without a
-  stop (a kill by hand, the OOM killer) isn't counted either: it runs again 30 seconds later.
-  HIL Lab's own timeout is still `tool_timeout`. The agent's systemd unit
-  (`deploy/agent/systemd/hillab@.service`) and the daemon's unit in the bench guide now set
-  `KillMode=mixed`, so SIGTERM goes to `hillab` alone and a running tool gets up to
-  `TimeoutStopSec` to finish. Add it to a unit you wrote yourself.
+  SIGINT, SIGHUP or SIGKILL, none of which HIL Lab sends it, now fails with `tool_killed`. If
+  the agent starts stopping within 3 seconds, the failure becomes `agent_stopping` instead,
+  for a canary and for a job's flash or power call alike, and doesn't count against the
+  station. A `tool_killed` canary with no stop behind it (a kill by hand, the OOM killer)
+  isn't counted either: the canary runs again 30 seconds later. A job's `tool_killed` still
+  counts as a bench fault. HIL Lab's own timeout is still `tool_timeout`. The agent's systemd
+  unit (`deploy/agent/systemd/hillab@.service`) and the daemon's unit in the bench guide now
+  set `KillMode=mixed`, so SIGTERM goes to `hillab` alone and a running tool has up to
+  `TimeoutStopSec` to finish. Add it to any unit you wrote yourself.
 - A passing gate with one job says "1 job passed", not "1 jobs passed".
 - A sandboxed worker (`--sandbox podman` or `docker`) whose engine fails `info` no longer
   says the engine "runs as root". It says that `info` failed, with the engine's exit code and
