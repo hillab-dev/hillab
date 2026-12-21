@@ -2,7 +2,7 @@
 
 This page introduces the ideas the rest of the documentation builds on. Read it once before
 setting up a lab or writing a plan. To get a first test running with no board, the
-[quickstart](quickstart.md) (Level 1) is enough; [your path](levels.md) shows where to go after it.
+[quickstart](quickstart.md) is enough; the [guides](guides.md) cover what comes after it.
 The [glossary](glossary.md) defines every term in one place.
 
 <div class="diagram-glyphs" aria-hidden="true">

@@ -45,8 +45,8 @@ hil init --board nrf52840dk/nrf52840
 
 `init` writes the plan, a smoke test, and an inventory, which on Linux it fills in from the
 boards it finds on USB. It also adds an emulated test on `qemu_cortex_m3`. The
-[quickstart](quickstart.md) (Level 1) walks through the emulated run, and
-[Level 2](level-2-first-board.md) adds a board.
+[quickstart](quickstart.md) walks through the emulated run, and
+[Add your first board](first-board.md) adds a board.
 
 ## Builds
 

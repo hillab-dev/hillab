@@ -209,5 +209,5 @@ There's also a container image, `ghcr.io/hillab-dev/hillab`; see
 
 ## Next
 
-[Level 1](quickstart.md) runs your first test in an emulator with no board. [Your path](levels.md)
-maps the levels after it.
+[Try it, no hardware](quickstart.md) runs your first test in an emulator with no board. The
+[guides](guides.md) cover what comes after it.

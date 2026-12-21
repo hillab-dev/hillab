@@ -1,6 +1,6 @@
 # Building a bench
 
-[Level 3](level-3-desk-bench.md) is the front door for building a bench on any host; this page
+[A bench on your desk](desk-bench.md) is the front door for building a bench on any host; this page
 is its Linux and Raspberry Pi reference.
 
 This guide takes one Linux host and a few boards to a working bench: the tools installed, the

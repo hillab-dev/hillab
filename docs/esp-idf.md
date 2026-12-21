@@ -35,9 +35,9 @@ flashes ESP32 boards needs just the `esptool` extra:
     installed ESP-IDF release and writes a smoke test. If the project has a Unity test app in
     `test/`, it also adds a build and a test for that app. Without `--chip`, it uses
     `CONFIG_IDF_TARGET` from `sdkconfig.defaults`, and falls back to `esp32c3`.
-3. Run `hil check`, `hil lab check` and `hil run`. [Level 1](quickstart.md) covers
+3. Run `hil check`, `hil lab check` and `hil run`. [Try it, no hardware](quickstart.md) covers
     `hil check` and a build-only `hil run --builds-only`, and
-    [Level 2](level-2-first-board.md) covers `hil lab check` and running on a board.
+    [Add your first board](first-board.md) covers `hil lab check` and running on a board.
 
 ## Write the plan
 

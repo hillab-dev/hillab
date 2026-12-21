@@ -38,8 +38,8 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | Role | What it was verified on |
 | --- | --- |
 | Linux, everything | Raspberry Pi 4 on Debian 13, Orange Pi 5, and an x86 Beelink mini PC as bench hosts; CI on Linux with Python 3.11 and 3.13 |
-| Linux, Level 1 Zephyr run | A fresh Ubuntu 24.04 container (4 CPUs, 8 GB) on an x86 host, Zephyr 4.5.0, SDK 1.0.1, west 1.5.0, hillab 0.18.1, on 2026-12-20: from nothing to a second green `hil run --only emulated` in about 13 minutes (times in [Level 1](quickstart.md#how-long-it-takes)) |
-| Linux, Level 1 ESP-IDF build-only run | The same kind of container, ESP-IDF v6.1.1, the demo project, `hil init --chip esp32c3` and `hil run --builds-only`, on 2026-12-20: both builds passed, in about 11 and a half minutes from nothing to a second run |
+| Linux, Zephyr run with no hardware | A fresh Ubuntu 24.04 container (4 CPUs, 8 GB) on an x86 host, Zephyr 4.5.0, SDK 1.0.1, west 1.5.0, hillab 0.18.1, on 2026-12-20: from nothing to a second green `hil run --only emulated` in about 13 minutes (times in [Try it, no hardware](quickstart.md#how-long-it-takes)) |
+| Linux, ESP-IDF build-only run | The same kind of container, ESP-IDF v6.1.1, the demo project, `hil init --chip esp32c3` and `hil run --builds-only`, on 2026-12-20: both builds passed, in about 11 and a half minutes from nothing to a second run |
 | macOS, coordinator and client | A MacBook on macOS 27 (Apple silicon) as coordinator, with a Raspberry Pi 4 running `hil agent`; the test suite in CI on macOS |
 | macOS, Zephyr builds | An nRF52840 DK blinky builds in about 8 s with Zephyr SDK 1.0.1 and Zephyr 4.5 |
 | macOS, USB hub power switching | uhubctl 2.6.0 on an Intel MacBook Pro on macOS 13, with a VIA VL817 hub |
@@ -62,32 +62,32 @@ HIL Lab needs Python 3.11 or newer. Zephyr 4.5 needs 3.12, and CI on macOS and W
 3.12. On Windows, use Python 3.12 from uv, not the Microsoft Store's. Windows 10 and Windows on ARM
 aren't supported; the code doesn't enforce that, so it is documentation only.
 
-## Rows each level depends on {#level-rows}
+## Rows each guide depends on {#guide-rows}
 
-Each level guide links to the anchor for its level. A row is only as good as its status:
+Each guide links to the anchor for its section here. A row is only as good as its status:
 where it says Implemented or Unknown, follow the guide's warning.
 
-### Level 1: Try it, no hardware {#level-1}
+### Try it, no hardware {#try-it-no-hardware}
 
-[Level 1](quickstart.md) depends on:
+[Try it, no hardware](quickstart.md) depends on:
 
 - **Local run** and **Simulation**, in [Roles by operating system](#roles-by-operating-system).
 - **Zephyr**, **ESP-IDF** and **Yocto** in [Targets by operating system](#targets-by-operating-system).
 
 On Windows, it needs WSL2, which is Unknown.
 
-### Level 2: Add your first board {#level-2}
+### Add your first board {#add-your-first-board}
 
-[Level 2](level-2-first-board.md) depends on:
+[Add your first board](first-board.md) depends on:
 
 - **Local run**, and the bench-host and agent rows.
 - Board tools and drivers: see [Linux](#linux), [macOS](#macos) and [Windows](#windows).
 - `hil init` fills the inventory in from the boards it finds on Linux only. On macOS and
   Windows it writes a template with `usb:CHANGE-ME` values.
 
-### Level 3: A bench on your desk {#level-3}
+### A bench on your desk {#a-bench-on-your-desk}
 
-[Level 3](level-3-desk-bench.md) depends on:
+[A bench on your desk](desk-bench.md) depends on:
 
 - **Bench host with boards**, **Agent, stations only** and **Dev machine** (`lab lease`,
   `lab flash`, `lab forward`, `lab console`).
@@ -96,16 +96,16 @@ On Windows, it needs WSL2, which is Unknown.
 - A service that keeps the agent running: a systemd unit, a Windows scheduled task. macOS has
   none documented.
 
-### Level 4: Your bench in CI {#level-4}
+### Your bench in CI {#your-bench-in-ci}
 
-[Level 4](level-4-ci.md) depends on:
+[Your bench in CI](bench-in-ci.md) depends on:
 
 - **Coordinator**: Linux or macOS.
 - **Dev machine**: `submit`, `status`, `logs`, which are Verified on all three systems.
 
-### Level 5: A team or multi-site lab {#level-5}
+### A team or multi-site lab {#a-team-or-multi-site-lab}
 
-[Level 5](level-5-team-lab.md) depends on:
+[A team or multi-site lab](team-lab.md) depends on:
 
 - **Coordinator**, **Worker** and **Sandboxes**. Sandboxes in practice need Linux with
   Podman or rootless Docker; rootful Docker is refused.

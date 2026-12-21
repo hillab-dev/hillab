@@ -1,7 +1,7 @@
-# Level 3: A bench on your desk
+# A bench on your desk
 
-This is the third of five [levels](levels.md). You start with one board on your own machine
-([Level 2](level-2-first-board.md)). You finish with a bench host that stays on: boards that stay
+This guide starts from one board on your own machine and a plan that runs on it, which
+[Add your first board](first-board.md) sets up. You end with a bench host that stays on: boards that stay
 plugged in behind a hub that can switch their power, two of each kind so a lab failure retries
 on the other one, a canary on every station, and your laptop leasing a board to flash it and open
 its console. You'll also have pulled a cable on purpose and watched HIL Lab call it `broken`,
@@ -214,7 +214,7 @@ stations:
 
 Replace the serial numbers, the hub (`uhubctl` prints it: `1-1` on a Pi's hub, `20-1.3` style on
 a Mac) and the ports. The canary's `image` is relative to this file. For an ESP32 board, copy
-the station from [Level 2](level-2-first-board.md#the-inventory) and change `power` to the hub
+the station from [Add your first board](first-board.md#the-inventory) and change `power` to the hub
 port. For a station without a hub, `power: { driver: none }` is still fine; the rest of this page
 works, with resets in place of power cycles.
 
@@ -248,7 +248,7 @@ the power check.
     inventory: /home/you/bench/lab    # the lab/ folder from step 4
     ```
 
-    Polling a repo for pushes is optional here and arrives at [Level 4](level-4-ci.md).
+    Polling a repo for pushes is optional here and is covered in [Your bench in CI](bench-in-ci.md).
 
     ```sh
     hil daemon                       # queue, scheduler and health checks
@@ -321,7 +321,7 @@ hil run --only hardware
 ```
 
 `hil run` has no `--url`: it runs on the machine it's on. From your laptop, use
-`hil submit --url` ([Level 4](level-4-ci.md)) or lease a station ([Work from your
+`hil submit --url` ([Your bench in CI](bench-in-ci.md)) or lease a station ([Work from your
 laptop](#work-from-your-laptop)).
 
 A plan with `requires: { board: nrf52840dk }` runs on one of the two stations. That is your first
@@ -520,7 +520,7 @@ Here is everything this page wrote, in one place.
 
 ```yaml
 # <home>/config.yaml on the coordinator
-repos:                        # optional until Level 4
+repos:                        # optional until CI submits to it
   - url: git@github.com:you/your-app.git
     poll_interval: 60s
 health:
@@ -539,7 +539,7 @@ The inventory is `lab/stations.yaml`, above. The agent's token lives in `agent.e
 (Windows, Linux) or `agent.token` (the Mac sketch), readable only by you, and is never written in
 a command line or in `config.yaml`.
 
-The plan from Level 2 needs no change, because it asks for a board by label, not by station.
+The plan from [Add your first board](first-board.md) needs no change, because it asks for a board by label, not by station.
 
 ## Verify
 
@@ -670,11 +670,11 @@ failures were the lab's). The full list is in
 | Two boards, but a lab failure still ends the run `broken` | The sibling must match what the plan asks for (`requires: { board: ... }`) and be `ready`. Check labels with `hil lab list` |
 | The agent drops off overnight | The host went to sleep. See [Keep it awake](#keep-it-awake) |
 
-## Next: your bench in CI
+## Related guides
 
 You have a bench that stays on and reports lab trouble as `broken`. At
-[Level 4: Your bench in CI](level-4-ci.md) a CI job calls `hil submit` and waits for the
+[Your bench in CI](bench-in-ci.md) a CI job calls `hil submit` and waits for the
 result, with the coordinator on the bench host, a VM or a VPS. For the bench itself, add a
 current meter or GPIO wiring ([Instruments and measurement](instruments.md)). To share the bench
-between teams, see [Level 5](level-5-team-lab.md). What each operating system can do is in
+between teams, see [A team or multi-site lab](team-lab.md). What each operating system can do is in
 [platform support](platform-support.md).
