@@ -12,16 +12,13 @@ from typing import Any
 
 from hillab.home import Config, Home, RepoConfig
 from hillab.records.index import Index
-from hillab.records.models import JobSummary, RunRecord, TestRecord
-from hillab.records.writer import ResultsTree
+from hillab.records.models import RunRecord, TestRecord
+from tests.helpers.records import Records, summary
+from tests.helpers.records import iso as at
 
 START = datetime(2026, 12, 1, 8, 0, tzinfo=UTC)
 OWNERS = ("ana", "bo", "chen", "dee")
 SEVERITIES = ("critical", "normal", "minor")
-
-
-def at(t: datetime) -> str:
-    return t.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 @dataclass
@@ -56,8 +53,7 @@ def fill(
     severity and imported."""
     shape = shape or Shape()
     rnd = random.Random(shape.seed)
-    tree = ResultsTree(home.results)
-    index = Index(home.index_location)
+    out = Records(home, Index(home.index_location))
     truth: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
     projects = [(p, False) for p in shape.projects]
     if shape.imported_project:
@@ -127,20 +123,13 @@ def fill(
                         station_id=None if imported else f"lab/{target}-1",
                         labels=labels,
                     )
-                    tree.write_record(rec)
-                    index.ingest_record(rec)
+                    out.record(rec)
                     jobs.append(
-                        JobSummary(
-                            job_id=job_id,
-                            key=f"test:{test}:{variant}@{target}",
-                            kind="test",
+                        summary(
+                            rec,
                             test_id=test,
-                            variant=variant,
+                            key=f"test:{test}:{variant}@{target}",
                             variant_kind="imported" if imported else "hardware",
-                            target=target,
-                            station_id=rec.station_id,
-                            status=status,  # type: ignore[arg-type]
-                            attempts=1,
                             flaky=flaky,
                             muted=s["muted"] if status == "failed" else None,
                         )
@@ -165,6 +154,5 @@ def fill(
                     finished_at=at(started + timedelta(minutes=5)),
                     jobs=jobs,
                 )
-                tree.write_run(run)
-                index.upsert_run(run)
+                out.run(run)
     return truth
