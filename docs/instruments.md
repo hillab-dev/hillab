@@ -14,7 +14,7 @@ doesn't. [Platform support](platform-support.md) calls these Verified and Implem
 | --- | --- | --- |
 | Idle and sleep current, down to a few microamps | INA219 module on the bench host's I2C bus, `driver: ina219`, with its shunt swapped for 10 ohm | Proven on a Raspberry Pi |
 | Current at up to 100 kHz | Nordic PPK2, `driver: ppk2` | Experimental. It has never run on a PPK2 |
-| Whether a board draws power at all, and what a power cycle does | A Shelly smart plug, `meter.shelly` from the `driver-shelly` example package | Experimental: its own tests use a simulated plug. Mains level: it can't see sleep currents |
+| Whether a board draws power at all, and what a power cycle does | A Shelly smart plug, `meter.shelly` from the `driver-shelly` example package | Proven on a Shelly Plug US Gen4. Mains level: it can't see sleep currents |
 | Pressing a button, reading an LED or another board output, timing the response | Bench-host GPIO lines, `driver: gpiod` | Proven on a Raspberry Pi |
 | Trying a test with no hardware | `driver: fake`, for meters and GPIO | For HIL Lab's own tests and for trying plans |
 
@@ -316,7 +316,7 @@ carries both tests and this pair of gates as comments in its `hillab.yaml`, with
 ## Limitations
 
 * GPIO and the INA219 need a Linux bench host.
-* The PPK2 and Shelly drivers are experimental. The PPK2 driver has never run on a PPK2.
+* The PPK2 driver is experimental: it has never run on a PPK2.
 * A meter measures the one device named by `wired_to` and takes one acquisition at a time.
 * Moving a cable without updating `wired_to` or the line numbers gives readings from the wrong
   board. Check the wiring again after you recable the bench.

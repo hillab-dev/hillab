@@ -29,6 +29,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- The Shelly example's `power.shelly` and `meter.shelly` drivers are `proven`: they have run on
+  a Shelly Plug US Gen4, locally and through an agent.
 - The docs, README and website name the CLI `hil`, an alias for `hillab`. Each page says so once,
   at its first mention, and a test keeps it that way. The package is still `hillab`, and CI now
   checks that pip and `uv tool` install both commands on Linux, macOS and Windows.
