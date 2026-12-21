@@ -21,27 +21,17 @@
 {% block body %}{% endblock %}
 </main>
 <script>
-// Hover crosshair + tooltip for line charts. Values are also in the table under each chart.
-document.querySelectorAll(".chart[data-points]").forEach(function (el) {
-  var pts = JSON.parse(el.getAttribute("data-points"));
-  var svg = el.querySelector("svg"), tip = el.querySelector(".tip"), hair = el.querySelector(".hair");
-  if (!svg || !pts.length) return;
-  function show(evt) {
-    var r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal;
-    var x = (evt.clientX - r.left) * vb.width / r.width;
-    var best = pts[0];
-    pts.forEach(function (p) { if (Math.abs(p.x - x) < Math.abs(best.x - x)) best = p; });
-    hair.setAttribute("x1", best.x); hair.setAttribute("x2", best.x); hair.setAttribute("visibility", "visible");
-    tip.textContent = "";
-    var s = document.createElement("strong"); s.textContent = best.label; tip.appendChild(s);
-    var m = document.createElement("span"); m.textContent = best.meta; tip.appendChild(m);
-    tip.style.display = "block";
-    var left = best.x * r.width / vb.width + 12;
-    if (left + tip.offsetWidth > r.width) left = best.x * r.width / vb.width - tip.offsetWidth - 12;
-    tip.style.left = left + "px"; tip.style.top = "8px";
-  }
-  svg.addEventListener("pointermove", show);
-  svg.addEventListener("pointerleave", function () { tip.style.display = "none"; hair.setAttribute("visibility", "hidden"); });
+// A chart's readout line says what the mark under the pointer, or in focus, stands for.
+// The numbers are also in a table on the page.
+document.querySelectorAll(".viz").forEach(function (el) {
+  var out = el.querySelector(".readout");
+  if (!out) return;
+  el.querySelectorAll("[data-tip]").forEach(function (m) {
+    function show() { out.textContent = m.getAttribute("data-tip"); }
+    m.addEventListener("pointerenter", show); m.addEventListener("focus", show);
+  });
+  function reset() { out.textContent = out.getAttribute("data-default"); }
+  el.addEventListener("pointerleave", reset); el.addEventListener("focusout", reset);
 });
 </script>
 </body>

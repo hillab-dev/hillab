@@ -15,9 +15,10 @@
     <div><b{% if not sm.broken %} class="zero"{% endif %}>{{ sm.broken }}</b><span class="muted">broken (lab)</span></div>
     <div><b>{{ sm.median or '–' }}</b><span class="muted">median pass</span></div>
   </div>
-  <div class="muted">{% if sm.runs == 1 %}From the one{% if sm.emulated %} native{% endif %} run that ran this case{% else %}Over the last {{ sm.runs }}{% if sm.emulated %} native{% endif %} runs that ran this case{% endif %}{% if sm.other %}; {{ sm.other }} skipped or not decided{% endif %}.{% if sm.absent %} It wasn't in {{ sm.absent }} of the test's last {{ sm.absent + history|length }} runs.{% endif %}{% if sm.emulated %} Plus {{ sm.emulated.runs }} emulated, kept out of these figures.{% endif %}</div>
+  <div class="muted">{% if sm.runs == 1 %}From the one run that ran this case{% else %}Over the last {{ sm.runs }} runs that ran this case{% endif %}{% if sm.other %}; {{ sm.other }} skipped or not decided{% endif %}.{% if sm.absent %} It wasn't in {{ sm.absent }} of the test's last {{ sm.absent + history|length }} runs.{% endif %}{% if sm.emulated %} Plus {{ sm.emulated.runs }} that ran under emulation, kept out of these figures.{% endif %}</div>
 </div>
-{% if chart %}<div class="card case-chart"><div class="muted">{{ chart.title }}</div>{{ line_chart(chart) }}</div>{% endif %}
+{% if chart %}<h2>Trends</h2>
+<div class="card case-chart"><h3>{{ chart.title }}</h3>{{ line_chart(chart) }}</div>{% endif %}
 
 {% if messages %}<h2>Last messages</h2>
 <div class="card messages">{% for m in messages %}<div class="message"><div class="message-head">{{ status(m.status) }}<a class="mono" href="{{ root }}runs/{{ m.run_id }}.html">{{ m.run_id[-8:] }}</a><span class="muted">{{ m.started }}</span></div><pre class="evidence">{{ m.text }}</pre></div>{% endfor %}</div>{% endif %}

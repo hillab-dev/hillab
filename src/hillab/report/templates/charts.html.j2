@@ -1,6 +1,7 @@
 {# Charts drawn from report/charts.py's geometry. Status marks are tape and always come with a
    legend that pairs glyph and word; everything else is ink. Each mark has a tip, shown in the
-   chart's readout line on hover and on keyboard focus; the same numbers are in a table. #}
+   chart's readout line on hover and on keyboard focus (base.html.j2's script, for every chart
+   on every page, line charts included); the same numbers are in a table. #}
 
 {% macro legend(counts=None, statuses=("failed", "broken", "passed", "skipped")) -%}
 <div class="viz-legend">{% for s in statuses %}{% set n = counts.get(s, 0) if counts is not none else none %}<span class="key{% if n == 0 %} zero{% endif %}"><span class="sw m-{{ s }}" aria-hidden="true"></span><span class="word st-{{ s }}">{{ glyph(s) }}{{ s }}</span>{% if n is not none %} <b>{{ n }}</b>{% endif %}</span>{% endfor %}</div>
@@ -60,17 +61,6 @@
 {%- endmacro %}
 
 {% macro script() %}<script>
-// A chart's readout line says what the mark under the pointer, or in focus, stands for.
-document.querySelectorAll(".viz").forEach(function (el) {
-  var out = el.querySelector(".readout");
-  if (!out) return;
-  el.querySelectorAll("[data-tip]").forEach(function (m) {
-    function show() { out.textContent = m.getAttribute("data-tip"); }
-    m.addEventListener("pointerenter", show); m.addEventListener("focus", show);
-  });
-  function reset() { out.textContent = out.getAttribute("data-default"); }
-  el.addEventListener("pointerleave", reset); el.addEventListener("focusout", reset);
-});
 // The status trend's ref switch: watched branches or the other refs, one at a time.
 document.querySelectorAll(".ref-switch").forEach(function (sw) {
   var tabs = [].slice.call(sw.querySelectorAll("[role=tab]"));
