@@ -54,7 +54,7 @@ mini PC as bench hosts are Unknown. The only Windows bench host tried is a lapto
 | --- | --- | --- | --- | --- |
 | Zephyr | `qemu_cortex_m3` | Verified | Implemented (`brew install qemu`) | Not supported natively; WSL2 Unknown |
 | ESP-IDF | No emulated run on any system | Builds: Verified | Builds: Unknown | Not supported |
-| Yocto | QEMU | Verified for the build and `ptest`. `oeqa`: Verified outside a git repository, `broken` inside one | Not supported: the run needs Linux with Docker or Podman | Not supported |
+| Yocto | QEMU | Verified for the build and `ptest`. `oeqa`: Verified; in a git repository, only after 0.18.1 | Not supported: the run needs Linux with Docker or Podman | Not supported |
 
 ## Python
 
