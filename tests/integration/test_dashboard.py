@@ -47,13 +47,15 @@ def test_the_copies_of_the_design_are_the_design():
 
 def test_pages_are_frames_served_to_anyone(daemon):
     api = TestClient(create_app(daemon, tcp=True))
-    for path in ("/ui", "/ui/queue", "/ui/runs", "/ui/stations/fake-bench~nrf-a"):
+    piece = "/ui/equipment/bench-pi~hub-port:1-1.2%234"  # a piece's id has a "/" and may have "#"
+    for path in ("/ui", "/ui/queue", "/ui/runs", "/ui/stations/fake-bench~nrf-a", piece):
         r = api.get(path)
         assert r.status_code == 200, path
         assert "default-src 'self'" in r.headers["content-security-policy"]
         assert 'id="g-passed"' in r.text  # the glyphs, inline
         assert "fake-bench/nrf-a" not in r.text or path.endswith("nrf-a")  # no data in a frame
     assert 'data-station="fake-bench/nrf-a"' in api.get("/ui/stations/fake-bench~nrf-a").text
+    assert 'data-equipment="bench-pi/hub-port:1-1.2#4"' in api.get(piece).text
     js = api.get("/ui/static/app.js")
     assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
     font = api.get("/ui/static/fonts/archivo-latin.woff2")
@@ -83,4 +85,26 @@ def test_me_says_where_a_token_may_act(daemon, home):
     assert me["may"]["station.operate"]["any"] is False and me["may"]["submit"]["any"] is False
     me = api.get("/me", headers=bearer(operator)).json()
     assert me["may"]["station.operate"] == {"any": True, "projects": None, "labs": ["fake-bench"]}
+    # the actions the dashboard adds (decision 0040): all three are the lab scope's
+    for action in ("approve", "override", "rerun"):
+        assert me["may"][action]["any"] is True, action
+    me = api.get("/me", headers=bearer(reader)).json()
+    assert not any(me["may"][a]["any"] for a in ("approve", "override", "rerun"))
     assert api.get("/me").status_code == 401
+
+
+def test_views_are_filled_without_printing_null():
+    """``replaceChildren(null)`` prints "null" (it showed on every station page): the pages
+    fill their view through ``fill()``, which drops null, undefined and false as ``h()`` does."""
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "const fill = " in script
+    assert "view().replaceChildren(" not in script, "fill(view(), ...) instead"
+
+
+def test_evidence_is_shown_as_text_never_as_markup():
+    """A job's files were written by its test (decision 0040, section 5): the page fetches them
+    and shows them as text. Nothing it shows goes through innerHTML or into a frame."""
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "iframe", "document.write"):
+        assert unsafe not in script.replace("never put in innerHTML", ""), unsafe
+    assert "new TextDecoder().decode(" in script

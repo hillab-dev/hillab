@@ -55,7 +55,7 @@ def _sprite() -> str:
 def router(daemon: Any) -> APIRouter:
     r = APIRouter(include_in_schema=False)
 
-    def page(name: str, station: str | None = None) -> HTMLResponse:
+    def page(name: str, station: str | None = None, equipment: str | None = None) -> HTMLResponse:
         config = getattr(daemon, "config", None)
         report = getattr(getattr(config, "report", None), "url", None)
         from hillab import plugins
@@ -68,6 +68,7 @@ def router(daemon: Any) -> APIRouter:
                 page=name,
                 pages=PAGES,
                 station=station,
+                equipment=equipment,
                 report=(report or "").rstrip("/"),
                 login=login,
                 sprite=_sprite(),
@@ -90,6 +91,11 @@ def router(daemon: Any) -> APIRouter:
     @r.get("/ui/stations/{station_id}", response_class=HTMLResponse)
     def station(station_id: str) -> HTMLResponse:
         return page("station", station=station_id.replace("~", "/"))
+
+    @r.get("/ui/equipment/{piece_id}", response_class=HTMLResponse)
+    def equipment(piece_id: str) -> HTMLResponse:
+        # a piece's id is "<agent>/<kind>:<address>"; the page's path has "~" for its "/"
+        return page("equipment", equipment=piece_id.replace("~", "/", 1))
 
     @r.get("/ui/static/{path:path}")
     def static(path: str) -> FileResponse:

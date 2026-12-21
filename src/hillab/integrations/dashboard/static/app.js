@@ -5,16 +5,20 @@
 const body = document.body;
 const PAGE = body.dataset.page;
 const STATION = body.dataset.station || null;
+const EQUIPMENT = body.dataset.equipment || null;
 const REPORT = body.dataset.report || "";
 const LOGIN = body.dataset.login || null;
 const TOKEN_KEY = "hillab-token";
 
 const auth = { token: null, csrf: null, me: null };
-const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {} };
+const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {}, openJob: new Set(), evidence: {}, pieceEvents: null };
 let stream = null;
 let everLive = false;  // this page has had the live stream: a drop is a reconnect
 
 // ------------------------------------------------------------------ small helpers
+// replaceChildren with h()'s rule for children: null, undefined and false add nothing
+// (replaceChildren itself would print "null")
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -74,7 +78,7 @@ const HELP = {
   quarantined: "Failed its checks repeatedly. Out of use until it is requalified.",
   drained: "Taken out of use by an operator.",
   passed: "Every gate passed.",
-  failed: "A test failed: the code under test.",
+  failed: "A test failed because of the code under test.",
   broken: "The lab failed (a station, tool or link), not the code under test.",
   incomplete: "Stopped before every job ran: cancelled, or the lab couldn't finish it.",
   error: "HIL Lab couldn't run it, e.g. its plan didn't load.",
@@ -94,6 +98,8 @@ const EQUIPMENT_HELP = {
   drained: "Taken out of use by an operator. Its stations are on hold until it is undrained.",
   ready: "Working.",
 };
+// A piece's page: /ui/equipment/<agent>~<kind>:<address>
+const pieceHref = (id) => "/ui/equipment/" + encodeURIComponent(id.replace("/", "~")).replace(/%3A/g, ":");
 // A piece's id as typed in commands: its agent (local: the coordinator's own stations) muted
 function pieceId(id, withAgent) {
   const i = id.indexOf("/");
@@ -169,7 +175,7 @@ async function api(method, path, data) {
   });
   let payload = null;
   try { payload = await res.json(); } catch (e) { payload = null; }
-  if (res.status === 401) { signOut("Your sign-in is no longer valid."); throw new ApiError(401, "not signed in"); }
+  if (res.status === 401) { signOut("You're no longer logged in."); throw new ApiError(401, "not signed in"); }
   if (!res.ok) {
     const err = payload && payload.error;
     throw new ApiError(res.status, (err && (err.message || err)) || payload?.detail || "HTTP " + res.status);
@@ -317,7 +323,7 @@ async function follow() {
     try {
       setLive(everLive ? "reconnecting" : "connecting");
       const res = await fetch("/events", { headers: headers(false), credentials: "same-origin", signal: ctl.signal, cache: "no-store" });
-      if (res.status === 401) { signOut("Your sign-in is no longer valid."); return; }
+      if (res.status === 401) { signOut("You're no longer logged in."); return; }
       if (!res.ok) throw new Error("HTTP " + res.status);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = "";
@@ -372,6 +378,7 @@ function apply(kind, data) {
   } else if (kind === "equipment") {
     state.status.equipment = data.equipment;
     changed.add("equipment");
+    if (PAGE === "equipment") loadPieceEvents();  // a change of state is a line in its history
   } else if (kind === "queue") {
     Object.assign(state.status, data);
     changed.add("queue");
@@ -427,6 +434,9 @@ const DO = {
   undrain: "Put it back in use.",
   requalify: "Run its canary several times in a row. If every run passes it goes back into use; if one fails it is quarantined.",
   cancel: "Stop this run. Queued: it leaves the queue. Running: its jobs stop and their stations run their canaries.",
+  override: "Publish this run as passed, with your name and reason on it. Only when every failure was the lab's: the coordinator refuses it otherwise.",
+  repro: "Rebuild this commit and run the job again on the same station, then compare the outcome, toolchain and environment with this one.",
+  approve: "Let this commit's hardware jobs run. It comes from a fork's pull request: approve it only after you've read the change.",
 };
 function confirmInline(cell, question, yes, danger, withReason, run, no) {
   const keep = Array.from(cell.childNodes);
@@ -434,7 +444,8 @@ function confirmInline(cell, question, yes, danger, withReason, run, no) {
   const back = () => cell.replaceChildren(...keep);
   const ok = h("button", { class: "btn btn-small" + (danger ? " btn-danger" : ""), type: "button" }, yes);
   ok.addEventListener("click", () => { back(); run(reason ? reason.value.trim() : ""); });
-  cell.replaceChildren(h("span", { class: "row confirming" }, h("span", { class: "small" }, question), reason, ok,
+  // in a run's row, a click here is the confirmation's, not the row's (which opens its jobs)
+  cell.replaceChildren(h("span", { class: "row confirming", onclick: (e) => e.stopPropagation() }, h("span", { class: "small" }, question), reason, ok,
     h("button", { class: "btn btn-small btn-secondary", type: "button", onclick: back }, no || "Back")));
   (reason || ok).focus();
 }
@@ -463,8 +474,8 @@ function stationActions(id, st, wrapper) {
   return cell;
 }
 // Shared equipment: drain or undrain it, and requalify it (its check, then a canary per port)
-function equipmentActions(p) {
-  const cell = h("td", { class: "actions" });
+function equipmentActions(p, wrapper) {
+  const cell = wrapper || h("td", { class: "actions" });
   const allowed = (p.stations || []).every((s) => may("station.operate", { lab: lab(s) }));
   const path = "/equipment/" + encodeURIComponent(p.id.replace("/", "~"));
   const name = p.id;
@@ -487,8 +498,52 @@ function equipmentActions(p) {
   }
   return cell;
 }
-function cancelButton(runId, project) {
+// A run's actions, in one cell: Approve while a fork's commit waits, Cancel while it's live
+const LIVE_OUTCOMES = new Set(["running", "queued", "awaiting_approval"]);
+function runActions(runId, project) {
   const cell = h("td", { class: "actions" });
+  const run = (state.runs || []).find((r) => r.id === runId);
+  if (run && run.outcome === "awaiting_approval" && run.commit && may("approve", {})) cell.append(approveButton(cell, run));
+  if (!run || LIVE_OUTCOMES.has(run.outcome)) cell.append(cancelButton(cell, runId, project));
+  if (run && (run.outcome === "incomplete" || run.outcome === "failed") && !overrideOf(run) && may("override", {})) cell.append(overrideButton(cell, run));
+  return cell;
+}
+// The index keeps a run's override as JSON text; a record has it as an object
+function overrideOf(run) {
+  if (!run.override) return null;
+  if (typeof run.override !== "string") return run.override;
+  try { return JSON.parse(run.override); } catch (e) { return { reason: run.override }; }
+}
+// A run the lab blocked (decision 0040, section 6): published as passed, with who and why
+function overrideButton(cell, run) {
+  const b = h("button", { class: "btn btn-small btn-secondary", type: "button" }, "Publish as passed");
+  b.dataset.tip = DO.override;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    confirmInline(cell, "Publish this run as passed? Only if every failure was the lab's.", "Publish", false, true, (why) => {
+      if (!why) { toast("Say why: the reason goes on the run.", true); return; }
+      act(b, "POST", "/runs/" + encodeURIComponent(run.id) + "/override", { reason: why }, () => run.id + ": published as passed");
+    }, "Keep it blocked");
+  });
+  return b;
+}
+// Run a job again (decision 0040, section 7): the same station, as hil repro does
+const REPRO_FOR = new Set(["failed", "broken"]);
+function reproCell(j) {
+  const cell = h("td", { class: "actions" });
+  if (!j.run_id || !(REPRO_FOR.has(j.status) || j.flaky) || !may("rerun", {})) return cell;
+  const b = h("button", { class: "btn btn-small btn-secondary", type: "button" }, "Run again");
+  b.dataset.tip = DO.repro;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const where = j.station_id ? h("span", {}, " on ", h("span", { class: "mono" }, short(j.station_id))) : null;
+    confirmInline(cell, h("span", {}, "Rebuild this commit and run the job again", where, "? The result is compared with this one."), "Run again", false, false,
+      () => act(b, "POST", "/jobs/" + encodeURIComponent(j.id) + "/repro", {}, (r) => (j.key || j.id) + ": running again as " + r.run_id), "Back");
+  });
+  cell.append(b);
+  return cell;
+}
+function cancelButton(cell, runId, project) {
   const b = h("button", { class: "btn btn-small btn-secondary", type: "button", disabled: !may("submit", { project }) }, "Cancel");
   b.dataset.tip = DO.cancel;
   b.addEventListener("click", (e) => {
@@ -496,8 +551,20 @@ function cancelButton(runId, project) {
     confirmInline(cell, "Cancel " + runId + "? Running jobs stop.", "Cancel run", false, false,
       () => act(b, "POST", "/runs/" + encodeURIComponent(runId) + "/cancel", {}, (r) => runId + ": " + (r.result === "dequeued" ? "taken out of the queue" : "stopping")), "Keep running");
   });
-  cell.append(b);
-  return cell;
+  return b;
+}
+// A fork's commit (decision 0040, section 4): its hardware jobs wait for a maintainer
+function approveButton(cell, run) {
+  const sha = run.commit.slice(0, 10);
+  const b = h("button", { class: "btn btn-small", type: "button" }, "Approve");
+  b.dataset.tip = DO.approve;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    confirmInline(cell, h("span", {}, "Run the hardware jobs of ", h("span", { class: "mono" }, sha), ", from a fork? Approve it only after you've read the change."), "Approve", false, false,
+      () => act(b, "POST", "/approvals", { commit: run.commit, repo: run.repo || null },
+        (r) => sha + ": approved" + ((r.approved_runs || []).length > 1 ? ", " + r.approved_runs.length + " runs go ahead" : ", its run goes ahead")), "Not yet");
+  });
+  return b;
 }
 
 // ------------------------------------------------------------------ pages
@@ -573,7 +640,7 @@ function renderLab(changed) {
   let shell = document.getElementById("lab-shell");
   if (!shell || shell.dataset.mode !== mode) {
     shell = labShell(mode);
-    view().replaceChildren(shell);
+    fill(view(), shell);
   } else if (mode === "table" && changed && !changed.has("all") && [...changed].every((c) => c === "agent") && document.getElementById("agents")) {
     document.getElementById("agents").replaceChildren(agentsTable(st));
     document.getElementById("workers")?.replaceChildren(workersTable(st));
@@ -606,6 +673,12 @@ function clearFilter() {
   if (q) q.value = "";
   writeFilter();
   labBody();
+}
+// "2 stations on 1 agent", "on the coordinator", or both: the coordinator ("") is no agent
+function servedBy(n, benches) {
+  const agents = [...benches].filter((b) => b !== "").length;
+  const where = [agents ? agents + (agents === 1 ? " agent" : " agents") : null, benches.has("") ? "the coordinator" : null].filter(Boolean);
+  return n + (n === 1 ? " station on " : " stations on ") + where.join(" and ");
 }
 function labBody() {
   const st = state.status;
@@ -683,7 +756,7 @@ function labMap(st, shown, bench) {
     const summary = h("summary", { "data-link": "zone" },
       h("h2", {}, labName(name)),
       h("span", { class: "labzone-sum" },
-        h("span", { class: "small" }, t.n + (t.n === 1 ? " station on " : " stations on ") + t.benches.size + (t.benches.size === 1 ? " agent" : " agents")),
+        h("span", { class: "small" }, servedBy(t.n, t.benches)),
         URGENCY.filter((k) => k !== "ready" && t.counts[k]).map((k) => h("span", { class: "count" }, tag(k), h("b", {}, t.counts[k]))),
         // folded, the lab still says its boards are on hold, and behind what
         t.held ? h("span", { class: "count", title: "Behind equipment that's quarantined or drained: no jobs until it's back." },
@@ -729,8 +802,8 @@ function equipmentLines(st, agent) {
     h("ul", {}, pieces.map((p) => {
       const n = (p.stations || []).length;
       const tip = [p.name, p.detail, n + (n === 1 ? " station" : " stations") + " behind it" + (p.state === "quarantined" || p.state === "drained" ? ", on hold" : "")];
-      return h("li", { title: tip.filter(Boolean).join(" · "), tabindex: "0" },
-        pieceId(p.id, true), tag(p.state, null, EQUIPMENT_HELP[p.state]));
+      return h("li", { title: tip.filter(Boolean).join(" · ") },
+        h("a", { href: pieceHref(p.id) }, pieceId(p.id, true)), tag(p.state, null, EQUIPMENT_HELP[p.state]));
     })));
 }
 function stationTile(id, s) {
@@ -759,7 +832,7 @@ function computeSection(st) {
   for (const [name, a] of stationAgents(st)) if ((work[name] || []).length) lanes.push(lane(name, a, "Serves stations; running work too", work[name]));
   return h("section", { class: "compute", "aria-labelledby": "h-workers" },
     h("div", { class: "section-head" }, h("h2", { id: "h-workers" }, "Workers"),
-      h("p", { class: "small muted" }, "Machines that build, and run tests and simulations. They serve no station.")),
+      h("p", { class: "small muted" }, "Machines that build and run tests and simulations. They serve no station.")),
     lanes.length ? h("ul", { class: "lanes" }, lanes)
       : h("p", { class: "empty" }, "No workers registered: the coordinator builds and runs tests itself."));
 }
@@ -834,7 +907,7 @@ function labTables(st, shown) {
     });
     return h("section", { class: "zone", "aria-label": "Lab " + name },
       h("h2", {}, name, h("small", {}, byLab[name].length + (byLab[name].length === 1 ? " station" : " stations"))),
-      table(["Station", "State|Hover a state for what it means.", "Board", "#Health|" + STATION_HEALTH_HELP, "Held by|The job, check (canary, requalify) or person using it now.", "Last event", ""], rows, "No stations."));
+      table(["Station", "State|Point at a state, or tab to it, to see what it means.", "Board", "#Health|" + STATION_HEALTH_HELP, "Held by|The job, check (canary, requalify) or person using it now.", "Last event", ""], rows, "No stations."));
   });
   return [...zones,
     h("div", { class: "section-head" }, h("h2", {}, "Equipment"),
@@ -856,7 +929,7 @@ function equipmentTable(st) {
   const list = all.filter((p) => !covered(p))
     .sort((a, b) => EQUIPMENT_ORDER.indexOf(a.state) - EQUIPMENT_ORDER.indexOf(b.state) || a.id.localeCompare(b.id));
   const rows = list.map((p) => h("tr", { id: "eq-" + sid(p.id) },
-    h("td", {}, pieceId(p.id, true), p.name ? h("div", { class: "small muted" }, p.name) : null),
+    h("td", {}, h("a", { href: pieceHref(p.id) }, pieceId(p.id, true)), p.name ? h("div", { class: "small muted" }, p.name) : null),
     h("td", {}, tag(p.state, null, EQUIPMENT_HELP[p.state])),
     h("td", { class: "small" }, (p.stations || []).map(short).join(", ")),
     h("td", { class: "small muted" }, p.detail || ""),
@@ -962,13 +1035,163 @@ function jobNotes(j) {
   if (j.retried_pass) out.push(h("span", { class: "tag t-plain", title: "Failed, then passed when the test's retries ran it again." }, "passed on retry"));
   return out;
 }
-function jobRows(jobs) {
-  return jobs.map((j) => h("tr", {},
-    h("td", { class: "mono" }, j.key || j.id),
-    h("td", {}, tag(j.state || j.status || "queued"), ...jobNotes(j)),
-    h("td", { class: "mono small" }, j.station || j.station_id || j.agent || ""),
-    h("td", { class: "num" }, j.attempt ?? j.attempts ?? ""),
-    h("td", { class: "small muted" }, j.reason || j.detail || j.retry || "")));
+const JOB_HEAD = ["Job", "Status", "Where|The station, agent or worker it ran on.", "#Attempts|A job a station failed is retried on another station.", "Reason"];
+// A job's row, and under it its evidence when opened (decision 0040, section 5). On Runs a job
+// is its index row (id j_…); on the Queue it's folded from the run's log, keyed by its key,
+// and opens once it has finished and its record exists.
+const FINISHED = new Set(["passed", "failed", "broken", "skipped", "error", "incomplete"]);
+function jobRows(jobs, runId) {
+  const out = [];
+  for (const j of jobs) {
+    const status = j.state || j.status || "queued";
+    const key = j.key || j.id;
+    const canOpen = !!runId && FINISHED.has(status);
+    const open = canOpen && state.openJob.has(runId + " " + key);
+    const name = canOpen
+      ? h("button", { type: "button", class: "linkish mono", "aria-expanded": open ? "true" : "false",
+        onclick: (e) => { e.stopPropagation(); toggleJob(runId, key, j); } }, key)
+      : key;
+    out.push(h("tr", { class: open ? "sel" : null },
+      h("td", { class: "mono" }, name),
+      h("td", {}, tag(status), ...jobNotes(j)),
+      h("td", { class: "mono small" }, j.station || j.station_id || j.agent || ""),
+      h("td", { class: "num" }, j.attempt ?? j.attempts ?? ""),
+      h("td", { class: "small muted" }, j.reason || j.detail || j.retry || ""),
+      j.run_id ? reproCell(j) : null));
+    if (open) out.push(h("tr", { class: "evidence-row" }, h("td", { colspan: j.run_id ? 6 : 5 }, evidenceView(runId, key))));
+  }
+  return out;
+}
+function toggleJob(runId, key, j) {
+  const k = runId + " " + key;
+  if (state.openJob.has(k)) state.openJob.delete(k);
+  else { state.openJob.add(k); if (!state.evidence[k]) loadEvidence(runId, key, j); }
+  redraw();
+}
+const redraw = () => render(new Set(["all"]));
+const jobPath = (id) => "/jobs/" + encodeURIComponent(id);
+async function loadEvidence(runId, key, j) {
+  const k = runId + " " + key;
+  const ev = state.evidence[k] = { loading: true, records: {}, files: {}, texts: {} };
+  try {
+    let id = j.run_id ? j.id : null;  // a Queue row: find its id in the run's jobs
+    if (!id) {
+      const rows = await api("GET", "/runs/" + encodeURIComponent(runId) + "/jobs");
+      const row = rows.find((r) => r.key === key);
+      if (!row) throw new Error("This job has no record yet.");
+      id = row.id; j = row;
+    }
+    ev.id = id;
+    const n = Number(j.attempts || j.attempt || 1);
+    const recs = await Promise.all(Array.from({ length: n }, (_, i) =>
+      api("GET", jobPath(id) + "/record?attempt=" + (i + 1)).catch(() => null)));
+    recs.forEach((r, i) => { if (r) ev.records[i + 1] = r; });
+    ev.attempt = n;
+    ev.loading = false;
+    await pickAttempt(k, n);
+  } catch (e) {
+    ev.loading = false;
+    ev.error = e.message;
+    redraw();
+  }
+}
+// The console log first: it's what a failure is read from
+function defaultFile(files) {
+  return files.find((f) => /console[^/]*\.log$/.test(f)) || files.find((f) => f.endsWith(".log")) || files[0] || null;
+}
+async function pickAttempt(k, n) {
+  const ev = state.evidence[k];
+  ev.attempt = n;
+  if (!ev.files[n]) {
+    try {
+      const got = await api("GET", jobPath(ev.id) + "/attachments?attempt=" + n);
+      ev.files[n] = (got.attachments || []).filter((f) => f !== "attempt-spec.json");
+    } catch (e) { ev.files[n] = []; }
+  }
+  await pickFile(k, defaultFile(ev.files[n]));
+}
+const LOG_TAIL = 2000;
+// Fetched with the page's credential and shown as text, never linked or put in a frame: a test
+// wrote it, so it never runs here. Not text (a NUL in its first 4 KiB): offered as a download.
+async function pickFile(k, name) {
+  const ev = state.evidence[k];
+  ev.file = name;
+  const tk = ev.attempt + "/" + name;
+  if (name && !ev.texts[tk]) {
+    ev.texts[tk] = { loading: true };
+    redraw();
+    try {
+      const res = await fetch(jobPath(ev.id) + "/attachments/" + name.split("/").map(encodeURIComponent).join("/") + "?attempt=" + ev.attempt,
+        { headers: headers(false), credentials: "same-origin", cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const buf = await res.arrayBuffer();
+      const head = new Uint8Array(buf, 0, Math.min(4096, buf.byteLength));
+      if (head.includes(0)) ev.texts[tk] = { binary: true, blob: new Blob([buf]), size: buf.byteLength };
+      else {
+        const lines = new TextDecoder().decode(buf).replace(/\n$/, "").split("\n");
+        ev.texts[tk] = { lines, size: buf.byteLength };
+      }
+    } catch (e) { ev.texts[tk] = { error: e.message }; }
+  }
+  redraw();
+}
+// A record's value is in SI base units: 0.000117 s reads as 117 µs (the exact value in the tip)
+const SI = [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"]];
+function siValue(v, unit) {
+  if (v === null || v === undefined) return "—";
+  if (typeof v !== "number" || !Number.isFinite(v)) return String(v) + (unit ? " " + unit : "");
+  if (!unit || v === 0) return String(Number(v.toPrecision(4)));
+  const [f, p] = SI.find(([f]) => Math.abs(v) >= f) || SI[SI.length - 1];
+  return String(Number((v / f).toPrecision(4))) + " " + p + unit;
+}
+const kb = (n) => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB";
+function evidenceView(runId, key) {
+  const k = runId + " " + key;
+  const ev = state.evidence[k];
+  if (!ev || ev.loading) return h("p", { class: "empty" }, "Loading…");
+  if (ev.error) return h("p", { class: "empty" }, ev.error);
+  const rec = ev.records[ev.attempt];
+  const n = Object.keys(ev.records).length ? Math.max(...Object.keys(ev.records).map(Number)) : ev.attempt;
+  // the attempts: each its status and where it ran; a station's fault moves a job to another
+  const attempts = n > 1 ? h("div", { class: "seg attempts", role: "group", "aria-label": "Attempts" },
+    Array.from({ length: n }, (_, i) => {
+      const a = i + 1, r = ev.records[a];
+      return h("button", { type: "button", class: "btn btn-small" + (a === ev.attempt ? "" : " btn-secondary"), "aria-pressed": a === ev.attempt ? "true" : "false",
+        onclick: () => pickAttempt(k, a) }, "Attempt " + a, r ? [" ", tag(r.status)] : null, r && r.station_id ? h("span", { class: "mono small" }, " " + short(r.station_id)) : null);
+    })) : null;
+  const diags = rec && rec.diagnoses.length ? h("ul", { class: "diagnoses" }, rec.diagnoses.map((d) => h("li", {},
+    h("span", { class: d.kind === "station" ? "diagnosis" : "diagnosis plain", title: d.kind === "station" ? "The lab's fault, not the code's." : null }, d.code),
+    d.message ? " " + d.message : ""))) : null;
+  const measures = rec ? rec.phases.flatMap((p) => p.measurements.map((m) => [p, m])) : [];
+  const mtable = measures.length ? table(["Measurement", "#Value", "Outcome"], measures.map(([p, m]) => h("tr", {},
+    h("td", { class: "mono" }, p.name + "." + m.name),
+    h("td", { class: "num mono", title: m.value === null || m.value === undefined ? null : String(m.value) + (m.unit ? " " + m.unit : "") }, siValue(m.value, m.unit)),
+    h("td", {}, m.outcome === "pass" ? tag("passed") : m.outcome === "fail" ? tag("failed") : h("span", { class: "muted small" }, m.outcome)))), "") : null;
+  const files = ev.files[ev.attempt];
+  const picker = files && files.length ? h("div", { class: "files", role: "group", "aria-label": "Files" },
+    files.map((f) => h("button", { type: "button", class: "linkish mono small", "aria-pressed": f === ev.file ? "true" : "false",
+      onclick: () => pickFile(k, f) }, f.replace(/^attachments\//, "")))) : h("p", { class: "empty" }, files ? "No files recorded for this attempt." : "Loading files…");
+  const t = ev.file && ev.texts[ev.attempt + "/" + ev.file];
+  let body = null;
+  if (t && t.loading) body = h("p", { class: "empty" }, "Loading…");
+  else if (t && t.error) body = h("p", { class: "empty" }, "Couldn't load " + ev.file + ": " + t.error);
+  else if (t && t.binary) {
+    const a = h("a", { class: "btn btn-small btn-secondary", href: URL.createObjectURL(t.blob), download: ev.file.split("/").pop() }, "Download");
+    body = h("p", {}, h("span", { class: "muted small" }, "Not text (" + kb(t.size) + "). "), a);
+  } else if (t) {
+    const all = ev.all === ev.attempt + "/" + ev.file;
+    const shown = all ? t.lines : t.lines.slice(-LOG_TAIL);
+    const tk = ev.attempt + "/" + ev.file;
+    const pre = h("pre", { class: "evidence", tabindex: 0, "aria-label": ev.file, onscroll: () => { (ev.scroll ||= {})[tk] = pre.scrollTop; } }, shown.join("\n"));
+    // at the end first (a failure is there); a live redraw keeps where the reader scrolled to
+    requestAnimationFrame(() => { pre.scrollTop = ev.scroll?.[tk] ?? pre.scrollHeight; });
+    body = [t.lines.length > shown.length ? h("p", { class: "small muted" }, "The last " + LOG_TAIL + " of " + t.lines.length + " lines. ",
+      h("button", { type: "button", class: "linkish", onclick: () => { ev.all = ev.attempt + "/" + ev.file; redraw(); } }, "Show all")) : null, pre];
+  }
+  const report = REPORT ? h("a", { href: REPORT + "/runs/" + encodeURIComponent(runId) + ".html", class: "small" }, "This run in the report") : null;
+  return h("div", { class: "evidence-panel" }, attempts,
+    // the record's message, unless a diagnosis below already says it
+    rec && rec.message && !rec.diagnoses.some((d) => d.message && rec.message.includes(d.message)) ? h("p", { class: "small" }, rec.message) : null, diags, mtable, picker, body, report);
 }
 function renderQueue() {
   const st = state.status;
@@ -979,20 +1202,20 @@ function renderQueue() {
     h("td", {}, projectOf(q) || ""),
     h("td", { class: "num" }, q.priority),
     h("td", { class: "small muted" }, ago(q.enqueued_at)),
-    cancelButton(q.run_id, projectOf(q))));
+    runActions(q.run_id, projectOf(q))));
   const live = Object.entries(state.jobs).filter(([r]) => running.has(r)).map(([runId, jobs]) =>
     h("div", { class: "panel" }, h("h3", {}, runLink(runId)),
-      table(["Job", "State", "Where|The station, agent or worker it runs on.", "#Attempt|A job a station failed is retried on another station.", "Note"], jobRows(jobs), "No jobs started yet.")));
+      table(JOB_HEAD, jobRows(jobs, runId), "No jobs started yet.")));
   const leases = (st.leases || []).map((l) => h("tr", {},
     h("td", { class: "mono" }, l.station_id),
     h("td", { class: "small" }, l.owner || ""),
     h("td", { class: "mono small" }, l.job_id || ""),
     h("td", { class: "small muted" }, ago(l.granted_at)),
     h("td", { class: "small muted" }, l.expires_at ? "until " + new Date(l.expires_at * 1000).toLocaleTimeString() : "")));
-  view().replaceChildren(
+  fill(view(), 
     h("div", { class: "title-row" }, h("h1", {}, "Queue")),
     table(["Run", "State", "Project", "#Priority|Higher runs first: release, interactive, pr, nightly, background.", "Queued", ""], rows, "Nothing queued or running."),
-    h("h2", {}, "Running jobs"), ...(live.length ? live : [h("p", { class: "empty" }, "No run is going.")]),
+    h("h2", {}, "Running jobs"), ...(live.length ? live : [h("p", { class: "empty" }, "Nothing is running.")]),
     h("h2", {}, "Leases"),
     table(["Station", "Held by", "Job", "Granted", "Ends"], leases, "No station is leased by a person."));
 }
@@ -1001,15 +1224,15 @@ function renderRuns() {
   const rows = [];
   for (const r of state.runs) {
     const open = state.open.has(r.id);
-    const live = r.outcome === "running" || r.outcome === "queued" || r.outcome === "awaiting_approval";
     const tr = h("tr", { class: open ? "sel" : null, tabindex: 0, "aria-expanded": open ? "true" : "false" },
       h("td", {}, runLink(r.id)),
-      h("td", {}, tag(r.outcome || "unknown")),
+      h("td", {}, tag(r.outcome || "unknown"), overrideOf(r) ? h("span", { class: "tag t-plain",
+        title: "Published as passed by " + (overrideOf(r).by || "someone") + ": " + (overrideOf(r).reason || "") }, "overridden") : null),
       h("td", {}, r.project || ""),
       h("td", { class: "mono small" }, (r.ref || "") + (r.commit ? "@" + r.commit.slice(0, 10) : "")),
       h("td", { class: "small" }, r.event || ""),
       h("td", { class: "small muted" }, ago(r.started_at)),
-      live ? cancelButton(r.id, undefined) : h("td", {}));  // r.project is the plan's name
+      runActions(r.id, undefined));  // r.project is the plan's name
     const toggle = () => {
       if (state.open.has(r.id)) state.open.delete(r.id);
       else { state.open.add(r.id); loadRunJobs(r.id); }
@@ -1021,22 +1244,24 @@ function renderRuns() {
     if (open) {
       const jobs = state.runJobs[r.id];
       const inner = !jobs ? h("p", { class: "empty" }, "Loading…")
-        : jobs.error ? h("p", { class: "err" }, jobs.error)
-        : table(["Job", "Status", "Station", "#Attempts|A job a station failed is retried on another station.", "Reason"], jobRows(jobs), "No jobs recorded yet.");
+        : jobs.error ? h("p", { class: "empty" }, jobs.error)
+        : table([...JOB_HEAD, ""], jobRows(jobs, r.id), "No jobs recorded yet.");
       rows.push(h("tr", { class: "detail" }, h("td", { colspan: 7 }, inner)));
     }
   }
-  view().replaceChildren(
+  fill(view(), 
     h("div", { class: "title-row" }, h("h1", {}, "Recent runs")),
     REPORT ? null : h("p", { class: "muted small" }, "Set report.url in the coordinator's config to link each run to its report."),
-    table(["Run", "Outcome|Hover an outcome for what it means.", "Project", "Ref|The branch or pull request, @ the commit.", "Event|What started it: push, pr, nightly, manual.", "Started", ""], rows, "No runs yet."));
+    table(["Run", "Outcome|Point at an outcome, or tab to it, to see what it means.", "Project", "Ref|The branch or pull request, @ the commit.", "Event|What started it: push, pr, nightly, manual.", "Started", ""], rows, "No runs yet."));
 }
 
+// A station event in words: "drain->drained" is "drained"; "hold_end" is "hold end"
+const eventWord = (kind) => (kind || "").split("->").pop().replace(/_/g, " ");
 function renderStation() {
   const id = STATION;
   const s = state.status.stations[id];
   if (!s) {
-    view().replaceChildren(h("h1", {}, short(id)), h("p", { class: "empty" }, "No such station, or not one you may see."));
+    fill(view(), h("h1", {}, short(id)), h("p", { class: "empty" }, "No such station, or not one you may see."));
     return;
   }
   if (!state.last[id]) lastEvent(id);
@@ -1045,22 +1270,81 @@ function renderStation() {
   const acts = stationActions(id, s, h("div", { class: "row" }));
   const history = (state.last[id] || []).map((e) => h("tr", {},
     h("td", { class: "small muted" }, ago(e.at)),
-    h("td", { class: "mono" }, e.kind),
+    h("td", { title: e.kind }, eventWord(e.kind)),
     h("td", { class: "mono small" }, e.job_id || ""),
     h("td", { class: "small" }, e.detail || "")));
-  view().replaceChildren(
+  fill(view(), 
     h("div", { class: "crumb" }, h("a", { href: "/ui" }, "The lab"), " / ", lab(id)),
     h("div", { class: "title-row" }, h("h1", {}, short(id)), tag(s.state), s.held ? onHold(s) : null),
-    s.held ? h("p", {}, "On hold behind ", h("a", { href: "/ui?equipment=" + encodeURIComponent(heldBy(s)) }, pieceId(heldBy(s), true)),
+    s.held ? h("p", {}, "On hold behind ", h("a", { href: pieceHref(heldBy(s)) }, pieceId(heldBy(s), true)),
       ", " + s.held.split(", ").slice(1).join(", ") + ". It takes no jobs until that equipment is requalified or undrained.") : null,
     h("div", { class: "plate", "aria-label": "Station plate" }, h("span", {}, short(id)), h("span", {}, lab(id)), h("span", {}, labels.board || "—"), stateCell),
     h("div", { class: "facts" },
       h("div", {}, h("b", { class: "hint", title: STATION_HEALTH_HELP }, "Health"), stationHealth(s)),
       h("div", {}, h("b", {}, "Held by"), s.owner || "nobody"),
-      ...Object.entries(labels).map(([k, v]) => h("div", {}, h("b", {}, k), v))),
+      ...Object.entries(labels).map(([k, v]) => h("div", {}, h("b", { class: "key" }, k), v))),
     acts,
     h("h2", {}, "History"),
     table(["When", "Event", "Job", "Detail"], history, "Nothing recorded yet."));
+}
+
+// One piece of shared equipment (decision 0040, section 8): its state, its actions, the
+// stations behind it and its history
+async function loadPieceEvents() {
+  try {
+    const ev = await api("GET", "/equipment/" + encodeURIComponent(EQUIPMENT.replace("/", "~")) + "/events?limit=100");
+    state.pieceEvents = ev.slice().reverse();  // the API's are newest last
+  } catch (e) { state.pieceEvents = { error: e.message }; }
+  render(new Set(["equipment"]));
+}
+function pieceEventWord(e) {
+  if (e.kind === "state") return e.state || "state";
+  if (e.kind === "fault") return "fault" + (e.code ? ": " + e.code : "");
+  if (e.kind === "requalify_pass") return "requalified";
+  if (e.kind === "requalify_fail") return "requalify failed";
+  return eventWord(e.kind);
+}
+function renderEquipment() {
+  const id = EQUIPMENT;
+  const p = (state.status.equipment || []).find((x) => x.id === id);
+  const agent = id.includes("/") ? id.slice(0, id.indexOf("/")) : "";
+  const crumb = h("div", { class: "crumb" }, h("a", { href: "/ui" }, "The lab"), " / ", agent === "local" || !agent ? "the coordinator" : agent);
+  if (!p) {
+    fill(view(), crumb, h("h1", {}, pieceId(id, false)), h("p", { class: "empty" }, "No such equipment, or none you may see."));
+    return;
+  }
+  if (state.pieceEvents === null) { state.pieceEvents = []; loadPieceEvents(); }
+  const stations = (p.stations || []).filter((sid0) => state.status.stations[sid0]);
+  const out = p.state === "quarantined" || p.state === "drained";
+  const behind = stations.map((s0) => {
+    const st = state.status.stations[s0];
+    return h("tr", {},
+      h("td", {}, h("a", { href: "/ui/stations/" + sid(s0), class: "mono" }, short(s0))),
+      h("td", { class: "small" }, lab(s0)),
+      h("td", {}, tag(st.state), st.held ? onHold(st) : null));
+  });
+  const evs = Array.isArray(state.pieceEvents) ? state.pieceEvents : [];
+  const history = evs.map((e) => h("tr", {},
+    h("td", { class: "small muted" }, ago(e.at)),
+    h("td", { title: e.kind }, pieceEventWord(e)),
+    h("td", {}, e.station ? h("a", { href: "/ui/stations/" + sid(e.station), class: "mono small" }, short(e.station)) : ""),
+    h("td", { class: "small" }, e.detail || (e.previous ? "was " + e.previous : ""))));
+  fill(view(),
+    crumb,
+    h("div", { class: "title-row" }, h("h1", {}, pieceId(id, false)), tag(p.state, null, EQUIPMENT_HELP[p.state])),
+    p.name ? h("p", { class: "muted" }, p.name) : null,
+    h("div", { class: "facts" },
+      p.detail ? h("div", {}, h("b", {}, "Why"), p.detail) : null,
+      p.since ? h("div", {}, h("b", {}, "Since"), ago(p.since)) : null,
+      p.behind ? h("div", {}, h("b", {}, "Behind"), h("a", { href: pieceHref(p.behind) }, pieceId(p.behind, false))) : null),
+    equipmentActions(p, h("div", { class: "row" })),
+    h("h2", {}, "Stations behind it"),
+    out ? h("p", { class: "small muted" }, "On hold while it's " + p.state + ": they take no jobs until it's back.") : null,
+    table(["Station", "Lab", "State"], behind, "No stations you may see are behind it."),
+    stations.length ? h("p", { class: "small" }, h("a", { href: "/ui?equipment=" + encodeURIComponent(id) }, "Show these stations in the lab")) : null,
+    h("h2", {}, "History"),
+    state.pieceEvents && state.pieceEvents.error ? h("p", { class: "empty" }, state.pieceEvents.error)
+      : table(["When", "Event", "Station", "Detail"], history, "Nothing recorded yet."));
 }
 
 // ------------------------------------------------------------------ tips
@@ -1114,13 +1398,14 @@ document.addEventListener("focusout", () => hideTip());
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip(); });
 window.addEventListener("scroll", hideTip, true);
 
-const RENDER = { lab: renderLab, queue: renderQueue, runs: renderRuns, station: renderStation };
+const RENDER = { lab: renderLab, queue: renderQueue, runs: renderRuns, station: renderStation, equipment: renderEquipment };
 // what each page shows: other changes don't redraw it
 const SHOWS = {
   lab: (c) => c.startsWith("station:") || c === "agent" || c === "equipment" || c === "job" || c === "queue" || c === "tick",
   queue: (c) => c === "queue" || c === "job" || c === "tick",
   runs: (c) => c === "run" || c === "tick",
   station: (c) => c === "station:" + STATION || c === "tick",
+  equipment: (c) => c === "equipment" || c.startsWith("station:") || c === "tick",
 };
 let pressed = false;
 let pending = null;

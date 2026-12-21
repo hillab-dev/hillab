@@ -110,14 +110,17 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
     @r.get("/me")
     def me(token: Principal = read) -> dict[str, Any]:
         """Who the caller is and where it may act: for each action the dashboard offers
-        (``submit``: cancel a run; ``station.operate``: drain, undrain, requalify), whether it
-        may anywhere, and the projects and labs it may in (null: all)."""
+        (``submit``: cancel a run; ``station.operate``: drain, undrain, requalify;
+        ``approve``: approve a fork's commit; ``override``: publish a lab-blocked run as
+        passed; ``rerun``: repro a job), whether it may anywhere, and the projects and labs it
+        may in (null: all). The routes still decide: a person's override or repro has checks
+        this can't summarise."""
         labs = sorted(
             {daemon.station_lab(s) or "" for s in (daemon.stations.info if daemon.stations else {})}
             - {""}
         )
         may: dict[str, Any] = {}
-        for action in ("submit", "station.operate"):
+        for action in ("submit", "station.operate", "approve", "override", "rerun"):
             v = policy.visible(token, action, config=daemon.config, labs=labs)
             may[action] = {
                 "any": policy.may(token, action),
@@ -265,7 +268,15 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         path = (d / name).resolve()
         if not path.is_relative_to(d.resolve()) or not path.is_file():
             raise HTTPException(404, "no such attachment")
-        return FileResponse(path)
+        # A test wrote it: never let it run on the coordinator's origin, even opened directly
+        return FileResponse(
+            path,
+            filename=path.name,  # Content-Disposition: attachment
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "sandbox; default-src 'none'",
+            },
+        )
 
     # -------------------------------------------------------------- writes
     @r.post("/runs", status_code=201, response_model=SubmitResponse)

@@ -83,7 +83,12 @@ def test_local_api_reads_runs_jobs_records_attachments(daemon, home, project):
 
     files = api.get(f"/jobs/{test_job['id']}/attachments").json()["attachments"]
     assert files
-    assert api.get(f"/jobs/{test_job['id']}/attachments/{files[0]}").status_code == 200
+    got = api.get(f"/jobs/{test_job['id']}/attachments/{files[0]}")
+    assert got.status_code == 200
+    # a test wrote it: a download, never a page that runs on the coordinator's origin
+    assert got.headers["content-disposition"].startswith("attachment")
+    assert got.headers["x-content-type-options"] == "nosniff"
+    assert got.headers["content-security-policy"].startswith("sandbox")
     assert api.get(f"/jobs/{test_job['id']}/attachments/../../../run.json").status_code == 404
     assert api.get("/jobs/j_nope").status_code == 404
     assert api.get("/runs/r_nope").json() == {"error": "no such run"}
