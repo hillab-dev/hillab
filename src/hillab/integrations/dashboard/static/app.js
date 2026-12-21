@@ -1255,6 +1255,13 @@ function renderQueue() {
     table(["Station", "Held by", "Job", "Granted", "Ends"], leases, "No station is leased by a person."));
 }
 
+// The CI job that started a run (hil submit). The coordinator checked the URL when it came
+// in; an http(s) one only, all the same, and a click on it doesn't open the row.
+function ciLink(r) {
+  if (!r.ci_url || !/^https?:\/\//.test(r.ci_url)) return null;
+  return [" ", h("a", { href: r.ci_url, rel: "noopener noreferrer", title: "The CI job that started this run",
+    onclick: (e) => e.stopPropagation(), onkeydown: (e) => e.stopPropagation() }, "CI job")];
+}
 function renderRuns() {
   const rows = [];
   for (const r of state.runs) {
@@ -1265,7 +1272,7 @@ function renderRuns() {
         title: "Published as passed by " + (overrideOf(r).by || "someone") + ": " + (overrideOf(r).reason || "") }, "overridden") : null),
       h("td", {}, r.project || ""),
       h("td", { class: "mono small" }, (r.ref || "") + (r.commit ? "@" + r.commit.slice(0, 10) : "")),
-      h("td", { class: "small" }, r.event || ""),
+      h("td", { class: "small" }, r.event || "", ciLink(r)),
       h("td", { class: "small muted" }, ago(r.started_at)),
       runActions(r.id, undefined));  // r.project is the plan's name
     const toggle = () => {
@@ -1287,7 +1294,7 @@ function renderRuns() {
   fill(view(), 
     h("div", { class: "title-row" }, h("h1", {}, "Recent runs")),
     REPORT ? null : h("p", { class: "muted small" }, "Set report.url in the coordinator's config to link each run to its report."),
-    table(["Run", "Outcome|Point at an outcome, or tab to it, to see what it means.", "Project", "Ref|The branch or pull request, @ the commit.", "Event|What started it: push, pr, nightly, manual.", "Started", ""], rows, "No runs yet."));
+    table(["Run", "Outcome|Point at an outcome, or tab to it, to see what it means.", "Project", "Ref|The branch or pull request, @ the commit.", "Event|What started it: push, pr, nightly, manual. A run a CI job submitted links to that job.", "Started", ""], rows, "No runs yet."));
 }
 
 // A station event in words: "drain->drained" is "drained"; "hold_end" is "hold end"

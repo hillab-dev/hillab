@@ -28,6 +28,7 @@ from hillab.integrations.webhooks import norm_url
 from hillab.records.models import GateRecord, RunRecord
 from hillab.records.writer import ResultsTree
 from hillab.report import summary as S
+from hillab.util.ci import ci_label
 from hillab.util.http import Http
 
 GATE_STATE: dict[str, State] = {"passed": "success", "failed": "failure", "unknown": "pending"}
@@ -52,6 +53,12 @@ def repo_config(config: Config, run: RunRecord) -> RepoConfig | None:
 def run_link(config: Config, run: RunRecord) -> str | None:
     base = config.report.url
     return f"{base.rstrip('/')}/runs/{run.run_id}.html" if base else None
+
+
+def ci_link(run: RunRecord) -> str | None:
+    """The CI job that started the run, as a Markdown link (its URL was checked on the way in:
+    nothing in it can end the link)."""
+    return f"[{ci_label(run.ci_url)}]({run.ci_url})" if run.ci_url else None
 
 
 def marker(run: RunRecord) -> str:
@@ -134,6 +141,7 @@ def comment(
             for p in (
                 f"commit `{(run.commit or '?')[:10]}`" + (f" on `{run.ref}`" if run.ref else ""),
                 f"run [{run.run_id}]({report_url})" if report_url else f"run `{run.run_id}`",
+                ci_link(run),
                 ", ".join(
                     f"{counts[k]} {k}"
                     for k in ("passed", "failed", "broken", "skipped")
@@ -221,9 +229,10 @@ def chat_message(run: RunRecord, event: str, report_url: str | None) -> str:
         return f"**{run.project}**: {where} passes again (run {name})"
     if event == "run_passed":
         return f"**{run.project}**: {where} passed (run {name}, {run.event})"
+    ci = f"\nCI job: {ci_link(run)}" if run.ci_url else ""
     if event == "run_error":
         why = f": {run.message}" if run.message else ""
-        return f"**{run.project}**: {where} could not run (run {name}, {run.event}){why}"
+        return f"**{run.project}**: {where} could not run (run {name}, {run.event}){why}{ci}"
     if event == "run_incomplete":
         broken = [S.job_label(j) for j in run.jobs if j.status == "broken"]
         lines = [
@@ -236,7 +245,7 @@ def chat_message(run: RunRecord, event: str, report_url: str | None) -> str:
                 + ", ".join(broken[:5])
                 + (f" +{len(broken) - 5}" if len(broken) > 5 else "")
             )
-        return "\n".join(lines)
+        return "\n".join(lines) + ci
     failed = [S.job_label(j) for j in run.jobs if j.status == "failed"]
     cats = S.categories(run)
     lines = [f"**{run.project}**: {where} **failed** (run {name}, {run.event})"]
@@ -249,7 +258,7 @@ def chat_message(run: RunRecord, event: str, report_url: str | None) -> str:
         )
     if cats:
         lines.append("by diagnosis: " + ", ".join(f"`{c.code}` x{len(c.jobs)}" for c in cats[:5]))
-    return "\n".join(lines)
+    return "\n".join(lines) + ci
 
 
 def chat_events(run: RunRecord, previous_outcome: str | None, branches: list[str]) -> list[str]:
