@@ -329,3 +329,29 @@ def test_rootless_is_asked_in_each_engines_format(tmp_path):
         exe.chmod(0o755)
         eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={name: str(exe)}.get)
         assert eng.rootless, name
+
+
+def test_an_engine_failure_names_restricted_user_namespaces_on_linux_only():
+    from hillab.station.container import engine_hint, engine_output
+
+    said = "\n  Error: failed to reexec: Permission denied\n\n"
+    assert engine_output(said) == "Error: failed to reexec: Permission denied"
+    assert engine_output("a\nb\nc\nd") == "a; b; c"
+    assert engine_output("x" * 400).endswith("...") and len(engine_output("x" * 400)) == 300
+    assert "kernel.apparmor_restrict_unprivileged_userns" in engine_hint(said, "linux")
+    assert engine_hint(said, "darwin") == ""
+    assert engine_hint("Cannot connect to the Docker daemon", "linux") == ""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="a shell-script engine")
+def test_a_failing_info_is_not_taken_for_a_rootful_engine(tmp_path):
+    exe = tmp_path / "podman"
+    exe.write_text("#!/bin/sh\necho 'Error: failed to reexec: Permission denied' >&2\nexit 125\n")
+    exe.chmod(0o755)
+    eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"podman": str(exe)}.get)
+    assert not eng.rootless
+    assert eng.info_error is not None
+    assert eng.info_error.startswith("`podman info` failed (exit 125): Error: failed to reexec")
+    exe.write_text("#!/bin/sh\necho false\n")
+    eng = ContainerEngine(ContainerRuntime(image=IMAGE), which={"podman": str(exe)}.get)
+    assert not eng.rootless and eng.info_error is None  # it answered: root

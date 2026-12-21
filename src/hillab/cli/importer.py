@@ -75,6 +75,16 @@ def junit(
         str | None,
         typer.Option("--event", help="push, pr or manual; default: from the ref."),
     ] = None,
+    known_issues: Annotated[
+        Path | None,
+        typer.Option(
+            "--known-issues",
+            help="A YAML file whose known_issues: list mutes known failures (a plan file will do).",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+        ),
+    ] = None,
     root: Annotated[
         Path | None,
         typer.Option(
@@ -95,6 +105,9 @@ def junit(
     Without --run-key the run is closed when this import ends. With it, CI jobs that pass
     the same key import into one run, and the run stays open until `--run-key KEY --close`
     (no files needed) or until the coordinator has had no file for imports.close_after.
+
+    --known-issues FILE reads the file's known_issues: list, as a plan has it: a failure an
+    entry matches is recorded failed and muted, and the run's gate counts it neither way.
 
     Exit code: once the run is closed, its outcome (0 passed, 1 failed, 3 incomplete); 0
     while it stays open; 2 for a bad file or a refusal; 4 when the coordinator can't be
@@ -128,6 +141,7 @@ def junit(
         if not eq or not k:
             finish(2, f"--label takes key=value, not {item!r}")
         labels[k.strip()] = v.strip()
+    mutes = _known_issues(known_issues, finish) if known_issues is not None else []
 
     src = source_defaults(os.environ, Path.cwd())
     if repo is None:
@@ -163,6 +177,7 @@ def junit(
         "commit": commit,
         "event": event,
         "ci_url": ci_url,
+        "known_issues": mutes,
     }
     # one request per suite (each within the coordinator's body limit), the last one closing
     # the run when asked, or when no key lets another job add to it
@@ -211,13 +226,55 @@ def junit(
     finish(code)
 
 
+def _known_issues(path: Path, finish: Finish) -> list[dict[str, Any]]:
+    """The file's ``known_issues:`` entries, checked as a plan's are, ready to send."""
+    from pydantic import ValidationError
+
+    from hillab.plan.models import KnownIssue
+    from hillab.records.importer import KNOWN_ISSUES_MAX
+    from hillab.util.yamlio import YamlError, load_yaml
+
+    try:
+        loaded = load_yaml(path)
+    except (YamlError, OSError, UnicodeDecodeError) as e:
+        finish(2, f"--known-issues: {e if isinstance(e, YamlError) else f'{path}: {e}'}")
+    if loaded.lint:
+        finish(2, f"--known-issues: {loaded.lint[0]}")
+    entries = loaded.data.get("known_issues") if isinstance(loaded.data, dict) else None
+    if not isinstance(entries, list):
+        finish(2, f"--known-issues: {path} has no known_issues: list at its top level")
+    if len(entries) > KNOWN_ISSUES_MAX:
+        finish(2, f"--known-issues: {path} has {len(entries)} entries; at most {KNOWN_ISSUES_MAX}")
+    out: list[dict[str, Any]] = []
+    for i, entry in enumerate(entries):
+        try:
+            issue = KnownIssue.model_validate(entry)
+        except ValidationError as err:
+            e = err.errors()[0]
+            loc = ("known_issues", i, *e["loc"])
+            line = loaded.line_for(loc)
+            where = f"{path}:{line}" if line else str(path)
+            field = ".".join(str(p) for p in loc)
+            msg = str(e["msg"]).removeprefix("Value error, ")
+            finish(2, f"--known-issues: {where}: {field}: {msg}")
+        if issue.expired():
+            typer.echo(
+                f"warning: --known-issues: {issue.test} ({issue.issue}) expired on "
+                f"{issue.expires}: it mutes nothing",
+                err=True,
+            )
+        out.append(issue.model_dump(mode="json"))
+    return out
+
+
 def _print(out: dict[str, Any]) -> None:
     if out["jobs"]:
         n = len(out["jobs"])
         typer.echo(f"imported {n} job{'s' if n != 1 else ''} into run {out['run_id']}")
     for j in out["jobs"]:
         flaky = " (flaky)" if j["flaky"] else ""
-        typer.echo(f"  {j['status']:<8} {j['key']}{flaky}")
+        muted = f" (muted: {j['muted']})" if j.get("muted") else ""
+        typer.echo(f"  {j['status']:<8} {j['key']}{flaky}{muted}")
     if out["closed"]:
         typer.echo(f"run {out['run_id']} closed: {out['outcome']}")
         for g in out["gates"]:

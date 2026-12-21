@@ -555,6 +555,14 @@ Scope: `read`.
 
 Returns 200: a file.
 
+### `POST /report/session`
+
+A cookie that opens the whole report at `/report/` in a browser, for an API token sent as `Authorization: Bearer`, never in the URL or a form. Only for a token that may read every project and lab (403 otherwise). The cookie is `HttpOnly`, `SameSite=Strict`, `Path=/report`, `Secure` over https, and lasts 15 minutes (`expires_at`); it stops working as soon as the token is revoked. It opens the report's pages only, not `/report.tar.gz` or any other route. A login's session cookie opens the report already, so a session gets no report cookie.
+
+Scope: `read`.
+
+Returns 200: object.
+
 ## Decisions
 
 ### `POST /approvals`
@@ -618,6 +626,7 @@ Body: `ImportRequest`
 | `close` | boolean |  | `false` | Close the run and judge its gate afterwards |
 | `commit` | string |  |  | Commit SHA |
 | `event` | string |  |  | push, pr or manual; default: from the ref |
+| `known_issues` | list of KnownIssue |  |  | Mutes, as a plan's known_issues: a failed job that one matches is recorded failed and muted, and the run's gate counts it neither way |
 | `labels` | object |  |  | Labels for every job |
 | `plan` | string | yes |  | The plan name the results go under (the run's project) |
 | `ref` | string |  |  | Branch or tag, e.g. refs/heads/main |

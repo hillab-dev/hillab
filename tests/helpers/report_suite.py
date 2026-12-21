@@ -11,8 +11,8 @@ from typing import Any
 
 from hillab.home import Config, Home, RepoConfig
 from hillab.records.index import Index
-from hillab.records.models import CaseRecord, JobSummary, PhaseRecord, RunRecord, TestRecord
-from hillab.records.writer import ResultsTree
+from hillab.records.models import CaseRecord, PhaseRecord, RunRecord, TestRecord
+from tests.helpers.records import Records, iso, summary
 
 REPO = "https://example.com/acme/demo.git"
 CONFIG = Config(repos=[RepoConfig(url=REPO)])
@@ -21,10 +21,6 @@ T0 = datetime(2026, 12, 10, 10, 0, tzinfo=UTC)
 PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
 )
-
-
-def iso(t: datetime) -> str:
-    return t.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def tree(leaves: dict[str, tuple[str, int, str | None]]) -> list[CaseRecord]:
@@ -49,7 +45,8 @@ class Suite:
 
     def __init__(self, home: Home, index: Index, test: str = "suite"):
         self.home, self.idx, self.test = home, index, test
-        self.tree = ResultsTree(home.results)
+        self.out = Records(home, index)
+        self.tree = self.out.tree
         self.n = 0
 
     def run(
@@ -127,8 +124,7 @@ class Suite:
             cases=cases,
             attachments=sorted(names),
         )
-        self.tree.write_record(rec)
-        self.idx.ingest_record(rec)
+        self.out.record(rec)
         run = RunRecord(
             run_id=run_id,
             project="demo",
@@ -139,22 +135,15 @@ class Suite:
             commit=hashlib.sha1(f"{self.test}{self.n}".encode()).hexdigest(),
             started_at=iso(start),
             jobs=[
-                JobSummary(
-                    job_id=job_id,
-                    key=f"test:{self.test}:hw",
-                    kind="test",
+                summary(
+                    rec,
                     test_id=self.test,
-                    variant="hw",
+                    key=f"test:{self.test}:hw",
                     variant_kind="hardware",
-                    target="board",
-                    station_id="lab/a",
-                    status=status,  # type: ignore[arg-type]
-                    attempts=1,
                     flaky=bool(flaky_cases),
                     flaky_cases=flaky_cases or [],
                 )
             ],
         )
-        self.tree.write_run(run)
-        self.idx.upsert_run(run)
+        self.out.run(run)
         return run_id

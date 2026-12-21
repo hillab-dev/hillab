@@ -25,6 +25,7 @@ class ImportedJobOut(BaseModel):
     key: str
     status: str
     flaky: bool
+    muted: str | None = None  # the known issue that muted its failure
 
 
 class ImportOut(BaseModel):

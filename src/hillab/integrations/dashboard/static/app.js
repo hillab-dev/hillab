@@ -237,6 +237,11 @@ async function start() {
   });
   document.getElementById("signout").addEventListener("click", () => signOut(null));
   document.getElementById("build").addEventListener("click", copyBuild);
+  const reportLink = document.getElementById("report-link");
+  if (reportLink) {
+    reportLink.addEventListener("click", openReport);
+    reportLink.addEventListener("auxclick", (e) => { if (e.button === 1) openReport(e); });
+  }
   // a person's browser login (the auth plug-in), else a token kept in this tab only
   if (LOGIN) {
     try {
@@ -295,14 +300,31 @@ function showView() {
   document.getElementById("who").textContent = auth.me.name;
   document.getElementById("signout").hidden = false;
   // The whole report shows every project and lab: offered only to a caller that may open it.
-  // A link sends the login's cookie but never a pasted token, so a token opens this
-  // coordinator's own /report only from the command line (hil report --url).
   const report = document.getElementById("report-link");
-  if (report) report.hidden = !auth.me.report || (!!auth.token && new URL(report.href).origin === location.origin);
+  if (report) report.hidden = !auth.me.report;
   // the coordinator's build, shown only to a caller with a credential (the API says it no other way)
   const footer = document.getElementById("footer");
   footer.hidden = !auth.me.version;
   if (auth.me.version) document.getElementById("build").textContent = "HIL Lab " + buildLabel(auth.me.version);
+}
+
+// A link sends a login's cookie but never a pasted token: with a token, the coordinator's own
+// /report is opened by first trading the token for a short-lived cookie that opens it.
+async function openReport(e) {
+  const link = e.currentTarget;
+  const url = new URL(link.href);
+  // a login sends its own cookie; report.url elsewhere is that server's to open
+  if (!auth.token || url.origin !== location.origin || !/\/report\/?$/.test(url.pathname)) return;
+  e.preventDefault();
+  try {
+    await api("POST", url.pathname.replace(/\/+$/, "") + "/session");
+  } catch (err) {
+    if (err.status !== 401) toast("Couldn't open the report: " + err.message, true);
+    return;
+  }
+  // a middle or modified click asked for another tab; a browser that blocks it, this one
+  const another = e.button === 1 || e.metaKey || e.ctrlKey || e.shiftKey;
+  if (!another || !window.open(link.href, "_blank")) location.assign(link.href);
 }
 
 // "0.18.2.dev102+gca2e90364" reads as "0.18.2.dev102 · ca2e903": the release, then the commit

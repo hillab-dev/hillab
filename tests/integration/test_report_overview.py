@@ -5,9 +5,11 @@ runs, and one project's report. Every link in the folder resolves."""
 from __future__ import annotations
 
 import re
+from datetime import timedelta
 
-from hillab.home import Config, NotifyConfig, ReportConfig
+from hillab.home import Config, Home, NotifyConfig, ReportConfig
 from hillab.records.index import Index
+from hillab.records.models import RunRecord, TestRecord
 from hillab.report.generate import generate
 from tests.helpers.report_lab import CONFIG, STATIONS, fill
 from tests.integration.test_report_portable import broken_links
@@ -144,3 +146,59 @@ def test_the_runs_list_names_project_and_plan_as_the_overview_does(home, tmp_pat
     assert 'data-project="app"' in row  # the repo's project; the run's own field is its plan
     assert "<th>Plan</th>" in runs
     assert re.search(r'<time datetime="[^"]+" title="[^"]+">\w{3} \d\d \d\d:\d\d</time>', runs)
+
+
+def _one_job_run(home, index, at) -> None:
+    """A small imported run: one job, one timed attempt."""
+    from tests.helpers.records import Records, iso, summary
+    from tests.helpers.report_lab import FW
+
+    rec = TestRecord(
+        test_id="ci/unit",
+        job_id="j_imp",
+        attempt=1,
+        run_id="r_99999",
+        variant="ci",
+        target="host",
+        status="passed",
+        started_at=iso(at),
+        duration_ms=4200,
+    )
+    out = Records(home, index)
+    out.record(rec)
+    job = summary(rec, test_id="unit", key="test:unit:ci", variant_kind="imported")
+    out.run(
+        RunRecord(
+            run_id="r_99999",
+            project="fw",
+            repo=FW,
+            commit="f" * 40,
+            ref="main",
+            event="push",
+            trigger="import",
+            outcome="passed",
+            started_at=iso(at),
+            jobs=[job],
+        )
+    )
+
+
+def test_the_duration_histogram_skips_a_run_with_one_job(home, tmp_path):
+    """A small imported run on top: the histogram is the newest run with several jobs', named;
+    with no such run, there's none. Line charts give each point a focusable mark."""
+    from tests.helpers.report_lab import START
+
+    index = Index(home.index_location)
+    ids = fill(home, index, runs=4, jobs=8)
+    _one_job_run(home, index, START + timedelta(days=1))
+    generate(home, index, CONFIG, tmp_path / "site")
+    page = (tmp_path / "site" / "index.html").read_text()
+    assert f"<h3>Job durations in run {ids[-1][-8:]}</h3>" in page
+    assert "The newest run has one timed job" in page
+    assert 'class="mark" tabindex="0"' in page.split("<h3>Run time")[1]
+
+    other = Home.resolve(tmp_path / "home2").ensure()
+    lone = Index(other.index_location)
+    _one_job_run(other, lone, START)
+    generate(other, lone, CONFIG, tmp_path / "lone")
+    assert "Job durations" not in (tmp_path / "lone" / "index.html").read_text()

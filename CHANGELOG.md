@@ -16,6 +16,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   health, and are marked `imported` in the report and on the dashboard. `POST /imports/junit`
   takes the `submit` scope. The docs have a guide, "Bring results from your CI", and a section
   on moving from Allure.
+- `hillab import junit --known-issues FILE` mutes known failures in imported results. It
+  reads the file's `known_issues:` list, as a plan has it (a plan file works), checks each
+  entry as `hillab check` would, and sends the entries with each file (`known_issues` on
+  `POST /imports/junit`). A failed job an entry matches is recorded `failed` with
+  `muted: <issue>`, the command prints it as muted, and the run's gate counts it neither way
+  and lists it, as it does for a run HIL Lab ran itself.
 - `hillab history TEST --case PATH` follows one case of a suite across runs, with its own
   status, duration, message and flaky count. The path's end is enough when only one case ends
   that way. The API takes `case=` on `GET /tests/{test_id}/history`, and the MCP tool
@@ -29,6 +35,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   `read` token not limited to some labs or projects. `hillab report --url URL` downloads it
   (`GET /report.tar.gz`) to publish elsewhere, and `--project` limits a report, built or
   downloaded, to one project's runs, without the Stations and Equipment pages.
+- The dashboard's Report link works with a pasted token too: a click trades the token for a
+  15-minute cookie that opens `/report` and nothing else (`POST /report/session`, the token in
+  the `Authorization` header). The cookie is `HttpOnly`, `SameSite=Strict`, `Path=/report`,
+  `Secure` over https, stops working when its token is revoked, and is audited as
+  `report.cookie_issued`. Only a token that may read every project gets one; `/report.tar.gz`
+  still takes the bearer only.
 - The report folder holds copies of the logs, attachments, traces and repro scripts its pages
   link, under `files/`, so it opens from disk and can be moved. HIL Lab's own API and session
   tokens are removed from every copy.
@@ -112,6 +124,25 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A sandboxed worker (`--sandbox podman` or `docker`) whose engine fails `info` no longer
+  says the engine "runs as root". It says that `info` failed, with the engine's exit code and
+  the first lines of its error (`sandbox_engine_failed`). On Linux, when the error points at user namespaces (rootless
+  Podman's "failed to reexec: Permission denied"), it adds that the host may restrict them
+  (`kernel.apparmor_restrict_unprivileged_userns`, `user.max_user_namespaces`). A container
+  runtime that can't start its container gets the same hint.
+- The report's line charts (durations, measurements, flaky rate, run time, size trends) say
+  what each point is on keyboard focus as well as on hover, in the readout line under the chart
+  that the other charts already had. Chart titles look the same on every page.
+- The test page's "Flaky rate by week" chart has a table of its numbers.
+- The overview's job-duration histogram no longer shows a run with one or two timed jobs, such
+  as a small imported run. It shows the newest run with three or more and names it, or nothing
+  when no run has three.
+- The report's flaky and duration figures say they leave out jobs that ran under emulation.
+  They used to say "native runs", which read as if imported runs were left out too; those
+  count.
+- `hillab history TEST --case` and the test page's Cases table show the first line of a case's
+  message. A JUnit message kept its traceback after it, so the column ran on into code. Case
+  pages still show the whole text.
 - Wide tables in the report scroll inside their card, with an edge where columns are hidden,
   and numbers in them don't wrap. Test pages were 42 px wider than a 390 px phone screen.
 - A hub port quarantined for a stuck hub (`hub_stuck` twice) now comes back by itself on Linux

@@ -68,7 +68,7 @@
   <h3>Most flaky</h3>
   {% if most_flaky %}<table class="list"><tr><th>Test</th><th class="num">Flaky</th><th>Latest</th></tr>
   {% for t in most_flaky %}<tr><td>{% if t.page %}<a href="{{ t.page }}">{{ t.label }}</a>{% else %}{{ t.label }}{% endif %}{% if t.project %}<div class="muted">{{ t.project }}</div>{% endif %}</td><td class="num">{{ t.flaky }} of {{ t.decided }}{% if t.retried_pass %}<div class="muted">{{ t.retried_pass }} passed only on a retry</div>{% endif %}</td><td>{{ status(t.latest) }}</td></tr>{% endfor %}
-  </table><p class="muted">A test is flaky when it passed and failed on the same commit. Only native runs that passed or failed count here.</p>{% else %}<p class="muted">No test was flaky in these runs.</p>{% endif %}
+  </table><p class="muted">A test is flaky when it passed and failed on the same commit. Runs that passed or failed count here, imported ones included; jobs that ran under emulation don't.</p>{% else %}<p class="muted">No test was flaky in these runs.</p>{% endif %}
 </div>
 {% if stations is not none %}<div class="card">
   <h3>Stations</h3>
@@ -78,27 +78,27 @@
 </div>{% endif %}
 </div>
 
-<h2>Time</h2>
+{% if durations or timing %}<h2>Time</h2>
 <div class="grid2 overview">
-{% if newest and newest.durations %}{% set d = newest.durations %}<div class="card">
-  <h3>Job durations in the newest run</h3>
-  <p class="muted">{{ d.n }} job{{ 's' if d.n != 1 }}, median {{ d.median }}.</p>
-  {{ viz.histogram(d.chart, "Job durations in the newest run") }}
+{% if durations %}{% set d = durations %}{% set name = "Job durations in the newest run" if d.newest else "Job durations in run " ~ d.run.run_id[-8:] %}<div class="card">
+  <h3>{{ name }}</h3>
+  <p class="muted">{% if not d.newest %}The newest run has {{ 'no timed jobs' if not d.newest_n else 'one timed job' if d.newest_n == 1 else 'only ' ~ d.newest_n ~ ' timed jobs' }}, so this is the newest run with more: <a class="mono" href="runs/{{ d.run.run_id }}.html">{{ d.run.run_id[-8:] }}</a>{% if d.ref %} · <span class="mono">{{ d.ref }}</span>{% endif %} · {{ d.when }}. {% endif %}{{ d.n }} job{{ 's' if d.n != 1 }}, median {{ d.median }}.</p>
+  {{ viz.histogram(d.chart, name) }}
   <table class="list slowest"><tr><th>Slowest</th><th class="num">Final attempt</th></tr>
   {% for s in d.slowest %}<tr><td>{% if s.page %}<a href="{{ s.page }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}</td><td class="num mono">{{ s.duration }}</td></tr>{% endfor %}</table>
   <details><summary>Numbers</summary><table><tr><th>From</th><th>To</th><th class="num">Jobs</th></tr>{% for b in d.chart.bins %}<tr><td class="mono">{{ b['from'] }}</td><td class="mono">{{ b.to }}</td><td class="num">{{ b.n }}</td></tr>{% endfor %}</table></details>
 </div>{% endif %}
 {% if timing %}<div class="card">
   {% for t in timing %}<h3>{{ t.title }}</h3>{{ line_chart(t) }}{% endfor %}
-  <details><summary>Numbers</summary><table><tr><th>Run</th><th>Started</th><th class="num">Run time</th><th class="num">Median job</th><th class="num">Native jobs</th></tr>
+  <details><summary>Numbers</summary><table><tr><th>Run</th><th>Started</th><th class="num">Run time</th><th class="num">Median job</th><th class="num">Jobs not emulated</th></tr>
   {% for p in per_run|reverse %}<tr><td class="mono"><a href="runs/{{ p.run_id }}.html">{{ p.run_id[-8:] }}</a></td><td class="muted">{{ p.when }}</td><td class="num mono">{{ p.wall or '–' }}</td><td class="num mono">{{ p.median }}</td><td class="num">{{ p.jobs }}</td></tr>{% endfor %}
   </table></details>
 </div>{% endif %}
-</div>
+</div>{% endif %}
 
 {% if retries %}<h2>Retries and flaky jobs</h2>
 <div class="card">
-  <p class="muted">Per run, oldest to newest, on one scale. Native test jobs only.</p>
+  <p class="muted">Per run, oldest to newest, on one scale. Test jobs that ran under emulation are left out.</p>
   <table class="multiples">{% for r in retries %}<tr><th scope="row">{{ r.title }}</th><td class="num">{{ r.total }}</td><td>{{ viz.mini(r.chart, r.title ~ " per run") }}</td></tr>{% endfor %}</table>
   <details><summary>Numbers</summary><table><tr><th>Run</th><th>Started</th><th class="num">Jobs</th><th class="num">Needed a retry</th><th class="num">Passed only on a retry</th><th class="num">Flaky</th></tr>
   {% for p in per_run|reverse %}<tr><td class="mono"><a href="runs/{{ p.run_id }}.html">{{ p.run_id[-8:] }}</a></td><td class="muted">{{ p.when }}</td><td class="num">{{ p.jobs }}</td><td class="num">{{ p.retried }}</td><td class="num">{{ p.retried_pass }}</td><td class="num">{{ p.flaky }}</td></tr>{% endfor %}

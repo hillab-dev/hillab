@@ -101,3 +101,27 @@ def test_a_line_of_durations_keeps_its_axis_at_or_above_zero():
     rows = [{"run_id": str(i), "ms": v} for i, v in enumerate([0, 250_000, 260_000, 270_000])]
     chart = line_chart("Run time", "run time", rows, "ms", str)
     assert min(float(g["label"]) for g in chart["grid"]) == 0
+
+
+def test_the_flaky_trend_has_its_weeks_and_each_point_a_tip():
+    from hillab.report.generate import flaky_trend
+
+    rows = [
+        {
+            "status": "passed",
+            "started_at": f"2026-12-{d:02d}T10:00:00Z",
+            "flaky": f,
+            "retried_pass": f,
+        }
+        for d, f in ((14, True), (14, False), (7, False), (8, False))
+    ]
+    c = flaky_trend(rows)
+    assert c is not None and c["title"] == "Flaky rate by week"
+    assert [(w["week"], w["runs"], w["flaky"], w["rate"]) for w in c["weeks"]] == [
+        ("2026-W50", 2, 0, "0%"),
+        ("2026-W51", 2, 1, "50%"),
+    ]
+    assert c["points"][-1]["tip"] == "50% · week 2026-W51: 2 runs, 1 flaky, 1 passed on retry"
+    # the marks tile the x axis between the plot's edges
+    p = c["points"]
+    assert p[0]["hit_x"] == c["left"] and p[-1]["hit_x"] + p[-1]["hit_w"] == c["w"] - c["right"]

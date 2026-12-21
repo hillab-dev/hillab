@@ -14,10 +14,11 @@ from datetime import UTC, datetime, timedelta
 
 from hillab.home import Config, Home, RepoConfig
 from hillab.records.index import Index
-from hillab.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
-from hillab.records.writer import ResultsTree
+from hillab.records.models import DiagnosisRecord, RunRecord, TestRecord
 from hillab.sched.state import SchedState
 from hillab.sched.stations import StationInfo
+from tests.helpers.records import Records, summary
+from tests.helpers.records import iso as _iso
 
 FW = "https://example.com/acme/fw.git"
 APP = "https://example.com/acme/app.git"
@@ -28,14 +29,10 @@ LAB_CODES = ["flash_failed", "no_console", "usb_reset", "power_glitch"]
 CODE_CODES = ["assert_failed", "timeout"]
 
 
-def _iso(t: datetime) -> str:
-    return t.strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-
-
 def fill(home: Home, index: Index, runs: int = 200, jobs: int = 50, seed: int = 1) -> list[str]:
     """Write the runs; their ids, oldest first."""
     rnd = random.Random(seed)
-    tree = ResultsTree(home.results)
+    out = Records(home, index)
     ids = []
     flaky_tests = {f"t{k:02d}" for k in range(3)}
     for n in range(runs):
@@ -88,21 +85,14 @@ def fill(home: Home, index: Index, runs: int = 200, jobs: int = 50, seed: int = 
                     | ({"severity": ["critical", "major", "minor"][k % 3]} if k % 2 else {}),
                     environment={"place": {"emulated": True}} if emulated_run else {},
                 )
-                tree.write_record(rec)
-                index.ingest_record(rec)
+                out.record(rec)
                 took += duration // 1000
             summaries.append(
-                JobSummary(
-                    job_id=job_id,
-                    key=f"test:{test}:hw",
-                    kind="test",
+                summary(
+                    rec,
                     test_id=test,
-                    variant="hw",
+                    key=f"test:{test}:hw",
                     variant_kind="emulated" if emulated_run else "hardware",
-                    target="nrf52840dk",
-                    station_id=station,
-                    status=status,  # type: ignore[arg-type]
-                    attempts=tries,
                     flaky=flaky,
                     retried_pass=flaky,
                     diagnoses=[c.code for c in codes],
@@ -123,8 +113,7 @@ def fill(home: Home, index: Index, runs: int = 200, jobs: int = 50, seed: int = 
             finished_at=_iso(started + timedelta(seconds=took // 3 + 60)),
             jobs=summaries,
         )
-        tree.write_run(run)
-        index.upsert_run(run)
+        out.run(run)
         ids.append(run_id)
     state = SchedState(index)
     for sid in STATIONS:

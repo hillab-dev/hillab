@@ -331,6 +331,11 @@ A few more rules:
 
 - The worker refuses a rootful engine, because a container escape there is root on the worker.
   `allow_rootful: true` is for tests only.
+- The worker asks the engine (`podman info`, `docker info`) whether it runs rootless. If that
+  command fails or prints nothing, the worker doesn't start, and the error gives the exit code
+  and the first lines the engine printed. On Linux, an error about user namespaces, a re-exec
+  or "Permission denied" usually means the host restricts unprivileged user namespaces (the
+  sysctls `kernel.apparmor_restrict_unprivileged_userns` and `user.max_user_namespaces`).
 - Simulators run inside the sandbox, with no container inside a container. An `ip` medium gets
   `NET_ADMIN` in the sandbox's own network namespace only.
 

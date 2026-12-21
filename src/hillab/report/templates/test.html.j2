@@ -15,14 +15,18 @@
     <div><b{% if not sm.broken %} class="zero"{% endif %}>{{ sm.broken }}</b><span class="muted">broken (lab)</span></div>
     <div><b>{{ sm.median or '–' }}</b><span class="muted">median pass{% if sm.fastest %} ({{ sm.fastest }}–{{ sm.slowest }}){% endif %}</span></div>
   </div>
-  <div class="muted">Last {{ sm.runs }} {% if sm.emulated %}native {% endif %}runs{% if sm.other %}; {{ sm.other }} not decided (skipped, waiting or running){% endif %}.</div>
-  {% if sm.emulated %}{% set em = sm.emulated %}<div class="muted">Plus {{ em.runs }} emulated run{{ 's' if em.runs != 1 }}, kept out of the figures above: {{ em.passed }} passed{% if em.failed %}, {{ em.failed }} failed{% endif %}{% if em.retried %}, {{ em.retried }} retried{% endif %}{% if em.median %}, median pass {{ em.median }}{% endif %}.</div>{% endif %}
+  <div class="muted">Last {{ sm.runs }} runs{% if sm.other %}; {{ sm.other }} not decided (skipped, waiting or running){% endif %}.</div>
+  {% if sm.emulated %}{% set em = sm.emulated %}<div class="muted">Plus {{ em.runs }} run{{ 's' if em.runs != 1 }} under emulation, kept out of the figures above: {{ em.passed }} passed{% if em.failed %}, {{ em.failed }} failed{% endif %}{% if em.retried %}, {{ em.retried }} retried{% endif %}{% if em.median %}, median pass {{ em.median }}{% endif %}.</div>{% endif %}
   {% if sm.stations %}<div>{% for st in sm.stations %}<span class="chip">{% if lab_pages %}<a href="../stations/{{ slug(st.id) }}.html">{{ st.id }}</a>{% else %}{{ st.id }}{% endif %}: {{ st.attempts }} attempts, {{ st.passed }} passed{% if st.failed %}, {{ st.failed }} failed{% endif %}{% if st.broken %}, {{ st.broken }} broken{% endif %}{% if st.median %}, median {{ st.median }}{% endif %}</span>{% endfor %}</div>{% endif %}
   {% if flaky_note %}<div>{{ flaky() }} <span class="muted">{{ flaky_note }}</span></div>{% endif %}
   {% if sm.flaky_cases %}<div><span class="muted">Flaky cases:</span> {% for c in sm.flaky_cases[:10] %}<span class="chip mono">{{ c.case }} ({{ c.flaky }})</span>{% endfor %}{% if sm.flaky_cases|length > 10 %}<span class="muted">+{{ sm.flaky_cases|length - 10 }}</span>{% endif %}</div>{% endif %}
   {% if labels %}<div>{% for k, v in labels.items() %}<span class="chip">{{ k }}: {{ v }}</span>{% endfor %}</div>{% endif %}
 </div>
-{% if charts %}<div class="grid2 charts">{% for c in charts %}<div class="card"><div class="muted">{{ c.title }}</div>{{ line_chart(c) }}</div>{% endfor %}</div>{% endif %}
+{% if charts %}<h2>Trends</h2>
+<div class="grid2 charts">{% for c in charts %}<div class="card"><h3>{{ c.title }}</h3>{{ line_chart(c) }}
+{% if c.weeks %}<details><summary>Numbers</summary><table><tr><th>Week</th><th class="num">Runs</th><th class="num">Flaky</th><th class="num">Passed on retry</th><th class="num">Flaky rate</th></tr>
+{% for wk in c.weeks|reverse %}<tr><td class="mono">{{ wk.week }}</td><td class="num">{{ wk.runs }}</td><td class="num">{{ wk.flaky }}</td><td class="num">{{ wk.retried_pass }}</td><td class="num">{{ wk.rate }}</td></tr>{% endfor %}
+</table></details>{% endif %}</div>{% endfor %}</div>{% endif %}
 {% if latest %}
 <h2>Latest attempt {{ status(latest.status) }}<span class="muted">run <a href="../runs/{{ latest.run_id }}.html" class="mono">{{ latest.run_id }}</a>, attempt {{ latest.attempt }}</span></h2>
 <div class="card">
@@ -43,10 +47,10 @@
 {% if latest.cases %}<h2>Cases <span class="muted">{{ leaves|length }} in the latest attempt</span></h2>
 {% set paged = case_links.values()|selectattr('page')|list|length %}{% if case_links and paged < case_links|length %}<p class="muted">{{ paged }} of these {{ case_links|length }} cases have a page of their own: the ones that failed, broke, were flaky, passed only on a retry or changed status in the last {{ history|length }} runs. The others passed or were skipped every time.</p>{% endif %}
 <div class="card"><table class="cases"><tr><th>Case</th><th>Status</th><th>History</th><th class="num">ms</th><th>Message</th></tr>
-{% for path, c in leaves %}{% set cl = case_links.get(path) %}<tr><td class="mono">{% if cl and cl.page %}<a href="../{{ cl.page }}">{{ path }}</a>{% else %}{{ path }}{% endif %}</td><td>{{ status(c.status or 'skipped') }}</td><td>{% if cl %}{{ case_strip(cl.history) }}{% endif %}</td><td class="num">{{ c.duration_ms }}</td><td class="muted">{{ scrub(c.message) }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% for path, c in leaves %}{% set cl = case_links.get(path) %}<tr><td class="mono">{% if cl and cl.page %}<a href="../{{ cl.page }}">{{ path }}</a>{% else %}{{ path }}{% endif %}</td><td>{{ status(c.status or 'skipped') }}</td><td>{% if cl %}{{ case_strip(cl.history) }}{% endif %}</td><td class="num">{{ c.duration_ms }}</td><td class="muted">{{ first_line(scrub(c.message)) }}</td></tr>{% endfor %}</table></div>{% endif %}
 {% if earlier %}<h2>Earlier attempts</h2><div class="card"><table><tr><th class="num">#</th><th>Result</th><th>Station</th><th class="num">ms</th><th>Diagnoses</th><th>Message</th><th>Files</th></tr>
 {% for e in earlier %}{% set a = e.rec %}<tr><td class="num">{{ a.attempt }}</td><td>{{ status(a.status) }}</td><td>{{ a.station_id or '' }}</td><td class="num">{{ a.duration_ms }}</td><td>{% for d in a.diagnoses %}<span class="diag">{{ d.code }}</span>{% if d.scope %}<span class="muted">({{ d.scope }})</span> {% endif %}{% endfor %}</td><td><pre>{{ scrub(a.message)[:400] }}</pre></td><td>{% for f in a.attachments %}<div><a href="{{ e.href }}{{ f }}">{{ f.split('/')[-1] }}</a></div>{% endfor %}</td></tr>{% endfor %}</table></div>{% endif %}
-{% if traces %}<h2>Traces</h2>{% for c in traces %}<div class="card"><div class="muted">{{ c.title }}</div>{{ trace_chart(c) }}</div>{% endfor %}{% endif %}
+{% if traces %}<h2>Traces</h2>{% for c in traces %}<div class="card"><h3>{{ c.title }}</h3>{{ trace_chart(c) }}</div>{% endfor %}{% endif %}
 <h2>Attachments</h2><div class="card">{{ files_block(evidence) }}</div>
 {% endif %}
 {% if th.rows %}<h2>History</h2>

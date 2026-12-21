@@ -269,17 +269,28 @@ to large, R7 medium.
 
 ## Follow-ups after wave 2
 
-- **A report cookie for token users.** A coordinator with no browser logins can't open its
-  report in a browser: the dashboard keeps a pasted token in the page, and a link to `/report`
-  can't carry it. The dashboard exchanges its token for a short-lived, path-scoped cookie for
-  `/report` (HttpOnly, SameSite=Strict, Secure when served over TLS), issued only to a token that
-  may read every project, so the Report tab works for token users too.
-- Older line charts show values on mouse hover only; give them the keyboard readout the newer
-  charts have.
-- Chart titles look different on the overview and on test and case pages; use one style.
-- The test page's "Flaky rate by week" chart has no table of its numbers.
-- The three report test helpers (`report_lab`, `report_home`, `report_suite`) duplicate
-  record-writing code; share one `tests/helpers/records.py`.
-- "Job durations in the newest run" says little when that run has a single job (a small
-  imported run); fall back to the newest run with several jobs, or hide it.
-- docs/operating.md's list of report pages has no Equipment entry.
+Done in the follow-ups PR, after a real-CI trial (hillab-demo's `ci-results.yml`: a three-runner
+pytest matrix importing into one run with `--run-key`, closed by a last job) found the first gap:
+
+- **Mutes for imported runs.** `hil import junit --known-issues FILE` reads a `known_issues:`
+  list (a plan file works) and sends it with each job; a matching failure is `muted` and the
+  closed run's gate counts it neither way, as for a native run. Without it a known flaky test
+  failed every imported run's gate.
+- **A report cookie for token users.** `POST /report/session` (bearer header only) gives a token
+  that may read every project a 15-minute, opaque, HttpOnly, SameSite=Strict cookie on
+  `Path=/report`, checked against the token on every request; the dashboard's Report tab fetches
+  it first. `/report.tar.gz` stays bearer-only.
+- **A failing engine in its own words.** A sandbox whose `podman info` fails is
+  `sandbox_engine_failed` with the engine's error and a user-namespace hint, no longer "runs as
+  root" (homelab hit this after a reboot: AppArmor's `kernel.apparmor_restrict_unprivileged_userns`).
+- **Report polish:** keyboard readout on every line chart (one readout script), one chart-title
+  style, a table for "Flaky rate by week", one `tests/helpers/records.py`, the duration
+  histogram falls back to the newest run with 3 or more timed jobs, docs/operating.md lists the
+  Equipment page, "native" reworded (jobs that ran under emulation are left out; imported runs
+  count), and tables show a case message's first line.
+
+Still open:
+
+- The overview's Stations card counts every `suspect`, including those an agent's disconnect
+  caused (after a coordinator restart every station of every agent shows up). Decide whether an
+  agent going away should count there, or be shown apart.

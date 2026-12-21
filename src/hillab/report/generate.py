@@ -10,13 +10,13 @@ published to GitHub Pages.
 from __future__ import annotations
 
 import base64
-import json
 import os
 import re
 import shutil
 from collections import Counter
 from datetime import datetime
 from functools import cache
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +36,7 @@ from hillab.report.overview import overview, run_charts, short_ref, stamp
 from hillab.report.summary import (
     TriageLinks,
     case_causes,
+    first_line,
     fmt_bytes,
     fmt_delta,
     read_baseline,
@@ -165,7 +166,9 @@ def fmt_bounds(m: MeasurementRecord) -> str:
 def line_chart(
     title: str, metric: str, rows: list[dict[str, Any]], key: str, fmt: Any
 ) -> dict[str, Any]:
-    """A single-series line chart: geometry for the SVG plus hover points."""
+    """A single-series line chart: geometry for the SVG, and a mark per point (its slot of
+    the x axis, to hover or focus, and its ``tip`` for the chart's readout line). A row's
+    ``meta`` says what the point is; by default its commit and run."""
     w, h, left, right, top, bottom = 560, 200, 64, 16, 20, 24
     vals = [r[key] for r in rows if r.get(key) is not None]
     rows = [r for r in rows if r.get(key) is not None]
@@ -182,7 +185,6 @@ def line_chart(
             "grid": [],
             "points": [],
             "polyline": "",
-            "points_json": "[]",
         }
     lo, hi = min(vals), max(vals)
     if lo == hi:
@@ -201,16 +203,24 @@ def line_chart(
     def y_of(v: float) -> float:
         return top + plot_h * (1 - (v - lo) / (hi - lo))
 
+    xs = [x_of(i) for i in range(len(rows))]
+    # each point owns the x axis up to halfway to its neighbours
+    edges = [left, *((a + b) / 2 for a, b in pairwise(xs)), w - right]
     points = []
     for i, r in enumerate(rows):
+        commit = (r.get("commit") or "")[:10]
+        meta = r.get("meta") or " · ".join(x for x in (commit, r.get("run_id")) if x)
+        label = fmt(r[key])
         points.append(
             {
-                "x": round(x_of(i), 1),
+                "x": round(xs[i], 1),
                 "y": round(y_of(r[key]), 1),
-                "label": fmt(r[key]),
-                "meta": f"{(r.get('commit') or '')[:10]} · {r['run_id']}",
-                "run_id": r["run_id"],
-                "commit": (r.get("commit") or "")[:10],
+                "hit_x": round(edges[i], 1),
+                "hit_w": round(edges[i + 1] - edges[i], 1),
+                "label": label,
+                "tip": f"{label} · {meta}" if meta else label,
+                "run_id": r.get("run_id"),
+                "commit": commit,
             }
         )
     grid = []
@@ -229,15 +239,15 @@ def line_chart(
         "grid": grid,
         "points": points,
         "polyline": " ".join(f"{p['x']},{p['y']}" for p in points),
-        "points_json": json.dumps(
-            [{"x": p["x"], "label": p["label"], "meta": p["meta"]} for p in points]
-        ),
     }
 
 
-def flaky_trend(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """The flaky rate by week (decision 0024: stored verdicts), oldest first; None under two
-    weeks. ``rows``: a series' rows, newest first."""
+def flaky_trend(
+    rows: list[dict[str, Any]], title: str = "Flaky rate by week"
+) -> dict[str, Any] | None:
+    """The flaky rate by week (decision 0024: stored verdicts), oldest first, with each week's
+    numbers (``weeks``) for the table under it; None under two weeks. ``rows``: a series'
+    rows, newest first."""
     weeks: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
         if r["status"] not in ("passed", "failed") or not r.get("started_at"):
@@ -250,17 +260,28 @@ def flaky_trend(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
         weeks.setdefault(f"{y}-W{w:02d}", []).append(r)
     if len(weeks) < 2:
         return None
-    points = [
-        {
-            "run_id": f"week {k}: {len(rs)} runs, {sum(1 for r in rs if r.get('retried_pass'))} passed on retry",
-            "commit": "",
-            "rate": 100 * sum(1 for r in rs if r["flaky"]) / len(rs),
-        }
-        for k, rs in sorted(weeks.items())
-    ]
-    return line_chart(
-        "Flaky rate by week (native runs)", "flaky", points, "rate", lambda v: f"{v:.0f}%"
-    )
+    table = []
+    for k, rs in sorted(weeks.items()):
+        flaky = sum(1 for r in rs if r["flaky"])
+        retried = sum(1 for r in rs if r.get("retried_pass"))
+        table.append(
+            {
+                "week": k,
+                "runs": len(rs),
+                "flaky": flaky,
+                "retried_pass": retried,
+                "rate": 100 * flaky / len(rs),
+                "meta": f"week {k}: {len(rs)} run{'s' if len(rs) != 1 else ''}, {flaky} flaky,"
+                f" {retried} passed on retry",
+            }
+        )
+    chart = line_chart(title, "flaky", table, "rate", _pct)
+    chart["weeks"] = [{**t, "rate": _pct(t["rate"])} for t in table]
+    return chart
+
+
+def _pct(v: float) -> str:
+    return f"{v:.0f}%"
 
 
 def _fmt_number(value: float, unit: str, display_unit: str | None) -> str:
@@ -320,6 +341,7 @@ class ReportBuilder:
             lab_pages=project is None,  # the stations and equipment pages: the whole lab's
             only_project=project,
             scrub=evidence.scrub,  # a record's message, without HIL Lab's tokens
+            first_line=first_line,  # a message in a table: a JUnit one has its traceback after
         )
         self.depth = config.report.history
         self.triage = TriageLinks(home.triage)
@@ -734,8 +756,11 @@ class ReportBuilder:
         th = history_rows(series, _fmt_number)
         # flakiness over native runs: emulation's timing can fail a test natives pass
         native = [r for r in newest if not r["emulated"]]
+        apart = len(native) < len(newest)  # the charts say the emulated runs are left out
         flaky = self.flaky_note(native)
-        trend = flaky_trend(native)
+        trend = flaky_trend(
+            native, "Flaky rate by week (emulated runs left out)" if apart else "Flaky rate by week"
+        )
         if trend is not None:
             charts.append(trend)
         run_id, job_id = last["run_id"], last["job_id"]
@@ -770,8 +795,8 @@ class ReportBuilder:
             charts.insert(
                 0,
                 line_chart(
-                    "Duration (final attempt, native runs)"
-                    if len(native) < len(newest)
+                    "Duration (final attempt, emulated runs left out)"
+                    if apart
                     else "Duration (final attempt)",
                     "duration",
                     passes,

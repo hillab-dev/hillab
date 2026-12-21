@@ -1,4 +1,4 @@
-{# Floor tape (DESIGN.md), as on the dashboard: a status is its tape, glyph and word #}
+{% from "charts.html.j2" import readout %}{# Floor tape (DESIGN.md), as on the dashboard: a status is its tape, glyph and word #}
 {% macro status(s) %}<span class="tag t-{{ s }}">{{ glyph(s) }}{{ s }}</span>{% endmacro %}
 {# A status as its glyph alone, where the word is in the column or the title #}
 {% macro mark(s) %}<span class="tag bare t-{{ s }}" role="img" aria-label="{{ s }}" title="{{ s }}">{{ glyph(s) }}</span>{% endmacro %}
@@ -13,16 +13,16 @@
 {% macro flaky(text="flaky") %}<span class="tag t-flaky">{{ glyph("flaky") }}{{ text }}</span>{% endmacro %}
 {% macro strip(items, root) %}<span class="strip" aria-label="history, oldest to newest">{% for h in items %}<a class="s-{{ h.status }}" href="{{ root }}runs/{{ h.run_id }}.html" title="{{ h.status }} · {{ h.run_id }} · {{ (h.commit or '')[:10] }}"></a>{% endfor %}</span>{% endmacro %}
 {% macro line_chart(c) %}
-<div class="chart" data-points='{{ c.points_json }}'>
-  <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="{{ c.title }}">
+<div class="viz chart">
+  <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="group" aria-label="{{ c.title }}">
     {% for g in c.grid %}<line class="grid" x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
     <text x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor %}
+    {% for p in c.points %}<g class="mark" tabindex="0" role="img" data-tip="{{ p.tip }}" aria-label="{{ p.tip }}"><rect class="hit" x="{{ p.hit_x }}" y="{{ c.top }}" width="{{ p.hit_w }}" height="{{ c.h - c.bottom - c.top }}"/></g>{% endfor %}
     <polyline class="line" points="{{ c.polyline }}"/>
     {% for p in c.points %}<rect class="dot" x="{{ p.x - 4 }}" y="{{ p.y - 4 }}" width="8" height="8"/>{% endfor %}
-    <line class="hair" x1="0" x2="0" y1="{{ c.top }}" y2="{{ c.h - c.bottom }}" visibility="hidden"/>
     {% if c.points %}<text class="last" x="{{ c.points[-1].x }}" y="{{ c.points[-1].y - 9 }}" text-anchor="end">{{ c.points[-1].label }}</text>{% endif %}
   </svg>
-  <div class="tip"></div>
+  {{ readout(c.points[-1].tip if c.points else "") }}
 </div>
 {% endmacro %}
 

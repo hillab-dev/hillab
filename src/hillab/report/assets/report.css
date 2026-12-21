@@ -134,11 +134,11 @@ table.facts pre.evidence { max-height: 24em; overflow: auto; white-space: pre; w
 .chart .ref { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .chart .ref.marginal { stroke: var(--ink-muted); stroke-dasharray: 2 3; }
 .chart text.last, .chart text.ref-label { fill: var(--ink); }
-.chart .hair { stroke: var(--ink-muted); stroke-width: 1; }
-.chart .tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--ground); font: 13px/1.4 var(--font-text);
-  padding: 6px 10px; display: none; white-space: nowrap; }
-.chart .tip strong { display: block; }
+/* a line chart's marks are the x axis's slots under the line: the line and dots let the pointer through */
+.chart .line, .chart .dot, .chart text.last { pointer-events: none; }
 .chart + .muted, .card > .muted:first-child { font: var(--text-label); margin-bottom: var(--space-xs); }
+/* a chart's Numbers: a row per line, scrolling in its card on a phone rather than wrapping a week or a date */
+details > table:not(.facts) td { white-space: nowrap; }
 details summary { cursor: pointer; color: var(--ink-muted); font: var(--text-label); margin-top: var(--space-sm); }
 
 /* Timeline: bars in tape by result; a station's states shaded behind them */
@@ -410,6 +410,7 @@ svg.seg { display: block; width: 100%; height: 28px; }
 .viz .mark:focus-visible .hit { fill: var(--aisle-soft); stroke: var(--ink); stroke-width: 2; }
 .viz a.mark:hover { background: transparent; }
 .readout { font: var(--text-label); color: var(--ink-muted); min-height: 1.3em; margin: var(--space-xs) 0 0; max-width: none; }
+.viz + h3 { margin-top: var(--space-lg); }
 svg.mini { display: block; width: 100%; min-width: 120px; max-width: 480px; height: 32px; }
 table.multiples svg.mini { height: 40px; }
 svg.hbar { display: block; width: 100%; height: 14px; }

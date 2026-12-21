@@ -2300,6 +2300,15 @@
             "description": "push, pr or manual; default: from the ref",
             "title": "Event"
           },
+          "known_issues": {
+            "description": "Mutes, as a plan's known_issues: a failed job that one matches is recorded failed and muted, and the run's gate counts it neither way",
+            "items": {
+              "$ref": "#/components/schemas/KnownIssue"
+            },
+            "maxItems": 200,
+            "title": "Known Issues",
+            "type": "array"
+          },
           "labels": {
             "description": "Labels for every job",
             "patternProperties": {
@@ -2486,6 +2495,17 @@
           "key": {
             "title": "Key",
             "type": "string"
+          },
+          "muted": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muted"
           },
           "status": {
             "title": "Status",
@@ -2769,6 +2789,85 @@
           "kind"
         ],
         "title": "JobSummary",
+        "type": "object"
+      },
+      "KnownIssue": {
+        "additionalProperties": false,
+        "description": "A mute (decision 0024, section 3): a failure that matches is still recorded ``failed``,\nwith ``muted: <issue>``, and gates count it neither way until ``expires``.",
+        "properties": {
+          "expires": {
+            "description": "The last day it mutes; at most 90 days ahead",
+            "format": "date",
+            "title": "Expires",
+            "type": "string"
+          },
+          "issue": {
+            "description": "Where it is tracked: a link or an id",
+            "title": "Issue",
+            "type": "string"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only failures whose message contains this",
+            "title": "Match"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "test": {
+            "description": "A test id, a test::case path, or a glob of either (blink*, ptest::net-*)",
+            "title": "Test",
+            "type": "string"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          }
+        },
+        "required": [
+          "test",
+          "issue",
+          "owner",
+          "expires"
+        ],
+        "title": "KnownIssue",
         "type": "object"
       },
       "Lane": {
@@ -6177,6 +6276,31 @@
           }
         },
         "summary": "Report Archive",
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
+      }
+    },
+    "/report/session": {
+      "post": {
+        "description": "A cookie that opens the whole report at ``/report/`` in a browser, for an API token\nsent as ``Authorization: Bearer``, never in the URL or a form. Only for a token that may\nread every project and lab (403 otherwise). The cookie is ``HttpOnly``,\n``SameSite=Strict``, ``Path=/report``, ``Secure`` over https, and lasts 15 minutes\n(``expires_at``); it stops working as soon as the token is revoked. It opens the\nreport's pages only, not ``/report.tar.gz`` or any other route. A login's session\ncookie opens the report already, so a session gets no report cookie.",
+        "operationId": "report_session_report_session_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Report Session Report Session Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Report Session",
         "x-hillab-action": "read",
         "x-hillab-scope": "read"
       }

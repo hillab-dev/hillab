@@ -37,8 +37,8 @@ runs the command.
 hil import junit results.xml --plan fw --target nrf52840dk
 ```
 
-- `--plan` names the plan the results go under. Native and imported results with the same plan
-  name share a history. Any name will do, and you don't need a plan file.
+- `--plan` names the plan the results go under. Imported results share a history with the runs
+  HIL Lab ran itself under the same plan name. Any name will do, and you don't need a plan file.
 - `--target` is the board or target the tests ran on.
 - `--variant` says how they ran. It defaults to `ci`.
 - `--test` sets the test id. Without it, each `<testsuite>`'s name is the test id, so pytest's
@@ -156,6 +156,44 @@ results:
 Set `HILLAB_URL` and `HILLAB_TOKEN` as CI/CD variables, the token masked. A retried pipeline
 gets a new id, so it gets a new run.
 
+## Mute known failures
+
+A test that fails for a reason you already know about fails every imported run's gate until
+someone fixes it. Pass `--known-issues FILE` to mute it. The command reads the file's
+`known_issues:` list, in the same format as a plan's ([known issues](plan-format.md#known_issues)),
+so your plan file works, and so does a small file of its own:
+
+```yaml
+known_issues:
+  - test: pytest::tests.test_board.test_wifi   # a test id, test::case, or a glob of either
+    issue: https://github.com/acme/fw/issues/42
+    owner: radio
+    expires: 2027-01-15         # the last day it mutes; at most 90 days ahead
+    match: "no AP"              # optional: only failures whose message contains this
+    target: nrf52840dk          # optional, as is variant (globs)
+```
+
+```sh
+hil import junit results.xml --plan fw --target nrf52840dk --run-key "$KEY" \
+  --known-issues known-issues.yaml
+```
+
+The test id is the one the job gets: the suite's name, or `--test`. A case is named
+`classname.name`, as in [How a JUnit file maps](#how-a-junit-file-maps), with the names of any
+nested suites in front (`group/classname.name`). With `test::case`, every failing case of the job
+must match, so another failure in the same suite still counts. An imported job ran on no
+station, so an entry with `station:` never mutes one.
+
+A muted job is still recorded `failed`, with the issue next to it, and the command prints it
+as `failed   test:pytest:ci:nrf52840dk (muted: https://...)`. The run's gate counts it neither
+way and lists it. Only `failed` is muted: a `broken` job (an `<error>`) still counts. Mutes are
+decided as each file is imported, so pass the flag to the jobs that import files; the step
+that only closes the run doesn't need it.
+
+The command checks the entries before it sends anything. It refuses a file with more than 200
+entries, and an entry without an owner or one that expires more than 90 days ahead, naming the
+file and line. An expired entry mutes nothing, and the command warns about it.
+
 ## How a JUnit file maps
 
 | JUnit | HIL Lab |
@@ -190,18 +228,20 @@ where the results came from. HIL Lab only knows what the file says, so:
   or a console that went silent is whatever your test framework made of it. Instead of
   "Failures by cause", the report's run page has "Failures by message": the cases that failed
   or broke, grouped by status and by the first line of the message the file gave them.
-- **`broken` is the framework's `<error>`.** In native runs, `broken` means the lab failed.
-  Here it means the test framework reported an error, not a failure: in pytest, an exception
-  in a fixture rather than in the test. It is only as reliable as the framework's split. A
-  run with a `broken` job and no failure is `incomplete`, as in a native run.
+- **`broken` is the framework's `<error>`.** In runs HIL Lab ran itself, `broken` means the lab
+  failed. Here it means the test framework reported an error, not a failure: in pytest, an
+  exception in a fixture rather than in the test. It is only as reliable as the framework's
+  split. A run with a `broken` job and no failure is `incomplete`, as in any other run.
 - **No retries.** Each job has one attempt. Retry in your CI if you need to; a re-run with a
   new key is a new run, and the two count as evidence for flaky detection when they're on the
   same commit.
 - **No effect on station health.** Imported results never count toward a station's or a piece
   of equipment's health, and `hil repro` refuses to rerun an imported job.
-- **One gate over every job.** The plan file isn't read, so a plan's gates, measurements and
-  `known_issues:` don't apply. The run passes if no job failed or broke. On a branch push,
-  failures are still marked new or persistent against the branch's last imported run.
+- **One gate over every job.** The plan file isn't read, so a plan's gates and measurements
+  don't apply, and its `known_issues:` apply only when you pass them with `--known-issues`
+  ([mute known failures](#mute-known-failures)). The run passes if no job failed or broke,
+  muted failures aside. On a branch push, failures are still marked new or persistent against
+  the branch's last imported run.
 - **Nothing is published.** The coordinator posts no commit status, PR comment or chat message
   for an imported run. Your CI already reports on the commit, and the closing step's exit code
   is the gate.
