@@ -271,7 +271,8 @@ def flaky_trend(
                 "flaky": flaky,
                 "retried_pass": retried,
                 "rate": 100 * flaky / len(rs),
-                "meta": f"week {k}: {len(rs)} runs, {flaky} flaky, {retried} passed on retry",
+                "meta": f"week {k}: {len(rs)} run{'s' if len(rs) != 1 else ''}, {flaky} flaky,"
+                f" {retried} passed on retry",
             }
         )
     chart = line_chart(title, "flaky", table, "rate", _pct)
