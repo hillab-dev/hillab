@@ -16,6 +16,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   health, and are marked `imported` in the report and on the dashboard. `POST /imports/junit`
   takes the `submit` scope. The docs have a guide, "Bring results from your CI", and a section
   on moving from Allure.
+- `hillab import junit --known-issues FILE` mutes known failures in imported results. It
+  reads the file's `known_issues:` list, as a plan has it (a plan file works), checks each
+  entry as `hillab check` would, and sends the entries with each file (`known_issues` on
+  `POST /imports/junit`). A failed job an entry matches is recorded `failed` with
+  `muted: <issue>`, the command prints it as muted, and the run's gate counts it neither way
+  and lists it, as for a native run.
 - `hillab history TEST --case PATH` follows one case of a suite across runs, with its own
   status, duration, message and flaky count. The path's end is enough when only one case ends
   that way. The API takes `case=` on `GET /tests/{test_id}/history`, and the MCP tool
