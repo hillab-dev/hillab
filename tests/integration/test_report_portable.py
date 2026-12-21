@@ -163,6 +163,34 @@ def test_a_link_out_of_an_attempt_is_not_copied(retried, home, fake_lab, tmp_pat
     assert not any(p.name in ("leak.txt", "coordinator-only.txt") for p in site.rglob("*"))
 
 
+def test_tokens_are_scrubbed_from_what_the_report_copies(retried, home, fake_lab, tmp_path):
+    """An attempt that had no secrets, and repro.sh, get no redaction pass where they're
+    written: the copies the report may publish still never carry a HIL Lab token."""
+    from hillab.records.writer import ResultsTree
+
+    config = cfg()
+    rec = run(retried, home, fake_lab, config)
+    tree = ResultsTree(home.results)
+    token = "hlt_" + "A1b2C3d4" * 4
+    for path in tree.records(rec.run_id):  # every attempt's files, whichever the pages show
+        record = tree.read_record(path)
+        for name in record.attachments:
+            f = path.parent / name
+            if f.is_file():
+                f.write_text(f.read_text() + f"\nAuthorization: Bearer {token}\n")
+        repro = tree.job_dir(rec.run_id, record.job_id) / "repro.sh"
+        if repro.is_file():
+            repro.write_text(repro.read_text() + f"# {token}\n")
+    site = tmp_path / "site"
+    generate(home, Index(home.index_location), config, site)
+    copies = {p.name: p.read_text() for p in (site / "files").rglob("*") if p.is_file()}
+    assert "repro.sh" in copies and len(copies) > 1
+    assert not [n for n, text in copies.items() if token in text]
+    assert all("***hlt_token***" in text for text in copies.values())
+    generate(home, Index(home.index_location), config, site)  # a rebuild keeps the scrubbed copies
+    assert not [p for p in (site / "files").rglob("*") if p.is_file() and token in p.read_text()]
+
+
 def test_one_projects_report(project, home, fake_lab, tmp_path):
     setup(project)
     config = cfg()

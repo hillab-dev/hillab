@@ -230,7 +230,8 @@ report, which needs a token that may read everything. The command takes its cred
 
 A published report is public to whoever can reach it, and it includes the console logs and the
 files your tests attach. HIL Lab removes the secrets it hands to a job from that job's logs and
-files before they're saved, but it can't know what else in a log is private: serial numbers,
+files before they're saved, and the report's copies of every file also have HIL Lab's own API
+and session tokens removed. It can't know what else in a log is private: serial numbers,
 internal hostnames, a key printed by a debug build. Publish one project's report rather than the
 whole lab's, and read a few of its logs before you make it public.
 

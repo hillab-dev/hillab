@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import shutil
 from collections import Counter
@@ -39,6 +40,7 @@ from hillab.report.summary import categories as run_categories
 from hillab.report.summary import sizes as run_sizes
 from hillab.report.trace import traces
 from hillab.sched.state import SchedState
+from hillab.secrets.redact import Redactor
 from hillab.util.ci import ci_label, ci_parts
 from hillab.util.quantity import parse_unit
 from hillab.util.timefmt import iso
@@ -408,25 +410,35 @@ class ReportBuilder:
 
     # ------------------------------------------------------------------ files
     def copy(self, src: Path, rel: str) -> bool:
-        """Copy ``src`` to ``<out>/files/<rel>`` unless the copy is already there (same size
-        and modification time): ``report.auto`` rebuilds after every run. False: nothing to
-        copy (gone, not a regular file)."""
+        """Copy ``src`` to ``<out>/files/<rel>`` unless the copy is already there (same
+        modification time): ``report.auto`` rebuilds after every run. False: nothing to copy
+        (gone, not a regular file).
+
+        The copy goes through the token scrub: HIL Lab's own token and session secrets are
+        replaced, as the redaction pass does for an attempt that had secrets. An attempt with
+        none, and a job's ``repro.sh``, get no such pass where they're written, and the report
+        may be published."""
         dest = self.out / FILES / rel
         self.copied.add(dest)
         try:
             st = src.stat()
         except OSError:
             return False
-        try:
-            have = dest.stat()
-            if have.st_size == st.st_size and have.st_mtime_ns == st.st_mtime_ns:
+        try:  # the copy keeps the source's time; its size changes when a token was replaced
+            if dest.stat().st_mtime_ns == st.st_mtime_ns:
                 return True
         except OSError:
             pass
         dest.parent.mkdir(parents=True, exist_ok=True)
         tmp = dest.with_name(dest.name + ".tmp")
         try:
-            shutil.copy2(src, tmp)  # keeps the modification time the next build compares
+            scrub = Redactor().stream()
+            with src.open("rb") as fin, tmp.open("wb") as fout:
+                while chunk := fin.read(1 << 20):
+                    fout.write(scrub.feed(chunk))
+                fout.write(scrub.flush())
+            shutil.copymode(src, tmp)
+            os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))  # what the next build compares
             tmp.replace(dest)
         except OSError:
             tmp.unlink(missing_ok=True)
