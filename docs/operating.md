@@ -175,10 +175,22 @@ notify:
 With `report.auto`, the default, the daemon regenerates the static report in `<home>/report`
 after every run. You can also run `hil report` yourself. It has these pages:
 
-* Runs: each run's jobs, gates, failure categories, size deltas and traces. A run that came
-  from a CI job links back to that job. Under the counts, a folded "Built and ran with" section
-  lists the commit, toolchain, SDK environments, tools, west manifest, and the stations and
-  agents the run used.
+* Overview, the front page, covers the last `report.history` runs. It lists the newest run of
+  each project and branch, and charts the newest run's jobs by status and the status counts of
+  each run. Runs on the branches your chat rooms watch (`notify[].branches`, or `main` and
+  `master`) are kept apart from runs on other refs. "Failures by cause" ranks diagnosis codes by
+  the jobs they hit, each with its count per run and its known-issue link. Lists show the tests
+  that failed after passing in their previous run, the most flaky tests, and the stations that
+  went suspect or quarantined. More charts show job durations, retries and flaky jobs per run,
+  and failed and broken jobs by their `severity` and `owner` labels. Every chart has its
+  numbers in a table under it. Status counts include every test job, imported runs too.
+  Durations, retries and flaky counts leave out jobs that ran under emulation, as the test
+  pages do.
+* Runs: every run, with filters for project, ref and event. Each run has its own page with
+  its jobs, gates, failure categories, size deltas, traces and a chart of its job durations.
+  A run that came from a CI job links back to that job. Under the counts, a folded "Built and
+  ran with" section lists the commit, toolchain, SDK environments, tools, west manifest, and
+  the stations and agents the run used.
 * Tests: one page per test, variant, target and project, over the last `report.history` runs.
   Each shows the pass rate, first-try passes, retries and lab (`broken`) results, each
   station's share and median duration, charts of the duration and of each measurement, and a
@@ -199,8 +211,9 @@ The report is one folder. Its pages link copies of the console logs, attachments
 repro scripts they show, kept under `files/` in the same folder, so the report opens from disk
 and still works after you copy or move it. Each rebuild copies only what changed and removes
 files that no page links to any more. `hil report --project fw-app` builds a report of one
-project's runs only: its runs, tests, timeline and size trends, without the Stations and
-Equipment pages, which belong to the whole lab.
+project's runs only: its overview, runs, tests, timeline and size trends, without the
+Stations and Equipment pages, which belong to the whole lab. Its overview leaves out the
+stations too.
 
 The whole report is the operator's view, and it shows everything, unfiltered. For a soak's
 tally, a time window or a view limited to what each caller may see, use `hil history` and

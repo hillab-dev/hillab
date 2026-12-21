@@ -512,7 +512,9 @@ class ReportBuilder:
                 runs.append(run)
         self.write("runs.html", "runs.html.j2", title="Runs", runs=runs)
         test_pages = self.build_tests()
-        self.write("index.html", "index.html.j2", title="Overview", **overview(self, runs, test_pages))
+        self.write(
+            "index.html", "index.html.j2", title="Overview", **overview(self, runs, test_pages)
+        )
         for run in runs:
             self.build_run(run, test_pages)
         if self.only is None:

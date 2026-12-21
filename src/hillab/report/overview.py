@@ -172,9 +172,7 @@ def _column(r: RunRecord, counts: dict[str, int]) -> dict[str, Any]:
     }
 
 
-def status_trend(
-    runs: Sequence[RunRecord], depth: int, watched: list[str]
-) -> list[dict[str, Any]]:
+def status_trend(runs: Sequence[RunRecord], depth: int, watched: list[str]) -> list[dict[str, Any]]:
     """Status counts per run, the watched branches' runs apart from the other refs': each
     group's newest ``depth`` runs that had test jobs, oldest first."""
     groups: list[dict[str, Any]] = []
@@ -302,9 +300,7 @@ def most_flaky(
     ended), through the same summary the API's ``/tests/summary`` gives."""
     if not window_ids:
         return []
-    got = test_summary(
-        b.index, b.config, Window(run_ids=tuple(window_ids), limit=max(1, b.depth))
-    )
+    got = test_summary(b.index, b.config, Window(run_ids=tuple(window_ids), limit=max(1, b.depth)))
     out = []
     for s in got["series"]:
         f = s["summary"]
