@@ -91,9 +91,36 @@ workflows for fork PRs don't get the token anyway. To test pull requests, let th
 watch the repo itself with `pull_requests: true`. It then decides each PR's trust from the
 forge, and a fork's PR waits for a maintainer's approval.
 
+## GitLab CI
+
+Copy [`examples/ci/gitlab-ci.yml`](https://github.com/hillab-dev/hillab/blob/main/examples/ci/gitlab-ci.yml)
+into your repo's `.gitlab-ci.yml`. Then, under **Settings > CI/CD > Variables**, add `HILLAB_URL`
+and a masked `HILLAB_TOKEN`. The coordinator's `config.yaml` must list the repo by its GitLab URL,
+the one in `CI_PROJECT_URL`.
+
+```yaml title="examples/ci/gitlab-ci.yml"
+--8<-- "examples/ci/gitlab-ci.yml"
+```
+
+The job runs on pushes to the default branch and when you start a pipeline by hand. It sets
+`GIT_STRATEGY: none`, because the coordinator fetches the commit, and passes the repo, branch and
+commit from GitLab's own variables. HIL Lab 0.18.1 needs those three flags. Later releases read
+the same variables by themselves, so `uvx hillab submit --timeout 60m` is enough. With a checkout,
+0.18.1 can work without the flags too, but GitLab puts a job token in the checkout's `origin` URL.
+The flags keep that token out of the request.
+
+The JUnit report shows each test case in the pipeline's **Tests** tab, and `when: always` keeps it
+when the hardware tests fail.
+
+Not yet verified on GitLab itself. The job's command ran in the same image with GitLab's
+variables set by hand, against a real coordinator: with 0.18.1 and the flags, and with a build
+that reads the variables. Both runs passed and wrote the report. Merge request pipelines are not
+covered either. As with GitHub, let the coordinator watch the repo with `pull_requests: true` to
+test merge requests.
+
 ## Other CI systems
 
-Outside GitHub Actions, `hil submit` reads the git checkout in the current directory: the URL
+Outside GitHub Actions and GitLab CI, `hil submit` reads the git checkout in the current directory: the URL
 of `origin`, the current branch and `HEAD`. Any CI job that has a checkout, uv or Python, and the
 token can run it:
 

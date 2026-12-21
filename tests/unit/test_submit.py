@@ -31,6 +31,42 @@ def test_github_actions_environment():
     )
 
 
+def test_gitlab_ci_environment():
+    base = {
+        "GITLAB_CI": "true",
+        "CI_PROJECT_URL": "https://gitlab.com/acme/fw",
+        "CI_COMMIT_SHA": "3f2a" * 10,
+    }
+    nowhere = Path("/nonexistent")
+    branch = {**base, "CI_COMMIT_BRANCH": "main"}
+    assert source_defaults(branch, nowhere) == {
+        "repo": "https://gitlab.com/acme/fw",
+        "ref": "refs/heads/main",
+        "commit": "3f2a" * 10,
+    }
+    tag = {**base, "CI_COMMIT_TAG": "v1.2.0"}
+    assert source_defaults(tag, nowhere)["ref"] == "refs/tags/v1.2.0"
+    mr = {**base, "CI_MERGE_REQUEST_IID": "12", "CI_MERGE_REQUEST_SOURCE_BRANCH_SHA": "9b1c" * 10}
+    # a merged-results pipeline: the merge request's head, not GitLab's merge commit
+    assert source_defaults(mr, nowhere) == {
+        "repo": "https://gitlab.com/acme/fw",
+        "ref": "refs/merge-requests/12/head",
+        "commit": "9b1c" * 10,
+    }
+    # a plain merge request pipeline leaves the source SHA empty
+    mr_plain = {**mr, "CI_MERGE_REQUEST_SOURCE_BRANCH_SHA": ""}
+    assert source_defaults(mr_plain, nowhere)["commit"] == "3f2a" * 10
+
+
+def test_a_gitlab_job_never_sends_its_checkouts_origin(tmp_path: Path):
+    """GitLab's checkout has the job token in origin's URL: the job's variables win."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    origin = "https://gitlab-ci-token:glcbt-secret@gitlab.com/acme/fw.git"
+    subprocess.run(["git", "remote", "add", "origin", origin], cwd=tmp_path, check=True)
+    env = {"GITLAB_CI": "true", "CI_PROJECT_URL": "https://gitlab.com/acme/fw"}
+    assert source_defaults(env, tmp_path)["repo"] == "https://gitlab.com/acme/fw"
+
+
 def test_git_checkout(tmp_path: Path):
     def git(*args: str) -> str:
         return subprocess.run(
