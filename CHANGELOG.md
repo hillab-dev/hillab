@@ -130,6 +130,19 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   Podman's "failed to reexec: Permission denied"), it adds that the host may restrict them
   (`kernel.apparmor_restrict_unprivileged_userns`, `user.max_user_namespaces`). A container
   runtime that can't start its container gets the same hint.
+- The report's line charts (durations, measurements, flaky rate, run time, size trends) say
+  what each point is on keyboard focus as well as on hover, in the readout line under the chart
+  that the other charts already had. Chart titles look the same on every page.
+- The test page's "Flaky rate by week" chart has a table of its numbers.
+- The overview's job-duration histogram no longer shows a run with one or two timed jobs, such
+  as a small imported run: it shows the newest run with three or more, and names it, or
+  nothing.
+- The report says plainly what its flaky and duration figures leave out: jobs that ran under
+  emulation. Imported runs count. It used to say "native runs", which read as leaving imported
+  runs out.
+- `hillab history TEST --case` and the test page's Cases table show the first line of a case's
+  message. A JUnit message kept its traceback after it, so the column ran on into code. Case
+  pages still show the whole text.
 - Wide tables in the report scroll inside their card, with an edge where columns are hidden,
   and numbers in them don't wrap. Test pages were 42 px wider than a 390 px phone screen.
 - A hub port quarantined for a stuck hub (`hub_stuck` twice) now comes back by itself on Linux

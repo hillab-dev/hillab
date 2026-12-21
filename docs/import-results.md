@@ -37,8 +37,8 @@ runs the command.
 hil import junit results.xml --plan fw --target nrf52840dk
 ```
 
-- `--plan` names the plan the results go under. Native and imported results with the same plan
-  name share a history. Any name will do, and you don't need a plan file.
+- `--plan` names the plan the results go under. Results HIL Lab ran and imported ones with the
+  same plan name share a history. Any name will do, and you don't need a plan file.
 - `--target` is the board or target the tests ran on.
 - `--variant` says how they ran. It defaults to `ci`.
 - `--test` sets the test id. Without it, each `<testsuite>`'s name is the test id, so pytest's
@@ -224,10 +224,10 @@ where the results came from. HIL Lab only knows what the file says, so:
   or a console that went silent is whatever your test framework made of it. Instead of
   "Failures by cause", the report's run page has "Failures by message": the cases that failed
   or broke, grouped by status and by the first line of the message the file gave them.
-- **`broken` is the framework's `<error>`.** In native runs, `broken` means the lab failed.
-  Here it means the test framework reported an error, not a failure: in pytest, an exception
-  in a fixture rather than in the test. It is only as reliable as the framework's split. A
-  run with a `broken` job and no failure is `incomplete`, as in a native run.
+- **`broken` is the framework's `<error>`.** In runs HIL Lab ran itself, `broken` means the lab
+  failed. Here it means the test framework reported an error, not a failure: in pytest, an
+  exception in a fixture rather than in the test. It is only as reliable as the framework's split. A
+  run with a `broken` job and no failure is `incomplete`, as in a run HIL Lab ran.
 - **No retries.** Each job has one attempt. Retry in your CI if you need to; a re-run with a
   new key is a new run, and the two count as evidence for flaky detection when they're on the
   same commit.

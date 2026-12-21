@@ -182,6 +182,11 @@ after every run. You can also run `hil report` yourself. It has these pages:
   ([tests](#report-tests)).
 * Cases: a page for each case inside a test series ([cases](#report-cases)).
 * Stations: state, health and events per station.
+* Equipment: the shared equipment the agents and the coordinator report, such as USB hubs,
+  their ports and network power plugs ([shared equipment](#shared-equipment)). The list puts
+  what's quarantined, drained or suspect first, with the stations behind each piece and its
+  fault count. Each piece's page has its state, the stations behind it, the pieces behind it (a
+  hub's ports) and its events.
 * Timeline: which station ran what and when, over the week up to the newest attempt. Each
   attempt is a bar coloured by its result, with extra lanes for builds and for host or emulated
   jobs. Behind a station's bars you see its states: kept for the run's next job (lease reuse),
@@ -219,9 +224,12 @@ The front page covers the last `report.history` runs:
 * The tests that failed after passing in their previous run, the most flaky tests, and the
   stations that went suspect or quarantined.
 * Job durations, retries and flaky jobs per run, and failed and broken jobs by their `severity`
-  and `owner` labels.
+  and `owner` labels. The histogram of job durations is the newest run's. If that run has
+  fewer than three timed jobs, such as a small imported run, it's the newest run that has
+  three or more, and the card names it.
 
-Every chart has its numbers in a table under it. Status counts include every test job, emulated
+Every chart has its numbers in a table under it, and says what each mark stands for when you
+point at it or move to it with the keyboard. Status counts include every test job, emulated
 and imported ones too. Durations, retries and flaky counts leave out jobs that ran under
 emulation, as the test pages do, because emulation's timing isn't the board's. Imported jobs
 count in both. They ran on no station, so they add nothing to the stations list.
@@ -247,7 +255,7 @@ opens the same view.
 
 Each series also has a page over the last `report.history` runs: the pass rate, first-try
 passes, retries and lab (`broken`) results, each station's share and median duration, charts of
-the duration and of each measurement, and a table with one row per run (when, commit, event,
+the duration, of each measurement and of the flaky rate by week, and a table with one row per run (when, commit, event,
 the station of every attempt, diagnoses, measurement values, result). The project comes from
 the repo (`repos:`), so two repos whose plans share a name get separate pages.
 

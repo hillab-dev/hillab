@@ -38,6 +38,7 @@ LATEST_ROWS = 12  # newest runs per project and branch on the overview; the rest
 MAX_CAUSES = 10
 MAX_LIST = 10  # newly failing, most flaky, stations
 SLOWEST = 5
+SEVERAL = 3  # timed jobs a run needs for the overview's duration histogram to say something
 LABELS = ("severity", "owner")
 NOT_SET = "not set"
 _CHUNK = 500
@@ -146,6 +147,35 @@ def distribution(
             for j, d in slowest
         ],
     }
+
+
+def newest_durations(
+    b: ReportBuilder,
+    window: Sequence[RunRecord],
+    finals: Finals,
+    test_pages: dict[tuple[Any, ...], str],
+) -> dict[str, Any] | None:
+    """The job-duration histogram of the newest run with several timed native jobs (a small
+    imported run's one job says little), and which run that is; None if no run in the window
+    has several."""
+    first: int | None = None  # the newest run's timed jobs, when it isn't the one shown
+    for r in window:
+        jobs = tests_of(r)
+        if not jobs:
+            continue
+        d = distribution(b, r, finals.native(jobs), finals, test_pages, "")
+        if d is not None and d["n"] >= SEVERAL:
+            return {
+                **d,
+                "run": r,
+                "when": stamp(r.started_at),
+                "ref": short_ref(r.ref),
+                "newest": first is None,
+                "newest_n": first,
+            }
+        if first is None:
+            first = d["n"] if d else 0
+    return None
 
 
 def run_charts(
@@ -411,10 +441,9 @@ def overview(
             "when": stamp(newest.started_at),
             "counts": counts,
             "bar": charts.segmented(counts),
-            "durations": distribution(
-                b, newest, finals.native(tests_of(newest)), finals, test_pages, ""
-            ),
         }
+
+    durations = newest_durations(b, window, finals, test_pages)
 
     # per run, oldest first: time, retries, flakiness (native jobs)
     per_run = []
@@ -486,6 +515,7 @@ def overview(
         "watched": watched,
         "latest": latest_by_branch(b, runs, watched),
         "newest": newest_ctx,
+        "durations": durations,
         "trend": status_trend(runs, b.depth, watched),
         "causes": causes(b, window),
         "newly_failing": newly_failing(b, set(window_ids), test_pages),

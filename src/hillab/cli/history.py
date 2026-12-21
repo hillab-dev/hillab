@@ -268,6 +268,11 @@ def _print_history(data: dict[str, Any]) -> None:
             typer.echo("emulated, apart: " + _figures_line(sm["emulated"]))
 
 
+def _first_line(text: str | None) -> str:
+    """A message's first non-blank line: a JUnit message keeps its traceback after it."""
+    return next((" ".join(ln.split()) for ln in (text or "").splitlines() if ln.strip()), "")
+
+
 def _print_case_history(data: dict[str, Any]) -> None:
     if data.get("candidates") is not None:
         shown = data["candidates"]
@@ -301,7 +306,7 @@ def _print_case_history(data: dict[str, Any]) -> None:
                     str(r["attempts"]),
                     ", ".join(r["stations"]) or ("emulated" if r["emulated"] else "-"),
                     _ms(r["duration_ms"]),
-                    " ".join((r["message"] or "").split())[:60],
+                    _first_line(r["message"])[:60],
                 ]
             )
         _table(

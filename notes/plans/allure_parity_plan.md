@@ -274,12 +274,18 @@ to large, R7 medium.
   can't carry it. The dashboard exchanges its token for a short-lived, path-scoped cookie for
   `/report` (HttpOnly, SameSite=Strict, Secure when served over TLS), issued only to a token that
   may read every project, so the Report tab works for token users too.
-- Older line charts show values on mouse hover only; give them the keyboard readout the newer
-  charts have.
-- Chart titles look different on the overview and on test and case pages; use one style.
-- The test page's "Flaky rate by week" chart has no table of its numbers.
-- The three report test helpers (`report_lab`, `report_home`, `report_suite`) duplicate
-  record-writing code; share one `tests/helpers/records.py`.
-- "Job durations in the newest run" says little when that run has a single job (a small
-  imported run); fall back to the newest run with several jobs, or hide it.
-- docs/operating.md's list of report pages has no Equipment entry.
+- Done on `follow/report-polish`:
+  - Line charts are `.viz` charts now: a focusable mark per point and the readout line, with
+    one readout script in base.html.j2 for every chart.
+  - Chart titles are `<h3>` in their card everywhere (overview, test, case, size trends); test
+    and case pages gained a "Trends" `<h2>` above them.
+  - "Flaky rate by week" has a Numbers table (week, runs, flaky, passed on retry, rate).
+  - `tests/helpers/records.py` (`Records`, `summary`, `iso`) is shared by the three helpers.
+  - The overview's duration histogram falls back to the newest run with 3 or more timed
+    native jobs and names it; the Time section hides when there's nothing to show.
+  - docs/operating.md lists the Equipment page.
+  - "Native" wording in the report replaced: flakiness and durations leave out jobs that ran
+    under emulation; imported runs count. docs/import-results.md's "native runs" (meaning runs
+    HIL Lab ran) reworded too.
+  - Case messages in tables (`hil history --case`, the test page's Cases table) show the first
+    line; case pages keep the full text with its traceback.
