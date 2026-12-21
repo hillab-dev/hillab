@@ -269,23 +269,28 @@ to large, R7 medium.
 
 ## Follow-ups after wave 2
 
-- **A report cookie for token users.** A coordinator with no browser logins can't open its
-  report in a browser: the dashboard keeps a pasted token in the page, and a link to `/report`
-  can't carry it. The dashboard exchanges its token for a short-lived, path-scoped cookie for
-  `/report` (HttpOnly, SameSite=Strict, Secure when served over TLS), issued only to a token that
-  may read every project, so the Report tab works for token users too.
-- Done on `follow/report-polish`:
-  - Line charts are `.viz` charts now: a focusable mark per point and the readout line, with
-    one readout script in base.html.j2 for every chart.
-  - Chart titles are `<h3>` in their card everywhere (overview, test, case, size trends); test
-    and case pages gained a "Trends" `<h2>` above them.
-  - "Flaky rate by week" has a Numbers table (week, runs, flaky, passed on retry, rate).
-  - `tests/helpers/records.py` (`Records`, `summary`, `iso`) is shared by the three helpers.
-  - The overview's duration histogram falls back to the newest run with 3 or more timed
-    native jobs and names it; the Time section hides when there's nothing to show.
-  - docs/operating.md lists the Equipment page.
-  - "Native" wording in the report replaced: flakiness and durations leave out jobs that ran
-    under emulation; imported runs count. docs/import-results.md's "native runs" (meaning runs
-    HIL Lab ran) reworded too.
-  - Case messages in tables (`hil history --case`, the test page's Cases table) show the first
-    line; case pages keep the full text with its traceback.
+Done in the follow-ups PR, after a real-CI trial (hillab-demo's `ci-results.yml`: a three-runner
+pytest matrix importing into one run with `--run-key`, closed by a last job) found the first gap:
+
+- **Mutes for imported runs.** `hil import junit --known-issues FILE` reads a `known_issues:`
+  list (a plan file works) and sends it with each job; a matching failure is `muted` and the
+  closed run's gate counts it neither way, as for a native run. Without it a known flaky test
+  failed every imported run's gate.
+- **A report cookie for token users.** `POST /report/session` (bearer header only) gives a token
+  that may read every project a 15-minute, opaque, HttpOnly, SameSite=Strict cookie on
+  `Path=/report`, checked against the token on every request; the dashboard's Report tab fetches
+  it first. `/report.tar.gz` stays bearer-only.
+- **A failing engine in its own words.** A sandbox whose `podman info` fails is
+  `sandbox_engine_failed` with the engine's error and a user-namespace hint, no longer "runs as
+  root" (homelab hit this after a reboot: AppArmor's `kernel.apparmor_restrict_unprivileged_userns`).
+- **Report polish:** keyboard readout on every line chart (one readout script), one chart-title
+  style, a table for "Flaky rate by week", one `tests/helpers/records.py`, the duration
+  histogram falls back to the newest run with 3 or more timed jobs, docs/operating.md lists the
+  Equipment page, "native" reworded (jobs that ran under emulation are left out; imported runs
+  count), and tables show a case message's first line.
+
+Still open:
+
+- The overview's Stations card counts every `suspect`, including those an agent's disconnect
+  caused (after a coordinator restart every station of every agent shows up). Decide whether an
+  agent going away should count there, or be shown apart.
