@@ -38,7 +38,30 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   or quarantined, job durations, retries, and failed and broken jobs by `severity` and `owner`.
   Each chart has its numbers in a table. The runs list moved to `runs.html` and can be filtered
   by project, ref and event; run pages keep their addresses and gain a status bar and a chart
-  of their job durations.
+  of their job durations. Durations, retries and flaky counts leave out emulated jobs, as the
+  test pages do.
+- The report's Tests page lists every series in one tree, by project, plan and test, with a row
+  per variant and target: latest result, history, pass rate, flaky, muted and imported marks,
+  `owner` and `severity`. Each group counts its rows by result, failing and broken first. It
+  filters by result, flaky, muted, owner and severity, searches by name and groups by target,
+  and the filters are kept in the URL. Without JavaScript it is a plain folded list.
+- The report has a page for each case in a test series: its history strip, pass rate, flaky
+  count, durations, last failure messages, the console log from while it ran, and the runs that
+  ran it. The test page's Cases table links to them. In a series of more than 100 cases, only
+  the cases that failed, broke, were flaky, passed only on a retry or changed status get a page.
+- Test and case pages show evidence inline: the last 200 lines of a console log (folded, with a
+  link to the whole file), PNG, JPEG and SVG attachments as images (an SVG only as an image, so
+  its scripts don't run), text attachments under 64 KiB, and phases indented under their
+  subtests. A case page shows only the log lines from while the case ran when the runner
+  records case times, as the pytest runner does; for Twister it shows the end of the log and
+  says so.
+- An imported run's page has "Failures by message" instead of "Failures by cause": its failed
+  and broken cases grouped by status and the first line of their message.
+- The dashboard's top bar has a **Report** link, to `report.url` or the coordinator's own
+  `/report` once it has built one, for an admin or a `read` token not limited to some labs or
+  projects. `GET /me` says whether the caller may open the whole report (`report`). A pasted
+  token can't go with a link, so a token user isn't shown the link to the coordinator's own
+  report.
 - `hillab submit` in a GitLab CI job takes the repo, ref and commit from GitLab's variables
   (`CI_PROJECT_URL`, `CI_COMMIT_TAG` or `CI_COMMIT_BRANCH`, `CI_COMMIT_SHA`; a merge request's
   head ref and commit in a merge request pipeline), like it does in GitHub Actions. Before, it
@@ -71,6 +94,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - With `report.url` unset, statuses, PR comments, chat messages and the dashboard link to the
   coordinator's own `/report` when `api.listen` and `auth.public_url` are set. The reverse proxy
   examples no longer serve the report folder themselves.
+- `hillab report` asks for each test series' history once per build instead of once per run
+  page. On a home with 200 runs of 50 jobs a rebuild takes 5.1 s instead of 22.8 s, which
+  `report.auto` saves after every run.
 - The `command` runner's JUnit reader, now shared with `hillab import junit`: a nested
   `<testsuite>` is a group of cases instead of being flattened, a Twister case whose name
   already starts with its class isn't prefixed twice (`kernel.common.errno`, not
@@ -86,6 +112,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- Wide tables in the report scroll inside their card, with an edge where columns are hidden,
+  and numbers in them don't wrap. Test pages were 42 px wider than a 390 px phone screen.
 - A hub port quarantined for a stuck hub (`hub_stuck` twice) now comes back by itself on Linux
   when its hub is replugged, as the hub does. It used to need `hillab lab requalify`.
 - An image whose ELF has no RTT control block (`_SEGGER_RTT`) is no longer placed on a station
