@@ -195,6 +195,12 @@ class OciBackend:
 
     def check(self) -> None:
         probe = ContainerEngine(ContainerRuntime(image="probe", engine=self.engine_name))
+        if probe.info_error is not None:
+            # not "runs as root": the engine itself fails here, so say what it said
+            raise SandboxError(
+                "sandbox_engine_failed",
+                f"{self.engine_name} can't say whether it runs rootless: {probe.info_error}",
+            )
         if not probe.rootless and not self.cfg.allow_rootful:
             raise SandboxError(
                 "sandbox_not_rootless",

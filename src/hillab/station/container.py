@@ -92,6 +92,30 @@ class RuntimeUnavailable(Exception):
     """No engine to run the container runtime with."""
 
 
+# what an engine prints when the host won't give it a user namespace (rootless Podman re-execs
+# itself in one): Ubuntu's AppArmor restriction, a zero max_user_namespaces, no newuidmap
+_USERNS_SIGNS = ("user namespace", "userns", "reexec", "re-exec", "newuidmap", "permission denied")
+
+
+def engine_output(text: str, lines: int = 3, limit: int = 300) -> str:
+    """The first few non-blank lines of an engine's stderr, on one line and capped."""
+    out = "; ".join([ln.strip() for ln in text.splitlines() if ln.strip()][:lines])
+    return out if len(out) <= limit else out[: limit - 3].rstrip() + "..."
+
+
+def engine_hint(stderr: str, platform: str | None = None) -> str:
+    """A hint for an engine failure that looks like the host refusing a user namespace."""
+    if not (platform or sys.platform).startswith("linux") or not any(
+        s in stderr.lower() for s in _USERNS_SIGNS
+    ):
+        return ""
+    return (
+        "This host may restrict unprivileged user namespaces, which a rootless engine needs "
+        "(AppArmor's kernel.apparmor_restrict_unprivileged_userns, or "
+        "user.max_user_namespaces)"
+    )
+
+
 class ContainerEngine:
     def __init__(
         self, runtime: ContainerRuntime, which: Callable[[str], str | None] = shutil.which
@@ -111,6 +135,7 @@ class ContainerEngine:
         self.image = runtime.image
         self.base_image = runtime.image  # the plan's, before anything is derived from it
         self._rootless: bool | None = None
+        self._info_error: str | None = None
         self.home = "/tmp"  # HOME for a --user container (a derived image has its own)
 
     @property
@@ -121,16 +146,35 @@ class ContainerEngine:
     @property
     def rootless(self) -> bool:
         """A rootless engine (rootless Docker, Podman as a user): root in the container is the
-        calling user already, so ``--user`` would map files to a sub-uid instead."""
+        calling user already, so ``--user`` would map files to a sub-uid instead. False too
+        when the engine can't say (``info_error``)."""
         if self._rootless is None:
-            res = subprocess.run(
-                [self.cli, "info", "--format", self.kind.rootless_format],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self._rootless = res.returncode == 0 and self.kind.is_rootless(res.stdout)
+            self._probe()
+        assert self._rootless is not None
         return self._rootless
+
+    @property
+    def info_error(self) -> str | None:
+        """Why ``info`` couldn't say whether the engine runs rootless (it failed, or printed
+        nothing), in the engine's own words; None when it answered."""
+        if self._rootless is None:
+            self._probe()
+        return self._info_error
+
+    def _probe(self) -> None:
+        argv = [self.cli, "info", "--format", self.kind.rootless_format]
+        res = subprocess.run(argv, capture_output=True, text=True, check=False)
+        self._rootless = res.returncode == 0 and self.kind.is_rootless(res.stdout)
+        if res.returncode != 0:
+            said = engine_output(res.stderr) or engine_output(res.stdout) or "no output"
+            self._info_error = f"`{self.name} info` failed (exit {res.returncode}): {said}"
+        elif not res.stdout.strip():
+            self._info_error = f"`{self.name} info` printed nothing"
+        else:
+            self._info_error = None
+            return
+        if hint := engine_hint(res.stderr):
+            self._info_error += f". {hint}"
 
     @property
     def maps_user(self) -> bool:
@@ -237,8 +281,10 @@ class ContainerEngine:
         argv += ["--entrypoint", "sleep", self.image, "infinity"]
         res = subprocess.run(argv, capture_output=True, text=True, check=False)
         if res.returncode != 0:
+            hint = engine_hint(res.stderr)
             raise RuntimeUnavailable(
                 f"{self.name} could not start {self.image}: {_last_line(res.stderr)}"
+                + (f". {hint}" if hint else "")
             )
 
     def exec_argv(

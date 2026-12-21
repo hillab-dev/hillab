@@ -112,6 +112,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A sandboxed worker (`--sandbox podman` or `docker`) whose engine fails `info` no longer
+  says the engine "runs as root". It fails with `sandbox_engine_failed`, the engine's exit code
+  and the first lines of its error. On Linux, when the error points at user namespaces (rootless
+  Podman's "failed to reexec: Permission denied"), it adds that the host may restrict them
+  (`kernel.apparmor_restrict_unprivileged_userns`, `user.max_user_namespaces`). A container
+  runtime that can't start its container gets the same hint.
 - Wide tables in the report scroll inside their card, with an edge where columns are hidden,
   and numbers in them don't wrap. Test pages were 42 px wider than a 390 px phone screen.
 - A hub port quarantined for a stuck hub (`hub_stuck` twice) now comes back by itself on Linux

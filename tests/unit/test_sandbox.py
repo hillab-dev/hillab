@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from hillab.home import SandboxConfig
@@ -488,3 +489,54 @@ def test_a_sandboxed_test_gets_the_build_dirs_on_this_worker(tmp_path):
     spec = SimpleNamespace(build_dir=str(tmp_path / "elsewhere"), nodes={})
     assert sandbox_build_dirs(spec, home) == []
     assert sandbox_build_dirs(SimpleNamespace(build_dir=None, nodes={}), home) == []
+
+
+def _fake_engine(tmp_path: Path, monkeypatch, script: str) -> None:
+    """A ``podman`` on PATH that answers ``info`` with ``script`` (a shell snippet)."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    exe = bin_dir / "podman"
+    exe.write_text(f"#!/bin/sh\n{script}\n")
+    exe.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir))
+
+
+def _check_error(tmp_path: Path):
+    import pytest
+
+    from hillab.service.workers.sandbox import SandboxError
+
+    with pytest.raises(SandboxError) as e:
+        Sandbox("podman", SandboxConfig(), tmp_path).check()
+    return e.value
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a shell-script engine")
+def test_a_failing_engine_is_reported_in_its_own_words(tmp_path, monkeypatch):
+    import sys
+
+    monkeypatch.setattr(sys, "platform", "linux")
+    _fake_engine(
+        tmp_path, monkeypatch, 'echo "Error: failed to reexec: Permission denied" >&2; exit 125'
+    )
+    err = _check_error(tmp_path)
+    assert err.code == "sandbox_engine_failed"
+    assert str(err) == (
+        "podman can't say whether it runs rootless: `podman info` failed (exit 125): "
+        "Error: failed to reexec: Permission denied. This host may restrict unprivileged user "
+        "namespaces, which a rootless engine needs (AppArmor's "
+        "kernel.apparmor_restrict_unprivileged_userns, or user.max_user_namespaces)"
+    )
+    assert "runs as root" not in str(err)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a shell-script engine")
+def test_an_engine_that_says_root_is_refused_and_rootless_accepted(tmp_path, monkeypatch):
+    _fake_engine(tmp_path, monkeypatch, "echo false")
+    err = _check_error(tmp_path)
+    assert err.code == "sandbox_not_rootless"
+    assert str(err) == (
+        "podman runs as root here: a sandbox needs a rootless engine (rootless Podman or Docker)"
+    )
+    (tmp_path / "bin" / "podman").write_text("#!/bin/sh\necho true\n")
+    Sandbox("podman", SandboxConfig(), tmp_path).check()  # rootless: no error
