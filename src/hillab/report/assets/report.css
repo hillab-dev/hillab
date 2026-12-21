@@ -94,7 +94,7 @@ table.points tr:hover > td { background: transparent; }
    it is, and the job's own tag already says that */
 .diag { display: inline-block; background: var(--surface-sunk); color: var(--ink); font: 400 12.5px/1.5 var(--font-mono); padding: 0 6px; margin: 1px 4px 1px 0; }
 .lab-failure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
-.lab-failure p { margin: 0; }
+.lab-failure p, .card > p:only-child { margin: 0; }
 .on-hold { font: var(--text-label); }
 
 /* History strip: one block per run, oldest to newest, tape fills */

@@ -15,7 +15,11 @@ from typing import Any
 
 MAX_BODY = 1 << 20  # 1 MiB: a submit, a registration with its stations
 MAX_HOOK = 5 << 20  # a forge's push event: 5 MiB, as the deployment docs' proxies allow
+# a CI job's JUnit results with their output and files, base64 (hillab import junit): the
+# importer keeps a suite's files to 12 MiB, the CLI sends a suite at a time
+MAX_IMPORT = 24 << 20
 
+IMPORTS = "/imports/junit"
 # the proxy's streamed uploads: /attempts|/leases/{grant}/stations/{station}/artifacts/{digest}
 STREAMED = re.compile(r"^/(attempts|leases)/[^/]+/stations/[^/]+/artifacts/[^/]+$")
 
@@ -32,7 +36,8 @@ class BodyLimit:
         if scope["type"] != "http" or STREAMED.match(scope.get("path", "")):
             await self.app(scope, receive, send)
             return
-        limit = MAX_HOOK if scope.get("path") == "/hooks" else self.limit
+        path = scope.get("path")
+        limit = MAX_HOOK if path == "/hooks" else MAX_IMPORT if path == IMPORTS else self.limit
         length = dict(scope.get("headers") or []).get(b"content-length")
         if length is not None:
             try:

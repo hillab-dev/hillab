@@ -55,6 +55,7 @@ SECTIONS = [
     ("Stations and leases", ("/stations", "/equipment", "/leases")),
     ("History", ("/tests", "/timeline")),
     ("Decisions", ("/approvals", "/submit")),
+    ("Imported results", ("/imports",)),
     ("Identity", ("/auth",)),
     ("Secrets", ("/secrets",)),
     ("Audit log", ("/audit",)),

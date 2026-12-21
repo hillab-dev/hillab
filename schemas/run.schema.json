@@ -73,6 +73,51 @@
       "title": "GateRecord",
       "type": "object"
     },
+    "ImportRecord": {
+      "additionalProperties": false,
+      "description": "Where an imported run's results came from (``hillab import junit``): no station ran\nthem and no lab diagnosed them.",
+      "properties": {
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "format": {
+          "const": "junit",
+          "default": "junit",
+          "title": "Format",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "last_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last At"
+        }
+      },
+      "title": "ImportRecord",
+      "type": "object"
+    },
     "JobSummary": {
       "additionalProperties": false,
       "properties": {
@@ -392,6 +437,17 @@
       "title": "Gates",
       "type": "array"
     },
+    "imported": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ImportRecord"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "jobs": {
       "items": {
         "$ref": "#/$defs/JobSummary"
@@ -542,7 +598,8 @@
         "schedule",
         "approval",
         "repro",
-        "submit"
+        "submit",
+        "import"
       ],
       "title": "Trigger",
       "type": "string"

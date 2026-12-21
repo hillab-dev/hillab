@@ -1,13 +1,14 @@
 {% extends "base.html.j2" %}{% from "macros.html.j2" import trace_chart, status, strip, flaky %}
 {% block body %}
-<h1>Run <span class="mono">{{ run.run_id }}</span>{{ status(run.outcome) }}</h1>
+<h1>Run <span class="mono">{{ run.run_id }}</span>{{ status(run.outcome) }}{% if run.trigger == 'import' %} <span class="chip">imported</span>{% endif %}</h1>
 <div class="card counts">
   {% for k in ['passed','failed','broken','skipped'] %}<div><b>{{ counts.get(k, 0) }}</b>{{ status(k) }}</div>{% endfor %}
   <div><b>{{ run.event }}</b><span class="muted">event · {{ run.trigger }}</span></div>
   <div><b class="mono">{{ (run.commit or '–')[:10] }}</b><span class="muted">{{ run.ref or '' }}</span></div>
   <div><b class="mono">{% if run.baseline_run %}<a href="{{ run.baseline_run }}.html">{{ run.baseline_run[-8:] }}</a>{% else %}–{% endif %}</b><span class="muted">baseline</span></div>
 </div>
-{% if run.outcome == 'incomplete' %}<div class="card lab-failure">{{ status('incomplete') }}<p>No gate failed, but some jobs are broken by the lab (a station, the infrastructure or a defect in the test). The code wasn't proven wrong or right: run it again.</p></div>{% endif %}
+{% if run.trigger == 'import' %}<div class="card"><p>These results came from {{ 'JUnit files' if run.imported and run.imported.files|length > 1 else 'a JUnit file' }}{% if run.imported and run.imported.files %} (<span class="mono">{{ run.imported.files|join(', ') }}</span>){% endif %}. They ran in your CI, not on a station, so no lab diagnosed them and nothing was retried. A job is broken here only when the test framework reported an error rather than a failure, so it is only as reliable as that split.{% if run.outcome == 'running' %} The run is still open for more files.{% endif %}</p></div>
+{% elif run.outcome == 'incomplete' %}<div class="card lab-failure">{{ status('incomplete') }}<p>No gate failed, but some jobs are broken by the lab (a station, the infrastructure or a defect in the test). The code wasn't proven wrong or right: run it again.</p></div>{% endif %}
 {% if run.message %}<div class="card"><pre class="evidence">{{ run.message }}</pre></div>{% endif %}
 
 <h2>Gates</h2>

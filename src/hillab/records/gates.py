@@ -19,7 +19,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from hillab.records.gate_rules import Rule, parse_rule
-from hillab.records.models import GateRecord, GateResult, RunRecord, TestRecord
+from hillab.records.models import GateRecord, GateResult, JobSummary, RunRecord, TestRecord
 from hillab.records.writer import ResultsTree
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -44,7 +44,10 @@ def find_baseline(index: Index | None, run: RunRecord, override: str | None = No
         rows = [
             r
             for r in index.find_runs(project=run.project, ref=run.ref, before=run.run_id)
-            if r["commit"] != run.commit and r["trigger"] != "repro"  # a rerun of an old commit
+            if r["commit"] != run.commit
+            and r["trigger"] != "repro"  # a rerun of an old commit
+            # an imported run is compared with imported runs, a lab's run with a lab's
+            and (r["trigger"] == "import") == (run.trigger == "import")
         ]
         return rows[0]["id"] if rows else None
     if run.event == "pr" and run.baseline_run:
@@ -96,11 +99,17 @@ def evaluate_tests_gate(
 ) -> GateRecord:
     scoped = [js for js in jobs.values() if _in_scope(js, selectors)]
     results = {js.job.key: _effective(js, jobs) for js in scoped}
-    failed = [k for k, v in results.items() if v == "failed"]
-    unknown = [k for k, v in results.items() if v in ("broken", "unknown")]
     muted = [
         f"{js.job.key} ({js.summary.muted})" for js in scoped if results[js.job.key] == "muted"
     ]
+    return tests_gate(gate_id, results, muted)
+
+
+def tests_gate(gate_id: str, results: dict[str, str], muted: list[str]) -> GateRecord:
+    """A tests gate over its jobs' effective statuses (job key -> status, ``muted`` for a
+    muted failure) and the muted failures' labels."""
+    failed = [k for k, v in results.items() if v == "failed"]
+    unknown = [k for k, v in results.items() if v in ("broken", "unknown")]
     said = [f"muted: {', '.join(muted)}"] if muted else []
     if failed:
         return GateRecord(
@@ -118,12 +127,30 @@ def evaluate_tests_gate(
             details=[f"broken or not run: {', '.join(unknown)}", *said],
             muted=muted,
         )
-    if not scoped:
+    if not results:
         return GateRecord(id=gate_id, result="passed", notes=["no jobs in scope"])
-    passed = len(scoped) - len(muted)
+    passed = len(results) - len(muted)
     return GateRecord(
         id=gate_id, result="passed", details=[f"{passed} jobs passed", *said], muted=muted
     )
+
+
+def summaries_gate(gate_id: str, jobs: list[JobSummary]) -> GateRecord:
+    """A tests gate over every test job of a run with no plan to read (an imported run): from
+    the jobs' summaries alone. A job never decided (still queued or running) is unknown."""
+    results: dict[str, str] = {}
+    muted: list[str] = []
+    for j in jobs:
+        if j.kind != "test":
+            continue
+        if j.status == "failed" and j.muted:
+            results[j.key] = "muted"
+            muted.append(f"{j.key} ({j.muted})")
+        elif j.status in ("queued", "running"):
+            results[j.key] = "unknown"
+        else:
+            results[j.key] = "passed" if j.status == "skipped" else j.status
+    return tests_gate(gate_id, results, muted)
 
 
 def _build_value(
@@ -373,13 +400,16 @@ def evaluate_gates(engine: Engine, p: PreparedRun) -> None:
 
 
 def _annotate_novelty(engine: Engine, p: PreparedRun, baseline: RunRecord | None) -> None:
+    annotate_novelty([js.summary for js in p.jobs.values()], baseline)
+
+
+def annotate_novelty(jobs: list[JobSummary], baseline: RunRecord | None) -> None:
     """Mark each failure as new, persistent or new (no baseline)."""
     base: dict[tuple[Any, ...], str] = {}
     if baseline is not None:
         for j in baseline.jobs:
             base[(j.test_id or j.build_id, j.variant, j.target)] = j.status
-    for js in p.jobs.values():
-        s = js.summary
+    for s in jobs:
         if s.status != "failed":
             continue
         prev = base.get((s.test_id or s.build_id, s.variant, s.target))

@@ -473,7 +473,7 @@
         "title": "ByRequest",
         "type": "object"
       },
-      "CaseRecord": {
+      "CaseRecord-Input": {
         "additionalProperties": false,
         "description": "A leaf (case) or a group in the runner's results tree.",
         "properties": {
@@ -486,7 +486,76 @@
           },
           "children": {
             "items": {
-              "$ref": "#/components/schemas/CaseRecord"
+              "$ref": "#/components/schemas/CaseRecord-Input"
+            },
+            "title": "Children",
+            "type": "array"
+          },
+          "duration_ms": {
+            "default": 0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "measurements": {
+            "items": {
+              "$ref": "#/components/schemas/MeasurementRecord"
+            },
+            "title": "Measurements",
+            "type": "array"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "broken",
+                  "skipped"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "CaseRecord",
+        "type": "object"
+      },
+      "CaseRecord-Output": {
+        "additionalProperties": false,
+        "description": "A leaf (case) or a group in the runner's results tree.",
+        "properties": {
+          "attachments": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Attachments",
+            "type": "array"
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/CaseRecord-Output"
             },
             "title": "Children",
             "type": "array"
@@ -1625,6 +1694,379 @@
         "title": "HookResult",
         "type": "object"
       },
+      "ImportOut": {
+        "properties": {
+          "closed": {
+            "title": "Closed",
+            "type": "boolean"
+          },
+          "created": {
+            "title": "Created",
+            "type": "boolean"
+          },
+          "gates": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Gates",
+            "type": "array"
+          },
+          "jobs": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedJobOut"
+            },
+            "title": "Jobs",
+            "type": "array"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "created",
+          "closed",
+          "outcome",
+          "jobs",
+          "gates"
+        ],
+        "title": "ImportOut",
+        "type": "object"
+      },
+      "ImportRecord": {
+        "additionalProperties": false,
+        "description": "Where an imported run's results came from (``hillab import junit``): no station ran\nthem and no lab diagnosed them.",
+        "properties": {
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "format": {
+            "const": "junit",
+            "default": "junit",
+            "title": "Format",
+            "type": "string"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "last_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last At"
+          }
+        },
+        "title": "ImportRecord",
+        "type": "object"
+      },
+      "ImportRequest": {
+        "additionalProperties": false,
+        "description": "One CI job's results for a run, or only ``close`` for the run its key names.",
+        "properties": {
+          "close": {
+            "default": false,
+            "description": "Close the run and judge its gate afterwards",
+            "title": "Close",
+            "type": "boolean"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{7,64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Commit SHA",
+            "title": "Commit"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "push, pr or manual; default: from the ref",
+            "title": "Event"
+          },
+          "labels": {
+            "description": "Labels for every job",
+            "patternProperties": {
+              "^[A-Za-z0-9][A-Za-z0-9_.-]*$": {
+                "maxLength": 256,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              }
+            },
+            "propertyNames": {
+              "maxLength": 64
+            },
+            "title": "Labels",
+            "type": "object"
+          },
+          "plan": {
+            "description": "The plan name the results go under (the run's project)",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+            "title": "Plan",
+            "type": "string"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9_./+@-]{0,254}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Branch or tag, e.g. refs/heads/main",
+            "title": "Ref"
+          },
+          "repo": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Repo URL; required over TCP",
+            "title": "Repo"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "pattern": "^r_[0-9A-Za-z]{10,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Import into this open run",
+            "title": "Run Id"
+          },
+          "run_key": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Import into the open run with this key (made if there is none)",
+            "title": "Run Key"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The JUnit file's name",
+            "title": "Source"
+          },
+          "suites": {
+            "description": "The top-level test suites, each a job",
+            "items": {
+              "$ref": "#/components/schemas/ImportedSuite"
+            },
+            "title": "Suites",
+            "type": "array"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "pattern": "^[^\\x00-\\x1f]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The board or target; needed with suites",
+            "title": "Target"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Every suite's test id; default: its name",
+            "title": "Test"
+          },
+          "variant": {
+            "default": "ci",
+            "description": "The variant name",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+            "title": "Variant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "title": "ImportRequest",
+        "type": "object"
+      },
+      "ImportedFile": {
+        "additionalProperties": false,
+        "description": "A file the suite came with: its output, or a file a case named (base64, as JSON\ncarries it).",
+        "properties": {
+          "case": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case"
+          },
+          "data": {
+            "title": "Data",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "data"
+        ],
+        "title": "ImportedFile",
+        "type": "object"
+      },
+      "ImportedJobOut": {
+        "properties": {
+          "flaky": {
+            "title": "Flaky",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "key",
+          "status",
+          "flaky"
+        ],
+        "title": "ImportedJobOut",
+        "type": "object"
+      },
+      "ImportedSuite": {
+        "additionalProperties": false,
+        "properties": {
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/CaseRecord-Input"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "duration_ms": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Duration Ms",
+            "type": "integer"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ImportedFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ImportedSuite",
+        "type": "object"
+      },
       "JobSummary": {
         "additionalProperties": false,
         "properties": {
@@ -2430,6 +2872,16 @@
             "title": "Gates",
             "type": "array"
           },
+          "imported": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "jobs": {
             "items": {
               "$ref": "#/components/schemas/JobSummary"
@@ -2573,7 +3025,8 @@
               "schedule",
               "approval",
               "repro",
-              "submit"
+              "submit",
+              "import"
             ],
             "title": "Trigger",
             "type": "string"
@@ -3499,7 +3952,7 @@
           },
           "cases": {
             "items": {
-              "$ref": "#/components/schemas/CaseRecord"
+              "$ref": "#/components/schemas/CaseRecord-Output"
             },
             "title": "Cases",
             "type": "array"
@@ -4642,6 +5095,47 @@
           }
         },
         "summary": "Hooks"
+      }
+    },
+    "/imports/junit": {
+      "post": {
+        "description": "Add a CI job's JUnit results to an imported run (``hil import junit``), and close\nthe run when asked. Each suite becomes a job, each test case a case. Imported runs\nhave no station and no lab diagnosis.",
+        "operationId": "import_junit_imports_junit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Junit",
+        "x-hillab-action": "submit",
+        "x-hillab-scope": "submit"
       }
     },
     "/jobs/{job_id}": {

@@ -586,6 +586,35 @@ Body: `SubmitIn`
 
 Returns 201: `SubmitOut`.
 
+## Imported results
+
+### `POST /imports/junit`
+
+Add a CI job's JUnit results to an imported run (`hil import junit`), and close the run when asked. Each suite becomes a job, each test case a case. Imported runs have no station and no lab diagnosis.
+
+Scope: `submit`.
+
+Body: `ImportRequest`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `close` | boolean |  | `false` | Close the run and judge its gate afterwards |
+| `commit` | string |  |  | Commit SHA |
+| `event` | string |  |  | push, pr or manual; default: from the ref |
+| `labels` | object |  |  | Labels for every job |
+| `plan` | string | yes |  | The plan name the results go under (the run's project) |
+| `ref` | string |  |  | Branch or tag, e.g. refs/heads/main |
+| `repo` | string |  |  | Repo URL; required over TCP |
+| `run_id` | string |  |  | Import into this open run |
+| `run_key` | string |  |  | Import into the open run with this key (made if there is none) |
+| `source` | string |  |  | The JUnit file's name |
+| `suites` | list of ImportedSuite |  |  | The top-level test suites, each a job |
+| `target` | string |  |  | The board or target; needed with suites |
+| `test` | string |  |  | Every suite's test id; default: its name |
+| `variant` | string |  | `"ci"` | The variant name |
+
+Returns 201: `ImportOut`.
+
 ## Secrets
 
 ### `GET /secrets`
