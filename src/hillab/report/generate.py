@@ -323,6 +323,8 @@ class ReportBuilder:
         self.triage = TriageLinks(home.triage)
         self.links = self.triage.load()
         self._repos: dict[str | None, list[str | None]] | None = None
+        # a series' last runs are the same on every run page that shows one of its jobs
+        self._history: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
         self.copied: set[Path] = set()  # files/ this build links: the rest is pruned
         self.pages: set[Path] = set()  # runs/ and tests/ pages this build wrote
         self.cases = CasePages(self)  # the case pages (report/cases.py)
@@ -357,7 +359,11 @@ class ReportBuilder:
         variant: str | None,
         target: str | None,
     ) -> list[dict[str, Any]]:
-        """One job key's last runs in its project, oldest first."""
+        """One job key's last runs in its project, oldest first. Asked once per series in a
+        build: every run page with a job of the series shows the same strip."""
+        key = (project, kind, ident, variant, target)
+        if key in self._history:
+            return self._history[key]
         rows = self.index.history_jobs(
             kind=kind,
             test_id=ident,
@@ -367,7 +373,8 @@ class ReportBuilder:
             per_series=self.depth,
         )
         rows = [r for r in rows if r["variant"] == variant and r["target"] == target]
-        return list(reversed(rows[: self.depth]))
+        self._history[key] = list(reversed(rows[: self.depth]))
+        return self._history[key]
 
     def latest_record(self, run_id: str, job_id: str) -> TestRecord | None:
         attempts = sorted(
