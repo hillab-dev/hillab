@@ -617,6 +617,16 @@ class Config(BaseModel):
                 return repo_project(rc)
         return repo_project(RepoConfig(url=repo_url))
 
+    def report_url(self) -> str | None:
+        """Where the report is, for statuses, PR comments, chat and the dashboard: ``report.url``,
+        else the coordinator's own ``/report`` when it has a TCP listener and knows the URL
+        browsers reach it at (``auth.public_url``). None: nowhere known."""
+        if self.report.url:
+            return self.report.url
+        if self.api.listen and self.auth is not None and self.auth.public_url:
+            return self.auth.public_url.rstrip("/") + "/report"
+        return None
+
     def lab_allows(self, lab_id: str, project: str | None) -> bool:
         allowed = self.lab(lab_id).projects
         return project is None or allowed == "public" or project in allowed

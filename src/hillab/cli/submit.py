@@ -8,6 +8,7 @@ import os
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Mapping
 from pathlib import Path
@@ -63,6 +64,12 @@ class Coordinator:
         disposition = headers.get("Content-Disposition") or ""
         name = disposition.partition('filename="')[2].partition('"')[0]
         return Path(name).name or f"{fmt}-{run_id}", data
+
+    def report_archive(self, project: str | None = None, timeout: float = 600) -> bytes:
+        """The coordinator's static report as a gzipped tar (``GET /report.tar.gz``), one
+        project's with ``project``."""
+        query = f"?project={urllib.parse.quote(project, safe='')}" if project else ""
+        return self._send("GET", f"/report.tar.gz{query}", None, timeout)[0]
 
     def _send(
         self, method: str, path: str, body: dict[str, Any] | None, timeout: float

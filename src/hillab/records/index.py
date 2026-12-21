@@ -27,6 +27,7 @@ from sqlalchemy import (
     func,
     insert,
     select,
+    true,
 )
 from sqlalchemy.engine import Engine as SAEngine
 
@@ -326,8 +327,15 @@ class Index:
         with self.engine.connect() as c:
             return [dict(r._mapping) for r in c.execute(q)]
 
-    def artifact_sizes(self, build_id: str, target: str, limit: int = 50) -> list[dict[str, Any]]:
-        """ROM/RAM per run for one build target, oldest first."""
+    def artifact_sizes(
+        self,
+        build_id: str,
+        target: str,
+        limit: int = 50,
+        repos: Iterable[str | None] | None = None,
+    ) -> list[dict[str, Any]]:
+        """ROM/RAM per run for one build target, oldest first. ``repos``: those repos' runs
+        only (None in it: runs with no repo); None: every run."""
         q = (
             select(
                 measurement_t.c.run_id,
@@ -347,6 +355,7 @@ class Index:
                     measurement_t.c.phase == "build",
                     measurement_t.c.name.in_(["rom_bytes", "ram_bytes"]),
                     job_t.c.status == "passed",
+                    true() if repos is None else repo_in(run_t.c.repo, repos),
                 )
             )
             .order_by(measurement_t.c.run_id.desc())
@@ -408,8 +417,11 @@ class Index:
         with self.engine.connect() as c:
             return [dict(r._mapping) for r in c.execute(q)]
 
-    def recent_attempts(self, limit: int = 2000) -> list[dict[str, Any]]:
-        """The newest attempts (by run), with their job's kind, for the timeline."""
+    def recent_attempts(
+        self, limit: int = 2000, repos: Iterable[str | None] | None = None
+    ) -> list[dict[str, Any]]:
+        """The newest attempts (by run), with their job's kind, for the timeline. ``repos``:
+        those repos' runs only; None: every run."""
         q = (
             select(attempt_t, job_t.c.kind, job_t.c.variant_kind, job_t.c.build_id)
             .select_from(attempt_t.outerjoin(job_t, job_t.c.id == attempt_t.c.job_id))
@@ -417,6 +429,10 @@ class Index:
             .order_by(attempt_t.c.run_id.desc(), attempt_t.c.job_id, attempt_t.c.n)
             .limit(limit)
         )
+        if repos is not None:
+            q = q.where(
+                attempt_t.c.run_id.in_(select(run_t.c.id).where(repo_in(run_t.c.repo, repos)))
+            )
         with self.engine.connect() as c:
             return [dict(r._mapping) for r in c.execute(q)]
 

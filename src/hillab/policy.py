@@ -160,6 +160,15 @@ def restricted(p: Principal) -> bool:
     return not p.local and (p.labs is not None or p.projects is not None)
 
 
+def reads_everything(p: Principal) -> bool:
+    """May it read every project's runs and every lab's stations, a local directory's runs
+    too? What the whole static report shows: the Unix socket, an admin, or a token with the
+    read scope and no list of labs or projects."""
+    if p.kind == "person":
+        return "admin" in p.roles
+    return p.local or (scope_allows(p, "read") and not restricted(p))
+
+
 # ------------------------------------------------------------------ people's roles
 def is_admin(p: Principal | Actor) -> bool:
     """The Unix socket, or a person in ``auth.admins``."""

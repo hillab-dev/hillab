@@ -34,7 +34,7 @@
 {% for j in jobs %}<tr>
 <td>{% if j.page %}<a href="../{{ j.page }}">{{ j.label }}</a>{% else %}{{ j.label }}{% endif %}<div class="muted mono">{{ j.job_id }}</div></td>
 <td>{{ status(j.status) }}</td>
-<td>{% if j.station_page %}<a href="../{{ j.station_page }}">{{ j.station_id }}</a>{% else %}<span class="muted">{{ j.variant_kind or 'build' }}</span>{% endif %}<div class="muted">{{ j.target or '' }}</div></td>
+<td>{% if j.station_page %}<a href="../{{ j.station_page }}">{{ j.station_id }}</a>{% elif j.station_id %}{{ j.station_id }}{% else %}<span class="muted">{{ j.variant_kind or 'build' }}</span>{% endif %}<div class="muted">{{ j.target or '' }}</div></td>
 <td>{{ strip(j.history, '../') }}</td>
 <td>{% if j.novelty %}<span class="chip">{{ j.novelty }}</span>{% endif %}{% if j.muted %}<span class="chip">muted: {{ j.muted }}</span>{% endif %}{% if j.flaky %}{{ flaky() }}{% endif %}{% if j.retried_pass %}<span class="chip">passed on retry</span>{% endif %}{% if j.marginal %}<span class="chip">marginal</span>{% endif %}{% if j.attempts > 1 %}<span class="chip">{{ j.attempts }} attempts</span>{% endif %}
 {% for d in j.diagnoses %}<span class="diag">{{ d }}</span>{% endfor %}{% if j.known %}<div><a href="{{ j.known.url }}">known issue: {{ j.known.note or j.known.key }}</a></div>{% endif %}{% if j.reason and j.status != 'passed' %}<div class="muted">{{ j.reason }}</div>{% endif %}</td>

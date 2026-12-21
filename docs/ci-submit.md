@@ -226,6 +226,49 @@ the counts match the job's result. Builds are left out. When a build fails, its 
 `skipped` and say why. Each suite's `<properties>` carry the run and job ids, the station, the
 commit, the number of attempts, and whether the job was flaky or muted.
 
+## Publish the report {#publish-the-report}
+
+The coordinator keeps an HTML report of every run, with each test's history, logs and
+attachments. A workflow can download one project's report and publish it with GitHub Pages, so
+people without access to the coordinator can read it. It needs a token with the `read` scope,
+limited to the project:
+
+```sh
+hil token create gh-pages --scope read --project fw-app
+```
+
+Store it as the secret `HILLAB_REPORT_TOKEN`, and under **Settings > Pages** choose
+**GitHub Actions** as the source. This job runs after the `hil` job, whether it passed or not:
+
+```yaml
+  report:
+    needs: hil
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: astral-sh/setup-uv@v5
+      - run: uvx hillab report --url "$HILLAB_URL" --project fw-app --out site
+        env:
+          HILLAB_URL: ${{ vars.HILLAB_URL }}
+          HILLAB_TOKEN: ${{ secrets.HILLAB_REPORT_TOKEN }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+```
+
+Anything on GitHub Pages is public unless your plan offers private Pages, and the report
+includes your tests' logs ([publishing the report](operating.md#publish-the-report)). To keep it
+inside GitHub instead, replace the last two steps with `actions/upload-artifact` and
+`path: site`: the artifact is a zip that opens from disk.
+
 ## Choosing what to run
 
 With no options, `hil submit` submits the commit the CI job is building:

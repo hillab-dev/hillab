@@ -50,7 +50,7 @@ def repo_config(config: Config, run: RunRecord) -> RepoConfig | None:
 
 
 def run_link(config: Config, run: RunRecord) -> str | None:
-    base = config.report.url
+    base = config.report_url()
     return f"{base.rstrip('/')}/runs/{run.run_id}.html" if base else None
 
 

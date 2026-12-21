@@ -5135,6 +5135,53 @@
         ]
       }
     },
+    "/report.tar.gz": {
+      "get": {
+        "description": "The static report as a gzipped tar of its folder, to publish elsewhere. Without\n``project``: the whole report, for a caller that may read every project and lab. With\nit: that project's runs only (no stations or equipment pages), built on demand, for\nany caller that may read the project.",
+        "operationId": "report_archive_report_tar_gz_get",
+        "parameters": [
+          {
+            "description": "That project's runs only",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "That project's runs only",
+              "title": "Project"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/gzip": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report Archive",
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
+      }
+    },
     "/runs": {
       "get": {
         "description": "Recent runs, newest first (those the token sees). ``project``: a policy project's\nruns (its repos'), not a plan's name.",

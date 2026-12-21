@@ -168,7 +168,7 @@ How many jobs of each kind the daemon runs at once, per run.
 | `auto` | `true` | Regenerate the report after every run |
 | `out` | `<home>/report` | Where the report is written |
 | `history` | `20` | Runs shown on each test's page |
-| `url` | none | Where the report is served. Statuses, PR comments, chat messages and the dashboard link to it |
+| `url` | none | Where the report is served. Statuses, PR comments, chat messages and the dashboard link to it. Unset: the coordinator's own `/report` under `auth.public_url`, when `api.listen` is on and `auth.public_url` is set |
 
 ### `dashboard`
 

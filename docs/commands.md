@@ -24,7 +24,8 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | `hil status [run-id]` | Shows the queue, stations and recent runs, or one run |
 | `hil logs <job-id> [-f]` | Shows a job's console and runner logs |
 | `hil repro <job-id> [--station S]` | Rebuilds a job's commit, reruns it on the same station, and compares the outcome, toolchain and environment |
-| `hil report [--out DIR]` | Generates the static HTML report |
+| `hil report [--out DIR] [--project P]` | Generates the static HTML report, or a report of one project's runs only |
+| `hil report --url URL [--project P] [--out DIR]` | Downloads the HTML report from a coordinator into `DIR` (default `./report`), to publish elsewhere. See [publishing the report](operating.md#publish-the-report) |
 | `hil report --format junit [--run R] [--out DIR] [--url URL]` | Writes one run's results as JUnit XML for CI, from this machine's results or a coordinator's. See [JUnit XML for CI](ci-submit.md#junit) |
 
 ## Read results

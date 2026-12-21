@@ -59,7 +59,9 @@ def router(daemon: Any) -> APIRouter:
 
     def page(name: str, station: str | None = None, equipment: str | None = None) -> HTMLResponse:
         config = getattr(daemon, "config", None)
-        report = getattr(getattr(config, "report", None), "url", None)
+        link = getattr(config, "report_url", None)  # report.url, or the coordinator's /report
+        report = link() if callable(link) else None
+        report = report if isinstance(report, str) else None
         from hillab import plugins
 
         login = any(p.name == "auth" for p in plugins.active(config)) if config else False

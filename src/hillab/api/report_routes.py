@@ -1,0 +1,173 @@
+"""The static report over HTTP, on the TCP listener only: ``GET /report/...`` serves the folder
+``report.auto`` builds, and ``GET /report.tar.gz`` sends a report as an archive (what
+``hillab report --url`` unpacks), one project's with ``?project=``, built on demand.
+
+The whole report shows every project and lab, so only a caller that may read all of them gets
+it: the Unix socket's user, an admin, or a token with the read scope and no list of labs or
+projects. One project's archive follows the ordinary read rule for that project.
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import tarfile
+import tempfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse, RedirectResponse
+from starlette.background import BackgroundTask
+
+from hillab import policy
+from hillab.principal import Principal
+
+# The report's own pages: its stylesheet and logo from the same folder, fonts embedded, one
+# inline script (the charts' hover). Nothing else, and never in a frame.
+PAGE_CSP = (
+    "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; "
+    "img-src 'self' data:; font-src data:; frame-ancestors 'none'; base-uri 'none'; "
+    "form-action 'none'"
+)
+# A file a test wrote (under files/): never run on the coordinator's origin
+FILE_CSP = "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'"
+PAGE_TYPES = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+}
+IMAGES = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
+# shown in the browser as text: logs, traces, scripts, records
+TEXT = {".log", ".txt", ".csv", ".sh", ".json", ".xml", ".yaml", ".yml", ".md", ".ini", ".cfg"}
+
+
+def _out(daemon: Any) -> Path:
+    from hillab.report.generate import default_out
+
+    return default_out(daemon.home, daemon.config)
+
+
+def _headers(rel: str, path: Path) -> tuple[str, dict[str, str], str | None]:
+    """A served file's content type, headers and download name (None: shown inline)."""
+    suffix = path.suffix.lower()
+    headers = {"X-Content-Type-Options": "nosniff", "Cache-Control": "no-cache"}
+    if not rel.startswith("files/"):
+        headers["Content-Security-Policy"] = PAGE_CSP
+        headers["Referrer-Policy"] = "same-origin"
+        return PAGE_TYPES.get(suffix, "application/octet-stream"), headers, None
+    headers["Content-Security-Policy"] = FILE_CSP
+    if suffix in IMAGES:
+        return IMAGES[suffix], headers, None
+    if suffix in TEXT:
+        return "text/plain; charset=utf-8", headers, None
+    return "application/octet-stream", headers, path.name
+
+
+def _archive(folder: Path, dest: Path) -> None:
+    """``folder``'s files as a gzipped tar at ``dest``, paths relative to it. Regular files
+    only; one removed while it's read (the report rebuilt meanwhile) is left out."""
+    with tarfile.open(dest, "w:gz") as tar:
+        for path in sorted(folder.rglob("*")):
+            if path.is_symlink() or not path.is_file() or path.name.endswith(".tmp"):
+                continue
+            try:
+                tar.add(path, arcname=path.relative_to(folder).as_posix(), recursive=False)
+            except FileNotFoundError:
+                continue
+
+
+def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool) -> APIRouter:
+    """The routes; ``need(action)`` is the dependency every route declares its action with.
+    On the Unix socket none: the report is a folder on this machine."""
+    r = APIRouter()
+    if not tcp:
+        return r
+    read = Depends(need("read"))
+
+    def whole(p: Principal) -> None:
+        if not policy.reads_everything(p):
+            raise HTTPException(
+                403,
+                f"the report shows every project and lab, and {p.kind} {p.name!r} may read "
+                "only some of them: download one project's report instead "
+                "(GET /report.tar.gz?project=NAME)",
+            )
+
+    @r.get("/report", include_in_schema=False)
+    def report_root(p: Principal = read) -> RedirectResponse:
+        whole(p)
+        # relative: right behind a proxy that serves the coordinator under a path too
+        return RedirectResponse("report/", status_code=307)
+
+    @r.get("/report/{path:path}", include_in_schema=False)
+    def report_file(path: str, p: Principal = read) -> FileResponse:
+        whole(p)
+        root = _out(daemon)
+        if not (root / "index.html").is_file():
+            raise HTTPException(404, "no report yet: run `hillab report` or set report.auto")
+        root = root.resolve()
+        target = (root / path).resolve()
+        if not target.is_relative_to(root):
+            raise HTTPException(404, "not found")
+        if target.is_dir():
+            target = target / "index.html"  # a folder's index page; never a listing
+        if not target.is_file():
+            raise HTTPException(404, "not found")
+        rel = target.relative_to(root).as_posix()
+        media, headers, download = _headers(rel, target)
+        return FileResponse(target, media_type=media, headers=headers, filename=download)
+
+    @r.get(
+        "/report.tar.gz",
+        response_class=FileResponse,
+        responses={200: {"content": {"application/gzip": {}}}},
+    )
+    def report_archive(
+        project: str | None = Query(None, description="That project's runs only"),
+        p: Principal = read,
+    ) -> FileResponse:
+        """The static report as a gzipped tar of its folder, to publish elsewhere. Without
+        ``project``: the whole report, for a caller that may read every project and lab. With
+        it: that project's runs only (no stations or equipment pages), built on demand, for
+        any caller that may read the project."""
+        from hillab.report.generate import generate
+
+        if project is None:
+            whole(p)
+        elif not policy.may(p, "read", project=project, config=daemon.config):
+            raise HTTPException(403, f"{p.kind} {p.name!r} may not read project {project!r}")
+        work = Path(tempfile.mkdtemp(prefix="hillab-report-"))
+        try:
+            folder = _out(daemon)
+            if project is not None or not (folder / "index.html").is_file():
+                if getattr(daemon, "index", None) is None:
+                    raise HTTPException(503, "the daemon's index isn't open")
+                folder = work / "report"
+                generate(daemon.home, daemon.index, daemon.config, out=folder, project=project)
+            _archive(folder, work / "report.tar.gz")
+        except BaseException:
+            shutil.rmtree(work, ignore_errors=True)
+            raise
+        name = (
+            f"hillab-report-{re.sub(r'[^A-Za-z0-9._-]+', '_', project)}.tar.gz"
+            if project
+            else "hillab-report.tar.gz"
+        )
+        return FileResponse(
+            work / "report.tar.gz",
+            media_type="application/gzip",
+            filename=name,
+            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "no-store"},
+            background=BackgroundTask(shutil.rmtree, work, ignore_errors=True),
+        )
+
+    return r

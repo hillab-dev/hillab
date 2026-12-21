@@ -218,20 +218,14 @@ Any proxy works if it passes the `Host` and `X-Forwarded-For` headers, doesn't b
 (run events are long polls of up to 30 s, and `/events` is a stream), and upgrades WebSockets,
 which agents' and workers' tunnels and lease consoles use.
 
-The static report can share the name under a path the API doesn't use, such as `/report/`, if
-the proxy can read its directory (`report.out`, by default `<home>/report`). With Caddy, which
-gets and renews the certificate itself:
+The coordinator serves the static report itself at `/report`, behind the same tokens and
+logins as the API, so the proxy needs nothing extra for it. With Caddy, which gets and renews
+the certificate itself:
 
 ```
 # Caddyfile
 ci.example.com {
-    handle_path /report/* {
-        root * /var/lib/hillab/report     # <home>/report
-        file_server
-    }
-    handle {
-        reverse_proxy 127.0.0.1:8470
-    }
+    reverse_proxy 127.0.0.1:8470
 }
 ```
 
@@ -243,9 +237,6 @@ server {
     server_name ci.example.com;
     ssl_certificate     /etc/ssl/ci.example.com.crt;
     ssl_certificate_key /etc/ssl/ci.example.com.key;
-    location /report/ {
-        alias /var/lib/hillab/report/;
-    }
     location / {
         proxy_pass http://127.0.0.1:8470;
         proxy_http_version 1.1;
@@ -264,6 +255,7 @@ Then point everything at the proxy's address, `https://ci.example.com`:
 
 * `auth.public_url: https://ci.example.com`, if people [log in](identity.md).
 * `report.url: https://ci.example.com/report`, so statuses and messages link to the report.
+  With `auth.public_url` set you can leave it out: they link there already.
 * `hil submit --url`, `hil mcp --url`, and agents' and workers' `--coordinator`. Agents
   and workers on a private network can also keep using the plain listener.
 

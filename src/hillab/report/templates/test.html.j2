@@ -17,7 +17,7 @@
   </div>
   <div class="muted">Last {{ sm.runs }} {% if sm.emulated %}native {% endif %}runs{% if sm.other %}; {{ sm.other }} not decided (skipped, waiting or running){% endif %}.</div>
   {% if sm.emulated %}{% set em = sm.emulated %}<div class="muted">Plus {{ em.runs }} emulated run{{ 's' if em.runs != 1 }}, kept out of the figures above: {{ em.passed }} passed{% if em.failed %}, {{ em.failed }} failed{% endif %}{% if em.retried %}, {{ em.retried }} retried{% endif %}{% if em.median %}, median pass {{ em.median }}{% endif %}.</div>{% endif %}
-  {% if sm.stations %}<div>{% for st in sm.stations %}<span class="chip"><a href="../stations/{{ slug(st.id) }}.html">{{ st.id }}</a>: {{ st.attempts }} attempts, {{ st.passed }} passed{% if st.failed %}, {{ st.failed }} failed{% endif %}{% if st.broken %}, {{ st.broken }} broken{% endif %}{% if st.median %}, median {{ st.median }}{% endif %}</span>{% endfor %}</div>{% endif %}
+  {% if sm.stations %}<div>{% for st in sm.stations %}<span class="chip">{% if lab_pages %}<a href="../stations/{{ slug(st.id) }}.html">{{ st.id }}</a>{% else %}{{ st.id }}{% endif %}: {{ st.attempts }} attempts, {{ st.passed }} passed{% if st.failed %}, {{ st.failed }} failed{% endif %}{% if st.broken %}, {{ st.broken }} broken{% endif %}{% if st.median %}, median {{ st.median }}{% endif %}</span>{% endfor %}</div>{% endif %}
   {% if flaky_note %}<div>{{ flaky() }} <span class="muted">{{ flaky_note }}</span></div>{% endif %}
   {% if sm.flaky_cases %}<div><span class="muted">Flaky cases:</span> {% for c in sm.flaky_cases[:10] %}<span class="chip mono">{{ c.case }} ({{ c.flaky }})</span>{% endfor %}{% if sm.flaky_cases|length > 10 %}<span class="muted">+{{ sm.flaky_cases|length - 10 }}</span>{% endif %}</div>{% endif %}
   {% if labels %}<div>{% for k, v in labels.items() %}<span class="chip">{{ k }}: {{ v }}</span>{% endfor %}</div>{% endif %}
@@ -38,7 +38,7 @@
   {% if latest.flaky %}<div>{{ flaky() }} <span class="muted">Also {{ 'failed' if latest.status == 'passed' else 'passed' }} on this commit: {% for e in latest.flaky_evidence %}{% if e.startswith('attempt') %}{{ e }}{% else %}<a class="mono" href="../runs/{{ e }}.html">{{ e[-8:] }}</a>{% endif %}{{ ', ' if not loop.last }}{% endfor %}.</span></div>{% endif %}
   {% if latest.flaky_cases %}<div><span class="muted">Flaky cases:</span> {% for c in latest.flaky_cases %}<span class="chip mono">{{ c }}</span>{% endfor %}</div>{% endif %}
   {% if latest.message %}<pre class="evidence">{{ latest.message }}</pre>{% endif %}
-  {% if repro %}<div class="muted">Reproduce: <span class="mono">{{ repro }}</span></div>{% endif %}
+  {% if repro %}<div class="muted">Reproduce: <a class="mono" href="{{ repro }}">repro.sh</a></div>{% endif %}
 </div>
 {% if latest.diagnoses %}<h2>Diagnoses</h2><div class="card"><table><tr><th>Code</th><th>Kind</th><th>Phase</th><th>Message</th></tr>
 {% for d in latest.diagnoses %}<tr><td><span class="diag">{{ d.code }}</span></td><td>{{ d.kind }}{% if d.scope %} <span class="muted">({{ d.scope }})</span>{% endif %}</td><td>{{ d.phase or '' }}</td><td><pre>{{ d.message }}</pre></td></tr>{% endfor %}</table></div>{% endif %}

@@ -540,6 +540,20 @@ Scope: `read`.
 
 Returns 200: `TimelineOut`.
 
+## Report
+
+### `GET /report.tar.gz`
+
+The static report as a gzipped tar of its folder, to publish elsewhere. Without `project`: the whole report, for a caller that may read every project and lab. With it: that project's runs only (no stations or equipment pages), built on demand, for any caller that may read the project.
+
+Scope: `read`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `project` | query | string |  |  |
+
+Returns 200: a file.
+
 ## Decisions
 
 ### `POST /approvals`
