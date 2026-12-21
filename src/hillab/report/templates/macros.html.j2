@@ -1,25 +1,26 @@
-{# Shared equipment's state in Floor tape (DESIGN.md): orange suspect, red/white stripes
-   quarantined, black/white stripes drained, each with its glyph and word; ready is a plain word #}
-{% macro eqstate(state) -%}
-{%- set paths = {
-  "suspect": '<circle cx="6.75" cy="6.75" r="4.25"/><path d="M10 10l4.5 4.5"/>',
-  "quarantined": '<path d="M1.5 4.5h13v7h-13z"/><path d="M5.5 4.5l-3 7M10 4.5l-3 7M14.5 4.5l-3 7"/>',
-  "drained": '<circle cx="8" cy="8" r="6"/><path d="M4.5 8h7"/>'} -%}
-{%- if state in paths -%}
-<span class="tape tape-{{ state }}"><span><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">{{ paths[state]|safe }}</g></svg>{{ state }}</span></span>
-{%- else -%}<span class="tape tape-plain">{{ state }}</span>{%- endif -%}
+{# Floor tape (DESIGN.md), as on the dashboard: a status is its tape, glyph and word #}
+{% macro status(s) %}<span class="tag t-{{ s }}">{{ glyph(s) }}{{ s }}</span>{% endmacro %}
+{# A status as its glyph alone, where the word is in the column or the title #}
+{% macro mark(s) %}<span class="tag bare t-{{ s }}" role="img" aria-label="{{ s }}" title="{{ s }}">{{ glyph(s) }}</span>{% endmacro %}
+{# A station's or a piece of shared equipment's state: ready is a plain word; suspect is
+   orange tape; quarantined and drained are keep-out stripes #}
+{% macro state(s) -%}
+{%- if s in ("quarantined", "drained") -%}<span class="tag t-{{ s }}"><span>{{ glyph(s) }}{{ s }}</span></span>
+{%- elif s in ("suspect", "held", "restoring") -%}<span class="tag t-{{ s }}">{{ glyph(s) }}{{ s }}</span>
+{%- else -%}<span class="tag t-plain">{{ s }}</span>{%- endif -%}
 {%- endmacro %}
-{% macro status(s) %}<span class="st st-{{ s }}">{{ s }}</span>{% endmacro %}
+{# flaky: red outline, never a fill (it isn't a failure of this run) #}
+{% macro flaky(text="flaky") %}<span class="tag t-flaky">{{ glyph("flaky") }}{{ text }}</span>{% endmacro %}
 {% macro strip(items, root) %}<span class="strip" aria-label="history, oldest to newest">{% for h in items %}<a class="s-{{ h.status }}" href="{{ root }}runs/{{ h.run_id }}.html" title="{{ h.status }} · {{ h.run_id }} · {{ (h.commit or '')[:10] }}"></a>{% endfor %}</span>{% endmacro %}
 {% macro line_chart(c) %}
 <div class="chart" data-points='{{ c.points_json }}'>
   <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="{{ c.title }}">
-    {% for g in c.grid %}<line x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ g.y }}" y2="{{ g.y }}" stroke="var(--grid)" stroke-width="1"/>
-    <text x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end" font-size="11" fill="var(--text-secondary)">{{ g.label }}</text>{% endfor %}
-    <polyline points="{{ c.polyline }}" fill="none" stroke="var(--series-1)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-    {% for p in c.points %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="4" fill="var(--series-1)" stroke="var(--surface-1)" stroke-width="2"/>{% endfor %}
-    <line class="hair" x1="0" x2="0" y1="{{ c.top }}" y2="{{ c.h - c.bottom }}" stroke="var(--text-secondary)" stroke-width="1" style="display:none"/>
-    {% if c.points %}<text x="{{ c.points[-1].x }}" y="{{ c.points[-1].y - 9 }}" text-anchor="end" font-size="11" fill="var(--text-primary)">{{ c.points[-1].label }}</text>{% endif %}
+    {% for g in c.grid %}<line class="grid" x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
+    <text x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor %}
+    <polyline class="line" points="{{ c.polyline }}"/>
+    {% for p in c.points %}<rect class="dot" x="{{ p.x - 4 }}" y="{{ p.y - 4 }}" width="8" height="8"/>{% endfor %}
+    <line class="hair" x1="0" x2="0" y1="{{ c.top }}" y2="{{ c.h - c.bottom }}" visibility="hidden"/>
+    {% if c.points %}<text class="last" x="{{ c.points[-1].x }}" y="{{ c.points[-1].y - 9 }}" text-anchor="end">{{ c.points[-1].label }}</text>{% endif %}
   </svg>
   <div class="tip"></div>
 </div>
@@ -28,14 +29,14 @@
 {% macro trace_chart(c) %}
 <div class="chart">
   <svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="{{ c.title }}: {{ c.summary }}">
-    {% for g in c.grid %}<line x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ g.y }}" y2="{{ g.y }}" stroke="var(--grid)" stroke-width="1"/>
-    <text x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end" font-size="11" fill="var(--text-secondary)">{{ g.label }}</text>{% endfor %}
-    <polygon points="{{ c.band }}" fill="var(--series-1)" fill-opacity="0.25" stroke="none"/>
-    <polyline points="{{ c.mean }}" fill="none" stroke="var(--series-1)" stroke-width="1.5" stroke-linejoin="round"/>
-    {% for r in c.refs %}<line x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ r.y }}" y2="{{ r.y }}" stroke="var(--{{ 'critical' if r.kind == 'limit' else 'warning' }})" stroke-width="1.5" stroke-dasharray="5 4"/>
-    {% if r.kind == 'limit' %}<text x="{{ c.w - c.right - 4 }}" y="{{ r.y - 4 }}" text-anchor="end" font-size="11" fill="var(--critical)">{{ r.label }}</text>{% else %}<text x="{{ c.left + 4 }}" y="{{ r.y - 4 }}" font-size="11" fill="var(--warning)">{{ r.label }}</text>{% endif %}{% endfor %}
-    <text x="{{ c.left }}" y="{{ c.h - 6 }}" font-size="11" fill="var(--text-secondary)">0 s</text>
-    <text x="{{ c.w - c.right }}" y="{{ c.h - 6 }}" text-anchor="end" font-size="11" fill="var(--text-secondary)">{{ c.duration }}</text>
+    {% for g in c.grid %}<line class="grid" x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
+    <text x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor %}
+    <polygon class="band" points="{{ c.band }}"/>
+    <polyline class="mean" points="{{ c.mean }}"/>
+    {% for r in c.refs %}<line class="ref{{ '' if r.kind == 'limit' else ' marginal' }}" x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ r.y }}" y2="{{ r.y }}"/>
+    {% if r.kind == 'limit' %}<text class="ref-label" x="{{ c.w - c.right - 4 }}" y="{{ r.y - 4 }}" text-anchor="end">{{ r.label }}</text>{% else %}<text x="{{ c.left + 4 }}" y="{{ r.y - 4 }}">{{ r.label }}</text>{% endif %}{% endfor %}
+    <text x="{{ c.left }}" y="{{ c.h - 6 }}">0 s</text>
+    <text x="{{ c.w - c.right }}" y="{{ c.h - 6 }}" text-anchor="end">{{ c.duration }}</text>
   </svg>
   <div class="muted">{{ c.summary }} · <a href="{{ c.href }}">{{ c.href.split('/')[-1] }}</a></div>
 </div>

@@ -1,10 +1,10 @@
-{% extends "base.html.j2" %}
+{% extends "base.html.j2" %}{% from "macros.html.j2" import state %}
 {% block body %}
-<h1>Station {{ s.id }}</h1>
-{% if s.on_hold %}<p class="on-hold"><b>On hold</b> behind <a href="{{ root }}{{ s.on_hold.page }}" class="mono">{{ s.on_hold.id }}</a>, {{ s.on_hold.state }}: it takes no jobs until that equipment is back.</p>{% endif %}
-<div class="card counts"><div><b>{{ s.state }}</b><span class="muted">state</span></div><div><b>{{ '%.2f'|format(s.health) }}</b><span class="muted">health</span></div><div><b>{{ s.jobs_seen }}</b><span class="muted">jobs</span></div></div>
+<h1>Station <span class="mono">{{ s.id }}</span>{{ state(s.state) }}</h1>
+{% if s.on_hold %}<p><b>On hold</b> behind <a href="{{ root }}{{ s.on_hold.page }}" class="mono">{{ s.on_hold.id }}</a>, {{ s.on_hold.state }}: it takes no jobs until that equipment is back.</p>{% endif %}
+<div class="card counts"><div><b>{{ '%.2f'|format(s.health) }}</b><span class="muted">health</span></div><div><b>{{ s.jobs_seen }}</b><span class="muted">jobs</span></div></div>
 <h2>Events</h2>
 <div class="card"><table><tr><th>When</th><th>Event</th><th>Job</th><th>Detail</th></tr>
-{% for e in events %}<tr><td class="muted">{{ e.at }}</td><td class="mono">{{ e.kind }}</td><td class="mono">{{ e.job_id or '' }}</td><td>{{ e.detail or '' }}</td></tr>{% endfor %}
+{% for e in events %}<tr><td class="muted">{{ e.at }}</td><td class="mono">{{ e.kind }}</td><td class="mono">{{ e.job_id or '' }}</td><td>{{ e.detail or '' }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No events.</td></tr>{% endfor %}
 </table></div>
 {% endblock %}

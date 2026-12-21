@@ -1,6 +1,7 @@
 /* HIL Lab design tokens: the CSS form of DESIGN.md. Keep the two in step.
    Fonts are self-hosted (design/fonts, SIL OFL 1.1); nothing is fetched from a CDN.
-   The static report inlines this file so it stays a self-contained, offline artifact. */
+   The static report embeds this file, fonts included, in the one stylesheet its pages share, so
+   a report folder stays self-contained and works offline. */
 
 @font-face { font-family: "Archivo"; font-style: normal; font-weight: 100 900; font-stretch: 62% 125%; font-display: swap;
   src: url("fonts/archivo-latin.woff2") format("woff2");

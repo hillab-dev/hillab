@@ -229,15 +229,12 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
 
     @r.get("/auth/static/{path:path}", include_in_schema=False)
     def static(path: str) -> Response:
-        """The login pages' files: their own styles, then the design files they share with the
-        dashboard (its copy of design/, which a test keeps the same)."""
+        """The login pages' files: their own styles, then the dashboard's (which they build
+        on), then DESIGN.md's tokens, fonts and logo."""
+        from hillab.integrations.dashboard.routes import DESIGN, static_file
         from hillab.integrations.dashboard.routes import STATIC as DASHBOARD
-        from hillab.integrations.dashboard.routes import static_file
 
-        own = (STATIC / path).resolve()
-        if own.is_relative_to(STATIC.resolve()) and own.is_file():
-            return static_file(STATIC, path)
-        return static_file(DASHBOARD, path)
+        return static_file(path, STATIC, DASHBOARD, DESIGN)
 
     # -------------------------------------------------------------- web login
     @r.get("/", response_model=None)

@@ -269,8 +269,8 @@ def test_the_coordinators_own_pieces_reach_the_report(home, hub_lab, tmp_path):
     listing = (out / "equipment.html").read_text()
     assert PORT_A in listing  # ready, and known from the inventory alone
     page = (out / "equipment" / f"{slug(HUB)}.html").read_text()
-    assert A in page and B in page and "tape-drained" in page
-    assert f"hillab lab undrain {HUB}" in page  # what to do about it
+    assert A in page and B in page and "t-drained" in page
+    assert f"hil lab undrain {HUB}" in page  # what to do about it
     assert f"{slug(PORT_A)}.html" in page  # the ports behind the hub, linked
     # the station's own pages say it's on hold, and behind what
     station = (out / "stations" / f"{slug(A)}.html").read_text()

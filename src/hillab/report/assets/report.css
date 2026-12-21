@@ -1,0 +1,158 @@
+/* The static report in Floor tape (DESIGN.md). tokens.css comes first in assets/report.css,
+   its fonts embedded, so a report folder opens from disk with nothing fetched. Nothing here
+   picks a colour of its own: status is tape (glyph + word), aisle yellow is only where you
+   move, charts are drawn in ink. */
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: var(--text-body); font-variant-numeric: tabular-nums; }
+::selection { background: var(--aisle); color: var(--on-aisle); }
+a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { background: var(--aisle); color: var(--on-aisle); }
+:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+svg.g { width: 16px; height: 16px; flex: none; }
+.mono { font: var(--text-mono); }
+.muted { color: var(--ink-muted); }
+pre { font: var(--text-mono); white-space: pre-wrap; word-break: break-word; margin: var(--space-xs) 0; }
+pre.evidence { background: var(--surface-sunk); padding: var(--space-sm) var(--space-md); }
+
+/* Header: the aisle-yellow field, ink wordmark, the current section underlined in ink */
+.site-header { background: var(--header-bg); color: var(--header-ink); display: flex; align-items: stretch; flex-wrap: wrap;
+  gap: 0 var(--space-2xl); padding: 0 var(--space-xl); min-height: 56px; }
+.site-header .brand { display: flex; align-items: center; text-decoration: none; }
+.site-header .brand:hover { background: transparent; }
+.site-header .wordmark { height: 20px; width: auto; aspect-ratio: 4335 / 736; display: block; }
+.site-header nav { display: flex; overflow-x: auto; }
+.site-header nav a { display: flex; align-items: center; padding: 5px var(--space-lg) 0; font: 700 14px/1 var(--font-display); font-stretch: var(--display-stretch);
+  text-decoration: none; border-bottom: var(--tape) solid transparent; white-space: nowrap; min-height: 56px; }
+.site-header nav a:hover { background: transparent; color: inherit; border-bottom-color: currentColor; }
+.site-header nav a[aria-current] { border-bottom-color: currentColor; }
+.site-header .meta { margin-left: auto; display: flex; align-items: center; font: var(--text-label); white-space: nowrap; }
+
+main { max-width: 1320px; margin: 0 auto; padding: var(--space-2xl) var(--space-xl) var(--space-3xl); }
+h1 { font: var(--text-display); font-stretch: var(--display-stretch); letter-spacing: -0.01em; margin: 0 0 var(--space-lg);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
+h1 .mono { font: 400 26px/1.2 var(--font-mono); }
+h2 { font: var(--text-headline); font-stretch: var(--display-stretch); margin: var(--space-3xl) 0 var(--space-md);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
+h2 .muted, h2 .mono { font: var(--text-label); }
+p { margin: 0 0 var(--space-md); max-width: 72ch; }
+
+/* A block of facts or a table: surface, hairline frame, square */
+.card { background: var(--surface); border: var(--hairline) solid var(--rule); padding: var(--space-md) var(--space-lg); margin-bottom: var(--space-lg); overflow-x: auto; }
+.card > table { margin: calc(-1 * var(--space-md)) calc(-1 * var(--space-lg)); width: calc(100% + 2 * var(--space-lg)); }
+.card > div + div { margin-top: var(--space-sm); }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-lg); }
+.grid2 .card { margin-bottom: 0; }
+.grid2.charts { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); margin-top: var(--space-md); }
+.try { white-space: nowrap; display: flex; align-items: center; gap: 4px; }
+
+/* Tables: hairline rows, an ink rule under the heads */
+table { border-collapse: collapse; width: 100%; background: var(--surface); }
+th, td { text-align: left; padding: var(--space-sm) var(--space-md); border-bottom: var(--hairline) solid var(--rule); vertical-align: top; }
+th { font: 700 13px/1.3 var(--font-text); color: var(--ink); border-bottom: var(--outline) solid var(--ink); white-space: nowrap; }
+tr:last-child > td { border-bottom: 0; }
+tr:hover > td { background: var(--aisle-soft); }
+td.num, th.num { text-align: right; }
+table.points { width: auto; margin: var(--space-xs) 0 var(--space-sm); background: transparent; }
+table.points th, table.points td { padding: 2px var(--space-md) 2px 0; font-size: 13px; }
+table.points th { border-bottom-width: var(--hairline); }
+table.points tr:hover > td { background: transparent; }
+
+/* Counts: a figure in Archivo over its label */
+.counts { display: flex; gap: var(--space-md) var(--space-2xl); flex-wrap: wrap; }
+.counts > div { min-width: 90px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.counts b { font: var(--text-headline); font-stretch: var(--display-stretch); }
+.counts b.mono { font: 400 20px/1.2 var(--font-mono); }
+.card > .counts + div, .card > .counts { margin-top: var(--space-sm); }
+
+/* Tags: glyph then word; one meaning per tape, the same as the dashboard */
+.tag { display: inline-flex; align-items: center; gap: 6px; font: var(--text-label); padding: 3px 9px 3px 7px; border: var(--outline) solid transparent;
+  white-space: nowrap; vertical-align: middle; margin: 1px 4px 1px 0; }
+.t-passed { background: var(--tape-passed); color: var(--on-tape-bright); }
+.t-failed { background: var(--tape-failed); color: var(--on-tape-deep); }
+.t-broken { background: var(--tape-broken); color: var(--on-tape-deep); }
+.t-incomplete { border-color: var(--tape-broken); color: var(--text-broken); }
+.t-unknown { border-color: var(--tape-broken); border-style: dashed; color: var(--text-broken); }
+.t-skipped { border-color: var(--tape-neutral); color: var(--text-neutral); }
+.t-queued, .t-running, .t-restoring { border-color: var(--tape-neutral); border-style: dashed; color: var(--text-neutral); }
+.t-error { background: var(--tape-error); color: var(--on-tape-error); }
+.t-held { border-color: var(--ink); color: var(--ink); }
+.t-suspect { background: var(--tape-suspect); color: var(--on-tape-bright); }
+.t-quarantined { padding: 0; border: 0; background: var(--stripe-quarantined); }
+.t-drained { padding: 0; border: 0; background: var(--stripe-drained); }
+.t-quarantined > span, .t-drained > span { display: inline-flex; align-items: center; gap: 6px; margin: 3px; padding: 2px 7px 2px 5px; background: var(--surface); }
+.t-quarantined > span { color: var(--text-failed); }
+.t-flaky { border-color: var(--tape-failed); color: var(--text-failed); }
+.t-plain { color: var(--ink-muted); padding-left: 0; padding-right: 0; }
+.tag.bare { padding: 0; border: 0; background: transparent; margin: 0; }  /* a glyph alone, its word in the title */
+.t-passed.bare { color: var(--text-passed); } .t-failed.bare { color: var(--text-failed); } .t-broken.bare { color: var(--text-broken); }
+/* A note on a job or test (novelty, a known issue, attempts): ink outline, no status colour */
+.chip { display: inline-flex; align-items: center; font: var(--text-label); padding: 1px 7px; border: var(--hairline) solid var(--rule);
+  color: var(--ink); white-space: nowrap; margin: 1px 4px 1px 0; vertical-align: middle; }
+.chip.mono { font: var(--text-mono); }
+/* A diagnosis code: neutral, since its kind (code, station, infrastructure) decides whose fault
+   it is, and the job's own tag already says that */
+.diag { display: inline-block; background: var(--surface-sunk); color: var(--ink); font: 400 12.5px/1.5 var(--font-mono); padding: 0 6px; margin: 1px 4px 1px 0; }
+.lab-failure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
+.lab-failure p { margin: 0; }
+.on-hold { font: var(--text-label); }
+
+/* History strip: one block per run, oldest to newest, tape fills */
+.strip { display: inline-flex; gap: 2px; vertical-align: middle; }
+.strip a { width: 10px; height: 16px; display: inline-block; background: var(--tape-neutral); text-decoration: none; }
+.strip a:hover { outline: var(--outline) solid var(--ink); outline-offset: 1px; background: inherit; }
+.strip .s-passed { background: var(--tape-passed); } .strip .s-failed { background: var(--tape-failed); }
+.strip .s-broken { background: var(--tape-broken); } .strip .s-error { background: var(--tape-error); }
+.strip .s-incomplete, .strip .s-unknown { background: var(--surface); box-shadow: inset 0 0 0 2px var(--tape-broken); }
+.strip .s-queued, .strip .s-running { background: var(--surface); box-shadow: inset 0 0 0 2px var(--tape-neutral); }
+
+/* Charts: ink lines on hairline grids; limits dashed in ink, marginal bands dotted */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart text, .timeline text { font: 11px var(--font-text); fill: var(--ink-muted); }
+.chart .grid, .timeline .grid { stroke: var(--rule); stroke-width: 1; }
+.chart .line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: miter; }
+.chart .dot { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
+.chart .band { fill: var(--ink); fill-opacity: 0.14; stroke: none; }
+.chart .mean { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.chart .ref { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.chart .ref.marginal { stroke: var(--ink-muted); stroke-dasharray: 2 3; }
+.chart text.last, .chart text.ref-label { fill: var(--ink); }
+.chart .hair { stroke: var(--ink-muted); stroke-width: 1; }
+.chart .tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--ground); font: 13px/1.4 var(--font-text);
+  padding: 6px 10px; display: none; white-space: nowrap; }
+.chart .tip strong { display: block; }
+.chart + .muted, .card > .muted:first-child { font: var(--text-label); margin-bottom: var(--space-xs); }
+details summary { cursor: pointer; color: var(--ink-muted); font: var(--text-label); margin-top: var(--space-sm); }
+
+/* Timeline: bars in tape by result; a station's states shaded behind them */
+.timeline svg { display: block; width: 100%; height: auto; }
+.timeline text.lane { font-size: 12px; fill: var(--ink); }
+.timeline a text.lane { text-decoration: underline; }
+.timeline .b-passed { fill: var(--tape-passed); } .timeline .b-failed { fill: var(--tape-failed); }
+.timeline .b-broken { fill: var(--tape-broken); } .timeline .b-error { fill: var(--tape-error); }
+.timeline .b-incomplete, .timeline .b-unknown { fill: var(--surface); stroke: var(--tape-broken); stroke-width: 2; }
+.timeline .b-skipped { fill: var(--tape-neutral); }
+.timeline .b-running, .timeline .b-queued { fill: var(--surface); stroke: var(--tape-neutral); stroke-width: 2; stroke-dasharray: 3 2; }
+.timeline a:hover rect { stroke: var(--ink); stroke-width: 2; }
+.timeline .band { opacity: 0.3; }
+.timeline .band-held { fill: var(--ink-muted); }
+.timeline .band-restoring, .timeline .band-resetting { fill: var(--tape-neutral); }
+.timeline .band-suspect { fill: var(--tape-suspect); }
+.timeline .band-quarantined { fill: url(#stripe-quarantined); opacity: 0.6; }
+.timeline .band-drained { fill: url(#stripe-drained); opacity: 0.5; }
+.timeline .stripe-q { fill: var(--tape-failed); } .timeline .stripe-d { fill: var(--ink); }
+.timeline .stripe-q, .defs .stripe-q { fill: var(--tape-failed); } .defs .stripe-d { fill: var(--ink); }
+svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); font: var(--text-label); max-width: none; }
+.legend .sw { display: inline-block; width: 14px; height: 14px; margin-right: 4px; vertical-align: -2px; opacity: 0.6; }
+.sw-held { background: var(--ink-muted); } .sw-restoring { background: var(--tape-neutral); } .sw-suspect { background: var(--tape-suspect); }
+.sw-quarantined { background: var(--stripe-quarantined); } .sw-drained { background: var(--stripe-drained); }
+
+@media (max-width: 640px) {
+  .site-header { padding: 0 var(--space-md); gap: 0 var(--space-md); }
+  .site-header .meta { margin-left: 0; padding-bottom: var(--space-sm); }
+  main { padding: var(--space-xl) var(--space-md) var(--space-2xl); }
+  h1 { font-size: 26px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

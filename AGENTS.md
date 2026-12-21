@@ -59,7 +59,9 @@ macOS and Windows). In `docs/`, the README, CONTRIBUTING.md and `website/`:
   lab), green `passed`, orange `suspect`, red/white stripes `quarantined`, black/white stripes
   `drained`. Don't use them for anything else, and always pair them with the glyph and the word.
 - Aisle yellow (`#ffd400`) is for navigation, focus and selection. It is never a status.
-- The static report must stay self-contained and work offline: inline the CSS and fonts it needs.
+- The static report must stay self-contained and work offline: its pages share one stylesheet,
+  `assets/report.css` in the report's folder, with the tokens and fonts embedded. Nothing is
+  fetched from elsewhere.
 - Light and dark both follow the system (`prefers-color-scheme`).
 
 ## Changing the design
