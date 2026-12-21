@@ -206,5 +206,7 @@ same filters, `case` included, except `run` and `measurement` (see [MCP](mcp.md)
 ## The static report
 
 `hil report` is the operator's complete view. It has a test page for each series (project,
-test, variant, target), and a timeline with the held and restoring bands behind the bars. See
-[running a lab](operating.md#the-report).
+test, variant, target), a page for each case in a series with the same history as `hil history
+--case` gives it, and a timeline with the held and restoring bands behind the bars. A case page
+also shows the console log lines from while the case ran, when the runner records its times.
+See [running a lab](operating.md#the-report).

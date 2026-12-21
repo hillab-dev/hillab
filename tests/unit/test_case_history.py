@@ -278,3 +278,15 @@ def test_a_500_case_suite_over_20_runs(lab, capsys):
         print(f"\n500 cases x 20 runs: case_history {t_case:.3f}s, series_cases {t_list:.3f}s")
     limit = 30 if os.environ.get("CI") else 10  # generous: shared runners
     assert t_case < limit and t_list < limit
+
+
+def test_every_cases_rows_agree_with_one_cases_history(lab):
+    lab.run([("passed", {BOOT: ("passed", 40, None), UART: "passed"})])
+    lab.run([("failed", {BOOT: ("failed", 90, "assert 3 == 4"), UART: "passed"})])
+    lab.run([("broken", {UART: "passed"})])
+    (s,) = h.series_case_rows(lab.idx, CONFIG, lab.results, "suite", Window(), now=NOW)
+    assert s["runs"] == 3 and [c["path"] for c in s["cases"]] == [BOOT, UART]
+    for c in s["cases"]:
+        (one,) = history(lab, c["path"])["series"]
+        assert c["rows"] == one["rows"] and c["summary"] == one["summary"]
+    assert [r["status"] for r in s["cases"][1]["rows"]] == ["broken", "passed", "passed"]

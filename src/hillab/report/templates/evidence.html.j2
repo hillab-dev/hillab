@@ -1,0 +1,22 @@
+{# Evidence shown inline (report/evidence.py): logs, images, short text files. Every string
+   here came from test output and is escaped; an SVG is only ever an <img>. #}
+{% macro log_block(log, note='') %}
+<section class="log">
+  <div class="log-bar"><span class="mono">{{ log.name.removeprefix('attachments/') }}</span>
+  <span class="muted">{% if log.kind == 'slice' %}{{ log.lines|length }}{% if log.more %} of {{ log.count }}{% endif %} line{{ 's' if log.count != 1 }} from while the case ran{% if log.more %}, the last ones{% endif %}{% else %}{% if log.more %}last {{ log.lines|length }} lines{% else %}{{ log.lines|length }} line{{ 's' if log.lines|length != 1 }}, the whole file{% endif %}{% endif %}</span>
+  <a href="{{ log.href }}">Open the whole file</a></div>
+  {% if note %}<p class="muted log-note">{{ note }}</p>{% endif %}
+  {% if log.lines %}<details><summary>Show the lines</summary><pre class="log-lines{{ ' stamped' if log.stamped }}">{% for l in log.lines %}<span class="ln">{% if log.stamped %}<span class="lt">{{ l.t }}</span>{% endif %}{{ l.text }}</span>
+{% endfor %}</pre></details>{% else %}<p class="muted log-note">The file is empty.</p>{% endif %}
+</section>
+{% endmacro %}
+
+{% macro files_block(f) %}
+{% if f.images %}<div class="shots">{% for a in f.images %}<figure><a href="{{ a.href }}"><img src="{{ a.href }}" alt="{{ a.short }}" loading="lazy"></a><figcaption class="mono">{{ a.short }}</figcaption></figure>{% endfor %}</div>{% endif %}
+{% for a in f.texts %}<details class="text-file"><summary><span class="mono">{{ a.short }}</span></summary><pre class="evidence">{{ a.text }}</pre><a href="{{ a.href }}">Open the file</a></details>{% endfor %}
+{% for a in f.files %}<div><a href="{{ a.href }}">{{ a.short }}</a></div>{% endfor %}
+{% if not (f.images or f.texts or f.files) %}<span class="muted">None.</span>{% endif %}
+{% endmacro %}
+
+{# A case's history on the test page: one block per run, no links (its page has them) #}
+{% macro case_strip(items) %}{% set c = items|map(attribute='status')|list %}<span class="strip cs" role="img" aria-label="history, oldest to newest: {% for s in c|unique %}{{ c|select('equalto', s)|list|length }} {{ s }}{{ ', ' if not loop.last }}{% endfor %}">{% for h in items %}<i class="s-{{ h.status }}"></i>{% endfor %}</span>{% endmacro %}

@@ -190,6 +190,12 @@ after every run. You can also run `hil report` yourself. It has these pages:
   charts of the duration and of each measurement, and a table with one row per run (when, commit,
   event, the station of every attempt, diagnoses, measurement values, result). The project comes
   from the repo (`repos:`), so two repos whose plans share a name get separate pages.
+* Cases: a page for each case inside a test series (a pytest test, a Twister case, a subtest):
+  its history strip, pass rate, flaky count, a chart of its durations, the last messages it
+  failed with, the console log from while it ran, and every run that ran it. The test page's
+  Cases table links each case to its page and gives it its own history strip. In a series of
+  more than 100 cases, only the cases that failed, broke, were flaky, passed only on a retry or
+  changed status in the window get a page; the rest stay in the Cases table.
 * Stations: state, health and events per station.
 * Timeline: which station ran what and when, over the week up to the newest attempt. Each
   attempt is a bar coloured by its result, with extra lanes for builds and for host or emulated
@@ -199,6 +205,17 @@ after every run. You can also run `hil report` yourself. It has these pages:
   busy it was and how long it was kept. If the stations sit idle while the builds lane is full,
   the builds are the bottleneck.
 * Size trends: ROM and RAM per build target.
+
+Test and case pages show their evidence inline. A console log shows its last 200 lines,
+folded until you open it, with a link to the whole file. If the runner records when each case
+started and ended, as the pytest runner does with one phase per test, a case page shows only
+the log lines stamped while that case ran. Twister and other runners record no times per case,
+so their case pages show the end of the attempt's log and say so. PNG, JPEG and SVG attachments
+appear as images. An SVG is always loaded as an image, never put into the page as markup, so a
+script inside it doesn't run. Text attachments under 64 KiB open in place, and anything else
+is a link. Phases inside subtests are indented under them, and each subtest shows its total
+time. Everything shown inline is read from the copies under `files/`, which have HIL Lab's
+tokens removed.
 
 The report is one folder. Its pages link copies of the console logs, attachments, traces and
 repro scripts they show, kept under `files/` in the same folder, so the report opens from disk

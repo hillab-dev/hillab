@@ -1,0 +1,40 @@
+{% extends "base.html.j2" %}{% from "macros.html.j2" import status, mark, strip, flaky, line_chart %}{% from "evidence.html.j2" import log_block, files_block %}
+{% block body %}
+<p class="crumb muted">Case of <a href="{{ test.page }}">{{ test.label }}</a>{% if test.project %} · project {{ test.project }}{% endif %}{% if case.group %} · <span class="mono">{{ case.group }}</span>{% endif %}</p>
+<h1><span class="mono">{{ case.name }}</span></h1>
+<div class="card">
+  <div class="case-latest">{{ status(latest.status) }}<span class="muted">latest, in run <a class="mono" href="{{ root }}runs/{{ latest.run_id }}.html">{{ latest.run_id[-8:] }}</a>, attempt {{ latest.attempt }}{% if latest.duration_ms is not none %}, {{ rows[0].duration }}{% endif %}</span>{% if latest.flaky %}{{ flaky() }}{% endif %}{% if latest.retried_pass %}<span class="chip">passed on retry</span>{% endif %}</div>
+  {% if latest.text %}<pre class="evidence">{{ latest.text }}</pre>{% endif %}
+  <div>History, oldest to newest: {{ strip(history, root) }}</div>
+  {% set sm = summary %}
+  <div class="counts">
+    <div><b>{{ sm.pass_rate or '–' }}</b><span class="muted">passed ({{ sm.passed }}/{{ sm.decided }} decided)</span></div>
+    <div><b>{{ sm.failed }}</b><span class="muted">failed</span></div>
+    <div><b>{{ sm.flaky }}</b><span class="muted">flaky</span></div>
+    {% if sm.retried_pass %}<div><b>{{ sm.retried_pass }}</b><span class="muted">passed only on retry</span></div>{% endif %}
+    <div><b>{{ sm.broken }}</b><span class="muted">broken (lab)</span></div>
+    <div><b>{{ sm.median or '–' }}</b><span class="muted">median pass</span></div>
+  </div>
+  <div class="muted">{% if sm.runs == 1 %}From the one{% if sm.emulated %} native{% endif %} run that ran this case{% else %}Over the last {{ sm.runs }}{% if sm.emulated %} native{% endif %} runs that ran this case{% endif %}{% if sm.other %}; {{ sm.other }} skipped or not decided{% endif %}.{% if sm.absent %} It wasn't in {{ sm.absent }} of the test's last {{ sm.absent + history|length }} runs.{% endif %}{% if sm.emulated %} Plus {{ sm.emulated.runs }} emulated, kept out of these figures.{% endif %}</div>
+</div>
+{% if chart %}<div class="card case-chart"><div class="muted">{{ chart.title }}</div>{{ line_chart(chart) }}</div>{% endif %}
+
+{% if messages %}<h2>Last messages</h2>
+<div class="card messages">{% for m in messages %}<div class="message"><div class="message-head">{{ status(m.status) }}<a class="mono" href="{{ root }}runs/{{ m.run_id }}.html">{{ m.run_id[-8:] }}</a><span class="muted">{{ m.started }}</span></div><pre class="evidence">{{ m.text }}</pre></div>{% endfor %}</div>{% endif %}
+
+{% if logs %}<h2>{{ 'Console log' if logs[0].name.split('/')[-1].startswith('console-') else 'Runner log' }} <span class="muted">run {{ latest.run_id[-8:] }}, attempt {{ latest.attempt }}</span></h2>
+<div class="card">
+{% if span %}{% for log in logs %}{{ log_block(log) }}{% endfor %}
+{% else %}<p class="muted log-note">The runner doesn't record when each case started and ended, so this is the end of the attempt's whole log.</p>
+{% for log in logs %}{{ log_block(log) }}{% endfor %}{% endif %}
+</div>{% endif %}
+
+{% if files %}<h2>Attachments <span class="muted">run {{ latest.run_id[-8:] }}, attempt {{ latest.attempt }}</span></h2><div class="card">{{ files_block(files) }}</div>{% endif %}
+
+<h2>Runs that ran it</h2>
+<div class="card"><table><tr><th>Run</th><th>Started</th><th>Commit</th><th>Station</th><th>Attempts</th><th class="num">Duration</th><th>Result</th></tr>
+{% for r in rows %}<tr><td class="mono"><a href="{{ root }}runs/{{ r.run_id }}.html">{{ r.run_id[-8:] }}</a></td><td class="muted">{{ r.started }}</td><td class="mono">{{ r.commit }}</td><td>{{ r.station or '' }}</td>
+<td>{% for t in r.tries %}<div class="try"><span class="muted">#{{ t.n }}</span>{% if t.status %} {{ mark(t.status) }}{% else %} <span class="muted">not run</span>{% endif %}{% if t.station and r.tries|length > 1 %} <span class="muted">{{ t.station }}</span>{% endif %}</div>{% endfor %}</td>
+<td class="num">{{ r.duration }}</td><td>{{ status(r.status) }}{% if r.flaky %}{{ flaky() }}{% endif %}{% if r.retried_pass %}<span class="chip">passed on retry</span>{% endif %}{% if r.emulated %}<span class="chip">emulated</span>{% endif %}{% if r.recorded != r.status %}<span class="muted">recorded {{ r.recorded }}</span>{% endif %}</td></tr>{% endfor %}
+</table></div>
+{% endblock %}
