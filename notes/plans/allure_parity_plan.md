@@ -266,3 +266,20 @@ to large, R7 medium.
 - The run page's counts card shows red and blue status tags at a count of 0.
 - An imported run shows "Failures by cause" with only "failed: no diagnosis"; say something
   useful there or leave the section out.
+
+## Follow-ups after wave 2
+
+- **A report cookie for token users.** A coordinator with no browser logins can't open its
+  report in a browser: the dashboard keeps a pasted token in the page, and a link to `/report`
+  can't carry it. The dashboard exchanges its token for a short-lived, path-scoped cookie for
+  `/report` (HttpOnly, SameSite=Strict, Secure when served over TLS), issued only to a token that
+  may read every project, so the Report tab works for token users too.
+- Older line charts show values on mouse hover only; give them the keyboard readout the newer
+  charts have.
+- Chart titles look different on the overview and on test and case pages; use one style.
+- The test page's "Flaky rate by week" chart has no table of its numbers.
+- The three report test helpers (`report_lab`, `report_home`, `report_suite`) duplicate
+  record-writing code; share one `tests/helpers/records.py`.
+- "Job durations in the newest run" says little when that run has a single job (a small
+  imported run); fall back to the newest run with several jobs, or hide it.
+- docs/operating.md's list of report pages has no Equipment entry.
