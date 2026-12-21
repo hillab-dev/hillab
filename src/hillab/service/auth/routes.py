@@ -276,7 +276,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         target = safe_next(next)
         names = [p.name for p in auth().providers]
         if provider_name is None and len(names) != 1:
-            kinds = {p.name: p.kind for p in auth().providers}
+            kinds = {p.name: str(p.kind or "") for p in auth().providers}
             links = "".join(
                 f"<li><a class='btn btn-secondary' href='/auth/login?provider={quote(n)}"
                 f"&amp;next={quote(target)}'>{html.escape(n)}"
