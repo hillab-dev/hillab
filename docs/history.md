@@ -206,8 +206,10 @@ same filters, `case` included, except `run` and `measurement` (see [MCP](mcp.md)
 ## The static report
 
 `hil report` is the operator's complete view. Its overview charts the last `report.history`
-runs: status per run, failures by cause, durations, retries and flaky tests. It has a test page
-for each series (project, test, variant, target), a page for each case in a series with the same
-history as `hil history --case` gives it, and a timeline with the held and restoring bands
-behind the bars. A case page also shows the console log lines from while the case ran, when the
-runner records its times. See [running a lab](operating.md#the-report).
+runs: status per run, failures by cause, durations, retries and flaky tests. Each series
+(project, test, variant, target) has a test page, and a case in a series can have a page of
+its own with the history `hil history --case` gives. In a series of more than 100 cases, only
+the cases that failed, broke, were flaky, passed only on a retry or changed status get one.
+When the runner records when each case started and ended, as the pytest runner does, a case
+page shows the console log lines from while the case ran. The timeline has the held and
+restoring bands behind the bars. See [running a lab](operating.md#the-report).
