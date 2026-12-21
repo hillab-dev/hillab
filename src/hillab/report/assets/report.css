@@ -174,3 +174,26 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
   h1 { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* -- Wide tables on a phone --------------------------------------------------------------
+   A table wider than its card scrolls inside the card (DESIGN.md: tables scroll rather than
+   wrap). An ink edge stands where columns are hidden, at either side, and goes once the
+   table is scrolled to that end: the surface-coloured covers scroll with the table and sit
+   over the edges at its ends. A card that holds only a table has no padding, so the table
+   fills it and nothing past its last column scrolls. */
+.card {
+  background:
+    linear-gradient(var(--surface), var(--surface)) left / 8px calc(100% + 4px) no-repeat local,
+    linear-gradient(var(--surface), var(--surface)) right / 8px calc(100% + 4px) no-repeat local,
+    linear-gradient(var(--ink), var(--ink)) left / var(--outline) 100% no-repeat scroll,
+    linear-gradient(var(--ink), var(--ink)) right / var(--outline) 100% no-repeat scroll,
+    var(--surface);
+}
+.card > table { background: transparent; }
+.card:has(> table:only-child) { padding: 0; }
+.card > table:only-child { margin: 0; width: 100%; }
+td.num { white-space: nowrap; }
+/* a grid's cards never ask for more than the page's width */
+.grid2 { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
+.grid2.charts { grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); }
+/* -- end wide tables -- */
