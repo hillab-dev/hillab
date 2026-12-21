@@ -46,6 +46,7 @@ from hillab.cli import daemon as _daemon  # noqa: E402,F401
 from hillab.cli import env as _env  # noqa: E402,F401
 from hillab.cli import extensions as _extensions  # noqa: E402,F401
 from hillab.cli import history as _history  # noqa: E402,F401
+from hillab.cli import importer as _importer  # noqa: E402,F401
 from hillab.cli import init as _init  # noqa: E402,F401
 from hillab.cli import lab as _lab  # noqa: E402,F401
 from hillab.cli import lab_drive as _lab_drive  # noqa: E402,F401

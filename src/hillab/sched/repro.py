@@ -43,6 +43,10 @@ def request_body(
 ) -> dict[str, Any]:
     """A submit body (daemon-internal: it carries the original run's trust) for the rerun.
     ``seed``: the original attempt's simulation seed, so a simulated failure replays."""
+    if run.trigger == "import":
+        raise ReproError(
+            f"run {run.run_id} was imported from a JUnit file: rerun it in the CI that ran it"
+        )
     if not run.repo or not run.commit:
         raise ReproError(f"run {run.run_id} has no repo and commit to rebuild from")
     if run.trust == "untrusted" and job.variant_kind == "hardware":

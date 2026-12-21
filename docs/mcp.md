@@ -98,7 +98,7 @@ coordinator's config, not of local plan directories. The token's
 | `repro_job` | Rebuild a job's commit and rerun it on the same station |
 | `lease_station` | Reserve a station for someone at the bench; held while the server runs |
 | `end_lease` | Give a leased station back |
-| `test_history` | A test's results across runs, per project, variant and target, with pass rate, retries, durations and measurements; filters `since`, `until`, `project`, `variant`, `target`, `lab`, `station`, `limit` (see [history and the timeline](history.md)) |
+| `test_history` | A test's results across runs, per project, variant and target, with pass rate, retries, durations and measurements; filters `since`, `until`, `project`, `variant`, `target`, `lab`, `station`, `limit`. With `case`, one case of the test, by its path or the end of it (see [history and the timeline](history.md)) |
 | `station_timeline` | The stations' use over a window: attempts, states (held, restoring, quarantined...) and busy and held time; filters `since`, `until`, `lab`, `station`, `project` |
 
 The read tools are marked read-only.

@@ -226,6 +226,49 @@ the counts match the job's result. Builds are left out. When a build fails, its 
 `skipped` and say why. Each suite's `<properties>` carry the run and job ids, the station, the
 commit, the number of attempts, and whether the job was flaky or muted.
 
+## Publish the report {#publish-the-report}
+
+By default, the coordinator rebuilds its HTML report after every run, with each test's
+history, logs and attachments. A workflow can download one project's report and publish it with
+GitHub Pages for people who can't reach the coordinator. The workflow needs a token with the `read` scope,
+limited to the project:
+
+```sh
+hil token create gh-pages --scope read --project fw-app
+```
+
+Store it as the secret `HILLAB_REPORT_TOKEN`, and under **Settings > Pages** choose
+**GitHub Actions** as the source. This job runs after the `hil` job, whether it passed or not:
+
+```yaml
+  report:
+    needs: hil
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: astral-sh/setup-uv@v5
+      - run: uvx hillab report --url "$HILLAB_URL" --project fw-app --out site
+        env:
+          HILLAB_URL: ${{ vars.HILLAB_URL }}
+          HILLAB_TOKEN: ${{ secrets.HILLAB_REPORT_TOKEN }}
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
+```
+
+Anything on GitHub Pages is public unless your plan offers private Pages, and the report
+includes your tests' logs ([publishing the report](operating.md#publish-the-report)). To keep it
+inside GitHub instead, replace the last two steps with `actions/upload-artifact` and
+`path: site`: the artifact is a zip that opens from disk.
+
 ## Choosing what to run
 
 With no options, `hil submit` submits the commit the CI job is building:
@@ -242,6 +285,28 @@ head of that repo's default branch.
 To run part of the plan, use `--test`, `--variant`, `--only`, `--target` and `--builds-only`.
 They work as they do for `hil run`. A narrowed run is partial, so it posts no commit status
 of its own.
+
+## Link back to the CI job
+
+The run records the CI job that submitted it. Its page in the report, the dashboard's list of
+runs, the PR comment and failure messages in chat all link back to that job, so you can get
+from a red hardware result to the pipeline that started it.
+
+| Where | The link |
+| --- | --- |
+| GitHub Actions | The workflow run: `GITHUB_SERVER_URL/GITHUB_REPOSITORY/actions/runs/GITHUB_RUN_ID`, with `/attempts/N` added for a re-run |
+| GitLab CI | The job: `CI_JOB_URL` |
+| Anywhere | `HILLAB_CI_URL`, if set. It wins over the two above |
+
+On other CI systems, set `HILLAB_CI_URL` to the job's page. In Jenkins, that's `BUILD_URL`:
+
+```sh
+HILLAB_CI_URL="$BUILD_URL" hil submit --url "$HILLAB_URL" --timeout 60m
+```
+
+The link must be an `http` or `https` URL with no spaces, quotes, angle brackets, parentheses,
+backticks or pipes. If it isn't, `hil submit` prints a warning and submits the run without it.
+An older coordinator doesn't record the link, and the run still goes ahead.
 
 ## What the coordinator decides
 
@@ -280,5 +345,6 @@ unreachable for a minute while the command waits, it also exits with 4.
 `--no-wait` prints the run and exits with 0 straight away.
 
 `--json` prints one envelope at the end, with schema `hillab.cli.submit/1`. It holds the run's
-id, URL, outcome, exit code and the run's record. With `--junit`, it also holds the file's path
-as `junit`, or why it couldn't be written as `junit_error`.
+id, URL, outcome, exit code and the run's record, and the CI job's link as `ci_url` when there
+is one. With `--junit`, it also holds the file's path as `junit`, or why it couldn't be written
+as `junit_error`.

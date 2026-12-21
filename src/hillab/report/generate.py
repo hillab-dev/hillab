@@ -1,7 +1,10 @@
 """Static HTML report: runs, tests (history, measurements, attachments), stations, a timeline,
 size trends.
 
-Reads only the records and the index, never workers or stations.
+Reads only the records and the index, never workers or stations. The report is one folder that
+works anywhere: the files its pages link (logs, attachments, traces, repro scripts) are copied
+into ``files/`` beside the pages, so it can be served alone, uploaded as a CI artifact or
+published to GitHub Pages.
 """
 
 from __future__ import annotations
@@ -37,6 +40,8 @@ from hillab.report.summary import categories as run_categories
 from hillab.report.summary import sizes as run_sizes
 from hillab.report.trace import traces
 from hillab.sched.state import SchedState
+from hillab.secrets.redact import Redactor
+from hillab.util.ci import ci_label, ci_parts
 from hillab.util.quantity import parse_unit
 from hillab.util.timefmt import iso
 
@@ -47,6 +52,7 @@ DESIGN = Path(__file__).parents[1] / "design"
 FONT_URL = re.compile(r'url\("(fonts/[\w.-]+\.woff2)"\)')
 SYMBOL = re.compile(r'<symbol id="g-([\w-]+)" viewBox="0 0 16 16">(.*?)</symbol>', re.S)
 MAX_RUN_TRACES = 12  # a run page shows the first this many; the test pages have the rest
+FILES = "files"  # the copies of the attempt files the pages link, under the report's folder
 
 
 @cache
@@ -271,9 +277,20 @@ def _short_bytes(v: float) -> str:
     return f"{v:.0f} B"
 
 
+def default_out(home: Home, config: Config) -> Path:
+    """Where ``report.auto`` builds the report, and what the coordinator serves at /report."""
+    return Path(config.report.out).expanduser() if config.report.out else home.report_dir
+
+
 class ReportBuilder:
-    def __init__(self, home: Home, index: Index, config: Config, out: Path):
+    """``project``: a report of that project's runs only (its runs, tests, timeline and size
+    trends; no stations or equipment pages, which are the lab's). None: everything."""
+
+    def __init__(
+        self, home: Home, index: Index, config: Config, out: Path, project: str | None = None
+    ):
         self.home = home
+        self.only = project
         self.index = index
         self.state = SchedState(index)
         self.config = config
@@ -288,16 +305,23 @@ class ReportBuilder:
             bounds=fmt_bounds,
             slug=slug,
             glyph=glyph,
+            ci_label=ci_label,
+            ci_parts=ci_parts,
             generated=iso(),
             version=__version__,
+            lab_pages=project is None,  # the stations and equipment pages: the whole lab's
+            only_project=project,
         )
         self.depth = config.report.history
         self.triage = TriageLinks(home.triage)
         self.links = self.triage.load()
         self._repos: dict[str | None, list[str | None]] | None = None
+        self.copied: set[Path] = set()  # files/ this build links: the rest is pruned
+        self.pages: set[Path] = set()  # runs/ and tests/ pages this build wrote
 
     def write(self, rel: str, template: str, **ctx: Any) -> None:
         path = self.out / rel
+        self.pages.add(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         root = "../" * rel.count("/")
         section = SECTIONS.get(rel.split("/")[0].removesuffix(".html"))
@@ -384,6 +408,85 @@ class ReportBuilder:
                 continue
         return out
 
+    # ------------------------------------------------------------------ files
+    def copy(self, src: Path, rel: str) -> bool:
+        """Copy ``src`` to ``<out>/files/<rel>`` unless the copy is already there (same
+        modification time): ``report.auto`` rebuilds after every run. False: nothing to copy
+        (gone, not a regular file).
+
+        The copy goes through the token scrub: HIL Lab's own token and session secrets are
+        replaced, as the redaction pass does for an attempt that had secrets. An attempt with
+        none, and a job's ``repro.sh``, get no such pass where they're written, and the report
+        may be published."""
+        dest = self.out / FILES / rel
+        self.copied.add(dest)
+        try:
+            st = src.stat()
+        except OSError:
+            return False
+        try:  # the copy keeps the source's time; its size changes when a token was replaced
+            if dest.stat().st_mtime_ns == st.st_mtime_ns:
+                return True
+        except OSError:
+            pass
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".tmp")
+        try:
+            scrub = Redactor().stream()
+            with src.open("rb") as fin, tmp.open("wb") as fout:
+                while chunk := fin.read(1 << 20):
+                    fout.write(scrub.feed(chunk))
+                fout.write(scrub.flush())
+            shutil.copymode(src, tmp)
+            os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))  # what the next build compares
+            tmp.replace(dest)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            return False
+        return True
+
+    def attempt_files(self, run_id: str, job_id: str, attempt: int, names: list[str]) -> str:
+        """Copy an attempt's files the pages link into ``files/<run>/<job>/<attempt>/`` and
+        return that folder, relative to the report's root. A name that leaves the attempt's
+        folder, or a link to somewhere else, is not copied: test code wrote these files, and
+        the report may be published."""
+        adir = self.tree.attempt_dir(run_id, job_id, attempt)
+        rel = f"{run_id}/{job_id}/{attempt}"
+        try:
+            root = adir.resolve(strict=True)
+        except OSError:
+            return f"{FILES}/{rel}/"
+        for name in dict.fromkeys(names):
+            src = adir / name
+            if src.is_symlink() or not src.resolve().is_relative_to(root) or not src.is_file():
+                continue
+            self.copy(src, f"{rel}/{src.relative_to(adir).as_posix()}")
+        return f"{FILES}/{rel}/"
+
+    def repro_file(self, run_id: str, job_id: str) -> str | None:
+        """A job's ``repro.sh``, copied beside its attempts; its path from the report's root."""
+        src = self.tree.job_dir(run_id, job_id) / "repro.sh"
+        if src.is_symlink() or not src.is_file():
+            return None
+        rel = f"{run_id}/{job_id}/repro.sh"
+        return f"{FILES}/{rel}" if self.copy(src, rel) else None
+
+    def prune(self) -> None:
+        """Remove what no page links any more: copies under files/ (an attempt no longer
+        shown, a run that was deleted) and pages of runs and tests this build didn't write."""
+        files = self.out / FILES
+        if files.is_dir():
+            for path in sorted(files.rglob("*"), reverse=True):  # children before parents
+                if path.is_dir():
+                    if not any(path.iterdir()):
+                        path.rmdir()
+                elif path not in self.copied:
+                    path.unlink(missing_ok=True)
+        for folder in ("runs", "tests"):
+            for old in (self.out / folder).glob("*.html"):
+                if old not in self.pages:
+                    old.unlink(missing_ok=True)
+
     # ------------------------------------------------------------------ pages
     def write_assets(self) -> None:
         """assets/: the stylesheet every page links, and the logo."""
@@ -401,17 +504,25 @@ class ReportBuilder:
         runs: list[RunRecord] = []
         for run_id in sorted(self.tree.run_ids(), reverse=True):
             try:
-                runs.append(self.tree.read_run(run_id))
+                run = self.tree.read_run(run_id)
             except Exception:
                 continue
+            if self.only is None or self.project(run.repo) == self.only:
+                runs.append(run)
         self.write("index.html", "index.html.j2", title="Runs", runs=runs)
         test_pages = self.build_tests()
         for run in runs:
             self.build_run(run, test_pages)
-        self.build_stations()
-        self.build_equipment()
+        if self.only is None:
+            self.build_stations()
+            self.build_equipment()
+        else:  # the lab's pages: not in one project's report, not even from an earlier build
+            for name in ("stations", "equipment"):
+                (self.out / f"{name}.html").unlink(missing_ok=True)
+                shutil.rmtree(self.out / name, ignore_errors=True)
         self.build_timeline()
         self.build_trends()
+        self.prune()
         return self.out / "index.html"
 
     def build_run(self, run: RunRecord, test_pages: dict[tuple[Any, ...], str]) -> None:
@@ -427,21 +538,34 @@ class ReportBuilder:
                 rec = self.latest_record(run.run_id, j.job_id)
                 if rec is not None:
                     adir = self.tree.attempt_dir(run.run_id, j.job_id, rec.attempt)
-                    href = os.path.relpath(adir, self.out / "runs") + "/"
-                    for c in traces(rec, adir, href):
-                        run_traces.append({**c, "job": label, "status": j.status})
+                    found = traces(rec, adir, "")[: MAX_RUN_TRACES - len(run_traces)]
+                    folder = self.attempt_files(
+                        run.run_id, j.job_id, rec.attempt, [c["href"] for c in found]
+                    )
+                    for c in found:
+                        run_traces.append(
+                            {
+                                **c,
+                                "href": f"../{folder}{c['href']}",
+                                "job": label,
+                                "status": j.status,
+                            }
+                        )
             jobs.append(
                 {
                     **j.model_dump(),
                     "label": label + (f" @ {j.target}" if j.target else ""),
                     "page": test_pages.get((project, j.kind, ident, j.variant, j.target)),
-                    "station_page": f"stations/{slug(j.station_id)}.html" if j.station_id else None,
+                    "station_page": f"stations/{slug(j.station_id)}.html"
+                    if j.station_id and self.only is None
+                    else None,
                     "history": hist,
                     "known": self.triage.lookup(self.links, j, None)
                     if j.status in ("failed", "broken")
                     else None,
                 }
             )
+        built = self.built_with(run)
         sizes = [
             {
                 "label": s.label,
@@ -461,8 +585,49 @@ class ReportBuilder:
             jobs=jobs,
             categories=run_categories(run, self.links),
             sizes=sizes,
-            traces=run_traces[:MAX_RUN_TRACES],
+            traces=run_traces,
+            built=built,
         )
+
+    def built_with(self, run: RunRecord) -> dict[str, Any] | None:
+        """What the run's "Built and ran with" card shows: its provenance as recorded, and the
+        stations and agents its jobs' last attempts used. None when there is nothing to show."""
+        try:
+            prov = self.tree.read_provenance(run.run_id)
+        except (OSError, ValueError):
+            prov = None
+        stations = sorted({j.station_id for j in run.jobs if j.station_id})
+        agents: set[str] = set()
+        for j in run.jobs:
+            if j.attempts:
+                try:
+                    rec = self.latest_record(run.run_id, j.job_id)
+                except (OSError, ValueError):
+                    continue
+                for key in ("agent", "worker"):
+                    if rec is not None and isinstance(rec.environment.get(key), str):
+                        agents.add(rec.environment[key])
+        if prov is None and not stations and not agents:
+            return None
+        envs = sorted((prov.environments if prov else {}).values(), key=lambda e: (e.kind, e.key))
+        summary = [
+            *([(prov.commit or "")[:10]] if prov and prov.commit else []),
+            *([prov.toolchain] if prov and prov.toolchain else []),
+            *(f"{e.kind} {e.wanted}" if e.wanted else e.kind for e in envs),
+            *([f"{len(stations)} station{'s' * (len(stations) != 1)}"] if stations else []),
+            *([f"{len(agents)} agent{'s' * (len(agents) != 1)}"] if agents else []),
+        ]
+        return {
+            "prov": prov,
+            "environments": envs,
+            "flags": {b: f for b, f in (prov.build_flags if prov else {}).items() if f},
+            "stations": [
+                {"id": s, "page": f"stations/{slug(s)}.html" if self.only is None else None}
+                for s in stations
+            ],
+            "agents": sorted(agents),
+            "summary": summary,
+        }
 
     def build_tests(self) -> dict[tuple[Any, ...], str]:
         """A page per test series: (project, test, variant, target), the project being the
@@ -486,6 +651,8 @@ class ReportBuilder:
                 measurement_cap=None,
             )
             for series in got["series"]:
+                if self.only is not None and series["project"] != self.only:
+                    continue
                 page, row = self.build_test(ident, series)
                 key = (series["project"], "test", ident, series["variant"], series["target"])
                 pages[key] = page
@@ -531,35 +698,25 @@ class ReportBuilder:
         trend = flaky_trend(native)
         if trend is not None:
             charts.append(trend)
+        run_id, job_id = last["run_id"], last["job_id"]
         earlier = []
         if latest is not None:
-            for a in self.attempts_of(last["run_id"], last["job_id"]):
+            for a in self.attempts_of(run_id, job_id):
                 if a.attempt == latest.attempt:
                     continue
-                adir = self.tree.attempt_dir(last["run_id"], last["job_id"], a.attempt)
-                earlier.append({"rec": a, "href": os.path.relpath(adir, self.out / "tests") + "/"})
+                folder = self.attempt_files(run_id, job_id, a.attempt, a.attachments)
+                earlier.append({"rec": a, "href": f"../{folder}"})
         label = f"{ident}:{variant}" + (f" @ {target}" if target else "")
         leaves = [leaf for c in latest.cases for leaf in c.leaves()] if latest else []
-        repro_path = self.tree.job_dir(last["run_id"], last["job_id"]) / "repro.sh"
-        repro = os.path.relpath(repro_path, self.out / "tests") if repro_path.exists() else None
-        attach_root = (
-            os.path.relpath(
-                self.tree.attempt_dir(last["run_id"], last["job_id"], latest.attempt),
-                self.out / "tests",
+        repro = self.repro_file(run_id, job_id)
+        attach_root = ""
+        test_traces: list[dict[str, Any]] = []
+        if latest is not None:
+            linked = [*latest.attachments, *(a for p in latest.phases for a in p.attachments)]
+            attach_root = "../" + self.attempt_files(run_id, job_id, latest.attempt, linked)
+            test_traces = traces(
+                latest, self.tree.attempt_dir(run_id, job_id, latest.attempt), attach_root
             )
-            + "/"
-            if latest
-            else ""
-        )
-        test_traces = (
-            traces(
-                latest,
-                self.tree.attempt_dir(last["run_id"], last["job_id"], latest.attempt),
-                attach_root,
-            )
-            if latest
-            else []
-        )
         if len(native) >= 2:
             charts.insert(
                 0,
@@ -590,7 +747,7 @@ class ReportBuilder:
             charts=charts,
             leaves=leaves,
             earlier=earlier,
-            repro=str(repro_path) if repro else None,
+            repro=f"../{repro}" if repro else None,
             attach_root=attach_root,
             traces=test_traces,
         )
@@ -714,7 +871,7 @@ class ReportBuilder:
             "timeline.html",
             "timeline.html.j2",
             title="Timeline",
-            sessions=timeline(self.index, config=self.config),
+            sessions=timeline(self.index, config=self.config, project=self.only),
         )
 
     def build_trends(self) -> None:
@@ -727,7 +884,12 @@ class ReportBuilder:
             if k in seen:
                 continue
             seen.add(k)
-            rows = self.index.artifact_sizes(key["build_id"], key["target"], limit=self.depth)
+            rows = self.index.artifact_sizes(
+                key["build_id"],
+                key["target"],
+                limit=self.depth,
+                repos=None if self.only is None else self.repos(self.only),
+            )
             if not rows:
                 continue
             trends.append(
@@ -747,5 +909,13 @@ class ReportBuilder:
         self.write("trends.html", "trends.html.j2", title="Size trends", trends=trends)
 
 
-def generate(home: Home, index: Index, config: Config, out: Path | None = None) -> Path:
-    return ReportBuilder(home, index, config, out or home.report_dir).build()
+def generate(
+    home: Home,
+    index: Index,
+    config: Config,
+    out: Path | None = None,
+    project: str | None = None,
+) -> Path:
+    """Build the report into ``out`` (default ``<home>/report``); its index page's path.
+    ``project``: that project's runs only."""
+    return ReportBuilder(home, index, config, out or home.report_dir, project=project).build()

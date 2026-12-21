@@ -500,6 +500,15 @@ class StoreConfig(BaseModel):
         return self
 
 
+class ImportsConfig(BaseModel):
+    """Results imported from a team's own CI (``hillab import junit``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    # an imported run that no file has come to for this long is closed and its gate judged;
+    # null: only ``--close`` closes it
+    close_after: str | int | None = "2h"
+
+
 class Config(BaseModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: Literal["1"] = "1"
@@ -526,6 +535,7 @@ class Config(BaseModel):
     audit: AuditConfig = Field(default_factory=AuditConfig)
     scheduling: SchedulingConfig = Field(default_factory=SchedulingConfig)
     store: StoreConfig = Field(default_factory=StoreConfig)
+    imports: ImportsConfig = Field(default_factory=ImportsConfig)
     # Settings of plug-ins from other packages, by plug-in name (decision 0036). Each entry is
     # validated by that plug-in's own ``Settings`` model; read it with ``plugin_settings()``.
     # HIL Lab's own plug-ins keep their sections above.
@@ -616,6 +626,16 @@ class Config(BaseModel):
             if rc.url == repo_url:
                 return repo_project(rc)
         return repo_project(RepoConfig(url=repo_url))
+
+    def report_url(self) -> str | None:
+        """Where the report is, for statuses, PR comments, chat and the dashboard: ``report.url``,
+        else the coordinator's own ``/report`` when it has a TCP listener and knows the URL
+        browsers reach it at (``auth.public_url``). None: nowhere known."""
+        if self.report.url:
+            return self.report.url
+        if self.api.listen and self.auth is not None and self.auth.public_url:
+            return self.auth.public_url.rstrip("/") + "/report"
+        return None
 
     def lab_allows(self, lab_id: str, project: str | None) -> bool:
         allowed = self.lab(lab_id).projects

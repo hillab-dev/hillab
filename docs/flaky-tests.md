@@ -34,7 +34,8 @@ wherever the test appears, with the runs that disagree.
 ## Where you see it
 
 * `hil history <test>` shows the flaky count and rate, passes that only came on a retry, and
-  the flaky cases.
+  the flaky cases. `hil history <test> --case <path>` shows one case's runs and its own flaky
+  count.
 * The report's test page shows the same, plus a chart of the flaky rate by week, the evidence on
   the latest attempt, and every attempt of the job.
 * The dashboard shows **flaky**, **passed on retry** and **muted** next to a job's status.

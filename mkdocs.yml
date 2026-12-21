@@ -49,6 +49,7 @@ nav:
       - A bench on your desk: desk-bench.md
       - Your bench in CI: bench-in-ci.md
       - A team or multi-site lab: team-lab.md
+      - Bring results from your CI: import-results.md
   - Platforms:
       - Overview: platforms.md
       - Zephyr: zephyr.md

@@ -11,11 +11,11 @@
 <header class="site-header">
   <a class="brand" href="{{ root }}index.html" aria-label="HIL Lab: runs"><img class="wordmark" src="{{ root }}assets/hillab-wordmark.svg" alt="HIL Lab"></a>
   <nav aria-label="Report">
-  {%- for key, href, label in [("runs", "index.html", "Runs"), ("tests", "tests.html", "Tests"), ("stations", "stations.html", "Stations"), ("equipment", "equipment.html", "Equipment"), ("timeline", "timeline.html", "Timeline"), ("trends", "trends.html", "Size trends")] %}
+  {%- for key, href, label in [("runs", "index.html", "Runs"), ("tests", "tests.html", "Tests"), ("stations", "stations.html", "Stations"), ("equipment", "equipment.html", "Equipment"), ("timeline", "timeline.html", "Timeline"), ("trends", "trends.html", "Size trends")] if lab_pages or key not in ("stations", "equipment") %}
     <a href="{{ root }}{{ href }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
   {%- endfor %}
   </nav>
-  <span class="meta">Generated {{ generated }} by hillab {{ version }}</span>
+  <span class="meta">{% if only_project %}Project {{ only_project }} · {% endif %}Generated {{ generated }} by hillab {{ version }}</span>
 </header>
 <main>
 {% block body %}{% endblock %}

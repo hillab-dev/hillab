@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any
 
+from hillab.records.history import repos_of
 from hillab.records.index import Index
 from hillab.util.timefmt import iso
 
@@ -194,20 +195,24 @@ BAND_TITLES = {
 }
 
 
-def timeline(index: Index, limit: int = 2000, config: Any = None) -> list[dict[str, Any]]:
+def timeline(
+    index: Index, limit: int = 2000, config: Any = None, project: str | None = None
+) -> list[dict[str, Any]]:
     """Recent activity in sessions (newest first), each with SVG geometry for a lane chart:
     attempt bars, and the stations' held, restoring and other state bands behind them.
 
-    Whole and unfiltered (the operator's view): the week up to the newest attempt, at most
-    ``limit`` attempts, through ``records.history.timeline_data``."""
+    Whole and unfiltered (the operator's view) unless ``project`` names one project, whose
+    attempts only it then shows: the week up to the newest attempt, at most ``limit``
+    attempts, through ``records.history.timeline_data``."""
     from hillab.records.history import HistoryView, Window, timeline_data
 
-    newest = index.recent_attempts(1)
+    repos = repos_of(index, config, project) if project is not None else None
+    newest = index.recent_attempts(1, repos=repos)
     anchor = _when(newest[0]["started_at"]) if newest else None
     if anchor is None:
         return []
     until = anchor + timedelta(days=1)
-    window = Window(since=iso(until - timedelta(days=7)), until=iso(until))
+    window = Window(since=iso(until - timedelta(days=7)), until=iso(until), project=project)
     data = timeline_data(
         index, window, HistoryView.ALL, config=config, max_attempts=limit, now=until
     )

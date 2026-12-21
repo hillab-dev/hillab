@@ -20,18 +20,20 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | --- | --- |
 | `hil run [--event E] [--only KIND] [--test T] [--variant V] [--target X] [--station S]` | Runs the plan now, or through the daemon if one is running. See [exit codes](#hillab-run) |
 | `hil submit --url URL [--test T] [--only KIND] [--junit PATH] ...` | From a CI job: starts a run on a coordinator and waits for its gates. `--junit` writes its results as JUnit XML. See [running from your CI](ci-submit.md) and [exit codes](#hillab-submit) |
+| `hil import junit FILE... --plan P --target T [--run-key K] [--close] [--url URL]` | Imports JUnit XML that your own CI produced into a run, for history, flaky detection, the report and a gate. See [bring results from your CI](import-results.md) and [exit codes](import-results.md#exit-codes) |
 | `hil enqueue [repo] [ref] [--event E] [--plan-root DIR]` | Queues a run on the daemon, of a repo's ref or of a plan directory on its host |
 | `hil status [run-id]` | Shows the queue, stations and recent runs, or one run |
 | `hil logs <job-id> [-f]` | Shows a job's console and runner logs |
 | `hil repro <job-id> [--station S]` | Rebuilds a job's commit, reruns it on the same station, and compares the outcome, toolchain and environment |
-| `hil report [--out DIR]` | Generates the static HTML report |
+| `hil report [--out DIR] [--project P]` | Generates the static HTML report, or a report of one project's runs only |
+| `hil report --url URL [--project P] [--out DIR]` | Downloads the HTML report from a coordinator into `DIR` (default `./report`), to publish elsewhere. See [publishing the report](operating.md#publish-the-report) |
 | `hil report --format junit [--run R] [--out DIR] [--url URL]` | Writes one run's results as JUnit XML for CI, from this machine's results or a coordinator's. See [JUnit XML for CI](ci-submit.md#junit) |
 
 ## Read results
 
 | Command | What it does |
 | --- | --- |
-| `hil history [TEST] [--since 7d] [--failures] [--runs FILE] [--url URL]` | Tests' results across runs, per project: pass rates, retries, durations, and a soak's failures. See [history](history.md) |
+| `hil history [TEST] [--case PATH] [--since 7d] [--failures] [--runs FILE] [--url URL]` | Tests' results across runs, per project: pass rates, retries, durations, and a soak's failures. `--case` follows one case of a suite. See [history](history.md) |
 | `hil timeline [--since 24h] [--lab L] [--url URL]` | How stations were used over time: busy and held share, states and attempts |
 | `hil events [--url URL]` | The lab's changes as they happen, one JSON line each. The [dashboard](dashboard.md) uses the same stream |
 | `hil triage link \| unlink \| list` | Shows a known issue next to failures that match a diagnosis code or test. The failures still count |
@@ -98,7 +100,8 @@ These commands do nothing until their feature is configured. See
 
 Every command exits 0 when it succeeds and 2 for a usage error, such as an unknown option. The
 two commands that start runs also use the exit code for the run's result, so a script or a CI
-job can act on it.
+job can act on it. So does `hil import junit` once it closes a run
+([its exit codes](import-results.md#exit-codes)).
 
 ### `hil run` {#hillab-run}
 

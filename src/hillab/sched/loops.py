@@ -201,6 +201,34 @@ def schedule_loop(dm: Daemon) -> None:
         since = now
 
 
+def imports_loop(dm: Daemon) -> None:
+    """Close the imported runs that no file has come to for ``imports.close_after``."""
+    while not dm.stop_event.wait(dm.imports_tick_s):
+        try:
+            dm.close_idle_imports()
+        except Exception:
+            log.error("closing idle imports: %s", traceback.format_exc())
+
+
+def imported_closed(dm: Daemon) -> None:
+    """An imported run was closed: the report again (``report.auto``), in the background.
+    Nothing is published: the CI that ran the tests reports on the commit itself."""
+    index = dm.index
+    if not dm.config.report.auto or index is None:
+        return
+
+    def build() -> None:
+        from hillab.report.generate import generate
+
+        try:
+            out = dm.config.report.out
+            generate(dm.home, index, dm.config, out=Path(out).expanduser() if out else None)
+        except Exception as e:
+            log.warning("report after an import: %s", e)
+
+    threading.Thread(target=build, name="import-report", daemon=True).start()
+
+
 def poll_loop(dm: Daemon) -> None:
     from hillab.git.poller import poll_repo
 

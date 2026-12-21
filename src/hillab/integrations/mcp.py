@@ -132,6 +132,7 @@ def build_server(client: DaemonClient) -> tuple[Any, OpenLeases]:
         target: str | None = None,
         lab: str | None = None,
         station: str | None = None,
+        case: str | None = None,
         limit: int = 20,
     ) -> dict[str, Any]:
         """A test's results across runs, newest first, a series per (project, variant,
@@ -139,7 +140,10 @@ def build_server(client: DaemonClient) -> tuple[Any, OpenLeases]:
         measurements, and the series' pass rate, retries, flaky runs and durations (emulated
         runs apart). ``test_id``: the plan's test id (``smoke``) or ``<plan>/<test>``;
         ``since``/``until``: an ISO time or an age (``24h``, ``7d``), on the run's start;
-        ``lab``/``station``: where the job's final attempt ran."""
+        ``lab``/``station``: where the job's final attempt ran. ``case``: one case of the
+        test instead (a pytest test, a Twister case), by its path or the end of it: its status,
+        duration and message per run, and the same figures; ``candidates`` lists the paths when
+        the name matches none or several."""
         params = {
             "since": since,
             "until": until,
@@ -148,6 +152,7 @@ def build_server(client: DaemonClient) -> tuple[Any, OpenLeases]:
             "target": target,
             "lab": lab,
             "station": station,
+            "case": case,
         }
         query = "&".join(f"{k}={_q(v)}" for k, v in params.items() if v)
         path = f"/tests/{_q(test_id.replace('/', '~'))}/history?limit={max(1, min(limit, 500))}"

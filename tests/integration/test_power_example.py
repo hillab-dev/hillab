@@ -123,10 +123,12 @@ def check(project: Path, home, inventory) -> None:
     generate(home, Index.rebuild(home.index_location, home.results), home.config())
     page = (home.report_dir / "runs" / f"{run_rec.run_id}.html").read_text()
     assert "<h2>Traces</h2>" in page and "<polygon" in page and "&lt;= 30uA" in page
-    assert re.search(
-        r'href="[^"]*attachments/test_power\.py_test_idle_current/meter-1\.csv">meter-1\.csv',
+    found = re.search(
+        r'href="([^"]*attachments/test_power\.py_test_idle_current/meter-1\.csv)">meter-1\.csv',
         page,
     )
+    assert found and found[1].startswith("../files/")  # a copy inside the report's folder
+    assert (home.report_dir / "runs" / found[1]).resolve().is_file()
 
 
 def test_power_example_on_a_local_station(demo_project, home, local_lab):

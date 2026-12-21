@@ -50,6 +50,13 @@ class ResultsTree:
         atomic_write_text(path, prov.model_dump_json(indent=2) + "\n")
         return path
 
+    def read_provenance(self, run_id: str) -> Provenance | None:
+        """The run's provenance; None for a run that has none (it never started)."""
+        path = self.run_dir(run_id) / "provenance.json"
+        if not path.is_file():
+            return None
+        return Provenance.model_validate_json(path.read_text(encoding="utf-8"))
+
     def write_record(self, record: TestRecord) -> Path:
         path = self.attempt_dir(record.run_id, record.job_id, record.attempt) / "record.json"
         atomic_write_text(path, record.model_dump_json(indent=2) + "\n")

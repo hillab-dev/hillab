@@ -78,6 +78,8 @@ class Daemon:
         self.publish_http: Any = None  # tests replay recorded forge/chat responses here
         self.store_mirror: Any = None  # the mirror plug-in's, made at start
         self._approve_lock = threading.Lock()
+        self._import_lock = threading.Lock()  # one import at a time: runs shared by a key
+        self.imports_tick_s = 60.0
         self._interactive: dict[str, str] = {}  # interactive lease id -> station
         from hillab.remote.grants import Grants
 
@@ -170,6 +172,7 @@ class Daemon:
             (functools.partial(loops.poll_loop, self), "poller"),
             (functools.partial(loops.schedule_loop, self), "schedule"),
             (functools.partial(agents.watch, self), "agents"),
+            (functools.partial(loops.imports_loop, self), "imports"),
         ):
             t = threading.Thread(target=target, name=name, daemon=True)
             t.start()
@@ -243,6 +246,7 @@ class Daemon:
                 trust=body.get("trust") or "trusted",
                 pr=body.get("pr"),
                 author=body.get("author"),
+                ci_url=body.get("ci_url"),
             )
         )
         self.state.enqueue(
@@ -268,6 +272,54 @@ class Daemon:
                 trigger=body.get("trigger") or "api",
             )
         return run_id
+
+    def import_results(self, req: Any, *, principal: Any = None) -> Any:
+        """``hillab import junit``: a CI job's results into an imported run
+        (``records/importer.py``), one import at a time. ``principal``: who asked, for the
+        audit log (a new run's ``run.submitted``)."""
+        from hillab.records.importer import apply_import
+
+        assert self.index is not None
+        with self._import_lock:
+            res = apply_import(
+                ResultsTree(self.home.results),
+                self.index,
+                req,
+                requested_by=getattr(principal, "name", None),
+            )
+        if res.created:
+            from hillab import audit
+            from hillab.principal import local
+
+            audit.emit(
+                "run.submitted",
+                actor=principal or local(),
+                subject=audit.Subject("run", res.run.run_id),
+                project=self.config.project_of(res.run.repo),
+                repo=res.run.repo,
+                ref=res.run.ref,
+                commit=res.run.commit,
+                event=res.run.event,
+                trigger="import",
+            )
+        if res.closed:
+            loops.imported_closed(self)
+        return res
+
+    def close_idle_imports(self) -> list[str]:
+        """Close the imported runs idle for ``imports.close_after``; their ids."""
+        from hillab.records.importer import close_idle
+        from hillab.util.timefmt import parse_duration
+
+        after = self.config.imports.close_after
+        if after is None or self.index is None:
+            return []
+        with self._import_lock:
+            closed = close_idle(ResultsTree(self.home.results), self.index, parse_duration(after))
+        if closed:
+            log.info("closed idle imported runs: %s", ", ".join(closed))
+            loops.imported_closed(self)
+        return closed
 
     def claim_tunnel(self, name: str, token_id: str) -> str | None:
         """See ``agents.claim_tunnel``."""

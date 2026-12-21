@@ -16,7 +16,7 @@
     {% for b in s.bands %}<rect class="band band-{{ b.state }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}"><title>{{ b.title }}</title></rect>{% endfor %}
     {% for l in s.lanes %}
     <line class="grid" x1="0" x2="{{ s.w - s.right }}" y1="{{ l.y + l.h + 3 }}" y2="{{ l.y + l.h + 3 }}"/>
-    {% if l.station %}<a href="stations/{{ slug(l.name) }}.html">{% endif %}<text class="lane" x="0" y="{{ l.y + 13 }}">{{ l.name }}</text>{% if l.station %}</a>{% endif %}
+    {% if l.station and lab_pages %}<a href="stations/{{ slug(l.name) }}.html">{% endif %}<text class="lane" x="0" y="{{ l.y + 13 }}">{{ l.name }}</text>{% if l.station and lab_pages %}</a>{% endif %}
     <text x="{{ s.left - 8 }}" y="{{ l.y + 13 }}" text-anchor="end">{{ l.busy }}{% if l.held %} · held {{ l.held }}{% endif %}</text>
     {% endfor %}
     {% for b in s.bars %}<a href="runs/{{ b.run_id }}.html"><rect class="b-{{ b.status }}" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}"><title>{{ b.title }}</title></rect></a>{% endfor %}

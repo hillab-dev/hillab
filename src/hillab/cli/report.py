@@ -1,9 +1,10 @@
-"""``hillab report``: generate the static HTML report, or export a run (``--format junit``)."""
+"""``hillab report``: generate the static HTML report (or download one from a coordinator), or
+export a run (``--format junit``)."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -45,27 +46,45 @@ def report(
         str | None,
         typer.Option(
             "--url",
-            help="Export a run kept on this coordinator (needs --run), e.g. https://ci.example.",
+            help="Download the HTML report from this coordinator into --out, or, with --format "
+            "and --run, export one of its runs. For example https://ci.example.",
+        ),
+    ] = None,
+    project: Annotated[
+        str | None,
+        typer.Option(
+            "--project",
+            "-p",
+            help="Only this project's runs, without the Stations and Equipment pages. Use it "
+            "for a report you publish.",
         ),
     ] = None,
     home: HomeOpt = None,
     json_out: JsonOpt = False,
 ) -> None:
-    """Generate the static report: runs, tests, stations, timeline, size trends. With
-    `--format junit`, write one run's results as JUnit XML instead, from this machine's results
-    or, with `--url`, a coordinator's."""
+    """Generate the static report: runs, tests, stations, equipment, timeline, size trends.
+    The folder holds copies of the logs and attachments its pages link, so you can serve it,
+    upload it or move it anywhere. With `--url`, download it from a coordinator instead. With
+    `--format junit`, write one run's results as JUnit XML, from this machine's results or,
+    with `--url`, a coordinator's."""
+    if run is not None and fmt == "html":
+        typer.echo(
+            "--run is for an export (--format junit); the HTML report has every run", err=True
+        )
+        raise typer.Exit(2)
+    if project is not None and fmt != "html":
+        typer.echo("--project is for the HTML report; an export is one run", err=True)
+        raise typer.Exit(2)
     if url is not None:
-        _export_remote(url, fmt, run, out, json_out)
+        if fmt == "html":
+            _download(url, project, out, json_out)
+        else:
+            _export_remote(url, fmt, run, out, json_out)
         return
     h = Home.resolve(home).ensure()
     if fmt != "html":
         _export(h, fmt, run, out, json_out)
         return
-    if run is not None:
-        typer.echo(
-            "--run is for an export (--format junit); the HTML report has every run", err=True
-        )
-        raise typer.Exit(2)
 
     from hillab.report.generate import generate
 
@@ -82,7 +101,7 @@ def report(
         from hillab.cli.common import read_index
 
         index = read_index(h)
-    path = generate(h, index, h.config(), out=out.resolve() if out else None)
+    path = generate(h, index, h.config(), out=out.resolve() if out else None, project=project)
     if json_out:
         emit_json("report", {"index": str(path)})
     else:
@@ -124,28 +143,13 @@ def _export_remote(
 ) -> None:
     """One run through a coordinator's exporter (``GET /runs/<id>/export/<format>``), with the
     credential ``hillab submit`` uses. Written to ``--out`` (default: here)."""
-    from hillab.cli.submit import Coordinator, Refused, Unreachable
-    from hillab.sched.client import DaemonError, check_transport, credential_for
+    from hillab.cli.submit import Refused, Unreachable
 
-    if fmt == "html" or run_id is None:
-        typer.echo("--url exports one run: give --format (junit) and --run", err=True)
-        raise typer.Exit(2)
-    credential = credential_for(url)
-    if not credential:
-        typer.echo(
-            f"no credentials for {url}: set HILLAB_TOKEN or run `hillab login --url {url}`",
-            err=True,
-        )
+    if run_id is None:
+        typer.echo("--url with --format exports one run: give --run", err=True)
         raise typer.Exit(2)
     try:
-        warning = check_transport(url, credential)
-    except DaemonError as e:
-        typer.echo(str(e), err=True)
-        raise typer.Exit(2) from None
-    if warning:
-        typer.echo(warning, err=True)
-    try:
-        name, data = Coordinator(url, credential).export(run_id, fmt)
+        name, data = _coordinator(url).export(run_id, fmt)
     except Refused as e:
         typer.echo(f"refused ({e.status}): {e}", err=True)
         raise typer.Exit(1) from None
@@ -160,3 +164,101 @@ def _export_remote(
         emit_json("report", {"format": fmt, "run_id": run_id, "files": [str(path)]})
     else:
         typer.echo(f"{fmt}: {path}")
+
+
+def _coordinator(url: str) -> Any:
+    """A client for the coordinator at ``url``, with the credential ``hillab submit`` uses."""
+    from hillab.cli.submit import Coordinator
+    from hillab.sched.client import DaemonError, check_transport, credential_for
+
+    credential = credential_for(url)
+    if not credential:
+        typer.echo(
+            f"no credentials for {url}: set HILLAB_TOKEN or run `hillab login --url {url}`",
+            err=True,
+        )
+        raise typer.Exit(2)
+    try:
+        warning = check_transport(url, credential)
+    except DaemonError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from None
+    if warning:
+        typer.echo(warning, err=True)
+    return Coordinator(url, credential)
+
+
+def _download(url: str, project: str | None, out: Path | None, json_out: bool) -> None:
+    """The coordinator's report (``GET /report.tar.gz``), one project's with ``project``,
+    unpacked into ``out`` (default ``./report``). An earlier report there is replaced; a
+    folder with anything else in it is refused."""
+    import shutil
+    import tempfile
+
+    from hillab.cli.submit import Refused, Unreachable
+
+    dest = (out or Path.cwd() / "report").resolve()
+    if dest.is_dir() and any(dest.iterdir()) and not (dest / "index.html").is_file():
+        typer.echo(f"{dest} isn't empty and holds no report: give an empty folder", err=True)
+        raise typer.Exit(2)
+    if dest.exists() and not dest.is_dir():
+        typer.echo(f"{dest} is a file: give a folder", err=True)
+        raise typer.Exit(2)
+    client = _coordinator(url)
+    try:
+        data = client.report_archive(project)
+    except Refused as e:
+        typer.echo(f"refused ({e.status}): {e}", err=True)
+        raise typer.Exit(1) from None
+    except Unreachable as e:
+        typer.echo(f"coordinator unreachable at {url}: {e}", err=True)
+        raise typer.Exit(1) from None
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    # unpacked beside it first: a bad archive leaves what was there
+    work = Path(tempfile.mkdtemp(prefix=".hillab-report-", dir=dest.parent))
+    try:
+        try:
+            unpack(data, work)
+        except (OSError, ValueError) as e:
+            typer.echo(f"the coordinator sent an archive that can't be unpacked: {e}", err=True)
+            raise typer.Exit(1) from None
+        if not (work / "index.html").is_file():
+            typer.echo("the coordinator sent an archive without index.html", err=True)
+            raise typer.Exit(1)
+        work.chmod(0o755)  # mkdtemp's is 0700: a web server serving the folder must read it
+        if dest.exists():
+            shutil.rmtree(dest)
+        work.rename(dest)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    index = dest / "index.html"
+    if json_out:
+        emit_json("report", {"index": str(index), "url": url, "project": project})
+    else:
+        typer.echo(f"report: {index}")
+
+
+def unpack(data: bytes, dest: Path) -> None:
+    """Unpack a report archive into ``dest``: regular files and folders only, every path
+    inside ``dest`` (it came over the network). ValueError for anything else."""
+    import io
+    import shutil
+    import tarfile
+
+    root = dest.resolve()
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        for m in tar.getmembers():
+            target = (root / m.name).resolve()
+            if m.name.startswith("/") or not target.is_relative_to(root) or target == root:
+                raise ValueError(f"a path outside the report: {m.name!r}")
+            if m.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            if not m.isfile():
+                raise ValueError(f"not a regular file: {m.name!r}")
+            src = tar.extractfile(m)
+            if src is None:
+                raise ValueError(f"unreadable: {m.name!r}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with src, target.open("wb") as f:
+                shutil.copyfileobj(src, f)

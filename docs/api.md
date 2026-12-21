@@ -502,7 +502,7 @@ Returns 200: `SummaryOut`.
 
 ### `GET /tests/{test_id}/history`
 
-A test's results across runs, newest first, a series per (project, variant, target), each row with its attempts, stations, diagnoses and final attempt's numeric measurements. `test_id`: the plan's test id, or `<plan>/<test>` (`~` for `/`). 404 if the caller sees no run of it at all.
+A test's results across runs, newest first, a series per (project, variant, target), each row with its attempts, stations, diagnoses and final attempt's numeric measurements. `test_id`: the plan's test id, or `<plan>/<test>` (`~` for `/`). With `case`: that case's results instead, a row per job that recorded it, with its status, duration and message, and the same figures. 404 if the caller sees no run of the test at all.
 
 Scope: `read`.
 
@@ -521,8 +521,9 @@ Scope: `read`.
 | `variant` | query | string |  |  |
 | `target` | query | string |  |  |
 | `measurement` | query | list of string |  |  |
+| `case` | query | string |  |  |
 
-Returns 200: `HistoryOut`.
+Returns 200: HistoryOut \| CaseHistoryOut.
 
 ### `GET /timeline`
 
@@ -539,6 +540,20 @@ Scope: `read`.
 | `project` | query | string |  |  |
 
 Returns 200: `TimelineOut`.
+
+## Report
+
+### `GET /report.tar.gz`
+
+The static report as a gzipped tar of its folder, to publish elsewhere. Without `project`: the whole report, for a caller that may read every project and lab. With it: that project's runs only (no stations or equipment pages), built on demand, for any caller that may read the project.
+
+Scope: `read`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `project` | query | string |  |  |
+
+Returns 200: a file.
 
 ## Decisions
 
@@ -568,6 +583,7 @@ Body: `SubmitIn`
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `ci_url` | string |  |  | The CI job that submits the run, an http(s) URL; the run links back to it |
 | `commit` | string |  |  | Commit SHA; else the ref's head |
 | `filters` | FiltersIn |  |  |  |
 | `plan` | string |  |  | The plan's path in the repo; must be the one the coordinator's config names |
@@ -585,6 +601,36 @@ Body: `SubmitIn`
 | `variants` | list of string |  |  |  |
 
 Returns 201: `SubmitOut`.
+
+## Imported results
+
+### `POST /imports/junit`
+
+Add a CI job's JUnit results to an imported run (`hil import junit`), and close the run when asked. Each suite becomes a job, each test case a case. Imported runs have no station and no lab diagnosis.
+
+Scope: `submit`.
+
+Body: `ImportRequest`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `ci_url` | string |  |  | The CI job the results came from, an http(s) URL; the run links back to it |
+| `close` | boolean |  | `false` | Close the run and judge its gate afterwards |
+| `commit` | string |  |  | Commit SHA |
+| `event` | string |  |  | push, pr or manual; default: from the ref |
+| `labels` | object |  |  | Labels for every job |
+| `plan` | string | yes |  | The plan name the results go under (the run's project) |
+| `ref` | string |  |  | Branch or tag, e.g. refs/heads/main |
+| `repo` | string |  |  | Repo URL; required over TCP |
+| `run_id` | string |  |  | Import into this open run |
+| `run_key` | string |  |  | Import into the open run with this key (made if there is none) |
+| `source` | string |  |  | The JUnit file's name |
+| `suites` | list of ImportedSuite |  |  | The top-level test suites, each a job |
+| `target` | string |  |  | The board or target; needed with suites |
+| `test` | string |  |  | Every suite's test id; default: its name |
+| `variant` | string |  | `"ci"` | The variant name |
+
+Returns 201: `ImportOut`.
 
 ## Secrets
 

@@ -1,13 +1,33 @@
 {% extends "base.html.j2" %}{% from "macros.html.j2" import trace_chart, status, strip, flaky %}
 {% block body %}
-<h1>Run <span class="mono">{{ run.run_id }}</span>{{ status(run.outcome) }}</h1>
-<div class="card counts">
+<h1>Run <span class="mono">{{ run.run_id }}</span>{{ status(run.outcome) }}{% if run.trigger == 'import' %} <span class="chip">imported</span>{% endif %}</h1>
+<div class="card"><div class="counts">
   {% for k in ['passed','failed','broken','skipped'] %}<div><b>{{ counts.get(k, 0) }}</b>{{ status(k) }}</div>{% endfor %}
   <div><b>{{ run.event }}</b><span class="muted">event · {{ run.trigger }}</span></div>
   <div><b class="mono">{{ (run.commit or '–')[:10] }}</b><span class="muted">{{ run.ref or '' }}</span></div>
   <div><b class="mono">{% if run.baseline_run %}<a href="{{ run.baseline_run }}.html">{{ run.baseline_run[-8:] }}</a>{% else %}–{% endif %}</b><span class="muted">baseline</span></div>
+  {% if run.ci_url %}{% set ci = ci_parts(run.ci_url) %}<div><b class="mono"><a href="{{ run.ci_url }}" rel="noopener noreferrer" aria-label="{{ ci_label(run.ci_url) }}">{{ ci[0] }}</a></b><span class="muted">{{ ci[1] }}</span></div>{% endif %}
 </div>
-{% if run.outcome == 'incomplete' %}<div class="card lab-failure">{{ status('incomplete') }}<p>No gate failed, but some jobs are broken by the lab (a station, the infrastructure or a defect in the test). The code wasn't proven wrong or right: run it again.</p></div>{% endif %}
+{% if built %}{% set p = built.prov %}<details class="built">
+<summary>Built and ran with{% if built.summary %}: <span class="mono">{{ built.summary|join(' · ') }}</span>{% endif %}</summary>
+<table class="facts">
+{% if p %}
+{% if p.commit %}<tr><th>Commit</th><td class="mono">{{ p.commit }}{% if p.dirty %} <span class="chip">uncommitted changes</span>{% endif %}</td></tr>{% endif %}
+{% if p.ref %}<tr><th>Ref</th><td class="mono">{{ p.ref }}</td></tr>{% endif %}
+{% if p.toolchain %}<tr><th>Toolchain</th><td class="mono">{{ p.toolchain }}</td></tr>{% endif %}
+{% for e in built.environments %}<tr><th>{{ e.kind }} environment</th><td><span class="mono">{{ e.key[:12] }}</span> <span class="chip">{{ e.source }}</span>{% if e.wanted %} <span class="muted">the plan asked for</span> <span class="mono">{{ e.wanted }}</span>{% endif %}{% if e.path %}<div class="muted mono">{{ e.path }}</div>{% endif %}</td></tr>{% endfor %}
+{% if p.tools %}<tr><th>Tools</th><td>{% for name, v in p.tools|dictsort %}<div><span class="mono">{{ name }}</span> <span class="muted mono">{{ v }}</span></div>{% endfor %}</td></tr>{% endif %}
+{% for b, f in built.flags|dictsort %}<tr><th>Build flags</th><td><span class="mono">{{ b }}</span> <span class="muted mono">{{ f|join(' ') }}</span></td></tr>{% endfor %}
+{% if p.builder %}<tr><th>Recorded on</th><td class="mono">{{ p.builder }}{% if p.python %} <span class="muted">Python {{ p.python }}</span>{% endif %}</td></tr>{% endif %}
+{% endif %}
+{% if built.stations %}<tr><th>Stations</th><td>{% for s in built.stations %}{% if s.page %}<a class="mono" href="../{{ s.page }}">{{ s.id }}</a>{% else %}<span class="mono">{{ s.id }}</span>{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% endif %}
+{% if built.agents %}<tr><th>Agents</th><td class="mono">{{ built.agents|join(', ') }}</td></tr>{% endif %}
+{% if p and p.west_lock %}<tr><th>West manifest</th><td><details><summary>Frozen, {{ p.west_lock.splitlines()|length }} lines</summary><pre class="evidence">{{ p.west_lock }}</pre></details></td></tr>{% endif %}
+</table>
+</details>{% endif %}
+</div>
+{% if run.trigger == 'import' %}<div class="card"><p>These results came from {{ 'JUnit files' if run.imported and run.imported.files|length > 1 else 'a JUnit file' }}{% if run.imported and run.imported.files %} (<span class="mono">{{ run.imported.files|join(', ') }}</span>){% endif %}. They ran in your CI, not on a station, so no lab diagnosed them and nothing was retried. A job is broken here only when the test framework reported an error rather than a failure, so it is only as reliable as that split.{% if run.outcome == 'running' %} The run is still open for more files.{% endif %}</p></div>
+{% elif run.outcome == 'incomplete' %}<div class="card lab-failure">{{ status('incomplete') }}<p>No gate failed, but some jobs are broken by the lab (a station, the infrastructure or a defect in the test). The code wasn't proven wrong or right: run it again.</p></div>{% endif %}
 {% if run.message %}<div class="card"><pre class="evidence">{{ run.message }}</pre></div>{% endif %}
 
 <h2>Gates</h2>
@@ -34,7 +54,7 @@
 {% for j in jobs %}<tr>
 <td>{% if j.page %}<a href="../{{ j.page }}">{{ j.label }}</a>{% else %}{{ j.label }}{% endif %}<div class="muted mono">{{ j.job_id }}</div></td>
 <td>{{ status(j.status) }}</td>
-<td>{% if j.station_page %}<a href="../{{ j.station_page }}">{{ j.station_id }}</a>{% else %}<span class="muted">{{ j.variant_kind or 'build' }}</span>{% endif %}<div class="muted">{{ j.target or '' }}</div></td>
+<td>{% if j.station_page %}<a href="../{{ j.station_page }}">{{ j.station_id }}</a>{% elif j.station_id %}{{ j.station_id }}{% else %}<span class="muted">{{ j.variant_kind or 'build' }}</span>{% endif %}<div class="muted">{{ j.target or '' }}</div></td>
 <td>{{ strip(j.history, '../') }}</td>
 <td>{% if j.novelty %}<span class="chip">{{ j.novelty }}</span>{% endif %}{% if j.muted %}<span class="chip">muted: {{ j.muted }}</span>{% endif %}{% if j.flaky %}{{ flaky() }}{% endif %}{% if j.retried_pass %}<span class="chip">passed on retry</span>{% endif %}{% if j.marginal %}<span class="chip">marginal</span>{% endif %}{% if j.attempts > 1 %}<span class="chip">{{ j.attempts }} attempts</span>{% endif %}
 {% for d in j.diagnoses %}<span class="diag">{{ d }}</span>{% endfor %}{% if j.known %}<div><a href="{{ j.known.url }}">known issue: {{ j.known.note or j.known.key }}</a></div>{% endif %}{% if j.reason and j.status != 'passed' %}<div class="muted">{{ j.reason }}</div>{% endif %}</td>
