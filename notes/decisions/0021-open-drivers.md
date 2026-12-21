@@ -221,3 +221,13 @@ simulated plug through a real agent on the bench, and recorded as such.
   sees a new package only after a restart, which sends its new profile. Positional and keyword arguments
   cross as given (`args`, `kwargs`), so the agent's driver sees the call the test made. A plain
   instrument's remote methods are its `remote` attribute, or else its public methods.
+
+* **Dec 19–20 2026: criterion 3 on the real plug.** The Shelly Plug US Gen4 powers the
+  FRDM-IMX93 on the Beelink (`power: shelly`, and the same plug as instrument `plug`). Locally,
+  on the Windows host (PR #21): `lab drivers` listed `power.shelly` and `meter.shelly`, the
+  self-check named the plug (S4PL-00116US, gen4, fw 2.2.0), and an off/on cycle read 0.0 A, then
+  0.03 A. Through an agent: every job and canary on `frdm-imx93-a` switches the plug through the
+  Beelink's agent, and on Dec 20 a lease from the coordinator (`lab lease -c`) switched it and
+  read the meter as a remote slot: 0.000 A off, 0.031 A on. One bug found on the way: the switch
+  read back its old state before the relay settled (#22). The package is still marked
+  `experimental` ("tested against a simulated plug only"), which is now out of date.

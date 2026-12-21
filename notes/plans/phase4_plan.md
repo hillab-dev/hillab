@@ -139,7 +139,11 @@ PostgreSQL 16 (1596); both demos passed on the bench with the full config and wi
 **Done when:** criterion 3 passes on the bench; the fake-driver suite passes through an agent
 running the plug-in registry.
 
-**Status (Dec 15 2026): done**, reviewed and pushed, except criterion 3 on a real Shelly plug (run when it arrives). [Decision 0021](../decisions/0021-open-drivers.md) settles D52
+**Status (Dec 15 2026): done**, reviewed and pushed. Criterion 3 passed on the real Shelly
+plug (a Shelly Plug US Gen4 that powers the FRDM-IMX93) on Dec 19–20: locally on the Windows
+host, a power cycle and the meter (0.0 A off, 0.03 A on); through the Beelink's agent, power on
+every job and canary of that station, and the meter from a lease on the coordinator (0.000 A
+off, 0.031 A on). See 0021 section 9. [Decision 0021](../decisions/0021-open-drivers.md) settles D52
 and D53: the external driver targets a Shelly plug; `storage` and `bootmode` wait for a driver;
 agents cut over to protocol 2. Every step is built; the reference bench runs protocol 2 and the
 Shelly package against a simulated plug (0021 section 9). Criterion 3 on hardware waits for the
@@ -276,7 +280,10 @@ wired ship experimental.
 
 ### M7b · Windows bench hosts
 
-**Status (Dec 19 2026): accepted; runs before M7.** At the maintainer's request.
+**Status (Dec 19 2026): done.** Run before M7 at the maintainer's request. The demo passed on
+`lenovo-win`'s boards, a real cable pull there was `broken` and retried on the sibling, CI's
+Windows job is green, and the Windows docs were reviewed against the code (PR #29); 0038
+section 7 has the details and the gaps left.
 [Decision 0038](../decisions/0038-windows-bench-hosts.md) settles D71–D79: the agent and the
 CLI's client commands on Windows 11 (the coordinator, workers and simulation stay on Linux and
 macOS); a small platform layer for locks, process groups and liveness; COM and `usb:` ports;
