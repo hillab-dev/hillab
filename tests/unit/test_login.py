@@ -1268,3 +1268,27 @@ def test_the_root_page_says_who_is_logged_in(started, idp):
     r = b.get("/")
     assert r.status_code == 200 and "corp:alice" in r.text
     assert r.headers["referrer-policy"] == "same-origin"
+
+
+@pytest.mark.posix_only
+@pytest.mark.plugin("auth")
+def test_login_pages_are_floor_tape_from_this_origin(started, idp):
+    """The login pages wear the dashboard's design (DESIGN.md) from files the coordinator serves
+    itself, under a CSP that allows nothing else, and tell people to type ``hil``."""
+    d = started(auth_config(idp))
+    b = browser(d)
+    r = b.get("/")
+    csp = r.headers["content-security-policy"]
+    assert "default-src 'self'" in csp and "form-action 'self'" in csp and "'unsafe" not in csp
+    for css in ("tokens.css", "dashboard.css", "auth.css"):
+        assert f'href="/auth/static/{css}"' in r.text
+        assert b.get(f"/auth/static/{css}").status_code == 200, css
+    assert "<style" not in r.text and "style=" not in r.text  # nothing inline for the CSP to allow
+    font = b.get("/auth/static/fonts/archivo-latin.woff2")
+    assert font.status_code == 200 and font.headers["content-type"] == "font/woff2"
+    assert b.get("/auth/static/logo/hillab-wordmark.svg").status_code == 200
+    for bad in ("/auth/static/../routes.py", "/auth/static/%2e%2e/routes.py", "/auth/static/x.css"):
+        assert b.get(bad).status_code == 404, bad
+    web_login(b, idp)
+    r = b.get("/")
+    assert "hil login --url" in r.text and "hillab login" not in r.text

@@ -12,6 +12,8 @@ import logging
 import re
 import secrets
 from collections.abc import Awaitable, Callable
+from functools import cache
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, quote, urlsplit
 
@@ -74,16 +76,42 @@ def safe_next(value: str | None) -> str:
     return value
 
 
-def _page(title: str, body: str, status: int = 200) -> HTMLResponse:
-    doc = (
-        "<!doctype html><html><head><meta charset='utf-8'>"
-        "<meta name='viewport' content='width=device-width'>"
-        f"<title>{html.escape(title)} · HIL Lab</title>"
-        "<style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:3rem auto;"
-        "padding:0 1rem}code{font-size:1.4rem}button{font-size:1rem;margin-right:.5rem}</style>"
-        f"</head><body><h1>{html.escape(title)}</h1>{body}</body></html>"
+# Floor tape, as the dashboard: its tokens, fonts, logo and styles, served under /auth/static so
+# the login pages look the same with the dashboard off. Everything from this origin.
+STATIC = Path(__file__).parent / "static"
+PAGE_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
+    "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+    "form-action 'self'"
+)
+
+
+@cache
+def _template() -> Any:
+    from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+    env = Environment(
+        loader=FileSystemLoader(Path(__file__).parent / "templates"),
+        autoescape=select_autoescape(["html", "j2"]),
     )
-    return HTMLResponse(doc, status_code=status, headers={"X-Frame-Options": "DENY"})
+    return env.get_template("page.html.j2")
+
+
+def _page(title: str, body: str, status: int = 200, *, home: str = "/") -> HTMLResponse:
+    """A login page: ``body`` is HTML the caller built, with every value escaped."""
+    from markupsafe import Markup
+
+    doc = _template().render(title=title, body=Markup(body), home=home)
+    headers = {
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": PAGE_CSP,
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "same-origin",
+    }
+    return HTMLResponse(doc, status_code=status, headers=headers)
+
+
+KIND_NAMES = {"github": "GitHub", "oidc": "OpenID Connect"}
 
 
 def _cookie(resp: Response, name: str, value: str, max_age: int) -> None:
@@ -184,20 +212,58 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             return (from_token(entry), None) if entry is not None else (None, None)
         return None, None
 
+    def dashboard_on() -> bool:
+        from hillab import plugins
+
+        config = getattr(daemon, "config", None)
+        return config is not None and any(p.name == "dashboard" for p in plugins.active(config))
+
+    def page(title: str, body: str, status: int = 200) -> HTMLResponse:
+        return _page(title, body, status, home="/ui" if dashboard_on() else "/")
+
+    def try_again(next_: str = "/") -> str:
+        return (
+            "<p class='actions'><a class='btn' href='/auth/login?next="
+            f"{html.escape(quote(next_, safe=''))}'>Try again</a></p>"
+        )
+
+    @r.get("/auth/static/{path:path}", include_in_schema=False)
+    def static(path: str) -> Response:
+        """The login pages' files: their own styles, then the design files they share with the
+        dashboard (its copy of design/, which a test keeps the same)."""
+        from hillab.integrations.dashboard.routes import STATIC as DASHBOARD
+        from hillab.integrations.dashboard.routes import static_file
+
+        own = (STATIC / path).resolve()
+        if own.is_relative_to(STATIC.resolve()) and own.is_file():
+            return static_file(STATIC, path)
+        return static_file(DASHBOARD, path)
+
     # -------------------------------------------------------------- web login
     @r.get("/", response_model=None)
     def home(request: Request) -> Response:
         """Where a login with no ``next`` lands: who you are, or a link to log in."""
         row = store().row_for(request, None)  # a browser's cookie, never a bearer
         if row is None or row["kind"] != "web":
-            return _page("HIL Lab", "<p><a href='/auth/login'>Log in</a></p>")
+            return page(
+                "Log in",
+                "<p>Log in to see the lab and act on it, as far as your roles allow.</p>"
+                "<p class='actions'><a class='btn' href='/auth/login'>Log in</a></p>",
+            )
         me = store().principal(row)
-        return _page(
-            "HIL Lab",
-            f"<p>Logged in as <b>{html.escape(me.name)}</b>"
-            f" ({html.escape(', '.join(me.roles) or 'no roles')}).</p>"
-            "<p>To log in a command line, run <code>hillab login --url "
-            f"{html.escape(public())}</code> and open the address it shows.</p>",
+        roles = ", ".join(me.roles)
+        dashboard = (
+            "<p class='actions'><a class='btn' href='/ui'>Open the dashboard</a></p>"
+            if dashboard_on()
+            else ""
+        )
+        return page(
+            "You're logged in",
+            f"<p>As <b>{html.escape(me.name)}</b>"
+            + (f", with the roles {html.escape(roles)}." if roles else ", with no roles yet.")
+            + "</p>"
+            "<p>To log in a command line too, run this and open the address it shows:</p>"
+            f"<code class='command'>hil login --url {html.escape(public())}</code>" + dashboard,
         )
 
     @r.get("/auth/login", response_model=None)
@@ -210,12 +276,18 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         target = safe_next(next)
         names = [p.name for p in auth().providers]
         if provider_name is None and len(names) != 1:
+            kinds = {p.name: str(p.kind or "") for p in auth().providers}
             links = "".join(
-                f"<li><a href='/auth/login?provider={quote(n)}&amp;next={quote(target)}'>"
-                f"{html.escape(n)}</a></li>"
+                f"<li><a class='btn btn-secondary' href='/auth/login?provider={quote(n)}"
+                f"&amp;next={quote(target)}'>{html.escape(n)}"
+                f"<span class='kind'>{html.escape(KIND_NAMES.get(kinds[n], kinds[n]))}</span>"
+                "</a></li>"
                 for n in names
             )
-            return _page("Log in", f"<p>Log in with:</p><ul>{links}</ul>")
+            return page(
+                "Log in",
+                f"<p>Where is your account?</p><ul class='providers'>{links}</ul>",
+            )
         p = provider(provider_name or names[0])
         state, verifier, nonce, binding = store().start_login(p.name, target)
         try:
@@ -223,7 +295,11 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         except oidc.LoginError as e:
             store().logins.pop(state, None)
             failed(request, p.name, e.reason)
-            return _page("Login unavailable", f"<p>{html.escape(str(e))}</p>", 502)
+            return page(
+                "Can't log in now",
+                f"<p>{html.escape(str(e))}</p>" + try_again(target),
+                502,
+            )
         resp = RedirectResponse(url, status_code=302)
         _cookie(resp, LOGIN_COOKIE, binding, int(LOGIN_TTL_S))
         return resp
@@ -243,7 +319,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
 
         def refuse(reason: str, message: str, who: Principal | None = None) -> Response:
             failed(request, p.name, reason, who)
-            resp = _page("Login failed", f"<p>{html.escape(message)}</p>", 403)
+            resp = page("Login failed", f"<p>{html.escape(message)}</p>" + try_again(), 403)
             _forget(resp, LOGIN_COOKIE)
             return resp
 
@@ -347,10 +423,10 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     # -------------------------------------------------------------- the device flow
     def _not_web() -> Response:
         # a command line's session can't approve another: it would renew itself for ever
-        return _page(
-            "Refused",
-            "<p>Only a browser login can approve a command line. Log in at "
-            "<a href='/auth/login'>/auth/login</a>.</p>",
+        return page(
+            "Log in with a browser",
+            "<p>Only a browser login can approve a command line.</p>"
+            "<p class='actions'><a class='btn' href='/auth/login'>Log in</a></p>",
             403,
         )
 
@@ -364,29 +440,41 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         me = store().principal(row)
         d = store().device_by_user_code(code) if code else None
         if d is None or d.status != "pending":
-            note = "<p>That code isn't valid any more.</p>" if code else ""
-            return _page(
+            note = (
+                "<p class='err-input' id='code-err'>That code isn't valid any more. "
+                "Run <code>hil login</code> again for a new one.</p>"
+                if code
+                else ""
+            )
+            return page(
                 "Log in a command line",
-                f"{note}<p>Logged in as {html.escape(me.name)}.</p>"
-                "<form method='get' action='/auth/device'>"
-                "<label>Code shown by <code>hillab login</code>: "
-                "<input name='code' autocomplete='off' autofocus></label> "
-                "<button>Continue</button></form>",
+                f"<p>You're logged in as <b>{html.escape(me.name)}</b>. Enter the code"
+                " <code>hil login</code> shows in your terminal.</p>"
+                "<form method='get' action='/auth/device' class='row'>"
+                "<label class='field'>Code<input class='input codeinput' name='code'"
+                " autocomplete='off' autocapitalize='characters' spellcheck='false' autofocus"
+                + (" aria-invalid='true' aria-describedby='code-err'" if code else "")
+                + " required></label>"
+                f"<button class='btn' type='submit'>Continue</button></form>{note}",
                 200 if not code else 400,
             )
         csrf = html.escape(row["csrf"])
         uc = html.escape(d.user_code)
-        return _page(
+        halves = "".join(f"<span>{html.escape(x)}</span>" for x in d.user_code.split("-"))
+        return page(
             "Log in a command line",
-            f"<p>A command line asks to act as <b>{html.escape(me.name)}</b>.</p>"
-            f"<p>Code: <code>{uc}</code></p>"
-            f"<p>From: {html.escape(d.client_addr)}<br>Client: {html.escape(d.client_agent)}</p>"
-            "<p>Approve only if you just ran <code>hillab login</code> and see the same code.</p>"
-            "<form method='post' action='/auth/device'>"
+            f"<p>A command line asks to act as <b>{html.escape(me.name)}</b>. Check that your"
+            " terminal shows this code:</p>"
+            f"<div class='usercode' aria-label='Code {uc}'>{halves}</div>"
+            f"<dl><dt>From</dt><dd class='mono'>{html.escape(d.client_addr)}</dd>"
+            f"<dt>Client</dt><dd class='mono'>{html.escape(d.client_agent)}</dd></dl>"
+            "<p>Approve only if you just ran <code>hil login</code> and the codes match.</p>"
+            "<form method='post' action='/auth/device' class='actions'>"
             f"<input type='hidden' name='user_code' value='{uc}'>"
             f"<input type='hidden' name='csrf' value='{csrf}'>"
-            "<button name='decision' value='approve'>Approve</button>"
-            "<button name='decision' value='deny'>Deny</button></form>",
+            "<button class='btn' name='decision' value='approve'>Approve</button>"
+            "<button class='btn btn-secondary' name='decision' value='deny'>Deny</button>"
+            "</form>",
         )
 
     @r.get("/auth/device", response_model=None)
@@ -427,20 +515,34 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     def device_decide(request: Request, user_code: str, csrf: str, decision: str) -> Response:
         row = store().row_for(request, None)
         if row is None:
-            return _page("Not logged in", "<p>Log in first.</p>", 401)
+            return page(
+                "Not logged in",
+                "<p>Log in first, then approve the command line.</p>"
+                "<p class='actions'><a class='btn' href='/auth/device'>Log in</a></p>",
+                401,
+            )
         if row["kind"] != "web":
             return _not_web()
         if request.headers.get("origin", "") != oidc.origin(public()):
-            return _page("Refused", "<p>Cross-site request refused.</p>", 403)
+            return page(
+                "Refused", "<p>This request came from another site, so it's refused.</p>", 403
+            )
         if not csrf or not secrets.compare_digest(csrf, row["csrf"]):
-            return _page("Refused", "<p>Cross-site request refused.</p>", 403)
+            return page(
+                "Refused", "<p>This request came from another site, so it's refused.</p>", 403
+            )
         d = store().device_by_user_code(user_code)
         if d is None or d.status != "pending":
-            return _page("Code not valid", "<p>That code isn't valid any more.</p>", 400)
+            return page(
+                "Code not valid",
+                "<p>That code isn't valid any more. Run <code>hil login</code> again for a new"
+                " one.</p>",
+                400,
+            )
         me = store().principal(row)
         if decision != "approve":
             d.status = "denied"
-            return _page("Denied", "<p>The command line won't be logged in.</p>")
+            return page("Denied", "<p>The command line won't be logged in.</p>")
         d.status, d.approved_by = "approved", row
         audit.emit(
             "auth.device_approved",
@@ -449,7 +551,9 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             client_addr=d.client_addr,
             client_agent=d.client_agent,
         )
-        return _page("Approved", "<p>You can close this page and go back to the terminal.</p>")
+        return page(
+            "Approved", "<p>The command line is logged in. Close this page and go back to it.</p>"
+        )
 
     @r.post("/auth/device/token")
     async def device_token(request: Request) -> JSONResponse:

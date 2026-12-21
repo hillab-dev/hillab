@@ -336,7 +336,7 @@ Every route needs a credential, except these:
 
 * `/healthz` and `/readyz`, which say only up or down.
 * The dashboard's empty page frames and files under `/ui`.
-* The login pages, when `auth:` is set.
+* The login pages and their files under `/auth/static`, when `auth:` is set.
 * The station proxy's refusals.
 * `/hooks`, which is checked by its signature.
 
