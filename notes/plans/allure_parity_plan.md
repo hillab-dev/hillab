@@ -255,3 +255,5 @@ to large, R7 medium.
 3. R2: the overview replaces the runs list as the landing page; the runs list moves to
    `runs.html`.
 4. All of it is core, as the table above sets out.
+5. The dashboard stays the live lab view. History, case pages and charts go in the static
+   report only; the dashboard links to them.
