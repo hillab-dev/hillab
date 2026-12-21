@@ -174,7 +174,10 @@ notify:
 With `report.auto`, the default, the daemon regenerates the static report in `<home>/report`
 after every run. You can also run `hil report` yourself. It has these pages:
 
-* Runs: each run's jobs, gates, failure categories, size deltas and traces.
+* Runs: each run's jobs, gates, failure categories, size deltas and traces. A run that a CI job
+  submitted links back to that job. Under the counts, a folded "Built and ran with" section
+  lists the commit, toolchain, SDK environments, tools, west manifest, and the stations and
+  agents the run used.
 * Tests: one page per test, variant, target and project, over the last `report.history` runs.
   Each shows the pass rate, first-try passes, retries and lab (`broken`) results, each
   station's share and median duration, charts of the duration and of each measurement, and a

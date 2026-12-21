@@ -180,6 +180,10 @@ The other fields:
 - `gates[]` holds each gate's result, its reasons, and `muted`: the muted failures it counted
   neither way.
 - `baseline_run` names the run this one was compared with.
+- `ci_url` is the CI job that submitted the run, when `hil submit` found one (see
+  [Running from your CI](ci-submit.md#link-back-to-the-ci-job)). It is always an `http` or `https`
+  URL. The coordinator refuses any other value, and any URL with spaces, quotes, angle brackets,
+  parentheses, backticks or pipes.
 
 ## Station history
 
@@ -226,6 +230,8 @@ tests: `flaky_evidence`, `flaky_cases`, `retried_pass`, `muted`, and a station d
 `scope`. Every one of them is optional, so version 1 records (`schema_version: "1"`) still load
 as they are. Their new fields take their defaults, and a station diagnosis's scope is worked out
 from its code.
+
+Run records written before `ci_url` existed have none, and load as they are.
 
 Station histories written before the `hold`, `hold_end`, `restore` and `known_good` events
 existed show lease reuse only as a reused lease, with no `held` band.

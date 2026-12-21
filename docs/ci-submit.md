@@ -239,6 +239,28 @@ With no options, `hil submit` submits the commit the CI job is building:
 taken from the environment. Give `--ref` or `--commit` as well, or the coordinator runs the
 head of that repo's default branch.
 
+## Link back to the CI job
+
+The run records the CI job that submitted it. Its page in the report, the dashboard's list of runs,
+the PR comment and failure messages in chat all link back to that job, so you can get from a red
+hardware result to the pipeline that started it.
+
+| Where | The link |
+| --- | --- |
+| GitHub Actions | The workflow run: `GITHUB_SERVER_URL/GITHUB_REPOSITORY/actions/runs/GITHUB_RUN_ID`, with `/attempts/N` added for a re-run |
+| GitLab CI | The job: `CI_JOB_URL` |
+| Anywhere | `HILLAB_CI_URL`, if set. It wins over the two above |
+
+On other CI systems, set `HILLAB_CI_URL` to the job's page. In Jenkins, that's `BUILD_URL`:
+
+```sh
+HILLAB_CI_URL="$BUILD_URL" hil submit --url "$HILLAB_URL" --timeout 60m
+```
+
+The link must be an `http` or `https` URL with no spaces, quotes, angle brackets, parentheses,
+backticks or pipes. If it isn't, `hil submit` prints a warning and submits the run without it.
+An older coordinator doesn't record the link, and the run still goes ahead.
+
 To run part of the plan, use `--test`, `--variant`, `--only`, `--target` and `--builds-only`.
 They work as they do for `hil run`. A narrowed run is partial, so it posts no commit status
 of its own.
@@ -280,5 +302,6 @@ unreachable for a minute while the command waits, it also exits with 4.
 `--no-wait` prints the run and exits with 0 straight away.
 
 `--json` prints one envelope at the end, with schema `hillab.cli.submit/1`. It holds the run's
-id, URL, outcome, exit code and the run's record. With `--junit`, it also holds the file's path
+id, URL, outcome, exit code and the run's record, and the CI job's link as `ci_url` when there
+is one. With `--junit`, it also holds the file's path
 as `junit`, or why it couldn't be written as `junit_error`.
