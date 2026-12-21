@@ -44,7 +44,7 @@ def stored(path) -> str | None:
 
 def test_a_fresh_index_is_current(index_location):
     idx = Index(index_location)
-    assert CURRENT == 5
+    assert CURRENT == 6
     assert schema_version(idx.engine) == CURRENT
     have = sa_inspect(idx.engine)
     assert "project" in {c["name"] for c in have.get_columns("queue")}

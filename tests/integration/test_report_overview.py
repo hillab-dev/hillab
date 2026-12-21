@@ -11,7 +11,7 @@ from hillab.home import Config, Home, NotifyConfig, ReportConfig
 from hillab.records.index import Index
 from hillab.records.models import RunRecord, TestRecord
 from hillab.report.generate import generate
-from tests.helpers.report_lab import CONFIG, STATIONS, fill
+from tests.helpers.report_lab import AGENT, AGENT_STATIONS, CONFIG, STATIONS, fill
 from tests.integration.test_report_portable import broken_links
 
 
@@ -74,6 +74,11 @@ def test_many_runs(home, tmp_path):
     stations = page.split("<h3>Stations</h3>")[1].split("</table>")[0]
     assert STATIONS[0] in stations and "quarantined once" in stations
     assert STATIONS[1] in stations and STATIONS[2] not in stations
+    # beelink's two outages: one row under Agents, none of its stations under Stations
+    assert not [sid for sid in AGENT_STATIONS if sid in stations]
+    agents = page.split("<h3>Agents</h3>")[1].split("</table>")[0]
+    assert f'<span class="mono">{AGENT}</span>' in agents
+    assert "<td>twice</td>" in agents and f'<td class="num">{len(AGENT_STATIONS)}</td>' in agents
     # failures by cause: codes ranked, a small multiple each, the numbers in a table
     causes = page.split("<h2>Failures by cause</h2>")[1].split("<h2>")[0]
     assert '<svg class="mini"' in causes and "Numbers per run" in causes
@@ -130,6 +135,7 @@ def test_one_projects_overview(home, tmp_path):
     site, ids = build(home, tmp_path, 12, project="fw")
     page = (site / "index.html").read_text()
     assert "<h3>Stations</h3>" not in page and "stations/" not in page
+    assert "<h3>Agents</h3>" not in page
     latest = page.split("<h2>Latest by branch</h2>")[1].split("</table>")[0]
     assert "<td>fw</td>" in latest and "<td>app</td>" not in latest
     # app's runs (every fourth) are in neither page

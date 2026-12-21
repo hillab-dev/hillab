@@ -222,7 +222,13 @@ The front page covers the last `report.history` runs:
 * "Failures by cause": diagnosis codes ranked by the jobs they hit, each with its count per run
   and the known-issue link `hil triage link` gave it, if any.
 * The tests that failed after passing in their previous run, the most flaky tests, and the
-  stations that went suspect or quarantined.
+  stations that went suspect or quarantined through trouble of their own: a failed canary, a
+  job's station diagnosis, a quarantine.
+* Agents that were away. When an agent is unreachable or stopping, every station it serves goes
+  suspect until it is back and their canaries pass, for example after the coordinator
+  restarts. Those stations aren't counted in the stations list. The Agents list counts each
+  outage once per agent, with when it was last and how many stations it took. It appears only
+  when there were outages.
 * Job durations, retries and flaky jobs per run, and failed and broken jobs by their `severity`
   and `owner` labels. The histogram of job durations shows the newest run. If that run has
   fewer than three timed jobs outside emulation, such as a small imported run, the histogram

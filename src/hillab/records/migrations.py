@@ -89,6 +89,13 @@ def _m5_ci_url(conn: Connection, dialect: str) -> None:
     _add_column(conn, "run", "ci_url", "TEXT")
 
 
+def _m6_station_event_cause(conn: Connection, dialect: str) -> None:
+    """``station_event.cause`` and ``station_event.agent``: why a station changed state when
+    its agent, not its board, was the reason. Rows from before have none."""
+    _add_column(conn, "station_event", "cause", "VARCHAR")
+    _add_column(conn, "station_event", "agent", "VARCHAR")
+
+
 MIGRATIONS: list[tuple[int, str, Callable[[Connection, str], None]]] = [
     (2, "attempt.emulated", _m2_attempt_emulated),
     (3, "queue.project; history's indexes; meta.store_id", _m3_fair_share_and_history),
@@ -98,6 +105,7 @@ MIGRATIONS: list[tuple[int, str, Callable[[Connection, str], None]]] = [
         _m4_flaky,
     ),
     (5, "run.ci_url", _m5_ci_url),
+    (6, "station_event.cause, agent", _m6_station_event_cause),
 ]
 CURRENT = MIGRATIONS[-1][0]
 

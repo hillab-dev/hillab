@@ -80,11 +80,28 @@ class SchedState:
             c.execute(delete(station_t).where(station_t.c.id == sid))
             c.execute(insert(station_t).values(**row))
 
-    def station_event(self, sid: str, kind: str, job_id: str | None, detail: str) -> None:
+    def station_event(
+        self,
+        sid: str,
+        kind: str,
+        job_id: str | None,
+        detail: str,
+        *,
+        cause: str | None = None,
+        agent: str | None = None,
+    ) -> None:
+        """``cause``: a link code when the station's agent, not the station, is why (see
+        ``StationBook._set``); ``agent``: that agent."""
         with self._lock, self.engine.begin() as c:
             c.execute(
                 insert(station_event_t).values(
-                    station_id=sid, at=iso(), kind=kind, job_id=job_id, detail=detail
+                    station_id=sid,
+                    at=iso(),
+                    kind=kind,
+                    job_id=job_id,
+                    detail=detail,
+                    cause=cause,
+                    agent=agent,
                 )
             )
 
