@@ -283,8 +283,10 @@ All of it is read from the copies under `files/`, which have HIL Lab's tokens re
 The coordinator serves the report it builds at `/report` on its API listener (`api.listen`), for
 example `https://ci.example.com/report/`. The whole report shows every project, so opening it
 needs a login with the admin role, or a token with the `read` scope that isn't limited to some
-labs or projects. A token limited with `--project` gets a 403 there, but it can still download
-its project's report:
+labs or projects. A browser sends a login's session cookie; a token pasted into
+[the dashboard](dashboard.md#report) is traded for a short-lived cookie that opens `/report`
+only. A token limited with `--project` gets a 403 there, but it can still download its
+project's report:
 
 ```sh
 hil report --url https://ci.example.com --project fw-app --out site/

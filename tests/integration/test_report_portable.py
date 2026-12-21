@@ -295,6 +295,89 @@ def test_report_paths_stay_inside_the_folder(served, home):
         assert "not the report's" not in r.text
 
 
+# ------------------------------------------------------------------ the report cookie
+def report_cookie(client: TestClient, secret: str) -> tuple[str, str]:
+    """A report cookie for this token: (its value, the Set-Cookie header). The client's own
+    jar is emptied, so each request below says what it sends."""
+    r = client.post("/report/session", headers=h(secret))
+    assert r.status_code == 200, r.text
+    assert r.headers["cache-control"] == "no-store" and r.json()["expires_at"].endswith("Z")
+    header = r.headers["set-cookie"]
+    value = header.split(";", 1)[0].removeprefix("hl_report=")
+    client.cookies.clear()
+    return value, header
+
+
+def c(value: str) -> dict[str, str]:
+    return {"Cookie": f"hl_report={value}"}
+
+
+def test_a_token_trades_itself_for_a_cookie_that_opens_the_report(served, home):
+    d, client, tok, demo, _ = served
+    value, header = report_cookie(client, tok["all"])
+    attrs = {a.strip().split("=")[0].lower(): a.strip() for a in header.split(";")[1:]}
+    assert value.startswith("hlrep_") and tok["all"] not in header
+    assert attrs["path"] == "Path=/report" and attrs["max-age"] == "Max-Age=900"
+    assert "httponly" in attrs and attrs["samesite"].lower() == "samesite=strict"
+    assert "secure" not in attrs  # plain http
+    r = client.get("/report/index.html", headers=c(value))
+    assert r.status_code == 200 and demo.run_id in r.text
+    r = client.get("/report", headers=c(value), follow_redirects=False)
+    assert r.status_code == 307
+    assert client.get("/report/assets/report.css", headers=c(value)).status_code == 200
+    # over https (a proxy's X-Forwarded-Proto reaches uvicorn as the scheme): Secure
+    tls = TestClient(create_app(d, tcp=True), base_url="https://testserver")
+    r = tls.post("/report/session", headers=h(tok["all"]))
+    assert r.status_code == 200 and "; secure" in r.headers["set-cookie"].lower()
+
+
+def test_only_a_token_that_reads_everything_gets_a_report_cookie(served):
+    _, client, tok, _, _ = served
+    for who in ("demo", "lab"):
+        r = client.post("/report/session", headers=h(tok[who]))
+        assert r.status_code == 403 and "set-cookie" not in r.headers, r.text
+    assert client.post("/report/session", headers=h(tok["agent"])).status_code == 403
+    # the token goes in the Authorization header, never the URL or a form
+    assert client.post("/report/session").status_code == 401
+    r = client.post(f"/report/session?token={tok['all']}&access_token={tok['all']}")
+    assert r.status_code == 401 and "set-cookie" not in r.headers
+    r = client.post("/report/session", data={"token": tok["all"]})
+    assert r.status_code == 401 and "set-cookie" not in r.headers
+    # a cookie can't buy a cookie
+    value, _ = report_cookie(client, tok["all"])
+    assert client.post("/report/session", headers=c(value)).status_code == 401
+
+
+def test_the_report_cookie_opens_the_report_and_nothing_else(served):
+    _, client, tok, _, _ = served
+    value, _ = report_cookie(client, tok["all"])
+    for path in ("/me", "/status", "/runs", "/stations", "/report.tar.gz"):
+        assert client.get(path, headers=c(value)).status_code == 401, path
+    assert client.get("/report/", headers=c("hlrep_made-up")).status_code == 401
+    assert client.get("/report/", headers=c(tok["all"])).status_code == 401  # not a token
+
+
+def test_a_revoked_token_or_an_expired_cookie_opens_nothing(served, home, monkeypatch):
+    from hillab.api import report_cookie as rc
+
+    _, client, tok, _, _ = served
+    value, _ = report_cookie(client, tok["all"])
+    assert client.get("/report/", headers=c(value)).status_code == 200
+    assert TokenRegistry(home.tokens).revoke("all")
+    assert client.get("/report/", headers=c(value)).status_code == 401
+    # a cookie lives 15 minutes, checked by the server, not only by the browser's Max-Age
+    reg = TokenRegistry(home.tokens)
+    again = reg.create("again", ["read"])[1]
+    value, _ = report_cookie(client, again)
+    t = rc.now()
+    monkeypatch.setattr(rc, "now", lambda: t + rc.TTL_S - 1)
+    assert client.get("/report/", headers=c(value)).status_code == 200
+    monkeypatch.setattr(rc, "now", lambda: t + rc.TTL_S + 1)
+    assert client.get("/report/", headers=c(value)).status_code == 401
+    monkeypatch.setattr(rc, "now", lambda: t)
+    assert client.get("/report/", headers=c(value)).status_code == 401  # forgotten for good
+
+
 def read_archive(data: bytes) -> dict[str, bytes]:
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
         return {

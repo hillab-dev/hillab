@@ -6181,6 +6181,31 @@
         "x-hillab-scope": "read"
       }
     },
+    "/report/session": {
+      "post": {
+        "description": "A cookie that opens the whole report at ``/report/`` in a browser, for an API token\nsent as ``Authorization: Bearer``, never in the URL or a form. Only for a token that may\nread every project and lab (403 otherwise). The cookie is ``HttpOnly``,\n``SameSite=Strict``, ``Path=/report``, ``Secure`` over https, and lasts 15 minutes\n(``expires_at``); it stops working as soon as the token is revoked. It opens the\nreport's pages only, not ``/report.tar.gz`` or any other route. A login's session\ncookie opens the report already, so a session gets no report cookie.",
+        "operationId": "report_session_report_session_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Report Session Report Session Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Report Session",
+        "x-hillab-action": "read",
+        "x-hillab-scope": "read"
+      }
+    },
     "/runs": {
       "get": {
         "description": "Recent runs, newest first (those the token sees). ``project``: a policy project's\nruns (its repos'), not a plan's name.",
