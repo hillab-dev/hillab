@@ -83,6 +83,11 @@ def test_me_says_where_a_token_may_act(daemon, home):
     assert me["may"]["station.operate"]["any"] is False and me["may"]["submit"]["any"] is False
     me = api.get("/me", headers=bearer(operator)).json()
     assert me["may"]["station.operate"] == {"any": True, "projects": None, "labs": ["fake-bench"]}
+    # the actions the dashboard adds (decision 0040): all three are the lab scope's
+    for action in ("approve", "override", "rerun"):
+        assert me["may"][action]["any"] is True, action
+    me = api.get("/me", headers=bearer(reader)).json()
+    assert not any(me["may"][a]["any"] for a in ("approve", "override", "rerun"))
     assert api.get("/me").status_code == 401
 
 
