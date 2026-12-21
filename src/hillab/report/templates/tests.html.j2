@@ -1,7 +1,163 @@
-{% extends "base.html.j2" %}{% from "macros.html.j2" import status, strip, flaky %}
+{% extends "base.html.j2" %}
+{#- The Tests page: a tree of project, plan and test, then a row per variant and target.
+    Plain <details> without the script; the script adds the filters and the grouping by target.
+    Glyphs come from the one sprite in the page (sprite), so a thousand tags stay small. -#}
+{% macro g(s) %}<svg class="g" aria-hidden="true"><use href="#g-{{ s }}"/></svg>{% endmacro %}
+{% macro tag(s) %}<span class="tag t-{{ s }}">{{ g(s) }}{{ s }}</span>{% endmacro %}
+{% macro tally(cs) %}<span class="tt-tally">{% for s, n in cs %}<span class="tag t-{{ s }} c{{ ' zero' if not n }}" data-s="{{ s }}">{{ g(s) }}<b>{{ n }}</b> {{ s }}</span>{% endfor %}</span>{% endmacro %}
+{% macro project_name(p) %}{{ p if p is not none else "local runs" }}{% endmacro %}
 {% block body %}
+{{ sprite }}
 <h1>Tests</h1>
-<div class="card"><table><tr><th>Test</th><th>Project</th><th>Latest</th><th>History</th><th>Notes</th></tr>
-{% for t in tests %}<tr><td><a href="{{ t.page }}">{{ t.label }}</a></td><td class="muted">{{ t.project or '' }}</td><td>{{ status(t.latest) }}</td><td>{{ strip(t.history, '') }}</td><td>{% if t.flaky %}{{ flaky() }}{% endif %}{% if t.owner %}<span class="chip">{{ t.owner }}</span>{% endif %}</td></tr>{% endfor %}
-</table></div>
+{% if not projects %}
+<p>No test has run yet. A test appears here after its first run.</p>
+{% else %}
+<p class="tt-sum"><span>{{ n_series }} series of {{ n_tests }} test{{ 's' if n_tests != 1 }}, by latest result:</span> <span id="tt-total">{{ tally(total) }}</span></p>
+<form class="tt-bar" id="tt-bar" role="search" aria-label="Filter tests" hidden>
+  <div class="tt-field tt-show"><span id="tt-show-label">Show</span>
+    <div class="tt-chips" role="group" aria-labelledby="tt-show-label">
+    {%- for s, n in chips %}<button type="button" class="tt-chip" data-chip="{{ s }}" aria-pressed="false">{% if s != "muted" %}{{ g(s) }}{% endif %}{{ s }} <span class="n">{{ n }}</span></button>{% endfor -%}
+    </div></div>
+  <label class="tt-field">Search<input type="search" id="tt-q" class="tt-input" placeholder="test, variant, board, project" autocomplete="off" spellcheck="false"></label>
+  {% if owners %}<label class="tt-field">Owner<span class="tt-sel"><select id="tt-owner" class="tt-input"><option value="">Any owner</option>{% for o in owners %}<option>{{ o }}</option>{% endfor %}</select></span></label>{% endif %}
+  {% if severities %}<label class="tt-field">Severity<span class="tt-sel"><select id="tt-severity" class="tt-input"><option value="">Any severity</option>{% for v in severities %}<option>{{ v }}</option>{% endfor %}</select></span></label>{% endif %}
+  <div class="tt-field tt-by"><span id="tt-by-label">Group by</span>
+    <div class="tt-tabs" role="group" aria-labelledby="tt-by-label"><button type="button" class="tt-tab" data-by="plan" aria-pressed="true">Project and plan</button><button type="button" class="tt-tab" data-by="target" aria-pressed="false">Target</button></div></div>
+</form>
+<p class="tt-showing" id="tt-showing" aria-live="polite" hidden><span></span> <button type="button" class="tt-clear">Clear filters</button></p>
+{% set head %}<div class="tt-head" aria-hidden="true"><span>Series</span><span>Latest</span><span>History, oldest first</span><span class="num">Pass rate</span><span>Notes</span></div>{% endset %}
+<div class="card tt" id="tt-tree" data-no-target="{{ no_target }}">{{ head }}
+{%- for p in projects %}
+<details class="tt-p" open data-name="{{ project_name(p.name) }}"><summary><span class="tt-name">{{ project_name(p.name) }}</span>{{ tally(p.counts) }}</summary>
+{%- for l in p.plans %}
+<details class="tt-l" open data-name="{{ l.name or '' }}"><summary><span class="tt-name"><span class="muted">plan</span> <span class="mono">{{ l.name or "unnamed" }}</span></span>{{ tally(l.counts) }}</summary>
+{%- for t in l.tests %}
+<details class="tt-t" open data-name="{{ t.name }}"><summary><span class="tt-name mono">{{ t.name }}</span>{% if t.rows|length > 1 %}{{ tally(t.counts) }}{% endif %}</summary><ul class="tt-rows">
+{%- for r in t.rows %}
+<li class="tt-r" data-s="{{ r.latest }}" data-t="{{ r.target or no_target }}"{% if r.owner %} data-o="{{ r.owner }}"{% endif %}{% if r.severity %} data-v="{{ r.severity }}"{% endif %}{% if r.flaky %} data-f{% endif %}{% if r.muted %} data-m{% endif %}{% if r.imported %} data-i{% endif %}><a class="tt-n mono" href="{{ r.page }}"><span class="tt-ctx">{{ project_name(p.name) }} · {{ t.name }}:</span>{{ r.variant }}{% if r.target %} <span class="tt-at">@ {{ r.target }}</span>{% endif %}</a>{{ tag(r.latest) }}<span class="tt-strip" role="img" aria-label="{{ r.history_label }}">{{ r.cells }}</span><span class="tt-rate">{{ r.pass_rate }}</span><span class="tt-notes">
+{%- if r.flaky %}<span class="tag t-flaky">{{ g("flaky") }}flaky</span>{% endif %}
+{%- if r.muted %}<span class="chip" title="muted: {{ r.muted }}">muted</span>{% endif %}
+{%- if r.imported %}<span class="chip" title="Imported with hil import junit: no station ran it and no lab diagnosis">imported</span>{% endif %}
+{%- if r.owner %}<span class="chip">owner: {{ r.owner }}</span>{% endif %}
+{%- if r.severity %}<span class="chip">severity: {{ r.severity }}</span>{% endif %}</span></li>
+{%- endfor %}</ul></details>
+{%- endfor %}</details>
+{%- endfor %}</details>
+{%- endfor %}
+</div>
+<div class="card tt tt-by-target" id="tt-targets" hidden>{{ head }}</div>
+<p class="tt-none" id="tt-none" hidden>No series match these filters. <button type="button" class="tt-clear">Clear filters</button></p>
+<script>
+// Filters and grouping over the rows above; the state lives in the URL hash, so a link shares the view.
+(function () {
+  var bar = document.getElementById("tt-bar"), tree = document.getElementById("tt-tree");
+  if (!bar || !tree || !window.URLSearchParams) return;
+  var targets = document.getElementById("tt-targets"), none = document.getElementById("tt-none");
+  var showing = document.getElementById("tt-showing"), total = document.getElementById("tt-total");
+  var q = document.getElementById("tt-q"), owner = document.getElementById("tt-owner"), sev = document.getElementById("tt-severity");
+  var chips = [].slice.call(bar.querySelectorAll("[data-chip]")), tabs = [].slice.call(bar.querySelectorAll("[data-by]"));
+  var RANK = ["failed", "broken", "error", "incomplete", "unknown", "running", "queued", "passed", "skipped"];
+  var NO = tree.getAttribute("data-no-target");
+  var rows = [].slice.call(tree.querySelectorAll(".tt-r")), built = false;
+  rows.forEach(function (r) {
+    var k = [r.textContent];
+    for (var d = r.closest("details"); d; d = d.parentNode.closest("details")) k.push(d.getAttribute("data-name"));
+    r._k = k.join(" ").toLowerCase();
+  });
+  var st = {};
+  function read() {
+    var h = new URLSearchParams(location.hash.slice(1));
+    st = { show: (h.get("show") || "").split(",").filter(Boolean), owner: h.get("owner") || "",
+           severity: h.get("severity") || "", q: h.get("q") || "", by: h.get("by") === "target" ? "target" : "plan" };
+  }
+  function write() {
+    var h = new URLSearchParams();
+    if (st.show.length) h.set("show", st.show.join(","));
+    ["owner", "severity", "q"].forEach(function (k) { if (st[k]) h.set(k, st[k]); });
+    if (st.by === "target") h.set("by", "target");
+    var s = h.toString();
+    history.replaceState(null, "", s ? "#" + s : location.pathname + location.search);
+  }
+  function filtering() { return st.show.length || st.owner || st.severity || st.q; }
+  function match(r) {
+    if (st.show.length && !st.show.some(function (c) {
+      return c === "flaky" ? r.hasAttribute("data-f") : c === "muted" ? r.hasAttribute("data-m") : r.getAttribute("data-s") === c;
+    })) return false;
+    if (st.owner && r.getAttribute("data-o") !== st.owner) return false;
+    if (st.severity && r.getAttribute("data-v") !== st.severity) return false;
+    if (st.q) {
+      var words = st.q.toLowerCase().split(/\s+/).filter(Boolean);
+      for (var i = 0; i < words.length; i++) if (r._k.indexOf(words[i]) < 0) return false;
+    }
+    return true;
+  }
+  function rank(s) { var i = RANK.indexOf(s); return i < 0 ? RANK.length : i; }
+  function build() {  // the grouping by target: copies of the rows, worst first, under each board
+    var by = {};
+    rows.forEach(function (r) { var t = r.getAttribute("data-t"); (by[t] = by[t] || []).push(r); });
+    Object.keys(by).sort(function (a, b) { return (a === NO) - (b === NO) || a.localeCompare(b); }).forEach(function (t) {
+      var d = document.createElement("details"), s = document.createElement("summary"), n = document.createElement("span"), ul = document.createElement("ul");
+      d.className = "tt-p"; d.open = true; d.setAttribute("data-name", t);
+      n.className = "tt-name" + (t === NO ? "" : " mono"); n.textContent = t;
+      s.appendChild(n); s.appendChild(total.firstElementChild.cloneNode(true)); d.appendChild(s);
+      ul.className = "tt-rows";
+      by[t].slice().sort(function (a, b) { return rank(a.getAttribute("data-s")) - rank(b.getAttribute("data-s")); }).forEach(function (r) {
+        var c = r.cloneNode(true); c._k = r._k; c._src = r; ul.appendChild(c);
+      });
+      d.appendChild(ul); targets.appendChild(d);
+    });
+    built = true;
+  }
+  function tally(el, n) {
+    if (!el) return;
+    [].forEach.call(el.querySelectorAll(".c"), function (c) {
+      var k = n[c.getAttribute("data-s")] || 0;
+      c.querySelector("b").textContent = k; c.classList.toggle("zero", !k);
+    });
+  }
+  function apply() {
+    if (st.by === "target" && !built) build();
+    var view = st.by === "target" ? targets : tree, f = filtering(), shown = 0;
+    tree.hidden = view !== tree; targets.hidden = view !== targets;
+    chips.forEach(function (b) { b.setAttribute("aria-pressed", st.show.indexOf(b.getAttribute("data-chip")) >= 0); });
+    tabs.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-by") === st.by); });
+    if (q.value !== st.q) q.value = st.q;
+    if (owner) owner.value = st.owner;
+    if (sev) sev.value = st.severity;
+    [].forEach.call(view.querySelectorAll(".tt-r"), function (r) { var m = match(r); r.hidden = !m; if (m) shown++; });
+    [].forEach.call(view.querySelectorAll("details"), function (d) {
+      var n = {}, k = 0;
+      [].forEach.call(d.querySelectorAll(".tt-r:not([hidden])"), function (r) { var s = r.getAttribute("data-s"); n[s] = (n[s] || 0) + 1; k++; });
+      d.hidden = !k;
+      if (f && k) d.open = true;
+      tally(d.querySelector(":scope > summary > .tt-tally"), n);
+    });
+    view.hidden = !shown;
+    showing.hidden = !f || !shown;
+    showing.firstElementChild.textContent = "Showing " + shown + " of " + rows.length + " series.";
+    none.hidden = !(f && !shown);
+  }
+  function set(k, v) { st[k] = v; write(); apply(); }
+  chips.forEach(function (b) {
+    b.addEventListener("click", function () {
+      var c = b.getAttribute("data-chip"), i = st.show.indexOf(c), s = st.show.slice();
+      if (i >= 0) s.splice(i, 1); else s.push(c);
+      set("show", s);
+    });
+  });
+  tabs.forEach(function (b) { b.addEventListener("click", function () { set("by", b.getAttribute("data-by")); }); });
+  var timer;
+  q.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(function () { set("q", q.value.trim()); }, 120); });
+  if (owner) owner.addEventListener("change", function () { set("owner", owner.value); });
+  if (sev) sev.addEventListener("change", function () { set("severity", sev.value); });
+  [].forEach.call(document.querySelectorAll(".tt-clear"), function (b) {
+    b.addEventListener("click", function () { st.show = []; st.owner = st.severity = st.q = ""; write(); apply(); q.focus(); });
+  });
+  bar.addEventListener("submit", function (e) { e.preventDefault(); });  // Enter in the search box
+  window.addEventListener("hashchange", function () { read(); apply(); });
+  bar.hidden = false;
+  read(); apply();
+})();
+</script>
+{% endif %}
 {% endblock %}

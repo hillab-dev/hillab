@@ -87,7 +87,8 @@ def test_rom_growth_gate_and_report(project, home, fake_lab, monkeypatch):
     assert (report / "trends.html").read_text().count("<svg") == 4
     assert "<polyline" in (report / "trends.html").read_text()
     tests_page = (report / "tests.html").read_text()
-    assert "smoke:hw @ nrf52840dk/nrf52840" in tests_page
+    assert 'data-name="smoke"' in tests_page  # the test's group, then its row per target
+    assert 'hw <span class="tt-at">@ nrf52840dk/nrf52840</span>' in tests_page
     test_pages = list((report / "tests").glob("smoke__hw__*.html"))
     assert test_pages and "boot_to_ready" in test_pages[0].read_text()
     assert (report / "stations.html").exists()
