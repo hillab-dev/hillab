@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from hillab.api.app import create_app
 from hillab.api.tokens import TokenRegistry
-from hillab.home import Config, DashboardConfig, HealthConfig
+from hillab.home import Config, DashboardConfig, HealthConfig, ReportConfig
 from hillab.sched.daemon import Daemon
 
 pytestmark = pytest.mark.plugin("dashboard")
@@ -107,6 +107,41 @@ def test_the_build_is_told_only_to_a_caller_with_a_credential(daemon, home):
         assert __version__ not in api.get(public).text, public
     page = api.get("/ui").text
     assert 'id="footer"' in page and 'id="build"' in page
+
+
+def test_the_top_bar_links_the_report_when_there_is_one(daemon, home):
+    """The Report link: to report.url, or to the coordinator's own /report once it has a
+    report to serve; none before that. The page script shows it only to a caller /me says
+    may open the whole report."""
+    api = TestClient(create_app(daemon, tcp=True))
+    daemon.config.report.out = str(home.root / "built")
+    assert 'id="report-link"' not in api.get("/ui").text  # nothing built yet
+    (home.root / "built").mkdir()
+    (home.root / "built" / "index.html").write_text("<!doctype html>")
+    page = api.get("/ui/runs").text
+    assert '<a id="report-link" href="/report" hidden>Report</a>' in page
+    daemon.config.report = ReportConfig(url="https://ci.example.com/hil-report")
+    assert 'href="https://ci.example.com/hil-report" hidden>Report</a>' in api.get("/ui").text
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    # a link carries the login's cookie, never a pasted token: no link to our own /report then
+    assert (
+        "report.hidden = !auth.me.report || (!!auth.token && new URL(report.href).origin"
+        " === location.origin)" in script
+    )
+
+
+def test_me_says_whether_the_whole_report_is_the_callers_to_open(daemon, home):
+    """/report shows every project and lab: a token limited to some of them can't open it, so
+    the dashboard doesn't offer it."""
+    api = TestClient(create_app(daemon, tcp=True))
+    tokens = TokenRegistry(home.tokens)
+    _, reader = tokens.create("viewer", ["read"])
+    _, bench = tokens.create("bench", ["read", "lab"], labs=["fake-bench"])
+    _, fw = tokens.create("fw", ["read"], projects=["fw"])
+    assert api.get("/me", headers=bearer(reader)).json()["report"] is True
+    for limited in (bench, fw):
+        assert api.get("/me", headers=bearer(limited)).json()["report"] is False
+        assert api.get("/report/", headers=bearer(limited)).status_code == 403
 
 
 def test_views_are_filled_without_printing_null():

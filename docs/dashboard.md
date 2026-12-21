@@ -90,6 +90,18 @@ A run from a fork's pull request waits for a maintainer before its hardware jobs
 [approving fork code](security.md#approving-fork-code)). Its row says "awaiting approval" and offers **Approve**:
 read the change first, then approve it from its row.
 
+### Report
+
+Each run's history, its tests and its charts are in the static report. The top bar has a
+**Report** link to it when there is a report to open: `report.url` if it's set, otherwise the
+coordinator's own `/report` once it has built a report. The link opens in the same tab. The
+whole report covers every project and lab, so the link shows only for someone who may read all
+of them: an admin, or a token with the `read` scope and no list of labs or projects. A token
+limited to some projects can download one project's report with
+`hil report --url <coordinator> --project <name>`. A link can't send a pasted token, so when
+you use a token the dashboard leaves out the link to the coordinator's own `/report`, and
+`hil report --url <coordinator>` downloads the report instead. With your login, the link works.
+
 ### Station
 
 At `/ui/stations/<lab>~<station>`: the station's labels and state, its actions, and its history

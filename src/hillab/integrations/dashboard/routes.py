@@ -65,6 +65,7 @@ def router(daemon: Any) -> APIRouter:
         from hillab import plugins
 
         login = any(p.name == "auth" for p in plugins.active(config)) if config else False
+        whole = report_link(daemon, report)
         html = (
             _env()
             .get_template("page.html.j2")
@@ -74,6 +75,7 @@ def router(daemon: Any) -> APIRouter:
                 station=station,
                 equipment=equipment,
                 report=(report or "").rstrip("/"),
+                report_link=whole,
                 login=login,
                 sprite=_sprite(),
             )
@@ -106,6 +108,24 @@ def router(daemon: Any) -> APIRouter:
         return static_file(path, STATIC, DESIGN)
 
     return r
+
+
+def report_link(daemon: Any, url: str | None) -> str | None:
+    """Where the top bar's Report link goes: ``report.url``, else the coordinator's own
+    ``/report`` once it has a report to serve. None: no link. Whether the caller may open it
+    is the page script's to decide, from ``GET /me``."""
+    config = getattr(daemon, "config", None)
+    if config is None:
+        return None
+    if config.report.url:
+        return config.report.url
+    from hillab.report.generate import default_out
+
+    try:
+        built = (default_out(daemon.home, config) / "index.html").is_file()
+    except (AttributeError, OSError):
+        return None
+    return (url or "/report") if built else None
 
 
 def static_file(path: str, *roots: Path) -> FileResponse:

@@ -32,6 +32,8 @@ a [data-tip] { cursor: pointer; }  /* inside a link, the hand wins */
   text-decoration: none; border-bottom: var(--tape) solid transparent; white-space: nowrap; color: inherit; }
 .site-header nav a:hover { background: transparent; color: inherit; border-bottom-color: currentColor; }
 .site-header nav a[aria-current] { border-bottom-color: currentColor; }
+/* the nav scrolls on a phone, which would clip the focus ring's outer bands: draw it inside */
+.site-header nav a:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
 .site-header .meta { margin-left: auto; display: flex; align-items: center; gap: var(--space-lg); font: var(--text-label); white-space: nowrap; }
 /* Live: a filled dot while the page follows the lab, hollow while it doesn't */
 .live { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
