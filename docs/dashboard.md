@@ -100,6 +100,14 @@ or power plug, with its state and why, its actions, the stations behind it, and 
 the faults stations saw on it, its changes of state and its requalifications. Every piece of
 equipment the Lab page lists links here.
 
+### The build, for bug reports
+
+Under every page, once you're logged in, is the coordinator's build, such as
+`HIL Lab 0.18.2.dev102 · ca2e903`: the release, then the commit. Click it to copy the build, the
+page and your browser, ready to paste into a bug report. The copy leaves out your name and your
+token. `hil status` prints the same build on its first line, and each report page names the
+build that generated it.
+
 ## Reading states and health
 
 States and outcomes use the same colours, glyphs and words everywhere. `failed` is your code,
@@ -185,7 +193,8 @@ details.
 The pages contain no data. They are the same for everyone, and the data comes from the API with
 your credential, under the same rules as the CLI. The pages load nothing from other sites: their
 `Content-Security-Policy` allows only the coordinator itself. A page's writes carry the CSRF
-header that logins require.
+header that logins require. The coordinator's build is told only to a caller with a
+credential: the pages and the public health checks never say it.
 
 If people use the dashboard from other machines, serve the coordinator over TLS
 ([HTTPS and webhooks](deploying.md#https-and-webhooks)), as you would for any token.

@@ -301,7 +301,10 @@ class Daemon:
         queue = self.state.queue()
         for q in queue:
             q["project"] = row_project(self.config, q)
+        from hillab import __version__
+
         return {
+            "version": __version__,  # the coordinator's build, for bug reports
             "queue": queue,
             "running": sorted(self.running),
             "stations": {

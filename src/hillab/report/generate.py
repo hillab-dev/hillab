@@ -20,6 +20,7 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
 
+from hillab import __version__
 from hillab.home import Config, Home
 from hillab.records.history import HistoryView, Window, test_history
 from hillab.records.index import Index
@@ -288,6 +289,7 @@ class ReportBuilder:
             slug=slug,
             glyph=glyph,
             generated=iso(),
+            version=__version__,
         )
         self.depth = config.report.history
         self.triage = TriageLinks(home.triage)

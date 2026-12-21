@@ -236,6 +236,7 @@ async function start() {
     begin();
   });
   document.getElementById("signout").addEventListener("click", () => signOut(null));
+  document.getElementById("build").addEventListener("click", copyBuild);
   // a person's browser login (the auth plug-in), else a token kept in this tab only
   if (LOGIN) {
     try {
@@ -269,6 +270,7 @@ function signOut(message) {
   stream = null;
   document.getElementById("who").textContent = "";
   document.getElementById("signout").hidden = true;
+  document.getElementById("footer").hidden = true;
   showSignIn(message);
 }
 async function begin() {
@@ -290,6 +292,39 @@ function showView() {
   document.getElementById("view").hidden = false;
   document.getElementById("who").textContent = auth.me.name;
   document.getElementById("signout").hidden = false;
+  // the coordinator's build, shown only to a caller with a credential (the API says it no other way)
+  const footer = document.getElementById("footer");
+  footer.hidden = !auth.me.version;
+  if (auth.me.version) document.getElementById("build").textContent = "HIL Lab " + buildLabel(auth.me.version);
+}
+
+// "0.18.2.dev102+gca2e90364" reads as "0.18.2.dev102 · ca2e903": the release, then the commit
+function buildLabel(v) {
+  const m = /^(.*?)\+g([0-9a-f]{7,})/.exec(v || "");
+  return m ? m[1] + " · " + m[2].slice(0, 7) : v;
+}
+
+// What a bug report needs: the build, the page, the browser, the time. No name and no token.
+async function copyBuild() {
+  const text = [
+    "HIL Lab coordinator: hillab " + auth.me.version,
+    "Page: " + location.pathname,
+    "Browser: " + navigator.userAgent,
+    "Time: " + new Date().toISOString(),
+  ].join("\n");
+  let copied = false;
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); copied = true; }
+  } catch (e) { copied = false; }
+  if (!copied) {
+    // plain http: the clipboard API is off, so copy from a selected field
+    const area = h("textarea", { class: "offscreen", readonly: "" }, text);
+    document.body.append(area);
+    area.select();
+    try { copied = document.execCommand("copy"); } catch (e) { copied = false; }
+    area.remove();
+  }
+  toast(copied ? "Copied the build, this page and your browser, for a bug report." : "Couldn't copy. The build is " + auth.me.version + ".", !copied);
 }
 
 // What the caller may do here: the API refuses anyway; this only draws the control disabled
