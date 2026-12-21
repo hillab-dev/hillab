@@ -84,3 +84,11 @@ def test_me_says_where_a_token_may_act(daemon, home):
     me = api.get("/me", headers=bearer(operator)).json()
     assert me["may"]["station.operate"] == {"any": True, "projects": None, "labs": ["fake-bench"]}
     assert api.get("/me").status_code == 401
+
+
+def test_views_are_filled_without_printing_null():
+    """``replaceChildren(null)`` prints "null" (it showed on every station page): the pages
+    fill their view through ``fill()``, which drops null, undefined and false as ``h()`` does."""
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "const fill = " in script
+    assert "view().replaceChildren(" not in script, "fill(view(), ...) instead"

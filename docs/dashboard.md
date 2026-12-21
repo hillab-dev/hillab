@@ -11,7 +11,7 @@ Open `/ui` on the coordinator's TCP listener (`api.listen`), for example
 `http://<coordinator>:8470/ui`. If the coordinator has [logins](identity.md) set up, open
 your `auth.public_url` followed by `/ui`. The dashboard is never served on the local socket.
 
-Sign in in one of two ways:
+Log in in one of two ways:
 
 - With your login, when the coordinator has logins set up. The page offers "Log in" and uses
   the session cookie.

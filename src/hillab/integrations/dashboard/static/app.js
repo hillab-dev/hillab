@@ -15,6 +15,9 @@ let stream = null;
 let everLive = false;  // this page has had the live stream: a drop is a reconnect
 
 // ------------------------------------------------------------------ small helpers
+// replaceChildren with h()'s rule for children: null, undefined and false add nothing
+// (replaceChildren itself would print "null")
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -74,7 +77,7 @@ const HELP = {
   quarantined: "Failed its checks repeatedly. Out of use until it is requalified.",
   drained: "Taken out of use by an operator.",
   passed: "Every gate passed.",
-  failed: "A test failed: the code under test.",
+  failed: "A test failed because of the code under test.",
   broken: "The lab failed (a station, tool or link), not the code under test.",
   incomplete: "Stopped before every job ran: cancelled, or the lab couldn't finish it.",
   error: "HIL Lab couldn't run it, e.g. its plan didn't load.",
@@ -169,7 +172,7 @@ async function api(method, path, data) {
   });
   let payload = null;
   try { payload = await res.json(); } catch (e) { payload = null; }
-  if (res.status === 401) { signOut("Your sign-in is no longer valid."); throw new ApiError(401, "not signed in"); }
+  if (res.status === 401) { signOut("You're no longer logged in."); throw new ApiError(401, "not signed in"); }
   if (!res.ok) {
     const err = payload && payload.error;
     throw new ApiError(res.status, (err && (err.message || err)) || payload?.detail || "HTTP " + res.status);
@@ -317,7 +320,7 @@ async function follow() {
     try {
       setLive(everLive ? "reconnecting" : "connecting");
       const res = await fetch("/events", { headers: headers(false), credentials: "same-origin", signal: ctl.signal, cache: "no-store" });
-      if (res.status === 401) { signOut("Your sign-in is no longer valid."); return; }
+      if (res.status === 401) { signOut("You're no longer logged in."); return; }
       if (!res.ok) throw new Error("HTTP " + res.status);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = "";
@@ -573,7 +576,7 @@ function renderLab(changed) {
   let shell = document.getElementById("lab-shell");
   if (!shell || shell.dataset.mode !== mode) {
     shell = labShell(mode);
-    view().replaceChildren(shell);
+    fill(view(), shell);
   } else if (mode === "table" && changed && !changed.has("all") && [...changed].every((c) => c === "agent") && document.getElementById("agents")) {
     document.getElementById("agents").replaceChildren(agentsTable(st));
     document.getElementById("workers")?.replaceChildren(workersTable(st));
@@ -606,6 +609,12 @@ function clearFilter() {
   if (q) q.value = "";
   writeFilter();
   labBody();
+}
+// "2 stations on 1 agent", "on the coordinator", or both: the coordinator ("") is no agent
+function servedBy(n, benches) {
+  const agents = [...benches].filter((b) => b !== "").length;
+  const where = [agents ? agents + (agents === 1 ? " agent" : " agents") : null, benches.has("") ? "the coordinator" : null].filter(Boolean);
+  return n + (n === 1 ? " station on " : " stations on ") + where.join(" and ");
 }
 function labBody() {
   const st = state.status;
@@ -683,7 +692,7 @@ function labMap(st, shown, bench) {
     const summary = h("summary", { "data-link": "zone" },
       h("h2", {}, labName(name)),
       h("span", { class: "labzone-sum" },
-        h("span", { class: "small" }, t.n + (t.n === 1 ? " station on " : " stations on ") + t.benches.size + (t.benches.size === 1 ? " agent" : " agents")),
+        h("span", { class: "small" }, servedBy(t.n, t.benches)),
         URGENCY.filter((k) => k !== "ready" && t.counts[k]).map((k) => h("span", { class: "count" }, tag(k), h("b", {}, t.counts[k]))),
         // folded, the lab still says its boards are on hold, and behind what
         t.held ? h("span", { class: "count", title: "Behind equipment that's quarantined or drained: no jobs until it's back." },
@@ -759,7 +768,7 @@ function computeSection(st) {
   for (const [name, a] of stationAgents(st)) if ((work[name] || []).length) lanes.push(lane(name, a, "Serves stations; running work too", work[name]));
   return h("section", { class: "compute", "aria-labelledby": "h-workers" },
     h("div", { class: "section-head" }, h("h2", { id: "h-workers" }, "Workers"),
-      h("p", { class: "small muted" }, "Machines that build, and run tests and simulations. They serve no station.")),
+      h("p", { class: "small muted" }, "Machines that build and run tests and simulations. They serve no station.")),
     lanes.length ? h("ul", { class: "lanes" }, lanes)
       : h("p", { class: "empty" }, "No workers registered: the coordinator builds and runs tests itself."));
 }
@@ -834,7 +843,7 @@ function labTables(st, shown) {
     });
     return h("section", { class: "zone", "aria-label": "Lab " + name },
       h("h2", {}, name, h("small", {}, byLab[name].length + (byLab[name].length === 1 ? " station" : " stations"))),
-      table(["Station", "State|Hover a state for what it means.", "Board", "#Health|" + STATION_HEALTH_HELP, "Held by|The job, check (canary, requalify) or person using it now.", "Last event", ""], rows, "No stations."));
+      table(["Station", "State|Point at a state, or tab to it, to see what it means.", "Board", "#Health|" + STATION_HEALTH_HELP, "Held by|The job, check (canary, requalify) or person using it now.", "Last event", ""], rows, "No stations."));
   });
   return [...zones,
     h("div", { class: "section-head" }, h("h2", {}, "Equipment"),
@@ -962,6 +971,7 @@ function jobNotes(j) {
   if (j.retried_pass) out.push(h("span", { class: "tag t-plain", title: "Failed, then passed when the test's retries ran it again." }, "passed on retry"));
   return out;
 }
+const JOB_HEAD = ["Job", "Status", "Where|The station, agent or worker it ran on.", "#Attempts|A job a station failed is retried on another station.", "Reason"];
 function jobRows(jobs) {
   return jobs.map((j) => h("tr", {},
     h("td", { class: "mono" }, j.key || j.id),
@@ -982,17 +992,17 @@ function renderQueue() {
     cancelButton(q.run_id, projectOf(q))));
   const live = Object.entries(state.jobs).filter(([r]) => running.has(r)).map(([runId, jobs]) =>
     h("div", { class: "panel" }, h("h3", {}, runLink(runId)),
-      table(["Job", "State", "Where|The station, agent or worker it runs on.", "#Attempt|A job a station failed is retried on another station.", "Note"], jobRows(jobs), "No jobs started yet.")));
+      table(JOB_HEAD, jobRows(jobs), "No jobs started yet.")));
   const leases = (st.leases || []).map((l) => h("tr", {},
     h("td", { class: "mono" }, l.station_id),
     h("td", { class: "small" }, l.owner || ""),
     h("td", { class: "mono small" }, l.job_id || ""),
     h("td", { class: "small muted" }, ago(l.granted_at)),
     h("td", { class: "small muted" }, l.expires_at ? "until " + new Date(l.expires_at * 1000).toLocaleTimeString() : "")));
-  view().replaceChildren(
+  fill(view(), 
     h("div", { class: "title-row" }, h("h1", {}, "Queue")),
     table(["Run", "State", "Project", "#Priority|Higher runs first: release, interactive, pr, nightly, background.", "Queued", ""], rows, "Nothing queued or running."),
-    h("h2", {}, "Running jobs"), ...(live.length ? live : [h("p", { class: "empty" }, "No run is going.")]),
+    h("h2", {}, "Running jobs"), ...(live.length ? live : [h("p", { class: "empty" }, "Nothing is running.")]),
     h("h2", {}, "Leases"),
     table(["Station", "Held by", "Job", "Granted", "Ends"], leases, "No station is leased by a person."));
 }
@@ -1021,22 +1031,24 @@ function renderRuns() {
     if (open) {
       const jobs = state.runJobs[r.id];
       const inner = !jobs ? h("p", { class: "empty" }, "Loading…")
-        : jobs.error ? h("p", { class: "err" }, jobs.error)
-        : table(["Job", "Status", "Station", "#Attempts|A job a station failed is retried on another station.", "Reason"], jobRows(jobs), "No jobs recorded yet.");
+        : jobs.error ? h("p", { class: "empty" }, jobs.error)
+        : table(JOB_HEAD, jobRows(jobs), "No jobs recorded yet.");
       rows.push(h("tr", { class: "detail" }, h("td", { colspan: 7 }, inner)));
     }
   }
-  view().replaceChildren(
+  fill(view(), 
     h("div", { class: "title-row" }, h("h1", {}, "Recent runs")),
     REPORT ? null : h("p", { class: "muted small" }, "Set report.url in the coordinator's config to link each run to its report."),
-    table(["Run", "Outcome|Hover an outcome for what it means.", "Project", "Ref|The branch or pull request, @ the commit.", "Event|What started it: push, pr, nightly, manual.", "Started", ""], rows, "No runs yet."));
+    table(["Run", "Outcome|Point at an outcome, or tab to it, to see what it means.", "Project", "Ref|The branch or pull request, @ the commit.", "Event|What started it: push, pr, nightly, manual.", "Started", ""], rows, "No runs yet."));
 }
 
+// A station event in words: "drain->drained" is "drained"; "hold_end" is "hold end"
+const eventWord = (kind) => (kind || "").split("->").pop().replace(/_/g, " ");
 function renderStation() {
   const id = STATION;
   const s = state.status.stations[id];
   if (!s) {
-    view().replaceChildren(h("h1", {}, short(id)), h("p", { class: "empty" }, "No such station, or not one you may see."));
+    fill(view(), h("h1", {}, short(id)), h("p", { class: "empty" }, "No such station, or not one you may see."));
     return;
   }
   if (!state.last[id]) lastEvent(id);
@@ -1045,10 +1057,10 @@ function renderStation() {
   const acts = stationActions(id, s, h("div", { class: "row" }));
   const history = (state.last[id] || []).map((e) => h("tr", {},
     h("td", { class: "small muted" }, ago(e.at)),
-    h("td", { class: "mono" }, e.kind),
+    h("td", { title: e.kind }, eventWord(e.kind)),
     h("td", { class: "mono small" }, e.job_id || ""),
     h("td", { class: "small" }, e.detail || "")));
-  view().replaceChildren(
+  fill(view(), 
     h("div", { class: "crumb" }, h("a", { href: "/ui" }, "The lab"), " / ", lab(id)),
     h("div", { class: "title-row" }, h("h1", {}, short(id)), tag(s.state), s.held ? onHold(s) : null),
     s.held ? h("p", {}, "On hold behind ", h("a", { href: "/ui?equipment=" + encodeURIComponent(heldBy(s)) }, pieceId(heldBy(s), true)),
@@ -1057,7 +1069,7 @@ function renderStation() {
     h("div", { class: "facts" },
       h("div", {}, h("b", { class: "hint", title: STATION_HEALTH_HELP }, "Health"), stationHealth(s)),
       h("div", {}, h("b", {}, "Held by"), s.owner || "nobody"),
-      ...Object.entries(labels).map(([k, v]) => h("div", {}, h("b", {}, k), v))),
+      ...Object.entries(labels).map(([k, v]) => h("div", {}, h("b", { class: "key" }, k), v))),
     acts,
     h("h2", {}, "History"),
     table(["When", "Event", "Job", "Detail"], history, "Nothing recorded yet."));
