@@ -10,7 +10,7 @@ const LOGIN = body.dataset.login || null;
 const TOKEN_KEY = "hillab-token";
 
 const auth = { token: null, csrf: null, me: null };
-const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {} };
+const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {}, openJob: new Set(), evidence: {} };
 let stream = null;
 let everLive = false;  // this page has had the live stream: a drop is a reconnect
 
@@ -994,13 +994,161 @@ function jobNotes(j) {
   return out;
 }
 const JOB_HEAD = ["Job", "Status", "Where|The station, agent or worker it ran on.", "#Attempts|A job a station failed is retried on another station.", "Reason"];
-function jobRows(jobs) {
-  return jobs.map((j) => h("tr", {},
-    h("td", { class: "mono" }, j.key || j.id),
-    h("td", {}, tag(j.state || j.status || "queued"), ...jobNotes(j)),
-    h("td", { class: "mono small" }, j.station || j.station_id || j.agent || ""),
-    h("td", { class: "num" }, j.attempt ?? j.attempts ?? ""),
-    h("td", { class: "small muted" }, j.reason || j.detail || j.retry || "")));
+// A job's row, and under it its evidence when opened (decision 0040, section 5). On Runs a job
+// is its index row (id j_…); on the Queue it's folded from the run's log, keyed by its key,
+// and opens once it has finished and its record exists.
+const FINISHED = new Set(["passed", "failed", "broken", "skipped", "error", "incomplete"]);
+function jobRows(jobs, runId) {
+  const out = [];
+  for (const j of jobs) {
+    const status = j.state || j.status || "queued";
+    const key = j.key || j.id;
+    const canOpen = !!runId && FINISHED.has(status);
+    const open = canOpen && state.openJob.has(runId + " " + key);
+    const name = canOpen
+      ? h("button", { type: "button", class: "linkish mono", "aria-expanded": open ? "true" : "false",
+        onclick: (e) => { e.stopPropagation(); toggleJob(runId, key, j); } }, key)
+      : key;
+    out.push(h("tr", { class: open ? "sel" : null },
+      h("td", { class: "mono" }, name),
+      h("td", {}, tag(status), ...jobNotes(j)),
+      h("td", { class: "mono small" }, j.station || j.station_id || j.agent || ""),
+      h("td", { class: "num" }, j.attempt ?? j.attempts ?? ""),
+      h("td", { class: "small muted" }, j.reason || j.detail || j.retry || "")));
+    if (open) out.push(h("tr", { class: "evidence-row" }, h("td", { colspan: 5 }, evidenceView(runId, key))));
+  }
+  return out;
+}
+function toggleJob(runId, key, j) {
+  const k = runId + " " + key;
+  if (state.openJob.has(k)) state.openJob.delete(k);
+  else { state.openJob.add(k); if (!state.evidence[k]) loadEvidence(runId, key, j); }
+  redraw();
+}
+const redraw = () => render(new Set(["all"]));
+const jobPath = (id) => "/jobs/" + encodeURIComponent(id);
+async function loadEvidence(runId, key, j) {
+  const k = runId + " " + key;
+  const ev = state.evidence[k] = { loading: true, records: {}, files: {}, texts: {} };
+  try {
+    let id = j.run_id ? j.id : null;  // a Queue row: find its id in the run's jobs
+    if (!id) {
+      const rows = await api("GET", "/runs/" + encodeURIComponent(runId) + "/jobs");
+      const row = rows.find((r) => r.key === key);
+      if (!row) throw new Error("This job has no record yet.");
+      id = row.id; j = row;
+    }
+    ev.id = id;
+    const n = Number(j.attempts || j.attempt || 1);
+    const recs = await Promise.all(Array.from({ length: n }, (_, i) =>
+      api("GET", jobPath(id) + "/record?attempt=" + (i + 1)).catch(() => null)));
+    recs.forEach((r, i) => { if (r) ev.records[i + 1] = r; });
+    ev.attempt = n;
+    ev.loading = false;
+    await pickAttempt(k, n);
+  } catch (e) {
+    ev.loading = false;
+    ev.error = e.message;
+    redraw();
+  }
+}
+// The console log first: it's what a failure is read from
+function defaultFile(files) {
+  return files.find((f) => /console[^/]*\.log$/.test(f)) || files.find((f) => f.endsWith(".log")) || files[0] || null;
+}
+async function pickAttempt(k, n) {
+  const ev = state.evidence[k];
+  ev.attempt = n;
+  if (!ev.files[n]) {
+    try {
+      const got = await api("GET", jobPath(ev.id) + "/attachments?attempt=" + n);
+      ev.files[n] = (got.attachments || []).filter((f) => f !== "attempt-spec.json");
+    } catch (e) { ev.files[n] = []; }
+  }
+  await pickFile(k, defaultFile(ev.files[n]));
+}
+const LOG_TAIL = 2000;
+// Fetched with the page's credential and shown as text, never linked or put in a frame: a test
+// wrote it, so it never runs here. Not text (a NUL in its first 4 KiB): offered as a download.
+async function pickFile(k, name) {
+  const ev = state.evidence[k];
+  ev.file = name;
+  const tk = ev.attempt + "/" + name;
+  if (name && !ev.texts[tk]) {
+    ev.texts[tk] = { loading: true };
+    redraw();
+    try {
+      const res = await fetch(jobPath(ev.id) + "/attachments/" + name.split("/").map(encodeURIComponent).join("/") + "?attempt=" + ev.attempt,
+        { headers: headers(false), credentials: "same-origin", cache: "no-store" });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const buf = await res.arrayBuffer();
+      const head = new Uint8Array(buf, 0, Math.min(4096, buf.byteLength));
+      if (head.includes(0)) ev.texts[tk] = { binary: true, blob: new Blob([buf]), size: buf.byteLength };
+      else {
+        const lines = new TextDecoder().decode(buf).replace(/\n$/, "").split("\n");
+        ev.texts[tk] = { lines, size: buf.byteLength };
+      }
+    } catch (e) { ev.texts[tk] = { error: e.message }; }
+  }
+  redraw();
+}
+// A record's value is in SI base units: 0.000117 s reads as 117 µs (the exact value in the tip)
+const SI = [[1e9, "G"], [1e6, "M"], [1e3, "k"], [1, ""], [1e-3, "m"], [1e-6, "µ"], [1e-9, "n"]];
+function siValue(v, unit) {
+  if (v === null || v === undefined) return "—";
+  if (typeof v !== "number" || !Number.isFinite(v)) return String(v) + (unit ? " " + unit : "");
+  if (!unit || v === 0) return String(Number(v.toPrecision(4)));
+  const [f, p] = SI.find(([f]) => Math.abs(v) >= f) || SI[SI.length - 1];
+  return String(Number((v / f).toPrecision(4))) + " " + p + unit;
+}
+const kb = (n) => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB";
+function evidenceView(runId, key) {
+  const k = runId + " " + key;
+  const ev = state.evidence[k];
+  if (!ev || ev.loading) return h("p", { class: "empty" }, "Loading…");
+  if (ev.error) return h("p", { class: "empty" }, ev.error);
+  const rec = ev.records[ev.attempt];
+  const n = Object.keys(ev.records).length ? Math.max(...Object.keys(ev.records).map(Number)) : ev.attempt;
+  // the attempts: each its status and where it ran; a station's fault moves a job to another
+  const attempts = n > 1 ? h("div", { class: "seg attempts", role: "group", "aria-label": "Attempts" },
+    Array.from({ length: n }, (_, i) => {
+      const a = i + 1, r = ev.records[a];
+      return h("button", { type: "button", class: "btn btn-small" + (a === ev.attempt ? "" : " btn-secondary"), "aria-pressed": a === ev.attempt ? "true" : "false",
+        onclick: () => pickAttempt(k, a) }, "Attempt " + a, r ? [" ", tag(r.status)] : null, r && r.station_id ? h("span", { class: "mono small" }, " " + short(r.station_id)) : null);
+    })) : null;
+  const diags = rec && rec.diagnoses.length ? h("ul", { class: "diagnoses" }, rec.diagnoses.map((d) => h("li", {},
+    h("span", { class: d.kind === "station" ? "diagnosis" : "diagnosis plain", title: d.kind === "station" ? "The lab's fault, not the code's." : null }, d.code),
+    d.message ? " " + d.message : ""))) : null;
+  const measures = rec ? rec.phases.flatMap((p) => p.measurements.map((m) => [p, m])) : [];
+  const mtable = measures.length ? table(["Measurement", "#Value", "Outcome"], measures.map(([p, m]) => h("tr", {},
+    h("td", { class: "mono" }, p.name + "." + m.name),
+    h("td", { class: "num mono", title: m.value === null || m.value === undefined ? null : String(m.value) + (m.unit ? " " + m.unit : "") }, siValue(m.value, m.unit)),
+    h("td", {}, m.outcome === "pass" ? tag("passed") : m.outcome === "fail" ? tag("failed") : h("span", { class: "muted small" }, m.outcome)))), "") : null;
+  const files = ev.files[ev.attempt];
+  const picker = files && files.length ? h("div", { class: "files", role: "group", "aria-label": "Files" },
+    files.map((f) => h("button", { type: "button", class: "linkish mono small", "aria-pressed": f === ev.file ? "true" : "false",
+      onclick: () => pickFile(k, f) }, f.replace(/^attachments\//, "")))) : h("p", { class: "empty" }, files ? "No files recorded for this attempt." : "Loading files…");
+  const t = ev.file && ev.texts[ev.attempt + "/" + ev.file];
+  let body = null;
+  if (t && t.loading) body = h("p", { class: "empty" }, "Loading…");
+  else if (t && t.error) body = h("p", { class: "empty" }, "Couldn't load " + ev.file + ": " + t.error);
+  else if (t && t.binary) {
+    const a = h("a", { class: "btn btn-small btn-secondary", href: URL.createObjectURL(t.blob), download: ev.file.split("/").pop() }, "Download");
+    body = h("p", {}, h("span", { class: "muted small" }, "Not text (" + kb(t.size) + "). "), a);
+  } else if (t) {
+    const all = ev.all === ev.attempt + "/" + ev.file;
+    const shown = all ? t.lines : t.lines.slice(-LOG_TAIL);
+    const tk = ev.attempt + "/" + ev.file;
+    const pre = h("pre", { class: "evidence", tabindex: 0, "aria-label": ev.file, onscroll: () => { (ev.scroll ||= {})[tk] = pre.scrollTop; } }, shown.join("\n"));
+    // at the end first (a failure is there); a live redraw keeps where the reader scrolled to
+    requestAnimationFrame(() => { pre.scrollTop = ev.scroll?.[tk] ?? pre.scrollHeight; });
+    body = [t.lines.length > shown.length ? h("p", { class: "small muted" }, "The last " + LOG_TAIL + " of " + t.lines.length + " lines. ",
+      h("button", { type: "button", class: "linkish", onclick: () => { ev.all = ev.attempt + "/" + ev.file; redraw(); } }, "Show all")) : null, pre];
+  }
+  const report = REPORT ? h("a", { href: REPORT + "/runs/" + encodeURIComponent(runId) + ".html", class: "small" }, "This run in the report") : null;
+  return h("div", { class: "evidence-panel" }, attempts,
+    // the record's message, unless a diagnosis below already says it
+    rec && rec.message && !rec.diagnoses.some((d) => d.message && rec.message.includes(d.message)) ? h("p", { class: "small" }, rec.message) : null, diags, mtable, picker, body, report);
 }
 function renderQueue() {
   const st = state.status;
@@ -1014,7 +1162,7 @@ function renderQueue() {
     runActions(q.run_id, projectOf(q))));
   const live = Object.entries(state.jobs).filter(([r]) => running.has(r)).map(([runId, jobs]) =>
     h("div", { class: "panel" }, h("h3", {}, runLink(runId)),
-      table(JOB_HEAD, jobRows(jobs), "No jobs started yet.")));
+      table(JOB_HEAD, jobRows(jobs, runId), "No jobs started yet.")));
   const leases = (st.leases || []).map((l) => h("tr", {},
     h("td", { class: "mono" }, l.station_id),
     h("td", { class: "small" }, l.owner || ""),
@@ -1053,7 +1201,7 @@ function renderRuns() {
       const jobs = state.runJobs[r.id];
       const inner = !jobs ? h("p", { class: "empty" }, "Loading…")
         : jobs.error ? h("p", { class: "empty" }, jobs.error)
-        : table(JOB_HEAD, jobRows(jobs), "No jobs recorded yet.");
+        : table(JOB_HEAD, jobRows(jobs, r.id), "No jobs recorded yet.");
       rows.push(h("tr", { class: "detail" }, h("td", { colspan: 7 }, inner)));
     }
   }

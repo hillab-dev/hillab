@@ -240,6 +240,20 @@ ul.jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .input { font: var(--text-body); color: var(--ink); background: var(--surface); border: var(--outline) solid var(--ink); border-radius: var(--radius-sm); height: 38px; padding: 0 var(--space-md); min-width: 280px; }
 .err { color: var(--text-failed); font-size: 13px; display: flex; gap: 6px; align-items: center; }
 
+/* A job's evidence (decision 0040): its attempts, diagnoses, measurements and files */
+tr.evidence-row > td { background: var(--surface); padding: var(--space-md) var(--space-lg) var(--space-lg); }
+.evidence-panel { display: grid; gap: var(--space-md); justify-items: start; }
+.evidence-panel > .wrap { justify-self: stretch; margin-bottom: 0; }
+.evidence { font: var(--text-mono); background: var(--surface-sunk); color: var(--ink); padding: var(--space-sm) var(--space-md); margin: 0;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 28rem; overflow: auto; justify-self: stretch; }
+.attempts { flex-wrap: wrap; }
+.attempts .tag { padding-top: 0; padding-bottom: 0; }
+.files { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-lg); }
+.files [aria-pressed="true"] { background: var(--aisle); color: var(--on-aisle); text-decoration: none; padding: 0 var(--space-xs); }
+.diagnoses { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-xs); font-size: 14px; }
+.diagnosis { font: var(--text-mono); font-size: 12.5px; background: var(--tape-broken); color: var(--on-tape-deep); padding: 0 6px; }
+.diagnosis.plain { background: transparent; color: var(--ink); border: var(--hairline) solid var(--ink); }
+
 /* Station plate: name, lab, state, always in that order */
 .plate { display: inline-flex; flex-wrap: wrap; border: var(--outline) solid var(--ink); font: var(--text-mono); background: var(--surface); }
 .plate > span { padding: 3px 9px; border-right: var(--outline) solid var(--ink); display: inline-flex; align-items: center; gap: 6px; }

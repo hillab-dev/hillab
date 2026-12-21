@@ -69,6 +69,13 @@ finish. The page also lists the leases held.
 The recent runs and their outcomes. Open a row to see its jobs. If `report.url` is set, each run
 links to its page in the static report.
 
+Open a finished job by its name to see its evidence: each attempt with its status and station
+(a job a station failed runs again on another), its diagnoses, its measurements and its files.
+The console log opens first, scrolled to its end. A long log shows its last 2,000 lines, with
+"Show all". A file that isn't text, such as a capture, is offered as a download. The page fetches
+each file with your credential and shows it as text, so nothing a test wrote runs in the page.
+The Queue page opens a running run's jobs the same way once each has finished.
+
 A run from a fork's pull request waits for a maintainer before its hardware jobs run (see
 [approving fork code](security.md#approving-fork-code)). Its row says "awaiting approval" and offers **Approve**:
 read the change first, then approve it from its row.

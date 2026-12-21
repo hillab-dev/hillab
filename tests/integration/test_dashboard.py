@@ -97,3 +97,12 @@ def test_views_are_filled_without_printing_null():
     script = (STATIC / "app.js").read_text(encoding="utf-8")
     assert "const fill = " in script
     assert "view().replaceChildren(" not in script, "fill(view(), ...) instead"
+
+
+def test_evidence_is_shown_as_text_never_as_markup():
+    """A job's files were written by its test (decision 0040, section 5): the page fetches them
+    and shows them as text. Nothing it shows goes through innerHTML or into a frame."""
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "iframe", "document.write"):
+        assert unsafe not in script.replace("never put in innerHTML", ""), unsafe
+    assert "new TextDecoder().decode(" in script

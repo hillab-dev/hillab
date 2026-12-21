@@ -70,8 +70,8 @@ The most-used addition, and the one with a security edge.
 
 * **Where**: every job row (Runs, expanded; Queue, running jobs) gets its job name as a
   button. Pressing it opens a row beneath it, as a run row opens its jobs.
-* **What the row shows**: the attempts as a strip (the "Attempt strip" component in
-  DESIGN.md: one cell per attempt, its status and station), the chosen attempt's diagnosis and
+* **What the row shows**: the attempts, one button each with its status and station (DESIGN.md's
+  attempt strip is a test's jobs across runs, sized by duration: not this), the chosen attempt's diagnosis and
   measurements from `/jobs/{id}/record`, and its files from `/jobs/{id}/attachments`. The console
   log opens by default.
 * **Fetched, never linked.** The page fetches a file with its credential and shows it as text
@@ -80,8 +80,10 @@ The most-used addition, and the one with a security edge.
   4 KiB) gets a Download button that saves it through a blob URL.
 * **Big logs**: show the last 2,000 lines, with "Show all (N lines)". A failure is almost
   always at the end.
-* **Running jobs**: the files so far, and "Refresh". Live console streaming waits for the
-  console work deferred in 0023.
+* **Running jobs**: a Queue row is folded from the run's live log and keyed by the job's key,
+  and a job has no record until it finishes. So a Queue job opens once it has finished (its id
+  found in `GET /runs/{id}/jobs`); a running job's console waits for the live consoles 0023
+  deferred. (Changed during the work: the plan first offered "the files so far" and Refresh.)
 * **The API's side**: attachment responses get `Content-Disposition: attachment`,
   `X-Content-Type-Options: nosniff` and `Content-Security-Policy: sandbox`, so a direct visit
   can't run anything either. This protects scripts and the CLI too.
