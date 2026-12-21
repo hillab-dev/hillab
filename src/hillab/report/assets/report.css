@@ -31,7 +31,7 @@ pre.evidence { background: var(--surface-sunk); padding: var(--space-sm) var(--s
 main { max-width: 1320px; margin: 0 auto; padding: var(--space-2xl) var(--space-xl) var(--space-3xl); }
 h1 { font: var(--text-display); font-stretch: var(--display-stretch); letter-spacing: -0.01em; margin: 0 0 var(--space-lg);
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); }
-h1 .mono { font: 400 26px/1.2 var(--font-mono); }
+h1 .mono { font: 400 26px/1.2 var(--font-mono); min-width: 0; overflow-wrap: anywhere; }
 h2 { font: var(--text-headline); font-stretch: var(--display-stretch); margin: var(--space-3xl) 0 var(--space-md);
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
 h2 .muted, h2 .mono { font: var(--text-label); }
@@ -62,7 +62,7 @@ table.points tr:hover > td { background: transparent; }
 .counts { display: flex; gap: var(--space-md) var(--space-2xl); flex-wrap: wrap; }
 .counts > div { min-width: 90px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .counts b { font: var(--text-headline); font-stretch: var(--display-stretch); }
-.counts b.mono { font: 400 20px/1.2 var(--font-mono); }
+.counts b.mono { font: 400 20px/1.2 var(--font-mono); overflow-wrap: anywhere; }
 .card > .counts + div, .card > .counts { margin-top: var(--space-sm); }
 .card > .counts:first-child { margin-top: 0; }
 td a.ci { font: var(--text-label); margin-left: var(--space-xs); }
@@ -75,7 +75,8 @@ table.facts { width: auto; margin: var(--space-sm) 0 var(--space-xs); background
 table.facts th { font: var(--text-label); color: var(--ink-muted); border-bottom: 0; padding: var(--space-xs) var(--space-lg) var(--space-xs) 0; white-space: nowrap; }
 table.facts td { border-bottom: 0; padding: var(--space-xs) 0; overflow-wrap: anywhere; }
 table.facts tr:hover > td { background: transparent; }
-table.facts pre.evidence { max-height: 24em; overflow: auto; }
+/* a lock file keeps its lines and indentation: it scrolls rather than wraps */
+table.facts pre.evidence { max-height: 24em; overflow: auto; white-space: pre; word-break: normal; }
 
 /* Tags: glyph then word; one meaning per tape, the same as the dashboard */
 .tag { display: inline-flex; align-items: center; gap: 6px; font: var(--text-label); padding: 3px 9px 3px 7px; border: var(--outline) solid transparent;
@@ -163,7 +164,12 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
 @media (max-width: 640px) {
   .site-header { padding: 0 var(--space-md); gap: 0 var(--space-md); }
-  .site-header .meta { margin-left: 0; padding-bottom: var(--space-sm); }
+  .site-header .brand { min-height: 48px; }
+  .site-header .meta { margin-left: 0; padding-bottom: var(--space-sm); white-space: normal; }
+  /* the run's facts: each label over its value, so a path or the lock gets the full width */
+  table.facts, table.facts tbody, table.facts tr, table.facts th, table.facts td { display: block; width: auto; }
+  table.facts th { padding-bottom: 0; }
+  table.facts td { padding-bottom: var(--space-sm); }
   main { padding: var(--space-xl) var(--space-md) var(--space-2xl); }
   h1 { font-size: 26px; }
 }

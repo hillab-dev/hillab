@@ -1273,7 +1273,7 @@ function renderRuns() {
         r.trigger === "import" ? h("span", { class: "tag t-plain",
           title: "Results imported from a JUnit file: they ran in your CI, with no station and no lab diagnosis" }, "imported") : null),
       h("td", {}, r.project || ""),
-      h("td", { class: "mono small" }, (r.ref || "") + (r.commit ? "@" + r.commit.slice(0, 10) : "")),
+      h("td", { class: "mono small" }, [r.ref, r.commit && r.commit.slice(0, 10)].filter(Boolean).join("@")),  // an imported run may have no ref
       h("td", { class: "small" }, r.event || "", ciLink(r)),
       h("td", { class: "small muted" }, ago(r.started_at)),
       runActions(r.id, undefined));  // r.project is the plan's name
