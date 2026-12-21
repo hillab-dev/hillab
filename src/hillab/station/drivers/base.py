@@ -262,8 +262,8 @@ def tool_killed(what: str, argv: Sequence[str], returncode: int, detail: str | N
     assert sig is not None
     tool = _tool_name(argv[0]) if argv else what
     err = DriverError(
-        f"{what}: {tool} was stopped by {OUTSIDE_SIGNALS[sig]} (exit {returncode}), "
-        "not by HIL Lab: the service stopping, or someone or something killing it",
+        f"{what}: {tool} was killed by {OUTSIDE_SIGNALS[sig]} (exit {returncode}), which HIL "
+        "Lab didn't send: the service stopping, a kill by hand or the OOM killer",
         code="tool_killed",
         detail=detail,
     )

@@ -74,14 +74,14 @@
   <h3>Stations</h3>
   {% if stations %}<table class="list"><tr><th>Station</th><th>Went</th><th>Now</th></tr>
   {% for s in stations %}<tr><td><a class="mono" href="{{ s.page }}">{{ s.id }}</a><div class="muted">last {{ s.when }}</div></td><td>{% if s.quarantined %}quarantined {{ times(s.quarantined) }}{% endif %}{% if s.quarantined and s.suspect %}, {% endif %}{% if s.suspect %}suspect {{ times(s.suspect) }}{% endif %}</td><td>{{ state(s.state) }}</td></tr>{% endfor %}
-  </table>{% else %}<p class="muted">No station went suspect or quarantined since {{ w.from }}{% if agents %} through trouble of its own{% endif %}.</p>{% endif %}
-  {% if agents %}<p class="muted">Stations that went suspect only because their agent was away are counted under Agents.</p>{% endif %}
+  </table>{% else %}<p class="muted">No station went suspect or quarantined {% if agents %}for a reason of its own {% endif %}since {{ w.from }}.</p>{% endif %}
+  {% if agents %}<p class="muted">A station that went suspect only because its agent was away is counted under Agents instead.</p>{% endif %}
 </div>{% endif %}
 {% if agents %}<div class="card">
   <h3>Agents</h3>
   <table class="list"><tr><th>Agent</th><th>Away</th><th class="num">Stations</th></tr>
   {% for a in agents %}<tr><td><span class="mono">{{ a.name }}</span><div class="muted">last {{ a.when }}</div></td><td>{{ times(a.times) }}</td><td class="num">{{ a.stations }}</td></tr>{% endfor %}
-  </table><p class="muted">Each time an agent was unreachable or stopping, its stations went suspect until it was back and their canaries passed. An outage counts once, however many stations it took.</p>
+  </table><p class="muted">While an agent was unreachable or stopping, its stations were suspect until it came back and their canaries passed. Each outage counts once, however many stations it took. Stations is how many of its stations went suspect across those outages.</p>
 </div>{% endif %}
 </div>
 

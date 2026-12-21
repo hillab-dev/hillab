@@ -288,7 +288,9 @@ sudo loginctl enable-linger $USER      # start at boot, without a login
 journalctl --user-unit hillab -f   # needs the adm or systemd-journal group
 ```
 
-`systemctl --user stop hillab` sends SIGTERM, which the daemon handles like Ctrl-C. `KillMode=mixed` sends it to the daemon alone, not also to a flash tool it's running, so a restart doesn't fail the board the tool was writing.
+`systemctl --user stop hillab` sends SIGTERM, which the daemon handles like Ctrl-C. With
+`KillMode=mixed` only the daemon gets it, so a flash tool it's running can finish its write
+instead of failing halfway.
 
 A coordinator with no boards of its own, where stations are on agents and jobs run on workers,
 can run as a hardened system unit or from the container image instead. See

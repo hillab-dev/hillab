@@ -219,8 +219,8 @@ Some events don't change the state, so `from` equals `to`:
 | `known_good` | The known-good image was written back. `detail` is `ok`, the canary's message, or `error: ...` |
 | `agent_back` | The station's agent answers again after it was unreachable. Its canary runs next |
 
-Lines written before `cause` existed don't have it. The report recognises their outages by
-`detail` (`agent <name> unreachable`).
+Older lines have no `cause` or `agent`. The report recognises their outages by `detail`:
+`agent <name> unreachable`, or a detail that ends in `its agent is unreachable`.
 
 The station timeline in [history](history.md) draws a `held` band from `hold` to the next lease
 or `hold_end`, and a `restoring` band from `hold_end` or `restore` to `known_good`.
