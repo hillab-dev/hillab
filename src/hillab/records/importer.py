@@ -10,7 +10,8 @@ Jobs that share a run key import into one run; the run's gate is judged when it 
 (``--close``, or by the coordinator once no file has come for ``imports.close_after``). Imported
 runs have ``trigger: import``, no station and no retries, and never count toward a station's or
 equipment's health. History and flaky detection (same commit, case by case) treat their jobs as
-any other run's.
+any other run's. The request's ``known_issues`` (a plan's, sent by the CI job) mute each job's
+failure as they would a native job's, decided when the job is imported.
 
 The caller holds the home's writer: the daemon's lock for imports, or ``WriterLock`` without a
 daemon. Reading the files (:func:`read_files`) happens where they are, in the CI job.
@@ -31,6 +32,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
+from hillab.plan.models import KnownIssue
 from hillab.records.models import (
     CaseRecord,
     DiagnosisRecord,
@@ -58,6 +60,7 @@ FILE_MAX = 4 << 20  # one attachment; a bigger one is left out, with a warning
 OUTPUT_MAX = 1 << 20  # a suite's or case's system-out or system-err: its last MiB is kept
 SUITE_FILES_MAX = 12 << 20  # all of one suite's files together
 DIAGNOSES_MAX = 50  # imported_error diagnoses per job; the rest are counted in the last one
+KNOWN_ISSUES_MAX = 200  # known_issues: entries one request may carry
 
 IDENT = r"^[A-Za-z0-9][A-Za-z0-9_.-]*$"
 Ident = Annotated[str, StringConstraints(pattern=IDENT, max_length=64)]
@@ -155,6 +158,12 @@ class ImportRequest(_Model):
         default_factory=list, description="The top-level test suites, each a job"
     )
     close: bool = Field(False, description="Close the run and judge its gate afterwards")
+    known_issues: list[KnownIssue] = Field(
+        default_factory=list,
+        max_length=KNOWN_ISSUES_MAX,
+        description="Mutes, as a plan's known_issues: a failed job that one matches is "
+        "recorded failed and muted, and the run's gate counts it neither way",
+    )
 
 
 @dataclass
@@ -173,7 +182,13 @@ class ImportResult:
             "closed": self.closed,
             "outcome": self.run.outcome,
             "jobs": [
-                {"job_id": j.job_id, "key": j.key, "status": j.status, "flaky": j.flaky}
+                {
+                    "job_id": j.job_id,
+                    "key": j.key,
+                    "status": j.status,
+                    "flaky": j.flaky,
+                    "muted": j.muted,
+                }
                 for j in self.run.jobs
                 if j.job_id in mine
             ],
@@ -447,9 +462,11 @@ def _add_job(
     suites: list[ImportedSuite],
     when: str,
 ) -> JobSummary:
-    """One job's record: its cases, files and diagnoses, judged for flakiness."""
+    """One job's record: its cases, files and diagnoses, judged for flakiness and muted by
+    the request's known issues."""
     from hillab.plan.models import FlakyWindow
     from hillab.records.flaky import assess
+    from hillab.records.mutes import find_mute
 
     job_id = new_id("job")
     alone = len(suites) == 1
@@ -555,6 +572,11 @@ def _add_job(
         rec.flaky, rec.flaky_evidence, rec.flaky_cases = v.flaky, v.evidence, v.cases
     except Exception:  # pragma: no cover - a broken index read must not fail the import
         log.warning("flaky look-back for %s failed", key, exc_info=True)
+    # as a native job's (sched/job_attempts.py apply_mute): no station, so none to match
+    issue = find_mute(
+        req.known_issues, rec, test_id=test, variant=req.variant, target=req.target, station=None
+    )
+    rec.muted = issue.issue if issue is not None else None
     tree.write_record(rec)
     if index is not None:
         index.ingest_record(rec, run.commit)
@@ -570,6 +592,7 @@ def _add_job(
         flaky=rec.flaky,
         flaky_evidence=rec.flaky_evidence,
         flaky_cases=rec.flaky_cases,
+        muted=rec.muted,
         attempts=1,
         diagnoses=sorted({d.code for d in diagnoses}),
     )

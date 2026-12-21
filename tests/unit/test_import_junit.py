@@ -420,3 +420,151 @@ def test_an_imported_run_page_shows_failures_by_message(tmp_path, monkeypatch):
     page = (home / "report" / "runs" / f"{run_id}.html").read_text(encoding="utf-8")
     assert "Failures by message" in page and "AssertionError: no AP" in page
     assert "Failures by cause" not in page and "no diagnosis" not in page
+
+
+# ------------------------------------------------------------------ known issues (mutes)
+def _soon(days: int = 30) -> str:
+    return (datetime.now(UTC).date() + timedelta(days=days)).isoformat()
+
+
+def _issue(**kw) -> dict:
+    return {"test": "smoke", "issue": "FW-42", "owner": "radio", "expires": _soon(), **kw}
+
+
+SMOKE_FAIL = (
+    '<testsuite name="smoke"><testcase name="boot"/>'
+    '<testcase name="wifi"><failure message="no AP"/></testcase></testsuite>'
+)
+SMOKE_TWO_FAIL = (
+    '<testsuite name="smoke"><testcase name="wifi"><failure message="no AP"/></testcase>'
+    '<testcase name="ble"><failure message="no adv"/></testcase></testsuite>'
+)
+
+
+def test_a_known_issue_mutes_an_imported_failure(tmp_path, tree, index):
+    res = apply_import(
+        tree,
+        index,
+        request(
+            suites_of(tmp_path, SMOKE_FAIL),
+            known_issues=[_issue(test="smoke::wifi", match="no AP")],
+            close=True,
+        ),
+    )
+    [job] = res.run.jobs
+    assert (job.status, job.muted) == ("failed", "FW-42")
+    assert res.json()["jobs"][0]["muted"] == "FW-42"
+    rec = tree.read_record(tree.records(res.run.run_id)[0])
+    assert rec.status == "failed" and rec.muted == "FW-42"
+    [gate] = res.run.gates
+    assert gate.result == "passed" and gate.muted == ["test:smoke:ci:esp32c3 (FW-42)"]
+    assert res.run.outcome == "passed"
+
+
+def test_a_muted_job_counts_neither_way_in_a_shared_run(tmp_path, tree, index):
+    mutes = [_issue(target="nrf*")]
+    ok = '<testsuite name="other"><testcase name="boot"/></testsuite>'
+    for target, text in (("nrf52", SMOKE_FAIL), ("nrf52", ok)):
+        apply_import(
+            tree,
+            index,
+            request(suites_of(tmp_path, text), target=target, run_key="k", known_issues=mutes),
+        )
+    closed = apply_import(tree, index, request([], run_key="k", close=True))
+    assert closed.run.outcome == "passed"
+    assert closed.run.gates[0].details == ["1 jobs passed", "muted: test:smoke:ci:nrf52 (FW-42)"]
+
+
+def test_a_case_mute_leaves_another_failing_case_counted(tmp_path, tree, index):
+    res = apply_import(
+        tree,
+        index,
+        request(
+            suites_of(tmp_path, SMOKE_TWO_FAIL),
+            known_issues=[_issue(test="smoke::wifi")],
+            close=True,
+        ),
+    )
+    assert res.run.jobs[0].muted is None and res.run.outcome == "failed"
+
+
+def test_an_expired_known_issue_mutes_nothing(tmp_path, tree, index):
+    expired = _issue(expires=(datetime.now(UTC).date() - timedelta(days=1)).isoformat())
+    res = apply_import(
+        tree,
+        index,
+        request(suites_of(tmp_path, SMOKE_FAIL), known_issues=[expired], close=True),
+    )
+    assert res.run.jobs[0].muted is None and res.run.outcome == "failed"
+
+
+def test_a_known_issue_for_another_target_mutes_nothing(tmp_path, tree, index):
+    res = apply_import(
+        tree,
+        index,
+        request(suites_of(tmp_path, SMOKE_FAIL), known_issues=[_issue(target="nrf*")], close=True),
+    )
+    assert res.run.jobs[0].muted is None and res.run.outcome == "failed"
+
+
+def test_known_issues_are_checked_as_a_plans_are():
+    with pytest.raises(ValueError, match="90 days"):
+        request([], known_issues=[_issue(expires=_soon(400))])
+    with pytest.raises(ValueError):
+        request([], known_issues=[_issue(owner=None)])
+    with pytest.raises(ValueError):
+        request([], known_issues=[_issue()] * 201)
+
+
+def _clean_env(monkeypatch, tmp_path):
+    for k in [k for k in os.environ if k.startswith(("GITHUB_", "GITLAB", "CI_", "HILLAB_"))]:
+        monkeypatch.delenv(k)
+    monkeypatch.chdir(tmp_path)
+
+
+def test_the_command_reads_known_issues_from_a_plan_file(tmp_path, monkeypatch):
+    _clean_env(monkeypatch, tmp_path)
+    plan = tmp_path / "hillab.yaml"
+    plan.write_text(
+        'schema_version: "1"\nname: fw\ntests: []\nknown_issues:\n'
+        f"  - test: smoke::wifi\n    issue: FW-42\n    owner: radio\n    expires: {_soon()}\n"
+        "    match: no AP\n"
+    )
+    f = xml(tmp_path, "smoke.xml", SMOKE_FAIL)
+    home = tmp_path / "home"
+    args = ["import", "junit", str(f), "--plan", "fw", "--target", "esp32", "--home", str(home)]
+    args += ["--repo", REPO, "--commit", COMMIT, "--known-issues", str(plan)]
+    r = CliRunner().invoke(cli, args)
+    assert r.exit_code == 0, r.output
+    assert "failed   test:smoke:ci:esp32 (muted: FW-42)" in r.stdout
+    assert "muted: test:smoke:ci:esp32 (FW-42)" in r.stdout
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        (
+            f"known_issues:\n  - test: smoke\n    issue: FW-42\n    expires: {_soon()}\n",
+            ":2: known_issues.0.owner: Field required",
+        ),
+        (
+            f"known_issues:\n  - test: smoke\n    issue: FW-42\n    owner: radio\n"
+            f"    expires: {_soon(400)}\n",
+            ":5: known_issues.0.expires: expires",
+        ),
+        ("tests: []\n", "has no known_issues: list"),
+        ("known_issues: [\n", "known.yaml"),
+    ],
+)
+def test_the_command_refuses_a_bad_known_issues_file(tmp_path, monkeypatch, text, said):
+    _clean_env(monkeypatch, tmp_path)
+    bad = tmp_path / "known.yaml"
+    bad.write_text(text)
+    f = xml(tmp_path, "smoke.xml", SMOKE_FAIL)
+    args = ["import", "junit", str(f), "--plan", "fw", "--target", "esp32"]
+    args += ["--home", str(tmp_path / "home"), "--known-issues", str(bad)]
+    r = CliRunner().invoke(cli, args)
+    assert r.exit_code == 2 and said in r.output and str(bad) in r.output, r.output
+    assert not (tmp_path / "home" / "results").exists() or not list(
+        (tmp_path / "home" / "results").rglob("run.json")
+    )

@@ -59,7 +59,9 @@ count it as a pass or a failure, and they list it so it stays visible.
 
 Every mute has an expiry date. Once the date passes, the entry mutes nothing, and if the test
 still fails the gate turns red again on its own. `hil check` warns you a week before a mute
-expires. The full syntax is in the [plan format](plan-format.md#known_issues).
+expires. The full syntax is in the [plan format](plan-format.md#known_issues). Results you
+import from your own CI take the same entries with `--known-issues`
+([mute known failures](import-results.md#mute-known-failures)).
 
 Because the mute lives in the plan, it gets reviewed in the pull request that adds it. It also
 works the same with `hil run` as with a coordinator.

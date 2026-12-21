@@ -618,6 +618,7 @@ Body: `ImportRequest`
 | `close` | boolean |  | `false` | Close the run and judge its gate afterwards |
 | `commit` | string |  |  | Commit SHA |
 | `event` | string |  |  | push, pr or manual; default: from the ref |
+| `known_issues` | list of KnownIssue |  |  | Mutes, as a plan's known_issues: a failed job that one matches is recorded failed and muted, and the run's gate counts it neither way |
 | `labels` | object |  |  | Labels for every job |
 | `plan` | string | yes |  | The plan name the results go under (the run's project) |
 | `ref` | string |  |  | Branch or tag, e.g. refs/heads/main |

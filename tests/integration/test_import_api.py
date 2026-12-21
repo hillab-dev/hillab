@@ -109,3 +109,34 @@ def test_no_token_no_import(coordinator):
         "suites": [{"name": "s", "files": [{"name": "../x", "data": ""}]}],
     }
     assert client.post("/imports/junit", json=bad, headers=h).status_code == 422
+
+
+def test_known_issues_mute_a_failure_on_the_coordinator(coordinator, home, tmp_path, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    use_token(home, monkeypatch, ["submit"])
+    expires = (datetime.now(UTC).date() + timedelta(days=30)).isoformat()
+    known = tmp_path / "known.yaml"
+    known.write_text(
+        "known_issues:\n  - test: smoke::wifi\n    issue: FW-42\n    owner: radio\n"
+        f"    expires: {expires}\n    target: nrf*\n"
+    )
+    a = run_import(
+        coordinator,
+        tmp_path,
+        FAIL,
+        "--target",
+        "nrf52",
+        "--run-key",
+        "gh-8-1",
+        "--known-issues",
+        str(known),
+    )
+    assert a.exit_code == 0, a.output
+    assert json.loads(a.stdout)["data"]["jobs"][0]["muted"] == "FW-42"
+    closed = run_import(coordinator, tmp_path, None, "--run-key", "gh-8-1", "--close")
+    assert closed.exit_code == 0, closed.output
+    [gate] = json.loads(closed.stdout)["data"]["gates"]
+    assert gate["result"] == "passed" and gate["muted"] == ["test:smoke:ci:nrf52 (FW-42)"]
+    run = ResultsTree(home.results).read_run(json.loads(a.stdout)["data"]["run_id"])
+    assert run.jobs[0].muted == "FW-42"
