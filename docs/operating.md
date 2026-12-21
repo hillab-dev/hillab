@@ -224,9 +224,9 @@ The front page covers the last `report.history` runs:
 * The tests that failed after passing in their previous run, the most flaky tests, and the
   stations that went suspect or quarantined.
 * Job durations, retries and flaky jobs per run, and failed and broken jobs by their `severity`
-  and `owner` labels. The histogram of job durations is the newest run's. If that run has
-  fewer than three timed jobs, such as a small imported run, it's the newest run that has
-  three or more, and the card names it.
+  and `owner` labels. The histogram of job durations shows the newest run. If that run has
+  fewer than three timed jobs outside emulation, such as a small imported run, the histogram
+  shows the newest run that has three or more and names it.
 
 Every chart has its numbers in a table under it, and says what each mark stands for when you
 point at it or move to it with the keyboard. Status counts include every test job, emulated
@@ -255,9 +255,10 @@ opens the same view.
 
 Each series also has a page over the last `report.history` runs: the pass rate, first-try
 passes, retries and lab (`broken`) results, each station's share and median duration, charts of
-the duration, of each measurement and of the flaky rate by week, and a table with one row per run (when, commit, event,
-the station of every attempt, diagnoses, measurement values, result). The project comes from
-the repo (`repos:`), so two repos whose plans share a name get separate pages.
+the duration, of each measurement and of the flaky rate by week, and a table with one row per
+run (when, commit, event, the station of every attempt, diagnoses, measurement values, result).
+The project comes from the repo (`repos:`), so two repos whose plans share a name get separate
+pages.
 
 #### Cases {#report-cases}
 
@@ -291,9 +292,9 @@ All of it is read from the copies under `files/`, which have HIL Lab's tokens re
 The coordinator serves the report it builds at `/report` on its API listener (`api.listen`), for
 example `https://ci.example.com/report/`. The whole report shows every project, so opening it
 needs a login with the admin role, or a token with the `read` scope that isn't limited to some
-labs or projects. A browser sends a login's session cookie; a token pasted into
-[the dashboard](dashboard.md#report) is traded for a short-lived cookie that opens `/report`
-only. A token limited with `--project` gets a 403 there, but it can still download its
+labs or projects. A browser sends a login's session cookie. A token pasted into
+[the dashboard](dashboard.md#report) is traded for a 15-minute cookie that opens `/report`
+and nothing else. A token limited with `--project` gets a 403 there, but it can still download its
 project's report:
 
 ```sh

@@ -99,19 +99,20 @@ one.
 
 The whole report covers every project and lab, so the link shows only for someone who may read
 all of them: an admin, or a token with the `read` scope and no list of labs or projects. With
-your login, the link sends your session cookie. A link can't send a pasted token, so with a
-token, clicking **Report** first trades the token for a cookie that opens the coordinator's own
-`/report` (`POST /report/session`, with the token in the `Authorization` header), then opens the
-report. That cookie:
+your login, the link sends your session cookie. A link can't send a pasted token, so when you
+signed in with a token, clicking **Report** first trades it for a cookie that opens the
+coordinator's own `/report` (`POST /report/session`, with the token in the `Authorization`
+header). That cookie:
 
 - opens only the report's pages under `/report`, not the API and not `/report.tar.gz`;
-- is `HttpOnly`, `SameSite=Strict`, `Path=/report`, and `Secure` when the coordinator is reached
-  over https;
+- is `HttpOnly`, `SameSite=Strict` and `Path=/report`, and `Secure` when the request came over
+  https or `auth.public_url` is set;
 - lasts 15 minutes; after that, click **Report** again;
-- stops working at once when its token is revoked, or when the daemon restarts.
+- stops working at once when its token is revoked or can no longer read every project, and when
+  the daemon restarts.
 
 Each cookie is recorded in the [audit log](audit-log.md) as `report.cookie_issued`. A token
-limited to some projects gets no cookie; it can download one project's report with
+limited to some projects gets no cookie, but it can download one project's report with
 `hil report --url <coordinator> --project <name>`.
 
 ### Station

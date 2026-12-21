@@ -21,7 +21,7 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   entry as `hillab check` would, and sends the entries with each file (`known_issues` on
   `POST /imports/junit`). A failed job an entry matches is recorded `failed` with
   `muted: <issue>`, the command prints it as muted, and the run's gate counts it neither way
-  and lists it, as for a native run.
+  and lists it, as it does for a run HIL Lab ran itself.
 - `hillab history TEST --case PATH` follows one case of a suite across runs, with its own
   status, duration, message and flaky count. The path's end is enough when only one case ends
   that way. The API takes `case=` on `GET /tests/{test_id}/history`, and the MCP tool
@@ -125,8 +125,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 ### Fixed
 
 - A sandboxed worker (`--sandbox podman` or `docker`) whose engine fails `info` no longer
-  says the engine "runs as root". It fails with `sandbox_engine_failed`, the engine's exit code
-  and the first lines of its error. On Linux, when the error points at user namespaces (rootless
+  says the engine "runs as root". It says that `info` failed, with the engine's exit code and
+  the first lines of its error (`sandbox_engine_failed`). On Linux, when the error points at user namespaces (rootless
   Podman's "failed to reexec: Permission denied"), it adds that the host may restrict them
   (`kernel.apparmor_restrict_unprivileged_userns`, `user.max_user_namespaces`). A container
   runtime that can't start its container gets the same hint.
@@ -135,11 +135,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   that the other charts already had. Chart titles look the same on every page.
 - The test page's "Flaky rate by week" chart has a table of its numbers.
 - The overview's job-duration histogram no longer shows a run with one or two timed jobs, such
-  as a small imported run: it shows the newest run with three or more, and names it, or
-  nothing.
-- The report says plainly what its flaky and duration figures leave out: jobs that ran under
-  emulation. Imported runs count. It used to say "native runs", which read as leaving imported
-  runs out.
+  as a small imported run. It shows the newest run with three or more and names it, or nothing
+  when no run has three.
+- The report's flaky and duration figures say they leave out jobs that ran under emulation.
+  They used to say "native runs", which read as if imported runs were left out too; those
+  count.
 - `hillab history TEST --case` and the test page's Cases table show the first line of a case's
   message. A JUnit message kept its traceback after it, so the column ran on into code. Case
   pages still show the whole text.
