@@ -156,6 +156,8 @@ def rebuild(
                     "kind": kind,
                     "job_id": e.get("job_id"),
                     "detail": e.get("detail", ""),
+                    "cause": e.get("cause"),
+                    "agent": e.get("agent"),
                 }
             )
             last = e.get("to") or last

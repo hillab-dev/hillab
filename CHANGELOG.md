@@ -103,6 +103,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- The report's overview no longer counts a station that went suspect only because its agent was
+  unreachable or stopping. A coordinator restart used to list every station of every agent
+  there. A new Agents list under "Needs a look" counts those outages once per agent instead,
+  with when it was last and how many stations it took. Station events record why in a new
+  `cause` field (`agent_unreachable` or `agent_stopping`) and name the `agent`, in
+  `history.jsonl` and the index (schema version 6; the coordinator migrates it on start).
 - With `report.url` unset, statuses, PR comments, chat messages and the dashboard link to the
   coordinator's own `/report` when `api.listen` and `auth.public_url` are set. The reverse proxy
   examples no longer serve the report folder themselves.

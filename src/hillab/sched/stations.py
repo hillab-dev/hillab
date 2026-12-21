@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from hillab.records.models import TestRecord
+from hillab.records.models import LINK_CODES, TestRecord
 from hillab.records.writer import ResultsTree
 from hillab.station.inventory import Inventory
 from hillab.station.lock import StationBusy, StationLock
@@ -38,6 +38,22 @@ class Ledger(Protocol):
 
 
 FAIR = "(fair share)"
+
+
+class EventSink(Protocol):
+    """Where a station's events go besides its ``history.jsonl``: the index's ``station_event``
+    (``SchedState.station_event``)."""
+
+    def __call__(
+        self,
+        sid: str,
+        kind: str,
+        job_id: str | None,
+        detail: str,
+        *,
+        cause: str | None = None,
+        agent: str | None = None,
+    ) -> None: ...
 
 
 @dataclass
@@ -67,7 +83,7 @@ class StationBook:
         quarantine_threshold: float = 0.5,
         quarantine_min_jobs: int = 4,
         persist: Callable[[str, StationInfo], None] | None = None,
-        record_event: Callable[[str, str, str | None, str], None] | None = None,
+        record_event: EventSink | None = None,
         initial: dict[str, dict[str, Any]] | None = None,
     ):
         self.inventory = inventory
@@ -81,6 +97,8 @@ class StationBook:
         self.on_state_change: Callable[[str, str, str, str], None] | None = None
         # False while a remote station's agent is lost (D19): it can't become ready then.
         self.reachable: Callable[[str], bool] = lambda sid: True
+        # the agent that serves a station (None: served here), named in the events it causes
+        self.agent_of: Callable[[str], str | None] = lambda sid: None
         # False while another host's process holds a remote station (its agent says so).
         self.free_elsewhere: Callable[[str], bool] = lambda sid: True
         # why a station is held by shared equipment out of service (decision 0039), or None:
@@ -113,10 +131,18 @@ class StationBook:
         with self._lock:
             self.info.setdefault(sid, StationInfo())
 
-    def note(self, sid: str, event: str, detail: str = "", job_id: str | None = None) -> None:
+    def note(
+        self,
+        sid: str,
+        event: str,
+        detail: str = "",
+        job_id: str | None = None,
+        *,
+        agent: str | None = None,
+    ) -> None:
         """An event that changes no state (``hold``, ``hold_end``, ``known_good``, decision
-        0017, section 4.7; ``agent_back``), in the station's ``history.jsonl`` and the index
-        like the others, so a rebuild keeps it."""
+        0017, section 4.7; ``agent_back``, naming its ``agent``), in the station's
+        ``history.jsonl`` and the index like the others, so a rebuild keeps it."""
         with self._lock:
             state = self.info[sid].state
             entry = {
@@ -126,11 +152,12 @@ class StationBook:
                 "to": state,
                 "job_id": job_id,
                 "detail": detail,
+                **({"agent": agent} if agent else {}),
             }
             if self.results is not None:
                 self.results.append_station_event(sid, entry)
             if self._record_event is not None:
-                self._record_event(sid, event, job_id, detail)
+                self._record_event(sid, event, job_id, detail, agent=agent)
 
     # queries ------------------------------------------------------------------------------------
     def state(self, sid: str) -> StationState:
@@ -441,7 +468,10 @@ class StationBook:
                         f"station-diagnosis rate {i.health:.2f}: {codes}",
                     )
                 else:
-                    self._set(sid, "station_diagnosis", record.job_id, codes)
+                    # only the link's codes: the agent's doing, not the station's
+                    link = sorted({d.code for d in record.diagnoses if d.kind == "station"})
+                    cause = link[0] if set(link) <= LINK_CODES else None
+                    self._set(sid, "station_diagnosis", record.job_id, codes, cause=cause)
             elif i.state == "resetting":
                 self._set(sid, "reset_ok", record.job_id, "")
             self._save(sid)
@@ -514,14 +544,36 @@ class StationBook:
             self._save(sid)
             return i.state
 
-    def set_state(self, sid: str, event: str, detail: str = "") -> StationState:
+    def set_state(
+        self,
+        sid: str,
+        event: str,
+        detail: str = "",
+        *,
+        cause: str | None = None,
+        agent: str | None = None,
+    ) -> StationState:
+        """``cause``: a link code (``LINK_CODES``) when the station's ``agent`` is the reason."""
         with self._lock:
-            self._set(sid, event, None, detail)
+            self._set(sid, event, None, detail, cause=cause, agent=agent)
             self._save(sid)
             return self.info[sid].state
 
     # internals ----------------------------------------------------------------------------------
-    def _set(self, sid: str, event: str, job_id: str | None, detail: str) -> None:
+    def _set(
+        self,
+        sid: str,
+        event: str,
+        job_id: str | None,
+        detail: str,
+        *,
+        cause: str | None = None,
+        agent: str | None = None,
+    ) -> None:
+        """Move a station on ``event``. ``cause``: a link code (``LINK_CODES``) when its agent,
+        not the station, is why; it's recorded with the event (and the agent's name), so the
+        report can tell an agent's outage from the station's own trouble. A station that goes
+        suspect while its agent is unreachable gets ``agent_unreachable``."""
         i = self.info[sid]
         new = transition(i.state, event)
         if new == "ready" and i.state != "ready" and not self.reachable(sid):
@@ -529,6 +581,9 @@ class StationBook:
             # loop's canary returns it once the agent is back
             new = "suspect"
             detail = (detail + "; " if detail else "") + "its agent is unreachable"
+        if cause is None and new == "suspect" and new != i.state and not self.reachable(sid):
+            cause = "agent_unreachable"
+        agent = (agent or self.agent_of(sid)) if cause is not None else None
         if new != i.state or event in ("lease", "canary_fail", "canary_pass", "requalify_fail"):
             entry = {
                 "at": iso(),
@@ -537,6 +592,8 @@ class StationBook:
                 "to": new,
                 "job_id": job_id,
                 "detail": detail,
+                **({"cause": cause} if cause else {}),
+                **({"agent": agent} if agent else {}),
             }
             old = i.state
             i.state = new
@@ -564,7 +621,12 @@ class StationBook:
                 self.results.append_station_event(sid, entry)
             if self._record_event is not None:
                 self._record_event(
-                    sid, event if new == entry["from"] else f"{event}->{new}", job_id, detail
+                    sid,
+                    event if new == entry["from"] else f"{event}->{new}",
+                    job_id,
+                    detail,
+                    cause=cause,
+                    agent=agent,
                 )
         if i.state == "ready" and i.drain_pending is not None:
             # drained while busy: now that it's free, take it out

@@ -202,6 +202,8 @@ The other fields:
 | `from`, `to` | The station's state before and after |
 | `job_id` | The job, or `lease:<who>` for a person's lease |
 | `detail` | More about the event |
+| `cause` | Only when the station's agent, not the station, was the reason: `agent_unreachable` or `agent_stopping` |
+| `agent` | The agent that `cause` or an `agent_back` event names |
 
 The index stores each line as a `station_event`. When the state changed, its kind is written
 `<kind>-><state>`, for example `lease->leased`, `end_lease->resetting` or
@@ -215,6 +217,10 @@ Some events don't change the state, so `from` equals `to`:
 | `hold_end` | No next job took the station, so it is no longer kept. The known-good image is written next |
 | `restore` | After an ordinary job, the known-good image is being written back. `job_id` is the job |
 | `known_good` | The known-good image was written back. `detail` is `ok`, the canary's message, or `error: ...` |
+| `agent_back` | The station's agent answers again after it was unreachable. Its canary runs next |
+
+Lines written before `cause` existed don't have it. The report recognises their outages by
+`detail` (`agent <name> unreachable`).
 
 The station timeline in [history](history.md) draws a `held` band from `hold` to the next lease
 or `hold_end`, and a `restoring` band from `hold_end` or `restore` to `known_good`.

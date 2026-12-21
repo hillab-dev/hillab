@@ -300,7 +300,7 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
         if dm.stations is not None:
             for sid in a.stations:
                 # suspect stations get a canary from the health loop now the agent answers
-                dm.stations.note(sid, "agent_back", f"agent {name} reachable again")
+                dm.stations.note(sid, "agent_back", f"agent {name} reachable again", agent=name)
     return {"ok": True, "stations": a.stations}
 
 
@@ -379,6 +379,17 @@ def free(dm: Daemon, sid: str) -> bool:
         return True
     a = dm.agents.get(st.agent.name)
     return a is None or sid not in a.busy
+
+
+def agent_of(dm: Daemon, sid: str) -> str | None:
+    """The agent that serves a station; None for one served here (or not known)."""
+    if dm.inventory is None:
+        return None
+    try:
+        st = dm.inventory.get(sid)
+    except KeyError:
+        return None
+    return st.agent.name if st.agent is not None else None
 
 
 def reachable(dm: Daemon, sid: str) -> bool:
@@ -464,4 +475,10 @@ def watch(dm: Daemon) -> None:
                 continue
             for sid in a.stations:
                 if sid in dm.stations.info:
-                    dm.stations.set_state(sid, "station_diagnosis", f"agent {a.name} unreachable")
+                    dm.stations.set_state(
+                        sid,
+                        "station_diagnosis",
+                        f"agent {a.name} unreachable",
+                        cause="agent_unreachable",
+                        agent=a.name,
+                    )
