@@ -472,7 +472,7 @@ def test_a_muted_job_counts_neither_way_in_a_shared_run(tmp_path, tree, index):
         )
     closed = apply_import(tree, index, request([], run_key="k", close=True))
     assert closed.run.outcome == "passed"
-    assert closed.run.gates[0].details == ["1 jobs passed", "muted: test:smoke:ci:nrf52 (FW-42)"]
+    assert closed.run.gates[0].details == ["1 job passed", "muted: test:smoke:ci:nrf52 (FW-42)"]
 
 
 def test_a_case_mute_leaves_another_failing_case_counted(tmp_path, tree, index):
@@ -568,3 +568,14 @@ def test_the_command_refuses_a_bad_known_issues_file(tmp_path, monkeypatch, text
     assert not (tmp_path / "home" / "results").exists() or not list(
         (tmp_path / "home" / "results").rglob("run.json")
     )
+
+
+def test_gate_details_count_jobs_in_the_singular_and_plural():
+    from hillab.records.gates import summaries_gate
+    from hillab.records.models import JobSummary
+
+    def job(n: int) -> JobSummary:
+        return JobSummary(job_id=f"j{n}", key=f"test:t{n}:ci", kind="test", status="passed")
+
+    assert summaries_gate("all-jobs", [job(1)]).details == ["1 job passed"]
+    assert summaries_gate("all-jobs", [job(1), job(2)]).details == ["2 jobs passed"]

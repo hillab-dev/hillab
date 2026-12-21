@@ -131,7 +131,10 @@ def tests_gate(gate_id: str, results: dict[str, str], muted: list[str]) -> GateR
         return GateRecord(id=gate_id, result="passed", notes=["no jobs in scope"])
     passed = len(results) - len(muted)
     return GateRecord(
-        id=gate_id, result="passed", details=[f"{passed} jobs passed", *said], muted=muted
+        id=gate_id,
+        result="passed",
+        details=[f"{passed} {'job' if passed == 1 else 'jobs'} passed", *said],
+        muted=muted,
     )
 
 
