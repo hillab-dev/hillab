@@ -13,7 +13,7 @@
 
 [Unit]
 Description=HIL Lab %i
-Documentation=https://hillab.run/docs/level-3-desk-bench/#keep-it-running
+Documentation=https://hillab.run/docs/desk-bench/#keep-it-running
 After=network-online.target
 
 [Service]

@@ -1,8 +1,8 @@
-# Level 2: Add your first board
+# Add your first board
 
-This is the second of five [levels](levels.md). You start with Level 1 done: a project with a
-plan (`hillab.yaml`) and a green `hil run --only emulated` (`hil` is an alias for `hillab`). You
-finish with one board plugged into the same machine, `hil lab check` passing, and your test running
+This guide starts from a project with a plan (`hillab.yaml`) and a green
+`hil run --only emulated` (`hil` is an alias for `hillab`). If you don't have those yet,
+[Try it, no hardware](quickstart.md) sets them up. You end with one board plugged into the same machine, `hil lab check` passing, and your test running
 on the board.
 
 ```text
@@ -15,7 +15,7 @@ your machine
 
 There is still no daemon, no hub and no second machine. The board stays plugged into the machine
 you work on. Nothing on this page has a measured time. The first build is the slow part, as in
-[Level 1](quickstart.md).
+[Try it, no hardware](quickstart.md).
 
 !!! note "Windows is different"
     `hil run` doesn't run on Windows. See [Windows](#windows-wsl2-or-a-second-machine) before
@@ -27,15 +27,15 @@ you work on. Nothing on this page has a measured time. The first build is the sl
 | --- | --- | --- |
 | A board on USB, with a data cable | The device under test. An nRF52840 DK and an ESP32-C3 DevKitC are the boards the docs have run | Any board your plan targets. One is enough at this level |
 | The board's flash tool | Writes your build to it. Nordic boards: [nrfutil](https://www.nordicsemi.com/Products/Development-tools/nRF-Util) with its `device` command, and SEGGER J-Link. ESP32: esptool, which `hillab[hardware]` brings | A CMSIS-DAP probe uses pyOCD, also in the extra (see [the bench guide](bench-guide.md#install-the-board-tools)) |
-| Your plan from Level 1 | It already has a hardware variant: `hil init` wrote one | |
+| A plan with a hardware variant, as in [Try it, no hardware](quickstart.md) | It already has a hardware variant: `hil init` wrote one | |
 | A known-good image (optional) | The canary: HIL Lab flashes it to check the board. `hil lab check` has nothing to flash without one | Zephyr's `hello_world`; see [the demo's note](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md) |
 
 You don't need a USB hub. Without one, HIL Lab can't cut the board's power, only reset it; see
-[power](#power-driver-none) below. A switching hub comes at [Level 3](level-3-desk-bench.md).
+[power](#power-driver-none) below. A switching hub is in [A bench on your desk](desk-bench.md).
 
 ## Install HIL Lab with the hardware extra
 
-If you installed plain `hillab` at Level 1, add the extra. It brings esptool, pyOCD and the
+If you installed plain `hillab` for the emulated run, add the extra. It brings esptool, pyOCD and the
 libraries a bench uses.
 
 ```sh
@@ -250,12 +250,12 @@ hil run --only hardware
 ```
 
 `--only hardware` runs just the variant that needs a board. A bare `hil run` also runs the
-emulated variant, which needs QEMU (see [Level 1](quickstart.md)). The run builds, flashes,
+emulated variant, which needs QEMU (see [Try it, no hardware](quickstart.md)). The run builds, flashes,
 boots the board, reads its console and prints a result. It exits `0` when the gate passes.
 
 ## Verify
 
-Open the report, as at Level 1. It shows the test's console log, its measurements and the
+Open the report, as in the emulated run. It shows the test's console log, its measurements and the
 station it ran on: `hil report` prints where it wrote the report.
 
 You have a green run on hardware when you see:
@@ -267,7 +267,7 @@ You have a green run on hardware when you see:
 
 With one board there is no sibling to retry on, so a lab failure ends the run `broken`, and a
 run that failed only because of the lab exits `3` (incomplete), not `1`. Breaking something on
-purpose, with a retry on a second board, is [Level 3](level-3-desk-bench.md#verify). You can
+purpose, with a retry on a second board, is in [A bench on your desk](desk-bench.md#verify). You can
 see the split on one board already: unplug its USB cable while `hil run --only hardware` is
 running its test. The attempt should end `broken` with a station diagnosis, and the run should
 exit `3`.
@@ -286,7 +286,7 @@ the client commands. That gives two ways to add a board.
 Windows PC runs `hil agent` for its boards. A Linux or macOS machine runs the coordinator
 (`hil daemon`) and your project, and runs the hardware job on the PC's station. This has run
 on one Lenovo laptop with an nRF54L15 DK and an ESP32-C6, with the coordinator on Linux. It is
-the layout [Level 3](level-3-desk-bench.md#windows-layout) builds, and
+the layout [A bench on your desk](desk-bench.md#windows-layout) builds, and
 [Windows](windows.md) has the details. This is not one laptop: you need a second machine that
 stays on while you work.
 
@@ -338,9 +338,9 @@ These are the messages HIL Lab prints for the usual first-board problems, and wh
 | The console opens, and an ESP32 resets | Set `dtr: false, rts: false` on the console, as above |
 | Your run is `broken`, not `failed`, on the first try | The lab was at fault, not your code. `hil history --failures` shows the diagnosis and the station |
 
-## Next: a bench that stays on
+## Related guides
 
-You have one board on one machine. At [Level 3: A bench on your desk](level-3-desk-bench.md)
+You have one board on one machine. In [A bench on your desk](desk-bench.md)
 the boards move to a bench host that stays on, behind a switching hub, with two of each board,
 a canary, and a laptop that leases them. If you want a CI to start the runs instead, that
-is [Level 4](level-4-ci.md). [Platform support](platform-support.md) lists what each OS can do.
+is [Your bench in CI](bench-in-ci.md). [Platform support](platform-support.md) lists what each OS can do.

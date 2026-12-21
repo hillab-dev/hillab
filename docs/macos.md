@@ -5,7 +5,7 @@ Linux is the reference platform, and [building a bench](bench-guide.md) targets 
 CI runs the whole test suite on macOS nightly (when main changed), on every release, and on
 dependency changes or PRs labelled `macos`; it doesn't gate merges. Simulation needs a container
 runtime on a Mac. Not yet verified: sandboxes on macOS. See [platform support](platform-support.md)
-and the [levels](levels.md) for what has been verified.
+and the [guides](guides.md) for what has been verified.
 
 ## What has been tested
 
@@ -74,7 +74,7 @@ Python that runs the daemon or agent.
 - Pulling a board's power or cable mid-test hasn't been tried on a macOS bench host.
 - [Building a bench](bench-guide.md#run-the-daemon-as-a-service) covers running as a service
   with systemd only. On a Mac you'd need a launchd agent (`~/Library/LaunchAgents`;
-  [Level 3](level-3-desk-bench.md) has one that has been loaded once), plus `caffeinate` or
+  [A bench on your desk](desk-bench.md) has one that has been loaded once), plus `caffeinate` or
   `pmset` so the Mac doesn't sleep: an agent on a sleeping Mac drops its link, and the
   coordinator counts it as lost.
 - Permission hints are only partly platform-specific. The console's hint is right for macOS,

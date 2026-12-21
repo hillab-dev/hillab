@@ -1,7 +1,7 @@
-# Level 4: Your bench in CI
+# Your bench in CI
 
-This is the fourth of five [levels](levels.md). You start with the bench from
-[Level 3](level-3-desk-bench.md), which runs hardware tests when you ask it to. You finish with
+This guide starts from a bench that runs hardware tests when you ask it to, as built in
+[A bench on your desk](desk-bench.md). You end with
 a CI job that calls `hil submit` (`hil` is an alias for `hillab`) on every push, and the job goes
 green or red with the hardware tests. If the lab is at fault, the run is reported as `broken` (exit
 3), not `failed` (exit 1), so you can tell the two apart. The CI job still stops, because any
@@ -25,7 +25,7 @@ No setup times have been measured for this level.
 
 | You need | For | Cheaper or simpler |
 | --- | --- | --- |
-| The Level 3 bench host, with `hil lab check` green | The boards | None: a CI job with no boards can't run hardware tests |
+| A bench host with `hil lab check` green, as in [A bench on your desk](desk-bench.md) | The boards | None: a CI job with no boards can't run hardware tests |
 | A coordinator you can reach from CI: `hil daemon`, with `api.listen` set | Taking `hil submit` calls, fetching the commit, scheduling | Run it on the bench host you already have |
 | TLS in front of the coordinator, if CI reaches it over the internet | Tokens and agent keys travel in plain HTTP otherwise | A private network that CI can join (a self-hosted runner on the LAN, or a VPN) |
 | A token with the `submit` and `read` scopes, limited to your project | CI to start and follow the run | A session from `hil login` works from a laptop, not from CI |
@@ -45,7 +45,7 @@ calls its API. The three layouts differ in who must reach whom.
 
 === "On the bench host"
 
-    The coordinator you already run at Level 3 serves CI too. Nothing new to install, and the
+    The coordinator you already run on the bench host serves CI too. Nothing new to install, and the
     default `execution.local: true` means it builds and runs tests itself.
 
     ```text
@@ -243,7 +243,7 @@ How CI gets to the coordinator is the main decision.
     Use the workflow on pushes to your own branches. Fork PRs don't get your token, and a
     `pull_request` workflow's merge commit isn't one the coordinator can fetch. Testing pull
     requests is a different setup, with approval and a sandbox: see
-    [Level 5](level-5-team-lab.md#11-untrusted-code) and
+    [A team or multi-site lab](team-lab.md#11-untrusted-code) and
     [security](security.md#approving-fork-code) before you turn it on.
 
 #### Version
@@ -343,8 +343,7 @@ shows each agent's round trip, jitter and loss, and notes `link_jitter` past 250
   `broken` with `agent_unreachable` and retried elsewhere
   ([when the network fails](remote-agent.md#when-the-network-fails)).
 
-## Next level
+## Related guides
 
-When more than one person or project uses the bench, go to
-[Level 5: a team or multi-site lab](level-5-team-lab.md). For the map of all levels, see
-[your path](levels.md).
+When more than one person or project uses the bench, see
+[A team or multi-site lab](team-lab.md). [All guides](guides.md) lists the rest.

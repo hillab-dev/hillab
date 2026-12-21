@@ -1,7 +1,7 @@
-# Level 5: A team or multi-site lab
+# A team or multi-site lab
 
-This is the last of five [levels](levels.md). You start with the CI from
-[Level 4](level-4-ci.md), which calls one coordinator that schedules one bench. You finish with
+This guide starts from CI that calls one coordinator, which schedules one bench, as set up in
+[Your bench in CI](bench-in-ci.md). You end with
 several projects and people sharing stations across more than one bench host or site, each with
 the rights it should have, with secrets handled, a log of who did what, backups you've restored
 once, and untrusted code kept away from your boards.
@@ -20,7 +20,7 @@ the step is for and how to check it.
 
 ## What you need
 
-* The Level 4 coordinator, reachable over TLS.
+* A coordinator that CI already calls, reachable over TLS (see [Your bench in CI](bench-in-ci.md)).
 * A second bench host, or a second project, or both. A team lab is the point at which the
   coordinator has more than one lab or more than one project.
 * PostgreSQL for the coordinator's index. SQLite is the default and the docs say to use
@@ -137,7 +137,7 @@ recorded run of this exact check.
 * **High availability.** There is one coordinator per home. Nothing here fails over; the
   recovery path is the restore.
 
-## Next
+## Related guides
 
 For the platforms each role runs on, see
 [platform support](platform-support.md). For measuring power and signals on the bench, see

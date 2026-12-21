@@ -6,7 +6,7 @@ boards plugged into it, and the CLI's client commands that take `--url` (`hil lo
 have nothing to show there unless you run them against one. `hil run`, a local run, stops entirely
 on Windows. The coordinator, workers, builds, sandboxes and simulation need Linux or macOS. On
 Windows those commands stop and tell you to use WSL or a container. See
-[platform support](platform-support.md) and [Level 3](level-3-desk-bench.md) for the layout.
+[platform support](platform-support.md) and [A bench on your desk](desk-bench.md) for the layout.
 
 CI runs the agent-side tests on Windows: the drivers, serial ports, placement, station locks and
 the client commands that take `--url`.

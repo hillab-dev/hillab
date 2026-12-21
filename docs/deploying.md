@@ -381,6 +381,6 @@ restore by running the same image with the same volume and environment
 
 ## Next
 
-[Level 4](level-4-ci.md) points your CI at this coordinator with `hil submit`.
-[Level 5](level-5-team-lab.md) adds labs, roles, secrets and an audit log for a shared one. The
-whole map is on [Your path](levels.md).
+[Your bench in CI](bench-in-ci.md) points your CI at this coordinator with `hil submit`.
+[A team or multi-site lab](team-lab.md) adds labs, roles, secrets and an audit log for a shared one. The
+other guides are listed on [Guides](guides.md).

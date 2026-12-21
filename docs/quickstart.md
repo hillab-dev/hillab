@@ -1,7 +1,7 @@
-# Level 1: Try it, no hardware
+# Try it, no hardware
 
-This is the first of five [levels](levels.md). You start with a laptop and a git repository.
-You finish with a passing `hil run --only emulated` (`hil` is an alias for `hillab`) and a report to
+This guide needs only a laptop and a git repository.
+You end with a passing `hil run --only emulated` (`hil` is an alias for `hillab`) and a report to
 open, all without a board. The test runs in an emulator on the same machine, and no daemon is
 involved.
 
@@ -69,7 +69,7 @@ magnitude.
 ## What you need
 
 - **A laptop** running Linux, macOS or Windows 11. What each can do is in
-  [platform support](platform-support.md#level-1).
+  [platform support](platform-support.md#try-it-no-hardware).
 - **Your project in a git repository.**
 - **uv**, which fetches a suitable Python itself ([install uv](https://docs.astral.sh/uv/getting-started/installation/)),
   or pipx with Python 3.11 or newer.
@@ -80,10 +80,10 @@ Which targets can run without a board:
 | Target | Without hardware | Needs |
 | --- | --- | --- |
 | Zephyr | A run in QEMU (`qemu_cortex_m3`) | A Zephyr workspace and SDK; QEMU |
-| ESP-IDF | None. There is no emulated run. You can build only, with `hil run --builds-only`, and test on a board at [Level 2](level-2-first-board.md) | ESP-IDF v6.1, on Linux or macOS |
+| ESP-IDF | None. There is no emulated run. You can build only, with `hil run --builds-only`, and test on a board with [Add your first board](first-board.md) | ESP-IDF v6.1, on Linux or macOS |
 | Yocto | A run in QEMU | Linux with Docker or Podman |
 
-Not yet verified: Level 1 on macOS with Zephyr has one manual run on an Apple-silicon Mac that
+Not yet verified: this guide on macOS with Zephyr has one manual run on an Apple-silicon Mac that
 passed, which no CI job repeats, and no QEMU run on a Mac is in CI. The ESP-IDF build-only run
 has one passing run on Linux, and nothing else is confirmed for it. The Yocto build and `ptest`
 passed once on Linux, as timed above; no other system has a Yocto run. Check them on yours.
@@ -112,7 +112,7 @@ passed once on Linux, as timed above; no other system has a Yocto run. Check the
     hillab run (a local run) runs on Linux or macOS; on Windows, use WSL or a container. Here, HIL Lab runs the agent (hillab agent, without --builds, --runs or --sandbox) and the client commands with --url.
     ```
 
-    So Level 1 on Windows means WSL2. Open a WSL2 Ubuntu shell and follow the Linux tabs
+    So this guide on Windows means WSL2. Open a WSL2 Ubuntu shell and follow the Linux tabs
     inside it.
 
     ```sh
@@ -196,7 +196,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     `init` writes `hillab.yaml`, a first test in `tests/hil/smoke.py` and an inventory in
     `lab/stations.yaml`. It scaffolds for an nRF52840 DK unless you pass `--board`, but you
     don't need that board: the emulated test runs on `qemu_cortex_m3` whatever the board is.
-    Ignore `lab/stations.yaml` for now. [Level 2](level-2-first-board.md) fills it in.
+    Ignore `lab/stations.yaml` for now. [Add your first board](first-board.md) fills it in.
 
 === "ESP-IDF"
 
@@ -319,7 +319,7 @@ it needs a board.
     ```
 
     This builds for your chip and runs no test. A green test run needs a board: go to
-    [Level 2](level-2-first-board.md).
+    [Add your first board](first-board.md).
 
 === "Yocto"
 
@@ -380,9 +380,8 @@ The report shows each test, its console log, its measurements and where it ran.
 - **ESP-IDF isn't found**: set `IDF_PATH`, or install it at `~/esp/esp-idf`. HIL Lab looks for
   ESP-IDF on Linux and macOS only.
 
-## Next: add a board
+## Related guides
 
-You have a green run with no hardware. [Level 2: Add your first board](level-2-first-board.md)
-plugs one board into this laptop and runs the `hw` variant. After that,
-[Level 3](level-3-desk-bench.md) moves the boards to a bench host that stays on. The whole map
-is on [Your path](levels.md).
+You have a green run with no hardware. [Add your first board](first-board.md) plugs one board
+into this laptop and runs the `hw` variant. [A bench on your desk](desk-bench.md) is for boards
+that stay plugged into a host that stays on. [All guides](guides.md) lists the rest.

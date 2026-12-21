@@ -8,8 +8,8 @@
 
 ## Get started
 
-- **Trying it out?** The [quickstart](quickstart.md) is Level 1: a first green run with no
-  hardware. [Your path](levels.md) maps the five levels from there to a team lab, and
+- **Trying it out?** The [quickstart](quickstart.md) gives a first green run with no
+  hardware. The [guides](guides.md) go from there to a team lab, and
   [How HIL Lab works](concepts.md) explains the ideas behind it.
 - **Choosing a platform?** HIL Lab supports [Zephyr](zephyr.md), [ESP-IDF](esp-idf.md) and
   [Yocto-based embedded Linux](linux-boards.md). [Platforms](platforms.md) compares them.
