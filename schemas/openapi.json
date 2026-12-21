@@ -473,6 +473,90 @@
         "title": "ByRequest",
         "type": "object"
       },
+      "CaseHistoryOut": {
+        "properties": {
+          "candidates": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the name matched no path or several: up to 20 that match it",
+            "title": "Candidates"
+          },
+          "case": {
+            "description": "The case's path, or the name given if it matched none or several",
+            "title": "Case",
+            "type": "string"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/CaseSeries"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "test": {
+            "title": "Test",
+            "type": "string"
+          },
+          "truncated": {
+            "default": false,
+            "description": "More than 500 series: the first 500 are shown",
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "test",
+          "plan",
+          "case",
+          "since",
+          "until",
+          "series"
+        ],
+        "title": "CaseHistoryOut",
+        "type": "object"
+      },
       "CaseRecord": {
         "additionalProperties": false,
         "description": "A leaf (case) or a group in the runner's results tree.",
@@ -540,6 +624,390 @@
           "name"
         ],
         "title": "CaseRecord",
+        "type": "object"
+      },
+      "CaseRow": {
+        "properties": {
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "codes": {
+            "description": "The job's diagnosis codes",
+            "items": {
+              "type": "string"
+            },
+            "title": "Codes",
+            "type": "array"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The case's, in the final attempt",
+            "title": "Duration Ms"
+          },
+          "emulated": {
+            "title": "Emulated",
+            "type": "boolean"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event"
+          },
+          "flaky": {
+            "description": "The job's record found this case flaky",
+            "title": "Flaky",
+            "type": "boolean"
+          },
+          "job_id": {
+            "title": "Job Id",
+            "type": "string"
+          },
+          "job_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The job's",
+            "title": "Job Status"
+          },
+          "key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The case's message, in the final attempt",
+            "title": "Message"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The plan's name in that run",
+            "title": "Plan"
+          },
+          "recorded": {
+            "description": "The case's status as its runner recorded it",
+            "title": "Recorded",
+            "type": "string"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "retried_pass": {
+            "description": "Passed after an earlier attempt failed it",
+            "title": "Retried Pass",
+            "type": "boolean"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run's start",
+            "title": "Started At"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where its final attempt ran",
+            "title": "Station"
+          },
+          "stations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stations",
+            "type": "array"
+          },
+          "status": {
+            "description": "The case's in the final attempt; broken in an attempt the lab broke",
+            "title": "Status",
+            "type": "string"
+          },
+          "tries": {
+            "items": {
+              "$ref": "#/components/schemas/CaseTry"
+            },
+            "title": "Tries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "run_id",
+          "job_id",
+          "key",
+          "started_at",
+          "commit",
+          "ref",
+          "event",
+          "plan",
+          "status",
+          "recorded",
+          "job_status",
+          "attempts",
+          "flaky",
+          "retried_pass",
+          "station",
+          "stations",
+          "duration_ms",
+          "message",
+          "codes",
+          "emulated",
+          "tries"
+        ],
+        "title": "CaseRow",
+        "type": "object"
+      },
+      "CaseSeries": {
+        "properties": {
+          "absent": {
+            "description": "Jobs read whose final attempt didn't record the case",
+            "title": "Absent",
+            "type": "integer"
+          },
+          "case": {
+            "description": "The case's path",
+            "title": "Case",
+            "type": "string"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The policy project (from the run's repo)",
+            "title": "Project"
+          },
+          "rows": {
+            "description": "Newest first",
+            "items": {
+              "$ref": "#/components/schemas/CaseRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "test": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test"
+          },
+          "truncated": {
+            "description": "More jobs than the limit",
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          }
+        },
+        "required": [
+          "project",
+          "test",
+          "plan",
+          "variant",
+          "target",
+          "case",
+          "truncated",
+          "absent",
+          "summary",
+          "rows"
+        ],
+        "title": "CaseSeries",
+        "type": "object"
+      },
+      "CaseTry": {
+        "properties": {
+          "attempt_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The attempt's",
+            "title": "Attempt Status"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The case's",
+            "title": "Duration Ms"
+          },
+          "emulated": {
+            "title": "Emulated",
+            "type": "boolean"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "station": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Station"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The case's in this attempt; None: not recorded",
+            "title": "Status"
+          }
+        },
+        "required": [
+          "n",
+          "status",
+          "attempt_status",
+          "station",
+          "started_at",
+          "duration_ms",
+          "emulated"
+        ],
+        "title": "CaseTry",
         "type": "object"
       },
       "DiagnosisRecord": {
@@ -6377,7 +6845,7 @@
     },
     "/tests/{test_id}/history": {
       "get": {
-        "description": "A test's results across runs, newest first, a series per (project, variant,\ntarget), each row with its attempts, stations, diagnoses and final attempt's numeric\nmeasurements. ``test_id``: the plan's test id, or ``<plan>/<test>`` (``~`` for ``/``).\n404 if the caller sees no run of it at all.",
+        "description": "A test's results across runs, newest first, a series per (project, variant,\ntarget), each row with its attempts, stations, diagnoses and final attempt's numeric\nmeasurements. ``test_id``: the plan's test id, or ``<plan>/<test>`` (``~`` for ``/``).\nWith ``case``: that case's results instead, a row per job that recorded it, with its\nstatus, duration and message, and the same figures. 404 if the caller sees no run of\nthe test at all.",
         "operationId": "test_history_tests__test_id__history_get",
         "parameters": [
           {
@@ -6590,6 +7058,24 @@
               "description": "phase.name to include (repeat it); default the 20 most frequent",
               "title": "Measurement"
             }
+          },
+          {
+            "description": "One case: its path, or the end of it (test_boot) if unique",
+            "in": "query",
+            "name": "case",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "One case: its path, or the end of it (test_boot) if unique",
+              "title": "Case"
+            }
           }
         ],
         "responses": {
@@ -6597,7 +7083,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HistoryOut"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HistoryOut"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CaseHistoryOut"
+                    }
+                  ],
+                  "title": "Response Test History Tests  Test Id  History Get"
                 }
               }
             },

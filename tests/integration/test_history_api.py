@@ -28,6 +28,8 @@ from hillab.home import (
 from hillab.plan.compile import Filters
 from hillab.records import history as h
 from hillab.records.index import Index
+from hillab.records.models import CaseRecord
+from hillab.records.writer import ResultsTree
 from hillab.sched import holds
 from hillab.sched.client import DaemonClient, DaemonError
 from hillab.sched.daemon import Daemon
@@ -287,6 +289,93 @@ def test_cli_json_is_the_same_locally_and_over_the_api(world, home, monkeypatch)
     assert missing.exit_code == 1 and "no test nope" in missing.output
     missing = runner.invoke(cli, ["history", "nope", "--url", "http://127.0.0.1:8780"])
     assert missing.exit_code == 1 and "no test nope" in missing.output
+
+
+# ------------------------------------------------------------------ one case
+BOOT = "tests/test_boot.py/test_boot"
+
+
+def add_cases(world) -> None:
+    """Cases in each run's smoke record (the fake lab's test records none): the boot test
+    fails in other's run on nrf-b."""
+    results = ResultsTree(world.d.home.results)
+    for name, rec in world.runs.items():
+        job = hw(rec)
+        path = results.attempt_dir(rec.run_id, job.job_id, job.attempts) / "record.json"
+        record = results.read_record(path)
+        status = "failed" if name == "other-b" else "passed"
+        record.cases = [
+            CaseRecord(
+                name="tests",
+                children=[
+                    CaseRecord(
+                        name="test_boot.py",
+                        children=[CaseRecord(name="test_boot", status=status, duration_ms=7)],
+                    )
+                ],
+            )
+        ]
+        results.write_record(record)
+
+
+@pytest.mark.plugin("auth")
+def test_one_case_over_the_api_with_the_callers_view(world):
+    add_cases(world)
+    client = TestClient(create_app(world.d, tcp=False))
+    got = client.get("/tests/smoke/history", params={"case": "test_boot"}).json()
+    assert got["case"] == BOOT and "candidates" not in got
+    by = {s["project"]: s for s in got["series"]}
+    assert {p: [r["status"] for r in s["rows"]] for p, s in by.items()} == {
+        "demo": ["passed"],
+        "other": ["failed", "passed"],
+    }
+    assert by["other"]["summary"]["pass_rate"] == 0.5 and by["other"]["absent"] == 0
+    assert "values" not in by["other"]["rows"][0]
+    nope = client.get("/tests/smoke/history", params={"case": "nope"}).json()
+    assert nope["series"] == [] and nope["candidates"] == []
+    assert client.get("/tests/nope/history", params={"case": BOOT}).status_code == 404
+    # what the caller sees: the lab-restricted token, other's nrf-b job only
+    client, headers = as_token(world, ["read"], labs=["other-bench"])
+    r = client.get("/tests/smoke/history", params={"case": BOOT}, headers=headers).json()
+    assert [(s["project"], [x["job_id"] for x in s["rows"]]) for s in r["series"]] == [
+        ("other", [hw(world.runs["other-b"]).job_id])
+    ]
+    client, headers = as_person(world, "outsider")
+    r = client.get("/tests/smoke/history", params={"case": BOOT}, headers=headers)
+    assert r.status_code == 404
+
+
+def test_one_case_in_the_cli_locally_and_over_the_api(world, home, monkeypatch):
+    add_cases(world)
+    _, secret = world.tokens.create("admin", ["admin"])
+    api = TestClient(create_app(world.d, tcp=True))
+
+    def get(self, path, timeout=60):
+        r = api.get(path, headers={"Authorization": f"Bearer {self.token}"})
+        if r.status_code >= 400:
+            raise DaemonError(r.json().get("error"))
+        return r.json()
+
+    monkeypatch.setattr(DaemonClient, "get", get)
+    monkeypatch.setenv("HILLAB_TOKEN", secret)
+    runner = CliRunner()
+    for args in (
+        ["history", "smoke", "--case", "test_boot"],
+        ["history", "smoke", "--case", BOOT, "--project", "other", "--limit", "1"],
+        ["history", "smoke", "--case", "nope"],
+    ):
+        local = runner.invoke(cli, [*args, "--json", "--home", str(home.root)])
+        remote = runner.invoke(cli, [*args, "--json", "--url", "http://127.0.0.1:8780"])
+        assert local.exit_code == 0 and remote.exit_code == 0, (args, local.output, remote.output)
+        assert json.loads(local.stdout) == json.loads(remote.stdout), args
+        text = runner.invoke(cli, [*args, "--home", str(home.root)])
+        assert text.exit_code == 0, text.output
+    text = runner.invoke(cli, ["history", "smoke", "--case", "test_boot", "--home", str(home.root)])
+    assert BOOT in text.output and "pass rate 50%" in text.output
+    text = runner.invoke(cli, ["history", "smoke", "--case", "nope", "--home", str(home.root)])
+    assert "no case matches 'nope'" in text.output
+    wrong = runner.invoke(cli, ["history", "--case", BOOT, "--home", str(home.root)])
+    assert wrong.exit_code == 2 and "go with a TEST" in wrong.output
 
 
 # ------------------------------------------------------------------ lease reuse on the fake lab

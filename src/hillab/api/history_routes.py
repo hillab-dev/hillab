@@ -19,6 +19,7 @@ from hillab.api import visibility
 from hillab.principal import Principal
 from hillab.records import history
 from hillab.records.history import HistoryError, HistoryView, Window
+from hillab.records.writer import ResultsTree
 
 
 # ------------------------------------------------------------------ response models
@@ -134,6 +135,70 @@ class HistoryOut(BaseModel):
     until: str | None
     truncated: bool = Field(False, description="More than 500 series: the first 500 are shown")
     series: list[HistorySeries]
+
+
+class CaseTry(BaseModel):
+    n: int
+    status: str | None = Field(description="The case's in this attempt; None: not recorded")
+    attempt_status: str | None = Field(description="The attempt's")
+    station: str | None
+    started_at: str | None
+    duration_ms: int | None = Field(description="The case's")
+    emulated: bool
+
+
+class CaseRow(BaseModel):
+    run_id: str
+    job_id: str
+    key: str | None
+    started_at: str | None = Field(description="The run's start")
+    commit: str | None
+    ref: str | None
+    event: str | None
+    plan: str | None = Field(description="The plan's name in that run")
+    status: str = Field(
+        description="The case's in the final attempt; broken in an attempt the lab broke"
+    )
+    recorded: str = Field(description="The case's status as its runner recorded it")
+    job_status: str | None = Field(description="The job's")
+    attempts: int
+    flaky: bool = Field(description="The job's record found this case flaky")
+    retried_pass: bool = Field(description="Passed after an earlier attempt failed it")
+    station: str | None = Field(description="Where its final attempt ran")
+    stations: list[str]
+    duration_ms: int | None = Field(description="The case's, in the final attempt")
+    message: str | None = Field(description="The case's message, in the final attempt")
+    codes: list[str] = Field(description="The job's diagnosis codes")
+    emulated: bool
+    tries: list[CaseTry]
+
+
+class CaseSeries(BaseModel):
+    project: str | None = Field(description="The policy project (from the run's repo)")
+    test: str | None
+    plan: str | None
+    variant: str | None
+    target: str | None
+    case: str = Field(description="The case's path")
+    truncated: bool = Field(description="More jobs than the limit")
+    absent: int = Field(description="Jobs read whose final attempt didn't record the case")
+    summary: Summary
+    rows: list[CaseRow] = Field(description="Newest first")
+
+
+class CaseHistoryOut(BaseModel):
+    test: str
+    plan: str | None
+    case: str = Field(
+        description="The case's path, or the name given if it matched none or several"
+    )
+    candidates: list[str] | None = Field(
+        None, description="When the name matched no path or several: up to 20 that match it"
+    )
+    since: str | None
+    until: str | None
+    truncated: bool = Field(False, description="More than 500 series: the first 500 are shown")
+    series: list[CaseSeries]
 
 
 class SummarySeries(BaseModel):
@@ -308,7 +373,11 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         except HistoryError as e:
             raise HTTPException(400, str(e)) from e
 
-    @r.get("/tests/{test_id}/history", response_model=HistoryOut, response_model_exclude_unset=True)
+    @r.get(
+        "/tests/{test_id}/history",
+        response_model=HistoryOut | CaseHistoryOut,
+        response_model_exclude_unset=True,
+    )
     def test_history(
         test_id: str,
         since: str | None = Query(None, description="ISO time or age (24h, 7d)"),
@@ -328,12 +397,17 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             list[str] | None,
             Query(description="phase.name to include (repeat it); default the 20 most frequent"),
         ] = None,
+        case: str | None = Query(
+            None, description="One case: its path, or the end of it (test_boot) if unique"
+        ),
         token: Principal = read,
     ) -> dict[str, Any]:
         """A test's results across runs, newest first, a series per (project, variant,
         target), each row with its attempts, stations, diagnoses and final attempt's numeric
         measurements. ``test_id``: the plan's test id, or ``<plan>/<test>`` (``~`` for ``/``).
-        404 if the caller sees no run of it at all."""
+        With ``case``: that case's results instead, a row per job that recorded it, with its
+        status, duration and message, and the same figures. 404 if the caller sees no run of
+        the test at all."""
         window = _window(
             since=since,
             until=until,
@@ -346,16 +420,29 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             limit=limit,
         )
         try:
-            got = history.test_history(
-                daemon.index,
-                daemon.config,
-                test_id.replace("~", "/"),
-                window,
-                scope_for(daemon, token),
-                variant=variant,
-                target=target,
-                measurements=measurement or (),
-            )
+            if case is not None:
+                got = history.case_history(
+                    daemon.index,
+                    daemon.config,
+                    ResultsTree(daemon.home.results),
+                    test_id.replace("~", "/"),
+                    case,
+                    window,
+                    scope_for(daemon, token),
+                    variant=variant,
+                    target=target,
+                )
+            else:
+                got = history.test_history(
+                    daemon.index,
+                    daemon.config,
+                    test_id.replace("~", "/"),
+                    window,
+                    scope_for(daemon, token),
+                    variant=variant,
+                    target=target,
+                    measurements=measurement or (),
+                )
         except HistoryError as e:
             raise HTTPException(400, str(e)) from e
         if not got.pop("found"):
