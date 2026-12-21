@@ -14,8 +14,24 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   gate; a coordinator closes a run after `imports.close_after` (2h) without a new file.
   Imported runs have `trigger: import`, no station and no retries, never count toward station
   health, and are marked `imported` in the report and on the dashboard. `POST /imports/junit`
-  takes the `submit` scope. A guide, "Bring results from your CI", and a section on moving from
-  Allure.
+  takes the `submit` scope. The docs have a guide, "Bring results from your CI", and a section
+  on moving from Allure.
+- `hillab history TEST --case PATH` follows one case of a suite across runs, with its own
+  status, duration, message and flaky count. The path's end is enough when only one case ends
+  that way. The API takes `case=` on `GET /tests/{test_id}/history`, and the MCP tool
+  `test_history` takes `case`.
+- A run records the CI job that started it (`ci_url`): the workflow run in GitHub Actions,
+  `CI_JOB_URL` in GitLab CI, or `HILLAB_CI_URL` anywhere. The report's run page, the dashboard,
+  PR comments and chat messages link back to it. The report's run page also has a folded "Built
+  and ran with" section: commit, toolchain, SDK environments, tools, west manifest, stations
+  and agents.
+- The coordinator serves the static report at `/report` on its API listener, to an admin or a
+  `read` token not limited to some labs or projects. `hillab report --url URL` downloads it
+  (`GET /report.tar.gz`) to publish elsewhere, and `--project` limits a report, built or
+  downloaded, to one project's runs, without the Stations and Equipment pages.
+- The report folder holds copies of the logs, attachments, traces and repro scripts its pages
+  link, under `files/`, so it opens from disk and can be moved. HIL Lab's own API and session
+  tokens are removed from every copy.
 - `hillab submit` in a GitLab CI job takes the repo, ref and commit from GitLab's variables
   (`CI_PROJECT_URL`, `CI_COMMIT_TAG` or `CI_COMMIT_BRANCH`, `CI_COMMIT_SHA`; a merge request's
   head ref and commit in a merge request pipeline), like it does in GitHub Actions. Before, it
@@ -45,6 +61,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
+- With `report.url` unset, statuses, PR comments, chat messages and the dashboard link to the
+  coordinator's own `/report` when `api.listen` and `auth.public_url` are set. The reverse proxy
+  examples no longer serve the report folder themselves.
 - The `command` runner's JUnit reader, now shared with `hillab import junit`: a nested
   `<testsuite>` is a group of cases instead of being flattened, a Twister case whose name
   already starts with its class isn't prefixed twice (`kernel.common.errno`, not

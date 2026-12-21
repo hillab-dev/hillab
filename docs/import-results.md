@@ -2,22 +2,20 @@
 
 Maybe your CI already runs the hardware tests: a GitHub Actions or GitLab matrix with one job
 per board, on runners wired to the boards, and pytest or Twister writing JUnit XML. You can
-keep all of that. Each job runs `hil import junit` (`hil` is an alias for `hillab`) on its JUnit
-file, and the results land in HIL Lab, where they get:
+keep all of that: HIL Lab doesn't run the tests. Each job runs `hil import junit` (`hil` is an
+alias for `hillab`) on its JUnit file, and the results go into HIL Lab, where they get:
 
 - history per test, board and variant, with pass rates and durations ([history](history.md))
 - flaky detection, test by test and case by case, on the same commit ([flaky tests](flaky-tests.md))
 - the static report and the live dashboard
 - a gate, so one CI step can pass or fail on all the boards' results together
 
-HIL Lab runs nothing itself, so your tests stay where they are.
-
 ## Before you start
 
 The results go into a HIL Lab home: a coordinator's, over its API, or one on the machine that
 runs the command.
 
-- **On a coordinator** (the usual case for CI). Pass its address with `--url` or `HILLAB_URL`.
+- **On a coordinator**, the usual case for CI. Pass its address with `--url` or `HILLAB_URL`.
   [Your bench in CI](bench-in-ci.md) and [deploying a coordinator](deploying.md) set one up.
   For imports alone it needs no stations and no entry for the repo in its config. You need a
   token with the `submit` scope, limited to the project:
@@ -29,9 +27,9 @@ runs the command.
   Store it in your CI's secrets as `HILLAB_TOKEN`. If you also want `hil submit` to run tests on
   the coordinator's own stations, give the same token the `read` scope too
   ([running from your CI](ci-submit.md)).
-- **Into a local home.** Without `--url`, the command writes into `$HILLAB_HOME` (or the
-  default home), through its daemon if one is running. That's only worth doing on a machine
-  that keeps its home between jobs, because the history lives there.
+- **In a local home.** Without `--url`, the command writes into `$HILLAB_HOME` (or the
+  default home), through its daemon if one is running. The history lives in that home, so this
+  is only worth doing on a machine that keeps it between jobs.
 
 ## Import one file
 
@@ -40,7 +38,7 @@ hil import junit results.xml --plan fw --target nrf52840dk
 ```
 
 - `--plan` names the plan the results go under. Native and imported results with the same plan
-  name share a history. Any name will do; you don't need a plan file.
+  name share a history. Any name will do, and you don't need a plan file.
 - `--target` is the board or target the tests ran on.
 - `--variant` says how they ran. It defaults to `ci`.
 - `--test` sets the test id. Without it, each `<testsuite>`'s name is the test id, so pytest's
@@ -51,10 +49,12 @@ hil import junit results.xml --plan fw --target nrf52840dk
 The repo, ref and commit come from the CI job's variables in GitHub Actions and GitLab CI, as
 with `hil submit`. Anywhere else they come from the git checkout in the current directory, or
 you pass `--repo`, `--ref` and `--commit`. The event is `pr` for a pull or merge request ref,
-`push` for a branch or tag, and `manual` without a ref. `--event` sets it explicitly.
+`push` for a branch or tag, and `manual` without a ref. `--event` overrides it. The run links
+back to the CI job the same way a submitted run does
+([link back to the CI job](ci-submit.md#link-back-to-the-ci-job)).
 
-Without `--run-key`, that's the whole run: it is closed and its gate is judged as soon as the
-file is in, and the command exits with the result.
+Without `--run-key`, that file is the whole run. The run is closed and its gate judged as soon
+as the file is in, and the command exits with the result.
 
 ## One run for the whole matrix
 
@@ -66,8 +66,8 @@ run stays open until a last step closes it:
 hil import junit --plan fw --run-key "$KEY" --close
 ```
 
-That step needs no file. It judges the run's gate and exits with the run's outcome, so a CI step
-that runs it passes or fails on every board's results at once.
+That step needs no file. It judges the run's gate and exits with the run's outcome, so the CI
+step passes or fails on every board's results at once.
 
 If nothing closes a run, the coordinator closes it once no file has come for two hours
 (`imports.close_after` in [`config.yaml`](config-format.md#imports)). A local home without a
@@ -81,7 +81,7 @@ attempt number, so it gets a new key and a new run.
 
 One job per board on self-hosted runners, each importing its own file, and a last job that
 closes the run. The import steps run even when the tests fail (`!cancelled()`), so failures
-are recorded too.
+get recorded too.
 
 ```yaml
 name: hardware
@@ -124,8 +124,8 @@ jobs:
       - run: uvx --from hillab hil import junit --plan fw --run-key "$RUN_KEY" --close
 ```
 
-The `results` job fails when a test failed on any board, and passes when the run passed. The
-command also prints a link to the run on the coordinator.
+The `results` job fails when a test failed on any board, and passes when the run passed. It
+also prints a link to the run on the coordinator.
 
 ### GitLab CI
 
@@ -186,11 +186,11 @@ listed as a warning. If the coordinator sits behind a proxy that limits request 
 An imported run is marked `imported` in the report and on the dashboard, and its run page says
 where the results came from. HIL Lab only knows what the file says, so:
 
-- **No station and no lab diagnosis.** Nobody watched the board. A flash that failed or a
-  console that went silent is whatever your test framework made of it.
+- **No station and no lab diagnosis.** HIL Lab didn't watch the board, so a flash that failed
+  or a console that went silent is whatever your test framework made of it.
 - **`broken` is the framework's `<error>`.** In native runs, `broken` means the lab failed.
-  Here it means the test framework reported an error rather than a failure: in pytest, an
-  exception in a fixture rather than in the test. It is only as reliable as that split. A
+  Here it means the test framework reported an error, not a failure: in pytest, an exception
+  in a fixture rather than in the test. It is only as reliable as the framework's split. A
   run with a `broken` job and no failure is `incomplete`, as in a native run.
 - **No retries.** Each job has one attempt. Retry in your CI if you need to; a re-run with a
   new key is a new run, and the two count as evidence for flaky detection when they're on the
@@ -201,8 +201,8 @@ where the results came from. HIL Lab only knows what the file says, so:
   `known_issues:` don't apply. The run passes if no job failed or broke. On a branch push,
   failures are still marked new or persistent against the branch's last imported run.
 - **Nothing is published.** The coordinator posts no commit status, PR comment or chat message
-  for an imported run. Your CI already reports on the commit; the closing step's exit code is
-  the gate.
+  for an imported run. Your CI already reports on the commit, and the closing step's exit code
+  is the gate.
 
 Flaky detection works as for any other run. An imported job is flaky when the same test,
 variant and target passed and failed on the same commit within the window, and each case is

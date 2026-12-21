@@ -69,8 +69,9 @@ finish. The page also lists the leases held.
 ### Runs
 
 The recent runs and their outcomes. Open a row to see its jobs. When the report has an address
-(`report.url`, or the coordinator's own `/report`), each run links to its page in the static
-report. A run that a CI job submitted has a "CI job" link next to its event, back to that job.
+(`report.url`, or the coordinator's own `/report` when `auth.public_url` is set), each run links
+to its page in the static report. A run that came from a CI job, submitted or imported, has a
+"CI job" link next to its event, back to that job.
 
 Open a finished job by its name to see its evidence: each attempt with its status and station
 (a job a station failed runs again on another), its diagnoses, its measurements and its files.

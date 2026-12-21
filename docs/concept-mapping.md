@@ -32,17 +32,18 @@ The notes column says where the meaning differs, or where HIL Lab doesn't have a
 A common Allure setup for hardware tests: each job of a CI matrix runs pytest on one board and
 uploads its Allure results, a later job merges them, and a last one generates the report and
 publishes it with the history of earlier runs. With HIL Lab, each job imports its JUnit file
-into one run with `hil import junit --run-key`, and a last step closes the run. That replaces
-the merge job and the history you carry between runs: the coordinator keeps the history, builds
-the static report after each run and serves the live dashboard. See [bring results from your CI](import-results.md).
+into one run with `hil import junit --run-key`, and a last step closes the run. You no longer
+need the merge job or the history you carry between runs: the coordinator keeps the history,
+builds the static report after each run and serves the live dashboard. See
+[bring results from your CI](import-results.md).
 
 What carries over, and what changes:
 
-- **Board grouping.** A pytest plug-in that makes the board Allure's parent suite isn't needed.
-  `--target` names the board, and the history is kept per test, variant and target.
-- **`broken`.** Allure calls an unexpected exception `broken`. An imported `<error>` is
-  `broken` too, so the meaning is the same as Allure's. Only results that ran on HIL Lab's own
-  stations get its narrower meaning: the lab failed, not the code.
+- **Board grouping.** You don't need a pytest plug-in that makes the board Allure's parent
+  suite. `--target` names the board, and the history is kept per test, variant and target.
+- **`broken`.** Allure calls an unexpected exception `broken`, and an imported `<error>` is
+  `broken` with the same meaning. The narrower meaning, that the lab failed and not the code,
+  applies only to results from HIL Lab's own stations.
 - **Flaky.** Allure marks a test flaky from its retries in one run. HIL Lab compares runs on
   the same commit, case by case, and stores the answer.
 - **Categories.** No regex rules. Imported failures keep their messages, and an `<error>` gets
@@ -50,8 +51,8 @@ What carries over, and what changes:
 - **Steps, parameters and Allure attachments** don't come through JUnit XML. Output and files
   named with `[[ATTACHMENT|path]]` do.
 - **Environment and executor widgets.** The run records the repo, ref and commit from the CI
-  job.
+  job, and links back to the job.
 
-To go further, run the tests on HIL Lab's stations themselves with `hil submit`. Then lab
-failures are retried on a sibling board, diagnosed, and kept apart from your code's failures
+If you later move the tests onto HIL Lab's own stations with `hil submit`, lab failures are
+retried on a sibling board, diagnosed, and kept apart from your code's failures
 ([running from your CI](ci-submit.md)).

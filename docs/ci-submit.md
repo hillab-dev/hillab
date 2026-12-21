@@ -228,9 +228,9 @@ commit, the number of attempts, and whether the job was flaky or muted.
 
 ## Publish the report {#publish-the-report}
 
-The coordinator keeps an HTML report of every run, with each test's history, logs and
-attachments. A workflow can download one project's report and publish it with GitHub Pages, so
-people without access to the coordinator can read it. It needs a token with the `read` scope,
+By default, the coordinator rebuilds its HTML report after every run, with each test's
+history, logs and attachments. A workflow can download one project's report and publish it with
+GitHub Pages for people who can't reach the coordinator. The workflow needs a token with the `read` scope,
 limited to the project:
 
 ```sh
@@ -282,11 +282,15 @@ With no options, `hil submit` submits the commit the CI job is building:
 taken from the environment. Give `--ref` or `--commit` as well, or the coordinator runs the
 head of that repo's default branch.
 
+To run part of the plan, use `--test`, `--variant`, `--only`, `--target` and `--builds-only`.
+They work as they do for `hil run`. A narrowed run is partial, so it posts no commit status
+of its own.
+
 ## Link back to the CI job
 
-The run records the CI job that submitted it. Its page in the report, the dashboard's list of runs,
-the PR comment and failure messages in chat all link back to that job, so you can get from a red
-hardware result to the pipeline that started it.
+The run records the CI job that submitted it. Its page in the report, the dashboard's list of
+runs, the PR comment and failure messages in chat all link back to that job, so you can get
+from a red hardware result to the pipeline that started it.
 
 | Where | The link |
 | --- | --- |
@@ -303,10 +307,6 @@ HILLAB_CI_URL="$BUILD_URL" hil submit --url "$HILLAB_URL" --timeout 60m
 The link must be an `http` or `https` URL with no spaces, quotes, angle brackets, parentheses,
 backticks or pipes. If it isn't, `hil submit` prints a warning and submits the run without it.
 An older coordinator doesn't record the link, and the run still goes ahead.
-
-To run part of the plan, use `--test`, `--variant`, `--only`, `--target` and `--builds-only`.
-They work as they do for `hil run`. A narrowed run is partial, so it posts no commit status
-of its own.
 
 ## What the coordinator decides
 
@@ -346,5 +346,5 @@ unreachable for a minute while the command waits, it also exits with 4.
 
 `--json` prints one envelope at the end, with schema `hillab.cli.submit/1`. It holds the run's
 id, URL, outcome, exit code and the run's record, and the CI job's link as `ci_url` when there
-is one. With `--junit`, it also holds the file's path
-as `junit`, or why it couldn't be written as `junit_error`.
+is one. With `--junit`, it also holds the file's path as `junit`, or why it couldn't be written
+as `junit_error`.

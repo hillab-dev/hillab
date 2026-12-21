@@ -42,7 +42,7 @@ A few more lines of `config.yaml` connect it to the rest of your tools:
   A room can ask for more: every run's outcome, or stations going suspect or drained
   ([chat rooms](#chat-rooms)).
 * The coordinator serves the report at `/report` on its API listener. When `auth.public_url` is
-  set, statuses and messages link each run there with nothing more to set. If you publish the
+  set, statuses and messages link each run there without further setup. If you publish the
   report somewhere else, set `report.url` to that address ([the report](#the-report)).
 * `api.listen` and a token from `hil token create` let your CI start runs
   ([running from your CI](ci-submit.md)).
@@ -175,8 +175,8 @@ notify:
 With `report.auto`, the default, the daemon regenerates the static report in `<home>/report`
 after every run. You can also run `hil report` yourself. It has these pages:
 
-* Runs: each run's jobs, gates, failure categories, size deltas and traces. A run that a CI job
-  submitted links back to that job. Under the counts, a folded "Built and ran with" section
+* Runs: each run's jobs, gates, failure categories, size deltas and traces. A run that came
+  from a CI job links back to that job. Under the counts, a folded "Built and ran with" section
   lists the commit, toolchain, SDK environments, tools, west manifest, and the stations and
   agents the run used.
 * Tests: one page per test, variant, target and project, over the last `report.history` runs.
@@ -197,10 +197,10 @@ after every run. You can also run `hil report` yourself. It has these pages:
 
 The report is one folder. Its pages link copies of the console logs, attachments, traces and
 repro scripts they show, kept under `files/` in the same folder, so the report opens from disk
-and still works after you copy or move it. Each rebuild copies only what changed and removes the
-files no page links any more. `hil report --project fw-app` builds a report of one project's
-runs only: its runs, tests, timeline and size trends, without the Stations and Equipment pages,
-which belong to the whole lab.
+and still works after you copy or move it. Each rebuild copies only what changed and removes
+files that no page links to any more. `hil report --project fw-app` builds a report of one
+project's runs only: its runs, tests, timeline and size trends, without the Stations and
+Equipment pages, which belong to the whole lab.
 
 The whole report is the operator's view, and it shows everything, unfiltered. For a soak's
 tally, a time window or a view limited to what each caller may see, use `hil history` and
@@ -213,10 +213,10 @@ that format ([JUnit XML](ci-submit.md#junit)).
 #### Publishing the report {#publish-the-report}
 
 The coordinator serves the report it builds at `/report` on its API listener (`api.listen`), for
-example `https://ci.example.com/report/`. Opening it needs a login with the admin role, or a
-token with the `read` scope that isn't limited to some labs or projects, because the whole
-report shows every project. A token limited with `--project` gets a 403 there, but it can still
-download its project's report:
+example `https://ci.example.com/report/`. The whole report shows every project, so opening it
+needs a login with the admin role, or a token with the `read` scope that isn't limited to some
+labs or projects. A token limited with `--project` gets a 403 there, but it can still download
+its project's report:
 
 ```sh
 hil report --url https://ci.example.com --project fw-app --out site/
@@ -228,12 +228,12 @@ artifact, put it on any static web server, or publish it to GitHub Pages
 report, which needs a token that may read everything. The command takes its credential from
 `HILLAB_TOKEN`, or from `hil login`, as `hil submit` does.
 
-A published report is public to whoever can reach it, and it includes the console logs and the
-files your tests attach. HIL Lab removes the secrets it hands to a job from that job's logs and
-files before they're saved, and the report's copies of every file also have HIL Lab's own API
-and session tokens removed. It can't know what else in a log is private: serial numbers,
-internal hostnames, a key printed by a debug build. Publish one project's report rather than the
-whole lab's, and read a few of its logs before you make it public.
+Anyone who can reach a published report can read it, including the console logs and the files
+your tests attach. Before a job's logs and files are saved, HIL Lab removes the secrets it gave
+that job, and when the report copies a file it also removes HIL Lab's own API and session
+tokens. It can't know what else in a log is private: serial numbers, internal hostnames, a key
+printed by a debug build. Publish one project's report rather than the whole lab's, and read a
+few of its logs before you make it public.
 
 ## The home directory
 

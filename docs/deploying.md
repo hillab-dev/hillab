@@ -218,9 +218,9 @@ Any proxy works if it passes the `Host` and `X-Forwarded-For` headers, doesn't b
 (run events are long polls of up to 30 s, and `/events` is a stream), and upgrades WebSockets,
 which agents' and workers' tunnels and lease consoles use.
 
-The coordinator serves the static report itself at `/report`, behind the same tokens and
-logins as the API, so the proxy needs nothing extra for it. With Caddy, which gets and renews
-the certificate itself:
+The coordinator serves the static report itself at `/report`, behind its own tokens and logins
+([publishing the report](operating.md#publish-the-report) says which ones open it), so the proxy
+needs nothing extra for it. With Caddy, which gets and renews the certificate itself:
 
 ```
 # Caddyfile
@@ -335,11 +335,12 @@ Every route needs a credential, except these:
 There is no `/docs`, `/redoc` or `/openapi.json` over TCP. The API document is in the repository.
 
 Request bodies are capped before anything reads them: 1 MiB, 5 MiB for `/hooks`, or 24 MiB
-for `/imports/junit`, which carries a test suite's output and files. Larger bodies get `413`. Artifact uploads through the station proxy are the exception: they check
-their grant and their own size cap, and they're streamed, never held in memory. Your proxy may
-cap bodies too (`request_body` in Caddy, `client_max_body_size` in nginx), as long as uploads to
-the proxy's `.../artifacts/...` paths still fit, because firmware images go there, and
-`/imports/junit` if your CI [imports results](import-results.md).
+for `/imports/junit`, which carries a test suite's output and files. Larger bodies get `413`.
+Artifact uploads through the station proxy are the exception: they check their grant and their
+own size cap, and they're streamed, never held in memory. Your proxy may cap bodies too
+(`request_body` in Caddy, `client_max_body_size` in nginx), as long as uploads to the proxy's
+`.../artifacts/...` paths still fit, because firmware images go there. If your CI
+[imports results](import-results.md), `/imports/junit` must fit as well.
 
 `/hooks` gives the same refusal whether the repo is unknown, has no `webhook_secret`, or the
 signature is wrong. The coordinator's log says which.
