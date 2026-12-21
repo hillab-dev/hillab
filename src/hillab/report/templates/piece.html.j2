@@ -1,15 +1,15 @@
-{% extends "base.html.j2" %}{% from "macros.html.j2" import eqstate %}
+{% extends "base.html.j2" %}{% from "macros.html.j2" import state %}
 {% block body %}
-<h1>Equipment <span class="mono">{{ p.id }}</span> {{ eqstate(p.state) }}</h1>
+<h1>Equipment <span class="mono">{{ p.id }}</span>{{ state(p.state) }}</h1>
 {% if p.name %}<p>{{ p.name }}</p>{% endif %}
 <div class="card counts"><div><b>{{ p.faults }}</b><span class="muted">faults</span></div><div><b>{{ p.stations|length }}</b><span class="muted">stations behind it</span></div></div>
 {% if p.detail %}<p class="muted">{{ p.detail }}</p>{% endif %}
-{% if p.state in ("quarantined", "drained") %}<p>Its stations are on hold: they take no jobs until it's {{ "requalified" if p.state == "quarantined" else "undrained" }} (<span class="mono">hillab lab {{ "requalify" if p.state == "quarantined" else "undrain" }} {{ p.id }}</span>).</p>{% endif %}
+{% if p.state in ("quarantined", "drained") %}<p>Its stations are on hold: they take no jobs until it's {{ "requalified" if p.state == "quarantined" else "undrained" }} (<span class="mono">hil lab {{ "requalify" if p.state == "quarantined" else "undrain" }} {{ p.id }}</span>).</p>{% endif %}
 {% if p.behind %}<p>Behind {% if p.behind_page %}<a href="{{ root }}{{ p.behind_page }}" class="mono">{{ p.behind }}</a>{% else %}<span class="mono">{{ p.behind }}</span>{% endif %}.</p>{% endif %}
 <h2>Stations behind it</h2>
 <p>{% for s in p.stations %}<a href="{{ root }}{{ s.page }}">{{ s.id }}</a>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">None reported.</span>{% endfor %}</p>
 {% if p.below %}<h2>Behind this</h2>
-<p>{% for q in p.below %}<a href="{{ root }}{{ q.page }}" class="mono">{{ q.id }}</a> {{ eqstate(q.state) }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>{% endif %}
+<p>{% for q in p.below %}<a href="{{ root }}{{ q.page }}" class="mono">{{ q.id }}</a> {{ state(q.state) }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>{% endif %}
 <h2>Events</h2>
 <div class="card"><table><tr><th>When</th><th>Event</th><th>Station</th><th>Detail</th></tr>
 {% for e in events %}<tr><td class="muted">{{ e.at }}</td><td class="mono">{{ e.kind }}{% if e.code %} {{ e.code }}{% endif %}{% if e.state %} → {{ e.state }}{% endif %}{% if e.inferred %} (inferred){% endif %}</td><td class="mono">{% if e.station_page %}<a href="{{ root }}{{ e.station_page }}">{{ e.station }}</a>{% endif %}</td><td>{{ e.detail or '' }}</td></tr>

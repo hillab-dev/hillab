@@ -3,7 +3,7 @@
 Impeccable's audit of the HTML the coordinator serves besides the dashboard
 ([its own audit](2026-12-20-dashboard.md)): the login pages of the `auth` plug-in
 (`service/auth/routes.py`) and the static report (`report/templates/`). The login pages are
-fixed in the same change as this note; the report is not.
+fixed in the same change as this note (PR #79); the report in its own change (§2, PR to follow).
 
 ## 1. The login pages
 
@@ -63,3 +63,16 @@ palette and look, and some of it breaks DESIGN.md's rules, not just its style:
 - **[P2] The design fonts would have to be inlined** (the report works offline): about
   600 KB of WOFF2 per report, or a single shared file beside the pages. That's the one decision
   the change needs.
+
+**Done (Dec 20).** The user chose the shared file. Every page now links `assets/report.css`:
+the design tokens with their six WOFF2 files embedded as data URIs (about 360 KB, written once
+per report, not per page), then `report/assets/report.css`. A report folder still opens from
+disk or a CI artifact with nothing fetched; a single page copied out on its own loses its look.
+DESIGN.md's assets moved from the dashboard's `static/` to `src/hillab/design/`, which the
+dashboard, the login pages and the report share (a test keeps it equal to `design/`). Each
+finding above is fixed: statuses are tape with the sprite's glyphs (drawn inline, since a page
+opened from disk can't use another file's symbols), station and equipment states use the same
+macro (quarantined and drained striped, in the timeline too, as SVG patterns), charts are drawn
+in ink, cards are square with hairlines, the header is the aisle-yellow field with the
+wordmark. One more fix found while checking it: diagnosis codes are neutral (`--surface-sunk`),
+not lab blue, because a `code`-kind diagnosis such as `limit_exceeded` is the code's fault.

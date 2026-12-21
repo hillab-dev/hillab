@@ -17,6 +17,7 @@ pytestmark = pytest.mark.plugin("dashboard")
 
 REPO = Path(__file__).resolve().parents[2]
 STATIC = REPO / "src" / "hillab" / "integrations" / "dashboard" / "static"
+PACKAGED = REPO / "src" / "hillab" / "design"
 
 
 @pytest.fixture
@@ -35,13 +36,13 @@ def test_the_copies_of_the_design_are_the_design():
     """DESIGN.md's assets have one source, design/: the package's copies must match it."""
     pairs = {"tokens.css": "tokens.css", "icons/status.svg": "icons/status.svg"}
     pairs |= {f"fonts/{p.name}": f"fonts/{p.name}" for p in (REPO / "design" / "fonts").iterdir()}
-    pairs |= {f"logo/{p.name}": f"logo/{p.name}" for p in (STATIC / "logo").iterdir()}
+    pairs |= {f"logo/{p.name}": f"logo/{p.name}" for p in (PACKAGED / "logo").iterdir()}
     for copy, original in pairs.items():
-        a, b = STATIC / copy, REPO / "design" / original
-        assert a.is_file(), f"{copy}: copy design/{original} into the dashboard's static/"
+        a, b = PACKAGED / copy, REPO / "design" / original
+        assert a.is_file(), f"{copy}: copy design/{original} into src/hillab/design/"
         digest = hashlib.sha256
         assert digest(a.read_bytes()).digest() == digest(b.read_bytes()).digest(), (
-            f"static/{copy} differs from design/{original}: copy it again"
+            f"src/hillab/design/{copy} differs from design/{original}: copy it again"
         )
 
 

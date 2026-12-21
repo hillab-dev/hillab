@@ -6,15 +6,19 @@ Reads only the records and the index, never workers or stations.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import shutil
 from collections import Counter
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
 
 from hillab.home import Config, Home
 from hillab.records.history import HistoryView, Window, test_history
@@ -36,7 +40,53 @@ from hillab.util.quantity import parse_unit
 from hillab.util.timefmt import iso
 
 TEMPLATES = Path(__file__).parent / "templates"
+ASSETS = Path(__file__).parent / "assets"
+# DESIGN.md's tokens, fonts, glyphs and logo, as packaged (a test keeps them equal to design/)
+DESIGN = Path(__file__).parents[1] / "design"
+FONT_URL = re.compile(r'url\("(fonts/[\w.-]+\.woff2)"\)')
+SYMBOL = re.compile(r'<symbol id="g-([\w-]+)" viewBox="0 0 16 16">(.*?)</symbol>', re.S)
 MAX_RUN_TRACES = 12  # a run page shows the first this many; the test pages have the rest
+
+
+@cache
+def stylesheet() -> str:
+    """The report's one stylesheet: the design tokens with their fonts embedded, so a report
+    folder opens from disk (or a CI artifact) with nothing fetched, then the report's rules."""
+
+    def embed(m: re.Match[str]) -> str:
+        data = base64.b64encode((DESIGN / m[1]).read_bytes()).decode("ascii")
+        return f'url("data:font/woff2;base64,{data}")'
+
+    tokens = FONT_URL.sub(embed, (DESIGN / "tokens.css").read_text(encoding="utf-8"))
+    return tokens + "\n" + (ASSETS / "report.css").read_text(encoding="utf-8")
+
+
+@cache
+def _glyphs() -> dict[str, str]:
+    return dict(SYMBOL.findall((DESIGN / "icons" / "status.svg").read_text(encoding="utf-8")))
+
+
+def glyph(name: str | None) -> Markup:
+    """A status glyph from the design's sprite, inline: a page opened from disk can't reach
+    into another file's symbols. Nothing for a name the sprite doesn't have."""
+    inner = _glyphs().get(name or "")
+    if inner is None:
+        return Markup("")
+    return Markup('<svg class="g" viewBox="0 0 16 16" aria-hidden="true">{}</svg>').format(
+        Markup(inner)
+    )
+
+
+# The header's sections, by the first part of a page's path
+SECTIONS = {
+    "index": "runs",
+    "runs": "runs",
+    "tests": "tests",
+    "stations": "stations",
+    "equipment": "equipment",
+    "timeline": "timeline",
+    "trends": "trends",
+}
 
 
 def slug(*parts: str | None) -> str:
@@ -232,7 +282,12 @@ class ReportBuilder:
             loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html", "j2"])
         )
         self.env.globals.update(
-            fmt=fmt_value, fmt_point=fmt_point, bounds=fmt_bounds, slug=slug, generated=iso()
+            fmt=fmt_value,
+            fmt_point=fmt_point,
+            bounds=fmt_bounds,
+            slug=slug,
+            glyph=glyph,
+            generated=iso(),
         )
         self.depth = config.report.history
         self.triage = TriageLinks(home.triage)
@@ -243,7 +298,8 @@ class ReportBuilder:
         path = self.out / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         root = "../" * rel.count("/")
-        html = self.env.get_template(template).render(root=root, **ctx)
+        section = SECTIONS.get(rel.split("/")[0].removesuffix(".html"))
+        html = self.env.get_template(template).render(root=root, section=section, **ctx)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(html, encoding="utf-8")
         tmp.replace(path)
@@ -327,8 +383,19 @@ class ReportBuilder:
         return out
 
     # ------------------------------------------------------------------ pages
+    def write_assets(self) -> None:
+        """assets/: the stylesheet every page links, and the logo."""
+        assets = self.out / "assets"
+        assets.mkdir(parents=True, exist_ok=True)
+        tmp = assets / "report.css.tmp"
+        tmp.write_text(stylesheet(), encoding="utf-8")
+        tmp.replace(assets / "report.css")
+        for name in ("hillab-wordmark.svg", "favicon.svg"):
+            shutil.copyfile(DESIGN / "logo" / name, assets / name)
+
     def build(self) -> Path:
         self.out.mkdir(parents=True, exist_ok=True)
+        self.write_assets()
         runs: list[RunRecord] = []
         for run_id in sorted(self.tree.run_ids(), reverse=True):
             try:
@@ -515,7 +582,7 @@ class ReportBuilder:
             title=label + (f" · {project}" if project else ""),
             key={"label": label, "project": project, "plan": series["plan"]},
             history=hist,
-            flaky=flaky,
+            flaky_note=flaky,
             labels=latest.labels if latest else {},
             latest=latest,
             charts=charts,

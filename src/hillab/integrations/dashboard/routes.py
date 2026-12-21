@@ -12,6 +12,8 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 HERE = Path(__file__).parent
 STATIC = HERE / "static"
+# DESIGN.md's assets (tokens, fonts, glyphs, logo), shared with the login pages and the report
+DESIGN = HERE.parents[1] / "design"
 
 PAGES = {"lab": "Lab", "queue": "Queue", "runs": "Runs"}
 
@@ -48,7 +50,7 @@ def _env() -> Any:
 
 @cache
 def _sprite() -> str:
-    text = (STATIC / "icons" / "status.svg").read_text(encoding="utf-8")
+    text = (DESIGN / "icons" / "status.svg").read_text(encoding="utf-8")
     return text[text.index("<svg") :]  # without the file's comment
 
 
@@ -99,16 +101,19 @@ def router(daemon: Any) -> APIRouter:
 
     @r.get("/ui/static/{path:path}")
     def static(path: str) -> FileResponse:
-        return static_file(STATIC, path)
+        return static_file(path, STATIC, DESIGN)
 
     return r
 
 
-def static_file(root: Path, path: str) -> FileResponse:
-    """A file under ``root`` (the dashboard's, or the login pages' which share its design
-    files), or 404 for anything else, ``..`` included."""
-    target = (root / path).resolve()
-    if not target.is_relative_to(root.resolve()) or not target.is_file():
+def static_file(path: str, *roots: Path) -> FileResponse:
+    """``path`` under the first of ``roots`` that has it (the dashboard's or the login pages'
+    own files, then the design's), or 404 for anything else, ``..`` included."""
+    for root in roots:
+        target = (root / path).resolve()
+        if target.is_relative_to(root.resolve()) and target.is_file():
+            break
+    else:
         raise HTTPException(404, "no such file")
     # fonts and the logo change only with a release; script and styles are checked each time
     cache = "public, max-age=86400" if target.suffix in (".woff2", ".svg") else "no-cache"

@@ -258,3 +258,23 @@ def test_a_forgotten_stations_page_leaves_the_report(home, tmp_path):
     assert not (out / "stations" / "bench_gone.html").exists()
     assert (out / "stations" / "bench_kept.html").exists()
     assert "bench/gone" not in (out / "stations.html").read_text()
+
+
+def test_the_report_is_floor_tape_and_opens_from_disk(project, home, fake_lab):
+    """Every page links one stylesheet in the report's own folder: the design tokens with
+    their fonts embedded, so a copied report or a CI artifact opens with nothing fetched."""
+    from hillab.report.generate import generate
+
+    setup(project)
+    run(project, home, fake_lab)
+    out = generate(home, Index(home.index_location), Config(), home.root / "site").parent
+    css = (out / "assets" / "report.css").read_text()
+    assert css.count("data:font/woff2;base64,") == 6 and 'url("fonts/' not in css
+    assert "--tape-broken" in css and "http" not in css.split("*/", 1)[1]
+    assert (out / "assets" / "hillab-wordmark.svg").is_file()
+    for page in [out / "index.html", *(out / "runs").glob("*.html")]:
+        html = page.read_text()
+        assert "<style" not in html and "assets/report.css" in html
+        assert "✓" not in html and "⚠" not in html  # glyphs come from the design's sprite
+    run_page = next((out / "runs").glob("*.html")).read_text()
+    assert '<span class="tag t-passed"><svg class="g"' in run_page
