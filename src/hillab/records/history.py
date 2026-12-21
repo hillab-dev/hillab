@@ -24,8 +24,11 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from hillab.util.timefmt import iso, parse_duration, utcnow
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from hillab.home import Config
     from hillab.records.index import Index
+    from hillab.records.writer import ResultsTree
 
 DEFAULT_LIMIT = 50  # rows per series
 MAX_LIMIT = 500
@@ -390,25 +393,25 @@ def _series_head(key: tuple[Any, ...], jobs: list[dict[str, Any]]) -> dict[str, 
 
 
 # ------------------------------------------------------------------ the queries
-def test_history(
+def _test_series(
     index: Index,
     config: Config | None,
     test_id: str,
-    window: Window = Window(),
-    scope: HistoryView = HistoryView.ALL,
-    variant: str | None = None,
-    target: str | None = None,
-    measurements: Sequence[str] = (),
-    *,
-    measurement_cap: int | None = MAX_MEASUREMENTS,
-    now: datetime | None = None,
-) -> dict[str, Any]:
-    """One test's results across runs: a series per (project, variant, target), rows newest
-    first, each with its final attempt's numeric measurements (``values``; up to 20 names per
-    series, the most frequent, unless ``measurements`` names them) and the series' figures.
-
-    ``test_id``: the plan's test id (``smoke``), or ``<plan>/smoke`` for one plan's runs only.
-    ``found`` is False when the caller sees no run of the test at any time (a 404)."""
+    window: Window,
+    scope: HistoryView,
+    variant: str | None,
+    target: str | None,
+    now: datetime | None,
+) -> tuple[
+    str,
+    str | None,
+    str | None,
+    str | None,
+    bool,
+    list[tuple[tuple[Any, ...], list[dict[str, Any]], bool]],
+]:
+    """A test's jobs in the window, grouped into series: (test, plan, since, until, found,
+    groups). ``found``: the caller sees a run of the test at some time."""
     test, plan = split_test(test_id)
     limit = _limit(window.limit)
     since, until = _bounds(window, now or utcnow())
@@ -432,7 +435,31 @@ def test_history(
             limit=1,
         )
     )
-    groups = _group(config, jobs, limit)
+    return test, plan, since, until, found, _group(config, jobs, limit)
+
+
+def test_history(
+    index: Index,
+    config: Config | None,
+    test_id: str,
+    window: Window = Window(),
+    scope: HistoryView = HistoryView.ALL,
+    variant: str | None = None,
+    target: str | None = None,
+    measurements: Sequence[str] = (),
+    *,
+    measurement_cap: int | None = MAX_MEASUREMENTS,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """One test's results across runs: a series per (project, variant, target), rows newest
+    first, each with its final attempt's numeric measurements (``values``; up to 20 names per
+    series, the most frequent, unless ``measurements`` names them) and the series' figures.
+
+    ``test_id``: the plan's test id (``smoke``), or ``<plan>/smoke`` for one plan's runs only.
+    ``found`` is False when the caller sees no run of the test at any time (a 404)."""
+    test, plan, since, until, found, groups = _test_series(
+        index, config, test_id, window, scope, variant, target, now
+    )
     series = []
     for key, rows, truncated in groups[:MAX_SERIES]:
         out_rows, names = _rows(
@@ -532,6 +559,288 @@ def test_summary(
 
 
 test_summary.__test__ = False  # type: ignore[attr-defined]  # pytest: not a test
+
+
+# ------------------------------------------------------------------ cases
+# A case is a leaf of a test's results tree (a pytest test, a Twister case, a ptest), named by
+# its path. The index keeps only the leaves that didn't pass (decision 0024: a ptest suite has
+# thousands), so a case's history reads its jobs' records, as the flaky look-back does. The
+# index still picks the jobs (window, scope, series), so the case and the job agree on which
+# runs there are.
+#
+# A case in an attempt that wasn't decided (``broken``: the lab's fault) is ``broken``, whatever
+# its runner said: as for flaky (decision 0024), such an attempt is no evidence on the code.
+# ``recorded`` keeps what the runner said. A skipped case stays ``skipped``.
+DECIDED = ("passed", "failed")
+MAX_CANDIDATES = 20  # paths offered when a case name matches none, or several
+
+
+def _record_leaves(path: Path) -> dict[str, dict[str, Any]] | None:
+    """A record's leaves by path (status, duration, message); None if it can't be read.
+    Plain JSON, not the model: a suite's record holds hundreds of cases."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    out: dict[str, dict[str, Any]] = {}
+
+    def walk(node: Any, prefix: str) -> None:
+        if not isinstance(node, dict) or not isinstance(node.get("name"), str):
+            return
+        here = f"{prefix}/{node['name']}" if prefix else node["name"]
+        children = node.get("children") or []
+        if not children:
+            out[here] = {
+                "status": node.get("status") or "skipped",
+                "duration_ms": node.get("duration_ms"),
+                "message": node.get("message"),
+            }
+        for c in children:
+            walk(c, here)
+
+    for c in data.get("cases") or [] if isinstance(data, dict) else []:
+        walk(c, "")
+    return out
+
+
+def _counted(leaf_status: str, attempt_status: str | None) -> str:
+    """A case's status as history counts it: the lab's attempts are no evidence."""
+    if attempt_status in DECIDED or leaf_status == "skipped":
+        return leaf_status
+    return "broken"
+
+
+def _job_leaves(
+    results: ResultsTree, rows: list[dict[str, Any]]
+) -> list[dict[int, dict[str, dict[str, Any]]]]:
+    """For each history row, its attempts' leaves by attempt number (an unreadable record:
+    no leaves)."""
+    out = []
+    for r in rows:
+        by_n: dict[int, dict[str, dict[str, Any]]] = {}
+        for t in r["tries"]:
+            got = _record_leaves(
+                results.attempt_dir(r["run_id"], r["job_id"], t["n"]) / "record.json"
+            )
+            by_n[t["n"]] = got or {}
+        out.append(by_n)
+    return out
+
+
+def _case_row(
+    r: dict[str, Any], leaves: dict[int, dict[str, dict[str, Any]]], path: str
+) -> dict[str, Any] | None:
+    """One job's row for one case; None if its final attempt didn't record the case."""
+    if not r["tries"]:
+        return None
+    last = r["tries"][-1]
+    leaf = leaves.get(last["n"], {}).get(path)
+    if leaf is None:
+        return None
+    tries = []
+    for t in r["tries"]:
+        lf = leaves.get(t["n"], {}).get(path)
+        tries.append(
+            {
+                "n": t["n"],
+                "status": _counted(lf["status"], t["status"]) if lf else None,
+                "attempt_status": t["status"],
+                "station": t["station"],
+                "started_at": t["started_at"],
+                "duration_ms": lf["duration_ms"] if lf else None,
+                "emulated": t["emulated"],
+            }
+        )
+    status = _counted(leaf["status"], last["status"])
+    return {
+        "run_id": r["run_id"],
+        "job_id": r["job_id"],
+        "key": r["key"],
+        "started_at": r["started_at"],
+        "commit": r["commit"],
+        "ref": r["ref"],
+        "event": r["event"],
+        "plan": r["plan"],
+        "status": status,
+        "recorded": leaf["status"],
+        "job_status": r["status"],
+        "attempts": r["attempts"],
+        "flaky": path in r["flaky_cases"],
+        "retried_pass": status == "passed" and any(t["status"] == "failed" for t in tries[:-1]),
+        "station": r["station"],
+        "stations": r["stations"],
+        "duration_ms": leaf["duration_ms"],
+        "message": leaf["message"],
+        "codes": r["codes"],
+        "emulated": r["emulated"],
+        "tries": tries,
+    }
+
+
+def _case_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """The job summary's figures over one case's rows (no muted or flaky cases: a job's)."""
+
+    def one(rs: list[dict[str, Any]]) -> dict[str, Any]:
+        f = figures([{**r, "muted": None, "flaky_cases": []} for r in rs])
+        f.pop("muted")
+        f.pop("flaky_cases")
+        return f
+
+    native = [r for r in rows if not r["emulated"]]
+    emulated = [r for r in rows if r["emulated"]]
+    return {**one(native), "emulated": one(emulated) if emulated else None}
+
+
+def match_case(paths: Iterable[str], name: str) -> list[str]:
+    """The paths ``name`` names: itself if it is one; else those ending in it at a ``/`` or
+    ``::`` (``test_boot`` for ``tests/test_boot.py/test_boot``); else those containing it."""
+    every = sorted(set(paths))
+    if name in every:
+        return [name]
+    tail = [p for p in every if p.endswith(("/" + name, "::" + name))]
+    return tail or [p for p in every if name in p]
+
+
+def case_history(
+    index: Index,
+    config: Config | None,
+    results: ResultsTree,
+    test_id: str,
+    case: str,
+    window: Window = Window(),
+    scope: HistoryView = HistoryView.ALL,
+    variant: str | None = None,
+    target: str | None = None,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """One case's results across runs: per series of the test (project, variant, target), a
+    row per job whose final attempt recorded the case, newest first, and its figures.
+
+    The window and the scope pick the jobs as for :func:`test_history` (``limit``: jobs of the
+    test per series, so a case missing from some of them has fewer rows; ``absent`` counts
+    those). ``case``: a case path, or the end of one (``test_boot``) if only one path ends so;
+    otherwise ``case`` is unresolved and ``candidates`` lists up to 20 paths that match. A
+    row's ``status`` is the case's in the final attempt (``broken`` in an attempt the lab
+    broke; ``recorded``: the runner's own), ``flaky`` from the job's stored flaky cases,
+    ``retried_pass`` when an earlier attempt failed it."""
+    test, plan, since, until, found, groups = _test_series(
+        index, config, test_id, window, scope, variant, target, now
+    )
+    scanned = []
+    seen: set[str] = set()
+    for key, jobs, truncated in groups[:MAX_SERIES]:
+        rows, _ = _rows(index, jobs, with_values=False, scope=scope)
+        leaves = _job_leaves(results, rows)
+        for by_n in leaves:
+            for got in by_n.values():
+                seen.update(got)
+        scanned.append((key, jobs, truncated, rows, leaves))
+    matches = match_case(seen, case)
+    out: dict[str, Any] = {
+        "test": test,
+        "plan": plan,
+        "case": matches[0] if len(matches) == 1 else case,
+        "since": since,
+        "until": until,
+        "found": found,
+        "truncated": len(groups) > MAX_SERIES,
+        "series": [],
+    }
+    if len(matches) != 1:
+        out["candidates"] = matches[:MAX_CANDIDATES]
+        return out
+    path = matches[0]
+    for key, jobs, truncated, rows, leaves in scanned:
+        case_rows = [
+            cr for r, lv in zip(rows, leaves, strict=True) if (cr := _case_row(r, lv, path))
+        ]
+        if not case_rows:
+            continue
+        out["series"].append(
+            {
+                **_series_head(key, jobs),
+                "case": path,
+                "truncated": truncated,
+                "absent": len(rows) - len(case_rows),
+                "summary": _case_summary(case_rows),
+                "rows": case_rows,
+            }
+        )
+    return out
+
+
+def series_cases(
+    index: Index,
+    config: Config | None,
+    results: ResultsTree,
+    test_id: str,
+    window: Window = Window(),
+    scope: HistoryView = HistoryView.ALL,
+    variant: str | None = None,
+    target: str | None = None,
+    *,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Every case path of each series of the test, over the same jobs as
+    :func:`case_history`: per path, its latest status and run, the status before that
+    (``previous``, the run before that recorded it), and counts over the rows that recorded it
+    (``runs``, ``passed``, ``failed``, ``broken``, ``other``, ``pass_rate``, ``flaky``,
+    ``retried_pass``, ``median_ms`` of its passes). Emulated rows count with the rest: a
+    series is one variant. Paths sorted; ``runs`` per series is the jobs read."""
+    test, plan, since, until, found, groups = _test_series(
+        index, config, test_id, window, scope, variant, target, now
+    )
+    series = []
+    for key, jobs, truncated in groups[:MAX_SERIES]:
+        rows, _ = _rows(index, jobs, with_values=False, scope=scope)
+        leaves = _job_leaves(results, rows)
+        paths: set[str] = set()
+        for r, by_n in zip(rows, leaves, strict=True):
+            if r["tries"]:
+                paths.update(by_n.get(r["tries"][-1]["n"], {}))
+        cases = []
+        for path in sorted(paths):
+            crs = [cr for r, lv in zip(rows, leaves, strict=True) if (cr := _case_row(r, lv, path))]
+            st = Counter(cr["status"] for cr in crs)
+            decided = st["passed"] + st["failed"]
+            passes = [
+                cr["duration_ms"] for cr in crs if cr["status"] == "passed" and cr["duration_ms"]
+            ]
+            cases.append(
+                {
+                    "path": path,
+                    "latest": crs[0]["status"],
+                    "latest_run": crs[0]["run_id"],
+                    "previous": crs[1]["status"] if len(crs) > 1 else None,
+                    "runs": len(crs),
+                    "passed": st["passed"],
+                    "failed": st["failed"],
+                    "broken": st["broken"],
+                    "other": len(crs) - decided - st["broken"],
+                    "pass_rate": round(st["passed"] / decided, 4) if decided else None,
+                    "flaky": sum(1 for cr in crs if cr["flaky"]),
+                    "retried_pass": sum(1 for cr in crs if cr["retried_pass"]),
+                    "median_ms": statistics.median(passes) if passes else None,
+                }
+            )
+        series.append(
+            {
+                **_series_head(key, jobs),
+                "truncated": truncated,
+                "runs": len(rows),
+                "cases": cases,
+            }
+        )
+    return {
+        "test": test,
+        "plan": plan,
+        "since": since,
+        "until": until,
+        "found": found,
+        "truncated": len(groups) > MAX_SERIES,
+        "series": series,
+    }
 
 
 # ------------------------------------------------------------------ the timeline

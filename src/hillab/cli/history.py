@@ -63,6 +63,11 @@ def _many(v: Any) -> list[str]:
 
 
 def _local(home: Path | None) -> tuple[Any, Any]:
+    index, config, _ = _local_home(home)
+    return index, config
+
+
+def _local_home(home: Path | None) -> tuple[Any, Any, Any]:
     from hillab.home import Home
 
     h = Home.resolve(home)
@@ -70,7 +75,7 @@ def _local(home: Path | None) -> tuple[Any, Any]:
         _fail(f"no index in {h.root}: run something first, or give --url", 2)
     from hillab.cli.common import read_index
 
-    return read_index(h), h.config()
+    return read_index(h), h.config(), h
 
 
 def _run_ids(path: Path | None) -> list[str] | None:
@@ -263,6 +268,54 @@ def _print_history(data: dict[str, Any]) -> None:
             typer.echo("emulated, apart: " + _figures_line(sm["emulated"]))
 
 
+def _print_case_history(data: dict[str, Any]) -> None:
+    if data.get("candidates") is not None:
+        shown = data["candidates"]
+        if not shown:
+            typer.echo(f"{data['test']}: no case matches {data['case']!r} in these runs")
+        else:
+            typer.echo(f"{data['test']}: {data['case']!r} matches more than one case:")
+            for p in shown:
+                typer.echo(f"  {p}")
+        return
+    if not data["series"]:
+        typer.echo(f"{data['test']}::{data['case']}: no runs in this window")
+        return
+    for n, s in enumerate(data["series"]):
+        if n:
+            typer.echo("")
+        more = " (more before these)" if s["truncated"] else ""
+        typer.echo(f"{s['project'] or '-'} · {_label(s)} · plan {s['plan']}{more}")
+        typer.echo(f"case {s['case']}")
+        rows = []
+        for r in s["rows"]:
+            status = r["status"]
+            if r["recorded"] != status:
+                status += f" (ran: {r['recorded']})"
+            rows.append(
+                [
+                    r["run_id"],
+                    (r["started_at"] or "")[:19].replace("T", " "),
+                    (r["commit"] or "")[:10],
+                    status,
+                    str(r["attempts"]),
+                    ", ".join(r["stations"]) or ("emulated" if r["emulated"] else "-"),
+                    _ms(r["duration_ms"]),
+                    " ".join((r["message"] or "").split())[:60],
+                ]
+            )
+        _table(
+            ["RUN", "STARTED", "COMMIT", "STATUS", "TRIES", "STATIONS", "DURATION", "MESSAGE"],
+            rows,
+        )
+        sm = s["summary"]
+        typer.echo(_figures_line(sm))
+        if s["absent"]:
+            typer.echo(f"  not in {s['absent']} of the runs read")
+        if sm.get("emulated"):
+            typer.echo("emulated, apart: " + _figures_line(sm["emulated"]))
+
+
 def _print_timeline(data: dict[str, Any]) -> None:
     span = data["span_s"] or 1
     typer.echo(
@@ -348,6 +401,14 @@ def history_cmd(
         list[str] | None,
         typer.Option("--measurement", "-m", help="phase.name to show (repeatable)."),
     ] = None,
+    case: Annotated[
+        str | None,
+        typer.Option(
+            "--case",
+            help="One case of the test: its path, or the end of it (test_boot) if only one "
+            "path ends that way.",
+        ),
+    ] = None,
     url: UrlOpt = None,
     home: HomeOpt = None,
     json_out: JsonOpt = False,
@@ -357,7 +418,8 @@ def history_cmd(
     With no TEST: a tally of the runs by outcome, then each test's pass rate, retries, flaky
     runs and durations (emulated runs apart); --failures adds every job that didn't pass, with
     its reason, station, attempts and diagnoses. With TEST: its runs, newest first, and the
-    figures per station.
+    figures per station. With --case: one case of the test (a pytest test, a Twister case),
+    with its own status, duration and message in each run.
     """
     from hillab.records import history as h
 
@@ -377,8 +439,10 @@ def history_cmd(
     }
     if test is not None and failures:
         _fail("--failures goes with no TEST (the summary)", 2)
-    if test is None and (variant or target or measurement):
-        _fail("--variant, --target and --measurement go with a TEST", 2)
+    if test is None and (variant or target or measurement or case is not None):
+        _fail("--variant, --target, --measurement and --case go with a TEST", 2)
+    if case is not None and measurement:
+        _fail("--measurement doesn't go with --case", 2)
     if url is not None:
         if run_ids and len(run_ids) > h.MAX_RUN_IDS:
             _fail(
@@ -389,12 +453,18 @@ def history_cmd(
         if test is None:
             data = _remote(url, "/tests", {**params, "failures": failures or None})
         else:
-            q = {**params, "variant": variant, "target": target, "measurement": measurement}
+            q = {
+                **params,
+                "variant": variant,
+                "target": target,
+                "measurement": measurement,
+                "case": case,
+            }
             data = _remote(
                 url, f"/tests/{urllib.parse.quote(test.replace('/', '~'), safe='~')}/history", q
             )
     else:
-        index, config = _local(home)
+        index, config, where = _local_home(home)
         window = h.Window(
             since=since,
             until=until,
@@ -409,6 +479,22 @@ def history_cmd(
         try:
             if test is None:
                 data = h.test_summary(index, config, window, h.HistoryView.ALL, failures)
+            elif case is not None:
+                from hillab.records.writer import ResultsTree
+
+                data = h.case_history(
+                    index,
+                    config,
+                    ResultsTree(where.results),
+                    test,
+                    case,
+                    window,
+                    h.HistoryView.ALL,
+                    variant=variant,
+                    target=target,
+                )
+                if not data.pop("found"):
+                    _fail(f"no test {test}")
             else:
                 data = h.test_history(
                     index,
@@ -428,6 +514,8 @@ def history_cmd(
         emit_json("history", data)
     elif test is None:
         _print_summary(data)
+    elif case is not None:
+        _print_case_history(data)
     else:
         _print_history(data)
 

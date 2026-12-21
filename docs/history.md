@@ -68,6 +68,40 @@ time, commit, status, the attempts with the station of each, the duration, up to
 measurement values, and the diagnoses. After the rows comes a summary per station: attempts,
 passes, failures and median duration.
 
+### One case
+
+A pytest file, a Twister suite or a ptest run is one test with many cases. To follow a single
+case, add `--case` with its path:
+
+```sh
+hil history smoke-pytest --case tests/test_boot.py/test_boot
+```
+
+The end of the path is enough when only one case path ends that way:
+
+```sh
+hil history smoke-pytest --case test_boot
+```
+
+If the name matches several paths, the command lists them so you can pick one.
+
+Each row is a run whose job recorded the case in its final attempt. It shows the case's
+status, its attempts, the stations, the case's own duration and its message. The summary has
+the same figures as a test's, overall and per station: pass rate, first-try passes, retries,
+flaky runs, `broken` and the median duration.
+
+How a case is counted:
+
+* In an attempt that ended `broken`, the case is `broken` too, even if its runner said it
+  failed. A lab fault says nothing about the code, so it stays out of the pass rate. The JSON
+  keeps what the runner said in `recorded`, and the text output shows it as `broken (ran:
+  failed)`.
+* A case is flaky in a run when that job's record lists it in its flaky cases (see
+  [flaky tests](flaky-tests.md)). A retried pass means an earlier attempt of the job failed
+  this case and the last one passed it.
+* `--limit` counts the test's runs, so a case that didn't run every time has fewer rows. The
+  runs it was missing from are counted in `absent`.
+
 ### Tallying a soak
 
 To tally a soak, list its run ids in a file and pass it with `--runs`. Put one id per line, or
@@ -82,7 +116,8 @@ hil history --runs soak-runs.txt --failures
 ```
 hil history [TEST] [--variant V] [--target T] [--project P] [--lab L] [--station S]
                  [--ref R] [--event E] [--since 7d] [--until T] [--runs FILE] [--limit 50]
-                 [--failures] [--measurement phase.name] [--url URL] [--json] [--home H]
+                 [--failures] [--measurement phase.name] [--case PATH] [--url URL] [--json]
+                 [--home H]
 ```
 
 | Filter | Meaning |
@@ -93,6 +128,7 @@ hil history [TEST] [--variant V] [--target T] [--project P] [--lab L] [--station
 | `--ref`, `--event` | Runs of that ref, or that event (`push`, `nightly`, ...) |
 | `--limit` | Rows per series, newest first (default 50, at most 500) |
 | `--measurement` | Measurements to show (`phase.name`, repeatable); default the 20 most frequent per series. Only numbers from the final attempt; text values and monitors are left out |
+| `--case` | One case of the test: its path, or the end of it if only one path ends that way. Goes with a TEST, not with `--measurement` |
 
 ### Limits
 
@@ -158,14 +194,14 @@ Admins and the Unix socket see everything, as the static report does.
 | Route | Returns |
 | --- | --- |
 | `GET /tests` | The summary (`since`, `until`, `ref`, `event`, `project`, `lab`, `station`, `run` repeated up to 1000 times, `limit`, `failures`) |
-| `GET /tests/{test_id}/history` | A test's series (the same filters, plus `variant`, `target`, `measurement` repeated) |
+| `GET /tests/{test_id}/history` | A test's series (the same filters, plus `variant`, `target`, `measurement` repeated). With `case`, one case's series instead |
 | `GET /timeline` | The timeline (`since`, `until`, `lab`, `station`, `project`) |
 
 All of them need the `read` scope. The fields are in the [API reference](api.md).
 `GET /runs?project=` takes a project the same way.
 
 The MCP server's `test_history` and `station_timeline` tools call these routes. They take the
-same filters, except `run` and `measurement` (see [MCP](mcp.md)).
+same filters, `case` included, except `run` and `measurement` (see [MCP](mcp.md)).
 
 ## The static report
 

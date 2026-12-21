@@ -127,6 +127,9 @@ def test_mcp_tools(daemon, home, project):
             assert elsewhere["series"] == []
             early = data(await c.call_tool("test_history", {"test_id": "smoke", "until": "2h"}))
             assert early["series"] == [] and early["until"]
+            # one case (the fake lab's test records none: no path matches)
+            case = data(await c.call_tool("test_history", {"test_id": "smoke", "case": "boot"}))
+            assert case["series"] == [] and case["candidates"] == [] and case["case"] == "boot"
             one = data(await c.call_tool("station_timeline", {"since": "1h", "station": sid}))
             assert [x["name"] for x in one["lanes"]] == [sid]
             in_lab = data(await c.call_tool("station_timeline", {"since": "1h", "lab": lab}))

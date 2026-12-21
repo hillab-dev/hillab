@@ -502,7 +502,7 @@ Returns 200: `SummaryOut`.
 
 ### `GET /tests/{test_id}/history`
 
-A test's results across runs, newest first, a series per (project, variant, target), each row with its attempts, stations, diagnoses and final attempt's numeric measurements. `test_id`: the plan's test id, or `<plan>/<test>` (`~` for `/`). 404 if the caller sees no run of it at all.
+A test's results across runs, newest first, a series per (project, variant, target), each row with its attempts, stations, diagnoses and final attempt's numeric measurements. `test_id`: the plan's test id, or `<plan>/<test>` (`~` for `/`). With `case`: that case's results instead, a row per job that recorded it, with its status, duration and message, and the same figures. 404 if the caller sees no run of the test at all.
 
 Scope: `read`.
 
@@ -521,8 +521,9 @@ Scope: `read`.
 | `variant` | query | string |  |  |
 | `target` | query | string |  |  |
 | `measurement` | query | list of string |  |  |
+| `case` | query | string |  |  |
 
-Returns 200: `HistoryOut`.
+Returns 200: HistoryOut \| CaseHistoryOut.
 
 ### `GET /timeline`
 
