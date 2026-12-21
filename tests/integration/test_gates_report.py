@@ -128,7 +128,7 @@ def test_report_cli_rebuilds_index(project, home, fake_lab, tmp_path):
         app, ["report", "--rebuild-index", "--out", str(out), "--home", str(home.root)]
     )
     assert r.exit_code == 0, r.output
-    assert (out / "index.html").read_text().count("runs/r_") == 1
+    assert (out / "runs.html").read_text().count("runs/r_") == 1
 
 
 def test_report_cli_exports_a_run_as_junit(project, home, fake_lab, tmp_path):

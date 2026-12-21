@@ -32,6 +32,7 @@ from hillab.records.writer import ResultsTree
 from hillab.report import evidence
 from hillab.report.cases import CasePages
 from hillab.report.history import history_rows, timeline
+from hillab.report.overview import overview, run_charts
 from hillab.report.summary import (
     TriageLinks,
     case_causes,
@@ -90,7 +91,7 @@ def glyph(name: str | None) -> Markup:
 
 # The header's sections, by the first part of a page's path
 SECTIONS = {
-    "index": "runs",
+    "index": "overview",
     "runs": "runs",
     "tests": "tests",
     "cases": "tests",
@@ -516,8 +517,11 @@ class ReportBuilder:
                 continue
             if self.only is None or self.project(run.repo) == self.only:
                 runs.append(run)
-        self.write("index.html", "index.html.j2", title="Runs", runs=runs)
+        self.write("runs.html", "runs.html.j2", title="Runs", runs=runs)
         test_pages = self.build_tests()
+        self.write(
+            "index.html", "index.html.j2", title="Overview", **overview(self, runs, test_pages)
+        )
         for run in runs:
             self.build_run(run, test_pages)
         if self.only is None:
@@ -597,6 +601,7 @@ class ReportBuilder:
             sizes=sizes,
             traces=run_traces,
             built=built,
+            charts=run_charts(self, run, test_pages),
         )
 
     def built_with(self, run: RunRecord) -> dict[str, Any] | None:

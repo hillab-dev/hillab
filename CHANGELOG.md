@@ -32,6 +32,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - The report folder holds copies of the logs, attachments, traces and repro scripts its pages
   link, under `files/`, so it opens from disk and can be moved. HIL Lab's own API and session
   tokens are removed from every copy.
+- The report opens on an overview of the last `report.history` runs: the newest run of each
+  project and branch, status per run with the watched branches apart from other refs, failures
+  by cause with a count per run, newly failing and most flaky tests, stations that went suspect
+  or quarantined, job durations, retries, and failed and broken jobs by `severity` and `owner`.
+  Each chart has its numbers in a table. The runs list moved to `runs.html` and can be filtered
+  by project, ref and event; run pages keep their addresses and gain a status bar and a chart
+  of their job durations.
 - `hillab submit` in a GitLab CI job takes the repo, ref and commit from GitLab's variables
   (`CI_PROJECT_URL`, `CI_COMMIT_TAG` or `CI_COMMIT_BRANCH`, `CI_COMMIT_SHA`; a merge request's
   head ref and commit in a merge request pipeline), like it does in GitHub Actions. Before, it
