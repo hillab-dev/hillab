@@ -1,0 +1,93 @@
+{# Charts drawn from report/charts.py's geometry. Status marks are tape and always come with a
+   legend that pairs glyph and word; everything else is ink. Each mark has a tip, shown in the
+   chart's readout line on hover and on keyboard focus; the same numbers are in a table. #}
+
+{% macro legend(counts=None, statuses=("failed", "broken", "passed", "skipped")) -%}
+<div class="viz-legend">{% for s in statuses %}{% set n = counts.get(s, 0) if counts is not none else none %}<span class="key{% if n == 0 %} zero{% endif %}"><span class="sw m-{{ s }}" aria-hidden="true"></span><span class="word st-{{ s }}">{{ glyph(s) }}{{ s }}</span>{% if n is not none %} <b>{{ n }}</b>{% endif %}</span>{% endfor %}</div>
+{%- endmacro %}
+
+{% macro seg_bar(b, name) -%}
+<svg class="seg" viewBox="0 0 {{ b.w }} {{ b.h }}" preserveAspectRatio="none" role="img" aria-label="{{ name }}: {{ b.label }}">
+{% for p in b.parts %}<rect class="m-{{ p.status }}" x="{{ p.x }}" y="0" width="{{ p.w }}" height="{{ b.h }}"><title>{{ p.tip }}</title></rect>{% endfor %}
+</svg>
+{%- endmacro %}
+
+{% macro readout(text) %}<p class="readout" data-default="{{ text }}">{{ text }}</p>{% endmacro %}
+
+{% macro columns(c, name, root="") -%}
+<div class="viz">
+<svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="group" aria-label="{{ name }}">
+  {% for g in c.grid %}<line class="grid" x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
+  <text class="tick" x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor %}
+  {% for col in c.columns %}<a class="mark" href="{{ root }}{{ col.href }}" data-tip="{{ col.tip }}" aria-label="{{ col.tip }}">
+    <rect class="hit" x="{{ col.hit_x }}" y="{{ c.top }}" width="{{ col.hit_w }}" height="{{ c.base_y - c.top }}"/>
+    {% for s in col.segments %}<rect class="m-{{ s.status }}" x="{{ col.x }}" y="{{ s.y }}" width="{{ col.w }}" height="{{ s.h }}"/>{% endfor %}
+  </a>{% endfor %}
+  <line class="axis" x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ c.base_y }}" y2="{{ c.base_y }}"/>
+  {% for x in c.xlabels %}<text class="tick" x="{{ x.x }}" y="{{ c.h - 8 }}" text-anchor="{{ x.anchor }}">{{ x.label }}</text>{% endfor %}
+</svg>
+{{ readout(c.columns[-1].tip if c.columns else "") }}
+</div>
+{%- endmacro %}
+
+{% macro histogram(c, name) -%}
+<div class="viz">
+<svg viewBox="0 0 {{ c.w }} {{ c.h }}" role="group" aria-label="{{ name }}">
+  {% for g in c.grid %}<line class="grid" x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ g.y }}" y2="{{ g.y }}"/>
+  <text class="tick" x="{{ c.left - 6 }}" y="{{ g.y + 4 }}" text-anchor="end">{{ g.label }}</text>{% endfor %}
+  {% for b in c.bars %}<g class="mark" tabindex="0" role="img" data-tip="{{ b.tip }}" aria-label="{{ b.tip }}">
+    <rect class="hit" x="{{ b.hit_x }}" y="{{ c.top }}" width="{{ b.hit_w }}" height="{{ c.base_y - c.top }}"/>
+    {% if b.n %}<rect class="ink" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}"/>{% endif %}
+  </g>{% endfor %}
+  <line class="axis" x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ c.base_y }}" y2="{{ c.base_y }}"/>
+  {% for x in c.xlabels %}<text class="tick" x="{{ x.x }}" y="{{ c.h - 8 }}" text-anchor="{{ 'start' if loop.first else 'end' if loop.last and x.x >= c.w - c.right - 1 else 'middle' }}">{{ x.label }}</text>{% endfor %}
+</svg>
+{{ readout("Each bar counts the jobs whose final attempt took that long.") }}
+</div>
+{%- endmacro %}
+
+{% macro mini(m, name) -%}
+<svg class="mini" viewBox="0 0 {{ m.w }} {{ m.h }}" preserveAspectRatio="none" role="group" aria-label="{{ name }}">
+  <line class="axis" x1="0" x2="{{ m.w }}" y1="{{ m.base_y }}" y2="{{ m.base_y }}"/>
+  {% for b in m.bars %}{% if b.n %}<rect class="ink" x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}"><title>{{ b.tip }}</title></rect>{% endif %}{% endfor %}
+</svg>
+{%- endmacro %}
+
+{% macro hbar(b, name) -%}
+<svg class="hbar" viewBox="0 0 {{ b.w }} {{ b.h }}" preserveAspectRatio="none" role="img" aria-label="{{ name }}">
+{% for p in b.parts %}<rect class="m-{{ p.status }}" x="{{ p.x }}" y="0" width="{{ p.w }}" height="{{ b.h }}"/>{% endfor %}
+</svg>
+{%- endmacro %}
+
+{% macro script() %}<script>
+// A chart's readout line says what the mark under the pointer, or in focus, stands for.
+document.querySelectorAll(".viz").forEach(function (el) {
+  var out = el.querySelector(".readout");
+  if (!out) return;
+  el.querySelectorAll("[data-tip]").forEach(function (m) {
+    function show() { out.textContent = m.getAttribute("data-tip"); }
+    m.addEventListener("pointerenter", show); m.addEventListener("focus", show);
+  });
+  function reset() { out.textContent = out.getAttribute("data-default"); }
+  el.addEventListener("pointerleave", reset); el.addEventListener("focusout", reset);
+});
+// The status trend's ref switch: watched branches or the other refs, one at a time.
+document.querySelectorAll(".ref-switch").forEach(function (sw) {
+  var tabs = [].slice.call(sw.querySelectorAll("[role=tab]"));
+  function pick(t) {
+    tabs.forEach(function (x) {
+      var on = x === t; x.setAttribute("aria-selected", on); x.tabIndex = on ? 0 : -1;
+      document.getElementById(x.getAttribute("aria-controls")).hidden = !on;
+    });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener("click", function () { pick(t); });
+    t.addEventListener("keydown", function (e) {
+      var d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+      if (d) { var n = tabs[(i + d + tabs.length) % tabs.length]; pick(n); n.focus(); e.preventDefault(); }
+    });
+  });
+  sw.hidden = false;
+  pick(tabs[0]);
+});
+</script>{% endmacro %}

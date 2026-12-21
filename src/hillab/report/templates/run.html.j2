@@ -1,13 +1,15 @@
-{% extends "base.html.j2" %}{% from "macros.html.j2" import trace_chart, status, strip, flaky %}
+{% extends "base.html.j2" %}{% from "macros.html.j2" import trace_chart, status, strip, flaky %}{% import "charts.html.j2" as viz %}
 {% block body %}
 <h1>Run <span class="mono">{{ run.run_id }}</span>{{ status(run.outcome) }}{% if run.trigger == 'import' %} <span class="chip">imported</span>{% endif %}</h1>
 <div class="card"><div class="counts">
-  {% for k in ['passed','failed','broken','skipped'] %}<div><b>{{ counts.get(k, 0) }}</b>{{ status(k) }}</div>{% endfor %}
+  {# a status at 0 stays labelled but takes no tape: nothing to look at there #}
+  {% for k in ['passed','failed','broken','skipped'] %}{% set n = counts.get(k, 0) %}<div><b{% if not n %} class="zero"{% endif %}>{{ n }}</b>{% if n %}{{ status(k) }}{% else %}<span class="tag t-zero">{{ glyph(k) }}{{ k }}</span>{% endif %}</div>{% endfor %}
   <div><b>{{ run.event }}</b><span class="muted">event · {{ run.trigger }}</span></div>
   <div><b class="mono">{{ (run.commit or '–')[:10] }}</b><span class="muted">{{ run.ref or '' }}</span></div>
   <div><b class="mono">{% if run.baseline_run %}<a href="{{ run.baseline_run }}.html">{{ run.baseline_run[-8:] }}</a>{% else %}–{% endif %}</b><span class="muted">baseline</span></div>
   {% if run.ci_url %}{% set ci = ci_parts(run.ci_url) %}<div><b class="mono"><a href="{{ run.ci_url }}" rel="noopener noreferrer" aria-label="{{ ci_label(run.ci_url) }}">{{ ci[0] }}</a></b><span class="muted">{{ ci[1] }}</span></div>{% endif %}
 </div>
+{% if charts.bar and charts.bar.parts %}<div class="run-bar">{{ viz.seg_bar(charts.bar, "Test jobs by status") }}</div>{% endif %}
 {% if built %}{% set p = built.prov %}<details class="built">
 <summary>Built and ran with{% if built.summary %}: <span class="mono">{{ built.summary|join(' · ') }}</span>{% endif %}</summary>
 <table class="facts">
@@ -48,6 +50,17 @@
 {% if traces %}<h2>Traces</h2>
 {% for c in traces %}<div class="card"><div>{{ status(c.status) }}{{ c.job }} · <span class="muted">{{ c.title }}</span></div>{{ trace_chart(c) }}</div>{% endfor %}{% endif %}
 
+{% if charts.durations %}{% set d = charts.durations %}<h2>Job durations</h2>
+<div class="card durations">
+  <p class="muted">{{ d.n }} test job{{ 's' if d.n != 1 }}, median {{ d.median }}, by final attempt.{% if charts.emulated %} {{ charts.emulated }} ran under emulation, so {{ 'its time is' if charts.emulated == 1 else 'their times are' }} not the board's.{% endif %}</p>
+  <div class="grid2">
+  {{ viz.histogram(d.chart, "Job durations in this run") }}
+  <table class="list slowest"><tr><th>Slowest</th><th class="num">Final attempt</th></tr>
+  {% for s in d.slowest %}<tr><td>{% if s.page %}<a href="{{ s.page }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}{% if s.emulated %} <span class="chip">emulated</span>{% endif %}</td><td class="num mono">{{ s.duration }}</td></tr>{% endfor %}</table>
+  </div>
+  <details><summary>Numbers</summary><table><tr><th>From</th><th>To</th><th class="num">Jobs</th></tr>{% for b in d.chart.bins %}<tr><td class="mono">{{ b['from'] }}</td><td class="mono">{{ b.to }}</td><td class="num">{{ b.n }}</td></tr>{% endfor %}</table></details>
+</div>{% endif %}
+
 <h2>Jobs</h2>
 <div class="card"><table>
 <tr><th>Job</th><th>Status</th><th>Where</th><th>History</th><th>Notes</th></tr>
@@ -60,4 +73,5 @@
 {% for d in j.diagnoses %}<span class="diag">{{ d }}</span>{% endfor %}{% if j.known %}<div><a href="{{ j.known.url }}">known issue: {{ j.known.note or j.known.key }}</a></div>{% endif %}{% if j.reason and j.status != 'passed' %}<div class="muted">{{ j.reason }}</div>{% endif %}</td>
 </tr>{% endfor %}
 </table></div>
+{{ viz.script() }}
 {% endblock %}

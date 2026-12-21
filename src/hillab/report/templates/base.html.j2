@@ -9,9 +9,9 @@
 </head>
 <body>
 <header class="site-header">
-  <a class="brand" href="{{ root }}index.html" aria-label="HIL Lab: runs"><img class="wordmark" src="{{ root }}assets/hillab-wordmark.svg" alt="HIL Lab"></a>
+  <a class="brand" href="{{ root }}index.html" aria-label="HIL Lab: overview"><img class="wordmark" src="{{ root }}assets/hillab-wordmark.svg" alt="HIL Lab"></a>
   <nav aria-label="Report">
-  {%- for key, href, label in [("runs", "index.html", "Runs"), ("tests", "tests.html", "Tests"), ("stations", "stations.html", "Stations"), ("equipment", "equipment.html", "Equipment"), ("timeline", "timeline.html", "Timeline"), ("trends", "trends.html", "Size trends")] if lab_pages or key not in ("stations", "equipment") %}
+  {%- for key, href, label in [("overview", "index.html", "Overview"), ("runs", "runs.html", "Runs"), ("tests", "tests.html", "Tests"), ("stations", "stations.html", "Stations"), ("equipment", "equipment.html", "Equipment"), ("timeline", "timeline.html", "Timeline"), ("trends", "trends.html", "Size trends")] if lab_pages or key not in ("stations", "equipment") %}
     <a href="{{ root }}{{ href }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
   {%- endfor %}
   </nav>

@@ -1,12 +1,117 @@
-{% extends "base.html.j2" %}{% from "macros.html.j2" import status %}
+{% extends "base.html.j2" %}{% from "macros.html.j2" import status, state, flaky, line_chart %}{% import "charts.html.j2" as viz %}
 {% block body %}
-<h1>Runs</h1>
-<div class="card"><table>
-<tr><th>Run</th><th>Outcome</th><th>Project</th><th>Event</th><th>Ref</th><th>Commit</th><th class="num">Jobs</th><th>Started</th></tr>
-{% for r in runs %}<tr>
-<td class="mono"><a href="runs/{{ r.run_id }}.html">{{ r.run_id }}</a></td><td>{{ status(r.outcome) }}{% if r.override %} <span class="chip">overridden</span>{% endif %}{% if r.trigger == 'import' %} <span class="chip">imported</span>{% endif %}</td>
-<td>{{ r.project }}</td><td>{{ r.event }}{% if r.ci_url %} <a class="ci" href="{{ r.ci_url }}" rel="noopener noreferrer" title="{{ ci_label(r.ci_url) }}">CI job</a>{% endif %}</td><td>{{ r.ref or '' }}</td><td class="mono">{{ (r.commit or '')[:10] }}</td>
-<td class="num">{{ r.jobs|length }}</td><td class="muted">{{ r.started_at or '' }}</td></tr>
-{% else %}<tr><td colspan="8" class="muted">No runs yet.</td></tr>{% endfor %}
+<h1>Overview</h1>
+{% set w = window %}
+{% if not w.runs %}
+<div class="card"><p>No runs yet. This page fills in after the first run.</p></div>
+{% else %}
+<p class="muted">The last {{ w.runs }} run{{ 's' if w.runs != 1 }}{% if w.from %}, {{ w.from }}{% if w.to != w.from %} to {{ w.to }}{% endif %}{% endif %}{% if w.imported %}, {{ w.imported }} of them imported from CI{% endif %}. Status counts include every test job.{% if w.emulated %} Durations, retries and flaky counts leave out the {{ w.emulated }} job{{ 's' if w.emulated != 1 }} that ran under emulation, as the test pages do.{% endif %}</p>
+
+{% set rows, more = latest %}
+<h2>Latest by branch</h2>
+<div class="card"><table class="latest">
+<tr><th>Project</th><th>Ref</th><th>Run</th><th>Outcome</th><th>Test jobs</th><th>Started</th></tr>
+{% for r in rows %}<tr>
+<td>{{ r.project or '' }}</td><td class="mono">{{ r.ref or '' }}{% if r.ref in watched %} <span class="chip">watched</span>{% endif %}</td>
+<td class="mono"><a href="runs/{{ r.run.run_id }}.html">{{ r.run.run_id[-8:] }}</a>{% if r.run.ci_url %} <a class="ci" href="{{ r.run.ci_url }}" rel="noopener noreferrer" title="{{ ci_label(r.run.ci_url) }}">CI job</a>{% endif %}</td>
+<td>{{ status(r.run.outcome) }}{% if r.run.trigger == 'import' %} <span class="chip">imported</span>{% endif %}</td>
+<td>{% if r.bar %}<div class="jobs-cell">{{ viz.seg_bar(r.bar, "Test jobs") }}<span class="muted">{% for s in ('failed', 'broken', 'passed', 'skipped') if r.counts[s] %}{{ r.counts[s] }} {{ s }}{{ ', ' if not loop.last }}{% endfor %}</span></div>{% else %}<span class="muted">none</span>{% endif %}</td>
+<td class="muted">{{ r.when }}</td></tr>{% endfor %}
 </table></div>
+{% if more %}<p class="muted">{{ more }} more project and branch pairs are on the <a href="runs.html">Runs</a> page.</p>{% endif %}
+
+<h2>Status</h2>
+<div class="grid2 overview">
+{% if newest %}{% set n = newest %}<div class="card">
+  <h3>Newest run</h3>
+  <p class="muted"><a class="mono" href="runs/{{ n.run.run_id }}.html">{{ n.run.run_id[-8:] }}</a>{% if n.ref %} · <span class="mono">{{ n.ref }}</span>{% endif %} · {{ n.when }} · {{ n.bar.total }} test job{{ 's' if n.bar.total != 1 }}</p>
+  {{ viz.seg_bar(n.bar, "Test jobs of the newest run") }}
+  {{ viz.legend(n.counts) }}
+</div>{% endif %}
+{% if trend %}<div class="card">
+  <h3>Status by run</h3>
+  {% if trend|length > 1 %}<div class="ref-switch" role="tablist" aria-label="Which runs" hidden>{% for g in trend %}<button type="button" role="tab" id="tab-{{ g.key }}" aria-controls="trend-{{ g.key }}">{{ 'Watched: ' if g.key == 'watched' }}{{ g.title }}</button>{% endfor %}</div>{% endif %}
+  {% for g in trend %}<div class="trend" id="trend-{{ g.key }}"{% if trend|length > 1 %} role="tabpanel" aria-labelledby="tab-{{ g.key }}"{% endif %}>
+    <p class="muted">{% if g.key == 'watched' %}Runs on {{ g.title }}{% else %}Runs on every other ref{% endif %}, oldest to newest. Each column is a run: select one to open it.</p>
+    {{ viz.columns(g.chart, "Test jobs by status per run, " ~ g.title) }}
+    {{ viz.legend() }}
+    <details><summary>Numbers</summary><table><tr><th>Run</th><th>Started</th><th>Ref</th>{% for s in ('failed', 'broken', 'passed', 'skipped') %}<th class="num">{{ s }}</th>{% endfor %}</tr>
+    {% for r in g.rows|reverse %}<tr><td class="mono"><a href="runs/{{ r.run_id }}.html">{{ r.run_id[-8:] }}</a></td><td class="muted">{{ r.when }}</td><td class="mono">{{ r.ref or '' }}</td>{% for s in ('failed', 'broken', 'passed', 'skipped') %}<td class="num">{{ r.counts[s] }}</td>{% endfor %}</tr>{% endfor %}
+    </table></details>
+  </div>{% endfor %}
+</div>{% endif %}
+</div>
+
+<h2>Failures by cause</h2>
+{% set c = causes %}
+{% if c.rows %}<div class="card"><table class="causes">
+<tr><th>Diagnosis</th><th class="num">Jobs</th><th class="num">Runs</th><th>Per run, oldest to newest</th><th>Known issue</th></tr>
+{% for r in c.rows %}<tr><td><span class="diag">{{ r.code }}</span></td><td class="num">{{ r.total }}</td><td class="num">{{ r.runs }}</td><td>{{ viz.mini(r.trend, r.code ~ " per run") }}</td><td>{% if r.known %}<a href="{{ r.known.url }}">{{ r.known.note or r.known.url }}</a>{% endif %}</td></tr>{% endfor %}
+</table>
+<details class="pad"><summary>Numbers per run</summary><table><tr><th>Run</th><th>Started</th>{% for r in c.rows %}<th class="num mono">{{ r.code }}</th>{% endfor %}</tr>
+{% for run in c.runs|reverse %}{% set i = c.runs|length - loop.index %}<tr><td class="mono"><a href="runs/{{ run.run_id }}.html">{{ run.run_id[-8:] }}</a></td><td class="muted">{{ run.when }}</td>{% for r in c.rows %}<td class="num">{{ r.counts[i] }}</td>{% endfor %}</tr>{% endfor %}
+</table>{% if c.more %}<p class="muted">Also: {% for m in c.more %}<span class="diag">{{ m.code }}</span> {{ m.total }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}</details>
+</div>
+<p class="muted">Every failed or broken job counts once per diagnosis code it carries, so a job with two codes shows up in both rows. All bars share one scale.</p>
+{% else %}<div class="card"><p>No job failed or broke in these runs.</p></div>{% endif %}
+
+<h2>Needs a look</h2>
+<div class="grid2 overview">
+<div class="card">
+  <h3>Newly failing</h3>
+  {% if newly_failing %}<table class="list"><tr><th>Test</th><th>Failed in</th><th>Passed in</th></tr>
+  {% for t in newly_failing %}<tr><td>{% if t.page %}<a href="{{ t.page }}">{{ t.label }}</a>{% else %}{{ t.label }}{% endif %}{% if t.project %}<div class="muted">{{ t.project }}</div>{% endif %}</td><td class="mono"><a href="runs/{{ t.run_id }}.html">{{ t.run_id[-8:] }}</a></td><td class="mono"><a href="runs/{{ t.passed_run }}.html">{{ t.passed_run[-8:] }}</a></td></tr>{% endfor %}
+  </table>{% else %}<p class="muted">No test failed in its newest run after passing in the one before.</p>{% endif %}
+</div>
+<div class="card">
+  <h3>Most flaky</h3>
+  {% if most_flaky %}<table class="list"><tr><th>Test</th><th class="num">Flaky</th><th>Latest</th></tr>
+  {% for t in most_flaky %}<tr><td>{% if t.page %}<a href="{{ t.page }}">{{ t.label }}</a>{% else %}{{ t.label }}{% endif %}{% if t.project %}<div class="muted">{{ t.project }}</div>{% endif %}</td><td class="num">{{ t.flaky }} of {{ t.decided }}{% if t.retried_pass %}<div class="muted">{{ t.retried_pass }} passed only on a retry</div>{% endif %}</td><td>{{ status(t.latest) }}</td></tr>{% endfor %}
+  </table><p class="muted">Flaky means it passed and failed on the same commit. Counted over native runs that passed or failed.</p>{% else %}<p class="muted">No test was flaky in these runs.</p>{% endif %}
+</div>
+{% if stations is not none %}<div class="card">
+  <h3>Stations</h3>
+  {% if stations %}<table class="list"><tr><th>Station</th><th>Went</th><th>Now</th></tr>
+  {% for s in stations %}<tr><td><a class="mono" href="{{ s.page }}">{{ s.id }}</a><div class="muted">last {{ s.when }}</div></td><td>{% if s.quarantined %}quarantined {{ s.quarantined }}×{% endif %}{% if s.quarantined and s.suspect %}, {% endif %}{% if s.suspect %}suspect {{ s.suspect }}×{% endif %}</td><td>{{ state(s.state) }}</td></tr>{% endfor %}
+  </table>{% else %}<p class="muted">No station went suspect or quarantined since {{ w.from }}.</p>{% endif %}
+</div>{% endif %}
+</div>
+
+<h2>Time</h2>
+<div class="grid2 overview">
+{% if newest and newest.durations %}{% set d = newest.durations %}<div class="card">
+  <h3>Job durations in the newest run</h3>
+  <p class="muted">{{ d.n }} job{{ 's' if d.n != 1 }}, median {{ d.median }}.</p>
+  {{ viz.histogram(d.chart, "Job durations in the newest run") }}
+  <table class="list slowest"><tr><th>Slowest</th><th class="num">Final attempt</th></tr>
+  {% for s in d.slowest %}<tr><td>{% if s.page %}<a href="{{ s.page }}">{{ s.label }}</a>{% else %}{{ s.label }}{% endif %}</td><td class="num mono">{{ s.duration }}</td></tr>{% endfor %}</table>
+  <details><summary>Numbers</summary><table><tr><th>From</th><th>To</th><th class="num">Jobs</th></tr>{% for b in d.chart.bins %}<tr><td class="mono">{{ b['from'] }}</td><td class="mono">{{ b.to }}</td><td class="num">{{ b.n }}</td></tr>{% endfor %}</table></details>
+</div>{% endif %}
+{% if timing %}<div class="card">
+  {% for t in timing %}<h3>{{ t.title }}</h3>{{ line_chart(t) }}{% endfor %}
+  <details><summary>Numbers</summary><table><tr><th>Run</th><th>Started</th><th class="num">Run time</th><th class="num">Median job</th><th class="num">Native jobs</th></tr>
+  {% for p in per_run|reverse %}<tr><td class="mono"><a href="runs/{{ p.run_id }}.html">{{ p.run_id[-8:] }}</a></td><td class="muted">{{ p.when }}</td><td class="num mono">{{ p.wall }}</td><td class="num mono">{{ p.median }}</td><td class="num">{{ p.jobs }}</td></tr>{% endfor %}
+  </table></details>
+</div>{% endif %}
+</div>
+
+{% if retries %}<h2>Retries and flaky jobs</h2>
+<div class="card">
+  <p class="muted">Per run, oldest to newest, on one scale. Native test jobs only.</p>
+  <table class="multiples">{% for r in retries %}<tr><th scope="row">{{ r.title }}</th><td class="num">{{ r.total }}</td><td>{{ viz.mini(r.chart, r.title ~ " per run") }}</td></tr>{% endfor %}</table>
+  <details><summary>Numbers</summary><table><tr><th>Run</th><th>Started</th><th class="num">Jobs</th><th class="num">Needed a retry</th><th class="num">Passed only on a retry</th><th class="num">Flaky</th></tr>
+  {% for p in per_run|reverse %}<tr><td class="mono"><a href="runs/{{ p.run_id }}.html">{{ p.run_id[-8:] }}</a></td><td class="muted">{{ p.when }}</td><td class="num">{{ p.jobs }}</td><td class="num">{{ p.retried }}</td><td class="num">{{ p.retried_pass }}</td><td class="num">{{ p.flaky }}</td></tr>{% endfor %}
+  </table></details>
+</div>{% endif %}
+
+{% if labels %}<h2>Failed and broken jobs by label</h2>
+<div class="grid2 overview">{% for l in labels %}<div class="card">
+  <h3>By {{ l.label }}</h3>
+  <table class="list labelled"><tr><th>{{ l.label|capitalize }}</th><th class="bar-col"><span class="visually-hidden">Bar</span></th><th class="num">failed</th><th class="num">broken</th></tr>
+  {% for r in l.rows %}<tr><td{% if r.value == 'not set' %} class="muted"{% endif %}>{{ r.value }}</td><td class="bar-col">{{ viz.hbar(r.bar, r.value ~ ": " ~ r.failed ~ " failed, " ~ r.broken ~ " broken") }}</td><td class="num">{{ r.failed }}</td><td class="num">{{ r.broken }}</td></tr>{% endfor %}
+  </table>
+  {{ viz.legend(statuses=("failed", "broken")) }}
+</div>{% endfor %}</div>{% endif %}
+{% endif %}
+{{ viz.script() }}
 {% endblock %}

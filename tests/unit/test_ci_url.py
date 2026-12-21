@@ -198,8 +198,9 @@ def test_the_report_shows_the_link_and_what_the_run_was_built_with(home, tmp_pat
     assert "Frozen, 2 lines" in page
     # the card is folded under the counts: the gates come after it, the jobs further down
     assert page.index('class="built"') < page.index("<h2>Gates</h2>") < page.index("<h2>Jobs")
-    index = (out / "index.html").read_text()
-    assert ">CI job</a>" in index and 'title="ci.test"' in index
+    for name in ("runs.html", "index.html"):  # the runs list, and the overview's latest runs
+        listed = (out / name).read_text()
+        assert ">CI job</a>" in listed and 'title="ci.test"' in listed
 
 
 def test_a_run_with_no_provenance_or_ci_job_shows_neither(home, tmp_path):
