@@ -2,7 +2,8 @@
 
 The coordinator serves a live dashboard at `/ui`. It shows the lab, the queue, recent runs and
 each station, and updates as things change. From it you can drain, undrain and requalify a
-station, cancel a run, and approve a fork's pull request so its hardware jobs run. The dashboard is the lab's live view, and the
+station, cancel a run, approve a fork's pull request so its hardware jobs run, publish a run the
+lab blocked as passed, and run a failed job again. The dashboard is the lab's live view, and the
 [static report](operating.md#the-report) is the record of what ran.
 
 ## Open it
@@ -22,7 +23,8 @@ Log in in one of two ways:
 
 The dashboard shows only what your credential may read and offers only the actions it may take.
 It asks `GET /me` to find out. A `read` token sees the lab and runs, `lab` adds the station
-actions and approving, and `submit` adds cancelling runs. A token restricted to some labs or projects sees and
+actions, approving, publishing a lab-blocked run and running a job again, and `submit` adds
+cancelling runs. A token restricted to some labs or projects sees and
 acts on those only.
 
 ## The pages
@@ -75,6 +77,12 @@ The console log opens first, scrolled to its end. A long log shows its last 2,00
 "Show all". A file that isn't text, such as a capture, is offered as a download. The page fetches
 each file with your credential and shows it as text, so nothing a test wrote runs in the page.
 The Queue page opens a running run's jobs the same way once each has finished.
+
+A job that failed, broke or is flaky offers **Run again**: the coordinator rebuilds its commit,
+runs it on the same station, and compares the outcome, toolchain and environment with the first
+run, as `hil repro` does. A run that ended `failed` or `incomplete` offers **Publish as passed**,
+with a reason: the coordinator does it only when every failure was the lab's, and puts your name
+and reason on the run, which then carries an "overridden" tag.
 
 A run from a fork's pull request waits for a maintainer before its hardware jobs run (see
 [approving fork code](security.md#approving-fork-code)). Its row says "awaiting approval" and offers **Approve**:
@@ -133,6 +141,8 @@ Each action asks for confirmation in its row and then calls the same API the CLI
 | Drain, undrain or requalify equipment | `POST /equipment/{id}/drain`, `/undrain`, `/requalify` | `hil lab drain`, `undrain`, `requalify` with the equipment's id |
 | Cancel a run | `POST /runs/{id}/cancel` | none |
 | Approve a fork's commit | `POST /approvals` | `hil approve <sha>` |
+| Publish a lab-blocked run as passed (with a reason) | `POST /runs/{id}/override` | `hil override` |
+| Run a job again on the same station | `POST /jobs/{id}/repro` | `hil repro` |
 
 A station on hold can't be requalified on its own: requalify the equipment it waits on. That
 runs the equipment's check, then a canary on one station per hub port behind it.

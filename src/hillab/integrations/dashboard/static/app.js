@@ -430,6 +430,8 @@ const DO = {
   undrain: "Put it back in use.",
   requalify: "Run its canary several times in a row. If every run passes it goes back into use; if one fails it is quarantined.",
   cancel: "Stop this run. Queued: it leaves the queue. Running: its jobs stop and their stations run their canaries.",
+  override: "Publish this run as passed, with your name and reason on it. Only when every failure was the lab's: the coordinator refuses it otherwise.",
+  repro: "Rebuild this commit and run the job again on the same station, then compare the outcome, toolchain and environment with this one.",
   approve: "Let this commit's hardware jobs run. It comes from a fork's pull request: approve it only after you've read the change.",
 };
 function confirmInline(cell, question, yes, danger, withReason, run, no) {
@@ -499,6 +501,42 @@ function runActions(runId, project) {
   const run = (state.runs || []).find((r) => r.id === runId);
   if (run && run.outcome === "awaiting_approval" && run.commit && may("approve", {})) cell.append(approveButton(cell, run));
   if (!run || LIVE_OUTCOMES.has(run.outcome)) cell.append(cancelButton(cell, runId, project));
+  if (run && (run.outcome === "incomplete" || run.outcome === "failed") && !overrideOf(run) && may("override", {})) cell.append(overrideButton(cell, run));
+  return cell;
+}
+// The index keeps a run's override as JSON text; a record has it as an object
+function overrideOf(run) {
+  if (!run.override) return null;
+  if (typeof run.override !== "string") return run.override;
+  try { return JSON.parse(run.override); } catch (e) { return { reason: run.override }; }
+}
+// A run the lab blocked (decision 0040, section 6): published as passed, with who and why
+function overrideButton(cell, run) {
+  const b = h("button", { class: "btn btn-small btn-secondary", type: "button" }, "Publish as passed");
+  b.dataset.tip = DO.override;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    confirmInline(cell, "Publish this run as passed? Only if every failure was the lab's.", "Publish", false, true, (why) => {
+      if (!why) { toast("Say why: the reason goes on the run.", true); return; }
+      act(b, "POST", "/runs/" + encodeURIComponent(run.id) + "/override", { reason: why }, () => run.id + ": published as passed");
+    }, "Keep it blocked");
+  });
+  return b;
+}
+// Run a job again (decision 0040, section 7): the same station, as hil repro does
+const REPRO_FOR = new Set(["failed", "broken"]);
+function reproCell(j) {
+  const cell = h("td", { class: "actions" });
+  if (!j.run_id || !(REPRO_FOR.has(j.status) || j.flaky) || !may("rerun", {})) return cell;
+  const b = h("button", { class: "btn btn-small btn-secondary", type: "button" }, "Run again");
+  b.dataset.tip = DO.repro;
+  b.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const where = j.station_id ? h("span", {}, " on ", h("span", { class: "mono" }, short(j.station_id))) : null;
+    confirmInline(cell, h("span", {}, "Rebuild this commit and run the job again", where, "? The result is compared with this one."), "Run again", false, false,
+      () => act(b, "POST", "/jobs/" + encodeURIComponent(j.id) + "/repro", {}, (r) => (j.key || j.id) + ": running again as " + r.run_id), "Back");
+  });
+  cell.append(b);
   return cell;
 }
 function cancelButton(cell, runId, project) {
@@ -1014,8 +1052,9 @@ function jobRows(jobs, runId) {
       h("td", {}, tag(status), ...jobNotes(j)),
       h("td", { class: "mono small" }, j.station || j.station_id || j.agent || ""),
       h("td", { class: "num" }, j.attempt ?? j.attempts ?? ""),
-      h("td", { class: "small muted" }, j.reason || j.detail || j.retry || "")));
-    if (open) out.push(h("tr", { class: "evidence-row" }, h("td", { colspan: 5 }, evidenceView(runId, key))));
+      h("td", { class: "small muted" }, j.reason || j.detail || j.retry || ""),
+      j.run_id ? reproCell(j) : null));
+    if (open) out.push(h("tr", { class: "evidence-row" }, h("td", { colspan: j.run_id ? 6 : 5 }, evidenceView(runId, key))));
   }
   return out;
 }
@@ -1183,7 +1222,8 @@ function renderRuns() {
     const open = state.open.has(r.id);
     const tr = h("tr", { class: open ? "sel" : null, tabindex: 0, "aria-expanded": open ? "true" : "false" },
       h("td", {}, runLink(r.id)),
-      h("td", {}, tag(r.outcome || "unknown")),
+      h("td", {}, tag(r.outcome || "unknown"), overrideOf(r) ? h("span", { class: "tag t-plain",
+        title: "Published as passed by " + (overrideOf(r).by || "someone") + ": " + (overrideOf(r).reason || "") }, "overridden") : null),
       h("td", {}, r.project || ""),
       h("td", { class: "mono small" }, (r.ref || "") + (r.commit ? "@" + r.commit.slice(0, 10) : "")),
       h("td", { class: "small" }, r.event || ""),
@@ -1201,7 +1241,7 @@ function renderRuns() {
       const jobs = state.runJobs[r.id];
       const inner = !jobs ? h("p", { class: "empty" }, "Loading…")
         : jobs.error ? h("p", { class: "empty" }, jobs.error)
-        : table(JOB_HEAD, jobRows(jobs, r.id), "No jobs recorded yet.");
+        : table([...JOB_HEAD, ""], jobRows(jobs, r.id), "No jobs recorded yet.");
       rows.push(h("tr", { class: "detail" }, h("td", { colspan: 7 }, inner)));
     }
   }
