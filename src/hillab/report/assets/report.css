@@ -174,3 +174,121 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
   h1 { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------------------------------------------------------------- Tests page (tests.html)
+   A tree of project, plan and test in <details>, then a row per variant and target. Every
+   level shares one column grid, so status, history and pass rate line up down the page; only
+   the name column indents. Filters are ink-outlined toggles that turn aisle yellow when on
+   (selection, never a status); the grouping is a pair of page tabs. */
+.tt { --tt-cols: minmax(15rem, 1.4fr) 7.5rem 15rem 4.5rem minmax(9rem, 1fr); --tt-step: var(--space-lg);
+  padding: 0; overflow: visible; }
+.tt-head, .tt summary, .tt-r { display: grid; grid-template-columns: var(--tt-cols); gap: 0 var(--space-lg); align-items: center;
+  padding: var(--space-sm) var(--space-lg); }
+.tt-head { font: 700 13px/1.3 var(--font-text); border-bottom: var(--outline) solid var(--ink); }
+.tt-head .num, .tt-rate { text-align: right; }
+.tt details > summary { list-style: none; cursor: pointer; color: var(--ink); font: var(--text-body); margin: 0; border-top: var(--hairline) solid var(--rule); }
+.tt details > summary::-webkit-details-marker { display: none; }
+.tt summary:hover { background: var(--aisle-soft); }
+.tt-name { display: flex; align-items: center; gap: var(--space-sm); min-width: 0; overflow-wrap: anywhere; }
+.tt-name::before { content: ""; flex: none; width: 7px; height: 7px; margin: 0 3px 3px 1px; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: rotate(-45deg); }
+.tt details[open] > summary > .tt-name::before { transform: rotate(45deg); margin-bottom: 5px; }
+.tt-tally { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; }
+.tt-tally .c { padding: 1px 7px 1px 5px; }
+.tt-tally .c b { font-weight: 700; }
+.tt-tally .c.zero { background: transparent; border-color: transparent; color: var(--ink-muted); padding-left: 0; font-weight: 400; }
+.tt-tally .c.zero svg, .tt-tally .c.zero b { display: none; }
+.tt-tally .c.zero::before { content: "0"; }
+/* the levels: a project in Title type under an ink rule, a plan, a test in mono */
+.tt .tt-p > summary { font: var(--text-title); font-stretch: var(--display-stretch); border-top: var(--outline) solid var(--ink); padding-top: var(--space-md); padding-bottom: var(--space-md); }
+.tt > .tt-head + .tt-p > summary { border-top: 0; }
+.tt-l > summary .tt-name { padding-left: var(--tt-step); font: var(--text-label); }
+.tt-l > summary .mono { font: 700 13px/1.45 var(--font-mono); }
+.tt-t > summary .tt-name { padding-left: calc(2 * var(--tt-step)); }
+.tt-t > summary .tt-name.mono { font: var(--text-mono); }
+.tt-rows { list-style: none; margin: 0; padding: 0; }
+.tt-r { border-top: var(--hairline) solid var(--rule); padding-top: 6px; padding-bottom: 6px; }
+.tt-r:hover { background: var(--aisle-soft); }
+.tt-r .tag { margin: 0; justify-self: start; }
+.tt-n { padding-left: calc(3 * var(--tt-step) + 15px); min-width: 0; overflow-wrap: anywhere; }
+.tt-at { color: var(--ink-muted); }
+.tt-ctx { display: none; color: var(--ink-muted); }
+.tt-by-target .tt-ctx { display: inline; }
+.tt-by-target .tt-at { display: none; }  /* the group already names the board */
+.tt-by-target .tt-n { padding-left: 15px; }
+.tt-rate { font: var(--text-mono); }
+.tt-notes { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; }
+/* the history strip, compact: a cell per run with no link of its own (the row links the test's
+   page, whose strip has one per run) */
+.tt-strip { display: flex; gap: 2px; }
+.tt-strip i { width: 10px; height: 16px; flex: none; background: var(--tape-neutral); }
+.tt-strip .p { background: var(--tape-passed); } .tt-strip .f { background: var(--tape-failed); }
+.tt-strip .b { background: var(--tape-broken); } .tt-strip .e { background: var(--tape-error); }
+.tt-strip .i, .tt-strip .u { background: var(--surface); box-shadow: inset 0 0 0 2px var(--tape-broken); }
+.tt-strip .q, .tt-strip .r { background: var(--surface); box-shadow: inset 0 0 0 2px var(--tape-neutral); }
+/* totals and the filters */
+.tt-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-md); max-width: none; color: var(--ink-muted); }
+.tt-sum .tt-tally .c.zero { color: var(--ink-muted); }
+.tt-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-md) var(--space-xl); margin: var(--space-lg) 0; }
+.tt-bar .tt-show { order: 1; flex-basis: 100%; }
+.tt-bar .tt-by { margin-left: auto; }
+.tt-field { display: grid; gap: var(--space-xs); font: var(--text-label); }
+.tt-chips, .tt-tabs { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.tt-chip, .tt-clear { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 var(--space-md) 0 10px; font: 700 14px/1 var(--font-text);
+  color: var(--ink); background: var(--surface); border: var(--outline) solid var(--ink); border-radius: 0; cursor: pointer;
+  transition: background-color var(--dur-state) var(--ease-out), color var(--dur-state) var(--ease-out); }
+.tt-chip .n { font: var(--text-mono); color: var(--ink-muted); }
+.tt-chip[data-chip="failed"] svg, .tt-chip[data-chip="flaky"] svg { color: var(--text-failed); }
+.tt-chip[data-chip="broken"] svg { color: var(--text-broken); }
+.tt-chip[data-chip="passed"] svg { color: var(--text-passed); }
+.tt-chip[data-chip="skipped"] svg { color: var(--text-neutral); }
+.tt-chip:hover, .tt-clear:hover { background: var(--aisle-soft); }
+.tt-chip[aria-pressed="true"] { background: var(--aisle); color: var(--on-aisle); border-color: var(--on-aisle); }
+.tt-chip[aria-pressed="true"] svg, .tt-chip[aria-pressed="true"] .n { color: var(--on-aisle); }
+.tt-clear { padding: 0 var(--space-md); }
+.tt-input { font: var(--text-body); color: var(--ink); background: var(--surface); border: var(--outline) solid var(--ink); border-radius: var(--radius-sm);
+  height: 38px; padding: 0 var(--space-md); min-width: 15rem; }
+.tt-input::placeholder { color: var(--ink-muted); }
+.tt-input:focus-visible { box-shadow: var(--focus-ring); }
+.tt-sel { position: relative; display: block; }
+.tt-sel select { appearance: none; width: 100%; min-width: 11rem; padding-right: 36px; cursor: pointer; }
+.tt-sel::after { content: ""; position: absolute; right: 14px; top: 13px; width: 7px; height: 7px; border: solid var(--ink); border-width: 0 2px 2px 0;
+  transform: rotate(45deg); pointer-events: none; }
+/* page tabs: muted ink over a rule baseline, the current one ink with a tape underline */
+.tt-tabs { gap: 0; box-shadow: inset 0 calc(-1 * var(--outline)) 0 var(--rule); }
+.tt-tab { height: 38px; padding: 8px var(--space-lg) 6px; font: 700 14px/1 var(--font-text); color: var(--ink-muted); background: transparent;
+  border: 0; border-bottom: var(--tape) solid transparent; cursor: pointer; }
+.tt-tab:hover { color: var(--ink); border-bottom-color: var(--rule); }
+.tt-tab[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.tt-showing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); font: var(--text-label); }
+.tt-showing[hidden], .tt-none[hidden], .tt[hidden], .tt-bar[hidden], .tt-r[hidden], .tt details[hidden] { display: none; }
+.tt-none { padding: var(--space-xl) 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md); }
+@media (max-width: 1000px) {
+  .tt { --tt-cols: minmax(12rem, 1fr) 7.5rem 15rem 4rem; }
+  .tt-notes { grid-column: 1 / -1; padding-left: calc(3 * var(--tt-step) + 15px); }
+  .tt-notes:empty { display: none; }
+  .tt-head span:last-child { display: none; }
+}
+@media (max-width: 640px) {
+  /* each row: its name, then latest, pass rate and the strip, then its notes */
+  .tt { --tt-step: var(--space-md); }
+  .tt-head { display: none; }
+  .tt summary, .tt-r { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); padding: var(--space-sm) var(--space-md); }
+  .tt-name, .tt-n { flex: 1 0 100%; }
+  .tt-tally { padding-left: calc(var(--tt-step) + 15px); }
+  .tt-l > summary .tt-tally { padding-left: calc(2 * var(--tt-step) + 15px); }
+  .tt-t > summary .tt-tally, .tt-r > :not(.tt-n) { margin-left: 0; }
+  .tt-t > summary .tt-tally { padding-left: calc(3 * var(--tt-step) + 15px); }
+  .tt-r > .tag { margin-left: calc(3 * var(--tt-step) + 15px); }
+  .tt-by-target .tt-r > .tag { margin-left: 15px; }
+  .tt-notes { flex: 1 0 100%; }
+  .tt-chips { gap: var(--space-xs); }
+  .tt-bar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-md); }
+  .tt-bar > .tt-field { min-width: 0; }
+  .tt-bar > .tt-field:first-child, .tt-bar .tt-show, .tt-bar .tt-by { grid-column: 1 / -1; }
+  .tt-bar .tt-by { margin-left: 0; order: 2; }
+  .tt-input, .tt-sel select { width: 100%; min-width: 0; }
+}
+@media (max-width: 640px) {
+  .tt summary .c.zero { display: none; }  /* a phone keeps a group's counts to one line */
+}

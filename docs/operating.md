@@ -179,12 +179,17 @@ after every run. You can also run `hil report` yourself. It has these pages:
   from a CI job links back to that job. Under the counts, a folded "Built and ran with" section
   lists the commit, toolchain, SDK environments, tools, west manifest, and the stations and
   agents the run used.
-* Tests: one page per test, variant, target and project, over the last `report.history` runs.
-  Each shows the pass rate, first-try passes, retries and lab (`broken`) results, each
-  station's share and median duration, charts of the duration and of each measurement, and a
-  table with one row per run (when, commit, event, the station of every attempt, diagnoses,
-  measurement values, result). The project comes from the repo (`repos:`), so two repos whose
-  plans share a name get separate pages.
+* Tests: every test series in one list, grouped by project, plan and test, with a row per variant
+  and target. A row shows the latest result, the history, the pass rate, whether the series is
+  flaky, muted or imported, and its `owner` and `severity` labels. Each group counts its rows by
+  result (`failed`, `broken`, `passed`, `skipped`), with failing and broken rows first. You can
+  filter by result, flaky, muted, owner and severity, search by name, or group by target to see
+  what's wrong on one board. The filters go into the page's URL, so a link opens the same view. A
+  series also has a page of its own, over the last `report.history` runs, with the pass rate,
+  first-try passes, retries and lab (`broken`) results, each station's share and median duration,
+  charts of the duration and of each measurement, and a table with one row per run (when, commit,
+  event, the station of every attempt, diagnoses, measurement values, result). The project comes
+  from the repo (`repos:`), so two repos whose plans share a name get separate pages.
 * Stations: state, health and events per station.
 * Timeline: which station ran what and when, over the week up to the newest attempt. Each
   attempt is a bar coloured by its result, with extra lanes for builds and for host or emulated

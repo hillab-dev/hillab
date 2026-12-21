@@ -38,6 +38,7 @@ from hillab.report.summary import (
 )
 from hillab.report.summary import categories as run_categories
 from hillab.report.summary import sizes as run_sizes
+from hillab.report.tests_page import TestsPage
 from hillab.report.trace import traces
 from hillab.sched.state import SchedState
 from hillab.secrets.redact import Redactor
@@ -633,7 +634,7 @@ class ReportBuilder:
         """A page per test series: (project, test, variant, target), the project being the
         policy project of the runs' repo (decision 0017, section 4.2)."""
         pages: dict[tuple[Any, ...], str] = {}
-        rows = []
+        listing = TestsPage(self.tree)
         tests = sorted(
             {
                 k["test_id"]
@@ -656,9 +657,8 @@ class ReportBuilder:
                 page, row = self.build_test(ident, series)
                 key = (series["project"], "test", ident, series["variant"], series["target"])
                 pages[key] = page
-                rows.append(row)
-        rows.sort(key=lambda r: (r["latest"] == "passed", r["label"], r["project"] or ""))
-        self.write("tests.html", "tests.html.j2", title="Tests", tests=rows)
+                listing.add(ident, series, page, row["labels"])
+        self.write("tests.html", "tests.html.j2", title="Tests", **listing.context(_glyphs()))
         return pages
 
     def build_test(self, ident: str, series: dict[str, Any]) -> tuple[str, dict[str, Any]]:
@@ -759,6 +759,7 @@ class ReportBuilder:
             "history": hist,
             "flaky": bool(flaky),
             "owner": (latest.labels.get("owner") if latest else None),
+            "labels": latest.labels if latest else {},
         }
 
     def build_stations(self) -> None:
