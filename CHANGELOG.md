@@ -6,6 +6,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Added
 
+- `hillab submit` in a GitLab CI job takes the repo, ref and commit from GitLab's variables
+  (`CI_PROJECT_URL`, `CI_COMMIT_TAG` or `CI_COMMIT_BRANCH`, `CI_COMMIT_SHA`; a merge request's
+  head ref and commit in a merge request pipeline), like it does in GitHub Actions. Before, it
+  read the job's checkout, whose `origin` URL carries the job's token.
+- A GitLab CI example, `examples/ci/gitlab-ci.yml`, and a test that every example plan passes
+  `hillab check` and every CI example parses.
 - Service files for an agent or a worker, in `deploy/agent/`: a systemd user unit template
   (`hillab@agent`, `hillab@worker`), a launchd plist with its `run-hillab.sh`, and a Windows
   scheduled task (`run-hillab.cmd`, `install-task.ps1`). All three read one environment file

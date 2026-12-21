@@ -98,9 +98,29 @@ def _git(cwd: Path, *args: str) -> str | None:
     return out.stdout.strip() or None if out.returncode == 0 else None
 
 
+def _gitlab_ref(env: Mapping[str, str]) -> str | None:
+    """A GitLab CI job's ref: its tag, its merge request's head, or its branch."""
+    if env.get("CI_COMMIT_TAG"):
+        return f"refs/tags/{env['CI_COMMIT_TAG']}"
+    if env.get("CI_MERGE_REQUEST_IID"):
+        return f"refs/merge-requests/{env['CI_MERGE_REQUEST_IID']}/head"
+    if env.get("CI_COMMIT_BRANCH"):
+        return f"refs/heads/{env['CI_COMMIT_BRANCH']}"
+    return None
+
+
 def source_defaults(env: Mapping[str, str], cwd: Path) -> dict[str, str | None]:
-    """The repo, ref and commit to submit: a GitHub Actions job's (``GITHUB_*``) when present,
-    else the git checkout in ``cwd``."""
+    """The repo, ref and commit to submit: a GitHub Actions job's (``GITHUB_*``) or a GitLab CI
+    job's (``CI_*``) when present, else the git checkout in ``cwd``. A GitLab job's checkout is
+    a detached HEAD whose origin URL carries the job's token, so its own variables come first."""
+    if env.get("GITLAB_CI") and env.get("CI_PROJECT_URL"):
+        return {
+            "repo": env["CI_PROJECT_URL"],
+            "ref": _gitlab_ref(env),
+            # a merged-results pipeline's CI_COMMIT_SHA is a merge commit the repo doesn't
+            # hold; the merge request's own head is
+            "commit": env.get("CI_MERGE_REQUEST_SOURCE_BRANCH_SHA") or env.get("CI_COMMIT_SHA"),
+        }
     if env.get("GITHUB_REPOSITORY"):
         server = (env.get("GITHUB_SERVER_URL") or "https://github.com").rstrip("/")
         return {
@@ -224,7 +244,7 @@ def submit(
     elif not (src["repo"] and _same_repo(repo, src["repo"])):
         src = {"repo": None, "ref": None, "commit": None}  # another repo: nothing to default from
     if not repo:
-        finish(ERROR, "give --repo (no GitHub Actions environment and no git origin here)")
+        finish(ERROR, "give --repo (no GitHub Actions or GitLab CI environment, no git origin)")
     if commit is None and ref is None:
         ref, commit = src["ref"], src["commit"]
     out.update(repo=repo, ref=ref, commit=commit)

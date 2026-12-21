@@ -151,7 +151,7 @@ Label: **Level**. I found no other term on the site ("stage", "step" and "milest
    - [ ] Sizing guidance: CPU, RAM, disk and PostgreSQL by stations and runs per day
    - [ ] Test agents and workers through `https://` (Caddy), including WebSocket upgrade and timeouts
    - [ ] Measure console timing and `link_jitter` over a real WAN
-   - [ ] A GitLab CI example in `examples/ci/`, and a CI check that the examples parse
+   - [x] A GitLab CI example in `examples/ci/`, and a CI check that the examples parse
    - [ ] Generate image tags from the release (they went stale: 0.16, 0.17)
 
 7. **Enforce what the docs promise** (Levels 3, 4)

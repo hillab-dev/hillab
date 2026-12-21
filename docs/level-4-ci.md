@@ -224,24 +224,20 @@ How CI gets to the coordinator is the main decision.
 
 === "GitLab CI"
 
-    There is no GitLab example file in the repository, only snippets in
-    [running from your CI](ci-submit.md#other-ci-systems) and
-    [test results in your CI](ci-submit.md#test-results-in-your-ci). This job is built from
-    them and nobody has run it. Not yet verified.
+    Copy
+    [`examples/ci/gitlab-ci.yml`](https://github.com/hillab-dev/hillab/blob/main/examples/ci/gitlab-ci.yml)
+    into `.gitlab-ci.yml`, then add `HILLAB_URL` and a masked `HILLAB_TOKEN` as CI/CD
+    variables. The job needs no checkout, and it uploads the results as a JUnit report.
 
-    ```yaml
-    hil:
-      script:
-        - uvx hillab submit --url "$HILLAB_URL" --timeout 60m --junit results/hil.xml
-      artifacts:
-        when: always
-        reports:
-          junit: results/hil.xml
+    ```yaml title="examples/ci/gitlab-ci.yml"
+    --8<-- "examples/ci/gitlab-ci.yml"
     ```
 
-    The job needs a git checkout (GitLab gives it one), uv or Python, and `HILLAB_TOKEN` as a
-    masked CI variable. Outside GitHub Actions, `hil submit` takes the repo from `origin`,
-    the ref from the current branch and the commit from `HEAD`.
+    With 0.18.1, the job passes the repo, branch and commit as flags from GitLab's variables;
+    later releases read those variables by themselves. Not yet verified on GitLab itself: the
+    command ran in the same image with GitLab's variables set by hand, against a real
+    coordinator, and the run passed. [Running from your CI](ci-submit.md#gitlab-ci) has the
+    details.
 
 !!! warning "Don't run this on fork pull requests"
     Use the workflow on pushes to your own branches. Fork PRs don't get your token, and a
