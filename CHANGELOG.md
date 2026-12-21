@@ -124,6 +124,7 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A passing gate with one job says "1 job passed", not "1 jobs passed".
 - A sandboxed worker (`--sandbox podman` or `docker`) whose engine fails `info` no longer
   says the engine "runs as root". It says that `info` failed, with the engine's exit code and
   the first lines of its error (`sandbox_engine_failed`). On Linux, when the error points at user namespaces (rootless
