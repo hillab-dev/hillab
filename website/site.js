@@ -20,7 +20,7 @@
       const retried = d.r
         ? `<span class="tag t-retried">${glyph("retried")}retried</span>`
         : "";
-      const extra = d.x ? `<span>${esc(d.x)}</span>` : "";
+      const extra = d.x ? `<span class="why-line">${esc(d.x)}</span>` : "";
       return (
         `<span class="tag t-${d.s}">${glyph(d.s)}${d.s}</span>${retried}` +
         `<span class="mono">${esc(d.t)}</span>` +
@@ -88,6 +88,27 @@
 
     select(items.find((li) => li.dataset.sel) || items[items.length - 1], false);
     syncStep();
+
+    // Some attempts have a reason under them and some don't. Reserve the tallest one's height
+    // so the page below stays put. Measured in a hidden copy: the readout is a live region.
+    const reserve = () => {
+      const probe = readout.cloneNode(false);
+      probe.removeAttribute("id");
+      probe.removeAttribute("aria-live");
+      probe.setAttribute("aria-hidden", "true");
+      probe.style.cssText = `position:absolute;visibility:hidden;min-height:0;width:${readout.getBoundingClientRect().width}px`;
+      readout.after(probe);
+      let tallest = 0;
+      for (const li of items) {
+        probe.innerHTML = describe(li);
+        tallest = Math.max(tallest, probe.getBoundingClientRect().height);
+      }
+      probe.remove();
+      readout.style.minHeight = `${Math.ceil(tallest)}px`;
+    };
+    reserve();
+    document.fonts?.ready.then(reserve);
+    window.addEventListener("resize", reserve);
   }
 
   // Platform tabs. Each has a link of its own (/#esp-idf), so a page can point at one platform.

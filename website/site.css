@@ -98,8 +98,10 @@ h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 
   font: 700 14px/1 var(--font-text); cursor: pointer; transition: background var(--dur-state) var(--ease-out), color var(--dur-state) var(--ease-out); }
 .step-btn:hover { background: var(--aisle); color: var(--on-aisle); border-color: var(--on-aisle); }
 .step-btn:disabled { background: transparent; color: var(--text-neutral); border-style: dashed; border-color: var(--tape-neutral); cursor: not-allowed; }
-.readout { min-height: 1.6em; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-md); font-size: 15px; }
+/* site.js sets min-height to the tallest attempt's, so choosing one never moves the page */
+.readout { flex: 1; min-width: 0; min-height: 1.6em; margin: 0; display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 4px var(--space-md); font-size: 15px; }
 .readout:empty { display: none; }
+.readout .why-line { flex-basis: 100%; }
 .readout .mono { font-size: 13.5px; }
 
 /* Status zones (DESIGN.md: the signature). The legend is a tape tab flush with the corner. */
@@ -223,7 +225,7 @@ tbody tr:hover { background: var(--aisle-soft); }
   .install code { padding: 0 var(--space-md); font-size: 13px; }
   .actions .btn { flex: 1 0 100%; justify-content: center; }
   .install { width: 100%; }
-  .readout-row { flex-direction: column; align-items: flex-start; }
+  .readout-row { flex-direction: column; align-items: stretch; }
   .tabs button { flex: 1; padding: 0 var(--space-sm); }
   .step { width: 100%; }
   .step-btn { flex: 1; justify-content: center; height: 44px; }
