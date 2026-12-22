@@ -127,7 +127,8 @@
       <p class="say">The board was healthy, but the firmware hit an assertion, so the run is red. The report shows the failure message and the end of the console log.</p>
     </section>
   </div>
-  <div class="wrap"><p class="payoff">When a run is red, it’s your code.</p></div>
+  <div class="wrap"><p class="payoff">When a run is red, it’s your code.</p>
+    <p class="proof">We tested this on our own bench by cutting power, pulling cables and dropping the network in the middle of tests. HIL Lab reported every one as <code>broken</code>, never <code>failed</code>.</p></div>
 </section>
 
 <section class="part" aria-labelledby="platforms">
@@ -251,8 +252,8 @@ tests:
       </div>
       <div>
         <dt>Dev kits or your own hardware</dt>
-        <dd>Use off-the-shelf boards and instruments, or write a Python driver for your product and test fixtures.</dd>
-        <dd class="detail"><a href="docs/writing-drivers/">Writing drivers</a></dd>
+        <dd>Use off-the-shelf boards and instruments, or your own product and test fixtures. You can write a driver for anything that isn’t supported yet.</dd>
+        <dd class="detail"><a href="docs/platform-support/">What’s supported</a> <a href="#extend">Adding your own</a></dd>
       </div>
       <div>
         <dt>Fork pull requests wait</dt>
@@ -263,38 +264,43 @@ tests:
   </div>
 </section>
 
-<section class="part" aria-labelledby="bench">
-  <div class="wrap bench">
-    <div>
-      <h2 id="bench">Tested on a reference bench</h2>
-      <p>We cut power, pulled cables and dropped the network in the middle of tests. HIL Lab reported every one as <code>broken</code>, never <code>failed</code>. We also ran a 100-run soak across two labs.</p>
-      <div class="table">
-        <table>
-          <thead><tr><th scope="col">Board</th><th scope="col">Software</th></tr></thead>
-          <tbody>
-            <tr><td>nRF52840 DK</td><td>Zephyr</td></tr>
-            <tr><td>nRF5340 DK</td><td>Zephyr</td></tr>
-            <tr><td>ESP32-C3</td><td>ESP-IDF</td></tr>
-            <tr><td>FRDM-MCXA153</td><td>Zephyr</td></tr>
-            <tr><td>FRDM-IMX93</td><td>Linux (Yocto)</td></tr>
-          </tbody>
-        </table>
+<section class="part" aria-labelledby="extend">
+  <div class="wrap">
+    <div class="split">
+      <div class="split-text">
+        <h2 id="extend">A framework you can build&nbsp;on</h2>
+        <p>If HIL Lab doesn’t support your relay board, test tool or build system, you can add it from your own Python package. You don’t need a fork: HIL Lab’s own drivers, runners and build systems are registered the same way.</p>
+        <p>A driver also says whose fault its errors are. If your relay board stops answering, the test is marked <code>broken</code>, just as it would be with a built-in driver.</p>
+        <p>For a complete package, see the <a href="https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly">Shelly smart plug driver</a>.</p>
+      </div>
+      <div class="split-code">
+<pre class="code" tabindex="0" aria-label="Outline of my_bench_drivers.py"><span class="file">my_bench_drivers.py (outline)</span><code><span class="k">class</span> RelayPower:
+    slot = <span class="s">"power"</span>
+    name = <span class="s">"relay"</span>
+    diagnoses = {<span class="s">"relay_unreachable"</span>: (<span class="s">"power_failed"</span>, <span class="s">"station"</span>)}
+
+    <span class="k">def</span> __init__(self, port, channel, actions=None): ...
+    <span class="k">def</span> on(self): ...
+    <span class="k">def</span> off(self): ...
+    <span class="k">def</span> cycle(self): ...</code></pre>
+<pre class="code" tabindex="0" aria-label="Part of pyproject.toml"><span class="file">pyproject.toml (part)</span><code>[project.entry-points."hillab.drivers"]
+"power.relay" = "my_bench_drivers:RelayPower"</code></pre>
+<pre class="code" tabindex="0" aria-label="Part of lab/stations.yaml"><span class="file">lab/stations.yaml (part)</span><code>power: { driver: relay, port: /dev/ttyACM0, channel: 3 }</code></pre>
       </div>
     </div>
-    <div class="bench-side">
-    <section class="zone zone-broken drills" aria-labelledby="z-drills">
-      <h3 id="z-drills">Inspection · drills <small>3 broken</small></h3>
-      <ul>
-        <li><span class="tag t-broken"><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg>broken</span> Power cut</li>
-        <li><span class="tag t-broken"><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg>broken</span> Cable pulled</li>
-        <li><span class="tag t-broken"><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg>broken</span> Network cut</li>
-      </ul>
-    </section>
-    <div class="limits">
-      <h3>Not built yet</h3>
-      <p>HIL Lab is pre-1.0, and anything may change before 1.0. It can’t control SD muxes or boot modes yet. Support for <code>fastboot</code> and the Nordic PPK2 is experimental and has never run on hardware. <a href="docs/changelog/">Changelog</a></p>
+    <div class="table kinds">
+      <table>
+        <thead><tr><th scope="col">You can add</th><th scope="col">For</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a href="docs/writing-drivers/">Drivers</a></th><td>Power, consoles, flashing, GPIO, meters and other instruments</td></tr>
+          <tr><th scope="row"><a href="docs/writing-runners/">Runners</a></th><td>Test tools, with their output turned into HIL Lab results</td></tr>
+          <tr><th scope="row"><a href="docs/writing-providers/">Providers</a></th><td>Simulators and other places a test can run</td></tr>
+          <tr><th scope="row"><a href="docs/writing-build-systems/">Build systems</a></th><td>Other ways to build firmware or an image</td></tr>
+          <tr><th scope="row"><a href="docs/writing-plugins/">Plug-ins</a></th><td>Logins, publishing results, queue order, and extra commands or API routes</td></tr>
+        </tbody>
+      </table>
     </div>
-    </div>
+    <p class="more"><a href="docs/extending/">Extending HIL Lab</a></p>
   </div>
 </section>
 

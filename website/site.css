@@ -134,6 +134,7 @@ h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 
 .part { padding-top: clamp(64px, 9vw, 112px); }
 .intro { font-size: 17px; line-height: 1.6; }
 .payoff { font: var(--text-headline); font-stretch: var(--display-stretch); margin: var(--space-xl) 0 0; }
+.proof { font-size: 17px; line-height: 1.6; margin: var(--space-sm) 0 0; }
 
 /* Platform tabs. Without the script the tab row stays hidden and every platform is shown. */
 .tabs { display: flex; margin-top: var(--space-xl); border-bottom: var(--outline) solid var(--ink); }
@@ -163,20 +164,15 @@ h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 
 .spec dd .snip { display: block; width: 100%; background: var(--surface-sunk); padding: var(--space-sm) var(--space-md); font: 400 12.5px/1.6 var(--font-mono); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .snip-file { display: block; font: var(--text-label); color: var(--ink-muted); margin-bottom: 2px; }
 
-.bench { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: var(--space-3xl); align-items: start; }
-.bench > div > p { font-size: 17px; line-height: 1.6; }
 .table { border: var(--hairline) solid var(--rule); overflow-x: auto; margin-top: var(--space-xl); }
 table { border-collapse: collapse; width: 100%; background: var(--surface); font-size: 15px; }
 th, td { text-align: left; padding: var(--space-sm) var(--space-md); border-bottom: var(--hairline) solid var(--rule); }
 thead th { font: 700 13px/1.3 var(--font-text); border-bottom: var(--outline) solid var(--ink); }
-tbody tr:last-child td { border-bottom: 0; }
+tbody tr:last-child :is(th, td) { border-bottom: 0; }
 tbody tr:hover { background: var(--aisle-soft); }
-.bench-side { display: grid; gap: var(--space-xl); }
-.drills ul { list-style: none; margin: 0; padding: 0; }
-.limits { border: var(--outline) solid var(--ink); padding: var(--space-lg) var(--space-xl); background: var(--surface); }
-.limits p { font-size: 15px; margin: 0; }
-.drills li { display: flex; align-items: center; gap: var(--space-md); padding: var(--space-sm) 0; border-bottom: var(--hairline) solid var(--rule); }
-.drills li:last-child { border-bottom: 0; }
+tbody th { font-weight: 700; white-space: nowrap; }
+.kinds { margin-top: var(--space-2xl); }
+.more { margin: var(--space-lg) 0 0; font-size: 17px; }
 
 /* The close: an aisle-yellow field, the way out of the page and into the docs. It is pinned to
    the light theme (.theme-light, from tokens.css), so it reads the same after hours. */
@@ -206,7 +202,7 @@ tbody tr:hover { background: var(--aisle-soft); }
 .lost .actions { margin-top: var(--space-xl); }
 
 @media (max-width: 1000px) {
-  .hero-act, .split, .bench { grid-template-columns: minmax(0, 1fr); }
+  .hero-act, .split { grid-template-columns: minmax(0, 1fr); }
   .hero-act .actions { grid-row: auto; }
   .zones { grid-template-columns: minmax(0, 1fr); }
   .spec > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
