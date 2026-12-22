@@ -42,12 +42,15 @@ board, health, holder and latest event, or open it for the station's page. "Hide
 folds a lab to one line with its counts, and the page remembers it.
 
 Stations behind the same [shared equipment](concepts.md#shared-equipment) (a hub, hub port or
-power plug) sit inside its frame, and hubs nest the way they're wired. When a hub, its port and the
-next hub all have the same stations behind them, only the last is drawn. Equipment that isn't ready
-is always shown, with its tape: on its frame or, for a port or plug with one station, under its
-agent. A station behind equipment that's
-quarantined or drained is **on hold**: it keeps its own state, and its tile says "on hold" and
-which piece it waits on. A port behind a hub that's out isn't listed; the hub is what to fix.
+power plug) sit inside a frame titled with it, and frames nest the way the hubs are wired. A title
+such as `hub:1-1 port #2 › hub:1-1.2` is a chain: that hub, its port 2, and the hub plugged into it.
+A port or plug with one station is under that station. Equipment with no station, or whose stations
+sit in two frames, is listed under its agent. Each links to its page, and one that isn't ready
+carries its tape.
+
+A station behind equipment that's quarantined or drained is **on hold**: it keeps its own state,
+and its tile says "on hold" and which piece it waits on. When a hub is out, fix the hub: its ports
+come back with it.
 
 Above the stations, filter them by name, board, agent, holder or (for stations on hold) the
 equipment they wait on, and by state: the

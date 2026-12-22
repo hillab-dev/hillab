@@ -861,67 +861,83 @@ function benchBlock(name, a, list, st, bench) {
       name ? h("span", { class: "mono" }, name) : null,
       h("span", { class: "node-line" }, a ? agentHealthCell(a) : null, h("span", { class: "small muted" }, list.length === total ? total + (total === 1 ? " station" : " stations") : list.length + " of " + total)),
       a ? otherRelease(a) : null,
-      equipmentLines(st, name || "local", wired)),
-    h("div", { class: "wired" }, wiredStations(wired, Object.fromEntries(list))));
+      equipmentLines(wired.loose)),
+    h("div", { class: "wired" }, wiredStations(wired, wired.own, Object.fromEntries(list))));
 }
 const isOut = (p) => p.state === "quarantined" || p.state === "drained";
-// How an agent's stations are wired: each under the hub or plug it shares with others, nested
-// as the pieces are. Of a chain with the same stations behind each piece (a hub, its port, the
-// next hub) only the last is drawn, and those that aren't ready. A piece with one station says
-// nothing the station doesn't. One whose stations cross another's (a plug across two hubs)
-// can't be nested: it goes in "crossed".
+// How an agent's stations are wired: a frame for each set of stations that share equipment,
+// nested as the hubs are. Every piece is somewhere: in the title of the frame around its
+// stations (a hub, its port and the next hub often have the same ones), in "own" under its only
+// station, or in "loose" when no frame fits, because it has no station or its stations cross
+// another frame's (a plug across two hubs).
 function wiring(ids, pieces) {
   const byId = Object.fromEntries(pieces.map((p) => [p.id, p]));
-  const above = (p) => { const up = []; for (let b = byId[p.behind]; b && !up.includes(b); b = byId[b.behind]) up.push(b); return up; };
-  const n = (p) => (p.stations || []).length;
-  const same = (p, q) => n(p) === n(q) && p.stations.every((s) => q.stations.includes(s));
-  const drawable = pieces
-    .filter((p) => n(p) > 1 && (p.state !== "ready" || !pieces.some((q) => same(p, q) && above(q).includes(p))))
-    .sort((a, b) => n(b) - n(a) || above(a).length - above(b).length || a.id.localeCompare(b.id));
+  // from the top piece down to p, so that sorting by it lists each chain in order
+  const path = (p) => { const up = [p]; for (let b = byId[p.behind]; b && !up.includes(b); b = byId[b.behind]) up.unshift(b); return up.map((x) => x.id).join("\n"); };
+  const sets = new Map();
+  const loose = [];
+  for (const p of [...pieces].sort((a, b) => (path(a) < path(b) ? -1 : 1))) {
+    if (!(p.stations || []).length) { loose.push(p); continue; }
+    const key = [...p.stations].sort().join("\n");
+    if (!sets.has(key)) sets.set(key, { stations: p.stations, pieces: [] });
+    sets.get(key).pieces.push(p);
+  }
+  const own = {};
+  for (const s of sets.values()) if (s.stations.length === 1) own[s.stations[0]] = s.pieces;
+  const shared = [...sets.values()].filter((s) => s.stations.length > 1).sort((a, b) => b.stations.length - a.stations.length);
   const drawn = new Set();
   const place = (inside, rest) => {
     const left = new Set(inside);
     const groups = [];
-    rest.forEach((p, i) => {
-      const own = ids.filter((id) => p.stations.includes(id));  // all of them must be free here
-      if (drawn.has(p.id) || !own.length || !own.every((id) => left.has(id))) return;
-      drawn.add(p.id);
-      own.forEach((id) => left.delete(id));
-      groups.push({ piece: p, ...place(own, rest.slice(i + 1)) });
+    rest.forEach((s, i) => {
+      const mine = ids.filter((id) => s.stations.includes(id));
+      if (drawn.has(s) || !mine.length || !mine.every((id) => left.has(id))) return;
+      drawn.add(s);
+      mine.forEach((id) => left.delete(id));
+      groups.push({ pieces: s.pieces, ...place(mine, rest.slice(i + 1)) });
     });
     return { stations: [...left], groups };
   };
-  const top = place(ids, drawable);
-  const crossed = new Set(drawable.filter((p) => !drawn.has(p.id) && ids.some((id) => p.stations.includes(id))).map((p) => p.id));
-  return { ...top, drawn, crossed };
+  const top = place(ids, shared);
+  for (const s of shared) if (!drawn.has(s) && ids.some((id) => s.stations.includes(id))) loose.push(...s.pieces);
+  return { ...top, own, loose };
 }
 function pieceTip(p) {
   const n = (p.stations || []).length;
-  return [p.name, p.detail, n + (n === 1 ? " station" : " stations") + " behind it" + (isOut(p) ? ", on hold" : "")].filter(Boolean).join(" · ");
+  return [p.id, p.name, p.detail, n + (n === 1 ? " station" : " stations") + " behind it" + (isOut(p) ? ", on hold" : "")].filter(Boolean).join(" · ");
 }
-// Stations on their own, then each shared piece around its own. A ready piece is plain, as a
-// ready station is; any other state carries its tape and its word.
-function wiredStations({ stations, groups }, byId) {
-  return [stations.length ? h("ul", { class: "tiles" }, stations.map((id) => h("li", {}, stationTile(id, byId[id])))) : null,
-    ...groups.map((g) => h("div", { class: "hub", role: "group", "aria-label": "Behind " + g.piece.id },
-      h("div", { class: "hub-id", title: pieceTip(g.piece) },
-        h("a", { href: pieceHref(g.piece.id) }, pieceId(g.piece.id, false)),
-        g.piece.name ? h("span", { class: "small muted" }, g.piece.name) : null,
-        g.piece.state === "ready" ? null : tag(g.piece.state, null, EQUIPMENT_HELP[g.piece.state])),
-      wiredStations(g, byId)))];
+// Pieces in a line, each a link: "hub:1-1 port #2 › hub:1-1.2". A port whose hub is beside it,
+// or is the frame it's in, says its number only. A piece that isn't behind the one before it
+// starts a new line. A ready piece is plain; any other state carries its tape and its word.
+function pieceChain(pieces, outer) {
+  const lines = [];
+  pieces.forEach((p, i) => {
+    const prev = pieces[i - 1];
+    const port = /\/hub-port:(.+)#(\w+)$/.exec(p.id);
+    const near = p.behind && ((prev && prev.id === p.behind) || outer.some((o) => o.id === p.behind));
+    const short = port && near && p.behind.endsWith("/hub:" + port[1]);
+    if (!i || p.behind !== prev.id) lines.push(h("span", { class: "chain" }));
+    else if (!short) lines[lines.length - 1].append(h("span", { class: "muted", "aria-hidden": "true" }, "›"));
+    lines[lines.length - 1].append(h("a", { href: pieceHref(p.id), title: pieceTip(p), "aria-label": p.id },
+      short ? h("span", { class: "mono piece" }, "port #" + port[2]) : pieceId(p.id, false)));
+    if (p.name) lines[lines.length - 1].append(h("span", { class: "small muted" }, p.name));
+    if (p.state !== "ready") lines[lines.length - 1].append(tag(p.state, null, EQUIPMENT_HELP[p.state]));
+  });
+  return lines;
 }
-// Equipment on this agent that isn't ready and isn't drawn around its stations: a port or plug
-// with one station. Its stations are held while it's quarantined or drained; its faults aren't
-// theirs. And any piece whose stations cross another's, whatever its state.
-function equipmentLines(st, agent, { drawn, crossed }) {
-  const all = st.equipment || [];
-  const byId = Object.fromEntries(all.map((p) => [p.id, p]));
-  // a port behind a hub that's out says nothing more: the hub is what to fix
-  const covered = (p) => { for (let b = byId[p.behind]; b; b = byId[b.behind]) if (isOut(b)) return true; return false; };
-  const pieces = all.filter((p) => p.id.startsWith(agent + "/") && !drawn.has(p.id) && (crossed.has(p.id) || (p.state !== "ready" && !covered(p))));
-  if (!pieces.length) return null;
+// Stations on their own, then each frame around the stations that share its equipment
+function wiredStations({ stations, groups }, own, byId, outer = []) {
+  return [stations.length ? h("ul", { class: "tiles" }, stations.map((id) => h("li", {}, stationTile(id, byId[id]),
+      own[id] ? h("div", { class: "own" }, pieceChain(own[id], outer)) : null))) : null,
+    ...groups.map((g) => h("div", { class: "hub", role: "group", "aria-label": "Behind " + g.pieces.map((p) => p.id).join(", ") },
+      h("div", { class: "hub-id" }, pieceChain(g.pieces, outer)),
+      wiredStations(g, own, byId, g.pieces)))];
+}
+// Equipment on this agent that no frame fits and no station has to itself
+function equipmentLines(loose) {
+  if (!loose.length) return null;
   return h("div", { class: "equipment" }, h("span", { class: "kind" }, "Equipment"),
-    h("ul", {}, pieces.map((p) => h("li", { title: pieceTip(p) },
+    h("ul", {}, loose.map((p) => h("li", { title: pieceTip(p) },
       h("a", { href: pieceHref(p.id) }, pieceId(p.id, true)), tag(p.state, null, EQUIPMENT_HELP[p.state])))));
 }
 function stationTile(id, s) {
