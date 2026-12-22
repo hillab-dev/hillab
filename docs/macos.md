@@ -32,7 +32,8 @@ With Homebrew's CMake 4, Zephyr 4.2 fails unless `ZEPHYR_TOOLCHAIN_VARIANT` is s
 unset, HIL Lab sets it to `zephyr` for west builds.
 
 For emulated tests, install QEMU with `brew install qemu`. The Zephyr SDK ships QEMU for Linux
-only. HIL Lab finds `qemu-system-*` on `PATH`.
+only. HIL Lab finds `qemu-system-*` on `PATH`. ESP-IDF tests need
+[Espressif's QEMU](esp-idf.md#run-without-a-board) instead.
 
 ## Probes and flash tools
 

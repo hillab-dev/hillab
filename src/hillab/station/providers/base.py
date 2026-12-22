@@ -36,6 +36,8 @@ Optional attributes, read with a default when a provider leaves them out:
 * ``realizes(target) -> bool``: whether it can run a build for ``target``. A variant without
   its own ``target`` runs on the build targets this accepts. A provider without it runs any;
   a ``lab`` variant leaves out the targets a provider that has it accepts.
+* ``claims(target) -> bool``: which of those targets are the simulator's alone, when a board
+  can run some of them too; a ``lab`` variant then leaves out only these.
 * ``multi_node`` (False): it opens a topology of several nodes.
 * ``media`` (empty): the topology media it simulates (``ip``, ``ethernet``, ``ble``).
 * ``seeded`` (False): an attempt without a seed gets a fresh one, recorded for a rerun.

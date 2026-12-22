@@ -31,13 +31,15 @@ from hillab.util.timefmt import parse_duration
 if TYPE_CHECKING:
     from hillab.testkit.context import TestContext
 
+# A line counts once all of it has come: the console hands on what it has, and the start of a line
+# would match with its message (or its status) still to come.
 _COLOR = r"(?:\x1b\[[0-9;]*m)?"
 _RESULT = (
     rf"^(?P<file>[^\r\n:]+):(?P<line>\d+):(?P<name>[^\r\n]+?):{_COLOR}"
-    rf"(?P<status>PASS|FAIL|IGNORE){_COLOR}(?::(?P<message>[^\r\n]*))?\r?$"
+    rf"(?P<status>PASS|FAIL|IGNORE){_COLOR}(?::(?P<message>[^\r\n]*))?\r*\n"
 )
 _SUMMARY = r"^(?P<tests>\d+) Tests (?P<failures>\d+) Failures (?P<ignored>\d+) Ignored"
-_RUNNING = r"^Running (?P<running>[^\r\n]+?)\.\.\.\r?$"
+_RUNNING = r"^Running (?P<running>[^\r\n]+?)\.\.\.\r*\n"
 _CRASH = (
     r"(?P<crash>Guru Meditation Error[^\r\n]*|abort\(\) was called[^\r\n]*"
     r"|\*\*\*ERROR\*\*\* A stack overflow[^\r\n]*|Rebooting\.\.\.)"
@@ -61,6 +63,7 @@ class UnityCase:
 class UnityResult:
     cases: list[UnityCase] = field(default_factory=list)
     crashed: str | None = None  # the crash line, when the app crashed mid-test
+    reported_failures: int = 0  # by Unity's own summary
 
     @property
     def failed(self) -> list[UnityCase]:
@@ -110,6 +113,11 @@ def run(
     t.add_cases(group, [_case_record(c) for c in result.cases])
     if result.crashed:
         raise UnityError(f"the test app crashed: {result.crashed}")
+    if result.reported_failures > len(result.failed):
+        raise UnityError(
+            f"Unity counted {result.reported_failures} failures, but only {len(result.failed)} "
+            "could be read from the console (see its log)"
+        )
     if not result.cases and not allow_empty:
         raise UnityError(
             f"no Unity test matched {select!r}: check the selection, and that the test "
@@ -163,6 +171,7 @@ def collect(console: Any, select: str, timeout: str | float = "60s") -> UnityRes
                 )
             return result
         else:  # the summary
+            result.reported_failures = int(m.group("failures"))
             return result
 
 

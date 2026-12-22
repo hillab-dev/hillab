@@ -106,6 +106,7 @@ HIL Lab makes one instance of the class and reads these attributes from it:
 | `open(ctx)` | Opens the attempt's nodes and returns them (see [`open()`](#open)) |
 | `Settings` | Optional. A pydantic model of the settings a variant may give in `with:` (see [Settings](#settings)) |
 | `realizes(target)` | Optional. Whether it can run a build for `target` |
+| `claims(target)` | Optional. Whether `target` is only the simulator's, never a board's. Without it, everything `realizes` accepts is |
 | `multi_node` | Optional, `False` by default. Whether it opens a topology of several nodes |
 | `media` | Optional, empty by default. The topology media it simulates: `ip`, `ethernet` or `ble` |
 | `seeded` | Optional, `False` by default. Whether an attempt without a seed gets a fresh one, stored on the record so `hil repro --exact` can replay it |
@@ -120,7 +121,8 @@ lists it with the reason.
 `mysim` variant on a build with `targets: [stm32f4_disco, nrf52840dk/nrf52840]` runs on
 `stm32f4_disco` only. A provider without `realizes` runs on every target of the build. A `lab`
 variant skips the targets that a simulator's `realizes` accepts, so the same build can list
-both kinds of target.
+both kinds of target. If a board can run those builds too, as with an ESP32 in QEMU, add
+`claims(target)` and return true only for targets no board has.
 
 `hil check` uses `multi_node` and `media` to refuse a topology the provider can't open,
 before anything runs. With `runs_in_runtime`, it also requires the test's runtime to match its

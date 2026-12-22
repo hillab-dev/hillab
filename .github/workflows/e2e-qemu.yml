@@ -1,6 +1,7 @@
 name: e2e-qemu
 
-# Real west builds, the QEMU provider and Twister on native_sim. Nightly, and on demand.
+# Real west builds, the QEMU provider and Twister on native_sim; and ESP-IDF builds in
+# Espressif's QEMU. Nightly, and on demand.
 on:
   schedule:
     - cron: "0 4 * * *"
@@ -62,4 +63,16 @@ jobs:
           export ZEPHYR_SDK_INSTALL_DIR="$SDK" ZEPHYR_TOOLCHAIN_VARIANT=zephyr
           export ZEPHYR_BASE=$GITHUB_WORKSPACE/zephyr
           uv run cmake --version | head -1 || cmake --version | head -1
-          uv run pytest -m e2e_qemu -v -s
+          uv run pytest -m e2e_qemu -v -s tests/e2e_qemu/test_qemu_e2e.py
+
+  esp-idf:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: espressif/idf:v6.1.1 # has ESP-IDF and Espressif's QEMU
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --group dev
+      - run: uv run pytest -m e2e_qemu -v -s tests/e2e_qemu/test_esp_idf_e2e.py

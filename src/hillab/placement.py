@@ -310,6 +310,11 @@ def _find_tool(name: str) -> list[str] | None:
         if len(argv) > 1 and importlib.util.find_spec("esptool") is None:
             return None  # the module fallback, and no module
         return argv
+    if name.startswith("espressif-qemu-"):  # by the chip it has: the program's name doesn't say
+        from hillab.station.providers.esp_qemu import find_qemu
+
+        path = find_qemu(name.removeprefix("espressif-qemu-"))
+        return [path] if path else None
     path = which(name)
     return [path] if path else None
 

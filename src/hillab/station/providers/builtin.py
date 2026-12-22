@@ -80,7 +80,12 @@ class QemuProvider:
         return requirements(target)
 
     def realizes(self, target: str) -> bool:
-        return target.startswith("qemu")
+        from hillab.station.providers.esp_qemu import CHIPS
+
+        return target.startswith("qemu") or target in CHIPS
+
+    def claims(self, target: str) -> bool:
+        return target.startswith("qemu")  # an ESP32 build runs on a board as well
 
     def open(self, ctx: Opening) -> Opened:
         from hillab.station.providers.qemu import open_qemu

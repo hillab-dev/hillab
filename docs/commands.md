@@ -12,7 +12,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | Command | What it does |
 | --- | --- |
 | `hil init [--board B] [--chip C]` | Scaffolds a plan, a sample test and an inventory. On Linux it fills the inventory from the boards it finds on USB |
-| `hil init --emulated` | Scaffolds a Zephyr project with no board: a plan and a sample test that runs in QEMU, no inventory |
+| `hil init --emulated` | Scaffolds a Zephyr or an ESP-IDF project with no board: a plan and a sample test that runs in QEMU, no inventory |
 | `hil check [--event E]` | Validates the plan and prints the job graph |
 
 ## Run tests

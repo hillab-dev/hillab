@@ -74,10 +74,11 @@ def realizes(name: str, target: str) -> bool:
 
 
 def claimed(target: str) -> bool:
-    """Whether a simulator claims ``target`` (a ``lab`` variant leaves those out)."""
+    """Whether ``target`` is only a simulator's (a ``lab`` variant leaves those out): its
+    ``claims`` says, or without one its ``realizes``."""
     for name in names():
         p = get(name)
-        test = getattr(p, "realizes", None)
+        test = getattr(p, "claims", None) or getattr(p, "realizes", None)
         if p is not None and p.kind != "hardware" and callable(test) and test(target):
             return True
     return False

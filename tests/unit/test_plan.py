@@ -329,18 +329,84 @@ def test_init_emulated_refuses_a_board(tmp_path, extra):
     assert r.exit_code == 2 and not list(tmp_path.iterdir())
 
 
-def test_init_emulated_refuses_an_esp_idf_project(tmp_path):
+def _idf_project(root, defaults=""):
+    (root / "CMakeLists.txt").write_text("include($ENV{IDF_PATH}/tools/cmake/project.cmake)\n")
+    if defaults:
+        (root / "sdkconfig.defaults").write_text(defaults)
+
+
+@pytest.mark.parametrize("unit", [False, True])
+def test_init_emulated_for_an_esp_idf_project(tmp_path, unit, monkeypatch):
+    from typer.testing import CliRunner
+
+    from hillab.cli import app
+    from hillab.station.providers import esp_qemu
+
+    monkeypatch.setattr(esp_qemu, "find_qemu", lambda chip: None)
+    _idf_project(tmp_path)
+    if unit:
+        (tmp_path / "test").mkdir()
+        _idf_project(tmp_path / "test")
+    r = CliRunner().invoke(app, ["init", str(tmp_path), "--emulated", "--chip", "esp32s3"])
+    assert r.exit_code == 0, r.output
+    assert "hillab run" in r.output and not (tmp_path / "lab").exists()
+    assert "idf_tools.py install qemu-xtensa" in r.output
+    monkeypatch.setattr(esp_qemu, "find_qemu", lambda chip: "/opt/qemu")
+    lp = load_plan(tmp_path)
+    check_plan(lp)
+    assert [d.code for d in lp.diagnostics] == []
+    want = ["build:app:esp32s3", "test:smoke:emu:esp32s3"]
+    if unit:
+        want += ["build:unit:esp32s3", "test:unit:emu:esp32s3"]
+    assert sorted(j.key for j in compile_plan(lp.plan, "manual").jobs) == sorted(want)
+
+
+def test_init_emulated_refuses_a_chip_qemu_doesnt_have(tmp_path):
     import click
     from typer.testing import CliRunner
 
     from hillab.cli import app
 
-    cmake = tmp_path / "CMakeLists.txt"
-    cmake.write_text("include($ENV{IDF_PATH}/tools/cmake/project.cmake)\n")
+    _idf_project(tmp_path, 'CONFIG_IDF_TARGET="esp32c6"\n')
+    before = sorted(tmp_path.iterdir())
     r = CliRunner().invoke(app, ["init", str(tmp_path), "--emulated"])
-    assert r.exit_code == 2
-    assert "--builds-only" in click.unstyle(r.output)  # coloured on GitHub's runners
-    assert list(tmp_path.iterdir()) == [cmake]  # nothing written
+    out = click.unstyle(r.output)  # coloured on GitHub's runners
+    assert r.exit_code == 2 and "no esp32c6" in out and "--builds-only" in out
+    assert sorted(tmp_path.iterdir()) == before  # nothing written
+
+
+def test_an_esp_idf_build_runs_in_qemu_and_on_a_board(tmp_path):
+    """QEMU can run it, but it isn't QEMU's: a lab variant still gets the chip."""
+    (tmp_path / "hillab.yaml").write_text(
+        """\
+schema_version: "1"
+name: x
+defaults: { toolchain: "esp-idf@v6.1", timeout: 10m }
+builds:
+  - { id: app, system: esp-idf, source: ., targets: [esp32c3, esp32c6] }
+tests:
+  - id: smoke
+    build: app
+    runner: hillab
+    entry: tests/smoke.py:test
+    variants: { emu: { provider: qemu }, hw: { provider: lab } }
+events: { manual: {} }
+"""
+    )
+    (tmp_path / "s.yaml").write_text(
+        """\
+lab: l
+stations:
+  - id: a
+    devices: [{ target: esp32c3_devkitc/esp32c3, flash: { driver: esptool, port: /x, chip: esp32c3 } }]
+"""
+    )
+    plan = load_plan(tmp_path).plan
+    jobs = compile_plan(plan, "manual", Inventory.load(tmp_path / "s.yaml")).jobs
+    assert sorted(j.key for j in jobs if j.kind == "test") == [
+        "test:smoke:emu:esp32c3",
+        "test:smoke:hw:esp32c3",
+    ]
 
 
 def test_example_project_checks_clean():

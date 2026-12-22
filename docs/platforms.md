@@ -38,7 +38,7 @@ The platform pages cover what differs: how each one is built, flashed and booted
 | `targets` are | Boards, such as `nrf52840dk/nrf52840` | Chips, such as `esp32c3` | Machines, such as `qemuarm64` |
 | Scaffold with `hil init` (`hil` is an alias for `hillab`) | Yes | Yes | No: start from the example |
 | Flashing | `west flash` (nrfutil, J-Link, pyOCD, OpenOCD), pyOCD, probe-rs | esptool | `recovery`: boots a recovery Linux and writes the image over the board's USB network link; `fastboot` is experimental |
-| Emulation and simulation | QEMU, `native_sim`, BabbleSim | No | QEMU |
+| Emulation and simulation | QEMU, `native_sim`, BabbleSim | QEMU (ESP32, ESP32-C3, ESP32-S3) | QEMU |
 | Test runners | pytest, the test kit, Twister | pytest, with Unity test apps | pytest, `ptest`, `oeqa` |
 | Size tracking | ROM and RAM per target | Flash and RAM per chip | No (build time only) |
 | Pinned framework | `zephyr:` version or west manifest, Zephyr SDK | `esp-idf:` release | The kas lock and each layer's commit |

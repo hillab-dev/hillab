@@ -113,3 +113,46 @@ def test_a_selection_that_runs_nothing_fails():
     app2 = App({"[nope]": empty})
     app2.open()
     assert unity.run(ctx(app2), "[nope]", allow_empty=True).cases == []  # type: ignore[arg-type]
+
+
+class Slow(App):
+    """Its output comes a character at a time, each looked at before the next: a console hands
+    on whatever has arrived."""
+
+    def expect(self, pattern, timeout=10):
+        from hillab.station.drivers.base import ExpectTimeout
+
+        while True:
+            try:
+                return super().expect(pattern, timeout=0)
+            except ExpectTimeout:
+                if not self.pending:
+                    raise
+                super()._feed(self.pending[:1])
+                self.pending = self.pending[1:]
+
+    pending = b""
+
+    def _feed(self, data, at=None):
+        self.pending += data
+
+
+@pytest.mark.parametrize("eol", ["\r\n", "\n", "\r\r\n"])
+def test_a_result_is_read_whole_however_it_arrives(eol):
+    app = Slow({"*": RUN_ALL.replace("\r\n", eol)})
+    app.open()
+    result = unity.collect(app, "*")
+    assert [(c.name, c.status) for c in result.cases] == [
+        ("adds", "passed"),
+        ("fails", "failed"),
+        ("later", "skipped"),
+    ]
+    assert result.cases[1].message == "Expected 2 Was 3"
+
+
+def test_a_failure_only_unitys_summary_shows_still_fails():
+    garbled = RUN_ALL.replace("fails:\x1b[41mFAIL", "fails\x1b[41mFA#L")
+    app = App({"*": garbled})
+    app.open()
+    with pytest.raises(unity.UnityError, match="counted 1 failures, but only 0"):
+        unity.run(ctx(app))  # type: ignore[arg-type]

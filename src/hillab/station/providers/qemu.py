@@ -10,6 +10,8 @@ metadata, or a ``qemu-command.json`` written by a custom build command), with ``
 
 A Yocto image (one with a ``*.qemuboot.conf``) boots through its build's own ``runqemu``,
 from a boot dir laid out in the attempt's work dir (``build/yocto.py``, decision 0011).
+
+An ESP-IDF build boots in Espressif's QEMU, from a flash image laid out there (``esp_qemu.py``).
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from pathlib import Path
 from hillab.placement import Requirement
 from hillab.station.drivers.base import ActionLog, Console, DriverError, FlashImage
 from hillab.station.handle import Node, StationHandle
+from hillab.station.providers import esp_qemu
 
 BUILTIN_COMMANDS: dict[str, list[str]] = {
     "qemu_cortex_m3": [
@@ -102,8 +105,9 @@ BUILTIN_COMMANDS: dict[str, list[str]] = {
 
 def requirements(target: str | None = None) -> list[Requirement]:
     """QEMU runs wherever it's installed; which ``qemu-system-*`` a build runs is in its
-    build (often the Zephyr SDK's own), so there's nothing to require before it's built."""
-    return []
+    build (often the Zephyr SDK's own), so there's nothing to require before it's built. An
+    ESP32 needs Espressif's."""
+    return esp_qemu.requirements(target) if target in esp_qemu.CHIPS else []
 
 
 def capture_qemu_command(build_dir: Path) -> list[str] | None:
@@ -160,11 +164,13 @@ class QemuInstance:
         self.command = command
         self.qemu_bin = qemu_bin
         self.kernel: Path | None = None
-        self.powered = False  # like a board: powered with no image does nothing until flashed
+        # like a board: powered with no image does nothing until flashed. An ESP32's tests only
+        # flash it (esptool resets it into the app), as on a bench, where it has power already.
+        self.powered = target in esp_qemu.CHIPS
         self.proc: subprocess.Popen[bytes] | None = None
         self.master_fd: int | None = None
         self.console: QemuConsole | None = None
-        self.boot: Path | None = None  # a Yocto image's boot dir: runqemu's argv is complete
+        self.boot: Path | None = None  # laid out for the image (Yocto, ESP32): argv is complete
 
     def argv(self) -> list[str]:
         if self.boot is not None and self.command is not None:
@@ -200,6 +206,7 @@ class QemuInstance:
 
         master, slave = pty.openpty()
         attrs = termios.tcgetattr(slave)
+        attrs[1] &= ~termios.ONLCR  # what the guest sends, as it is: no second CR before its LF
         attrs[3] &= ~termios.ECHO  # no local echo of what we send
         termios.tcsetattr(slave, termios.TCSANOW, attrs)
         self.workdir.mkdir(parents=True, exist_ok=True)
@@ -246,7 +253,7 @@ class QemuInstance:
         return self.proc is None
 
     def cleanup(self) -> None:
-        """Remove a Yocto image's boot dir (its decompressed rootfs is hundreds of MB)."""
+        """Remove the image's boot dir (a Yocto image's rootfs is hundreds of MB)."""
         if self.boot is not None:
             shutil.rmtree(self.boot.parent, ignore_errors=True)
             self.boot = None
@@ -299,14 +306,22 @@ class QemuConsole(Console):
 
     # Observed with QEMU 10.0 (lm3s6965evb, mux'ed stdio console): the first chunk written to
     # a freshly started QEMU's console never reaches the guest, whatever its size. Prime it with a
-    # NUL, which shells ignore, so the test's first command isn't lost.
+    # NUL, which shells ignore, so the test's first command isn't lost. Not an ESP32: its UART
+    # loses nothing, and the app reads the NUL as the start of its first line.
     PRIME = b"\x00"
     PRIME_SETTLE_S = 0.1
+    # ESP-IDF's Unity menu drops what arrives just after its prompt (unity_gets empties the UART
+    # first). A serial line is too slow to hit that; here the answer is there at once, and got
+    # lost 20 times in 24. 20 ms was enough on a quiet machine.
+    ESP_SETTLE_S = 0.1
 
     def _write(self, data: bytes) -> None:
         if self._fd is None:
             raise DriverError(f"{self.name} node is not running", code="not_supported")
-        if self.PRIME and not self._primed:
+        if self.instance.target in esp_qemu.CHIPS:
+            time.sleep(self.ESP_SETTLE_S)
+            self.sent_at = time.monotonic()  # a response time doesn't count the wait
+        elif self.PRIME and not self._primed:
             os.write(self._fd, self.PRIME)
             time.sleep(self.PRIME_SETTLE_S)
             self._primed = True
@@ -346,6 +361,9 @@ class QemuFlash:
             if image.pick(".qemuboot.conf") is not None:
                 self._yocto(image)
                 return
+            if self.instance.target in esp_qemu.CHIPS:
+                self._esp(image)
+                return
             kernel = image.pick("zephyr.elf", ".elf", ".exe", ".bin")
             if kernel is None:
                 raise DriverError(
@@ -373,6 +391,17 @@ class QemuFlash:
                 f"can't lay out the image for QEMU: {e}", code="sim_setup_failed"
             ) from e
         inst.command, inst.kernel, inst.boot = argv, conf, conf
+        if inst.powered:
+            inst.start()
+
+    def _esp(self, image: FlashImage) -> None:
+        inst = self.instance
+        if inst.powered:
+            inst.stop(power_off=False)
+        into = inst.workdir / "boot"
+        argv = esp_qemu.lay_out(image, inst.target, into)
+        inst.command = argv
+        inst.kernel = inst.boot = into / "flash.bin"
         if inst.powered:
             inst.start()
 

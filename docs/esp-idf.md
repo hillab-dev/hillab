@@ -36,7 +36,7 @@ flashes ESP32 boards needs just the `esptool` extra:
     `test/`, it also adds a build and a test for that app. Without `--chip`, it uses
     `CONFIG_IDF_TARGET` from `sdkconfig.defaults`, and falls back to `esp32c3`.
 3. Run `hil check`, `hil lab check` and `hil run`. [Try it, no hardware](quickstart.md) covers
-    `hil check` and a build-only `hil run --builds-only`, and
+    a first run in QEMU with no board, and
     [Add your first board](first-board.md) covers `hil lab check` and running on a board.
 
 ## Write the plan
@@ -90,6 +90,37 @@ If the flash driver uses `chip: auto`, add the label yourself: `labels: { chip: 
 In a test, `dut.flash(hillab.artifact)` writes every image at its offset, using the build's
 flash mode, size and frequency. esptool resets the chip afterwards, so the test can expect the
 boot output next.
+
+## Run without a board
+
+Give a test a `qemu` variant and it runs in Espressif's QEMU, on the ESP32, ESP32-C3 or ESP32-S3:
+
+```yaml
+    variants:
+      emu: { provider: qemu }      # each of the build's targets QEMU has
+      hw: { provider: lab }
+```
+
+`hil init --emulated` writes a plan with only the `emu` variant. The same test files run in both:
+`dut.flash()` puts every image from `flasher_args.json` in the emulated flash and boots it, and
+the console is the chip's UART0.
+
+The machine that runs the test needs Espressif's QEMU
+([how to install it](quickstart.md#2-install-the-toolchain-and-an-emulator)). HIL Lab looks at
+`HILLAB_QEMU_BIN`, then `PATH`, then ESP-IDF's tools directory (`$IDF_TOOLS_PATH` or
+`~/.espressif`), and uses the first QEMU that has the chip. It passes the same options as
+`idf.py qemu`.
+
+What to know about it:
+
+* There is no Wi-Fi or Bluetooth. Ethernet works through QEMU's `open_eth` device.
+* Timing isn't the chip's. Don't measure performance there.
+* The flash size must be 2, 4, 8 or 16 MB.
+* The console must be on UART0, ESP-IDF's default, not on the chip's USB.
+* On the ESP32-S3, some apps hang before `app_main`. With QEMU `esp_develop_9.2.2_20260417`,
+  the [demo project](https://github.com/hillab-dev/hillab/tree/main/examples/esp-idf-demo)'s app,
+  which uses the UART driver, waits for a clock calibration that this QEMU never finishes. Its
+  Unity test app runs. The demo runs in full on the ESP32 and ESP32-C3.
 
 ## Run Unity test apps
 
