@@ -158,6 +158,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A lab test on a worker keeps its lease for as long as it runs. After a minute the lease was
+  recorded as revoked and left the dashboard's list, though the station stayed taken and the
+  test went on.
 - A test that no station can run no longer stops the whole run with `lab_no_target`. Its job
   ends `broken` with the diagnosis `unschedulable`, naming what it needs, and the other jobs
   run. A gate that covers the test is `unknown`, so the run is `incomplete`. `hillab check`

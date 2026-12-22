@@ -8,6 +8,7 @@ then is unschedulable.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -100,6 +101,57 @@ def test_a_worker_runs_lab_tests_through_the_station_proxy(project, home, local_
             assert d.grants.active() == []
             st = DaemonClient(home).get("/status")
             assert all(s["state"] == "ready" for s in st["stations"].values()), st["stations"]
+    finally:
+        d.stop()
+
+
+@pytest.mark.plugin("workers")
+def test_a_long_attempt_on_a_worker_keeps_its_lease(
+    project, home, local_lab, tmp_path, monkeypatch, caplog
+):
+    """A worker's attempt has its lease until it ends, however long that takes (it may build a
+    runtime image first): the heartbeat goes on while it's there."""
+    from hillab.sched.client import DaemonClient
+    from hillab.sched.state import SchedState
+
+    monkeypatch.setattr(job_attempts, "LEASE_BEAT_S", 0.1, raising=False)
+    revoke = SchedState.revoke_stale_leases
+    monkeypatch.setattr(SchedState, "revoke_stale_leases", lambda self: revoke(self, timeout_s=1.0))
+    remote, held = job_attempts.on_worker, []
+
+    def slow(eng, p, js, worker, spec, n, leased, *args):
+        time.sleep(2.0)
+        if leased:
+            held.append([x["station_id"] for x in eng.state.active_leases()])
+        return remote(eng, p, js, worker, spec, n, leased, *args)
+
+    monkeypatch.setattr(job_attempts, "on_worker", slow)
+    port = free_port()
+    d = _daemon(home, port)
+    d.lease_sweep_s = 0.1
+    d.start()
+    try:
+        with (
+            loopback_agent(local_lab, tmp_path / "bench", tunnel=False) as bench,
+            loopback_agent(
+                Inventory(),
+                tmp_path / "w1",
+                name="w1",
+                tunnel=False,
+                runs=["tests"],
+                coordinator=f"http://127.0.0.1:{port}",
+            ) as worker,
+        ):
+            _register(d, bench, local_lab)
+            _register(d, worker, runs=["tests"])
+            run = DaemonClient(home).submit_and_follow(
+                RunRequest(plan_root=project, filters=Filters(kinds=["hardware"])),
+                lambda k, data: None,
+            )
+            assert run["outcome"] == "passed", run
+            assert held and all(held), held  # still the attempt's, past the timeout
+            assert "revoked" not in caplog.text
+            assert d.state.active_leases() == []  # and released at its end
     finally:
         d.stop()
 
