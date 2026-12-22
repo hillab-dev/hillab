@@ -35,6 +35,26 @@ def job(record, key_prefix):
     return next(j for j in record.jobs if j.key.startswith(key_prefix))
 
 
+def test_a_test_no_station_can_run_is_broken_and_the_rest_runs(project, home, fake_lab):
+    plan = project / "hillab.yaml"
+    text = plan.read_text()
+    assert "board: nrf52840dk" in text
+    plan.write_text(text.replace("board: nrf52840dk", "board: nrf52840dk, sensor: lidar"))
+    record, engine, events = run(project, home, fake_lab)
+    gaps = [j for j in record.jobs if j.variant_kind == "hardware" and j.kind == "test"]
+    assert gaps and all((j.status, j.reason) == ("broken", "unschedulable") for j in gaps), gaps
+    # it keeps the target it would have run on, so its history stays in one place
+    assert gaps[0].target == "nrf52840dk/nrf52840"
+    (rec,) = [r for r in records(home, record.run_id) if r.job_id == gaps[0].job_id]
+    (diag,) = rec.diagnoses
+    assert (diag.code, diag.kind) == ("unschedulable", "station") and "lidar" in diag.message
+    others = [j for j in record.jobs if j not in gaps]
+    assert others and all(j.status == "passed" for j in others), others
+    assert record.outcome == "incomplete"  # the gap can't pass for a success
+    assert all(i.jobs_seen == 0 for i in engine.stations.info.values())  # no station's fault
+    assert any("lab_no_target" in d["message"] for k, d in events if k == "warning")
+
+
 def test_full_run_passes(project, home, fake_lab):
     record, _, _ = run(project, home, fake_lab)
     assert record.outcome == "passed", [(j.key, j.status, j.reason) for j in record.jobs]
@@ -230,9 +250,7 @@ def test_killed_test_process_is_broken_and_station_torn_down(
     assert hw.status == "passed" and hw.attempts == 2 and attempts[1].station_id != first.station_id
 
 
-def test_missing_hardware_blocks_only_runs_that_select_it(project, home, fake_lab):
-    from hillab.sched.engine import RunError
-
+def test_missing_hardware_matters_only_to_runs_that_select_it(project, home, fake_lab):
     plan = project / "hillab.yaml"
     plan.write_text(
         plan.read_text()
@@ -240,8 +258,10 @@ def test_missing_hardware_blocks_only_runs_that_select_it(project, home, fake_la
     )
     record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["unit"]))
     assert record.outcome == "passed"
-    with pytest.raises(RunError, match="needs-jumper:hw"):
-        run(project, home, fake_lab, filters=Filters(tests=["needs-jumper"]))
+    record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["needs-jumper"]))
+    gap = job(record, "test:needs-jumper")
+    assert (gap.status, gap.reason) == ("broken", "unschedulable")
+    assert record.outcome == "incomplete"
 
 
 def test_interrupt_stops_running_tests_and_runs_teardown(project, home, fake_lab, monkeypatch):

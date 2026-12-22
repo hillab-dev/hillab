@@ -3,10 +3,7 @@ with its own build and addressed by role (Phase 2b M4)."""
 
 from __future__ import annotations
 
-import pytest
-
 from hillab.plan.compile import Filters
-from hillab.sched.engine import RunError
 from tests.integration.test_run import records, run
 
 PAIR_TEST = """\
@@ -79,10 +76,10 @@ def _job(project, home, fake_lab):
     return next(j for j in record.jobs if j.key.startswith("test:pair"))
 
 
-def test_a_role_no_station_matches_stops_the_run_at_check(project, home, fake_lab):
+def test_a_role_no_station_matches_is_unschedulable(project, home, fake_lab):
     _project(project, "[{ role: central }, { role: peripheral, radio: wifi }]")
-    with pytest.raises(RunError, match="lab_no_target"):
-        _job(project, home, fake_lab)
+    job = _job(project, home, fake_lab)
+    assert (job.status, job.reason) == ("broken", "unschedulable"), (job.status, job.reason)
 
 
 def test_more_roles_than_stations_is_unschedulable(project, home, fake_lab):

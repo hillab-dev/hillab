@@ -131,6 +131,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A test that no station can run no longer stops the whole run with `lab_no_target`. Its job
+  ends `broken` with the diagnosis `unschedulable`, naming what it needs, and the other jobs
+  run. A gate that covers the test is `unknown`, so the run is `incomplete`. `hillab check`
+  still reports `lab_no_target` as an error.
 - Restarting the coordinator no longer makes healthy stations `suspect`. Agents usually take 20
   to 25 seconds to reconnect, longer than the 15 seconds of silence that marks one lost. After
   a restart they now have 60 seconds, shown as `reconnecting` in `hillab status` and the
