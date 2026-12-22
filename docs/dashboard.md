@@ -69,8 +69,9 @@ finish. The page also lists the leases held.
 ### Runs
 
 The recent runs and their outcomes. Open a row to see its jobs. When the report has an address
-(`report.url`, or the coordinator's own `/report` when `auth.public_url` is set), each run links
-to its page in the static report. A run that came from a CI job, submitted or imported, has a
+(`report.url`, or the coordinator's own `/report` when `auth.public_url` is set), each finished
+run links to its page in the static report. A run has no page there before it finishes: opened
+early, the coordinator's own `/report` says so and shows the page once it's written. A run that came from a CI job, submitted or imported, has a
 "CI job" link next to its event, back to that job.
 
 Open a finished job by its name to see its evidence: each attempt with its status and station
@@ -95,7 +96,8 @@ read the change first, then approve it from its row.
 The dashboard shows the lab as it is now; run history, test pages and charts are in the static
 report. The top bar has a **Report** link, opening in the same tab, once there is a report to
 open: `report.url` if it's set, otherwise the coordinator's own `/report` after it has built
-one.
+one. In the coordinator's own `/report`, **Dashboard** at the top of every page leads back here. A copy
+of the report opened from disk or hosted elsewhere doesn't have it.
 
 The whole report covers every project and lab, so the link shows only for someone who may read
 all of them: an admin, or a token with the `read` scope and no list of labs or projects. With

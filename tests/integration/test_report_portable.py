@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from hillab.api.app import create_app
+from hillab.api.report_routes import DASHBOARD_LINK
 from hillab.api.tokens import TokenRegistry
 from hillab.home import ApiConfig, AuthConfig, Config, HealthConfig, RepoConfig
 from hillab.plan.compile import Filters
@@ -242,6 +243,27 @@ def h(secret: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {secret}"}
 
 
+MARK = "<!--hillab:dashboard-->"
+LINK = DASHBOARD_LINK.decode()
+
+
+@pytest.mark.plugin("dashboard")
+def test_only_a_served_page_links_back_to_the_dashboard(served, home):
+    d, client, tok, demo, _ = served
+    pages = ["", "tests.html", f"runs/{demo.run_id}.html", "runs/r_01NOSUCHRUN.html"]
+    for path in pages:
+        text = client.get(f"/report/{path}", headers=h(tok["all"])).text
+        assert text.count(LINK) == 1 and MARK not in text, path
+        assert text.index(LINK) < text.index('<nav aria-label="Report">'), path
+    # the folder and the archive have no dashboard to go back to
+    for page in home.report_dir.rglob("*.html"):
+        assert 'href="/ui' not in page.read_text(), page
+    d.config.dashboard.enabled = False
+    for path in pages:
+        text = client.get(f"/report/{path}", headers=h(tok["all"])).text
+        assert "/ui" not in text and MARK not in text, path
+
+
 def test_the_coordinator_serves_the_report(served, home):
     _, client, tok, demo, _ = served
     assert client.get("/report/").status_code == 401
@@ -254,9 +276,9 @@ def test_the_coordinator_serves_the_report(served, home):
     css = client.get("/report/assets/report.css", headers=h(tok["all"]))
     assert css.status_code == 200 and css.headers["content-type"].startswith("text/css")
     page = home.report_dir / "runs" / f"{demo.run_id}.html"
-    assert client.get(f"/report/runs/{demo.run_id}.html", headers=h(tok["all"])).text == (
-        page.read_text()
-    )
+    got = client.get(f"/report/runs/{demo.run_id}.html", headers=h(tok["all"])).text
+    # the file as it is, but for the way back to the dashboard (when that plug-in is there)
+    assert got == page.read_text().replace(MARK, LINK if LINK in got else "")
     log = next(p for p in (home.report_dir / "files").rglob("*.log"))
     rel = log.relative_to(home.report_dir).as_posix()
     r = client.get(f"/report/{rel}", headers=h(tok["all"]))
@@ -477,3 +499,36 @@ def test_report_url_defaults_to_the_coordinators():
     assert no_tcp.report_url() is None  # no TCP listener: not served
     own = served.model_copy(update={"report": served.report.model_copy(update={"url": "x"})})
     assert own.report_url() == "x"
+
+
+def test_a_run_with_no_page_yet_says_why(served, home):
+    d, client, tok, demo, _ = served
+    page = home.report_dir / "runs" / f"{demo.run_id}.html"
+    page.unlink()
+    url = f"/report/runs/{demo.run_id}.html"
+
+    def get(url: str = url) -> str:
+        r = client.get(url, headers=h(tok["all"]))
+        assert r.status_code == 404 and r.headers["content-type"].startswith("text/html")
+        assert r.headers["cache-control"] == "no-store"
+        assert "default-src 'none'" in r.headers["content-security-policy"]
+        return r.text
+
+    assert "is being written" in get() and 'http-equiv="refresh"' in get()
+    d.config.report.auto = False  # nothing will write it: no use waiting
+    assert "hillab report" in get() and 'http-equiv="refresh"' not in get()
+    d.config.report.auto = True
+    record = home.results / "runs" / demo.run_id / "run.json"
+    for outcome, says in (
+        ("running", "hasn't finished"),
+        ("awaiting_approval", "waiting for a maintainer"),
+    ):
+        record.write_text(demo.model_copy(update={"outcome": outcome}).model_dump_json())
+        assert says in get() and 'http-equiv="refresh"' in get(), outcome
+    unknown = get("/report/runs/r_01NOSUCHRUN.html")
+    assert "no run with this ID" in unknown and 'http-equiv="refresh"' not in unknown
+    # only for a caller who may open the report at all
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=h(tok["demo"])).status_code == 403
+    r = client.get("/report/runs/%3Cb%3E.html", headers=h(tok["all"]))
+    assert r.status_code == 404 and "<b>" not in r.text

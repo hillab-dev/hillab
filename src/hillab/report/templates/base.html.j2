@@ -3,19 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ title }} · HIL Lab</title>
+{% block head %}{% endblock %}<title>{{ title }} · HIL Lab report</title>
 <link rel="icon" href="{{ root }}assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{{ root }}assets/report.css">
 </head>
 <body>
 <header class="site-header">
-  <a class="brand" href="{{ root }}index.html" aria-label="HIL Lab: overview"><img class="wordmark" src="{{ root }}assets/hillab-wordmark.svg" alt="HIL Lab"></a>
+  <a class="brand" href="{{ root }}index.html" aria-label="HIL Lab report: overview"><img class="wordmark" src="{{ root }}assets/hillab-wordmark.svg" alt="HIL Lab"></a>
+  <!--hillab:dashboard-->{# the coordinator puts the way back here (api/report_routes.py): a copy anywhere else has no dashboard #}
   <nav aria-label="Report">
   {%- for key, href, label in [("overview", "index.html", "Overview"), ("runs", "runs.html", "Runs"), ("tests", "tests.html", "Tests"), ("stations", "stations.html", "Stations"), ("equipment", "equipment.html", "Equipment"), ("timeline", "timeline.html", "Timeline"), ("trends", "trends.html", "Size trends")] if lab_pages or key not in ("stations", "equipment") %}
     <a href="{{ root }}{{ href }}"{% if section == key %} aria-current="page"{% endif %}>{{ label }}</a>
   {%- endfor %}
   </nav>
-  <span class="meta">{% if only_project %}Project {{ only_project }} · {% endif %}Generated {{ generated }} by hillab {{ version }}</span>
+  <span class="meta">{% block meta %}{% if only_project %}Project {{ only_project }} · {% endif %}Generated {{ generated }} by hillab {{ version }}{% endblock %}</span>
 </header>
 <main>
 {% block body %}{% endblock %}
