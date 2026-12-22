@@ -23,17 +23,12 @@ from hillab.station.inventory import Inventory
 from tests.conftest import FIXTURES
 from tests.helpers.agent import loopback_agent, tunnel_hub
 from tests.helpers.netfault import NetFault
+from tests.helpers.ports import free_port
 
 
 @pytest.fixture
 def local_lab(fake_lab):
     return Inventory.load(FIXTURES / "fake_lab")
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def _wait(cond, timeout: float = 10.0, what: str = "condition") -> None:
@@ -146,7 +141,7 @@ def test_a_dialing_out_agent_registers_and_runs_jobs(project, home, local_lab, t
     from hillab.sched.client import DaemonClient
 
     _, token = TokenRegistry(home.tokens).create("bench", ["agent"])
-    port = _free_port()
+    port = free_port()
     coordinator = f"http://127.0.0.1:{port}"
     d = _daemon(home, port)
     d.start()
@@ -187,7 +182,7 @@ def test_the_tunnel_needs_an_agent_token(home):
     store = TokenRegistry(home.tokens)
     _, agent = store.create("bench", ["agent"])
     _, reader = store.create("viewer", ["read"])
-    port = _free_port()
+    port = free_port()
     d = _daemon(home, port)
     d.start()
     try:

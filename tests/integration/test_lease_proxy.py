@@ -19,6 +19,7 @@ from hillab.station.drivers.base import DriverError, FlashImage
 from hillab.station.inventory import AgentRef, Inventory, Station
 from tests.conftest import FIXTURES, REMOTE
 from tests.helpers.agent import loopback_agent
+from tests.helpers.ports import free_port
 
 
 @pytest.fixture
@@ -91,14 +92,6 @@ def test_a_lease_holder_drives_its_station_through_the_proxy(home, local_lab, tm
 
 
 # ------------------------------------------------------------------ step 3: laptop leases
-def _free_port() -> int:
-    import socket
-
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 @pytest.fixture
 def coordinator(home, local_lab, tmp_path, monkeypatch):
     """A coordinator on TCP whose stations an agent serves, and a token that may lease."""
@@ -114,7 +107,7 @@ def _serve(home, local_lab, tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     _, secret = TokenRegistry(home.tokens).create("dev", ["lab", "read"])
     monkeypatch.setenv("HILLAB_TOKEN", secret)
-    port = _free_port()
+    port = free_port()
     cfg = Config(health=HealthConfig(canary_idle=None), api=ApiConfig(listen=f"127.0.0.1:{port}"))
     # an agent quick to give up on a lease without heartbeats: the coordinator must keep them
     with loopback_agent(local_lab, tmp_path / "lb", lost_s=4.0) as lb:
@@ -356,7 +349,7 @@ def test_a_forward_carries_tcp_to_an_allowed_port_and_nothing_else(forwarding, e
     loop = asyncio.new_event_loop()
     threading.Thread(target=loop.run_forever, daemon=True).start()
     try:
-        ok, bad = _free_port(), _free_port()
+        ok, bad = free_port(), free_port()
         for remote, local in ((echo, ok), (echo + 1, bad)):
             asyncio.run_coroutine_threadsafe(
                 serve_forward(h.lease.client, h.lease.id, "dut", remote, local), loop
