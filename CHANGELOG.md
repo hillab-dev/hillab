@@ -4,6 +4,29 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+## 0.19.0 (first runs without a board, shared equipment, a new report)
+
+- **Start without a board.** `hillab init --emulated` sets up a Zephyr or ESP-IDF project whose
+  tests run in QEMU.
+- **Shared equipment.** HIL Lab knows which hub or power plug each station sits behind, and
+  charges a stuck hub to the hub instead of quarantining every board on it.
+- **A new report**, with an overview, a tree of every test, a page per test case, and logs and
+  images inline. The coordinator serves it at `/report`, and `hillab import junit` adds results
+  from tests that run elsewhere.
+- **Fewer healthy boards blamed.** Restarting a coordinator or an agent no longer makes its
+  stations `suspect` or quarantines them.
+- **Linux boards** can have their own boot settings, and barebox (not yet run on a board).
+
+When you upgrade from 0.18:
+
+- Upgrade the coordinator before you add `boot:` to an agent's inventory: an earlier coordinator
+  refuses the key.
+- The coordinator migrates its index to schema version 6 when it starts. Back up first.
+- Add `KillMode=mixed` to any systemd unit you wrote for an agent or the daemon.
+- `hillab[hardware]` and `hillab[pyocd]` need pyOCD 0.47 or later.
+- If your reverse proxy serves the report folder at `/report`, remove that block: the
+  coordinator serves the report itself.
+
 ### Added
 
 - In the report the coordinator serves, a station's or a piece of equipment's page links to its

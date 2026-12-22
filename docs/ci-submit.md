@@ -79,8 +79,8 @@ to `.github/workflows/hil.yml` in your repo. Then, in the repo's settings, add a
               HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}
     ```
 
-To run the same HIL Lab version every time, pin it: `uvx hillab@0.18.1 submit`, or
-`pip install hillab==0.18.1`. Use the version your coordinator runs.
+To run the same HIL Lab version every time, pin it: `uvx hillab@0.19.0 submit`, or
+`pip install hillab==0.19.0`. Use the version your coordinator runs.
 
 The job doesn't check out the code. `hil submit` reads the repo, ref and commit from the
 variables GitHub Actions sets, and the coordinator fetches the commit.
@@ -104,9 +104,9 @@ the one in `CI_PROJECT_URL`.
 
 The job runs on pushes to the default branch and when you start a pipeline by hand. It sets
 `GIT_STRATEGY: none`, because the coordinator fetches the commit, and passes the repo, branch and
-commit from GitLab's own variables. HIL Lab 0.18.1 needs those three flags. Later releases read
+commit from GitLab's own variables. Releases before 0.19.0 need those three flags. Later ones read
 the same variables by themselves, so `uvx hillab submit --timeout 60m` is enough. With a checkout,
-0.18.1 can work without the flags too, but GitLab puts a job token in the checkout's `origin` URL.
+an earlier release can work without the flags too, but GitLab puts a job token in the checkout's `origin` URL.
 The flags keep that token out of the request.
 
 The JUnit report shows each test case in the pipeline's **Tests** tab, and `when: always` keeps it

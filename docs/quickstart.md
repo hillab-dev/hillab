@@ -225,7 +225,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     pins the ESP-IDF release it finds. Without `--chip`, it reads `CONFIG_IDF_TARGET` from
     `sdkconfig.defaults`. If the project has a Unity test app in `test/`, `init` adds a build
     and a test for it too. With `--emulated`, the tests run in QEMU only.
-    If your HIL Lab refuses `--emulated` here, it's an older release: leave it out, and use
+    If your HIL Lab refuses `--emulated` here, it's older than 0.19.0: leave it out, and use
     `hil run --builds-only` below.
 
 === "Yocto"
@@ -239,11 +239,10 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     cp -r hillab/examples/yocto-qemu my-image && cd my-image
     ```
 
-    With HIL Lab 0.18.1, leave `my-image` as a plain directory, not a git repository: the `oeqa`
+    With a HIL Lab older than 0.19.0, leave `my-image` as a plain directory, not a git repository: the `oeqa`
     test ends `broken` with a kas error ("All concatenated config files must belong to the same
     repository or all must be outside of versioning control") when the project holds a `.git`.
-    The next release fixes it. A build of `main` with the fix ran this example as a git
-    repository, and the build, `ptest` and `oeqa` all passed, leaving the working tree clean.
+    Since 0.19.0 it can be one: this example ran as a git repository, and the build, `ptest` and `oeqa` all passed, leaving the working tree clean.
 
     The plan, `hillab.yaml`, names the kas files in `kas/`. The example also builds for the
     FRDM-IMX93, which needs NXP's EULA accepted on the build machine; until you add that board,
