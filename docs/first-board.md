@@ -1,7 +1,7 @@
 # Add your first board
 
 This guide starts from a project with a plan (`hillab.yaml`) and a green
-`hil run --only emulated` (`hil` is an alias for `hillab`). If you don't have those yet,
+`hil run` in an emulator (`hil` is an alias for `hillab`). If you don't have those yet,
 [Try it, no hardware](quickstart.md) sets them up. You end with one board plugged into the same machine, `hil lab check` passing, and your test running
 on the board.
 
@@ -27,7 +27,7 @@ you work on. Nothing on this page has a measured time. The first build is the sl
 | --- | --- | --- |
 | A board on USB, with a data cable | The device under test. An nRF52840 DK and an ESP32-C3 DevKitC are the boards the docs have run | Any board your plan targets. One is enough at this level |
 | The board's flash tool | Writes your build to it. Nordic boards: [nrfutil](https://www.nordicsemi.com/Products/Development-tools/nRF-Util) with its `device` command, and SEGGER J-Link. ESP32: esptool, which `hillab[hardware]` brings | A CMSIS-DAP probe uses pyOCD, also in the extra (see [the bench guide](bench-guide.md#install-the-board-tools)) |
-| A plan with a hardware variant, as in [Try it, no hardware](quickstart.md) | It already has a hardware variant: `hil init` wrote one | |
+| A plan with a hardware variant | A plain `hil init` writes one. A plan from `hil init --emulated` has none yet: see [Add the board to your plan](#add-the-board-to-your-plan) | |
 | A known-good image (optional) | The canary: HIL Lab flashes it to check the board. `hil lab check` has nothing to flash without one | Zephyr's `hello_world`; see [the demo's note](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md) |
 
 You don't need a USB hub. Without one, HIL Lab can't cut the board's power, only reset it; see
@@ -73,6 +73,28 @@ On Windows, use `uv tool install --python 3.12 "hillab[hardware]"`, as in
     winget, the CP210x or CH34x driver for ESP32 boards, and esptool and pyOCD from the extra.
     These installs belong on the machine the board is plugged into: the Windows PC in the
     [layout below](#windows-wsl2-or-a-second-machine).
+
+## Add the board to your plan {#add-the-board-to-your-plan}
+
+Skip this if your plan already has a `hw` variant, or if you let `hil init --force` write the
+plan again in the next step. A plan from `hil init --emulated` needs two changes, here for an
+nRF52840 DK. Add the board to the build's targets:
+
+```yaml
+    targets: [nrf52840dk/nrf52840, qemu_cortex_m3]
+```
+
+and the hardware variant to the test:
+
+```yaml
+    variants:
+      emu: { provider: qemu, target: qemu_cortex_m3 }
+      hw: { provider: lab, requires: { board: nrf52840dk } }
+```
+
+Then run `hil init --board nrf52840dk/nrf52840`, without `--force`. It keeps your plan and test,
+and writes `lab/stations.yaml`: filled in on Linux if the board is plugged in, a template
+elsewhere.
 
 ## Find the board's identifiers
 

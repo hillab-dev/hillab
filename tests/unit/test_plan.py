@@ -295,6 +295,52 @@ def test_init_scaffold_checks_clean(tmp_path):
     assert lp.ok, [str(d) for d in lp.diagnostics]
 
 
+def test_init_emulated_needs_no_board(tmp_path):
+    from typer.testing import CliRunner
+
+    from hillab.cli import app
+
+    (tmp_path / "CMakeLists.txt").write_text("find_package(Zephyr)\n")
+    (tmp_path / "prj.conf").write_text("")
+    r = CliRunner().invoke(app, ["init", str(tmp_path), "--emulated"])
+    assert r.exit_code == 0, r.output
+    assert "hillab run" in r.output and "lab/" not in r.output
+    assert not (tmp_path / "lab").exists()
+    lp = load_plan(tmp_path)
+    check_plan(lp)
+    assert [d.code for d in lp.diagnostics] == []  # no "no inventory" warning either
+    assert sorted(j.key for j in compile_plan(lp.plan, "manual").jobs) == [
+        "build:app:qemu_cortex_m3",
+        "test:smoke:emu:qemu_cortex_m3",
+    ]
+    # the board comes later: the plan is kept, and the inventory is written
+    r = CliRunner().invoke(app, ["init", str(tmp_path), "--no-detect"])
+    assert r.exit_code == 0 and "exists, kept: hillab.yaml" in r.output
+    assert (tmp_path / "lab" / "stations.yaml").exists()
+
+
+@pytest.mark.parametrize("extra", [["--board", "nrf52840dk/nrf52840"], ["--chip", "esp32c3"]])
+def test_init_emulated_refuses_a_board(tmp_path, extra):
+    from typer.testing import CliRunner
+
+    from hillab.cli import app
+
+    r = CliRunner().invoke(app, ["init", str(tmp_path), "--emulated", *extra])
+    assert r.exit_code == 2 and not list(tmp_path.iterdir())
+
+
+def test_init_emulated_refuses_an_esp_idf_project(tmp_path):
+    from typer.testing import CliRunner
+
+    from hillab.cli import app
+
+    cmake = tmp_path / "CMakeLists.txt"
+    cmake.write_text("include($ENV{IDF_PATH}/tools/cmake/project.cmake)\n")
+    r = CliRunner().invoke(app, ["init", str(tmp_path), "--emulated"])
+    assert r.exit_code == 2 and "--builds-only" in r.output
+    assert list(tmp_path.iterdir()) == [cmake]  # nothing written
+
+
 def test_example_project_checks_clean():
     from tests.conftest import FIXTURES
 
