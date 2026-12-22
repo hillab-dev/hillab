@@ -5,6 +5,10 @@ Lab which files to keep and how big the result is. HIL Lab's own systems (`zephy
 and `yocto`) are found the same way as other packages' systems, so you can add one for CMake,
 Make, PlatformIO, cargo or your own tooling without changing HIL Lab.
 
+A complete, packaged example is
+[`examples/build-system-cmake`](https://github.com/hillab-dev/hillab/tree/main/examples/build-system-cmake),
+which builds CMake projects.
+
 ## Before you write one
 
 A build with `command:` in the plan already runs any command (see
@@ -119,9 +123,10 @@ returns the argv for one target:
 - `build` is the plan's build (`hillab.plan.models.Build`): its `id`, `targets`, `extra_args`,
   `source` and the rest.
 - `target` is the one target this job builds, from the build's `targets`.
-- `build_dir` is where the build must write. Write everything there: HIL Lab keeps the
-  directory stable for a plan, build and target, so incremental builds work, and the same
-  source built again gives the same files.
+- `build_dir` is where the build must write. Write everything there. Its path is normally
+  the same each time for a plan, build and target, so a compiler that writes the path into its
+  output gives the same files for the same source. HIL Lab empties it before each build, so
+  every build is a full one.
 - `source` is the build's `source` directory, resolved. `plan_root` is the plan's directory.
 - `workspace` is the environment's directory when the system's environments run in one (see
   [Environments](#environments)), otherwise `None`.

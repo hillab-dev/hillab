@@ -5,6 +5,10 @@ simulated devices a test drives, and stops them afterwards. HIL Lab's own provid
 `qemu`, `native_sim` and `bsim`) are found the same way as other packages' providers, so you
 can add a simulator such as Renode, Wokwi or an Arm FVP without changing HIL Lab.
 
+A complete, packaged example is
+[`examples/provider-stdio`](https://github.com/hillab-dev/hillab/tree/main/examples/provider-stdio),
+which runs a simulator that has the board's UART on standard input and output.
+
 ## Before you write one
 
 HIL Lab runs QEMU (`qemu`), Zephyr's `native_sim` and BabbleSim (`bsim`) itself, and `lab` runs a

@@ -6,15 +6,16 @@ yours sit beside them and work the same.
 
 ## What you can add
 
-A package can add five main kinds of extension. Each has a guide:
+A package can add five main kinds of extension. Each has a guide, and a complete package to
+start from:
 
-| Kind | What it adds | Named in | Guide |
-| --- | --- | --- | --- |
-| Driver | One capability of a bench device: power, a console, flashing, GPIO, a meter or another instrument | the inventory, under a device's slot: `power: { driver: uhubctl }` | [Writing drivers](writing-drivers.md) |
-| Runner | A way to run a test and turn its output into a record | a test's `runner:` | [Writing runners](writing-runners.md) |
-| Provider | What opens a test's nodes, such as a simulator | a variant's `provider:` | [Writing providers](writing-providers.md) |
-| Build system | A way to build firmware or an image, with its environments if it has any | a build's `system:` | [Writing build systems](writing-build-systems.md) |
-| Plug-in | A part of the coordinator: who can log in, where results are published, how the queue is ordered, extra commands and API routes | `config.yaml`, under `plugins:` | [Writing plug-ins](writing-plugins.md) |
+| Kind | What it adds | Named in | Guide | Example |
+| --- | --- | --- | --- | --- |
+| Driver | One capability of a bench device: power, a console, flashing, GPIO, a meter or another instrument | the inventory, under a device's slot: `power: { driver: uhubctl }` | [Writing drivers](writing-drivers.md) | [A Shelly smart plug](https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly) |
+| Runner | A way to run a test and turn its output into a record | a test's `runner:` | [Writing runners](writing-runners.md) | [TAP output](https://github.com/hillab-dev/hillab/tree/main/examples/runner-tap) |
+| Provider | What opens a test's nodes, such as a simulator | a variant's `provider:` | [Writing providers](writing-providers.md) | [A simulator on stdin and stdout](https://github.com/hillab-dev/hillab/tree/main/examples/provider-stdio) |
+| Build system | A way to build firmware or an image, with its environments if it has any | a build's `system:` | [Writing build systems](writing-build-systems.md) | [CMake](https://github.com/hillab-dev/hillab/tree/main/examples/build-system-cmake) |
+| Plug-in | A part of the coordinator: who can log in, where results are published, how the queue is ordered, extra commands and API routes | `config.yaml`, under `plugins:` | [Writing plug-ins](writing-plugins.md) | [A log of runs](https://github.com/hillab-dev/hillab/tree/main/examples/plugin-run-log) |
 
 A package can also add a backend: another implementation of a part HIL Lab already has, picked
 by name in `config.yaml` or on the command line:

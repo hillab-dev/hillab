@@ -129,6 +129,12 @@ jobs:
         run: |
           uv pip install -e examples/runner-tap
           uv run --no-sync pytest examples/runner-tap/tests
+      - name: build system, plug-in and provider packages from outside HIL Lab
+        run: |
+          for example in build-system-cmake plugin-run-log provider-stdio; do
+            uv pip install -e "examples/$example"
+            uv run --no-sync pytest "examples/$example/tests"
+          done
       - name: wheel builds and installs on its own
         run: |
           uv build
