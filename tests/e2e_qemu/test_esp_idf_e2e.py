@@ -28,6 +28,7 @@ gates:"""
 
 
 @pytest.mark.e2e_qemu
+@pytest.mark.timeout(900)  # two ESP-IDF builds from nothing
 # not the ESP32-S3: in esp_develop_9.2.2 the demo app waits for its PLL's calibration forever
 @pytest.mark.parametrize("chip", ["esp32c3", "esp32"])
 def test_an_esp_idf_project_runs_without_a_board(tmp_path, monkeypatch, chip):
