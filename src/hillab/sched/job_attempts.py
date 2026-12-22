@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import logging
 import shutil
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -37,6 +39,8 @@ from hillab.station.inventory import Station
 from hillab.util.timefmt import parse_duration
 
 log = logging.getLogger(__name__)
+
+LEASE_BEAT_S = 15.0  # as run_attempt's, for an attempt that runs here
 
 if TYPE_CHECKING:
     from hillab.sched.engine import Engine
@@ -347,7 +351,8 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
         eng.listener("job_worker", {"job": js.job.key, "attempt": n, "agent": worker.name})
     try:
         if worker is not None:
-            result = on_worker(eng, p, js, worker, spec, n, leased, env, attempt_key)
+            with beating(heartbeat):
+                result = on_worker(eng, p, js, worker, spec, n, leased, env, attempt_key)
         elif p.request.trust != "trusted":
             # the sandboxed worker it waited for went away: untrusted code never runs here
             from hillab.sched.attempt import base_record
@@ -623,6 +628,33 @@ def waits_for_worker(eng: Engine, p: PreparedRun, js: JobState) -> bool:
             ),
         )
     return True
+
+
+@contextmanager
+def beating(heartbeat: Callable[[], bool] | None) -> Iterator[None]:
+    """Keep an attempt's lease fresh while a worker runs it: here ``run_attempt`` does. From a
+    thread, since sending the images and station teardown can each outlast the lease's timeout.
+    A lease that has ended isn't the end of the attempt: the worker enforces its time limit."""
+    if heartbeat is None:
+        yield
+        return
+    done = threading.Event()
+
+    def beat() -> None:
+        while not done.wait(LEASE_BEAT_S):
+            try:
+                if not heartbeat():
+                    return
+            except Exception as e:  # the database is busy, say: the next beat may do
+                log.warning("a lease's heartbeat failed: %s", e)
+
+    thread = threading.Thread(target=beat, name="lease-heartbeat", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join()  # before the lease is released
 
 
 def on_worker(

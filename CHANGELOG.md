@@ -158,6 +158,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- A lab test on a worker keeps its lease for as long as it runs. After a minute the lease was
+  recorded as revoked and left the dashboard's list, though the station stayed taken and the
+  test went on.
 - The dashboard links a run to its report page only once it has finished: before that the link
   gave a bare "not found". A running job links to the Queue page instead. Opening a run's page
   too early (from a commit's pending status, say) now says the run hasn't finished, and shows
