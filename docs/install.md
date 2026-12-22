@@ -191,7 +191,7 @@ HIL Lab builds an environment for it, with its own west. See [Zephyr](zephyr.md)
     pipx upgrade hillab
     ```
 
-A coordinator and its agents must run the same version, so upgrade them together. See
+Run the same version on a coordinator and its agents, and upgrade them together. See
 [upgrading](operating.md#upgrading).
 
 ## Run it as a service

@@ -287,8 +287,8 @@ the power check.
     ```
 
     The agent dials out and opens one WebSocket to the coordinator. The bench host listens only
-    on its own localhost, so it needs no inbound port. The coordinator and the agent must run the
-    same HIL Lab version: the agent protocol changes between versions. Run the agent with the
+    on its own localhost, so it needs no inbound port. Run the same HIL Lab version on both: the
+    agent protocol changes between some versions, and the coordinator refuses another one. Run the agent with the
     same `--home` as anything else on that host, so they share its station locks.
 
     Check that it registered, on the coordinator:

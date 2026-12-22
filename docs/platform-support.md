@@ -60,7 +60,7 @@ mini PC as bench hosts are Unknown. The only Windows bench host tried is a lapto
 
 HIL Lab needs Python 3.11 or newer. Zephyr 4.5 needs 3.12, and CI on macOS and Windows uses
 3.12. On Windows, use Python 3.12 from uv, not the Microsoft Store's. Windows 10 and Windows on ARM
-aren't supported; the code doesn't enforce that, so it is documentation only.
+aren't supported: `hil agent` logs a warning there and runs all the same.
 
 ## Rows each guide depends on {#guide-rows}
 

@@ -851,6 +851,7 @@ function benchBlock(name, a, list, st, bench) {
       h("span", { class: "kind" }, name ? "Agent" : "Coordinator"),
       name ? h("span", { class: "mono" }, name) : null,
       h("span", { class: "node-line" }, a ? agentHealthCell(a) : null, h("span", { class: "small muted" }, list.length === total ? total + (total === 1 ? " station" : " stations") : list.length + " of " + total)),
+      a ? otherRelease(a) : null,
       equipmentLines(st, name || "local")),
     h("ul", { class: "tiles" }, list.map(([id, s]) => h("li", {}, stationTile(id, s)))));
 }
@@ -906,7 +907,7 @@ function lane(name, a, what, jobs) {
   return h("li", { class: "lane" + (lost ? " lost" : "") },
     h("div", { class: "lane-id", "data-link": lost ? "lost" : "ok" }, h("span", { class: "kind" }, name ? (a && (a.stations || []).length ? "Agent" : "Worker") : "Coordinator"),
       name ? h("span", { class: "mono" }, name) : null, a ? agentHealthCell(a) : null),
-    h("div", { class: "lane-takes small muted" }, what),
+    h("div", { class: "lane-takes small muted" }, what, a ? otherRelease(a) : null),
     h("ul", { class: "lane-jobs" }, jobs.length
       ? jobs.map(([runId, j]) => {
         const { name: n, about } = jobLabel(runId, j);
@@ -1017,12 +1018,17 @@ function detailsToggle() {
 
 const stationAgents = (st) => Object.entries(st.agents || {}).filter(([, a]) => (a.stations || []).length || !(a.builds || a.runs))
   .sort((a, b) => a[0].localeCompare(b[0]));
+// Under an agent's name when it runs another release than the coordinator: a fact, not a status
+function otherRelease(a) {
+  return a.other_release ? h("div", { class: "small muted", title: "Upgrade the coordinator, agents and workers together." },
+    "HIL Lab " + buildLabel(a.version) + ", not the coordinator's release") : null;
+}
 function agentsTable(st) {
   const more = linkDetails();
   const agents = stationAgents(st).map(([name, a]) => {
     const q = a.quality || {};
     return h("tr", {},
-      h("td", { class: "mono" }, name),
+      h("td", {}, h("span", { class: "mono" }, name), otherRelease(a)),
       h("td", {}, agentHealthCell(a)),
       h("td", { class: "num" }, (a.stations || []).length),
       h("td", { class: "small muted" }, a.last_seen_s !== undefined ? Math.round(a.last_seen_s) + " s ago" : ""),
@@ -1074,7 +1080,7 @@ const runHref = (id) => (REPORT ? REPORT + "/runs/" + encodeURIComponent(id) + "
 function workersTable(st) {
   const work = runningWork();
   const rows = workerAgents(st).map(([name, a]) => h("tr", {},
-    h("td", { class: "mono" }, name),
+    h("td", {}, h("span", { class: "mono" }, name), otherRelease(a)),
     h("td", {}, agentHealthCell(a)),
     h("td", { class: "small muted" }, takes(a)),
     h("td", { class: "small" }, (work[name] || []).length

@@ -6,6 +6,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Added
 
+- `hillab status` shows each agent's and worker's release, and says when it isn't the
+  coordinator's, as the dashboard does. The coordinator logs a warning when such an agent
+  registers. It still works if both speak the same protocol; another protocol is refused, as
+  before.
+- `hillab agent` logs a warning on Windows 10, on Windows on ARM, and with Python 3.11 or the
+  Microsoft Store's Python on Windows, none of which are supported.
 - `hillab init --emulated` scaffolds a Zephyr project for someone with no board: the sample test
   runs in QEMU only, no lab inventory is written, and `hillab run` passes without
   `--only emulated`. ESP-IDF projects have no emulated test yet, so it refuses them.

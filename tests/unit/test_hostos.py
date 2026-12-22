@@ -168,3 +168,24 @@ def test_text_io_names_its_encoding() -> None:
         for line in _unencoded(p.read_text(encoding="utf-8"))
     ]
     assert not bad, 'name encoding="utf-8":\n' + "\n".join(bad)
+
+
+def test_an_unsupported_windows_is_named():
+    judge = hostos.judge_windows
+    uv = r"C:\Users\x\AppData\Roaming\uv\python\cpython-3.12.16-windows-x86_64-none"
+    assert judge(26200, False, (3, 12), uv) == []
+    assert judge(22000, False, (3, 13), uv) == []
+    (old,) = judge(19045, False, (3, 12), uv)
+    assert "19045" in old and "Windows 11" in old
+    (arm,) = judge(26200, True, (3, 12), uv)
+    assert "ARM" in arm
+    (python,) = judge(26200, False, (3, 11), uv)
+    assert "3.11" in python
+    store = r"C:\Program Files\WindowsApps\PythonSoftwareFoundation.Python.3.11_3.11.9_x64"
+    (one,) = judge(26200, False, (3, 11), store)  # one remedy, said once
+    assert "Microsoft Store" in one
+
+
+def test_only_windows_has_windows_problems():
+    problems = hostos.windows_problems()  # on Windows: its own API calls answer
+    assert problems == [] or hostos.WINDOWS

@@ -262,7 +262,10 @@ def status(
         typer.echo(
             f"  agent   {n:<28} {ag['link']:<11} "
             f"{'tunnel' if ag.get('tunnel') else ag['url']}  seen {ag['last_seen_s']:g}s ago"
-            f"  {len(ag['stations'])} stations" + _quality(ag.get("quality"))
+            f"  {len(ag['stations'])} stations"
+            + _quality(ag.get("quality"))
+            + (f"  hillab {ag['version']}" if ag.get("version") else "")
+            + (" (not the coordinator's release)" if ag.get("other_release") else "")
         )
         if ag.get("profile"):
             from hillab.placement import describe_profile

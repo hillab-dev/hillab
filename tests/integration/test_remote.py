@@ -407,6 +407,32 @@ def test_lost_agent_makes_stations_suspect_until_it_returns(home, local_lab, tmp
             d.stop()
 
 
+def test_an_agent_on_another_release_is_told_not_refused(home, local_lab, tmp_path, caplog):
+    from typer.testing import CliRunner
+
+    from hillab import __version__
+    from hillab.cli import app
+
+    with loopback_agent(local_lab, tmp_path / "lb") as lb:
+        d = Daemon(home, no_idle_canary(), None, poll=False)
+        d.start()
+        try:
+            body = _registration(lb, local_lab)
+            for _ in range(3):
+                d.register_agent({**body, "version": "0.0.1"})
+            said = [r for r in caplog.records if "runs hillab 0.0.1" in r.getMessage()]
+            assert len(said) == 1  # not with every heartbeat
+            assert d.agent_json("bench1", d.agents["bench1"])["other_release"] is True
+            out = CliRunner().invoke(app, ["status", "--home", str(home.root)]).output
+            assert "hillab 0.0.1 (not the coordinator's release)" in out, out
+            d.register_agent({**body, "version": __version__})  # upgraded
+            assert "other_release" not in d.agent_json("bench1", d.agents["bench1"])
+            out = CliRunner().invoke(app, ["status", "--home", str(home.root)]).output
+            assert f"hillab {__version__}" in out and "not the coordinator's" not in out
+        finally:
+            d.stop()
+
+
 def _until(what, seconds: float) -> bool:
     deadline = time.monotonic() + seconds
     while not what() and time.monotonic() < deadline:
