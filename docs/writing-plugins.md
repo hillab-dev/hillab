@@ -191,7 +191,7 @@ class Pager:
         model_config = ConfigDict(extra="forbid")
         url: str
         token: str | None = None
-        outcomes: list[str] = ["failed", "broken"]
+        outcomes: list[str] = ["failed", "incomplete"]
 
     def configured(self, config) -> bool:
         return "pager" in config.plugins
