@@ -3,10 +3,14 @@ board (tests/helpers/linuxboard.py)."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from hillab.station import linux
+from hillab.station.inventory import Boot
 from hillab.station.linux import BootFailed, BootSequence, ConsoleShell, Stage
+from tests.helpers import linuxboard
 from tests.helpers.linuxboard import FakeBoard
 
 
@@ -41,7 +45,7 @@ def test_stopping_in_uboot_then_booting_from_there():
     seq = BootSequence(b.console, b.power)
     seq.to_bootloader()
     assert b.state == "uboot"
-    assert "ran mmc list" in seq.uboot("mmc list")
+    assert "ran mmc list" in seq.command("mmc list")
     seq.to_shell(from_bootloader=True)
     assert b.state == "shell"
 
@@ -68,12 +72,146 @@ def test_each_boot_failure_names_its_step(fail_at, uboot, code, stage):
         assert "Unable to mount root fs" in str(e.value)
 
 
+def test_barebox_is_stopped_with_ctrl_c_and_booted_from_its_prompt():
+    b = FakeBoard(barebox=True)
+    seq = BootSequence(b.console, b.power, boot=Boot(bootloader="barebox"))
+    seq.to_bootloader()
+    assert b.state == "uboot" and b.sent == ["\x03"]
+    assert "ran devinfo" in seq.command("devinfo")
+    seq.to_shell(from_bootloader=True)
+    assert b.state == "shell"
+
+
+def test_a_barebox_board_that_resets_mid_boot_is_named():
+    b = FakeBoard(barebox=True, fail_at="reset")
+    with pytest.raises(BootFailed) as e:
+        BootSequence(b.console, b.power, boot=Boot(bootloader="barebox")).to_shell()
+    assert e.value.code == "unexpected_reset" and "barebox's banner" in str(e.value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "\r\nHit any to stop autoboot:    3",
+        "\r\nHit m for menu or any to stop autoboot:    3",
+        "\r\nHit any key to stop autoboot:    3",
+    ],
+)
+def test_bareboxs_countdowns_are_all_recognised(text):
+    assert re.search(linux.BAREBOX_AUTOBOOT_RX, text)
+
+
+@pytest.mark.parametrize(
+    ("text", "is_prompt"),
+    [
+        ("barebox:", True),
+        ("barebox:/ ", True),
+        ("barebox@Some Board:/ ", True),
+        (linuxboard.BAREBOX_PROMPT, True),
+        ("barebox 2026.12.0 #1 Tue Dec 1 10:00:00 UTC 2026", False),
+    ],
+)
+def test_bareboxs_prompts(text, is_prompt):
+    assert bool(re.search(linux.BAREBOX_PROMPT_RX, "\r\n" + text, re.M)) is is_prompt
+
+
+def test_a_boards_own_patterns_replace_the_usual_ones():
+    """A U-Boot with its own prompt and stop key, and an image whose login prompt differs."""
+    b = FakeBoard(login="\r\nWelcome to ACME\r\nacme user> ")
+    b.banner = "ACME loader 7\r\nPress s to stay: "
+    b.prompt = "ACME$ "
+    boot = Boot(
+        banner="ACME loader",
+        autoboot="Press s to stay",
+        interrupt="s",
+        prompt=r"ACME\$ $",
+        login="user> ?",
+    )
+    seq = BootSequence(b.console, b.power, boot=boot)
+    seq.to_bootloader()
+    assert b.sent == ["s"]
+    seq.to_shell(from_bootloader=True)
+    assert b.state == "shell"
+
+
+def test_a_boards_own_timeouts_replace_the_usual_ones():
+    seq = BootSequence(None, boot=Boot(login_timeout="10m", kernel_timeout=90))
+    assert (seq.login.timeout_s, seq.kernel.timeout_s) == (600, 90)
+    assert seq.banner.timeout_s == linux.BOOTLOADER.timeout_s
+    assert seq.kernel.code == "bootloader_timeout"
+
+
+def _inventory(tmp_path, flash, boot):
+    from hillab.station.inventory import Inventory
+
+    (tmp_path / "s.yaml").write_text(
+        "lab: l\nstations:\n  - id: a\n    devices:\n"
+        f"      - {{ target: t, flash: {flash}, boot: {boot} }}\n"
+    )
+    return Inventory.load(tmp_path)
+
+
+RECOVERY = '{ driver: recovery, usb: "1-1", recovery_block: 1000'
+
+
+@pytest.mark.parametrize(
+    ("flash", "boot", "says"),
+    [
+        (RECOVERY + " }", '{ prompt: "(" }', "not a usable regular expression"),
+        (RECOVERY + " }", '{ login: ".*" }', "matches empty text"),
+        (RECOVERY + " }", "{ login_timeout: soon }", "invalid duration"),
+        (RECOVERY + " }", "{ login_timeout: 0 }", "more than 0"),
+        (RECOVERY + " }", "{ bootloader: grub }", "barebox"),
+        (RECOVERY + " }", "{ bootloader: barebox }", "recovery_command"),
+        ("{ driver: fastboot }", "{ bootloader: barebox }", "U-Boot's"),
+    ],
+)
+def test_boot_settings_that_cant_work_are_refused_when_the_inventory_loads(
+    tmp_path, flash, boot, says
+):
+    from hillab.station.inventory import InventoryError
+
+    with pytest.raises(InventoryError) as e:
+        _inventory(tmp_path, flash, boot)
+    assert says in str(e.value)
+
+
+def test_boot_settings_reach_the_boards_node_here_and_on_an_agent(tmp_path):
+    from hillab.remote.agent import station_json
+    from hillab.remote.client import RemoteNode
+    from hillab.station.drivers.base import ActionLog
+    from hillab.station.handle import open_station
+    from hillab.station.inventory import Station
+
+    flash = RECOVERY + ', recovery_command: "bootm /dev/mmc0.recovery" }'
+    st = _inventory(tmp_path, flash, "{ bootloader: barebox, login_timeout: 10m }").stations[0]
+    here = open_station(st, open_consoles=False)
+    assert here.dut.boot == st.devices[0].boot
+    sent = Station.model_validate(station_json(st))
+    far = RemoteNode(None, "dut", sent.devices[0], {}, ActionLog(), None)  # type: ignore[arg-type]
+    assert far.boot is not None and far.boot.bootloader == "barebox"
+
+
+def test_an_agent_leaves_out_boot_settings_no_board_has(tmp_path):
+    """A coordinator of an earlier release refuses a station with a key it doesn't know."""
+    from hillab.remote.agent import station_json
+    from hillab.station.inventory import Device, Station
+
+    st = Station(id="a", lab="l", devices=[Device(target="t")])
+    assert "boot" not in station_json(st)["devices"][0]
+
+
+def test_boot_settings_on_a_board_without_a_bootloader_stage_warn(tmp_path):
+    inv = _inventory(tmp_path, "{ driver: none }", "{ login_timeout: 10m }")
+    assert any("boot: not used" in w for w in inv.warnings)
+
+
 def test_uboot_without_a_prompt_is_a_bootloader_timeout():
     b = FakeBoard()
     seq = BootSequence(b.console, b.power)
     seq.to_bootloader()
     with pytest.raises(BootFailed) as e:
-        seq.uboot("fastboot 0", timeout_s=0.3)  # it doesn't come back by itself
+        seq.command("fastboot 0", timeout_s=0.3)  # it doesn't come back by itself
     assert e.value.code == "bootloader_timeout"
 
 

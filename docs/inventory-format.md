@@ -67,6 +67,7 @@ A station's id is qualified by its lab, so `nrf52-a` above is `oakland-bench/nrf
 | `serial` | The probe's serial number, passed to flash drivers |
 | `labels` | Labels of its own, merged over the station's |
 | `power`, `flash`, `console`, `gpio` | Each names a driver and its settings (see [Drivers](#drivers)). A device without `power` or `flash` gets the `none` driver for it |
+| `boot` | How a Linux board boots, if it isn't the usual U-Boot way (see [Boot settings](#boot-settings)) |
 | `allow_protection_writes` | Let images write debug-lock, option-byte or eFuse settings |
 | `forward` | TCP ports a lease holder may reach (see [Forwarding ports](#forwarding-ports)) |
 
@@ -97,6 +98,39 @@ FICR through `nrfutil` or `nrfjprog` (with the `west` driver's `nrfutil`, `jlink
 The flash guardrails refuse images that would write debug-lock, option-byte or eFuse settings
 ([security](security.md)). A device can set `allow_protection_writes: true` to allow them. Only
 do this for boards you are willing to lose.
+
+### Boot settings
+
+A Linux board flashed with [`recovery`](#recovery) or [`fastboot`](#fastboot) boots through its
+bootloader, and HIL Lab follows it on the console ([how a board boots](linux-boards.md#how-a-board-boots)).
+Without a `boot` entry it expects U-Boot with its usual messages. Set only what differs on your
+board:
+
+```yaml
+    boot:
+      prompt: 'ACME> $'
+      login_timeout: 10m
+```
+
+| Setting | Meaning | U-Boot's default | barebox's default |
+| --- | --- | --- | --- |
+| `bootloader` | `u-boot` or `barebox` | | |
+| `banner` | Its first line | `U-Boot 2025.04`, SPL's too | `barebox 2026.12` |
+| `autoboot` | Its countdown | `Hit any key to stop autoboot` | `Hit ... to stop autoboot` |
+| `interrupt` | What to send to stop the countdown | a newline | Ctrl-C (`"\x03"`) |
+| `prompt` | Its command prompt | `=> ` | `barebox:` or `barebox@<board>:/ ` |
+| `command` | Boots the installed image from the prompt | `boot` | `boot` |
+| `login` | The image's login prompt | `login: ` | `login: ` |
+| `bootloader_timeout` | How long the banner and the countdown may each take | 30 s | 30 s |
+| `kernel_timeout` | From the bootloader to the kernel's first line | 60 s | 60 s |
+| `login_timeout` | From the kernel to the login prompt | 5 min | 5 min |
+
+`banner`, `autoboot`, `prompt` and `login` are regular expressions. Put them in single quotes, so
+YAML leaves backslashes alone; `interrupt` needs double quotes for an escape such as `"\x03"`.
+End a `prompt` with `$`, so it doesn't match in the middle of a line.
+
+barebox support is written from barebox's source and has not run on a board yet. It needs the
+`recovery` driver with a `recovery_command`, since the `fastboot` driver's commands are U-Boot's.
 
 ### Forwarding ports
 
@@ -244,7 +278,7 @@ as NXP's i.MX boards. It stops U-Boot's autoboot on the station's console, runs
 
 ### `recovery` {#recovery}
 
-For Linux boards whose U-Boot has no USB. It stops U-Boot on the station's console, starts the
+For Linux boards whose bootloader has no USB. It stops the bootloader on the station's console, starts the
 recovery Linux (`hillab-recovery`, see `examples/yocto-qemu`) from the eMMC's last blocks,
 writes the disk image over SSH on its USB network link, then checks the ranges in the image's
 `.bmap`. Needs `ssh`. [Yocto and embedded Linux](linux-boards.md#writing-the-image) explains
@@ -253,9 +287,11 @@ the setup.
 | Setting | Meaning |
 | --- | --- |
 | `usb` | The bench host's USB path of the board's device port, such as `1-1.2`. Required |
-| `recovery_block` | The first 512-byte block of the recovery FIT on the eMMC. Images that would reach it are refused. Required |
+| `recovery_block` | The first 512-byte block of the recovery FIT on the eMMC. Images that would reach it are refused, with or without a `.bmap`. Required |
 | `recovery_blocks` | The blocks U-Boot reads, default `0x30000` |
 | `mmc` | Default 0 |
+| `load_address` | Where in memory U-Boot reads the recovery FIT to, default `0x90000000`. It must be free RAM above the kernel's own address |
+| `recovery_command` | What to run at the bootloader's prompt to start the recovery Linux, instead of U-Boot's `mmc read` and `bootm`. Replaces `mmc`, `recovery_blocks` and `load_address`. Required for barebox |
 | `device` | The eMMC in the recovery Linux, default `/dev/mmcblk0` |
 | `timeout` | The time limit for writing an image, in seconds, default 900 |
 

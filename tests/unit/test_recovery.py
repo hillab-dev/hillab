@@ -3,6 +3,10 @@ the end of the eMMC, which takes the image over SSH. On a scripted board and a f
 
 from __future__ import annotations
 
+import gzip
+import random
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -13,6 +17,7 @@ from hillab.station.drivers import recovery as rec
 from hillab.station.drivers.base import ActionLog, DriverError, ExecResult, FlashImage
 from hillab.station.drivers.recovery import RecoveryFlash, read_bmap
 from hillab.station.handle import Node
+from hillab.station.inventory import Boot
 from tests.helpers.linuxboard import FakeBoard
 
 WIC = "core-image-minimal-imx93-11x11-lpddr4x-frdm.rootfs.wic.zst"
@@ -52,13 +57,21 @@ def fast(monkeypatch):
 class FakeSsh:
     """The bench host's side: the write (sh -c 'ssh … < image') and the read-back hashes."""
 
-    def __init__(self, board: FakeBoard, hashes: tuple[str, ...] = (H1, H2), write_rc: int = 0):
-        self.board, self.hashes, self.write_rc = board, hashes, write_rc
+    def __init__(
+        self,
+        board: FakeBoard,
+        hashes: tuple[str, ...] = (H1, H2),
+        write_rc: int = 0,
+        size: str = "1031881728",
+    ):
+        self.board, self.hashes, self.write_rc, self.size = board, hashes, write_rc, size
         self.calls: list[list[str]] = []
 
     def __call__(self, argv, timeout):
         self.calls.append(list(argv))
         assert self.board.state == "recovery", "ssh before the recovery Linux was up"
+        if argv[0] == "sh" and "wc -c" in argv[2]:
+            return ExecResult(0, self.size + "\n")
         if argv[0] == "sh":
             return ExecResult(
                 self.write_rc, "dd: error writing '/dev/mmcblk0'\n" if self.write_rc else ""
@@ -127,6 +140,104 @@ def test_an_image_reaching_the_recovery_blocks_is_refused_before_anything_runs(t
         node_with(board, ssh, recovery_block=1000).flash(image(tmp_path, WIC, BMAP))
     assert e.value.code == "bad_config" and "recovery Linux" in str(e.value)
     assert board.state == "off" and ssh.calls == []
+
+
+def _refused(tmp_path, name: str, data: bytes, **ssh) -> tuple[FakeBoard, FakeSsh]:
+    """An image with no .bmap, on a board whose recovery Linux is 512000 bytes in: refused."""
+    (tmp_path / name).write_bytes(data)
+    board = FakeBoard()
+    fake = FakeSsh(board, **ssh)
+    with pytest.raises(DriverError) as e:
+        node_with(board, fake, recovery_block=1000).flash(
+            FlashImage(artifact=None, files={name: tmp_path / name})
+        )
+    assert e.value.code == "bad_config" and "overwrite the recovery Linux" in str(e.value)
+    return board, fake
+
+
+@pytest.mark.parametrize("name", ["i.wic", "i.wic.gz"])
+def test_without_a_bmap_the_images_own_size_is_checked_before_anything_runs(tmp_path, name):
+    data = bytes(512001)
+    board, ssh = _refused(tmp_path, name, gzip.compress(data) if name.endswith(".gz") else data)
+    assert board.state == "off" and ssh.calls == []
+
+
+def _zst(sized: bool) -> bytes:
+    """One frame: run-length blocks of zeros (128 KiB each at most), 512001 in all."""
+    left, blocks = 512001, b""
+    while left:
+        n = min(left, 1 << 17)
+        left -= n
+        blocks += ((n << 3) | (1 << 1) | (left == 0)).to_bytes(3, "little") + b"\0"
+    if sized:  # single segment, a 4-byte size
+        return b"\x28\xb5\x2f\xfd\xa0" + (512001).to_bytes(4, "little") + blocks
+    return b"\x28\xb5\x2f\xfd\x00\x50" + blocks  # a window, no size
+
+
+def test_a_zst_that_says_its_size_is_checked_before_anything_runs(tmp_path):
+    board, ssh = _refused(tmp_path, "i.wic.zst", _zst(sized=True))
+    assert board.state == "off" and ssh.calls == []
+
+
+@pytest.mark.parametrize("data", [_zst(sized=False), _zst(sized=True) * 2])
+def test_a_zst_that_doesnt_say_is_counted_on_the_board_before_it_is_written(tmp_path, data):
+    _, ssh = _refused(tmp_path, "i.wic.zst", data, size="512001")
+    assert len(ssh.calls) == 1 and "zstd -dc | wc -c" in ssh.calls[0][2]
+
+
+def test_an_image_whose_size_cant_be_told_is_not_written(tmp_path):
+    board = FakeBoard()
+    ssh = FakeSsh(board, size="0")
+    with pytest.raises(DriverError) as e:
+        node_with(board, ssh).flash(image(tmp_path, WIC))
+    assert e.value.code == "image_write_failed" and "can't tell how big" in str(e.value)
+    assert not any("dd of=" in c[2] for c in ssh.calls)
+
+
+def test_a_cut_off_gz_is_refused(tmp_path):
+    (tmp_path / "i.wic.gz").write_bytes(gzip.compress(bytes(5000))[:-10])
+    with pytest.raises(DriverError) as e:
+        rec.image_size(tmp_path / "i.wic.gz")
+    assert e.value.code == "bad_config"
+
+
+@pytest.mark.skipif(shutil.which("zstd") is None, reason="needs zstd")
+def test_zstd_size_reads_what_zstd_writes(tmp_path):
+    for n in (1, 300, 70_000, 5_000_000):
+        raw = tmp_path / "raw"
+        raw.write_bytes(random.Random(n).randbytes(n // 2) + bytes(n - n // 2))
+        out = tmp_path / "raw.zst"
+        subprocess.run(["zstd", "-qf", str(raw), "-o", str(out)], check=True)
+        assert rec.zstd_size(out) == n
+        with raw.open("rb") as f, out.open("wb") as o:
+            subprocess.run(["zstd", "-qc"], stdin=f, stdout=o, check=True)
+        assert rec.zstd_size(out) in (None, n)
+
+
+def test_the_load_address_is_the_stations(tmp_path):
+    board = FakeBoard()
+    node_with(board, FakeSsh(board), load_address="0x42000000").flash(image(tmp_path, WIC, BMAP))
+    sent = "".join(board.sent)
+    assert f"mmc read 0x42000000 {RECOVERY_BLOCK:#x} 0x30000; bootm 0x42000000" in sent
+
+
+def test_a_barebox_board_starts_the_recovery_linux_with_its_own_command(tmp_path):
+    board = FakeBoard(barebox=True)
+    ssh = FakeSsh(board)
+    flash = RecoveryFlash(
+        usb="1-1.2",
+        recovery_block=RECOVERY_BLOCK,
+        recovery_command="bootm /dev/mmc0.recovery",
+        exec_=ssh,
+        actions=ActionLog(),
+    )
+    node = Node(
+        "dut", None, {}, board.power, flash, board.console, ActionLog(),
+        boot=Boot(bootloader="barebox"),
+    )  # fmt: skip
+    node.flash(image(tmp_path, WIC, BMAP))
+    assert board.sent == ["\x03", "bootm /dev/mmc0.recovery\n"] and len(ssh.calls) == 2
+    assert node.boot_to_shell() >= 0 and board.state == "shell"
 
 
 def test_no_recovery_linux_on_the_emmc_says_so(tmp_path):

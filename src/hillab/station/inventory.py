@@ -82,6 +82,47 @@ class Forward(_Model):
         return v
 
 
+class Boot(_Model):
+    """How a Linux board boots, where it differs from the usual (``station/linux.py``). Every
+    field left out keeps its bootloader's default. The patterns are regular expressions."""
+
+    bootloader: Literal["u-boot", "barebox"] = "u-boot"
+    banner: str | None = None  # the bootloader's first line
+    autoboot: str | None = None  # its countdown
+    interrupt: str | None = Field(None, min_length=1)  # what to send to stop the countdown
+    prompt: str | None = None  # its command prompt
+    command: str | None = Field(None, min_length=1)  # boots the installed image from there
+    login: str | None = None  # the image's login prompt
+    bootloader_timeout: str | int | None = None
+    kernel_timeout: str | int | None = None
+    login_timeout: str | int | None = None
+
+    @field_validator("banner", "autoboot", "prompt", "login")
+    @classmethod
+    def _pattern(cls, v: str | None) -> str | None:
+        import re
+
+        if v is None:
+            return v
+        try:
+            # as the boot sequence uses it: inside a larger pattern
+            empty = re.compile(f"(?P<want>{v})", re.M).search("")
+        except re.error as e:
+            raise ValueError(f"not a usable regular expression: {e}") from e
+        if empty:
+            raise ValueError("matches empty text, so it would match before the board prints it")
+        return v
+
+    @field_validator("bootloader_timeout", "kernel_timeout", "login_timeout")
+    @classmethod
+    def _duration(cls, v: str | int | None) -> str | int | None:
+        from hillab.util.timefmt import parse_duration
+
+        if v is not None and parse_duration(v) <= 0:
+            raise ValueError("must be more than 0")
+        return v
+
+
 class Device(_Model):
     role: str = "dut"
     target: str
@@ -91,6 +132,7 @@ class Device(_Model):
     console: DriverConfig | None = None
     power: DriverConfig | None = None
     gpio: DriverConfig | None = None
+    boot: Boot | None = None  # a Linux board's boot, where it isn't the usual U-Boot one
     forward: Forward | None = None  # none: every forward to it is refused
     # Let images write debug-lock / option-byte / eFuse settings (station/guard.py). Only for
     # boards the lab is willing to lose.
@@ -378,9 +420,36 @@ def check_driver_settings(stations: list[Station]) -> tuple[list[str], list[str]
                 cfg = getattr(d, slot)
                 if cfg is not None and cfg.driver != "none":
                     one(f"{at}: {d.role}.{slot}", slot, cfg.driver, cfg.settings)
+            if d.boot is not None:
+                bad, unused = check_boot(d)
+                errors.extend(f"{at}: {d.role}.boot: {msg}" for msg in bad)
+                warnings.extend(f"{at}: {d.role}.boot: {msg}" for msg in unused)
         for inst in st.instruments:
             one(f"{at}: instrument {inst.id}", inst.kind, inst.driver, dict(inst.model_extra or {}))
     return errors, warnings
+
+
+def check_boot(device: Device) -> tuple[list[str], list[str]]:
+    """A device's ``boot`` settings against its flash driver: errors and warnings."""
+    from hillab.station.linux import BOOTLOADER_FLASH
+
+    flash = device.flash
+    if flash is None or flash.driver not in BOOTLOADER_FLASH:
+        return [], [
+            f"not used: only boards flashed with {' or '.join(sorted(BOOTLOADER_FLASH))} "
+            "boot through a bootloader"
+        ]
+    if device.boot is not None and device.boot.bootloader == "barebox":
+        if flash.driver == "fastboot":
+            return [
+                "the fastboot flash driver's commands are U-Boot's; barebox needs `recovery`"
+            ], []
+        if not flash.settings.get("recovery_command"):
+            return [
+                "barebox needs `recovery_command` in the flash settings: the barebox command "
+                "that starts the recovery Linux"
+            ], []
+    return [], []
 
 
 def format_validation_error(err: ValidationError, loaded: LoadedYaml) -> list[str]:

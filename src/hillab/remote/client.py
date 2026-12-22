@@ -657,6 +657,7 @@ class RemoteNode:
 
         self.flash_driver = device.flash.driver if device.flash is not None else None
         self.bootloader = self.flash_driver in BOOTLOADER_FLASH
+        self.boot = device.boot
         driver = device.power.driver if device.power else "none"
         self.power: Any = RemoteSlot(self, "power", driver)
         self._console = (
@@ -739,7 +740,7 @@ class RemoteNode:
         (``flash``). Returns the seconds to the shell; raises ``BootFailed`` naming the step."""
         from hillab.station.linux import BootSequence
 
-        return BootSequence(self.console, self.power, bootloader=self.bootloader).to_shell().total_s
+        return BootSequence.of(self).to_shell().total_s
 
     @property
     def shell(self) -> RemoteShell:

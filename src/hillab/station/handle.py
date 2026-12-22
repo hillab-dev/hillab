@@ -15,7 +15,7 @@ from typing import Any
 from hillab.station import ports
 from hillab.station.drivers import instrument_role, make, make_instrument
 from hillab.station.drivers.base import ActionLog, Console, DriverError, FlashImage
-from hillab.station.inventory import Device, Station
+from hillab.station.inventory import Boot, Device, Station
 
 
 class _ConsoleAwarePower:
@@ -129,6 +129,7 @@ class Node:
         gpio: Any = None,
         meter: Any = None,
         instruments: dict[str, Any] | None = None,
+        boot: Boot | None = None,
     ):
         self.role = role
         self._gpio = gpio
@@ -144,8 +145,9 @@ class Node:
         self._flash = flash_driver
         from hillab.station.linux import BOOTLOADER_FLASH
 
-        # a Linux board whose boot starts in U-Boot (station/linux.py); QEMU's doesn't
+        # a Linux board whose boot starts in a bootloader (station/linux.py); QEMU's doesn't
         self.bootloader = getattr(flash_driver, "name", None) in BOOTLOADER_FLASH
+        self.boot = boot  # how it boots, where that isn't the usual
         if hasattr(flash_driver, "bind"):
             flash_driver.bind(self)  # drivers that reach the bootloader through the console
         self._console = console
@@ -254,7 +256,7 @@ class Node:
         (``flash``). Returns the seconds to the shell; raises ``BootFailed`` naming the step."""
         from hillab.station.linux import BootSequence
 
-        return BootSequence(self.console, self.power, bootloader=self.bootloader).to_shell().total_s
+        return BootSequence.of(self).to_shell().total_s
 
     @property
     def shell(self) -> Any:
@@ -485,6 +487,7 @@ def open_station(
             gpio=make("gpio", device.gpio, device, actions),
             instruments=instruments.get(device.role),
             meter=meters.get(device.role),
+            boot=device.boot,
         )
     handle = StationHandle(
         id=station.qualified_id,

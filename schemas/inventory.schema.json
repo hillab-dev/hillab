@@ -25,6 +25,142 @@
       "title": "AgentRef",
       "type": "object"
     },
+    "Boot": {
+      "additionalProperties": false,
+      "description": "How a Linux board boots, where it differs from the usual (``station/linux.py``). Every\nfield left out keeps its bootloader's default. The patterns are regular expressions.",
+      "properties": {
+        "autoboot": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Autoboot"
+        },
+        "banner": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Banner"
+        },
+        "bootloader": {
+          "default": "u-boot",
+          "enum": [
+            "u-boot",
+            "barebox"
+          ],
+          "title": "Bootloader",
+          "type": "string"
+        },
+        "bootloader_timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Bootloader Timeout"
+        },
+        "command": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "interrupt": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Interrupt"
+        },
+        "kernel_timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kernel Timeout"
+        },
+        "login": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Login"
+        },
+        "login_timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Login Timeout"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt"
+        }
+      },
+      "title": "Boot",
+      "type": "object"
+    },
     "Canary": {
       "additionalProperties": false,
       "properties": {
@@ -63,6 +199,17 @@
           "default": false,
           "title": "Allow Protection Writes",
           "type": "boolean"
+        },
+        "boot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Boot"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "console": {
           "anyOf": [
