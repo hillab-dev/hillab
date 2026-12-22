@@ -116,6 +116,19 @@ def consoles_fit(
     return cands
 
 
+def no_station(eng: Engine, p: PreparedRun, js: JobState) -> None:
+    """End a job the plan's compile found no station for: the lab's gap, not the code's."""
+    eng._finish(
+        p,
+        js,
+        "broken",
+        reason="unschedulable",
+        diagnosis=DiagnosisRecord(
+            code="unschedulable", kind="station", message=js.job.no_station or ""
+        ),
+    )
+
+
 def pick_station(eng: Engine, p: PreparedRun, js: JobState) -> Candidate | None:
     assert eng.inventory is not None
     cands = could_match(eng.inventory, js.job.requires, js.job.target)

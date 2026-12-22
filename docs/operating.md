@@ -79,6 +79,9 @@ daemon is doing.
 
 A run ends `failed` when the code or the test is wrong, and `incomplete` when the lab is: a
 broken board, a flaky cable. An incomplete run stays pending on the forge. It never shows green.
+A test that no station in the inventory can run ends `broken` with the diagnosis `unschedulable`,
+which says what it needs. The rest of the run goes on, and a gate that covers the test keeps the
+run `incomplete`.
 
 When the lab blocks a run you need merged, `hil override <run-id> --reason "..."` publishes
 it as a success under your name. HIL Lab allows it only when every failed or broken job has

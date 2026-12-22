@@ -613,7 +613,8 @@ Each node is the matching device of its station, flashed with its role's image
 (`node("central").image`) and logged as `console-<role>.log`. The record's `environment` lists
 the stations by role.
 
-- A role that no device matches stops the run at `hil check` (`lab_no_target`).
+- A role that no device matches is an error in `hil check` (`lab_no_target`). In a run, the job
+  is `unschedulable`.
 - Roles that can't each get a station of their own are `unschedulable`.
 - The canary, teardown and health accounting run per station. A station diagnosis on such an
   attempt counts against all of its stations, since the record doesn't say which board

@@ -33,7 +33,6 @@ from hillab.plan.check import check_plan
 from hillab.plan.compile import (
     CompileError,
     compile_plan,
-    parse_selection,
 )
 from hillab.plan.loader import load_plan
 from hillab.plan.models import NODE_RUNNERS, Build, Plan
@@ -171,8 +170,8 @@ class Engine:
         if lp.plan is not None:
             check_plan(lp, self.inventory)
         errors = [d for d in lp.diagnostics if d.severity == "error"]
-        # "No device for this lab variant" only blocks a run that selects that variant: a bench
-        # may lack hardware for tests this run doesn't ask for.
+        # "No device for this lab variant" doesn't stop the run: a selected variant's job ends as
+        # unschedulable (``Job.no_station``) and the rest runs.
         per_variant = [d for d in errors if d.code == "lab_no_target" and d.subject]
         hard = [d for d in errors if d not in per_variant]
         if hard or lp.plan is None:
@@ -184,20 +183,10 @@ class Engine:
             )
         except CompileError as e:
             raise RunError(str(e)) from e
-        selection = parse_selection(plan, plan.event(req.event).run)
-        if req.filters.tests:
-            selection = {t: v for t, v in selection.items() if t in req.filters.tests}
-        selected = {
-            f"{t}:{v}"
-            for t, vs in selection.items()
-            for v in vs
-            if not req.filters.variants or v in req.filters.variants
-        }
-        blocking = [d for d in per_variant if d.subject in selected]
-        if blocking:
-            raise RunError("plan has errors:\n" + "\n".join(str(d) for d in blocking))
+        gaps = {f"{j.test_id}:{j.variant}" for j in graph.jobs if j.no_station}
         for d in per_variant:
-            self.listener("warning", {"message": f"{d} (not selected by this run)"})
+            what = "its job can't run, the others do" if d.subject in gaps else "not in this run"
+            self.listener("warning", {"message": f"{d.code}: {d.message} ({what})"})
         # where each simulated test runs, against what its simulator needs (decision 0009)
         cannot = []
         for j in graph.jobs:
@@ -442,6 +431,10 @@ class Engine:
                 progressed = False
                 for js in pending:
                     if js.status != "queued" or time.monotonic() < js.not_before:
+                        continue
+                    if js.job.no_station:
+                        picking.no_station(self, p, js)
+                        progressed = True
                         continue
                     if js.confirming:
                         picking.check_confirm(self, p, js)

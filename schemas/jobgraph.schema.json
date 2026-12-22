@@ -71,6 +71,18 @@
           "title": "Needs",
           "type": "array"
         },
+        "no_station": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "No Station"
+        },
         "provider": {
           "anyOf": [
             {

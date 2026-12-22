@@ -234,6 +234,20 @@ def test_lab_variant_with_no_matching_device(tmp_path, spec_example):
     assert "lab_no_target" in codes(lp)
 
 
+def test_a_variant_no_station_can_run_is_one_job_that_says_why(tmp_path, spec_example):
+    inv = Inventory.load(spec_example / "lab")
+    lp = load_plan(write_plan(tmp_path, BASE.replace("board: nrf52840dk }", "board: stm32 }")))
+    g = compile_plan(lp.plan, "manual", inv, Filters(tests=["smoke"]))
+    (gap,) = [j for j in g.jobs if j.no_station]
+    assert gap.variant_kind == "hardware" and gap.depends_on == []  # no build is made for it
+    assert "board=stm32" in gap.no_station or "stm32" in gap.no_station
+    assert [j for j in g.jobs if j.kind == "test" and not j.no_station]  # the others stay
+    # a target this run leaves out is no gap in the lab
+    ok = load_plan(write_plan(tmp_path, BASE))
+    g = compile_plan(ok.plan, "manual", inv, Filters(targets=["qemu_cortex_m3"]))
+    assert not [j for j in g.jobs if j.no_station]
+
+
 def test_include_local_fragment(tmp_path):
     (tmp_path / "shared.yaml").write_text(
         "tests:\n  - id: extra\n    build: app\n    entry: t.py:x\n    variants:\n      emu: { provider: qemu }\n"

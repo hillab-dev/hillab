@@ -9,7 +9,9 @@ Rules (spec: Run lifecycle step 2, Selectors, Variants and ordering):
   can realize (its ``realizes``).
 * A ``lab`` variant expands to one job per build target that no simulator claims and for which
   at least one inventory device has a matching ``target`` and satisfies the selector. Without
-  an inventory it stays one job whose target is resolved when it is scheduled.
+  an inventory it stays one job whose target is resolved when it is scheduled. When no
+  station could run the variant at all, it's one job with ``no_station`` set: the engine ends
+  it as unschedulable and runs the rest.
 * Edges come only from the build a test uses and from ``needs``.
 """
 
@@ -21,7 +23,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from hillab.plan.models import ContainerRuntime, Plan, Test, Variant, VariantKind
-from hillab.plan.selectors import parse_requires, target_matches
+from hillab.plan.selectors import board_name, parse_requires, target_matches
 from hillab.station.inventory import Inventory
 from hillab.station.providers import registry as providers
 from hillab.util.timefmt import parse_duration
@@ -43,6 +45,7 @@ class Job(BaseModel):
     timeout_s: float
     retries: int = 0
     runtime: ContainerRuntime | None = None  # None: the host (decision 0008)
+    no_station: str | None = None  # why no station in the inventory could ever run it
 
 
 class JobGraph(BaseModel):
@@ -144,13 +147,10 @@ def lab_targets(candidates: list[str], variant: Variant, inventory: Inventory) -
     return out
 
 
-def variant_targets(
-    plan: Plan,
-    test: Test,
-    variant: Variant,
-    inventory: Inventory | None,
-    event_targets: list[str] | None,
-) -> list[str | None]:
+def _candidates(
+    plan: Plan, test: Test, variant: Variant, event_targets: list[str] | None
+) -> list[str] | None:
+    """The targets a variant could run on, whatever the lab has. None: it uses no build."""
     builds = [b for bid in plan.test_builds(test) if (b := plan.build_by_id(bid)) is not None]
     if variant.target:
         candidates = [variant.target]
@@ -162,14 +162,64 @@ def variant_targets(
         else:
             candidates = [t for t in candidates if not providers.claimed(t)]
     else:
-        return [None]
+        return None
     candidates = _narrow(candidates, test.targets or None)
-    candidates = _narrow(candidates, event_targets)
+    return _narrow(candidates, event_targets)
+
+
+def variant_targets(
+    plan: Plan,
+    test: Test,
+    variant: Variant,
+    inventory: Inventory | None,
+    event_targets: list[str] | None,
+) -> list[str | None]:
+    candidates = _candidates(plan, test, variant, event_targets)
+    if candidates is None:
+        return [None]
     if variant.provider == "lab":
         if inventory is None:
             return [None] if candidates else []
         return list(lab_targets(candidates, variant, inventory))
     return list(candidates)
+
+
+def _unplaceable(
+    plan: Plan,
+    test: Test,
+    vname: str,
+    inventory: Inventory | None,
+    event_targets: list[str] | None,
+) -> tuple[str | None, str] | None:
+    """The target and the reason for a lab variant no station could run, on any of its targets.
+    None when it isn't one: a station runs it on a target this event leaves out, say."""
+    variant = test.variants[vname]
+    if (
+        variant.provider != "lab"
+        or inventory is None
+        or variant_targets(plan, test, variant, inventory, None)
+    ):
+        return None
+    if not _candidates(plan, test, variant, None):  # the plan's mistake, whatever the lab has
+        raise CompileError(f"{test.id}:{vname}: none of its build targets is a board")
+    targets = _candidates(plan, test, variant, event_targets) or []
+    if not targets:
+        return None
+    # The board it asks for says which target it would have run on, so its history stays in
+    # one place. With several left, none is named.
+    boards = {
+        v
+        for sel in parse_requires(variant.requires)
+        if (c := sel.get("board")) is not None and c.kind in ("exact", "set")
+        for v in c.values
+    }
+    named = [t for t in targets if board_name(t) in boards] or targets
+    wants = "; ".join(
+        f"role {s.role}: {s.describe()}" if isinstance(variant.requires, list) else s.describe()
+        for s in parse_requires(variant.requires)
+    )
+    why = f"no station in inventory matches {wants} for target {' or '.join(named)}"
+    return (named[0] if len(named) == 1 else None), why
 
 
 def job_key(kind: str, *parts: str | None) -> str:
@@ -227,6 +277,7 @@ def compile_plan(
             raise CompileError(f"no test(s) {', '.join(unknown)} in the plan")
         selection = {t: v for t, v in selection.items() if t in filters.tests}
     tests_jobs: dict[str, list[str]] = {}
+    unplaceable: dict[str, list[str]] = {}
     for test_id, variant_names in selection.items():
         test = plan.test_by_id(test_id)
         assert test is not None
@@ -241,6 +292,26 @@ def compile_plan(
             if filters.kinds and kind not in filters.kinds:
                 continue
             targets = variant_targets(plan, test, variant, inventory, event_targets)
+            if not targets and (gap := _unplaceable(plan, test, vname, inventory, event_targets)):
+                # no dependencies: it says so at once, with no build made for it
+                target, why = gap
+                key = job_key("test", test_id, vname, target)
+                jobs[key] = Job(
+                    key=key,
+                    kind="test",
+                    build_id=(plan.test_builds(test) or [None])[0],
+                    test_id=test_id,
+                    variant=vname,
+                    variant_kind=kind,
+                    provider=variant.provider,
+                    runner=test.runner,
+                    target=target,
+                    requires=variant.requires,
+                    timeout_s=parse_duration(test.timeout) if test.timeout else default_timeout,
+                    no_station=why,
+                )
+                unplaceable.setdefault(test_id, []).append(key)
+                continue
             if not targets:
                 notes.append(f"{test_id}:{vname}: no matching target, no job")
             for target in targets:
@@ -289,7 +360,7 @@ def compile_plan(
                     f"event {event!r} selects {test_id!r} but not {need!r}, which it needs"
                 )
             for key in keys:
-                for dep in tests_jobs.get(need, []):
+                for dep in tests_jobs.get(need, []) + unplaceable.get(need, []):
                     jobs[key].depends_on.append(dep)
                     jobs[key].needs.append(dep)
 
