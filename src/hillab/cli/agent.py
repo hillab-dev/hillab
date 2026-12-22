@@ -167,6 +167,8 @@ def _serve(
         level=logging.DEBUG if verbose else logging.INFO,
         format="%(asctime)s %(name)s %(levelname)s %(message)s",
     )
+    for problem in hostos.windows_problems():
+        logging.getLogger("hillab.agent").warning("%s", problem)
     h = Home.resolve(home).ensure()
     # a worker serves no stations, whatever the config or the directory has
     inv = None if worker else resolve_inventory(inventory, h, Path.cwd(), with_agents=False)

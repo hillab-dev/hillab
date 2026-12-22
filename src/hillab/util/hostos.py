@@ -172,6 +172,50 @@ def posix_only(what: str) -> None:
         raise SystemExit(2)
 
 
+def windows_problems() -> list[str]:
+    """What about this Windows host the docs say isn't supported. The agent warns of each and
+    runs all the same: these are untried, not known to fail. Empty on other systems."""
+    if sys.platform != "win32":
+        return []
+    return judge_windows(
+        sys.getwindowsversion().build, _win_native_arm(), sys.version_info[:2], sys.base_prefix
+    )
+
+
+def judge_windows(build: int, arm: bool, python: tuple[int, int], prefix: str) -> list[str]:
+    out = []
+    if build < 22000:  # Windows 11's first build
+        out.append(f"Windows build {build} is older than Windows 11, the one HIL Lab supports")
+    if arm:
+        out.append("HIL Lab doesn't support Windows on ARM")
+    if "\\windowsapps\\" in prefix.lower() + "\\":
+        out.append("HIL Lab doesn't support the Microsoft Store's Python: use Python 3.12 from uv")
+    elif python < (3, 12):
+        out.append(
+            f"HIL Lab is tested on Windows with Python 3.12, not {python[0]}.{python[1]}: "
+            "use Python 3.12 from uv"
+        )
+    return out
+
+
+def _win_native_arm() -> bool:
+    """Whether the machine itself is ARM64, also under an x64 Python that Windows emulates
+    (``platform.machine()`` may then say AMD64)."""
+    assert sys.platform == "win32"
+    import ctypes
+    from ctypes import wintypes
+
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.GetCurrentProcess.restype = wintypes.HANDLE
+    process, native = wintypes.USHORT(), wintypes.USHORT()
+    try:
+        k.IsWow64Process2.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.USHORT),) * 2
+        ok = k.IsWow64Process2(k.GetCurrentProcess(), ctypes.byref(process), ctypes.byref(native))
+    except AttributeError:  # before Windows 10 1709
+        return False
+    return bool(ok) and native.value == 0xAA64  # IMAGE_FILE_MACHINE_ARM64
+
+
 # --------------------------------------------------------------- tools in their own group (D73)
 #
 # A tool (west flash -> nrfutil -> JLink) is started in its own group so that stopping it stops

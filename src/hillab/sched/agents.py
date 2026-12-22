@@ -275,7 +275,18 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
             write_equipment(dm.agents_dir, name, pieces)
             a.equipment = pieces
         a.key = body["key"]
-        a.version = body.get("version", "")
+        version = body.get("version", "")
+        if version != a.version:  # once per release, not with every heartbeat
+            a.version = version
+            if a.other_release():
+                from hillab import __version__
+
+                log.warning(
+                    "agent %s runs hillab %s, this coordinator %s: upgrade them together",
+                    name,
+                    version,
+                    __version__,
+                )
         if list(body.get("builds") or []) != a.builds:
             log.info("agent %s builds: %s", name, ", ".join(body.get("builds") or []) or "none")
         a.builds = list(body.get("builds") or [])

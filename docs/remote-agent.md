@@ -27,8 +27,10 @@ station's drivers. Through the tunnel:
 
 ## Set up an agent
 
-Coordinator and agents must run the same HIL Lab version. The agent protocol changes between
-versions, and a coordinator refuses an agent that speaks another protocol.
+Run the same HIL Lab version on the coordinator and its agents, and upgrade them together. The
+agent protocol changes between some versions, and a coordinator refuses an agent that speaks
+another protocol. An agent on another release with the same protocol connects, and `hil status`
+and the dashboard say so.
 
 The agent opens its stations' drivers itself, so install any driver package (an outside one,
 like `examples/driver-shelly`) on the agent's host, not the coordinator's. The agent tells the
@@ -66,7 +68,7 @@ probes it again every 10 minutes, so a newly installed tool or a user newly adde
 shows up without a restart:
 
 ```
-  agent   pi        ok   tunnel  seen 2s ago  4 stations
+  agent   pi        ok   tunnel  seen 2s ago  4 stations  hillab 0.18.1
           linux/arm64; reaches gpio, i2c, probe, serial, usb; has nrfutil 9.0.0, JLinkExe, pyocd 0.46.1, esptool, uhubctl 2.6.0; no west, nrfjprog, openocd
 ```
 

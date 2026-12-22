@@ -93,12 +93,20 @@ class AgentState:
             return "lost"
         return "reconnecting" if self.reconnecting else "ok"
 
+    def other_release(self) -> bool:
+        """It runs another hillab release than this coordinator. It works while both speak the
+        same protocol (another is refused), so this is only told, never held against it."""
+        from hillab import __version__
+
+        return bool(self.version) and self.version != __version__
+
     def to_json(self) -> dict[str, Any]:
         return {
             "name": self.name,
             "url": self.url,
             **({"tunnel": True} if self.tunnel else {}),
             "version": self.version,
+            **({"other_release": True} if self.other_release() else {}),
             "stations": self.stations,
             "busy": self.busy,
             "link": self.link(),

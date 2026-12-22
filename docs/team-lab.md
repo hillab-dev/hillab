@@ -58,10 +58,10 @@ it, so give each bench host its own token ([agent names and
 tokens](remote-agent.md#agent-names-and-their-tokens)). A bench host in another city is the same
 as one on the LAN: it dials out, so it needs no inbound port.
 
-Agents don't need to run in a particular order, but the coordinator and every agent must run the
-same HIL Lab version. Only the protocol number is checked when an agent registers; a different
-release with the same number connects without a warning. Upgrade them together
-([upgrading](operating.md#upgrading)).
+Agents don't need to start in a particular order. Run the same HIL Lab version on the coordinator
+and every agent, and upgrade them together ([upgrading](operating.md#upgrading)). An agent with
+another protocol number is refused. One on another release with the same number connects, and
+`hil status` marks it.
 
 Stations that share a hub or a power plug share its faults. HIL Lab charges those to the hub
 or plug, not to each board, and holds the stations behind a quarantined one; with several

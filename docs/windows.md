@@ -214,7 +214,8 @@ rule for it.
 - Only the agent and the client commands run on Windows; see the top of this page.
 - No USB hub power switching. Only a network-controlled outlet can cut a board's power.
 - `hil init` doesn't detect boards.
-- Windows on ARM and Windows 10 aren't supported.
+- Windows on ARM and Windows 10 aren't supported. `hil agent` starts there, and logs a warning, as
+  it does with Python 3.11 or the Microsoft Store's Python.
 - CMSIS-DAP probes, probe-rs and CH34x bridges haven't been tried on a Windows bench host yet.
 - A cable-pull drill needs a real pull. Windows won't disable a USB device while one of its COM
   ports is open: `pnputil /disable-device` puts it off until the next restart instead.

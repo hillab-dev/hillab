@@ -249,9 +249,10 @@ How CI gets to the coordinator is the main decision.
 #### Version
 
 Run the same HIL Lab version on the coordinator, the agents and the workers, and upgrade them
-together. Today the coordinator enforces only the agent protocol number: an agent that speaks a
-different protocol is refused with "run the same hillab version on both". Two releases that share
-a protocol number connect even if they differ, and nothing warns you. Pin CI to the version your
+together. The coordinator refuses an agent that speaks a different protocol, with "run the same
+hillab version on both". Two releases that share a protocol number connect: `hil status` and the
+dashboard then mark the agent as not on the coordinator's release, and the coordinator logs a
+warning. Pin CI to the version your
 coordinator runs, for example `uvx hillab@<version> submit`, where `<version>` is what
 `hil --version` reports on the coordinator.
 
