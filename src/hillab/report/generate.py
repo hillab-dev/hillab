@@ -19,6 +19,7 @@ from functools import cache
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from markupsafe import Markup
@@ -122,6 +123,12 @@ def no_run_page(run_id: str, outcome: str | None, *, auto: bool, dashboard: bool
         wait=outcome is not None and auto,
         dashboard=dashboard,
     )
+
+
+def live_page(kind: str, id: str) -> str:
+    """The dashboard's page for a station or a piece of equipment, as its own script writes it."""
+    path = id.replace("/", "~") if kind == "stations" else id.replace("/", "~", 1)
+    return f"/ui/{kind}/{quote(path, safe='~:')}"
 
 
 def slug(*parts: str | None) -> str:
@@ -354,6 +361,7 @@ class ReportBuilder:
             fmt_point=fmt_point,
             bounds=fmt_bounds,
             slug=slug,
+            live_page=live_page,
             glyph=glyph,
             ci_label=ci_label,
             ci_parts=ci_parts,

@@ -276,3 +276,50 @@ def test_the_coordinators_own_pieces_reach_the_report(home, hub_lab, tmp_path):
     station = (out / "stations" / f"{slug(A)}.html").read_text()
     assert "On hold" in station and f"equipment/{slug(HUB)}.html" in station
     assert "on hold" in (out / "stations.html").read_text()
+
+
+@pytest.mark.plugin("dashboard")
+def test_the_served_report_links_a_station_and_its_equipment_to_their_live_pages(home, hub_lab):
+    """The report has their state as it was when it was built. Only the coordinator's copy has
+    the links, and only while the dashboard is there to open."""
+    from fastapi.testclient import TestClient
+
+    from hillab.api.app import create_app
+    from hillab.api.tokens import TokenRegistry
+    from hillab.records.index import Index
+    from hillab.report.generate import generate, slug
+    from hillab.sched import equipment
+
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        for sid in (A, B):
+            _canary(d, sid)
+        _wait(lambda: equipment.read_local(home.root / "equipment"), "the local pieces on disk")
+        generate(home, Index(home.index_location), d.config)
+        _, token = TokenRegistry(home.tokens).create("all", ["read"])
+        client = TestClient(create_app(d, tcp=True))
+
+        def get(path: str) -> str:
+            r = client.get(path, headers={"Authorization": f"Bearer {token}"})
+            assert r.status_code == 200, (path, r.text)
+            return r.text
+
+        pages = {
+            f"stations/{slug(A)}.html": ("station", A),
+            f"equipment/{slug(HUB)}.html": ("equipment", HUB),
+            f"equipment/{slug(PORT_A)}.html": ("equipment", PORT_A),  # with a "#" in its id
+        }
+        for path, (kind, id) in pages.items():
+            assert 'href="/ui' not in (home.report_dir / path).read_text(), path
+            text = get(f"/report/{path}")
+            assert "hillab:live" not in text and text.count("Live state on the dashboard") == 1
+            href = text.split('">Live state on the dashboard')[0].rsplit('href="', 1)[1]
+            assert f'data-{kind}="{id}"' in get(href), href  # the dashboard's page for that one
+        assert "Live state" not in get("/report/stations.html")
+        d.config.dashboard.enabled = False
+        for path in pages:
+            text = get(f"/report/{path}")
+            assert "/ui" not in text and "hillab:live" not in text, path
+    finally:
+        d.stop()
