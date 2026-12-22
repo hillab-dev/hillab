@@ -6,6 +6,15 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Added
 
+- Per-board Linux boot settings: a device's `boot:` in the inventory replaces the bootloader's
+  banner, countdown, stop key, prompt or boot command, the login prompt, and the timeouts. They
+  were fixed in the code. `bootloader: barebox` sets them for barebox (from its source; not yet
+  run on a board). Settings that can't work are refused when the inventory loads. Upgrade the
+  coordinator before adding `boot:` to an agent's inventory: an earlier one refuses the key.
+- The `recovery` flash driver takes `load_address`, and `recovery_command` for a bootloader whose
+  commands aren't U-Boot's.
+- The `recovery` driver now also refuses an image without a `.bmap` that would overwrite the
+  recovery Linux. Before, only the `.bmap`'s size was checked.
 - `hillab status` shows each agent's and worker's release, and says when it isn't the
   coordinator's, as the dashboard does. The coordinator logs a warning when such an agent
   registers. It still works if both speak the same protocol; another protocol is refused, as

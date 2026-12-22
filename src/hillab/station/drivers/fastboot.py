@@ -147,7 +147,7 @@ class FastbootFlash(ToolFlash):
 
         if self._node is None:
             raise DriverError("the fastboot driver needs its node (bind())", code="bad_config")
-        seq = BootSequence(self._node.console, self._node.power)
+        seq = BootSequence.of(self._node)
         try:
             seq.to_bootloader()
         except BootFailed as e:
@@ -170,11 +170,12 @@ class FastbootFlash(ToolFlash):
     def _back_at_prompt(self) -> None:
         """After ``FB: done`` U-Boot leaves fastboot; wait for its prompt so the console is
         quiet before the boot sequence power-cycles the board."""
-        from hillab.station.linux import UBOOT_PROMPT_RX
+        from hillab.station.linux import loader
 
         # the write is done either way: the boot sequence checks the result
         with contextlib.suppress(ExpectTimeout):
-            self._node.console.expect(re.compile(UBOOT_PROMPT_RX, re.M), timeout=10)
+            prompt = loader(self._node.boot).prompt
+            self._node.console.expect(re.compile(prompt, re.M), timeout=10)
 
     def _uuu(self, action: str, args: list[str]) -> str:
         argv = [self.uuu, "-t", f"{self.device_timeout:.0f}"]

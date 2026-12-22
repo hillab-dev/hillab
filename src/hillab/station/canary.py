@@ -62,7 +62,7 @@ def run_canary(station: Station, workdir: Path, inventory_root: Path | None = No
 
 def _linux_canary(node, image_path: Path, expect: str, t0: float) -> CanaryResult:
     """Write the known-good disk image (and the ``.bmap`` beside it, to check the write), boot
-    it through U-Boot to a shell, and look for ``expect`` in what it printed."""
+    it through its bootloader to a shell, and look for ``expect`` in what it printed."""
     import re
 
     from hillab.station.linux import BootFailed, BootSequence
@@ -77,7 +77,7 @@ def _linux_canary(node, image_path: Path, expect: str, t0: float) -> CanaryResul
     node.flash(FlashImage(artifact=None, files=files))
     start = len(node.console.output)
     try:
-        boot = BootSequence(node.console, node.power, bootloader=True).to_shell()
+        boot = BootSequence.of(node).to_shell()
     except BootFailed as e:
         return CanaryResult(False, str(e), time.monotonic() - t0, e.code)
     if not re.search(expect, node.console.output[start:]):

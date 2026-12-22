@@ -662,6 +662,11 @@ class Agent:
 def station_json(st: Station) -> dict[str, Any]:
     d = st.model_dump(mode="json")
     d["lab"] = st.lab
+    for device in d["devices"]:
+        # a coordinator of an earlier release refuses keys it doesn't know, so an agent upgraded
+        # first would be turned away for a setting no board of its uses
+        if device.get("boot") is None:
+            device.pop("boot", None)
     return d
 
 

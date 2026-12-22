@@ -130,7 +130,9 @@ without it. What HIL Lab expects of the result:
   in the station's `flash:` settings. The driver has U-Boot read `recovery_blocks` blocks from
   there (default `0x30000`, 96 MiB) and `bootm` them.
 * Images are written from the start of the eMMC, and the driver refuses one that would reach
-  `recovery_block`. Choose a block past the end of any image you'll write.
+  `recovery_block`. Choose a block past the end of any image you'll write. The size comes from
+  the `.bmap`, or from the image itself if there is none. A `.wic.zst` that doesn't record its
+  size is decompressed once on the board to count it, before anything is written.
 
 Not yet verified: the exact command that writes the `.itb` to the eMMC the first time (for
 example `uuu` in serial download mode, or U-Boot's `mmc write` over its console) isn't recorded
@@ -157,7 +159,7 @@ has its own timeout and its own diagnosis if it doesn't happen:
 
 | Diagnosis | What went wrong |
 | --- | --- |
-| `bootloader_timeout` | U-Boot didn't come up, or it ran but started no kernel |
+| `bootloader_timeout` | The bootloader didn't come up, or it ran but started no kernel |
 | `kernel_timeout` | No kernel started, on a target with no bootloader step (QEMU starts the kernel itself) |
 | `kernel_panic` | The kernel panicked, at any point |
 | `unexpected_reset` | The board restarted partway through booting |
@@ -165,6 +167,10 @@ has its own timeout and its own diagnosis if it doesn't happen:
 | `shell_timeout` | There was a login prompt, but `root` got no shell |
 | `ssh_unreachable` | There was a shell on the console, but SSH didn't answer |
 | `network_setup_failed` | The board's USB network link didn't appear |
+
+HIL Lab recognises each step by its text on the console, and expects U-Boot's. For a board with
+another prompt, stop key or login text, a slower boot, or barebox, add
+[boot settings](inventory-format.md#boot-settings) to the device.
 
 All of these are the lab's fault, whether they happen in ptest, oeqa or a pytest test's
 `dut.boot_to_shell()`. The job is `broken` and retried on another station. It never counts as

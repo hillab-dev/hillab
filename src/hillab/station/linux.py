@@ -7,16 +7,19 @@ One state machine boots every Linux target, a board or QEMU, so both are verifie
 Each step waits for its own sign on the console with its own timeout. A step that doesn't come
 names itself; every one is station-kind (a lab failure, ``broken``, never ``failed``):
 
-* ``bootloader_timeout``: no U-Boot banner after power-on, no ``=>`` prompt after stopping
-  autoboot, or U-Boot ran but no kernel started.
+* ``bootloader_timeout``: no bootloader banner after power-on, no prompt after stopping
+  autoboot, or the bootloader ran but no kernel started.
 * ``kernel_timeout``: no kernel on a target without a bootloader stage (QEMU's ``runqemu``
   starts the kernel itself).
 * ``kernel_panic``: ``Kernel panic - not syncing`` at any point after the kernel started.
-* ``unexpected_reset``: U-Boot's banner again after the kernel started (a board that lost
+* ``unexpected_reset``: the bootloader's banner again after the kernel started (a board that lost
   power or reset mid-boot; its second boot's login prompt isn't taken for the first's).
 * ``login_timeout``: the kernel started, but no login prompt.
 * ``shell_timeout``: a login prompt, but ``root`` got no shell.
 * ``ssh_unreachable``: a shell on the console, but SSH doesn't answer.
+
+The bootloader is U-Boot unless the device's ``boot`` settings say otherwise (``Loader``); they
+also replace any one pattern, key or timeout for a board that differs.
 
 Images log ``root`` in without a password (Yocto's ``empty-root-password``). After login the
 shell gets a prompt nothing else prints, and kernel messages stay off the console, so commands'
@@ -32,11 +35,14 @@ import shlex
 import subprocess
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from hillab.station.drivers.base import ExpectTimeout
+
+if TYPE_CHECKING:
+    from hillab.station.inventory import Boot
 
 
 @dataclass(frozen=True)
@@ -52,6 +58,12 @@ BOOTLOADER = Stage("bootloader", r"U-Boot (?:SPL )?\d{4}\.\d{2}", 30, "bootloade
 AUTOBOOT_RX = r"Hit any key to stop autoboot"
 UBOOT_PROMPT_RX = r"=> ?$"
 UBOOT_PROMPT_TIMEOUT_S = 30
+# barebox's banner ("barebox 2024.05.0 #1 ..."), its countdown ("Hit any to stop autoboot",
+# "Hit m for menu or ctrl-c to stop autoboot"; older ones "any key") and its prompt: "barebox:" or
+# "barebox@<board>:/ ", which ends in a colour reset when it's in colour
+BAREBOX_BANNER_RX = r"barebox \d{4}\.\d{2}"
+BAREBOX_AUTOBOOT_RX = r"Hit [^\r\n]{1,60}? to stop autoboot"
+BAREBOX_PROMPT_RX = r"barebox(?:@[^\r\n]*)?:[^\r\n]*$"
 # after U-Boot: the kernel; a board's U-Boot loads it in seconds, QEMU's TCG takes longer
 KERNEL_AFTER_BOOTLOADER = Stage("kernel", r"Linux version \S+", 60, "bootloader_timeout")
 KERNEL = Stage("kernel", r"Linux version \S+", 60, "kernel_timeout")
@@ -59,6 +71,51 @@ LOGIN = Stage("login", r"login: ?", 300, "login_timeout")
 PANIC_RX = r"Kernel panic - not syncing[^\r\n]*"
 PROMPT = "HL-SHELL# "
 SHELL_TIMEOUT_S = 30
+
+
+@dataclass(frozen=True)
+class Loader:
+    """What the boot sequence needs to know of a bootloader."""
+
+    name: str
+    banner: str
+    autoboot: str
+    interrupt: str  # sent to stop the countdown
+    prompt: str
+    command: str  # boots the installed image from the prompt
+
+
+def loader(boot: Boot | None = None) -> Loader:
+    """The bootloader a device's ``boot`` settings describe (None: U-Boot, as it usually is)."""
+    if boot is not None and boot.bootloader == "barebox":
+        # Ctrl-C stops the countdown whether it takes any key or only Ctrl-C; a newline doesn't
+        base = Loader(
+            "barebox", BAREBOX_BANNER_RX, BAREBOX_AUTOBOOT_RX, "\x03", BAREBOX_PROMPT_RX, "boot"
+        )
+    else:
+        # any key; a newline also gives a fresh prompt
+        base = Loader("U-Boot", BOOTLOADER.pattern, AUTOBOOT_RX, "\n", UBOOT_PROMPT_RX, "boot")
+    if boot is None:
+        return base
+    return Loader(
+        base.name,
+        boot.banner or base.banner,
+        boot.autoboot or base.autoboot,
+        boot.interrupt or base.interrupt,
+        boot.prompt or base.prompt,
+        boot.command or base.command,
+    )
+
+
+def _stage(stage: Stage, pattern: str | None = None, timeout: str | int | None = None) -> Stage:
+    """``stage`` with a board's own pattern or timeout, where it has one."""
+    from hillab.util.timefmt import parse_duration
+
+    return replace(
+        stage,
+        pattern=pattern or stage.pattern,
+        timeout_s=stage.timeout_s if timeout is None else parse_duration(timeout),
+    )
 
 
 class BootFailed(Exception):
@@ -81,17 +138,18 @@ class BootResult:
         return max(self.reached.values(), default=0.0)
 
 
-# flash drivers that write a board through its bootloader: its boot shows U-Boot first
+# flash drivers that write a board through its bootloader: its boot shows that first
 BOOTLOADER_FLASH = frozenset({"fastboot", "recovery"})
 
 
 class BootSequence:
-    """Boot one Linux target over its console: ``to_bootloader()`` (stop in U-Boot, to write
-    an image), ``to_shell()`` (all the way to a root shell), or both in turn.
+    """Boot one Linux target over its console: ``to_bootloader()`` (stop in the bootloader,
+    to write an image), ``to_shell()`` (all the way to a root shell), or both in turn.
 
-    ``bootloader``: the target has a U-Boot stage to verify (a board); False for QEMU, whose
+    ``bootloader``: the target has a bootloader stage to verify (a board); False for QEMU, whose
     ``runqemu`` starts the kernel itself. ``power`` is anything with ``on()``; None when the
-    target is already powered (a QEMU instance that started when it was flashed).
+    target is already powered (a QEMU instance that started when it was flashed). ``boot``: the
+    device's own boot settings, if it has any.
     """
 
     def __init__(
@@ -100,31 +158,42 @@ class BootSequence:
         power: Any = None,
         *,
         bootloader: bool = True,
-        login_timeout_s: float | None = None,
+        boot: Boot | None = None,
     ):
         self.console = console
         self.power = power
         self.bootloader = bootloader
-        self.login = (
-            LOGIN
-            if login_timeout_s is None
-            else Stage(LOGIN.name, LOGIN.pattern, login_timeout_s, LOGIN.code)
+        self.loader = loader(boot)
+        self.banner = _stage(BOOTLOADER, self.loader.banner, boot and boot.bootloader_timeout)
+        self.kernel = _stage(
+            KERNEL_AFTER_BOOTLOADER if bootloader else KERNEL, None, boot and boot.kernel_timeout
         )
+        self.login = _stage(LOGIN, boot and boot.login, boot and boot.login_timeout)
         self.result = BootResult()
         self._t0: float | None = None
         self._kernel_started = False
+
+    @classmethod
+    def of(cls, node: Any) -> BootSequence:
+        """The sequence for a station's node, with its device's boot settings."""
+        return cls(
+            node.console,
+            node.power,
+            bootloader=node.bootloader,
+            boot=getattr(node, "boot", None),
+        )
 
     # ------------------------------------------------------------------ steps
     def _start(self) -> None:
         if self._t0 is None:
             self._t0 = time.monotonic()
             # only what this power-on brings: a remote board's console here may still hold the
-            # write's U-Boot and recovery kernel, unread (the agent read them), which would be
-            # taken for this boot's, and this boot's U-Boot for a reset
+            # write's bootloader and recovery kernel, unread (the agent read them), which would be
+            # taken for this boot's, and this boot's bootloader for a reset
             self.console.mark()
             if self.power is not None:
-                # a board may already be running (at U-Boot's prompt, in a recovery Linux): only
-                # a power cycle brings U-Boot's banner. QEMU (no bootloader stage) is started.
+                # a board may already be running (at a prompt, in a recovery Linux): only a
+                # power cycle brings the bootloader's banner. QEMU (no bootloader stage) is started.
                 if self.bootloader and hasattr(self.power, "cycle"):
                     self.power.cycle()
                 else:
@@ -140,7 +209,7 @@ class BootSequence:
         if self._kernel_started:
             rx += f"|(?P<panic>{PANIC_RX})"
             if self.bootloader:
-                rx += f"|(?P<reset>{BOOTLOADER.pattern})"
+                rx += f"|(?P<reset>{self.banner.pattern})"
         try:
             m = self.console.expect(re.compile(rx, re.M), timeout=stage.timeout_s)
         except ExpectTimeout as e:
@@ -152,54 +221,54 @@ class BootSequence:
         if m.groupdict().get("reset"):
             raise BootFailed(
                 "unexpected_reset",
-                f"the board restarted while waiting for {stage.name} (U-Boot's banner again "
-                "after the kernel started: lost power, or reset)",
+                f"the board restarted while waiting for {stage.name} ({self.loader.name}'s banner "
+                "again after the kernel started: lost power, or reset)",
                 stage.name,
             )
         self._reached(stage.name)
         return m
 
     def to_bootloader(self) -> float:
-        """Power on, wait for U-Boot, stop its autoboot and wait for its prompt. Returns the
-        seconds from power-on; the target then sits at ``=>`` (send it commands with
-        ``uboot()``)."""
+        """Power on, wait for the bootloader, stop its autoboot and wait for its prompt. Returns
+        the seconds from power-on; the target then sits there (send it commands with
+        ``command()``)."""
         if not self.bootloader:
             raise ValueError("this target has no bootloader stage")
         self._start()
-        self._wait(BOOTLOADER)
-        self._wait(Stage("autoboot", AUTOBOOT_RX, BOOTLOADER.timeout_s, BOOTLOADER.code))
-        self.console.send("\n")  # any key; a newline also gives a fresh prompt
+        self._wait(self.banner)
+        self._wait(replace(self.banner, name="autoboot", pattern=self.loader.autoboot))
+        self.console.send(self.loader.interrupt)
         prompt = Stage(
-            "bootloader_prompt", UBOOT_PROMPT_RX, UBOOT_PROMPT_TIMEOUT_S, BOOTLOADER.code
+            "bootloader_prompt", self.loader.prompt, UBOOT_PROMPT_TIMEOUT_S, BOOTLOADER.code
         )
         self._wait(prompt)
         return self.result.total_s
 
-    def uboot(self, command: str, expect: str = UBOOT_PROMPT_RX, timeout_s: float = 30) -> str:
-        """Run a U-Boot command at the prompt; returns what it printed before ``expect``."""
+    def command(self, command: str, timeout_s: float = 30) -> str:
+        """Run a command at the bootloader's prompt; returns what it printed."""
         start = len(self.console.output)
         self.console.mark()
         self.console.send(command + "\n")
         try:
-            self.console.expect(re.compile(expect, re.M), timeout=timeout_s)
+            self.console.expect(re.compile(self.loader.prompt, re.M), timeout=timeout_s)
         except ExpectTimeout as e:
             raise BootFailed(
                 "bootloader_timeout",
-                f"U-Boot didn't finish {command!r} within {timeout_s:.0f}s ({e})",
+                f"{self.loader.name} didn't finish {command!r} within {timeout_s:.0f}s ({e})",
                 "bootloader",
             ) from e
         return self.console.output[start:]
 
     def to_shell(self, *, from_bootloader: bool = False) -> BootResult:
         """Boot to a root shell. From power-off by default; ``from_bootloader``: the target sits
-        at U-Boot's prompt (after ``to_bootloader()``) and is told to ``boot``."""
+        at the bootloader's prompt (after ``to_bootloader()``) and is told to ``boot``."""
         if from_bootloader:
-            self.console.send("boot\n")
+            self.console.send(self.loader.command + "\n")
         else:
             self._start()
             if self.bootloader:
-                self._wait(BOOTLOADER)
-        self._wait(KERNEL_AFTER_BOOTLOADER if self.bootloader else KERNEL)
+                self._wait(self.banner)
+        self._wait(self.kernel)
         self._kernel_started = True
         self._wait(self.login)
         self._log_in()
@@ -212,7 +281,7 @@ class BootSequence:
             # a newline first: getty answers it with a fresh prompt, and whatever came before
             # (a console's primer byte, line noise) isn't taken for the user name
             c.send("\n")
-            self._wait(Stage("shell", r"login: ?", SHELL_TIMEOUT_S, stage.code))
+            self._wait(Stage("shell", self.login.pattern, SHELL_TIMEOUT_S, stage.code))
             c.send("root\n")
             self._wait(Stage("shell", r"# ?$", SHELL_TIMEOUT_S, stage.code))
             # kernel messages off the console; a prompt nothing else prints

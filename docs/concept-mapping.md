@@ -11,7 +11,7 @@ The notes column says where the meaning differs, or where HIL Lab doesn't have a
 | Station | Exporter's devices | Place / target | Station | – | A schedulable fixture: device slots plus instruments, served by one host |
 | Agent | Exporter | Exporter | – | – | One daemon per bench host. It dials out to the coordinator, so the bench needs no inbound connections. Labgrid's exporter needs to be reachable over SSH |
 | Driver | Driver | Driver | Plug | – | Fills one slot (`power`, `flash`, `console`, `gpio`, `meter`, or a plain `instrument`). Drivers come from any installed package's `hillab.drivers` entry points; see [writing drivers](writing-drivers.md) |
-| Boot sequence | – | Strategy | – | – | Narrower than Labgrid's: one fixed U-Boot sequence for Linux stations. There are no per-board strategies and no `transition()` for tests |
+| Boot sequence | – | Strategy | – | – | Narrower than Labgrid's: one sequence for Linux stations, with each board's prompts, keys and timeouts (U-Boot or barebox) in the inventory. No `transition()` for tests |
 | Label / selector | Labels / selectors | Matches | – | – | The same idea. Selectors can also compare revisions |
 | Lease | Lease | Acquire / reserve | – | – | Exclusive, time-bounded and heartbeated, and always ends with station teardown. From a laptop, `hil lab lease --url` (`hil` is an alias for `hillab`) holds one through the coordinator; see [working from your laptop](remote-access.md) |
 | DUT | DUT | – | DUT | – | `dut_id` comes from the board itself when it can be read |

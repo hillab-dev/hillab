@@ -22,6 +22,14 @@ UBOOT = (
     "Model: NXP i.MX93 11X11 FRDM board\r\n"
     "Hit any key to stop autoboot:  2 "
 )
+# from barebox's source (common/version.c, common/startup.c, defaultenv-2-base/init/ps1), not a
+# board: the countdown here is the one only Ctrl-C stops, the prompt the one in colour
+BAREBOX = (
+    "\r\n\r\nbarebox 2026.12.0 #1 Tue Dec 1 10:00:00 UTC 2026\r\n\r\n\r\n"
+    "Board: NXP i.MX93 11X11 FRDM board\r\n"
+    "\r\nHit m for menu or ctrl-c to stop autoboot:    3"
+)
+BAREBOX_PROMPT = "\x1b[1;32mbarebox@\x1b[1;36mNXP i.MX93 11X11 FRDM board:/\x1b[0m "
 KERNEL = (
     "Starting kernel ...\r\n\r\n"
     "[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x412fd050]\r\n"
@@ -40,6 +48,8 @@ class FakeBoard:
         uboot: bool = True,
         usb: bool = True,
         recovery: str | None = "ready",
+        barebox: bool = False,
+        login: str = LOGIN,
     ):
         self.fail_at = fail_at
         # what ptest-runner prints on this board, and its exit code
@@ -51,6 +61,10 @@ class FakeBoard:
         # the recovery Linux at the end of the eMMC (decision 0012, amendment 1): "ready", "hang"
         # (starts, never says ready) or None (no FIT image there)
         self.recovery = recovery
+        self.banner = BAREBOX if barebox else UBOOT
+        self.prompt = BAREBOX_PROMPT if barebox else "u-boot=> "
+        self.barebox = barebox
+        self.login = login
         self.usb = usb  # False: U-Boot can't start fastboot (the board's first U-Boot)
         self.uboot = uboot
         self.state = "off"
@@ -72,7 +86,7 @@ class FakeBoard:
             if self.fail_at == "bootloader":
                 self.state = "dead"
                 return
-            self.say(UBOOT)
+            self.say(self.banner)
             self.state = "autoboot"
             # the countdown: no key within it, and U-Boot boots the kernel itself
             t = threading.Timer(self.bootdelay_s, self._autoboot)
@@ -93,7 +107,7 @@ class FakeBoard:
             return
         self.say(KERNEL)
         if self.fail_at == "reset":  # power lost mid-boot, back 10 s later: U-Boot boots it again
-            self.say(UBOOT if self.uboot else "")
+            self.say(self.banner if self.uboot else "")
             self.say(KERNEL)
         if self.fail_at == "panic":
             self.say(PANIC)
@@ -102,7 +116,7 @@ class FakeBoard:
         if self.fail_at == "login":
             self.state = "dead"
             return
-        self.say(LOGIN)
+        self.say(self.login)
         self.state = "login"
 
     def fastboot_done(self) -> None:
@@ -121,13 +135,15 @@ class FakeBoard:
     def _line(self, line: str) -> None:
         text = line.rstrip("\r\n")
         if self.state == "autoboot":
-            self.say("\r\n0\r\nu-boot=> ")
+            if self.barebox and "\x03" not in line:
+                return
+            self.say(f"\r\n0\r\n{self.prompt}")
             self.state = "uboot"
         elif self.state == "uboot":
             self.say(line.replace("\n", "\r\n"))
             if text == "boot":
                 self._boot_kernel()
-            elif text.startswith("mmc read") and "bootm" in text:
+            elif "bootm" in text and text.startswith("bootm" if self.barebox else "mmc read"):
                 if self.recovery is None:
                     self.say(
                         "Wrong Image Format for bootm command\r\nERROR: can't get kernel image!\r\nu-boot=> "
@@ -150,11 +166,11 @@ class FakeBoard:
             elif text.startswith("fastboot"):
                 self.state = "fastboot"  # silent until the host sends "done"
             else:
-                self.say(f"ran {text}\r\nu-boot=> ")
+                self.say(f"ran {text}\r\n{self.prompt}")
         elif self.state == "login":
             self.say(line.replace("\n", "\r\n"))
             if text == "":
-                self.say(LOGIN.split("\r\n")[-1])
+                self.say(self.login.split("\r\n")[-1])
             elif text == "root" and self.fail_at != "shell":
                 self.say("root@imx93-11x11-lpddr4x-frdm:~# ")
                 self.state = "shell"

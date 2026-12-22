@@ -1,10 +1,12 @@
 """``recovery`` flash driver (decision 0012, amendment 1): a Linux board's eMMC written by a small
-recovery Linux that U-Boot starts from the end of the eMMC, for boards whose U-Boot has no USB.
+recovery Linux that the bootloader starts from the end of the eMMC, for boards whose bootloader
+has no USB.
 
 To write an image the driver:
 
-1. stops U-Boot on the station's console (power-cycling the board) and starts the recovery
-   Linux: ``mmc read`` of its FIT image from the eMMC's last blocks, then ``bootm``;
+1. stops the bootloader on the station's console (power-cycling the board) and starts the
+   recovery Linux: ``mmc read`` of its FIT image from the eMMC's last blocks, then ``bootm``, or
+   the station's own ``recovery_command`` (barebox has other commands);
 2. waits for ``HL-RECOVERY-READY`` on the console (``recovery_timeout`` if it doesn't come);
 3. finds the board's USB network interface on the bench host by the board's USB port (``usb``)
    and reaches the board at its fixed IPv6 link-local address (``hl-usbnet``'s MAC);
@@ -13,12 +15,13 @@ To write an image the driver:
 
 The test image then boots with a power cycle (``station/linux.py``'s boot sequence). Images
 are written from the start of the eMMC; one that would reach the recovery Linux's blocks is
-refused (``bad_config``).
+refused (``bad_config``), before anything is written: by its ``.bmap``'s size, else by its own.
 """
 
 from __future__ import annotations
 
 import glob
+import gzip
 import re
 import shlex
 import time
@@ -72,6 +75,8 @@ class RecoveryFlash(ToolFlash):
         recovery_blocks: int | str = 0x30000,
         mmc: int = 0,
         device: str = "/dev/mmcblk0",
+        load_address: int | str = LOAD_ADDR,
+        recovery_command: str | None = None,
         timeout: float = 900,
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
@@ -82,6 +87,8 @@ class RecoveryFlash(ToolFlash):
         self.recovery_blocks = int(str(recovery_blocks), 0)  # blocks U-Boot reads (96 MiB)
         self.mmc = int(mmc)
         self.device = device
+        self.load_address = int(str(load_address), 0)
+        self.recovery_command = recovery_command  # instead of U-Boot's mmc read and bootm
         self._node: Any = None
 
     def bind(self, node: Any) -> None:
@@ -106,36 +113,47 @@ class RecoveryFlash(ToolFlash):
         block = 4096
         if bmap is not None:
             size, block, ranges = read_bmap(bmap)
-            if size > self.recovery_block * BLOCK:
-                raise DriverError(
-                    f"the image ({size} bytes) would overwrite the recovery Linux at block "
-                    f"{self.recovery_block} ({self.recovery_block * BLOCK} bytes in)",
-                    code="bad_config",
-                )
+        else:
+            size = image_size(disk)
+        if size is not None:
+            self._fits(size)
         self._to_recovery()
         host = self._link()
+        if size is None:  # only decompressing it tells: count it there before writing any of it
+            self._fits(self._count(host, disk, decompress))
         self._write(host, disk, decompress)
-        if ranges:
+        if ranges and size is not None:
             self._verify(host, ranges, block, size)
+
+    def _fits(self, size: int) -> None:
+        """Refuse an image that would reach the recovery Linux's blocks."""
+        if size > self.recovery_block * BLOCK:
+            raise DriverError(
+                f"the image ({size} bytes) would overwrite the recovery Linux at block "
+                f"{self.recovery_block} ({self.recovery_block * BLOCK} bytes in)",
+                code="bad_config",
+            )
 
     def _to_recovery(self) -> None:
         from hillab.station.linux import BootFailed, BootSequence
 
         if self._node is None:
             raise DriverError("the recovery driver needs its node (bind())", code="bad_config")
-        seq = BootSequence(self._node.console, self._node.power)
+        seq = BootSequence.of(self._node)
         try:
             seq.to_bootloader()
-            seq.uboot(f"mmc dev {self.mmc}")
+            if self.recovery_command is None:
+                seq.command(f"mmc dev {self.mmc}")
         except BootFailed as e:
             raise DriverError(str(e), code=e.code) from e
         console = self._node.console
         console.mark()
         start = len(console.output)
-        console.send(
-            f"mmc read {LOAD_ADDR:#x} {self.recovery_block:#x} {self.recovery_blocks:#x}; "
-            f"bootm {LOAD_ADDR:#x}\n"
+        start_it = self.recovery_command or (
+            f"mmc read {self.load_address:#x} {self.recovery_block:#x} "
+            f"{self.recovery_blocks:#x}; bootm {self.load_address:#x}"
         )
+        console.send(start_it + "\n")
         try:
             console.expect(re.compile(f"{READY_RX}|{NO_IMAGE_RX}"), timeout=self.READY_TIMEOUT_S)
         except ExpectTimeout as e:
@@ -154,7 +172,7 @@ class RecoveryFlash(ToolFlash):
             )
         if not re.search(READY_RX, out):
             raise DriverError(
-                f"no recovery Linux at block {self.recovery_block} of the eMMC (U-Boot: "
+                f"no recovery Linux at block {self.recovery_block} of the eMMC ({seq.loader.name}: "
                 f"{re.search(NO_IMAGE_RX, out).group(0)})",  # type: ignore[union-attr]
                 code="recovery_timeout",
                 detail=out[-2000:],
@@ -195,8 +213,25 @@ class RecoveryFlash(ToolFlash):
 
     def _write(self, host: str, disk: Path, decompress: str) -> None:
         remote = f"{decompress} | dd of={self.device} bs=4M conv=fsync 2>&1 && sync"
+        self._stream("write", host, disk, remote)
+
+    def _count(self, host: str, disk: Path, decompress: str) -> int:
+        """The image's size once decompressed, counted on the board."""
+        out = self._stream("size", host, disk, f"{decompress} | wc -c")
+        m = re.search(r"^\s*(\d+)\s*$", out, re.M)
+        if not m or int(m.group(1)) == 0:
+            raise DriverError(
+                f"can't tell how big {disk.name} is once decompressed, so whether it would "
+                "overwrite the recovery Linux",
+                code="image_write_failed",
+                detail=out[-2000:],
+            )
+        return int(m.group(1))
+
+    def _stream(self, action: str, host: str, disk: Path, remote: str) -> str:
+        """Run ``remote`` on the board with the image as its input."""
         ssh = shlex.join([*self._ssh(host), remote])
-        self._over_ssh("write", ["sh", "-c", f"{ssh} < {shlex.quote(str(disk))}"])
+        return self._over_ssh(action, ["sh", "-c", f"{ssh} < {shlex.quote(str(disk))}"])
 
     def _over_ssh(self, action: str, argv: list[str]) -> str:
         """``run``, saying what ssh's exit 255 means: the connection, not the command, failed
@@ -281,6 +316,51 @@ def has_link_local(iface: str, path: str = "/proc/net/if_inet6") -> bool:
         if usable and f[5] == iface and f[0].startswith("fe80"):
             return True
     return False
+
+
+def image_size(disk: Path) -> int | None:
+    """A disk image's size once decompressed; None when only decompressing it would tell (a
+    ``.zst`` made from a pipe) and this host can't."""
+    if disk.name.endswith(".gz"):
+        n = 0
+        try:
+            with gzip.open(disk) as f:
+                while chunk := f.read(1 << 20):
+                    n += len(chunk)
+        except (OSError, EOFError) as e:
+            raise DriverError(f"{disk.name} isn't a whole gzip file: {e}", code="bad_config") from e
+        return n
+    if disk.name.endswith(".zst"):
+        return zstd_size(disk)
+    return disk.stat().st_size
+
+
+def zstd_size(path: Path) -> int | None:
+    """The size a ``.zst`` says it decompresses to (RFC 8878, section 3.1.1), or None: its frame
+    may leave it out, and a file of several frames only says it for each."""
+    with path.open("rb") as f:
+        if f.read(4) != b"\x28\xb5\x2f\xfd":
+            return None
+        descriptor = int.from_bytes(f.read(1), "little")
+        single_segment = bool(descriptor & 0x20)
+        width = (1 if single_segment else 0, 2, 4, 8)[descriptor >> 6]
+        if width == 0:
+            return None
+        f.seek((0 if single_segment else 1) + (0, 1, 2, 4)[descriptor & 3], 1)
+        field = f.read(width)
+        # over the blocks to the frame's end: anything after it is another frame
+        last = False
+        while not last:
+            head = f.read(3)
+            if len(head) < 3:
+                return None
+            block = int.from_bytes(head, "little")
+            last = bool(block & 1)
+            f.seek(1 if (block >> 1) & 3 == 1 else block >> 3, 1)  # type 1 repeats one byte
+        f.seek(4 if descriptor & 4 else 0, 1)  # the checksum
+        if f.tell() != path.stat().st_size:
+            return None
+    return int.from_bytes(field, "little") + (256 if width == 2 else 0)
 
 
 def read_bmap(path: Path) -> tuple[int, int, list[tuple[int, int, str]]]:
