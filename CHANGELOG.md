@@ -6,6 +6,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Added
 
+- `hillab init --emulated` scaffolds a Zephyr project for someone with no board: the sample test
+  runs in QEMU only, no lab inventory is written, and `hillab run` passes without
+  `--only emulated`. ESP-IDF projects have no emulated test yet, so it refuses them.
 - `hillab import junit`: JUnit XML from your own CI goes into HIL Lab's history, flaky
   detection, report and gates without moving the tests. Each `<testsuite>` becomes a job and
   each `<testcase>` a case; `<error>` is `broken` with the diagnosis `imported_error`. The

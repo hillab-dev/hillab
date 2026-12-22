@@ -1,7 +1,7 @@
 # Try it, no hardware
 
 This guide needs only a laptop and a git repository.
-You end with a passing `hil run --only emulated` (`hil` is an alias for `hillab`) and a report to
+You end with a passing `hil run` (`hil` is an alias for `hillab`) and a report to
 open, all without a board. The test runs in an emulator on the same machine, and no daemon is
 involved.
 
@@ -28,6 +28,9 @@ green run in about 13 minutes:
 | `hil init` and `hil check` | 2 s |
 | First `hil run --only emulated` (build, then QEMU) | 27 s |
 | Second run | 19 s |
+
+That run scaffolded with a plain `hil init`, whose plan also has a board in it. With
+`--only emulated`, it builds and runs the same two jobs as the steps below.
 
 `west update` is the long step and depends on your network. This is one run, so treat it as an
 order of magnitude.
@@ -190,13 +193,13 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     ```sh
     cd your-zephyr-app
     export ZEPHYR_BASE=~/zephyrproject/zephyr   # only if the app lives outside your west workspace
-    hil init
+    hil init --emulated
     ```
 
-    `init` writes `hillab.yaml`, a first test in `tests/hil/smoke.py` and an inventory in
-    `lab/stations.yaml`. It scaffolds for an nRF52840 DK unless you pass `--board`, but you
-    don't need that board: the emulated test runs on `qemu_cortex_m3` whatever the board is.
-    Ignore `lab/stations.yaml` for now. [Add your first board](first-board.md) fills it in.
+    `init` writes `hillab.yaml` and a first test in `tests/hil/smoke.py`. With `--emulated`, the
+    test runs in QEMU only, on `qemu_cortex_m3`. [Add your first board](first-board.md) runs the
+    same test on hardware. If your HIL Lab doesn't have `--emulated` yet, use `hil init`, and add
+    `--only emulated` to `hil run` below.
 
 === "ESP-IDF"
 
@@ -235,7 +238,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
 === "Zephyr"
 
-    `hil init` writes this `hillab.yaml` (the name and `toolchain` follow your directory
+    `hil init --emulated` writes this `hillab.yaml` (the name and `toolchain` follow your directory
     and the SDK it finds):
 
     ```yaml
@@ -249,7 +252,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     builds:
       - id: app
         source: .
-        targets: [nrf52840dk/nrf52840, qemu_cortex_m3]
+        targets: [qemu_cortex_m3]       # add your board's target when you have one
 
     tests:
       - id: smoke
@@ -258,9 +261,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
         entry: tests/hil/smoke.py:test
         variants:
           emu: { provider: qemu, target: qemu_cortex_m3 }
-          hw:
-            provider: lab
-            requires: { board: nrf52840dk }
+          # hw: { provider: lab, requires: { board: nrf52840dk } }    # the same test on a board
 
     gates:
       - id: must-pass
@@ -273,10 +274,9 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
       manual: {}
     ```
 
-    The test has two variants. `emu` runs in QEMU and is the one you run now. `hw` asks the lab
-    for an nRF52840 DK, which you don't have yet, so you select only the emulated variant with
-    `--only emulated`. [How HIL Lab works](concepts.md) explains why the plan never names a
-    specific board.
+    The test has one variant, `emu`, which runs in QEMU. The commented `hw` variant would ask the
+    lab for an nRF52840 DK. [How HIL Lab works](concepts.md) explains why the plan asks for a kind
+    of board and never names a specific one.
 
 === "ESP-IDF"
 
@@ -295,22 +295,19 @@ Validate it:
 hil check               # validates the plan and prints the job graph for each event
 ```
 
-With no board, `hil check` still prints the hardware job and says why it can't run, for
-example `can't run on any station: ... runner nrfutil needs nrfutil on PATH`. That's expected
-at this level. It ends with `plan ok` when the plan itself is sound. Skip `hil lab check`;
-it needs a board.
+It ends with `plan ok` when the plan is sound. If the plan has a hardware variant, as the
+ESP-IDF one does, `hil check` also prints that job and may say why it can't run yet. That's
+expected without a board. Skip `hil lab check`; it needs a board.
 
 ## Verify
 
 === "Zephyr"
 
     ```sh
-    hil run --only emulated
+    hil run
     ```
 
-    `--only emulated` runs the build and the QEMU test and leaves out the board's job. The
-    gate `must-pass` then sees only the jobs you selected. You see `PASS` for the build and for
-    `smoke:emu`, then `gate must-pass: passed`.
+    You see `PASS` for the build and for `smoke:emu`, then `gate must-pass: passed`.
 
 === "ESP-IDF"
 
@@ -371,8 +368,8 @@ The report shows each test, its console log, its measurements and where it ran.
   directory, or you haven't run `hil init`.
 - **A Windows refusal** means you ran `hil run` natively. Use WSL2, as
   [step 1](#1-install-hil-lab) says.
-- **The run fails its `hw` variant, or a gate wants a board**: you left out `--only emulated`.
-  Without it, `hil run` also wants the board.
+- **The run wants a board**: the plan has a hardware variant, as one from a plain `hil init`
+  does. `hil run --only emulated` leaves it out.
 - **The emulated test can't start on a Mac**: install QEMU with `brew install qemu`. HIL Lab
   looks for `qemu-system-*` on `PATH`; `HILLAB_QEMU_BIN` overrides which binary it uses.
 - **`west` isn't found**: keep your Zephyr virtual environment activated so HIL Lab finds it.

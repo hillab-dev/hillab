@@ -47,6 +47,40 @@ events:
   manual: {{}}
 """
 
+# ``--emulated``: the same plan with nothing in it that needs a board
+PLAN_EMULATED = """\
+schema_version: "1"
+name: {name}
+
+defaults:
+  toolchain: "{toolchain}"
+  timeout: 10m
+
+builds:
+  - id: app
+    source: {source}
+    targets: [qemu_cortex_m3]       # add your board's target when you have one
+
+tests:
+  - id: smoke
+    build: app
+    runner: hillab
+    entry: tests/hil/smoke.py:test
+    variants:
+      emu: {{ provider: qemu, target: qemu_cortex_m3 }}
+      # hw: {{ provider: lab, requires: {{ board: nrf52840dk }} }}    # the same test on a board
+
+gates:
+  - id: must-pass
+    tests: [smoke]
+    rule: passed
+
+events:
+  push:
+    branches: [main]
+  manual: {{}}
+"""
+
 SMOKE = '''\
 """Smoke test: the app boots on the board (or in QEMU) and prints its banner."""
 
@@ -312,6 +346,13 @@ def init(
     source: Annotated[
         str | None, typer.Option("--source", help="App directory relative to the root.")
     ] = None,
+    emulated: Annotated[
+        bool,
+        typer.Option(
+            "--emulated",
+            help="No board yet: a test that runs in QEMU only, and no lab inventory (Zephyr).",
+        ),
+    ] = False,
     force: Annotated[bool, typer.Option("--force", help="Overwrite existing files.")] = False,
     detect_boards: Annotated[
         bool,
@@ -324,8 +365,19 @@ def init(
     """Scaffold hillab.yaml, a sample test and a lab inventory template, for a Zephyr or an
     ESP-IDF project."""
     root = path.resolve()
+    if emulated and (board or chip):
+        raise typer.BadParameter(
+            "it writes a plan with no board in it: leave out --board and --chip",
+            param_hint="--emulated",
+        )
     idf_source = next((c for c in (source or ".", "app") if is_idf_project(root / c)), None)
     if idf_source is not None and (source is None or source == idf_source):
+        if emulated:
+            raise typer.BadParameter(
+                "HIL Lab can't run ESP-IDF apps in an emulator yet. Without a board, "
+                "`hillab init` and then `hillab run --builds-only` checks that the app builds",
+                param_hint="--emulated",
+            )
         _init_esp_idf(root, idf_source, board, chip, force, detect_boards)
         return
     board = board or "nrf52840dk/nrf52840"
@@ -339,20 +391,38 @@ def init(
             "app",
         )
     sdk, _ = find_zephyr_sdk()
+    name = root.name.lower().replace(" ", "-") or "app"
+    toolchain = f"zephyr-sdk@{sdk or '1.0.1'}"
+    smoke = root / "tests" / "hil" / "smoke.py"
+    if emulated:
+        plan = PLAN_EMULATED.format(name=name, toolchain=toolchain, source=source)
+        _write(root, {root / "hillab.yaml": plan, smoke: SMOKE}, force)
+        typer.echo("next: `hillab check`, then `hillab run`")
+        return
     det = detect() if detect_boards and Path("/sys/class/tty").is_dir() else None
     stations, found_msgs = render_stations(board, det)
     files = {
         root / "hillab.yaml": PLAN.format(
-            name=root.name.lower().replace(" ", "-") or "app",
-            toolchain=f"zephyr-sdk@{sdk or '1.0.1'}",
+            name=name,
+            toolchain=toolchain,
             source=source,
             board=board,
             board_name=board.split("/")[0],
         ),
-        root / "tests" / "hil" / "smoke.py": SMOKE,
+        smoke: SMOKE,
         root / "lab" / "stations.yaml": stations,
     }
     _write_and_report(root, files, force, found_msgs, det)
+
+
+def _write(root: Path, files: dict[Path, str], force: bool) -> None:
+    for p, text in files.items():
+        if p.exists() and not force:
+            typer.echo(f"exists, kept: {p.relative_to(root)} (--force overwrites it)")
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+        typer.echo(f"wrote {p.relative_to(root)}")
 
 
 def _write_and_report(
@@ -362,13 +432,7 @@ def _write_and_report(
     found_msgs: list[str],
     det: Detection | None,
 ) -> None:
-    for p, text in files.items():
-        if p.exists() and not force:
-            typer.echo(f"exists, kept: {p.relative_to(root)} (--force overwrites it)")
-            continue
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8")
-        typer.echo(f"wrote {p.relative_to(root)}")
+    _write(root, files, force)
     for m in found_msgs:
         typer.echo(m)
     if det is not None:
