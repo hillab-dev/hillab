@@ -38,6 +38,7 @@ def build(out: Path) -> None:
             (out / name).write_text(page.replace("{{ version }}", match[1]), encoding="utf-8")
         else:
             shutil.copy2(WEBSITE / name, out / name)
+    shutil.copytree(WEBSITE / "media", out / "media", dirs_exist_ok=True)
     assets = out / "assets" / "design"
     for sub in ("fonts", "logo", "icons"):
         shutil.copytree(DESIGN / sub, assets / sub, dirs_exist_ok=True)

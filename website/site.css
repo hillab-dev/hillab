@@ -61,6 +61,10 @@ h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 
 .hero-act .actions { grid-row: span 2; align-self: end; }
 .facts { grid-column: 1; margin: 0; font: var(--text-label); color: var(--ink-muted); }
 
+/* The explainer: loads only its poster until it's played */
+.film { margin-top: clamp(40px, 6vw, 72px); }
+.film video { display: block; width: 100%; height: auto; border: var(--outline) solid var(--ink); background: #121211; }
+
 /* The attempt strip: one test's history. Segment width is the attempt's duration. */
 .history { margin: var(--space-2xl) 0 0; }
 .cap-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-sm) var(--space-xl); margin-bottom: var(--space-sm); }
