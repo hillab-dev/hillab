@@ -21,8 +21,12 @@ jobs:
       contents: read
       pull-requests: read
 
+  # The `if`s here and below: a macOS job no Intel runner took is `cancelled`, which would skip
+  # every later job though the arm64 suite then passed. `passed` is ci.yml's verdict on all its
+  # jobs, and each later job needs the one before it to have succeeded.
   build:
     needs: ci
+    if: ${{ !cancelled() && needs.ci.outputs.passed == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,6 +59,7 @@ jobs:
 
   pypi:
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -72,6 +77,7 @@ jobs:
     # the highest X.Y.Z and latest only to the highest release: a backport tagged after a newer
     # release moves neither backwards. Signing and attestations come in M7 (D48).
     needs: [build, pypi]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.pypi.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -124,6 +130,9 @@ jobs:
 
   github-release:
     needs: [build, pypi, image]
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' && needs.pypi.result == 'success'
+      && needs.image.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
