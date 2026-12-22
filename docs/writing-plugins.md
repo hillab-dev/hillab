@@ -7,6 +7,10 @@ publishing to forges and chat rooms, workers. HIL Lab's own optional parts are p
 
 For the other kinds of extension, see [extending HIL Lab](extending.md).
 
+A complete, packaged example is
+[`examples/plugin-run-log`](https://github.com/hillab-dev/hillab/tree/main/examples/plugin-run-log),
+which adds a line to a file after every run.
+
 ## Before you write one
 
 Several of HIL Lab's own plug-ins take a [backend](#backends) by name in `config.yaml`. To send

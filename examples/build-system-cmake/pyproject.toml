@@ -1,0 +1,18 @@
+[project]
+name = "hillab-cmake"
+version = "0.1.0"
+description = "A HIL Lab build system for CMake projects"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["hillab"]
+
+# What makes it a HIL Lab build system package: an entry named after the system.
+[project.entry-points."hillab.build_systems"]
+cmake = "hillab_cmake:CMake"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hillab_cmake"]

@@ -5,6 +5,10 @@ Lab which files to keep and how big the result is. HIL Lab's own systems (`zephy
 and `yocto`) are found the same way as other packages' systems, so you can add one for CMake,
 Make, PlatformIO, cargo or your own tooling without changing HIL Lab.
 
+A complete, packaged example is
+[`examples/build-system-cmake`](https://github.com/hillab-dev/hillab/tree/main/examples/build-system-cmake),
+which builds CMake projects.
+
 ## Before you write one
 
 A build with `command:` in the plan already runs any command (see

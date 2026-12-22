@@ -1,0 +1,18 @@
+[project]
+name = "hillab-stdio"
+version = "0.1.0"
+description = "A HIL Lab provider for simulators whose UART is on stdin and stdout"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["hillab"]
+
+# What makes it a HIL Lab provider package: an entry named after the provider.
+[project.entry-points."hillab.providers"]
+stdio = "hillab_stdio:StdioProvider"
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hillab_stdio"]

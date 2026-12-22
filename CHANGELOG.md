@@ -4,6 +4,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Added
+
+- An example package for each kind of extension. New: `examples/build-system-cmake` (CMake
+  projects), `examples/plugin-run-log` (a line in a file for every run) and
+  `examples/provider-stdio` (simulators with the UART on standard input and output). The docs'
+  "Extending HIL Lab" page links all five.
+
 ### Changed
 
 - The dashboard's Lab page shows all equipment, not only what has a problem. The graph frames the
