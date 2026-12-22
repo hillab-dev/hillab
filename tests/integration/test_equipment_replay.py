@@ -77,10 +77,9 @@ def test_a_stuck_hub_is_quarantined_and_no_board_is(home, hub_lab):
             assert not d.stations.available(sid)
         st = d.status()
         assert st["held"] == {A: f"behind {HUB}, quarantined", B: f"behind {HUB}, quarantined"}
-        assert [(p["id"], p["state"]) for p in st["equipment"]] == [
-            (PORT_B, "suspect"),
-            (HUB, "quarantined"),
-        ]
+        states = {p["id"]: p["state"] for p in st["equipment"]}  # every piece, ready ones too
+        assert states[PORT_B] == "suspect" and states[HUB] == "quarantined"
+        assert set(states) == set(d.equipment.pieces()) and "ready" in states.values()
         # a station's requalify points at the equipment
         res = d.requalify(A)
         assert not res["ok"] and HUB in res["message"]
@@ -251,17 +250,18 @@ def test_the_coordinators_own_pieces_reach_the_report(home, hub_lab, tmp_path):
         equipment.drain(d, HUB, by="me", reason="moving it")
         _wait(lambda: equipment.read_local(home.root / "equipment"), "the local pieces on disk")
         st = d.status()
-        assert st["equipment"] == [
+        (hub,) = [p for p in st["equipment"] if p["state"] != "ready"]
+        assert hub == (
             {
                 "id": HUB,
                 "name": None,
                 "behind": None,  # the fake driver declares no hub above its own
                 "state": "drained",
                 "detail": "drained by me: moving it",
-                "since": st["equipment"][0]["since"],
+                "since": hub["since"],
                 "stations": [A, B],
             }
-        ]
+        )
         assert st["stations"][A]["held"] == f"behind {HUB}, drained"
     finally:
         d.stop()

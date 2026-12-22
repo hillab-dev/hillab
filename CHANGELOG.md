@@ -4,6 +4,18 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+### Changed
+
+- The dashboard's Lab page shows shared equipment that's ready too. The graph frames the
+  stations behind the same hub or plug, nested the way the hubs are wired, and the table lists
+  every piece, those with a problem first. Only equipment with a problem was shown before.
+- `GET /status` and the `equipment` event list every piece of equipment, not only those that
+  aren't ready. `hil status` still prints only those that aren't.
+
+### Fixed
+
+- The dashboard's page for a piece of equipment that's ready opens. It said "No such equipment".
+
 ## 0.19.0 (first runs without a board, shared equipment, a new report)
 
 - **Start without a board.** `hillab init --emulated` sets up a Zephyr or ESP-IDF project whose

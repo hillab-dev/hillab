@@ -383,7 +383,6 @@ class Daemon:
                     for k in ("id", "name", "behind", "state", "detail", "since", "stations")
                 }
                 for p in equipment_status(self)
-                if p["state"] != "ready"
             ],
             **plugins.status(self),  # audit; fair share's "share"
         }

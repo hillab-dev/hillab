@@ -853,6 +853,7 @@ function benchBlock(name, a, list, st, bench) {
   const total = name ? (a.stations || []).filter((id) => st.stations[id]).length
     : Object.keys(st.stations).filter((id) => !bench[id] && lab(id) === lab(list[0][0])).length;
   list.sort((x, y) => x[0].localeCompare(y[0]));
+  const wired = wiring(list.map(([id]) => id), (st.equipment || []).filter((p) => p.id.startsWith((name || "local") + "/")));
   return h("section", { class: "bench" + (lost ? " lost" : ""), "aria-label": name ? "Agent " + name : "Wired to the coordinator" },
     h("header", { class: "node agent" + (lost ? " lost" : ""), "data-link": lost ? "lost" : "ok",
       title: a ? linkNumbers(a) + (a.version ? ", version " + a.version : "") : "Stations wired to the coordinator's own machine." },
@@ -860,25 +861,68 @@ function benchBlock(name, a, list, st, bench) {
       name ? h("span", { class: "mono" }, name) : null,
       h("span", { class: "node-line" }, a ? agentHealthCell(a) : null, h("span", { class: "small muted" }, list.length === total ? total + (total === 1 ? " station" : " stations") : list.length + " of " + total)),
       a ? otherRelease(a) : null,
-      equipmentLines(st, name || "local")),
-    h("ul", { class: "tiles" }, list.map(([id, s]) => h("li", {}, stationTile(id, s)))));
+      equipmentLines(st, name || "local", wired)),
+    h("div", { class: "wired" }, wiredStations(wired, Object.fromEntries(list))));
 }
-// Shared equipment on this agent that isn't ready: a hub, a port, a plug. Its stations are
-// held while it's quarantined or drained; its faults aren't theirs.
-function equipmentLines(st, agent) {
+const isOut = (p) => p.state === "quarantined" || p.state === "drained";
+// How an agent's stations are wired: each under the hub or plug it shares with others, nested
+// as the pieces are. Of a chain with the same stations behind each piece (a hub, its port, the
+// next hub) only the last is drawn, and those that aren't ready. A piece with one station says
+// nothing the station doesn't. One whose stations cross another's (a plug across two hubs)
+// can't be nested: it goes in "crossed".
+function wiring(ids, pieces) {
+  const byId = Object.fromEntries(pieces.map((p) => [p.id, p]));
+  const above = (p) => { const up = []; for (let b = byId[p.behind]; b && !up.includes(b); b = byId[b.behind]) up.push(b); return up; };
+  const n = (p) => (p.stations || []).length;
+  const same = (p, q) => n(p) === n(q) && p.stations.every((s) => q.stations.includes(s));
+  const drawable = pieces
+    .filter((p) => n(p) > 1 && (p.state !== "ready" || !pieces.some((q) => same(p, q) && above(q).includes(p))))
+    .sort((a, b) => n(b) - n(a) || above(a).length - above(b).length || a.id.localeCompare(b.id));
+  const drawn = new Set();
+  const place = (inside, rest) => {
+    const left = new Set(inside);
+    const groups = [];
+    rest.forEach((p, i) => {
+      const own = ids.filter((id) => p.stations.includes(id));  // all of them must be free here
+      if (drawn.has(p.id) || !own.length || !own.every((id) => left.has(id))) return;
+      drawn.add(p.id);
+      own.forEach((id) => left.delete(id));
+      groups.push({ piece: p, ...place(own, rest.slice(i + 1)) });
+    });
+    return { stations: [...left], groups };
+  };
+  const top = place(ids, drawable);
+  const crossed = new Set(drawable.filter((p) => !drawn.has(p.id) && ids.some((id) => p.stations.includes(id))).map((p) => p.id));
+  return { ...top, drawn, crossed };
+}
+function pieceTip(p) {
+  const n = (p.stations || []).length;
+  return [p.name, p.detail, n + (n === 1 ? " station" : " stations") + " behind it" + (isOut(p) ? ", on hold" : "")].filter(Boolean).join(" · ");
+}
+// Stations on their own, then each shared piece around its own. A ready piece is plain, as a
+// ready station is; any other state carries its tape and its word.
+function wiredStations({ stations, groups }, byId) {
+  return [stations.length ? h("ul", { class: "tiles" }, stations.map((id) => h("li", {}, stationTile(id, byId[id])))) : null,
+    ...groups.map((g) => h("div", { class: "hub", role: "group", "aria-label": "Behind " + g.piece.id },
+      h("div", { class: "hub-id", title: pieceTip(g.piece) },
+        h("a", { href: pieceHref(g.piece.id) }, pieceId(g.piece.id, false)),
+        g.piece.name ? h("span", { class: "small muted" }, g.piece.name) : null,
+        g.piece.state === "ready" ? null : tag(g.piece.state, null, EQUIPMENT_HELP[g.piece.state])),
+      wiredStations(g, byId)))];
+}
+// Equipment on this agent that isn't ready and isn't drawn around its stations: a port or plug
+// with one station. Its stations are held while it's quarantined or drained; its faults aren't
+// theirs. And any piece whose stations cross another's, whatever its state.
+function equipmentLines(st, agent, { drawn, crossed }) {
   const all = st.equipment || [];
   const byId = Object.fromEntries(all.map((p) => [p.id, p]));
   // a port behind a hub that's out says nothing more: the hub is what to fix
-  const covered = (p) => { for (let b = byId[p.behind]; b; b = byId[b.behind]) if (b.state === "quarantined" || b.state === "drained") return true; return false; };
-  const pieces = all.filter((p) => p.id.startsWith(agent + "/") && !covered(p));
+  const covered = (p) => { for (let b = byId[p.behind]; b; b = byId[b.behind]) if (isOut(b)) return true; return false; };
+  const pieces = all.filter((p) => p.id.startsWith(agent + "/") && !drawn.has(p.id) && (crossed.has(p.id) || (p.state !== "ready" && !covered(p))));
   if (!pieces.length) return null;
   return h("div", { class: "equipment" }, h("span", { class: "kind" }, "Equipment"),
-    h("ul", {}, pieces.map((p) => {
-      const n = (p.stations || []).length;
-      const tip = [p.name, p.detail, n + (n === 1 ? " station" : " stations") + " behind it" + (p.state === "quarantined" || p.state === "drained" ? ", on hold" : "")];
-      return h("li", { title: tip.filter(Boolean).join(" · ") },
-        h("a", { href: pieceHref(p.id) }, pieceId(p.id, true)), tag(p.state, null, EQUIPMENT_HELP[p.state]));
-    })));
+    h("ul", {}, pieces.map((p) => h("li", { title: pieceTip(p) },
+      h("a", { href: pieceHref(p.id) }, pieceId(p.id, true)), tag(p.state, null, EQUIPMENT_HELP[p.state])))));
 }
 function stationTile(id, s) {
   const labels = state.labels[id] || {};
@@ -992,23 +1036,23 @@ function labTables(st, shown) {
     h("div", { id: "workers" }, workersTable(st))];
 }
 
-// Shared equipment that isn't ready: what it is, its state, why, and the stations it holds
+// Shared equipment: what it is, its state, why, and the stations behind it. What to fix comes
+// first; a piece behind one that's out says so, since that one is what to fix.
 const EQUIPMENT_ORDER = ["quarantined", "drained", "suspect", "ready"];
 function equipmentTable(st) {
   const all = st.equipment || [];
   const byId = Object.fromEntries(all.map((p) => [p.id, p]));
-  const out = (p) => p && (p.state === "quarantined" || p.state === "drained");
-  const covered = (p) => { for (let b = byId[p.behind]; b; b = byId[b.behind]) if (out(b)) return true; return false; };
-  const list = all.filter((p) => !covered(p))
-    .sort((a, b) => EQUIPMENT_ORDER.indexOf(a.state) - EQUIPMENT_ORDER.indexOf(b.state) || a.id.localeCompare(b.id));
+  const cover = (p) => { for (let b = byId[p.behind]; b; b = byId[b.behind]) if (isOut(b)) return b; return null; };
+  const rank = (p) => (cover(p) ? EQUIPMENT_ORDER.indexOf("ready") : EQUIPMENT_ORDER.indexOf(p.state));
+  const list = [...all].sort((a, b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
   const rows = list.map((p) => h("tr", { id: "eq-" + sid(p.id) },
     h("td", {}, h("a", { href: pieceHref(p.id) }, pieceId(p.id, true)), p.name ? h("div", { class: "small muted" }, p.name) : null),
     h("td", {}, tag(p.state, null, EQUIPMENT_HELP[p.state])),
     h("td", { class: "small" }, (p.stations || []).map(short).join(", ")),
-    h("td", { class: "small muted" }, p.detail || ""),
+    h("td", { class: "small muted" }, [p.detail, cover(p) ? "behind " + cover(p).id + ", " + cover(p).state : null].filter(Boolean).join(" · ")),
     h("td", { class: "small muted" }, p.since ? ago(p.since) : ""),
     equipmentActions(p)));
-  return table(["Equipment|A hub, hub port or power plug several stations share.", "State", "Stations behind it|On hold while it's quarantined or drained.", "Why", "Since", ""], rows, "All equipment is ready.");
+  return table(["Equipment|A hub, hub port or power plug several stations share.", "State", "Stations behind it|On hold while it's quarantined or drained.", "Why", "Since", ""], rows, "No shared equipment. A station's power driver or the inventory names what it sits behind.");
 }
 
 function linkDetails() {

@@ -41,8 +41,11 @@ is ready is plain; any other state carries its tape and its word. Hover a statio
 board, health, holder and latest event, or open it for the station's page. "Hide stations"
 folds a lab to one line with its counts, and the page remembers it.
 
-[Shared equipment](concepts.md#shared-equipment) that isn't ready (a hub, hub port or power plug)
-is listed under the agent it belongs to, with its tape. A station behind equipment that's
+Stations behind the same [shared equipment](concepts.md#shared-equipment) (a hub, hub port or
+power plug) sit inside its frame, and hubs nest the way they're wired. When a hub, its port and the
+next hub all have the same stations behind them, only the last is drawn. Equipment that isn't ready
+is always shown, with its tape: on its frame or, for a port or plug with one station, under its
+agent. A station behind equipment that's
 quarantined or drained is **on hold**: it keeps its own state, and its tile says "on hold" and
 which piece it waits on. A port behind a hub that's out isn't listed; the hub is what to fix.
 
@@ -57,7 +60,7 @@ have their own section below the stations, one row each: what it takes, its link
 builds and tests running on it now. A QEMU or BabbleSim test takes no station, so it shows
 here. Work the coordinator runs itself shows on the "Coordinator" row.
 
-The table lists each lab's stations with their actions, then the equipment that isn't ready
+The table lists each lab's stations with their actions, then all the equipment
 (most urgent first, with its actions), then the agents and the workers.
 "Link details" adds each agent's round trip, jitter, loss and version.
 
