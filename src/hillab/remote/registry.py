@@ -37,6 +37,9 @@ class AgentState:
     registered_at: float = field(default_factory=time.time)
     last_seen: float = field(default_factory=time.monotonic)
     lost: bool = False
+    # known from before the coordinator's restart, and not registered since: it has longer to
+    # come back (protocol.RECONNECT_FACTOR), and nothing is sent to it meanwhile
+    reconnecting: bool = False
     profile: dict[str, Any] = field(default_factory=dict)  # its host (decision 0009)
     equipment: list[dict[str, Any]] = field(default_factory=list)  # decision 0039, on its host
     builds: list[str] = field(default_factory=list)  # the systems it builds (decision 0011)
@@ -79,9 +82,16 @@ class AgentState:
             return any(config.lab_allows(lab, project) for lab in self.token_labs)
         return True
 
+    def silence_limit(self) -> float:
+        """How long it may stay silent before it's lost."""
+        return protocol.LOST_S * (protocol.RECONNECT_FACTOR if self.reconnecting else 1)
+
     def link(self, now: float | None = None) -> str:
+        """``ok``, ``reconnecting`` (not back yet since the coordinator restarted) or ``lost``."""
         age = (now or time.monotonic()) - self.last_seen
-        return "lost" if self.lost or age > protocol.LOST_S else "ok"
+        if self.lost or age > self.silence_limit():
+            return "lost"
+        return "reconnecting" if self.reconnecting else "ok"
 
     def to_json(self) -> dict[str, Any]:
         return {

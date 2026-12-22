@@ -43,6 +43,11 @@ PROTOCOL_VERSION = 3  # 2: the generic call and streams (0021); 3: streamed, res
 # tests (the test process is a child of the coordinator, so it has to be the environment).
 LOST_S = float(os.environ.get("HILLAB_AGENT_LOST_S") or 15.0)
 HEARTBEAT_S = min(5.0, LOST_S / 3)
+# After the coordinator restarts, an agent it knows has RECONNECT_FACTOR times LOST_S (60 s) to
+# register again before it's lost. Its first reconnect can hang on a proxy until it times out
+# (15 s), so agents are back after 21 to 24 s (bench, Dec 2026): with LOST_S alone every restart
+# made healthy stations suspect.
+RECONNECT_FACTOR = 4
 
 
 def error_json(err: BaseException) -> dict[str, Any]:

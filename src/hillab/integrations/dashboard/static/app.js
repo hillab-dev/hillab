@@ -124,6 +124,7 @@ const STATION_HEALTH_HELP = "Recent jobs with no fault of the station's own, the
 
 // An agent's link in one word: lost, or good, fair or poor from its round trips, jitter and loss
 function agentHealth(a) {
+  if (a.link === "reconnecting") return { word: "reconnecting", bars: null }; // the coordinator restarted
   if (a.link !== "ok") return { word: "lost", bars: 0 };
   const q = a.quality || {};
   if (!q.measured) return { word: "measuring", bars: null };
@@ -840,7 +841,7 @@ function labMap(st, shown, bench) {
     computeSection(st))];
 }
 function benchBlock(name, a, list, st, bench) {
-  const lost = a && a.link !== "ok";
+  const lost = a && a.link === "lost";
   const total = name ? (a.stations || []).filter((id) => st.stations[id]).length
     : Object.keys(st.stations).filter((id) => !bench[id] && lab(id) === lab(list[0][0])).length;
   list.sort((x, y) => x[0].localeCompare(y[0]));
@@ -901,7 +902,7 @@ function computeSection(st) {
       : h("p", { class: "empty" }, "No workers registered: the coordinator builds and runs tests itself."));
 }
 function lane(name, a, what, jobs) {
-  const lost = a && a.link !== "ok";
+  const lost = a && a.link === "lost";
   return h("li", { class: "lane" + (lost ? " lost" : "") },
     h("div", { class: "lane-id", "data-link": lost ? "lost" : "ok" }, h("span", { class: "kind" }, name ? (a && (a.stations || []).length ? "Agent" : "Worker") : "Coordinator"),
       name ? h("span", { class: "mono" }, name) : null, a ? agentHealthCell(a) : null),
