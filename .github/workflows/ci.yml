@@ -3,9 +3,10 @@ name: ci
 # What runs when:
 #
 # - lint (ruff, pyright, import contracts and the tests that read the docs): every push and pull
-#   request, docs-only changes included. It is the whole of CI for those.
+#   request, docs-only and website-only changes included. It is the whole of CI for those
+#   (docs.yml builds the site).
 # - the Linux suites (3.11, 3.13, core-only, PostgreSQL, remote, sandbox, image): every push and
-#   pull request that changes more than docs.
+#   pull request that changes more than docs and website/.
 # - macOS: only on a release (release.yml calls this workflow with full: true) or a run by hand
 #   (Actions > ci > Run workflow, on any branch), and there it must pass. Otherwise macos.yml
 #   runs it, as a workflow of its own, so a macOS runner GitHub never assigns can't fail `ci`.
@@ -62,6 +63,7 @@ jobs:
             code:
               - '**'
               - '!docs/**'
+              - '!website/**'
               - '!**/*.md'
               - '!mkdocs.yml'
               - '!.github/workflows/docs.yml'
