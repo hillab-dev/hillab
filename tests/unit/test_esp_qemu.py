@@ -142,6 +142,7 @@ def test_a_node_boots_when_flashed_as_a_board_does(tmp_path, tools):
     try:
         handle.dut.flash(image(tmp_path))
         handle.dut.console.expect(r"ESP-ROM:esp32c3", timeout=10)
+        assert "\r" not in handle.dut.console.output  # it sent bare LFs: nothing added
         # what's sent arrives as it is: the NUL other QEMU consoles start with would be part of
         # the app's first line
         asked = time.monotonic()

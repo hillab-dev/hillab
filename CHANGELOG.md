@@ -10,6 +10,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   ESP32-C3 or ESP32-S3 in Espressif's QEMU, with the same test files as on a board. HIL Lab finds
   that QEMU in ESP-IDF's tools directory. Some ESP32-S3 apps hang there; the ESP-IDF page says
   which. `hillab init --emulated` now scaffolds ESP-IDF projects too, and takes `--chip`.
+- `unity.run` reads each result line whole. One that arrived in pieces could lose its failure
+  message, and in QEMU, whose console added a carriage return to every line, most results were
+  missed. It also fails the test if Unity's summary counts more failures than were read.
 - Simulation providers can have `claims(target)`, for a simulator that runs builds a board also
   runs. A `lab` variant then keeps those targets.
 - Per-board Linux boot settings: a device's `boot:` in the inventory replaces the bootloader's

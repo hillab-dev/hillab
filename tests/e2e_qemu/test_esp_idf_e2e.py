@@ -3,6 +3,7 @@ Espressif's QEMU. Needs both (the espressif/idf image has them)."""
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -52,3 +53,7 @@ def test_an_esp_idf_project_runs_without_a_board(tmp_path, monkeypatch, chip):
     out = hil("run")
     for job in (f"smoke:emu:{chip}", f"unit:emu:{chip}", f"console:emu:{chip}"):
         assert f"PASS test:{job}" in out, out
+    # every Unity test, each a case of the test that ran them
+    records = [json.loads(p.read_text()) for p in (tmp_path / "home").rglob("record.json")]
+    (unit,) = [r for r in records if r["test_id"] == "demo/unit"]
+    assert [c["status"] for c in unit["cases"][0]["children"]] == ["passed"] * 3, unit["cases"]

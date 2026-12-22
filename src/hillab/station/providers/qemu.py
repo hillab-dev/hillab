@@ -206,6 +206,7 @@ class QemuInstance:
 
         master, slave = pty.openpty()
         attrs = termios.tcgetattr(slave)
+        attrs[1] &= ~termios.ONLCR  # what the guest sends, as it is: no second CR before its LF
         attrs[3] &= ~termios.ECHO  # no local echo of what we send
         termios.tcsetattr(slave, termios.TCSANOW, attrs)
         self.workdir.mkdir(parents=True, exist_ok=True)
