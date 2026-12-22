@@ -1,4 +1,5 @@
-"""``hillab init``: scaffold ``hillab.yaml`` and a sample hardware test for a Zephyr app."""
+"""``hillab init``: scaffold ``hillab.yaml`` and a sample hardware test for a Zephyr or an
+ESP-IDF app."""
 
 from __future__ import annotations
 
@@ -130,7 +131,7 @@ tests:
     runner: hillab
     entry: tests/hil/smoke.py:test
     variants:
-      hw: {{ provider: lab }}       # any station whose chip is {chip}
+{variants}
 {unit_test}
 gates:
   - id: must-pass
@@ -156,11 +157,16 @@ PLAN_IDF_UNIT_TEST = """
     runner: hillab
     entry: tests/hil/unit.py:test
     variants:
-      hw: { provider: lab }
+{variants}
 """
 
+IDF_HW = "      hw: {{ provider: lab }}       # any station whose chip is {chip}"
+IDF_EMULATED = """\
+      emu: {{ provider: qemu }}
+      # hw: {{ provider: lab }}     # the same test on a board: any station whose chip is {chip}"""
+
 SMOKE_IDF = '''\
-"""Smoke test: the app boots on the board and reaches app_main."""
+"""Smoke test: the app boots on the board (or in QEMU) and reaches app_main."""
 
 from hillab import Measurement, measures, phase, test, units
 
@@ -183,7 +189,7 @@ test = test("smoke", phases=[flash_and_boot, ready])
 '''
 
 UNIT_IDF = '''\
-"""The Unity tests in the test app ({test_source}/), run on the board."""
+"""The Unity tests in the test app ({test_source}/), run on the board (or in QEMU)."""
 
 from hillab import phase, test
 from hillab.testkit import unity
@@ -350,7 +356,7 @@ def init(
         bool,
         typer.Option(
             "--emulated",
-            help="No board yet: a test that runs in QEMU only, and no lab inventory (Zephyr).",
+            help="No board yet: a test that runs in QEMU only, and no lab inventory.",
         ),
     ] = False,
     force: Annotated[bool, typer.Option("--force", help="Overwrite existing files.")] = False,
@@ -365,21 +371,18 @@ def init(
     """Scaffold hillab.yaml, a sample test and a lab inventory template, for a Zephyr or an
     ESP-IDF project."""
     root = path.resolve()
-    if emulated and (board or chip):
+    if emulated and board:
         raise typer.BadParameter(
-            "it writes a plan with no board in it: leave out --board and --chip",
-            param_hint="--emulated",
+            "it writes a plan with no board in it: leave out --board", param_hint="--emulated"
         )
     idf_source = next((c for c in (source or ".", "app") if is_idf_project(root / c)), None)
     if idf_source is not None and (source is None or source == idf_source):
-        if emulated:
-            raise typer.BadParameter(
-                "HIL Lab can't run ESP-IDF apps in an emulator yet. Without a board, "
-                "`hillab init` and then `hillab run --builds-only` checks that the app builds",
-                param_hint="--emulated",
-            )
-        _init_esp_idf(root, idf_source, board, chip, force, detect_boards)
+        _init_esp_idf(root, idf_source, board, chip, force, detect_boards, emulated)
         return
+    if emulated and chip:
+        raise typer.BadParameter(
+            "--chip is for ESP-IDF projects, and this isn't one", param_hint="--emulated"
+        )
     board = board or "nrf52840dk/nrf52840"
     if source is None:
         source = next(
@@ -462,18 +465,26 @@ def _init_esp_idf(
     chip: str | None,
     force: bool,
     detect_boards: bool,
+    emulated: bool,
 ) -> None:
     from hillab.build.systems import idf_path, idf_version
+    from hillab.station.providers.esp_qemu import CHIPS, find_qemu, install_hint
 
     chip = chip or idf_chip(root / source) or (esp_chip(board) if board else "esp32c3")
+    if emulated and chip not in CHIPS:
+        raise typer.BadParameter(
+            f"Espressif's QEMU has no {chip}, only {', '.join(CHIPS)}. Pick one of those with "
+            "--chip if the app builds for it, or check that it builds with `hillab init` and "
+            "`hillab run --builds-only`",
+            param_hint="--emulated",
+        )
     board = board or f"{chip}_devkitc/{chip}"
     found = idf_path()
     version = idf_version(found) if found else None
     release = ".".join(version.split(".")[:2]) if version else "6.1"
     test_source = "test" if source == "." else f"{source}/test"
     has_unit = is_idf_project(root / test_source)
-    det = detect() if detect_boards and Path("/sys/class/tty").is_dir() else None
-    stations, found_msgs = render_stations(board, det)
+    variants = (IDF_EMULATED if emulated else IDF_HW).format(chip=chip)
     files = {
         root / "hillab.yaml": PLAN_IDF.format(
             name=root.name.lower().replace(" ", "-") or "app",
@@ -483,11 +494,11 @@ def _init_esp_idf(
             unit_build=PLAN_IDF_UNIT_BUILD.format(test_source=test_source, chip=chip)
             if has_unit
             else "",
-            unit_test=PLAN_IDF_UNIT_TEST if has_unit else "",
+            variants=variants,
+            unit_test=PLAN_IDF_UNIT_TEST.format(variants=variants) if has_unit else "",
             gate_tests="smoke, unit" if has_unit else "smoke",
         ),
         root / "tests" / "hil" / "smoke.py": SMOKE_IDF,
-        root / "lab" / "stations.yaml": stations,
     }
     if has_unit:
         files[root / "tests" / "hil" / "unit.py"] = UNIT_IDF.format(test_source=test_source)
@@ -496,4 +507,13 @@ def _init_esp_idf(
         + (f", ESP-IDF {version} at {found}" if found else ", no ESP-IDF found (set IDF_PATH)")
         + (f"; Unity test app in {test_source}/" if has_unit else "")
     )
+    if emulated:
+        _write(root, files, force)
+        if find_qemu(chip) is None:
+            typer.echo(f"note: {install_hint(chip)}")
+        typer.echo("next: `hillab check`, then `hillab run`")
+        return
+    det = detect() if detect_boards and Path("/sys/class/tty").is_dir() else None
+    stations, found_msgs = render_stations(board, det)
+    files[root / "lab" / "stations.yaml"] = stations
     _write_and_report(root, files, force, found_msgs, det)

@@ -16,7 +16,7 @@ A variant's `provider` says what opens the test's nodes:
 | Provider | Opens |
 | --- | --- |
 | `lab` | Boards on leased stations, one station per role |
-| `qemu` | One node in QEMU, booted with the command its build recorded |
+| `qemu` | One node in QEMU, booted with the command its build recorded. An [ESP-IDF build](esp-idf.md#run-without-a-board) boots in Espressif's QEMU |
 | `native_sim` | Each node as a Zephyr `native_sim` program, optionally on a simulated IP network |
 | `bsim` | Each node as a BabbleSim device on one simulated 2.4 GHz radio |
 

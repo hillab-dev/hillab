@@ -35,7 +35,7 @@ That run scaffolded with a plain `hil init`, whose plan also has a board in it. 
 `west update` is the long step and depends on your network. This is one run, so treat it as an
 order of magnitude.
 
-The ESP-IDF route is build-only. In the same kind of container, with ESP-IDF v6.1.1 and the
+For ESP-IDF, only a build has been timed, not the emulated run. In the same kind of container, with ESP-IDF v6.1.1 and the
 [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf) project, it took about
 11 and a half minutes from nothing to a second passing `hil run --builds-only`:
 
@@ -83,12 +83,12 @@ Which targets can run without a board:
 | Target | Without hardware | Needs |
 | --- | --- | --- |
 | Zephyr | A run in QEMU (`qemu_cortex_m3`) | A Zephyr workspace and SDK; QEMU |
-| ESP-IDF | None. There is no emulated run. You can build only, with `hil run --builds-only`, and test on a board with [Add your first board](first-board.md) | ESP-IDF v6.1, on Linux or macOS |
+| ESP-IDF | A run in QEMU, for the ESP32, ESP32-C3 and ESP32-S3. Other chips build only | ESP-IDF v6.1 and Espressif's QEMU, on Linux or macOS |
 | Yocto | A run in QEMU | Linux with Docker or Podman |
 
 Not yet verified: this guide on macOS with Zephyr has one manual run on an Apple-silicon Mac that
-passed, which no CI job repeats, and no QEMU run on a Mac is in CI. The ESP-IDF build-only run
-has one passing run on Linux, and nothing else is confirmed for it. The Yocto build and `ptest`
+passed, which no CI job repeats, and no QEMU run on a Mac is in CI. The ESP-IDF run in QEMU
+has passed on Linux (x86-64), and has not been tried on a Mac. The Yocto build and `ptest`
 passed once on Linux, as timed above; no other system has a Yocto run. Check them on yours.
 
 ## Steps
@@ -176,6 +176,19 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     `$IDF_PATH` or at `~/esp/esp-idf`, and sets up its environment itself, so you don't need to
     source `export.sh`. This works on Linux and macOS, not on native Windows.
 
+    Then install **Espressif's QEMU**, which `install.sh` leaves out. The QEMU from Homebrew or
+    your distribution doesn't have Espressif's chips:
+
+    ```sh
+    . ~/esp/esp-idf/export.sh
+    python $IDF_PATH/tools/idf_tools.py install qemu-riscv32    # ESP32-C3
+    python $IDF_PATH/tools/idf_tools.py install qemu-xtensa     # ESP32 and ESP32-S3
+    ```
+
+    It needs a few system libraries, which
+    [Espressif's QEMU page](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/tools/qemu.html)
+    lists. HIL Lab finds it in ESP-IDF's tools directory.
+
     If you have no project, clone
     [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf).
 
@@ -205,13 +218,15 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
     ```sh
     cd your-esp-idf-project
-    hil init --chip esp32c3
+    hil init --emulated --chip esp32c3
     ```
 
     `init` recognizes an ESP-IDF project by its `CMakeLists.txt` including `project.cmake`, and
     pins the ESP-IDF release it finds. Without `--chip`, it reads `CONFIG_IDF_TARGET` from
     `sdkconfig.defaults`. If the project has a Unity test app in `test/`, `init` adds a build
-    and a test for it too.
+    and a test for it too. With `--emulated`, the tests run in QEMU only.
+    If your HIL Lab refuses `--emulated` here, it's an older release: leave it out, and use
+    `hil run --builds-only` below.
 
 === "Yocto"
 
@@ -280,9 +295,9 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
 === "ESP-IDF"
 
-    `init` writes a plan with an `esp-idf` build for your chip and a hardware variant
-    (`hw: { provider: lab }`) of the smoke test. It has no emulated variant. See the
-    [ESP-IDF page](esp-idf.md) for the plan.
+    `init` writes a plan with an `esp-idf` build for your chip and a smoke test with one variant,
+    `emu: { provider: qemu }`. A commented `hw` variant shows how to run the same test on a board
+    later. See the [ESP-IDF page](esp-idf.md) for the plan.
 
 === "Yocto"
 
@@ -295,8 +310,8 @@ Validate it:
 hil check               # validates the plan and prints the job graph for each event
 ```
 
-It ends with `plan ok` when the plan is sound. If the plan has a hardware variant, as the
-ESP-IDF one does, `hil check` also prints that job and may say why it can't run yet. That's
+It ends with `plan ok` when the plan is sound. If the plan has a hardware variant, as one from
+a plain `hil init` does, `hil check` also prints that job and may say why it can't run yet. That's
 expected without a board. Skip `hil lab check`; it needs a board.
 
 ## Verify
@@ -312,11 +327,10 @@ expected without a board. Skip `hil lab check`; it needs a board.
 === "ESP-IDF"
 
     ```sh
-    hil run --builds-only
+    hil run
     ```
 
-    This builds for your chip and runs no test. A green test run needs a board: go to
-    [Add your first board](first-board.md).
+    You see `PASS` for the build and for `smoke:emu`, then `gate must-pass: passed`.
 
 === "Yocto"
 
@@ -372,6 +386,8 @@ The report shows each test, its console log, its measurements and where it ran.
   does. `hil run --only emulated` leaves it out.
 - **The emulated test can't start on a Mac**: install QEMU with `brew install qemu`. HIL Lab
   looks for `qemu-system-*` on `PATH`; `HILLAB_QEMU_BIN` overrides which binary it uses.
+- **`no QEMU with the esp32c3 here`**: an ESP-IDF test needs Espressif's QEMU, from
+  [step 2](#2-install-the-toolchain-and-an-emulator).
 - **`west` isn't found**: keep your Zephyr virtual environment activated so HIL Lab finds it.
   Set `ZEPHYR_BASE` if the app lives outside the west workspace.
 - **ESP-IDF isn't found**: set `IDF_PATH`, or install it at `~/esp/esp-idf`. HIL Lab looks for

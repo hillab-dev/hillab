@@ -6,6 +6,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Added
 
+- ESP-IDF tests run in QEMU: a `qemu` variant of a test on an `esp-idf` build runs on the ESP32,
+  ESP32-C3 or ESP32-S3 in Espressif's QEMU, with the same test files as on a board. HIL Lab finds
+  that QEMU in ESP-IDF's tools directory. Some ESP32-S3 apps hang there; the ESP-IDF page says
+  which. `hillab init --emulated` now scaffolds ESP-IDF projects too, and takes `--chip`.
+- Simulation providers can have `claims(target)`, for a simulator that runs builds a board also
+  runs. A `lab` variant then keeps those targets.
 - Per-board Linux boot settings: a device's `boot:` in the inventory replaces the bootloader's
   banner, countdown, stop key, prompt or boot command, the login prompt, and the timeouts. They
   were fixed in the code. `bootloader: barebox` sets them for barebox (from its source; not yet
@@ -23,7 +29,7 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   Microsoft Store's Python on Windows, none of which are supported.
 - `hillab init --emulated` scaffolds a Zephyr project for someone with no board: the sample test
   runs in QEMU only, no lab inventory is written, and `hillab run` passes without
-  `--only emulated`. ESP-IDF projects have no emulated test yet, so it refuses them.
+  `--only emulated`.
 - `hillab import junit`: JUnit XML from your own CI goes into HIL Lab's history, flaky
   detection, report and gates without moving the tests. Each `<testsuite>` becomes a job and
   each `<testcase>` a case; `<error>` is `broken` with the diagnosis `imported_error`. The

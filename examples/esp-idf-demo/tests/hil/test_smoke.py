@@ -18,7 +18,7 @@ def crc16(data: bytes) -> int:
 @pytest.fixture(scope="module")
 def ready(dut, hillab, measure):
     dut.flash(hillab.artifact)  # every image in flasher_args.json; esptool resets the chip after
-    dut.console.expect(r"ESP-ROM:esp32\w*", timeout="10s")  # any ESP32 family chip
+    dut.console.expect(r"ESP-ROM:|ets ", timeout="10s")  # the ROM's banner, on any chip
     t0 = hillab.clock()
     dut.console.expect(r"demo \S+ ready", timeout="5s")
     measure("boot_to_ready", hillab.clock() - t0, "ms", max="3s")  # seconds, shown in ms

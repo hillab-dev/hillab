@@ -40,6 +40,7 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | Linux, everything | Raspberry Pi 4 on Debian 13, Orange Pi 5, and an x86 Beelink mini PC as bench hosts; CI on Linux with Python 3.11 and 3.13 |
 | Linux, Zephyr run with no hardware | A fresh Ubuntu 24.04 container (4 CPUs, 8 GB) on an x86 host, Zephyr 4.5.0, SDK 1.0.1, west 1.5.0, hillab 0.18.1, on 2026-12-20: from nothing to a second green `hil run --only emulated` in about 13 minutes (times in [Try it, no hardware](quickstart.md#how-long-it-takes)) |
 | Linux, ESP-IDF build-only run | The same kind of container, ESP-IDF v6.1.1, the demo project, `hil init --chip esp32c3` and `hil run --builds-only`, on 2026-12-20: both builds passed, in about 11 and a half minutes from nothing to a second run |
+| Linux, ESP-IDF run with no hardware | The `espressif/idf` v6.1.1 image on an x86 server, with QEMU `esp_develop_9.2.2_20260417`, on 2026-12-22: `hil init --emulated` and `hil run` on the demo project, for the ESP32 and ESP32-C3 |
 | macOS, coordinator and client | A MacBook on macOS 27 (Apple silicon) as coordinator, with a Raspberry Pi 4 running `hil agent`; the test suite in CI on macOS |
 | macOS, Zephyr builds | An nRF52840 DK blinky builds in about 8 s with Zephyr SDK 1.0.1 and Zephyr 4.5 |
 | macOS, USB hub power switching | uhubctl 2.6.0 on an Intel MacBook Pro on macOS 13, with a VIA VL817 hub |
@@ -53,7 +54,7 @@ mini PC as bench hosts are Unknown. The only Windows bench host tried is a lapto
 | Target | Without hardware | Linux | macOS | Windows 11 |
 | --- | --- | --- | --- | --- |
 | Zephyr | `qemu_cortex_m3` | Verified | Implemented (`brew install qemu`) | Not supported natively; WSL2 Unknown |
-| ESP-IDF | No emulated run on any system | Builds: Verified | Builds: Unknown | Not supported |
+| ESP-IDF | Espressif's QEMU: ESP32, ESP32-C3; ESP32-S3 with [limits](esp-idf.md#run-without-a-board) | Verified | Unknown | Not supported |
 | Yocto | QEMU | Verified for the build and `ptest`. `oeqa`: Verified; in a git repository, only after 0.18.1 | Not supported: the run needs Linux with Docker or Podman | Not supported |
 
 ## Python

@@ -92,7 +92,9 @@ and the hardware variant to the test:
       hw: { provider: lab, requires: { board: nrf52840dk } }
 ```
 
-Then run `hil init --board nrf52840dk/nrf52840`, without `--force`. It keeps your plan and test,
+An ESP-IDF plan needs only the variant, `hw: { provider: lab }`: the build's chip is the same.
+
+Then run `hil init --board nrf52840dk/nrf52840` (`hil init --chip esp32c3` for ESP-IDF), without `--force`. It keeps your plan and test,
 and writes `lab/stations.yaml`: filled in on Linux if the board is plugged in, a template
 elsewhere.
 
