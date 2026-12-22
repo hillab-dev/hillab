@@ -30,7 +30,8 @@ Design assets live in `design/`:
   Pages in `docs/` don't link to `notes/` or mention decision numbers, phases or milestones.
 - The README's intro section is included into `docs/index.md`, and `CONTRIBUTING.md` into
   `docs/developing.md`; edit those at the source.
-- Tagline: "Continuous verification infrastructure for embedded systems."
+- Tagline (README, docs): "Continuous verification infrastructure for embedded systems." The
+  landing page uses "Open-source hardware-in-the-loop testing for embedded systems."
 
 ## Naming the CLI: `hil`, an alias for `hillab`
 
