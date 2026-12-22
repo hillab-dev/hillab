@@ -349,6 +349,10 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     --8<-- "deploy/agent/systemd/hillab@.service"
     ```
 
+    If you write your own unit, keep `KillMode=mixed`. Without it, a restart sends SIGTERM to a
+    running flash tool at the same moment as to the agent, and the write fails halfway. With
+    it, only the agent gets SIGTERM, and the tool has up to `TimeoutStopSec` to finish.
+
     This unit ran in an Ubuntu 24.04 container with systemd, hillab 0.18.1 and lingering on, as
     `hillab@daemon` (`HILLAB_ARGS=daemon`) and `hillab@worker` side by side. The worker
     registered; after `kill -9`, systemd started it again 10 seconds later and it registered

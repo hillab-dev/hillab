@@ -164,7 +164,7 @@ def test_a_note_logs_an_event_without_a_state_change(tmp_path, fake_lab):
         fake_lab,
         tmp_path / "locks",
         ResultsTree(tmp_path / "results"),
-        record_event=lambda *a: events.append(a),
+        record_event=lambda *a, **_: events.append(a),
     )
     sid = "fake-bench/nrf-a"
     before = book.state(sid)

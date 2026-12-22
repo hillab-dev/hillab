@@ -199,6 +199,10 @@ station_event_t = Table(
     Column("kind", String),
     Column("job_id", String),
     Column("detail", Text),
+    # why, when it isn't the station's own doing: a link code (``agent_unreachable``,
+    # ``agent_stopping``) and the agent it names; NULL for the station's own events
+    Column("cause", String),
+    Column("agent", String),
     SAIndex("ix_station_event_at", "station_id", "at"),
 )
 

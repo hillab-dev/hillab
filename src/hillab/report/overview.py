@@ -13,10 +13,14 @@ What counts where:
   timing isn't the board's, and a test can fail under emulation where it passes on hardware.
   An imported run's jobs ran in someone's CI, not under emulation, so they count.
 * Imported runs have no stations, so they add nothing to the stations list.
+* The stations list counts a station's own trouble only. A station that went suspect because
+  its agent was unreachable or stopping (the event's ``cause``) counts towards that agent's
+  outages instead, once per outage however many stations it took with it.
 """
 
 from __future__ import annotations
 
+import re
 import statistics
 from collections import Counter
 from collections.abc import Iterable, Sequence
@@ -42,6 +46,9 @@ SEVERAL = 3  # timed jobs a run needs for the overview's duration histogram to s
 LABELS = ("severity", "owner")
 NOT_SET = "not set"
 _CHUNK = 500
+# An agent's link-caused station events this close together, with no ``agent_back`` between,
+# are one outage: the coordinator marks its stations one after another.
+OUTAGE_GAP_S = 600.0
 
 
 def watched_branches(config: Config) -> list[str]:
@@ -353,17 +360,54 @@ def most_flaky(
     return out[:MAX_LIST]
 
 
+_OLD_UNREACHABLE = re.compile(r"agent (\S+) unreachable")
+_OLD_BACK = re.compile(r"agent (\S+) reachable again")
+
+
+def _legacy_cause(e: dict[str, Any]) -> tuple[str | None, str | None]:
+    """(cause, agent) of an event recorded before station events had a cause (index schema
+    6), from the detail the coordinator wrote then. New events carry the cause wherever they
+    write these words, so only old ones get this far: it can go once no index has them."""
+    detail = e.get("detail") or ""
+    if e["kind"].startswith("station_diagnosis") and (m := _OLD_UNREACHABLE.fullmatch(detail)):
+        return "agent_unreachable", m[1]
+    if detail.endswith("its agent is unreachable"):  # a lease that ended in an outage
+        return "agent_unreachable", None
+    if e["kind"] == "agent_back" and (m := _OLD_BACK.fullmatch(detail)):
+        return None, m[1]
+    return None, None
+
+
+def cause_of(e: dict[str, Any]) -> tuple[str | None, str | None]:
+    """A station event's (cause, agent): a link code (``LINK_CODES``) when its agent, not the
+    station, was why, and that agent's name; (None, None) for the station's own doing."""
+    if e.get("cause") or e.get("agent"):
+        return e.get("cause"), e.get("agent")
+    return _legacy_cause(e)
+
+
+def _went(e: dict[str, Any]) -> str | None:
+    to = e["kind"].rpartition("->")[2] if "->" in e["kind"] else None
+    return to if to in ("suspect", "quarantined") else None
+
+
+def _events(b: ReportBuilder, since: str) -> list[dict[str, Any]]:
+    """The window's station events, oldest first (not the ones in force when it opened)."""
+    found = [e for e in b.index.station_events_between(since, iso()) if e["at"] >= since]
+    found.sort(key=lambda e: (e["at"], e.get("id") or 0))
+    return found
+
+
 def stations(b: ReportBuilder, since: str | None) -> list[dict[str, Any]]:
-    """Stations that went suspect or quarantined since ``since``, the latest first, with what
-    they are now. Imported runs ran on no station: they have no part here."""
+    """Stations that went suspect or quarantined on their own since ``since`` (not because
+    their agent was away: see ``agents``), the latest first, with what they are now.
+    Imported runs ran on no station: they have no part here."""
     if since is None:
         return []
     found: dict[str, dict[str, Any]] = {}
-    for e in b.index.station_events_between(since, iso()):
-        if e["at"] < since:  # the state in force when the window opened
-            continue
-        to = e["kind"].rpartition("->")[2] if "->" in e["kind"] else None
-        if to not in ("suspect", "quarantined"):
+    for e in _events(b, since):
+        to = _went(e)
+        if to is None or cause_of(e)[0] is not None:
             continue
         s = found.setdefault(e["station_id"], {"suspect": 0, "quarantined": 0, "last": ""})
         s[to] += 1
@@ -382,6 +426,47 @@ def stations(b: ReportBuilder, since: str | None) -> list[dict[str, Any]]:
             "state": (now.get(sid) or {}).get("state") or "ready",
         }
         for sid, s in found.items()
+    ]
+    out.sort(key=lambda r: r["at"], reverse=True)
+    return out[:MAX_LIST]
+
+
+def agents(b: ReportBuilder, since: str | None) -> list[dict[str, Any]]:
+    """Agents whose stations went suspect because the agent was unreachable or stopping,
+    since ``since``: how many times (an outage counts once, however many stations it took),
+    when last, and how many stations it took. The latest first; none if there were none."""
+    if since is None:
+        return []
+    seen: dict[str, dict[str, Any]] = {}
+    for e in _events(b, since):
+        cause, agent = cause_of(e)
+        if agent is None:
+            continue
+        a = seen.setdefault(
+            agent, {"times": 0, "last": "", "stations": set(), "open": False, "prev": None}
+        )
+        if e["kind"] == "agent_back":
+            a["open"] = False  # the next one is a new outage
+            continue
+        if cause is None or _went(e) != "suspect":
+            continue
+        at = _when(e["at"])
+        gap = (at - a["prev"]).total_seconds() if at and a["prev"] else None
+        if not a["open"] or gap is None or gap > OUTAGE_GAP_S:
+            a["times"] += 1
+        a["open"], a["prev"] = True, at
+        a["last"] = e["at"]
+        a["stations"].add(e["station_id"])
+    out = [
+        {
+            "name": name,
+            "times": a["times"],
+            "stations": len(a["stations"]),
+            "when": stamp(a["last"]),
+            "at": a["last"],
+        }
+        for name, a in seen.items()
+        if a["times"]
     ]
     out.sort(key=lambda r: r["at"], reverse=True)
     return out[:MAX_LIST]
@@ -521,6 +606,7 @@ def overview(
         "newly_failing": newly_failing(b, set(window_ids), test_pages),
         "most_flaky": most_flaky(b, window_ids, test_pages),
         "stations": stations(b, since) if b.only is None else None,
+        "agents": agents(b, since) if b.only is None else None,
         "timing": timing,
         "per_run": per_run,
         "retries": retries,

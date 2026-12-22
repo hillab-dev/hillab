@@ -150,6 +150,7 @@ class Daemon:
             initial=self.state.station_states(),
         )
         self.stations.reachable = self.agent_reachable
+        self.stations.agent_of = lambda sid: agents.agent_of(self, sid)
         self.stations.free_elsewhere = self.agent_free
         from hillab.sched import equipment
 

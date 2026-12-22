@@ -37,6 +37,10 @@ from hillab.util.ids import new_id
 log = logging.getLogger("hillab.agent")
 
 SHA256 = 64
+# How long a tool killed from outside (``tool_killed``) waits for the agent's own stop to show:
+# systemd's SIGTERM reaches the agent and its tools at the same instant (KillMode=control-group),
+# and the tool's failure can come back before the signal handler has run.
+STOP_SEEN_S = 3.0
 
 
 @dataclass
@@ -467,6 +471,13 @@ class Agent:
                 target = getattr(node, SLOTS[slot].handle or slot)
                 return _wire(getattr(target, op)(*args, **kwargs))
             except DriverError as e:
+                if self._stopped(e.code == "tool_killed"):  # as in canary(): the stop's
+                    stopped = DriverError(
+                        f"agent {self.name} stopped during {slot}.{op} ({e})",
+                        code="agent_stopping",
+                        detail=e.detail,
+                    )
+                    raise AgentError(424, str(stopped), error_json(stopped)) from e
                 raise AgentError(424, str(e), error_json(e)) from e
             except TypeError as e:  # arguments the method doesn't take
                 raise AgentError(400, f"{slot}.{op}: {e}") from e
@@ -536,6 +547,21 @@ class Agent:
         tmp.write_bytes(data)
         tmp.replace(path)
 
+    def _stopped(self, killed: bool) -> bool:
+        """Whether a failure just now is the agent's stop: it is stopping, or a tool killed from
+        outside (``killed``) sees the stop within ``STOP_SEEN_S``. The failure comes first when
+        systemd signals the agent and its tools at once; without a stop by then, the kill was
+        someone else's (``tool_killed`` stands)."""
+        if self.stopping.is_set() or self._stop.is_set():
+            return True
+        if not killed:
+            return False
+        deadline = time.monotonic() + STOP_SEEN_S
+        while time.monotonic() < deadline:
+            if self.stopping.wait(0.05) or self._stop.is_set():
+                return True
+        return False
+
     # ------------------------------------------------------------------ stations
     def canary(self, station: str) -> dict[str, Any]:
         """Run the canary (and station teardown) on a free station."""
@@ -562,7 +588,7 @@ class Agent:
                 / str(int(time.time() * 1000))
             )
             res = run_canary(st, workdir)
-            if not res.ok and (self.stopping.is_set() or self._stop.is_set()):
+            if not res.ok and self._stopped(res.code == "tool_killed"):
                 # stopping: the service's SIGTERM reached the flash tool too, so the failure
                 # is the restart's, not the board's (the coordinator doesn't count it)
                 res = CanaryResult(

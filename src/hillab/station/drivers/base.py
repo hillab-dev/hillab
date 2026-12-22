@@ -30,6 +30,8 @@ class DriverError(Exception):
     # (diagnosis code, kind) when the side that raised it knew it from a driver's table
     # (decision 0021): an agent's driver the coordinator doesn't have
     diagnosis: tuple[str, str] | None = None
+    # the signal a tool died of that HIL Lab didn't send (``killed_by``), with code tool_killed
+    signal: int | None = None
 
     def __init__(
         self,
@@ -220,6 +222,53 @@ def default_exec(argv: Sequence[str], timeout: float) -> ExecResult:
         raise DriverError(msg, code="tool_timeout") from None
     hostos.group_done(proc)
     return ExecResult(proc.returncode, out or "")
+
+
+# Signals that stop a process from outside: a service stop or restart (systemd sends SIGTERM to
+# the agent and, with KillMode=control-group, to its tools at the same instant), a terminal
+# closing or Ctrl-C, ``kill`` by hand, and SIGKILL (the OOM killer, or systemd once
+# TimeoutStopSec runs out). A tool that crashes dies of something else (SIGSEGV, SIGABRT), which
+# stays the tool's or the board's failure. Numbers, not ``signal.SIG*``: Windows has no SIGHUP.
+OUTSIDE_SIGNALS = {1: "SIGHUP", 2: "SIGINT", 9: "SIGKILL", 15: "SIGTERM"}
+# A shell reports a command that died of signal N as exit 128+N; other tools' exit 130 or 143
+# may be their own (ssh passes on the remote command's status), so only a shell's counts.
+SHELLS = frozenset({"sh", "bash", "dash", "zsh", "ash", "ksh", "busybox"})
+
+
+def killed_by(argv: Sequence[str], returncode: int) -> int | None:
+    """The outside signal (``OUTSIDE_SIGNALS``) a tool's exit says it died of, else None.
+
+    Never one HIL Lab sent: ``default_exec`` kills a tool's group only on its timeout (which
+    raises ``tool_timeout``) or when the caller is interrupted (which re-raises), so neither
+    leaves a return code to look at."""
+    if returncode < 0:
+        sig = -returncode
+    elif returncode > 128 and argv and _tool_name(argv[0]) in SHELLS:
+        sig = returncode - 128
+    else:
+        return None
+    return sig if sig in OUTSIDE_SIGNALS else None
+
+
+def _tool_name(path: str) -> str:
+    name = path.replace("\\", "/").rsplit("/", 1)[-1]
+    return name[:-4] if name.lower().endswith(".exe") else name
+
+
+def tool_killed(what: str, argv: Sequence[str], returncode: int, detail: str | None) -> DriverError:
+    """The error for a tool that died of an outside signal (``killed_by``): ``tool_killed``,
+    which says nothing about the board (see ``hillab.sched.health``)."""
+    sig = killed_by(argv, returncode)
+    assert sig is not None
+    tool = _tool_name(argv[0]) if argv else what
+    err = DriverError(
+        f"{what}: {tool} was killed by {OUTSIDE_SIGNALS[sig]} (exit {returncode}), which HIL "
+        "Lab didn't send: the service stopping, a kill by hand or the OOM killer",
+        code="tool_killed",
+        detail=detail,
+    )
+    err.signal = sig
+    return err
 
 
 def _kill_group(proc: subprocess.Popen[str]) -> None:
