@@ -256,6 +256,8 @@ def status(
         )
     # shared equipment that isn't ready (decision 0039), with the stations behind it
     for p in data.get("equipment") or []:
+        if p["state"] == "ready":
+            continue
         typer.echo(f"  equipment {p['id']:<26} {p['state']:<11} {p.get('detail') or ''}".rstrip())
         typer.echo(f"            behind it: {', '.join(p['stations']) or 'no stations'}")
     for n, ag in sorted(data.get("agents", {}).items()):

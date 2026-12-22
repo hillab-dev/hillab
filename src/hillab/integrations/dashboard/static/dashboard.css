@@ -129,6 +129,7 @@ tr.detail table { background: var(--surface); }
   background: var(--ink); color: var(--ground); }
 .zone > h2 small { font: var(--text-label); }
 .zone .wrap { margin-bottom: 0; }
+.zone + .section-head { margin-top: var(--space-3xl); }
 
 /* The lab page: a filter bar, then stations (labs > agents > tiles), then workers (lanes) */
 .facts-line { margin: 0; color: var(--ink-muted); font: var(--text-label); }
@@ -186,7 +187,12 @@ tr.detail table { background: var(--surface); }
 .node.agent.lost { border-style: dashed; border-color: var(--tape-broken); }
 .kind { font: var(--text-label); color: var(--ink-muted); }
 .node-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-md); }
-/* Shared equipment that isn't ready, under its agent: each piece's id, its tape below */
+/* The boards behind one shared hub or plug, inside its frame; hubs nest as they're wired */
+.wired { display: grid; gap: var(--space-sm); min-width: 0; }
+.hub { display: grid; gap: var(--space-sm); min-width: 0; padding: 6px var(--space-sm) var(--space-sm); border: var(--hairline) solid var(--ink-muted); }
+.hub-id { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-md); }
+.hub-id .piece { white-space: normal; overflow-wrap: anywhere; }
+/* Equipment that isn't ready and has no frame of its own, under its agent: each piece's id, its tape below */
 .equipment { display: grid; gap: 4px; justify-self: stretch; margin-top: 4px; padding-top: 6px; border-top: var(--hairline) solid var(--rule); }
 .equipment ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .equipment li { display: grid; justify-items: start; gap: 2px; cursor: help; }

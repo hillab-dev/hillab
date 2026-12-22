@@ -150,6 +150,10 @@ Where the build differs from sections 4 and 5:
 * **"On hold", not "held" (D83).** "Held" already means lease reuse on the timeline, so users
   see "on hold" for a station behind equipment that's out of service. The API key is still
   `held`.
+* **The graph's equipment layer came later (D85, Dec 22 2026).** Until 0.19.0 the graph and the
+  table showed only pieces that weren't ready. The graph now frames stations by the piece they
+  share, and leaves out pieces that add nothing: one station behind it, or the same stations as
+  the next piece down the chain.
 * **State lives on the coordinator.** `<home>/equipment/state.json` and `events.jsonl` (faults,
   state changes, sightings, requalifications); `hillab lab show <piece>` and the report read
   them.
