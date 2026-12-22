@@ -6,11 +6,15 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Changed
 
-- The dashboard's Lab page shows shared equipment that's ready too. The graph frames the
-  stations behind the same hub or plug, nested the way the hubs are wired, and the table lists
-  every piece, those with a problem first. Only equipment with a problem was shown before.
+- The dashboard's Lab page shows all equipment, not only what has a problem. The graph frames the
+  stations that share a hub or plug, nested the way the hubs are wired, and shows a port or plug
+  with one station under that station. The table lists every piece, those with a problem first.
 - `GET /status` and the `equipment` event list every piece of equipment, not only those that
   aren't ready. `hil status` still prints only those that aren't.
+
+- `examples/driver-shelly` is version 0.2.0. It reports its plug as equipment, which copies
+  installed before 0.19.0 don't, though they are also 0.1.0. Install it again on each agent that
+  uses it: upgrading `hillab` doesn't.
 
 ### Fixed
 

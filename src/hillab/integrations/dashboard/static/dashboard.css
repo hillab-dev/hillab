@@ -190,9 +190,12 @@ tr.detail table { background: var(--surface); }
 /* The boards behind one shared hub or plug, inside its frame; hubs nest as they're wired */
 .wired { display: grid; gap: var(--space-sm); min-width: 0; }
 .hub { display: grid; gap: var(--space-sm); min-width: 0; padding: 6px var(--space-sm) var(--space-sm); border: var(--hairline) solid var(--ink-muted); }
-.hub-id { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-md); }
-.hub-id .piece { white-space: normal; overflow-wrap: anywhere; }
-/* Equipment that isn't ready and has no frame of its own, under its agent: each piece's id, its tape below */
+.hub-id, .own { display: grid; gap: 4px; }
+.chain { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-sm); min-width: 0; }
+.chain .piece { white-space: normal; overflow-wrap: anywhere; }
+/* A port or plug with one station: a line under its tile */
+.tiles > li { display: grid; grid-template-rows: 1fr auto; align-content: start; gap: 4px; }
+/* Equipment no frame fits, under its agent: each piece's id, its tape below */
 .equipment { display: grid; gap: 4px; justify-self: stretch; margin-top: 4px; padding-top: 6px; border-top: var(--hairline) solid var(--rule); }
 .equipment ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .equipment li { display: grid; justify-items: start; gap: 2px; cursor: help; }

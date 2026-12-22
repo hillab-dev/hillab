@@ -1,6 +1,6 @@
 [project]
 name = "hillab-shelly"
-version = "0.1.0"
+version = "0.2.0"  # raise it with every change to the driver: `hil extensions` shows it
 description = "HIL Lab drivers for Shelly Gen2+ smart plugs: power, and a meter (decision 0021)"
 requires-python = ">=3.11"
 license = "Apache-2.0"
