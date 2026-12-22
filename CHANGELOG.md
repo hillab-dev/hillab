@@ -160,6 +160,7 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- The figures at the top of the report's station and equipment pages line up.
 - A lab test on a worker keeps its lease for as long as it runs. After a minute the lease was
   recorded as revoked and left the dashboard's list, though the station stayed taken and the
   test went on.
