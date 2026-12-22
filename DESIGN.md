@@ -599,7 +599,7 @@ Under `prefers-reduced-motion: reduce`, transitions are removed and the `running
 All components are standard web controls drawn in tape and ink. Live examples are in `@design/specimen.html`.
 
 ### Header and navigation
-The aisle-yellow field (`header`, 56px) in both themes, with the ink wordmark at 20px tall on the left and nav tabs in Archivo 700 14px. A tab's active and hover state is a 5px `currentColor` (ink) underline; never a fill. In-page tabs (`page-tab`) are Atkinson 700 14px in muted ink over a 2px `rule` baseline; the active tab turns ink with a 5px ink underline.
+The aisle-yellow field (`header`, 56px) in both themes, with the ink wordmark at 20px tall on the left and nav tabs in Archivo 700 14px. A tab's active and hover state is a 5px `currentColor` (ink) underline; never a fill. The focus ring inside the field is `on-primary` in both themes. When the coordinator serves the report, its header has a way back to the live dashboard: "Dashboard" with a left arrow, between the wordmark and the report's tabs, set apart by a 2px ink rule because it leaves the report. On a phone it sits on the wordmark's row. In-page tabs (`page-tab`) are Atkinson 700 14px in muted ink over a 2px `rule` baseline; the active tab turns ink with a 5px ink underline.
 
 ### Buttons
 Square, 2px ink outline, Atkinson 700 14px, 10px by 16px padding.

@@ -103,6 +103,27 @@ SECTIONS = {
 }
 
 
+def no_run_page(run_id: str, outcome: str | None, *, auto: bool, dashboard: bool) -> str:
+    """What the coordinator answers for a run the report has no page for: one still going, one
+    whose page is being written, or none it knows (``outcome`` None)."""
+    env = Environment(
+        loader=FileSystemLoader(TEMPLATES), autoescape=select_autoescape(["html", "j2"])
+    )
+    env.globals.update(glyph=glyph)
+    live = outcome in ("queued", "running", "awaiting_approval")
+    return env.get_template("no_run.html.j2").render(
+        root="../",
+        section="runs",
+        title=f"Run {run_id}",
+        lab_pages=True,
+        run_id=run_id,
+        outcome=outcome,
+        live=live,
+        wait=outcome is not None and auto,
+        dashboard=dashboard,
+    )
+
+
 def slug(*parts: str | None) -> str:
     text = "__".join(p or "-" for p in parts)
     return re.sub(r"[^A-Za-z0-9._-]+", "_", text)

@@ -1,0 +1,21 @@
+{% extends "base.html.j2" %}{% from "macros.html.j2" import status %}
+{# Served for a run the report has no page for (api/report_routes.py); never written to disk #}
+{% block head %}{% if wait %}<meta http-equiv="refresh" content="15">
+{% endif %}{% endblock %}
+{% block meta %}{% endblock %}
+{% block body %}
+<h1>Run <span class="mono">{{ run_id }}</span>{% if outcome %}{{ status(outcome.replace("_", " ") if outcome == "awaiting_approval" else outcome) }}{% endif %}</h1>
+<div class="card">
+{% if not outcome %}
+<p>The coordinator has no run with this ID. Check the link, or find the run on the <a href="../runs.html">Runs</a> page.</p>
+{% elif live %}
+<p>This run hasn't finished{% if outcome == "awaiting_approval" %}: it's waiting for a maintainer to approve it{% endif %}. Its report page is written when it does.</p>
+{% elif wait %}
+<p>This run has finished, and its report page is being written.</p>
+{% else %}
+<p>This run isn't in the report yet, and <span class="mono">report.auto</span> is off. Run <span class="mono">hillab report</span> on the coordinator to add it.</p>
+{% endif %}
+{% if wait %}<p class="muted">This page checks again every 15 seconds.</p>{% endif %}
+{% if live and dashboard %}<p><a href="/ui/{{ 'runs' if outcome == 'awaiting_approval' else 'queue' }}">Follow it on the dashboard</a></p>{% endif %}
+</div>
+{% endblock %}
