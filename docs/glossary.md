@@ -285,6 +285,14 @@ Worker
 :   `hil worker`. It runs builds, simulations and test code for a coordinator, with
     untrusted code in a sandbox.
 
+Host network
+:   What connects the machines HIL Lab runs on: the coordinator, bench hosts, workers, laptops
+    and CI. See [hosts and the host network](hosts.md).
+
+Test network
+:   A network that a test exercises, such as a board's Ethernet or Wi-Fi link or a simulated `ip`
+    medium. It's separate from the host network.
+
 Sandbox
 :   A rootless container (Podman or Docker) that a worker runs untrusted code in, one per job.
 

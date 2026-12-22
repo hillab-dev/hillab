@@ -160,10 +160,9 @@ No test runs an agent through an `https://` proxy. The documented route is
 (`hil status` on the coordinator) before you rely on it.
 
 !!! note "Tailscale is optional"
-    A tailnet gives you private addresses and, with `tailscale serve`, HTTPS inside it.
-    Nothing in HIL Lab needs it, and every layout above works on an ordinary network. If you use
-    it, `tailscale serve --bg 8470` is in [deploying](deploying.md#https-and-webhooks).
-    GitHub-hosted runners aren't on your tailnet.
+    Nothing in HIL Lab needs Tailscale, and every layout above works on an ordinary network. If
+    you use it, [Using Tailscale](tailscale.md) covers HTTPS inside the tailnet and how a
+    GitHub-hosted runner can reach the coordinator.
 
 ### Let CI reach it
 

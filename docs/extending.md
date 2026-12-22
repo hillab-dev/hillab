@@ -51,6 +51,11 @@ be blamed instead of the boards behind it.
 Pieces no driver can see, such as a passive hub, are named in the
 [inventory](inventory-format.md#equipment).
 
+### What isn't an extension
+
+HIL Lab doesn't load or call the tools that set up your machines and connect them, such as
+Ansible or Tailscale. [Hosts and the host network](hosts.md) says where they fit.
+
 ## How HIL Lab finds an extension
 
 An extension is a Python object named in your package's `pyproject.toml`, under its group's

@@ -10,6 +10,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   projects), `examples/plugin-run-log` (a line in a file for every run) and
   `examples/provider-stdio` (simulators with the UART on standard input and output). The docs'
   "Extending HIL Lab" page links all five.
+- The docs have a "Managing hosts" section: where tools such as Ansible and Tailscale fit, and how
+  to run a lab over Tailscale.
 
 ### Changed
 

@@ -266,9 +266,8 @@ the proxy's ([security](security.md#the-audit-log)).
 The certificate can come from a public CA or from your organization's own CA. A public CA works
 for any name in DNS, even one that resolves only inside your network, if you use a DNS
 challenge. An internal CA works if the browsers and the machines that run `hil login` trust
-it. An overlay network's built-in HTTPS is another option: Tailscale's
-`tailscale serve --bg 8470`, for example, gives the tailnet's members
-`https://<host>.<tailnet>.ts.net`. Nothing in HIL Lab depends on it.
+it. An overlay network's built-in HTTPS is another option, such as
+[Tailscale's](tailscale.md#set-up-the-coordinator). Nothing in HIL Lab depends on it.
 
 ### Webhooks from the internet
 
@@ -357,10 +356,8 @@ every device flow, the device login (`hil login`) can be used for phishing: some
 login and sends you its link. The approval page says to approve only a code you just saw in your
 own terminal. Tell your users the same.
 
-[Tailscale Funnel](https://tailscale.com/kb/1223/funnel) is one way to get a public name and a
-certificate: `sudo tailscale funnel --bg 8470`. To go back to the tailnet only, run
-`sudo tailscale funnel reset`, which also clears the shared serve configuration, then
-`sudo tailscale serve --bg 8470`.
+If the coordinator is on a tailnet, [Tailscale Funnel](tailscale.md#connect-ci) is one way to get
+a public name and a certificate.
 
 ## Backups {#backups}
 
