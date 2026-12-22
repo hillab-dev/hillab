@@ -51,7 +51,7 @@
   <div class="wrap">
     <h1 id="hero-title">Hardware tests that know a bad cable from a bad&nbsp;commit.</h1>
     <div class="hero-act">
-      <p class="lead">HIL Lab is an open-source framework for hardware-in-the-loop testing. It builds your firmware, flashes it onto real boards and runs your tests on every change. When the bench is at fault, it says so, and retries on another board if you have one.</p>
+      <p class="lead">HIL Lab is an open-source framework for hardware-in-the-loop testing. It builds your firmware, flashes it onto real boards and runs your tests on every change. If the bench caused a failure, it tells you, and retries on another board if you have one.</p>
       <div class="actions">
         <a class="btn" href="docs/quickstart/">Quickstart</a>
         <div class="install">
@@ -67,7 +67,7 @@
 <section class="part why" aria-labelledby="why">
   <div class="wrap">
     <h2 id="why">Was it your code, or the USB&nbsp;hub?</h2>
-    <p class="intro">On a home-made bench, a loose cable, a hung hub and a real bug can all look like the same failed job, and finding out which takes the afternoon. HIL Lab records them differently: <code>failed</code> means your code, and <code>broken</code> means the lab. A board that keeps misbehaving is checked with a known-good image and quarantined until it’s fixed.</p>
+    <p class="intro">On a home-made bench, a loose cable and a real bug can look like the same failed job, and you can lose an afternoon finding out which it was. HIL Lab marks a test <code>failed</code> when it’s your code and <code>broken</code> when it’s the lab. If a board keeps misbehaving, HIL Lab checks it with a known-good image and quarantines it until it’s fixed.</p>
   </div>
 
   <figure class="history" aria-labelledby="history-cap">
@@ -87,7 +87,7 @@
       <li class="s-passed" style="--d:45" data-s="passed" data-d="45" data-t="Dec 8 10:21" data-at="bench-b/nrf52840-1" data-c="e42a9c8"><span class="vh">Dec 8 10:21, passed, 45 s, bench-b/nrf52840-1</span></li>
       <li class="s-passed" style="--d:44" data-s="passed" data-d="44" data-t="Dec 8 15:58" data-at="bench-a/nrf52840-2" data-c="77f1b05"><span class="vh">Dec 8 15:58, passed, 44 s, bench-a/nrf52840-2</span></li>
       <li class="s-passed" style="--d:47" data-s="passed" data-d="47" data-t="Dec 9 09:47" data-at="bench-a/nrf52840-1" data-c="c3e8d12"><span class="vh">Dec 9 09:47, passed, 47 s, bench-a/nrf52840-1</span></li>
-      <li class="s-broken" style="--d:9" data-s="broken" data-d="9" data-t="Dec 10 13:05" data-at="bench-a/nrf52840-1" data-c="91af4b6" data-x="flash_failed: the J-Link probe didn't answer. Retried on a sibling board."><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg><span class="vh">Dec 10 13:05, broken, 9 s, bench-a/nrf52840-1</span></li>
+      <li class="s-broken" style="--d:9" data-s="broken" data-d="9" data-t="Dec 10 13:05" data-at="bench-a/nrf52840-1" data-c="91af4b6" data-x="flash_failed: the target didn't respond to the J-Link. Retried on a sibling board."><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg><span class="vh">Dec 10 13:05, broken, 9 s, bench-a/nrf52840-1</span></li>
       <li class="s-passed" style="--d:45" data-s="passed" data-d="45" data-t="Dec 10 13:06" data-at="bench-a/nrf52840-2" data-c="91af4b6" data-x="Attempt 2, on the sibling board." data-r="1"><svg class="g" aria-hidden="true"><use href="#g-retried"/></svg><span class="vh">Dec 10 13:06, passed, 45 s, bench-a/nrf52840-2</span></li>
       <li class="s-passed" style="--d:44" data-s="passed" data-d="44" data-t="Dec 11 10:30" data-at="bench-b/nrf52840-1" data-c="2f6d0e9"><span class="vh">Dec 11 10:30, passed, 44 s, bench-b/nrf52840-1</span></li>
       <li class="s-passed" style="--d:46" data-s="passed" data-d="46" data-t="Dec 12 14:17" data-at="bench-a/nrf52840-2" data-c="b8c4471"><span class="vh">Dec 12 14:17, passed, 46 s, bench-a/nrf52840-2</span></li>
@@ -115,7 +115,7 @@
       <p class="tags"><span class="tag t-broken"><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg>broken</span> <span class="mono">bench-a/nrf52840-1</span></p>
       <p class="ev-line"><span class="diag">flash_failed</span> J-Link: the target didn’t respond</p>
       <p class="tags"><span class="tag t-retried"><svg class="g" aria-hidden="true"><use href="#g-retried"/></svg>retried</span> <span class="tag t-passed"><svg class="g" aria-hidden="true"><use href="#g-passed"/></svg>passed</span> <span class="mono">bench-a/nrf52840-2</span></p>
-      <p class="say">A flash that fails is the lab’s fault, so HIL Lab ran the test again on a sibling board and the run stayed green.</p>
+      <p class="say">The flash failed before the test could start, so HIL Lab ran it again on a sibling board. It passed there, and the run stayed green.</p>
     </section>
     <section class="zone zone-failed" aria-labelledby="z-code">
       <h3 id="z-code">Rework · your code <small>1 failed</small></h3>
@@ -124,7 +124,7 @@
 [00:04.118] Pairing started
 <mark>[00:06.204] ASSERT FAIL @ subsys/bluetooth/host/smp.c:812 key size 7 &lt; 16</mark>
 [00:06.204] Halting system</code></pre>
-      <p class="say">The board was healthy and the assertion failed, so the run is red. The log line that failed the gate is marked here, with the station and every attempt.</p>
+      <p class="say">The board was healthy, but the firmware hit an assertion, so the run is red. The report shows the failure message and the end of the console log.</p>
     </section>
   </div>
   <div class="wrap"><p class="payoff">When a run is red, it’s your code.</p></div>
@@ -133,7 +133,7 @@
 <section class="part" aria-labelledby="platforms">
   <div class="wrap">
     <h2 id="platforms">What are you building?</h2>
-    <p class="intro">The plan, the tests and the report work the same way from a microcontroller to a Linux board. The commands below use <code>hil</code>, an alias for <code>hillab</code>.</p>
+    <p class="intro">You write plans and tests, and read reports, the same way for a microcontroller or a Linux board. The commands below use <code>hil</code>, an alias for <code>hillab</code>.</p>
 
     <div class="tabs" id="platform-tabs" role="tablist" aria-label="Platform" hidden>
       <button type="button" role="tab" id="tab-zephyr" aria-controls="zephyr">Zephyr</button>
@@ -171,7 +171,7 @@ tests:
       <div class="split-text">
         <h3>ESP-IDF</h3>
         <p>Build with <code>idf.py</code> and flash with esptool. <code>hil init</code> recognizes your project, pins the installed ESP-IDF release and writes a smoke test.</p>
-        <p>If you have a Unity test app, each of its tests shows up as its own result.</p>
+        <p>If you have a Unity test app, you get a result for each test in it.</p>
         <p><a href="docs/esp-idf/">ESP-IDF guide</a></p>
       </div>
       <div class="split-code">
@@ -197,7 +197,7 @@ tests:
       <div class="split-text">
         <h3>Yocto</h3>
         <p>Build the image with kas, then boot it in QEMU or write it to a real board. Yocto’s own <code>ptest</code> and <code>oeqa</code> tests run as they are.</p>
-        <p>A kernel panic, a missing login prompt and a bootloader that never starts each get their own diagnosis. Builds need a Linux host.</p>
+        <p>If a board doesn’t boot, the diagnosis says whether it stopped at the bootloader, the kernel or the login prompt. Builds need a Linux host.</p>
         <p><a href="docs/linux-boards/">Yocto and embedded Linux guide</a></p>
       </div>
       <div class="split-code">
@@ -241,12 +241,12 @@ tests:
     <dl class="spec">
       <div>
         <dt>Flashing, power and consoles</dt>
-        <dd>Drivers for west, pyOCD, esptool, USB power switching and serial consoles are built in. You list what’s on the bench.</dd>
+        <dd>Drivers for west, pyOCD, esptool, USB power switching and serial consoles are built in. You list what’s on your bench in a YAML file.</dd>
         <dd class="detail"><code class="snip"><span class="snip-file">lab/stations.yaml (part)</span>power: { driver: uhubctl, hub: "1-1.3", port: 4 }</code></dd>
       </div>
       <div>
         <dt>One desk or a shared lab</dt>
-        <dd>Start with one board on your laptop. Later, share boards across a team and send tests from GitHub Actions, GitLab CI or Jenkins. It’s all self-hosted.</dd>
+        <dd>Start with one board on your laptop. Later, you can share boards with your team and send tests from GitHub Actions, GitLab CI or Jenkins. You host all of it yourself.</dd>
         <dd class="detail"><a href="docs/desk-bench/">A bench on your desk</a> <a href="docs/ci-submit/">Running from your CI</a></dd>
       </div>
       <div>
@@ -267,7 +267,7 @@ tests:
   <div class="wrap bench">
     <div>
       <h2 id="bench">Tested on a reference bench</h2>
-      <p>We cut power, pulled cables and dropped the network in the middle of tests. Each was reported as <code>broken</code>, never <code>failed</code>. A 100-run soak also ran across two labs.</p>
+      <p>We cut power, pulled cables and dropped the network in the middle of tests. HIL Lab reported every one as <code>broken</code>, never <code>failed</code>. We also ran a 100-run soak across two labs.</p>
       <div class="table">
         <table>
           <thead><tr><th scope="col">Board</th><th scope="col">Software</th></tr></thead>
@@ -292,7 +292,7 @@ tests:
     </section>
     <div class="limits">
       <h3>Not built yet</h3>
-      <p>HIL Lab is pre-1.0, and anything may change before 1.0. SD mux and boot-mode control are still to come. Support for <code>fastboot</code> and the Nordic PPK2 is experimental and has never run on hardware. <a href="docs/changelog/">Changelog</a></p>
+      <p>HIL Lab is pre-1.0, and anything may change before 1.0. It can’t control SD muxes or boot modes yet. Support for <code>fastboot</code> and the Nordic PPK2 is experimental and has never run on hardware. <a href="docs/changelog/">Changelog</a></p>
     </div>
     </div>
   </div>
