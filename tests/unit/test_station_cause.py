@@ -208,7 +208,7 @@ CREATE TABLE meta (key VARCHAR PRIMARY KEY, value TEXT);
 INSERT INTO meta VALUES ('schema_version', '5');
 CREATE TABLE station_event (id {id}, station_id VARCHAR, at VARCHAR,
   kind VARCHAR, job_id VARCHAR, detail TEXT);
-INSERT INTO station_event VALUES (1, 'bench/a', '2026-12-20T10:00:00.000Z',
+INSERT INTO station_event (station_id, at, kind, job_id, detail) VALUES ('bench/a', '2026-12-20T10:00:00.000Z',
   'station_diagnosis->suspect', NULL, 'agent bee unreachable');
 """
 
