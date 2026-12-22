@@ -330,6 +330,7 @@ def test_init_emulated_refuses_a_board(tmp_path, extra):
 
 
 def test_init_emulated_refuses_an_esp_idf_project(tmp_path):
+    import click
     from typer.testing import CliRunner
 
     from hillab.cli import app
@@ -337,7 +338,8 @@ def test_init_emulated_refuses_an_esp_idf_project(tmp_path):
     cmake = tmp_path / "CMakeLists.txt"
     cmake.write_text("include($ENV{IDF_PATH}/tools/cmake/project.cmake)\n")
     r = CliRunner().invoke(app, ["init", str(tmp_path), "--emulated"])
-    assert r.exit_code == 2 and "--builds-only" in r.output
+    assert r.exit_code == 2
+    assert "--builds-only" in click.unstyle(r.output)  # coloured on GitHub's runners
     assert list(tmp_path.iterdir()) == [cmake]  # nothing written
 
 
