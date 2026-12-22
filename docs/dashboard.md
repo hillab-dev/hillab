@@ -96,8 +96,10 @@ read the change first, then approve it from its row.
 The dashboard shows the lab as it is now; run history, test pages and charts are in the static
 report. The top bar has a **Report** link, opening in the same tab, once there is a report to
 open: `report.url` if it's set, otherwise the coordinator's own `/report` after it has built
-one. In the coordinator's own `/report`, **Dashboard** at the top of every page leads back here. A copy
-of the report opened from disk or hosted elsewhere doesn't have it.
+one. In the coordinator's own `/report`, **Dashboard** at the top of every page leads back here. A
+station's or a piece of equipment's page shows its state when the report was built, and **Live
+state on the dashboard** opens its page here. A copy of the report opened from disk or hosted
+elsewhere has neither link.
 
 The whole report covers every project and lab, so the link shows only for someone who may read
 all of them: an admin, or a token with the `read` scope and no list of labs or projects. With

@@ -6,6 +6,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Added
 
+- In the report the coordinator serves, a station's or a piece of equipment's page links to its
+  live page on the dashboard: the report shows its state from when it was built.
 - ESP-IDF tests run in QEMU: a `qemu` variant of a test on an `esp-idf` build runs on the ESP32,
   ESP32-C3 or ESP32-S3 in Espressif's QEMU, with the same test files as on a board. HIL Lab finds
   that QEMU in ESP-IDF's tools directory. Some ESP32-S3 apps hang there; the ESP-IDF page says

@@ -1,6 +1,8 @@
 {% extends "base.html.j2" %}{% from "macros.html.j2" import state %}
 {% block body %}
 <h1>Station <span class="mono">{{ s.id }}</span>{{ state(s.state) }}</h1>
+{# the coordinator puts a link to the live page here (api/report_routes.py), as with the header's #}
+<!--hillab:live {{ live_page("stations", s.id) }}-->
 {% if s.on_hold %}<p><b>On hold</b> behind <a href="{{ root }}{{ s.on_hold.page }}" class="mono">{{ s.on_hold.id }}</a>, {{ s.on_hold.state }}: it takes no jobs until that equipment is back.</p>{% endif %}
 <div class="card counts"><div><b>{{ '%.2f'|format(s.health) }}</b><span class="muted">health</span></div><div><b>{{ s.jobs_seen }}</b><span class="muted">jobs</span></div></div>
 <h2>Events</h2>

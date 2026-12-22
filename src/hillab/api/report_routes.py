@@ -89,6 +89,12 @@ DASHBOARD_LINK = (
 )
 
 
+# Under a station's or a piece of equipment's name: its page on the dashboard, since the report
+# has its state as it was when the report was built (report.generate.live_page wrote the path)
+LIVE_MARK = re.compile(rb"<!--hillab:live (/ui/[A-Za-z0-9/~:%._-]+?)-->")
+LIVE_LINK = rb'<p><a href="\1">Live state on the dashboard</a></p>'
+
+
 def _has_dashboard(daemon: Any) -> bool:
     from hillab import plugins
 
@@ -97,7 +103,9 @@ def _has_dashboard(daemon: Any) -> bool:
 
 
 def _html(daemon: Any, page: bytes) -> bytes:
-    return page.replace(DASHBOARD_MARK, DASHBOARD_LINK if _has_dashboard(daemon) else b"", 1)
+    there = _has_dashboard(daemon)
+    page = page.replace(DASHBOARD_MARK, DASHBOARD_LINK if there else b"", 1)
+    return LIVE_MARK.sub(LIVE_LINK if there else b"", page, count=1)
 
 
 RUN_PAGE = re.compile(r"runs/(r_[0-9A-Za-z]+)\.html")
