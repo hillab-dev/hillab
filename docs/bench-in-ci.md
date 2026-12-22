@@ -233,8 +233,8 @@ How CI gets to the coordinator is the main decision.
     --8<-- "examples/ci/gitlab-ci.yml"
     ```
 
-    With 0.18.1, the job passes the repo, branch and commit as flags from GitLab's variables;
-    later releases read those variables by themselves. Not yet verified on GitLab itself: the
+    The job passes the repo, branch and commit as flags from GitLab's variables; HIL Lab
+    0.19.0 and later also read those variables by themselves. Not yet verified on GitLab itself: the
     command ran in the same image with GitLab's variables set by hand, against a real
     coordinator, and the run passed. [Running from your CI](ci-submit.md#gitlab-ci) has the
     details.
