@@ -52,6 +52,7 @@ p { margin: 0 0 var(--space-md); max-width: 72ch; }
 .card { background: var(--surface); border: var(--hairline) solid var(--rule); padding: var(--space-md) var(--space-lg); margin-bottom: var(--space-lg); overflow-x: auto; }
 .card > table { margin: calc(-1 * var(--space-md)) calc(-1 * var(--space-lg)); width: calc(100% + 2 * var(--space-lg)); }
 .card > div + div { margin-top: var(--space-sm); }
+.card.counts > div { margin-top: 0; }  /* figures side by side, not blocks in a stack */
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: var(--space-lg); }
 .grid2 .card { margin-bottom: 0; }
 .grid2.charts { grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); margin-top: var(--space-md); }

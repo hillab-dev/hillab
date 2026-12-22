@@ -33,3 +33,10 @@ def test_grids_never_ask_for_more_than_the_screen():
     for sel in (".grid2", ".grid2.charts"):
         widths = re.findall(r"minmax\(([^,]+),", rules(sel))
         assert widths and widths[-1].startswith("min("), (sel, widths)
+
+
+def test_a_cards_figures_line_up():
+    """A card of figures (.card.counts) has them side by side: the gap between a card's stacked
+    blocks would push every figure but the first down."""
+    assert "margin-top: var(--space-sm)" in rules(".card > div + div")
+    assert "margin-top: 0" in rules(".card.counts > div")
