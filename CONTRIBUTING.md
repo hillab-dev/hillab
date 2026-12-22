@@ -42,7 +42,8 @@ uv run ruff check . && uv run pyright
 A pull request that changes only documentation runs the linters and the tests that check the
 docs. Other changes also run the full suite on Linux. The macOS suite runs nightly, when the
 dependencies change, and on every release. To run it on a pull request sooner, add the `macos`
-label and push again.
+label and push again. These runs use an Apple silicon Mac, except a release's, which uses an Intel
+Mac when GitHub has one free.
 
 Changes to the code also run the Windows suite, which covers what runs on Windows: the agent,
 the drivers and the CLI's client commands. It doesn't block a merge, but it must pass for a

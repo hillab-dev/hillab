@@ -26,6 +26,10 @@ on:
       full:
         type: boolean
         default: true
+    outputs:
+      passed:
+        description: "'true' if every job passed (macOS on either runner); for full: true"
+        value: ${{ jobs.verdict.outputs.passed }}
 
 permissions:
   contents: read
@@ -358,3 +362,25 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+
+  verdict:
+    # What release.yml publishes on. It can't use this workflow's own result: that isn't
+    # `success` when no Intel Mac took the macOS job, though arm64 then passed (macos.yml).
+    # Every job above must be in `needs`; tests/unit/test_workflows.py checks it.
+    needs: [changes, lint, test, core-only, postgres, remote, sandbox, image, macos, windows]
+    if: ${{ !cancelled() && inputs.full }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      passed: ${{ steps.decide.outputs.passed }}
+    steps:
+      - id: decide
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          passed=$(echo "$NEEDS" | jq '
+            .macos.outputs.passed == "true"
+            and (del(.macos) | length > 0 and all(.[]; .result == "success"))')
+          echo "passed=$passed"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,26 @@
+name: macos-suite
+description: The macOS suite, the same on Intel and arm64 (macos.yml)
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v5
+      with:
+        python-version: "3.12"
+    - run: uv sync --group dev
+      shell: bash
+    # `hil` is the short name for `hillab` (pyproject.toml's [project.scripts]): both must land
+    # on PATH whether the wheel goes in with pip or with uv tool, as docs/install.md says.
+    - name: the hil alias, from pip and from uv tool
+      shell: bash
+      run: |
+        uv build --wheel --out-dir alias-dist
+        uv venv --seed alias-pip
+        alias-pip/bin/python -m pip install --quiet alias-dist/*.whl
+        alias-pip/bin/hil --version
+        alias-pip/bin/hillab --version
+        uv tool install alias-dist/*.whl
+        tools="$(uv tool dir --bin)"
+        "$tools/hil" --version
+        "$tools/hillab" --version
+    - run: uv run pytest -n auto -o faulthandler_timeout=240 --durations=15
+      shell: bash

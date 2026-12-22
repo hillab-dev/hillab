@@ -7,6 +7,9 @@ name: macos
 # It runs nightly when main changed in the last day, on a change to the dependencies or to this
 # file, on a pull request labelled `macos` (from its next push), and on demand. A release, or
 # `ci` run by hand, calls it through ci.yml with always: true, and there it must pass.
+#
+# By itself it runs on arm64, which most Macs are. For a release it asks for an Intel runner
+# first, which GitHub usually has to spare, and for arm64 only if no Intel runner took the job.
 on:
   push:
     branches: [main]
@@ -19,6 +22,12 @@ on:
       always:
         type: boolean
         default: true
+    outputs:
+      # A job no runner took is `cancelled`, which marks this whole workflow as not passed even
+      # when the other runner's suite passed. Callers read this instead.
+      passed:
+        description: "'true' if the suite passed, on either runner"
+        value: ${{ jobs.verdict.outputs.passed }}
 
 permissions:
   contents: read
@@ -67,33 +76,48 @@ jobs:
           echo "run=$run"
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
-  macos:
+  # The suite takes ~5 min in parallel. A hang fails at the step's limit, with faulthandler's
+  # stacks in the log. The job's own limit is longer because reaching it counts as `cancelled`,
+  # as when no runner took the job. (Neither limit counts the wait for a runner: GitHub gives up
+  # on that by itself, after about 15 minutes.)
+  macos-intel:
     needs: wanted
-    if: needs.wanted.outputs.run == 'true'
-    runs-on: macos-latest
-    # The suite takes ~5 min in parallel; a hang fails at this limit with faulthandler's stacks
-    # in the log. (The limit doesn't count the wait for a runner: GitHub gives up on that by
-    # itself.)
-    timeout-minutes: 25
+    if: inputs.always && needs.wanted.outputs.run == 'true'
+    runs-on: macos-15-intel
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-        with:
-          python-version: "3.12"
-      - run: uv sync --group dev
-      # `hil` is the short name for `hillab` (pyproject.toml's [project.scripts]): both must land
-      # on PATH whether the wheel goes in with pip or with uv tool, as docs/install.md says.
-      - name: the hil alias, from pip and from uv tool
+      - uses: ./.github/actions/macos-suite
+        timeout-minutes: 25
+
+  macos-arm64:
+    needs: [wanted, macos-intel]
+    if: >-
+      !cancelled() && needs.wanted.outputs.run == 'true'
+      && (!inputs.always || needs.macos-intel.result == 'cancelled')
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/macos-suite
+        timeout-minutes: 25
+
+  verdict:
+    needs: [macos-intel, macos-arm64]
+    if: "!cancelled()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      passed: ${{ steps.decide.outputs.passed }}
+    steps:
+      - id: decide
+        env:
+          INTEL: ${{ needs.macos-intel.result }}
+          ARM64: ${{ needs.macos-arm64.result }}
         run: |
-          uv build --wheel --out-dir alias-dist
-          uv venv --seed alias-pip
-          bin=alias-pip/bin; [ -d alias-pip/Scripts ] && bin=alias-pip/Scripts
-          "$bin/python" -m pip install --quiet alias-dist/*.whl
-          "$bin/hil" --version
-          "$bin/hillab" --version
-          uv tool install alias-dist/*.whl
-          tools="$(uv tool dir --bin)"
-          command -v cygpath > /dev/null && tools="$(cygpath -u "$tools")"
-          "$tools/hil" --version
-          "$tools/hillab" --version
-      - run: uv run pytest -n auto -o faulthandler_timeout=240 --durations=15
+          passed=false
+          case "$INTEL/$ARM64" in
+            success/skipped | cancelled/success | skipped/success) passed=true ;;
+          esac
+          echo "intel: $INTEL, arm64: $ARM64, passed: $passed"
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
