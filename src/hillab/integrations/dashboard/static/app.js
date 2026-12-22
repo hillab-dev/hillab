@@ -315,10 +315,11 @@ async function openReport(e) {
   const link = e.currentTarget;
   const url = new URL(link.href);
   // a login sends its own cookie; report.url elsewhere is that server's to open
-  if (!auth.token || url.origin !== location.origin || !/\/report\/?$/.test(url.pathname)) return;
+  const root = /^(.*?\/report)(\/|$)/.exec(url.pathname);
+  if (!auth.token || url.origin !== location.origin || !root) return;
   e.preventDefault();
   try {
-    await api("POST", url.pathname.replace(/\/+$/, "") + "/session");
+    await api("POST", root[1] + "/session");
   } catch (err) {
     if (err.status !== 401) toast("Couldn't open the report: " + err.message, true);
     return;
@@ -643,8 +644,15 @@ function table(head, rows, empty) {
     }))),
     h("tbody", {}, rows)));
 }
+// A finished run's page in the report, opened as the top bar's Report link is
+function reportLinkTo(id, attrs, text) {
+  const href = runHref(id);
+  if (!href) return null;
+  return h("a", { ...attrs, href, onclick: (e) => { e.stopPropagation(); openReport(e); }, onkeydown: (e) => e.stopPropagation(),
+    onauxclick: (e) => { if (e.button === 1) openReport(e); } }, text);
+}
 function runLink(id) {
-  return REPORT ? h("a", { href: REPORT + "/runs/" + encodeURIComponent(id) + ".html", class: "mono" }, id) : h("span", { class: "mono" }, id);
+  return reportLinkTo(id, { class: "mono" }, id) || h("span", { class: "mono" }, id);
 }
 function projectOf(row) {
   if (row.project) return row.project;
@@ -911,8 +919,7 @@ function lane(name, a, what, jobs) {
     h("ul", { class: "lane-jobs" }, jobs.length
       ? jobs.map(([runId, j]) => {
         const { name: n, about } = jobLabel(runId, j);
-        const href = runHref(runId);
-        return h("li", {}, h(href ? "a" : "span", { class: "jobchip", href, title: j.id + " in run " + runId }, tag("running"), h("span", { class: "mono" }, n), h("span", { class: "small muted" }, about)));
+        return h("li", {}, h("a", { class: "jobchip", href: "/ui/queue", title: j.id + " in run " + runId }, tag("running"), h("span", { class: "mono" }, n), h("span", { class: "small muted" }, about)));
       })
       : h("li", { class: "small muted idle" }, "idle")));
 }
@@ -1076,7 +1083,11 @@ function jobLabel(runId, j) {
   const run = (state.runs || []).find((r) => r.id === runId);
   return { name: rest.join(":") || j.id, about: [kind, run && projectOf(run)].filter(Boolean).join(" · ") };
 }
-const runHref = (id) => (REPORT ? REPORT + "/runs/" + encodeURIComponent(id) + ".html" : null);
+// The report has a page for a run once it has finished: no link before that
+function runHref(id) {
+  const run = (state.runs || []).find((r) => r.id === id);
+  return REPORT && run && run.outcome && !LIVE_OUTCOMES.has(run.outcome) ? REPORT + "/runs/" + encodeURIComponent(id) + ".html" : null;
+}
 function workersTable(st) {
   const work = runningWork();
   const rows = workerAgents(st).map(([name, a]) => h("tr", {},
@@ -1086,13 +1097,12 @@ function workersTable(st) {
     h("td", { class: "small" }, (work[name] || []).length
       ? h("ul", { class: "jobs" }, work[name].map(([runId, j]) => {
         const { name: n, about } = jobLabel(runId, j);
-        const href = runHref(runId);
-        return h("li", {}, tag("running"), " ", h(href ? "a" : "span", { href, class: "mono", title: j.id + " in run " + runId }, n), " ", h("span", { class: "muted" }, about));
+        return h("li", {}, tag("running"), " ", h("a", { href: "/ui/queue", class: "mono", title: j.id + " in run " + runId }, n), " ", h("span", { class: "muted" }, about));
       }))
       : h("span", { class: "muted" }, "idle")),
     h("td", { class: "small muted" }, a.last_seen_s !== undefined ? Math.round(a.last_seen_s) + " s ago" : "")));
   return table(["Worker|A machine that builds, or runs tests and simulations, for this coordinator. It serves no station.", "Health|" + AGENT_HEALTH_HELP,
-    "Takes|The builds and jobs it accepts.", "Running now|Builds and tests running on it, linked to their runs.", "Last contact"], rows, "No workers registered: the coordinator builds and runs tests itself.");
+    "Takes|The builds and jobs it accepts.", "Running now|Builds and tests running on it, linked to the Queue page.", "Last contact"], rows, "No workers registered: the coordinator builds and runs tests itself.");
 }
 
 // Facts beside a job's status (decision 0024): neutral tags, never a status colour.
@@ -1259,7 +1269,7 @@ function evidenceView(runId, key) {
     body = [t.lines.length > shown.length ? h("p", { class: "small muted" }, "The last " + LOG_TAIL + " of " + t.lines.length + " lines. ",
       h("button", { type: "button", class: "linkish", onclick: () => { ev.all = ev.attempt + "/" + ev.file; redraw(); } }, "Show all")) : null, pre];
   }
-  const report = REPORT ? h("a", { href: REPORT + "/runs/" + encodeURIComponent(runId) + ".html", class: "small" }, "This run in the report") : null;
+  const report = reportLinkTo(runId, { class: "small" }, "This run in the report");
   return h("div", { class: "evidence-panel" }, attempts,
     // the record's message, unless a diagnosis below already says it
     rec && rec.message && !rec.diagnoses.some((d) => d.message && rec.message.includes(d.message)) ? h("p", { class: "small" }, rec.message) : null, diags, mtable, picker, body, report);
@@ -1331,7 +1341,7 @@ function renderRuns() {
   }
   fill(view(), 
     h("div", { class: "title-row" }, h("h1", {}, "Recent runs")),
-    REPORT ? null : h("p", { class: "muted small" }, "Set report.url in the coordinator's config to link each run to its report."),
+    REPORT ? null : h("p", { class: "muted small" }, "Set report.url in the coordinator's config to link each finished run to its report."),
     table(["Run", "Outcome|Point at an outcome, or tab to it, to see what it means.", "Project", "Ref|The branch or pull request, @ the commit.", "Event|What started it: push, pr, nightly, manual. A run a CI job submitted links to that job.", "Started", ""], rows, "No runs yet."));
 }
 

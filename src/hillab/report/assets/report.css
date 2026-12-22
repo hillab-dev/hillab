@@ -21,6 +21,14 @@ pre.evidence { background: var(--surface-sunk); padding: var(--space-sm) var(--s
 .site-header .brand { display: flex; align-items: center; text-decoration: none; }
 .site-header .brand:hover { background: transparent; }
 .site-header .wordmark { height: 20px; width: auto; aspect-ratio: 4335 / 736; display: block; }
+/* The way back to the live dashboard, only where the coordinator serves the report. Not one of
+   the report's tabs: an ink rule stands between them */
+.site-header .to-dashboard { display: flex; align-items: center; gap: var(--space-sm); padding: 5px var(--space-xl) 0 var(--space-sm); margin: 0 calc(-1 * var(--space-lg)) 0 calc(-1 * var(--space-sm));
+  font: 700 14px/1 var(--font-display); font-stretch: var(--display-stretch); text-decoration: none; white-space: nowrap; position: relative;
+  border-bottom: var(--tape) solid transparent; }
+.site-header .to-dashboard::after { content: ""; position: absolute; right: 0; top: 18px; height: 20px; border-right: var(--outline) solid currentColor; }
+.site-header .to-dashboard svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.site-header .to-dashboard:hover { background: transparent; color: inherit; border-bottom-color: currentColor; }
 .site-header nav { display: flex; overflow-x: auto; }
 .site-header nav a { display: flex; align-items: center; padding: 5px var(--space-lg) 0; font: 700 14px/1 var(--font-display); font-stretch: var(--display-stretch);
   text-decoration: none; border-bottom: var(--tape) solid transparent; white-space: nowrap; min-height: 56px; }
@@ -28,7 +36,7 @@ pre.evidence { background: var(--surface-sunk); padding: var(--space-sm) var(--s
 .site-header nav a[aria-current] { border-bottom-color: currentColor; }
 /* the yellow field would hide the ring's aisle band, and a scrolling nav clips its outer ones:
    draw it inside, in ink, as the dashboard does */
-.site-header nav a:focus-visible, .site-header .brand:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }
+.site-header nav a:focus-visible, .site-header .to-dashboard:focus-visible, .site-header .brand:focus-visible { box-shadow: inset 0 0 0 2px var(--header-ink); }
 .site-header .meta { margin-left: auto; display: flex; align-items: center; font: var(--text-label); white-space: nowrap; }
 
 main { max-width: 1320px; margin: 0 auto; padding: var(--space-2xl) var(--space-xl) var(--space-3xl); }
@@ -168,6 +176,9 @@ svg.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 @media (max-width: 640px) {
   .site-header { padding: 0 var(--space-md); gap: 0 var(--space-md); }
   .site-header .brand { min-height: 48px; }
+  .site-header .to-dashboard { margin: 0 calc(-1 * var(--space-sm)) 0 auto; padding-right: var(--space-sm); min-height: 44px; }  /* on the wordmark's row */
+  .site-header .to-dashboard::after { display: none; }
+  .site-header .to-dashboard ~ nav { width: 100%; }
   /* every section stays in sight: the links wrap to a second row rather than scroll away */
   .site-header nav { flex-wrap: wrap; overflow: visible; }
   .site-header nav a { min-height: 44px; padding: 5px var(--space-md) 0; }

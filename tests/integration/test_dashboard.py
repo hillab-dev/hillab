@@ -126,7 +126,7 @@ def test_the_top_bar_links_the_report_when_there_is_one(daemon, home):
     assert "report.hidden = !auth.me.report;" in script
     # a link carries the login's cookie, never a pasted token: with a token, a click on our own
     # /report first trades it for the report cookie (POST /report/session), then follows it
-    assert 'api("POST", url.pathname.replace(/\\/+$/, "") + "/session")' in script
+    assert 'api("POST", root[1] + "/session")' in script
     assert "location.assign(link.href)" in script
 
 
@@ -159,3 +159,14 @@ def test_evidence_is_shown_as_text_never_as_markup():
     for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "iframe", "document.write"):
         assert unsafe not in script.replace("never put in innerHTML", ""), unsafe
     assert "new TextDecoder().decode(" in script
+
+
+def test_only_a_finished_run_links_to_its_report_page():
+    """The report has no page for a run before it finishes. Every link to one is runHref's."""
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert script.count('REPORT + "/runs/"') == 1
+    start = script.index("function runHref(id)")
+    body = script[start : script.index("\n}", start)]
+    assert "!LIVE_OUTCOMES.has(run.outcome)" in body and 'REPORT + "/runs/"' in body
+    # and is opened as the Report link is: a pasted token is traded for the report cookie first
+    assert script.count("runHref(") == 2 and script.count("openReport(e)") == 4

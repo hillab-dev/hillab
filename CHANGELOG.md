@@ -158,6 +158,15 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- The dashboard links a run to its report page only once it has finished: before that the link
+  gave a bare "not found". A running job links to the Queue page instead. Opening a run's page
+  too early (from a commit's pending status, say) now says the run hasn't finished, and shows
+  the report page when it's written.
+- The report served by the coordinator links back to the dashboard from every page. A copy opened
+  from disk or hosted elsewhere has no such link.
+- With a pasted token, a run's link from the dashboard to the report opens it. Only the top bar's
+  Report link did.
+- The keyboard focus ring on the yellow header shows in dark mode, on the dashboard and in the report.
 - A test that no station can run no longer stops the whole run with `lab_no_target`. Its job
   ends `broken` with the diagnosis `unschedulable`, naming what it needs, and the other jobs
   run. A gate that covers the test is `unknown`, so the run is `incomplete`. `hillab check`

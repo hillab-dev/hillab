@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.background import BackgroundTask
 
 from hillab import policy
@@ -76,6 +76,58 @@ def _headers(rel: str, path: Path) -> tuple[str, dict[str, str], str | None]:
     if suffix in TEXT:
         return "text/plain; charset=utf-8", headers, None
     return "application/octet-stream", headers, path.name
+
+
+# Where a page's header has room for the way back to the dashboard (report/templates/base.html.j2).
+# Filled in as the page is served, never in the file: the same folder is opened from disk,
+# uploaded or hosted elsewhere, where there's no dashboard. Nothing a record holds can be the
+# marker: the templates escape it.
+DASHBOARD_MARK = b"<!--hillab:dashboard-->"
+DASHBOARD_LINK = (
+    b'<a class="to-dashboard" href="/ui"><svg viewBox="0 0 16 16" aria-hidden="true">'
+    b'<path d="M14 8H3M8 3 3 8l5 5"/></svg>Dashboard</a>'
+)
+
+
+def _has_dashboard(daemon: Any) -> bool:
+    from hillab import plugins
+
+    config = daemon.config
+    return config.dashboard.enabled and any(p.name == "dashboard" for p in plugins.active(config))
+
+
+def _html(daemon: Any, page: bytes) -> bytes:
+    return page.replace(DASHBOARD_MARK, DASHBOARD_LINK if _has_dashboard(daemon) else b"", 1)
+
+
+RUN_PAGE = re.compile(r"runs/(r_[0-9A-Za-z]+)\.html")
+
+
+def _no_run(daemon: Any, run_id: str) -> HTMLResponse:
+    """A run's page that isn't in the report: a page that says why, still a 404. Links to a
+    run's page go out before it finishes (a commit's pending status, say)."""
+    from hillab.records.writer import ResultsTree
+    from hillab.report.generate import no_run_page
+
+    outcome: str | None = None
+    try:
+        outcome = ResultsTree(daemon.home.results).read_run(run_id).outcome
+    except (OSError, ValueError):  # not started: it has no record yet
+        if any(q["run_id"] == run_id for q in daemon.state.queue()):
+            outcome = "queued"
+    config = daemon.config
+    html = no_run_page(
+        run_id,
+        outcome,
+        auto=config.report.auto,
+        dashboard=_has_dashboard(daemon),
+    )
+    _, headers, _ = _headers("runs/x.html", Path("x.html"))
+    return HTMLResponse(
+        _html(daemon, html.encode()),
+        status_code=404,
+        headers={**headers, "Cache-Control": "no-store"},
+    )
 
 
 def _archive(folder: Path, dest: Path) -> None:
@@ -173,7 +225,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         return RedirectResponse("report/", status_code=307)
 
     @r.get("/report/{path:path}", include_in_schema=False)
-    def report_file(path: str, p: Principal = page) -> FileResponse:
+    def report_file(path: str, p: Principal = page) -> Response:
         whole(p)
         root = _out(daemon)
         if not (root / "index.html").is_file():
@@ -185,9 +237,13 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         if target.is_dir():
             target = target / "index.html"  # a folder's index page; never a listing
         if not target.is_file():
+            if m := RUN_PAGE.fullmatch(path):
+                return _no_run(daemon, m[1])
             raise HTTPException(404, "not found")
         rel = target.relative_to(root).as_posix()
         media, headers, download = _headers(rel, target)
+        if media == PAGE_TYPES[".html"]:
+            return Response(_html(daemon, target.read_bytes()), media_type=media, headers=headers)
         return FileResponse(target, media_type=media, headers=headers, filename=download)
 
     @r.get(
