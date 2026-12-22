@@ -9,7 +9,6 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from hillab.policy import UNSET
-from hillab.remote import protocol
 from hillab.remote.registry import AgentState
 from hillab.station.inventory import Inventory
 
@@ -31,7 +30,9 @@ def load_files(dm: Daemon) -> None:
             continue
         for st in part.stations:
             assert st.agent is not None
-            a = dm.agents.setdefault(st.agent.name, AgentState(st.agent.name, st.agent.url))
+            a = dm.agents.setdefault(
+                st.agent.name, AgentState(st.agent.name, st.agent.url, reconnecting=True)
+            )
             a.stations.append(st.qualified_id)
             if f not in a.files:
                 a.files.append(f)
@@ -288,7 +289,7 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
         a.secrets = bool(body.get("secrets")) and not a.untrusted_only
         a.last_seen = now
         back = a.lost
-        a.lost = False
+        a.lost = a.reconnecting = False
         absent = {str(k): str(v) for k, v in (body.get("absent") or {}).items() if k in a.stations}
     boards_gone(dm, list(a.stations), absent)
     if report_equipment:
@@ -369,7 +370,8 @@ def connected_workers(dm: Daemon, project: Any = UNSET) -> list[Any]:
 
 
 def free(dm: Daemon, sid: str) -> bool:
-    """False while something on the agent's own host holds the station's lock."""
+    """False while something on the agent's own host holds the station's lock, or its agent
+    hasn't registered since the coordinator restarted: a job waits for it."""
     assert dm.inventory is not None
     try:
         st = dm.inventory.get(sid)
@@ -378,7 +380,7 @@ def free(dm: Daemon, sid: str) -> bool:
     if st.agent is None:
         return True
     a = dm.agents.get(st.agent.name)
-    return a is None or sid not in a.busy
+    return a is None or (sid not in a.busy and a.link() != "reconnecting")
 
 
 def agent_of(dm: Daemon, sid: str) -> str | None:
@@ -454,7 +456,8 @@ def _watch_local_boards(dm: Daemon) -> None:
 
 
 def watch(dm: Daemon) -> None:
-    """D19: an agent silent for protocol.LOST_S makes its free stations suspect."""
+    """D19: an agent silent for protocol.LOST_S makes its free stations suspect. One not back
+    yet since the coordinator restarted has longer (``AgentState.silence_limit``)."""
     from hillab.sched.equipment import watch_local
 
     n = 0
@@ -463,13 +466,13 @@ def watch(dm: Daemon) -> None:
         if (n := n + 1) % 5 == 0:
             _watch_local_boards(dm)  # and their boards, every 5 s
         for a in list(dm.agents.values()):
-            if a.lost or a.link() == "ok":
+            if a.lost or a.link() != "lost":
                 continue
             a.lost = True
             log.warning(
                 "agent %s: no heartbeat for %.0fs: its stations are suspect",
                 a.name,
-                protocol.LOST_S,
+                a.silence_limit(),
             )
             if dm.stations is None:
                 continue

@@ -407,6 +407,64 @@ def test_lost_agent_makes_stations_suspect_until_it_returns(home, local_lab, tmp
             d.stop()
 
 
+def _until(what, seconds: float) -> bool:
+    deadline = time.monotonic() + seconds
+    while not what() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    return bool(what())
+
+
+def _restarted(home, lb, inv) -> tuple[Daemon, dict]:
+    """A coordinator started again, that knows an agent which hasn't come back yet."""
+    body = _registration(lb, inv)
+    before = Daemon(home, no_idle_canary(), None, poll=False)
+    before.start()
+    before.register_agent(body)
+    before.stop()
+    d = Daemon(home, no_idle_canary(), None, poll=False)
+    d.start()
+    return d, body
+
+
+def test_after_a_restart_an_agent_has_longer_to_reconnect(home, local_lab, tmp_path, short_lost):
+    sid = "fake-bench/nrf-a"
+    with loopback_agent(local_lab, tmp_path / "lb") as lb:
+        d, body = _restarted(home, lb, local_lab)
+        try:
+            assert d.stations is not None and d.agents["bench1"].link() == "reconnecting"
+            # no job gets its station meanwhile: it waits, as for a station in use elsewhere
+            assert not d.stations.acquire(sid, "job-1")
+            assert d.stations.info[sid].detail == "waiting for its agent to reconnect"
+            time.sleep(LOST * 1.5)  # past the ordinary limit
+            assert d.agents["bench1"].link() == "reconnecting"
+            assert d.stations.state(sid) == "ready"
+            d.register_agent(body)
+            assert d.agents["bench1"].link() == "ok"
+            assert d.stations.acquire(sid, "job-1")
+            d.stations.release(sid)
+            kinds = [e["kind"] for e in d.state.station_events(sid)]
+            assert not any("suspect" in k or k == "agent_back" for k in kinds), kinds
+            # back once, it has the ordinary limit again
+            assert _until(lambda: d.agents["bench1"].lost, LOST * 2.5)
+        finally:
+            d.stop()
+
+
+def test_an_agent_that_never_comes_back_after_a_restart_is_lost(
+    home, local_lab, tmp_path, short_lost
+):
+    sid = "fake-bench/nrf-a"
+    with loopback_agent(local_lab, tmp_path / "lb") as lb:
+        d, _ = _restarted(home, lb, local_lab)
+        try:
+            assert d.stations is not None
+            limit = LOST * protocol.RECONNECT_FACTOR
+            assert _until(lambda: d.stations.state(sid) == "suspect", limit + 5)
+            assert d.agents["bench1"].link() == "lost"
+        finally:
+            d.stop()
+
+
 def test_agent_back_is_in_the_station_history_and_survives_a_rebuild(home, local_lab, tmp_path):
     """``agent_back`` (no state change) goes to ``history.jsonl`` too, not only the index."""
     import json

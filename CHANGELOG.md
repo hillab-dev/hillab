@@ -131,6 +131,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- Restarting the coordinator no longer makes healthy stations `suspect`. Agents usually take 20
+  to 25 seconds to reconnect, longer than the 15 seconds of silence that marks one lost. After
+  a restart they now have 60 seconds, shown as `reconnecting` in `hillab status` and the
+  dashboard, and jobs for their stations wait until they're back.
 - Restarting a bench agent while it ran a canary no longer quarantines a healthy board. systemd
   sent SIGTERM to the agent and its flash tool at the same instant, and the tool's failure came
   back before the agent knew it was stopping. A flash or power tool that dies of SIGTERM,

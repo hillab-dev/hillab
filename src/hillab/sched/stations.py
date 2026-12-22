@@ -341,7 +341,11 @@ class StationBook:
                 return False
             for sid in sids:
                 if not self.free_elsewhere(sid):
-                    self.info[sid].detail = "in use on its agent's host"
+                    self.info[sid].detail = (
+                        "in use on its agent's host"
+                        if self.reachable(sid)
+                        else "waiting for its agent to reconnect"
+                    )
                     return False
             locks: list[StationLock] = []
             for sid in sids:

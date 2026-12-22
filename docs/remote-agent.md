@@ -129,6 +129,7 @@ A network problem is the lab's fault, never your code's. Here is what each side 
 | --- | --- | --- |
 | No heartbeat for 15 s during a job | The attempt is `broken` with `agent_unreachable` (a station diagnosis), never `failed`, and is retried elsewhere | Tears the station down (power off) and frees it |
 | Agent silent for 15 s | Its free stations become `suspect`. No canary runs while it's away, because it would quarantine healthy boards | |
+| The coordinator restarts | Each agent it knows has 60 s to reconnect, shown as `reconnecting`, before its stations go `suspect`. Jobs for its stations wait until it's back | Reconnects by itself, usually within 30 s |
 | A lease ends while the agent is away | The station goes `suspect`, not `ready` | |
 | Agent back | Each suspect station gets a canary through the agent, then goes `ready` | Ends any lease left from before, with teardown |
 
