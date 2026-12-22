@@ -12,7 +12,6 @@ import contextlib
 import hashlib
 import json
 import secrets
-import socket
 import threading
 import time
 from collections.abc import Iterator
@@ -24,6 +23,8 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
+
+from tests.helpers.ports import free_port
 
 CLIENT_ID = "hl-client"
 CLIENT_SECRET = "hl-client-secret"
@@ -212,17 +213,11 @@ class FakeIdP:
         return r.headers["location"]
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
 @contextlib.contextmanager
 def fake_idp() -> Iterator[FakeIdP]:
     """A FakeIdP serving on 127.0.0.1 in a thread, for the block's duration."""
     idp = FakeIdP()
-    port = _free_port()
+    port = free_port()
     idp.url = f"http://127.0.0.1:{port}"
     server = uvicorn.Server(
         uvicorn.Config(idp.app, host="127.0.0.1", port=port, log_level="warning", lifespan="off")

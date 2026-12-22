@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-import socket
 import stat
 import time
 import urllib.error
@@ -23,6 +22,7 @@ from hillab.plan.models import Plan
 from hillab.sched.client import DaemonClient
 from hillab.sched.daemon import Daemon
 from hillab.sched.engine import RunRequest
+from tests.helpers.ports import free_port
 
 REPO = "https://github.com/acme/fw.git"
 SECRET = "s3cret"
@@ -146,12 +146,6 @@ def test_unknown_fields_are_rejected(daemon):
     api = TestClient(create_app(daemon, tcp=False))
     r = api.post("/runs", json={"plan_root": "/x", "colour": "red"})
     assert r.status_code == 422
-
-
-def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def test_tcp_listener_serves_with_tokens(home, fake_lab):
