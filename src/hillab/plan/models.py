@@ -259,6 +259,11 @@ class Topology(StrictModel):
 
     nodes: list[TopologyNode] = Field(min_length=1)
     medium: Medium | None = None
+    same_host: bool = Field(
+        default=False,
+        description="On the lab, lease every node's station from one bench host, so that their "
+        "times share a clock",
+    )
 
     @model_validator(mode="after")
     def _unique_roles(self) -> Topology:

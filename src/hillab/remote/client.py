@@ -37,6 +37,7 @@ from hillab.station.drivers.base import (
 )
 from hillab.station.handle import StationHandle
 from hillab.station.inventory import AgentRef, Device, Station
+from hillab.util.hosttime import HostTime, on_clock
 
 # Console replay delay (D20): absorbs this much network jitter. HILLAB_CONSOLE_PLAYOUT_S tunes it.
 PLAYOUT_S = float(os.environ.get("HILLAB_CONSOLE_PLAYOUT_S") or 0.25)
@@ -210,6 +211,10 @@ class _Lease:
         )
         self.id: str = r["lease_id"]
         self.token: str = r["token"]
+        # Whose clock its times are on. An agent that doesn't say (before 0.20) counts as a clock
+        # of its own.
+        self.clock: str = r.get("clock") or f"agent:{client.ref.name}"
+        self.host = f"agent {client.ref.name}"
         self.lost: AgentUnreachable | None = None
         self.on_lost: list[Callable[[AgentUnreachable], None]] = []
         self._stop = threading.Event()
@@ -270,6 +275,10 @@ class _Lease:
             return AgentUnreachable(f"the link to agent {self.client.ref.name} is slow")
         return None
 
+    def time(self, at: float) -> HostTime:
+        """A driver's time on the agent's clock."""
+        return HostTime(at, self.clock, self.host, at=at)
+
     def _lose(self, err: AgentUnreachable) -> None:
         if self.lost is None:
             self.lost = err
@@ -325,8 +334,11 @@ class Playout:
     timing two console lines with ``t.clock()`` measures the board, not the Wi-Fi.
     """
 
-    def __init__(self, deliver: Callable[[str, Any], None], delay: float):
+    def __init__(
+        self, deliver: Callable[[str, Any], None], delay: float, clock: str = "", host: str = ""
+    ):
         self.deliver = deliver
+        self.clock, self.host = clock, host  # the agent's
         self.delay = delay
         self._offset: float | None = None
         self._last_due = 0.0
@@ -348,7 +360,10 @@ class Playout:
             due = at + self._offset + self.delay
         due = max(due, self._last_due)  # never reorder
         self._last_due = due
-        self._q.put((due, kind, payload))
+        self._q.put((self._stamp(due, at), kind, payload))
+
+    def _stamp(self, due: float, at: float | None) -> HostTime:
+        return HostTime(due, self.clock, self.host, at=at, local=True)
 
     def local_time(self, at: float | None) -> float | None:
         """An agent time on the delivery timeline (fixing the clocks' offset if nothing has)."""
@@ -356,7 +371,7 @@ class Playout:
             return None
         if self._offset is None:
             self._offset = time.monotonic() - at
-        return at + self._offset + self.delay
+        return self._stamp(at + self._offset + self.delay, at)
 
     def close(self) -> None:
         self._q.put(None)
@@ -398,7 +413,7 @@ class RemoteConsole(Console):
         self._ws: Any = None
         self._reader: threading.Thread | None = None
         self.port = f"agent://{lease.client.ref.name}/{role}"  # never a local path
-        self._playout = Playout(self._deliver, PLAYOUT_S)
+        self._playout = Playout(self._deliver, PLAYOUT_S, lease.clock, lease.host)
         lease.on_lost.append(self._set_gone)
         # Silence since a command, judged on the agent's clock: output that left the board
         # before the command can reach us after it (a late boot banner), and must not count.
@@ -536,7 +551,8 @@ class RemoteSlot:
     """A slot's driver, or an instrument, on the agent (decision 0021): any method the agent
     runs for it (``slots.REMOTE``, or a plain instrument's) is forwarded to its generic call.
     ``gpio.set`` and ``wait_edge`` return times on the agent's clock, so their differences
-    measure the board, not the network (D20). Meter samples come back whole."""
+    measure the board, not the network (D20). Meter samples come back whole. Its times are
+    :class:`~hillab.util.hosttime.HostTime`, which refuse to mix with another host's."""
 
     def __init__(
         self,
@@ -564,6 +580,10 @@ class RemoteSlot:
         from hillab.station.drivers.slots import wait_of
 
         node = self._node
+        lease = node._lease
+        # a time the test hands back (``wait_edge(after=...)``) must be from the agent's clock
+        args = [on_clock(a, lease.clock, lease.host) for a in args]
+        kwargs = {k: on_clock(v, lease.clock, lease.host) for k, v in kwargs.items()}
         timeout = OP_TIMEOUT_S + wait_of(self.slot, op, args, kwargs)
         if self._instrument is not None:
             path, body = f"instruments/{self._instrument}/call", {}
@@ -574,11 +594,15 @@ class RemoteSlot:
         body |= {"op": op, "args": args, "kwargs": kwargs}
         detail = " ".join(str(a) for a in [*args, *kwargs.values()])[:80]
         with node.actions.track(label, op, detail):
-            result = node._lease.call(path, body, timeout)
+            result = lease.call(path, body, timeout)
         if self.slot == "meter" and op == "sample":
             from hillab.station.drivers.meter import Series
 
-            return Series.from_wire(result)
+            series = Series.from_wire(result)
+            series.started_at = lease.time(series.started_at)
+            return series
+        if self.slot == "gpio" and op in ("set", "wait_edge") and isinstance(result, int | float):
+            return lease.time(result)
         return result
 
     def close(self) -> None:

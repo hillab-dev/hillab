@@ -2,7 +2,8 @@
 
 1. Filter stations by state ``ready`` and by every label in the job's selector.
 2. A multi-node topology on the lab: one station per role, each matching that role's selector
-   (``role_candidates``), leased together or not at all (the engine).
+   (``role_candidates``), all in one lab, or on one bench host for a topology with
+   ``same_host`` (``together``), leased together or not at all (the engine).
 3. Prefer the best recent health score, then least recently used.
 4. If no station in inventory could ever match, the job is ``unschedulable``.
 """
@@ -86,34 +87,42 @@ def assign(by_role: dict[str, list[Candidate]]) -> dict[str, Candidate] | None:
     return {role: c for role, c in match.values()}
 
 
-def assign_in_one_lab(by_role: dict[str, list[Candidate]]) -> dict[str, Candidate] | None:
-    """``assign``, with every role's station from the same lab (decision 0014: radio and timing
-    between sites mean nothing). Labs are tried in the order of their best candidate."""
+def together(
+    by_role: dict[str, list[Candidate]], same_host: bool = False
+) -> list[dict[str, list[Candidate]]]:
+    """``by_role`` split into the places that could hold every role on its own (ignoring
+    state): labs (decision 0014: radio and timing between sites mean nothing), or with
+    ``same_host`` one bench host of a lab. In the order of their best candidate."""
+
+    def place(c: Candidate) -> tuple[str, str]:
+        if not same_host:
+            return c.station.lab, ""
+        agent = c.station.agent  # None: the coordinator's own host
+        return c.station.lab, agent.name if agent is not None else ""
+
+    places = list(dict.fromkeys(place(c) for cs in by_role.values() for c in cs))
+
+    def first(at: tuple[str, str]) -> int:
+        """The best rank any of the place's candidates has in a role's preference order."""
+        return min(
+            next((i for i, c in enumerate(cs) if place(c) == at), len(cs))
+            for cs in by_role.values()
+        )
+
+    split = [
+        {r: [c for c in cs if place(c) == at] for r, cs in by_role.items()}
+        for at in sorted(places, key=first)
+    ]
+    return [g for g in split if assign(g) is not None]
+
+
+def assign_together(
+    by_role: dict[str, list[Candidate]], same_host: bool = False
+) -> dict[str, Candidate] | None:
+    """``assign``, with every role's station from the same lab, or the same bench host."""
     if not by_role:
         return {}
-    order: list[str] = []
-    for cs in by_role.values():
-        for c in cs:
-            if c.station.lab not in order:
-                order.append(c.station.lab)
-    for lab in sorted(order, key=lambda lab: min(_first(by_role, lab))):
-        got = assign({r: [c for c in cs if c.station.lab == lab] for r, cs in by_role.items()})
-        if got is not None:
-            return got
-    return None
-
-
-def _first(by_role: dict[str, list[Candidate]], lab: str) -> list[int]:
-    """Where the lab's candidates first come in each role's preference order."""
-    return [
-        next((i for i, c in enumerate(cs) if c.station.lab == lab), len(cs))
-        for cs in by_role.values()
-    ]
-
-
-def assignable(by_role: dict[str, list[Candidate]]) -> bool:
-    """Can every role get a station of its own, all in one lab (ignoring state)?"""
-    return assign_in_one_lab(by_role) is not None
+    return next((assign(g) for g in together(by_role, same_host)), None)
 
 
 def choose(

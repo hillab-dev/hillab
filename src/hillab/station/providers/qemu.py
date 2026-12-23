@@ -31,6 +31,7 @@ from hillab.placement import Requirement
 from hillab.station.drivers.base import ActionLog, Console, DriverError, FlashImage
 from hillab.station.handle import Node, StationHandle
 from hillab.station.providers import esp_qemu
+from hillab.util.hosttime import here
 
 BUILTIN_COMMANDS: dict[str, list[str]] = {
     "qemu_cortex_m3": [
@@ -320,7 +321,7 @@ class QemuConsole(Console):
             raise DriverError(f"{self.name} node is not running", code="not_supported")
         if self.instance.target in esp_qemu.CHIPS:
             time.sleep(self.ESP_SETTLE_S)
-            self.sent_at = time.monotonic()  # a response time doesn't count the wait
+            self.sent_at = here()  # a response time doesn't count the wait
         elif self.PRIME and not self._primed:
             os.write(self._fd, self.PRIME)
             time.sleep(self.PRIME_SETTLE_S)

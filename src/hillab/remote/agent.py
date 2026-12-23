@@ -32,6 +32,7 @@ from hillab.station.drivers.base import ActionLog, DriverError, FlashImage, NotS
 from hillab.station.handle import StationHandle, open_station
 from hillab.station.inventory import Inventory, Station
 from hillab.station.lock import StationBusy, StationLock
+from hillab.util.hostos import clock_id
 from hillab.util.ids import new_id
 
 log = logging.getLogger("hillab.agent")
@@ -296,7 +297,12 @@ class Agent:
         with self._lock:
             self.leases[lid] = lease
         log.info("lease %s: %s for %s", lid, st.qualified_id, holder)
-        return {"lease_id": lid, "token": lease.token, "station": st.qualified_id}
+        return {
+            "lease_id": lid,
+            "token": lease.token,
+            "station": st.qualified_id,
+            "clock": clock_id(),  # whose clock this lease's times are on (util/hosttime.py)
+        }
 
     def heartbeat(self, lease: AgentSession) -> None:
         lease.beat = time.monotonic()

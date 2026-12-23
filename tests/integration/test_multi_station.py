@@ -4,6 +4,9 @@ with its own build and addressed by role (Phase 2b M4)."""
 from __future__ import annotations
 
 from hillab.plan.compile import Filters
+from hillab.sched.engine import Engine, RunRequest
+from hillab.station.inventory import AgentRef, Inventory
+from tests.integration.test_remote import no_idle_canary
 from tests.integration.test_run import records, run
 
 PAIR_TEST = """\
@@ -31,7 +34,7 @@ test = test("pair", phases=[flash, talk])
 """
 
 
-def _project(project, requires: str, extra_node: bool = False) -> None:
+def _project(project, requires: str, extra_node: bool = False, same_host: bool = False) -> None:
     plan = (project / "hillab.yaml").read_text()
     plan = plan.replace(
         "tests:\n",
@@ -41,6 +44,7 @@ def _project(project, requires: str, extra_node: bool = False) -> None:
         "      - { role: central, build: app }\n"
         "      - { role: peripheral, build: app }\n"
         + ("      - { role: observer, build: app }\n" if extra_node else "")
+        + ("    same_host: true\n" if same_host else "")
         + "tests:\n",
         1,
     ) + (
@@ -104,3 +108,22 @@ def test_multi_station_jobs_and_single_jobs_share_the_lab(project, home, fake_la
     tests = {j.key: j.status for j in record.jobs if j.kind == "test"}
     assert set(tests.values()) == {"passed"}, tests
     assert len([k for k in tests if k.startswith("test:pair")]) == 2
+
+
+def test_same_host_needs_the_stations_on_one_bench_host(project, home, fake_lab):
+    _project(project, "{ board: nrf52840dk }", same_host=True)
+    assert _job(project, home, fake_lab).status == "passed"
+    # the same two stations, one of them now behind another host's agent
+    split = Inventory(
+        stations=[
+            s.with_agent(AgentRef(name="elsewhere", url="http://127.0.0.1:9", key="k"))
+            if s.id == "nrf-b"
+            else s
+            for s in fake_lab.stations
+        ]
+    )
+    engine = Engine(home, no_idle_canary(), inventory=split)
+    filters = Filters(kinds=["hardware"], tests=["pair"])
+    record = engine.execute(engine.prepare(RunRequest(plan_root=project, filters=filters)))
+    job = next(j for j in record.jobs if j.key.startswith("test:pair"))
+    assert (job.status, job.reason) == ("broken", "unschedulable"), (job.status, job.reason)

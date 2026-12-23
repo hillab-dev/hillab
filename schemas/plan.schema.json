@@ -1081,6 +1081,12 @@
           "minItems": 1,
           "title": "Nodes",
           "type": "array"
+        },
+        "same_host": {
+          "default": false,
+          "description": "On the lab, lease every node's station from one bench host, so that their times share a clock",
+          "title": "Same Host",
+          "type": "boolean"
         }
       },
       "required": [

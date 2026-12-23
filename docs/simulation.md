@@ -229,6 +229,10 @@ In the lab, a `ble` medium is the air between the boards. The build lists both t
 (`targets: [nrf52_bsim, nrf52840dk/nrf52840]`), and each variant runs on the targets its
 provider can run.
 
+The stations can be on different bench hosts, whose clocks aren't synchronized. If the test times
+one board against another, add `same_host: true` to the topology
+([times from two boards](writing-tests.md#times-from-two-boards)).
+
 `examples/ble-link` measures the same things both ways: one notification a second, and GATT
 write throughput. Throughput is about 312 kbit/s each way on BabbleSim and about 285 kbit/s on
 the DKs.

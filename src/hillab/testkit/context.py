@@ -12,6 +12,7 @@ from typing import Any
 from hillab.records.models import CaseRecord
 from hillab.station.drivers.base import FlashImage
 from hillab.station.handle import Node, StationHandle
+from hillab.util.hosttime import here
 from hillab.util.quantity import parse_unit
 
 
@@ -89,7 +90,9 @@ class TestContext:
 
     # time
     def clock(self) -> float:
-        return time.monotonic()
+        """Now, in seconds, on the test's own clock. A remote bench host's gpio and meter times
+        are on another clock: comparing them with this raises ClockMismatch."""
+        return here(test=True)
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
