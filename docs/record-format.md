@@ -113,6 +113,8 @@ Each entry in `phases[]` has:
 - `result`: `continue`, `stop`, `repeat`, `skip`, `fail` or `error`. A phase that returned
   `FAIL_AND_CONTINUE` is recorded as `fail`. `stop` ended the test and failed it.
 - `duration_ms`, `measurements[]` and `attachments[]`.
+- `series_started_at`: for each meter series in `attachments[]`, when its first sample was taken,
+  in UTC by the clock of the host the meter is on. The CSV's `t_s` counts from there.
 
 ### Measurements
 

@@ -3226,6 +3226,13 @@
             "title": "Result",
             "type": "string"
           },
+          "series_started_at": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Series Started At",
+            "type": "object"
+          },
           "started_at": {
             "anyOf": [
               {

@@ -318,6 +318,7 @@ class HillabPlugin:
         if cur["subtest_failures"] and not failure:
             failure = cur["subtest_failures"][0]
         rec.attachments = list(t._attachments)
+        rec.series_started_at = dict(t._series_started_at)
         if err is not None:
             if isinstance(err, pytest.fail.Exception):
                 diag = DiagnosisRecord(

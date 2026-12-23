@@ -116,6 +116,7 @@ def check(project: Path, home, inventory) -> None:
     assert re.match(r"idle_current=\d+(\.\d+)?uA outside limits", bad.diagnoses[0].message)
     trace = [a for p in bad.phases for a in p.attachments if a.endswith("meter-1.csv")]
     assert trace, "the current trace is attached to the failing test"
+    assert [a for p in bad.phases for a in p.series_started_at] == trace
     # ...and drawn on the run's report page, with the limit it broke
     from hillab.records.index import Index
     from hillab.report.generate import generate

@@ -228,7 +228,10 @@ def test_idle_current(booted, hillab, measure):
 
 `meter.sample(rate, duration)` returns a `Series` of currents in amperes, with `mean()`, `p99()`,
 `max()`, `min()`, `percentile(q)` and `charge()`. Each call attaches its samples to the test as
-`meter-<n>.csv`. `meter.read(duration)` returns the mean of a short sample, for monitors. A meter
+`meter-<n>.csv`, and the record's
+[`series_started_at`](record-format.md#phases) says when the series began, so you can set it beside
+the logs after the run. On a remote station, `agent-actions.log` is on the same clock. Console lines can arrive
+late, so match those only roughly. `meter.read(duration)` returns the mean of a short sample, for monitors. A meter
 does one acquisition at a time, so a monitor that reads it waits while a phase samples it:
 monitor the meter in a phase that doesn't sample it. A sample may hold at most 10 million
 readings, and its rate is capped by the meter: 100 kHz for a PPK2, about 1.9 kHz for an INA219

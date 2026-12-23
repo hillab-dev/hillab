@@ -8,6 +8,7 @@ import pytest
 from hillab.station.drivers.base import DriverError
 from hillab.station.drivers.fake import FakeBoard
 from hillab.station.drivers.meter import FakeMeter, Ppk2Meter, Series
+from hillab.util.timefmt import iso
 
 
 def test_series_stats_csv_and_wire():
@@ -91,6 +92,15 @@ class StandInPPK2:
 
     def close(self):
         self.calls.append(("close",))
+
+
+def test_a_series_knows_when_it_started_in_utc(tmp_path):
+    before = iso()
+    s = FakeMeter("m", state_dir=str(tmp_path)).sample("1kHz", "50ms")
+    assert s.started_utc and before <= s.started_utc <= iso()
+    assert Series.from_wire(s.to_wire()).started_utc == s.started_utc
+    old_agent = {k: v for k, v in s.to_wire().items() if k != "started_utc"}
+    assert Series.from_wire(old_agent).started_utc is None
 
 
 def test_ppk2_averages_down_and_converts(monkeypatch):
