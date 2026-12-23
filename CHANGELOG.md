@@ -2,7 +2,28 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.20.0 (boards found on macOS and Windows, people on the dashboard, times that don't mix)
+
+- **`hil init` finds your boards on macOS and Windows** as well as Linux, and no longer takes
+  every J-Link for a Nordic board.
+- **Zephyr 4.5:** flashing with `west` from a build directory works again. The `jlink` runner
+  handles any chip J-Link knows, without `nrfjprog`.
+- **People:** the dashboard has a user menu, and an Admin page with who has access, live sessions
+  and the audit log. "Log out" now ends the session.
+- **Times from two bench hosts no longer mix.** Comparing them raises an error, and
+  `same_host: true` gets a test all its boards from one host.
+- **The Lab page shows all shared equipment**, with the stations behind each hub or plug.
+- **More examples:** a package for each kind of extension, Ansible playbooks for bench hosts, and
+  a link-quality test between two boards.
+
+When you upgrade from 0.19:
+
+- Upgrade the coordinator before its workers: a 0.19 coordinator doesn't know a field that newer
+  workers write in test records.
+- Upgrade the agents too. A 0.19 agent doesn't say which clock its times are on, so they can't be
+  compared with those of other consoles or hosts.
+- A test that subtracts or compares times from two bench hosts now fails with `ClockMismatch`.
+- Install `examples/driver-shelly` again on each agent that uses it: upgrading `hillab` doesn't.
 
 ### Added
 
@@ -17,23 +38,16 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - `examples/link-quality`: packet reception between two boards, per channel and direction. It
   measures the interference too, and blames the lab rather than the code when that explains the
   frames lost.
-
-### Added
-
 - `same_host: true` on a topology leases all its stations from one bench host, so that a test can
   time one board against another.
-
 - A test record says when each meter and monitor series began (`series_started_at`, in UTC), so a
   trace can be lined up with the logs after the run. Upgrade the coordinator before its workers.
-
 - `GET /auth/people` tells an admin who has logged in, what each person may do, and which entries in
   `config.yaml` give them that. The coordinator now remembers people after their sessions end, for
   400 days after their last login (`auth.people_keep_days`).
-
 - The dashboard has a user menu at the far right of the header: your name and login, the Admin page if
   you may use it, the theme, and "Log out" (or "Forget token"). The tabs now stay in sight in a narrow
   window and with a long name, and on a phone the header takes two rows, not three.
-
 - The dashboard has an Admin page: people and where their roles come from, live sessions, which an
   admin can end, and the audit log. Maintainers and lab-admins see their own projects' and labs'
   events there.
@@ -52,14 +66,11 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   with one station under that station. The table lists every piece, those with a problem first.
 - `GET /status` and the `equipment` event list every piece of equipment, not only those that
   aren't ready. `hil status` still prints only those that aren't.
-
 - `examples/driver-shelly` is version 0.2.0. It reports its plug as equipment, which copies
   installed before 0.19.0 don't, though they are also 0.1.0. Install it again on each agent that
   uses it: upgrading `hillab` doesn't.
-
 - `hil init` finds the boards plugged in on macOS and Windows too, and names their ports
   `usb:<serial number>`. On a Mac it also fills in the hub port that switches a board's power.
-
 - `hil init --serial <serial number>` picks which connected board to use.
 
 ### Fixed
