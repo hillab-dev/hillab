@@ -265,6 +265,18 @@ tr.evidence-row > td { background: var(--surface); padding: var(--space-md) var(
 .diagnosis { font: var(--text-mono); font-size: 12.5px; background: var(--tape-broken); color: var(--on-tape-deep); padding: 0 6px; }
 .diagnosis.plain { background: transparent; color: var(--ink); border: var(--hairline) solid var(--ink); }
 
+/* The Admin page (decision 0041): in-page tabs, then a table; roles and outcomes take no tape */
+.tabs { display: flex; gap: var(--space-xs); border-bottom: var(--outline) solid var(--rule); margin-bottom: var(--space-xl); overflow-x: auto; }
+.tabs a { font: 700 14px/1 var(--font-text); color: var(--ink-muted); text-decoration: none; padding: 8px var(--space-lg) 6px; border-bottom: var(--tape) solid transparent; white-space: nowrap; }
+.tabs a:hover { background: transparent; color: var(--ink); }
+.tabs a[aria-current] { color: var(--ink); border-bottom-color: var(--ink); }
+.tabs a:focus-visible { box-shadow: inset 0 0 0 2px var(--ink); }  /* the row scrolls: draw it inside */
+select.input { min-width: 0; }
+.roles { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+.roles .mono { white-space: normal; overflow-wrap: anywhere; }
+.note { margin: 0 0 var(--space-xs); }
+.roles + .note { margin: var(--space-sm) 0 0; }
+
 /* Station plate: name, lab, state, always in that order */
 .plate { display: inline-flex; flex-wrap: wrap; border: var(--outline) solid var(--ink); font: var(--text-mono); background: var(--surface); }
 .plate > span { padding: 3px 9px; border-right: var(--outline) solid var(--ink); display: inline-flex; align-items: center; gap: 6px; }

@@ -250,7 +250,8 @@ To fix a wrong pin, remove its line from the file. An `id/` subject needs no pin
 | Fresh login | Approving, overriding, secrets, tokens, sessions and the audit log need a login younger than `auth.fresh` (1 h). Otherwise: 401 "log in again". |
 | Browser | A `__Host-hl_session` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). Writes from a page need the `X-Hillab-CSRF` header (from `GET /auth/session`) and an `Origin` equal to `public_url`. |
 
-Admins can see and end everyone's sessions:
+Admins can see and end everyone's sessions, on the dashboard's [Admin page](dashboard.md#admin) or
+with the CLI:
 
 ```console
 $ hil session list --url https://ci.example.com
@@ -264,7 +265,8 @@ session, code or state ever does.
 ## Who has logged in
 
 The coordinator remembers each person who logs in, so an admin can see who has access and why
-after their session ends. `GET /auth/people` lists them, latest login first:
+after their session ends. The dashboard's [Admin page](dashboard.md#admin) lists them, latest login
+first, as does `GET /auth/people`:
 
 - their roles, each with the config entries it comes from, such as
   `repos[0].roles.maintainer[1]`;
