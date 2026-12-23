@@ -4,6 +4,19 @@ The terms HIL Lab uses, grouped by topic. [How HIL Lab works](concepts.md) expla
 main ones fit together. If you know Jumpstarter, Labgrid, OpenHTF or Allure, see
 [coming from other tools](concept-mapping.md) as well.
 
+## Hardware in the loop
+
+Hardware-in-the-loop (HIL) testing
+:   Running firmware on the real board it's built for, while a test drives the board and checks
+    what it does: sending console commands, reading GPIO lines, measuring current. A host
+    computer flashes the board, runs the test and records the result, so it can happen on every
+    change with nobody at the bench.
+
+    In automotive, aerospace and control engineering, HIL often means something narrower: a real
+    controller connected to a real-time simulation of the machine it controls (the "plant").
+    HIL Lab doesn't include a plant simulator. Here, the hardware in the loop is your board and
+    whatever you wire to it.
+
 ## Projects and plans
 
 Project
