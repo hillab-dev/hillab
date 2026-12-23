@@ -137,6 +137,7 @@ def test_ports_switched_off_in_sysfs_without_uhubctl(tmp_path):
     assert det.ports_off == [("1-1.2.4", "3")]
 
 
+@pytest.mark.posix_only  # detect() reads sysfs
 def test_no_board_found_says_what_to_check(tmp_path):
     (tmp_path / "by-id").mkdir()
     det = detect(tmp_path / "by-id", tmp_path / "sys", uhubctl_output="")
