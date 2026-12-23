@@ -73,7 +73,8 @@ Python that runs the daemon or agent.
 
 ## Known gaps
 
-- Pulling a board's power or cable mid-test hasn't been tried on a macOS bench host.
+- Cutting a board's power mid-test hasn't been tried on a macOS bench host. Pulling its USB cable
+  has: the station went `suspect`, then `ready` again by itself once the cable was back.
 - [Building a bench](bench-guide.md#run-the-daemon-as-a-service) covers running as a service
   with systemd only. On a Mac you'd need a launchd agent (`~/Library/LaunchAgents`;
   [A bench on your desk](desk-bench.md) has one that has been loaded once), plus `caffeinate` or
