@@ -134,6 +134,12 @@ or meter time with `hillab.clock()`. To time one board against another, set
 [`same_host: true`](plan-format.md#topologies) on the topology, which leases all its stations
 from one host.
 
+A shared clock doesn't make console lines precise: it says when a line reached the bench host, not
+when the firmware reached that point. With Zephyr's deferred logging, a line can wait up to a
+second before it's sent, so two boards' lines can even arrive in the wrong order.
+`CONFIG_LOG_PROCESS_TRIGGER_THRESHOLD=1` sends each one sooner, but a busy console still lags. For
+precise timing, have the firmware toggle a pin and time it with `gpio.wait_edge()`.
+
 Only the times HIL Lab hands out are checked: `matched_at`, `sent_at`, `gpio.set()`,
 `gpio.wait_edge()`, a meter series' `started_at` and `hillab.clock()`. A `time.monotonic()` of
 your own, or a time converted with `float()`, is a plain number and isn't.

@@ -19,13 +19,15 @@ Each test runs on
   run console for console. The host needs BabbleSim
   ([operating.md](../../docs/operating.md#babblesim)).
 * **`hw`**: two nRF52840 DKs, one station each, leased together; the medium is the air between
-  them.
+  them. The DK builds print to RTT as well as the UART (`boards/nrf52840dk_nrf52840.conf` in each
+  app), so each station's console can be either.
 
 `hr-link` (`tests/test_hr.py`) flashes both nodes, waits for the connection and the subscription,
 and measures the notification rate: from BabbleSim's simulated-time stamps on `sim`, from when
-the lines arrived on `hw`. On the boards, console lines can reach the host in pairs (3 ms
-apart, every 2 s: the serial path, not the radio, since the throughput test's once-a-second
-rates arrive the same way), so the rate is taken over eight intervals.
+the lines arrived on `hw`. On the boards, the lines reach the host in pairs, 3 ms apart every 2 s.
+That is Zephyr's deferred logging, not the radio: with `CONFIG_LOG=y`, `printk` output waits until
+10 messages are buffered or a second has passed (`CONFIG_LOG_PROCESS_TRIGGER_THRESHOLD`,
+`CONFIG_LOG_PROCESS_THREAD_SLEEP_MS`). So the period is a median over 17 notifications.
 
 `throughput` (`tests/test_throughput.py`) has both sides write without response as fast as they can
 and takes the median of five one-second rates on each side, after the first.
