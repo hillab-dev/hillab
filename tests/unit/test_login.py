@@ -147,6 +147,7 @@ def test_web_login_through_oidc(started, idp):
     s = me(b).json()
     assert s["kind"] == "person" and s["name"] == "corp:alice" and s["id"] == "corp:id/583231"
     assert s["groups"] == ["fw-team"] and s["session_kind"] == "web" and s["csrf"]
+    assert s["display_name"] == "Alice"
     assert [e["kind"] for e in events] == ["auth.login"]
     assert events[0]["actor"]["id"] == "corp:id/583231"
     assert events[0]["details"]["via"] == "web"

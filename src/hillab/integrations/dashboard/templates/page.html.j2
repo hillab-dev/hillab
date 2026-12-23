@@ -21,10 +21,22 @@
   <nav aria-label="Dashboard">
     {% for key, label in pages.items() %}<a href="/ui{% if key != 'lab' %}/{{ key }}{% endif %}"{% if key == page or (page in ("station", "equipment") and key == "lab") %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
     {% if report_link %}<a id="report-link" href="{{ report_link }}" hidden>Report</a>{% endif %}
-    <a id="admin-link" href="/ui/admin"{% if page == "admin" %} aria-current="page"{% endif %} hidden>Admin</a>
   </nav>
   <div class="meta"><span id="live" class="live" data-state="off" role="status"></span>
-    <label class="theme" data-tip="Colour theme: your system's, or always light or dark">Theme <select id="theme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option></select></label><span id="who" class="who"></span><button id="signout" class="linkish" type="button" hidden>Log out</button></div>
+    <div id="account" class="account" hidden>
+      <button id="account-button" class="account-button{% if page == "admin" %} current{% endif %}" type="button" aria-expanded="false" aria-controls="account-panel">
+        <span class="account-tile" aria-hidden="true"><span id="account-initial"></span><svg id="account-key" viewBox="0 0 16 16" hidden><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="5" cy="8" r="3"/><path d="M8 8h6M13 8v3"/></g></svg></span>
+        <span id="who" class="who"></span>
+        <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
+      </button>
+      <div id="account-panel" class="account-panel" hidden>
+        <div class="account-id"><b id="account-name"></b><span id="account-login" class="mono"></span><span id="account-note" class="muted small" hidden>API token, kept in this tab only</span></div>
+        <a id="admin-link" href="/ui/admin"{% if page == "admin" %} aria-current="page"{% endif %} hidden>Admin</a>
+        <div class="theme" role="group" aria-labelledby="theme-label"><span id="theme-label">Theme</span><span class="seg">
+          {% for key, label in (("auto", "Auto"), ("light", "Light"), ("dark", "Dark")) %}<button class="btn btn-small btn-secondary" type="button" data-choice="{{ key }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span></div>
+        <button id="signout" type="button">Log out</button>
+      </div>
+    </div></div>
 </header>
 <main id="main">
   <section id="signin" class="panel signin" hidden>

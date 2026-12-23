@@ -51,6 +51,18 @@ p { margin: 0 0 var(--space-md); max-width: 72ch; }
 /* Example frame */
 .example { margin-top: var(--space-2xl); border: var(--outline) solid var(--ink); background: var(--ground); }
 .example-cap { display: flex; justify-content: space-between; gap: var(--space-lg); padding: var(--space-sm) var(--space-lg); border-bottom: var(--outline) solid var(--ink); background: var(--surface); font: var(--text-label); }
+.umenu { max-width: 420px; }
+.umenu .bar { display: flex; justify-content: flex-end; height: 56px; background: var(--header-bg); color: var(--header-ink); padding: 0 var(--space-xl); font: var(--text-label); }
+.umenu .who { display: flex; align-items: center; gap: var(--space-sm); padding: 5px var(--space-xs) 0; border-bottom: var(--tape) solid currentColor; }
+.umenu .tile { width: 26px; height: 26px; display: grid; place-items: center; border: var(--outline) solid currentColor; font: 700 14px/1 var(--font-display); font-stretch: var(--display-stretch); }
+.umenu .panel-open { width: 280px; margin: 0 var(--space-xl) 0 auto; background: var(--surface); border: var(--outline) solid var(--ink); }
+.umenu .panel-open > * { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: var(--space-sm) var(--space-lg); font-weight: 700; }
+.umenu .panel-open > * + * { border-top: var(--hairline) solid var(--rule); }
+.umenu .panel-open > .id { display: block; }
+.umenu .panel-open > .id .mono { display: block; font-weight: 400; }
+.umenu .seg .btn { padding: 6px 10px; font-size: 13px; }
+.umenu .seg .btn + .btn { margin-left: calc(-1 * var(--outline)); }
+.umenu .seg { display: inline-flex; }
 .app-header { height: 52px; background: var(--header-bg); color: var(--header-ink); display: flex; align-items: stretch; gap: var(--space-xl); padding: 0 var(--space-lg); }
 .app-header .brand { display: flex; align-items: center; }
 .app-header .brand .wordmark { height: 17px; width: auto; aspect-ratio: 4335 / 736; display: block; }
@@ -460,6 +472,14 @@ console  [00:00:03.112] bt_le_adv_start: interval 0x0064</div>
             <tr class="sel"><td class="mono">2</td><td><span class="tag t-passed"><svg class="g"><use href="#g-passed"/></svg>passed</span></td><td class="mono">nrf5340dk-1</td><td class="num mono">1:02</td></tr>
           </tbody>
         </table></div>
+      </div>
+      <div class="comp">
+        <h3>User menu</h3>
+        <p class="muted" style="font-size:14px">The live dashboard's header ends in the person's initial and login. The panel hangs flush from the header, with an ink outline and no shadow.</p>
+        <div class="umenu" role="img" aria-label="An open user menu: Alice Ito, github:alice, Admin, Theme set to Auto, Log out">
+          <div class="bar"><span class="who"><span class="tile">A</span>github:alice<svg class="g"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg></span></div>
+          <div class="panel-open"><span class="id">Alice Ito<span class="mono">github:alice</span></span><span>Admin</span><span>Theme<span class="seg"><span class="btn">Auto</span><span class="btn btn-secondary">Light</span><span class="btn btn-secondary">Dark</span></span></span><span>Log out</span></div>
+        </div>
       </div>
       <div class="comp">
         <h3>Station plate</h3>

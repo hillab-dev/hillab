@@ -188,6 +188,19 @@ components:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
     typography: "{typography.nav}"
+  user-menu-tile:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.nav}"
+    rounded: "{rounded.none}"
+    size: 26px
+  user-menu-panel:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.none}"
+    padding: 12px 16px
+    width: 280px
   page-tab:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink-muted}"
@@ -599,7 +612,11 @@ Under `prefers-reduced-motion: reduce`, transitions are removed and the `running
 All components are standard web controls drawn in tape and ink. Live examples are in `@design/specimen.html`.
 
 ### Header and navigation
-The aisle-yellow field (`header`, 56px) in both themes, with the ink wordmark at 20px tall on the left and nav tabs in Archivo 700 14px. A tab's active and hover state is a 5px `currentColor` (ink) underline; never a fill. The focus ring inside the field is `on-primary` in both themes. When the coordinator serves the report, its header has a way back to the live dashboard: "Dashboard" with a left arrow, between the wordmark and the report's tabs, set apart by a 2px ink rule because it leaves the report. On a phone it sits on the wordmark's row. In-page tabs (`page-tab`) are Atkinson 700 14px in muted ink over a 2px `rule` baseline; the active tab turns ink with a 5px ink underline.
+The aisle-yellow field (`header`, 56px) in both themes, with the ink wordmark at 20px tall on the left and nav tabs in Archivo 700 14px. A tab's active and hover state is a 5px `currentColor` (ink) underline; never a fill. The focus ring inside the field is `on-primary` in both themes. When the coordinator serves the report, its header has a way back to the live dashboard: "Dashboard" with a left arrow, between the wordmark and the report's tabs, set apart by a 2px ink rule because it leaves the report. On a phone it sits on the wordmark's row. The live dashboard's header wraps to two rows under 760px: the wordmark, Live and the user menu, then the tabs.
+
+**User menu** (live dashboard): the header's last item. The button is a 26px square tile, a 2px ink outline on the yellow field with the person's initial in ink (never yellow on ink: an H would be the logo's forbidden form), then their login in label type and a chevron; under 920px the tile and chevron stand alone. A long login is cut with an ellipsis. An API token has a key in the tile, since it isn't a person. Hover, open and "you're on a page from this menu" take the tabs' 5px ink underline. The panel (`user-menu-panel`) hangs flush from the header's edge with a 2px ink outline and no shadow: the name and login, the places (Admin), the theme, then the way out, set apart by hairlines. The page you're on is an aisle-yellow row, as in the docs navigation. Status and work tabs never go in it. Never fetch a provider's picture for the tile.
+
+In-page tabs (`page-tab`) are Atkinson 700 14px in muted ink over a 2px `rule` baseline; the active tab turns ink with a 5px ink underline.
 
 ### Buttons
 Square, 2px ink outline, Atkinson 700 14px, 10px by 16px padding.

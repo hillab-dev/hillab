@@ -30,6 +30,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   `config.yaml` give them that. The coordinator now remembers people after their sessions end, for
   400 days after their last login (`auth.people_keep_days`).
 
+- The dashboard has a user menu at the far right of the header: your name and login, the Admin page if
+  you may use it, the theme, and "Log out" (or "Forget token"). The tabs now stay in sight in a narrow
+  window and with a long name, and on a phone the header takes two rows, not three.
+
 - The dashboard has an Admin page: people and where their roles come from, live sessions, which an
   admin can end, and the audit log. Maintainers and lab-admins see their own projects' and labs'
   events there.

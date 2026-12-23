@@ -21,8 +21,8 @@ Log in in one of two ways:
   alias for `hillab`) on the coordinator, for example
   `hil token create me --scope read --scope submit --scope lab`.
 
-**Log out** ends your login session on the coordinator, or forgets the token. It doesn't log you out
-of GitHub or your identity provider.
+**Log out**, in the user menu at the far right, ends your login session on the coordinator. It
+doesn't log you out of GitHub or your identity provider. With a token it's **Forget token**.
 
 The dashboard shows only what your credential may read and offers only the actions it may take.
 It asks `GET /me` to find out. A `read` token sees the lab and runs, `lab` adds the station
@@ -142,7 +142,7 @@ equipment the Lab page lists links here.
 
 ### Admin
 
-At `/ui/admin`, linked in the top bar for those who may use it. Admins, and tokens with the `admin`
+At `/ui/admin`, linked in the user menu for those who may use it. Admins, and tokens with the `admin`
 scope, see all three tabs. Maintainers and lab-admins see only the audit log, with the events of
 their own projects and labs.
 
@@ -204,8 +204,12 @@ See [flaky tests](flaky-tests.md) for how these are worked out.
 
 "Live" at the top right means the page shows changes as they happen, so you don't need to
 reload. If the connection drops, it says "Reconnecting…" and dims the page until the connection
-is back, then catches up with everything that changed. "Theme" follows your system, or stays
-light or dark. Your choice is kept in this browser.
+is back, then catches up with everything that changed.
+
+Your initial and login at the far right open the user menu. It shows who you're logged in as, links
+the [Admin page](#admin) if you may use it, and has the theme and **Log out**. "Theme" follows your
+system, or stays light or dark; your choice is kept in this browser. With an API token the menu
+shows the token's name, and **Forget token** in place of **Log out**.
 
 ## Actions
 

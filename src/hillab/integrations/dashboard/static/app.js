@@ -11,7 +11,7 @@ const LOGIN = body.dataset.login || null;
 const TOKEN_KEY = "hillab-token";
 
 // ready: /me answered with this page's own credential (a restored view's `me` is only drawn)
-const auth = { token: null, csrf: null, session: null, me: null, ready: false };
+const auth = { token: null, csrf: null, session: null, display: null, me: null, ready: false };
 const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {}, openJob: new Set(), evidence: {}, pieceEvents: null, admin: null };
 let stream = null;
 let everLive = false;  // this page has had the live stream: a drop is a reconnect
@@ -209,7 +209,7 @@ function saveView() {
     saveTimer = null;
     if (!auth.me || !state.status) return;
     try {
-      sessionStorage.setItem(VIEW_KEY, JSON.stringify({ me: auth.me, status: state.status, runs: state.runs,
+      sessionStorage.setItem(VIEW_KEY, JSON.stringify({ me: auth.me, display: auth.display, status: state.status, runs: state.runs,
         jobs: state.jobs, labels: state.labels, last: state.last }));
     } catch (e) { /* full: the next page waits for the stream */ }
   }, 500);
@@ -219,6 +219,7 @@ function restoreView() {
   try { v = JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"); } catch (e) { v = null; }
   if (!v || !v.status) return;
   auth.me = v.me;
+  auth.display = v.display || null;
   Object.assign(state, { status: v.status, runs: v.runs || [], jobs: v.jobs || {}, labels: v.labels || {}, last: v.last || {} });
   showView();
   render(new Set(["all"]));
@@ -226,21 +227,67 @@ function restoreView() {
 
 // ------------------------------------------------------------------ the colour theme
 function themeControl() {
-  const sel = document.getElementById("theme");
+  const choices = [...document.querySelectorAll("#account-panel [data-choice]")];
+  const mark = (v) => {
+    for (const b of choices) {
+      const on = b.dataset.choice === v;
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.classList.toggle("btn-secondary", !on);
+    }
+  };
   let t = null;
   try { t = localStorage.getItem("hillab-theme"); } catch (e) { t = null; }
-  sel.value = t === "light" || t === "dark" ? t : "auto";
-  sel.addEventListener("change", () => {
-    const v = sel.value;
+  mark(t === "light" || t === "dark" ? t : "auto");
+  for (const b of choices) b.addEventListener("click", () => {
+    const v = b.dataset.choice;
+    mark(v);
     try { if (v === "auto") localStorage.removeItem("hillab-theme"); else localStorage.setItem("hillab-theme", v); } catch (e) { /* this page only */ }
     if (v === "auto") document.documentElement.removeAttribute("data-theme");
     else document.documentElement.setAttribute("data-theme", v);
   });
 }
 
+// ------------------------------------------------------------------ the user menu
+// A button that shows a panel of ordinary links and buttons, not an ARIA menu: Tab goes
+// through it. Escape, a press outside it or leaving it with Tab closes it.
+function showAccount(open) {
+  document.getElementById("account-panel").hidden = !open;
+  document.getElementById("account-button").setAttribute("aria-expanded", open ? "true" : "false");
+}
+function accountMenu() {
+  const box = document.getElementById("account"), panel = document.getElementById("account-panel");
+  const button = document.getElementById("account-button");
+  button.addEventListener("click", () => showAccount(panel.hidden));
+  document.addEventListener("pointerdown", (e) => { if (!panel.hidden && !box.contains(e.target)) showAccount(false); });
+  // no relatedTarget: the window lost focus, or the press was on the panel's own text
+  box.addEventListener("focusout", (e) => { if (e.relatedTarget && !box.contains(e.relatedTarget)) showAccount(false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || panel.hidden) return;
+    showAccount(false);
+    button.focus();
+  });
+}
+function drawAccount() {
+  const { kind, name } = auth.me, person = kind === "person";
+  const full = (person && auth.display) || name;
+  const login = name.slice(name.indexOf(":") + 1);  // "<provider>:<login>"
+  document.getElementById("who").textContent = name;
+  document.getElementById("account-button").setAttribute("aria-label", "Account: " + name);
+  document.getElementById("account-initial").textContent = person ? ([...(auth.display || login)][0] || "").toUpperCase() : "";
+  document.getElementById("account-key").toggleAttribute("hidden", person);
+  document.getElementById("account-name").textContent = full;
+  const id = document.getElementById("account-login");
+  id.textContent = name;
+  id.hidden = full === name;
+  document.getElementById("account-note").hidden = kind !== "token";
+  document.getElementById("signout").textContent = kind === "token" ? "Forget token" : "Log out";
+  document.getElementById("account").hidden = false;
+}
+
 // ------------------------------------------------------------------ signing in
 async function start() {
   themeControl();
+  accountMenu();
   restoreView();
   document.getElementById("token-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -267,7 +314,7 @@ async function start() {
       const res = await fetch("/auth/session", { credentials: "same-origin", cache: "no-store" });
       if (res.ok) {
         const s = await res.json();
-        if (s.session_kind || s.csrf) { auth.csrf = s.csrf; auth.session = s.session_id; return begin(); }
+        if (s.session_kind || s.csrf) { auth.csrf = s.csrf; auth.session = s.session_id; auth.display = s.display_name || null; return begin(); }
       }
     } catch (e) { /* no session */ }
   }
@@ -314,13 +361,14 @@ function signOut(message) {
   auth.token = null;
   auth.csrf = null;
   auth.session = null;
+  auth.display = null;
   auth.me = null;
   auth.ready = false;
   state.admin = null;
   if (stream) stream.abort();
   stream = null;
-  document.getElementById("who").textContent = "";
-  document.getElementById("signout").hidden = true;
+  showAccount(false);
+  document.getElementById("account").hidden = true;
   document.getElementById("footer").hidden = true;
   document.getElementById("admin-link").hidden = true;
   const report = document.getElementById("report-link");
@@ -345,8 +393,7 @@ async function begin() {
 function showView() {
   document.getElementById("signin").hidden = true;
   document.getElementById("view").hidden = false;
-  document.getElementById("who").textContent = auth.me.name;
-  document.getElementById("signout").hidden = false;
+  drawAccount();
   document.getElementById("admin-link").hidden = !may("sessions.manage", {}) && !may("audit.read", {});
   // The whole report shows every project and lab: offered only to a caller that may open it.
   const report = document.getElementById("report-link");

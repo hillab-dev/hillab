@@ -233,6 +233,20 @@ def test_a_login_too_old_for_an_action_isnt_a_logout():
     assert e.value.detail.startswith(prefix)
 
 
+def test_admin_theme_and_log_out_are_in_the_user_menu(daemon):
+    """The header's tabs are the daily work. The menu is a button and a panel of ordinary
+    controls, hidden until someone is logged in."""
+    page = TestClient(create_app(daemon, tcp=True)).get("/ui").text
+    nav = page[page.index("<nav") : page.index("</nav>")]
+    assert "Admin" not in nav
+    assert '<div id="account" class="account" hidden>' in page
+    assert 'aria-expanded="false" aria-controls="account-panel"' in page
+    panel = page[page.index('<div id="account-panel"') : page.index("</header>")]
+    for part in ('id="admin-link"', 'data-choice="auto"', 'data-choice="dark"', 'id="signout"'):
+        assert part in panel, part
+    assert 'role="menu"' not in page
+
+
 def test_log_out_ends_the_session_on_the_coordinator():
     """The session's cookie is HttpOnly: clearing the page alone left the person logged in."""
     script = (STATIC / "app.js").read_text(encoding="utf-8")
