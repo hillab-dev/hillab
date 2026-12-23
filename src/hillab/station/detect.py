@@ -1,8 +1,10 @@
 """Find connected boards for ``hillab init``: probes, console ports and switchable hub ports.
 
-Linux only (sysfs). Every serial port under ``/dev/serial/by-id`` is traced to its USB device to
-read the vendor, the probe serial number and the hub port it hangs off. A hub port counts as
-switchable only when ``uhubctl`` lists the hub with per-port power switching (``ppps``).
+On Linux, every serial port under ``/dev/serial/by-id`` is traced through sysfs to its USB device,
+to read the vendor, the probe serial number and the hub port it hangs off. On macOS and Windows
+pyserial's port list says the same, and ports are named ``usb:<serial number>``. A hub port counts
+as switchable only when ``uhubctl`` lists the hub with per-port power switching (``ppps``);
+Windows has no ``uhubctl``.
 
 What a USB device is (its board family) comes from the installed drivers' ``usb_ids``
 (``registry.usb_ids``): the ESP32 bridges from esptool, the J-Link from west.
@@ -17,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from hillab.station import ports
 from hillab.util import hostos
 
 if TYPE_CHECKING:
@@ -25,7 +28,7 @@ if TYPE_CHECKING:
 
 @dataclass
 class DetectedPort:
-    by_id: str  # /dev/serial/by-id/... (stable across replugs)
+    by_id: str  # what the inventory calls it: /dev/serial/by-id/..., usb:<serial>, else a device
     vendor: str
     product: str
     serial: str | None  # USB serial number (the J-Link serial for nRF DKs)
@@ -33,6 +36,7 @@ class DetectedPort:
     family: str | None
     product_id: str = ""
     driver: str | None = None  # the driver that recognized it, ``slot.name``
+    others: list[str] = field(default_factory=list)  # the same board's further serial ports
 
     @property
     def hub(self) -> str | None:
@@ -82,21 +86,91 @@ def recognize(vendor: str, product: str, ids: list[UsbId]) -> UsbId | None:
 
 
 def parse_uhubctl(output: str) -> tuple[dict[str, str], list[tuple[str, str]]]:
-    """Hubs with per-port power switching ({location: vid:pid}) and the ports switched off."""
+    """Hubs with per-port power switching ({location: vid:pid}) and the ports switched off.
+    A USB 3 hub also lists as a USB 2 one; only the USB 2 half's ports count as off, since that
+    is where boards with a serial port are."""
     hubs: dict[str, str] = {}
     off: list[tuple[str, str]] = []
     current: str | None = None
+    usb3 = False
     for line in output.splitlines():
         m = re.match(r"Current status for hub (\S+) \[([0-9a-f]{4}:[0-9a-f]{4})[^\]]*\]", line)
         if m:
             current = m.group(1) if "ppps" in line else None
+            usb3 = re.search(r", USB 3\.\d", line) is not None
             if current:
                 hubs[current] = m.group(2)
             continue
         m = re.match(r"\s+Port (\d+): \w+ off\b", line)
-        if m and current:
+        if m and current and not usb3:
             off.append((current, m.group(1)))
     return hubs, off
+
+
+def find() -> Detection:
+    """The boards connected to this machine, whatever it runs."""
+    return detect() if Path("/sys/class/tty").is_dir() else detect_listed()
+
+
+# What a ``usb:`` spec can hold and a YAML string needs no escape for
+_PLAIN_SERIAL = re.compile(r"[\w.:+-]+", re.ASCII)
+
+
+def detect_listed(
+    listed: list[ports.PortInfo] | None = None,
+    uhubctl_output: str | None = None,
+    usb_ids: list[UsbId] | None = None,
+) -> Detection:
+    """Detection without sysfs (macOS, Windows), from pyserial's port list."""
+    det = Detection()
+    ids = _installed_usb_ids() if usb_ids is None else usb_ids
+    if not hostos.WINDOWS:  # uhubctl can't switch a hub there
+        if uhubctl_output is None:
+            uhubctl_output = _run_uhubctl()
+        if uhubctl_output is None:
+            det.notes.append("uhubctl not found: no power switching (brew install uhubctl)")
+        else:
+            det.switchable_hubs, det.ports_off = parse_uhubctl(uhubctl_output)
+    boards: dict[tuple[str, str], list[ports.PortInfo]] = {}
+    for p in ports.without_tty_twins(ports.list_ports() if listed is None else listed):
+        if p.vid is None:
+            continue  # Bluetooth, a debug console, a motherboard's port
+        # macOS "20-1.3.3"; Windows "1-7:x.0", the interface after the colon
+        where = (p.location or "").partition(":")[0]
+        boards.setdefault((where or p.device, p.serial_number or ""), []).append(p)
+    serials = [serial.lower() for _, serial in boards]
+    for (where, serial), found in sorted(boards.items()):
+        first = found[0]
+        vendor, product_id = f"{first.vid:04x}", f"{first.pid or 0:04x}"
+        known = recognize(vendor, product_id, ids)
+        if _PLAIN_SERIAL.fullmatch(serial) and serials.count(serial.lower()) == 1:
+            spec = f"{ports.USB}{serial}"
+            names = [spec] if len(found) == 1 else [f"{spec}#{i}" for i in range(len(found))]
+        else:
+            names = [p.device for p in found]
+            if known and known.family:
+                why = "another device has the same" if serial else "it has no"
+                det.notes.append(
+                    f"{names[0]} is named by its device: {why} USB serial number. The name can "
+                    "change when it's plugged in elsewhere"
+                )
+        det.ports.append(
+            DetectedPort(
+                by_id=names[0],
+                vendor=vendor,
+                product=first.product or "",
+                serial=serial or None,
+                usb_path=where,
+                family=known.family if known else None,
+                product_id=product_id,
+                driver=known.driver if known else None,
+                others=names[1:],
+            )
+        )
+    # macOS goes on listing a board whose hub port is off: that one was found
+    seen = {(p.hub, p.hub_port) for p in det.ports}
+    det.ports_off = [off for off in det.ports_off if off not in seen]
+    return det
 
 
 def detect(
@@ -105,14 +179,8 @@ def detect(
     uhubctl_output: str | None = None,
     usb_ids: list[UsbId] | None = None,
 ) -> Detection:
-    """``usb_ids``: what to recognize; by default every installed driver's."""
+    """Detection on Linux. ``usb_ids``: what to recognize; by default every installed driver's."""
     det = Detection()
-    if hostos.WINDOWS:
-        det.notes.append(
-            "detecting boards reads Linux's /dev/serial/by-id and sysfs: on Windows, give a "
-            "station's ports by hand (COM5, or usb:<serial number>)"
-        )
-        return det
     ids = _installed_usb_ids() if usb_ids is None else usb_ids
     if uhubctl_output is None:
         uhubctl_output = _run_uhubctl()
@@ -139,6 +207,10 @@ def detect(
             continue
         vendor = _read(usb / "idVendor") or ""
         product_id = _read(usb / "idProduct") or ""
+        same = next((p for p in det.ports if p.usb_path == usb.name), None)
+        if same is not None:  # one board with several serial ports, as an nRF5340 DK
+            same.others.append(str(link))
+            continue
         known = recognize(vendor, product_id, ids)
         det.ports.append(
             DetectedPort(

@@ -106,8 +106,10 @@ Windows lets one program open a COM port at a time. When a board is flashed thro
 port, as an ESP32 is with esptool, HIL Lab closes the console for the flash and opens it again
 afterwards.
 
-`hil init` can't detect boards on Windows, because detection reads Linux's sysfs. It writes
-a template whose ports are `usb:CHANGE-ME`, for you to fill in.
+`hil init` finds the boards plugged in and writes `usb:<serial number>` for each. A device with no
+serial number of its own is named by its COM port instead, which can change when you plug it in
+elsewhere. A board with several COM ports gets the first, `#0`, with the others in a comment: the
+nRF54L15 DK below uses `#1`.
 
 An nRF54L15 DK and an ESP32 devkit, as a station file on Windows. The agent reads every station
 file in its inventory folder, `lab\` in the example below:
@@ -213,7 +215,6 @@ rule for it.
 
 - Only the agent and the client commands run on Windows; see the top of this page.
 - No USB hub power switching. Only a network-controlled outlet can cut a board's power.
-- `hil init` doesn't detect boards.
 - Windows on ARM and Windows 10 aren't supported. `hil agent` starts there, and logs a warning, as
   it does with Python 3.11 or the Microsoft Store's Python.
 - CMSIS-DAP probes, probe-rs and CH34x bridges haven't been tried on a Windows bench host yet.

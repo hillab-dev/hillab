@@ -283,7 +283,12 @@ class RecoveryFlash(ToolFlash):
     @staticmethod
     def requires(settings: dict | None = None) -> list[Requirement]:
         return [
-            Requirement("tool", "ssh", "recovery", hint="apt install openssh-client"),
+            Requirement(
+                "tool",
+                "ssh",
+                "recovery",
+                hint="install an OpenSSH client (on Linux: apt install openssh-client)",
+            ),
         ]
 
     def requirements(self) -> list[Requirement]:

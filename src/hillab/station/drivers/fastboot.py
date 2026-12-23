@@ -211,7 +211,10 @@ class FastbootFlash(ToolFlash):
         return [
             Requirement("access", "usb", "fastboot", why="uuu talks to the board over USB"),
             Requirement(
-                "tool", "uuu", "fastboot", hint="apt install uuu (and its udev rule: uuu -udev)"
+                "tool",
+                "uuu",
+                "fastboot",
+                hint="install uuu (on Linux: apt install uuu, and its udev rule: uuu -udev)",
             ),
         ]
 

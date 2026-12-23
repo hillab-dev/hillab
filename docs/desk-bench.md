@@ -167,11 +167,10 @@ DK's J-Link from enumerating without its serial port.
 
 ### 3. Find each board's identifiers
 
-On Linux, `hil init --force` finds every board plugged in and writes `lab/stations.yaml`,
-including the hub port. It overwrites `hillab.yaml` and your smoke test too, so commit them
+`hil init --force` finds the boards plugged in and writes `lab/stations.yaml`, including the hub
+port on Linux and macOS. It overwrites `hillab.yaml` and your smoke test too, so commit them
 first. Boards on switched-off hub ports aren't visible, so switch them on
-first ([Find the boards](bench-guide.md#find-the-identifiers)). On macOS and Windows `init` writes a
-`usb:CHANGE-ME` template, so find the serial numbers yourself:
+first ([Find the boards](bench-guide.md#find-the-identifiers)). To find the serial numbers yourself:
 
 ```sh
 nrfutil device list                       # probe serial numbers

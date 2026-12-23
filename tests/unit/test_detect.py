@@ -137,6 +137,7 @@ def test_ports_switched_off_in_sysfs_without_uhubctl(tmp_path):
     assert det.ports_off == [("1-1.2.4", "3")]
 
 
+@pytest.mark.posix_only  # detect() reads sysfs
 def test_no_board_found_says_what_to_check(tmp_path):
     (tmp_path / "by-id").mkdir()
     det = detect(tmp_path / "by-id", tmp_path / "sys", uhubctl_output="")
@@ -227,12 +228,129 @@ def test_the_udev_rule_without_driver_devices_is_the_hubs_alone():
     assert len(rule.splitlines()) == 3
 
 
-def test_detect_on_windows_says_to_give_ports_by_hand(monkeypatch, tmp_path):
-    """Detection reads Linux's /dev/serial/by-id and sysfs: on Windows it says what to do
-    instead of failing on paths Windows can't have."""
+def _port(device, serial, location, vid, pid, product=None):
+    from hillab.station.ports import PortInfo
+
+    return PortInfo(device, serial, location, None, vid, pid, product)
+
+
+# What pyserial lists on a Mac and a Windows bench host (serial numbers made up)
+MAC = [
+    _port("/dev/cu.BLTH", None, None, None, None),
+    _port(
+        "/dev/cu.usbserial-141330",
+        "08bd0000aaaa",
+        "20-1.3.3",
+        0x10C4,
+        0xEA60,
+        "CP2102N USB to UART Bridge Controller",
+    ),
+    _port("/dev/cu.usbmodem0010500000011", "001050000001", "20-1.2", 0x1366, 0x1024, "J-Link"),
+]
+MAC_UHUBCTL = """\
+Current status for hub 20-1.3 [2109:2817 VIA Labs, Inc. USB2.0 Hub, USB 2.10, 4 ports, ppps]
+  Port 1: 0000 off
+  Port 3: 0000 off
+Current status for hub 0-1.3 [2109:0817 VIA Labs, Inc. USB3.0 Hub, USB 3.10, 4 ports, ppps]
+  Port 3: 00a0 off
+"""
+WINDOWS = [
+    _port("COM3", "001057000005", "1-1:x.2", 0x1366, 0x1069),
+    _port("COM4", "001057000005", "1-1:x.0", 0x1366, 0x1069),
+    _port("COM5", "D25700000000", "1-7:x.0", 0x10C4, 0xEA60),
+]
+
+
+def _device(tmp_path, board, det, sysfs=False):
+    """The one station ``init`` writes for ``board``, read back as an inventory."""
+    text, msgs = render_stations(board, det, sysfs=sysfs)
+    lab = tmp_path / "lab"
+    lab.mkdir(exist_ok=True)
+    (lab / "stations.yaml").write_text(text, encoding="utf-8")
+    (st,) = Inventory.load(lab).stations
+    return st.device(), text, msgs
+
+
+@pytest.fixture
+def on_a_mac(monkeypatch):
+    from hillab.util import hostos
+
+    monkeypatch.setattr(hostos, "WINDOWS", False)
+
+
+def test_init_on_a_mac_finds_boards_and_their_hub_ports(tmp_path, on_a_mac):
+    from hillab.station.detect import detect_listed
+
+    det = detect_listed(MAC, uhubctl_output=MAC_UHUBCTL)
+    assert len(det.ports) == 2  # not Bluetooth
+    # the board's own port is off, and still listed there; USB 3 halves are left out
+    assert det.ports_off == [("20-1.3", "1")]
+    esp, text, [msg] = _device(tmp_path, "esp32s3_devkitc/esp32s3/procpu", det)
+    assert esp.console.settings["port"] == esp.flash.settings["port"] == "usb:08bd0000aaaa"
+    assert esp.power.settings == {"hub": "20-1.3", "port": 3}
+    assert "hub 20-1.3 port 3" in msg and "CHANGE-ME" not in text
+    nrf, _, _ = _device(tmp_path, "nrf52840dk/nrf52840", det)
+    assert nrf.serial == "001050000001" and nrf.power.driver == "none"
+
+
+def test_init_on_a_mac_without_uhubctl_says_how_to_get_it(monkeypatch, on_a_mac):
+    from hillab.station import detect as module
+
+    monkeypatch.setattr(module, "_run_uhubctl", lambda: None)
+    [note] = module.detect_listed(MAC).notes
+    assert "brew install uhubctl" in note and "apt" not in note
+
+
+def test_init_on_windows_finds_boards_and_never_asks_uhubctl(tmp_path, monkeypatch):
+    from hillab.station import detect as module
     from hillab.util import hostos
 
     monkeypatch.setattr(hostos, "WINDOWS", True)
-    det = detect(by_id_dir=tmp_path / "by-id", sys_root=tmp_path / "sys", uhubctl_output="")
-    assert det.ports == []
-    assert any("COM5" in n for n in det.notes)
+    monkeypatch.setattr(module, "_run_uhubctl", lambda: pytest.fail("no uhubctl on Windows"))
+    det = module.detect_listed(WINDOWS)
+    assert det.notes == [] and len(det.ports) == 2
+    esp, _, _ = _device(tmp_path, "esp32c6_devkitc/esp32c6/hpcore", det)
+    assert esp.console.settings["port"] == "usb:D25700000000" and esp.power.driver == "none"
+    # one board, two ports: one station, in interface order, saying where else to look
+    nrf, text, msgs = _device(tmp_path, "nrf54l15dk/nrf54l15/cpuapp", det)
+    assert nrf.console.settings["port"] == "usb:001057000005#0"
+    assert "try usb:001057000005#1" in text and "2 serial ports" in msgs[1]
+
+
+@pytest.mark.parametrize("serials", [("0001", "0001"), (None, None), ("a b", "a#b")])
+def test_a_serial_number_that_cant_name_one_board_isnt_used(tmp_path, on_a_mac, serials):
+    from hillab.station.detect import detect_listed
+
+    listed = [
+        _port(f"/dev/cu.usbserial-{i}", s, f"20-{i}", 0x10C4, 0xEA60)
+        for i, s in enumerate(serials, 1)
+    ]
+    det = detect_listed(listed, uhubctl_output="")
+    assert [p.by_id for p in det.ports] == ["/dev/cu.usbserial-1", "/dev/cu.usbserial-2"]
+    assert len(det.notes) == 2 and "can change" in det.notes[0]
+    text, _ = render_stations("esp32_devkitc/esp32/procpu", det, sysfs=False)
+    assert len(YAML(typ="safe").load(text)["stations"]) == 2
+
+
+def test_nothing_found_without_sysfs_names_a_command_that_works_there(on_a_mac):
+    from hillab.station.detect import detect_listed
+
+    det = detect_listed([], uhubctl_output="")
+    text, msgs = render_stations("esp32c3_devkitc/esp32c3", det, sysfs=False)
+    said = " ".join(msgs)
+    assert "usb:CHANGE-ME" in text and "by-id" not in said + text and "list_ports -v" in said
+
+
+@pytest.mark.posix_only
+def test_a_board_with_two_ports_is_one_station_on_linux(tmp_path):
+    fake_board(tmp_path, "usb-SEGGER_J-Link_1-if00", "ttyACM0", "1-2", "1366", "1")
+    usb = tmp_path / "sys" / "devices" / "usb1" / "1-2" / "1-2:1.2" / "ttyACM1"
+    usb.mkdir(parents=True)
+    (tmp_path / "dev" / "ttyACM1").touch()
+    by_id = tmp_path / "dev" / "serial" / "by-id"
+    os.symlink(tmp_path / "dev" / "ttyACM1", by_id / "usb-SEGGER_J-Link_1-if02")
+    (tmp_path / "sys" / "class" / "tty" / "ttyACM1").mkdir()
+    os.symlink(usb, tmp_path / "sys" / "class" / "tty" / "ttyACM1" / "device")
+    det = detect(by_id, tmp_path / "sys", uhubctl_output="")
+    dut, text, _ = _device(tmp_path, "nrf5340dk/nrf5340/cpuapp", det, sysfs=True)
+    assert dut.console.settings["port"].endswith("if00") and "if02" in text

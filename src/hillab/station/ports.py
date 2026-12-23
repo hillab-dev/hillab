@@ -33,13 +33,24 @@ class PortInfo:
     serial_number: str | None
     location: str | None = None
     interface: str | None = None
+    vid: int | None = None  # None for a port that isn't on USB
+    pid: int | None = None
+    product: str | None = None
 
 
 def _comports() -> list[PortInfo]:
     from serial.tools import list_ports
 
     return [
-        PortInfo(p.device, p.serial_number, p.location, getattr(p, "interface", None))
+        PortInfo(
+            p.device,
+            p.serial_number,
+            p.location,
+            getattr(p, "interface", None),
+            p.vid,
+            p.pid,
+            p.product or p.manufacturer,  # Windows gives only the second
+        )
         for p in list_ports.comports()
     ]
 
@@ -83,7 +94,7 @@ def parse(spec: str) -> tuple[str, int | None]:
     return m["serial"], int(m["index"]) if m["index"] is not None else None
 
 
-def _order(p: PortInfo) -> tuple[Any, ...]:
+def order(p: PortInfo) -> tuple[Any, ...]:
     # interface order: Linux locations end in ":1.<interface>"; macOS device names in a digit
     loc = p.location or ""
     tail = re.search(r"[:.](\d+)$", loc)
@@ -91,13 +102,11 @@ def _order(p: PortInfo) -> tuple[Any, ...]:
     return (int(tail[1]) if tail else 0, int(digits[1]) if digits else 0, p.device)
 
 
-def matches(spec: str) -> list[str]:
-    """Every device for a ``usb:`` spec's serial number, in interface order (macOS ``cu.``
-    names only: ``tty.`` ones block on open waiting for carrier)."""
-    serial, _ = parse(spec)
-    found = [p for p in list_ports() if (p.serial_number or "").lower() == serial.lower()]
+def without_tty_twins(found: Iterable[PortInfo]) -> list[PortInfo]:
+    """In interface order, without macOS's ``tty.`` name of a port that also has a ``cu.`` one."""
+    found = list(found)
     devices = {p.device for p in found}
-    found = [
+    kept = [
         p
         for p in found
         if not (
@@ -105,7 +114,15 @@ def matches(spec: str) -> list[str]:
             and p.device.replace("/dev/tty.", "/dev/cu.", 1) in devices
         )
     ]
-    return [p.device for p in sorted(found, key=_order)]
+    return sorted(kept, key=order)
+
+
+def matches(spec: str) -> list[str]:
+    """Every device for a ``usb:`` spec's serial number, in interface order (macOS ``cu.``
+    names only: ``tty.`` ones block on open waiting for carrier)."""
+    serial, _ = parse(spec)
+    found = [p for p in list_ports() if (p.serial_number or "").lower() == serial.lower()]
+    return [p.device for p in without_tty_twins(found)]
 
 
 def _serial_of(spec: str) -> str | None:
