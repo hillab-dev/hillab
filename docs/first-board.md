@@ -195,11 +195,8 @@ power: { driver: none }
 
 This is also how a Windows station starts; see [Windows](windows.md#power).
 
-!!! warning "Open question"
-    The scaffolded smoke test calls `power.cycle()` before flashing. Reading the code, that is a
-    no-op with `driver: none`. No test or doc exercises that sequence on hardware. Not yet
-    verified: run the scaffolded test on a board with `driver: none` and confirm that the
-    console banner arrives after the flash, with no manual reset.
+This was tested on an nRF54L15 DK with `driver: none`: the scaffolded test passed with no manual
+reset, and the boot banner arrived right after the flash.
 
 ## The inventory
 
