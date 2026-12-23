@@ -58,6 +58,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - The dashboard's page for a piece of equipment that's ready opens. It said "No such equipment".
 - The dashboard no longer logs you out when an action needs a more recent login, such as approving a
   commit an hour after you logged in. It offers to log you in again.
+- "Log out" on the dashboard ends your login session. It only cleared the page, so a reload logged
+  you back in.
 
 ## 0.19.0 (first runs without a board, shared equipment, a new report)
 

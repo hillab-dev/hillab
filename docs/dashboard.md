@@ -21,6 +21,9 @@ Log in in one of two ways:
   alias for `hillab`) on the coordinator, for example
   `hil token create me --scope read --scope submit --scope lab`.
 
+**Log out** ends your login session on the coordinator, or forgets the token. It doesn't log you out
+of GitHub or your identity provider.
+
 The dashboard shows only what your credential may read and offers only the actions it may take.
 It asks `GET /me` to find out. A `read` token sees the lab and runs, `lab` adds the station
 actions, approving, publishing a lab-blocked run and running a job again, and `submit` adds
