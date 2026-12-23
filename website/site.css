@@ -10,7 +10,7 @@ a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; 
   transition: background var(--dur-state) var(--ease-out), color var(--dur-state) var(--ease-out); }
 a:hover { background: var(--aisle); color: var(--on-aisle); }
 code, .mono { font-family: var(--font-mono); }
-p code, li code, .alt code { font-size: 0.88em; background: var(--surface-sunk); padding: 1px 5px; white-space: nowrap; }
+p code, li code { font-size: 0.88em; background: var(--surface-sunk); padding: 1px 5px; white-space: nowrap; }
 svg.g { width: 16px; height: 16px; flex: none; }
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -65,80 +65,44 @@ h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 
 .film { margin-top: clamp(40px, 6vw, 72px); }
 .film video { display: block; width: 100%; height: auto; border: var(--outline) solid var(--ink); background: #121211; }
 
-/* The attempt strip: one test's history. Segment width is the attempt's duration. */
-.history { margin: var(--space-2xl) 0 0; }
-.cap-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-sm) var(--space-xl); margin-bottom: var(--space-sm); }
-.cap-row .cap { margin: 0; }
-.key { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px var(--space-lg); font: var(--text-label); }
-.key li { display: flex; align-items: center; gap: 6px; }
-.key .sw { display: block; width: 26px; height: 14px; }
-/* The strip runs the full width of the page, to the header's gutter */
-.bleed { padding-inline: var(--space-2xl); }
-.cap { font-size: 14px; color: var(--ink-muted); }
-.cap > span { font: var(--text-label); color: var(--ink); border: var(--outline) solid var(--ink); padding: 1px 6px; margin-right: 6px; }
-.cap b { color: var(--ink); font-weight: 400; font-size: 13.5px; }
-.strip { list-style: none; margin: 34px 0 0; padding: 2px; display: flex; gap: 2px; height: 76px; border: var(--outline) solid var(--ink); background: var(--surface); position: relative; }
-/* Width is duration, at every viewport: no segment gets a minimum beyond a hairline. A glyph
-   rides above its segment as a tape flag, so even a 9 s attempt keeps its true width. */
-.strip li { flex: var(--d) 1 0; min-width: 2px; position: relative; cursor: pointer; }
-.strip li > svg.g { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: 16px; height: 16px; padding: 3px; box-sizing: content-box; background: inherit; color: inherit; }
-.strip li.s-passed > svg.g { background: var(--surface); color: var(--ink-muted); padding: 1px; border: 2px solid var(--rule); }
-/* Laying the tape: a ground-coloured cover slides off to the right (background-position only) */
-.strip::after { content: ""; position: absolute; inset: -40px -4px -4px; pointer-events: none;
-  background: linear-gradient(90deg, transparent 50%, var(--ground) 50%) 0 0 / 200% 100% no-repeat; animation: lay 800ms var(--ease-out) both; }
-.s-passed { background: var(--tape-passed); color: var(--on-tape-bright); }
-.s-failed { background: var(--tape-failed); color: var(--on-tape-deep); }
-.s-broken { background: var(--tape-broken); color: var(--on-tape-deep); }
-.strip li:hover { outline: 2px solid var(--ink); outline-offset: -2px; }
-/* Selection is walking yellow: an aisle bar with an ink edge under the selected attempt */
-.strip li[aria-checked="true"]::after { content: ""; position: absolute; left: -2px; right: -2px; top: calc(100% + 4px); height: 7px; background: var(--aisle); border-top: 2px solid var(--ink); }
-.strip li:focus-visible { outline: none; box-shadow: var(--focus-ring); z-index: 1; }
-@keyframes lay { from { background-position: 100% 0; } to { background-position: 0 0; } }
-.axis { display: flex; justify-content: space-between; font-size: 12px; line-height: 1.6; color: var(--ink-muted); margin-top: 12px; }
-.readout-row { display: flex; align-items: center; gap: var(--space-sm) var(--space-lg); margin-top: var(--space-md); }
-/* Older and Newer: the touch-sized way to move along the strip (segments keep their true width) */
-.step { display: flex; gap: var(--space-sm); flex: none; }
-.step-btn { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 var(--space-md); border: var(--outline) solid var(--ink); background: var(--surface); color: var(--ink);
-  font: 700 14px/1 var(--font-text); cursor: pointer; transition: background var(--dur-state) var(--ease-out), color var(--dur-state) var(--ease-out); }
-.step-btn:hover { background: var(--aisle); color: var(--on-aisle); border-color: var(--on-aisle); }
-.step-btn:disabled { background: transparent; color: var(--text-neutral); border-style: dashed; border-color: var(--tape-neutral); cursor: not-allowed; }
-/* site.js sets min-height to the tallest attempt's, so choosing one never moves the page */
-.readout { flex: 1; min-width: 0; min-height: 1.6em; margin: 0; display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: 4px var(--space-md); font-size: 15px; }
-.readout:empty { display: none; }
-.readout .why-line { flex-basis: 100%; }
-.readout .mono { font-size: 13.5px; }
-
 /* Status zones (DESIGN.md: the signature). The legend is a tape tab flush with the corner. */
-.zones { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-xl); margin-top: var(--space-xl); }
+.zones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xl); margin-top: var(--space-xl); }
 .zone { background: var(--surface); border: var(--tape-wide) solid; padding: var(--space-md) var(--space-lg) var(--space-lg); min-width: 0; }
 .zone > h3 { font: var(--text-title); font-stretch: var(--display-stretch); display: flex; width: fit-content; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-md);
   margin: calc(-1 * var(--space-md) - var(--tape-wide)) 0 var(--space-md) calc(-1 * var(--space-lg) - var(--tape-wide)); padding: 4px var(--space-md) 7px var(--space-lg); letter-spacing: 0; }
 .zone > h3 small { font: var(--text-label); }
 .zone-failed { border-color: var(--tape-failed); } .zone-failed > h3 { background: var(--tape-failed); color: var(--on-tape-deep); }
 .zone-broken { border-color: var(--tape-broken); } .zone-broken > h3 { background: var(--tape-broken); color: var(--on-tape-deep); }
-.zone .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--space-sm); font-size: 13.5px; }
-.zone .say { margin: var(--space-md) 0 0; color: var(--ink-muted); font-size: 15px; }
+.zone { display: flex; flex-direction: column; }
+.verdict { display: flex; flex-wrap: wrap; align-items: center; gap: 6px var(--space-md); margin: auto 0 0; padding-top: var(--space-md); font-size: 17px; }
 .ev-line { font: var(--text-mono); background: var(--surface-sunk); padding: var(--space-sm) var(--space-md); }
-.evidence { background: var(--surface-sunk); padding: var(--space-sm) var(--space-md); margin: var(--space-sm) 0 0; font: var(--text-mono); white-space: pre-wrap; overflow-x: auto; }
+.evidence { background: var(--surface-sunk); padding: var(--space-sm) var(--space-md); margin: 0; font: var(--text-mono); white-space: pre-wrap; overflow-x: auto; }
 .evidence code { font: inherit; }
 .evidence mark { background: var(--tape-failed); color: var(--on-tape-deep); padding: 0 4px; }
 .diag { display: inline-block; background: var(--tape-broken); color: var(--on-tape-deep); font: 400 12.5px/1.5 var(--font-mono); padding: 0 6px; margin-right: 6px; }
+
+/* The ambiguous case: an ink outline, no tape, since silence isn't a verdict yet */
+.either { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2xl); align-items: center; margin-top: var(--space-xl); padding: var(--space-xl); background: var(--surface); border: var(--outline) solid var(--ink); }
+.either h3 { font: var(--text-headline); font-stretch: var(--display-stretch); }
+.either-text { font-size: 17px; line-height: 1.6; }
+.either ol { margin: 0; padding-left: 1.4em; }
+.outcomes { margin: 0; }
+.outcomes > div { display: flex; justify-content: space-between; align-items: center; gap: var(--space-lg); padding: var(--space-md) 0; border-top: var(--hairline) solid var(--rule); }
+.outcomes > div:first-child { border-top: 0; }
+.outcomes dt { font-size: 17px; font-weight: 700; }
+.outcomes dd { margin: 0; }
 
 /* Tags */
 .tag { display: inline-flex; align-items: center; gap: 6px; font: var(--text-label); padding: 3px 9px 3px 7px; border: var(--outline) solid transparent; white-space: nowrap; }
 .t-passed { background: var(--tape-passed); color: var(--on-tape-bright); }
 .t-failed { background: var(--tape-failed); color: var(--on-tape-deep); }
 .t-broken { background: var(--tape-broken); color: var(--on-tape-deep); }
-.t-suspect { background: var(--tape-suspect); color: var(--on-tape-bright); }
-.t-retried { color: var(--ink-muted); padding-left: 0; }
-.t-quarantined { padding: 0; border: 0; background: var(--stripe-quarantined); }
-.t-quarantined > span { display: inline-flex; align-items: center; gap: 6px; margin: 3px; padding: 2px 7px 2px 5px; background: var(--surface); color: var(--text-failed); }
 
 /* Sections below the fold */
 .part { padding-top: clamp(64px, 9vw, 112px); }
 .intro { font-size: 17px; line-height: 1.6; }
-.payoff { font: var(--text-headline); font-stretch: var(--display-stretch); margin: var(--space-xl) 0 0; }
-.proof { font-size: 17px; line-height: 1.6; margin: var(--space-sm) 0 0; }
+.proof { font-size: 17px; line-height: 1.6; margin: var(--space-xl) 0 0; }
+.proof + .proof { margin-top: var(--space-md); }
 
 /* Platform tabs. Without the script the tab row stays hidden and every platform is shown. */
 .tabs { display: flex; margin-top: var(--space-xl); border-bottom: var(--outline) solid var(--ink); }
@@ -165,18 +129,6 @@ h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 
 .spec dt { font: var(--text-headline); font-stretch: var(--display-stretch); }
 .spec dd { margin: 0; font-size: 17px; line-height: 1.55; max-width: 60ch; }
 .spec dd.detail { font-size: 13.5px; line-height: 1.7; color: var(--ink-muted); display: flex; flex-wrap: wrap; gap: 6px; align-content: start; white-space: pre-wrap; }
-.spec dd .snip { display: block; width: 100%; background: var(--surface-sunk); padding: var(--space-sm) var(--space-md); font: 400 12.5px/1.6 var(--font-mono); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
-.snip-file { display: block; font: var(--text-label); color: var(--ink-muted); margin-bottom: 2px; }
-
-.table { border: var(--hairline) solid var(--rule); overflow-x: auto; margin-top: var(--space-xl); }
-table { border-collapse: collapse; width: 100%; background: var(--surface); font-size: 15px; }
-th, td { text-align: left; padding: var(--space-sm) var(--space-md); border-bottom: var(--hairline) solid var(--rule); }
-thead th { font: 700 13px/1.3 var(--font-text); border-bottom: var(--outline) solid var(--ink); }
-tbody tr:last-child :is(th, td) { border-bottom: 0; }
-tbody tr:hover { background: var(--aisle-soft); }
-tbody th { font-weight: 700; white-space: nowrap; }
-.kinds { margin-top: var(--space-2xl); }
-.more { margin: var(--space-lg) 0 0; font-size: 17px; }
 
 /* The close: an aisle-yellow field, the way out of the page and into the docs. It is pinned to
    the light theme (.theme-light, from tokens.css), so it reads the same after hours. */
@@ -187,8 +139,6 @@ tbody th { font-weight: 700; white-space: nowrap; }
 .close .btn:hover { background: var(--surface); color: var(--ink); border-color: var(--ink); }
 .close .install { background: var(--surface); }
 .close .copy:hover, .close a:hover { background: var(--ink); color: var(--aisle); }
-.close .alt { margin-top: var(--space-lg); font-size: 15px; }
-.close .alt code { background: var(--surface); }
 
 /* Footer */
 .site-footer { padding: var(--space-3xl) 0 var(--space-2xl); font-size: 15px; }
@@ -208,7 +158,7 @@ tbody th { font-weight: 700; white-space: nowrap; }
 @media (max-width: 1000px) {
   .hero-act, .split { grid-template-columns: minmax(0, 1fr); }
   .hero-act .actions { grid-row: auto; }
-  .zones { grid-template-columns: minmax(0, 1fr); }
+  .zones, .either { grid-template-columns: minmax(0, 1fr); }
   .spec > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
   .site-footer .cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .site-footer .cols > div { grid-column: 1 / -1; }
@@ -219,16 +169,10 @@ tbody th { font-weight: 700; white-space: nowrap; }
   .site-header nav a { padding: 5px 10px 0; }
   .site-header nav a[href="docs/quickstart/"], .site-header .ver { display: none; }
   .lead { font-size: 17px; }
-  .strip { height: 56px; margin-top: 30px; }
-  .bleed { padding-inline: var(--space-lg); }
-  .strip li > svg.g { width: 14px; height: 14px; }
   .install code { padding: 0 var(--space-md); font-size: 13px; }
   .actions .btn { flex: 1 0 100%; justify-content: center; }
   .install { width: 100%; }
-  .readout-row { flex-direction: column; align-items: stretch; }
   .tabs button { flex: 1; padding: 0 var(--space-sm); }
-  .step { width: 100%; }
-  .step-btn { flex: 1; justify-content: center; height: 44px; }
   .install code { flex: 1; }
   .copy span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .site-footer .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
