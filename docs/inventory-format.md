@@ -216,6 +216,7 @@ canary image, it runs the runner's own tool on the `.hex` file instead.
 | Setting | Meaning |
 | --- | --- |
 | `runner` | `nrfutil` (the default), `jlink`, `nrfjprog`, `pyocd` or `openocd` |
+| `device` | For `jlink`: J-Link's name for the chip, such as `nRF9160_xxAA` or `RW612`. HIL Lab then resets, erases and writes canary images with SEGGER's `JLinkExe`. Without it, those need `nrfjprog`, which knows only Nordic's chips |
 | `extra_args` | More arguments for `west flash` |
 | `serial` | The probe to use. Default: the device's `serial` |
 
