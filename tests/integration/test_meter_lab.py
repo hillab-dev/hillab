@@ -99,12 +99,12 @@ def check(project, home, inventory):
     assert mon is not None and mon.samples and mon.samples >= 3 and mon.series
     names = [Path(a).name for p in ok.phases for a in p.attachments]
     assert "meter-1.csv" in names and "supply_current.csv" in names
-    # the trace's start, inside its phase, for lining it up with the logs afterwards
-    [(phase, path, started)] = [
-        (p, a, at) for p in ok.phases for a, at in p.series_started_at.items()
-    ]
-    assert path in phase.attachments and path.endswith("/meter-1.csv")
-    assert phase.started_at and phase.started_at[:19] <= started <= iso()
+    # each trace's start, inside its phase, for lining it up with the logs afterwards
+    traces = [(p, a, at) for p in ok.phases for a, at in p.series_started_at.items()]
+    assert {Path(a).name for _, a, _ in traces} == {"meter-1.csv", "supply_current.csv"}
+    for phase, path, started in traces:
+        assert path in phase.attachments
+        assert phase.started_at and phase.started_at[:19] <= started <= iso()
 
     # firmware that never sleeps: the limit fails it, the code's fault
     bad, _ = run(project, home, inventory, "3mA")

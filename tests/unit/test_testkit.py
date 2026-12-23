@@ -14,6 +14,7 @@ from hillab.testkit.context import TestContext
 from hillab.testkit.diagnosers import Diagnosis, status_from
 from hillab.testkit.measurement import evaluate
 from hillab.testkit.runner import run_test
+from hillab.util.timefmt import iso
 
 
 def ctx(tmp_path: Path) -> TestContext:
@@ -363,6 +364,7 @@ def test_monitor_samples_during_the_phase(tmp_path):
         time.sleep(0.2)
 
     out, status = run(tmp_path, soak)
+    ended = iso()
     m = out.phases[0].measurements[0]
     assert status == "passed" and m.outcome == "pass" and m.value is None
     # about one sample per period while the phase ran: never more, and several (a loaded CI
@@ -373,6 +375,9 @@ def test_monitor_samples_during_the_phase(tmp_path):
     assert m.series is not None and m.series in out.phases[0].attachments
     lines = (tmp_path / m.series).read_text().splitlines()
     assert lines[0] == "t_s,vbus_V" and len(lines) == m.samples + 1
+    # when t_s was 0, for lining the series up with the logs afterwards
+    [(path, started)] = out.phases[0].series_started_at.items()
+    assert path == m.series and out.phases[0].started_at <= started <= ended
 
 
 def test_one_bad_sample_fails_the_phase(tmp_path):
