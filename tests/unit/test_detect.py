@@ -86,6 +86,8 @@ def test_detect_traces_ports_to_probes_and_hub_ports(tmp_path):
 @pytest.mark.posix_only
 def test_init_inventory_from_detected_boards_loads(tmp_path):
     det = bench(tmp_path)
+    for p in det.ports:  # what J-Link's tool calls the one on a DK
+        p.probe = "J-Link OB-SAM3U128-V2-NordicSemi" if p.family == "nrf" else None
     text, msgs = render_stations("nrf52840dk/nrf52840", det)
     inv_file = tmp_path / "lab" / "stations.yaml"
     inv_file.parent.mkdir()
@@ -95,7 +97,7 @@ def test_init_inventory_from_detected_boards_loads(tmp_path):
     assert a.device().serial == "000683612121"
     assert a.device().power.settings == {"hub": "1-1.2.4", "port": 3}
     assert b.device().power.driver == "none"  # on a port nothing can switch
-    assert len(msgs) == 2
+    assert len(msgs) == 3 and "which model" in msgs[2]
 
     text, _ = render_stations("esp32c3_devkitc/esp32c3", det)
     esp = YAML(typ="safe").load(text)["stations"][0]["devices"][0]
@@ -354,3 +356,76 @@ def test_a_board_with_two_ports_is_one_station_on_linux(tmp_path):
     det = detect(by_id, tmp_path / "sys", uhubctl_output="")
     dut, text, _ = _device(tmp_path, "nrf5340dk/nrf5340/cpuapp", det, sysfs=True)
     assert dut.console.settings["port"].endswith("if00") and "if02" in text
+
+
+JLINKS = """\
+J-Link>ShowEmuList USB
+J-Link[0]: Connection: USB, Serial number: 1064000001, ProductName: J-Link MCU-Link, Nickname: <not set>
+J-Link[1]: Connection: USB, Serial number: 960000002, ProductName: J-Link OB-K22-NordicSemi, Nickname: <not set>
+J-Link[2]: Connection: USB, Serial number: 50000003, ProductName: J-Link EDU Mini, Nickname: <not set>
+"""
+MCULINK = _port("/dev/cu.usbmodem1", "001064000001", "20-1", 0x1366, 0x1024, "J-Link")
+NORDIC = _port("/dev/cu.usbmodem2", "000960000002", "20-2", 0x1366, 0x1055, "J-Link")
+EDU = _port("/dev/cu.usbmodem3", "000050000003", "20-3", 0x1366, 0x0101, "J-Link")
+EDU2 = _port("/dev/cu.usbmodem4", "000050000004", "20-4", 0x1366, 0x0101, "J-Link")
+
+
+def _jlinks(*listed, names=JLINKS):
+    from hillab.station.detect import detect_listed, name_jlinks
+
+    det = detect_listed(list(listed), uhubctl_output="")
+    name_jlinks(det, names)
+    return det
+
+
+def _serials(text):
+    stations = YAML(typ="safe").load(text)["stations"]
+    return [s["devices"][0]["serial"] for s in stations]
+
+
+def test_init_leaves_out_a_jlink_on_another_makers_board(on_a_mac):
+    """Found with an FRDM-RW612 beside an nRF9160 DK: both became nRF9160 DKs."""
+    text, msgs = render_stations("nrf9160dk/nrf9160", _jlinks(MCULINK, NORDIC), sysfs=False)
+    assert _serials(text) == ["000960000002"]
+    assert any("left out 001064000001 (J-Link MCU-Link)" in m for m in msgs)
+    # on its own it isn't taken for a Nordic board either
+    text, msgs = render_stations("nrf9160dk/nrf9160", _jlinks(MCULINK), sysfs=False)
+    assert _serials(text) == ["CHANGE-ME"] and "--serial 001064000001" in " ".join(msgs)
+
+
+def test_init_asks_which_jlink_when_it_cant_tell(on_a_mac):
+    board = "nrf9160dk/nrf9160"
+    text, msgs = render_stations(board, _jlinks(EDU), sysfs=False)
+    assert _serials(text) == ["000050000003"]  # the only one: as good as said
+    text, msgs = render_stations(board, _jlinks(EDU, EDU2), sysfs=False)
+    assert _serials(text) == ["CHANGE-ME"]
+    assert any("can't tell" in m and "000050000003" in m and "000050000004" in m for m in msgs)
+    text, msgs = render_stations(board, _jlinks(EDU, NORDIC), sysfs=False)
+    assert _serials(text) == ["000960000002"] and any("can't tell" in m for m in msgs)
+    # without J-Link's tool no probe has a name
+    text, _ = render_stations(board, _jlinks(MCULINK, NORDIC, names=""), sysfs=False)
+    assert _serials(text) == ["CHANGE-ME"]
+
+
+def test_init_serial_picks_a_board_whatever_it_looks_like(on_a_mac):
+    import typer
+
+    det = _jlinks(MCULINK, NORDIC, EDU)
+    # as J-Link prints it, without the zeros; and for a board of no known family
+    text, _ = render_stations("frdm_rw612/rw612", det, sysfs=False, serials=["1064000001"])
+    assert _serials(text) == ["001064000001"] and "usb:001064000001" in text
+    text, _ = render_stations(
+        "nrf9160dk/nrf9160", det, sysfs=False, serials=["000050000003", "960000002"]
+    )
+    assert sorted(_serials(text)) == ["000050000003", "000960000002"]
+    with pytest.raises(typer.BadParameter, match="no USB device with serial number 7"):
+        render_stations("nrf9160dk/nrf9160", det, sysfs=False, serials=["7"])
+
+
+def test_init_serial_needs_detection(tmp_path):
+    from typer.testing import CliRunner
+
+    from hillab.cli import app
+
+    r = CliRunner().invoke(app, ["init", str(tmp_path), "--serial", "1", "--no-detect"])
+    assert r.exit_code == 2 and not (tmp_path / "hillab.yaml").exists()
