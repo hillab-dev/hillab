@@ -261,6 +261,30 @@ $ hil session revoke s_01JF... --url https://ci.example.com
 Logins, failed logins, logouts, device approvals and revocations go to the audit log. No
 session, code or state ever does.
 
+## Who has logged in
+
+The coordinator remembers each person who logs in, so an admin can see who has access and why
+after their session ends. `GET /auth/people` lists them, latest login first:
+
+- their roles, each with the config entries it comes from, such as
+  `repos[0].roles.maintainer[1]`;
+- when they first and last logged in, and how many live sessions they have;
+- whether the allow-list still lets them in. If it doesn't, their roles give them nothing;
+- any subject that names them but is [pinned](#renames) to another id, and so gives no role.
+
+It also lists the subjects in your config that match nobody who has logged in, which is how a
+misspelled login or team shows up. Like the sessions, it's for admins with a fresh login, and for
+tokens with the `admin` scope. Looking changes nothing. To change what someone may do, edit
+`config.yaml`.
+
+HIL Lab learns a person's teams, orgs and groups only when they log in. A role that comes from
+one is shown as of their last login.
+
+For each person the coordinator keeps the login, name, email, groups and the two login times. It
+uses the email only to check the allow-list, and the list has no email field. An OIDC provider that
+sends no `preferred_username` can still make a verified email someone's login, and the login is
+shown. A person is deleted 400 days after their last login (`auth.people_keep_days`).
+
 ## Config checks
 
 HIL Lab refuses a config that has any of these:

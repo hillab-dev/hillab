@@ -6187,7 +6187,7 @@
     },
     "/me": {
       "get": {
-        "description": "Who the caller is and where it may act: for each action the dashboard offers\n(``submit``: cancel a run; ``station.operate``: drain, undrain, requalify;\n``approve``: approve a fork's commit; ``override``: publish a lab-blocked run as\npassed; ``rerun``: repro a job), whether it may anywhere, and the projects and labs it\nmay in (null: all). The routes still decide: a person's override or repro has checks\nthis can't summarise. ``report``: whether it may open the whole static report at\n``/report`` (it shows every project and lab). ``version``: the coordinator's build\n(only for a caller with a credential; the public routes never say it).",
+        "description": "Who the caller is and where it may act: for each action the dashboard offers\n(``submit``: cancel a run; ``station.operate``: drain, undrain, requalify;\n``approve``: approve a fork's commit; ``override``: publish a lab-blocked run as\npassed; ``rerun``: repro a job; ``sessions.manage``: see people and end their sessions;\n``audit.read``: read the audit log), whether it may anywhere, and the projects and labs it\nmay in (null: all). The routes still decide: a person's override or repro has checks\nthis can't summarise. ``report``: whether it may open the whole static report at\n``/report`` (it shows every project and lab). ``version``: the coordinator's build\n(only for a caller with a credential; the public routes never say it).",
         "operationId": "me_me_get",
         "responses": {
           "200": {

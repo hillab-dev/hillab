@@ -181,6 +181,10 @@ and the audit log need a login from the last hour (`auth.fresh`). See
 
 Sessions are stored hashed and stop working on the next request after they're revoked.
 
+The coordinator's database also keeps each person's login, name, email and groups, until 400 days
+after their last login (`auth.people_keep_days`). Only admins can list them. See
+[who has logged in](identity.md#who-has-logged-in).
+
 Starting a CLI login needs no authentication (RFC 8628). Pending logins are capped at 10,000,
 and past that the oldest is dropped. A flood of requests can cut short a login in progress, but
 it can't block a new one. Existing sessions and tokens keep working.

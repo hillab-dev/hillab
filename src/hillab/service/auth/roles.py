@@ -21,7 +21,7 @@ import re
 import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal, Self
 
 from hillab.principal import SCOPES_ALL, Principal
 from hillab.util.fs import atomic_write_text
@@ -86,12 +86,13 @@ class Pins:
     """Names pinned to the provider's immutable ids, in ``<home>/auth/pins.json`` (0600)."""
 
     _lock = threading.Lock()
+    writes = True  # a first match pins, and a mismatch goes to the audit log
 
     def __init__(self, path: Path):
         self.path = path
 
     @classmethod
-    def at(cls, home: Home | Path) -> Pins:
+    def at(cls, home: Home | Path) -> Self:
         root = home if isinstance(home, Path) else home.root
         return cls(root / "auth" / "pins.json")
 
@@ -117,11 +118,27 @@ class Pins:
             return None
 
 
+class PinsSnapshot(Pins):
+    """The pins as they are now, for looking at people's roles: a name not pinned yet matches,
+    as it would for the first person to use it, but nothing is pinned."""
+
+    writes = False
+
+    def __init__(self, path: Path):
+        super().__init__(path)
+        self._now = self.load()
+
+    def check(self, key: str, ident: str) -> str | None:
+        pinned = self._now.get(key)
+        return None if pinned is None or pinned == ident else pinned
+
+
 # ------------------------------------------------------------------ matching
 class _Matcher:
     def __init__(self, p: Principal, pins: Pins | None):
         self.p = p
         self.pins = pins
+        self.pinned_to_another: set[str] = set()  # subjects refused for their pin
         self.provider = (p.provider or "").lower()
         self.login = (p.login or "").lower()
         self.groups: dict[str, str] = {}
@@ -148,11 +165,11 @@ class _Matcher:
         if s.kind == "login":
             if not self.login or s.name.lower() != self.login:
                 return False
-            return self._pinned(s, self.p.subject)
+            return self._pinned(text, s, self.p.subject)
         gid = self.groups.get(s.name.lower())
-        return gid is not None and self._pinned(s, gid)
+        return gid is not None and self._pinned(text, s, gid)
 
-    def _pinned(self, s: Subject, ident: str | None) -> bool:
+    def _pinned(self, text: str, s: Subject, ident: str | None) -> bool:
         if not ident:
             return False  # no immutable id: nothing to pin to, so no match
         if self.pins is None:
@@ -160,6 +177,9 @@ class _Matcher:
         other = self.pins.check(s.pin_key, ident)
         if other is None:
             return True
+        self.pinned_to_another.add(text)
+        if not self.pins.writes:
+            return False
         log.warning(
             "%s: %s is pinned to id %s, not %s: no role from it",
             self.p.name,
@@ -197,6 +217,92 @@ def _scopes(levels: dict[str, int], lab_admin: set[str]) -> frozenset[str]:
     return frozenset(out)
 
 
+@dataclass(frozen=True)
+class Source:
+    """A config entry that gives a role: ``repos[0].roles.maintainer[1]`` and its subject."""
+
+    path: str
+    subject: str
+
+
+@dataclass(frozen=True)
+class Grant:
+    """A role someone has, where (a project; for ``lab-admin`` a lab; for ``admin`` None), and
+    the config entries it comes from."""
+
+    role: str
+    where: str | None
+    sources: tuple[Source, ...]
+
+    def json(self) -> dict[str, Any]:
+        lab = self.role == "lab-admin"
+        return {
+            "role": self.role,
+            "project": None if lab else self.where,
+            "lab": self.where if lab else None,
+            "from": [
+                {
+                    "path": s.path,
+                    "subject": s.subject,
+                    # from a team, org or group: as of the person's last login
+                    "group": parse_subject(s.subject).kind == "group",
+                }
+                for s in self.sources
+            ],
+        }
+
+
+def _granted(config: Config, match: _Matcher, *, every: bool) -> list[Grant]:
+    """What ``config`` gives the matcher's person: the one place that decides it. An admin has
+    only that; otherwise the highest role in each project, and each lab they're lab-admin of.
+    ``every``: name every entry that gives a role, not just the first."""
+
+    def sources(path: str, subjects: list[str], *, star: bool = False) -> tuple[Source, ...]:
+        found = []
+        for i, s in enumerate(subjects):
+            if (star or s != "*") and match(s):
+                found.append(Source(f"{path}[{i}]", s))
+                if not every:
+                    break
+        return tuple(found)
+
+    if config.auth is None:
+        return []
+    if admin := sources("auth.admins", config.auth.admins):
+        return [Grant("admin", None, admin)]
+
+    from hillab.home import repo_project
+
+    out: list[Grant] = []
+    for i, repo in enumerate(config.repos):
+        if repo.roles is None:
+            continue
+        for role in ("maintainer", "developer", "viewer"):
+            path = f"repos[{i}].roles.{role}"
+            if found := sources(path, getattr(repo.roles, role), star=role == "viewer"):
+                out.append(Grant(role, repo_project(repo), found))
+                break
+    for i, lab in enumerate(config.labs):
+        if found := sources(f"labs[{i}].admins", lab.admins):
+            out.append(Grant("lab-admin", lab.id, found))
+    return out
+
+
+@dataclass(frozen=True)
+class Explanation:
+    grants: list[Grant]
+    matched: frozenset[str]  # every subject in config that is this person
+    pinned_to_another: frozenset[str]  # subjects that name them, but are pinned to another id
+
+
+def explain(principal: Principal, config: Config, pins: PinsSnapshot) -> Explanation:
+    """A person's roles as ``grants`` gives them, with where each comes from. Only reads."""
+    match = _Matcher(principal, pins)
+    found = _granted(config, match, every=True)
+    matched = frozenset(text for _path, text, _star in subject_paths(config) if match(text))
+    return Explanation(found, matched, frozenset(match.pinned_to_another))
+
+
 def grants(principal: Principal, config: Config, *, home: Home | Path | None = None) -> Principal:
     """A person with its roles, scopes, labs and projects from ``config`` (others unchanged).
 
@@ -211,25 +317,11 @@ def grants(principal: Principal, config: Config, *, home: Home | Path | None = N
     if config.auth is None:
         return none
     match = _Matcher(principal, Pins.at(home) if home is not None else None)
-    if any(match(s) for s in config.auth.admins if s != "*"):
+    found = _granted(config, match, every=False)
+    if any(g.role == "admin" for g in found):
         return replace(principal, roles=("admin",), scopes=SCOPES_ALL, labs=None, projects=None)
-
-    from hillab.home import repo_project
-
-    levels: dict[str, int] = {}
-    for repo in config.repos:
-        if repo.roles is None:
-            continue
-        level = 0
-        for role in ("maintainer", "developer", "viewer"):
-            subjects = getattr(repo.roles, role)
-            if any(match(s) for s in subjects if role == "viewer" or s != "*"):
-                level = LEVELS[role]
-                break
-        if level:
-            project = repo_project(repo)
-            levels[project] = max(levels.get(project, 0), level)
-    lab_admin = {lab.id for lab in config.labs if any(match(s) for s in lab.admins if s != "*")}
+    lab_admin = {g.where for g in found if g.role == "lab-admin" and g.where}
+    levels = {g.where: LEVELS[g.role] for g in found if g.role in LEVELS and g.where}
     roles = [f"{ROLE_OF_LEVEL[lv]}:{proj}" for proj, lv in sorted(levels.items())]
     roles += [f"lab-admin:{lab}" for lab in sorted(lab_admin)]
     return replace(
@@ -245,7 +337,7 @@ def grants(principal: Principal, config: Config, *, home: Home | Path | None = N
 _warned: set[str] = set()
 
 
-def _subject_paths(config: Config) -> list[tuple[str, str, bool]]:
+def subject_paths(config: Config) -> list[tuple[str, str, bool]]:
     """Every subject in config: (path, subject, whether ``"*"`` is allowed there)."""
     out: list[tuple[str, str, bool]] = []
     if config.auth is not None:
@@ -280,7 +372,7 @@ def validate_config(config: Config) -> list[str]:
 
     # providers whose login names people choose themselves (OpenID Connect's preferred_username)
     oidc_providers = {p.name for p in config.auth.providers if not KINDS[p.kind].stable_logins}
-    for path, text, star_ok in _subject_paths(config):
+    for path, text, star_ok in subject_paths(config):
         try:
             s = parse_subject(text)
         except ValueError as e:

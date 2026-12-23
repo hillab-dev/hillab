@@ -281,3 +281,68 @@ def test_token_warnings(tmp_path):
     ws = tokens_mod.token_warnings(config(), path)
     assert any("'nope'" in w for w in ws) and any("'ghost'" in w for w in ws)
     assert not any("'fw'" in w or "'guest-bench'" in w for w in ws)
+
+
+# ------------------------------------------------------------------ where roles come from
+def explained(p: Principal, cfg: Config, tmp_path):
+    return roles.explain(p, cfg, roles.PinsSnapshot.at(tmp_path))
+
+
+def test_explain_names_every_entry_that_gives_the_role(tmp_path):
+    p = person(groups=(("acme/fw-leads", "7"), ("acme/firmware", "8")))
+    why = explained(p, config(), tmp_path)
+    assert [g.json() for g in why.grants] == [
+        {
+            "role": "maintainer",
+            "project": "fw",
+            "lab": None,
+            "from": [
+                {
+                    "path": "repos[0].roles.maintainer[0]",
+                    "subject": "github:Alice",
+                    "group": False,
+                },
+                {
+                    "path": "repos[0].roles.maintainer[1]",
+                    "subject": "github:@acme/fw-leads",
+                    "group": True,
+                },
+            ],
+        }
+    ]
+    # the lower roles' entries match too, so they aren't "unmatched"
+    assert "github:@acme/firmware" in why.matched and "github:bob" not in why.matched
+
+
+def test_explain_agrees_with_grants(tmp_path):
+    configs = [config(), config(auth=auth(["github:alice"])), config(auth=auth(["corp:@ops"]))]
+    people = [
+        person(),
+        person("bob", "101"),
+        person("carol", "200"),
+        person("dave", "300", (("acme/firmware", "8"),)),
+        person("alice", "alice", (("ops", "ops"), ("engineering", "engineering")), "corp"),
+        person("nobody", "9", provider="gone"),
+    ]
+    for n, cfg in enumerate(configs):
+        for p in people:
+            home = tmp_path / f"{n}-{p.provider}-{p.login}"
+            said = explained(p, cfg, home).grants
+            got = roles.grants(p, cfg, home=home).roles
+            assert sorted(f"{g.role}:{g.where}" if g.where else g.role for g in said) == sorted(got)
+            assert explained(p, cfg, home).grants == said, "the same once the names are pinned"
+
+
+def test_explain_pins_nothing_and_audits_nothing(tmp_path):
+    from hillab import audit
+
+    pins = tmp_path / "auth" / "pins.json"
+    explained(person(), config(), tmp_path)
+    assert not pins.exists()
+    roles.grants(person(), config(), home=tmp_path)
+    before = pins.read_bytes()
+    with audit.capture() as events:
+        why = explained(person(subject="999"), config(), tmp_path)  # another alice
+    assert events == [] and pins.read_bytes() == before
+    assert why.pinned_to_another == {"github:Alice"}
+    assert [g.role for g in why.grants] == ["viewer"]  # by "*" only

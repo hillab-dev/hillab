@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from hillab.home import AllowConfig, Config, Home, ProviderConfig
+    from hillab.service.auth.roles import Pins
 
 GITHUB_WEB = "https://github.com"
 GITHUB_API = "https://api.github.com"
@@ -410,6 +411,7 @@ def allowed(
     provider: str | None = None,
     subject: str | None = None,
     home: Home | Path | None = None,
+    pins: Pins | None = None,
 ) -> bool:
     """May this person log in through the provider? Checked at login and on every request.
 
@@ -418,10 +420,10 @@ def allowed(
     login only: an OIDC provider's ``preferred_username`` may be anyone's to set (a config
     error, see ``validate_config``). With ``home``, a user, GitHub org or team name that matches is pinned to the
     provider's immutable id, as role subjects are (``roles.Pins``): if the name later comes
-    with another id (a rename handed it to someone else), it no longer matches.
+    with another id (a rename handed it to someone else), it no longer matches. ``pins``: use
+    these instead (a ``roles.PinsSnapshot``, to look without pinning or auditing).
     """
-    pins = None
-    if home is not None and provider:
+    if pins is None and home is not None and provider:
         from hillab.service.auth.roles import Pins
 
         pins = Pins.at(home)
@@ -432,7 +434,7 @@ def allowed(
         if not ident or ident == "None":
             return False  # no immutable id to pin the name to
         other = pins.check(f"{provider}:{key}", ident)
-        if other is not None:
+        if other is not None and pins.writes:
             _pin_mismatch(f"{provider}:{key}", other, ident, provider, subject, login)
         return other is None
 

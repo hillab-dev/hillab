@@ -125,6 +125,12 @@
           "title": "Fresh",
           "type": "string"
         },
+        "people_keep_days": {
+          "default": 400,
+          "minimum": 0,
+          "title": "People Keep Days",
+          "type": "integer"
+        },
         "providers": {
           "items": {
             "$ref": "#/$defs/ProviderConfig"
