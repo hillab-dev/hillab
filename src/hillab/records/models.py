@@ -130,7 +130,8 @@ class PhaseRecord(_Model):
     message: str | None = None
     measurements: list[MeasurementRecord] = Field(default_factory=list)
     attachments: list[str] = Field(default_factory=list)
-    # attached meter series -> when its first sample was taken (UTC, the meter host's clock)
+    # attached series -> when its t_s was 0 (UTC): a meter's by the meter host's clock, a monitor's
+    # by the clock of the host the test ran on
     series_started_at: dict[str, str] = Field(default_factory=dict)
 
 

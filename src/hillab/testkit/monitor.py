@@ -10,7 +10,8 @@
 The limits apply to every sample: one out of range fails the phase, one inside a marginal band
 makes it marginal. The record keeps a summary (``samples``, ``min``, ``max``, ``mean``, ``p99``)
 and the whole series as a CSV attachment; ``value`` stays empty, since no single number is the
-measurement.
+measurement. The phase's ``series_started_at`` says when the CSV's ``t_s`` was 0, by the clock of
+the host the test runs on.
 
 The sampling function runs on its own thread, alongside the phase. It should read something the
 phase isn't using at the same moment (a meter, a gpio, a sysfs file), not the console the phase
@@ -29,7 +30,7 @@ from typing import Any
 
 from hillab.records.models import DiagnosisRecord, MeasurementRecord
 from hillab.testkit.measurement import Measurement, Validator, evaluate, shown, to_si
-from hillab.util.timefmt import parse_duration
+from hillab.util.timefmt import iso, parse_duration
 
 JOIN_GRACE_S = 2.0  # a sampling call still running when the phase ends
 
@@ -49,6 +50,7 @@ class MonitorRun:
     t: Any
     samples: list[tuple[float, Any]] = field(default_factory=list)
     error: BaseException | None = None
+    started_utc: str | None = None  # when t_s was 0, by this process's clock
     _stop: threading.Event = field(default_factory=threading.Event)
     _thread: threading.Thread | None = None
 
@@ -62,6 +64,7 @@ class MonitorRun:
     def _loop(self) -> None:
         m = self.monitor
         t0 = time.monotonic()
+        self.started_utc = iso()
         next_at = t0
         while not self._stop.is_set():
             try:

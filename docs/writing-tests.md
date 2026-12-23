@@ -168,6 +168,10 @@ def test_soak(booted, monitor, hillab):
         hillab.sleep(60)
 ```
 
+The record's [`series_started_at`](record-format.md#phases) says when the monitor started, by the
+clock of the host the test ran on. Each sample's `t_s` is when the sampling function returned, so
+a slow read shows up late.
+
 ## Subtests
 
 A subtest reports part of a test as its own case. A failure inside one fails that subtest and

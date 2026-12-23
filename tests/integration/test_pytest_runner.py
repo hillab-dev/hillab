@@ -236,6 +236,8 @@ def check_the_fixtures(records):
     vbus = rec.measurement("test_fixtures.py::test_watched", "vbus")
     assert vbus is not None and vbus.outcome == "pass" and (vbus.samples or 0) >= 3
     assert vbus.series and vbus.series.endswith("vbus.csv")
+    [watched] = [p for p in rec.phases if p.name == "test_fixtures.py::test_watched"]
+    assert list(watched.series_started_at) == [vbus.series]
     collected = next(c for c in rec.cases[0].children if c.name == "test_collected")
     [unity] = collected.children
     assert unity.name == "unity"

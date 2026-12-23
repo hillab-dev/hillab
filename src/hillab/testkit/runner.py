@@ -403,6 +403,8 @@ def _record_monitors(
             continue
         if run.samples:
             mrec.series = t.attach(f"{m.name}.csv", run.csv(), "text/csv")
+            if run.started_utc:
+                t._series_started_at[mrec.series] = run.started_utc
         rec.measurements.append(mrec)
         if run.error is not None:
             outcome.diagnoses.append(monitor_error(run.error, m.name, p.name))
