@@ -48,9 +48,10 @@ macOS has no `/dev/serial/by-id`. Name console ports with `port: usb:<serial num
 which resolves through pyserial on macOS and Linux. It has been tested on Linux with J-Links and
 on a Mac with an ESP32-S3 DevKitC.
 
-`hil init` can't detect boards on a Mac, because its detection reads Linux sysfs. On a Mac it
-writes a template that names ports `usb:CHANGE-ME` and tells you to fill in each board's USB
-serial number. List them with `python -m serial.tools.list_ports -v`.
+`hil init` finds the boards plugged in and writes these names for you, with the hub port of a board
+behind a hub that `uhubctl` can switch. A device with no serial number of its own is named by its
+`/dev/cu.*` path instead, which can change when you plug it in elsewhere. To list the serial
+numbers yourself, run `python -m serial.tools.list_ports -v`.
 
 ### USB hub power
 

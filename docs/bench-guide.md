@@ -213,7 +213,8 @@ its canaries pass.
 ## Find the boards { #find-the-identifiers }
 
 `hil init --board <board>` finds the identifiers of every board plugged in and writes
-`lab/stations.yaml`. This works on Linux. Boards on switched-off hub ports aren't visible, so
+`lab/stations.yaml`. On Linux it names ports by their `/dev/serial/by-id` path, and on macOS and
+Windows by `usb:<serial number>`. Boards on switched-off hub ports aren't visible, so
 `init` lists those ports. Switch them on with `uhubctl -a on -l <hub> -p <port>` and run `init`
 again with `--force`.
 

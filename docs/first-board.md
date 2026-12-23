@@ -122,9 +122,17 @@ You need two things from the board: its probe or flash serial number, and its co
 
 === "macOS"
 
-    `hil init` can't detect boards on a Mac: its detection reads Linux sysfs. It wrote a
-    template with `usb:CHANGE-ME` values. List what is plugged in, and fill in the serial
-    numbers:
+    Plug the board in and run `hil init` again with `--force`. It finds the board and writes
+    `lab/stations.yaml` for you: the serial number, the console port as `usb:<serial number>`
+    and the flash driver. With `uhubctl` installed (`brew install uhubctl`), it fills in the hub
+    port that switches the board's power too.
+
+    ```sh
+    hil init --force --board nrf52840dk/nrf52840
+    ```
+
+    `--force` overwrites `hillab.yaml` and your smoke test, so commit them first. To find the
+    identifiers by hand instead:
 
     ```sh
     nrfutil device list                       # DK serial numbers
@@ -133,13 +141,24 @@ You need two things from the board: its probe or flash serial number, and its co
 
 === "Windows"
 
-    `hil init` can't detect boards on Windows either, and writes the same `usb:CHANGE-ME`
-    template. List what is plugged in:
+    Plug the board in and run `hil init` again with `--force`. It finds the board and writes
+    `lab/stations.yaml` for you: the serial number, the console port as `usb:<serial number>`
+    and the flash driver.
+
+    ```powershell
+    hil init --force --board nrf52840dk/nrf52840
+    ```
+
+    `--force` overwrites `hillab.yaml` and your smoke test, so commit them first. To find the
+    identifiers by hand instead:
 
     ```powershell
     nrfutil device list
     python -m serial.tools.list_ports -v
     ```
+
+Some boards have several serial ports: an nRF54L15 DK has two. `init` writes the first and names
+the others in a comment. If the console stays silent, try the next one.
 
 ## Name the console port
 

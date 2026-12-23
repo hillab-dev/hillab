@@ -227,7 +227,12 @@ class UhubctlPower:
     def requires(settings: dict | None = None) -> list[Requirement]:
         return [
             Requirement("access", "usb", "uhubctl"),
-            Requirement("tool", "uhubctl", "uhubctl", hint="apt install uhubctl"),
+            Requirement(
+                "tool",
+                "uhubctl",
+                "uhubctl",
+                hint="apt install uhubctl, or on a Mac brew install uhubctl",
+            ),
         ]
 
     def requirements(self) -> list[Requirement]:
@@ -318,7 +323,11 @@ class UhubctlPower:
         if res.returncode != 0 or "No compatible devices" in res.output:
             hint = ""
             if "ermission" in res.output or "No compatible devices" in res.output:
-                hint = " (needs root or a udev rule for the hub, or sudo: true with passwordless sudo for uhubctl)"
+                hint = (
+                    " (is the hub plugged in? `uhubctl` lists the hubs it can switch)"
+                    if sys.platform == "darwin"  # needs no root there, and has no udev
+                    else " (needs root or a udev rule for the hub, or sudo: true with passwordless sudo for uhubctl)"
+                )
             return [
                 (False, f"uhubctl cannot see hub {self.hub}: {res.output.strip()[-200:]}{hint}")
             ]

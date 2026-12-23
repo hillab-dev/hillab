@@ -83,8 +83,8 @@ On Windows, it needs WSL2, which is Unknown.
 
 - **Local run**, and the bench-host and agent rows.
 - Board tools and drivers: see [Linux](#linux), [macOS](#macos) and [Windows](#windows).
-- `hil init` fills the inventory in from the boards it finds on Linux only. On macOS and
-  Windows it writes a template with `usb:CHANGE-ME` values.
+- `hil init` fills the inventory in from the boards it finds, on all three systems. If it finds
+  none, it writes a template with `CHANGE-ME` values.
 
 ### A bench on your desk {#a-bench-on-your-desk}
 
@@ -116,12 +116,12 @@ On Windows, it needs WSL2, which is Unknown.
 
 ### Linux {#linux}
 
-The reference platform. Everything in the table above is Verified here. Board detection in `hil init`
-works only on Linux. Per-port power uses uhubctl.
+The reference platform. Everything in the table above is Verified here. Per-port power uses uhubctl.
 
 ### macOS {#macos}
 
-See [macOS](macos.md) for the tested setup. Flashing evidence on a board plugged into a Mac is
+See [macOS](macos.md) for the tested setup. Board detection in `hil init` is Verified with an
+ESP32-S3 DevKitC behind a VIA VL817 hub, including its hub port. Flashing evidence on a board plugged into a Mac is
 Unknown, and `lab console`, `lab flash` and `lab forward` from a Mac are Implemented. There is no
 documented service for an agent.
 
@@ -129,4 +129,4 @@ documented service for an agent.
 
 See [Windows](windows.md). A Windows PC can be an agent and a client of a coordinator on
 Linux or macOS. Verified there: `nrfutil` and J-Link on an nRF54L15 DK, and esptool through a
-CP2102N. Implemented: CMSIS-DAP, probe-rs and CH34x. Unknown: ST-Link on any system.
+CP2102N, and board detection in `hil init` with both. Implemented: CMSIS-DAP, probe-rs and CH34x. Unknown: ST-Link on any system.

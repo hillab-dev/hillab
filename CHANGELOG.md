@@ -57,8 +57,14 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   installed before 0.19.0 don't, though they are also 0.1.0. Install it again on each agent that
   uses it: upgrading `hillab` doesn't.
 
+- `hil init` finds the boards plugged in on macOS and Windows too, and names their ports
+  `usb:<serial number>`. On a Mac it also fills in the hub port that switches a board's power.
+
 ### Fixed
 
+- `hil init` writes one station for a board with several serial ports, such as an nRF5340 DK, and
+  names the other ports in a comment. It wrote a station for each port.
+- Hints about `uhubctl`, `ssh` and `uuu` no longer give Linux advice on a Mac.
 - The dashboard's page for a piece of equipment that's ready opens. It said "No such equipment".
 - The dashboard no longer logs you out when an action needs a more recent login, such as approving a
   commit an hour after you logged in. It offers to log you in again.

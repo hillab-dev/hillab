@@ -11,7 +11,8 @@ import typer
 
 from hillab.build.provenance import find_zephyr_sdk
 from hillab.cli import app
-from hillab.station.detect import Detection, board_family, detect, esp_chip, udev_rule
+from hillab.station.detect import Detection, board_family, esp_chip, find, udev_rule
+from hillab.util import hostos
 
 PLAN = """\
 schema_version: "1"
@@ -229,18 +230,18 @@ DEVICE = {
     "nrf": """\
         serial: "{serial}"            # J-Link serial number (nrfutil device list)
         flash: {{ driver: west, runner: nrfutil }}
-        console: {{ driver: serial, port: {port}, baud: 115200 }}
+        console: {{ driver: serial, port: {port}, baud: 115200 }}{more}
 """,
     # ESP32 DevKitC: flashing and the console share one UART; DTR/RTS drive the chip's reset
     # and boot pins, so the console opens with both released.
     "esp32": """\
         flash: {{ driver: esptool, port: {port}, chip: {chip} }}
-        console: {{ driver: serial, port: {port}, baud: 115200, dtr: false, rts: false }}
+        console: {{ driver: serial, port: {port}, baud: 115200, dtr: false, rts: false }}{more}
 """,
     "other": """\
         serial: "{serial}"            # probe serial number
         flash: {{ driver: west }}       # west's default runner for this board
-        console: {{ driver: serial, port: {port}, baud: 115200 }}
+        console: {{ driver: serial, port: {port}, baud: 115200 }}{more}
 """,
 }
 
@@ -264,7 +265,13 @@ def idf_chip(d: Path) -> str | None:
     return m.group(1) if m else None
 
 
-NO_POWER = '{ driver: none }     # or { driver: uhubctl, hub: "1-1", port: 2 }'
+NO_POWER = "{ driver: none }"
+if not hostos.WINDOWS:  # where uhubctl can't switch a hub
+    NO_POWER += '     # or { driver: uhubctl, hub: "1-1", port: 2 }'
+
+
+def _sysfs() -> bool:
+    return Path("/sys/class/tty").is_dir()
 
 
 def render_stations(
@@ -272,10 +279,10 @@ def render_stations(
 ) -> tuple[str, list[str]]:
     """The inventory for ``board``: one station per detected board of its family, else a
     template to fill in. Returns the text and messages for the user. ``sysfs``: whether this
-    machine has Linux's sysfs, which detection and ``/dev/serial/by-id`` need (default: look);
-    without it (macOS) the template names ports the way that works there, ``usb:<serial>``."""
+    machine has Linux's sysfs and ``/dev/serial/by-id`` (default: look); without them (macOS,
+    Windows) the template names ports the way that works there, ``usb:<serial>``."""
     if sysfs is None:
-        sysfs = Path("/sys/class/tty").is_dir()
+        sysfs = _sysfs()
     board_name = board.split("/")[0]
     family = board_family(board)
     found = [p for p in (det.ports if det else []) if p.family == family]
@@ -290,20 +297,22 @@ def render_stations(
                 serial="CHANGE-ME",
                 port="/dev/serial/by-id/CHANGE-ME" if sysfs else "usb:CHANGE-ME",
                 chip=esp_chip(board),
+                more="",
             ),
             power=NO_POWER,
         )
         if not sysfs:
             msgs.append(
-                "board detection reads Linux's sysfs, so lab/stations.yaml is a template here: "
+                "lab/stations.yaml is a template: "
                 "name each port as `usb:<the board's USB serial number>` "
                 "(`python -m serial.tools.list_ports -v` lists them)."
             )
         if det is not None:
+            ls = "ls /dev/serial/by-id/" if sysfs else "python -m serial.tools.list_ports -v"
             check = {
                 "nrf": "`nrfutil device list` should list its J-Link",
-                "esp32": "`ls /dev/serial/by-id/` should show its USB-UART",
-            }.get(family, "`ls /dev/serial/by-id/` should show its console port")
+                "esp32": f"`{ls}` should show its USB-UART",
+            }.get(family, f"`{ls}` should show its console port")
             msgs.append(
                 f"no {board_name} board found on USB: wrote a template to fill in. Is the board "
                 f"plugged in and powered? ({check}.) Then run `hillab init --force` to "
@@ -322,7 +331,10 @@ def render_stations(
             board_name=board_name,
             board=board,
             device=DEVICE[family].format(
-                serial=p.serial or "CHANGE-ME", port=p.by_id, chip=esp_chip(board)
+                serial=p.serial or "CHANGE-ME",
+                port=p.by_id if p.by_id.startswith("/") else f'"{p.by_id}"',
+                chip=esp_chip(board),
+                more=f"  # if it stays silent, try {' or '.join(p.others)}" if p.others else "",
             ),
             power=power,
         )
@@ -330,6 +342,11 @@ def render_stations(
         msgs.append(
             f"found {board_name}-{chr(ord('a') + i)}: {p.product or p.vendor} {p.serial or ''} ({where})"
         )
+        if p.others:
+            msgs.append(
+                f"note: it has {len(p.others) + 1} serial ports. The inventory uses {p.by_id}; if "
+                f"the console stays silent, try {' or '.join(p.others)}"
+            )
     return STATIONS_HEAD.format(how=how) + body, msgs
 
 
@@ -364,7 +381,7 @@ def init(
         bool,
         typer.Option(
             "--detect/--no-detect",
-            help="Fill lab/stations.yaml from the boards connected now (Linux).",
+            help="Fill lab/stations.yaml from the boards connected now.",
         ),
     ] = True,
 ) -> None:
@@ -402,7 +419,7 @@ def init(
         _write(root, {root / "hillab.yaml": plan, smoke: SMOKE}, force)
         typer.echo("next: `hillab check`, then `hillab run`")
         return
-    det = detect() if detect_boards and Path("/sys/class/tty").is_dir() else None
+    det = find() if detect_boards else None
     stations, found_msgs = render_stations(board, det)
     files = {
         root / "hillab.yaml": PLAN.format(
@@ -445,8 +462,9 @@ def _write_and_report(
             ports = ", ".join(f"{h} port {p}" for h, p in det.ports_off)
             typer.echo(
                 f"note: hub ports switched off ({ports}); boards on them aren't visible. "
-                "Switch them on (`uhubctl -a on -l <hub> -p <port>`, or write 0 to the port's "
-                "sysfs 'disable' file) and run init again with --force."
+                "Switch them on (`uhubctl -a on -l <hub> -p <port>`"
+                + (", or write 0 to the port's sysfs 'disable' file" if _sysfs() else "")
+                + ") and run init again with --force."
             )
         if det.unwritable_disable:
             typer.echo(
@@ -513,7 +531,7 @@ def _init_esp_idf(
             typer.echo(f"note: {install_hint(chip)}")
         typer.echo("next: `hillab check`, then `hillab run`")
         return
-    det = detect() if detect_boards and Path("/sys/class/tty").is_dir() else None
+    det = find() if detect_boards else None
     stations, found_msgs = render_stations(board, det)
     files[root / "lab" / "stations.yaml"] = stations
     _write_and_report(root, files, force, found_msgs, det)
