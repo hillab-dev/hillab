@@ -102,6 +102,7 @@ h3 { font: var(--text-title); font-stretch: var(--display-stretch); margin: 0 0 
 .part { padding-top: clamp(64px, 9vw, 112px); }
 .intro { font-size: 17px; line-height: 1.6; }
 .proof { font-size: 17px; line-height: 1.6; margin: var(--space-xl) 0 0; }
+.proof + .proof { margin-top: var(--space-md); }
 
 /* Platform tabs. Without the script the tab row stays hidden and every platform is shown. */
 .tabs { display: flex; margin-top: var(--space-xl); border-bottom: var(--outline) solid var(--ink); }

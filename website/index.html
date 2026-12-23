@@ -66,6 +66,14 @@
   </div>
 </section>
 
+<section class="part" aria-labelledby="why">
+  <div class="wrap">
+    <h2 id="why">Real boards fail for silly&nbsp;reasons</h2>
+    <p class="intro">Cables work loose. USB hubs hang. A debug probe stops answering. The test fails, and nothing is wrong with your code.</p>
+    <p class="intro">After a few of those, people re-run red tests until they go green. Then a real bug shows up, and it gets re-run too. Hardware tests are only useful if you can believe a&nbsp;failure.</p>
+  </div>
+</section>
+
 <section class="part" aria-labelledby="how">
   <div class="wrap">
     <h2 id="how">How it tells them&nbsp;apart</h2>
@@ -97,6 +105,7 @@
         <div><dt>The known-good image won’t run either</dt><dd><span class="tag t-broken"><svg class="g" aria-hidden="true"><use href="#g-broken"/></svg>broken</span></dd></div>
       </dl>
     </section>
+    <p class="proof">A board that keeps failing is <b>quarantined</b>: it gets no more tests until it’s fixed. A test that passes and fails on the same code is marked <b>flaky</b>, and bench trouble never counts towards that. <a href="docs/flaky-tests/">Flaky tests</a></p>
     <p class="proof">We cut power, pulled cables and dropped the network mid-test on our own bench. Every one came back <code>broken</code>. A wire that garbles data can still pass for a bug, so check the console log in the report. <a href="docs/concepts/">More on how it works</a></p>
   </div>
 </section>
