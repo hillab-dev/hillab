@@ -223,6 +223,16 @@ driver knows the USB-serial bridges on ESP32 boards, and the west driver knows t
 nRF DKs. A driver package can add its own devices (see
 [Writing drivers](writing-drivers.md#usb-devices)).
 
+USB IDs don't say which model a board is, so check what `init` wrote. All J-Links look alike on USB,
+whoever made the board. If SEGGER's `JLinkExe` is installed, `init` asks it for their names: it uses
+the ones on Nordic boards and leaves out the ones on other makers' boards. When it can't tell
+several J-Links apart, it lists them and leaves them out. Pick a board yourself with `--serial`,
+which also works for a board `init` doesn't recognize, as long as it has a serial port:
+
+```sh
+hil init --force --board nrf9160dk/nrf9160 --serial 960000002
+```
+
 To find the identifiers by hand:
 
 ```sh

@@ -11,7 +11,15 @@ import typer
 
 from hillab.build.provenance import find_zephyr_sdk
 from hillab.cli import app
-from hillab.station.detect import Detection, board_family, esp_chip, find, udev_rule
+from hillab.station.detect import (
+    DetectedPort,
+    Detection,
+    board_family,
+    esp_chip,
+    find,
+    on_nordic_board,
+    udev_rule,
+)
 from hillab.util import hostos
 
 PLAN = """\
@@ -274,8 +282,58 @@ def _sysfs() -> bool:
     return Path("/sys/class/tty").is_dir()
 
 
+def choose_boards(
+    board: str, det: Detection, serials: list[str] | None = None
+) -> tuple[list[DetectedPort], list[str]]:
+    """The detected boards that are ``board``, as far as USB can say, and messages about the
+    rest. ``serials``: the ones the user picked, whatever they look like."""
+    name = board.split("/")[0]
+
+    def plain(serial: str | None) -> str:
+        return (serial or "").lstrip("0").lower()
+
+    if serials:
+        wanted = [plain(s) for s in serials]
+        missing = [s for s in serials if plain(s) not in {plain(p.serial) for p in det.ports}]
+        if missing:
+            have = ", ".join(p.serial for p in det.ports if p.serial) or "none"
+            raise typer.BadParameter(
+                f"no USB device with serial number {', '.join(missing)} (found: {have})",
+                param_hint="--serial",
+            )
+        return [p for p in det.ports if plain(p.serial) in wanted], []
+    family = board_family(board)
+    found = [p for p in det.ports if p.family == family]
+    if family != "nrf":
+        return found, []
+
+    def what(p: DetectedPort) -> str:
+        return f"{p.serial} ({p.probe or p.product or 'J-Link'})"
+
+    msgs = []
+    for p in found:
+        if on_nordic_board(p) is False:
+            msgs.append(
+                f"note: left out {what(p)}: it's on another maker's board. If it is wired to a "
+                f"{name}, add `--serial {p.serial}`"
+            )
+    left = [p for p in found if on_nordic_board(p) is not False]
+    unsure = [p for p in left if on_nordic_board(p) is None]
+    if len(left) > 1 and unsure:
+        msgs.append(
+            f"can't tell which of these is a {name}: {', '.join(what(p) for p in unsure)}. Run "
+            "`hillab init --force --serial <serial number>` with the right one (repeat --serial "
+            "for more)"
+        )
+        left = [p for p in left if p not in unsure]
+    return left, msgs
+
+
 def render_stations(
-    board: str, det: Detection | None, sysfs: bool | None = None
+    board: str,
+    det: Detection | None,
+    sysfs: bool | None = None,
+    serials: list[str] | None = None,
 ) -> tuple[str, list[str]]:
     """The inventory for ``board``: one station per detected board of its family, else a
     template to fill in. Returns the text and messages for the user. ``sysfs``: whether this
@@ -285,8 +343,7 @@ def render_stations(
         sysfs = _sysfs()
     board_name = board.split("/")[0]
     family = board_family(board)
-    found = [p for p in (det.ports if det else []) if p.family == family]
-    msgs: list[str] = []
+    found, msgs = choose_boards(board, det, serials) if det else ([], [])
     if not found:
         how = "Fill in the CHANGE-ME values (https://hillab.run/docs/bench-guide/#find-the-identifiers)."
         body = STATION.format(
@@ -307,7 +364,7 @@ def render_stations(
                 "name each port as `usb:<the board's USB serial number>` "
                 "(`python -m serial.tools.list_ports -v` lists them)."
             )
-        if det is not None:
+        if det is not None and not msgs:  # else they say what was found instead
             ls = "ls /dev/serial/by-id/" if sysfs else "python -m serial.tools.list_ports -v"
             check = {
                 "nrf": "`nrfutil device list` should list its J-Link",
@@ -340,13 +397,19 @@ def render_stations(
         )
         where = f"hub {p.hub} port {p.hub_port}" if switchable else "no switchable hub port"
         msgs.append(
-            f"found {board_name}-{chr(ord('a') + i)}: {p.product or p.vendor} {p.serial or ''} ({where})"
+            f"found {board_name}-{chr(ord('a') + i)}: {p.probe or p.product or p.vendor} "
+            f"{p.serial or ''} ({where})"
         )
         if p.others:
             msgs.append(
                 f"note: it has {len(p.others) + 1} serial ports. The inventory uses {p.by_id}; if "
                 f"the console stays silent, try {' or '.join(p.others)}"
             )
+    if len(found) > 1 and not serials:
+        msgs.append(
+            f"note: USB doesn't say which model a board is. Check that all {len(found)} are "
+            f"{board_name}s; `--serial <serial number>` picks one"
+        )
     return STATIONS_HEAD.format(how=how) + body, msgs
 
 
@@ -384,17 +447,30 @@ def init(
             help="Fill lab/stations.yaml from the boards connected now.",
         ),
     ] = True,
+    serial: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--serial",
+            help="Use the connected board with this USB serial number, when several are plugged "
+            "in or `init` doesn't recognize it. Repeatable.",
+        ),
+    ] = None,
 ) -> None:
     """Scaffold hillab.yaml, a sample test and a lab inventory template, for a Zephyr or an
     ESP-IDF project."""
     root = path.resolve()
+    if serial and (emulated or not detect_boards):
+        raise typer.BadParameter(
+            "it picks a connected board: leave out --emulated and --no-detect",
+            param_hint="--serial",
+        )
     if emulated and board:
         raise typer.BadParameter(
             "it writes a plan with no board in it: leave out --board", param_hint="--emulated"
         )
     idf_source = next((c for c in (source or ".", "app") if is_idf_project(root / c)), None)
     if idf_source is not None and (source is None or source == idf_source):
-        _init_esp_idf(root, idf_source, board, chip, force, detect_boards, emulated)
+        _init_esp_idf(root, idf_source, board, chip, force, detect_boards, emulated, serial)
         return
     if emulated and chip:
         raise typer.BadParameter(
@@ -420,7 +496,7 @@ def init(
         typer.echo("next: `hillab check`, then `hillab run`")
         return
     det = find() if detect_boards else None
-    stations, found_msgs = render_stations(board, det)
+    stations, found_msgs = render_stations(board, det, serials=serial)
     files = {
         root / "hillab.yaml": PLAN.format(
             name=name,
@@ -484,6 +560,7 @@ def _init_esp_idf(
     force: bool,
     detect_boards: bool,
     emulated: bool,
+    serial: list[str] | None = None,
 ) -> None:
     from hillab.build.systems import idf_path, idf_version
     from hillab.station.providers.esp_qemu import CHIPS, find_qemu, install_hint
@@ -532,6 +609,6 @@ def _init_esp_idf(
         typer.echo("next: `hillab check`, then `hillab run`")
         return
     det = find() if detect_boards else None
-    stations, found_msgs = render_stations(board, det)
+    stations, found_msgs = render_stations(board, det, serials=serial)
     files[root / "lab" / "stations.yaml"] = stations
     _write_and_report(root, files, force, found_msgs, det)

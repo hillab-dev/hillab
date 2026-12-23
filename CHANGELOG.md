@@ -60,8 +60,12 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - `hil init` finds the boards plugged in on macOS and Windows too, and names their ports
   `usb:<serial number>`. On a Mac it also fills in the hub port that switches a board's power.
 
+- `hil init --serial <serial number>` picks which connected board to use.
+
 ### Fixed
 
+- `hil init` no longer takes every J-Link for a Nordic board: it leaves out those on other makers'
+  boards, and asks when it can't tell several apart.
 - Flashing with `west` from a build directory works with Zephyr 4.5, which removed the option HIL Lab
   passed so that `west` doesn't build again.
 - The `west` driver's `jlink` runner can reset, erase and write a canary to any chip, on a host without

@@ -21,6 +21,9 @@ from typing import TYPE_CHECKING
 
 from hillab.station import ports
 from hillab.util import hostos
+from hillab.util.tools import which
+
+SEGGER = "1366"
 
 if TYPE_CHECKING:
     from hillab.station.drivers.registry import UsbId
@@ -37,6 +40,7 @@ class DetectedPort:
     product_id: str = ""
     driver: str | None = None  # the driver that recognized it, ``slot.name``
     others: list[str] = field(default_factory=list)  # the same board's further serial ports
+    probe: str | None = None  # a J-Link's own name for itself, where J-Link's tool is installed
 
     @property
     def hub(self) -> str | None:
@@ -109,7 +113,9 @@ def parse_uhubctl(output: str) -> tuple[dict[str, str], list[tuple[str, str]]]:
 
 def find() -> Detection:
     """The boards connected to this machine, whatever it runs."""
-    return detect() if Path("/sys/class/tty").is_dir() else detect_listed()
+    det = detect() if Path("/sys/class/tty").is_dir() else detect_listed()
+    name_jlinks(det)
+    return det
 
 
 # What a ``usb:`` spec can hold and a YAML string needs no escape for
@@ -238,6 +244,57 @@ def detect(
             if disable.exists() and not os.access(disable, os.W_OK):
                 det.unwritable_disable[p.hub] = det.switchable_hubs[p.hub]
     return det
+
+
+def parse_jlinks(output: str) -> dict[str, str]:
+    """{serial number without leading zeros: name} from J-Link Commander's ``ShowEmuList``."""
+    return {
+        m.group(1): m.group(2).strip()
+        for m in re.finditer(r"Serial number: 0*(\d+), ProductName: ([^,\n]+)", output)
+    }
+
+
+def _run_jlink_list() -> str:
+    """Lists the probes without opening them, so one that's in use is left in peace."""
+    exe = which("JLinkExe")
+    if exe is None:
+        return ""
+    try:
+        return subprocess.run(
+            [exe, "-NoGui", "1"],
+            input="ShowEmuList USB\nexit\n",
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=15,
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def name_jlinks(det: Detection, output: str | None = None) -> None:
+    """Fill in ``probe`` for the J-Links found. They all have SEGGER's USB vendor id, whoever's
+    board they're on; the name tells ("J-Link OB-K22-NordicSemi", "J-Link MCU-Link")."""
+    jlinks = [p for p in det.ports if p.vendor.lower() == SEGGER and p.serial]
+    if not jlinks:
+        return
+    names = parse_jlinks(_run_jlink_list() if output is None else output)
+    for p in jlinks:
+        p.probe = names.get((p.serial or "").lstrip("0"))
+
+
+# On-board J-Links ("OB"), and other makers' probes that run J-Link firmware
+_ON_BOARD = re.compile(r"\bOB\b|MCU-Link|LPC-?Link|OpenSDA|ST-?LINK|XMC", re.I)
+
+
+def on_nordic_board(p: DetectedPort) -> bool | None:
+    """Whether a J-Link is part of a Nordic board; None when nothing says (a stand-alone J-Link,
+    or J-Link's tool isn't installed)."""
+    if p.vendor.lower() != SEGGER or p.probe is None:
+        return None
+    if "nordic" in p.probe.lower():
+        return True
+    return False if _ON_BOARD.search(p.probe) else None
 
 
 def _run_uhubctl() -> str | None:
