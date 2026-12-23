@@ -62,6 +62,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ### Fixed
 
+- Flashing with `west` from a build directory works with Zephyr 4.5, which removed the option HIL Lab
+  passed so that `west` doesn't build again.
+- The `west` driver's `jlink` runner can reset, erase and write a canary to any chip, on a host without
+  `nrfjprog`: set `device` to J-Link's name for the chip. `hil lab check` says when it's missing.
 - `hil init` writes one station for a board with several serial ports, such as an nRF5340 DK, and
   names the other ports in a comment. It wrote a station for each port.
 - Hints about `uhubctl`, `ssh` and `uuu` no longer give Linux advice on a Mac.

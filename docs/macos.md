@@ -40,6 +40,10 @@ only. HIL Lab finds `qemu-system-*` on `PATH`. ESP-IDF tests need
 SEGGER J-Link and `nrfutil` have macOS (arm64) builds. `nrfjprog`, which Nordic has deprecated,
 doesn't; use `nrfutil`. `esptool` and `pyocd` are Python and work on macOS.
 
+To flash with J-Link and no `nrfutil`, use `{ driver: west, runner: jlink, device: nRF9160_xxAA }`,
+with J-Link's name for your chip as the [`device`](inventory-format.md#west). SEGGER's software may
+update the firmware of an older on-board J-Link the first time it connects.
+
 ## A Mac as a bench host
 
 ### Console ports

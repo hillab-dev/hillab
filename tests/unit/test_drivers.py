@@ -205,6 +205,7 @@ def test_uhubctl_keeps_a_port_off_for_off_time_whoever_switched_it_off(monkeypat
 
 def test_west_flash_with_build_dir(tmp_path, monkeypatch):
     monkeypatch.setattr("hillab.station.drivers.west.which", lambda name: f"/bin/{name}")
+    monkeypatch.delenv("ZEPHYR_BASE", raising=False)
     rec = Recorder()
     hexf = tmp_path / "zephyr.hex"
     image = FlashImage("sha256:x", {"zephyr/zephyr.hex": hexf}, build_dir=tmp_path)
@@ -214,7 +215,7 @@ def test_west_flash_with_build_dir(tmp_path, monkeypatch):
         "flash",
         "-d",
         str(tmp_path),
-        "--skip-rebuild",
+        "--no-rebuild",
         "-r",
         "nrfutil",
         "--dev-id",
@@ -222,6 +223,50 @@ def test_west_flash_with_build_dir(tmp_path, monkeypatch):
         "--hex-file",
         str(hexf),
     ]
+
+
+@pytest.mark.parametrize("option", ["--skip-rebuild", "--no-rebuild"])
+def test_west_flash_never_rebuilds_whatever_the_zephyr(tmp_path, option):
+    """Zephyr 4.5 dropped ``--skip-rebuild``, and west then built again, in a directory that had
+    moved: found flashing an nRF9160 DK."""
+    from hillab.station.drivers.west import no_rebuild
+
+    script = tmp_path / "zephyr" / "scripts" / "west_commands" / "run_common.py"
+    script.parent.mkdir(parents=True)
+    # 4.3 and 4.4 take both; the old spelling is there as long as the script names it
+    names = "'--skip-rebuild'" if option == "--skip-rebuild" else "'--rebuild'"
+    script.write_text(f"group.add_argument({names})\n", encoding="utf-8")
+    build = tmp_path / "build"
+    build.mkdir()
+    (build / "CMakeCache.txt").write_text(
+        f"BOARD:STRING=x\nZEPHYR_BASE:PATH={(tmp_path / 'zephyr').as_posix()}\n", encoding="utf-8"
+    )
+    assert no_rebuild(build) == option
+
+
+def test_west_jlink_with_a_device_needs_no_nrfjprog(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "hillab.station.drivers.west.which", lambda n: None if n == "nrfjprog" else f"/bin/{n}"
+    )
+    scripts = []
+
+    def run(argv, timeout):
+        scripts.append((argv, Path(argv[-1]).read_text(encoding="utf-8")))
+        return ExecResult(0, "")
+
+    drv = WestFlash(runner="jlink", serial="000960", device="nRF9160_xxAA", exec_=run)
+    drv.reset()
+    drv.flash(FlashImage.from_file(tmp_path / "canary.hex"))
+    drv.erase()
+    argv, script = scripts[0]
+    assert argv[argv.index("-USB") + 1] == "960"
+    assert argv[argv.index("-device") + 1] == "nRF9160_xxAA"
+    assert script.split() == ["r", "g", "exit"]
+    assert "canary.hex" in scripts[1][1] and scripts[2][1].split() == ["erase", "exit"]
+    assert all(ok for ok, _ in drv.self_check())
+    # without the chip's name only nrfjprog could, and lab check says so
+    bad = [m for ok, m in WestFlash(runner="jlink", serial="1").self_check() if not ok]
+    assert len(bad) == 1 and "`device`" in bad[0]
 
 
 def test_west_flash_direct_without_build_dir(tmp_path):

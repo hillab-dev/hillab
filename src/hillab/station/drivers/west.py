@@ -7,7 +7,10 @@ tool directly.
 
 from __future__ import annotations
 
+import os
 import re
+import tempfile
+from pathlib import Path
 from typing import Any
 
 from hillab.placement import Requirement
@@ -39,6 +42,21 @@ RUNNER_TOOLS = {
 }
 
 
+def no_rebuild(build_dir: Path) -> str:
+    """``west flash``'s option not to build again, as the build's Zephyr spells it: 4.3 added
+    ``--no-rebuild``, and 4.5 dropped ``--skip-rebuild``. A rebuild would fail here (the build
+    directory has moved) or flash something other than the hashed bytes."""
+    try:
+        cache = (build_dir / "CMakeCache.txt").read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"^ZEPHYR_BASE:\w+=(.+)$", cache, re.M)
+        base = m.group(1).strip() if m else os.environ["ZEPHYR_BASE"]
+        script = Path(base) / "scripts" / "west_commands" / "run_common.py"
+        old = "--skip-rebuild" in script.read_text(encoding="utf-8", errors="replace")
+    except (OSError, KeyError):
+        return "--no-rebuild"
+    return "--skip-rebuild" if old else "--no-rebuild"
+
+
 class WestFlash(ToolFlash):
     name = "west"
     slot = "flash"
@@ -53,24 +71,29 @@ class WestFlash(ToolFlash):
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
         extra_args: list[str] | None = None,
+        device: str | None = None,
     ):
         super().__init__(actions, exec_)
         self.runner = runner
         self.serial = serial
         self.extra_args = list(extra_args or [])
+        self.device = device  # J-Link's name for the chip (runner jlink)
 
     def flash(self, image: FlashImage) -> None:
         hex_file = image.pick(".hex")
-        has_build_dir = image.build_dir is not None and image.build_dir.exists()
         # west needs the build directory; without west (an agent's host, typically) the runner's
         # own tool programs the .hex, as it does when there's no build directory
-        if has_build_dir and (hex_file is None or which("west") is not None):
+        if (
+            image.build_dir is not None
+            and image.build_dir.exists()
+            and (hex_file is None or which("west") is not None)
+        ):
             argv = [
                 tool("west"),
                 "flash",
                 "-d",
                 str(image.build_dir),
-                "--skip-rebuild",
+                no_rebuild(image.build_dir),
                 "-r",
                 self.runner,
             ]
@@ -83,7 +106,28 @@ class WestFlash(ToolFlash):
             return
         if hex_file is None:
             raise DriverError("no .hex file to flash and no build directory", code="flash_failed")
+        if self._commander:
+            # loadfile erases the sectors it writes and verifies them
+            self._jlink("flash", [f'loadfile "{hex_file}"', "r", "g"], "flash_failed")
+            return
         self.run("flash", self._direct_program(str(hex_file)), "flash_failed")
+
+    @property
+    def _commander(self) -> bool:
+        """Whether SEGGER's J-Link Commander does what ``west flash`` doesn't. It handles any
+        chip it's told the name of; without one, nrfjprog does it, for Nordic's chips only."""
+        return self.runner == "jlink" and self.device is not None
+
+    def _jlink(self, action: str, commands: list[str], code: str, timeout: float | None = None):
+        with tempfile.TemporaryDirectory(prefix="hillab-jlink-") as d:
+            script = Path(d) / "commands.jlink"
+            script.write_text("\n".join([*commands, "exit"]) + "\n", encoding="utf-8")
+            argv = [tool("JLinkExe"), "-NoGui", "1", "-ExitOnError", "1"]
+            if self.serial:
+                argv += ["-USB", self.serial.lstrip("0")]
+            argv += ["-device", str(self.device), "-if", "SWD", "-speed", "4000"]
+            argv += ["-AutoConnect", "1", "-CommandFile", str(script)]
+            self.run(action, argv, code, timeout=timeout)
 
     def _direct_program(self, hex_file: str) -> list[str]:
         if self.runner == "nrfutil":
@@ -107,6 +151,9 @@ class WestFlash(ToolFlash):
         raise NotSupported(f"west runner {self.runner!r} needs a build directory to flash")
 
     def erase(self) -> None:
+        if self._commander:
+            self._jlink("erase", ["erase"], "erase_failed")
+            return
         if self.runner == "nrfutil":
             argv = ["nrfutil", "device", "erase", "--all"] + (
                 ["--serial-number", self.serial] if self.serial else []
@@ -120,6 +167,9 @@ class WestFlash(ToolFlash):
         self.run("erase", argv, "erase_failed")
 
     def reset(self) -> None:
+        if self._commander:
+            self._jlink("reset", ["r", "g"], "reset_failed", timeout=30)
+            return
         if self.runner == "nrfutil":
             argv = ["nrfutil", "device", "reset"] + (
                 ["--serial-number", self.serial] if self.serial else []
@@ -189,6 +239,14 @@ class WestFlash(ToolFlash):
         tool = RUNNER_TOOLS.get(self.runner)
         if tool:
             checks.append((which(tool) is not None, f"{tool} on PATH (runner {self.runner})"))
+        if self.runner == "jlink" and not self.device and which("nrfjprog") is None:
+            checks.append(
+                (
+                    False,
+                    "can't reset the board: set the flash driver's `device` to J-Link's name for "
+                    "the chip, such as nRF9160_xxAA",
+                )
+            )
         if not self.serial:
             checks.append(
                 (False, "no probe 'serial' set on the device; flashing may pick the wrong board")
