@@ -15,7 +15,7 @@ your `auth.public_url` followed by `/ui`. The dashboard is never served on the l
 Log in in one of two ways:
 
 - With your login, when the coordinator has logins set up. The page offers "Log in" and uses
-  the session cookie.
+  the session cookie. You come back to the page you opened.
 - With an API token pasted into the page. The page keeps it in the tab's `sessionStorage`, so
   closing the tab forgets it. To make a token for yourself, run `hil token create` (`hil` is an
   alias for `hillab`) on the coordinator, for example

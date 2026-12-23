@@ -60,6 +60,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   commit an hour after you logged in. It offers to log you in again.
 - "Log out" on the dashboard ends your login session. It only cleared the page, so a reload logged
   you back in.
+- Logging in from the dashboard returns to the page you opened. It always went to the Lab page.
+- The dashboard says when a pasted token wasn't accepted, and how to make a new one. It said "You're
+  no longer logged in."
 
 ## 0.19.0 (first runs without a board, shared equipment, a new report)
 
