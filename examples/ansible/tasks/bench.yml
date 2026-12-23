@@ -1,0 +1,116 @@
+# Everything a bench host needs that isn't specific to one kind of board.
+- name: Install packages
+  become: true
+  ansible.builtin.apt:
+    name: [pipx, uhubctl]
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Let the agent's user open serial ports
+  become: true
+  ansible.builtin.user:
+    name: "{{ ansible_facts['user_id'] }}"
+    groups: dialout
+    append: true
+  register: hillab_groups
+
+# The agent runs under the user's systemd manager, which keeps the groups it started with. It may
+# have started already, when Ansible logged in, and it outlives a logout.
+- name: Restart the user's systemd manager, so services get the new group
+  become: true
+  ansible.builtin.systemd_service:
+    name: "user@{{ ansible_facts['user_uid'] }}"
+    state: restarted
+  when: hillab_groups is changed
+
+- name: Install udev rules
+  become: true
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /etc/udev/rules.d/
+    mode: "0644"
+  loop: "{{ hillab_udev_rules | default([]) }}"
+  register: hillab_udev
+
+- name: Load the udev rules
+  become: true
+  ansible.builtin.shell: udevadm control --reload && udevadm trigger
+  when: hillab_udev is changed
+  changed_when: true
+
+- name: Look for ModemManager
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/ModemManager.service
+  register: hillab_modemmanager
+
+- name: Stop ModemManager from opening boards' consoles
+  become: true
+  ansible.builtin.systemd_service:
+    name: ModemManager
+    enabled: false
+    state: stopped
+  when: hillab_modemmanager.stat.exists
+
+- name: Read the installed HIL Lab version
+  ansible.builtin.command: "{{ ansible_facts['user_dir'] }}/.local/bin/hillab --version"
+  register: hillab_installed
+  changed_when: false
+  failed_when: false
+
+- name: Install HIL Lab
+  ansible.builtin.command:
+    argv: [pipx, install, --force, "hillab[hardware]=={{ hillab_version }}"]
+  when: hillab_installed.stdout | default('') | split | last | default('') != hillab_version
+  register: hillab_install
+  changed_when: true
+
+- name: Create the agent's directories
+  ansible.builtin.file:
+    path: "{{ ansible_facts['user_dir'] }}/{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: .config/hillab, mode: "0700" }
+    - { path: .config/systemd/user, mode: "0755" }
+    - { path: bench/lab, mode: "0755" }
+
+- name: Copy the station files
+  ansible.builtin.copy:
+    src: "{{ hillab_lab_dir }}/"
+    dest: "{{ ansible_facts['user_dir'] }}/bench/lab/"
+    mode: "0644"
+    directory_mode: "0755"
+  register: hillab_stations
+
+- name: Write the agent's settings and token
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/templates/agent.env.j2"
+    dest: "{{ ansible_facts['user_dir'] }}/.config/hillab/agent.env"
+    mode: "0600"
+  no_log: true
+  register: hillab_env
+
+- name: Install the service file
+  ansible.builtin.copy:
+    src: "{{ hillab_unit | default(playbook_dir ~ '/../../deploy/agent/systemd/hillab@.service') }}"
+    dest: "{{ ansible_facts['user_dir'] }}/.config/systemd/user/hillab@.service"
+    mode: "0644"
+  register: hillab_service
+
+- name: Start the user's services at boot, without a login
+  become: true
+  ansible.builtin.command:
+    argv: [loginctl, enable-linger, "{{ ansible_facts['user_id'] }}"]
+    creates: "/var/lib/systemd/linger/{{ ansible_facts['user_id'] }}"
+
+- name: Start the agent, or restart it if something it uses changed
+  ansible.builtin.systemd_service:
+    name: hillab@agent
+    scope: user
+    daemon_reload: true
+    enabled: true
+    state: >-
+      {{ 'restarted' if (hillab_install is changed or hillab_stations is changed or
+         hillab_env is changed or hillab_service is changed) else 'started' }}
+  environment:
+    XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] }}"
