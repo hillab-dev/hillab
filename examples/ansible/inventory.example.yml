@@ -1,0 +1,25 @@
+# Copy this to inventory.yml and change it for your lab.
+all:
+  children:
+    bench:
+      hosts:
+        bench1:
+          ansible_host: 192.0.2.11
+          ansible_user: hil
+          # The station files for this host: a directory beside the playbooks, copied to the host
+          hillab_lab_dir: lab/bench1
+      vars:
+        hillab_version: "0.19.0"                   # the same version as the coordinator
+        hillab_coordinator_url: http://192.0.2.10:8470
+        # An agent-scope token for each host: `hil token create bench1 --scope agent`.
+        # Keep them in a file encrypted with ansible-vault, keyed by host name.
+        hillab_agent_token: "{{ vault_hillab_agent_tokens[inventory_hostname] }}"
+    coordinator:
+      hosts:
+        ci-host:
+          ansible_host: 192.0.2.10
+          ansible_user: hil
+      vars:
+        # How to run hil there. With the system unit from the docs:
+        hillab_command: hillab-admin
+        # With the container image: docker exec hillab hil

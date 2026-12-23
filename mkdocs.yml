@@ -79,6 +79,7 @@ nav:
       - Windows: windows.md
   - Managing hosts:
       - Hosts and the host network: hosts.md
+      - Ansible: ansible.md
       - Tailscale: tailscale.md
   - Extend HIL Lab:
       - Extending HIL Lab: extending.md

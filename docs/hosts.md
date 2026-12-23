@@ -8,15 +8,15 @@ them reach each other is up to you, with whatever tools you already use.
 
 | Choice | What it covers | Ways to do it |
 | --- | --- | --- |
-| **Host management** | The operating system, packages, udev rules, HIL Lab itself and the services that run it | By hand, or with a tool such as Ansible or Balena |
+| **Host management** | The operating system, packages, udev rules, HIL Lab itself and the services that run it | By hand, or with a tool such as [Ansible](ansible.md) or Balena |
 | **Host network** | How the coordinator, bench hosts, workers, laptops and CI reach each other | A LAN or VLAN, a reverse proxy with a public name, or an overlay network such as [Tailscale](tailscale.md) or NetBird |
 
 The two are independent: you can use Ansible on a plain LAN, or Tailscale on machines you set up
 by hand. One machine with its boards plugged in needs neither.
 
 HIL Lab doesn't call any of these tools, so they aren't [extensions](extending.md), and there's
-nothing to name in `config.yaml`. Only Tailscale has been used with HIL Lab so far. Ansible,
-Balena and NetBird are untested.
+nothing to name in `config.yaml`. Tailscale and Ansible have been tested with HIL Lab, as far as
+their pages say. Balena and NetBird are untested.
 
 ## The host network and test networks
 
@@ -84,14 +84,15 @@ scheduling first:
 1. Run `hil lab drain <station>` for each station on the host. A busy station finishes its job
    first.
 2. When `hil lab list` shows them all `drained`, patch or reboot the host.
-3. When `hil status` shows the agent again, run `hil lab undrain <station>` for each one.
-4. If you changed flash tools, drivers or the kernel, run `hil lab requalify <station>` too, so a
-   canary checks each board.
+3. When `hil status` shows the agent again, run `hil lab requalify <station>` for each one. The
+   station goes back to `ready` only if its canary passes, so a board that didn't survive the
+   update gets no jobs. (`hil lab undrain` puts a station back without a check.)
 
-These are ordinary commands, so a script or a playbook can run them, on the coordinator's host
-or through the [API](api.md).
+[The Ansible playbook for this](ansible.md#update-a-host-thats-in-use) does the same steps, one
+host at a time.
 
 ## Next
 
-[Tailscale](tailscale.md) sets up a private host network. [Security](security.md) covers who is
+[Ansible](ansible.md) sets up and updates bench hosts. [Tailscale](tailscale.md) sets up a private
+host network. [Security](security.md) covers who is
 trusted with what.

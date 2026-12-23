@@ -1,0 +1,91 @@
+# Update a bench host that is in use: drain its stations, update it, reboot it if it needs to, then
+# put each station back once its canary passes. One host at a time, so the rest of the lab keeps
+# working.
+#
+#   ansible-playbook -i inventory.yml maintain.yml --ask-become-pass --ask-vault-pass
+#
+# Stations somebody else had already drained stay drained. If a step fails, the play stops and
+# this host's stations stay drained: fix the host, then run `hil lab requalify <station>` for each.
+- name: Update bench hosts
+  hosts: bench
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    hillab_on: "{{ groups['coordinator'][0] }}"
+    hillab_cli: "{{ hostvars[hillab_on]['hillab_command'] }}"
+    hillab_drain_minutes: 60       # how long a running job may take to finish
+  tasks:
+    - name: Ask the coordinator for this host's stations
+      ansible.builtin.command: "{{ hillab_cli }} status --json"
+      delegate_to: "{{ hillab_on }}"
+      register: hillab_status
+      changed_when: false
+
+    - name: Check that the coordinator knows this host
+      ansible.builtin.assert:
+        that: inventory_hostname in (hillab_status.stdout | from_json).data.agents
+        fail_msg: No agent called {{ inventory_hostname }}. Set the host up with bench.yml first.
+
+    - name: List the stations to drain
+      ansible.builtin.set_fact:
+        hillab_drain: >-
+          {{ status.agents[inventory_hostname].stations
+             | reject('in', status.stations | dict2items
+                      | selectattr('value.state', 'equalto', 'drained') | map(attribute='key'))
+             | list }}
+      vars:
+        status: "{{ (hillab_status.stdout | from_json).data }}"
+
+    - name: Drain the stations
+      ansible.builtin.command: "{{ hillab_cli }} lab drain {{ item }} --reason 'updating {{ inventory_hostname }}'"
+      delegate_to: "{{ hillab_on }}"
+      loop: "{{ hillab_drain }}"
+      changed_when: true
+
+    - name: Wait for running jobs to finish
+      ansible.builtin.command: "{{ hillab_cli }} status --json"
+      delegate_to: "{{ hillab_on }}"
+      register: hillab_drained
+      changed_when: false
+      until: >-
+        (hillab_drained.stdout | from_json).data.stations | dict2items
+        | selectattr('key', 'in', hillab_drain)
+        | rejectattr('value.state', 'equalto', 'drained') | list | length == 0
+      delay: 10
+      retries: "{{ hillab_drain_minutes * 6 }}"
+
+    - name: Update the system's packages
+      become: true
+      ansible.builtin.apt:
+        upgrade: dist
+        update_cache: true
+
+    - name: Update HIL Lab and the host's settings
+      ansible.builtin.include_tasks: tasks/bench.yml
+
+    - name: See if the host needs a reboot
+      ansible.builtin.stat:
+        path: /run/reboot-required
+      register: hillab_reboot_needed
+
+    - name: Reboot
+      become: true
+      ansible.builtin.reboot:
+      when: hillab_reboot_needed.stat.exists or hillab_reboot | default(false) | bool
+
+    - name: Wait for the agent to come back
+      ansible.builtin.command: "{{ hillab_cli }} status --json"
+      delegate_to: "{{ hillab_on }}"
+      register: hillab_back
+      changed_when: false
+      until: agent.link == 'ok' and agent.version == hillab_version
+      vars:
+        agent: "{{ (hillab_back.stdout | from_json).data.agents[inventory_hostname] }}"
+      delay: 5
+      retries: 24
+
+    - name: Put each station back once its canary passes
+      ansible.builtin.command: "{{ hillab_cli }} lab requalify {{ item }}"
+      delegate_to: "{{ hillab_on }}"
+      loop: "{{ hillab_drain }}"
+      changed_when: true

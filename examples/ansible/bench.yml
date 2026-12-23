@@ -1,0 +1,11 @@
+# Set up a bench host: HIL Lab, its host settings and the agent's service.
+#
+#   ansible-playbook -i inventory.yml bench.yml --ask-become-pass --ask-vault-pass
+#
+# This restarts the agent if something it uses changed, which would break a running job.
+# On a host that is already taking jobs, use maintain.yml, which drains its stations first.
+- name: Set up bench hosts
+  hosts: bench
+  tasks:
+    - name: Set up the bench host
+      ansible.builtin.include_tasks: tasks/bench.yml

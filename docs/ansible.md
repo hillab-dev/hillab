@@ -1,0 +1,147 @@
+# Using Ansible
+
+[Ansible](https://docs.ansible.com/) sets machines up from files that say what should be on them.
+For a lab, that means a bench host you can rebuild, and several that stay the same. It's one way to
+do [host management](hosts.md). HIL Lab never calls it, and a lab with one or two hosts does fine
+without it.
+
+Two example playbooks are in
+[`examples/ansible`](https://github.com/hillab-dev/hillab/tree/main/examples/ansible):
+
+| Playbook | What it does |
+| --- | --- |
+| `bench.yml` | Sets up a bench host: packages, serial port access, udev rules, HIL Lab, the station files and the agent's service |
+| `maintain.yml` | Updates a host that's in use: drains its stations, updates and reboots it, and puts each station back once its canary passes |
+
+They use only what comes with Ansible itself, for bench hosts running Ubuntu or Debian. The
+coordinator isn't included: [set it up](deploying.md) first.
+
+## What has been tested
+
+Both playbooks ran with ansible-core 2.21 and HIL Lab 0.19.0 against two Ubuntu 24.04 virtual
+machines and a coordinator set up from [the system unit](deploying.md#a-system-service). The
+stations used HIL Lab's `fake` drivers, and one had a real serial console on an emulated USB
+adapter.
+
+- `bench.yml` set up both machines, and running it again changed nothing.
+- `maintain.yml` waited for a lease to end, upgraded HIL Lab from 0.18.1, updated and rebooted the
+  machines one after the other, and put their stations back.
+- When the serial adapter was missing, its station stayed drained and the play stopped before the
+  second machine.
+
+Not yet verified: real boards, flash tools and USB hubs, a Raspberry Pi, and Debian.
+
+## Before you start
+
+You need:
+
+- A coordinator the bench hosts can reach, and a way to run `hil` commands on it over SSH (`hil` is
+  an alias for `hillab`).
+- SSH access to each bench host, as the user the agent will run as. That user needs `sudo`.
+- [Ansible](https://docs.ansible.com/projects/ansible/latest/installation_guide/index.html) on your
+  own machine, and a copy of the HIL Lab repository. The playbooks install the service file from
+  its `deploy/agent` directory.
+
+## Describe your hosts
+
+In `examples/ansible`, copy `inventory.example.yml` to `inventory.yml` and change it for your lab:
+
+```yaml title="examples/ansible/inventory.example.yml"
+--8<-- "examples/ansible/inventory.example.yml"
+```
+
+The names under `bench` become the agents' names. Put each host's station files, and the canary
+images they name, in its `hillab_lab_dir`. They use the usual
+[inventory format](inventory-format.md), which is separate from Ansible's inventory.
+
+`hillab_version` must match the coordinator's version.
+
+### Add the agents' tokens
+
+Each host needs an `agent`-scope token. On the coordinator, make one per host:
+
+```sh
+hil token create bench1 --scope agent         # the secret is printed once
+```
+
+Keep the tokens in an encrypted file. This opens an editor:
+
+```sh
+mkdir -p group_vars/bench
+ansible-vault create group_vars/bench/vault.yml
+```
+
+```yaml
+vault_hillab_agent_tokens:
+  bench1: hlt_...
+```
+
+On the host, the token ends up in `~/.config/hillab/agent.env`, which only the agent's user can
+read.
+
+### Add what your boards need
+
+`bench.yml` installs what every bench host needs. Your boards may need more:
+
+- **udev rules**, for [hub power switching](bench-guide.md#let-hil-lab-switch-ports-without-root)
+  and your probes. List the files in `hillab_udev_rules`.
+- **Flash tools**, such as `nrfutil` or J-Link. Add tasks for them to `tasks/bench.yml`.
+  [Building a bench](bench-guide.md#install-the-board-tools) lists what each kind of board uses. If
+  a tool isn't on the service's `PATH`, set `PATH` in `templates/agent.env.j2`.
+
+## Set up a bench host
+
+```sh
+ansible-playbook -i inventory.yml bench.yml --ask-become-pass --ask-vault-pass
+```
+
+On the coordinator, `hil status` should then list the agent as `ok` with its stations. Under it is
+what the host can reach: look for `serial`, and for the tools your boards use. Then check the
+boards themselves with [`hil lab check`](bench-guide.md#check-the-bench) on the host.
+
+You can run it again at any time, and it changes only what differs from the files. If that's
+something the agent uses, it restarts the agent, which breaks a job that is running. Once a host is
+taking jobs, use `maintain.yml` instead.
+
+## Update a host that's in use
+
+```sh
+ansible-playbook -i inventory.yml maintain.yml --ask-become-pass --ask-vault-pass
+```
+
+One host at a time, it:
+
+1. drains the host's stations, and waits up to an hour for running jobs and leases to end
+2. updates the system's packages, and makes the same changes as `bench.yml`
+3. reboots if the updates need it (`-e hillab_reboot=true` always reboots)
+4. waits for the agent to reconnect
+5. runs `hil lab requalify` on each station, which returns it to scheduling only if its canary
+   passes three times
+
+A station without a canary goes back without a check. A station that someone had already drained
+stays drained.
+
+If a step fails, the play stops before the next host, and the stations it drained don't take jobs.
+Fix the problem, then run `hil lab requalify <station>` for each one. Running the playbook again
+doesn't put them back, because it sees them as drained by someone else.
+
+To update HIL Lab, upgrade the [coordinator](operating.md#upgrading) first, change
+`hillab_version`, then run `maintain.yml`. The coordinator may refuse the older agents until
+they're updated too.
+
+## When something goes wrong
+
+**The agent runs but can't open a serial port.** A user service keeps the groups its systemd
+manager started with, and with lingering on, logging out doesn't restart that manager. `bench.yml`
+handles this. If you added the user to `dialout` by hand, reboot, or run
+`sudo systemctl restart user@$(id -u)`, which restarts all of that user's services.
+
+**A board is missing after an update.** A new kernel can come without a driver the old one had. In
+the test above, the USB serial driver was in a separate package, `linux-modules-extra`, installed
+only for the old kernel. Check that `/dev/serial/by-id` lists the board.
+
+**"No agent called ..."** `maintain.yml` found no agent with the host's name. Run `bench.yml`
+first, or if you set the agent up by hand, give the host the same name in Ansible's inventory.
+
+**The playbook waits at "Wait for running jobs to finish".** `hil status` shows what is running and
+who holds a lease. The limit is 60 minutes; `-e hillab_drain_minutes=120` changes it.

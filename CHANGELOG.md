@@ -12,6 +12,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   "Extending HIL Lab" page links all five.
 - The docs have a "Managing hosts" section: where tools such as Ansible and Tailscale fit, and how
   to run a lab over Tailscale.
+- `examples/ansible`: playbooks that set up a bench host, and update one that's in use by draining
+  its stations first. The docs' new "Using Ansible" page covers them.
 
 ### Changed
 
