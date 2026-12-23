@@ -137,6 +137,29 @@ or power plug, with its state and why, its actions, the stations behind it, and 
 the faults stations saw on it, its changes of state and its requalifications. Every piece of
 equipment the Lab page lists links here.
 
+### Admin
+
+At `/ui/admin`, linked in the top bar for those who may use it. Admins, and tokens with the `admin`
+scope, see all three tabs. Maintainers and lab-admins see only the audit log, with the events of
+their own projects and labs.
+
+- **People**: everyone who has logged in, their roles, and the entries in `config.yaml` that give
+  them each one. Below are the names in the config that match nobody so far, which is where a
+  misspelled login or team shows up. See [who has logged in](identity.md#who-has-logged-in).
+- **Sessions**: who is logged in, from a browser or the command line, when they were last seen, and
+  when the session ends. **End session** stops one on its next request.
+- **Audit log**: who did what, newest first, for the last 7 days unless you choose otherwise. Filter
+  by time, by what it's about, by who (an exact name or id) and by outcome. The filters stay in
+  the page's address. "Show event" opens the event as it was recorded. See
+  [the audit log](audit-log.md).
+
+The page explains `config.yaml` but never changes it: to change what someone may do, edit that
+file. Unlike the other pages, it doesn't update by itself. Reload it to see what's new.
+
+All three need a login from the last hour (`auth.fresh`). When yours is older, the page offers
+**Log in again** and brings you back. Approving a commit and publishing a run as passed do the
+same.
+
 ### The build, for bug reports
 
 Under every page, once you're logged in, is the coordinator's build, such as
@@ -195,6 +218,7 @@ Each action asks for confirmation in its row and then calls the same API the CLI
 | Approve a fork's commit | `POST /approvals` | `hil approve <sha>` |
 | Publish a lab-blocked run as passed (with a reason) | `POST /runs/{id}/override` | `hil override` |
 | Run a job again on the same station | `POST /jobs/{id}/repro` | `hil repro` |
+| End a session | `DELETE /auth/sessions/{id}` | `hil session revoke` |
 
 A station on hold can't be requalified on its own: requalify the equipment it waits on. That
 runs the equipment's check, then a canary on one station per hub port behind it.

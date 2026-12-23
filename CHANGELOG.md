@@ -30,6 +30,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   `config.yaml` give them that. The coordinator now remembers people after their sessions end, for
   400 days after their last login (`auth.people_keep_days`).
 
+- The dashboard has an Admin page: people and where their roles come from, live sessions, which an
+  admin can end, and the audit log. Maintainers and lab-admins see their own projects' and labs'
+  events there.
+
 ### Changed
 
 - Times from two bench hosts no longer mix. Their clocks aren't synchronized, so the difference
@@ -52,6 +56,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 ### Fixed
 
 - The dashboard's page for a piece of equipment that's ready opens. It said "No such equipment".
+- The dashboard no longer logs you out when an action needs a more recent login, such as approving a
+  commit an hour after you logged in. It offers to log you in again.
 
 ## 0.19.0 (first runs without a board, shared equipment, a new report)
 

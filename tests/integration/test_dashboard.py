@@ -170,3 +170,64 @@ def test_only_a_finished_run_links_to_its_report_page():
     assert "!LIVE_OUTCOMES.has(run.outcome)" in body and 'REPORT + "/runs/"' in body
     # and is opened as the Report link is: a pasted token is traded for the report cookie first
     assert script.count("runHref(") == 2 and script.count("openReport(e)") == 4
+
+
+# ------------------------------------------------------------------ the Admin page (decision 0041)
+def test_the_admin_page_is_a_frame_with_its_own_script(daemon, home):
+    """The page has no data in it, so it's the same for everyone; its link stays hidden until
+    /me says the caller may use it, and only this page loads the admin script."""
+    api = TestClient(create_app(daemon, tcp=True))
+    page = api.get("/ui/admin")
+    assert page.status_code == 200 and "<title>Admin · HIL Lab</title>" in page.text
+    assert '<a id="admin-link" href="/ui/admin" aria-current="page" hidden>Admin</a>' in page.text
+    assert "/ui/static/admin.js" in page.text
+    assert api.get("/ui/static/admin.js").status_code == 200
+    lab = api.get("/ui").text
+    assert '<a id="admin-link" href="/ui/admin" hidden>Admin</a>' in lab
+    assert "/ui/static/admin.js" not in lab
+
+
+def test_every_audit_kind_has_words_on_the_admin_page():
+    import re
+
+    from hillab.audit.events import KINDS
+
+    script = (STATIC / "admin.js").read_text(encoding="utf-8")
+    table = script[script.index("const ACTIONS = {") : script.index("};")]
+    assert set(re.findall(r'"([a-z_]+\.[a-z_]+)":', table)) == set(KINDS)
+    # and each can be picked by what it's about
+    about = script[script.index("const ABOUT = [") : script.index("];", script.index("ABOUT"))]
+    assert set(re.findall(r'"([a-z]+)\.\*"', about)) == {k.split(".")[0] for k in KINDS}
+
+
+def test_the_admin_script_shows_text_only_and_keeps_nothing():
+    script = (STATIC / "admin.js").read_text(encoding="utf-8")
+    for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "iframe", "document.write"):
+        assert unsafe not in script, unsafe
+    assert "sessionStorage" not in script and "localStorage" not in script
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    saved = app[app.index("function saveView()") : app.index("function restoreView()")]
+    assert "admin" not in saved
+
+
+def test_a_login_too_old_for_an_action_isnt_a_logout():
+    """The API answers 401 both to a caller it doesn't know and to a person whose login is older
+    than auth.fresh. The page tells them apart by the message, and logs out only the first."""
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    from hillab.principal import Principal
+    from hillab.service.auth.sessions import require_fresh
+
+    who = Principal(
+        kind="person", id="x:id/1", name="x:a", authenticated_at=datetime(2020, 1, 1, tzinfo=UTC)
+    )
+    config = SimpleNamespace(auth=SimpleNamespace(fresh="1h"))
+    with pytest.raises(HTTPException) as e:
+        require_fresh(who, "approve", config)  # type: ignore[arg-type]
+    assert e.value.status_code == 401
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    prefix = script.split('why.startsWith("')[1].split('"')[0]
+    assert e.value.detail.startswith(prefix)

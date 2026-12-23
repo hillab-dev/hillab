@@ -10,8 +10,9 @@ const REPORT = body.dataset.report || "";
 const LOGIN = body.dataset.login || null;
 const TOKEN_KEY = "hillab-token";
 
-const auth = { token: null, csrf: null, me: null };
-const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {}, openJob: new Set(), evidence: {}, pieceEvents: null };
+// ready: /me answered with this page's own credential (a restored view's `me` is only drawn)
+const auth = { token: null, csrf: null, session: null, me: null, ready: false };
+const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {}, openJob: new Set(), evidence: {}, pieceEvents: null, admin: null };
 let stream = null;
 let everLive = false;  // this page has had the live stream: a drop is a reconnect
 
@@ -148,7 +149,7 @@ function agentHealthCell(a) {
 
 function toast(text, bad) {
   const el = document.getElementById("toast");
-  el.textContent = text;
+  el.replaceChildren(text);  // text, or an element h() made
   el.className = "toast" + (bad ? " bad" : "");
   el.hidden = false;
   clearTimeout(toast.timer);
@@ -157,7 +158,7 @@ function toast(text, bad) {
 
 // ------------------------------------------------------------------ the API
 class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, stale) { super(message); this.status = status; this.stale = !!stale; }
 }
 function headers(json) {
   const out = {};
@@ -176,13 +177,22 @@ async function api(method, path, data) {
   });
   let payload = null;
   try { payload = await res.json(); } catch (e) { payload = null; }
-  if (res.status === 401) { signOut("You're no longer logged in."); throw new ApiError(401, "not signed in"); }
+  if (res.status === 401) {
+    // still logged in, but too long ago for this action (auth.fresh): say so, and stay
+    const why = payload && payload.error;
+    if (typeof why === "string" && why.startsWith("log in again")) throw new ApiError(401, why, true);
+    signOut("You're no longer logged in.");
+    throw new ApiError(401, "not signed in");
+  }
   if (!res.ok) {
     const err = payload && payload.error;
     throw new ApiError(res.status, (err && (err.message || err)) || payload?.detail || "HTTP " + res.status);
   }
   return payload;
 }
+
+// A new login that comes back to this page
+const loginAgain = () => LOGIN + "?next=" + encodeURIComponent(location.pathname + location.hash);
 
 // ------------------------------------------------------------------ this tab's last view
 // Moving between pages loads a new page; drawing the last view at once, then the live one,
@@ -249,7 +259,7 @@ async function start() {
       const res = await fetch("/auth/session", { credentials: "same-origin", cache: "no-store" });
       if (res.ok) {
         const s = await res.json();
-        if (s.session_kind || s.csrf) { auth.csrf = s.csrf; return begin(); }
+        if (s.session_kind || s.csrf) { auth.csrf = s.csrf; auth.session = s.session_id; return begin(); }
       }
     } catch (e) { /* no session */ }
   }
@@ -271,12 +281,16 @@ function signOut(message) {
   state.status = null;
   auth.token = null;
   auth.csrf = null;
+  auth.session = null;
   auth.me = null;
+  auth.ready = false;
+  state.admin = null;
   if (stream) stream.abort();
   stream = null;
   document.getElementById("who").textContent = "";
   document.getElementById("signout").hidden = true;
   document.getElementById("footer").hidden = true;
+  document.getElementById("admin-link").hidden = true;
   const report = document.getElementById("report-link");
   if (report) report.hidden = true;
   showSignIn(message);
@@ -288,6 +302,7 @@ async function begin() {
     if (e.status !== 401) showSignIn("The coordinator refused: " + e.message);
     return;
   }
+  auth.ready = true;
   showView();
   follow();
   try {
@@ -300,6 +315,7 @@ function showView() {
   document.getElementById("view").hidden = false;
   document.getElementById("who").textContent = auth.me.name;
   document.getElementById("signout").hidden = false;
+  document.getElementById("admin-link").hidden = !may("sessions.manage", {}) && !may("audit.read", {});
   // The whole report shows every project and lab: offered only to a caller that may open it.
   const report = document.getElementById("report-link");
   if (report) report.hidden = !auth.me.report;
@@ -488,7 +504,8 @@ async function act(button, method, path, data, done) {
     const res = await api(method, path, data);
     toast(done(res));
   } catch (e) {
-    if (e.status !== 401) toast(e.message, true);
+    if (e.stale) toast(h("span", {}, "This needs a recent login, and yours is older. ", h("a", { href: loginAgain() }, "Log in again")), true);
+    else if (e.status !== 401) toast(e.message, true);
   } finally {
     button.disabled = false;
     button.textContent = label;
