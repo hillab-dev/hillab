@@ -63,6 +63,7 @@ class TestContext:
         self._declared: dict[str, Any] = {}
         self._values: dict[str, Any] = {}
         self._attachments: list[str] = []
+        self._series_started_at: dict[str, str] = {}
         self._phase: str | None = None
         self._cases: list[CaseRecord] = []
 
@@ -157,6 +158,7 @@ class TestContext:
         self._declared = declared
         self._values = {}
         self._attachments = []
+        self._series_started_at = {}
 
 
 def unit_of(declared: Any) -> Any:
@@ -176,6 +178,8 @@ class _AttachingMeter:
         series.attachment = self._t.attach(
             f"meter-{self._t._meter_samples}.csv", series.csv(), "text/csv"
         )
+        if started := getattr(series, "started_utc", None):
+            self._t._series_started_at[series.attachment] = started
         return series
 
     def __getattr__(self, item: str) -> Any:  # read(), and anything driver-specific

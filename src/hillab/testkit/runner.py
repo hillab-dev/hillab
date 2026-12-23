@@ -162,6 +162,7 @@ def run_test(
             rec.duration_ms = int((time.monotonic() - t0) * 1000)
             monitor_failure = _record_monitors(p, running, t, rec, plan_limits, outcome)
             rec.attachments = list(t._attachments)
+            rec.series_started_at = dict(t._series_started_at)
 
             if result == PhaseResult.REPEAT:
                 if attempts < p.repeat_limit:

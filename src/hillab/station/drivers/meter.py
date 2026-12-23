@@ -33,13 +33,14 @@ import threading
 import time
 from array import array
 from dataclasses import dataclass, field
+from datetime import timedelta
 from typing import Any
 
 from hillab.placement import Requirement
 from hillab.station.drivers.base import ActionLog, DriverError
 from hillab.util.hosttime import here
 from hillab.util.quantity import parse_quantity
-from hillab.util.timefmt import parse_duration
+from hillab.util.timefmt import iso, parse_duration, utcnow
 
 MAX_SAMPLES = 10_000_000  # 100 kHz for 100 s: 40 MB of float32
 
@@ -75,6 +76,7 @@ class Series:
     values: array = field(default_factory=lambda: array("d"))
     started_at: float = 0.0
     attachment: str | None = None  # set by t.meter when the CSV is attached
+    started_utc: str | None = None  # started_at by the meter host's wall clock, as in its logs
 
     def __len__(self) -> int:
         return len(self.values)
@@ -129,6 +131,7 @@ class Series:
         return {
             "rate_hz": self.rate_hz,
             "started_at": self.started_at,
+            "started_utc": self.started_utc,
             "f32le": base64.b64encode(f32.tobytes()).decode(),
         }
 
@@ -138,7 +141,12 @@ class Series:
         f32.frombytes(base64.b64decode(d["f32le"]))
         if sys.byteorder != "little":
             f32.byteswap()
-        return cls(float(d["rate_hz"]), array("d", f32), float(d.get("started_at", 0.0)))
+        return cls(
+            float(d["rate_hz"]),
+            array("d", f32),
+            float(d.get("started_at", 0.0)),
+            started_utc=d.get("started_utc"),  # an agent from before it was sent has none
+        )
 
 
 class _Meter:
@@ -172,6 +180,8 @@ class _Meter:
         hz, seconds, n = self._plan(rate, duration)
         with self._lock, self.actions.track(self.name, "sample", f"{hz:g}Hz {seconds:g}s"):
             series = self._sample(hz, seconds, n)
+            ago = time.monotonic() - series.started_at
+            series.started_utc = iso(utcnow() - timedelta(seconds=ago))
             series.started_at = here(series.started_at)
             return series
 

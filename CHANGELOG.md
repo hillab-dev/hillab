@@ -23,6 +23,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - `same_host: true` on a topology leases all its stations from one bench host, so that a test can
   time one board against another.
 
+- A test record says when each meter series began (`series_started_at`, in UTC), so a power trace
+  can be lined up with the logs after the run. Upgrade the coordinator before its workers.
+
 ### Changed
 
 - Times from two bench hosts no longer mix. Their clocks aren't synchronized, so the difference
