@@ -37,6 +37,7 @@ from typing import Any
 
 from hillab.placement import Requirement
 from hillab.station.drivers.base import ActionLog, DriverError
+from hillab.util.hosttime import here
 from hillab.util.quantity import parse_quantity
 from hillab.util.timefmt import parse_duration
 
@@ -170,7 +171,9 @@ class _Meter:
     def sample(self, rate: str | float = "10kHz", duration: str | float = "1s") -> Series:
         hz, seconds, n = self._plan(rate, duration)
         with self._lock, self.actions.track(self.name, "sample", f"{hz:g}Hz {seconds:g}s"):
-            return self._sample(hz, seconds, n)
+            series = self._sample(hz, seconds, n)
+            series.started_at = here(series.started_at)
+            return series
 
     def _sample(self, hz: float, seconds: float, n: int) -> Series:
         raise NotImplementedError

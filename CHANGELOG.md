@@ -15,8 +15,20 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - `examples/ansible`: playbooks that set up a bench host, and update one that's in use by draining
   its stations first. The docs' new "Using Ansible" page covers them.
 
+### Added
+
+- `same_host: true` on a topology leases all its stations from one bench host, so that a test can
+  time one board against another.
+
 ### Changed
 
+- Times from two bench hosts no longer mix. Their clocks aren't synchronized, so the difference
+  was a plausible number that meant nothing. Subtracting or comparing them now raises
+  `ClockMismatch`. This covers console, GPIO and meter times, and a remote host's GPIO or meter
+  times against `hillab.clock()`. Upgrade the agents too: one that doesn't name its clock is
+  taken to have a clock of its own.
+- Times from two consoles on one agent, or from a console and a GPIO line, are compared on the
+  bench host's clock. Each console's times used to be off by its own network delay.
 - The dashboard's Lab page shows all equipment, not only what has a problem. The graph frames the
   stations that share a hub or plug, nested the way the hubs are wired, and shows a port or plug
   with one station under that station. The table lists every piece, those with a problem first.

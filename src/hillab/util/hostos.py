@@ -7,6 +7,8 @@ agent and the CLI's client commands run (D71); the rest refuse through ``posix_o
 from __future__ import annotations
 
 import contextlib
+import functools
+import hashlib
 import os
 import signal
 import subprocess
@@ -14,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Literal
 
@@ -320,6 +323,38 @@ def _win_kill_group(pid: int, graceful: bool) -> None:
     subprocess.run(
         ["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, timeout=30, check=False
     )
+
+
+@functools.cache
+def clock_id() -> str:
+    """Identifies ``time.monotonic()``'s clock: the same in every process of this host (its
+    containers included) and different on every other host. It changes when the host reboots on
+    Linux and macOS, as the clock does."""
+    raw: str | None = None
+    if sys.platform == "win32":
+        import platform
+        import winreg
+
+        with (
+            contextlib.suppress(OSError),
+            winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography") as key,
+        ):
+            # cloned images share the GUID, so the name too
+            raw = f"{winreg.QueryValueEx(key, 'MachineGuid')[0]} {platform.node()}"
+    elif sys.platform.startswith("linux"):
+        with contextlib.suppress(OSError):
+            raw = Path("/proc/sys/kernel/random/boot_id").read_text(encoding="utf-8").strip()
+    else:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            raw = subprocess.run(
+                ["/usr/sbin/sysctl", "-n", "kern.bootsessionuuid"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=True,
+            ).stdout.strip()
+    # unknown: no other process's times are taken to be on this clock
+    return hashlib.sha256((raw or uuid.uuid4().hex).encode()).hexdigest()[:16]
 
 
 def process_start(pid: int) -> str | None:

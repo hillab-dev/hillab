@@ -266,10 +266,19 @@ def _picker(book: StationBook, cfg: Config, inventory, monkeypatch) -> SimpleNam
 
 
 def _waiting(job_id: str, repo: str, priority: str, requires, since: float = 1.0):
-    p = SimpleNamespace(request=SimpleNamespace(priority=priority, repo=repo, station=None))
+    p = SimpleNamespace(
+        request=SimpleNamespace(priority=priority, repo=repo, station=None),
+        plan=SimpleNamespace(test_by_id=lambda test_id: None),
+    )
     js = SimpleNamespace(
         job=SimpleNamespace(
-            key=f"test:{job_id}", requires=requires, target=None, timeout_s=60, kind="test"
+            key=f"test:{job_id}",
+            requires=requires,
+            target=None,
+            timeout_s=60,
+            kind="test",
+            provider="lab",
+            test_id=job_id,
         ),
         job_id=job_id,
         queued_at=since,

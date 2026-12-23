@@ -571,6 +571,7 @@ tests:
 | Key | Meaning |
 | --- | --- |
 | `nodes` | One or more `{ role, build }`. Roles are unique. A test's jobs run on the targets that every node's build shares. A per-node `provider` is reserved for topologies that mix providers, which HIL Lab doesn't run |
+| `same_host` | `true` leases every node's station from one bench host, so that times from its boards can be compared. Default `false`: any stations of one lab. Only the `lab` provider reads it |
 | `medium.kind` | `ip`, `ethernet` or `ble`, at most one per topology. The schema refuses other media |
 | `medium.services` | Reserved for helper services on the network, such as an echo server or a broker. `hil check` refuses it: run a helper with `network.run()`, or as a node |
 | `medium.impairments` | `{ link, delay, jitter, loss, duplicate, reorder, rate }`. `link` is two roles joined by `-` (`client-server`), or `*` for every link. Only an `ip` or `ethernet` medium takes impairments |
@@ -613,6 +614,8 @@ Each node is the matching device of its station, flashed with its role's image
 (`node("central").image`) and logged as `console-<role>.log`. The record's `environment` lists
 the stations by role.
 
+- With `same_host: true` on the topology, all the stations come from one bench host: one agent's,
+  or the coordinator's own. If no host has a station for every role, the job is `unschedulable`.
 - A role that no device matches is an error in `hil check` (`lab_no_target`). In a run, the job
   is `unschedulable`.
 - Roles that can't each get a station of their own are `unschedulable`.

@@ -250,7 +250,8 @@ def test_button_to_led(booted, measure):
   last `set` or the last edge it returned.
 
 Both times are on the bench host's clock, so their difference is the board's response time, even
-through a remote agent. Don't compare them with `hillab.clock()`. A missing edge is
+through a remote agent. A time from another bench host is on another clock, and mixing the two
+raises `ClockMismatch` ([times from two boards](writing-tests.md#times-from-two-boards)). A missing edge is
 `edge_timeout`, the code's fault. A meter error is `meter_failed`, the lab's.
 
 ## Use a measurement as a gate

@@ -15,11 +15,11 @@ from hillab.records.models import (
 from hillab.sched import holds
 from hillab.sched.matcher import (
     Candidate,
-    assign_in_one_lab,
-    assignable,
+    assign_together,
     choose,
     could_match,
     role_candidates,
+    together,
 )
 from hillab.sched.runstate import (
     HANG_CODES,
@@ -29,6 +29,7 @@ from hillab.sched.runstate import (
 )
 
 if TYPE_CHECKING:
+    from hillab.plan.models import Topology
     from hillab.sched.engine import Engine
 
 
@@ -261,13 +262,18 @@ def check_confirm(eng: Engine, p: PreparedRun, js: JobState) -> None:
 
 def lab_roles(eng: Engine, p: PreparedRun, js: JobState) -> list[str] | None:
     """The roles of a multi-node topology this lab job needs a station each for."""
+    topo = _lab_topology(p, js)
+    return topo.roles if topo is not None else None
+
+
+def _lab_topology(p: PreparedRun, js: JobState) -> Topology | None:
     if js.job.kind != "test" or js.job.provider != "lab":
         return None
     test = p.plan.test_by_id(js.job.test_id or "")
     if test is None:
         return None
     topo = p.plan.topology_for(test)[1]
-    return topo.roles if len(topo.nodes) > 1 else None
+    return topo if len(topo.nodes) > 1 else None
 
 
 def pick_stations(
@@ -277,14 +283,18 @@ def pick_stations(
     assert eng.inventory is not None
     matched = role_candidates(eng.inventory, js.job.requires, js.job.target, roles)
     by_role = {r: allowed(eng, p, cs) for r, cs in matched.items()}
-    if not assignable(by_role):
+    topo = _lab_topology(p, js)
+    same_host = topo is not None and topo.same_host
+    places = together(by_role, same_host)
+    if not places:
         short = [r for r, c in by_role.items() if not c]
         if short and all(matched[r] for r in short):
             why = not_allowed(eng, p, [c for r in short for c in matched[r]])
         elif short:
             why = f"no station matches role(s) {', '.join(short)}"
         else:
-            why = f"not enough distinct stations in one lab for roles {', '.join(roles)}"
+            where = "on one bench host (the topology's same_host)" if same_host else "in one lab"
+            why = f"not enough distinct stations {where} for roles {', '.join(roles)}"
         eng._finish(
             p,
             js,
@@ -297,7 +307,7 @@ def pick_stations(
             ),
         )
         return None
-    every = sorted({c.station.qualified_id for cs in by_role.values() for c in cs})
+    every = sorted({c.station.qualified_id for at in places for cs in at.values() for c in cs})
     from hillab.sched.projects import project_of
 
     project = project_of(eng.config, p.request.repo)
@@ -317,7 +327,7 @@ def pick_stations(
         r: sorted((c for c in cs if eng.stations.available(c.station.qualified_id)), key=rank)
         for r, cs in by_role.items()
     }
-    plan = assign_in_one_lab(free)
+    plan = assign_together(free, same_host)
     # All or nothing, arbitrated on every station before any is taken (a waiter on the
     # second station mustn't lose it to a job that stopped waiting once it had the first).
     if plan is None or not eng.stations.acquire_all(
@@ -325,7 +335,7 @@ def pick_stations(
     ):
         if why := eng.stations.held_back(js.job_id):
             eng.listener("waiting", {"job": js.job.key, "for": "stations", "why": why})
-        if any(unrecoverable(eng, js, by_role[r]) for r in roles):
+        if all(any(unrecoverable(eng, js, place[r]) for r in roles) for place in places):
             eng._finish(p, js, "broken", reason="no_healthy_station")
             return None
         now = time.monotonic()

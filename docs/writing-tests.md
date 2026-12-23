@@ -125,6 +125,19 @@ moment `expect()` returned: the line may already have been waiting in the buffer
 the time the last `send()` went out. Both are stamped on the bench host, so when the station
 is remote the network between it and the coordinator doesn't distort the result.
 
+### Times from two boards
+
+HIL Lab doesn't synchronize bench hosts' clocks. Times from boards on one bench host can be
+compared, whether they come from a console, a GPIO line or a meter. Times from two hosts can't:
+subtracting or comparing them raises `ClockMismatch`, and so does comparing a remote host's GPIO
+or meter time with `hillab.clock()`. To time one board against another, set
+[`same_host: true`](plan-format.md#topologies) on the topology, which leases all its stations
+from one host.
+
+Only the times HIL Lab hands out are checked: `matched_at`, `sent_at`, `gpio.set()`,
+`gpio.wait_edge()`, a meter series' `started_at` and `hillab.clock()`. A `time.monotonic()` of
+your own, or a time converted with `float()`, is a plain number and isn't.
+
 ### Measurements with dimensions
 
 A measurement can take one value per point, such as per radio channel. Each point is judged by

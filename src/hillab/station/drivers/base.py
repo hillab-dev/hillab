@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from hillab.util import hostos
+from hillab.util.hosttime import here
 from hillab.util.timefmt import iso, parse_duration
 
 # --- errors -------------------------------------------------------------------------------------
@@ -467,7 +468,7 @@ class Console:
             with self._cond:
                 if self._rx_at_send is None:  # first command since the last expect
                     self._rx_at_send = self._rx_count
-            self.sent_at = time.monotonic()
+            self.sent_at = here()
             self._write(data)
 
     # feeding
@@ -482,7 +483,7 @@ class Console:
                 # what "silent" counts: the tail of a line already matched ("\r\n" in a chunk
                 # of its own) doesn't mean the board is still talking
                 self._rx_count += 1
-            self._arrivals.append((len(self._buf), time.monotonic() if at is None else at))
+            self._arrivals.append((len(self._buf), here() if at is None else at))
             if len(self._buf) > 4_000_000:  # bound memory on chatty consoles
                 drop = len(self._buf) - 2_000_000
                 self._buf = self._buf[drop:]

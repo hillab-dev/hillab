@@ -19,7 +19,8 @@ Tests address lines by name::
 
 ``set`` and ``wait_edge`` return times on the bench host's monotonic clock (``set``: just before
 the line was driven; ``wait_edge``: the kernel's timestamp of the edge), so their differences measure the board, not the network, when
-the station is behind an agent (D20). Don't compare them with ``t.clock()``.
+the station is behind an agent (D20). They are ``HostTime`` floats: subtracting or comparing times
+from two bench hosts, or a remote host's with ``t.clock()``, raises ``ClockMismatch``.
 
 ``wait_edge`` returns the first matching edge after the later of the last ``set`` on this gpio
 and the last edge it returned for that line (``after=`` overrides), so a response that comes
@@ -39,6 +40,8 @@ from typing import Any
 
 from hillab.placement import Requirement
 from hillab.station.drivers.base import ActionLog, DriverError
+from hillab.util.hostos import clock_id
+from hillab.util.hosttime import here, on_clock
 from hillab.util.timefmt import parse_duration
 
 EDGES = ("rising", "falling", "both")
@@ -182,7 +185,7 @@ class _Gpio:
             at = time.monotonic()
             self._write(spec, int(bool(value)))
         self.edges.did_set(at)
-        return at
+        return here(at)
 
     def get(self, name: str) -> int:
         spec = self._line(name)
@@ -201,7 +204,10 @@ class _Gpio:
         self._line(name, "in")
         seconds = parse_duration(timeout)
         started = time.monotonic()
-        since = after if after is not None else self.edges.default_after(name, started)
+        if after is not None:
+            since = on_clock(after, clock_id(), "the test's host")
+        else:
+            since = self.edges.default_after(name, started)
         deadline = started + seconds
         with self.actions.track(self.name, "wait_edge", f"{name} {edge}"):
             while True:
@@ -209,7 +215,7 @@ class _Gpio:
                 at = self.edges.find(name, edge, since)
                 if at is not None:
                     self.edges.returned(name, at)
-                    return at
+                    return here(at)
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise EdgeTimeout(name, edge, seconds)

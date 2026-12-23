@@ -652,6 +652,8 @@ def _remote_console():
         client=SimpleNamespace(ref=SimpleNamespace(name="a")),
         on_lost=[],
         lost=None,
+        clock="a",
+        host="agent a",
         link_trouble=lambda start: None,
     )
     con = RemoteConsole(lease, "dut", None, ActionLog())  # type: ignore[arg-type]
