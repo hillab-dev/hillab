@@ -181,7 +181,7 @@ async function api(method, path, data) {
     // still logged in, but too long ago for this action (auth.fresh): say so, and stay
     const why = payload && payload.error;
     if (typeof why === "string" && why.startsWith("log in again")) throw new ApiError(401, why, true);
-    signOut("You're no longer logged in.");
+    signOut(notLoggedIn());
     throw new ApiError(401, "not signed in");
   }
   if (!res.ok) {
@@ -191,8 +191,12 @@ async function api(method, path, data) {
   return payload;
 }
 
-// A new login that comes back to this page
-const loginAgain = () => LOGIN + "?next=" + encodeURIComponent(location.pathname + location.hash);
+// A login that comes back to this page
+const loginAgain = () => LOGIN + "?next=" + encodeURIComponent(location.pathname + location.search + location.hash);
+// Why the coordinator doesn't know the caller. A token may never have been any good, so
+// "no longer" would be wrong. Read it before signOut(), which forgets which one was used.
+const badToken = () => h("span", {}, "The coordinator didn't accept that token. Check that you pasted all of it. If it was revoked, make a new one on the coordinator with ", h("code", { class: "mono" }, "hil token create"), ".");
+const notLoggedIn = () => (auth.token ? badToken() : "You're no longer logged in.");
 
 // ------------------------------------------------------------------ this tab's last view
 // Moving between pages loads a new page; drawing the last view at once, then the live one,
@@ -241,11 +245,15 @@ async function start() {
   document.getElementById("token-form").addEventListener("submit", (e) => {
     e.preventDefault();
     const input = document.getElementById("token");
-    auth.token = input.value.trim();
+    const token = input.value.trim();
     input.value = "";
+    // a header can't carry these (a token copied with its "…"): fetch would throw, not get a 401
+    if (/[^\x21-\x7e]/.test(token)) { showSignIn(badToken()); return; }
+    auth.token = token;
     sessionStorage.setItem(TOKEN_KEY, auth.token);
     begin();
   });
+  window.addEventListener("hashchange", aimLogin);
   document.getElementById("signout").addEventListener("click", logOut);
   document.getElementById("build").addEventListener("click", copyBuild);
   const reportLink = document.getElementById("report-link");
@@ -267,12 +275,18 @@ async function start() {
   if (auth.token) return begin();
   showSignIn(null);
 }
+// The login button comes back to the page and tab that were opened, not always to the lab
+function aimLogin() {
+  const link = document.getElementById("login");
+  if (link) link.href = loginAgain();
+}
 function showSignIn(message) {
+  aimLogin();
   document.getElementById("view").hidden = true;
   document.getElementById("signin").hidden = false;
   const err = document.getElementById("signin-error");
   err.hidden = !message;
-  err.textContent = message || "";
+  err.replaceChildren(message || "");
   setLive(null);
 }
 // The Log out button. A login's session is ended on the coordinator first: its cookie is
@@ -423,7 +437,7 @@ async function follow() {
     try {
       setLive(everLive ? "reconnecting" : "connecting");
       const res = await fetch("/events", { headers: headers(false), credentials: "same-origin", signal: ctl.signal, cache: "no-store" });
-      if (res.status === 401) { signOut("You're no longer logged in."); return; }
+      if (res.status === 401) { signOut(notLoggedIn()); return; }
       if (!res.ok) throw new Error("HTTP " + res.status);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = "";

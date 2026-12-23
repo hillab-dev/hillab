@@ -30,13 +30,13 @@
   <section id="signin" class="panel signin" hidden>
     <h1>Log in</h1>
     <p>The dashboard shows what your credential may read, and offers only what it may do.</p>
-    {% if login %}<p><a class="btn" href="/auth/login?next=/ui">Log in with your account</a></p><p class="muted">Or use a token:</p>{% endif %}
+    {% if login %}<p><a id="login" class="btn" href="/auth/login?next=/ui">Log in with your account</a></p><p class="muted">Or use a token:</p>{% endif %}
     <form id="token-form" class="row">
       <label class="field">API token<input id="token" class="input" type="password" autocomplete="off" spellcheck="false" required></label>
       <button class="btn" type="submit">Use token</button>
     </form>
     <p class="muted small">The token stays in this tab only: closing it forgets the token.</p>
-    <p id="signin-error" class="err" hidden></p>
+    <p id="signin-error" class="err" role="alert" hidden></p>
   </section>
   <div id="view" hidden></div>
   <noscript><p>The dashboard needs JavaScript. <code>hil status</code> shows the same.</p></noscript>

@@ -239,3 +239,26 @@ def test_log_out_ends_the_session_on_the_coordinator():
     assert 'getElementById("signout").addEventListener("click", logOut)' in script
     body = script[script.index("async function logOut()") : script.index("function signOut(")]
     assert body.index('await api("POST", "/auth/logout")') < body.index("signOut(null)")
+
+
+def test_a_login_comes_back_to_the_page_that_was_opened():
+    """The button's address is this page's, with its query and hash, and the login accepts it."""
+    from hillab.service.auth.routes import safe_next
+
+    page = (STATIC.parent / "templates" / "page.html.j2").read_text(encoding="utf-8")
+    assert '<a id="login" class="btn" href="/auth/login?next=/ui">' in page
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    aim = next(line for line in script.splitlines() if line.startswith("const loginAgain"))
+    assert "location.pathname + location.search + location.hash" in aim
+    shown = script[script.index("function showSignIn(") : script.index("async function logOut()")]
+    assert "aimLogin()" in shown
+    for back in ("/ui/admin#tab=audit&kind=auth", "/ui?equipment=hub%3A1-1", "/ui/stations/b/x"):
+        assert safe_next(back) == back
+
+
+def test_a_token_that_isnt_accepted_isnt_called_a_logout():
+    """A mistyped token got "You're no longer logged in.", though nobody had been."""
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert script.count("no longer logged in") == 1
+    assert script.count("signOut(notLoggedIn())") == 2
+    assert "auth.token ? badToken()" in script
