@@ -246,7 +246,7 @@ async function start() {
     sessionStorage.setItem(TOKEN_KEY, auth.token);
     begin();
   });
-  document.getElementById("signout").addEventListener("click", () => signOut(null));
+  document.getElementById("signout").addEventListener("click", logOut);
   document.getElementById("build").addEventListener("click", copyBuild);
   const reportLink = document.getElementById("report-link");
   if (reportLink) {
@@ -274,6 +274,24 @@ function showSignIn(message) {
   err.hidden = !message;
   err.textContent = message || "";
   setLive(null);
+}
+// The Log out button. A login's session is ended on the coordinator first: its cookie is
+// HttpOnly, so clearing this page alone would leave it logged in. A token is only forgotten.
+async function logOut() {
+  if (auth.session && !auth.token) {
+    const button = document.getElementById("signout");
+    button.disabled = true;
+    try {
+      await api("POST", "/auth/logout");
+    } catch (e) {
+      // 401: it had ended already, and api() has cleared the page
+      if (e.status !== 401) toast("You're still logged in here: " + e.message, true);
+      return;
+    } finally {
+      button.disabled = false;
+    }
+  }
+  signOut(null);
 }
 function signOut(message) {
   sessionStorage.removeItem(TOKEN_KEY);

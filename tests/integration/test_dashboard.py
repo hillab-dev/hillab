@@ -231,3 +231,11 @@ def test_a_login_too_old_for_an_action_isnt_a_logout():
     script = (STATIC / "app.js").read_text(encoding="utf-8")
     prefix = script.split('why.startsWith("')[1].split('"')[0]
     assert e.value.detail.startswith(prefix)
+
+
+def test_log_out_ends_the_session_on_the_coordinator():
+    """The session's cookie is HttpOnly: clearing the page alone left the person logged in."""
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert 'getElementById("signout").addEventListener("click", logOut)' in script
+    body = script[script.index("async function logOut()") : script.index("function signOut(")]
+    assert body.index('await api("POST", "/auth/logout")') < body.index("signOut(null)")
