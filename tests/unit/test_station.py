@@ -6,6 +6,7 @@ from typer.testing import CliRunner
 from hillab.cli import app
 from hillab.plan.selectors import parse_selector
 from hillab.station.canary import run_canary
+from hillab.station.drivers.base import FlashImage
 from hillab.station.drivers.fake import FakeBoard
 from hillab.station.handle import open_station
 from tests.conftest import FIXTURES
@@ -276,3 +277,40 @@ def test_lab_check_reports_a_driver_that_wont_open_and_goes_on(tmp_path):
     assert "fake-bench/nrf-a: ok" in r.output and "fake-bench/nrf-b: ok" in r.output
     assert "fake-bench/plug-a: FAILED" in r.output
     assert "-.open:" in r.output and "not-installed" in r.output
+
+
+def test_without_power_control_the_scaffolded_sequence_runs(fake_lab, tmp_path):
+    """What ``hillab init``'s smoke test does, with ``power: { driver: none }``: cycling before
+    the flash and switching off after it leave the board alone, and the banner still comes."""
+    from hillab.sched.executor import station_teardown
+    from hillab.station.inventory import Inventory
+
+    lab = tmp_path / "lab"
+    lab.mkdir()
+    (lab / "stations.yaml").write_text(
+        "lab: desk\nstations:\n  - id: a\n    devices:\n"
+        "      - target: nrf52840dk/nrf52840\n"
+        "        flash: { driver: fake, board: nrf-a }\n"
+        "        console: { driver: fake, board: nrf-a }\n"
+        "        power: { driver: none }\n",
+        encoding="utf-8",
+    )
+    image = tmp_path / "app.hex"
+    image.write_text(":00000001FF\n", encoding="utf-8")
+    st = Inventory.load(lab).get("a")
+    h = open_station(st, attachments=tmp_path / "att")
+    try:
+        h.dut.power.cycle()
+        assert FakeBoard("nrf-a").read().get("boot_count", 0) == 0
+        h.dut.flash(FlashImage.from_file(image))
+        h.dut.console.expect("Booting Zephyr", timeout=5)
+        h.dut.power.off()
+        assert FakeBoard("nrf-a").read().get("powered", True) is True
+    finally:
+        h.close()
+    log = (tmp_path / "att" / "driver-actions.log").read_text(encoding="utf-8")
+    assert log.count("no power control") >= 2
+    boots = FakeBoard("nrf-a").read()["boot_count"]
+    down = station_teardown(st, tmp_path / "att")
+    assert down.ok, down
+    assert FakeBoard("nrf-a").read()["boot_count"] == boots + 1  # reset: it can't cut power
