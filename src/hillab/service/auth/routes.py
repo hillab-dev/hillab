@@ -408,6 +408,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             out.update(
                 provider=who.provider,
                 login=who.login,
+                display_name=row["name"],
                 groups=sorted(n for n, _ in who.groups),
                 session_id=row["id"],
                 session_kind=row["kind"],
