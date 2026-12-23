@@ -50,17 +50,20 @@ class AuthPlugin:
         return [*roles.validate_config(config), *oidc.validate_config(config)]
 
     def metadata(self) -> list[Any]:
+        from hillab.service.auth.people import person_meta
         from hillab.service.auth.sessions import session_meta
 
-        return [session_meta]
+        return [session_meta, person_meta]
 
     def index_foreign(self, index: Any) -> None:
         from sqlalchemy import delete
 
+        from hillab.service.auth.people import person_t
         from hillab.service.auth.sessions import session_t
 
         with index._lock, index.engine.begin() as c:  # another results tree's logins
             c.execute(delete(session_t))
+            c.execute(delete(person_t))
 
     def stored_credential(self, url: str) -> str | None:
         from hillab.service.auth import credentials

@@ -368,6 +368,8 @@ class AuthConfig(BaseModel):
     providers: list[ProviderConfig] = Field(default_factory=list)
     session: SessionConfig = Field(default_factory=SessionConfig)
     fresh: str = "1h"  # sensitive actions need a login at least this recent
+    # a person is forgotten this long after their last login; 0: never
+    people_keep_days: int = Field(default=400, ge=0)
 
 
 class SecretConfig(BaseModel):

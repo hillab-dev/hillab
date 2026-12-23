@@ -24,7 +24,7 @@ from fastapi.routing import APIRoute
 from hillab import audit
 from hillab.audit import AuditUnavailable, Subject
 from hillab.principal import Principal, from_token
-from hillab.service.auth import oidc
+from hillab.service.auth import oidc, people
 from hillab.service.auth import sessions as sessions_mod
 from hillab.service.auth.sessions import (
     COOKIE,
@@ -632,6 +632,20 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         rows = store().list()
         out = [session_json(x) for x in rows]
         return [s for s in out if person is None or s["person"] == person]
+
+    @r.get("/auth/people")
+    def people_list(who: Principal = manage) -> dict[str, Any]:
+        """Everyone who has logged in, latest login first, and what they may do.
+
+        ``people``: each person's ``roles``, with the config entries each comes ``from``
+        (``group``: a team, org or group, known only as of ``last_login_at``); ``sessions``, how
+        many are live; ``may_log_in``, whether the provider's allow-list still lets them in (if
+        not, their roles give them nothing); ``pinned_to_another``, the config's subjects that
+        name them but are pinned to another id, and so give no role. ``unmatched``: the config's
+        subjects that match nobody who has logged in. Only looks: nothing is changed, and
+        nothing can be: roles are set in ``config.yaml``."""
+        require_fresh(who, "sessions.manage", daemon.config)
+        return people.overview(store(), daemon.config)
 
     @r.delete("/auth/sessions/{session_id}")
     def sessions_revoke(

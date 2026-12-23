@@ -41,6 +41,7 @@ if TYPE_CHECKING:
     from hillab.home import AuthConfig, Config
     from hillab.principal import Principal
     from hillab.service.auth.oidc import Identity
+    from hillab.service.auth.roles import Pins
 
 from hillab.principal import SESSION_PREFIX
 
@@ -213,8 +214,11 @@ class SessionTable:
             "csrf": secrets.token_urlsafe(24),
             "revoked_at": None,
         }
-        with self._engine().begin() as c:
+        from hillab.service.auth import people
+
+        with self._lock, self._engine().begin() as c:
             c.execute(insert(session_t).values(**row))
+            people.remember(c, row)
         return secret, row
 
     def get(self, session_id: str) -> dict[str, Any] | None:
@@ -232,7 +236,11 @@ class SessionTable:
         return dict(r) if r else None
 
     def list(self, *, provider: str | None = None, subject: str | None = None) -> list[dict]:
-        """Live sessions (not expired or revoked), newest first; their secrets aren't kept."""
+        """Live sessions (not expired or revoked), newest first; their secrets aren't kept.
+        Only looks: the allow-list check pins no name (``roles.PinsSnapshot``)."""
+        from hillab.service.auth.roles import PinsSnapshot
+
+        pins = PinsSnapshot.at(self.daemon.home)
         t = now()
         q = select(session_t).where(
             and_(session_t.c.revoked_at.is_(None), session_t.c.expires_at > t)
@@ -244,7 +252,7 @@ class SessionTable:
         with self._engine().begin() as c:
             rows = [dict(r) for r in c.execute(q).mappings()]
         return sorted(
-            (r for r in rows if self.refusal(r, t) is None),
+            (r for r in rows if self.refusal(r, t, pins=pins) is None),
             key=lambda r: r["created_at"],
             reverse=True,
         )
@@ -274,7 +282,10 @@ class SessionTable:
         return int(res.rowcount or 0)
 
     def sweep(self) -> int:
-        """Delete expired sessions, and revoked ones after a day."""
+        """Delete expired sessions, revoked ones after a day, and people who haven't logged in
+        for ``auth.people_keep_days``."""
+        from hillab.service.auth import people
+
         t = now()
         self._swept = t
         with self._engine().begin() as c:
@@ -289,6 +300,7 @@ class SessionTable:
                     )
                 )
             )
+            people.forget_old(c, self.auth.people_keep_days, t)
         for state, p in list(self.logins.items()):
             if t - p.created > LOGIN_TTL_S:
                 self.logins.pop(state, None)
@@ -298,7 +310,7 @@ class SessionTable:
         return int(res.rowcount or 0)
 
     # -------------------------------------------------------------- checks
-    def refusal(self, row: dict[str, Any], t: float) -> str | None:
+    def refusal(self, row: dict[str, Any], t: float, *, pins: Pins | None = None) -> str | None:
         """Why this session can't be used now (None: it can)."""
         if row["revoked_at"] is not None:
             return "revoked"
@@ -323,6 +335,7 @@ class SessionTable:
             provider=cfg.name,
             subject=row["subject"],
             home=getattr(self.daemon, "home", None),
+            pins=pins,
         ):
             return "not_allowed"
         return None

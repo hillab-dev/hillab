@@ -122,6 +122,7 @@ def test_every_route_declares_exactly_one_need():
         "/audit",
         "/secrets/{project}/{name}",
         "/auth/sessions",
+        "/auth/people",
         "/store",
         *PUBLIC,
     ):
@@ -139,6 +140,7 @@ def test_included_routes_name_their_scope_in_the_openapi_document():
         ("/audit", "get", "audit.read"),
         ("/secrets/{project}/{name}", "delete", "secrets.manage"),
         ("/auth/sessions", "get", "sessions.manage"),
+        ("/auth/people", "get", "sessions.manage"),
         ("/store", "get", "store.read"),
     ):
         op = doc["paths"][path][method]

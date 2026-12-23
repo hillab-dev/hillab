@@ -26,6 +26,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - A test record says when each meter and monitor series began (`series_started_at`, in UTC), so a
   trace can be lined up with the logs after the run. Upgrade the coordinator before its workers.
 
+- `GET /auth/people` tells an admin who has logged in, what each person may do, and which entries in
+  `config.yaml` give them that. The coordinator now remembers people after their sessions end, for
+  400 days after their last login (`auth.people_keep_days`).
+
 ### Changed
 
 - Times from two bench hosts no longer mix. Their clocks aren't synchronized, so the difference

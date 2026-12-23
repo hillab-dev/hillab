@@ -422,6 +422,7 @@ def test_every_metadata_in_the_source_is_dropped():
     assert sorted(found) == [
         "records/schema.py",
         "service/audit/store.py",
+        "service/auth/people.py",
         "service/auth/sessions.py",
     ]
     assert len(hillab_metadata()) == len(found)

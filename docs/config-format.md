@@ -298,6 +298,9 @@ Leave it out to use only tokens and the Unix socket.
 | `idle` | `2h` | A browser session ends after this long unused |
 | `cli_lifetime` | `12h` | A command-line session's longest life |
 
+`people_keep_days` (default `400`): how many days after their last login a person is forgotten;
+`0` keeps everyone ([who has logged in](identity.md#who-has-logged-in)).
+
 ### `secrets`
 
 A list. Each entry is one secret and its binding.
