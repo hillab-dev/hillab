@@ -42,6 +42,7 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | Linux, ESP-IDF build-only run | The same kind of container, ESP-IDF v6.1.1, the demo project, `hil init --chip esp32c3` and `hil run --builds-only`, on 2026-12-20: both builds passed, in about 11 and a half minutes from nothing to a second run |
 | Linux, ESP-IDF run with no hardware | The `espressif/idf` v6.1.1 image on an x86 server, with QEMU `esp_develop_9.2.2_20260417`, on 2026-12-22: `hil init --emulated` and `hil run` on the demo project, for the ESP32 and ESP32-C3 |
 | macOS, coordinator and client | A MacBook on macOS 27 (Apple silicon) as coordinator, with a Raspberry Pi 4 running `hil agent`; the test suite in CI on macOS |
+| macOS, esptool flashing | An ESP32-S3 DevKitC (CP2102N) on a MacBook on macOS 27 (Apple silicon), `power: { driver: none }`, on 2026-12-23: `hil init`, `hil lab check` with a canary, and three flash, boot and console checks in a row |
 | macOS, Zephyr builds | An nRF52840 DK blinky builds in about 8 s with Zephyr SDK 1.0.1 and Zephyr 4.5 |
 | macOS, USB hub power switching | uhubctl 2.6.0 on an Intel MacBook Pro on macOS 13, with a VIA VL817 hub |
 | Windows 11, agent and client | Windows 11 Pro 25H2 on a Lenovo laptop, with an nRF54L15 DK and an ESP32-C6, against a Linux coordinator; a CI job runs a set of test files on Windows |
@@ -121,8 +122,9 @@ The reference platform. Everything in the table above is Verified here. Per-port
 ### macOS {#macos}
 
 See [macOS](macos.md) for the tested setup. Board detection in `hil init` is Verified with an
-ESP32-S3 DevKitC behind a VIA VL817 hub, including its hub port. Flashing evidence on a board plugged into a Mac is
-Unknown, and `lab console`, `lab flash` and `lab forward` from a Mac are Implemented. There is no
+ESP32-S3 DevKitC behind a VIA VL817 hub, including its hub port. Flashing with esptool is
+Verified on an ESP32-S3 DevKitC plugged into a Mac; J-Link, pyOCD and ST-Link there are Unknown,
+and `lab console`, `lab flash` and `lab forward` from a Mac are Implemented. There is no
 documented service for an agent.
 
 ### Windows {#windows}
