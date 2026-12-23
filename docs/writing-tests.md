@@ -337,3 +337,8 @@ def pair(t):
   diagnosis makes the attempt `broken`, and otherwise a `code` diagnosis makes it `failed`. An
   `info` diagnosis is context only.
 - A diagnoser that raises adds `diagnoser_error`, a `test` diagnosis, so the attempt is `broken`.
+
+A diagnoser can also clear the code. The
+[link-quality](https://github.com/hillab-dev/hillab/tree/main/examples/link-quality) example
+measures radio interference along with packet reception, and returns a `station` diagnosis when
+the interference explains the frames that were lost.

@@ -1,0 +1,36 @@
+# How well two boards hear each other: 802.15.4 packet reception per channel and direction, with
+# the interference around it. See README.md.
+schema_version: "1"
+name: link-quality
+
+defaults:
+  toolchain: "zephyr-sdk@1.0.1"
+  timeout: 5m
+
+builds:
+  - id: app
+    source: app
+    targets: [nrf52840dk/nrf52840]
+
+topologies:
+  pair:   # the same firmware on both: either can send, listen or scan
+    nodes:
+      - { role: a, build: app }
+      - { role: b, build: app }
+
+tests:
+  - id: link
+    topology: pair
+    runner: hillab
+    entry: tests/link.py:test
+    params:
+      channels: [11, 15, 20, 26]
+      tx_dbm: 0
+    variants:
+      hw:
+        provider: lab
+        requires:
+          - { role: a, board: nrf52840dk }
+          - { role: b, board: nrf52840dk }
+    limits:
+      reception: { min: 90% }

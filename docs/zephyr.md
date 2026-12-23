@@ -15,6 +15,9 @@ Examples:
 - [ble-link](https://github.com/hillab-dev/hillab/tree/main/examples/ble-link) and
   [ip-ping](https://github.com/hillab-dev/hillab/tree/main/examples/ip-ping): two-node tests on
   BabbleSim and on a simulated IP network.
+- [link-quality](https://github.com/hillab-dev/hillab/tree/main/examples/link-quality): 802.15.4
+  packet reception between two nRF52840 DKs, per channel and direction, with a check for
+  interference so that a noisy room isn't reported as a firmware bug.
 
 ## Set up a project
 
