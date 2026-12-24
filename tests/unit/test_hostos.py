@@ -217,8 +217,7 @@ def test_a_stop_request_wakes_a_childs_sleep(tmp_path):
         "class Stop(Exception): pass\n"
         "def stop(): raise Stop\n"
         "hostos.on_stop_request(Path(sys.argv[1]), stop)\n"
-        "print('ready', flush=True)\n"
-        "try:\n    time.sleep(60)\nexcept Stop:\n    print('teardown', flush=True)\n"
+        "try:\n    print('ready', flush=True)\n    time.sleep(60)\nexcept Stop:\n    print('teardown', flush=True)\n"
     )
     request = tmp_path / "stop"
     p = subprocess.Popen(
