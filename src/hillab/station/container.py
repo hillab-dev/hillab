@@ -10,6 +10,7 @@ dead owner's containers finds them by.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import re
@@ -17,7 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -81,6 +82,19 @@ LABEL = "dev.hillab"  # label prefix: dev.hillab.owner, dev.hillab.attempt
 # in a derived image with HIL Lab: the interpreter it went into. An image's entrypoint may put
 # another python3 first on PATH (Espressif's idf image activates IDF's venv)
 HILLAB_PYTHON = "/usr/local/bin/hillab-python"
+
+
+@contextlib.contextmanager
+def _build_lock(name: str) -> Iterator[None]:
+    """Held by one process or thread of this user at a time; the others wait. Beside the
+    stations' locks, not in a home: homes of one user share the engine's images."""
+    from hillab.util import hostos
+
+    root = Path(os.environ.get("HILLAB_LOCK_DIR") or hostos.locks_dir())
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / f"{name}.lock").open("w", encoding="utf-8") as f:
+        hostos.lock(f.fileno())  # closing the file releases it, as does the process's end
+        yield
 
 
 def is_root(user: str | None) -> bool:
@@ -324,98 +338,111 @@ class ContainerEngine:
         tag = f"hillab-runtime:{digest.hexdigest()[:16]}"
         found = self._image_id(tag)
         if found is None:
-            base = self.image
-            if base.startswith("sha256:"):
-                # BuildKit reads FROM sha256:... as a registry name: a local image (built
-                # here, never pushed) is a base only by a local tag
-                base = f"hillab-runtime-base:{base.removeprefix('sha256:')[:16]}"
-                subprocess.run(
-                    [self.cli, "tag", self.image, base], capture_output=True, check=False
-                )
-            what = [
-                x
-                for x in (
-                    requirements.name if requirements else "",
-                    " ".join(pkgs),
-                    wheel.name if wheel else "",
-                )
-                if x
-            ]
-            lines = [f"# derived by HIL Lab: {self.image} + {' + '.join(what)}", f"FROM {base}"]
-            # an image that runs as its own user (the kas image's builder) installs as root:
-            # pip would put HIL Lab in that user's ~/.local, which a job's uid doesn't read, and
-            # couldn't remove the files COPY leaves root's. Its user is restored at the end.
-            user = self.image_user(base)
-            as_user = not is_root(user)
-            if as_user:
-                lines.append("USER root")
-            if pkgs:
-                lines.append(
-                    # an image tracking a suite (stable) may carry lists from before it
-                    # moved on: take the codename it has now
-                    "RUN apt-get update --allow-releaseinfo-change"
-                    " && apt-get install -y --no-install-recommends "
-                    f"{' '.join(pkgs)} && rm -rf /var/lib/apt/lists/*"
-                )
-            if requirements is not None or wheel is not None:
-                # an image whose system Python has no pip (Espressif's idf image keeps IDF's
-                # own Python in a venv) gets Debian's, so the steps below can install
-                lines.append(
-                    "RUN python3 -m pip --version >/dev/null 2>&1 || (apt-get update"
-                    " --allow-releaseinfo-change && apt-get install -y --no-install-recommends"
-                    " python3-pip && rm -rf /var/lib/apt/lists/*)"
-                )
-            with tempfile.TemporaryDirectory(prefix="hl-runtime-") as ctx:
-                if requirements is not None:
-                    shutil.copyfile(requirements, Path(ctx) / "requirements.txt")
-                    lines += [
-                        "COPY requirements.txt /tmp/hillab-requirements.txt",
-                        "RUN pip install --no-cache-dir -r /tmp/hillab-requirements.txt"
-                        " && rm /tmp/hillab-requirements.txt",
-                    ]
-                if wheel is not None:
-                    shutil.copyfile(wheel, Path(ctx) / wheel.name)
-                    lines += [
-                        f"COPY {wheel.name} /tmp/{wheel.name}",
-                        # PEP 668 images refuse a system install without the flag; older pips
-                        # don't know it. A dependency Debian installed (the kas image's
-                        # typing_extensions) has no pip record to uninstall: then pip installs
-                        # its own beside it, in /usr/local, which comes first.
-                        f"RUN (python3 -m pip install --no-cache-dir --break-system-packages"
-                        f" /tmp/{wheel.name} || python3 -m pip install --no-cache-dir"
-                        f" --break-system-packages --ignore-installed /tmp/{wheel.name}"
-                        f" || python3 -m pip install --no-cache-dir"
-                        f" /tmp/{wheel.name}) && rm /tmp/{wheel.name}",
-                        # a script, not a link: a venv's python found through a link elsewhere
-                        # doesn't see its pyvenv.cfg, so not its packages (the Zephyr image's)
-                        "RUN printf '#!/bin/sh\\nexec %s \"$@\"\\n'"
-                        " \"$(python3 -c 'import sys; print(sys.executable)')\""
-                        f" > {HILLAB_PYTHON} && chmod 755 {HILLAB_PYTHON}",
-                    ]
-                # a home any user can read, with what the image registered for root (the
-                # Zephyr SDK's CMake package): on Linux processes run as the caller's uid
-                lines.append(
-                    f"RUN mkdir -p {DERIVED_HOME}"
-                    f" && if [ -d /root/.cmake ]; then cp -a /root/.cmake {DERIVED_HOME}/; fi"
-                    f" && chmod -R a+rwX {DERIVED_HOME}"
-                )
-                if as_user:
-                    lines.append(f"USER {user}")
-                (Path(ctx) / "Dockerfile").write_text("\n".join(lines) + "\n", encoding="utf-8")
-                res = subprocess.run(
-                    [self.cli, "build", "-q", "-t", tag, ctx],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-            found = self._image_id(tag) if res.returncode == 0 else None
-            if found is None:
-                raise RuntimeUnavailable(
-                    f"could not add {' + '.join(what)} to {self.image}: "
-                    f"{_last_line(res.stderr) or _last_line(res.stdout)}"
-                )
+            # one build at a time: the engine's storage is locked while a build commits its
+            # layers, so the same build several times over also holds up every other container
+            with _build_lock(f"{self.name}-{tag.replace(':', '-')}"):
+                found = self._image_id(tag)  # another process's, while this one waited
+                if found is None:
+                    found = self._build_derived(tag, requirements, pkgs, wheel)
         self.image = found
         self.home = DERIVED_HOME
+        return found
+
+    def _build_derived(
+        self, tag: str, requirements: Path | None, pkgs: list[str], wheel: Path | None
+    ) -> str:
+        base = self.image
+        if base.startswith("sha256:"):
+            # BuildKit reads FROM sha256:... as a registry name: a local image (built
+            # here, never pushed) is a base only by a local tag
+            base = f"hillab-runtime-base:{base.removeprefix('sha256:')[:16]}"
+            subprocess.run([self.cli, "tag", self.image, base], capture_output=True, check=False)
+        what = [
+            x
+            for x in (
+                requirements.name if requirements else "",
+                " ".join(pkgs),
+                wheel.name if wheel else "",
+            )
+            if x
+        ]
+        lines = [f"# derived by HIL Lab: {self.image} + {' + '.join(what)}", f"FROM {base}"]
+        # an image that runs as its own user (the kas image's builder) installs as root:
+        # pip would put HIL Lab in that user's ~/.local, which a job's uid doesn't read, and
+        # couldn't remove the files COPY leaves root's. Its user is restored at the end.
+        user = self.image_user(base)
+        as_user = not is_root(user)
+        if as_user:
+            lines.append("USER root")
+        if pkgs:
+            lines.append(
+                # an image tracking a suite (stable) may carry lists from before it
+                # moved on: take the codename it has now
+                "RUN apt-get update --allow-releaseinfo-change"
+                " && apt-get install -y --no-install-recommends "
+                f"{' '.join(pkgs)} && rm -rf /var/lib/apt/lists/*"
+            )
+        if requirements is not None or wheel is not None:
+            # an image whose system Python has no pip (Espressif's idf image keeps IDF's
+            # own Python in a venv) gets Debian's, so the steps below can install
+            lines.append(
+                "RUN python3 -m pip --version >/dev/null 2>&1 || (apt-get update"
+                " --allow-releaseinfo-change && apt-get install -y --no-install-recommends"
+                " python3-pip && rm -rf /var/lib/apt/lists/*)"
+            )
+        # one RUN, so one layer: saving a layer takes over a minute on ESP-IDF's 9 GB image with
+        # Podman's fuse-overlayfs, however little it changed, and locks the engine's storage
+        steps = []
+        with tempfile.TemporaryDirectory(prefix="hl-runtime-") as ctx:
+            if requirements is not None:
+                shutil.copyfile(requirements, Path(ctx) / "requirements.txt")
+                lines.append("COPY requirements.txt /tmp/hillab-requirements.txt")
+                steps.append(
+                    "pip install --no-cache-dir -r /tmp/hillab-requirements.txt"
+                    " && rm /tmp/hillab-requirements.txt"
+                )
+            if wheel is not None:
+                shutil.copyfile(wheel, Path(ctx) / wheel.name)
+                lines.append(f"COPY {wheel.name} /tmp/{wheel.name}")
+                steps += [
+                    # PEP 668 images refuse a system install without the flag; older pips
+                    # don't know it. A dependency Debian installed (the kas image's
+                    # typing_extensions) has no pip record to uninstall: then pip installs
+                    # its own beside it, in /usr/local, which comes first.
+                    f"(python3 -m pip install --no-cache-dir --break-system-packages"
+                    f" /tmp/{wheel.name} || python3 -m pip install --no-cache-dir"
+                    f" --break-system-packages --ignore-installed /tmp/{wheel.name}"
+                    f" || python3 -m pip install --no-cache-dir"
+                    f" /tmp/{wheel.name}) && rm /tmp/{wheel.name}",
+                    # a script, not a link: a venv's python found through a link elsewhere
+                    # doesn't see its pyvenv.cfg, so not its packages (the Zephyr image's)
+                    "printf '#!/bin/sh\\nexec %s \"$@\"\\n'"
+                    " \"$(python3 -c 'import sys; print(sys.executable)')\""
+                    f" > {HILLAB_PYTHON} && chmod 755 {HILLAB_PYTHON}",
+                ]
+            # a home any user can read, with what the image registered for root (the
+            # Zephyr SDK's CMake package): on Linux processes run as the caller's uid
+            steps.append(
+                f"mkdir -p {DERIVED_HOME}"
+                f" && if [ -d /root/.cmake ]; then cp -a /root/.cmake {DERIVED_HOME}/; fi"
+                f" && chmod -R a+rwX {DERIVED_HOME}"
+            )
+            lines.append("RUN " + " \\\n && ".join(steps))
+            if as_user:
+                lines.append(f"USER {user}")
+            (Path(ctx) / "Dockerfile").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            res = subprocess.run(
+                [self.cli, "build", "-q", "-t", tag, ctx],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        found = self._image_id(tag) if res.returncode == 0 else None
+        if found is None:
+            raise RuntimeUnavailable(
+                f"could not add {' + '.join(what)} to {self.image}: "
+                f"{_last_line(res.stderr) or _last_line(res.stdout)}"
+            )
         return found
 
     def babblesim(self, components: Path, out_root: Path) -> Path:

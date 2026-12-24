@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -104,6 +105,24 @@ def test_a_workspaces_requirements_make_a_derived_image_once(tmp_path):
     assert len([c for c in calls(exe) if c[0] == "build"]) == 2
 
 
+def test_jobs_that_need_the_same_new_image_build_it_once(tmp_path, monkeypatch):
+    """After an upgrade every waiting job needs the new sandbox image. Building ESP-IDF's
+    three times at once took ten minutes, and held up the other jobs' containers meanwhile."""
+    exe = install(tmp_path / "bin")
+    monkeypatch.setenv("FAKE_BUILD_S", "1")  # long enough that all three find no image
+    wheel = tmp_path / "hillab-1.0-py3-none-any.whl"
+    wheel.write_bytes(b"wheel")
+
+    def derive(_: int) -> str:
+        engine = ContainerEngine(ContainerRuntime(image=IMAGE), which={"docker": str(exe)}.get)
+        return engine.derive(wheel=wheel)
+
+    with ThreadPoolExecutor(3) as pool:
+        images = set(pool.map(derive, range(3)))
+    assert len(images) == 1
+    assert len([c for c in calls(exe) if c[0] == "build"]) == 1
+
+
 def test_an_image_with_its_own_user_is_derived_as_root(tmp_path):
     """The kas image runs as builder: HIL Lab and requirements are installed as root (not in
     builder's ~/.local, which a job's uid can't read), and the image's user is restored."""
@@ -167,6 +186,8 @@ def test_a_derived_image_names_the_python_hillab_went_into(tmp_path):
         HILLAB_PYTHON
     )
     assert "sys.executable" in text
+    # each RUN is a layer, slow to save on a large image: pip's check, then all the rest in one
+    assert len([ln for ln in text.splitlines() if ln.startswith("RUN ")]) == 2
     assert "ln -s" not in text  # a link to a venv's python loses the venv: a script execs it
 
 

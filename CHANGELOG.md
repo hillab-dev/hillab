@@ -2,6 +2,14 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+### Fixed
+
+- Jobs that need the same new container image build it once, and the others wait for it. After an
+  upgrade each job built its own copy at the same time, which took minutes with ESP-IDF's image and
+  kept finished tests from exiting (`exit_stuck`). The build itself has fewer layers to save.
+
 ## 0.20.0 (boards found on macOS and Windows, people on the dashboard, times that don't mix)
 
 - **`hil init` finds your boards on macOS and Windows** as well as Linux, and no longer takes
