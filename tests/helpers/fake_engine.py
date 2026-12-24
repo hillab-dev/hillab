@@ -2,8 +2,8 @@
 container runtimes need no engine. ``run``/``exec`` honour ``-w`` and ``-e NAME`` (the value
 from the client's environment, as the real engine takes it); ``run -d ... sleep infinity``
 starts a "container" (a sleeping process) that ``rm -f`` kills and ``ps --filter label=``
-lists. ``build`` keeps its last Dockerfile (``Dockerfile.last``); an image's USER comes from
-``users.json``. Every call is appended to ``calls.jsonl`` beside the script."""
+lists. ``build`` keeps its last Dockerfile (``Dockerfile.last``) and takes ``$FAKE_BUILD_S``
+seconds; an image's USER comes from ``users.json``. Every call is appended to ``calls.jsonl`` beside the script."""
 
 from __future__ import annotations
 
@@ -99,6 +99,8 @@ elif cmd == "rm":
     f.unlink()
     print(name)
 elif cmd == "build":
+    import time
+    time.sleep(float(os.environ.get("FAKE_BUILD_S", "0")))
     tag, ctx = rest[rest.index("-t") + 1], rest[-1]
     images = STATE / "images.json"
     known = json.loads(images.read_text()) if images.exists() else {{}}
