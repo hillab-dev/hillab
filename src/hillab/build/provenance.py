@@ -64,11 +64,28 @@ def find_zephyr_sdk() -> tuple[str | None, Path | None]:
         for entry in reg.iterdir():
             with contextlib.suppress(OSError):
                 candidates.append(Path(entry.read_text(encoding="utf-8").strip()).parent.parent)
+    candidates.extend(_registered_sdks())
     for c in candidates:
         vf = c / "sdk_version"
         if vf.exists():
             return vf.read_text(encoding="utf-8").strip(), c
     return None, None
+
+
+def _registered_sdks() -> list[Path]:
+    """CMake's user package registry on Windows, where the SDK's setup.cmd writes it."""
+    if sys.platform != "win32":
+        return []
+    import winreg
+
+    out: list[Path] = []
+    key = r"Software\Kitware\CMake\Packages\Zephyr-sdk"
+    with contextlib.suppress(OSError), winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as k:
+        for i in range(winreg.QueryInfoKey(k)[1]):
+            value = winreg.EnumValue(k, i)[1]
+            if isinstance(value, str):  # <sdk>/cmake, as in the files elsewhere
+                out.append(Path(value).parent)
+    return out
 
 
 def tool_versions() -> dict[str, str]:

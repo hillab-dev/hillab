@@ -313,10 +313,11 @@ def test_init_on_windows_finds_boards_and_never_asks_uhubctl(tmp_path, monkeypat
     assert det.notes == [] and len(det.ports) == 2
     esp, _, _ = _device(tmp_path, "esp32c6_devkitc/esp32c6/hpcore", det)
     assert esp.console.settings["port"] == "usb:D25700000000" and esp.power.driver == "none"
-    # one board, two ports: one station, in interface order, saying where else to look
+    # one board, two ports: one station, on the port this board's console uses, saying where
+    # else to look
     nrf, text, msgs = _device(tmp_path, "nrf54l15dk/nrf54l15/cpuapp", det)
-    assert nrf.console.settings["port"] == "usb:001057000005#0"
-    assert "try usb:001057000005#1" in text and "2 serial ports" in msgs[1]
+    assert nrf.console.settings["port"] == "usb:001057000005#1"
+    assert "try usb:001057000005#0" in text and "2 serial ports" in msgs[1]
 
 
 @pytest.mark.parametrize("serials", [("0001", "0001"), (None, None), ("a b", "a#b")])

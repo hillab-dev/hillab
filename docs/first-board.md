@@ -60,7 +60,7 @@ On Windows, use `uv tool install --python 3.12 "hillab[hardware]"`, as in
 
 === "macOS"
 
-    SEGGER J-Link and `nrfutil` have macOS (arm64) builds. `nrfjprog`, which Nordic has
+    Install SEGGER J-Link and `nrfutil` with `brew install --cask segger-jlink nrfutil`. `nrfjprog`, which Nordic has
     deprecated, doesn't, so use `nrfutil`. `esptool` and `pyocd` are Python and come with the
     extra. See [macOS](macos.md#probes-and-flash-tools).
 

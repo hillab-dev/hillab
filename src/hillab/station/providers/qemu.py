@@ -133,15 +133,30 @@ def capture_qemu_command(build_dir: Path) -> list[str] | None:
     for line in reversed(out.splitlines()):
         if "qemu-system-" not in line:
             continue
-        cmd = line.split("&&")[-1].strip()
-        argv = shlex.split(cmd)
-        result = []
-        for arg in argv:
-            arg = arg.replace(str(build_dir / "zephyr" / "zephyr.elf"), "{kernel}")
-            arg = arg.replace(str(build_dir), "{workdir}")
-            result.append(arg)
-        return result
+        return _placeholders(split_command(line), build_dir)
     return None
+
+
+def split_command(line: str, windows: bool = hostos.WINDOWS) -> list[str]:
+    """The argv of the last command in a line of ninja's. On Windows the line is
+    ``cmd.exe /C "cd /D <dir> && <command>"``, and a backslash is part of a path."""
+    cmd = line.split("&&")[-1].strip()
+    if not windows:
+        return shlex.split(cmd)
+    if cmd.count('"') % 2:
+        cmd = cmd.removesuffix('"')  # the end of cmd.exe's own argument
+    lex = shlex.shlex(cmd, posix=True, punctuation_chars=False)
+    lex.whitespace_split, lex.escape, lex.quotes, lex.commenters = True, "", '"', ""
+    return list(lex)
+
+
+def _placeholders(argv: list[str], build_dir: Path) -> list[str]:
+    # CMake writes a path either way on Windows; elsewhere the two are the same
+    kernel, root = build_dir / "zephyr" / "zephyr.elf", build_dir
+    for path, name in ((kernel, "{kernel}"), (root, "{workdir}")):
+        for text in (str(path), path.as_posix()):
+            argv = [a.replace(text, name) for a in argv]
+    return argv
 
 
 def _pty_chardev(argv: list[str]) -> list[str]:
@@ -322,6 +337,7 @@ class QemuConsole(Console):
         self._gen += 1
         gen = self._gen
         self._fd = fd
+        self._gone = None  # a QEMU that died at its last start
         self._primed = False
         self._thread = threading.Thread(
             target=self._reader, args=(fd, gen), daemon=True, name="qemu-console"
@@ -339,6 +355,7 @@ class QemuConsole(Console):
     def _reader(self, fd: int, gen: int) -> None:
         import select
 
+        got = False
         while not self._closed and gen == self._gen:
             try:
                 # Windows: select takes only sockets, and a killed QEMU ends the read
@@ -348,10 +365,30 @@ class QemuConsole(Console):
                         continue
                 data = os.read(fd, 4096)
             except OSError:
-                return  # QEMU exited or the PTY closed
+                data = b""  # QEMU exited or the PTY closed
             if not data:
+                if not got:
+                    self._died(gen)
                 return
+            got = True
             self._feed(data)
+
+    def _died(self, gen: int) -> None:
+        """QEMU ended without a word: say so at once, not "console silent" after a timeout."""
+        proc = self.instance.proc
+        if gen != self._gen or proc is None or type(self.instance) is not QemuInstance:
+            return  # stopped by us, or a simulated node, whose program is the test's own
+        try:
+            code = proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            return
+        if code and gen == self._gen:
+            self._set_gone(
+                DriverError(
+                    f"{self.instance.argv()[0]} exited at once, with {describe_exit(code)}",
+                    code="sim_setup_failed",
+                )
+            )
 
     # Observed with QEMU 10.0 (lm3s6965evb, mux'ed stdio console): the first chunk written to
     # a freshly started QEMU's console never reaches the guest, whatever its size. Prime it with a
@@ -376,6 +413,12 @@ class QemuConsole(Console):
             time.sleep(self.PRIME_SETTLE_S)
             self._primed = True
         os.write(fd, data)
+
+
+def describe_exit(code: int) -> str:
+    if code & 0xFFFFFFFF == 0xC0000135:
+        return "status 0xC0000135: Windows didn't find a DLL it needs"
+    return f"status {code}"
 
 
 class QemuPower:

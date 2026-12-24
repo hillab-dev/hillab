@@ -74,7 +74,8 @@ magnitude.
 - **A laptop** running Linux, macOS or Windows 11. What each can do is in
   [platform support](platform-support.md#try-it-no-hardware).
 - **Your project in a git repository.**
-- **uv**, which fetches a suitable Python itself ([install uv](https://docs.astral.sh/uv/getting-started/installation/)),
+- **uv**, which fetches a suitable Python itself (`brew install uv` on macOS, `winget install astral-sh.uv` on Windows, or
+  [install uv](https://docs.astral.sh/uv/getting-started/installation/) on Linux),
   or pipx with Python 3.11 or newer.
 - **A toolchain for your target.** Pick your target in the steps below.
 
@@ -152,8 +153,14 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
     === "Windows"
 
-        Zephyr's guide has steps for Windows itself. The SDK has no QEMU for Windows, so that
-        comes separately. Neither has been tried with HIL Lab; see the warning above.
+        The Zephyr SDK ships QEMU for Windows. The other tools come from winget:
+
+        ```powershell
+        winget install Kitware.CMake Ninja-build.Ninja oss-winget.gperf oss-winget.dtc 7zip.7zip
+        west sdk install -t arm-zephyr-eabi
+        ```
+
+        This hasn't been tried with HIL Lab; see the warning above.
 
     If you have no app, copy `zephyr/samples/hello_world` into a new git repository.
 
