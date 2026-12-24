@@ -98,6 +98,22 @@ jobs:
         run: >-
           uv run pytest tests/unit/test_docs_claims.py tests/unit/test_schemas.py
           tests/unit/test_name.py
+      - name: the service files for agents and workers (deploy/agent)
+        run: |
+          mkdir -p ~/.local/bin ~/.config/hillab
+          ln -s "$PWD/.venv/bin/hillab" ~/.local/bin/hillab
+          cp deploy/agent/hillab.env.example ~/.config/hillab/agent.env
+          cp deploy/agent/systemd/hillab@.service "$RUNNER_TEMP/hillab@agent.service"
+          systemd-analyze verify --user "$RUNNER_TEMP/hillab@agent.service"
+          shellcheck deploy/agent/launchd/run-hillab.sh
+      - name: the Windows task script parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          $file = Resolve-Path deploy/agent/windows/install-task.ps1
+          [void][Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errors)
+          $errors
+          if ($errors) { exit 1 }
 
   test:
     needs: changes

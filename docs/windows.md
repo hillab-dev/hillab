@@ -175,7 +175,13 @@ after it stops:
 
 Its `PATH` line is there because a task doesn't read your shell's settings: it adds the folder
 where winget puts `nrfutil`. If you installed HIL Lab with pip or over SSH, put its folder on
-`PATH` too, or write the full path, `C:\hillab\venv\Scripts\hillab.exe`, in place of `hillab`.
+`PATH` too. Either write the full path, `C:\hillab\venv\Scripts\hillab.exe`, in place of
+`hillab`, or give the whole `PATH` in `agent.env`. Write it out in full there, because
+`%PATH%` and other variables aren't expanded:
+
+```bat
+PATH=C:\hillab\venv\Scripts;C:\Windows\system32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0
+```
 
 Then register the task, from PowerShell in that folder:
 
@@ -187,9 +193,13 @@ powershell -ExecutionPolicy Bypass -File .\install-task.ps1
 --8<-- "deploy/agent/windows/install-task.ps1"
 ```
 
+The script stops if a task of that name exists. To replace one, stop it and remove it first, with
+`Stop-ScheduledTask` and `Unregister-ScheduledTask`.
+
 `-LogonType S4U` runs the task without storing your password, whether or not you're signed in.
 `whoami` gives the account name Windows expects. The restart settings cover the task failing to
-start; the script's loop covers the agent stopping.
+start; the script's loop covers the agent stopping. HIL Lab has no Windows service of its own:
+the task already starts at boot with nobody signed in, and needs no stored password.
 
 !!! warning "Windows: not yet verified"
     These files ran on one Windows 11 laptop (25H2), with `hillab` installed by `uv tool install`

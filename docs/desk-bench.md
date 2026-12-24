@@ -352,12 +352,14 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     running flash tool at the same moment as to the agent, and the write fails halfway. With
     it, only the agent gets SIGTERM, and the tool has up to `TimeoutStopSec` to finish.
 
-    This unit ran in an Ubuntu 24.04 container with systemd, hillab 0.18.1 and lingering on, as
-    `hillab@daemon` (`HILLAB_ARGS=daemon`) and `hillab@worker` side by side. The worker
-    registered; after `kill -9`, systemd started it again 10 seconds later and it registered
-    again. After a restart of the container with nobody logged in, both came back and the worker
-    registered. `systemctl --user stop` keeps it stopped. Not yet verified: on a Pi, and as an
-    agent with real boards.
+    This unit runs the agent of a Raspberry Pi 4 (Debian 13) with six boards. After a reboot the
+    agent started about 20 seconds into the boot, with nobody logged in, and a board flashed and
+    passed its canary. After a `kill -9`, systemd started it again 10 seconds later. The
+    unit has also run a daemon and a worker side by side, in an Ubuntu 24.04 container. Not yet
+    verified: a Raspberry Pi 5.
+
+    Read its log with `journalctl --user-unit hillab@agent`. On that Pi, `journalctl
+    --user -u hillab@agent` answers "No journal files were found".
 
     The daemon on a bench host can be the same template, `hillab@daemon`, or the unit in
     [Run the daemon as a service](bench-guide.md#run-the-daemon-as-a-service), which also sets
@@ -369,6 +371,14 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     enable-linger`. A bench of boards only is a user unit's job. A coordinator with no boards,
     that serves its stations through agents and runs jobs on workers, can run as a hardened
     system unit or a container instead. See [Deploying a coordinator](deploying.md).
+
+    The unit runs the agent of a mini PC (Ubuntu 26.04) with three boards, and passed the same
+    checks as the Pi: a reboot with nobody logged in, a board flashed afterwards, and a
+    `kill -9`.
+
+    If the agent takes two minutes to appear after a boot, look at
+    `systemd-analyze blame`. On that mini PC, `systemd-networkd-wait-online.service` waited its
+    full two minutes and failed, and user services start only after it.
 
 === "Mac mini"
 
@@ -431,26 +441,28 @@ Stop the host from sleeping:
 
 === "Raspberry Pi"
 
-    A Pi running headless doesn't sleep on its own. Not yet verified: check with
-    `systemctl status sleep.target` on your image, and that nothing suspends it.
+    Nothing to do on a Pi without a desktop: a Raspberry Pi 4 on Debian 13 ran its agent for
+    five days without suspending. To check yours, `systemctl is-active sleep.target` answers
+    `inactive`, and `journalctl | grep "suspend entry"` finds nothing.
 
 === "Linux mini PC"
 
-    A desktop install may suspend. Mask the sleep targets:
+    A server install doesn't suspend by itself, and a desktop install may. To rule it out, mask
+    the sleep targets:
 
     ```sh
     sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
     ```
 
-    Not yet verified: this is systemd's own mechanism, not something HIL Lab documents or tests.
+    This is systemd's own setting, and `unmask` undoes it. The mini PC above ran for two weeks
+    without it and never suspended. `journalctl | grep "suspend entry"` shows whether yours has.
 
 === "Mac mini"
 
     `sudo pmset -a sleep 0` turns system sleep off, and `caffeinate -s` (in the launchd file
-    above) holds it off while a command runs, on AC power only. Not yet verified: that the
-    agent stays connected through a long idle stretch with these settings; HIL Lab gives no
-    command line for this. An agent on a sleeping Mac drops its link, and the
-    coordinator counts it as lost.
+    above) holds it off while a command runs, on AC power only. `pmset -g assertions` shows what
+    is holding it off now. Not yet verified: that the agent stays connected through a long idle
+    stretch with only these settings.
 
 === "Windows mini PC"
 
@@ -459,8 +471,8 @@ Stop the host from sleeping:
     powercfg /change hibernate-timeout-ac 0
     ```
 
-    On a laptop, also set what closing the lid does (**Control Panel > Power Options**). These
-    commands come from [Windows](windows.md#run-the-agent-as-a-scheduled-task).
+    On a laptop, also set what closing the lid does (**Control Panel > Power Options**). With
+    these settings a Windows 11 laptop on AC power ran its agent for four days without sleeping.
 
 ## Windows layout { #windows-layout }
 
