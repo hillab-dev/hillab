@@ -13,8 +13,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 ### Documentation
 
 - [Keep it running](https://hillab.run/docs/desk-bench/#keep-it-running) and "Keep it awake" say
-  what has now run on real benches: the systemd unit on a Raspberry Pi and a mini PC through a
-  reboot, and what each system needs to stay awake.
+  what has now run on real benches: the systemd unit on a Raspberry Pi and a mini PC, and the
+  Windows task on a laptop, each through a reboot with nobody signed in; and what each system
+  needs to stay awake.
 
 ## 0.20.0 (boards found on macOS and Windows, people on the dashboard, times that don't mix)
 

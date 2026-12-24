@@ -147,8 +147,7 @@ differs; the Linux bench guide has the detail.
         - A Windows mini PC as the bench host, and Windows 11 versions other than 25H2.
         - CMSIS-DAP probes, probe-rs and CH34x bridges on a Windows bench host. The Zadig and
           WinUSB remark in [Windows](windows.md#tools-and-usb-drivers) has no test behind it.
-        - The scheduled task below on a second machine, and after a reboot with nobody signed in.
-        - Whether `powercfg` keeps the agent connected (see [Keep it awake](#keep-it-awake)).
+        - The scheduled task below on a second machine.
         - A coordinator in WSL2 with a Windows agent connecting to it.
         - `hil lab console`, `lab flash` and `lab forward` from a Windows laptop.
 
@@ -422,12 +421,11 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     --8<-- "deploy/agent/windows/run-hillab.cmd"
     ```
 
-    The agent dials out and listens on nothing, so Windows Firewall needs no rule. These files ran
-    on a Windows 11 laptop with an nRF54L15 DK and an ESP32-C6: the task started `hillab`
-    installed with `uv tool install`, the agent registered with both stations, a reset worked on
-    each and the console from a lease showed each board booting, and after a `kill -9` the script
-    started the agent again 11 seconds later. The task starting at boot, and a mini PC, are
-    covered by the warning in [step 1](#1-set-up-the-host).
+    The agent dials out and listens on nothing, so Windows Firewall needs no rule. These files run
+    the agent of a Windows 11 laptop with an nRF54L15 DK and an ESP32-C6. After a reboot the agent
+    started, and a board was flashed and passed its canary, before anyone signed in. After the
+    agent was killed, the script started it again 11 seconds later. A mini PC is covered by the
+    warning in [step 1](#1-set-up-the-host).
 
 ## Keep it awake
 

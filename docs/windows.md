@@ -201,13 +201,14 @@ The script stops if a task of that name exists. To replace one, stop it and remo
 start; the script's loop covers the agent stopping. HIL Lab has no Windows service of its own:
 the task already starts at boot with nobody signed in, and needs no stored password.
 
+These files run the agent of a Windows 11 laptop (25H2) with an nRF54L15 DK and an ESP32-C6. After
+a reboot the agent started 17 seconds after Windows did, and the nRF54L15 DK was flashed and passed
+its canary before anyone signed in. After the agent was killed, the script started it again 11
+seconds later. `hillab` was found both ways: installed by `uv tool install` on the user's `PATH`,
+and in a venv through `PATH` in `agent.env`.
+
 !!! warning "Windows: not yet verified"
-    These files ran on one Windows 11 laptop (25H2), with `hillab` installed by `uv tool install`
-    and found on the user's `PATH` by the S4U task. The agent registered with an nRF54L15 DK
-    and an ESP32-C6, a reset from a leased station worked on each, and after a `kill -9` the
-    script started the agent again 11 seconds later. An earlier version of the task, with the
-    command written into the script, started at boot on the same laptop. Not yet verified: these
-    files starting at boot, and another Windows machine.
+    Another Windows machine, such as a mini PC.
 
 Stop the PC from sleeping, or the agent drops its link and the coordinator counts it as lost:
 
