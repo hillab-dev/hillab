@@ -97,8 +97,8 @@ On Windows, it needs WSL2, which is Unknown.
   `lab flash`, `lab forward`, `lab console`).
 - Per-port USB power: Linux with uhubctl is Verified; macOS is Verified on one hub and
   laptop; Windows is Not supported, so use `power: { driver: none }` or the Shelly plug.
-- A service that keeps the agent running: a systemd unit, a Windows scheduled task. macOS has
-  none documented.
+- A service that keeps the agent running: a systemd unit on Linux, a launchd user agent on macOS
+  (it starts when you log in, not at boot), a scheduled task on Windows.
 
 ### Your bench in CI {#your-bench-in-ci}
 

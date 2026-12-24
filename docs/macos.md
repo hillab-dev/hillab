@@ -79,10 +79,9 @@ Python that runs the daemon or agent.
 
 - Cutting a board's power mid-test hasn't been tried on a macOS bench host. Pulling its USB cable
   has: the station went `suspect`, then `ready` again by itself once the cable was back.
-- [Building a bench](bench-guide.md#run-the-daemon-as-a-service) covers running as a service
-  with systemd only. On a Mac you'd need a launchd agent (`~/Library/LaunchAgents`;
-  [A bench on your desk](desk-bench.md) has one that has been loaded once), plus `caffeinate` or
-  `pmset` so the Mac doesn't sleep: an agent on a sleeping Mac drops its link, and the
-  coordinator counts it as lost.
+- An agent or a worker runs as a launchd user agent, which starts when you log in, not at boot.
+  [A bench on your desk](desk-bench.md#keep-it-running) has the files, and
+  [how to keep the Mac awake](desk-bench.md#keep-it-awake): an agent on a sleeping Mac drops its
+  link, and the coordinator counts it as lost.
 - Permission hints are only partly platform-specific. The console's hint is right for macOS,
   but uhubctl's still mentions udev.
