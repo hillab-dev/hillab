@@ -341,7 +341,7 @@ def test_nothing_found_without_sysfs_names_a_command_that_works_there(on_a_mac):
     det = detect_listed([], uhubctl_output="")
     text, msgs = render_stations("esp32c3_devkitc/esp32c3", det, sysfs=False)
     said = " ".join(msgs)
-    assert "usb:CHANGE-ME" in text and "by-id" not in said + text and "list_ports -v" in said
+    assert "usb:CHANGE-ME" in text and "by-id" not in said + text and "pyserial-ports -v" in said
 
 
 @pytest.mark.posix_only

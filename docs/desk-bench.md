@@ -173,7 +173,7 @@ first ([Find the boards](bench-guide.md#find-the-identifiers)). To find the seri
 
 ```sh
 nrfutil device list                       # probe serial numbers
-python -m serial.tools.list_ports -v      # USB serial numbers of the console ports
+uvx --from pyserial pyserial-ports -v     # USB serial numbers of the console ports
 ```
 
 ### 4. Write the inventory, with two of each board

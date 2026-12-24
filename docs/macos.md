@@ -55,7 +55,7 @@ on a Mac with an ESP32-S3 DevKitC.
 `hil init` finds the boards plugged in and writes these names for you, with the hub port of a board
 behind a hub that `uhubctl` can switch. A device with no serial number of its own is named by its
 `/dev/cu.*` path instead, which can change when you plug it in elsewhere. To list the serial
-numbers yourself, run `python -m serial.tools.list_ports -v`.
+numbers yourself, run `uvx --from pyserial pyserial-ports -v`.
 
 ### USB hub power
 

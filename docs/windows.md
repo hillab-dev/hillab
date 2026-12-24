@@ -112,7 +112,7 @@ For a CP210x bridge, Windows Update may offer the driver under **Settings > Wind
 Advanced options > Optional updates**; otherwise install Silicon Labs' "CP210x Universal Windows
 Driver". Until a bridge has its driver it shows up without a COM port. You shouldn't need Zadig.
 
-`nrfutil device list` and `python -m serial.tools.list_ports -v` show what's plugged in. Once
+`nrfutil device list` and `uvx --from pyserial pyserial-ports -v` show what's plugged in. Once
 the station file is written, `hil lab check` checks each station's tools and ports.
 
 ## Stations on Windows
@@ -127,7 +127,7 @@ A board with more than one serial port (a J-Link has two) needs the port's index
 0 in USB interface order: `usb:001057753045#1` is the second. Both forms are listed by:
 
 ```powershell
-python -m serial.tools.list_ports -v
+uvx --from pyserial pyserial-ports -v
 ```
 
 Windows lets one program open a COM port at a time. When a board is flashed through its console
