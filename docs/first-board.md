@@ -95,8 +95,8 @@ and the hardware variant to the test:
 An ESP-IDF plan needs only the variant, `hw: { provider: lab }`: the build's chip is the same.
 
 Then run `hil init --board nrf52840dk/nrf52840` (`hil init --chip esp32c3` for ESP-IDF), without `--force`. It keeps your plan and test,
-and writes `lab/stations.yaml`: filled in on Linux if the board is plugged in, a template
-elsewhere.
+and writes `lab/stations.yaml`: filled in if the board is plugged in, a template if it isn't.
+You can then go on to [Name the console port](#name-the-console-port).
 
 ## Find the board's identifiers
 
@@ -136,7 +136,7 @@ You need two things from the board: its probe or flash serial number, and its co
 
     ```sh
     nrfutil device list                       # DK serial numbers
-    python -m serial.tools.list_ports -v      # USB serial numbers of the console ports
+    uvx --from pyserial pyserial-ports -v     # USB serial numbers of the console ports
     ```
 
 === "Windows"
@@ -154,7 +154,7 @@ You need two things from the board: its probe or flash serial number, and its co
 
     ```powershell
     nrfutil device list
-    python -m serial.tools.list_ports -v
+    uvx --from pyserial pyserial-ports -v
     ```
 
 Some boards have several serial ports. `init` writes the first, or the second for an nRF54L15 DK,
@@ -278,11 +278,16 @@ the device the port resolved to. The failures you'll see first are in
 [pitfalls](#pitfalls). Without a canary, the last line reads `canary: none configured`, and
 nothing is flashed.
 
-!!! note "On Windows"
-    [Windows](windows.md#tools-and-usb-drivers) says `hil lab check` checks each station's
-    tools and ports once the station file is written. Nobody has recorded `hil lab check`
-    output on native Windows with `driver: none`. Not yet verified: run it and compare it to the
-    block above.
+On Windows the lines are the same, with a COM port. This is an nRF54L15 DK there:
+
+```text
+my-bench/nrf54l15dk-a: ok
+  [ok] dut.power: no power control (power: none)
+  [ok] dut.flash: west found
+  [ok] dut.flash: nrfutil on PATH (runner nrfutil)
+  [ok] dut.console: console port usb:001057753045#1 (COM3)
+  [ok] canary: banner 'Hello World' seen (0.8s)
+```
 
 ## Run the test on the board
 
@@ -349,7 +354,7 @@ These are the messages HIL Lab prints for the usual first-board problems, and wh
 | You see | Cause and fix |
 | --- | --- |
 | `[!!] dut.flash: nrfutil on PATH (runner nrfutil)`, or `runner nrfutil needs nrfutil on PATH` from `hil check` | The flash tool isn't installed, or isn't on `PATH`. Install it ([nrfutil](https://www.nordicsemi.com/Products/Development-tools/nRF-Util)), then `nrfutil install device`. A tool installed in a shell profile isn't on `PATH` for a service |
-| `console port usb:000683000001 does not exist` | The serial number is wrong, or the board isn't on USB. Compare it with `python -m serial.tools.list_ports -v`. On Windows, a bridge with no driver shows up without a COM port |
+| `console port usb:000683000001 does not exist` | The serial number is wrong, or the board isn't on USB. Compare it with `uvx --from pyserial pyserial-ports -v`. On Windows, a bridge with no driver shows up without a COM port |
 | `no read/write access to ... (add yourself to the dialout group)` | Linux only. `sudo usermod -aG dialout $USER`, then log out and back in |
 | `canary image .../nrf52840dk.hex not found` | The `image` path is relative to the inventory file. Put the image there, or leave `canary` out for now |
 | `probe ... not visible to pyocd` or `... to probe-rs` | A CMSIS-DAP or probe-rs station needs a udev rule on Linux. See [the bench guide](bench-guide.md#install-the-board-tools) |

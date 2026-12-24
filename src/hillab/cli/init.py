@@ -375,10 +375,10 @@ def render_stations(
             msgs.append(
                 "lab/stations.yaml is a template: "
                 "name each port as `usb:<the board's USB serial number>` "
-                "(`python -m serial.tools.list_ports -v` lists them)."
+                "(`uvx --from pyserial pyserial-ports -v` lists them)."
             )
         if det is not None and not msgs:  # else they say what was found instead
-            ls = "ls /dev/serial/by-id/" if sysfs else "python -m serial.tools.list_ports -v"
+            ls = "ls /dev/serial/by-id/" if sysfs else "uvx --from pyserial pyserial-ports -v"
             check = {
                 "nrf": "`nrfutil device list` should list its J-Link",
                 "esp32": f"`{ls}` should show its USB-UART",

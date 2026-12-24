@@ -14,6 +14,7 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - On Windows, a GPIO edge that came within one tick of the clock after `set` is found.
 - `hil init` picks the nRF54L15 DK's second serial port, where its console is. The first one is
   silent, so the smoke test failed.
+- `hil history` and the report name a project on Windows by its folder, not by part of its path.
 - A QEMU that can't start says so at once, instead of "console silent" after the timeout.
 - Jobs that need the same new container image build it once, and the others wait for it. After an
   upgrade each job built its own copy at the same time, which took minutes with ESP-IDF's image and

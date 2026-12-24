@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -315,7 +316,8 @@ def repo_project(repo: RepoConfig) -> str:
     which a pull request can change."""
     if repo.name:
         return repo.name
-    tail = repo.url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]
+    url = repo.url.replace("\\", "/") if re.match(r"[A-Za-z]:\\", repo.url) else repo.url
+    tail = url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]
     return tail.removesuffix(".git")
 
 

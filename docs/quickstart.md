@@ -224,7 +224,8 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
         to the first command.
 
     If you have no project, clone
-    [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf).
+    [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf). It comes with a plan
+    for a board, so add `--force` to `hil init` in the next step to replace it.
 
 === "Yocto"
 
@@ -242,6 +243,8 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     export ZEPHYR_BASE=~/zephyrproject/zephyr   # only if the app lives outside your west workspace
     hil init --emulated
     ```
+
+    In PowerShell, the second line is `$env:ZEPHYR_BASE = "$HOME\zephyrproject\zephyr"`.
 
     `init` writes `hillab.yaml` and a first test in `tests/hil/smoke.py`. With `--emulated`, the
     test runs in QEMU only, on `qemu_cortex_m3`. [Add your first board](first-board.md) runs the
