@@ -18,7 +18,7 @@ you work on. Nothing on this page has a measured time. The first build is the sl
 [Try it, no hardware](quickstart.md).
 
 !!! note "Windows is different"
-    `hil run` flashes and tests a board plugged into a Windows PC, but building Zephyr or ESP-IDF
+    `hil run` builds Zephyr, and flashes and tests a board plugged into the PC. Building ESP-IDF
     there hasn't been tried. See [Windows](#windows-wsl2-or-a-second-machine) first.
 
 ## What you need
@@ -157,8 +157,9 @@ You need two things from the board: its probe or flash serial number, and its co
     python -m serial.tools.list_ports -v
     ```
 
-Some boards have several serial ports: an nRF54L15 DK has two. `init` writes the first and names
-the others in a comment. If the console stays silent, try the next one.
+Some boards have several serial ports. `init` writes the first, or the second for an nRF54L15 DK,
+whose console is there, and names the others in a comment. If the console stays silent, try
+another one.
 
 ## Name the console port
 
@@ -320,13 +321,14 @@ sibling board to retry on.
 
 **One PC, with the board plugged into it.** `hil run` runs on Windows itself: it builds with your
 plan's command, flashes the board, reads its console and writes the results. This has run on one
-Lenovo laptop, with an nRF54L15 DK and an ESP32-C6-DevKitC, on images built on another machine.
+Lenovo laptop: with an nRF54L15 DK, from `hil init` to a passing test of a Zephyr app built there,
+and with an ESP32-C6-DevKitC, on an image built on another machine.
 [HIL Lab on Windows](windows.md) has the tools and USB drivers to install.
 
 !!! warning "Windows: not yet verified"
 
-    - Building Zephyr or ESP-IDF on Windows itself. Until someone has, a build is the step most
-      likely to need a fix.
+    - Building ESP-IDF on Windows itself. Until someone has, the build is the step most likely
+      to need a fix.
     - The Linux tabs on this page inside WSL2, with the board passed through by
       [usbipd-win](https://learn.microsoft.com/en-us/windows/wsl/connect-usb).
 

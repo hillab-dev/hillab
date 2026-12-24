@@ -417,7 +417,8 @@ class QemuConsole(Console):
 
 def describe_exit(code: int) -> str:
     if code & 0xFFFFFFFF == 0xC0000135:
-        return "status 0xC0000135: Windows didn't find a DLL it needs"
+        # short: a run's summary cuts a long reason
+        return "status 0xC0000135: a DLL is missing. Set QEMU_BIN_PATH to another QEMU's folder"
     return f"status {code}"
 
 

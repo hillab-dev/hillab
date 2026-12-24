@@ -370,4 +370,4 @@ def test_a_qemu_that_dies_at_its_start_says_so(tmp_path):
         assert e.value.code == "sim_setup_failed"
     finally:
         qemu.stop()
-    assert "DLL" in describe_exit(3221225781)
+    assert "QEMU_BIN_PATH" in describe_exit(3221225781)

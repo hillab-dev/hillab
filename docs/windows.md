@@ -16,8 +16,11 @@ stand-ins for boards and QEMU, and the client commands.
 It works as elsewhere: builds, host tests, boards, retries, reports, and a test's teardown after a
 timeout or Ctrl-C. What to know:
 
-- **A build runs your plan's command** with `cmd.exe`. Building Zephyr or ESP-IDF on Windows hasn't
-  been tried with HIL Lab.
+- **A build runs your plan's command** with `cmd.exe`. Zephyr builds this way. ESP-IDF hasn't been
+  tried.
+- **Zephyr's emulated tests need QEMU from winget.** The one in Zephyr SDK 1.0.1 doesn't start on
+  Windows. [Try it, no hardware](quickstart.md#2-install-the-toolchain-and-an-emulator) has the
+  commands.
 - **Times are coarse on Python 3.12.** Windows gives it a clock that ticks about every 16 ms, so a
   boot time or a GPIO response is only that exact. Python 3.13 reads a finer clock: install with
   `uv tool install --python 3.13 "hillab[hardware]"` if a test measures milliseconds.
@@ -28,6 +31,9 @@ timeout or Ctrl-C. What to know:
 On a Lenovo laptop running Windows 11 Pro, `hil run` on its own: a host test, a smoke test on an
 nRF54L15 DK and one on an ESP32-C6-DevKitC (images built on Linux), and a test that hung, which was
 stopped at its timeout and ran its teardown on the board.
+
+On the same laptop, with Zephyr 4.5.0 and SDK 1.0.1: `hil init` and `hil run` on Zephyr's
+`hello_world`, built there and tested on the nRF54L15 DK, and on `qemu_cortex_m3` in QEMU 11.2.0.
 
 On the same laptop, as an agent of a coordinator on Linux:
 
@@ -124,8 +130,8 @@ afterwards.
 
 `hil init` finds the boards plugged in and writes `usb:<serial number>` for each. A device with no
 serial number of its own is named by its COM port instead, which can change when you plug it in
-elsewhere. A board with several COM ports gets the first, `#0`, with the others in a comment: the
-nRF54L15 DK below uses `#1`.
+elsewhere. A board with several COM ports gets the first, `#0`, with the others in a comment. The
+nRF54L15 DK below gets `#1`, where its console is.
 
 An nRF54L15 DK and an ESP32 devkit, as a station file on Windows. The agent reads every station
 file in its inventory folder, `lab\` in the example below:
@@ -241,7 +247,7 @@ rule for it.
 ## Known gaps
 
 - No coordinator, workers or sandboxes, and no simulation but QEMU; see the top of this page.
-- Building Zephyr or ESP-IDF, and running a real QEMU, haven't been tried.
+- Building ESP-IDF, and running Espressif's QEMU, haven't been tried.
 - No USB hub power switching. Only a network-controlled outlet can cut a board's power.
 - Windows on ARM and Windows 10 aren't supported. `hil agent` starts there, and logs a warning, as
   it does with Python 3.11 or the Microsoft Store's Python.

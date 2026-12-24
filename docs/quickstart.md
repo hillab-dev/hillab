@@ -114,14 +114,14 @@ passed once on Linux, as timed above; no other system has a Yocto run. Check the
     uv tool install --python 3.12 hillab
     ```
 
-    `hil run` works on Windows itself, but nobody has yet built Zephyr or ESP-IDF, or run their
-    emulators, there. See [HIL Lab on Windows](windows.md#hil-run-on-windows) for what has run.
-    WSL2 with an Ubuntu distribution, following the Linux tabs, is the other way.
+    This guide works on Windows itself with Zephyr. ESP-IDF hasn't been tried there. See
+    [HIL Lab on Windows](windows.md#what-has-been-tested) for what has run. WSL2 with an Ubuntu
+    distribution, following the Linux tabs, is the other way.
 
     !!! warning "Windows: not yet verified"
 
-        - Building Zephyr or ESP-IDF on Windows itself, and a green `hil run --only emulated`.
-        - The same steps inside WSL2, and opening its report from a Windows browser.
+        - Building ESP-IDF on Windows itself, and running it in Espressif's QEMU.
+        - The steps on this page inside WSL2, and opening its report from a Windows browser.
 
 `uv tool install hillab` puts `hillab` and `hil` in `~/.local/bin`. The base install is enough
 here. [Install HIL Lab](install.md) covers extras and pinning a version per project.
@@ -153,14 +153,24 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
     === "Windows"
 
-        The Zephyr SDK ships QEMU for Windows. The other tools come from winget:
+        Install the tools and QEMU with winget, open a new terminal, and install the Arm
+        toolchain:
 
         ```powershell
         winget install Kitware.CMake Ninja-build.Ninja oss-winget.gperf oss-winget.dtc 7zip.7zip
+        winget install SoftwareFreedomConservancy.QEMU
         west sdk install -t arm-zephyr-eabi
         ```
 
-        This hasn't been tried with HIL Lab; see the warning above.
+        Then point Zephyr at that QEMU. The one in Zephyr SDK 1.0.1 doesn't start on Windows,
+        because [a DLL is missing](https://github.com/zephyrproject-rtos/sdk-ng/issues/1161):
+
+        ```powershell
+        $env:QEMU_BIN_PATH = "C:\Program Files\qemu"
+        ```
+
+        This lasts until you close the terminal. To keep it for new ones, also run
+        `setx QEMU_BIN_PATH "C:\Program Files\qemu"`.
 
     If you have no app, copy `zephyr/samples/hello_world` into a new git repository.
 
@@ -383,6 +393,9 @@ The report shows each test, its console log, its measurements and where it ran.
   does. `hil run --only emulated` leaves it out.
 - **The emulated test can't start on a Mac**: install QEMU with `brew install qemu`. HIL Lab
   looks for `qemu-system-*` on `PATH`; `HILLAB_QEMU_BIN` overrides which binary it uses.
+- **`qemu-system-arm.exe exited at once, with status 0xC0000135`, on Windows**: that's the Zephyr
+  SDK's QEMU, which lacks a DLL. Install QEMU with winget and set `QEMU_BIN_PATH`, as in
+  [step 2](#2-install-the-toolchain-and-an-emulator), then run again.
 - **`no QEMU with the esp32c3 here`**: an ESP-IDF test needs Espressif's QEMU, from
   [step 2](#2-install-the-toolchain-and-an-emulator).
 - **`west` isn't found**: keep your Zephyr virtual environment activated so HIL Lab finds it.
