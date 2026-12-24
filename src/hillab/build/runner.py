@@ -18,7 +18,7 @@ from typing import IO, TYPE_CHECKING, Any
 
 from hillab.build import size
 from hillab.build.artifacts import ArtifactBlobs
-from hillab.build.systems import environment_kind_of, system_for, zephyr_path_maps
+from hillab.build.systems import environment_kind_of, idf_command, system_for, zephyr_path_maps
 from hillab.plan.models import Build, ContainerRuntime, Plan
 from hillab.records.models import (
     DiagnosisRecord,
@@ -361,6 +361,8 @@ def _run_build(
             )
         # the client passes them on (-e NAME)
         env = base | inner | _secret_env(ctx, container=True)
+    elif isinstance(cmd, list):
+        cmd = idf_command(cmd, env)
     shell = isinstance(cmd, str)
     printable = cmd if shell else shlex.join(cmd)
     with log_path.open("w", encoding="utf-8") as log:

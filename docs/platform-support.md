@@ -23,14 +23,14 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | Dev machine, local home: `status`, `logs` (no `--url`; they read this machine's home) | Verified | Verified | Unknown |
 | Dev machine: `lab flash`, `lab forward`, `lab console` | Verified | Implemented | `lab console`: Implemented. `lab flash` and `lab forward`: Unknown |
 | Dev machine: `lab lease`, `lab power` | Verified | Unknown | Unknown |
-| Local run: `hil run` (`hil` is an alias for `hillab`) | Verified | Verified for the test suite and Zephyr builds. The emulated run: Implemented | Verified on one laptop for host tests, boards and Zephyr's emulated run. ESP-IDF's emulated run: Unknown |
+| Local run: `hil run` (`hil` is an alias for `hillab`) | Verified | Verified for the test suite and Zephyr builds. The emulated run: Implemented | Verified on one laptop for host tests, boards, and the emulated run with Zephyr and ESP-IDF |
 | Coordinator: `hil daemon` | Verified | Verified | Not supported. Run it on Linux or macOS. WSL2: Unknown |
 | Agent, stations only | Verified | Implemented | Verified |
 | Bench host with boards | Verified | Implemented | Verified on one laptop |
 | Worker: `--builds`, `--runs`, `--sandbox` | Verified | Implemented | Not supported |
-| Builds | Verified for Zephyr, ESP-IDF and Yocto | Verified for Zephyr. ESP-IDF and kas: Unknown | Verified for Zephyr on one laptop, and for your own command. ESP-IDF: Unknown. kas: Not supported |
+| Builds | Verified for Zephyr, ESP-IDF and Yocto | Verified for Zephyr. ESP-IDF and kas: Unknown | Verified for Zephyr and ESP-IDF on one laptop, and for your own command. kas: Not supported |
 | Sandboxes | Verified | Unknown | Not supported |
-| Simulation | Verified (network namespaces, `native_sim`, BabbleSim on x86-64) | Not supported natively. In a container on Apple silicon: Verified | Not supported. QEMU: Verified for Zephyr on one laptop |
+| Simulation | Verified (network namespaces, `native_sim`, BabbleSim on x86-64) | Not supported natively. In a container on Apple silicon: Verified | Not supported. QEMU: Verified on one laptop |
 | Instrumented bench: meter, GPIO | Verified (INA219 and gpiod on a Raspberry Pi) | Not supported for gpiod and INA219. PPK2: Unknown. Shelly plug: Implemented | Not supported for gpiod and INA219. PPK2: Unknown. Shelly plug: Verified |
 
 ### Verified on
@@ -49,6 +49,7 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | macOS, USB hub power switching | uhubctl 2.6.0 on an Intel MacBook Pro on macOS 13, with a VIA VL817 hub |
 | Windows 11, `hil run` | The same laptop, on 2026-12-24, Python 3.12: a host test, a smoke test on each board from images built on Linux, and a test that hung, stopped at its timeout with its teardown run |
 | Windows 11, Zephyr | The same laptop and day, Zephyr 4.5.0, SDK 1.0.1: `hil init`, then `hil run` on `hello_world`, built there, on an nRF54L15 DK and on `qemu_cortex_m3` with QEMU 11.2.0 from winget. The SDK was unpacked by hand, not with `west sdk install` |
+| Windows 11, ESP-IDF | The same laptop and day, ESP-IDF 6.1.1 and QEMU `esp_develop_9.2.2_20260417`, both from `eim` 0.23.4: `hil init`, then `hil run` on the demo project, built there. Smoke and Unity tests on an ESP32-C6-DevKitC, and emulated as an ESP32 and an ESP32-C3 |
 | Windows 11, agent and client | Windows 11 Pro 25H2 on a Lenovo laptop, with an nRF54L15 DK and an ESP32-C6, against a Linux coordinator; a CI job runs a set of test files on Windows |
 
 The hosts that run as bench hosts are listed above. Raspberry Pi 5, a Mac mini and a Windows
@@ -59,7 +60,7 @@ mini PC as bench hosts are Unknown. The only Windows bench host tried is a lapto
 | Target | Without hardware | Linux | macOS | Windows 11 |
 | --- | --- | --- | --- | --- |
 | Zephyr | `qemu_cortex_m3` | Verified | Implemented (`brew install qemu`) | Verified on one laptop (QEMU from winget) |
-| ESP-IDF | Espressif's QEMU: ESP32, ESP32-C3; ESP32-S3 with [limits](esp-idf.md#run-without-a-board) | Verified | Unknown | Unknown |
+| ESP-IDF | Espressif's QEMU: ESP32, ESP32-C3; ESP32-S3 with [limits](esp-idf.md#run-without-a-board) | Verified | Unknown | Verified on one laptop for the ESP32 and ESP32-C3. ESP32-S3: Unknown |
 | Yocto | QEMU | Verified for the build and `ptest`. `oeqa`: Verified; in a git repository, from 0.19.0 | Not supported: the run needs Linux with Docker or Podman | Not supported |
 
 ## Python
@@ -81,7 +82,7 @@ where it says Implemented or Unknown, follow the guide's warning.
 - **Local run** and **Simulation**, in [Roles by operating system](#roles-by-operating-system).
 - **Zephyr**, **ESP-IDF** and **Yocto** in [Targets by operating system](#targets-by-operating-system).
 
-On Windows, building ESP-IDF is Unknown, as is WSL2.
+On Windows, WSL2 is Unknown.
 
 ### Add your first board {#add-your-first-board}
 

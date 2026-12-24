@@ -13,8 +13,7 @@ USB pass-through and a second filesystem before the first test.
 
 | On Windows | |
 | --- | --- |
-| Yes | `hillab run`: builds by the plan's command, host tests, `lab` (boards), QEMU, reports |
-| Later in issue #38 | Zephyr and ESP-IDF from `hillab init` to a green run |
+| Yes | `hillab run`: Zephyr, ESP-IDF and the plan's own command, host tests, `lab` (boards), QEMU, reports |
 | No | `daemon`, workers, sandboxes, `native_sim`, BabbleSim, `netns`, Yocto, uhubctl |
 
 The refusals of D71 stay for the "no" row.

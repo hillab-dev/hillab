@@ -28,8 +28,10 @@ flashes ESP32 boards needs just the `esptool` extra:
 ## Set up a project
 
 1. Install ESP-IDF by following its own guide, for example into `~/esp/esp-idf` with
-    `./install.sh esp32c3`. HIL Lab finds it through `$IDF_PATH`, or at `~/esp/esp-idf`. It sets
-    up the ESP-IDF environment itself, so you don't need to source `export.sh` first.
+    `./install.sh esp32c3`, or with Espressif's installer, `eim`. HIL Lab finds it through
+    `$IDF_PATH`, at `~/esp/esp-idf`, or as the one selected in `eim`. It sets up the ESP-IDF
+    environment itself, so you don't need to activate it first. ESP-IDF from `eim` has been
+    tested on Windows only.
 2. In your project, run `hil init --chip esp32c3` (`hil` is an alias for `hillab`). HIL Lab
     recognizes an ESP-IDF project by its `CMakeLists.txt` including `project.cmake`. It pins the
     installed ESP-IDF release and writes a smoke test. If the project has a Unity test app in
@@ -107,8 +109,8 @@ the console is the chip's UART0.
 
 The machine that runs the test needs Espressif's QEMU
 ([how to install it](quickstart.md#2-install-the-toolchain-and-an-emulator)). HIL Lab looks at
-`HILLAB_QEMU_BIN`, then `PATH`, then ESP-IDF's tools directory (`$IDF_TOOLS_PATH` or
-`~/.espressif`), and uses the first QEMU that has the chip. It passes the same options as
+`HILLAB_QEMU_BIN`, then `PATH`, then ESP-IDF's tools directory (`$IDF_TOOLS_PATH`,
+`~/.espressif`, or where `eim` put the tools), and uses the first QEMU that has the chip. It passes the same options as
 `idf.py qemu`.
 
 What to know about it:

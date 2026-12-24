@@ -30,6 +30,7 @@ import functools
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -37,8 +38,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
 from hillab import extensions
-from hillab.build import size
+from hillab.build import eim, size
 from hillab.placement import Requirement
+from hillab.util import hostos
 from hillab.util.registry import Registry
 from hillab.util.tools import tool
 
@@ -350,13 +352,18 @@ def zephyr_python_problem(
 # ---------------------------------------------------------------------------------------- ESP-IDF
 
 
+_VENV_PYTHON = "Scripts/python.exe" if hostos.WINDOWS else "bin/python"
+
+
 def idf_path(env: Mapping[str, str] | None = None) -> Path | None:
     """The ESP-IDF to build with: ``env``'s ``IDF_PATH`` (a chosen environment, decision 0010),
-    else this process's, else the install guide's ``~/esp/esp-idf``."""
+    else this process's, else the install guide's ``~/esp/esp-idf``, else the one selected in
+    Espressif's installer (``eim``)."""
     for candidate in (
         (env or {}).get("IDF_PATH"),
         os.environ.get("IDF_PATH"),
         str(Path.home() / "esp" / "esp-idf"),
+        *(str(i.path) for i in eim.installed()),
     ):
         if candidate and (Path(candidate) / "tools" / "idf.py").is_file():
             return Path(candidate)
@@ -381,28 +388,36 @@ def idf_python(root: Path, tools_path: str | None = None) -> Path | None:
     """The Python environment ``install.sh`` made for this ESP-IDF. ``idf_tools.py`` names the
     environment after the Python running it, so it has to run with this one, not ours."""
     env = os.environ.get("IDF_PYTHON_ENV_PATH")
-    if env and (Path(env) / "bin" / "python").exists():
-        return Path(env) / "bin" / "python"
+    if env and (Path(env) / _VENV_PYTHON).exists():
+        return Path(env) / _VENV_PYTHON
+    by_eim = None if tools_path else eim.find(root)
+    if by_eim is not None and by_eim.python.exists():
+        return by_eim.python
     version = idf_version(root)
     if version is None:
         return None
     major_minor = ".".join(version.split(".")[:2])
     found = sorted(
-        (_tools_dir(tools_path) / "python_env").glob(f"idf{major_minor}_py*_env/bin/python"),
+        (_tools_dir(tools_path) / "python_env").glob(f"idf{major_minor}_py*_env/{_VENV_PYTHON}"),
         key=lambda p: [int(x) for x in re.findall(r"\d+", p.parent.parent.name.split("_py")[1])],
     )
     return found[-1] if found else None
 
 
 def idf_environment(root: Path, tools_path: str | None = None) -> tuple[dict[str, str], str | None]:
-    """(variables, problem): what ``export.sh`` would set, from ``idf_tools.py export``.
+    """(variables, problem): what ``export.sh`` would set, from ``idf_tools.py export``, or from
+    the activation script when ``eim`` installed it.
 
     Kept per ESP-IDF and state of its tools directory: a toolchain installed later (``install.sh
     esp32s3`` on a machine set up for the C3) is seen at the next build, without a restart."""
-    tools = _tools_dir(tools_path)
+    by_eim = None if tools_path else eim.find(root)
+    tools = by_eim.tools if by_eim is not None else _tools_dir(tools_path)
     stamp = tuple(
         (p.name, p.stat().st_mtime_ns) if p.exists() else (p.name, 0)
-        for p in (tools / "tools", tools / "python_env", tools / "idf-env.json")
+        for p in (
+            *(tools / "tools", tools / "python_env", tools / "idf-env.json"),
+            *((by_eim.activation,) if by_eim is not None else ()),
+        )
     )
     return _idf_environment(root, tools_path, stamp)
 
@@ -411,11 +426,16 @@ def idf_environment(root: Path, tools_path: str | None = None) -> tuple[dict[str
 def _idf_environment(
     root: Path, tools_path: str | None, stamp: tuple[tuple[str, int], ...]
 ) -> tuple[dict[str, str], str | None]:
+    by_eim = None if tools_path else eim.find(root)
+    if by_eim is not None:
+        try:
+            return {**by_eim.variables(), "IDF_PATH": str(root)}, None
+        except (OSError, subprocess.SubprocessError) as e:
+            return {}, f"couldn't read ESP-IDF's environment ({by_eim.activation}): {e}"
     py = idf_python(root, tools_path)
     if py is None:
-        return {}, (
-            f"ESP-IDF at {root} has no Python environment; run {root}/install.sh <chip> first"
-        )
+        how = "install.bat" if hostos.WINDOWS else "install.sh"
+        return {}, f"ESP-IDF at {root} has no Python environment; run {root / how} <chip> first"
     try:
         out = subprocess.run(
             [str(py), str(root / "tools" / "idf_tools.py"), "export", "--format", "key-value"],
@@ -440,6 +460,26 @@ def _idf_environment(
         if sep and key.isidentifier():
             env[key] = value
     return env, None
+
+
+def idf_command(cmd: list[str], env: Mapping[str, str]) -> list[str]:
+    """``cmd`` with an ``idf.py`` that can be started: Windows doesn't run a ``.py`` file, and
+    after ``eim`` it isn't on ``PATH``, but a function of the shell. Then ESP-IDF's Python runs it."""
+    root, venv = env.get("IDF_PATH"), env.get("IDF_PYTHON_ENV_PATH")
+    if cmd[0] != "idf.py" or not root or not venv:
+        return cmd
+    if not hostos.WINDOWS and shutil.which("idf.py", path=env.get("PATH")):
+        return cmd
+    return [str(Path(venv) / _VENV_PYTHON), str(Path(root) / "tools" / "idf.py"), *cmd[1:]]
+
+
+def _in_front(added: str, path: str) -> str:
+    """``PATH`` with ESP-IDF's folders: ``idf_tools.py`` says where the old one goes, ``eim``
+    only what to put before it."""
+    old = "%PATH%" if hostos.WINDOWS else "$PATH"
+    return (
+        added.replace(old, path) if old in added else os.pathsep.join(filter(None, (added, path)))
+    )
 
 
 def _sum_ram(layout: list[dict[str, object]]) -> int:
@@ -516,7 +556,7 @@ class EspIdf:
         extra, _ = idf_environment(root, env.get("IDF_TOOLS_PATH"))
         for key, value in extra.items():
             if key == "PATH":
-                value = value.replace("$PATH", env.get("PATH", ""))
+                value = _in_front(value, env.get("PATH", ""))
             env[key] = value
         env.pop("IDF_DEACTIVATE_FILE_PATH", None)
         return env
@@ -578,7 +618,7 @@ class EspIdf:
         if root is None:
             return (
                 "no ESP-IDF found: set IDF_PATH to your ESP-IDF checkout (e.g. ~/esp/esp-idf), "
-                "installed with its install.sh"
+                "installed with its install.sh, or install it with Espressif's installer (eim)"
             )
         _, problem = idf_environment(root)
         return problem

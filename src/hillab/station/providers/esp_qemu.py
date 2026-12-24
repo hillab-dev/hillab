@@ -17,8 +17,10 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from hillab.build import eim
 from hillab.placement import Requirement
 from hillab.station.drivers.base import DriverError, FlashImage
+from hillab.util import hostos
 from hillab.util.tools import which
 
 
@@ -48,8 +50,9 @@ FLASH_SIZES_MB = (2, 4, 8, 16)  # what QEMU's flash models come in
 
 
 def install_hint(chip: str) -> str:
+    idf = "$env:IDF_PATH" if hostos.WINDOWS else "$IDF_PATH"
     return (
-        f"install Espressif's QEMU: python $IDF_PATH/tools/idf_tools.py install "
+        f"install Espressif's QEMU: python {idf}/tools/idf_tools.py install "
         f"{CHIPS[chip].package} (another QEMU doesn't have the {chip})"
     )
 
@@ -64,12 +67,18 @@ def _version_key(p: Path) -> list[int]:
 
 def find_qemu(chip: str) -> str | None:
     """A QEMU with ``chip``: ``HILLAB_QEMU_BIN``, the one on PATH, or the newest in ESP-IDF's
-    tools directory (``IDF_TOOLS_PATH``, ``~/.espressif``), where it's only on PATH after
-    ``export.sh``."""
+    tools directory (``IDF_TOOLS_PATH``, ``~/.espressif``, or where Espressif's installer put the
+    tools), where it's only on PATH after ``export.sh``."""
     c = CHIPS[chip]
-    tools = Path(os.environ.get("IDF_TOOLS_PATH") or Path.home() / ".espressif") / "tools"
+    program = c.program + (".exe" if hostos.WINDOWS else "")
+    tools = {
+        Path(os.environ.get("IDF_TOOLS_PATH") or Path.home() / ".espressif") / "tools",
+        *(i.tools for i in eim.installed()),
+    }
     installed = sorted(
-        tools.glob(f"{c.package}/*/qemu/bin/{c.program}"), key=_version_key, reverse=True
+        (p for t in tools for p in t.glob(f"{c.package}/*/qemu/bin/{program}")),
+        key=_version_key,
+        reverse=True,
     )
     for candidate in (os.environ.get("HILLAB_QEMU_BIN"), which(c.program), *map(str, installed)):
         if candidate and chip in _machines(candidate, _mtime(candidate)):

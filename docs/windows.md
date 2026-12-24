@@ -16,8 +16,9 @@ stand-ins for boards and QEMU, and the client commands.
 It works as elsewhere: builds, host tests, boards, retries, reports, and a test's teardown after a
 timeout or Ctrl-C. What to know:
 
-- **A build runs your plan's command** with `cmd.exe`. Zephyr builds this way. ESP-IDF hasn't been
-  tried.
+- **A build runs your plan's command** with `cmd.exe`. Zephyr and ESP-IDF both build this way.
+- **ESP-IDF comes from Espressif's installer.** HIL Lab finds the one selected in `eim`, with its
+  tools and QEMU, from any terminal.
 - **Zephyr's emulated tests need QEMU from winget.** The one in Zephyr SDK 1.0.1 doesn't start on
   Windows. [Try it, no hardware](quickstart.md#2-install-the-toolchain-and-an-emulator) has the
   commands.
@@ -34,6 +35,11 @@ stopped at its timeout and ran its teardown on the board.
 
 On the same laptop, with Zephyr 4.5.0 and SDK 1.0.1: `hil init` and `hil run` on Zephyr's
 `hello_world`, built there and tested on the nRF54L15 DK, and on `qemu_cortex_m3` in QEMU 11.2.0.
+
+With ESP-IDF 6.1.1 from `eim` 0.23.4: `hil init` and `hil run` on the
+[demo project](https://github.com/hillab-dev/hillab/tree/main/examples/esp-idf-demo), built there.
+Its smoke test and Unity tests passed on the ESP32-C6-DevKitC, and in Espressif's QEMU as an ESP32
+and an ESP32-C3.
 
 On the same laptop, as an agent of a coordinator on Linux:
 
@@ -247,7 +253,6 @@ rule for it.
 ## Known gaps
 
 - No coordinator, workers or sandboxes, and no simulation but QEMU; see the top of this page.
-- Building ESP-IDF, and running Espressif's QEMU, haven't been tried.
 - No USB hub power switching. Only a network-controlled outlet can cut a board's power.
 - Windows on ARM and Windows 10 aren't supported. `hil agent` starts there, and logs a warning, as
   it does with Python 3.11 or the Microsoft Store's Python.

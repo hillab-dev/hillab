@@ -133,6 +133,17 @@ def test_the_qemu_that_has_the_chip_is_used(tmp_path, tools, monkeypatch):
     assert esp_qemu.find_qemu("esp32c3") == str(mine)
 
 
+def test_a_qemu_from_espressifs_installer_is_found(tmp_path, tools, monkeypatch):
+    from hillab.build import eim
+
+    at = tmp_path / "eim"
+    one = eim.Installed(tmp_path, tmp_path / "python", at, tmp_path / "activate.sh")
+    monkeypatch.setattr(eim, "installed", lambda: [one])
+    monkeypatch.setattr(esp_qemu, "which", lambda name: None)
+    qemu = fake_qemu(at / "qemu-riscv32/esp_develop_9.2.2/qemu/bin/qemu-system-riscv32", "esp32c3")
+    assert esp_qemu.find_qemu("esp32c3") == str(qemu)
+
+
 def test_a_node_boots_when_flashed_as_a_board_does(tmp_path, tools):
     """Tests written for a board only flash it: it has power, and esptool resets it."""
     from hillab.station.providers.qemu import open_qemu
