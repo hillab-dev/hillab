@@ -149,7 +149,6 @@ differs; the Linux bench guide has the detail.
           WinUSB remark in [Windows](windows.md#tools-and-usb-drivers) has no test behind it.
         - The scheduled task below on a second machine.
         - A coordinator in WSL2 with a Windows agent connecting to it.
-        - `hil lab console`, `lab flash` and `lab forward` from a Windows laptop.
 
 ### 2. Plug the boards in behind the hub
 
@@ -495,11 +494,7 @@ machine, and the Windows agent from the scheduled-task recipe above.
 Your Windows machine can then drive its boards through the coordinator from the command line,
 with `hil login --url <coordinator>`. See [working from your laptop](remote-access.md).
 
-Two limits:
-
-- A coordinator in WSL2 beside a Windows agent hasn't been tried.
-- On Windows, `hil lab flash`, `lab forward` and `lab console` as a client are untested. The
-  `lab console` loop is written for Windows, but nobody has run it.
+A coordinator in WSL2 beside a Windows agent hasn't been tried.
 
 ## Work from your laptop
 
@@ -524,8 +519,8 @@ hil lab console nrf52840dk-a --log console.txt
 Ctrl-C on the lease gives the station back, and its canary runs if you flashed it, so the next
 job starts from known firmware. [Working from your laptop](remote-access.md) covers leases,
 `lab forward` for a board's network port, the idle limit (30 minutes) and what each command
-does. It says nothing about the laptop's operating system. Tests exist for Linux. Not yet verified:
-`lab console`, `flash` and `forward` from a macOS or Windows laptop.
+does. These commands have run from Linux and from a Windows 11 laptop. Not yet verified:
+`lab console`, `flash` and `forward` from a Mac.
 
 ## Config you'll end up with
 
