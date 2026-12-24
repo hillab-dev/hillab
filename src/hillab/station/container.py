@@ -390,40 +390,44 @@ class ContainerEngine:
                 " --allow-releaseinfo-change && apt-get install -y --no-install-recommends"
                 " python3-pip && rm -rf /var/lib/apt/lists/*)"
             )
+        # one RUN, so one layer: saving a layer takes over a minute on ESP-IDF's 9 GB image with
+        # Podman's fuse-overlayfs, however little it changed, and locks the engine's storage
+        steps = []
         with tempfile.TemporaryDirectory(prefix="hl-runtime-") as ctx:
             if requirements is not None:
                 shutil.copyfile(requirements, Path(ctx) / "requirements.txt")
-                lines += [
-                    "COPY requirements.txt /tmp/hillab-requirements.txt",
-                    "RUN pip install --no-cache-dir -r /tmp/hillab-requirements.txt"
-                    " && rm /tmp/hillab-requirements.txt",
-                ]
+                lines.append("COPY requirements.txt /tmp/hillab-requirements.txt")
+                steps.append(
+                    "pip install --no-cache-dir -r /tmp/hillab-requirements.txt"
+                    " && rm /tmp/hillab-requirements.txt"
+                )
             if wheel is not None:
                 shutil.copyfile(wheel, Path(ctx) / wheel.name)
-                lines += [
-                    f"COPY {wheel.name} /tmp/{wheel.name}",
+                lines.append(f"COPY {wheel.name} /tmp/{wheel.name}")
+                steps += [
                     # PEP 668 images refuse a system install without the flag; older pips
                     # don't know it. A dependency Debian installed (the kas image's
                     # typing_extensions) has no pip record to uninstall: then pip installs
                     # its own beside it, in /usr/local, which comes first.
-                    f"RUN (python3 -m pip install --no-cache-dir --break-system-packages"
+                    f"(python3 -m pip install --no-cache-dir --break-system-packages"
                     f" /tmp/{wheel.name} || python3 -m pip install --no-cache-dir"
                     f" --break-system-packages --ignore-installed /tmp/{wheel.name}"
                     f" || python3 -m pip install --no-cache-dir"
                     f" /tmp/{wheel.name}) && rm /tmp/{wheel.name}",
                     # a script, not a link: a venv's python found through a link elsewhere
                     # doesn't see its pyvenv.cfg, so not its packages (the Zephyr image's)
-                    "RUN printf '#!/bin/sh\\nexec %s \"$@\"\\n'"
+                    "printf '#!/bin/sh\\nexec %s \"$@\"\\n'"
                     " \"$(python3 -c 'import sys; print(sys.executable)')\""
                     f" > {HILLAB_PYTHON} && chmod 755 {HILLAB_PYTHON}",
                 ]
             # a home any user can read, with what the image registered for root (the
             # Zephyr SDK's CMake package): on Linux processes run as the caller's uid
-            lines.append(
-                f"RUN mkdir -p {DERIVED_HOME}"
+            steps.append(
+                f"mkdir -p {DERIVED_HOME}"
                 f" && if [ -d /root/.cmake ]; then cp -a /root/.cmake {DERIVED_HOME}/; fi"
                 f" && chmod -R a+rwX {DERIVED_HOME}"
             )
+            lines.append("RUN " + " \\\n && ".join(steps))
             if as_user:
                 lines.append(f"USER {user}")
             (Path(ctx) / "Dockerfile").write_text("\n".join(lines) + "\n", encoding="utf-8")

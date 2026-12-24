@@ -186,6 +186,8 @@ def test_a_derived_image_names_the_python_hillab_went_into(tmp_path):
         HILLAB_PYTHON
     )
     assert "sys.executable" in text
+    # each RUN is a layer, slow to save on a large image: pip's check, then all the rest in one
+    assert len([ln for ln in text.splitlines() if ln.startswith("RUN ")]) == 2
     assert "ln -s" not in text  # a link to a venv's python loses the venv: a script execs it
 
 
