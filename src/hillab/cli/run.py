@@ -13,7 +13,6 @@ from hillab.cli.common import resolve_inventory
 from hillab.cli.output import emit_json
 from hillab.home import Home
 from hillab.plan.compile import Filters
-from hillab.util import hostos
 
 STATUS_MARK = {"passed": "PASS", "failed": "FAIL", "broken": "BRKN", "skipped": "SKIP"}
 
@@ -83,7 +82,6 @@ def run(
     json_out: JsonOpt = False,
 ) -> None:
     """Run the plan locally, now. Exit code: 0 passed, 1 failed, 3 incomplete (lab failures)."""
-    hostos.posix_only("hillab run (a local run)")
     from hillab.sched.engine import Engine, RunError, RunRequest
 
     h = Home.resolve(home).ensure()

@@ -31,6 +31,7 @@ from hillab.secrets import (  # noqa: F401 (core's, re-exported for the plug-in'
     best_effort,
     job_secrets,
 )
+from hillab.util import hostos
 
 if TYPE_CHECKING:
     from hillab.home import Config, Home, SecretConfig
@@ -317,10 +318,11 @@ def validate_config(config: Config) -> list[str]:
         path = file_path(s)
         if path is not None:
             try:
-                mode = stat.S_IMODE(os.stat(path).st_mode)
+                st = os.stat(path)
             except OSError:
-                mode = None  # a missing file: secret_missing when a job asks for it
-            if mode is not None and mode & 0o077:
+                st = None  # a missing file: secret_missing when a job asks for it
+            if st is not None and hostos.others_can_read(st):
+                mode = stat.S_IMODE(st.st_mode)
                 errors.append(f"{where}: {path} is mode {mode:04o}; it must be 0600")
         if s.projects != "*" and not s.projects:
             errors.append(f"{where}: projects is empty: bind it to at least one project")

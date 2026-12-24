@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -53,7 +54,7 @@ def plugin(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(site))
     old = __import__("os").environ.get("PYTHONPATH")
-    monkeypatch.setenv("PYTHONPATH", str(site) + (f":{old}" if old else ""))
+    monkeypatch.setenv("PYTHONPATH", str(site) + (f"{os.pathsep}{old}" if old else ""))
     registry.clear()
     yield site
     sys.modules.pop("echo_runner", None)
@@ -88,7 +89,9 @@ def test_a_plug_in_runner_runs_like_a_built_in(plugin, project, home, fake_lab):
     job = next(j for j in run.jobs if j.key.startswith("test:echo"))
     assert job.status == "failed", (job.reason, job.diagnoses)
     tree = ResultsTree(home.results)
-    rec = next(tree.read_record(p) for p in tree.records(run.run_id) if f"/{job.job_id}/" in str(p))
+    rec = next(
+        tree.read_record(p) for p in tree.records(run.run_id) if f"/{job.job_id}/" in p.as_posix()
+    )
     assert [(c.name, c.status) for c in rec.cases[0].children] == [
         ("hello", "passed"),
         ("!oops", "failed"),

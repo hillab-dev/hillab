@@ -568,6 +568,13 @@ def test_a_phase_within_its_timeout_passes_and_the_alarm_is_cleared(tmp_path):
     def slow(t):
         time.sleep(0.1)
 
+    if not hasattr(signal, "SIGALRM"):  # Windows: a timer thread, cancelled
+        import threading
+
+        _out, status = run(tmp_path, quick, slow)
+        assert status == "passed"
+        assert not [x for x in threading.enumerate() if isinstance(x, threading.Timer)]
+        return
     before = signal.getsignal(signal.SIGALRM)
     _out, status = run(tmp_path, quick, slow)
     assert status == "passed"

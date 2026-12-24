@@ -88,9 +88,9 @@ def _secret_mounts(ctx: BuildContext) -> dict[str, Any]:
 
 
 def _preexec(ctx: BuildContext) -> Any:
-    from hillab.secrets.deliver import no_core_dumps
+    from hillab.secrets.deliver import preexec
 
-    return no_core_dumps if ctx.secrets is not None and ctx.secrets.names else None
+    return preexec(ctx.secrets is not None and bool(ctx.secrets.names))
 
 
 def build_command(
@@ -146,7 +146,7 @@ def _collect_artifacts(build: Build, build_dir: Path, source: Path) -> dict[str,
         for match in sorted(glob.glob(str(build_dir / pattern), recursive=True)):
             p = Path(match)
             if p.is_file():
-                files[str(p.relative_to(build_dir))] = p
+                files[p.relative_to(build_dir).as_posix()] = p
     if build.command is None:
         for name, p in system_for(build).extra_files(build_dir, source).items():
             files.setdefault(name, p)

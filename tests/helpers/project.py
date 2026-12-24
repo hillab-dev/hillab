@@ -8,6 +8,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 
+FAKE_QEMU_NAME = "qemu-system-fake.cmd" if sys.platform == "win32" else "qemu-system-fake"
+
 FAKE_BUILD = f"""\
 import os, sys
 from pathlib import Path
@@ -70,7 +72,7 @@ def maybe_hang(t):
     marker = os.environ.get("FAKE_DIE_ONCE")
     if marker and not Path(marker).exists():
         Path(marker).touch()
-        os.kill(os.getpid(), signal.SIGKILL)
+        os.kill(os.getpid(), getattr(signal, "SIGKILL", signal.SIGTERM))
 
 
 @phase(kind="teardown")
@@ -127,14 +129,17 @@ def plan_text(py: str, extra_tests: str = "", gates: str = "", events: str = "")
 
 def make_project(root: Path, **kw: str) -> Path:
     root.mkdir(parents=True, exist_ok=True)
-    py = sys.executable
+    py = Path(sys.executable).as_posix()  # it goes into quoted YAML: no backslashes
     (root / "fake_build.py").write_text(FAKE_BUILD)
     (root / "fake_qemu.py").write_text(FAKE_QEMU)
     (root / "unit.py").write_text(UNIT)
     (root / "tests").mkdir(exist_ok=True)
     (root / "tests" / "smoke.py").write_text(SMOKE)
     (root / "hillab.yaml").write_text(plan_text(py, **kw))
-    qemu = root / "qemu-system-fake"
+    qemu = root / FAKE_QEMU_NAME
+    if sys.platform == "win32":
+        qemu.write_text(f'@"{sys.executable}" "{root / "fake_qemu.py"}" %*\n')
+        return root
     qemu.write_text(f'#!/bin/sh\nexec {py} {root / "fake_qemu.py"} "$@"\n')
     qemu.chmod(0o755)
     return root

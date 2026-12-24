@@ -26,11 +26,13 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from hillab.placement import Requirement
 from hillab.station.drivers.base import ActionLog, Console, DriverError, FlashImage
 from hillab.station.handle import Node, StationHandle
 from hillab.station.providers import esp_qemu
+from hillab.util import hostos
 from hillab.util.hosttime import here
 
 BUILTIN_COMMANDS: dict[str, list[str]] = {
@@ -169,7 +171,9 @@ class QemuInstance:
         # flash it (esptool resets it into the app), as on a bench, where it has power already.
         self.powered = target in esp_qemu.CHIPS
         self.proc: subprocess.Popen[bytes] | None = None
-        self.master_fd: int | None = None
+        # the console: one PTY for both, or two pipes on Windows
+        self.read_fd: int | None = None
+        self.write_fd: int | None = None
         self.console: QemuConsole | None = None
         self.boot: Path | None = None  # laid out for the image (Yocto, ESP32): argv is complete
 
@@ -201,6 +205,33 @@ class QemuInstance:
         argv = self.argv()
         if shutil.which(argv[0]) is None and not os.path.exists(argv[0]):
             raise DriverError(f"{argv[0]} not found on PATH", code="tool_missing")
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        if hostos.WINDOWS:
+            self._start_on_pipes(argv)
+        else:
+            self._start_on_pty(argv)
+        assert self.proc is not None
+        from hillab.station.children import register
+
+        register(self.proc.pid, type(self).__name__)
+        if self.console is not None and self.read_fd is not None:
+            self.console._attach(self.read_fd)
+
+    def _start_on_pipes(self, argv: list[str]) -> None:
+        proc: Any = subprocess.Popen(
+            argv,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            bufsize=0,
+            cwd=self.workdir,
+            **hostos.group_popen_kwargs(),
+        )
+        hostos.group_started(proc)
+        self.proc = proc
+        self.read_fd, self.write_fd = proc.stdout.fileno(), proc.stdin.fileno()
+
+    def _start_on_pty(self, argv: list[str]) -> None:
         # imported here: placement and plan checks import this module on Windows too
         import pty
         import termios
@@ -210,7 +241,6 @@ class QemuInstance:
         attrs[1] &= ~termios.ONLCR  # what the guest sends, as it is: no second CR before its LF
         attrs[3] &= ~termios.ECHO  # no local echo of what we send
         termios.tcsetattr(slave, termios.TCSANOW, attrs)
-        self.workdir.mkdir(parents=True, exist_ok=True)
         self.proc = subprocess.Popen(
             argv,
             stdin=slave,
@@ -220,18 +250,16 @@ class QemuInstance:
             start_new_session=True,
         )
         os.close(slave)
-        from hillab.station.children import register
-
-        register(self.proc.pid, type(self).__name__)
-        self.master_fd = master
-        if self.console is not None:
-            self.console._attach(master)
+        self.read_fd = self.write_fd = master
 
     def stop(self, power_off: bool = True) -> None:
         if power_off:
             self.powered = False
         if self.console is not None:
             self.console._detach()
+        if hostos.WINDOWS:
+            self._stop_on_pipes()
+            return
         if self.proc is not None:
             if self.proc.poll() is None:
                 # macOS answers EPERM, not ESRCH, for a group whose processes just exited (and
@@ -245,10 +273,24 @@ class QemuInstance:
                         os.killpg(self.proc.pid, signal.SIGKILL)
                     self.proc.wait(timeout=5)
             self.proc = None
-        if self.master_fd is not None:
+        if self.read_fd is not None:
             with contextlib.suppress(OSError):
-                os.close(self.master_fd)
-            self.master_fd = None
+                os.close(self.read_fd)
+            self.read_fd = self.write_fd = None
+
+    def _stop_on_pipes(self) -> None:
+        proc, self.proc = self.proc, None
+        self.read_fd = self.write_fd = None
+        if proc is None:
+            return
+        hostos.kill_group(proc)  # a console program can't be asked: its window's Ctrl-Break only
+        proc.wait(timeout=5)
+        if self.console is not None:
+            self.console._drained()  # it reads the pipe until its end: then it's safe to close
+        for pipe in (proc.stdin, proc.stdout):
+            if pipe is not None:
+                with contextlib.suppress(OSError):
+                    pipe.close()
 
     def verify_stopped(self) -> bool:
         return self.proc is None
@@ -273,8 +315,8 @@ class QemuConsole(Console):
         self._primed = False
 
     def _open(self) -> None:
-        if self.instance.master_fd is not None:
-            self._attach(self.instance.master_fd)
+        if self.instance.read_fd is not None:
+            self._attach(self.instance.read_fd)
 
     def _attach(self, fd: int) -> None:
         self._gen += 1
@@ -290,14 +332,20 @@ class QemuConsole(Console):
         self._gen += 1
         self._fd = None
 
+    def _drained(self) -> None:
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(timeout=2)
+
     def _reader(self, fd: int, gen: int) -> None:
         import select
 
         while not self._closed and gen == self._gen:
             try:
-                r, _, _ = select.select([fd], [], [], 0.1)
-                if not r:
-                    continue
+                # Windows: select takes only sockets, and a killed QEMU ends the read
+                if not hostos.WINDOWS:
+                    r, _, _ = select.select([fd], [], [], 0.1)
+                    if not r:
+                        continue
                 data = os.read(fd, 4096)
             except OSError:
                 return  # QEMU exited or the PTY closed
@@ -317,16 +365,17 @@ class QemuConsole(Console):
     ESP_SETTLE_S = 0.1
 
     def _write(self, data: bytes) -> None:
-        if self._fd is None:
+        fd = self.instance.write_fd
+        if self._fd is None or fd is None:
             raise DriverError(f"{self.name} node is not running", code="not_supported")
         if self.instance.target in esp_qemu.CHIPS:
             time.sleep(self.ESP_SETTLE_S)
             self.sent_at = here()  # a response time doesn't count the wait
         elif self.PRIME and not self._primed:
-            os.write(self._fd, self.PRIME)
+            os.write(fd, self.PRIME)
             time.sleep(self.PRIME_SETTLE_S)
             self._primed = True
-        os.write(self._fd, data)
+        os.write(fd, data)
 
 
 class QemuPower:

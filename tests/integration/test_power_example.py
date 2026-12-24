@@ -67,7 +67,7 @@ def demo_project(project: Path) -> Path:
     assert "max: 1s," in response
     entries = commented_entry("power") + response
     (project / "hillab.yaml").write_text(
-        plan_text(sys.executable, extra_tests=entries, gates=gates)
+        plan_text(Path(sys.executable).as_posix(), extra_tests=entries, gates=gates)
     )
     for name in ("nrf-a", "nrf-b"):  # the demo firmware, as far as the test sees it
         FakeBoard(name).update(
@@ -189,10 +189,12 @@ def check_response(project: Path, home, inventory) -> None:
     assert any(a.endswith("button_to_led.csv") for p in rec.phases for a in p.attachments)
 
 
+@pytest.mark.fine_clock
 def test_response_example_on_a_local_station(demo_project, home, local_lab):
     check_response(demo_project, home, local_lab)
 
 
+@pytest.mark.fine_clock
 def test_response_example_through_an_agent(demo_project, home, local_lab, tmp_path):
     with loopback_agent(local_lab, tmp_path / "lb") as lb:
         check_response(demo_project, home, lb.inventory)

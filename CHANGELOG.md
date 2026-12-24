@@ -4,8 +4,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+- **`hil run` works on Windows**: host tests, and boards plugged into the PC, with no second
+  machine or WSL. Building Zephyr and ESP-IDF there hasn't been tried yet.
+  [What to know](https://hillab.run/docs/windows/#hil-run-on-windows)
+
 ### Fixed
 
+- On Windows, a GPIO edge that came within one tick of the clock after `set` is found.
 - Jobs that need the same new container image build it once, and the others wait for it. After an
   upgrade each job built its own copy at the same time, which took minutes with ESP-IDF's image and
   kept finished tests from exiting (`exit_stuck`). The build itself has fewer layers to save.

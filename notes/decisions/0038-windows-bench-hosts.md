@@ -1,6 +1,6 @@
 # 0038 · Windows bench hosts
 
-Status: **accepted** (Dec 19 2026, with the four answers in section 6). Settles D71–D79 of the
+Status: **accepted**, D71 and D79 changed by [0042](0042-windows-local-runs.md) (Dec 19 2026, with the four answers in section 6). Settles D71–D79 of the
 [Phase 4 plan](../plans/phase4_plan.md) for milestone M7b, on the maintainer's request ("add Windows support"). The lab was reset for it
 the same day: the coordinator moved into containers on homelab, and the Lenovo laptop
 (dual boot) became the Windows test machine `jberi-lenovo` (Windows 11 Pro 25H2, reached over

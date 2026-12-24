@@ -137,7 +137,7 @@ def test_measurement_limit_from_plan_fails_the_test(project, home, fake_lab):
     plan.write_text(
         plan.read_text().replace(
             "    timeout: 30s\n",
-            "    timeout: 30s\n    limits:\n      boot_to_ready: { max: 0s }\n",
+            "    timeout: 30s\n    limits:\n      boot_to_ready: { min: 60s }\n",
         )
     )
     record, _, _ = run(project, home, fake_lab, filters=Filters(kinds=["emulated"]))

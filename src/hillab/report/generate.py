@@ -10,6 +10,7 @@ published to GitHub Pages.
 from __future__ import annotations
 
 import base64
+import hashlib
 import os
 import re
 import shutil
@@ -48,6 +49,7 @@ from hillab.report.tests_page import TestsPage
 from hillab.report.trace import traces
 from hillab.sched.state import SchedState
 from hillab.secrets.redact import Redactor
+from hillab.util import hostos
 from hillab.util.ci import ci_label, ci_parts
 from hillab.util.quantity import parse_unit
 from hillab.util.timefmt import iso
@@ -134,6 +136,18 @@ def live_page(kind: str, id: str) -> str:
 def slug(*parts: str | None) -> str:
     text = "__".join(p or "-" for p in parts)
     return re.sub(r"[^A-Za-z0-9._-]+", "_", text)
+
+
+def short_name(name: str, limit: int, windows: int) -> str:
+    """``name`` cut to ``limit`` characters plus a short hash when it's longer. On Windows, where
+    a whole path has 260, it's cut to ``windows``, hash included."""
+    if hostos.WINDOWS:
+        limit = windows - 11
+        if len(name) <= windows:
+            return name
+    elif len(name) <= limit:
+        return name
+    return f"{name[:limit]}-{hashlib.sha1(name.encode()).hexdigest()[:10]}"
 
 
 def _num(v: float, unit: str) -> str:
@@ -754,7 +768,7 @@ class ReportBuilder:
         self, ident: str, series: dict[str, Any], case_series: dict[str, Any] | None = None
     ) -> tuple[str, dict[str, Any]]:
         project, variant, target = series["project"], series["variant"], series["target"]
-        page = f"tests/{slug(ident, variant, target, project)}.html"
+        page = f"tests/{short_name(slug(ident, variant, target, project), 200, 60)}.html"
         newest = series["rows"]
         hist = list(reversed(newest))  # oldest first, as the strips show it
         last = newest[0]

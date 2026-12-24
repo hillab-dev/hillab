@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+
+import pytest
 from typer.testing import CliRunner
 
 from hillab.cli import app
@@ -46,8 +49,9 @@ def test_image_that_never_boots_is_a_code_failure(project, home, fake_lab):
 
 def test_quarantine_notifies_and_requalify_restores(project, home, fake_lab, tmp_path):
     marker = tmp_path / "notified"
+    said = "%HILLAB_STATION% %HILLAB_EVENT%" if os.name == "nt" else "$HILLAB_STATION $HILLAB_EVENT"
     home.config_path.write_text(
-        f"health:\n  canary_idle: null\n  notify_command: 'echo $HILLAB_STATION $HILLAB_EVENT >> {marker}'\n"
+        f"health:\n  canary_idle: null\n  notify_command: 'echo {said} >> {marker}'\n"
     )
     FakeBoard("nrf-a").update(console_silent=True)  # boots, says nothing: canaries fail
     record, engine = run(
@@ -103,6 +107,7 @@ def test_health_threshold_quarantines(tmp_path, fake_lab):
     assert states[-1] == "quarantined"
 
 
+@pytest.mark.posix_only
 def test_daemon_requalify_endpoint(home, fake_lab):
     from hillab.sched.client import DaemonClient
     from hillab.sched.daemon import Daemon

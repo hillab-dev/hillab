@@ -1,10 +1,10 @@
 name: windows
 
-# HIL Lab on Windows (docs/windows.md): the agent and the CLI's client commands. The daemon,
-# workers and simulation run on Linux and macOS, so this runs ruff, an import smoke test and the
+# HIL Lab on Windows (docs/windows.md): local runs, the agent and the CLI's client commands. The
+# daemon and workers run on Linux and macOS. One job runs ruff, an import smoke test and the
 # agent-side suite (drivers, ports, placement, station locks and held leases, the CLI's client
-# commands, the Shelly plug-in). Tests that need Linux or macOS are marked posix_only and skip
-# here.
+# commands, the Shelly plug-in); the other runs the local-run tests. Tests that need Linux or macOS
+# are marked posix_only and skip here.
 #
 # Windows runners come quickly, so unlike macos.yml this runs on every push and pull request that
 # changes the code, as well as nightly when main changed in the last day and on demand. It never
@@ -133,3 +133,54 @@ jobs:
           tests/unit/test_cli_enqueue.py
           tests/unit/test_history_query.py
           examples/driver-shelly/tests
+
+  # `hil run` with the fake lab and a fake QEMU. On Python 3.13, whose clock is fine enough on
+  # Windows for the tests that measure milliseconds; the job above has 3.12.
+  local-runs:
+    needs: wanted
+    if: needs.wanted.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv sync --group dev
+      - name: local-run suite
+        run: >
+          uv run pytest -n auto -o faulthandler_timeout=240 --durations=10
+          tests/integration/test_audit.py
+          tests/integration/test_build_systems.py
+          tests/integration/test_gates_report.py
+          tests/integration/test_gpio_lab.py
+          tests/integration/test_health.py
+          tests/integration/test_host_platform.py
+          tests/integration/test_meter_lab.py
+          tests/integration/test_multi_station.py
+          tests/integration/test_open_runners.py
+          tests/integration/test_power_example.py
+          tests/integration/test_providers.py
+          tests/integration/test_pytest_runner.py
+          tests/integration/test_report_overview.py
+          tests/integration/test_report_portable.py
+          tests/integration/test_run.py
+          tests/integration/test_runner_settings.py
+          tests/integration/test_secrets.py
+          tests/integration/test_sim_teardown.py
+          tests/integration/test_topology_run.py
+          tests/unit/test_audit.py
+          tests/unit/test_build.py
+          tests/unit/test_exit_stuck.py
+          tests/unit/test_gpio.py
+          tests/unit/test_hostos.py
+          tests/unit/test_meter.py
+          tests/unit/test_report_cases.py
+          tests/unit/test_report_history.py
+          tests/unit/test_testkit.py
+          tests/unit/test_unity.py

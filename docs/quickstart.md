@@ -109,30 +109,18 @@ passed once on Linux, as timed above; no other system has a Yocto run. Check the
 
 === "Windows"
 
-    `hil run` refuses to run on native Windows. It prints:
-
-    ```text
-    hillab run (a local run) runs on Linux or macOS; on Windows, use WSL or a container. Here, HIL Lab runs the agent (hillab agent, without --builds, --runs or --sandbox) and the client commands with --url.
+    ```powershell
+    uv tool install --python 3.12 hillab
     ```
 
-    So this guide on Windows means WSL2. Open a WSL2 Ubuntu shell and follow the Linux tabs
-    inside it.
-
-    ```sh
-    uv tool install hillab
-    ```
+    `hil run` works on Windows itself, but nobody has yet built Zephyr or ESP-IDF, or run their
+    emulators, there. See [HIL Lab on Windows](windows.md#hil-run-on-windows) for what has run.
+    WSL2 with an Ubuntu distribution, following the Linux tabs, is the other way.
 
     !!! warning "Windows: not yet verified"
 
-        WSL2 isn't a path anyone has run end to end. These steps are unverified on Windows:
-
-        - Installing WSL2 (`wsl --install -d Ubuntu`) and then following the Linux tabs inside it.
-        - Reaching a green `hil run --only emulated` inside WSL2.
-        - Opening the report, which sits in WSL2's filesystem, from a Windows browser.
-        - Docker Desktop on Windows: `hil run` refuses before it looks for a container engine.
-
-        What is verified on Windows is the agent and the client commands; see
-        [Windows](windows.md).
+        - Building Zephyr or ESP-IDF on Windows itself, and a green `hil run --only emulated`.
+        - The same steps inside WSL2, and opening its report from a Windows browser.
 
 `uv tool install hillab` puts `hillab` and `hil` in `~/.local/bin`. The base install is enough
 here. [Install HIL Lab](install.md) covers extras and pinning a version per project.
@@ -164,7 +152,8 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
     === "Windows"
 
-        Do this inside WSL2, as on Linux. See the warning above.
+        Zephyr's guide has steps for Windows itself. The SDK has no QEMU for Windows, so that
+        comes separately. Neither has been tried with HIL Lab; see the warning above.
 
     If you have no app, copy `zephyr/samples/hello_world` into a new git repository.
 
@@ -174,7 +163,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     [Espressif's guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/),
     for example into `~/esp/esp-idf` with `./install.sh esp32c3`. HIL Lab finds it through
     `$IDF_PATH` or at `~/esp/esp-idf`, and sets up its environment itself, so you don't need to
-    source `export.sh`. This works on Linux and macOS, not on native Windows.
+    source `export.sh`. This works on Linux and macOS. On Windows itself it hasn't been tried.
 
     Then install **Espressif's QEMU**, which `install.sh` leaves out. The QEMU from Homebrew or
     your distribution doesn't have Espressif's chips:
@@ -370,8 +359,10 @@ your own tools, or use the command for your system:
 
 === "Windows"
 
-    Inside WSL2, run `hil report` and open the file it prints from your Windows browser.
-    Reaching that path from Windows is covered by the warning above.
+    ```powershell
+    hil report
+    start $env:LOCALAPPDATA\hillab\report\index.html
+    ```
 
 The report shows each test, its console log, its measurements and where it ran.
 
@@ -379,8 +370,8 @@ The report shows each test, its console log, its measurements and where it ran.
 
 - **`no plan at hillab.yaml; run 'hillab init' to create one`**: you're not in the project's
   directory, or you haven't run `hil init`.
-- **A Windows refusal** means you ran `hil run` natively. Use WSL2, as
-  [step 1](#1-install-hil-lab) says.
+- **`... runs on Linux or macOS`, on Windows**: the coordinator, workers and sandboxes don't run
+  there. `hil run` does.
 - **The run wants a board**: the plan has a hardware variant, as one from a plain `hil init`
   does. `hil run --only emulated` leaves it out.
 - **The emulated test can't start on a Mac**: install QEMU with `brew install qemu`. HIL Lab

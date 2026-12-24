@@ -5,6 +5,7 @@ for QEMU, which macOS does run."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 import textwrap
 from pathlib import Path
@@ -150,13 +151,18 @@ def test_a_killed_attempt_leaves_no_emulator(project, home, fake_lab, monkeypatc
     record, _, _ = run(project, home, fake_lab, filters=Filters(tests=["killed"]))
     (rec,) = [r for r in records(home, record.run_id) if r.test_id == "demo/killed"][-1:]
     codes = {d.code for d in rec.diagnoses}
-    assert rec.status == "broken" and "orphans_killed" in codes, rec.diagnoses
+    assert rec.status == "broken", rec.diagnoses
+    if os.name == "nt":  # the job object the test ran in took QEMU with it: nothing to sweep
+        assert "timeout" in codes, rec.diagnoses
+        return
+    assert "orphans_killed" in codes, rec.diagnoses
     left = subprocess.run(
         ["pgrep", "-f", str(project / "fake_qemu.py")], capture_output=True, text=True
     ).stdout.split()
     assert not left, left
 
 
+@pytest.mark.posix_only
 def test_native_sim_nodes_in_a_container_runtime(project, home, fake_lab, monkeypatch):
     """Decision 0008: with a container runtime, native_sim runs on any host (here macOS too):
     its build runs in the image, the attempt starts one container, each node runs in it
@@ -194,6 +200,7 @@ def test_native_sim_nodes_in_a_container_runtime(project, home, fake_lab, monkey
     assert len(builds) == 2  # both builds ran in the image
 
 
+@pytest.mark.posix_only
 @pytest.mark.xdist_group("bsim-fifos")  # BabbleSim's FIFOs are host-wide (test_bsim.py)
 def test_bsim_devices_in_a_container_runtime(project, home, fake_lab, monkeypatch, tmp_path):
     """Decision 0008: with a container runtime, BabbleSim is built in it from the workspace's

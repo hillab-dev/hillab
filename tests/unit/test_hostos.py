@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import ast
 import os
+import signal
 import subprocess
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -189,3 +191,59 @@ def test_an_unsupported_windows_is_named():
 def test_only_windows_has_windows_problems():
     problems = hostos.windows_problems()  # on Windows: its own API calls answer
     assert problems == [] or hostos.WINDOWS
+
+
+def test_an_alarm_wakes_a_sleep_and_a_late_one_does_nothing():
+    def fire():
+        raise TimeoutError
+
+    before = signal.getsignal(signal.SIGINT)
+    try:
+        started = time.monotonic()
+        with pytest.raises(TimeoutError), hostos.alarm(0.2, fire):
+            time.sleep(20)
+        assert time.monotonic() - started < 10
+        with hostos.alarm(0.2, fire):
+            pass
+        time.sleep(0.4)
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
+def test_a_stop_request_wakes_a_childs_sleep(tmp_path):
+    """What stops a test at its timeout or on Ctrl-C, teardown included: no console needed."""
+    code = (
+        "import sys, time\nfrom pathlib import Path\nfrom hillab.util import hostos\n"
+        "class Stop(Exception): pass\n"
+        "def stop(): raise Stop\n"
+        "hostos.on_stop_request(Path(sys.argv[1]), stop)\n"
+        "print('ready', flush=True)\n"
+        "try:\n    time.sleep(60)\nexcept Stop:\n    print('teardown', flush=True)\n"
+    )
+    request = tmp_path / "stop"
+    p = subprocess.Popen(
+        [sys.executable, "-c", code, str(request)],
+        stdout=subprocess.PIPE,
+        text=True,
+        **hostos.group_popen_kwargs(),
+    )
+    hostos.group_started(p)
+    try:
+        assert p.stdout is not None and p.stdout.readline().strip() == "ready"
+        hostos.request_stop(p, request)
+        out, _ = p.communicate(timeout=20)
+    finally:
+        hostos.kill_group(p)
+    assert out.strip() == "teardown" and p.returncode == 0
+
+
+def test_pread_and_pwrite(tmp_path):
+    f = tmp_path / "f"
+    fd = os.open(f, os.O_RDWR | os.O_CREAT | hostos.O_BINARY, 0o600)
+    try:
+        os.write(fd, b"one\ntwo\n")
+        assert hostos.pread(fd, 3, 4) == b"two"
+        assert hostos.pwrite(fd, b"TWO", 4) == 3
+    finally:
+        os.close(fd)
+    assert f.read_bytes() == b"one\nTWO\n"
