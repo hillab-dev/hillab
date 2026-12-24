@@ -311,16 +311,19 @@ You have a green run on hardware when you see:
 
 ## Break something on purpose
 
-With one board there is no sibling to retry on, so a lab failure ends the run `broken`, and a
-run that failed only because of the lab exits `3` (incomplete), not `1`. Breaking something on
-purpose, with a retry on a second board, is in [A bench on your desk](desk-bench.md#verify). You can
-see the split on one board already: unplug its USB cable while `hil run --only hardware` is
-running its test. The attempt should end `broken` with a station diagnosis, and the run should
-exit `3`.
+A run that failed only because of the lab exits `3` (incomplete), not `1`. To see it, unplug the
+board's USB cable while `hil run --only hardware` is running its test. With one board there is no
+sibling to retry on, so HIL Lab tries twice more on the same one and then ends the test `broken`.
+This is an nRF54L15 DK on a Windows laptop:
 
-Not yet verified: on a one-board station, pull the cable mid-test and confirm the attempt is
-`broken`, not `failed`, and that the exit code is `3`. The recorded cable-pull drills had a
-sibling board to retry on.
+```text
+RTRY test:smoke:hw:nrf54l15dk/nrf54l15/cpuapp: retry after station failure (reset_failed, teardown_failed)
+RTRY test:smoke:hw:nrf54l15dk/nrf54l15/cpuapp: retry after station failure (device_gone, teardown_failed)
+BRKN test:smoke:hw:nrf54l15dk/nrf54l15/cpuapp  (could not open lab node: serial port usb:001057753045#1 does not exist)
+```
+
+Plug the board back in and run again. The same drill with a retry on a second board is in
+[A bench on your desk](desk-bench.md#verify).
 
 ## Windows { #windows-wsl2-or-a-second-machine }
 
