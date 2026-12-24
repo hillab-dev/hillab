@@ -235,19 +235,20 @@ def test_network_cut_mid_test_is_broken_never_failed(
             lb.net.set("blackhole")  # the cable is pulled: nothing arrives, nothing is closed
 
         threading.Thread(target=cut, daemon=True).start()
-        t0 = time.monotonic()
         faults: list[str] = []
         rec, recs, engine = run_hw(
             project, home, lb.inventory, station="nrf-a", tests=["netcut"], link_fault=faults.append
         )
-        took = time.monotonic() - t0
         hw = next(r for r in recs if r.test_id.endswith("/netcut"))
         assert hw.status == "broken", (hw.status, hw.diagnoses)
         assert [(d.code, d.kind) for d in hw.diagnoses if d.kind == "station"] and any(
             d.code == "agent_unreachable" for d in hw.diagnoses
         ), hw.diagnoses
         assert rec.outcome == "incomplete"
-        assert took < 25, f"gave up after {took:.0f}s, not after LOST_S"
+        # the test's own wait, not the whole run: teardown and the canary after it take their own
+        # time against a dead link, and longer on a slow host
+        waited = next(p for p in hw.phases if p.name == "wait_for_something").duration_ms / 1000
+        assert waited < 20, f"gave up after {waited:.0f}s, not after LOST_S"  # its expect: 25 s
         # decision 0024: the link's fault is the agent's, never the board's
         assert {d.scope for d in hw.diagnoses if d.code == "agent_unreachable"} == {"link"}
         assert faults and set(faults) == {lb.agent.name}

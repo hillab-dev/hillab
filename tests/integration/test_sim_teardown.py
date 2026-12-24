@@ -42,7 +42,9 @@ ENDINGS = ("pass", "fail", "timeout", "kill")
 
 # Each node is started, then the test ends the way its seed says.
 ENDING = """
+import os
 import time
+from pathlib import Path
 from hillab import phase, test
 
 ROLES = {roles!r}
@@ -61,6 +63,7 @@ def start(t):
 
 @phase
 def end(t):
+    Path(os.environ["ENDING_MARK"]).touch()  # the nodes are up: the timeout counts from here
     ending = ENDINGS[t.seed % 4]
     if ending == "fail":
         assert False, "failing on purpose"
@@ -78,6 +81,30 @@ test = test("ending", phases=[start, end])
 """
 
 
+class _ClockFromMark:
+    """The executor's clock, standing still until the test reaches its ending. A test's timeout
+    counts from the start of its process: on a slow host a short one ran out before the
+    simulators were up, leaving nothing to clean up."""
+
+    sleep = staticmethod(time.sleep)
+
+    def __init__(self, mark: Path, longest: float = 60.0):
+        self.mark, self.longest = mark, longest
+        self.stopped_at: float | None = None
+        self.stood = 0.0
+
+    def monotonic(self) -> float:
+        now = time.monotonic()
+        if self.stopped_at is None and not self.mark.exists():
+            self.stopped_at = now
+        if self.stopped_at is not None:
+            if not self.mark.exists() and now - self.stopped_at < self.longest:
+                return self.stopped_at - self.stood
+            self.stood += now - self.stopped_at
+            self.stopped_at = None
+        return now - self.stood
+
+
 def _fifo_dirs() -> set[str]:
     fifos = Path("/tmp") / f"bs_{getpass.getuser()}"
     return {p.name for p in fifos.glob("hl_*")} if fifos.exists() else set()
@@ -93,7 +120,7 @@ def _leftovers(roots: list[Path], fifos_before: set[str]) -> list[str]:
 
 
 def _setup(provider, project, monkeypatch):
-    monkeypatch.setattr(executor, "TERM_GRACE_S", 1.0)
+    monkeypatch.setattr(executor, "TERM_GRACE_S", 5.0)  # the timeout's teardown needs some
     if provider == "bsim":
         test_bsim._project(project)
         roles, test_file = ("central", "peripheral"), "ble.py"
@@ -103,19 +130,25 @@ def _setup(provider, project, monkeypatch):
     (project / "tests" / test_file).write_text(ENDING.format(roles=roles))
     plan = (project / "hillab.yaml").read_text()
     assert "timeout: 30s" in plan  # the test's own; shortened here so the endings come quickly
-    plan = plan.replace("timeout: 30s", "timeout: 3s")
+    plan = plan.replace("timeout: 30s", "timeout: 1s")
     (project / "hillab.yaml").write_text(plan)
     return test_file.removesuffix(".py")
 
 
 @linux_only
 @pytest.mark.parametrize("provider", ["bsim", "native_sim"])
-def test_every_ending_cleans_up(provider, project, home, fake_lab, fake_bsim, monkeypatch):
+def test_every_ending_cleans_up(
+    provider, project, home, fake_lab, fake_bsim, monkeypatch, tmp_path
+):
     test_id = _setup(provider, project, monkeypatch)
+    mark = tmp_path / "ending.mark"
+    monkeypatch.setenv("ENDING_MARK", str(mark))
     fifos_before = _fifo_dirs()
     seen = {}
     for i, ending in enumerate(ENDINGS):
         seed = 1000 + i  # seed % 4 picks the ending
+        mark.unlink(missing_ok=True)
+        monkeypatch.setattr(executor, "time", _ClockFromMark(mark))
         record, _, _ = run(project, home, fake_lab, filters=Filters(tests=[test_id]), seed=seed)
         rec = [r for r in records(home, record.run_id) if r.test_id == f"demo/{test_id}"][-1]
         seen[ending] = rec.status
