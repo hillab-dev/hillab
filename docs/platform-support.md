@@ -21,7 +21,7 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | --- | --- | --- | --- |
 | Dev machine, against a coordinator: `login`, `submit`, `history` (these take `--url`) | Verified | Verified | Verified. Needs `--url`: there is no local daemon socket on Windows |
 | Dev machine, local home: `status`, `logs` (no `--url`; they read this machine's home) | Verified | Verified | Unknown |
-| Dev machine: `lab flash`, `lab forward`, `lab console` | Verified | Implemented | `lab console`: Implemented. `lab flash` and `lab forward`: Unknown |
+| Dev machine: `lab flash`, `lab forward`, `lab console` | Verified | Implemented | Verified |
 | Dev machine: `lab lease`, `lab power` | Verified | Unknown | Unknown |
 | Local run: `hil run` (`hil` is an alias for `hillab`) | Verified | Verified for the test suite and Zephyr builds. The emulated run: Implemented | Verified on one laptop for host tests, boards, and the emulated run with Zephyr and ESP-IDF |
 | Coordinator: `hil daemon` | Verified | Verified | Not supported. Run it on Linux or macOS. WSL2: Unknown |
@@ -50,6 +50,7 @@ Statuses are words, not colours, and nothing here is a test result for your mach
 | Windows 11, `hil run` | The same laptop, on 2026-12-24, Python 3.12: a host test, a smoke test on each board from images built on Linux, and a test that hung, stopped at its timeout with its teardown run |
 | Windows 11, Zephyr | The same laptop and day, Zephyr 4.5.0, SDK 1.0.1: `hil init`, then `hil run` on `hello_world`, built there, on an nRF54L15 DK and on `qemu_cortex_m3` with QEMU 11.2.0 from winget. The SDK was unpacked by hand, not with `west sdk install` |
 | Windows 11, ESP-IDF | The same laptop and day, ESP-IDF 6.1.1 and QEMU `esp_develop_9.2.2_20260417`, both from `eim` 0.23.4: `hil init`, then `hil run` on the demo project, built there. Smoke and Unity tests on an ESP32-C6-DevKitC, and emulated as an ESP32 and an ESP32-C3 |
+| Windows 11, driving a lab's boards | The same laptop and day, against a Linux coordinator: `lab lease --hold`, `flash`, `reset` and `console` on an nRF54L15 DK, and `power`, `console` and `forward` (SSH) on an FRDM-IMX93 running Linux |
 | Windows 11, agent and client | Windows 11 Pro 25H2 on a Lenovo laptop, with an nRF54L15 DK and an ESP32-C6, against a Linux coordinator; a CI job runs a set of test files on Windows |
 
 The hosts that run as bench hosts are listed above. Raspberry Pi 5, a Mac mini and a Windows

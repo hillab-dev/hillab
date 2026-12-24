@@ -286,25 +286,44 @@ def _attach(console: Any, copy: Any) -> None:
 
 def _keys_windows(console: Any, gone: Any) -> None:
     """The console's keyboard on Windows (no termios): each key as the board expects it, until
-    Ctrl-] or the console goes. The terminal is told to interpret the board's ANSI sequences."""
+    Ctrl-] or the console goes. The terminal is told to interpret the board's ANSI sequences, and
+    to leave Ctrl-C to us: it's for the board."""
     assert sys.platform == "win32"
     import ctypes
+    from ctypes import wintypes
+
+    k = ctypes.WinDLL("kernel32")
+    k.GetStdHandle.restype = wintypes.HANDLE
+    k.GetConsoleMode.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    k.SetConsoleMode.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    before: list[tuple[Any, int]] = []
+    try:
+        for std, on, off in (
+            (-11, 0x0004, 0),  # output: ENABLE_VIRTUAL_TERMINAL_PROCESSING
+            # input: ENABLE_VIRTUAL_TERMINAL_INPUT, an arrow key as its ANSI sequence; not
+            # ENABLE_PROCESSED_INPUT, Ctrl-C as an interrupt
+            (-10, 0x0200, 0x0001),
+        ):
+            handle, mode = k.GetStdHandle(std), wintypes.DWORD()
+            if k.GetConsoleMode(handle, ctypes.byref(mode)):
+                before.append((handle, mode.value))
+                k.SetConsoleMode(handle, (mode.value | on) & ~off)
+        _send_windows_keys(console, gone)
+    finally:
+        for handle, value in before:
+            k.SetConsoleMode(handle, value)
+
+
+def _send_windows_keys(console: Any, gone: Any) -> None:
     import msvcrt
     import time
 
-    k = ctypes.WinDLL("kernel32")
-    out_handle = k.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
-    mode = ctypes.c_uint32()
-    if k.GetConsoleMode(out_handle, ctypes.byref(mode)):
-        k.SetConsoleMode(out_handle, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    keys: Any = msvcrt  # its functions exist on Windows only
     while not gone.is_set():
-        if not msvcrt.kbhit():
+        if not keys.kbhit():
             time.sleep(0.02)
             continue
-        key = msvcrt.getch()
-        if key in (b"\x00", b"\xe0"):  # an arrow or function key: two codes, none for the board
-            msvcrt.getch()
-            continue
+        key = keys.getwch().encode("utf-8", "replace")
         if key == ESCAPE:
             return
         console.send(key)

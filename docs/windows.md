@@ -54,6 +54,8 @@ On the same laptop, as an agent of a coordinator on Linux:
   the bench, and the retry passed on the sibling board on a Raspberry Pi.
 - Switching a board's power and reading its current through a Shelly plug with the
   [Shelly plug-in](https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly).
+- Driving other hosts' boards from the laptop: `hil lab flash`, `reset`, `power` and `console`, and
+  SSH to a Linux board through `lab forward`.
 - Stopping a flash tool that hangs past its timeout, along with every process it started.
 
 ## Install
@@ -252,6 +254,9 @@ rule for it.
 
 ## Known gaps
 
+- Heavy builds can slow down an agent on the same PC. Three ESP-IDF builds at once made one lose
+  touch with its coordinator, and its board failed a check. Don't build on a PC that's serving
+  boards to others, or drain its stations first.
 - No coordinator, workers or sandboxes, and no simulation but QEMU; see the top of this page.
 - No USB hub power switching. Only a network-controlled outlet can cut a board's power.
 - Windows on ARM and Windows 10 aren't supported. `hil agent` starts there, and logs a warning, as
