@@ -335,3 +335,39 @@ def test_a_bad_sim_length_on_the_variant_is_reported_there(project):
     )
     lp = load_plan(plan)
     assert any(d.code == "schema" for d in lp.diagnostics)  # the plan schema still types it
+
+
+def test_the_qemu_command_of_a_windows_build():
+    from hillab.station.providers.qemu import split_command
+
+    line = (
+        r'C:\Windows\system32\cmd.exe /C "cd /D C:\b\qemu && C:\my-sdk\qemu-system-arm.exe '
+        r'-cpu cortex-m3 -pidfile qemu.pid -kernel C:/b/qemu/zephyr/zephyr.elf"'
+    )
+    assert split_command(line, windows=True) == [
+        r"C:\my-sdk\qemu-system-arm.exe",
+        *("-cpu", "cortex-m3", "-pidfile", "qemu.pid", "-kernel", "C:/b/qemu/zephyr/zephyr.elf"),
+    ]
+    quoted = r'cmd.exe /C "cd /D C:\b && "C:\my sdk\qemu-system-arm.exe" -nographic"'
+    assert split_command(quoted, windows=True) == [r"C:\my sdk\qemu-system-arm.exe", "-nographic"]
+    assert split_command("cd /b && /sdk/qemu-system-arm -kernel '/a b/z.elf'", windows=False) == [
+        *("/sdk/qemu-system-arm", "-kernel", "/a b/z.elf")
+    ]
+
+
+@pytest.mark.posix_only
+def test_a_qemu_that_dies_at_its_start_says_so(tmp_path):
+    from hillab.station.drivers.base import ActionLog, DriverError
+    from hillab.station.providers.qemu import QemuConsole, QemuInstance, describe_exit
+
+    qemu = QemuInstance("qemu_cortex_m3", tmp_path, ActionLog(), ["/bin/sh", "-c", "exit 7"])
+    qemu.kernel = tmp_path / "zephyr.elf"
+    console = QemuConsole(qemu, None, ActionLog())
+    qemu.start()
+    try:
+        with pytest.raises(DriverError, match="exited at once, with status 7") as e:
+            console.expect("ready", timeout=10)
+        assert e.value.code == "sim_setup_failed"
+    finally:
+        qemu.stop()
+    assert "QEMU_BIN_PATH" in describe_exit(3221225781)

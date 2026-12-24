@@ -56,7 +56,7 @@ Where each provider runs, by host operating system:
 | --- | --- | --- | --- |
 | `native_sim` | On the host (x86, or `native_sim/native/64`), or in a container | In a container only. The host refuses it | Not supported |
 | `bsim` | On the host (x86-64), or in a container | In an amd64 container only, emulated on Apple silicon | Not supported |
-| `qemu` | Yes. Zephyr's SDK ships QEMU, and `HILLAB_QEMU_BIN` overrides the one it finds | Install QEMU with `brew install qemu`. No QEMU test run on a Mac is recorded | Written, and tested with a stand-in for QEMU. No real QEMU has run |
+| `qemu` | Yes. Zephyr's SDK ships QEMU, and `HILLAB_QEMU_BIN` overrides the one it finds | Install QEMU with `brew install qemu`. No QEMU test run on a Mac is recorded | Yes, with QEMU from winget and `QEMU_BIN_PATH`: [the SDK's own doesn't start](quickstart.md#2-install-the-toolchain-and-an-emulator) |
 | `lab` | On a bench host with the boards | On a Mac bench host. Boards plugged into a Mac haven't had a flash-and-run drill | On a Windows bench host with the boards |
 
 `native_sim`, BabbleSim and simulated networks need Linux, so on Windows `hil run` refuses a plan
