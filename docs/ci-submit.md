@@ -79,8 +79,8 @@ to `.github/workflows/hil.yml` in your repo. Then, in the repo's settings, add a
               HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}
     ```
 
-To run the same HIL Lab version every time, pin it: `uvx hillab@0.20.0 submit`, or
-`pip install hillab==0.20.0`. Use the version your coordinator runs.
+To run the same HIL Lab version every time, pin it: `uvx hillab@0.21.0 submit`, or
+`pip install hillab==0.21.0`. Use the version your coordinator runs.
 
 The job doesn't check out the code. `hil submit` reads the repo, ref and commit from the
 variables GitHub Actions sets, and the coordinator fetches the commit.
