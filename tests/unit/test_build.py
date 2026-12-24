@@ -4,11 +4,14 @@ import os
 import sys
 from pathlib import Path
 
+import pytest
+
 from hillab.build import size
 from hillab.build.artifacts import ArtifactBlobs
 from hillab.build.provenance import check_toolchain
 from hillab.build.runner import BuildContext, run_build
 from hillab.plan.models import Build, Plan
+from hillab.util import hostos
 from tests.helpers.elf import write_elf
 
 MEMORY_REPORT = """\
@@ -88,8 +91,9 @@ def fake_plan(tmp_path: Path, rc: int = 0) -> tuple[Plan, Build]:
     script = tmp_path / "fake_build.py"
     root = str(Path(__file__).parents[2])
     script.write_text(FAKE_BUILD.format(root=root))
+    set_rc = f"set FAKE_RC={rc}&&" if sys.platform == "win32" else f"FAKE_RC={rc}"
     build = Build(
-        id="app", targets=["qemu_cortex_m3"], command=f"FAKE_RC={rc} {sys.executable} {script}"
+        id="app", targets=["qemu_cortex_m3"], command=f"{set_rc} {sys.executable} {script}"
     )
     return Plan(schema_version="1", name="demo", builds=[build]), build
 
@@ -113,7 +117,6 @@ def test_rebuilding_the_same_source_gives_the_same_artifact(tmp_path):
     never replay. A (plan, build, target) builds in one stable directory; a job that finds it in
     use (a concurrent run) builds in its own."""
     import dataclasses
-    import fcntl
 
     script = tmp_path / "path_build.py"
     script.write_text(
@@ -133,7 +136,7 @@ def test_rebuilding_the_same_source_gives_the_same_artifact(tmp_path):
 
     (stable,) = (tmp_path / "work" / "builds").glob("tmp-*.lock")
     with stable.open("a") as held:
-        fcntl.flock(held, fcntl.LOCK_EX)
+        assert hostos.lock(held.fileno(), blocking=False)
         busy = run_build(dataclasses.replace(ctx, job_id="j_3"), build, "t")
     assert busy.status == "passed" and busy.artifact != first.artifact
     assert not [d for d in (tmp_path / "work" / "builds").glob("tmp-*") if d.is_dir()]
@@ -197,6 +200,7 @@ def test_west_builds_name_the_zephyr_toolchain():
     )
 
 
+@pytest.mark.posix_only
 def test_a_build_in_a_container_runtime(tmp_path, monkeypatch):
     """Decision 0008: the build runs through the engine (a fake one here), with only its own
     variables (not the host's PATH or HOME), at the same paths, and its container is removed

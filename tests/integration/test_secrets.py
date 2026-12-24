@@ -35,7 +35,11 @@ ENV_VAR = "HL_TEST_SIGNING"
 # The test: reports what it got (as hashes, outside the results), prints the values in every
 # form a redactor must catch, and passes.
 PROBE = r"""
-import base64, hashlib, json, os, resource, stat, sys, urllib.parse
+import base64, hashlib, json, os, stat, sys, urllib.parse
+try:
+    import resource
+except ImportError:  # Windows
+    resource = None
 from pathlib import Path
 
 def h(v):
@@ -60,7 +64,7 @@ print("token: hlt_" + "A" * 43)
 report = {
     "env": h(v), "file": h(fv), "dir": d, "dir_mode": dmode, "file_mode": fmode,
     "inherited": "HL_TEST_SIGNING" in os.environ,
-    "core": list(resource.getrlimit(resource.RLIMIT_CORE)),
+    "core": list(resource.getrlimit(resource.RLIMIT_CORE)) if resource else [0, 0],
     "cwd": os.getcwd(),
 }
 out = Path(os.environ["PROBE_OUT"])
@@ -99,7 +103,7 @@ def add_probe(project: Path, secrets: str = "[SIGNING_KEY]", retries: int = 0) -
         pristine.read_text().replace(
             "  - id: smoke\n",
             "  - id: probe\n    runner: command\n"
-            f"    args: [{sys.executable!r}, probe.py]\n"
+            f"    args: [{Path(sys.executable).as_posix()!r}, probe.py]\n"
             f"    secrets: {secrets}\n"
             + (f"    retries: {retries}\n" if retries else "")
             + "    variants:\n      host: { provider: native_sim, target: native_sim }\n"
@@ -204,6 +208,7 @@ def leaks(root: Path, values: list[str]) -> list[str]:
 
 
 # ------------------------------------------------------------------ here, on the coordinator
+@pytest.mark.posix_only
 @pytest.mark.plugin("secrets")
 def test_a_trusted_run_gets_its_secrets_and_nothing_keeps_them(project, home, tmp_path, probe):
     engine = Engine(home, config(tmp_path))
@@ -294,6 +299,7 @@ def test_an_unknown_or_missing_secret_breaks_the_job(project, home, tmp_path, mo
     assert ENV_VAR in rec.diagnoses[0].message
 
 
+@pytest.mark.posix_only
 @pytest.mark.plugin("secrets")
 def test_a_rotated_value_applies_to_the_next_retry(project, home, tmp_path, monkeypatch):
     out = tmp_path / "probe-out.json"
@@ -527,6 +533,7 @@ def test_a_run_of_a_repo_config_doesnt_list_gets_no_secret(project, home, tmp_pa
     assert not probe.exists()
 
 
+@pytest.mark.posix_only
 @pytest.mark.plugin("secrets")
 def test_an_attempts_files_are_redacted_before_its_record_exists(
     project, home, tmp_path, probe, monkeypatch
@@ -564,6 +571,7 @@ def test_an_attempts_files_are_redacted_before_its_record_exists(
     assert "***SIGNING_KEY***" in next(job_dir.rglob("command.log")).read_text()
 
 
+@pytest.mark.posix_only
 @pytest.mark.plugin("secrets")
 def test_a_killed_daemons_unredacted_attempt_is_redacted_when_it_starts(
     home, tmp_path, monkeypatch
@@ -649,6 +657,7 @@ def test_a_workers_redaction_is_audited_by_the_coordinator(project, home, tmp_pa
     assert "secrets_redacted" not in rec.environment
 
 
+@pytest.mark.posix_only
 @pytest.mark.plugin("secrets")
 def test_reconcile_ties_each_delivery_to_its_attempts_record(project, home, tmp_path, probe):
     """`audit reconcile` (decision 0018, section 4): the record's secrets and the delivery's

@@ -113,6 +113,8 @@ class _Edges:
             last = next((e[0] for e in reversed(self._events) if e[1] == line), None)
             if last is not None and at <= last:
                 at = last + 1e-6
+            if at == self._last_set:  # added after that set, in its tick: an answer to it
+                at += 1e-6
             self._events.append((at, line, kind))
             horizon = time.monotonic() - HISTORY_S
             if self._events and self._events[0][0] < horizon:
@@ -183,8 +185,8 @@ class _Gpio:
             # stamped before the write: a board that answers within the syscall (an nRF's
             # interrupt takes ~10 us) still answers after it
             at = time.monotonic()
+            self.edges.did_set(at)
             self._write(spec, int(bool(value)))
-        self.edges.did_set(at)
         return here(at)
 
     def get(self, name: str) -> int:

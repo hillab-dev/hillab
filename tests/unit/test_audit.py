@@ -63,8 +63,9 @@ def test_events_are_chained_lines_in_a_private_month_file(tmp_path):
         audit.emit("station.drained", actor=local("ann"), subject=audit.Subject("station", "b/x"))
         audit.emit("lease.granted", actor=SYSTEM, lab="b", station="b/x")
     [f] = files(d)
-    assert stat.S_IMODE(d.stat().st_mode) == 0o700
-    assert stat.S_IMODE(f.stat().st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE(d.stat().st_mode) == 0o700
+        assert stat.S_IMODE(f.stat().st_mode) == 0o600
     assert f.name == f"audit-{datetime.now(UTC):%Y-%m}.jsonl"
     raw = f.read_bytes().splitlines()
     first, second = (json.loads(x) for x in raw)
@@ -290,7 +291,11 @@ def test_a_failed_append_after_a_cut_puts_the_fragment_back(tmp_path, monkeypatc
         fh.write(fragment)  # a crash mid-line
     before = f.read_bytes()
 
+    write = os.write
+
     def full(fd, data):
+        if data == fragment:  # put back with os.write on Windows, which has no pwrite
+            return write(fd, data)
         raise OSError(errno.ENOSPC, "No space left on device")
 
     monkeypatch.setattr(sinkmod.os, "write", full)
@@ -380,7 +385,7 @@ def test_verify_finds_an_edited_line(tmp_path):
     d = tmp_path / "audit"
     _log(d)
     [f] = files(d)
-    f.write_text(f.read_text().replace('"i":2', '"i":7'))
+    f.write_text(f.read_text().replace('"i":2', '"i":7'), newline="\n")
     [p] = verify(d).problems or []
     assert p.line == 4 and "changed or removed" in p.message
 
@@ -393,17 +398,17 @@ def test_verify_finds_a_removed_line_and_a_cut_tail(tmp_path):
     [f] = files(d)
     lines = f.read_text().splitlines(keepends=True)
     # the last two lines removed: the chain alone holds; the index knows better
-    f.write_text("".join(lines[:3]))
+    f.write_text("".join(lines[:3]), newline="\n")
     assert verify(d).problems == []
     [cut] = verify(d, store.tails()).problems or []
     assert "cut" in cut.message
     # the store notices at its next refill, too
     assert any("cut" in p.message for p in store.refill())
     # a line in the middle removed
-    f.write_text(lines[0] + lines[2])
+    f.write_text(lines[0] + lines[2], newline="\n")
     assert [p.line for p in verify(d).problems or []] == [2]
     # half a line
-    f.write_text("".join(lines[:2]) + lines[2][:10])
+    f.write_text("".join(lines[:2]) + lines[2][:10], newline="\n")
     assert "incomplete" in (verify(d).problems or [])[0].message
 
 
@@ -417,7 +422,7 @@ def test_verify_finds_a_cut_earlier_month_and_a_missing_file(tmp_path, monkeypat
     oct_, nov, _ = files(d)
     store = memory_store(d)
     store.refill()
-    nov.write_text(nov.read_text().splitlines(keepends=True)[0])
+    nov.write_text(nov.read_text().splitlines(keepends=True)[0], newline="\n")
     [p] = verify(d).problems or []
     assert p.file == "audit-2026-12.jsonl" and "previous month" in p.message
     oct_.unlink()  # the oldest month gone, and no audit.pruned says so
@@ -502,7 +507,7 @@ def test_the_index_notices_an_edit_under_it(tmp_path):
     store = memory_store(d)
     store.refill()
     [f] = files(d)
-    f.write_text(f.read_text().replace('"i":4', '"i":9'))
+    f.write_text(f.read_text().replace('"i":4', '"i":9'), newline="\n")
     assert [p.message for p in store.refill()] == ["lines already indexed changed"]
     # reindexed from the file: the edited line is what's indexed now
     found, _ = store.query(Filters(), newest=True, limit=1)
@@ -619,7 +624,7 @@ def test_the_cli_lists_filters_and_escapes(tmp_path):
     r = runner.invoke(cli, ["audit", "verify", *args])
     assert r.exit_code == 0 and "ok: 3 events in 1 files" in r.stdout
     [f] = files(d)
-    f.write_text(f.read_text().replace("ann", "bob"))
+    f.write_text(f.read_text().replace("ann", "bob"), newline="\n")
     r = runner.invoke(cli, ["audit", "verify", *args])
     assert r.exit_code == 1 and "BROKEN" in r.stdout
 

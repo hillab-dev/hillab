@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 from hillab.audit import SYSTEM, AuditUnavailable, NullSink, Sink, current, event
 from hillab.home import AUDIT_SINKS
 from hillab.service.audit.chain import encode, file_name, files, last_line, line_hash, locked
+from hillab.util import hostos
 from hillab.util.ids import new_id
 from hillab.util.registry import Registry
 from hillab.util.timefmt import iso
@@ -151,7 +152,7 @@ class FileSink:
             at = iso(now)
             path = self.dir / file_name(at)
             new = not path.exists()
-            fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+            fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | hostos.O_BINARY, 0o600)
             try:
                 records = [ev]
                 cut = _cut_fragment(fd)
@@ -303,7 +304,7 @@ def _restore(fd: int, size: int, fragment: bytes, name: str) -> None:
             # the space it took was just freed; pwrite, as the fd's write position is the end
             done = 0
             while done < len(fragment):
-                n = os.pwrite(fd, fragment[done:], size + done)
+                n = hostos.pwrite(fd, fragment[done:], size + done)
                 if n <= 0:
                     raise OSError(f"short write ({done} of {len(fragment)} bytes)")
                 done += n
@@ -320,14 +321,14 @@ def _cut_fragment(fd: int) -> tuple[int, bytes, str] | None:
     """If the file doesn't end in a newline (a write cut short by a crash), cut it back to
     its last one. Returns (where the fragment started, its bytes, its hash), or None."""
     size = os.fstat(fd).st_size
-    if size == 0 or os.pread(fd, 1, size - 1) == b"\n":
+    if size == 0 or hostos.pread(fd, 1, size - 1) == b"\n":
         return None
     start = size
     keep = 0
     while start > 0:
         step = min(65536, start)
         start -= step
-        chunk = os.pread(fd, step, start)
+        chunk = hostos.pread(fd, step, start)
         nl = chunk.rfind(b"\n")
         if nl >= 0:
             keep = start + nl + 1
@@ -335,7 +336,7 @@ def _cut_fragment(fd: int) -> tuple[int, bytes, str] | None:
     parts: list[bytes] = []
     pos = keep
     while pos < size:
-        chunk = os.pread(fd, min(65536, size - pos), pos)
+        chunk = hostos.pread(fd, min(65536, size - pos), pos)
         if not chunk:
             break
         parts.append(chunk)

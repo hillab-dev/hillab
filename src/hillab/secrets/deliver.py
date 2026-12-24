@@ -18,6 +18,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from hillab.util import hostos
+
 if TYPE_CHECKING:
     from hillab.secrets import Delivery
 
@@ -111,7 +113,8 @@ def no_core_dumps() -> None:
 
 
 def preexec(secrets: bool) -> Callable[[], None] | None:
-    return no_core_dumps if secrets else None
+    """``Popen``'s ``preexec_fn`` for a process that gets secrets. Windows has neither."""
+    return no_core_dumps if secrets and not hostos.WINDOWS else None
 
 
 def mount_args(delivery: Delivered) -> dict[str, Any]:

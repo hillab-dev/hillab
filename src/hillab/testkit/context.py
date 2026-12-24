@@ -145,7 +145,7 @@ class TestContext:
         else:
             dest.write_text(data, encoding="utf-8")
         mime = mime or mimetypes.guess_type(name)[0] or "application/octet-stream"
-        rel = str(dest.relative_to(self.attachments_dir.parent))
+        rel = dest.relative_to(self.attachments_dir.parent).as_posix()
         self._attachments.append(rel)
         return rel
 

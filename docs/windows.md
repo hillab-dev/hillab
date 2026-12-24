@@ -1,19 +1,35 @@
 # HIL Lab on Windows
 
-A Windows 11 PC can be a bench host: it runs `hil agent` (`hil` is an alias for `hillab`) for the
-boards plugged into it, and the CLI's client commands that take `--url` (`hil login`, `submit` and
-`history`) against a coordinator. `hil status` and `hil logs` read this machine's own home, so they
-have nothing to show there unless you run them against one. `hil run`, a local run, stops entirely
-on Windows. The coordinator, workers, builds, sandboxes and simulation need Linux or macOS. On
-Windows those commands stop and tell you to use WSL or a container. See
-[platform support](platform-support.md) and [A bench on your desk](desk-bench.md) for the layout.
+A Windows 11 PC can test the boards plugged into it with `hil run` (`hil` is an alias for `hillab`),
+with no other machine. It can also be a bench host, running `hil agent` for a coordinator, and run
+the client commands that take `--url` (`hil login`, `submit` and `history`).
 
-CI runs the agent-side tests on Windows: the drivers, serial ports, placement, station locks and
-the client commands that take `--url`.
+The coordinator, workers, sandboxes, `native_sim`, BabbleSim, simulated networks and Yocto need
+Linux or macOS. See [platform support](platform-support.md), and
+[A bench on your desk](desk-bench.md) for the layout with a coordinator.
+
+CI runs these on Windows: the drivers, serial ports, placement and station locks, local runs with
+stand-ins for boards and QEMU, and the client commands.
+
+## `hil run` on Windows
+
+It works as elsewhere: builds, host tests, boards, retries, reports, and a test's teardown after a
+timeout or Ctrl-C. What to know:
+
+- **A build runs your plan's command** with `cmd.exe`. Building Zephyr or ESP-IDF on Windows hasn't
+  been tried with HIL Lab.
+- **Times are coarse on Python 3.12.** Windows gives it a clock that ticks about every 16 ms, so a
+  boot time or a GPIO response is only that exact. Python 3.13 reads a finer clock: install with
+  `uv tool install --python 3.13 "hillab[hardware]"` if a test measures milliseconds.
+- **A board belongs to one run at a time**, also when the same PC runs an agent for it.
 
 ## What has been tested
 
-On a Lenovo laptop running Windows 11 Pro, as an agent of a coordinator on Linux:
+On a Lenovo laptop running Windows 11 Pro, `hil run` on its own: a host test, a smoke test on an
+nRF54L15 DK and one on an ESP32-C6-DevKitC (images built on Linux), and a test that hung, which was
+stopped at its timeout and ran its teardown on the board.
+
+On the same laptop, as an agent of a coordinator on Linux:
 
 - The agent registering over the coordinator's tunnel and reporting its tools, serial ports, USB
   devices and debug probes.
@@ -30,7 +46,7 @@ On a Lenovo laptop running Windows 11 Pro, as an agent of a coordinator on Linux
 
 ## Install
 
-Use Python 3.12 from uv. The Microsoft Store's Python isn't supported: its app alias and its
+Use Python 3.12 or 3.13 from uv. The Microsoft Store's Python isn't supported: its app alias and its
 private copy of `%LOCALAPPDATA%` get in the way of a long-running agent.
 
 === "uv"
@@ -224,7 +240,8 @@ rule for it.
 
 ## Known gaps
 
-- Only the agent and the client commands run on Windows; see the top of this page.
+- No coordinator, workers or sandboxes, and no simulation but QEMU; see the top of this page.
+- Building Zephyr or ESP-IDF, and running a real QEMU, haven't been tried.
 - No USB hub power switching. Only a network-controlled outlet can cut a board's power.
 - Windows on ARM and Windows 10 aren't supported. `hil agent` starts there, and logs a warning, as
   it does with Python 3.11 or the Microsoft Store's Python.

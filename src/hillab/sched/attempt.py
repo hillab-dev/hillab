@@ -2,13 +2,13 @@
 
 Runs one attempt of one test job and writes ``record.json``. The parent (executor) owns the lease
 and station teardown; this process owns test phases and test teardown. On SIGTERM (timeout) the
-current phase is interrupted and teardown phases still run.
+current phase is interrupted and teardown phases still run. On Windows the parent asks with the file
+``STOP`` beside the spec.
 """
 
 from __future__ import annotations
 
 import os
-import signal
 import socket
 import sys
 import time
@@ -23,12 +23,14 @@ from hillab.records.writer import ResultsTree
 from hillab.runners.spec import AttemptSpec
 from hillab.station.drivers.base import DriverError
 from hillab.testkit.runner import TestTimeout
+from hillab.util import hostos
 from hillab.util.timefmt import iso
 
+STOP = "stop"
 _interrupted = False
 
 
-def _on_term(signum: int, frame: Any) -> None:
+def _on_term() -> None:
     global _interrupted
     if _interrupted:
         return  # already unwinding into teardown
@@ -129,7 +131,7 @@ def _attachment_list(attempt_dir: Path) -> set[str]:
     root = attempt_dir / "attachments"
     if not root.exists():
         return set()
-    return {str(p.relative_to(attempt_dir)) for p in root.rglob("*") if p.is_file()}
+    return {p.relative_to(attempt_dir).as_posix() for p in root.rglob("*") if p.is_file()}
 
 
 def _run_on_node(
@@ -199,10 +201,11 @@ def _run_on_node(
 
 def main(argv: list[str]) -> int:
     spec = AttemptSpec.model_validate_json(Path(argv[1]).read_text(encoding="utf-8"))
-    signal.signal(signal.SIGTERM, _on_term)
+    global _interrupted
+    hostos.on_stop_request(Path(argv[1]).with_name(STOP), _on_term)
     store_root = os.environ.get("HILLAB_ARTIFACTS")
     record = execute(spec, ArtifactBlobs(Path(store_root)) if store_root else None)
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    _interrupted = True  # the verdict stands: a stop from here on changes nothing
     ResultsTree(Path(spec.results_root)).write_record(record)
     return 0
 

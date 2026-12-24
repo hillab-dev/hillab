@@ -175,3 +175,16 @@ def test_agent_runs_instrument_calls_alongside_board_ops():
     th.join(2)
     td.join(2)
     assert ended.is_set() and order == ["meter read", "flash done"]
+
+
+def test_an_answer_in_the_same_clock_tick_as_its_set_is_found():
+    """Windows' monotonic clock ticks every ~16 ms before Python 3.13."""
+    from hillab.station.drivers import gpio
+
+    edges, now = gpio._Edges(), time.monotonic()
+    edges.add(now, "led", "falling")  # before the set, in its tick: not an answer
+    edges.did_set(now)
+    after = edges.default_after("led", now)
+    assert edges.find("led", "both", after) is None
+    edges.add(now, "led", "rising")
+    assert edges.find("led", "both", after) is not None

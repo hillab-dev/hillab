@@ -1,7 +1,8 @@
 """What differs between the operating systems HIL Lab runs on (decision 0038, D73).
 
-The rest of HIL Lab calls these and doesn't test ``sys.platform`` itself. On Windows, only the
-agent and the CLI's client commands run (D71); the rest refuse through ``posix_only``.
+The rest of HIL Lab calls these and doesn't test ``sys.platform`` itself. On Windows, local
+runs, the agent and the CLI's client commands run (decision 0042); the rest refuse through
+``posix_only``.
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ import tempfile
 import threading
 import time
 import uuid
+from collections import deque
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, Literal
 
@@ -146,6 +149,32 @@ def user_dir(kind: Kind) -> Path:
     return (Path(xdg).expanduser() if xdg else Path.home().joinpath(*default)) / "hillab"
 
 
+O_BINARY: int = getattr(os, "O_BINARY", 0)  # Windows: no newline translation by os.read/write
+
+
+def pread(fd: int, n: int, offset: int) -> bytes:
+    """``os.pread``. Windows has none: there it moves the file's position, so the caller must be
+    the only one using ``fd``."""
+    if sys.platform != "win32":
+        return os.pread(fd, n, offset)
+    os.lseek(fd, offset, os.SEEK_SET)
+    return os.read(fd, n)
+
+
+def pwrite(fd: int, data: bytes, offset: int) -> int:
+    """``os.pwrite``, with ``pread``'s limit on Windows."""
+    if sys.platform != "win32":
+        return os.pwrite(fd, data, offset)
+    os.lseek(fd, offset, os.SEEK_SET)
+    return os.write(fd, data)
+
+
+def others_can_read(st: os.stat_result) -> bool:
+    """Whether a file's mode lets other users at it. On Windows the mode says nothing (access
+    lists do), so this is False there."""
+    return not WINDOWS and bool(st.st_mode & 0o077)
+
+
 def mine(st: os.stat_result) -> bool:
     """Whether a file is this user's. On Windows, ``st_uid`` is always 0; the temporary
     directory it's used on is per-user there already."""
@@ -164,12 +193,12 @@ def locks_dir() -> Path:
 
 
 def posix_only(what: str) -> None:
-    """Refuse, with one line and exit status 2, what HIL Lab doesn't run on Windows (D71)."""
+    """Refuse, with one line and exit status 2, what HIL Lab doesn't run on Windows."""
     if WINDOWS:
         print(
-            f"{what} runs on Linux or macOS; on Windows, use WSL or a container. "
-            "Here, HIL Lab runs the agent (hillab agent, without --builds, --runs or "
-            "--sandbox) and the client commands with --url.",
+            f"{what} runs on Linux or macOS. On Windows, HIL Lab has hillab run, "
+            "the agent (hillab agent, without --builds, --runs or --sandbox) and the client "
+            "commands with --url.",
             file=sys.stderr,
         )
         raise SystemExit(2)
@@ -263,6 +292,91 @@ def kill_group(target: subprocess.Popen[Any] | int, *, graceful: bool = False) -
         if not isinstance(target, int) and not graceful:
             with contextlib.suppress(OSError):
                 target.kill()
+
+
+# ------------------------------------------------------- stopping what the main thread is doing
+# On Windows no signal but SIGINT wakes ``time.sleep``, there's no SIGALRM, and CTRL_BREAK needs a
+# console the two processes share. So a thread there raises SIGINT in its own process, and the
+# handler runs what the thread left here.
+_for_main: deque[Callable[[], None]] = deque()
+
+
+def _win_in_main(fn: Callable[[], None]) -> None:
+    """Run ``fn`` in the main thread as soon as it runs Python code, waking a ``time.sleep``."""
+    _for_main.append(fn)
+    signal.raise_signal(signal.SIGINT)
+
+
+def _win_take_sigint() -> None:
+    """In the main thread: let ``_win_in_main`` work. A Ctrl-C still reaches the handler that
+    was there."""
+    before = signal.getsignal(signal.SIGINT)
+    if getattr(before, "for_main", False):
+        return
+
+    def handler(signum: int, frame: Any) -> None:
+        if _for_main:
+            _for_main.popleft()()
+        elif callable(before):
+            before(signum, frame)
+
+    handler.for_main = True  # type: ignore[attr-defined]
+    signal.signal(signal.SIGINT, handler)
+
+
+@contextlib.contextmanager
+def alarm(seconds: float, fire: Callable[[], None]) -> Iterator[None]:
+    """Call ``fire`` (which raises) in the main thread, from which this is used, unless the
+    block ends within ``seconds``."""
+    if sys.platform != "win32":
+        old = signal.signal(signal.SIGALRM, lambda signum, frame: fire())
+        signal.setitimer(signal.ITIMER_REAL, seconds)
+        try:
+            yield
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, old)
+        return
+    over = False
+
+    def late() -> None:
+        if not over:  # else the block ended between the timer and this
+            fire()
+
+    _win_take_sigint()
+    timer = threading.Timer(seconds, _win_in_main, (late,))
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        over = True
+        timer.cancel()
+
+
+def on_stop_request(request: Path, fn: Callable[[], None]) -> None:
+    """In a child's main thread: call ``fn`` there when the parent asks for a stop
+    (``request_stop`` with the same path): SIGTERM, or on Windows the file ``request``."""
+    if sys.platform != "win32":
+        signal.signal(signal.SIGTERM, lambda signum, frame: fn())
+        return
+    _win_take_sigint()
+
+    def watch() -> None:
+        while not request.exists():
+            time.sleep(0.1)
+        _win_in_main(fn)
+
+    threading.Thread(target=watch, daemon=True, name="stop-request").start()
+
+
+def request_stop(proc: subprocess.Popen[Any], request: Path) -> None:
+    """Ask a child that called ``on_stop_request`` to stop, and on POSIX its group too."""
+    if WINDOWS:
+        with contextlib.suppress(OSError):
+            request.touch()
+    else:
+        kill_group(proc, graceful=True)
 
 
 def group_done(proc: subprocess.Popen[Any]) -> None:

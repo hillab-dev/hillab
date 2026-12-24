@@ -36,8 +36,8 @@ decide most of it:
 
 - **Do you want power-cycling?** Then the host needs a hub that really switches each port, and
   `uhubctl`. That works on Linux and macOS, never on Windows.
-- **Windows** can serve its boards, but it can't be the coordinator, and `hil run` refuses on
-  it. It needs a Linux or macOS machine for the coordinator. See the
+- **Windows** can serve its boards and test them with `hil run`, but it can't be the coordinator.
+  That needs a Linux or macOS machine. See the
   [Windows layout](#windows-layout).
 
 ## What you need
@@ -474,9 +474,9 @@ Stop the host from sleeping:
 
 ## Windows layout { #windows-layout }
 
-A Windows mini PC runs the agent and serves its boards. It can't run the coordinator, `hil run`,
-builds, workers or simulation. `hil daemon` refuses on Windows, as does `hil run`,
-and tells you to use WSL or a container. So the coordinator goes on another machine.
+A Windows mini PC runs the agent and serves its boards. `hil run` there uses them
+too, one user at a time. It can't run the coordinator or workers: `hil daemon` refuses on Windows.
+So the coordinator goes on another machine.
 
 ```text
 Windows mini PC                              Linux or macOS machine (stays on)

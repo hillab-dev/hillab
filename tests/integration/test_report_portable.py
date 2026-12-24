@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import shutil
+import sys
 import tarfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -219,6 +220,8 @@ def test_one_projects_report(project, home, fake_lab, tmp_path):
 # ------------------------------------------------------------------ the coordinator's /report
 @pytest.fixture
 def served(project, home, fake_lab):
+    if sys.platform == "win32":
+        pytest.skip("a coordinator needs Linux or macOS")
     setup(project)
     config = cfg()
     demo = run(project, home, fake_lab, config, repo=DEMO)

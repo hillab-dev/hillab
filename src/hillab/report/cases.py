@@ -16,6 +16,7 @@ from hillab.records.history import HistoryView, Window, series_case_rows
 from hillab.records.models import CaseRecord, TestRecord
 from hillab.report import evidence
 from hillab.report.history import fmt_ms
+from hillab.util import hostos
 
 if TYPE_CHECKING:
     from hillab.report.generate import ReportBuilder
@@ -53,8 +54,9 @@ def page_name(path: str, used: set[str]) -> str:
     from hillab.report.generate import slug
 
     name = slug(path)
-    if len(name) > 100 or name in used:
-        name = f"{name[:100]}-{hashlib.sha1(path.encode()).hexdigest()[:10]}"
+    limit = 39 if hostos.WINDOWS else 100  # a whole path has 260 characters there
+    if len(name) > limit or name in used:
+        name = f"{name[:limit]}-{hashlib.sha1(path.encode()).hexdigest()[:10]}"
     used.add(name)
     return name
 

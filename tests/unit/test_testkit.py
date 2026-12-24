@@ -568,6 +568,15 @@ def test_a_phase_within_its_timeout_passes_and_the_alarm_is_cleared(tmp_path):
     def slow(t):
         time.sleep(0.1)
 
+    if not hasattr(signal, "SIGALRM"):  # Windows: a timer thread, cancelled
+        import threading
+
+        others = set(threading.enumerate())  # pytest-timeout's own timer, say
+        _out, status = run(tmp_path, quick, slow)
+        assert status == "passed"
+        left = set(threading.enumerate()) - others
+        assert not [x for x in left if isinstance(x, threading.Timer) and not x.finished.is_set()]
+        return
     before = signal.getsignal(signal.SIGALRM)
     _out, status = run(tmp_path, quick, slow)
     assert status == "passed"

@@ -21,8 +21,8 @@ from typing import NamedTuple
 from hillab.records.models import LINK_CODES, DiagnosisRecord, TestRecord
 from hillab.records.writer import ResultsTree
 from hillab.runners.spec import AttemptSpec
-from hillab.sched.attempt import base_record
-from hillab.secrets.deliver import no_core_dumps
+from hillab.sched.attempt import STOP, base_record
+from hillab.secrets.deliver import preexec
 from hillab.station.drivers.base import ActionLog, DriverError
 from hillab.station.inventory import Station
 from hillab.util import hostos
@@ -124,6 +124,8 @@ def run_attempt(
     attempt_dir = Path(spec.attempt_dir)
     attempt_dir.mkdir(parents=True, exist_ok=True)
     (attempt_dir / "record.json").unlink(missing_ok=True)
+    stop = attempt_dir / STOP
+    stop.unlink(missing_ok=True)
     pending: Path | None = None
     if before_record is not None:
         pending = pending_dir(attempt_dir)
@@ -166,7 +168,7 @@ def run_attempt(
             stdout=logf,
             stderr=subprocess.STDOUT,
             env=child_env,
-            preexec_fn=no_core_dumps if no_core else None,
+            preexec_fn=preexec(no_core),
             **hostos.group_popen_kwargs(),
         )
         hostos.group_started(proc)
@@ -206,7 +208,7 @@ def run_attempt(
                     f"collecting the evidence failed: {e}\n", encoding="utf-8"
                 )
         if reason is not None:
-            _stop(proc)
+            _stop(proc, stop)
 
     record: TestRecord | None = None
     if record_path.exists():
@@ -214,6 +216,7 @@ def run_attempt(
             record = results.read_record(record_path)
         except Exception:
             record = None
+    stop.unlink(missing_ok=True)
     if pending is not None:
         shutil.rmtree(pending, ignore_errors=True)
     if record is None:
@@ -330,7 +333,7 @@ def teardown_stations(
         {
             *record.attachments,
             *(
-                str(p.relative_to(attempt_dir))
+                p.relative_to(attempt_dir).as_posix()
                 for p in (attempt_dir / "attachments").rglob("*")
                 if p.is_file()
             ),
@@ -345,8 +348,8 @@ def _lab_wide(equipment: str | None) -> str | None:
     return equipment if not equipment or "/" in equipment else qualify(None, equipment)
 
 
-def _stop(proc: subprocess.Popen[bytes]) -> None:
-    hostos.kill_group(proc, graceful=True)  # the group: what the attempt started, if it's gone
+def _stop(proc: subprocess.Popen[bytes], request: Path) -> None:
+    hostos.request_stop(proc, request)  # the group: what the attempt started, if it's gone
     try:
         proc.wait(timeout=TERM_GRACE_S)
     except subprocess.TimeoutExpired:

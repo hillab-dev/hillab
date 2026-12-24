@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -136,10 +137,10 @@ def fake_lab(fake_dir, tmp_path_factory):
 
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch, fake_lab):
-    from tests.helpers.project import make_project
+    from tests.helpers.project import FAKE_QEMU_NAME, make_project
 
     root = make_project(tmp_path / "proj")
-    monkeypatch.setenv("HILLAB_QEMU_BIN", str(root / "qemu-system-fake"))
+    monkeypatch.setenv("HILLAB_QEMU_BIN", str(root / FAKE_QEMU_NAME))
     from hillab.station.drivers.fake import FakeBoard
 
     for name in ("nrf-a", "nrf-b"):
@@ -161,7 +162,8 @@ def _remote_changes(item: pytest.Item, sources: dict[Path, str]) -> bool:
 def pytest_collection_modifyitems(config, items):
     """``@pytest.mark.plugin("audit")``: skip when that plug-in isn't loaded (the core-only CI
     job runs with ``HILLAB_PLUGINS=none``; decision 0020). ``@pytest.mark.posix_only``: skip
-    on Windows (windows.yml runs the agent-side suite there).
+    on Windows (windows.yml runs the agent's and local runs' tests there).
+    ``@pytest.mark.fine_clock``: skip where the monotonic clock is too coarse.
 
     Under HILLAB_TEST_REMOTE, only the tests the remote mode changes run; the rest already ran
     in the ordinary job and would run the same here."""
@@ -178,7 +180,10 @@ def pytest_collection_modifyitems(config, items):
 
     loaded = {p.name for p in plugins.installed()}
     windows = sys.platform == "win32"
+    coarse = time.get_clock_info("monotonic").resolution > 0.001  # Windows before Python 3.13
     for item in items:
+        if coarse and item.get_closest_marker("fine_clock"):
+            item.add_marker(pytest.mark.skip(reason="the monotonic clock ticks every ~16 ms"))
         if windows and item.get_closest_marker("posix_only"):
             item.add_marker(pytest.mark.skip(reason="needs Linux or macOS"))
         for mark in item.iter_markers("plugin"):

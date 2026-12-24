@@ -18,7 +18,6 @@ Rules:
 from __future__ import annotations
 
 import contextlib
-import signal
 import threading
 import time
 from collections.abc import Iterator, Sequence
@@ -41,6 +40,7 @@ from hillab.testkit.measurement import (
     worst_point,
 )
 from hillab.testkit.monitor import MonitorRun, monitor_error
+from hillab.util import hostos
 from hillab.util.timefmt import iso
 
 
@@ -64,16 +64,11 @@ def phase_deadline(seconds: float | None, name: str) -> Iterator[None]:
         yield
         return
 
-    def fire(signum: int, frame: Any) -> None:
+    def fire() -> None:
         raise PhaseTimeout(f"phase {name!r} exceeded its timeout ({seconds:g}s)")
 
-    old = signal.signal(signal.SIGALRM, fire)
-    signal.setitimer(signal.ITIMER_REAL, seconds)
-    try:
+    with hostos.alarm(seconds, fire):
         yield
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, old)
 
 
 @dataclass

@@ -99,6 +99,7 @@ def check(recs):
     assert [(d.code, d.kind) for d in silent.diagnoses] == [("edge_timeout", "code")]
 
 
+@pytest.mark.fine_clock
 def test_gpio_on_a_local_station(project, home, local_lab):
     add_gpio_tests(project)
     check(run(project, home, local_lab))

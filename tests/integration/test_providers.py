@@ -3,6 +3,7 @@ a test end to end, a variant's ``with:`` reaches it, and the built-ins answer as
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -96,7 +97,7 @@ def plugin(tmp_path, monkeypatch):
     )
     monkeypatch.syspath_prepend(str(site))
     old = __import__("os").environ.get("PYTHONPATH")
-    monkeypatch.setenv("PYTHONPATH", str(site) + (f":{old}" if old else ""))
+    monkeypatch.setenv("PYTHONPATH", str(site) + (f"{os.pathsep}{old}" if old else ""))
     providers.registry.clear()
     yield site
     sys.modules.pop("toy_provider", None)
@@ -134,10 +135,14 @@ def test_a_provider_from_a_package_runs_a_test_end_to_end(plugin, project, home,
     # the target is the build target its realizes() takes, not qemu_cortex_m3
     assert job.key == "test:smoke:toy:nrf52840dk/nrf52840"
     tree = ResultsTree(home.results)
-    rec = next(tree.read_record(p) for p in tree.records(run.run_id) if f"/{job.job_id}/" in str(p))
+    rec = next(
+        tree.read_record(p) for p in tree.records(run.run_id) if f"/{job.job_id}/" in p.as_posix()
+    )
     assert job.status == "passed", (job.reason, rec.message, rec.diagnoses)
     tree = ResultsTree(home.results)
-    rec = next(tree.read_record(p) for p in tree.records(run.run_id) if f"/{job.job_id}/" in str(p))
+    rec = next(
+        tree.read_record(p) for p in tree.records(run.run_id) if f"/{job.job_id}/" in p.as_posix()
+    )
     assert rec.provider == "toy"
     assert rec.dut_id is not None
     stopped = home.work / "attempts" / f"{job.job_id}-1" / "toy" / "stopped"

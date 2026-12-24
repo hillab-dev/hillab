@@ -42,7 +42,8 @@ name the package: `uvx --from hillab hil submit` or `pipx run --spec hillab hil 
 Both put `hillab` and `hil` in `~/.local/bin`, each in an environment of its own. The docs use `hil`. Run `hil --version` to check that it's on your `PATH`.
 
 On Windows, install with Python 3.12 as [HIL Lab on Windows](windows.md#install) shows. A
-Windows PC can be a bench host and run the client commands, but not the coordinator or a worker.
+Windows PC can run `hil run`, be a bench host and run the client commands, but not the coordinator or
+a worker.
 
 ### Extras
 

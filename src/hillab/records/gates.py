@@ -165,7 +165,7 @@ def _build_value(
             continue
         recs = sorted(tree.records(run.run_id))
         for rp in reversed(recs):
-            if f"/jobs/{j.job_id}/" in str(rp):
+            if f"/jobs/{j.job_id}/" in rp.as_posix():
                 rec: TestRecord = tree.read_record(rp)
                 m = rec.measurement(phase, name)
                 return (m.value if m and isinstance(m.value, int | float) else None), j.status
@@ -175,7 +175,7 @@ def _build_value(
 
 def _job_record(tree: ResultsTree, run: RunRecord, job_id: str) -> TestRecord | None:
     """The job's last attempt's record."""
-    recs = [rp for rp in tree.records(run.run_id) if f"/jobs/{job_id}/" in str(rp)]
+    recs = [rp for rp in tree.records(run.run_id) if f"/jobs/{job_id}/" in rp.as_posix()]
     if not recs:
         return None
     return tree.read_record(max(recs, key=lambda rp: int(rp.parent.name or 0)))

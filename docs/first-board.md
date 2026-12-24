@@ -18,8 +18,8 @@ you work on. Nothing on this page has a measured time. The first build is the sl
 [Try it, no hardware](quickstart.md).
 
 !!! note "Windows is different"
-    `hil run` doesn't run on Windows. See [Windows](#windows-wsl2-or-a-second-machine) before
-    you buy or plug in anything.
+    `hil run` flashes and tests a board plugged into a Windows PC, but building Zephyr or ESP-IDF
+    there hasn't been tried. See [Windows](#windows-wsl2-or-a-second-machine) first.
 
 ## What you need
 
@@ -316,19 +316,24 @@ Not yet verified: on a one-board station, pull the cable mid-test and confirm th
 `broken`, not `failed`, and that the exit code is `3`. The recorded cable-pull drills had a
 sibling board to retry on.
 
-## Windows: WSL2 or a second machine { #windows-wsl2-or-a-second-machine }
+## Windows { #windows-wsl2-or-a-second-machine }
 
-`hil run` refuses on Windows: the command stops and says to use WSL or a container. What
-Windows does run is the agent, which serves the boards plugged into the PC to a coordinator, and
-the client commands. That gives two ways to add a board.
+**One PC, with the board plugged into it.** `hil run` runs on Windows itself: it builds with your
+plan's command, flashes the board, reads its console and writes the results. This has run on one
+Lenovo laptop, with an nRF54L15 DK and an ESP32-C6-DevKitC, on images built on another machine.
+[HIL Lab on Windows](windows.md) has the tools and USB drivers to install.
 
-**The route that has been verified: a Windows agent and a coordinator on another machine.** A
-Windows PC runs `hil agent` for its boards. A Linux or macOS machine runs the coordinator
-(`hil daemon`) and your project, and runs the hardware job on the PC's station. This has run
-on one Lenovo laptop with an nRF54L15 DK and an ESP32-C6, with the coordinator on Linux. It is
-the layout [A bench on your desk](desk-bench.md#windows-layout) builds, and
-[Windows](windows.md) has the details. This is not one laptop: you need a second machine that
-stays on while you work.
+!!! warning "Windows: not yet verified"
+
+    - Building Zephyr or ESP-IDF on Windows itself. Until someone has, a build is the step most
+      likely to need a fix.
+    - The Linux tabs on this page inside WSL2, with the board passed through by
+      [usbipd-win](https://learn.microsoft.com/en-us/windows/wsl/connect-usb).
+
+**A Windows PC and a second machine.** The PC runs `hil agent` for its boards. A Linux or macOS
+machine that stays on runs the coordinator (`hil daemon`), and builds the firmware. This has run
+too, with the coordinator on Linux. It is the layout
+[A bench on your desk](desk-bench.md#windows-layout) builds.
 
 ```text
 Windows PC                                   Linux or macOS machine
@@ -336,31 +341,6 @@ Windows PC                                   Linux or macOS machine
   └─ station                                    your project, hil run, hil status
        └─ board (USB)
 ```
-
-**The route for one machine: WSL2 with usbipd-win.** Install WSL2 and an Ubuntu distribution, pass
-the board's USB device through to it with
-[usbipd-win](https://learn.microsoft.com/en-us/windows/wsl/connect-usb), and follow the Linux
-tabs on this page inside WSL2. Nobody has run this path.
-
-!!! warning "Windows: not yet verified"
-
-    These steps are unverified on Windows:
-
-    - Installing WSL2 (`wsl --install -d Ubuntu`), then installing uv and HIL Lab inside it.
-    - Attaching the board to WSL2 with usbipd-win. Microsoft's guide lists `winget install
-      usbipd`, then `usbipd list`, `usbipd bind --busid <id>` and `usbipd attach --wsl --busid
-      <id>`.
-    - Whether the board's serial number and USB interfaces appear inside WSL2 so that
-      `usb:<serial number>` resolves, and whether the flash tools work through the pass-through.
-    - Running `hil lab check` and `hil run --only hardware` inside WSL2, and the board
-      still being usable when Windows replugs it.
-    - Docker Desktop on Windows: `hil run` refuses before it looks for a container engine.
-    - `hil lab check` with `power: { driver: none }` on native Windows, for a Windows agent.
-
-    What is verified on Windows is the agent and the client commands; see [Windows](windows.md).
-
-If you only have a Windows PC and want a green run with the least risk, use the verified route
-and borrow a Linux or macOS machine for the coordinator.
 
 ## Pitfalls
 
