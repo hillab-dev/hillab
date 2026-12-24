@@ -2,12 +2,15 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.21.0 (`hil run` on Windows)
 
 - **`hil run` works on Windows**: host tests, and boards plugged into the PC, with no second
   machine or WSL. Zephyr and ESP-IDF projects go from `hil init` to a passing test there, on a
   board and in QEMU. [What to know](https://hillab.run/docs/windows/#hil-run-on-windows)
 - **ESP-IDF installed with Espressif's installer (`eim`) is found**, with its tools and QEMU.
+- **Container images build once.** After an upgrade, jobs no longer each build their own copy.
+
+Upgrading from 0.20 needs no other steps.
 
 ### Fixed
 

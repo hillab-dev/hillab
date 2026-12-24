@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      # uvx runs HIL Lab without installing it; pin a version with `uvx hillab@0.20.0 submit`.
+      # uvx runs HIL Lab without installing it; pin a version with `uvx hillab@0.21.0 submit`.
       # With pip instead: actions/setup-python, then `pip install hillab` and `hillab submit`.
       - uses: astral-sh/setup-uv@v5
       # The coordinator fetches the commit itself (GITHUB_REPOSITORY, GITHUB_REF, GITHUB_SHA):
