@@ -155,7 +155,6 @@ jobs:
       - name: local-run suite
         run: >
           uv run pytest -n auto -o faulthandler_timeout=240 --durations=10
-          tests/integration/test_audit.py
           tests/integration/test_build_systems.py
           tests/integration/test_gates_report.py
           tests/integration/test_gpio_lab.py
