@@ -99,6 +99,60 @@ def test_finds_esp_idf_its_version_and_environment(fake_idf, tmp_path):
     assert systems.EspIdf().tool_versions() == {"esp-idf": "6.1.1"}
 
 
+def test_finds_an_esp_idf_that_espressifs_installer_put_there(tmp_path, monkeypatch):
+    """``eim`` has its own layout: a record of each ESP-IDF, and a script that prints its variables."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for name in ("IDF_PATH", "IDF_TOOLS_PATH", "IDF_PYTHON_ENV_PATH"):
+        monkeypatch.delenv(name, raising=False)
+    tools = tmp_path / ".espressif" / "tools"
+    venv = tools / "python" / "v6.1.1" / "venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "bin" / "python").symlink_to(sys.executable)
+    entries = []
+    for version in ("v5.5", "v6.1.1"):
+        idf = tmp_path / ".espressif" / version / "esp-idf"
+        (idf / "tools").mkdir(parents=True)
+        (idf / "tools" / "idf.py").write_text("")
+        script = tools / f"activate_idf_{version}.sh"
+        script.write_text(
+            f'[ "$1" = "-e" ] || exit 1\necho "PATH=/tools/{version}"\necho "SYSTEM_PATH=/old"\n'
+            f'echo "IDF_PYTHON_ENV_PATH={venv}"\n'
+        )
+        entries.append(
+            {
+                "id": version,
+                "path": str(idf),
+                "python": str(venv / "bin" / "python"),
+                "idfToolsPath": str(tools),
+                "activationScript": str(script),
+                "status": "finished",
+            }
+        )
+    record = {"idfInstalled": entries, "idfSelectedId": "v6.1.1"}
+    (tools / "eim_idf.json").write_text(json.dumps(record))
+
+    root = systems.idf_path()
+    assert root == tmp_path / ".espressif" / "v6.1.1" / "esp-idf"  # the selected one
+    assert systems.idf_python(root) == venv / "bin" / "python"
+    env = systems.EspIdf().environment({"PATH": "/usr/bin"})
+    assert env["PATH"] == "/tools/v6.1.1:/usr/bin" and "SYSTEM_PATH" not in env
+    # its idf.py is a function of the shell, so ESP-IDF's Python runs the script
+    assert systems.idf_command(["idf.py", "build"], env) == [
+        str(venv / "bin" / "python"),
+        str(root / "tools" / "idf.py"),
+        "build",
+    ]
+    monkeypatch.setenv("IDF_PATH", entries[0]["path"])
+    assert systems.EspIdf().environment({"PATH": "/usr/bin"})["PATH"] == "/tools/v5.5:/usr/bin"
+    # a broken script is said, not hidden
+    Path(entries[0]["activationScript"]).write_text("exit 3\n")
+    problem = systems.EspIdf().preflight(tmp_path)
+    assert problem is not None and "activate_idf_v5.5.sh" in problem
+    (tools / "eim_idf.json").write_text("[]")
+    monkeypatch.delenv("IDF_PATH")
+    assert systems.idf_path() is None
+
+
 def test_a_toolchain_installed_later_is_seen_without_a_restart(fake_idf, tmp_path):
     # read once (as a daemon would, at its first ESP-IDF build) ...
     calls = []

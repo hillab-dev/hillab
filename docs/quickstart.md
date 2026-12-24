@@ -84,7 +84,7 @@ Which targets can run without a board:
 | Target | Without hardware | Needs |
 | --- | --- | --- |
 | Zephyr | A run in QEMU (`qemu_cortex_m3`) | A Zephyr workspace and SDK; QEMU |
-| ESP-IDF | A run in QEMU, for the ESP32, ESP32-C3 and ESP32-S3. Other chips build only | ESP-IDF v6.1 and Espressif's QEMU, on Linux or macOS |
+| ESP-IDF | A run in QEMU, for the ESP32, ESP32-C3 and ESP32-S3. Other chips build only | ESP-IDF v6.1 and Espressif's QEMU |
 | Yocto | A run in QEMU | Linux with Docker or Podman |
 
 Not yet verified: this guide on macOS with Zephyr has one manual run on an Apple-silicon Mac that
@@ -114,13 +114,14 @@ passed once on Linux, as timed above; no other system has a Yocto run. Check the
     uv tool install --python 3.12 hillab
     ```
 
-    This guide works on Windows itself with Zephyr. ESP-IDF hasn't been tried there. See
+    This guide works on Windows itself, with Zephyr and with ESP-IDF. See
     [HIL Lab on Windows](windows.md#what-has-been-tested) for what has run. WSL2 with an Ubuntu
     distribution, following the Linux tabs, is the other way.
 
     !!! warning "Windows: not yet verified"
 
-        - Building ESP-IDF on Windows itself, and running it in Espressif's QEMU.
+        - ESP32-S3 apps in Espressif's QEMU on Windows. The ESP32 and ESP32-C3 have run.
+        - `eim` installing Python or Git itself: the PC it ran on had both.
         - The steps on this page inside WSL2, and opening its report from a Windows browser.
 
 `uv tool install hillab` puts `hillab` and `hil` in `~/.local/bin`. The base install is enough
@@ -176,24 +177,51 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
 === "ESP-IDF"
 
-    Install **ESP-IDF v6.1** by following
-    [Espressif's guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/),
-    for example into `~/esp/esp-idf` with `./install.sh esp32c3`. HIL Lab finds it through
-    `$IDF_PATH` or at `~/esp/esp-idf`, and sets up its environment itself, so you don't need to
-    source `export.sh`. This works on Linux and macOS. On Windows itself it hasn't been tried.
+    You need **ESP-IDF v6.1** and **Espressif's QEMU**. The QEMU from Homebrew, winget or your
+    distribution doesn't have Espressif's chips. HIL Lab finds both and sets up ESP-IDF's
+    environment itself, so you don't need to activate it first.
 
-    Then install **Espressif's QEMU**, which `install.sh` leaves out. The QEMU from Homebrew or
-    your distribution doesn't have Espressif's chips:
+    === "Linux"
 
-    ```sh
-    . ~/esp/esp-idf/export.sh
-    python $IDF_PATH/tools/idf_tools.py install qemu-riscv32    # ESP32-C3
-    python $IDF_PATH/tools/idf_tools.py install qemu-xtensa     # ESP32 and ESP32-S3
-    ```
+        Install ESP-IDF by following
+        [Espressif's guide](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/),
+        for example into `~/esp/esp-idf` with `./install.sh esp32c3`. HIL Lab finds it through
+        `$IDF_PATH` or at `~/esp/esp-idf`. Then add QEMU, which `install.sh` leaves out:
 
-    It needs a few system libraries, which
-    [Espressif's QEMU page](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/tools/qemu.html)
-    lists. HIL Lab finds it in ESP-IDF's tools directory.
+        ```sh
+        . ~/esp/esp-idf/export.sh
+        python $IDF_PATH/tools/idf_tools.py install qemu-riscv32    # ESP32-C3
+        python $IDF_PATH/tools/idf_tools.py install qemu-xtensa     # ESP32 and ESP32-S3
+        ```
+
+        QEMU needs a few system libraries, which
+        [Espressif's QEMU page](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/api-guides/tools/qemu.html)
+        lists.
+
+    === "macOS"
+
+        The same steps as on Linux. Espressif's QEMU page lists the libraries to install with
+        Homebrew.
+
+    === "Windows"
+
+        Install both with Espressif's installer, `eim`:
+
+        ```powershell
+        winget install Espressif.EIM-CLI
+        ```
+
+        Open a new terminal, without administrator rights, and run:
+
+        ```powershell
+        eim install -i v6.1.1 -t esp32,esp32c3 -a true --idf-tools qemu-riscv32,qemu-xtensa
+        ```
+
+        `-t` lists your chips, and `-a true` installs Python or Git if they're missing. HIL Lab
+        uses the ESP-IDF that's selected in `eim`, or the one in `IDF_PATH`.
+
+        If winget stops at Git because you have another build of it, add `--skip-dependencies`
+        to the first command.
 
     If you have no project, clone
     [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf).
@@ -400,8 +428,8 @@ The report shows each test, its console log, its measurements and where it ran.
   [step 2](#2-install-the-toolchain-and-an-emulator).
 - **`west` isn't found**: keep your Zephyr virtual environment activated so HIL Lab finds it.
   Set `ZEPHYR_BASE` if the app lives outside the west workspace.
-- **ESP-IDF isn't found**: set `IDF_PATH`, or install it at `~/esp/esp-idf`. HIL Lab looks for
-  ESP-IDF on Linux and macOS only.
+- **ESP-IDF isn't found**: set `IDF_PATH`, install it at `~/esp/esp-idf`, or install it with
+  Espressif's `eim`.
 
 ## Related guides
 

@@ -18,8 +18,8 @@ you work on. Nothing on this page has a measured time. The first build is the sl
 [Try it, no hardware](quickstart.md).
 
 !!! note "Windows is different"
-    `hil run` builds Zephyr, and flashes and tests a board plugged into the PC. Building ESP-IDF
-    there hasn't been tried. See [Windows](#windows-wsl2-or-a-second-machine) first.
+    `hil run` builds, flashes and tests a board plugged into the PC, but the tools and drivers
+    differ. See [Windows](#windows-wsl2-or-a-second-machine) first.
 
 ## What you need
 
@@ -321,14 +321,12 @@ sibling board to retry on.
 
 **One PC, with the board plugged into it.** `hil run` runs on Windows itself: it builds with your
 plan's command, flashes the board, reads its console and writes the results. This has run on one
-Lenovo laptop: with an nRF54L15 DK, from `hil init` to a passing test of a Zephyr app built there,
-and with an ESP32-C6-DevKitC, on an image built on another machine.
+Lenovo laptop, from `hil init` to passing tests: a Zephyr app on an nRF54L15 DK, and an ESP-IDF
+project on an ESP32-C6-DevKitC, both built there.
 [HIL Lab on Windows](windows.md) has the tools and USB drivers to install.
 
 !!! warning "Windows: not yet verified"
 
-    - Building ESP-IDF on Windows itself. Until someone has, the build is the step most likely
-      to need a fix.
     - The Linux tabs on this page inside WSL2, with the board passed through by
       [usbipd-win](https://learn.microsoft.com/en-us/windows/wsl/connect-usb).
 
