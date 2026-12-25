@@ -182,6 +182,7 @@ class _Endpoint:
         self._close_ws: Callable[[], Awaitable[None]] | None = None
         self._server: asyncio.Server | None = None
         self._ids = itertools.count(1)
+        self._loop: asyncio.AbstractEventLoop | None = None  # the one that serves its WebSocket
 
     @property
     def url(self) -> str:
@@ -212,6 +213,7 @@ class _Endpoint:
         recv: Callable[[], Awaitable[bytes | None]],
         close: Callable[[], Awaitable[None]],
     ) -> None:
+        self._loop = asyncio.get_running_loop()
         old = self._close_ws
         if self.mux is not None:
             self.mux.close_all()
@@ -232,6 +234,26 @@ class _Endpoint:
                 self.mux, self._close_ws = None, None
                 log.info("agent %s: tunnel closed", self.name)
             mux.close_all()
+
+    def drop(self) -> None:
+        """End the tunnel, from any thread."""
+        if self._loop is None:
+            return
+
+        async def end() -> None:
+            mux, close = self.mux, self._close_ws
+            self.mux, self._close_ws = None, None  # refused from now, however slow the close is
+            if mux is not None:
+                mux.close_all()
+            if close is not None:
+                with contextlib.suppress(Exception):
+                    await close()
+
+        coro = end()
+        try:
+            asyncio.run_coroutine_threadsafe(coro, self._loop)
+        except RuntimeError:  # the listener stopped, and its tunnels with it
+            coro.close()
 
     async def _ping(self, mux: Mux) -> None:
         from hillab.remote.link import PING_S
@@ -284,6 +306,12 @@ class TunnelHub:
                 await ep.start()
                 self._endpoints[name] = ep
         await ep.serve(send, recv, close)
+
+    def drop(self, name: str) -> None:
+        """End the agent's tunnel, if it has one (its token was revoked or has expired)."""
+        ep = self._endpoints.get(name)
+        if ep is not None:
+            ep.drop()
 
     def close(self) -> None:
         for ep in self._endpoints.values():

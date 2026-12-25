@@ -15,7 +15,7 @@ from fastapi import Depends, HTTPException, Request
 
 from hillab import plugins, policy
 from hillab.api import visibility
-from hillab.api.tokens import TokenRegistry
+from hillab.api.tokens import TokenRegistry, day
 from hillab.principal import Principal, from_token
 from hillab.principal import local as local_principal
 
@@ -81,6 +81,8 @@ def make_access(daemon: Daemon, *, tcp: bool) -> Access:
                 subject, lab = Subject("station", sid), daemon.station_lab(sid)
             elif "session_id" in params:
                 subject = Subject("session", params["session_id"])
+            elif "token_id" in params:
+                subject = Subject("token", params["token_id"])
             elif project is not None and "name" in params:
                 subject = Subject("secret", f"{project}/{params['name']}")
         except Exception as e:  # best effort: the refusal stands without them
@@ -138,6 +140,12 @@ def make_access(daemon: Daemon, *, tcp: bool) -> Access:
                 entry = store.check(bearer)
                 p = from_token(entry) if entry is not None else None
             if p is None:
+                # only its holder can hear this: it takes the secret
+                old = store.find(bearer) if bearer else None
+                if old is not None and old.expired():
+                    raise HTTPException(
+                        401, f"token {old.name!r} expired on {day(old.expires_at)}: use a new one"
+                    )
                 raise HTTPException(401, "a valid token is required (Authorization: Bearer ...)")
             if not caller:
                 caller.append(p)

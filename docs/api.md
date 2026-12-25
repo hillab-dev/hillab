@@ -641,6 +641,46 @@ Body: `ImportRequest`
 
 Returns 201: `ImportOut`.
 
+## API tokens
+
+### `GET /tokens`
+
+Every API token, expired ones too until they're revoked. Never their secrets.
+
+Scope: `admin`.
+
+Returns 200: list of TokenOut.
+
+### `POST /tokens`
+
+Make a token. The answer has its secret, shown once. A token made by another token can't do more than that one or expire later (403 `beyond_yours`), and revoking the first revokes it too.
+
+Scope: `admin`.
+
+Body: `TokenCreate`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `expires_in_days` | integer |  |  | Left out: it never expires |
+| `labs` | list of string |  |  | Restrict it to these labs' stations |
+| `name` | string | yes |  | Who or what uses it, e.g. ci or alice |
+| `projects` | list of string |  |  | Restrict it to these projects' runs |
+| `scopes` | list of string | yes |  | Some of read, submit, lab, agent, admin |
+
+Returns 201: `TokenCreated`.
+
+### `DELETE /tokens/{token_id}`
+
+Revoke a token by its id, and every token it made. Requests using them fail at once. If the audit log can't be written, they're still revoked, and the answer is a 503 that says it isn't recorded.
+
+Scope: `admin`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `token_id` | path | string | yes |  |
+
+Returns 200: `TokenRevoked`.
+
 ## Secrets
 
 ### `GET /secrets`

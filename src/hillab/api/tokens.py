@@ -13,6 +13,13 @@ A token may also be restricted (decision 0014): ``labs`` (the labs whose station
 registers or sees) and ``projects`` (the projects it runs, overrides, approves and sees). None
 means every one; a token restricted to labs acts for no project unless it lists some.
 
+A token may expire (``expires_at``): from then on it's refused, and stays listed until it's
+revoked. ``created_by`` says who made it (decision 0043). A token made by another token never
+outlives it: it can't expire later, and revoking the first revokes it too.
+
+The coordinator and ``hil token`` both write the file, so each change is read, made and written
+under a file lock. Readers take none: the file is replaced whole.
+
 The Unix socket needs no token: only the daemon's user can open it.
 """
 
@@ -20,20 +27,38 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
-import os
+import logging
 import secrets
-import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
+from hillab.util.fs import atomic_write_text, file_lock
 from hillab.util.ids import new_id
-from hillab.util.timefmt import iso
+from hillab.util.timefmt import iso, utcnow
+
+if TYPE_CHECKING:
+    from hillab.audit import AuditUnavailable
+    from hillab.principal import Principal
+
+log = logging.getLogger("hillab.tokens")
 
 SCOPES = ("read", "submit", "lab", "agent", "admin")
 PREFIX = "hlt_"  # recognizable in logs and secret scanners
+USED_EVERY_S = 60.0  # last_used_at is written at most this often for each token
+MAX_DAYS = 3650
+EXPIRES_SOON = timedelta(days=14)  # when token_warnings starts to say so
+
+
+class CreatedBy(BaseModel):
+    """Who made a token: a ``Principal``'s name and id."""
+
+    name: str
+    id: str
 
 
 class TokenEntry(BaseModel):
@@ -45,6 +70,28 @@ class TokenEntry(BaseModel):
     last_used_at: str | None = None
     labs: list[str] | None = None
     projects: list[str] | None = None
+    # both None for a token from before they were kept
+    expires_at: str | None = None  # None: never
+    created_by: CreatedBy | None = None
+
+    def expiry(self) -> datetime | None:
+        """When it expires, None: never. A date that can't be read has passed: never a token
+        that lasts for ever by mistake."""
+        if self.expires_at is None:
+            return None
+        try:
+            t = datetime.fromisoformat(self.expires_at)
+        except ValueError:
+            return datetime.min.replace(tzinfo=UTC)
+        return t if t.tzinfo is not None else t.replace(tzinfo=UTC)
+
+    def expired(self) -> bool:
+        t = self.expiry()
+        return t is not None and t <= utcnow()
+
+    def view(self) -> dict[str, Any]:
+        """What may be shown of it: everything but the hash."""
+        return {**self.model_dump(exclude={"sha256"}), "expired": self.expired()}
 
 
 class TokenFile(BaseModel):
@@ -59,18 +106,24 @@ def _hash(secret: str) -> str:
 class TokenRegistry:
     def __init__(self, path: Path):
         self.path = path
-        self._lock = threading.Lock()
 
     def _load(self) -> TokenFile:
-        if not self.path.exists():
+        try:
+            return TokenFile.model_validate_json(self.path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
             return TokenFile()
-        return TokenFile.model_validate_json(self.path.read_text(encoding="utf-8"))
 
-    def _save(self, data: TokenFile) -> None:
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(data.model_dump_json(indent=2), encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        tmp.replace(self.path)
+    @contextmanager
+    def _change(self) -> Iterator[TokenFile]:
+        """The file as it is now, to change in place: written when the block ends, not if it
+        raises or changes nothing. No other thread or process writes it meanwhile."""
+        with file_lock(self.path.with_suffix(".lock")):
+            data = self._load()
+            before = data.model_dump_json(indent=2)
+            yield data
+            after = data.model_dump_json(indent=2)
+            if after != before:
+                atomic_write_text(self.path, after)  # 0600: a temporary file's mode
 
     def create(
         self,
@@ -79,52 +132,145 @@ class TokenRegistry:
         *,
         labs: list[str] | None = None,
         projects: list[str] | None = None,
+        expires_in: timedelta | None = None,
+        by: Principal | None = None,
+        record: Callable[[TokenEntry], None] | None = None,
     ) -> tuple[TokenEntry, str]:
+        """A new token and its secret. ``by``: who asks; for a token, ``policy.check_new_token``
+        decides (Forbidden) from what the file says of it now. ``record`` writes the audit
+        event before the token is saved: if it raises, there is no token."""
         bad = [s for s in scopes if s not in SCOPES]
         if bad or not scopes:
             raise ValueError(f"scopes must be some of {', '.join(SCOPES)} (got {scopes})")
         if "admin" in scopes and (labs is not None or projects is not None):
             raise ValueError("an admin token can't be restricted to labs or projects")
+        if expires_in is not None and not timedelta(0) < expires_in <= timedelta(days=MAX_DAYS):
+            raise ValueError(f"a token must expire within {MAX_DAYS} days, or never")
         secret = PREFIX + secrets.token_urlsafe(32)
+        now = utcnow()
         entry = TokenEntry(
             id=new_id("token"),
             name=name,
             scopes=sorted(set(scopes)),
             sha256=_hash(secret),
-            created_at=iso(),
+            created_at=iso(now),
             labs=sorted(set(labs)) if labs is not None else None,
             projects=sorted(set(projects)) if projects is not None else None,
+            expires_at=iso(now + expires_in) if expires_in is not None else None,
+            created_by=CreatedBy(name=by.name, id=by.id) if by is not None else None,
         )
-        with self._lock:
-            data = self._load()
+        with self._change() as data:
+            if by is not None and by.kind == "token":
+                from hillab import policy
+
+                # as it is now: it may have been revoked since this request was let in
+                maker = next((t for t in data.tokens if f"token:{t.id}" == by.id), None)
+                policy.check_new_token(maker, entry)
+            if record is not None:
+                record(entry)
             data.tokens.append(entry)
-            self._save(data)
         return entry, secret
 
     def list(self) -> list[TokenEntry]:
         return self._load().tokens
 
-    def revoke(self, token_id_or_name: str) -> bool:
-        with self._lock:
-            data = self._load()
-            keep = [t for t in data.tokens if token_id_or_name not in (t.id, t.name)]
-            if len(keep) == len(data.tokens):
-                return False
-            data.tokens = keep
-            self._save(data)
-            return True
+    def revoke(self, ref: str, *, by_name: bool = True) -> list[TokenEntry]:
+        """Remove the token with this id (or, ``by_name``, every one with this name) and every
+        token it made, and theirs. Returns those removed, those asked for first."""
+        with self._change() as data:
+            gone = [t for t in data.tokens if t.id == ref or (by_name and t.name == ref)]
+            ids = {t.id for t in gone}
+            for t in gone:  # grows as it goes: what each one made
+                for made in data.tokens:
+                    if (
+                        made.id not in ids
+                        and made.created_by is not None
+                        and made.created_by.id == f"token:{t.id}"
+                    ):
+                        ids.add(made.id)
+                        gone.append(made)
+            data.tokens = [t for t in data.tokens if t.id not in ids]
+        return gone
+
+    def find(self, secret: str) -> TokenEntry | None:
+        """The token for this secret, expired or not. Never a caller's right: see ``check``."""
+        digest = _hash(secret)
+        found = None
+        for t in self._load().tokens:
+            if hmac.compare_digest(t.sha256, digest):
+                found = t
+        return found
 
     def check(self, secret: str) -> TokenEntry | None:
-        """The token for this secret, or None. Records when it was last used."""
-        digest = _hash(secret)
-        with self._lock:
-            data = self._load()
-            for t in data.tokens:
-                if hmac.compare_digest(t.sha256, digest):
-                    t.last_used_at = iso()
-                    self._save(data)
-                    return t
-        return None
+        """The token for this secret, or None: no such token, or it has expired. Records when it
+        was last used, at most once a minute."""
+        entry = self.find(secret)
+        if entry is None or entry.expired():
+            return None
+        if _used_lately(entry):
+            return entry
+        try:
+            with self._change() as data:
+                # only ever a change to a token still there: a revocation since stays, and
+                # refuses this request too
+                entry = next((t for t in data.tokens if t.id == entry.id), None)
+                if entry is not None:
+                    entry.last_used_at = iso()
+        except OSError as e:  # a full disk, say: the token is good all the same
+            log.warning("can't record that a token was used: %s", e)
+        return entry
+
+
+def _used_lately(entry: TokenEntry) -> bool:
+    if entry.last_used_at is None:
+        return False
+    try:
+        age = (utcnow() - datetime.fromisoformat(entry.last_used_at)).total_seconds()
+    except (ValueError, TypeError):
+        return False
+    return 0 <= age < USED_EVERY_S  # a time still to come (the clock was set back) is corrected
+
+
+def audit_created(entry: TokenEntry, who: Principal) -> None:
+    """``token.created``, for ``TokenRegistry.create``'s ``record``. Required (decision 0016):
+    raises AuditUnavailable, and a token nobody can account for isn't made."""
+    from hillab import audit
+
+    audit.emit(
+        "token.created",
+        actor=who,
+        subject=audit.Subject("token", entry.id),
+        name=entry.name,
+        scopes=list(entry.scopes),
+        labs=entry.labs,
+        projects=entry.projects,
+        expires_at=entry.expires_at,
+    )
+
+
+def audit_revoked(gone: list[TokenEntry], who: Principal) -> AuditUnavailable | None:
+    """``token.revoked`` for each token ``TokenRegistry.revoke`` removed. Refusing to take access
+    away would be worse than an unrecorded revocation, so they're gone already: returns why one
+    isn't recorded, for the caller to say loudly."""
+    from hillab import audit
+
+    why = None
+    for t in gone:
+        # one that went because the token that made it did
+        made_by: dict[str, Any] = {}
+        if t.created_by is not None and t.created_by.id in {f"token:{g.id}" for g in gone}:
+            made_by = {"made_by": t.created_by.id}
+        try:
+            audit.emit(
+                "token.revoked",
+                actor=who,
+                subject=audit.Subject("token", t.id),
+                name=t.name,
+                **made_by,
+            )
+        except audit.AuditUnavailable as e:
+            why = e
+    return why
 
 
 def allows(entry: TokenEntry, scope: str) -> bool:
@@ -151,21 +297,48 @@ def restricted(entry: TokenEntry | None) -> bool:
 
 
 def token_warnings(config: Any, tokens: Path) -> list[str]:
-    """Tokens (``tokens.json``) that name a project or lab the config doesn't know."""
+    """Tokens (``tokens.json``) that name a project or lab the config doesn't know, that expire
+    soon or that have expired."""
     from hillab.home import repo_project
 
     try:
-        data: dict[str, Any] = json.loads(tokens.read_text(encoding="utf-8"))
-    except (FileNotFoundError, ValueError):
+        entries = TokenRegistry(tokens).list()
+    except (OSError, ValueError):
         return []
     projects = {repo_project(r) for r in config.repos}
     labs = {lab.id for lab in config.labs}
     out: list[str] = []
-    for t in data.get("tokens", []):
-        for p in t.get("projects") or []:
+    for t in entries:
+        for p in t.projects or []:
             if p not in projects:
-                out.append(f"token {t.get('name')!r} names project {p!r}, which no repo is")
-        for lab in t.get("labs") or []:
+                out.append(f"token {t.name!r} names project {p!r}, which no repo is")
+        for lab in t.labs or []:
             if lab not in labs:
-                out.append(f"token {t.get('name')!r} names lab {lab!r}, which labs: doesn't list")
+                out.append(f"token {t.name!r} names lab {lab!r}, which labs: doesn't list")
+        if t.expired():
+            out.append(
+                f"token {t.name!r} ({t.id}) expired on {day(t.expires_at)}: whatever uses it is "
+                f"refused. Remove it with `hil token revoke {t.id}`"
+            )
+        elif (left := expires_soon(t)) is not None:
+            out.append(
+                f"token {t.name!r} ({t.id}) expires {left}, on {day(t.expires_at)}: make a new "
+                "one before then"
+            )
     return out
+
+
+def expires_soon(entry: TokenEntry) -> str | None:
+    """How long it has left ("in 3 days"), if that's under two weeks."""
+    t = entry.expiry()
+    left = t - utcnow() if t is not None else None
+    if left is None or not timedelta(0) < left <= EXPIRES_SOON:
+        return None
+    if left.days == 0:
+        return "in less than a day"
+    return f"in {left.days} day{'s' if left.days > 1 else ''}"
+
+
+def day(when: str | None) -> str:
+    """A time in the file as its date (UTC)."""
+    return (when or "")[:10]

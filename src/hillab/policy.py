@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 from hillab.principal import Actor, Principal
 
 if TYPE_CHECKING:
+    from hillab.api.tokens import TokenEntry
     from hillab.home import Config, ProjectPolicy, RepoConfig
     from hillab.records.models import RunRecord
     from hillab.records.writer import ResultsTree
@@ -181,6 +182,34 @@ def reads_everything(p: Principal) -> bool:
     if p.kind == "person":
         return "admin" in p.roles
     return p.local or (scope_allows(p, "read") and not restricted(p))
+
+
+def check_new_token(maker: TokenEntry | None, new: TokenEntry) -> None:
+    """May the token ``maker`` (None: it's gone) make the token ``new`` (decision 0043)? Raises
+    Forbidden. Nothing a token makes may do more than it can, or last longer: each scope is one
+    it has, each lab and project one of its own, and if it expires, so does the new one, no
+    later. (Revoking it revokes what it made: ``TokenRegistry.revoke``.)"""
+    if maker is None or maker.expired():
+        raise Forbidden("the token making this one has been revoked or has expired")
+    if "admin" not in maker.scopes:  # admin has every scope
+        more = sorted(set(new.scopes) - set(maker.scopes))
+        if more:
+            raise Forbidden(f"token {maker.name!r} lacks scope {more[0]!r}, so it can't give it")
+    for what, own, given in (
+        ("labs", maker.labs, new.labs),
+        ("projects", maker.projects, new.projects),
+    ):
+        if own is not None and (given is None or not set(given) <= set(own)):
+            raise Forbidden(
+                f"token {maker.name!r} is restricted to some {what}: a token it makes must be "
+                "restricted to the same ones, or fewer"
+            )
+    end, new_end = maker.expiry(), new.expiry()
+    if end is not None and (new_end is None or new_end > end):
+        raise Forbidden(
+            f"token {maker.name!r} expires at {maker.expires_at}: a token it makes must expire "
+            "by then too"
+        )
 
 
 # ------------------------------------------------------------------ people's roles

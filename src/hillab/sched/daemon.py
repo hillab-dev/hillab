@@ -330,6 +330,11 @@ class Daemon:
         """See ``agents.claim_tunnel``."""
         return agents.claim_tunnel(self, name, token_id)
 
+    def tunnel_without_token(self, name: str) -> None:
+        """Agent ``name``'s tunnel is opened over the Unix socket: no token's end closes it."""
+        with self._lock:
+            self._tunnel_openers.pop(name, None)
+
     def adopt_agent(self, name: str, token_ref: str, actor: Any = None) -> dict[str, Any]:
         """See ``agents.adopt``."""
         return agents.adopt(self, name, token_ref, actor)

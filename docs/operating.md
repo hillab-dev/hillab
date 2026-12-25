@@ -380,7 +380,8 @@ answer without one.
 
 ```sh
 hil token create ci --scope submit --scope read      # the secret is printed once
-hil token list
+hil token create alice --scope read --expires 90d    # stops working after 90 days
+hil token list                                       # who made each, when it expires, last use
 hil token revoke <id-or-name>
 ```
 
@@ -398,6 +399,16 @@ Tokens are stored hashed in `<home>/tokens.json`. Each has one or more scopes:
 ([labs and fair share](labs.md#who-may-use-a-lab)). The [API reference](api.md) lists every call
 and the scope it needs. People can log in with GitHub or OpenID Connect instead of using tokens,
 and get roles rather than scopes ([logging in and roles](identity.md)).
+
+A token never expires unless you pass `--expires` with a time such as `90d` or `12h`. Once it
+expires, requests using it get a 401 that says so. It stays in the list, marked `EXPIRED`, until
+you revoke it. When the daemon starts, it logs a warning for each token that has expired or will
+within 14 days.
+
+Admins and `admin` tokens can also list, make and revoke tokens [over the API](api.md#api-tokens).
+A token made by another token can't do more than that one or expire later. Revoking a token also
+revokes every token it made, so before you replace an `admin` token that a script uses to make
+others, check the list for the ones it made.
 
 The listener speaks plain HTTP. When anything reaches it from another host, keep it on
 `127.0.0.1` and put a TLS reverse proxy in front, mounted at the root of its own name.

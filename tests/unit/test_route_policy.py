@@ -124,6 +124,8 @@ def test_every_route_declares_exactly_one_need():
         "/auth/sessions",
         "/auth/people",
         "/store",
+        "/tokens",
+        "/tokens/{token_id}",
         *PUBLIC,
     ):
         if path.endswith("/"):
@@ -142,6 +144,9 @@ def test_included_routes_name_their_scope_in_the_openapi_document():
         ("/auth/sessions", "get", "sessions.manage"),
         ("/auth/people", "get", "sessions.manage"),
         ("/store", "get", "store.read"),
+        ("/tokens", "get", "tokens.manage"),
+        ("/tokens", "post", "tokens.manage"),
+        ("/tokens/{token_id}", "delete", "tokens.manage"),
     ):
         op = doc["paths"][path][method]
         assert op.get("x-hillab-action") == action, (path, op.get("x-hillab-action"))
@@ -295,6 +300,7 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/leases/{lease_id}/end": ("POST", None),
     "/secrets/{project}/{name}": ("PUT", {"value": "v", "refs": ["refs/heads/main"]}),
     "/auth/sessions/{session_id}": ("DELETE", None),
+    "/tokens/{token_id}": ("DELETE", None),
 }
 # a route may serve several methods on one path: each is called
 EXTRA: dict[str, list[tuple[str, dict[str, Any] | None]]] = {
@@ -307,6 +313,7 @@ PARAMS = (
     "{lease_id}",
     "{project}",
     "{session_id}",
+    "{token_id}",
     "{test_id}",
 )
 # Routes that take a project in the body (or the query) and no path parameter: how to call
@@ -342,6 +349,7 @@ def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
         "name": "console.log",
         "project": "demo",
         "session_id": "s_1",
+        "token_id": "t_1",
         "test_id": "smoke",
         "fmt": "junit",
     }
@@ -368,6 +376,10 @@ def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
     for path, (method, body) in BODY_CASES.items():
         r = client.request(method, path, json=body, headers=h)
         assert r.status_code == 403, (path, r.status_code, r.text)
+    # tokens are the admins'
+    assert client.get("/tokens", headers=h).status_code == 403
+    r = client.post("/tokens", json={"name": "x", "scopes": ["read"]}, headers=h)
+    assert r.status_code == 403
     # and the audit log shows none of "demo"'s events (asked for by name)
     got = client.get("/audit", params={"project": "demo"}, headers=h)
     assert got.status_code in (200, 403), got.text
@@ -485,6 +497,7 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
         "name": "API_KEY",  # a secret's (the attachment route is a read: not called)
         "project": "demo",
         "session_id": "s_1",
+        "token_id": "t_1",
     }
     called: list[tuple[str, str]] = []
     for path, cases in sorted(CASES.items()):
@@ -511,6 +524,7 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
         "secret.set",
         "secret.removed",
         "auth.session_revoked",
+        "token.revoked",
     } <= refused, refused
 
 
