@@ -44,7 +44,7 @@ const canDo = (t) => SCOPES.filter(([s]) => t.scopes.includes(s)).map(([, words]
 // Where a token's limits leave it. One limited to labs acts for no project it isn't given.
 function limitsOf(t) {
   if (!t.labs && !t.projects) return null;
-  if (t.owner && !t.labs) return [(t.projects.length === 1 ? "Project " : "Projects ") + t.projects.join(", "), "Labs those may use"];
+  if (t.owner && !t.labs) return [(t.projects.length === 1 ? "Project " : "Projects ") + t.projects.join(", ")];
   const some = (one, names) => (names.length === 1 ? one + " " : one + "s ") + names.join(", ");
   return [t.projects ? some("Project", t.projects) : "No project", t.labs ? some("Lab", t.labs) : "Every lab"];
 }
@@ -297,6 +297,6 @@ function madeToken(t) {
   return { title: "Copy this token now", label: "The token " + t.name, value: t.secret, copy: "Copy token", kept: "I've saved it", back: "token-new",
     lost: "HIL Lab keeps no copy that can be read. If you lose it, revoke it and make another.",
     about: h("p", {}, canDo(t) + ". ", limits ? limits.join(", ").replace(", Lab", ", lab").replace(", Every", ", every") + ". " : t.owner ? "Wherever you may. " : "Every project and lab. ", t.expires_at ? "It works until " + onDay(t.expires_at) + "." : "It never expires."),
-    uses: h("p", {}, "Put it straight where it's used. ", t.owner ? ["hil reads it from ", env("HILLAB_TOKEN"), ". "] : others ? ["For CI, add it to your CI's secrets as ", env("HILLAB_TOKEN"), ". "] : null,
+    uses: h("p", {}, "Put it straight where it's used. ", t.owner ? [h("code", { class: "mono" }, "hil"), " reads it from ", env("HILLAB_TOKEN"), ". "] : others ? ["For CI, add it to your CI's secrets as ", env("HILLAB_TOKEN"), ". "] : null,
       agent ? ["For an agent or worker, set ", env("HILLAB_AGENT_TOKEN"), " on its machine. "] : null, "Don't put it in a chat, an email or a repository.") };
 }

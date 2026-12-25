@@ -627,6 +627,7 @@ function placeView(d, at) {
     kind === "lab" && conf ? h("div", { class: "facts" }, h("div", {}, h("b", {}, "Projects that may use it"), labProjects(conf))) : null,
     kind === "all" ? h("p", {}, "They may do everything, in every project and lab, and manage everyone's access.") : null,
     h("h3", { id: "h-who", tabindex: -1 }, "Who has a role"),
+    !access.all ? h("p", { class: "muted" }, "You can make people and teams viewers or developers here, and take those roles away. Only an admin can change a maintainer. Admins have access to every project.") : null,
     stacked(table(["Person or team", "Role|" + ROLE_HELP, "Where it comes from", ""], rows, "Nobody has a role of their own here.")),
     conf ? addForm(d, key) : null,
     kind === "project" && (conf || star) ? starPart(star, key, !!conf) : null,
@@ -634,7 +635,6 @@ function placeView(d, at) {
       h("p", { class: "muted" }, "They have no role of their own here. A team lets them in, or everyone who can log in may view."),
       stacked(table(["Person", "Role", "Through"], through.map((p) => { const r = p.roles.find((x) => placeOf(x) === key);
         return h("tr", {}, whoCell(p), h("td", {}, r.role), h("td", { class: "small" }, r.from.map((f) => h("div", {}, f.subject === "*" ? EVERYONE.toLowerCase() : teamLink(f.subject, access))))); }), ""))] : null,
-    !access.all ? h("p", { class: "muted" }, "People can also have access through a team, and admins always do. You can give and take away viewer and developer. Ask an admin to change a maintainer.") : null,
     kind !== "all" && conf && access.all ? h("p", { class: "muted" }, "Admins have access too: ", h("a", { href: placeHref("all") }, "see who they are"), ".") : null];
 }
 function grantRow(g, d, key, known) {
@@ -645,7 +645,7 @@ function grantRow(g, d, key, known) {
   return h("tr", {}, h("td", {}, p ? personLink(p.id, who) : team ? teamLink(g.subject, d.access) : h("span", { class: "mono any" }, who), note ? h("div", { class: "small muted any" }, note) : null),
     h("td", {}, known && g.changeable && placeKind(key) === "project" ? roleControl({ id: g.id, access: d.access, label: "Role of " + who, place: key, value: g.role, none: null,
       apply: ({ cell, button, role, reset }) => giveRole({ cell, button, key: g.id + " role", subject: p ? p.id : g.subject, who, role, place: key, seen: p ? ownGrants(p, d.access.grants, key) : [g], focus: ["h-who"], reset }) }) : g.role, problemNote(g.id + " role")),
-    h("td", { class: "small" }, givenBy(g)), g.changeable ? removeCell(g, d, who, focus.slice(1)) : h("td", { class: "actions small muted" }, "An admin's to change"));
+    h("td", { class: "small" }, givenBy(g)), g.changeable ? removeCell(g, d, who, focus.slice(1)) : h("td", { class: "actions small muted" }, "Only an admin can change it"));
 }
 // Give a person or a team a role here
 function addForm(d, key) {

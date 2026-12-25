@@ -385,6 +385,9 @@ hil token list                                       # who made each, when it ex
 hil token revoke <id-or-name>
 ```
 
+Admins can do the same on the dashboard's [Admin page](dashboard.md#api-tokens), and people who log in
+can make [tokens of their own](dashboard.md#your-tokens).
+
 Tokens are stored hashed in `<home>/tokens.json`. Each has one or more scopes:
 
 | Scope | For |
