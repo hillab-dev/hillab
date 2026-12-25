@@ -61,6 +61,7 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
     events = dm.logs[run_id]
     checkout: Path | None = None
     mirror: Mirror | None = None
+    later = False
     try:
         if body.get("repo") and not body.get("plan_root"):
             mirror = Mirror(dm.home.work / "repos", body["repo"]).fetch(
@@ -112,6 +113,7 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
             link_fault=dm.note_link_fault,
             proxy_url=unix_url(dm.home.socket),
         )
+        engine.finish_lock = dm.finish_lock
         engine.publish_http = dm.publish_http
         # secrets go to configured repos' runs only, never a local directory's (one cloned
         # by path for a repro, say: decision 0016, section 5.1)
@@ -120,8 +122,15 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
         configured = repo_config(dm.config, body.get("repo")) is not None
         engine.secrets = dm.secrets if configured else dm.secrets.empty()
         with dm._lock:
-            dm.engines[run_id] = engine
             by = dm.cancelled.pop(run_id, None)
+            # the daemon stopped while it was being set up: its queue row stays claimed, and the
+            # next start queues it again
+            later = by is None and dm.stop_event.is_set()
+            if not later:
+                dm.engines[run_id] = engine
+        if later:
+            log.info("run %s: the daemon is stopping, it starts after the restart", run_id)
+            return
         if by is not None:  # cancelled while it was being set up: its jobs end skipped
             engine.cancel(by=by)
         prepared = engine.prepare(req)
@@ -138,7 +147,8 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
         events.add("run_finished", {"run_id": run_id, "outcome": "error"})
     finally:
         dm.engines.pop(run_id, None)
-        dm.state.queue_done(run_id)
+        if not later:
+            dm.state.queue_done(run_id)
         if mirror is not None and checkout is not None:
             mirror.remove_checkout(checkout)
 

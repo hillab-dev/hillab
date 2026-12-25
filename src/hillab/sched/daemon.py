@@ -78,6 +78,7 @@ class Daemon:
         self.publish_http: Any = None  # tests replay recorded forge/chat responses here
         self.store_mirror: Any = None  # the mirror plug-in's, made at start
         self._approve_lock = threading.Lock()
+        self.finish_lock = threading.Lock()  # the engines': a run's end, file and index
         self._import_lock = threading.Lock()  # one import at a time: runs shared by a key
         self.imports_tick_s = 60.0
         self._interactive: dict[str, str] = {}  # interactive lease id -> station
@@ -183,10 +184,11 @@ class Daemon:
     def stop(self) -> None:
         liveness.stopping(self)  # STOPPING=1; health checks fail
         self.stop_event.set()
-        for eng in list(self.engines.values()):
-            eng.cancel()
-        with self._lock:
+        with self._lock:  # a run not among them yet sees stop_event when it would join them
+            engines = list(self.engines.values())
             threads = list(self.running.values())
+        for eng in engines:
+            eng.cancel()
         for t in threads:
             if t.ident is not None:  # started
                 t.join(timeout=60)
@@ -613,37 +615,38 @@ class Daemon:
         from hillab.util.timefmt import iso
 
         tree = ResultsTree(self.home.results)
-        try:
-            run = tree.read_run(run_id)
-        except FileNotFoundError:
-            raise KeyError(run_id) from None
-        if run.outcome not in ("queued", "running", "awaiting_approval"):
-            return "finished"  # its record is final (its thread may still be tidying up)
-        audit.emit(  # required: no record of it, no cancel
-            "run.cancelled",
-            actor=principal or local(),
-            subject=audit.Subject("run", run_id),
-            project=self.config.project_of(run.repo),
-            by=by,
-        )
-        held = run.outcome == "awaiting_approval"
-        if self.state.queue_cancel(run_id) or held:
-            # a run held for approval is in no queue and has no engine: nothing else ends it,
-            # and an approval later must not continue it
-            run.outcome = "incomplete"
-            run.message = (
-                f"cancelled by {by} while awaiting approval"
-                if held
-                else f"cancelled by {by} before it started"
+        with self.finish_lock:  # not between an ending run's file and its index row
+            try:
+                run = tree.read_run(run_id)
+            except FileNotFoundError:
+                raise KeyError(run_id) from None
+            if run.outcome not in ("queued", "running", "awaiting_approval"):
+                return "finished"  # its record is final (its thread may still be tidying up)
+            audit.emit(  # required: no record of it, no cancel
+                "run.cancelled",
+                actor=principal or local(),
+                subject=audit.Subject("run", run_id),
+                project=self.config.project_of(run.repo),
+                by=by,
             )
-            run.finished_at = iso()
-            tree.write_run(run)
-            assert self.index is not None
-            self.index.upsert_run(run)
-            log = self.logs.get(run_id)
-            if log is not None:
-                log.add("run_finished", {"run_id": run_id, "outcome": run.outcome})
-            return "dequeued"
+            held = run.outcome == "awaiting_approval"
+            if self.state.queue_cancel(run_id) or held:
+                # a run held for approval is in no queue and has no engine: nothing else ends it,
+                # and an approval later must not continue it
+                run.outcome = "incomplete"
+                run.message = (
+                    f"cancelled by {by} while awaiting approval"
+                    if held
+                    else f"cancelled by {by} before it started"
+                )
+                run.finished_at = iso()
+                tree.write_run(run)
+                assert self.index is not None
+                self.index.upsert_run(run)
+                log = self.logs.get(run_id)
+                if log is not None:
+                    log.add("run_finished", {"run_id": run_id, "outcome": run.outcome})
+                return "dequeued"
         with self._lock:
             self.cancelled[run_id] = by  # claimed, its engine not made yet: run_one sees it
             eng = self.engines.get(run_id)

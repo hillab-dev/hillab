@@ -14,6 +14,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - On a Mac, a hub that drops off USB is blamed (`hub_gone`) instead of the boards behind it. A
   Shelly plug that stops answering is too (`equipment_gone`, a new code).
 
+### Fixed
+
+- A run cancelled the moment it started to wait for approval could still be approved afterwards. An
+  approval made at that moment could be refused with "no run is waiting for approval".
+- Stopping the daemon while a run was being set up could take a minute. It now stops at once, and
+  the run starts after the restart.
+
 ## 0.21.0 (`hil run` on Windows)
 
 - **`hil run` works on Windows**: host tests, and boards plugged into the PC, with no second

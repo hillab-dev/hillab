@@ -6,6 +6,7 @@ import contextlib
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -448,6 +449,74 @@ def test_an_untrusted_only_worker_never_gets_trusted_work(project, home, fake_la
     tree = ResultsTree(home.results)
     for r in (tree.read_record(p) for p in tree.records(record.run_id)):
         assert "agent" not in r.environment and "worker" not in r.environment, r.environment
+
+
+def test_a_run_being_set_up_when_the_daemon_stops_runs_after_the_restart(
+    home, fake_lab, fork_pr, monkeypatch
+):
+    """The stop used to miss it, and waited up to a minute for it."""
+    from hillab.git.mirror import Mirror
+
+    sha = pr_head(fork_pr, 9, "restart")
+    d = Daemon(home, Config(), fake_lab, poll=False)
+    setting_up = threading.Event()
+    checkout = Mirror.checkout
+
+    def held(self, *args, **kw):
+        setting_up.set()
+        assert d.stop_event.wait(30)
+        return checkout(self, *args, **kw)
+
+    with monkeypatch.context() as m:
+        m.setattr(Mirror, "checkout", held)
+        d.start()
+        rid = d.submit({"repo": str(fork_pr), "commit": sha, "event": "pr", "trigger": "api"})
+        assert setting_up.wait(30)
+        t0 = time.monotonic()
+        d.stop()
+        assert time.monotonic() - t0 < 20
+    tree = ResultsTree(home.results)
+    assert tree.read_run(rid).outcome == "queued"
+
+    again = Daemon(home, Config(), fake_lab, poll=False)
+    again.start()
+    try:
+        wait_for(lambda: tree.read_run(rid).outcome == "awaiting_approval", timeout=40)
+    finally:
+        again.stop()
+
+
+@pytest.mark.parametrize("action", ["approve", "cancel"])
+def test_a_run_acted_on_the_moment_it_waits(home, fake_lab, fork_pr, monkeypatch, action):
+    """A run's file says it waits a moment before the index does. An approval then used to find
+    nothing waiting, and a cancelled run went back to waiting in the index."""
+    from hillab.records.index import Index
+
+    indexing = threading.Event()
+    upsert = Index.upsert_run
+
+    def slowly(self, run):
+        if run.outcome == "awaiting_approval":
+            indexing.set()
+            time.sleep(0.5)
+        upsert(self, run)
+
+    monkeypatch.setattr(Index, "upsert_run", slowly)
+    sha = pr_head(fork_pr, 9, action)
+    d = Daemon(home, Config(), fake_lab, poll=False)
+    d.start()
+    try:
+        rid = d.submit({"repo": str(fork_pr), "commit": sha, "event": "pr", "trigger": "api"})
+        assert indexing.wait(60)
+        assert ResultsTree(home.results).read_run(rid).outcome == "awaiting_approval"
+        if action == "approve":
+            assert d.approve(sha, by="maint")["approved_runs"] == [rid]
+        else:
+            assert d.cancel_run(rid, by="maint") == "dequeued"
+            time.sleep(1)  # past the engine's own write
+            assert d.index is not None and not d.index.awaiting_approval(sha)
+    finally:
+        d.stop()
 
 
 @pytest.mark.plugin("publish")
