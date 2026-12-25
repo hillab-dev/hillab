@@ -326,7 +326,7 @@ def test_the_allow_list_is_checked_at_login(started, idp):
     b = browser(d)
     with audit.capture() as events:
         r = web_login(b, idp)
-    assert r.status_code == 403 and "alice may not log in" in r.text
+    assert r.status_code == 403 and "<b>alice</b> may not log in" in r.text
     assert me(b).status_code == 401
     assert events[0]["kind"] == "auth.login_failed"
     assert events[0]["actor"]["id"] == "corp:id/583231"

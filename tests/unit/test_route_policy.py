@@ -60,6 +60,9 @@ PUBLIC = {
     "/": "the landing page after a login: who the caller is, as /auth/session",
     "/auth/device": "a CLI's device login, and its approval page",
     "/auth/device/token": "the CLI's poll for its session",
+    "/auth/invite": "an invitation's page, and what it gives: whoever holds the link's secret",
+    "/auth/invite/login": "starts the login that accepts an invitation: the same secret",
+    "/auth/invite/accept": "accepts one as the caller's own session: the secret, and its CSRF value",
     "/auth/static/": "the login pages' styles, fonts and logo: the same for everyone, no data",
     # health (decision 0017, section 3.6): probes carry no token; codes only
     "/healthz": "liveness for a load balancer, container runtime or systemd",
@@ -295,6 +298,7 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/leases/{lease_id}/end": ("POST", None),
     "/secrets/{project}/{name}": ("PUT", {"value": "v", "refs": ["refs/heads/main"]}),
     "/auth/sessions/{session_id}": ("DELETE", None),
+    "/access/invites/{invite_id}": ("DELETE", None),
 }
 # a route may serve several methods on one path: each is called
 EXTRA: dict[str, list[tuple[str, dict[str, Any] | None]]] = {
@@ -308,6 +312,7 @@ PARAMS = (
     "{project}",
     "{session_id}",
     "{test_id}",
+    "{invite_id}",
 )
 # Routes that take a project in the body (or the query) and no path parameter: how to call
 # each for the project "demo" the person has no role in.
@@ -342,6 +347,7 @@ def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
         "name": "console.log",
         "project": "demo",
         "session_id": "s_1",
+        "invite_id": "i_1",
         "test_id": "smoke",
         "fmt": "junit",
     }
@@ -485,6 +491,7 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
         "name": "API_KEY",  # a secret's (the attachment route is a read: not called)
         "project": "demo",
         "session_id": "s_1",
+        "invite_id": "i_1",
     }
     called: list[tuple[str, str]] = []
     for path, cases in sorted(CASES.items()):
@@ -511,6 +518,7 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
         "secret.set",
         "secret.removed",
         "auth.session_revoked",
+        "invite.cancelled",
     } <= refused, refused
 
 

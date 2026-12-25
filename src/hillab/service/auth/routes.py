@@ -20,12 +20,14 @@ from urllib.parse import parse_qsl, quote, urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
+from pydantic import ValidationError
 
-from hillab import audit
+from hillab import audit, policy
 from hillab.audit import AuditUnavailable, Subject
 from hillab.principal import Principal, from_token
-from hillab.service.auth import oidc, people
+from hillab.service.auth import invites, oidc, people
 from hillab.service.auth import sessions as sessions_mod
+from hillab.service.auth.access import AccessError, AccessFile, Invite
 from hillab.service.auth.sessions import (
     COOKIE,
     DEVICE_TTL_S,
@@ -58,6 +60,12 @@ class _AuthRoute(APIRoute):
                 resp = JSONResponse({"error": e.detail}, status_code=e.status_code)
             except AuditUnavailable as e:
                 resp = JSONResponse({"error": f"audit_unavailable: {e}"}, status_code=503)
+            except ValidationError:  # access.json; its text may be in the error, so don't say it
+                log.error("the access file (auth/access.json) can't be read")
+                resp = JSONResponse(
+                    {"error": "the access file can't be read: see the coordinator's log"},
+                    status_code=503,
+                )
             resp.headers.update(NO_STORE)
             return resp
 
@@ -113,6 +121,78 @@ def _page(title: str, body: str, status: int = 200, *, home: str = "/") -> HTMLR
 
 KIND_NAMES = {"github": "GitHub", "oidc": "OpenID Connect"}
 
+# What each role lets a person do, for someone who has never seen HIL Lab (docs/identity.md)
+ROLE_CAN = {
+    "viewer": "See the project's runs, results and logs.",
+    "developer": "See the project's runs, results and logs, start runs, and reserve boards.",
+    "maintainer": "Do all a developer can, and manage the project's secrets. If the project"
+    " allows it, approve commits from outside and override results.",
+    "lab-admin": "Take the lab's stations out of service and put them back, reserve them, and"
+    " see and rerun the jobs that ran on them.",
+}
+
+
+def _named(name: str, kind: str) -> tuple[str, str]:
+    """A provider for people: its name, and its kind if that adds anything."""
+    kind_name = KIND_NAMES.get(kind, kind)
+    return (kind_name, "") if name == kind else (name, kind_name)
+
+
+def _why_failed(reason: str, provider: str) -> str:
+    """A login the provider's answer ruined, in words (``provider`` is escaped already), with
+    the reason's code for whoever runs the coordinator: it's in the log too."""
+    code = f" <code>{html.escape(reason)}</code></p>"
+    tell = (
+        "<p class='muted small'>If it keeps happening, give this code to the person who runs the"
+        " coordinator:" + code
+    )
+    if reason == "provider:access_denied":
+        return f"<p>{provider} says the login was cancelled or refused.</p>"
+    if reason in ("wrong_issuer", "wrong_audience", "bad_discovery", "bad_userinfo"):
+        return (
+            f"<p>The coordinator and {provider} aren't set up to work together, so trying again"
+            " probably won't help. Give this code to the person who runs the coordinator:" + code
+        )
+    if reason == "provider_unreachable":
+        return (
+            f"<p>The coordinator couldn't reach {provider} to check your login. Wait a minute,"
+            " then try again.</p>" + tell
+        )
+    if reason in ("expired_id_token", "wrong_nonce", "code_rejected"):
+        return f"<p>{provider}'s answer was too old or was for another login.</p>" + tell
+    return f"<p>{provider} answered with an error. Wait a minute, then try again.</p>" + tell
+
+
+CROSS_SITE = "<p>This request came from another site, so it was refused. Nothing changed.</p>"
+
+
+class InviteRefused(Exception):
+    """An invitation that can't be used now: the page that says so (``body`` is HTML, with
+    every value escaped) and ``reason``, a code for the audit log."""
+
+    def __init__(self, reason: str, title: str, body: str, status: int):
+        super().__init__(reason)
+        self.reason, self.title, self.body, self.status = reason, title, body, status
+
+
+def has_role(who: Principal, invite: Invite) -> bool:
+    """Can they already do what the invitation would let them?"""
+    if policy.is_admin(who):
+        return True
+    if invite.lab is not None:
+        return invite.lab in policy.admin_labs(who)
+    return policy.project_level(who, invite.project) >= policy.LEVELS[invite.role]
+
+
+def _roles_text(names: tuple[str, ...]) -> str:
+    """``maintainer:fw`` as "maintainer in fw"."""
+    return ", ".join(r.replace(":", " in ", 1) for r in names)
+
+
+async def _form(request: Request) -> dict[str, str]:
+    """A page's own form post."""
+    return dict(parse_qsl((await request.body()).decode("utf-8", "replace")))
+
 
 def _cookie(resp: Response, name: str, value: str, max_age: int) -> None:
     resp.set_cookie(
@@ -139,6 +219,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         return APIRouter()
     r = APIRouter(route_class=_AuthRoute)
     manage = Depends(need("sessions.manage"))
+    posted = Depends(_form)
     providers: dict[str, tuple[Any, oidc.IdentityProvider]] = {}
 
     def store() -> SessionTable:
@@ -221,7 +302,9 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     def page(title: str, body: str, status: int = 200) -> HTMLResponse:
         return _page(title, body, status, home="/ui" if dashboard_on() else "/")
 
-    def try_again(next_: str = "/") -> str:
+    def try_again(next_: str = "/", *, invited: bool = False) -> str:
+        if invited:  # the coordinator no longer has the link: only the person does
+            return "<p>The invitation still works: open its link again.</p>"
         return (
             "<p class='actions'><a class='btn' href='/auth/login?next="
             f"{html.escape(quote(next_, safe=''))}'>Try again</a></p>"
@@ -244,11 +327,12 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         if row is None or row["kind"] != "web":
             return page(
                 "Log in",
-                "<p>Log in to see the lab and act on it, as far as your roles allow.</p>"
+                "<p>Log in to see the lab's boards, runs and results. What you can see and do"
+                " depends on your role.</p>"
                 "<p class='actions'><a class='btn' href='/auth/login'>Log in</a></p>",
             )
         me = store().principal(row)
-        roles = ", ".join(me.roles)
+        roles = _roles_text(me.roles)
         dashboard = (
             "<p class='actions'><a class='btn' href='/ui'>Open the dashboard</a></p>"
             if dashboard_on()
@@ -256,10 +340,18 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         )
         return page(
             "You're logged in",
-            f"<p>As <b>{html.escape(me.name)}</b>"
-            + (f", with the roles {html.escape(roles)}." if roles else ", with no roles yet.")
+            f"<p>You're <b>{html.escape(me.name)}</b>. "
+            + (
+                f"Your role: {html.escape(roles)}."
+                if len(me.roles) == 1
+                else f"Your roles: {html.escape(roles)}."
+                if roles
+                else "You don't have a role yet, so there's nothing for you to see. Ask the"
+                " person who runs the lab to give you one."
+            )
             + "</p>"
-            "<p>To log in a command line too, run this and open the address it shows:</p>"
+            "<p>To use <code>hil</code> in a terminal as well, run this and open the address it"
+            " shows:</p>"
             f"<code class='command'>hil login --url {html.escape(public())}</code>" + dashboard,
         )
 
@@ -272,21 +364,43 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         """Start a web login: redirects to the provider. ``next`` must be a local path."""
         target = safe_next(next)
         names = [p.name for p in auth().providers]
+        if provider_name is not None and provider_name not in names:
+            return page(
+                "No such login",
+                f"<p>This coordinator has no login called <b>{html.escape(provider_name)}</b>."
+                " The link may be old.</p>" + try_again(target),
+                404,
+            )
         if provider_name is None and len(names) != 1:
-            kinds = {p.name: str(p.kind or "") for p in auth().providers}
             links = "".join(
-                f"<li><a class='btn btn-secondary' href='/auth/login?provider={quote(n)}"
-                f"&amp;next={quote(target)}'>{html.escape(n)}"
-                f"<span class='kind'>{html.escape(KIND_NAMES.get(kinds[n], kinds[n]))}</span>"
-                "</a></li>"
-                for n in names
+                f"<li><a class='btn btn-secondary' href='/auth/login?provider={quote(p.name)}"
+                f"&amp;next={quote(target, safe='')}'>{provider_label(p)}</a></li>"
+                for p in auth().providers
             )
             return page(
                 "Log in",
-                f"<p>Where is your account?</p><ul class='providers'>{links}</ul>",
+                f"<p>Choose the account to log in with.</p><ul class='providers'>{links}</ul>",
             )
-        p = provider(provider_name or names[0])
-        state, verifier, nonce, binding = store().start_login(p.name, target)
+        started = begin(request, provider(provider_name or names[0]), target)
+        if isinstance(started, HTMLResponse):
+            return started
+        url, binding = started
+        resp = RedirectResponse(url, status_code=302)
+        _cookie(resp, LOGIN_COOKIE, binding, int(LOGIN_TTL_S))
+        return resp
+
+    def provider_label(p: Any) -> str:
+        name, kind = _named(p.name, str(p.kind or ""))
+        return html.escape(name) + (
+            f"<span class='kind'>{html.escape(kind)}</span>" if kind else ""
+        )
+
+    def begin(
+        request: Request, p: oidc.IdentityProvider, target: str, invite: str | None = None
+    ) -> tuple[str, str] | HTMLResponse:
+        """A pending login: the provider's address to go to and the login cookie's value; or
+        the page that says why not. ``invite``: the hash of the invitation it's to accept."""
+        state, verifier, nonce, binding = store().start_login(p.name, target, invite=invite)
         try:
             url = p.authorize_url(redirect_uri(p.name), state, oidc.pkce_challenge(verifier), nonce)
         except oidc.LoginError as e:
@@ -294,12 +408,11 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             failed(request, p.name, e.reason)
             return page(
                 "Can't log in now",
-                f"<p>{html.escape(str(e))}</p>" + try_again(target),
+                _why_failed(e.reason, html.escape(_named(p.name, str(p.config.kind or ""))[0]))
+                + try_again(target, invited=invite is not None),
                 502,
             )
-        resp = RedirectResponse(url, status_code=302)
-        _cookie(resp, LOGIN_COOKIE, binding, int(LOGIN_TTL_S))
-        return resp
+        return url, binding
 
     @r.get("/auth/callback/{provider_name}", response_model=None)
     def callback(
@@ -310,29 +423,62 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         error: str | None = None,
     ) -> Response:
         """Where the provider sends the browser back: checks the state, exchanges the code,
-        checks the allow-list, starts a session and goes to the login's ``next``."""
+        checks the allow-list (or accepts the invitation the login came with), starts a session
+        and goes to the login's ``next``."""
         p = provider(provider_name)
         pending = store().take_login(state or "", request.cookies.get(LOGIN_COOKIE), p.name)
 
-        def refuse(reason: str, message: str, who: Principal | None = None) -> Response:
+        invited = pending is not None and pending.invite is not None
+
+        def refuse(
+            reason: str,
+            body: str,
+            who: Principal | None = None,
+            *,
+            title: str = "You're not logged in",
+            status: int = 403,
+        ) -> Response:
+            """``body``: HTML, with every value escaped."""
             failed(request, p.name, reason, who)
-            resp = page("Login failed", f"<p>{html.escape(message)}</p>" + try_again(), 403)
+            resp = page(title, body, status)
             _forget(resp, LOGIN_COOKIE)
             return resp
 
+        at = html.escape(_named(p.name, str(p.config.kind or ""))[0])
         if pending is None:
-            return refuse("bad_state", "This login expired or was already used. Start again.")
+            return refuse(
+                "bad_state",
+                "<p>This login took too long, was already used, or began in another browser."
+                " Start again. If someone sent you an invitation, open its link again.</p>"
+                + try_again(),
+            )
         if error or not code:
             reason = re.sub(r"[^a-z_]", "", (error or "no_code").lower())[:40] or "no_code"
-            return refuse(f"provider:{reason}", "The provider didn't log you in.")
+            reason = f"provider:{reason}"
+            return refuse(
+                reason,
+                _why_failed(reason, at) + try_again(pending.next, invited=invited),
+            )
         try:
             ident = p.exchange(code, redirect_uri(p.name), pending.verifier, pending.nonce)
         except oidc.LoginError as e:
-            return refuse(e.reason, "The provider's answer didn't check out. Start again.")
-        if not oidc.identity_allowed(ident, p.config, getattr(daemon, "home", None)):
+            return refuse(
+                e.reason,
+                _why_failed(e.reason, at) + try_again(pending.next, invited=invited),
+            )
+        if pending.invite is not None:
+            # past the allow-list, if the invitation is still good now: checked under the lock
+            try:
+                accept_invite(pending.invite, person_of(ident))
+            except InviteRefused as e:
+                return refuse(e.reason, e.body, person_of(ident), title=e.title, status=e.status)
+        elif not oidc.identity_allowed(ident, p.config, getattr(daemon, "home", None)):
             return refuse(
                 "not_allowed",
-                f"{ident.login} may not log in here through {p.name}.",
+                f"<p><b>{html.escape(ident.login)}</b> may not log in here through {at}. Ask the"
+                " person who runs the lab for an invitation link, or use another account.</p>"
+                f"<p>To use another account, log out of {at} first. Otherwise it may pick the"
+                " same one again.</p>" + try_again(pending.next),
                 person_of(ident),
             )
         addr, agent = client_of(request)
@@ -351,6 +497,201 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         _forget(resp, LOGIN_COOKIE)
         _cookie(resp, COOKIE, secret, int(row["expires_at"] - row["created_at"]))
         return resp
+
+    # -------------------------------------------------------------- an invitation's page
+    # The secret is after the "#", which a browser never sends: invite.js posts it. No rate
+    # limit: it's 32 random bytes, so guessing is hopeless, and a wrong one costs a file read.
+    def accept_invite(sha256: str, person: Principal) -> invites.Accepted:
+        try:
+            return invites.accept(AccessFile.at(daemon.home), daemon.config, sha256, person)
+        except AccessError as e:
+            who = html.escape(person.name)
+            if e.code == "suspended":
+                raise InviteRefused(
+                    "invite:suspended",
+                    "This account is suspended",
+                    f"<p><b>{who}</b> can't log in or accept invitations here. Ask the person who"
+                    " runs the lab to restore it.</p>",
+                    403,
+                ) from None
+            if e.code == "bad_account":
+                raise InviteRefused(
+                    "invite:bad_account",
+                    "This account can't be used",
+                    f"<p>HIL Lab can't give a role to <b>{who}</b>, because of the form of its id."
+                    " The invitation still works: open its link again and use another account.</p>",
+                    403,
+                ) from None
+            raise bad_invite() from None
+        except (AuditUnavailable, ValueError, OSError) as e:
+            log.error("an invitation couldn't be accepted: %s", type(e).__name__)
+            raise InviteRefused(
+                "invite:unavailable",
+                "Can't accept the invitation now",
+                "<p>The coordinator couldn't save the change, so nothing happened. The invitation"
+                " still works: open its link again in a few minutes. If it keeps happening, tell"
+                " the person who runs the coordinator.</p>",
+                503,
+            ) from None
+
+    def bad_invite() -> InviteRefused:
+        # the same for a guess as for a used one: it says nothing about which there were
+        return InviteRefused(
+            "invite:bad_invite",
+            "This link no longer works",
+            "<p>An invitation works once, for up to"
+            f" {invites.INVITE_DAYS} days. This one was used, was cancelled or has expired, or"
+            " part of the link is missing.</p>"
+            "<p>Ask the person who sent it for a new one. If you already used it,"
+            " <a href='/auth/login'>log in</a>.</p>",
+            404,
+        )
+
+    def posted_invite(request: Request, form: dict[str, str]) -> tuple[Invite, str]:
+        """The good invitation whose secret a page of ours posted, and its hash."""
+        if request.headers.get("origin", "") != oidc.origin(public()):
+            raise InviteRefused("invite:origin", "Refused", CROSS_SITE, 403)
+        sha256 = sessions_mod.sha256(form.get("secret", ""))
+        try:
+            return invites.find(AccessFile.at(daemon.home).read(), sha256, daemon.config), sha256
+        except AccessError:
+            raise bad_invite() from None
+        except (ValueError, OSError) as e:
+            log.error("the access file can't be read: %s", type(e).__name__)
+            raise InviteRefused(
+                "invite:unavailable",
+                "Can't check the invitation now",
+                "<p>Something is wrong on the coordinator. Tell the person who runs it, then open"
+                " the link again.</p>",
+                503,
+            ) from None
+
+    def web_session(request: Request) -> dict[str, Any] | None:
+        row = store().row_for(request, None)  # a browser's cookie, never a bearer
+        return row if row is not None and row["kind"] == "web" else None
+
+    def place(i: Invite) -> str:
+        return html.escape(i.project or i.lab or "")
+
+    @r.get("/auth/invite")
+    def invite_page() -> HTMLResponse:
+        """An invitation's link. The same page for everyone: its script posts the secret."""
+        return page(
+            "Your invitation",
+            "<noscript><p>This page needs JavaScript. The code that opens your invitation is in"
+            " a part of the link that browsers don't send, so a script has to read it.</p>"
+            "<p>Turn on JavaScript for this site, then reload the page.</p></noscript>"
+            "<p id='invite-status' role='status'></p>"
+            "<script src='/auth/static/invite.js'></script>",
+        )
+
+    @r.post("/auth/invite")
+    def invite_look(request: Request, form: dict[str, str] = posted) -> HTMLResponse:
+        """What the invitation gives, and the ways to accept it. Changes nothing."""
+        try:
+            i, _ = posted_invite(request, form)
+        except InviteRefused as e:
+            return page(e.title, e.body, e.status)
+        role = html.escape(i.role)
+        kind = "project" if i.project is not None else "lab"
+        until = html.escape(i.expires_at[:16].replace("T", " "))
+        about = (
+            f"<p><b>{html.escape(i.by)}</b> invites you to the {kind} <b>{place(i)}</b>.</p>"
+            f"<dl><dt>Your role</dt><dd>{role}</dd>"
+            f"<dt>You can</dt><dd>{ROLE_CAN[i.role]}</dd>"
+            f"<dt>Accept by</dt><dd><time datetime='{html.escape(i.expires_at)}'>{until} UTC"
+            "</time></dd></dl>"
+        )
+        row = web_session(request)
+        if row is not None:
+            me = store().principal(row)
+            name = html.escape(me.name)
+            if has_role(me, i):
+                about += (
+                    f"<p>You're logged in as <b>{name}</b>, which can already do this. Leave the"
+                    " invitation for the person it's meant for, or accept it with another"
+                    " account.</p>"
+                )
+            else:
+                about += (
+                    f"<p>You're logged in as <b>{name}</b>. The role goes to that account.</p>"
+                    "<form method='post' action='/auth/invite/accept' class='actions'>"
+                    f"<input type='hidden' name='csrf' value='{html.escape(row['csrf'])}'>"
+                    f"<button class='btn'>Accept as {name}</button></form>"
+                )
+        buttons = "".join(
+            "<li><button class='btn btn-secondary' name='provider'"
+            f" value='{html.escape(p.name)}'>{provider_label(p)}</button></li>"
+            for p in auth().providers
+        )
+        lead = (
+            "<h2>Use another account</h2>"
+            if row is not None
+            else "<h2>Log in to accept</h2><p>The invitation works once, and the role goes to the"
+            " account you log in with. Choose the one you want to use here.</p>"
+        )
+        return page(
+            "You're invited",
+            f"{about}{lead}<form method='post' action='/auth/invite/login'>"
+            f"<ul class='providers'>{buttons}</ul></form>",
+        )
+
+    @r.post("/auth/invite/login", response_model=None)
+    def invite_login(request: Request, form: dict[str, str] = posted) -> Response:
+        """Start the login that accepts the invitation: ``{"url": ...}``, where to go. Not a
+        redirect: the page's ``form-action`` would stop a form that ends at the provider."""
+        try:
+            _, sha256 = posted_invite(request, form)
+        except InviteRefused as e:
+            return page(e.title, e.body, e.status)
+        started = begin(request, provider(form.get("provider", "")), "/", sha256)
+        if isinstance(started, HTMLResponse):
+            return started
+        url, binding = started
+        resp = JSONResponse({"url": url})
+        _cookie(resp, LOGIN_COOKIE, binding, int(LOGIN_TTL_S))
+        return resp
+
+    @r.post("/auth/invite/accept")
+    def invite_accept(request: Request, form: dict[str, str] = posted) -> HTMLResponse:
+        """Accept with the account that's logged in: the one the page showed, by its session's
+        CSRF value."""
+        try:
+            _, sha256 = posted_invite(request, form)
+            row = web_session(request)
+            if row is None:
+                return page(
+                    "You're not logged in",
+                    "<p>Your login ended. The invitation still works: reload this page and log in"
+                    " to accept it.</p>",
+                    401,
+                )
+            if not secrets.compare_digest(form.get("csrf", "").encode(), row["csrf"].encode()):
+                # also when another account logged in since the page was shown
+                raise InviteRefused(
+                    "invite:csrf",
+                    "Check the account",
+                    "<p>Your login changed since this page was opened, so nothing was accepted."
+                    " Reload the page to see which account you're using now.</p>",
+                    403,
+                )
+            me = store().principal(row)
+            done = accept_invite(sha256, me)
+        except InviteRefused as e:
+            return page(e.title, e.body, e.status)
+        log.info("%s accepted invitation %s", me.name, done.invite.id)
+        name, where = html.escape(me.name), place(done.invite)
+        said = (
+            f"<p><b>{name}</b> was already {html.escape(done.kept)} in <b>{where}</b>, so its role"
+            " stays the same. The invitation is used up.</p>"
+            if done.kept
+            else f"<p><b>{name}</b> is now {html.escape(done.invite.role)} in <b>{where}</b>.</p>"
+        )
+        to, label = ("/ui", "Open the dashboard") if dashboard_on() else ("/", "Continue")
+        return page(
+            "Invitation accepted",
+            said + f"<p class='actions'><a class='btn' href='{to}'>{label}</a></p>",
+        )
 
     # -------------------------------------------------------------- the caller's session
     @r.post("/auth/logout")
@@ -423,7 +764,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         # a command line's session can't approve another: it would renew itself for ever
         return page(
             "Log in with a browser",
-            "<p>Only a browser login can approve a command line.</p>"
+            "<p>Only a browser login can approve a terminal's code. Log in here first.</p>"
             "<p class='actions'><a class='btn' href='/auth/login'>Log in</a></p>",
             403,
         )
@@ -439,14 +780,14 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         d = store().device_by_user_code(code) if code else None
         if d is None or d.status != "pending":
             note = (
-                "<p class='err-input' id='code-err'>That code isn't valid any more. "
-                "Run <code>hil login</code> again for a new one.</p>"
+                "<p class='err-input' id='code-err'>That code isn't valid. Check it against your"
+                " terminal, or run <code>hil login</code> again for a new one.</p>"
                 if code
                 else ""
             )
             return page(
-                "Log in a command line",
-                f"<p>You're logged in as <b>{html.escape(me.name)}</b>. Enter the code"
+                "Log in your terminal",
+                f"<p>You're logged in as <b>{html.escape(me.name)}</b>. Enter the code that"
                 " <code>hil login</code> shows in your terminal.</p>"
                 "<form method='get' action='/auth/device' class='row'>"
                 "<label class='field'>Code<input class='input codeinput' name='code'"
@@ -460,13 +801,14 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         uc = html.escape(d.user_code)
         halves = "".join(f"<span>{html.escape(x)}</span>" for x in d.user_code.split("-"))
         return page(
-            "Log in a command line",
-            f"<p>A command line asks to act as <b>{html.escape(me.name)}</b>. Check that your"
-            " terminal shows this code:</p>"
+            "Log in your terminal",
+            f"<p>A terminal is asking to log in as <b>{html.escape(me.name)}</b>. Check that yours"
+            " shows this code:</p>"
             f"<div class='usercode' aria-label='Code {uc}'>{halves}</div>"
             f"<dl><dt>From</dt><dd class='mono'>{html.escape(d.client_addr)}</dd>"
             f"<dt>Client</dt><dd class='mono'>{html.escape(d.client_agent)}</dd></dl>"
-            "<p>Approve only if you just ran <code>hil login</code> and the codes match.</p>"
+            "<p>Approve only if you just ran <code>hil login</code> and the codes match. Whoever"
+            " runs that terminal can do everything you can.</p>"
             "<form method='post' action='/auth/device' class='actions'>"
             f"<input type='hidden' name='user_code' value='{uc}'>"
             f"<input type='hidden' name='csrf' value='{csrf}'>"
@@ -514,33 +856,28 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         row = store().row_for(request, None)
         if row is None:
             return page(
-                "Not logged in",
-                "<p>Log in first, then approve the command line.</p>"
+                "You're not logged in",
+                "<p>Log in first, then approve the terminal's code.</p>"
                 "<p class='actions'><a class='btn' href='/auth/device'>Log in</a></p>",
                 401,
             )
         if row["kind"] != "web":
             return _not_web()
         if request.headers.get("origin", "") != oidc.origin(public()):
-            return page(
-                "Refused", "<p>This request came from another site, so it's refused.</p>", 403
-            )
+            return page("Refused", CROSS_SITE, 403)
         if not csrf or not secrets.compare_digest(csrf, row["csrf"]):
-            return page(
-                "Refused", "<p>This request came from another site, so it's refused.</p>", 403
-            )
+            return page("Refused", CROSS_SITE, 403)
         d = store().device_by_user_code(user_code)
         if d is None or d.status != "pending":
             return page(
-                "Code not valid",
-                "<p>That code isn't valid any more. Run <code>hil login</code> again for a new"
-                " one.</p>",
+                "That code isn't valid any more",
+                "<p>It was used or it expired. Run <code>hil login</code> again for a new one.</p>",
                 400,
             )
         me = store().principal(row)
         if decision != "approve":
             d.status = "denied"
-            return page("Denied", "<p>The command line won't be logged in.</p>")
+            return page("Denied", "<p>The terminal wasn't logged in. You can close this page.</p>")
         d.status, d.approved_by = "approved", row
         audit.emit(
             "auth.device_approved",
@@ -550,7 +887,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             client_agent=d.client_agent,
         )
         return page(
-            "Approved", "<p>The command line is logged in. Close this page and go back to it.</p>"
+            "Approved", "<p>Go back to your terminal: it's logging in. You can close this page.</p>"
         )
 
     @r.post("/auth/device/token")
