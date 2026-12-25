@@ -30,7 +30,6 @@ from hillab.service.auth.access import (
     Grant,
     Role,
     Suspension,
-    put_grant,
     take_grant,
 )
 
@@ -129,7 +128,10 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             return g.project in map(repo_project, cfg.repos)
         return g.lab is None or g.lab in {lab.id for lab in cfg.labs}
 
-    def grant_of(body: GrantIn, who: Principal, everyone: list[dict[str, Any]]) -> Grant:
+    def who_is_who() -> people.Known:
+        return people.Known(people.everyone(daemon.sessions), roles.Pins.at(daemon.home).load())
+
+    def grant_of(body: GrantIn, who: Principal) -> Grant:
         """The grant a request asks for, checked as config's subjects are."""
         if why := roles.subject_problem(body.subject, daemon.config, star_ok=body.role == "viewer"):
             raise AccessError("bad_subject", why)
@@ -140,13 +142,7 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         if not known(body):
             kind, name = ("project", body.project) if body.project else ("lab", body.lab)
             raise AccessError(f"unknown_{kind}", f"config.yaml has no {kind} {name!r}")
-        row = next((p for p in everyone if p["id"] == body.subject), None)
-        return Grant(
-            **body.model_dump(),
-            label=people.principal(row).name if row is not None else None,
-            by=who.name,
-            by_id=who.id,
-        )
+        return Grant(**body.model_dump(), by=who.name, by_id=who.id)
 
     @r.get("/access")
     def access_get(who: Principal = manage) -> dict[str, Any]:
@@ -178,34 +174,60 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
     @r.post("/access/preview")
     def access_preview(body: GrantIn, who: Principal = look) -> dict[str, Any]:
         """What a grant would change, without making it: ``gains`` and ``loses``, a sentence
-        for each thing, and the grant it ``replaces``, if any. For someone who has logged in, their
-        other roles count: they gain only what they couldn't do already."""
-        cfg, everyone = daemon.config, people.everyone(daemon.sessions)
-        new = grant_of(body, who, everyone)
+        for each thing. For someone known here, their other roles count: they gain only what they
+        couldn't do already. ``replaces_all``: every grant it would replace, highest role first;
+        ``replaces``: the first of them, or null. ``still``: a sentence for each higher role they
+        keep there, from a team, a group or being an admin, which this grant doesn't lower."""
+        cfg, known_people = daemon.config, who_is_who()
         now = daemon.sessions.access()
-        then = AccessData(grants=list(now.grants))
-        old = put_grant(then, new)
+        then = now.model_copy(update={"grants": list(now.grants)})
+        new, old = people.give(then, grant_of(body, who), known_people)
         pins = roles.PinsSnapshot.at(daemon.home)
-        nobody = Principal(kind="person", id=new.subject, name=new.subject)
 
-        def person(access: AccessData) -> Principal:
-            for row in everyone:  # latest login first
-                p = people.principal(row)
-                if new.subject != "*" and roles.is_subject(p, new.subject, cfg, pins):
-                    return roles.with_roles(p, roles.explain(p, cfg, pins, access).grants)
-            return roles.with_roles(nobody, roles.of_subject(new.subject, cfg, access))
+        def found(access: AccessData) -> list[roles.Grant]:
+            if someone is None:
+                return roles.of_subject(new.subject, cfg, access)
+            return roles.explain(someone, cfg, pins, access).grants
 
+        someone: Principal | None = None
+        if new.subject != "*" and roles.parse_subject(new.subject).kind == "id":
+            row = known_people.row(new.subject)
+            provider, _, ident = new.subject.partition(":id/")
+            someone = (
+                people.principal(row)
+                if row is not None
+                else Principal(
+                    kind="person",
+                    id=new.subject,
+                    name=new.label or new.subject,
+                    provider=provider,
+                    login=new.label.partition(":")[2] if new.label else None,
+                    subject=ident,
+                )
+            )
+        base = someone or Principal(kind="person", id=new.subject, name=new.subject)
+        after = found(then)
         labs = {s.lab for s in daemon.inventory.stations if s.lab} if daemon.inventory else ()
-        gains, loses = preview.difference(person(now), person(then), cfg, labs)
-        return {"gains": gains, "loses": loses, "replaces": old.model_dump() if old else None}
+        gains, loses = preview.difference(
+            roles.with_roles(base, found(now)), roles.with_roles(base, after), cfg, labs
+        )
+        return {
+            "gains": gains,
+            "loses": loses,
+            "replaces": old[0].model_dump() if old else None,
+            "replaces_all": [g.model_dump() for g in old],
+            "still": preview.still(after, new),
+        }
 
     @r.post("/access/grants", status_code=201)
     def access_grant(body: GrantIn, who: Principal = manage) -> dict[str, Any]:
-        """Give a role, in place of the one the subject has there. It applies from their next
-        request. If the audit log can't record it, nothing changes (503)."""
-        new = grant_of(body, who, people.everyone(daemon.sessions))
+        """Give a role, in place of every one that names the same person there, by id or by
+        login. Someone known here is stored by their id. Roles from their teams and groups stay.
+        It applies from their next request. If the audit log can't record it, nothing changes
+        (503)."""
+        asked, known_people = grant_of(body, who), who_is_who()
         with change() as data:
-            old = put_grant(data, new)
+            new, old = people.give(data, asked, known_people)
             audit.emit(
                 "access.granted",
                 actor=who,
@@ -215,7 +237,7 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
                 grant=new.id,
                 role=new.role,
                 label=new.label,
-                replaces=old.role if old else None,
+                replaces=", ".join(sorted({g.role for g in old})) or None,
             )
         return new.model_dump()
 

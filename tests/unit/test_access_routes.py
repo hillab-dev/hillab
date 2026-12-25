@@ -294,6 +294,79 @@ def test_a_preview_changes_nothing(started, idp, ops, home):  # noqa: F811
     assert events == [] and (file(home).path.read_bytes(), pins.read_bytes()) == before
 
 
+FIRMWARE = {"project": "firmware"}
+
+
+def test_lowering_someone_replaces_every_grant_that_names_them(started, idp, ops, home):  # noqa: F811
+    d = started(cfg(idp))
+    access = save(
+        home,
+        given(
+            {
+                "firmware": {
+                    "maintainer": ["github:Alice"],
+                    "developer": [ALICE, "github:zoe"],
+                    "viewer": ["*"],
+                },
+                "boot": {"maintainer": ["github:alice"]},
+            }
+        ),
+    )
+    b = login(d, idp)
+    assert "maintainer:firmware" in me(b).json()["roles"]
+    by_name, by_id = access.grants[0], access.grants[1]
+    # by id or by login: they're one person
+    for subject in (ALICE, "github:alice"):
+        got = preview(d, ops, subject=subject, role="viewer", **FIRMWARE)
+        assert [g["id"] for g in got["replaces_all"]] == [by_name.id, by_id.id]
+        assert got["replaces"]["id"] == by_name.id and got["still"] == []
+        assert "Approve commits in firmware" in got["loses"]
+    with audit.capture() as events:
+        r = browser(d).post(
+            "/access/grants",
+            json={"subject": "github:alice", "role": "viewer", **FIRMWARE},
+            headers=ops,
+        )
+    assert r.json()["subject"] == ALICE and r.json()["label"] == "github:alice"
+    assert events[0]["details"]["replaces"] == "developer, maintainer"
+    assert sorted(me(b).json()["roles"]) == ["maintainer:boot", "viewer:firmware"]
+    left = [(g.subject, g.role) for g in file(home).read().grants if g.project == "firmware"]
+    assert sorted(left) == [("*", "viewer"), (ALICE, "viewer"), ("github:zoe", "developer")]
+
+
+def test_a_teams_higher_role_stays_and_the_preview_says_so(started, idp, ops, home):  # noqa: F811
+    d = started(cfg(idp))
+    b = login(d, idp)
+    save(home, given({"firmware": {"maintainer": ["github:@acme/fw", ALICE]}}))
+    got = preview(d, ops, subject=ALICE, role="viewer", **FIRMWARE)
+    assert got["loses"] == []
+    assert got["still"] == ["Still maintainer of firmware, through github:@acme/fw"]
+    body = {"subject": ALICE, "role": "viewer", **FIRMWARE}
+    assert browser(d).post("/access/grants", json=body, headers=ops).status_code == 201
+    assert me(b).json()["roles"] == ["maintainer:firmware"]
+    d.config.auth.admins = ["github:alice"]
+    got = preview(d, ops, subject=ALICE, role="viewer", **FIRMWARE)
+    assert got["still"] == [
+        "Still an admin, who may do everything, by auth.admins[0] in config.yaml"
+    ]
+
+
+def test_a_grant_to_a_name_pinned_to_someone_else_is_left_alone(started, idp, ops, home):  # noqa: F811
+    """The login is alice's now, but the grant is for the account that had it before."""
+    d = started(cfg(idp))
+    login(d, idp)
+    save(home, given({"firmware": {"maintainer": ["github:alice"]}}))
+    (home.root / "auth" / "pins.json").write_text(json.dumps({"github:alice": "1"}))
+    got = preview(d, ops, subject=ALICE, role="viewer", **FIRMWARE)
+    assert got["replaces_all"] == [] and got["loses"] == []
+    # and the name alone doesn't say which of the two is meant
+    body = {"subject": "github:alice", "role": "viewer", **FIRMWARE}
+    r = browser(d).post("/access/grants", json=body, headers=ops)
+    assert r.status_code == 422 and r.json()["code"] == "ambiguous_person"
+    assert "github:id/1" in r.json()["error"] and ALICE in r.json()["error"]
+    assert [g.role for g in file(home).read().grants] == ["maintainer"]
+
+
 # ------------------------------------------------------------------ suspending
 def suspend(d, ops, person=IN_PATH, **body):
     return browser(d).post(f"/access/people/{person}/suspend", json=body or None, headers=ops)

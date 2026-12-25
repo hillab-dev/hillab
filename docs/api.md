@@ -653,7 +653,7 @@ Returns 200: object.
 
 ### `POST /access/grants`
 
-Give a role, in place of the one the subject has there. It applies from their next request. If the audit log can't record it, nothing changes (503).
+Give a role, in place of every one that names the same person there, by id or by login. Someone known here is stored by their id. Roles from their teams and groups stay. It applies from their next request. If the audit log can't record it, nothing changes (503).
 
 Scope: `admin`.
 
@@ -712,7 +712,7 @@ Returns 200: any.
 
 ### `POST /access/preview`
 
-What a grant would change, without making it: `gains` and `loses`, a sentence for each thing, and the grant it `replaces`, if any. For someone who has logged in, their other roles count: they gain only what they couldn't do already.
+What a grant would change, without making it: `gains` and `loses`, a sentence for each thing. For someone known here, their other roles count: they gain only what they couldn't do already. `replaces_all`: every grant it would replace, highest role first; `replaces`: the first of them, or null. `still`: a sentence for each higher role they keep there, from a team, a group or being an admin, which this grant doesn't lower.
 
 Scope: `admin`.
 

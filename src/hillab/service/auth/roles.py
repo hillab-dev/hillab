@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Self
 
 from hillab.principal import SCOPES_ALL, Principal
-from hillab.service.auth.access import AccessData, AccessFile
+from hillab.service.auth.access import AccessData, AccessFile, same_subject
 from hillab.service.auth.access import Grant as Given
 from hillab.util.fs import atomic_write_text
 
@@ -69,7 +69,9 @@ def parse_subject(text: str) -> Subject:
     """Parse a subject; ValueError says what's wrong."""
     if text == "*":
         return Subject("any")
-    if not isinstance(text, str) or "@" in text.split(":", 1)[-1].lstrip("@"):
+    name = text.split(":", 1)[-1] if isinstance(text, str) else "@"
+    # an id may hold an "@": it's what the provider calls the account, never matched as an email
+    if not name.startswith("id/") and "@" in name.lstrip("@"):
         raise ValueError(f"{text!r} is not a subject (subjects never match on email)")
     m = _SUBJECT.match(text)
     if m is None:
@@ -346,16 +348,6 @@ def explain(
 def is_config_admin(principal: Principal, config: Config, pins: PinsSnapshot) -> bool:
     """Is this person in ``auth.admins``? Only reads."""
     return bool(_config_admin(config, _Matcher(principal, pins, config), every=False))
-
-
-def is_subject(principal: Principal, text: str, config: Config, pins: PinsSnapshot) -> bool:
-    """Is this person who ``text`` names? Only reads. A group is never one person."""
-    return parse_subject(text).kind != "group" and _Matcher(principal, pins, config)(text)
-
-
-def same_subject(a: str, b: str) -> bool:
-    """Do two subjects name the same one? Ids are exact, logins and groups ignore case."""
-    return a == b or (":id/" not in a and a.lower() == b.lower())
 
 
 def of_subject(subject: str, config: Config, access: AccessData) -> list[Grant]:

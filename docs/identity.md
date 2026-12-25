@@ -182,7 +182,9 @@ file, and the coordinator reads the file when it starts.
 Every other role is a grant: one subject, one role, and the project or lab it's for. The
 coordinator keeps grants in `<home>/auth/access.json`, and admins change them with the API's
 [`/access` routes](api.md#peoples-access). A new or removed grant applies from the person's next
-request. A subject has at most one role in each project, so a new one replaces the old.
+request. A person has at most one role of their
+own in each project, so a new one replaces the old, whether that named them by login or by id. Roles
+from their teams and groups stay: to lower those, change the team's grant.
 
 A coordinator set up before the access file has roles under `repos[].roles` and `labs[].admins` in
 `config.yaml`. Those no longer give anyone anything, and the coordinator refuses to start while

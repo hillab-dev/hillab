@@ -15,6 +15,7 @@ from hillab import policy
 if TYPE_CHECKING:
     from hillab.home import Config
     from hillab.principal import Principal
+    from hillab.service.auth import access, roles
 
 EVERYTHING = "Do everything, in every project and lab, and manage people's access"
 
@@ -88,6 +89,25 @@ def _sentences(can: list[Can]) -> list[str]:
 
 def _names(names: list[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def still(after: Iterable[roles.Grant], new: access.Grant) -> list[str]:
+    """The higher roles someone keeps where ``new`` is, from their roles after it: a team's, a
+    group's, or being an admin."""
+    out: list[str] = []
+    for g in after:
+        if g.role == "admin":
+            higher, what = new.role != "admin", "an admin, who may do everything"
+        else:
+            level = policy.LEVELS.get(g.role, 0)
+            higher = g.where == new.project and level > policy.LEVELS.get(new.role, level)
+            what = f"{g.role} of {g.where}"
+        if not higher:
+            continue
+        for s in g.sources:
+            how = f"by {s.path} in config.yaml" if s.path else f"through {s.subject}"
+            out.append(f"Still {what}, {how}")
+    return out
 
 
 def difference(

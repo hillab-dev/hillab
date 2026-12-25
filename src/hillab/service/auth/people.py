@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
@@ -32,12 +33,14 @@ from sqlalchemy import (
     update,
 )
 
+from hillab.policy import LEVELS
 from hillab.service.auth import oidc, roles, sessions
+from hillab.service.auth.access import AccessError, put_grant
 
 if TYPE_CHECKING:
     from hillab.home import Config
     from hillab.principal import Principal
-    from hillab.service.auth.access import Suspension
+    from hillab.service.auth.access import AccessData, Grant, Suspension
 
 DAY_S = 86400.0
 
@@ -134,6 +137,92 @@ def by_path(ids: Iterable[str], given: str) -> str | None:
     if len(found) > 1:
         raise ValueError(f"{given} could be any of {', '.join(sorted(found))}")
     return next(iter(found), None)
+
+
+@dataclass
+class Known:
+    """What a coordinator knows of who is who: the people who logged in (``person`` rows) and
+    the names pinned to their ids (``Pins.load``). With the access file's own labels, it tells
+    which grants name one person, by id or by login."""
+
+    rows: list[dict[str, Any]] = field(default_factory=list)
+    pins: dict[str, str] = field(default_factory=dict)
+
+    def row(self, person_id: str) -> dict[str, Any] | None:
+        return next((r for r in self.rows if r["id"] == person_id), None)
+
+    def ids(self, name: str, data: AccessData) -> set[str]:
+        """Everyone ``name`` (github:alice) is, or was, here: normally one id."""
+        key = name.lower()
+        provider = key.split(":", 1)[0]
+        out = {r["id"] for r in self.rows if f"{r['provider']}:{r['login']}".lower() == key}
+        if key in self.pins:
+            out.add(f"{provider}:id/{self.pins[key]}")
+        out |= {
+            g.subject
+            for g in data.grants
+            if ":id/" in g.subject and g.label and g.label.lower() == key
+        }
+        out |= {s.person_id for s in data.suspended if s.label.lower() == key}
+        out |= {a.person_id for a in data.admitted if a.label.lower() == key}
+        return out
+
+    def label(self, person_id: str, data: AccessData) -> str | None:
+        """What to call them: their login as of their last one here."""
+        if r := self.row(person_id):
+            return f"{r['provider']}:{r['login']}"
+        provider, _, ident = person_id.partition(":id/")
+        for key, pinned in sorted(self.pins.items()):
+            # a team's id may be the same number: its key has an @
+            if pinned == ident and key.startswith(f"{provider}:") and ":@" not in key:
+                return key
+        return next((g.label for g in data.grants if g.subject == person_id and g.label), None)
+
+    def names(self, subject: str, person_id: str, label: str | None) -> bool:
+        """Is a grant's subject this person themselves (not a team they're in)?"""
+        if subject == person_id:
+            return True
+        try:
+            s = roles.parse_subject(subject)
+        except ValueError:
+            return False
+        if s.kind != "login" or s.provider != person_id.split(":", 1)[0]:
+            return False
+        if s.pin_key in self.pins:
+            return self.pins[s.pin_key] == person_id.partition(":id/")[2]
+        return label is not None and s.pin_key == label.lower()
+
+
+def give(data: AccessData, new: Grant, known: Known) -> tuple[Grant, list[Grant]]:
+    """Put a grant in ``data``: the grant as stored, and those it replaces, highest role first.
+
+    Someone known here is stored by their id, and the grant replaces every one in that place
+    that names them, by id or by login: else a lower role would leave a higher one in force.
+    Grants to groups and to ``"*"`` stay. A login that is several accounts here is refused
+    (AccessError ``ambiguous_person``)."""
+    subject, label = new.subject, new.label
+    if subject != "*" and roles.parse_subject(subject).kind == "login":
+        ids = known.ids(subject, data)
+        if len(ids) > 1:
+            raise AccessError(
+                "ambiguous_person",
+                f"{subject} is more than one account here: {', '.join(sorted(ids))}. Use the id "
+                "of the one you mean",
+            )
+        subject = next(iter(ids), subject)
+    person = subject if subject != "*" and roles.parse_subject(subject).kind == "id" else None
+    if person is not None:
+        label = known.label(person, data) or label
+    new = new.model_copy(update={"subject": subject, "label": label})
+    old = [
+        g
+        for g in data.grants
+        if g.place == new.place and person is not None and known.names(g.subject, person, label)
+    ]
+    data.grants[:] = [g for g in data.grants if g not in old]
+    if (same := put_grant(data, new)) is not None:
+        old.append(same)
+    return new, sorted(old, key=lambda g: -LEVELS.get(g.role, 0))
 
 
 def _suspension(s: Suspension | None) -> dict[str, Any] | None:

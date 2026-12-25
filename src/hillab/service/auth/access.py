@@ -204,11 +204,7 @@ def same_subject(a: str, b: str) -> bool:
 def put_grant(data: AccessData, new: Grant) -> Grant | None:
     """Add a grant in place of the subject's other one there, which is returned."""
     old = next(
-        (
-            g
-            for g in data.grants
-            if same_subject(g.subject, new.subject) and g.place == new.place
-        ),
+        (g for g in data.grants if same_subject(g.subject, new.subject) and g.place == new.place),
         None,
     )
     data.grants[:] = [g for g in data.grants if g is not old] + [new]

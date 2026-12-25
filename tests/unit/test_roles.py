@@ -104,6 +104,7 @@ def granted(p: Principal, cfg: Config, home, access: AccessData = ACCESS) -> Pri
         ("github:@acme", "group", "github", "acme"),
         ("corp:@engineering", "group", "corp", "engineering"),
         ("github:id/583231", "id", "github", "583231"),
+        ("corp:id/alice@acme.example", "id", "corp", "alice@acme.example"),
     ],
 )
 def test_subjects_parse(text, kind, provider, name):
@@ -117,6 +118,8 @@ def test_subjects_parse(text, kind, provider, name):
         "alice",
         "github:",
         "github:alice@example.com",
+        "github:@alice@example.com",
+        "id/alice@example.com",
         "github:@",
         "GitHub:alice",
         "github:id/",
@@ -235,6 +238,14 @@ def test_email_is_never_a_subject():
             auth=auth(),
             repos=[RepoConfig(url=FW, roles=RolesConfig(maintainer=["github:a@example.com"]))],
         )
+
+
+def test_an_id_with_an_at_sign_is_that_account_never_an_email(tmp_path):
+    access = given({"fw": {"maintainer": ["corp:id/alice@acme.example"]}})
+    p = person("x", "alice@acme.example", provider="corp")
+    assert granted(p, config(), tmp_path, access).roles == ("maintainer:fw",)
+    by_login = person("alice@acme.example", "s-1", provider="corp")
+    assert granted(by_login, config(), tmp_path, access).roles == ()
 
 
 # ------------------------------------------------------------------ pins
