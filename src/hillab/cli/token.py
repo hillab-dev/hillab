@@ -238,9 +238,7 @@ def _terminal() -> bool:
 
 @token_app.command("revoke")
 def revoke(
-    token: Annotated[
-        str, typer.Argument(help="Token id or name. A personal token's id: names are its owner's.")
-    ],
+    token: Annotated[str, typer.Argument(help="Token id or name; for a personal token, its id.")],
     yes: Annotated[
         bool, typer.Option("--yes", "-y", help="Don't ask before revoking several.")
     ] = False,
