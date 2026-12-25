@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import re
 import shutil
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
+
+from hillab.util import hostos
 
 
 class GitError(Exception):
@@ -64,14 +68,29 @@ class Mirror:
         self.url = url
         self.path = repos_dir / f"{slug(url)}.git"
 
+    @contextlib.contextmanager
+    def _alone(self) -> Iterator[None]:
+        """One change to a repo's clone at a time. Two runs that start together would clone into
+        the same directory, and a fetch fails on a checkout that is half made ("bad object
+        worktrees/.../HEAD")."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.with_suffix(".lock").open("a", encoding="utf-8") as lock:
+            hostos.lock(lock.fileno())  # closing the file releases it
+            yield
+
     def fetch(self, pull_requests: bool = False) -> Mirror:
-        if not self.path.exists():
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            _git(["clone", "--mirror", "--quiet", self.url, str(self.path)])
-        refspecs = ["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]
-        if pull_requests:
-            refspecs += [f"+{p}:{p}" for p in PR_REF_PATTERNS]
-        _git(["fetch", "--prune", "--quiet", "origin", *refspecs], cwd=self.path)
+        """Clone the repo, or bring the clone up to date."""
+        with self._alone():
+            if not self.path.exists():
+                # moved into place once it's whole: a clone cut short is started again
+                part = self.path.with_suffix(".part")
+                shutil.rmtree(part, ignore_errors=True)
+                _git(["clone", "--mirror", "--quiet", self.url, str(part)])
+                part.rename(self.path)
+            refspecs = ["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]
+            if pull_requests:
+                refspecs += [f"+{p}:{p}" for p in PR_REF_PATTERNS]
+            _git(["fetch", "--prune", "--quiet", "origin", *refspecs], cwd=self.path)
         return self
 
     def resolve(self, ref: str) -> str:
@@ -117,13 +136,18 @@ class Mirror:
             return None
 
     def checkout(self, sha: str, dest: Path) -> Path:
-        if dest.exists():
-            self.remove_checkout(dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        _git(["worktree", "add", "--detach", "--force", str(dest), sha], cwd=self.path)
+        with self._alone():
+            if dest.exists():
+                self._remove(dest)
+            _git(["worktree", "add", "--detach", "--force", str(dest), sha], cwd=self.path)
         return dest
 
     def remove_checkout(self, dest: Path) -> None:
+        with self._alone():
+            self._remove(dest)
+
+    def _remove(self, dest: Path) -> None:
         try:
             _git(["worktree", "remove", "--force", str(dest)], cwd=self.path)
         except GitError:
