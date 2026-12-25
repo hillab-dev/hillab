@@ -47,13 +47,13 @@
 <main id="main" tabindex="-1">
   <section id="signin" class="panel signin" hidden>
     <h1 id="signin-title" tabindex="-1">Log in</h1>
-    <p>The dashboard shows what your credential may read, and offers only what it may do.</p>
+    <p>Log in to see the lab and its runs.{% if login %} What you can see and do depends on your role.{% endif %}</p>
     {% if login %}<p><a id="login" class="btn" href="/auth/login?next=/ui">Log in with your account</a></p><p class="muted">Or use a token:</p>{% endif %}
     <form id="token-form" class="row">
       <label class="field">API token<input id="token" class="input" type="password" autocomplete="off" spellcheck="false" required></label>
       <button class="btn" type="submit">Use token</button>
     </form>
-    <p class="muted small">The token stays in this tab only: closing it forgets the token.</p>
+    <p class="muted small">A token can do what its scopes allow. It stays in this tab only: closing the tab forgets it.</p>
     <p id="signin-error" class="err" role="alert" hidden></p>
     <p class="small"><a href="https://hillab.run/docs/dashboard/#open-it" rel="noopener noreferrer">How to log in, in the documentation</a></p>
   </section>
