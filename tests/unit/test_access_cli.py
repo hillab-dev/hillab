@@ -447,7 +447,10 @@ def test_apply_shows_asks_and_touches_only_grants(h, tmp_path):
     assert data.suspended == old.suspended
     kept = data.grant(old.grants[0].id)
     assert kept == old.grants[0], "an unchanged grant keeps its id, giver and time"
-    assert sorted(e["kind"] for e in events(h)) == ["access.granted"] * 2 + ["access.removed"] * 3
+    assert sorted(e["kind"] for e in events(h)) == ["access.applied"] + ["access.removed"] * 3
+    [applied] = [e for e in events(h) if e["kind"] == "access.applied"]
+    gave = {(g["who"], g["role"], g["was"]) for g in applied["details"]["grants"]}
+    assert gave == {("github:@acme/fw", "maintainer", "developer"), ("github:new", "viewer", None)}
 
 
 @pytest.mark.parametrize(

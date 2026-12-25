@@ -401,7 +401,8 @@ Tokens are stored hashed in `<home>/tokens.json`. Each has one or more scopes:
 `--lab` restricts a token to one lab's stations, and `--project` to one project's runs
 ([labs and fair share](labs.md#who-may-use-a-lab)). The [API reference](api.md) lists every call
 and the scope it needs. People can log in with GitHub or OpenID Connect instead of using tokens,
-and get roles rather than scopes ([logging in and roles](identity.md)).
+and get roles rather than scopes ([logging in and roles](identity.md)). They can also make
+[personal tokens](identity.md#personal-tokens), which never do more than their owner may.
 
 A token never expires unless you pass `--expires` with a time such as `90d` or `12h`. Once it
 expires, requests using it get a 401 that says so. It stays in the list, marked `EXPIRED`, until
@@ -410,8 +411,10 @@ within 14 days.
 
 Admins and `admin` tokens can also list, make and revoke tokens [over the API](api.md#api-tokens).
 A token made by another token can't do more than that one or expire later. Revoking a token also
-revokes every token it made, so before you replace an `admin` token that a script uses to make
-others, check the list for the ones it made.
+revokes every token it made. `hil token revoke <id> --dry-run` lists them first. In a terminal, `hil
+token revoke` also lists them and asks if there's more than one; `--yes` skips the question, and a
+script isn't asked. Run `hil token create` and `hil token revoke` as the daemon's own user: as root
+they refuse, because the daemon couldn't read the file afterwards.
 
 The listener speaks plain HTTP. When anything reaches it from another host, keep it on
 `127.0.0.1` and put a TLS reverse proxy in front, mounted at the root of its own name.

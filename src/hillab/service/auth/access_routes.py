@@ -36,11 +36,13 @@ from hillab.service.auth.access import (
     Grant,
     Role,
     Suspension,
+    admins_there,
     check_admin_left,
-    has_admin,
     take_grant,
+    why_unreadable,
 )
-from hillab.service.auth.known import Known, give
+from hillab.service.auth.known import Known, give, others, works
+from hillab.util.text import esc
 
 log = logging.getLogger("hillab.service.auth")
 
@@ -83,7 +85,9 @@ class _AccessRoute(APIRoute):
             except AuditUnavailable as e:
                 resp = failed(503, "audit_unavailable", f"audit_unavailable: nothing changed: {e}")
             except (ValidationError, OSError) as e:
-                log.error("the access or tokens file can't be read or written: %s", e)
+                log.error(
+                    "the access or tokens file can't be read or written: %s", why_unreadable(e)
+                )
                 message = "the coordinator can't read or write its files: see its log"
                 resp = failed(503, "access_unreadable", message)
             resp.headers["Cache-Control"] = "no-store"
@@ -114,7 +118,7 @@ class SuspendIn(BaseModel):
 
 
 def _unrecorded(what: str, e: AuditUnavailable, **more: Any) -> JSONResponse:
-    log.warning("%s, but that isn't in the audit log: %s", what, e)
+    log.warning("%s, but that isn't in the audit log: %s", esc(what), e)
     message = f"audit_unavailable: {what}, but that isn't in the audit log: {e}"
     return JSONResponse({"error": message, "code": "not_recorded", **more}, status_code=503)
 
@@ -172,16 +176,27 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
 
     def change() -> Any:
         admins = daemon.config.auth is not None and bool(daemon.config.auth.admins)
-        return AccessFile.at(daemon.home).change(config_admins=admins)
+        return AccessFile.at(daemon.home).change(config_admins=admins, works=can_enter())
+
+    def can_enter() -> Callable[[AccessData, Grant], bool]:
+        names: list[Known] = []
+
+        def check(data: AccessData, g: Grant) -> bool:
+            if not names:  # read only if there's an admin grant to judge
+                names.append(who_is_who())
+            return works(data, g, names[0], daemon.config)
+
+        return check
 
     @contextmanager
     def trying() -> Iterator[AccessData]:
         """As ``change``, on a copy that isn't written: for a dry run."""
         data = daemon.sessions.access().model_copy(deep=True)
-        had = has_admin(data)
+        lets_in = can_enter()
+        had = admins_there(data, lets_in)
         yield data
-        if had and not daemon.config.auth.admins:
-            check_admin_left(data)
+        if not daemon.config.auth.admins:
+            check_admin_left(had, data, lets_in)
 
     def known(g: Grant | GrantIn) -> bool:
         cfg = daemon.config
@@ -271,9 +286,11 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         couldn't do already. ``replaces_all``: every grant it would replace, highest role first;
         ``replaces``: the first of them, or null. ``still``: a sentence for each higher role they
         keep there, from a team, a group or being an admin, which this grant doesn't lower.
+        ``suspended``: they are now, so nothing here applies until they're restored.
 
-        For a maintainer, only the grants in that project that name the subject count, so
-        ``still`` is always empty: what else the person may do is not theirs to know."""
+        For a maintainer, only the grants in that project that name the subject count: ``still``
+        is always empty and ``suspended`` always null, since what else is so of the person is
+        not theirs to know."""
         asked = grant_of(body, who)
         if delegated(who):
             return project_preview(asked)
@@ -316,6 +333,7 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             "replaces": old[0].model_dump() if old else None,
             "replaces_all": [g.model_dump() for g in old],
             "still": preview.still(after, new),
+            "suspended": now.suspension(new.subject) is not None,
         }
 
     def project_preview(asked: Grant) -> dict[str, Any]:
@@ -338,6 +356,7 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             "replaces": old[0].model_dump() if old else None,
             "replaces_all": [g.model_dump() for g in old],
             "still": [],
+            "suspended": None,
         }
 
     @r.post("/access/grants", status_code=201)
@@ -389,8 +408,9 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
     ) -> Any:
         """Take a role away, from their next request. The last admin can't go while
         ``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record
-        still happens: 503 ``not_recorded``. ``tokens``: if it takes away someone's last admin
-        role, the tokens they made that still work.
+        still happens: 503 ``not_recorded``. ``still``: a sentence for each other
+        grant of their own that names them there, by id or by login, and stays. ``tokens``: if
+        it takes away someone's last admin role, the tokens they made that still work.
 
         A maintainer may take away viewer and developer in their projects (403 for any other
         grant, or one that isn't there)."""
@@ -407,12 +427,18 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             was = AccessData(grants=list(data.grants))
             old = take_grant(data, grant_id)
             after = AccessData(grants=list(data.grants))
+            if delegated(now):  # by what the project's own grants say of who is who
+                here = AccessData(grants=[g for g in data.grants if g.place == old.place])
+                stay = others(here, old, Known())
+            else:
+                stay = others(data, old, who_is_who())
+        still = [f"Still {_where(g)}, through the grant to {g.subject}" for g in stay]
 
         def left() -> dict[str, Any]:
             return left_by_admins(was, after) if old.role == "admin" else {"tokens": []}
 
         if dry_run:
-            return {"ok": True, "dry_run": True, **left()}
+            return {"ok": True, "dry_run": True, "still": still, **left()}
         what = f"{old.label or old.subject} is no longer {_where(old)}"
         try:
             audit.emit(
@@ -426,8 +452,8 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
                 label=old.label,
             )
         except AuditUnavailable as e:
-            return _unrecorded(what, e, **_tokens(left))
-        more = _tokens(left)
+            return _unrecorded(what, e, still=still, **_tokens(left))
+        more = {"still": still, **_tokens(left)}
         return _tokens_unreadable(what, more) if "tokens" not in more else {"ok": True, **more}
 
     def left_by_admins(was: AccessData, now: AccessData) -> dict[str, Any]:
@@ -497,7 +523,7 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             if body.revoke_tokens:
                 gone = store.revoke_made_by(p.id)
         except (OSError, ValueError) as e:
-            log.error("the tokens of %s can't be revoked: %s", p.name, type(e).__name__)
+            log.error("the tokens of %s can't be revoked: %s", esc(p.name), type(e).__name__)
         unrecorded = audit_revoked(gone, who)
         try:
             audit.emit(

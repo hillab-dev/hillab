@@ -169,6 +169,7 @@ def disown(dm: Daemon, name: str, actor: Any = None) -> dict[str, Any]:
         a = dm.agents.get(name)
         if a is not None:
             a.token_id = a.token_labs = a.token_projects = None
+    dm.tunnels.drop(name)  # opened with that token, and nothing would check it from now on
     return {"agent": name, "owner": held}
 
 

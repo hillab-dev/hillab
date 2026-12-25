@@ -711,7 +711,7 @@ Returns 201: object.
 
 ### `DELETE /access/grants/{grant_id}`
 
-Take a role away, from their next request. The last admin can't go while `auth.admins` names none (409 `last_admin`). A removal the audit log can't record still happens: 503 `not_recorded`. `tokens`: if it takes away someone's last admin role, the tokens they made that still work. A maintainer may take away viewer and developer in their projects (403 for any other grant, or one that isn't there).
+Take a role away, from their next request. The last admin can't go while `auth.admins` names none (409 `last_admin`). A removal the audit log can't record still happens: 503 `not_recorded`. `still`: a sentence for each other grant of their own that names them there, by id or by login, and stays. `tokens`: if it takes away someone's last admin role, the tokens they made that still work. A maintainer may take away viewer and developer in their projects (403 for any other grant, or one that isn't there).
 
 Scope: `admin`.
 
@@ -793,7 +793,7 @@ Returns 200: any.
 
 ### `POST /access/preview`
 
-What a grant would change, without making it: `gains` and `loses`, a sentence for each thing. For someone known here, their other roles count: they gain only what they couldn't do already. `replaces_all`: every grant it would replace, highest role first; `replaces`: the first of them, or null. `still`: a sentence for each higher role they keep there, from a team, a group or being an admin, which this grant doesn't lower. For a maintainer, only the grants in that project that name the subject count, so `still` is always empty: what else the person may do is not theirs to know.
+What a grant would change, without making it: `gains` and `loses`, a sentence for each thing. For someone known here, their other roles count: they gain only what they couldn't do already. `replaces_all`: every grant it would replace, highest role first; `replaces`: the first of them, or null. `still`: a sentence for each higher role they keep there, from a team, a group or being an admin, which this grant doesn't lower. `suspended`: they are now, so nothing here applies until they're restored. For a maintainer, only the grants in that project that name the subject count: `still` is always empty and `suspended` always null, since what else is so of the person is not theirs to know.
 
 Scope: `admin`.
 

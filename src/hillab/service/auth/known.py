@@ -4,11 +4,14 @@ access`` alike (decision 0043). No database here: the CLI imports this each time
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from hillab.policy import DELEGATED, LEVELS, Forbidden
 from hillab.service.auth import roles
 from hillab.service.auth.access import AccessData, AccessError, Grant, put_grant, same_subject
+
+if TYPE_CHECKING:
+    from hillab.home import Config
 
 
 @dataclass
@@ -68,6 +71,25 @@ class Known:
 def same_grant(a: Grant, b: Grant) -> bool:
     """Would one replace the other?"""
     return a.place == b.place and same_subject(a.subject, b.subject)
+
+
+def works(data: AccessData, g: Grant, known: Known, config: Config) -> bool:
+    """Can this grant let someone in: its provider is configured, and a login is one that has
+    logged in here? A misspelled one may never."""
+    if roles.subject_problem(g.subject, config, star_ok=False) is not None:
+        return False
+    return ":id/" in g.subject or bool(known.ids(g.subject, data))
+
+
+def others(data: AccessData, gone: Grant, known: Known) -> list[Grant]:
+    """The grants in ``gone``'s place that still name the same person, by id or by login."""
+    ids = {gone.subject} if ":id/" in gone.subject else known.ids(gone.subject, data)
+    return [
+        g
+        for g in data.grants
+        if g.place == gone.place
+        and any(known.names(g.subject, i, known.label(i, data) or gone.label) for i in ids)
+    ]
 
 
 def give(

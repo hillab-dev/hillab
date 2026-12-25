@@ -308,7 +308,7 @@ select.input { min-width: 0; }
 .page-name { margin: 0; min-width: 0; }
 #admin-body h3 { margin: var(--space-2xl) 0 var(--space-sm); }
 .crumb + .page-name { margin-bottom: var(--space-md); }
-.title-row .aside { margin: 0 0 0 auto; }
+.title-row .aside { margin: 0 0 0 auto; max-width: 100%; }
 .title-row:has(.change) { align-items: flex-start; }
 .plate.person + .panel { margin-top: var(--space-lg); }
 .plate.person + p { margin-top: var(--space-md); }

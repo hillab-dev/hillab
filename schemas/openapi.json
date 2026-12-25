@@ -5598,7 +5598,7 @@
     },
     "/access/grants/{grant_id}": {
       "delete": {
-        "description": "Take a role away, from their next request. The last admin can't go while\n``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record\nstill happens: 503 ``not_recorded``. ``tokens``: if it takes away someone's last admin\nrole, the tokens they made that still work.\n\nA maintainer may take away viewer and developer in their projects (403 for any other\ngrant, or one that isn't there).",
+        "description": "Take a role away, from their next request. The last admin can't go while\n``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record\nstill happens: 503 ``not_recorded``. ``still``: a sentence for each other\ngrant of their own that names them there, by id or by login, and stays. ``tokens``: if\nit takes away someone's last admin role, the tokens they made that still work.\n\nA maintainer may take away viewer and developer in their projects (403 for any other\ngrant, or one that isn't there).",
         "operationId": "access_remove_access_grants__grant_id__delete",
         "parameters": [
           {
@@ -5864,7 +5864,7 @@
     },
     "/access/preview": {
       "post": {
-        "description": "What a grant would change, without making it: ``gains`` and ``loses``, a sentence\nfor each thing. For someone known here, their other roles count: they gain only what they\ncouldn't do already. ``replaces_all``: every grant it would replace, highest role first;\n``replaces``: the first of them, or null. ``still``: a sentence for each higher role they\nkeep there, from a team, a group or being an admin, which this grant doesn't lower.\n\nFor a maintainer, only the grants in that project that name the subject count, so\n``still`` is always empty: what else the person may do is not theirs to know.",
+        "description": "What a grant would change, without making it: ``gains`` and ``loses``, a sentence\nfor each thing. For someone known here, their other roles count: they gain only what they\ncouldn't do already. ``replaces_all``: every grant it would replace, highest role first;\n``replaces``: the first of them, or null. ``still``: a sentence for each higher role they\nkeep there, from a team, a group or being an admin, which this grant doesn't lower.\n``suspended``: they are now, so nothing here applies until they're restored.\n\nFor a maintainer, only the grants in that project that name the subject count: ``still``\nis always empty and ``suspended`` always null, since what else is so of the person is\nnot theirs to know.",
         "operationId": "access_preview_access_preview_post",
         "requestBody": {
           "content": {

@@ -124,7 +124,7 @@ def test_a_grant_works_from_the_next_request_and_so_does_taking_it_away(started,
 
     with audit.capture() as events:
         r = api.delete(f"/access/grants/{new['id']}", headers=ops)
-    assert r.json() == {"ok": True, "tokens": []} and [e["kind"] for e in events] == [
+    assert r.json() == {"ok": True, "still": [], "tokens": []} and [e["kind"] for e in events] == [
         "access.removed"
     ]
     assert b.get("/runs").status_code == 403

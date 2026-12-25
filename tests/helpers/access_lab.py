@@ -475,7 +475,7 @@ class AccessLab:
             for f in r["from"]
         ]
         return {
-            "suspended": now.suspension(new.subject) is not None,
+            "suspended": now.suspension(new.subject) is not None if self.is_admin() else None,
             "gains": sorted(has - had),
             "loses": sorted(had - has) if EVERYTHING not in has else [],
             "replaces": old[0].model_dump() if old else None,

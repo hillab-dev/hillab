@@ -108,7 +108,8 @@ hil agent disown bench1                       # unbind it (to move it to another
 ```
 
 Both commands work only over the Unix socket, never over the network, or directly on the home
-when no daemon runs. Both are audited (`agent.adopted`, `agent.disowned`).
+when no daemon runs. Both are audited (`agent.adopted`, `agent.disowned`). Disowning an agent
+closes its tunnel.
 
 ### When an agent's token expires or is revoked
 

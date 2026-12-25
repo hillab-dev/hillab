@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -509,10 +509,18 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             differ = ev.Differ()
             seq = 0
             quiet = 0.0
-            still = getattr(daemon.sessions, "still", None) if token.kind == "person" else None
+            still: Callable[[Principal], bool] | None = None
+            if token.kind == "person":
+                still = getattr(daemon.sessions, "still", None)
+            elif token.kind == "token":
+                from hillab.api.tokens import TokenRegistry
+
+                good = TokenRegistry(daemon.home.tokens).good
+                still = lambda p: good(p.id)  # noqa: E731
             yield "retry: 3000\n\n"
             while not daemon.stop_event.is_set() and not await request.is_disconnected():
-                # a person suspended, logged out or given other roles: reconnecting decides
+                # a person suspended, logged out or given other roles, a token revoked or
+                # expired: reconnecting decides
                 if still is not None and not await asyncio.to_thread(still, token):
                     return
                 changes = differ.changes(await asyncio.to_thread(snapshot), time.monotonic())
