@@ -404,19 +404,33 @@ class SessionTable:
             return "revoked"
         if row["expires_at"] <= t:
             return "expired"
-        cfg = next((p for p in self.auth.providers if p.name == row["provider"]), None)
-        if cfg is None:
+        if not any(p.name == row["provider"] for p in self.auth.providers):
             return "provider_removed"
-        from hillab.service.auth.oidc import allowed
-
         if access is None:
             access = self.access()
-        who = f"{row['provider']}:id/{row['subject']}"
-        if access.suspension(who) is not None:
+        if access.suspension(f"{row['provider']}:id/{row['subject']}") is not None:
             return "suspended"
-        if who in access.restored and row["created_at"] <= access.restored[who]:
+        since = access.restored.get(f"{row['provider']}:id/{row['subject']}")
+        if since is not None and row["created_at"] <= since:
             return "revoked"  # from before a suspension the CLI has lifted
-        if not access.is_admitted(who) and not allowed(
+        if not self.lets_in(row, access, pins=pins):
+            return "not_allowed"
+        # last: a stream goes on while its session is only idle (``still``)
+        if row["kind"] == "web" and t - row["last_seen_at"] > parse_duration(
+            self.auth.session.idle
+        ):
+            return "idle"
+        return None
+
+    def lets_in(self, row: dict[str, Any], access: AccessData, *, pins: Pins | None = None) -> bool:
+        """Does the provider's allow-list, or an accepted invitation, let this person in now, by
+        what a session's or a ``person`` row says of them? Suspensions aside."""
+        from hillab.service.auth.oidc import allowed
+
+        cfg = next((p for p in self.auth.providers if p.name == row["provider"]), None)
+        if cfg is None:
+            return False
+        return access.is_admitted(f"{row['provider']}:id/{row['subject']}") or allowed(
             cfg.allow,
             login=row["login"],
             groups=groups_of(row),
@@ -428,14 +442,7 @@ class SessionTable:
             home=getattr(self.daemon, "home", None),
             pins=pins,
             hosted_domain=row["hosted_domain"],
-        ):
-            return "not_allowed"
-        # last: a stream goes on while its session is only idle (``still``)
-        if row["kind"] == "web" and t - row["last_seen_at"] > parse_duration(
-            self.auth.session.idle
-        ):
-            return "idle"
-        return None
+        )
 
     def row_for(self, request: Any, bearer: str | None) -> dict[str, Any] | None:
         """The live session row behind a bearer or the cookie, refreshing ``last_seen_at``."""
@@ -468,9 +475,9 @@ class SessionTable:
         row = self.row_for(request, bearer)
         return self.principal(row) if row is not None else None
 
-    def principal(self, row: dict[str, Any]) -> Principal:
+    def principal(self, row: dict[str, Any], *, access: AccessData | None = None) -> Principal:
         """A session's person, with the scopes, labs, projects and roles ``roles.grants`` gives
-        them now."""
+        them now. ``access``: the access file, already read."""
         from hillab.principal import Principal
         from hillab.service.auth import roles
 
@@ -488,13 +495,28 @@ class SessionTable:
             projects=(),
         )
         # with the home, so names are pinned to the provider's ids (decision 0016, 4.2)
-        return roles.grants(p, self.daemon.config, home=self.daemon.home, access=self.access())
+        if access is None:
+            access = self.access()
+        return roles.grants(p, self.daemon.config, home=self.daemon.home, access=access)
+
+    def again(self, principal: Principal, access: AccessData) -> Principal:
+        """A request's caller with the rights they have now (``standing.again``)."""
+        from hillab.service.auth import standing
+
+        return standing.again(self, principal, access)
 
     def still(self, principal: Principal) -> bool:
         """May a stream opened by this person go on: their session is live, and their roles are
         what they were? Doesn't count as using the session."""
         from fastapi import HTTPException
 
+        if principal.token is not None:
+            from hillab.service.auth import standing
+
+            try:
+                return standing.still(self, principal)
+            except HTTPException:  # the access file can't be read
+                return False
         row = self.get(principal.session_id) if principal.session_id else None
         try:
             return (

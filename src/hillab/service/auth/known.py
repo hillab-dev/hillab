@@ -6,9 +6,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from hillab.policy import LEVELS
+from hillab.policy import DELEGATED, LEVELS, Forbidden
 from hillab.service.auth import roles
-from hillab.service.auth.access import AccessData, AccessError, Grant, put_grant
+from hillab.service.auth.access import AccessData, AccessError, Grant, put_grant, same_subject
 
 if TYPE_CHECKING:
     from hillab.home import Config
@@ -68,6 +68,11 @@ class Known:
         return label is not None and s.pin_key == label.lower()
 
 
+def same_grant(a: Grant, b: Grant) -> bool:
+    """Would one replace the other?"""
+    return a.place == b.place and same_subject(a.subject, b.subject)
+
+
 def works(data: AccessData, g: Grant, known: Known, config: Config) -> bool:
     """Can this grant let someone in: its provider is configured, and a login is one that has
     logged in here? A misspelled one may never."""
@@ -87,16 +92,26 @@ def others(data: AccessData, gone: Grant, known: Known) -> list[Grant]:
     ]
 
 
-def give(data: AccessData, new: Grant, known: Known) -> tuple[Grant, list[Grant]]:
+def give(
+    data: AccessData, new: Grant, known: Known, *, delegated: bool = False
+) -> tuple[Grant, list[Grant]]:
     """Put a grant in ``data``: the grant as stored, and those it replaces, highest role first.
 
     Someone known here is stored by their id, and the grant replaces every one in that place
     that names them, by id or by login: else a lower role would leave a higher one in force.
     Grants to groups and to ``"*"`` stay. A login that is several accounts here is refused
-    (AccessError ``ambiguous_person``)."""
+    (AccessError ``ambiguous_person``).
+
+    ``delegated``: a maintainer asks. Who is who then comes only from the grants in that project,
+    which they see anyway: whether a name became an id, a label or an error would otherwise tell
+    them who has logged in here. It never replaces a role they may not give (Forbidden)."""
     subject, label = new.subject, new.label
+    who = data
+    if delegated:
+        known = Known()
+        who = AccessData(grants=[g for g in data.grants if g.place == new.place])
     if subject != "*" and roles.parse_subject(subject).kind == "login":
-        ids = known.ids(subject, data)
+        ids = known.ids(subject, who)
         if len(ids) > 1:
             raise AccessError(
                 "ambiguous_person",
@@ -106,13 +121,18 @@ def give(data: AccessData, new: Grant, known: Known) -> tuple[Grant, list[Grant]
         subject = next(iter(ids), subject)
     person = subject if subject != "*" and roles.parse_subject(subject).kind == "id" else None
     if person is not None:
-        label = known.label(person, data) or label
+        label = known.label(person, who) or label
     new = new.model_copy(update={"subject": subject, "label": label})
     old = [
         g
         for g in data.grants
         if g.place == new.place and person is not None and known.names(g.subject, person, label)
     ]
+    above = [g for g in data.grants if g in old or same_grant(g, new)]
+    if delegated and any(g.role not in DELEGATED for g in above):
+        raise Forbidden(
+            f"{label or subject} is a maintainer of {new.project}: only an admin can change that"
+        )
     data.grants[:] = [g for g in data.grants if g not in old]
     if (same := put_grant(data, new)) is not None:
         old.append(same)

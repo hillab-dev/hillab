@@ -117,6 +117,7 @@ def hw(rec):
 
 def as_person(world, login: str) -> tuple[TestClient, dict[str, str]]:
     world.d.sessions = Sessions(person(login, world.cfg, ACCESS))
+    world.d.sessions.daemon = world.d
     return TestClient(create_app(world.d, tcp=True)), {"Authorization": "Bearer hlsess_x"}
 
 

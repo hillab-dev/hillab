@@ -17,6 +17,10 @@ A token may expire (``expires_at``): from then on it's refused, and stays listed
 revoked. ``created_by`` says who made it (decision 0043). A token made by another token never
 outlives it: it can't expire later, and revoking the first revokes it too.
 
+A person makes ``personal`` tokens for themselves (decision 0043, section 11): ``owner`` says whose.
+One may do what its owner may at the time of each request, within its scopes, labs and projects.
+The auth plug-in works that out; here such a token has no rights. It always expires.
+
 The coordinator and ``hil token`` both write the file, so each change is read, made and written
 under a file lock. Readers take none: the file is replaced whole.
 
@@ -51,6 +55,9 @@ SCOPES = ("read", "submit", "lab", "agent", "admin")
 PREFIX = "hlt_"  # recognizable in logs and secret scanners
 USED_EVERY_S = 60.0  # last_used_at is written at most this often for each token
 MAX_DAYS = 3650
+PERSONAL_DAYS = 90  # how long a personal token lasts unless its maker says
+PERSONAL_MAX_DAYS = 365
+MAX_PERSONAL = 50  # each person's: every request reads the file
 EXPIRES_SOON = timedelta(days=14)  # when token_warnings starts to say so
 
 
@@ -73,17 +80,25 @@ class TokenEntry(BaseModel):
     # both None for a token from before they were kept
     expires_at: str | None = None  # None: never
     created_by: CreatedBy | None = None
+    owner: CreatedBy | None = None  # a personal token's person
 
     def expiry(self) -> datetime | None:
         """When it expires, None: never. A date that can't be read has passed: never a token
         that lasts for ever by mistake."""
         if self.expires_at is None:
-            return None
+            # a personal token always expires: one that doesn't say when was edited by hand
+            return None if self.owner is None else datetime.min.replace(tzinfo=UTC)
         try:
             t = datetime.fromisoformat(self.expires_at)
         except ValueError:
             return datetime.min.replace(tzinfo=UTC)
         return t if t.tzinfo is not None else t.replace(tzinfo=UTC)
+
+    def is_owners(self, other: TokenEntry) -> bool:
+        """Is it a personal token of the same person as ``other``?"""
+        return (
+            self.owner is not None and other.owner is not None and self.owner.id == other.owner.id
+        )
 
     def expired(self) -> bool:
         t = self.expiry()
@@ -92,6 +107,10 @@ class TokenEntry(BaseModel):
     def view(self) -> dict[str, Any]:
         """What may be shown of it: everything but the hash."""
         return {**self.model_dump(exclude={"sha256"}), "expired": self.expired()}
+
+    def brief(self) -> dict[str, Any]:
+        """Enough to recognize it by, in a list of tokens to revoke."""
+        return self.model_dump(include={"id", "name", "last_used_at", "expires_at"})
 
 
 class TokenFile(BaseModel):
@@ -134,16 +153,20 @@ class TokenRegistry:
         projects: list[str] | None = None,
         expires_in: timedelta | None = None,
         by: Principal | None = None,
+        personal: bool = False,
         record: Callable[[TokenEntry], None] | None = None,
     ) -> tuple[TokenEntry, str]:
         """A new token and its secret. ``by``: who asks; for a token, ``policy.check_new_token``
         decides (Forbidden) from what the file says of it now. ``record`` writes the audit
-        event before the token is saved: if it raises, there is no token."""
+        event before the token is saved: if it raises, there is no token. ``personal``: for
+        ``by``, a person, to use as themselves."""
         bad = [s for s in scopes if s not in SCOPES]
         if bad or not scopes:
             raise ValueError(f"scopes must be some of {', '.join(SCOPES)} (got {scopes})")
         if "admin" in scopes and (labs is not None or projects is not None):
             raise ValueError("an admin token can't be restricted to labs or projects")
+        if personal:
+            _check_personal(scopes, expires_in, by)
         if expires_in is not None and not timedelta(0) < expires_in <= timedelta(days=MAX_DAYS):
             raise ValueError(f"a token must expire within {MAX_DAYS} days, or never")
         secret = PREFIX + secrets.token_urlsafe(32)
@@ -158,6 +181,7 @@ class TokenRegistry:
             projects=sorted(set(projects)) if projects is not None else None,
             expires_at=iso(now + expires_in) if expires_in is not None else None,
             created_by=CreatedBy(name=by.name, id=by.id) if by is not None else None,
+            owner=CreatedBy(name=by.name, id=by.id) if personal and by is not None else None,
         )
         with self._change() as data:
             if by is not None and by.kind == "token":
@@ -166,6 +190,11 @@ class TokenRegistry:
                 # as it is now: it may have been revoked since this request was let in
                 maker = next((t for t in data.tokens if f"token:{t.id}" == by.id), None)
                 policy.check_new_token(maker, entry)
+            if personal and sum(t.is_owners(entry) for t in data.tokens) >= MAX_PERSONAL:
+                raise ValueError(
+                    f"you have {MAX_PERSONAL} personal tokens, the most there can be: revoke one "
+                    "you don't use"
+                )
             if record is not None:
                 record(entry)
             data.tokens.append(entry)
@@ -174,22 +203,36 @@ class TokenRegistry:
     def list(self) -> list[TokenEntry]:
         return self._load().tokens
 
-    def revoke(self, ref: str, *, by_name: bool = True) -> list[TokenEntry]:
-        """Remove the token with this id (or, ``by_name``, every one with this name) and every
-        token it made, and theirs. Returns those removed, those asked for first."""
+    def would_revoke(self, ref: str, *, by_name: bool = True) -> list[TokenEntry]:
+        """What ``revoke`` would remove now. Changes nothing."""
+        return _named(self._load().tokens, ref, by_name)
+
+    def revoke(
+        self, ref: str, *, by_name: bool = True, owner: str | None = None
+    ) -> list[TokenEntry]:
+        """Remove the token with this id (or, ``by_name``, every one with this name, but nobody's
+        personal ones) and every token it made, and theirs. Returns those removed, those asked for
+        first. ``owner``: only a personal token of this person's."""
         with self._change() as data:
-            gone = [t for t in data.tokens if t.id == ref or (by_name and t.name == ref)]
-            ids = {t.id for t in gone}
-            for t in gone:  # grows as it goes: what each one made
-                for made in data.tokens:
-                    if (
-                        made.id not in ids
-                        and made.created_by is not None
-                        and made.created_by.id == f"token:{t.id}"
-                    ):
-                        ids.add(made.id)
-                        gone.append(made)
-            data.tokens = [t for t in data.tokens if t.id not in ids]
+            gone = _named(data.tokens, ref, by_name)
+            if owner is not None and not (gone and gone[0].owner and gone[0].owner.id == owner):
+                return []
+            _drop(data, gone)
+        return gone
+
+    def made_by(self, person_id: str) -> tuple[list[TokenEntry], list[TokenEntry]]:
+        """The tokens this person made, themselves or with a token they made: those that work
+        whatever becomes of the person, and their personal ones, which work only while they may
+        log in. Not the expired ones. Under the lock: one being made now is in it, or isn't made
+        (its maker is checked again there)."""
+        with self._change() as data:
+            return _made_by(data.tokens, person_id)
+
+    def revoke_made_by(self, person_id: str) -> list[TokenEntry]:
+        """Remove what ``made_by`` lists, and the person's expired tokens too."""
+        with self._change() as data:
+            gone = _with_made(data.tokens, _makers(data.tokens, person_id))
+            _drop(data, gone)
         return gone
 
     def find(self, secret: str) -> TokenEntry | None:
@@ -231,6 +274,57 @@ class TokenRegistry:
         return entry
 
 
+def _with_made(tokens: list[TokenEntry], first: list[TokenEntry]) -> list[TokenEntry]:
+    """``first``, then every token they made, and those made."""
+    out, ids = list(first), {t.id for t in first}
+    for t in out:  # grows as it goes: what each one made
+        for made in tokens:
+            if (
+                made.id not in ids
+                and made.created_by is not None
+                and made.created_by.id == f"token:{t.id}"
+            ):
+                ids.add(made.id)
+                out.append(made)
+    return out
+
+
+def _named(tokens: list[TokenEntry], ref: str, by_name: bool) -> list[TokenEntry]:
+    # by name, not people's own tokens: anyone may name theirs after another
+    return _with_made(
+        tokens,
+        [t for t in tokens if t.id == ref or (by_name and t.name == ref and t.owner is None)],
+    )
+
+
+def _makers(tokens: list[TokenEntry], person_id: str) -> list[TokenEntry]:
+    return [t for t in tokens if t.created_by is not None and t.created_by.id == person_id]
+
+
+def _made_by(tokens: list[TokenEntry], person_id: str) -> tuple[list[TokenEntry], list[TokenEntry]]:
+    live = [t for t in _with_made(tokens, _makers(tokens, person_id)) if not t.expired()]
+    return [t for t in live if t.owner is None], [t for t in live if t.owner is not None]
+
+
+def _drop(data: TokenFile, gone: list[TokenEntry]) -> None:
+    ids = {t.id for t in gone}
+    data.tokens = [t for t in data.tokens if t.id not in ids]
+
+
+def _check_personal(scopes: list[str], expires_in: timedelta | None, by: Principal | None) -> None:
+    from hillab.policy import PERSONAL_SCOPES
+
+    if by is None or by.kind != "person" or by.token is not None:
+        raise ValueError("only a person who logged in can make a personal token")
+    if more := sorted(set(scopes) - PERSONAL_SCOPES):
+        raise ValueError(
+            f"a personal token can't have scope {more[0]!r}, only "
+            f"{', '.join(s for s in SCOPES if s in PERSONAL_SCOPES)}"
+        )
+    if expires_in is None or expires_in > timedelta(days=PERSONAL_MAX_DAYS):
+        raise ValueError(f"a personal token must expire within {PERSONAL_MAX_DAYS} days")
+
+
 def _used_lately(entry: TokenEntry) -> bool:
     if entry.last_used_at is None:
         return False
@@ -255,7 +349,12 @@ def audit_created(entry: TokenEntry, who: Principal) -> None:
         labs=entry.labs,
         projects=entry.projects,
         expires_at=entry.expires_at,
+        **_whose(entry),
     )
+
+
+def _whose(entry: TokenEntry) -> dict[str, Any]:
+    return {"owner": entry.owner.id} if entry.owner is not None else {}
 
 
 def audit_revoked(gone: list[TokenEntry], who: Principal) -> AuditUnavailable | None:
@@ -267,9 +366,9 @@ def audit_revoked(gone: list[TokenEntry], who: Principal) -> AuditUnavailable | 
     why = None
     for t in gone:
         # one that went because the token that made it did
-        made_by: dict[str, Any] = {}
+        made_by = _whose(t)
         if t.created_by is not None and t.created_by.id in {f"token:{g.id}" for g in gone}:
-            made_by = {"made_by": t.created_by.id}
+            made_by["made_by"] = t.created_by.id
         try:
             audit.emit(
                 "token.revoked",
@@ -319,6 +418,8 @@ def token_warnings(config: Any, tokens: Path) -> list[str]:
     labs = {lab.id for lab in config.labs}
     out: list[str] = []
     for t in entries:
+        if t.owner is not None:
+            continue  # its owner's to look after, not the operator's
         for p in t.projects or []:
             if p not in projects:
                 out.append(f"token {t.name!r} names project {p!r}, which no repo is")

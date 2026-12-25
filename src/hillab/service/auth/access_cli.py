@@ -8,7 +8,6 @@ taking access away goes ahead, and the command says it isn't recorded and exits 
 
 from __future__ import annotations
 
-import os
 import sys
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
@@ -38,6 +37,7 @@ from hillab.service.auth.access import (
 from hillab.service.auth.known import Known, give, others, works
 
 if TYPE_CHECKING:
+    from hillab.api.tokens import TokenEntry
     from hillab.home import Config
 
 access_app = typer.Typer(
@@ -80,24 +80,8 @@ def _open(home: Path | None) -> tuple[Home, Config, AccessFile]:
 def _not_as_root(h: Home) -> None:
     """Root would leave files the daemon's own user can't read, and the daemon would then
     refuse everyone."""
-    if not hasattr(os, "geteuid") or os.geteuid() != 0:
-        return
-    try:
-        uid = h.store_id_file.stat().st_uid  # the daemon made it
-    except OSError:
-        return
-    if uid != 0:
-        import pwd
-
-        try:
-            name = pwd.getpwuid(uid).pw_name
-        except KeyError:
-            name = f"#{uid}"
-        _fail(
-            f"{h.root} belongs to user {name}, who couldn't read the files root writes. "
-            f"Run this as that user: sudo -u {name} ...",
-            2,
-        )
+    if why := h.not_as_root():
+        _fail(why, 2)
 
 
 def _config_admins(config: Config) -> bool:
@@ -152,6 +136,20 @@ def _change(h: Home, config: Config, f: AccessFile) -> Iterator[AccessData]:
         _fail(f"nothing was changed: {e}")
 
 
+@contextmanager
+def _trying(h: Home, config: Config, f: AccessFile) -> Iterator[AccessData]:
+    """As ``_change``, on a copy that isn't written: for a dry run."""
+    data = _read(f).model_copy(deep=True)
+    lets_in = _works(h, config)
+    had = access.admins_there(data, lets_in)
+    try:
+        yield data
+        if not _config_admins(config):
+            access.check_admin_left(had, data, lets_in)
+    except AccessError as e:
+        _fail(str(e))
+
+
 def _audit(kind: str, subject: tuple[str, str] | None, **details: Any) -> None:
     from hillab import audit
     from hillab.principal import local
@@ -201,6 +199,47 @@ def _removed(g: Grant, via: str = "manual") -> Callable[[], None]:
         label=g.label,
         via=via,
     )
+
+
+def _taken_with_tokens(h: Home, events: list[Callable[[], None]], tokens: list[TokenEntry]) -> None:
+    """``_taken``, and ``token.revoked`` for each token revoked with it."""
+    from hillab.api.tokens import audit_revoked
+    from hillab.principal import local
+
+    def revoked() -> None:
+        if (why := audit_revoked(tokens, local())) is not None:
+            raise why
+
+    _taken(h, [*events, revoked])
+
+
+# ------------------------------------------------------------------ tokens
+def _token_lines(tokens: Iterable[TokenEntry]) -> list[str]:
+    return [
+        f"  {t.id}  {_esc(t.name)}  "
+        + (f"used {t.last_used_at}" if t.last_used_at else "never used")
+        for t in tokens
+    ]
+
+
+def _left_by_admins(
+    h: Home, config: Config, people: People, was: AccessData, now: AccessData
+) -> None:
+    """Say which tokens still work of anyone who was an admin with ``was`` and isn't with
+    ``now``."""
+    from hillab.api.tokens import TokenRegistry
+    from hillab.service.auth.people import left_by_admins
+
+    try:
+        left = left_by_admins(TokenRegistry(h.tokens), people.rows, config, h, was, now)
+    except (OSError, ValueError):
+        typer.echo(f"{h.tokens} can't be read: tokens they made may still work", err=True)
+        return
+    if left:
+        typer.echo("Tokens made by someone who loses admin, which still work:")
+        for line in _token_lines(left):
+            typer.echo(line)
+        typer.echo("Revoke one with: hil token revoke <id>")
 
 
 # ------------------------------------------------------------------ people
@@ -487,6 +526,7 @@ def revoke(
     h, config, f = _open(home)
     people = People.of(h)
     with _change(h, config, f) as data:
+        was = AccessData(grants=list(data.grants))
         by_id = data.grant(who)
         if by_id is not None:
             found = [by_id]
@@ -511,6 +551,7 @@ def revoke(
             _fail(f"{who} has more than one role: give an id, --project or --lab", 2)
         for g in found:
             take_grant(data, g.id)
+        now = AccessData(grants=list(data.grants))
         left = [x for g in found for x in others(data, g, people)]
     for g in found:
         where = "" if g.role == "admin" else f" in {transfer.place_text(g.place)}"
@@ -518,6 +559,8 @@ def revoke(
     for g in {g.id: g for g in left}.values():
         where = "" if g.role == "admin" else f" in {transfer.place_text(g.place)}"
         typer.echo(f"They are still {g.role}{where}, through {g.id} ({_esc(g.subject)})")
+    if any(g.role == "admin" for g in found):
+        _left_by_admins(h, config, people, was, now)
     _taken(h, [_removed(g) for g in found])
 
 
@@ -531,17 +574,25 @@ def _ids_for(who: str, data: AccessData, people: People) -> set[str]:
 def suspend(
     person: Annotated[str, typer.Argument(help="github:id/583231, or github:alice.")],
     reason: Annotated[str | None, typer.Option("--reason", help="Shown to admins.")] = None,
+    revoke_tokens: Annotated[
+        bool, typer.Option("--revoke-tokens", help="Also revoke every token they made.")
+    ] = False,
+    dry_run: DryRunOpt = False,
     home: HomeOpt = None,
 ) -> None:
     """Refuse a person's login and every request, whatever roles they have.
 
-    Their roles stay, and give nothing until you restore them."""
+    Their roles stay, and give nothing until you restore them. Tokens they made for machines keep
+    working, unless you add --revoke-tokens: the command lists them. Their personal tokens stop, and
+    work again if you restore them."""
+    from hillab.api.tokens import TokenRegistry
     from hillab.principal import local
 
     h, config, f = _open(home)
     people = People.of(h)
+    store = TokenRegistry(h.tokens)
     me = local()
-    with _change(h, config, f) as data:
+    with _trying(h, config, f) if dry_run else _change(h, config, f) as data:
         pid = _person(person, data, people, config)
         label = people.label(pid, data)
         already = data.suspension(pid)
@@ -557,15 +608,50 @@ def suspend(
                 )
             )
     if already is not None:
-        typer.echo(f"{_who(pid, label)} is already suspended. Nothing changed.")
-        return
-    typer.echo(f"suspended {_who(pid, label)}: they can't log in, and their sessions are refused")
-    if label is None:
+        typer.echo(f"{_who(pid, label)} is already suspended.")
+    elif dry_run:
+        typer.echo(f"would suspend {_who(pid, label)}")
+    else:
+        typer.echo(
+            f"suspended {_who(pid, label)}: they can't log in, and their sessions are refused"
+        )
+    gone: list[TokenEntry] = []
+    unreadable = False
+    try:
+        if revoke_tokens and not dry_run:
+            gone = store.revoke_made_by(pid)
+        left, paused = store.made_by(pid)
+    except (OSError, ValueError):
+        left, paused, unreadable = [], [], True
+    if gone:
+        typer.echo("Revoked the tokens they made:")
+    elif left:
+        typer.echo(
+            "Would revoke these tokens they made:"
+            if revoke_tokens
+            else "These tokens they made still work. To revoke them all, run this again with "
+            "--revoke-tokens:"
+            if not dry_run
+            else "These tokens they made would still work, without --revoke-tokens:"
+        )
+    for line in _token_lines(gone or left):
+        typer.echo(line)
+    if paused:
+        does = "would be revoked too" if revoke_tokens else "work again if you restore them"
+        typer.echo(f"Their {len(paused)} personal token(s) {does}.")
+    if already is None and label is None:
         typer.echo("This home has no record of that id logging in: check that it's the right one.")
-    _taken(
-        h,
-        [lambda: _audit("access.suspended", ("person", pid), person=label or pid, reason=reason)],
-    )
+    if not dry_run:
+        events: list[Callable[[], None]] = []
+        if already is None:
+            events.append(
+                lambda: _audit(
+                    "access.suspended", ("person", pid), person=label or pid, reason=reason
+                )
+            )
+        _taken_with_tokens(h, events, gone)
+    if unreadable:
+        _fail(f"{h.tokens} can't be read: tokens they made may still work")
 
 
 @access_app.command("restore")
@@ -731,11 +817,16 @@ def apply(
         typer.echo(f"+ {_entry_text(e)}")
     counts = f"{len(diff.add)} to add, {len(diff.change)} to change, {len(diff.remove)} to remove"
     typer.echo(counts)
+    people = People.of(h)
+    if any(g.role == "admin" for g in [*diff.remove, *(g for g, _ in diff.change)]):
+        was = _read(f)
+        then = was.model_copy(deep=True)
+        _write(then, diff, people, "apply")
+        _left_by_admins(h, config, people, was, then)
     if dry_run:
         return
     if not yes and not typer.confirm("Make these changes?"):
         _fail("Nothing changed.")
-    people = People.of(h)
     with _change(h, config, f) as data:
         if transfer.plan_apply(data, wanted, config) != diff:
             _fail("nothing was changed: someone else changed the grants meanwhile. Run it again")

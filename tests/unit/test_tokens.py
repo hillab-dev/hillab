@@ -253,7 +253,8 @@ def test_routes_make_list_and_revoke(client, store):
     assert client.delete("/tokens/ci", headers=_h(secret)).status_code == 404
     with audit.capture() as events:
         r = client.delete(f"/tokens/{made['id']}", headers=_h(secret))
-    assert (r.status_code, r.json()) == (200, {"ok": True, "also_revoked": []})
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "dry_run": False, "also": [], "also_revoked": []}
     assert [e["kind"] for e in events] == ["token.revoked"]
     assert client.delete(f"/tokens/{made['id']}", headers=_h(secret)).json()["code"] == "no_token"
 

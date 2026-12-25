@@ -130,9 +130,12 @@ def _row(e: dict[str, Any]) -> tuple[str, str, str, str, str, str]:
         f"{k}={v if isinstance(v, str) else json.dumps(v, separators=(',', ':'))}"
         for k, v in details.items()
     )
+    who = str(actor.get("name") or actor.get("id"))
+    if with_token := actor.get("with_token"):
+        who += f" (token {with_token.get('name')})"
     return (
         esc(str(e.get("at", ""))[:19].replace("T", " ")),
-        esc(actor.get("name") or actor.get("id")),
+        esc(who),
         esc(e.get("kind")),
         esc(sub),
         esc(e.get("outcome")),

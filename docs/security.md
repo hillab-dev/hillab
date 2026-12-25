@@ -201,11 +201,20 @@ An invitation link lets one person past the allow-list, so treat it like a passw
 Its secret is 32 random bytes. It comes after the `#` in the link, which browsers don't send, so it
 stays out of the logs of the coordinator and of any proxy. The page's own script posts it to the
 coordinator, which keeps only a hash. The coordinator checks the invitation again at the moment it's
-accepted, so two people with the same link can't both get in. Making, cancelling and accepting an
+accepted, so two people with the same link can't both get in. It also checks that whoever made it
+could still give that role. Making, cancelling and accepting an
 invitation are in the audit log.
 
 A person or token that may lease stations in a lab can also heartbeat or end another holder's
 lease there.
+
+A project's maintainers can give and take away viewer and developer there, and nothing else
+([what a maintainer can manage](identity.md#what-a-maintainer-can-manage)).
+
+A [personal token](identity.md#personal-tokens) has its owner's current roles at most and can't do
+anything that needs a recent login, so someone who steals one can't use it to make more tokens or
+give themselves access. It always expires, and stops when its owner is suspended or hasn't logged in
+for 30 days. Teams and groups are known only as of the owner's last login.
 
 ### Secrets
 

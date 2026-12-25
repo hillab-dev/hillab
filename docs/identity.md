@@ -244,7 +244,8 @@ If the allow-list already lets someone in, the invitation gives them only the ro
 access when they leave your org. Someone it doesn't let in can log in until you take away the last
 role of their own.
 
-Only an admin with a fresh login, or a token with the `admin` scope, can make one:
+Admins can make one for any role but `admin`, and so can a token with the `admin` scope. A
+project's maintainers can invite viewers and developers to it. People need a fresh login for this:
 
 ```console
 $ curl -X POST https://ci.example.com/access/invites \
@@ -253,8 +254,8 @@ $ curl -X POST https://ci.example.com/access/invites \
 ```
 
 Use `lab` instead of `project` for `lab-admin`. The answer's `url` is the link. It's shown once,
-because the coordinator keeps only a hash of its secret. The `note` is for admins: the invited
-person doesn't see it.
+because the coordinator keeps only a hash of its secret. The `note` is for whoever
+manages access there: the invited person doesn't see it.
 
 The link opens a page that says who invites them, to what and with which role. They log in there, or
 accept with the account they're already logged in with. The page needs JavaScript.
@@ -263,16 +264,19 @@ accept with the account they're already logged in with. The page needs JavaScrip
   immutable id.
 - Anyone who has the link can use it, so send it privately.
 - An invitation can't give `admin`, and it never lowers a role someone already has.
-- A suspended person can't accept one, and invitations made by someone who is suspended don't work.
+- A suspended person can't accept one.
+- A link works only while whoever made it could still give that role. It stops if they're suspended,
+  lose the role that let them, or may no longer log in, or if the token that made it is revoked or
+  expires. If they get the role back in time, it works again.
+- Someone from outside your org who comes in by a maintainer's invitation sees nothing of other
+  projects, even those where [everyone has a role](#roles). An admin can give them more, by a grant
+  or an invitation.
 - If the login fails, or the coordinator can't write the audit log, nothing changes and the link
   still works.
 
-`GET /access/invites` lists the open ones and `DELETE /access/invites/<id>` cancels one. A cancelled
-link stops working at once, even for someone who is logging in with it.
-
-Someone who accepted an invitation can keep logging in after you take their role away, but can't see
-or do anything without one. To keep them out, [suspend
-them](#suspend-someone).
+`GET /access/invites` lists the open ones, and says which no longer work and why. `DELETE
+/access/invites/<id>` cancels one. A cancelled link stops working at once, even for someone who is
+logging in with it. Maintainers see and cancel only the invitations they could make themselves.
 
 ## Roles
 
@@ -296,7 +300,9 @@ like the Unix socket.
 | See secrets' names and bindings | – | yes | yes | – |
 | Set or remove a secret | – | – | yes | – |
 | Read the audit log | – | – | its project's events | its lab's events |
-| Manage people's access, tokens and others' sessions, shut down | admins only | | | |
+| Make personal tokens for yourself | yes | yes | yes | yes |
+| Give, change and take away viewer and developer, and invite to them | – | – | yes | – |
+| Manage everyone's access, tokens and sessions, shut down | admins only | | | |
 
 ### Giving people roles
 
@@ -380,6 +386,17 @@ audit log gets `auth.pin_mismatch`. A rename can lose someone access, but never 
 
 To fix a wrong pin, remove its line from the file. An `id/` subject needs no pin.
 
+### What a maintainer can manage
+
+A maintainer gives and takes away `viewer` and `developer` in their own projects, for a person, a
+team or everyone. They can't make or remove a maintainer, change a lab's admins or suspend anyone,
+and they see only their own projects' grants.
+
+They also can't find out who else has logged in. A login they type is stored as typed, unless the
+project already has a grant for that person, and the coordinator doesn't say whether it knows the
+name. Their role is checked again at the moment of the change, so one they've just lost no longer
+counts.
+
 ### Suspend someone
 
 Suspending a person ends their sessions and refuses their logins and requests, whatever roles they
@@ -390,8 +407,21 @@ An admin named in `auth.admins` can't be suspended: take them out of `config.yam
 coordinator first. If `auth.admins` is empty, the last admin can't be suspended or removed. An admin
 role given to a login nobody has used here, or at a provider that isn't configured, doesn't count.
 
-A suspension covers logins. Tokens the person created keep working until you revoke them, and so
-does a station they hold on a lease until the lease ends.
+Their [personal tokens](#personal-tokens) stop too, and work again if you restore them. Tokens they
+made for machines, and tokens made with those, keep working until you revoke them. Suspending
+someone lists the ones that still work, with when each was last used. To revoke them all at the same
+time:
+
+```console
+$ hil access suspend github:alice --dry-run          # what it would do
+$ hil access suspend github:alice --revoke-tokens
+```
+
+You can run it again with `--revoke-tokens` on someone already suspended. Over the API,
+`POST /access/people/{person}/suspend` takes `dry_run` and `revoke_tokens`. Taking away someone's
+last admin role lists the tokens they made in the same way.
+
+A station they hold on a lease stays theirs until the lease ends.
 
 ### If the audit log or the access file fails
 
@@ -421,6 +451,42 @@ $ hil session revoke s_01JF... --url https://ci.example.com
 
 Logins, failed logins, logouts, device approvals and revocations go to the audit log. No
 session, code or state ever does.
+
+## Personal tokens
+
+A personal token lets your own scripts call the API as you. Unlike the tokens an admin makes with
+`hil token create` on the coordinator, it can never do more than you can: every request is checked
+against the roles you have at that moment, and against the token's own scopes, labs and projects.
+
+```console
+$ hil login --url https://ci.example.com
+$ hil token create laptop --scope read --scope submit --url https://ci.example.com
+$ hil token list --url https://ci.example.com
+$ hil token revoke <id> --url https://ci.example.com
+```
+
+Anyone with a role and a fresh login can make them, up to 50 each. The secret is shown once. Send it
+as `Authorization: Bearer <token>`, or put it in `HILLAB_TOKEN` for the CLI.
+
+- Its scopes are `read`, `submit` and `lab`.
+- It always expires: after 90 days unless you say otherwise with `--expires`, and 365 at most.
+- `--project` and `--lab` limit it further. Limited to projects, it doesn't act as a lab's admin
+  unless you list that lab too. Limited to labs, it can't act for a project unless you list one.
+- It can't approve commits, override runs, read the audit log, or manage secrets, access, tokens or
+  sessions. Those need you to log in.
+- An admin's personal token isn't an admin. It acts as a maintainer of every project and a lab-admin
+  of every lab, so it can't open the whole report at `/report`.
+
+It stops working while you're suspended, have no role or may no longer log in, and when you haven't
+logged in for 30 days (`auth.personal_token_login_days`). The 401 says which. Unless it has expired
+or been revoked, it works again once that's put right.
+
+The coordinator learns your teams and groups only when you log in. If you leave a team that gave you
+a role, your personal tokens keep that role until your next login, or until those 30 days are up. To
+stop someone at once, suspend them.
+
+Audit events from a personal token name you and the token. Admins see everyone's in `GET /tokens`
+and can revoke them.
 
 ## Who has logged in
 

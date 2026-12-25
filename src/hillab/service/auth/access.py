@@ -84,12 +84,14 @@ class Suspension(BaseModel):
 
 
 class Admission(BaseModel):
-    """Someone an invitation lets past the provider's allow-list."""
+    """Someone an invitation lets past the provider's allow-list. ``project``: the invitation was
+    a maintainer's, so ``"*"`` (everyone who may log in) means them in that project only."""
 
     model_config = ConfigDict(extra="forbid")
     person_id: str
     label: str
     invite: str
+    project: str | None = None
     at: str = Field(default_factory=iso)
 
 
@@ -126,6 +128,12 @@ class AccessData(BaseModel):
 
     def is_admitted(self, person_id: str) -> bool:
         return any(a.person_id == person_id for a in self.admitted)
+
+    def guest_in(self, person_id: str) -> frozenset[str] | None:
+        """The projects whose maintainers let this person in, if nobody else did (None: they
+        aren't a guest)."""
+        by = [a.project for a in self.admitted if a.person_id == person_id]
+        return frozenset(p for p in by if p is not None) if by and None not in by else None
 
     def grant(self, grant_id: str) -> Grant | None:
         return next((g for g in self.grants if g.id == grant_id), None)
@@ -178,16 +186,13 @@ class AccessFile:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             with file_lock(self.path.with_suffix(".lock")):
                 data = self._load()
-                had = has_admin(data), has_admin(data, works)
+                had = admins_there(data, works)
                 people = {g.subject for g in data.grants}
                 yield data
                 _forget_admissions(data, people)
                 AccessData.model_validate(data.model_dump())  # what's written can be read
-                has = has_admin(data), has_admin(data, works)
-                if not config_admins and any(a and not b for a, b in zip(had, has, strict=True)):
-                    raise AccessError(
-                        "last_admin", "that would leave no admin: make someone else an admin first"
-                    )
+                if not config_admins:
+                    check_admin_left(had, data, works)
                 atomic_write_text(self.path, data.model_dump_json(indent=2) + "\n")
                 self.path.chmod(0o600)
                 self._cache = None
@@ -229,6 +234,22 @@ def has_admin(data: AccessData, works: Callable[[AccessData, Grant], bool] | Non
         and (works is None or works(data, g))
         for g in data.grants
     )
+
+
+Works = Callable[[AccessData, Grant], bool]
+
+
+def admins_there(data: AccessData, works: Works | None) -> tuple[bool, bool]:
+    """Is there an admin, and is there one whose grant can let them in?"""
+    return has_admin(data), has_admin(data, works)
+
+
+def check_admin_left(had: tuple[bool, bool], data: AccessData, works: Works | None) -> None:
+    """Refuse a change that takes away the last admin; ``had``: ``admins_there`` before it."""
+    if any(a and not b for a, b in zip(had, admins_there(data, works), strict=True)):
+        raise AccessError(
+            "last_admin", "that would leave no admin: make someone else an admin first"
+        )
 
 
 def subject_key(text: str) -> str:

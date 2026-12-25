@@ -131,6 +131,12 @@
           "title": "People Keep Days",
           "type": "integer"
         },
+        "personal_token_login_days": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Personal Token Login Days",
+          "type": "integer"
+        },
         "providers": {
           "items": {
             "$ref": "#/$defs/ProviderConfig"

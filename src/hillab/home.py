@@ -381,6 +381,8 @@ class AuthConfig(BaseModel):
     fresh: str = "1h"  # sensitive actions need a login at least this recent
     # a person is forgotten this long after their last login; 0: never
     people_keep_days: int = Field(default=400, ge=0)
+    # a personal token stops working this long after its owner's last login
+    personal_token_login_days: int = Field(default=30, ge=1)
 
 
 class SecretConfig(BaseModel):
@@ -693,6 +695,28 @@ class Home:
                 with os.fdopen(fd, "w") as f:
                     f.write(f"{ULID()}\n")
         return path.read_text(encoding="utf-8").strip()
+
+    def not_as_root(self) -> str | None:
+        """Why this process mustn't write here (None: it may): root would leave files the daemon's
+        own user can't read, and the daemon would then refuse everyone."""
+        if not hasattr(os, "geteuid") or os.geteuid() != 0:
+            return None
+        try:
+            uid = self.store_id_file.stat().st_uid  # the daemon made it
+        except OSError:
+            return None
+        if uid == 0:
+            return None
+        import pwd
+
+        try:
+            name = pwd.getpwuid(uid).pw_name
+        except KeyError:
+            name = f"#{uid}"
+        return (
+            f"{self.root} belongs to user {name}, who couldn't read the files root writes. "
+            f"Run this as that user: sudo -u {name} ..."
+        )
 
     @property
     def store_id_file(self) -> Path:

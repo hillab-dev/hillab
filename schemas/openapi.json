@@ -2662,7 +2662,7 @@
       },
       "InviteIn": {
         "additionalProperties": false,
-        "description": "A role for whoever accepts: ``project`` with viewer, developer and maintainer, ``lab``\nwith lab-admin. ``note``, for admins only: who it's for.",
+        "description": "A role for whoever accepts: ``project`` with viewer, developer and maintainer, ``lab``\nwith lab-admin. ``note``: who it's for, for the people who may cancel it, never\nthe invited person.",
         "properties": {
           "lab": {
             "anyOf": [
@@ -4678,6 +4678,12 @@
       "SuspendIn": {
         "additionalProperties": false,
         "properties": {
+          "dry_run": {
+            "default": false,
+            "description": "Say what it would do, and change nothing",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
           "reason": {
             "anyOf": [
               {
@@ -4689,6 +4695,12 @@
               }
             ],
             "title": "Reason"
+          },
+          "revoke_tokens": {
+            "default": false,
+            "description": "Also revoke every token they made",
+            "title": "Revoke Tokens",
+            "type": "boolean"
           }
         },
         "title": "SuspendIn",
@@ -5008,6 +5020,48 @@
         "title": "TimelineOut",
         "type": "object"
       },
+      "TokenBrief": {
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "last_used_at",
+          "expires_at"
+        ],
+        "title": "TokenBrief",
+        "type": "object"
+      },
       "TokenCreate": {
         "additionalProperties": false,
         "properties": {
@@ -5144,6 +5198,17 @@
             "title": "Name",
             "type": "string"
           },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CreatedBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A personal token's person: it may do what they may, within its limits"
+          },
           "projects": {
             "anyOf": [
               {
@@ -5179,6 +5244,7 @@
           "projects",
           "created_at",
           "created_by",
+          "owner",
           "expires_at",
           "last_used_at",
           "expired",
@@ -5254,6 +5320,17 @@
             "title": "Name",
             "type": "string"
           },
+          "owner": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CreatedBy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A personal token's person: it may do what they may, within its limits"
+          },
           "projects": {
             "anyOf": [
               {
@@ -5284,6 +5361,7 @@
           "projects",
           "created_at",
           "created_by",
+          "owner",
           "expires_at",
           "last_used_at",
           "expired"
@@ -5293,6 +5371,14 @@
       },
       "TokenRevoked": {
         "properties": {
+          "also": {
+            "description": "The tokens it had made, revoked with it",
+            "items": {
+              "$ref": "#/components/schemas/TokenBrief"
+            },
+            "title": "Also",
+            "type": "array"
+          },
           "also_revoked": {
             "description": "Ids of the tokens it had made, revoked with it",
             "items": {
@@ -5301,6 +5387,12 @@
             "title": "Also Revoked",
             "type": "array"
           },
+          "dry_run": {
+            "default": false,
+            "description": "Nothing was revoked: this is what would be",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
           "ok": {
             "default": true,
             "title": "Ok",
@@ -5308,6 +5400,7 @@
           }
         },
         "required": [
+          "also",
           "also_revoked"
         ],
         "title": "TokenRevoked",
@@ -5439,7 +5532,7 @@
   "paths": {
     "/access": {
       "get": {
-        "description": "Every grant, and what one can be for: ``projects``, ``labs``, and the ``groups``\n(teams, orgs and groups) people had at their last login. A grant's ``known`` is false\nwhen config no longer has its project or lab: it gives nothing. ``config_admins`` are\nthe admins ``auth.admins`` names, who can be changed only there.",
+        "description": "Every grant, and what one can be for: ``projects``, ``labs``, and the ``groups``\n(teams, orgs and groups) people had at their last login. A grant's ``known`` is false\nwhen config no longer has its project or lab: it gives nothing. ``config_admins`` are\nthe admins ``auth.admins`` names, who can be changed only there. ``roles``: those the\ncaller may give and take away; a grant's ``changeable``, whether it's one of them.\n\nA maintainer (``all`` is false) gets the projects they maintain, with their grants;\n``groups`` are then those with a grant there, and ``labs`` and ``config_admins`` are\nempty.",
         "operationId": "access_get_access_get",
         "responses": {
           "200": {
@@ -5456,13 +5549,13 @@
           }
         },
         "summary": "Access Get",
-        "x-hillab-action": "access.manage",
+        "x-hillab-action": "access.project",
         "x-hillab-scope": "admin"
       }
     },
     "/access/grants": {
       "post": {
-        "description": "Give a role, in place of every one that names the same person there, by id or by\nlogin. Someone known here is stored by their id. Roles from their teams and groups stay.\nIt applies from their next request. If the audit log can't record it, nothing changes\n(503).",
+        "description": "Give a role, in place of every one that names the same person there, by id or by\nlogin. Someone known here is stored by their id. Roles from their teams and groups stay.\nIt applies from their next request. If the audit log can't record it, nothing changes\n(503).\n\nA maintainer may make viewers and developers of their projects, and gets 403 for anything\nelse, a grant that would replace a maintainer's included. The subject is then stored as\ngiven, unless a grant in that project already has their id.",
         "operationId": "access_grant_access_grants_post",
         "requestBody": {
           "content": {
@@ -5499,13 +5592,13 @@
           }
         },
         "summary": "Access Grant",
-        "x-hillab-action": "access.manage",
+        "x-hillab-action": "access.project",
         "x-hillab-scope": "admin"
       }
     },
     "/access/grants/{grant_id}": {
       "delete": {
-        "description": "Take a role away, from their next request. The last admin can't go while\n``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record\nstill happens: 503 ``not_recorded``. ``still``: a sentence for each other grant of\ntheir own that names them there, by id or by login, and stays.",
+        "description": "Take a role away, from their next request. The last admin can't go while\n``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record\nstill happens: 503 ``not_recorded``. ``still``: a sentence for each other\ngrant of their own that names them there, by id or by login, and stays. ``tokens``: if\nit takes away someone's last admin role, the tokens they made that still work.\n\nA maintainer may take away viewer and developer in their projects (403 for any other\ngrant, or one that isn't there).",
         "operationId": "access_remove_access_grants__grant_id__delete",
         "parameters": [
           {
@@ -5515,6 +5608,18 @@
             "schema": {
               "title": "Grant Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Say what it would do, and change nothing",
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Say what it would do, and change nothing",
+              "title": "Dry Run",
+              "type": "boolean"
             }
           }
         ],
@@ -5541,13 +5646,13 @@
           }
         },
         "summary": "Access Remove",
-        "x-hillab-action": "access.manage",
+        "x-hillab-action": "access.project",
         "x-hillab-scope": "admin"
       }
     },
     "/access/invites": {
       "get": {
-        "description": "The open invitations, newest first: never their links, which are shown only once.",
+        "description": "The open invitations, newest first: never their links, which are shown only once. A\nmaintainer gets those for viewers and developers of their projects. ``works`` is false\nfor one whose link is refused now, because whoever made it could no longer give that\nrole; ``problem`` says why. It works again if they can again.",
         "operationId": "invites_list_access_invites_get",
         "responses": {
           "200": {
@@ -5567,11 +5672,11 @@
           }
         },
         "summary": "Invites List",
-        "x-hillab-action": "access.manage",
+        "x-hillab-action": "access.project",
         "x-hillab-scope": "admin"
       },
       "post": {
-        "description": "Make a link that gives one role to whoever accepts it first, within 7 days, even if\nthe provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.\nIf the audit log can't record it, none is made (503).",
+        "description": "Make a link that gives one role to whoever accepts it first, within 7 days, even if\nthe provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.\nIf the audit log can't record it, none is made (503). A maintainer may invite viewers and\ndevelopers to their projects (403 for anything else); in other projects, someone the\nallow-list refuses who comes in that way doesn't count as \"everyone who may log in\".",
         "operationId": "invites_create_access_invites_post",
         "requestBody": {
           "content": {
@@ -5608,13 +5713,13 @@
           }
         },
         "summary": "Invites Create",
-        "x-hillab-action": "access.manage",
+        "x-hillab-action": "access.project",
         "x-hillab-scope": "admin"
       }
     },
     "/access/invites/{invite_id}": {
       "delete": {
-        "description": "Cancel an invitation: its link stops working at once, also for someone who is\nlogging in with it now. One the audit log can't record is still cancelled: 503\n``not_recorded``.",
+        "description": "Cancel an invitation: its link stops working at once, also for someone who is\nlogging in with it now. One the audit log can't record is still cancelled: 503\n``not_recorded``. A maintainer may cancel those they're shown (403 for others).",
         "operationId": "invites_cancel_access_invites__invite_id__delete",
         "parameters": [
           {
@@ -5650,7 +5755,7 @@
           }
         },
         "summary": "Invites Cancel",
-        "x-hillab-action": "access.manage",
+        "x-hillab-action": "access.project",
         "x-hillab-scope": "admin"
       }
     },
@@ -5700,7 +5805,7 @@
     },
     "/access/people/{person}/suspend": {
       "post": {
-        "description": "Suspend someone who has logged in: their sessions end, and their logins and requests\nare refused whatever roles they have. ``person``: their id, with ``~`` for ``/``. An\nadmin named in config can't be suspended (409 ``config_admin``), nor the last admin (409\n``last_admin``). A suspension the audit log can't record still happens: 503\n``not_recorded``.",
+        "description": "Suspend someone who has logged in: their sessions end, and their logins and requests\nare refused whatever roles they have. ``person``: their id, with ``~`` for ``/``. An\nadmin named in config can't be suspended (409 ``config_admin``), nor the last admin (409\n``last_admin``). A suspension the audit log can't record still happens: 503\n``not_recorded``.\n\n``tokens``: those they made, or made with one they made, that still work: a suspension\ndoesn't stop them, so revoke them with ``revoke_tokens`` or one by one. ``paused_tokens``:\ntheir personal tokens, which work again if they're restored; ``revoke_tokens`` revokes\nthose too. ``tokens_revoked``: what it revoked. With ``dry_run`` nothing changes, and\n``sessions_ended`` is how many would end.",
         "operationId": "access_suspend_access_people__person__suspend_post",
         "parameters": [
           {
@@ -5759,7 +5864,7 @@
     },
     "/access/preview": {
       "post": {
-        "description": "What a grant would change, without making it: ``gains`` and ``loses``, a sentence\nfor each thing. For someone known here, their other roles count: they gain only what they\ncouldn't do already. ``replaces_all``: every grant it would replace, highest role first;\n``replaces``: the first of them, or null. ``still``: a sentence for each higher role they\nkeep there, from a team, a group or being an admin, which this grant doesn't lower.\n``suspended``: they are now, so nothing here applies until they're restored.",
+        "description": "What a grant would change, without making it: ``gains`` and ``loses``, a sentence\nfor each thing. For someone known here, their other roles count: they gain only what they\ncouldn't do already. ``replaces_all``: every grant it would replace, highest role first;\n``replaces``: the first of them, or null. ``still``: a sentence for each higher role they\nkeep there, from a team, a group or being an admin, which this grant doesn't lower.\n``suspended``: they are now, so nothing here applies until they're restored.\n\nFor a maintainer, only the grants in that project that name the subject count: ``still``\nis always empty and ``suspended`` always null, since what else is so of the person is\nnot theirs to know.",
         "operationId": "access_preview_access_preview_post",
         "requestBody": {
           "content": {
@@ -5796,7 +5901,7 @@
           }
         },
         "summary": "Access Preview",
-        "x-hillab-action": "access.manage",
+        "x-hillab-action": "access.project",
         "x-hillab-scope": "admin"
       }
     },
@@ -7022,7 +7127,7 @@
     },
     "/me": {
       "get": {
-        "description": "Who the caller is and where it may act: for each action the dashboard offers\n(``submit``: cancel a run; ``station.operate``: drain, undrain, requalify;\n``approve``: approve a fork's commit; ``override``: publish a lab-blocked run as\npassed; ``rerun``: repro a job; ``sessions.manage``: see people and end their sessions;\n``access.manage``: change who has which role;\n``audit.read``: read the audit log), whether it may anywhere, and the projects and labs it\nmay in (null: all). The routes still decide: a person's override or repro has checks\nthis can't summarise. ``report``: whether it may open the whole static report at\n``/report`` (it shows every project and lab). ``version``: the coordinator's build\n(only for a caller with a credential; the public routes never say it).",
+        "description": "Who the caller is and where it may act: for each action the dashboard offers\n(``submit``: cancel a run; ``station.operate``: drain, undrain, requalify;\n``approve``: approve a fork's commit; ``override``: publish a lab-blocked run as\npassed; ``rerun``: repro a job; ``sessions.manage``: see people and end their sessions;\n``access.manage``: manage everyone's access; ``access.project``: manage a project's\nviewers and developers; ``tokens.own``: make personal tokens; ``audit.read``: read the\naudit log), whether it may anywhere, and the projects and labs it\nmay in (null: all). The routes still decide: a person's override or repro has checks\nthis can't summarise. ``report``: whether it may open the whole static report at\n``/report`` (it shows every project and lab). ``version``: the coordinator's build\n(only for a caller with a credential; the public routes never say it).",
         "operationId": "me_me_get",
         "responses": {
           "200": {
@@ -8707,7 +8812,7 @@
     },
     "/tokens": {
       "get": {
-        "description": "Every API token, expired ones too until they're revoked. Never their secrets.",
+        "description": "Every API token, people's personal ones (``owner``) and expired ones too until they're\nrevoked. Never their secrets.",
         "operationId": "tokens_tokens_get",
         "responses": {
           "200": {
@@ -8781,6 +8886,18 @@
             "schema": {
               "title": "Token Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "Say what it would revoke, and change nothing",
+            "in": "query",
+            "name": "dry_run",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Say what it would revoke, and change nothing",
+              "title": "Dry Run",
+              "type": "boolean"
             }
           }
         ],

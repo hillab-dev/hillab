@@ -38,14 +38,17 @@ class AuthPlugin:
 
     def identify(self, daemon: Any, request: Any, bearer: str, caller: list[Any]) -> Any:
         """A session, by ``Authorization: Bearer hlsess_...`` or the browser's cookie (with
-        its CSRF check); None for any other credential."""
+        its CSRF check), or someone's personal token; None for any other credential."""
         from fastapi import HTTPException
 
+        from hillab.service.auth import standing
         from hillab.service.auth.sessions import COOKIE, SESSION_PREFIX
 
         sessions = getattr(daemon, "sessions", None)
         if sessions is None:
             return None  # no login here: a session-shaped credential is nobody's
+        if (p := standing.identify(sessions, bearer, caller)) is not None:
+            return p
         if not (bearer.startswith(SESSION_PREFIX) or (not bearer and request.cookies.get(COOKIE))):
             return None
         p = sessions.resolve(request, bearer or None)
@@ -89,12 +92,13 @@ class AuthPlugin:
         return credentials.load(url)
 
     def routers(self, daemon: Any, need: Any, *, tcp: bool) -> list[Any]:
-        from hillab.service.auth import access_routes, invite_routes, routes
+        from hillab.service.auth import access_routes, invite_routes, personal_routes, routes
 
         return [
             routes.router(daemon, need, tcp=tcp),
             access_routes.router(daemon, need, tcp=tcp),
             invite_routes.router(daemon, need, tcp=tcp),
+            personal_routes.router(daemon, need, tcp=tcp),
         ]
 
     def commands(self, app: Any) -> None:

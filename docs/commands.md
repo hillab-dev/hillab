@@ -73,7 +73,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | --- | --- |
 | `hil daemon` | Runs the queue, scheduler, repo poller, health checks and the local API |
 | `hil health [--ready] [--url URL]` | Exits 0 if the daemon is healthy, or ready. For probes and containers |
-| `hil token create \| list \| revoke` | Manages API tokens for the daemon's TCP listener |
+| `hil token create \| list \| revoke [--url URL]` | Manages API tokens for the daemon's TCP listener. With `--url`, your own [personal tokens](identity.md#personal-tokens) on that coordinator. `revoke` takes `--dry-run` and `--yes` |
 | `hil githook [--install BARE_REPO]` | Prints or installs a `post-receive` hook that queues pushes |
 | `hil env show \| list \| diff A B \| adopt PATH \| forget PATH \| prune` | Manages build environments: what a project's builds resolve to on this machine, what changed between two (by key or run id), registering an existing workspace or forgetting it, and deleting built ones unused for 90 days (`environments.keep_days`) |
 | `hil index rebuild [--check]` | Rebuilds the index from `results/` and the audit log. `--check` compares counts and changes nothing. See [storage and backups](storage.md) |
@@ -94,7 +94,7 @@ These commands do nothing until their feature is configured. See
 | `hil session list \| revoke` | Lists or revokes people's sessions on a coordinator (admins only) |
 | `hil access list [--project P] [--lab L]` | On the coordinator: shows who has which role, and who is suspended. The other `hil access` commands run there too, and need no login and no running daemon |
 | `hil access grant SUBJECT ROLE [--project P \| --lab L]` / `revoke GRANT\|SUBJECT` | Gives a person or a team a role, or takes it away. `revoke` takes an id from the list, or a subject, with `--project` or `--lab` if they have several roles |
-| `hil access suspend PERSON [--reason TEXT]` / `restore PERSON` | Blocks a person's login and all their requests without removing their roles, or lifts the block |
+| `hil access suspend PERSON [--reason TEXT] [--revoke-tokens] [--dry-run]` / `restore PERSON` | Blocks a person's login and all their requests without removing their roles, and lists the tokens they made that still work, or lifts the block |
 | `hil access export` / `apply FILE [--dry-run] [--yes]` | Prints every grant as YAML, or makes the grants match such a file. `apply` shows the changes and asks first. See [roles from a file](ansible.md#roles-from-a-file) |
 | `hil access import [--dry-run]` | Copies the roles an older `config.yaml` holds (`roles:` under `repos:`, `admins:` under `labs:`) to the access file, and prints the lines to delete |
 | `hil secret set \| list \| rm` | Manages secrets for trusted runs, bound to refs and events. See [secrets](secrets.md) |
