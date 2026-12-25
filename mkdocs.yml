@@ -22,6 +22,8 @@ exclude_docs: |
 # assets/design/ by this hook, so the docs keep no copy of them.
 hooks:
   - docs/hooks/design_assets.py
+  # Tables fit the page at every width: names each cell's column for the stacked layout on phones.
+  - docs/hooks/tables.py
 extra_css:
   - assets/design/tokens.css
   - assets/design/glyphs.css

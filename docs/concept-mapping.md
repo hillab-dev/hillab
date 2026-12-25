@@ -4,7 +4,9 @@ If you have used [Jumpstarter](https://jumpstarter.dev), [Labgrid](https://labgr
 [OpenHTF](https://www.openhtf.com/concepts) or [Allure](https://allurereport.org), most of HIL
 Lab's ideas will look familiar. HIL Lab shares no code or file formats with these projects, but
 it borrows some of their terms. When it uses another project's term, it means the same thing.
-The notes column says where the meaning differs, or where HIL Lab doesn't have a feature.
+The note under each row says where the meaning differs, or where HIL Lab doesn't have a feature.
+
+<div class="notes-below" markdown>
 
 | HIL Lab | Jumpstarter | Labgrid | OpenHTF | Allure | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -26,6 +28,8 @@ The notes column says where the meaning differs, or where HIL Lab doesn't have a
 | Known issue | – | – | – | Known issue | The plan's `known_issues` mute matching failures, with an owner and an expiry at most 90 days ahead, and gates respect them; see [flaky tests](flaky-tests.md). `hil triage link` only shows an issue next to failures |
 | History | – | – | – | History | Keyed by test, variant and target, not by case path. Stored in the index and queried by time window |
 | Plan, run, job, variant, gate | – | – | – | – | HIL Lab's own orchestration layer, with no equivalent in the other four. See [how HIL Lab works](concepts.md) |
+
+</div>
 
 ## Moving from Allure
 

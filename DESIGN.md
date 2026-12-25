@@ -620,7 +620,7 @@ All three are SIL OFL 1.1 and self-hosted as woff2 in `design/fonts/` (latin and
 
 A 4px base with a seven-step scale (4, 8, 12, 16, 24, 32, 48). Density is working-screen density: 12 to 16px inside panels and zones, 24px between columns, 48px between major sections.
 
-The run view is a two-column grid: the result zones on the left and a 280px always-visible key and hold panel on the right, collapsing to one column under 1000px. The docs register is a 220px navigation column beside an article capped at 820px. Tables are full width inside a hairline frame and scroll horizontally rather than wrap.
+The run view is a two-column grid: the result zones on the left and a 280px always-visible key and hold panel on the right, collapsing to one column under 1000px. The docs register is a 220px navigation column beside an article capped at 820px. Tables are full width inside a hairline frame, in line with the text. In the docs they never scroll sideways: they wrap, and stack on narrow screens (Tables, below).
 
 Breakpoints: 1000px (two-column layouts collapse) and 640px (header wraps, docs nav hides, page padding drops to 16px, display-lg drops to 34px). The landing page (Landing register) scales its display type fluidly between the same breakpoints. The header is sticky at 56px (52px in compact app frames) above 640px.
 
@@ -712,6 +712,10 @@ Surface, 1px `rule` row lines, 2px ink header underline, header in Atkinson 700 
 **Rows with controls** (`rows`): a table whose rows hold a select or a button, as on the Admin page. Under 760px each row stacks: its cells go one under the other, each with its column's name in label type, and rows are parted by a 2px ink rule. Controls then never sit off-screen to the right. A row of tokens is shorter: what it may do and where go without their column's name, and "Last used" and "Expires" sit side by side.
 
 After an action takes a row away, focus goes to the same control in the next row (the previous one's if it was the last, the section's heading if it was the only one), and the page doesn't scroll. Choices made in other rows and not saved yet stay as they were.
+
+**Docs tables**: nobody should have to scroll sideways to read a row. Column names wrap, and a word of code of 24 characters or more may break after its punctuation, but a flag such as `--only` never breaks. Under 760px each row stacks into a record, as rows with controls do: the first cell heads it in bold, and each value sits beside its column's name; under 480px a value longer than 32 characters goes below the name, at full width. Empty cells and lone dashes are left out, a two-column table needs no names, and records are parted by a 2px ink rule. A stacked table keeps its table roles for screen readers.
+
+**Notes below** (`notes-below`): a comparison of five short columns and a last column of prose. The short cells share a row, and the prose runs under them across the table in muted ink, so it isn't squeezed into a sixth of the width.
 
 **Long lists**: the first 50 rows, then a secondary button ("Show 50 more") beside the count in muted small type. Search and filters look at every row, shown or not. In a confirmation, "and 25 more" is a link that opens the rest in place.
 
