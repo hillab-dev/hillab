@@ -168,9 +168,11 @@ A piece comes back when its check passes (for a hub, `uhubctl` can read it again
 canary passes on one station per hub port behind it (stations without a canary, or busy ones,
 are skipped). On Linux and macOS, a quarantined hub or hub port does this by itself: when the hub
 enumerates again after you replug it, HIL Lab notices and requalifies it. So does a Shelly plug,
-on any system, once it answers again or has been power-cycled. A drained piece, or one named only
-in the inventory, needs `hil lab requalify <piece>` (or `undrain`). `hil lab equipment` shows the tree of equipment and the stations behind each piece, and `hil lab show <piece>`
-its state and history.
+on any system, once it answers again or has been power-cycled. A piece named only in the
+inventory does if it has a [`check:`](inventory-format.md#equipment-check). A drained piece, or one
+without a check, needs `hil lab requalify <piece>` (or `undrain`). `hil lab equipment` shows the
+tree of equipment and the stations behind each piece, and `hil lab show <piece>` its state and
+history.
 
 ## Measurements and history
 
