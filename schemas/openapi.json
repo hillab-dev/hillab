@@ -5680,7 +5680,7 @@
         "x-hillab-scope": "admin"
       },
       "post": {
-        "description": "Make a link that gives one role to whoever accepts it first, within 7 days, even if\nthe provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.\nIf the audit log can't record it, none is made (503). A maintainer may invite viewers and\ndevelopers to their projects (403 for anything else); in other projects, someone the\nallow-list refuses who comes in that way doesn't count as \"everyone who may log in\".",
+        "description": "Make a link that gives one role to whoever accepts it first, within 7 days, even if\nthe provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.\nIf the audit log can't record it, none is made (503). A maintainer may invite viewers and\ndevelopers to their projects (403 for anything else); in other projects, someone the\nallow-list refuses who comes in that way doesn't count as \"everyone who can log in\".",
         "operationId": "invites_create_access_invites_post",
         "requestBody": {
           "content": {
@@ -5765,7 +5765,7 @@
     },
     "/access/people/{person}/restore": {
       "post": {
-        "description": "Lift a suspension: they may log in again, with the roles they have now. Sessions from\nbefore stay ended. If the audit log can't record it, nothing changes (503).",
+        "description": "Restore someone who is suspended: they can log in again, with the roles they have now.\nSessions from before stay ended. If the audit log can't record it, nothing changes (503).",
         "operationId": "access_restore_access_people__person__restore_post",
         "parameters": [
           {

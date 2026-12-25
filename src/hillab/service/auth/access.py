@@ -63,7 +63,7 @@ class Grant(BaseModel):
         if (self.project is not None, self.lab is not None) != want:
             raise ValueError(f"{self.role}: a project role names a project, lab-admin a lab")
         if self.subject == "*" and self.role != "viewer":
-            raise ValueError('"*" (everyone who may log in) can only be a viewer')
+            raise ValueError('"*" (everyone who can log in) can only be a viewer')
         return self
 
     @property

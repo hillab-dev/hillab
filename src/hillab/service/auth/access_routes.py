@@ -219,8 +219,14 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             raise AccessError("unstable_login" if unstable else "bad_subject", why)
         want = (body.role in PROJECT_ROLES, body.role == "lab-admin")
         if (body.project is not None, body.lab is not None) != want:
-            what = "a project and no lab" if want[0] else "a lab and no project" if want[1] else ""
-            raise AccessError("bad_place", f"{body.role} needs {what or 'no project and no lab'}")
+            why = (
+                f"{body.role} is a role in a project: name the project, no lab"
+                if want[0]
+                else "lab-admin is a role in a lab: name the lab, no project"
+                if want[1]
+                else "an admin may do everything: name no project and no lab"
+            )
+            raise AccessError("bad_place", why)
         if not known(body):
             kind, name = ("project", body.project) if body.project else ("lab", body.lab)
             raise AccessError(f"unknown_{kind}", f"config.yaml has no {kind} {name!r}")
@@ -546,8 +552,8 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         person: str,
         who: Principal = restoring,
     ) -> dict[str, Any]:
-        """Lift a suspension: they may log in again, with the roles they have now. Sessions from
-        before stay ended. If the audit log can't record it, nothing changes (503)."""
+        """Restore someone who is suspended: they can log in again, with the roles they have now.
+        Sessions from before stay ended. If the audit log can't record it, nothing changes (503)."""
         with audited_refusals("access.restored", who), change() as data:
             policy.check(daemon.sessions.again(who, data), "access.manage")
             ident = named((s.person_id for s in data.suspended), person)

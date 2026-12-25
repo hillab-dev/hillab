@@ -119,7 +119,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             policy.audit_refused("token.created", who, None, None, str(e), name=body.name)
             return error(403, "beyond_yours", str(e))
         except AuditUnavailable as e:
-            return error(503, "audit_unavailable", f"token not created: {e}")
+            return error(503, "audit_unavailable", f"no token was made: {e}")
         return JSONResponse(
             {**entry.view(), "secret": secret},
             status_code=201,

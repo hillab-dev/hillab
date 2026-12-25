@@ -48,8 +48,8 @@ from hillab.service.auth.access import (
 LEVEL = {"viewer": 1, "developer": 2, "maintainer": 3}
 CAN = {
     1: "See runs, records and consoles in {}",
-    2: "Submit and cancel runs in {}",
-    3: "Approve commits in {}",
+    2: "Start and cancel runs in {}",
+    3: "Approve forks' commits in {}",
 }
 EVERYTHING = "Do everything, in every project and lab, and manage people's access"
 LONG = "a-login-of-39-characters-is-the-longest"  # GitHub's limit

@@ -333,7 +333,7 @@ def test_someone_logged_in_accepts_with_the_account_the_page_shows(world, member
     page = post(member, "/auth/invite", secret=secret)
     assert "Accept as corp:alice" in page.text
     r = post(member, "/auth/invite/accept", secret=secret, csrf=csrf_in(page.text))
-    assert r.status_code == 200 and "is now viewer in <b>fw</b>" in r.text
+    assert r.status_code == 200 and "is now a viewer of <b>fw</b>" in r.text
     [g] = world.file.read().grants
     assert (g.subject, g.role) == ("corp:id/583231", "viewer")
     # the allow-list lets alice in: leaving it must still shut her out

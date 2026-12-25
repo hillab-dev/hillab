@@ -7,7 +7,7 @@
 const PROJECT_ROLES = ["viewer", "developer", "maintainer"];
 const ROLE_FILTER = [["", "Any"], ["admin", "admin"], ["maintainer", "maintainer"], ["developer", "developer"], ["viewer", "viewer"], ["lab-admin", "lab-admin"]];
 const STATE_FILTER = [["", "Any"], ["active", "Has access"], ["waiting", "Waiting for access"], ["suspended", "Suspended"], ["out", "Can't log in"]];
-const ROLE_HELP = "viewer: sees the project's runs. developer: also starts and cancels runs, and leases stations. maintainer: also approves forks' commits and sets secrets. lab-admin: runs one lab's stations. admin: everything.";
+const ROLE_HELP = "viewer: sees the project's runs. developer: also starts and cancels runs, and leases stations. maintainer: also approves forks' commits, sets secrets and gives people the viewer and developer roles. lab-admin: leases, drains and requalifies one lab's stations. admin: everything.";
 const EVERYONE = "Everyone who can log in";
 const WAITING_SHOWN = 10;  // the rest behind a button: the people below stay in reach
 const PLACES_SHOWN = 8;
@@ -111,7 +111,7 @@ function teamLink(subject, access) {
   return href ? h("a", { class: "mono any", href, rel: "noopener noreferrer", title: "Its members are managed there, not here." }, subject)
     : h("span", { class: "mono any", title: "Its members are managed at the provider, not here." }, subject);
 }
-const VIA = { import: "Brought in from config.yaml by ", apply: "From a file applied by ", invite: "By invitation from " };
+const VIA = { import: "Imported from config.yaml by ", apply: "From a file applied by ", invite: "By invitation from " };
 function givenBy(g) {
   const via = VIA[(g.via || "").split(":")[0]] || "Given by ";
   return [via, h("span", { class: "mono any" }, g.by || "someone"), g.at ? [", ", h("span", { title: exactly(g.at) }, ago(g.at))] : null].flat();
@@ -137,9 +137,9 @@ function problemWords(e) {
   if (e.code === "last_admin") return () => "Nobody would be left to manage access. Make someone else an admin first.";
   if (e.code === "config_admin") return () => "They're an admin in config.yaml, so this can't be done here. Take them out of auth.admins there first.";
   if (e.code === "audit_unavailable") return () => "Nothing changed. The coordinator can't write to its audit log now, and it doesn't make this change without recording it.";
-  if (e.code === "access_unreadable") return () => "Nothing changed. The coordinator can't read or write its access file, auth/access.json. Its log says why.";
-  if (e.code === "unstable_login") return () => (may("access.manage", {}) ? "People can change their login at that provider, so a role can't be given to one. Ask them to log in once, then pick them here."
-    : "People can change their login at that provider, so a role can't be given to one. Invite them instead: the role then goes to the account that accepts.");
+  if (e.code === "access_unreadable") return () => "Nothing changed. The coordinator can't read or write one of its files, auth/access.json or tokens.json. Its log says why.";
+  if (e.code === "unstable_login") return () => (may("access.manage", {}) ? "People can change their login at that provider, so a login there can't be given a role. Ask them to log in once, then pick them here."
+    : "People can change their login at that provider, so a login there can't be given a role. Invite them instead: the role then goes to the account that accepts.");
   return () => e.message.charAt(0).toUpperCase() + e.message.slice(1) + (/[.!?]$/.test(e.message) ? "" : ".");
 }
 async function busy(button, run) {
@@ -240,7 +240,7 @@ async function giveRole({ cell, button, key, subject, who, role, place, seen, fo
     list("They could then", pre.gains), list("They could no longer", pre.loses),
     pre.still && pre.still.length ? [list("What this doesn't change", pre.still), h("p", {}, "To lower that, change it where it comes from.")] : null,
     same ? h("p", {}, isTeam(subject) ? "Nobody's access changes today." : "Nothing changes for them today.") : null,
-    all ? h("p", {}, "An admin can give and take away anyone's access, yours included.") : null);
+    all ? h("p", {}, "An admin can give and take away anyone's roles, yours included.") : null);
   button.focus();
   confirmInline(cell, what, star ? "Let everyone view" : "Make " + role, false, false,
     () => save({ button, key, focus, calls: [["POST", "/access/grants", body]],
@@ -264,8 +264,8 @@ async function takeRole({ cell, button, key, grants, who, place, left, focus }) 
     h("p", {}, h("b", {}, star ? "Stop letting everyone view " + placeName(place) + "?" : ["Take " + grants[0].role + (place === "all" ? "" : " of " + placeName(place)) + " away from ", h("span", { class: "mono any" }, who), "?"])),
     left ? h("p", {}, left) : null,
     invited ? h("p", {}, "An invitation gave them this role. If it also let them past the allow-list, that ends with their last role.") : null,
-    tokens.length ? [tokenNames("Tokens they made that go on working", tokens), h("p", {}, "To stop those, revoke them under ", h("a", { href: adminHash({ tab: "tokens" }) }, "Tokens"), ".")] : null);
-  confirmInline(cell, what, star ? "Stop" : "Remove role", false, false,
+    tokens.length ? [tokenNames("Tokens they made that keep working", tokens), h("p", {}, "To stop those, revoke them under ", h("a", { href: adminHash({ tab: "tokens" }) }, "Tokens"), ".")] : null);
+  confirmInline(cell, what, star ? "Stop" : "Take away", false, false,
     () => save({ button, key, focus, calls: grants.map((g) => ["DELETE", "/access/grants/" + encodeURIComponent(g.id)]),
       done: (r) => (star ? "Only people with a role may view " + placeName(place) + " now" : [who + " is no longer " + roleIn(grants[0].role, place), ...((r && r.still) || []).map((x) => x.replace(/\.$/, ""))].join(". ")) }),
     "Keep as it is", { cancelled: () => { if (a.held) redrawAdmin(); } });
@@ -277,7 +277,7 @@ function whatsLeft(p, mine, place, access) {
   const rest = role ? role.from.filter((f) => !ids.includes(f.grant)) : [];
   const you = me ? "This is you. " : "";
   const other = ownGrants(p, access.grants, place).find((g) => !ids.includes(g.id));  // one by their login, one by their id
-  if (other && !(role && rank(role.role) > rank(other.role) && rest.length)) return you + "They stay " + other.role + ": they have another role of their own here. Remove both to end it.";
+  if (other && !(role && rank(role.role) > rank(other.role) && rest.length)) return you + "They stay " + other.role + ": they have another role of their own here. Take both away to end it.";
   if (rest.some((f) => f.path)) return you + "They stay " + role.role + ": config.yaml says so too.";
   if (rest.length) return you + "They stay " + role.role + " through " + rest.map((f) => (f.subject === "*" ? "“everyone who can log in”" : f.subject)).join(", ") + ".";
   if (p.roles.length <= 1 && role) return you + "It's the only role that gives them access, unless a team of theirs has a lower one. With none, they can log in and see nothing.";
@@ -417,7 +417,7 @@ function notSeenView(d, at) {
 }
 function removeCell(g, d, who, focus) {
   const cell = h("td", { class: "actions" }), place = placeOf(g), p = personOf(g.subject, peopleOf(d));
-  const b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "remove-" + g.id, "aria-label": "Remove " + who + ", " + roleWords(g) }, "Remove");
+  const b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "remove-" + g.id, "aria-label": "Take away the role of " + who + ", " + roleWords(g) }, "Take away");
   const left = p ? whatsLeft(p, [g], place, d.access) : isTeam(g.subject) ? "Its members keep any other roles they have." : d.people ? null : "They keep any role a team gives them.";
   b.addEventListener("click", () => takeRole({ cell: slot, button: b, key: g.id, grants: [g], who, place, left, focus }));
   const slot = h("div", { class: "control" }, b);
@@ -444,7 +444,7 @@ function personView(d, at) {
     p.suspension ? h("div", { class: "panel" }, h("p", {}, h("b", {}, "Suspended"), " by ", h("span", { class: "mono any" }, p.suspension.by), ", ", h("span", { title: exactly(p.suspension.at) }, ago(p.suspension.at)), p.suspension.reason ? ": " + p.suspension.reason : ""),
       h("p", {}, "They can't log in. The roles below count again when you restore them. ", tokensStay(p, d))) : null,
     !p.may_log_in && p.last_login_at ? h("p", {}, h("b", {}, "Can't log in"), ": the allow-list in config.yaml doesn't let them in, so the roles below give them nothing.") : null,
-    (p.pinned_to_another || []).length ? h("p", {}, h("span", { class: "mono any" }, p.pinned_to_another.join(", ")), " gives them no role: that name belongs to another account's id, seen first.") : null,
+    (p.pinned_to_another || []).length ? h("p", {}, h("span", { class: "mono any" }, p.pinned_to_another.join(", ")), " gives them no role: that name was first seen here with another id.") : null,
     p.groups_missing ? h("p", { class: "small muted", id: "groups-missing" }, p.groups_missing) : null,
     h("div", { class: "facts" }, h("div", {}, h("b", {}, "Last login"), lastLogin(p.last_login_at)),
       h("div", {}, h("b", {}, "First login"), lastLogin(p.first_login_at))),
@@ -476,7 +476,7 @@ function tokensOf(p, d) {
 }
 const stillWork = (p, d) => tokensOf(p, d).filter((t) => !t.expired && !t.owner);
 function tokensStay(p, d) {
-  if (!d.tokens) return "API tokens they made for others keep working.";
+  if (!d.tokens) return "The tokens they made keep working, except their personal ones.";
   const n = stillWork(p, d).length;
   return n ? [h("b", {}, plural(n, "token") + " they made still " + (n === 1 ? "works" : "work")), ". Revoke any that should stop, under ", h("button", { type: "button", class: "linkish", onclick: () => { const t = document.getElementById("h-tokens"); t.focus(); t.scrollIntoView(); } }, "Tokens"), " on this page."]
     : "No token they made works now.";
@@ -485,7 +485,7 @@ function tokensPart(p, d) {
   if (!may("tokens.manage", {})) return [];
   const all = tokensOf(p, d);
   return [h("h3", { id: "h-tokens", tabindex: -1 }, "Tokens"),
-    h("p", { class: "muted" }, "Those they made, and any made with one of those. A personal token does what they may do, and stops while they're suspended. The others go on working whatever happens to them."),
+    h("p", { class: "muted" }, "Those they made, and any made with one of those. A personal token does what they may do, and stops while they're suspended. The others keep working until they expire or someone revokes them."),
     sectionOf(d, "tokens", () => stacked(table(TOKEN_HEAD.filter((x) => x !== "Made"), all.map((t) => tokenRow(t, d.tokens, { short: true })), "They haven't made any.")))];
 }
 function tokenNames(label, tokens) {
@@ -519,13 +519,13 @@ function suspendControl(p, me, d) {
         h("span", { class: "small muted" }, tokens.length ? "Those above" + (paused.length ? ", and their personal ones" : "") + ". This can't be undone." : "Otherwise they work again once they're restored."));
       const what = ask("Suspend", (me ? "This is you. You'd be logged out everywhere at once, and only another admin could restore you. Your roles are kept."
       : "They're logged out everywhere at once and can't log in until someone restores them. Their roles are kept."));
-      if (tokens.length) what.append(...tokenNames("Tokens they made that go on working", tokens));
+      if (tokens.length) what.append(...tokenNames("Tokens they made that keep working", tokens));
       if (paused.length) what.append(h("p", {}, plural(paused.length, "personal token") + " of theirs " + (paused.length === 1 ? "stops" : "stop") + " too, until they're restored."));
       if (tokens.length || paused.length) what.append(too.row);
       confirmInline(cell, what, "Suspend", false, true,
         (why) => save({ button: b, key: "person", focus, calls: [["POST", path + "/suspend", { ...(why ? { reason: why } : {}), ...(too.box.checked ? { revoke_tokens: true } : {}) }]],
           done: (r) => [p.person + " is suspended", r && r.sessions_ended ? plural(r.sessions_ended, "session") + " ended" : null, r && (r.tokens_revoked || []).length ? plural(r.tokens_revoked.length, "token") + " revoked" : null].filter(Boolean).join(". ") }),
-        "Leave them", { why: "why (shown here and in the audit log)", cancelled });
+        "Don't suspend", { why: "why (shown here and in the audit log)", cancelled });
     }
   });
   cell.append(b);
@@ -545,7 +545,7 @@ function rolesTable(p, d) {
     const focus = ["role-" + id, "h-roles"];
     const elsewhere = role && role.from.some((f) => !mine.some((g) => g.id === f.grant));
     const control = !access ? null : gone ? (mine.length ? (() => {
-      const cell = h("div", { class: "control" }), b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "change-" + id }, "Remove");
+      const cell = h("div", { class: "control" }), b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "change-" + id }, "Take away");
       b.addEventListener("click", () => takeRole({ cell, button: b, key: id, grants: mine, who: p.person, place: key, left: "It gives them nothing now. If config.yaml gets " + placeName(key) + " back, it would again.", focus }));
       cell.append(b);
       return cell;
@@ -570,7 +570,7 @@ function adminPart(p, d) {
   if (!access && !role) return null;
   const mine = access ? ownGrants(p, access.grants, "all") : [];
   const cell = h("div", { class: "control" }), focus = ["change-" + id, "h-roles"];
-  const b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "change-" + id }, mine.length ? "Remove admin" : "Make admin");
+  const b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "change-" + id }, mine.length ? "Take away admin" : "Make admin");
   b.addEventListener("click", () => (mine.length
     ? takeRole({ cell, button: b, key: id, grants: mine, who: p.person, place: "all", focus,
       left: (p.id === (auth.person || {}).id ? "This is you: you'd lose this page. " : "") + (role && role.from.length > mine.length ? "They stay an admin: config.yaml or a team says so too." : access.grants.some((g) => g.known && placeOf(g) !== "all" && namesPerson(g.subject, p)) ? "They keep the roles above." : "They'd have no role of their own left.") })

@@ -22,8 +22,8 @@ EVERYTHING = "Do everything, in every project and lab, and manage people's acces
 # (action, what it lets them do), in the order they're shown
 IN_PROJECT: tuple[tuple[str, str], ...] = (
     ("read", "See runs, records and consoles in {}"),
-    ("submit", "Submit and cancel runs in {}"),
-    ("rerun", "Rerun jobs in {}"),
+    ("submit", "Start and cancel runs in {}"),
+    ("rerun", "Run jobs again in {}"),
     ("secrets.read", "See the names of secrets in {}"),
     ("secrets.manage", "Set and remove secrets in {}"),
     ("audit.read", "Read the audit log of {}"),
@@ -31,12 +31,12 @@ IN_PROJECT: tuple[tuple[str, str], ...] = (
 IN_LAB: tuple[tuple[str, str], ...] = (
     ("read", "See the stations in {}"),
     ("lease", "Lease stations in {}"),
-    ("rerun", "Rerun jobs on the stations in {}"),
+    ("rerun", "Run jobs again on the stations in {}"),
     ("station.operate", "Drain, undrain and requalify stations in {}"),
     ("audit.read", "Read the audit log of {}"),
 )
-APPROVE = "Approve commits in {}"
-OVERRIDE = "Override runs in {}"
+APPROVE = "Approve forks' commits in {}"
+OVERRIDE = "Publish lab-blocked runs in {} as passed"
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,11 @@ def _can(p: Principal, config: Config, labs: Iterable[str]) -> list[Can]:
         if policy.by_policy(p, repo.policy.override, project, set):
             out.append(Can(OVERRIDE, project))
         out += [
-            Can(f"Override runs in {project} that failed only in {{}}", lab, Can(OVERRIDE, project))
+            Can(
+                f"Publish lab-blocked runs in {project} as passed if they failed only in {{}}",
+                lab,
+                Can(OVERRIDE, project),
+            )
             for lab in labs
             if config.lab_allows(lab, project)
             and policy.by_policy(p, repo.policy.override, project, lambda lab=lab: {lab})
