@@ -41,6 +41,14 @@ def test_a_new_role_replaces_the_one_there(tmp_path):
     }
 
 
+def test_ids_that_differ_only_in_case_are_two_people(tmp_path):
+    f = AccessFile.at(tmp_path)
+    with f.change(config_admins=True) as d:
+        put_grant(d, grant("corp:id/aB"))
+        assert put_grant(d, grant("corp:id/Ab")) is None
+    assert len(f.read().grants) == 2
+
+
 def test_nothing_is_written_when_the_block_raises(tmp_path):
     f = AccessFile.at(tmp_path)
     with pytest.raises(RuntimeError), f.change(config_admins=True) as d:
