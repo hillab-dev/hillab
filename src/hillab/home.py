@@ -381,6 +381,8 @@ class AuthConfig(BaseModel):
     fresh: str = "1h"  # sensitive actions need a login at least this recent
     # a person is forgotten this long after their last login; 0: never
     people_keep_days: int = Field(default=400, ge=0)
+    # a personal token stops working this long after its owner's last login
+    personal_token_login_days: int = Field(default=30, ge=1)
 
 
 class SecretConfig(BaseModel):

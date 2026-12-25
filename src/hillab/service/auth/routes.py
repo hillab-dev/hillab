@@ -296,7 +296,10 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             return (store().principal(row), row) if row is not None else (None, None)
         if bearer:
             from hillab.api.tokens import TokenRegistry
+            from hillab.service.auth import standing
 
+            if (p := standing.identify(store(), bearer, [])) is not None:
+                return p, None
             entry = TokenRegistry(daemon.home.tokens).check(bearer)
             return (from_token(entry), None) if entry is not None else (None, None)
         return None, None
@@ -538,7 +541,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     def accept_invite(sha256: str, person: Principal, *, admit: bool) -> invites.Accepted:
         try:
             return invites.accept(
-                AccessFile.at(daemon.home), daemon.config, sha256, person, admit=admit
+                AccessFile.at(daemon.home), daemon.config, sha256, person, store(), admit=admit
             )
         except AccessError as e:
             who = html.escape(person.name)
@@ -571,7 +574,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             "This link no longer works",
             "<p>An invitation works once, for up to"
             f" {invites.INVITE_DAYS} days. This one was used, was cancelled or has expired, or"
-            " part of the link is missing.</p>"
+            " part of the link is missing. A link also stops working when whoever made it may no"
+            " longer invite people.</p>"
             "<p>Ask the person who sent it for a new one. If you already used it,"
             " <a href='/auth/login'>log in</a>.</p>",
             404,
@@ -583,7 +587,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             raise InviteRefused("invite:origin", "Refused", CROSS_SITE, 403)
         sha256 = sessions_mod.sha256(form.get("secret", ""))
         try:
-            return invites.find(store().access(), sha256, daemon.config), sha256
+            return invites.find(store().access(), sha256, daemon.config, store()), sha256
         except AccessError:
             raise bad_invite() from None
         except HTTPException:  # the access file can't be read; access() logged why
@@ -770,6 +774,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             "projects": list(who.projects) if who.projects is not None else None,
             "roles": list(who.roles),
         }
+        if who.kind == "person" and who.token is not None:
+            out["token"] = {"id": who.token.id, "name": who.token.name}
         if row is not None:
             out.update(
                 provider=who.provider,

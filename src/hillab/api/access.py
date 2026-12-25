@@ -142,6 +142,12 @@ def make_access(daemon: Daemon, *, tcp: bool) -> Access:
             p: Principal | None = plugins.identify(daemon, request, bearer, caller)
             if p is None and bearer:
                 entry = store.check(bearer)
+                if entry is not None and entry.owner is not None:  # no plug-in knew its owner
+                    raise HTTPException(
+                        401,
+                        f"personal token {entry.name!r} doesn't work: nobody can log in to this "
+                        "coordinator now",
+                    )
                 p = from_token(entry) if entry is not None else None
             if p is None:
                 # only its holder can hear this: it takes the secret
@@ -153,6 +159,8 @@ def make_access(daemon: Daemon, *, tcp: bool) -> Access:
                 raise HTTPException(401, "a valid token is required (Authorization: Bearer ...)")
             if not caller:
                 caller.append(p)
+            if why := policy.token_refusal(p, action):  # someone's personal token
+                raise HTTPException(403, why)
             if p.kind == "person":  # sensitive actions need a recent login (0016, 3.3)
                 plugins.require_fresh(p, action, daemon.config)
             if not policy.may(p, action):

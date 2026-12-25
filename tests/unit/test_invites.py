@@ -196,7 +196,10 @@ def test_accepting_at_the_same_moment_gives_one_person_the_role(world):
             try:
                 # each its own AccessFile, as another process would have
                 won.append(
-                    invites.accept(AccessFile(world.file.path), world.cfg, sha, who) and who.id
+                    invites.accept(
+                        AccessFile(world.file.path), world.cfg, sha, who, world.d.sessions
+                    )
+                    and who.id
                 )
             except AccessError as e:
                 lost.append(e.code)
@@ -402,7 +405,9 @@ def test_accepting_never_lowers_a_role(world, have, gives, after, kept):
         )
     secret = invite(world, gives)
     with audit.capture() as events:
-        got = invites.accept(world.file, world.cfg, sessions.sha256(secret), person())
+        got = invites.accept(
+            world.file, world.cfg, sessions.sha256(secret), person(), world.d.sessions
+        )
     [g] = world.file.read().grants
     assert g.role == after and got.kept == kept
     assert (g.via == "manual") is (kept is not None)
@@ -413,7 +418,9 @@ def test_accepting_never_lowers_a_role(world, have, gives, after, kept):
 
 def test_a_second_invitation_adds_a_place_and_admits_once(world):
     for role in ("viewer", "lab-admin"):
-        invites.accept(world.file, world.cfg, sessions.sha256(invite(world, role)), person())
+        invites.accept(
+            world.file, world.cfg, sessions.sha256(invite(world, role)), person(), world.d.sessions
+        )
     data = world.file.read()
     assert {(g.role, g.project, g.lab) for g in data.grants} == {
         ("viewer", "fw", None),
@@ -425,7 +432,11 @@ def test_a_second_invitation_adds_a_place_and_admits_once(world):
 def test_an_id_no_role_can_match_doesnt_use_up_the_invitation(world):
     with pytest.raises(AccessError) as e:
         invites.accept(
-            world.file, world.cfg, sessions.sha256(invite(world)), person(sub="a at b", login="x")
+            world.file,
+            world.cfg,
+            sessions.sha256(invite(world)),
+            person(sub="a at b", login="x"),
+            world.d.sessions,
         )
     assert e.value.code == "bad_account"
     nothing_happened(world)
@@ -502,7 +513,7 @@ def test_the_links_page_needs_a_script_of_ours_and_says_so(world):
 
 
 def test_what_people_typed_is_escaped(world):
-    evil = Principal(kind="token", id="token:1", name="<img src=x>")
+    evil = Principal(kind="local", id="local:x", name="<img src=x>")
     _, secret = invites.create(world.file, world.cfg, evil, role="viewer", project="fw")
     text = post(browser(world.d), "/auth/invite", secret=secret).text
     assert "<img src=x>" not in text and "&lt;img src=x&gt;" in text
@@ -542,7 +553,8 @@ def test_an_admin_makes_lists_and_cancels(world, admin):
         assert f"{link.scheme}://{link.netloc}{link.path}" == f"{PUBLIC}/auth/invite"
         assert link.query == "" and len(link.fragment) > 40
         assert set(made) == {
-            *("id", "role", "project", "lab", "note", "by", "created_at", "expires_at")
+            *("id", "role", "project", "lab", "note", "by", "created_at", "expires_at"),
+            *("works", "problem"),
         }
         assert made["by"] == "corp:alice" and made["note"] == "Bo"
         assert admin.get("/access/invites").json() == [made]
@@ -618,7 +630,7 @@ def test_an_admin_invitation_put_in_the_file_by_hand_gives_nothing(world):
         d.invites[0].role, d.invites[0].project = "admin", None
     assert post(b, "/auth/invite", secret=secret).status_code == 404
     with pytest.raises(AccessError):
-        invites.accept(world.file, world.cfg, sessions.sha256(secret), person())
+        invites.accept(world.file, world.cfg, sessions.sha256(secret), person(), world.d.sessions)
     nothing_happened(world)
 
 

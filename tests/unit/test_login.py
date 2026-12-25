@@ -734,7 +734,9 @@ def test_require_fresh(clock):
         require_fresh(person(3700), "approve", cfg)
     assert e.value.status_code == 401 and "log in again" in str(e.value.detail)
     require_fresh(person(3700), "read", cfg)  # not a sensitive action
-    entry = SimpleNamespace(id="t1", name="ci", scopes=["admin"], labs=None, projects=None)
+    entry = SimpleNamespace(
+        id="t1", name="ci", scopes=["admin"], labs=None, projects=None, owner=None
+    )
     require_fresh(from_token(entry), "approve", cfg)  # type: ignore[arg-type]
     with pytest.raises(HTTPException):
         require_fresh(Principal(kind="person", id="x", name="x"), "approve", cfg)

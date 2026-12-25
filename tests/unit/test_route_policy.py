@@ -136,6 +136,8 @@ def test_every_route_declares_exactly_one_need():
         "/store",
         "/tokens",
         "/tokens/{token_id}",
+        "/auth/tokens",
+        "/auth/tokens/{token_id}",
         *PUBLIC,
     ):
         if path.endswith("/"):
@@ -153,8 +155,10 @@ def test_included_routes_name_their_scope_in_the_openapi_document():
         ("/secrets/{project}/{name}", "delete", "secrets.manage"),
         ("/auth/sessions", "get", "sessions.manage"),
         ("/auth/people", "get", "sessions.manage"),
-        ("/access", "get", "access.manage"),
-        ("/access/grants/{grant_id}", "delete", "access.manage"),
+        ("/access", "get", "access.project"),
+        ("/access/grants/{grant_id}", "delete", "access.project"),
+        ("/access/people/{person}/suspend", "post", "access.manage"),
+        ("/auth/tokens", "post", "tokens.own"),
         ("/store", "get", "store.read"),
         ("/tokens", "get", "tokens.manage"),
         ("/tokens", "post", "tokens.manage"),
@@ -276,6 +280,10 @@ class Sessions:
     ) -> str | None:
         return None
 
+    def again(self, principal: Principal, access: AccessData) -> Principal:
+        """Who they are by the time a change is written: the same."""
+        return self.who
+
 
 @pytest.fixture
 def world(project, home, two_labs):  # noqa: F811
@@ -321,6 +329,7 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/secrets/{project}/{name}": ("PUT", {"value": "v", "refs": ["refs/heads/main"]}),
     "/auth/sessions/{session_id}": ("DELETE", None),
     "/tokens/{token_id}": ("DELETE", None),
+    "/auth/tokens/{token_id}": ("DELETE", None),
     "/access/invites/{invite_id}": ("DELETE", None),
     "/access/grants/{grant_id}": ("DELETE", None),
     "/access/people/{person}/suspend": ("POST", {}),
@@ -476,6 +485,8 @@ def test_a_developer_leases_only_in_labs_that_allow_its_project(world):
 
 
 # Write routes a developer of the project may call (its own actions): rerun and lease
+# Routes about the caller's own things only: anything else isn't there (404)
+OWN = {("DELETE", "/auth/tokens/{token_id}")}
 DEVELOPER_MAY = {("POST", "/jobs/{job_id}/repro"), ("POST", "/leases/{lease_id}/heartbeat")}
 DEVELOPER_MAY |= {("POST", "/leases/{lease_id}/end")}
 DEVELOPER_MAY |= {("POST", "/runs/{run_id}/cancel")}  # as submitting it (decision 0023)
@@ -521,7 +532,8 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
                 continue
             url = re.sub(r"\{(\w+)\}", lambda m: values[m[1]], path)
             r = client.request(method, url, json=body, headers=h)
-            assert r.status_code == 403, (role, method, path, r.status_code, r.text)
+            want = 404 if (method, path) in OWN else 403
+            assert r.status_code == want, (role, method, path, r.status_code, r.text)
             called.append((method, path))
     if role == "viewer":  # submitting is a developer's
         for path, (method, body) in BODY_CASES.items():

@@ -7,6 +7,10 @@ Accepting is one change under the access file's lock: the invitation is found an
 there, so two people with one link can't both get in, and one cancelled while its person was at
 the login provider lets nobody in. It ties the role to the account's immutable id. An
 invitation never gives ``admin`` and never lowers a role.
+
+It works only while whoever made it could still give its role (``standing.inviter``). A project's
+maintainers make them for its viewers and developers; someone the allow-list refuses who comes in
+by one of those is a guest of that project (``AccessData.guest_in``).
 """
 
 from __future__ import annotations
@@ -16,10 +20,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from hillab import audit
+from hillab import audit, policy
 from hillab.audit import AuditUnavailable, Subject
-from hillab.policy import LEVELS
-from hillab.service.auth import roles
+from hillab.policy import LEVELS, Forbidden
+from hillab.service.auth import roles, standing
 from hillab.service.auth import sessions as sessions_mod
 from hillab.service.auth.access import (
     PROJECT_ROLES,
@@ -37,6 +41,7 @@ if TYPE_CHECKING:
     from hillab.home import Config
     from hillab.principal import Principal
     from hillab.service.auth.access import Role
+    from hillab.service.auth.sessions import SessionTable
 
 INVITE_PREFIX = "hlinv_"
 INVITE_DAYS = 7
@@ -57,9 +62,13 @@ def link(public_url: str, secret: str) -> str:
     return f"{public_url.rstrip('/')}/auth/invite#{secret}"
 
 
-def invite_json(i: Invite) -> dict[str, Any]:
-    """An invitation for the API: never its hash."""
-    return i.model_dump(exclude={"sha256", "by_id"})
+def invite_json(i: Invite, problem: str | None = None) -> dict[str, Any]:
+    """An invitation for the API: never its hash. ``problem``: why it doesn't work now."""
+    return {
+        **i.model_dump(exclude={"sha256", "by_id"}),
+        "works": problem is None,
+        "problem": problem,
+    }
 
 
 def expired(i: Invite) -> bool:
@@ -94,8 +103,11 @@ def create(
     project: str | None = None,
     lab: str | None = None,
     note: str | None = None,
+    table: SessionTable | None = None,
 ) -> tuple[Invite, str]:
-    """A new invitation and its secret, which is shown once. Not made if it can't be recorded."""
+    """A new invitation and its secret, which is shown once. Not made if it can't be recorded.
+    Forbidden if ``who`` may not give that role, also by the time it's written (``table``)."""
+    policy.check_give(who, role, project, lab)
     if role == "admin":
         raise AccessError(
             "admin_invite",
@@ -122,6 +134,8 @@ def create(
         expires_at=sessions_mod.iso_at(t + INVITE_DAYS * 86400) or "",
     )
     with file.change(config_admins=_config_admins(config)) as data:
+        if table is not None:
+            policy.check_give(table.again(who, data), role, project, lab)
         _drop_expired(data)
         data.invites.append(invite)
         audit.emit(
@@ -136,14 +150,36 @@ def create(
     return invite, secret
 
 
-def open_invites(file: AccessFile, config: Config) -> list[Invite]:
-    """The invitations still good, newest first. Expired ones are deleted on the way."""
+def open_invites(
+    file: AccessFile, config: Config, who: Principal, table: SessionTable
+) -> list[dict[str, Any]]:
+    """The invitations ``who`` may manage that haven't expired, newest first, with why one
+    doesn't work any more. Expired ones are deleted on the way."""
     sweep(file, config)
-    return sorted(
-        (i for i in file.read().invites if not expired(i)),
-        key=lambda i: i.created_at,
-        reverse=True,
-    )
+    data = file.read()
+    found = [
+        i for i in data.invites if not expired(i) and policy.may_give(who, i.role, i.project, i.lab)
+    ]
+    return [
+        invite_json(i, _problem(i, data, who, config, table))
+        for i in sorted(found, key=lambda i: i.created_at, reverse=True)
+    ]
+
+
+def _problem(
+    i: Invite, data: AccessData, who: Principal, config: Config, table: SessionTable
+) -> str | None:
+    """Why an open invitation doesn't work. A maintainer isn't told what became of whoever made
+    it: that's about a person, not their project."""
+    if not place_known(config, i.project, i.lab):
+        return f"config.yaml no longer has {i.project or i.lab}"
+    try:
+        standing.inviter(table, i, data)
+    except standing.NotNow as e:
+        if policy.may(who, "access.manage"):
+            return str(e)
+        return "whoever made it can't give this role any more"
+    return None
 
 
 def sweep(file: AccessFile, config: Config) -> int:
@@ -161,12 +197,27 @@ def _drop_expired(data: AccessData) -> int:
 
 
 def cancel(
-    file: AccessFile, config: Config, who: Principal, invite_id: str
+    file: AccessFile,
+    config: Config,
+    who: Principal,
+    invite_id: str,
+    table: SessionTable | None = None,
 ) -> AuditUnavailable | None:
-    """Cancel one. It goes ahead even if it can't be recorded; that error is returned."""
+    """Cancel one. It goes ahead even if it can't be recorded; that error is returned.
+    Forbidden if ``who`` may not manage it; a maintainer hears the same for one that isn't
+    there."""
     unrecorded: AuditUnavailable | None = None
     with file.change(config_admins=_config_admins(config)) as data:
         found = next((i for i in data.invites if i.id == invite_id and not expired(i)), None)
+        if table is not None:
+            who = table.again(who, data)
+        if not policy.may(who, "access.manage") and (
+            found is None or not policy.may_give(who, found.role, found.project, found.lab)
+        ):
+            raise Forbidden(
+                f"there's no open invitation {invite_id} that {who.name} may cancel: it was used,"
+                " cancelled or expired, or only an admin can cancel it"
+            )
         if found is None:
             raise AccessError(
                 "no_invite", f"no open invitation {invite_id}: it was used, cancelled or expired"
@@ -187,10 +238,18 @@ def cancel(
 
 
 # ------------------------------------------------------------------ the invited person's part
-def find(data: AccessData, sha256: str, config: Config) -> Invite:
+def find(data: AccessData, sha256: str, config: Config, table: SessionTable) -> Invite:
     """The good invitation with this hash. AccessError ``bad_invite`` for any other, the same
-    whether it was used, cancelled, expired or never there. One from someone suspended since is
-    no good either."""
+    whether it was used, cancelled, expired or never there. One whose maker couldn't give its
+    role now is no good either."""
+    return _find(data, sha256, config, table)[0]
+
+
+def _find(
+    data: AccessData, sha256: str, config: Config, table: SessionTable
+) -> tuple[Invite, Principal]:
+    """``find``, and whoever made it, as they are now."""
+    bad = AccessError("bad_invite", "this invitation was used, cancelled or has expired")
     found: Invite | None = None
     for i in data.invites:  # every one, in constant time each
         if secrets.compare_digest(i.sha256.encode(), sha256.encode()):
@@ -199,22 +258,30 @@ def find(data: AccessData, sha256: str, config: Config) -> Invite:
         found is None
         or found.role == "admin"  # ``create`` refuses it: the file was edited by hand
         or expired(found)
-        or data.suspension(found.by_id) is not None
         or not place_known(config, found.project, found.lab)
     ):
-        raise AccessError("bad_invite", "this invitation was used, cancelled or has expired")
-    return found
+        raise bad
+    try:
+        return found, standing.inviter(table, found, data)
+    except standing.NotNow:
+        raise bad from None
 
 
 def accept(
-    file: AccessFile, config: Config, sha256: str, person: Principal, *, admit: bool = True
+    file: AccessFile,
+    config: Config,
+    sha256: str,
+    person: Principal,
+    table: SessionTable,
+    *,
+    admit: bool = True,
 ) -> Accepted:
     """Give ``person`` the invitation's role and delete the invitation: all of it or nothing, the
     audit event included. ``admit``: also let them log in from now on whatever the allow-list
     says; not for someone it lets in, who must still lose access by leaving the org. Raises AccessError
     (``bad_invite``, ``suspended``, ``bad_account``) or AuditUnavailable."""
     with file.change(config_admins=_config_admins(config)) as data:
-        invite = find(data, sha256, config)
+        invite, inviter = _find(data, sha256, config, table)
         if data.suspension(person.id) is not None:
             raise AccessError("suspended", f"{person.name} is suspended")
         # an id no role could match: don't use the invitation up on it
@@ -243,9 +310,20 @@ def accept(
         kept = old.role if old is not None and _rank(old.role) >= _rank(new.role) else None
         if kept is None:
             put_grant(data, new)
-        if admit and not data.is_admitted(person.id):
+        # Whoever manages access lets someone in everywhere; a maintainer, to their project. For
+        # someone in by an invitation already, this one may let them in further.
+        guest = data.guest_in(person.id)
+        everywhere = policy.may(inviter, "access.manage")
+        new_here = admit and not data.is_admitted(person.id)
+        if new_here or (guest is not None and (everywhere or invite.project not in guest)):
             data.admitted.append(
-                Admission(person_id=person.id, label=person.name, invite=invite.id, at=new.at)
+                Admission(
+                    person_id=person.id,
+                    label=person.name,
+                    invite=invite.id,
+                    at=new.at,
+                    project=None if everywhere else invite.project,
+                )
             )
         data.invites.remove(invite)
         change: dict[str, Any] = {}
