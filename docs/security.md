@@ -142,8 +142,8 @@ After every job and lease, stations with a canary are reflashed with it
 The API listens on a Unix socket readable only by its owner (mode 0600). The TCP listener
 (`api.listen`) is off by default. When it's on, a request needs either a token or a person's
 login session. Tokens are stored hashed in `tokens.json` (mode 0600), and each has scopes that
-limit what it can do ([the API, tokens and TLS](operating.md#the-api-tokens-and-tls)). The routes
-that answer without a token are listed in
+limit what it can do ([the API, tokens and TLS](operating.md#the-api-tokens-and-tls)). A token
+can expire, and the list shows who made it. The routes that answer without a token are listed in
 [exposing the whole API](deploying.md#exposing-the-whole-api).
 
 The API speaks plain HTTP. If it's reachable from outside the host, put a TLS reverse proxy in
@@ -229,6 +229,9 @@ An agent's or worker's name belongs to the token that first registered it, so an
 even another agent's, can't take over its stations. A name with no owner is refused to every
 token until an operator binds it on the coordinator, over the Unix socket only
 ([agent names and their tokens](remote-agent.md#agent-names-and-their-tokens)).
+
+When an agent's token expires or is revoked, the coordinator closes the agent's tunnel within
+about 5 seconds and refuses its registrations.
 
 A worker with a restricted token takes only the work that token may act for. With `projects`,
 that's those projects' runs. With `labs`, it's tests on those labs' stations, plus builds and
