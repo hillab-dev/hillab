@@ -271,6 +271,7 @@ class Sessions:
 
     def __init__(self, who: Principal):
         self.who = who
+        self.daemon: Any = None  # set where a real token is used
 
     def resolve(self, request: Any, bearer: str | None) -> Principal | None:
         return self.who
