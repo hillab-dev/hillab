@@ -366,7 +366,8 @@ def test_the_token_form_knows_every_scope_and_the_limits_of_the_api():
 def test_revoking_and_cancelling_are_confirmed_first():
     for name in ("tokens.js", "invites.js"):
         script = (STATIC / name).read_text(encoding="utf-8")
-        assert not re.search(r'api\("(POST|DELETE)"', script)  # only save() changes anything
+        # only save() changes anything
+        assert all("dry_run" in x for x in re.findall(r'api\("(?:POST|DELETE)".*', script))
         for m in re.finditer(r'calls: \[\["DELETE"', script):
             assert "confirmInline(" in script[max(0, m.start() - 1500) : m.start()]
 
@@ -404,7 +405,10 @@ def test_the_access_lab_has_tokens_and_invitations(tmp_path):
     api = TestClient(app(tmp_path))
     made = api.post("/tokens", json={"name": "ci", "scopes": ["read"], "expires_in_days": 90})
     assert made.status_code == 201 and made.json()["secret"].startswith("EXAMPLE")
+    would = api.delete("/tokens/tok_example_004?dry_run=true").json()
+    assert would["dry_run"] and [t["id"] for t in would["also"]] == would["also_revoked"]
     also = api.delete("/tokens/tok_example_004").json()["also_revoked"]
+    assert also == would["also_revoked"]
     assert set(also) == {"tok_example_005", "tok_example_006"}
     api.post("/_test/noaudit")
     refused = api.post("/tokens", json={"name": "ci-2", "scopes": ["read"]})
@@ -412,3 +416,31 @@ def test_the_access_lab_has_tokens_and_invitations(tmp_path):
     cut = api.delete("/access/invites/inv_0")
     assert (cut.status_code, cut.json()["code"]) == (503, "not_recorded")
     assert [i["id"] for i in api.get("/access/invites").json()] == ["inv_2", "inv_1"]
+
+
+def test_your_tokens_is_a_page_of_its_own(daemon):
+    api = TestClient(create_app(daemon, tcp=True))
+    page = api.get("/ui/tokens")
+    assert page.status_code == 200 and "Your tokens" in page.text
+    assert "/ui/static/tokens.js" in page.text
+    assert '<a id="tokens-link" href="/ui/tokens" aria-current="page" hidden>' in page.text
+    assert '<a id="tokens-link" href="/ui/tokens" hidden>' in api.get("/ui").text
+
+
+def test_the_access_lab_as_a_maintainer(tmp_path):
+    """Only their projects, and only the roles they may give."""
+    from tests.helpers.access_lab import app
+
+    api = TestClient(app(tmp_path, scenario="maintainer"))
+    may = api.get("/me").json()["may"]
+    assert may["access.project"]["any"] and not may["access.manage"]["any"]
+    seen = api.get("/access").json()
+    assert (seen["all"], seen["roles"]) == (False, ["viewer", "developer"])
+    assert {g["project"] for g in seen["grants"]} == {"firmware", "bootloader"}
+    assert all(g["changeable"] == (g["role"] != "maintainer") for g in seen["grants"])
+    assert api.get("/auth/people").status_code == 403
+    assert api.get("/tokens").status_code == 403
+    body = {"subject": "github:carol", "role": "maintainer", "project": "firmware"}
+    assert api.post("/access/preview", json=body).status_code == 403
+    body["role"] = "viewer"
+    assert api.post("/access/preview", json=body).json()["suspended"] is None

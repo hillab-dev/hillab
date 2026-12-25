@@ -31,8 +31,8 @@ function expiryOf(t) {
   return Date.parse(t.expires_at) - Date.now() <= SOON_MS ? "soon" : "later";
 }
 function inDays(when) {
-  const n = Math.floor((Date.parse(when) - Date.now()) / 864e5);
-  return n < 1 ? "in less than a day" : "in " + plural(n, "day");
+  const days = (Date.parse(when) - Date.now()) / 864e5;
+  return days < 1 ? "in less than a day" : "in " + plural(Math.round(days), "day");
 }
 function expiryCell(t) {
   const how = expiryOf(t), day = t.expires_at && h("span", { class: "day", title: exactly(t.expires_at) }, onDay(t.expires_at));
@@ -169,16 +169,30 @@ function revokeCell(t, all, path) {
   const cell = h("td", { class: "actions" }), key = "revoke " + t.id;
   const b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "revoke-" + t.id, "aria-label": "Revoke " + t.name }, "Revoke");
   const slot = h("div", { class: "control" }, b);
-  b.addEventListener("click", () => {
-    const too = madeBy(t, all), yours = auth.token && auth.me.name === t.name;
+  b.addEventListener("click", async () => {
+    if (isBusy(b)) return;
+    const yours = auth.token && auth.me.name === t.name;
     adminState().problem = null;
     document.querySelector(".problem")?.remove();
+    let too = [];
+    if (path === "/tokens") {  // what goes with it now: the list may be old. A personal one makes none.
+      try { too = (await busy(b, () => api("DELETE", path + "/" + encodeURIComponent(t.id) + "?dry_run=true"))).also; }
+      catch (e) {
+        if (e.status === 401 && !e.stale) return;
+        adminState().problem = { key, what: problemWords(e) };
+        adminState().focus = [b.id];
+        redrawAdmin();
+        return;
+      }
+      if (!document.contains(b)) return;
+      b.focus();
+    }
     confirmInline(slot, h("div", { class: "change-what" },
       h("p", {}, h("b", {}, "Revoke ", h("span", { class: "mono any" }, t.name), "?")),
       h("p", {}, t.expired ? "It has expired, so nothing can be using it." : ["Whatever uses it is refused at once. ", t.last_used_at ? "It was last used " + ago(t.last_used_at) + "." : "It has never been used.", " This can't be undone."].join("")),
       yours ? h("p", {}, "You may be using this token here now. If so, this page logs you out.") : null,
       too.length ? list("It made " + plural(too.length, "other token") + ". " + (too.length === 1 ? "That goes too" : "Those go too"),
-        [...too.slice(0, GOES_TOO_SHOWN).map((x) => [h("span", { class: "mono any" }, x.name), x.expired ? ", expired" : x.last_used_at ? ", last used " + ago(x.last_used_at) : ", never used"]),
+        [...too.slice(0, GOES_TOO_SHOWN).map((x) => [h("span", { class: "mono any" }, x.name), x.expires_at && Date.parse(x.expires_at) <= Date.now() ? ", expired" : x.last_used_at ? ", last used " + ago(x.last_used_at) : ", never used"]),
           too.length > GOES_TOO_SHOWN ? "and " + (too.length - GOES_TOO_SHOWN) + " more" : null].filter(Boolean)) : null),
     too.length ? "Revoke all " + (too.length + 1) : "Revoke", false, false,
     () => save({ button: b, key, focus: ["tokens-q", "h-tokens"], calls: [["DELETE", path + "/" + encodeURIComponent(t.id)]],
@@ -259,7 +273,8 @@ function newTokenView(d, at) {
   const cell = h("div", { class: "control" }, button);
   const form = h("form", { class: "tokenform", novalidate: true },
     h("div", {}, h("label", { class: "field" }, "Name", name), h("p", { class: "small muted", id: "token-name-hint" }, own ? "What will use it, such as laptop or notebook." : "Who or what will use it, such as ci or bench-pi."), nameWrong.line),
-    h("fieldset", { class: "choices" }, h("legend", {}, "What may it do?"), scopes.map((x) => x.row), scopeWrong.line),
+    h("fieldset", { class: "choices" }, h("legend", {}, "What may it do?"),
+      own && may("access.manage", {}) ? h("p", { class: "small" }, "A token of your own is never an admin. It acts as a maintainer of every project and a lab-admin of every lab.") : null, scopes.map((x) => x.row), scopeWrong.line),
     limits,
     h("fieldset", { class: "choices" }, h("legend", {}, "How long should it work?"), h("div", { class: "row" }, h("label", { class: "field" }, "Stops working after", expires), daysField), until, daysWrong.line),
     cell, problemNote("token"));

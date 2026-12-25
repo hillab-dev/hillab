@@ -63,7 +63,7 @@ function peopleMatch(p, at) {
 }
 // What was typed or picked in "Person or team", as the subject to send: someone who has logged
 // in goes by their id, which a rename doesn't change
-function readSubject(text, people, provider) {
+function readSubject(text, people, provider = ((people[0] || {}).person || "github:x").split(":")[0]) {
   const t = text.trim(), low = t.toLowerCase();
   if (!t) return { error: "Write a login or a team." };
   const known = people.filter((p) => p.person.toLowerCase() === low || p.id === t || (!t.includes(":") && p.person.toLowerCase().endsWith(":" + low)));

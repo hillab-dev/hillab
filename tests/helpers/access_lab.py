@@ -776,14 +776,17 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
         return entry.view() | {"secret": "EXAMPLE-NOT-A-REAL-TOKEN-0000000000000000000000"}
 
     @api.delete("/tokens/{ident}")
-    def tokens_revoke(ident: str) -> Any:
+    def tokens_revoke(ident: str, dry_run: bool = False) -> Any:
         manage()
-        gone = lab.tokens.revoke(ident, by_name=False)
+        revoke = lab.tokens.would_revoke if dry_run else lab.tokens.revoke
+        gone = revoke(ident, by_name=False)
         if not gone:
             why = f"no token {ident}: it may be revoked already"
             return JSONResponse({"error": why, "code": "no_token"}, status_code=404)
         made = [t for t in gone if t.id != ident]
         also = {"also_revoked": [t.id for t in made], "also": [t.brief() for t in made]}
+        if dry_run:
+            return {"ok": True, "dry_run": True} | also
         for t in gone:
             lab.event(lab.me, "token.revoked", {"kind": "token", "id": t.id}, name=t.name)
         if lab.audit_down:  # as /tokens says it: the code it also has for one not made
