@@ -605,6 +605,7 @@ def suspend(home, sub: str, login: str) -> None:
         )
 
 
+@pytest.mark.plugin("auth")
 @pytest.mark.plugin("forge")
 @pytest.mark.parametrize("others", [False, True])
 def test_a_suspended_persons_pr_comment_approves_nothing(daemon, monkeypatch, others):
@@ -628,6 +629,7 @@ def test_a_suspended_persons_pr_comment_approves_nothing(daemon, monkeypatch, ot
     assert [b["approval"]["by"] for b in d.submitted] == (["maint"] if others else [])
 
 
+@pytest.mark.plugin("auth")
 def test_an_approval_by_a_suspended_commenter_is_refused_and_recorded(daemon):
     from hillab.sched.approvals import ApprovalForbidden
 
@@ -644,6 +646,7 @@ def test_an_approval_by_a_suspended_commenter_is_refused_and_recorded(daemon):
     assert len(d.submitted) == 1
 
 
+@pytest.mark.plugin("auth")
 def test_no_pr_comment_approves_while_the_access_file_cant_be_read(daemon):
     from hillab.sched.approvals import ApprovalForbidden
 
@@ -655,6 +658,22 @@ def test_no_pr_comment_approves_while_the_access_file_cant_be_read(daemon):
     with pytest.raises(ApprovalForbidden, match="can't read who is suspended"):
         d.approve(SHA, by="maint", via="PR comment 3", author_id=6)
     d.approve(SHA, by="me")  # the Unix socket still may
+
+
+@pytest.mark.plugin("auth")
+def test_a_check_that_fails_refuses_the_pr_comment(daemon, monkeypatch):
+    from hillab import plugins
+    from hillab.sched.approvals import ApprovalForbidden
+
+    def broken(*a):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(plugins.get("auth"), "comment_refusal", broken)
+    d = daemon(config())
+    waiting(d)
+    with pytest.raises(ApprovalForbidden, match="couldn't check"):
+        d.approve(SHA, by="maint", via="PR comment 3", author_id=6)
+    assert d.submitted == []
 
 
 def test_approving_a_commit_waiting_in_two_repos_needs_the_repo(daemon):

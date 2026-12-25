@@ -307,6 +307,7 @@ def test_entra_config_errors(cfg, says):
     assert says in errors(cfg)
 
 
+@pytest.mark.plugin("auth")
 def test_a_tenant_on_another_kind_is_an_error(idp):  # noqa: F811
     cfg = google().model_copy(update={"tenant": TENANT})
     with pytest.raises(ValueError, match="tenant: only for entra"):

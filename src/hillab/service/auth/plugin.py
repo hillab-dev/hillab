@@ -65,6 +65,13 @@ class AuthPlugin:
 
         require_fresh(principal, action, config)
 
+    def comment_refusal(
+        self, daemon: Any, repo: str | None, login: str, author_id: int | str | None
+    ) -> str | None:
+        from hillab.service.auth import comments
+
+        return comments.refusal(daemon, repo, login, author_id)
+
     def config_errors(self, config: Any) -> list[str]:
         from hillab.service.auth import oidc, roles
 

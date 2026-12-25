@@ -462,6 +462,24 @@ def decide_pr(daemon: Any, repo: Any, trigger: Any) -> Any:
     return PrDecision(True, "untrusted", why="no forge plug-in: PR authors can't be checked")
 
 
+def comment_refusal(
+    daemon: Any, repo: str | None, login: str, author_id: int | str | None
+) -> str | None:
+    """Why a PR comment's author can't approve, from any active plug-in's
+    ``comment_refusal(daemon, repo, login, author_id)`` (auth's: they're suspended); None:
+    nothing against it. A plug-in that fails refuses: it might have said no."""
+    for p in active(daemon.config):
+        for fn in implementing("comment_refusal", [p]):
+            try:
+                why = fn(daemon, repo, login, author_id)
+            except Exception:
+                log.exception("plug-in %s: comment_refusal() failed; refused", p.name)
+                why = f"the {p.name} plug-in couldn't check who may approve"
+            if why:
+                return why
+    return None
+
+
 def after_poll(daemon: Any, repo: Any) -> list[str]:
     """A repo was polled: each active plug-in's ``after_poll(daemon, repo)`` (the forge's:
     ``/hillab approve`` comments). Returns the errors, one per plug-in that failed."""

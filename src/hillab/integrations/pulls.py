@@ -28,9 +28,10 @@ def decide(daemon: Any, repo: Any, t: Any) -> PrDecision:
 
 def scan_approvals(daemon: Any, repo: Any) -> None:
     """``/hillab approve <sha>`` comments by maintainers on PRs that wait for approval."""
+    from hillab import plugins
     from hillab.integrations.forge import PullRequest, forge_for
     from hillab.integrations.trust import approver
-    from hillab.sched.approvals import ApprovalError, ApprovalLog, comment_refusal
+    from hillab.sched.approvals import ApprovalError, ApprovalLog
     from hillab.util.urls import norm_url
 
     assert daemon.index is not None
@@ -60,7 +61,7 @@ def scan_approvals(daemon: Any, repo: Any) -> None:
             [
                 c
                 for c in forge.comments(PullRequest(run.pr))
-                if comment_refusal(daemon, repo.url, c.author, c.author_id) is None
+                if plugins.comment_refusal(daemon, repo.url, c.author, c.author_id) is None
             ],
             run.commit,
             author=run.author,  # never the PR's own author (decision 0016, section 4.3)

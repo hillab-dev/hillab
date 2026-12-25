@@ -85,38 +85,6 @@ def _forge_actor(provider: str, login: str, author_id: int | str | None) -> Any:
     return forge_actor(provider, login, author_id=author_id)
 
 
-def comment_refusal(
-    dm: Daemon, repo: str | None, login: str, author_id: int | str | None
-) -> str | None:
-    """Why a PR comment's author can't approve anything here (None: nothing against it): they're
-    suspended. Only a provider whose accounts are the forge's own tells who they are
-    (``policy.same_forge``). If the access file can't be read, no comment approves."""
-    from hillab import policy
-    from hillab.principal import Principal
-    from hillab.service.auth.access import AccessFile
-
-    names = [
-        p.name
-        for p in (dm.config.auth.providers if dm.config.auth is not None else [])
-        if policy.same_forge(
-            Principal(kind="person", id="", name="", provider=p.name), repo, dm.config
-        )
-    ]
-    if not names:
-        return None
-    try:
-        suspended = AccessFile.at(dm.home).read().suspended
-    except (OSError, ValueError) as e:
-        log.error("PR comments approve nothing: the access file: %s", type(e).__name__)
-        return "the coordinator can't read who is suspended, so PR comments approve nothing"
-    # the immutable id if the forge gave it: a login may be someone else's by now
-    if author_id not in (None, ""):
-        hit = {f"{n}:id/{author_id}" for n in names} & {s.person_id for s in suspended}
-    else:
-        hit = {f"{n}:{login}".lower() for n in names} & {s.label.lower() for s in suspended}
-    return f"{login} is suspended, so their PR comments approve nothing" if hit else None
-
-
 # ------------------------------------------------------------------ trust (D17)
 def approve(
     dm: Daemon,
@@ -174,7 +142,7 @@ def approve(
         refusal: str | None = None
         if principal is None and via.startswith("PR comment"):  # the comment's author
             actor = _forge_actor(policy.forge_kind(dm.config, run.repo), by, author_id)
-            refusal = comment_refusal(dm, run.repo, by, author_id)
+            refusal = plugins.comment_refusal(dm, run.repo, by, author_id)
         known_labs = [s.lab for s in dm.inventory.stations] if dm.inventory else ()
         # where approved code would run: their lab-admins read the event (decision 0016)
         labs = policy.approve_labs(dm.config, project, known_labs)
