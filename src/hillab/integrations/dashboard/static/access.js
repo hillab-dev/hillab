@@ -129,12 +129,13 @@ function problemNote(key) {
   return p && p.key === key ? h("p", { class: "problem", role: "alert" }, p.what()) : null;
 }
 function problemWords(e) {
+  if (!e.status) return () => "The coordinator didn't answer, so this may or may not have been done. Reload the page and check before you try again.";
   if (e.stale) return () => h("span", {}, "This needs a recent login, and yours is older. ", h("a", { href: loginAgain() }, "Log in again"));
   if (e.code === "last_admin") return () => "Nobody would be left to manage access. Make someone else an admin first.";
   if (e.code === "config_admin") return () => "They're an admin in config.yaml, so this can't be done here. Take them out of auth.admins there first.";
   if (e.code === "audit_unavailable") return () => "Nothing changed. The coordinator can't write to its audit log now, and it doesn't make this change without recording it.";
   if (e.code === "access_unreadable") return () => "Nothing changed. The coordinator can't read or write its access file, auth/access.json. Its log says why.";
-  if (e.code === "bad_subject" && e.message.includes("isn't stable")) return () => "People can change their login at that provider, so a role can't be given to one. Ask them to log in once, then pick them here.";
+  if (e.code === "unstable_login") return () => "People can change their login at that provider, so a role can't be given to one. Ask them to log in once, then pick them here.";
   return () => e.message;
 }
 async function busy(button, run) {
@@ -154,14 +155,18 @@ async function save({ button, key, calls, done, focus }) {
       let res = null, unrecorded = false;
       for (const [method, path, body] of calls) {
         try { res = await api(method, path, body); }
-        catch (e) { if (e.code !== "not_recorded") throw e; unrecorded = true; }
+        catch (e) {
+          // /tokens has one code for both: refused when making one, done when revoking
+          if (e.code !== "not_recorded" && !(e.code === "audit_unavailable" && method === "DELETE")) throw e;
+          unrecorded = true;
+        }
       }
       toast(done(res) + (unrecorded ? ". But the audit log couldn't record it: the coordinator's log says why" : ""), unrecorded);
     } catch (e) { error = e; }
   });
   if (error && error.status === 401 && !error.stale) return;  // logged out
-  if (error && (error.code === "no_grant" || (error.status === 404 && calls[0][0] === "DELETE"))) {
-    toast("Someone else changed this first. The page now shows how it is.", true);
+  if (error && error.status === 404 && calls[0][0] === "DELETE") {
+    toast("That had already changed. The page now shows how it is.", true);
   } else if (error) a.problem = { key, what: problemWords(error) };
   a.focus = [button.id, ...(focus || [])];
   a.saved = !error;  // refused: what they typed or picked stays
@@ -284,7 +289,8 @@ function peopleFilters(at) {
     h("label", { class: "field q" }, "Search", q),
     choose("Project or lab", "in", h("option", { value: "" }, "Any")),
     choose("Role", "role", plain(ROLE_FILTER, at.role)), choose("State", "state", plain(STATE_FILTER, at.state)),
-    h("p", { id: "people-shown", class: "shown small", role: "status" }));
+    h("p", { id: "people-shown", class: "shown small", role: "status" }),
+    may("access.manage", {}) ? inviteLink("", "Invite someone", { class: "btn btn-secondary aside", id: "people-invite" }) : null);
 }
 function drawPeopleFilters(d, at, shown) {
   const select = document.getElementById("people-in"), note = document.getElementById("people-shown");
@@ -308,7 +314,7 @@ function peopleView(d, at) {
   const shown = everyone.filter((p) => peopleMatch(p, at));
   drawPeopleFilters(d, at, shown.length);
   if (!everyone.length) {
-    return [h("p", { class: "empty" }, "Nobody has logged in yet. When someone does and has no role, they wait here for you to give them one."), notSeenView(d, at)];
+    return [h("p", { class: "empty" }, "Nobody has logged in yet. When someone does and has no role, they wait here for you to give them one. To bring in someone the allow-list wouldn't let in, invite them."), notSeenView(d, at)];
   }
   const waiting = shown.filter((p) => stateOf(p) === "waiting"), rest = shown.filter((p) => stateOf(p) !== "waiting");
   const few = a.shown.waiting ? waiting : waiting.slice(0, WAITING_SHOWN);
@@ -380,15 +386,16 @@ function removeCell(g, d, who, focus) {
 }
 
 // ------------------------------------------------------------------ one person
-function crumbTo(tab, text) {
-  return h("div", { class: "crumb" }, h("a", { href: adminHash({ tab }) }, text), " /");
+// Where a page sits: its list, then the page itself
+function crumbTo(tab, text, here) {
+  return h("nav", { class: "crumb any", "aria-label": "Breadcrumb" }, h("a", { href: adminHash({ tab }) }, text), " / ", h("span", { "aria-current": "page" }, here));
 }
 function personView(d, at) {
   const p = d.people.people.find((x) => x.id === at.person);
-  if (!p) return [crumbTo("people", "People"), h("h2", { class: "page-name any", id: "page-name", tabindex: -1 }, "No such person"),
+  if (!p) return [crumbTo("people", "People", at.person), h("h2", { class: "page-name any", id: "page-name", tabindex: -1 }, "No such person"),
     h("p", { class: "empty" }, "Nobody with the id ", h("span", { class: "mono any" }, at.person), " has logged in here, or it was so long ago that they were forgotten.")];
   const me = p.id === (auth.person || {}).id, login = p.person.slice(p.person.indexOf(":") + 1);
-  return [crumbTo("people", "People"),
+  return [crumbTo("people", "People", p.person),
     h("div", { class: "title-row" }, h("h2", { class: "page-name any", id: "page-name", tabindex: -1 }, p.name || login), me ? h("span", {}, "This is you") : null, suspendControl(p, me, d)),
     problemNote("person"),
     h("div", { class: "plate person", role: "group", "aria-label": "Login, id and state" }, h("span", {}, p.person), h("span", {}, p.id.slice(p.id.indexOf(":") + 1)), h("span", {}, h("b", {}, stateWords(p)))),
@@ -522,7 +529,7 @@ function placeView(d, at) {
   if (!d.people) return adminProblem(adminState().error.people, ADMIN_TABS.people.off);
   const conf = kind === "project" ? access.projects.find((x) => x.id === placeName(key)) : kind === "lab" ? access.labs.find((x) => x.id === placeName(key)) : kind === "all" ? {} : null;
   const grants = access.grants.filter((g) => placeOf(g) === key).sort((a, b) => rank(b.role) - rank(a.role) || (a.label || a.subject).localeCompare(b.label || b.subject));
-  const head = [crumbTo("access", "Projects and labs"), h("h2", { class: "page-name any", id: "page-name", tabindex: -1 }, kind === "all" ? "Admins" : placeName(key))];
+  const head = [crumbTo("access", "Projects and labs", kind === "all" ? "Admins" : placeName(key)), h("h2", { class: "page-name any", id: "page-name", tabindex: -1 }, kind === "all" ? "Admins" : placeName(key))];
   if (!conf && !grants.length) return [...head, h("p", { class: "empty" }, "config.yaml has no such project or lab, and nobody has a role in it.")];
   const star = grants.find((g) => g.subject === "*"), named = grants.filter((g) => g !== star);
   const rows = named.map((g) => grantRow(g, d, key, !!conf));
@@ -569,7 +576,8 @@ function addForm(d, key) {
   const cell = h("div", { class: "row" }, h("label", { class: "field" }, "Person or team", input), kind === "all" ? null : h("label", { class: "field" }, "Role", role), button);
   const form = h("form", { class: "addform", novalidate: true }, h("h3", {}, kind === "all" ? "Add an admin" : "Give someone a role"), cell, wrong, problemNote("add"),
     h("p", { class: "small muted", id: "add-hint" }, "Pick someone who has logged in, or type a login or a team, such as ", h("span", { class: "mono" }, (people[0] || { person: "github:alice" }).person.split(":")[0] + ":alice"),
-      " or ", h("span", { class: "mono any" }, first || "github:@acme/firmware"), "."),
+      " or ", h("span", { class: "mono any" }, first || "github:@acme/firmware"), ".",
+      kind === "all" ? null : [" For someone who can't log in yet, ", inviteLink(key, "make an invitation"), "."]),
     h("datalist", { id: "add-list" }, people.map((p) => h("option", { value: p.person }, p.name || "")), access.groups.map((g) => h("option", { value: g }, "team"))));
   input.addEventListener("input", () => { wrong.hidden = true; input.removeAttribute("aria-invalid"); });
   form.addEventListener("submit", (e) => {

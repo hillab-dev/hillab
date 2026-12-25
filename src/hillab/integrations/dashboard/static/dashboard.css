@@ -21,6 +21,8 @@ a [data-tip] { cursor: pointer; }  /* inside a link, the hand wins */
 .small { font-size: 13px; }
 .num { text-align: right; }
 
+.day { white-space: nowrap; }
+td.made { min-width: 10em; }
 .any { white-space: normal; overflow-wrap: anywhere; }
 /* Focus put on a heading or the content by the page itself: it says where you are, and does nothing */
 [tabindex="-1"]:focus-visible { box-shadow: none; }
@@ -314,6 +316,7 @@ select.input { min-width: 0; }
 .places th { width: 20%; } .places th:first-child { width: 40%; }
 .plate.person > span { overflow-wrap: anywhere; min-width: 0; }
 .input-small { height: 32px; padding: 0 var(--space-sm); font-size: 14px; }
+.input.mono { font: var(--text-mono); }
 .input[readonly] { background: var(--surface-sunk); }
 .input[aria-invalid="true"] { border-color: var(--tape-failed); }
 /* A row's controls; while a change is being confirmed, what it would do stands in their place */
@@ -335,6 +338,33 @@ tr:has(.change) { background: var(--aisle-soft); }
 .addform .err { margin: var(--space-sm) 0 0; }
 .addform > .small { margin: var(--space-sm) 0 0; }
 .sources { margin-bottom: var(--space-md); }
+.filterbar .aside { margin-left: auto; }
+/* Something shown once (a new token, an invitation's link): an ink-taped zone above everything */
+.zone.once { margin: 0 0 var(--space-2xl); }
+.zone.once .linkrow { margin-bottom: var(--space-sm); }
+.zone.once + h2 { margin-top: 0; }
+/* A new token: groups of choices, each choice a box with what it lets the token do */
+.tokenform { display: grid; gap: var(--space-xl); justify-items: start; }
+.tokenform > * { max-width: 100%; min-width: 0; }
+.tokenform p { margin: var(--space-xs) 0 0; }
+.tokenform .problem { margin: 0; }
+.choices { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--space-sm); }
+.choices legend { font: var(--text-title); font-stretch: var(--display-stretch); padding: 0; margin-bottom: var(--space-sm); }
+.check { display: flex; align-items: flex-start; gap: var(--space-sm); cursor: pointer; max-width: 72ch; }
+.check > span { min-width: 0; }
+.check > span > .small { display: block; }
+.check input { appearance: none; width: 18px; height: 18px; margin: 2px 0 0; flex: none; display: grid; place-items: center; cursor: inherit;
+  background: var(--surface); border: var(--outline) solid var(--ink); border-radius: var(--radius-sm); }
+.check input:checked { background: var(--ink); }
+.check input:checked::before { content: ""; width: 12px; height: 10px; background: var(--ground); clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 20%, 39% 95%); }
+.check input:disabled { background: transparent; border: var(--outline) dashed var(--tape-neutral); }
+@media (forced-colors: active) { .check input { appearance: auto; } }
+.check:has(:disabled), fieldset:disabled { color: var(--text-neutral); cursor: not-allowed; }
+.limits { display: flex; flex-wrap: wrap; gap: var(--space-lg) var(--space-2xl); }
+.limit { min-width: 0; max-width: 100%; }
+.limit select { width: 280px; max-width: 100%; }
+.checks { display: grid; gap: var(--space-sm); max-width: 420px; max-height: 260px; overflow: auto; margin-top: var(--space-sm); padding: var(--space-md); background: var(--surface); border: var(--hairline) solid var(--rule); }
+.input:disabled { color: var(--text-neutral); background: transparent; border: var(--outline) dashed var(--tape-neutral); cursor: not-allowed; }
 .linkrow { margin-bottom: var(--space-lg); flex-wrap: nowrap; }
 .linkrow .field { flex: 1; min-width: 0; } .linkrow .input { min-width: 0; width: 100%; } .linkrow .btn { flex: none; min-height: 38px; }
 
@@ -390,6 +420,9 @@ tr:has(.change) { background: var(--aisle-soft); }
   .rows td:has(.control)::before { display: block; margin-bottom: var(--space-xs); }
   .rows td.actions .control { justify-content: flex-start; }
   .rows .btn, .rows .input-small { min-height: 44px; }
+  .check { padding: var(--space-sm) 0; }
+  .checks { gap: 0; }
+  .filterbar .aside { margin-left: 0; }
   .title-row .aside { margin-left: 0; }
 }
 @media (max-width: 640px) {
@@ -398,6 +431,7 @@ tr:has(.change) { background: var(--aisle-soft); }
   .plate.person > span { border-right: 0; }
   .plate.person > span + span { border-top: var(--outline) solid var(--ink); }
   .zone.waiting > h2 { width: auto; margin-right: calc(-1 * var(--space-lg) - var(--tape-wide)); }  /* it wraps: a bar, not a tab */
+  .linkrow { flex-wrap: wrap; } .linkrow .field { flex: 1 1 100%; }
   .control select, #people-in { max-width: none; }
   .rows .control select { flex: 1 1 130px; }
   main { padding: var(--space-xl) var(--space-lg) var(--space-3xl); }

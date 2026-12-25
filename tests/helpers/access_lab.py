@@ -9,7 +9,7 @@ Scenarios: ``normal`` (a few people, every awkward case), ``busy`` (200 people, 
 ``AccessFile``'s; what a role lets someone do is told in a few words, not worked out.
 
 ``POST /_test/<what>`` does what someone else might meanwhile: ``role`` gives you one, ``other``
-changes Bo's role in bootloader, ``remove`` takes it away, ``stale`` ages your login. ``noaudit``,
+changes Bo's role in bootloader, ``remove`` takes it away, ``stale`` ages your login, ``expire`` puts every invitation past its time. ``noaudit``,
 ``unreadable`` turn the audit log's and the access file's failures on and off.
 """
 
@@ -27,14 +27,18 @@ from typing import Any
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
+from hillab.api.tokens import CreatedBy, TokenEntry, TokenRegistry
 from hillab.home import AllowConfig, ApiConfig, AuthConfig, Config, ProviderConfig
 from hillab.integrations.dashboard.routes import router
+from hillab.principal import Principal
+from hillab.service.auth import invites
 from hillab.service.auth.access import (
     AccessData,
     AccessError,
     AccessFile,
     Admission,
     Grant,
+    Invite,
     Suspension,
     take_grant,
 )
@@ -61,10 +65,12 @@ class AccessLab:
     def __init__(self, root: Path, scenario: str = "normal"):
         self.scenario = scenario
         self.file = AccessFile(root / "access.json")
+        self.tokens = TokenRegistry(root / "tokens.json")
         self.me = "github:id/1"
         self.logged_in = scenario != "out"
         self.fresh = scenario != "stale"
         self.audit_down = self.unreadable = False
+        self.slow = 0.0
         self.config_admins = ["github:alice"]
         self.projects = [
             self.project("firmware"),
@@ -97,6 +103,7 @@ class AccessLab:
         )
         with self.file.change(config_admins=True) as data:
             self.seed(data)
+        self.seed_tokens()
         if scenario == "busy":
             self.crowd()
         self.event("github:id/2", "run.cancelled", {"kind": "run", "id": "r-0001"})
@@ -156,7 +163,69 @@ class AccessLab:
         )
         data.admitted.append(Admission(person_id="github:id/2", label="github:bo", invite="i1"))
 
+        for n, (role, place, note, days) in enumerate(
+            [
+                ("developer", {"project": "firmware"}, "Sam, for the summer", 1),
+                ("lab-admin", {"lab": "guest-bench"}, None, 6.6),
+                ("viewer", {"project": "an-old-project"}, "Dr. " + "Wolfeschlegel" * 8, 3),
+            ]
+        ):
+            made = {"created_at": ago(days=days), "expires_at": ago(days=days - 7)}
+            data.invites.append(
+                Invite(id=f"inv_{n}", sha256=f"{n}", role=role, note=note, **place, **made, **by)  # type: ignore[arg-type]
+            )
+
+    def token(self, n: int, name: str, scopes: list[str], by: str | None, **kw: Any) -> TokenEntry:
+        """One already there. ``by``: a person's id, ``token:<id>``, or None (not known).
+        ``left``: days until it expires."""
+        left, used, age = kw.pop("left", None), kw.pop("used", None), kw.pop("age", 40)
+        who = self.people.get(by or "", {}).get("person") or "jo"
+        for t in self.tokens.list():
+            who = t.name if by == f"token:{t.id}" else who
+        return TokenEntry(
+            id=f"tok_example_{n:03}",
+            name=name,
+            scopes=scopes,
+            sha256=f"example {n}",
+            created_at=ago(days=age),
+            created_by=CreatedBy(name=who, id=by) if by else None,
+            expires_at=ago(days=-left) if left is not None else None,
+            last_used_at=ago(days=used) if used is not None else None,
+            **kw,
+        )
+
+    def add_token(self, *args: Any, **kw: Any) -> None:
+        entry = self.token(*args, **kw)
+        with self.tokens._change() as data:
+            data.tokens.append(entry)
+
+    def seed_tokens(self) -> None:
+        me, bo, gone, add = "github:id/1", "github:id/2", "github:id/7", self.add_token
+        add(1, "ci-firmware", ["read", "submit"], me, projects=["firmware"], left=3.5, used=0.01)
+        add(2, "bench-pi", ["agent"], "local:501", labs=["bench-a"], used=0.001)
+        add(3, "old-laptop", ["read"], bo, left=-12, used=13)
+        add(4, "provisioning", ["admin"], me, left=200, used=2)
+        add(5, "made-by-provisioning-1", ["read"], "token:tok_example_004", left=60, used=1)
+        add(6, "made-by-provisioning-2", ["agent"], "token:tok_example_004", left=60)
+        add(7, "from-before", ["read", "submit", "lab"], None, age=700, used=300)
+        add(8, "eves-script", ["read", "submit"], gone, left=80, used=0.02)
+        long = "a-token-whose-name-goes-on-and-on-" * 2 + "gateway"
+        both = {"projects": ["bootloader", self.projects[2]["id"]], "labs": ["guest-bench"]}
+        add(9, long, ["lab", "read", "submit"], bo, left=30, **both)
+
+    def principal(self) -> Principal:
+        p = self.people.get(self.me, {"person": "github:alice"})
+        return Principal(kind="person", id=self.me, name=p["person"], roles=("admin",))
+
     def crowd(self) -> None:
+        for n in range(20, 211):
+            every = {
+                "left": None if n % 9 == 1 else n % 9 * 20 - 5,
+                "used": n / 9 if n % 4 else None,
+            }
+            by = f"github:id/{n % 5 + 1}" if n % 5 != 4 else "local:501"
+            scopes = [["read"], ["agent"], ["read", "submit"]][n % 3]
+            self.add_token(n, f"machine-{n}", scopes, by, age=n, **every)
         self.projects += [self.project(f"product-{n:02}") for n in range(1, 38)]
         with self.file.change(config_admins=True) as data:
             for n in range(10, 202):
@@ -310,7 +379,7 @@ class AccessLab:
         at: dict[str, Any] = {k: body.get(k) for k in ("project", "lab")}
         if subject.startswith("corp:") and not subject.startswith(("corp:id/", "corp:@")):
             raise AccessError(
-                "bad_subject",
+                "unstable_login",
                 f"{subject!r} is a login at OpenID Connect provider 'corp', which isn't stable; "
                 "use corp:id/<sub> (the ID token's sub) or a group, corp:@<group>",
             )
@@ -394,7 +463,7 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
         body = e.detail if isinstance(e.detail, dict) else {"error": e.detail}
         return JSONResponse(body, status_code=e.status_code)
 
-    gone = dict.fromkeys(("no_grant", "no_person", "not_suspended"), 404)
+    gone = dict.fromkeys(("no_grant", "no_person", "not_suspended", "no_invite"), 404)
     status_of = gone | {"last_admin": 409, "config_admin": 409, "audit_unavailable": 503}
 
     @api.exception_handler(AccessError)
@@ -454,7 +523,9 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
         if not roles:
             raise HTTPException(403, "github:alice may not read")
         admin = {"any": roles[0]["role"] == "admin", "projects": None, "labs": None}
-        may = dict.fromkeys(("access.manage", "sessions.manage", "audit.read", "submit"), admin)
+        may = dict.fromkeys(
+            ("access.manage", "sessions.manage", "tokens.manage", "audit.read", "submit"), admin
+        )
         return {
             "kind": "person",
             "name": "github:alice",
@@ -542,6 +613,77 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
         lab.event(lab.me, "access.removed", {"kind": "person", "id": g.subject}, role=g.role)
         return done(f"{g.label or g.subject} is no longer {g.role}", {"ok": True})
 
+    @api.get("/access/invites")
+    def invites_list() -> list[dict[str, Any]]:
+        manage()
+        found = [i for i in lab.file.read().invites if not invites.expired(i)]
+        return [
+            invites.invite_json(i) for i in sorted(found, key=lambda i: i.created_at, reverse=True)
+        ]
+
+    @api.post("/access/invites", status_code=201)
+    def invite(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
+        manage()
+        me, now = lab.principal(), {"created_at": ago(), "expires_at": ago(days=-7)}
+        new = Invite(sha256="x", by=me.name, by_id=me.id, **now, **body)
+        if new.project and new.project not in {x["id"] for x in lab.projects}:
+            raise AccessError("unknown_project", f"config.yaml has no project {new.project!r}")
+        with lab.file.change(config_admins=bool(lab.config_admins)) as data:
+            data.invites.append(new)
+            recorded()
+        lab.event(lab.me, "invite.created", {"kind": "invite", "id": new.id}, role=new.role)
+        url = invites.link("https://hil.example.com", "EXAMPLE-LINK-NOT-A-REAL-ONE")
+        return invites.invite_json(new) | {"url": url}
+
+    @api.delete("/access/invites/{ident}")
+    def uninvite(ident: str) -> Any:
+        manage()
+        with lab.file.change(config_admins=bool(lab.config_admins)) as data:
+            found = next(
+                (i for i in data.invites if i.id == ident and not invites.expired(i)), None
+            )
+            if found is None:
+                raise AccessError("no_invite", f"no open invitation {ident}")
+            data.invites.remove(found)
+        lab.event(lab.me, "invite.cancelled", {"kind": "invite", "id": ident})
+        return done(f"invitation {ident} is cancelled", {"ok": True})
+
+    @api.get("/tokens")
+    def tokens_list() -> list[dict[str, Any]]:
+        manage()
+        return [t.view() for t in lab.tokens.list()]
+
+    @api.post("/tokens", status_code=201)
+    def tokens_make(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
+        manage()
+        recorded()
+        time.sleep(lab.slow)
+        days = body.pop("expires_in_days", None)
+        entry, _ = lab.tokens.create(
+            body.pop("name"),
+            body.pop("scopes"),
+            expires_in=timedelta(days=days) if days else None,
+            by=lab.principal(),
+            **body,
+        )
+        lab.event(lab.me, "token.created", {"kind": "token", "id": entry.id}, name=entry.name)
+        return entry.view() | {"secret": "EXAMPLE-NOT-A-REAL-TOKEN-0000000000000000000000"}
+
+    @api.delete("/tokens/{ident}")
+    def tokens_revoke(ident: str) -> Any:
+        manage()
+        gone = lab.tokens.revoke(ident, by_name=False)
+        if not gone:
+            why = f"no token {ident}: it may be revoked already"
+            return JSONResponse({"error": why, "code": "no_token"}, status_code=404)
+        also = {"also_revoked": [t.id for t in gone if t.id != ident]}
+        for t in gone:
+            lab.event(lab.me, "token.revoked", {"kind": "token", "id": t.id}, name=t.name)
+        if lab.audit_down:  # as /tokens says it: the code it also has for one not made
+            why = "the token is revoked, but that isn't in the audit log: disk full"
+            return JSONResponse({"error": why, "code": "audit_unavailable"} | also, status_code=503)
+        return {"ok": True} | also
+
     @api.post("/access/people/{person}/suspend")
     def suspend(person: str, body: dict[str, Any] = Body({})) -> Any:  # noqa: B008
         manage()
@@ -595,6 +737,13 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
                 lab.audit_down = not lab.audit_down
             elif what == "unreadable":
                 lab.unreadable = not lab.unreadable
+            elif what == "slow":  # a token takes two seconds to make
+                lab.slow = 0.0 if lab.slow else 2.0
+            elif what == "expire":
+                for i in data.invites:
+                    i.expires_at = ago(days=1)
+            elif what == "revoke":  # someone else revokes ci-firmware
+                lab.tokens.revoke("tok_example_001", by_name=False)
             elif what == "byname":  # Bo named by login too, from a file: two grants, one person
                 g = {"role": "viewer", "project": "bootloader", "via": "import"}
                 data.grants.append(Grant(subject="github:bo", **g, **zoe))  # type: ignore[arg-type]

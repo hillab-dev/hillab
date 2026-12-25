@@ -1,6 +1,6 @@
 // The Admin page (decisions 0041, 0043): its tabs, what each one fetches, the sessions and the
-// audit log. People, and who has access to a project or lab, are in access.js, loaded before
-// this. Both on this page only. What they fetch stays in memory: never in the tab's saved view.
+// audit log. The other tabs' views are in access.js (people, projects and labs), invites.js and
+// tokens.js, loaded before this. All on this page only. What they fetch stays in memory: never in the tab's saved view.
 "use strict";
 
 // The open tab and the audit log's filters live in the address, so a view can be linked to
@@ -34,7 +34,7 @@ const ACTIONS = {
 };
 const CLIENT = { web: "browser", cli: "command line" };
 
-// The tabs, in order. A new one (tokens, invitations) is an entry here and a script loaded
+// The tabs, in order. A new one is an entry here and a script loaded
 // before this one with its view; nothing else on the page needs to know about it.
 //   may      whether the caller sees the tab
 //   needs    what it fetches first (names in SOURCES); the first one's error is the tab's error
@@ -50,6 +50,11 @@ const ADMIN_TABS = {
   access: { label: "Projects and labs", may: () => !!LOGIN && may("access.manage", {}), keep: [],
     needs: () => ["access", "people"], view: (d, at) => (at.in ? placeView(d, at) : placesView(d)),
     off: "This coordinator doesn't manage access." },
+  invites: { label: "Invitations", may: () => !!LOGIN && may("access.manage", {}), keep: [],
+    needs: () => ["invites", "access"], view: (d, at) => invitesView(d, at), off: "This coordinator doesn't make invitations." },
+  tokens: { label: "Tokens", may: () => may("tokens.manage", {}), keep: ["q", "exp", "by"],
+    needs: () => ["tokens", ...(LOGIN ? ["access"] : [])], filters: (at) => tokenFilters(at), view: (d, at) => tokensView(d, at),
+    off: "This coordinator doesn't manage tokens here. Use hil token on it." },
   sessions: { label: "Sessions", may: () => !!LOGIN && may("sessions.manage", {}), keep: [],
     needs: () => ["sessions"], view: (d) => sessionsView(d.sessions), off: "This coordinator has no sessions." },
   audit: { label: "Audit log", may: () => may("audit.read", {}), keep: [],
@@ -61,6 +66,8 @@ const SOURCES = {
   people: () => "/auth/people",
   access: () => "/access",
   sessions: () => "/auth/sessions",
+  invites: () => "/access/invites",
+  tokens: () => "/tokens",
   audit: (at) => {
     const q = new URLSearchParams({ order: "desc", limit: "100" });
     for (const k of ["since", "kind", "outcome", "actor"]) if (at[k]) q.set(k, at[k]);
@@ -78,9 +85,10 @@ function adminAddress() {
   const text = (key) => (p.get(key) || "").trim();
   return { tab: tabs.includes(p.get("tab")) ? p.get("tab") : tabs[0] || null,
     since: pick("since", SINCE, "7d"), kind: pick("kind", ABOUT, ""), outcome: pick("outcome", OUTCOMES, ""), actor: text("actor"),
-    person: text("person"), q: p.get("q") || "", in: text("in"), role: pick("role", ROLE_FILTER, ""), state: pick("state", STATE_FILTER, "") };
+    person: text("person"), q: p.get("q") || "", in: text("in"), role: pick("role", ROLE_FILTER, ""), state: pick("state", STATE_FILTER, ""),
+    exp: pick("exp", EXPIRY_FILTER, ""), by: text("by"), new: p.get("new") ? "1" : "" };
 }
-const TAB_KEYS = { people: ["person", "q", "in", "role", "state"], access: ["in"], audit: ["since", "kind", "outcome", "actor"] };
+const TAB_KEYS = { people: ["person", "q", "in", "role", "state"], access: ["in"], invites: ["in"], tokens: ["q", "exp", "by", "new"], audit: ["since", "kind", "outcome", "actor"] };
 function adminHash(at) {
   const p = new URLSearchParams({ tab: at.tab });
   for (const k of TAB_KEYS[at.tab] || []) if (k === "since" ? at.since !== undefined && at.since !== "7d" : at[k]) p.set(k, at[k]);
@@ -203,7 +211,7 @@ function adminShell(tab, tabs, at) {
   return h("div", { id: "admin-shell" },
     h("div", { class: "title-row" }, h("h1", { id: "admin-title", tabindex: -1 }, "Admin")),
     tabs.length ? h("nav", { class: "tabs", "aria-label": "Admin" }, tabs.map((k) => h("a", { id: "tab-" + k,
-      href: k === tab && !at.person && !(k === "access" && at.in) ? adminHash(at) : adminHash({ tab: k }), "aria-current": k === tab ? "page" : null }, ADMIN_TABS[k].label))) : null,
+      href: k === tab && !at.person && !at.new && !(k === "access" && at.in) ? adminHash(at) : adminHash({ tab: k }), "aria-current": k === tab ? "page" : null }, ADMIN_TABS[k].label))) : null,
     !LOGIN && may("sessions.manage", {}) ? h("p", { class: "muted" }, "Login isn't set up on this coordinator, so there are no people or sessions to show. To let people log in, add auth: to config.yaml.") : null,
     t && t.filters ? t.filters(at) : null,
     h("div", { id: "admin-body" }));
@@ -249,11 +257,13 @@ function renderAdmin(changed) {
   if (auth.ready) askFor(at);
   const needs = t.needs(at), error = a.error[needs[0]];
   const waiting = needs.some((n) => !a.data[n] && !a.error[n]);
-  const old = [...out.querySelectorAll("[data-draft]")].map((el) => [el.id, el.value]);  // typed or picked, not saved
-  fill(out, error ? adminProblem(error, t.off) : waiting ? h("p", { class: "empty", role: "status" }, "Loading…") : t.view(a.data, at));
+  const old = [...out.querySelectorAll("[data-draft]")].map((el) => [el.id, el.type === "checkbox" ? el.checked : el.value]);  // typed or picked, not saved
+  // a secret shown once is drawn whatever happens to the rest
+  fill(out, madeView(at), error ? adminProblem(error, t.off) : waiting ? h("p", { class: "empty", role: "status" }, "Loading…") : t.view(a.data, at));
   for (const [id, value] of old) {
     const el = document.getElementById(id);
-    if (el && !a.saved && el.value !== value) { el.value = value; el.dispatchEvent(new Event("change")); }
+    const what = el && el.type === "checkbox" ? "checked" : "value";
+    if (el && !a.saved && el[what] !== value) { el[what] = value; el.dispatchEvent(new Event("change", { bubbles: true })); }
   }
   const title = document.querySelector("#admin-body h2.page-name");
   document.title = (title ? title.textContent + " · " : "") + "Admin · HIL Lab";
@@ -263,7 +273,7 @@ function renderAdmin(changed) {
     const back = a.moved.from;
     a.moved = null;
     if (!focusOn([back, focus])) { window.scrollTo(0, 0); focusOn([title && title.id, "admin-title"]); }
-  } else if (a.focus) { focusOn([...a.focus, "admin-title"]); a.focus = null; }
+  } else if (a.focus) { focusOn([focus && focus.startsWith("made-") ? focus : null, ...a.focus, "admin-title"]); a.focus = null; }
   else if (focus) focusOn([focus]);
 }
 let adminWas = null;  // the address before this one
@@ -273,7 +283,7 @@ window.addEventListener("hashchange", () => {
   const a = adminState();
   a.asked = {};  // opening a tab reads it again
   a.problem = null;
-  a.moved = { from: !was || was.tab !== at.tab ? null : was.person && !at.person ? "who-" + was.person : was.in && !at.in ? "place-" + was.in : null };
+  a.moved = { from: !was || was.tab !== at.tab ? null : was.person && !at.person ? "who-" + was.person : was.new && !at.new ? "token-new" : was.in && !at.in ? "place-" + was.in : null };
   redrawAdmin();
 });
 

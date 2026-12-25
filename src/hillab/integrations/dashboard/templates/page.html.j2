@@ -13,6 +13,8 @@
 <link rel="stylesheet" href="/ui/static/dashboard.css">
 <script src="/ui/static/app.js" defer></script>
 {% if page == "admin" %}<script src="/ui/static/access.js" defer></script>
+<script src="/ui/static/tokens.js" defer></script>
+<script src="/ui/static/invites.js" defer></script>
 <script src="/ui/static/admin.js" defer></script>
 {% endif %}</head>
 <body data-page="{{ page }}"{% if station %} data-station="{{ station }}"{% endif %}{% if equipment %} data-equipment="{{ equipment }}"{% endif %} data-report="{{ report }}"{% if login %} data-login="/auth/login"{% endif %}>
