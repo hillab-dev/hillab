@@ -134,10 +134,10 @@ repo records where the refs are and starts nothing.
 A backup holds the roles, suspensions and tokens of the day it was taken. Restoring it can give
 access back to someone who lost it since, and it loses any later suspension. `hil restore` lists
 who has a role, who is suspended, who an invitation let in, and the tokens. Open invitations in the
-backup are dropped, since one may have been used or cancelled since. Check that list before you
-start the coordinator. To take
-access away again, run these as the service's user (with the system unit, use
-[`hillab-admin`](deploying.md#running-commands) in place of `hil`):
+backup are dropped, since one may have been used or cancelled in the meantime. Check that list
+before you start the coordinator. To take a role away or suspend someone again, run these as the
+service's user (with the system unit, use [`hillab-admin`](deploying.md#running-commands) in place of
+`hil`):
 
 ```sh
 hil access revoke g_01JF...                       # an id from the list

@@ -646,7 +646,7 @@ Under `prefers-reduced-motion: reduce`, transitions are removed and the `running
 - **Who is at fault:** frame every failure as **your code** (`failed`) or **the lab** (`broken`). Zone legends read "Rework · your code" and "Inspection · the lab".
 - **Terminology:** use product terms exactly as written: statuses `passed`, `failed`, `broken`, `incomplete`, `unknown`, `skipped`, `queued`, `running`, `error`; station states `held`, `restoring`, `resetting`, `suspect`, `quarantined`, `drained`; and run, job, attempt, station, lab, coordinator, agent, plan, variant, target, project, canary, diagnosis. Status words are lowercase in tags and tables.
 - **Capitalization:** sentence case for headings, buttons, tabs and labels.
-- **Actions:** verb phrases naming the outcome: "Re-run", "Download logs", "Drain station", "Requalify", "Suspend", "Remove role".
+- **Actions:** verb phrases naming the outcome: "Re-run", "Download logs", "Drain station", "Requalify", "Suspend", "Take away".
 - **Errors:** say what is wrong and how to write it correctly ("Write it as 95 … 105, units in the unit field.").
 - **Numbers and units:** durations as "18 min 42 s" or "1:02" in tables; a space between value and unit; identifiers in mono.
 

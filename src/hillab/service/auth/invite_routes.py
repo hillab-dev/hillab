@@ -57,7 +57,7 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         the provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.
         If the audit log can't record it, none is made (503). A maintainer may invite viewers and
         developers to their projects (403 for anything else); in other projects, someone the
-        allow-list refuses who comes in that way doesn't count as "everyone who may log in"."""
+        allow-list refuses who comes in that way doesn't count as "everyone who can log in"."""
         auth = daemon.config.auth
         if auth is None:
             raise HTTPException(404, "login isn't configured")

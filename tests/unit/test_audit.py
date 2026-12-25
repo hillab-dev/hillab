@@ -649,7 +649,7 @@ def test_offline_token_commands_are_audited_and_fail_closed(tmp_path):
     shutil.rmtree(home / "audit")
     (home / "audit").write_text("in the way")
     r = runner.invoke(cli, ["token", "create", "ci2", "-s", "read", *args])
-    assert r.exit_code == 1 and "token not created" in r.output
+    assert r.exit_code == 1 and "no token was made" in r.output
     from hillab.api.tokens import TokenRegistry
 
     assert TokenRegistry(home / "tokens.json").list() == []

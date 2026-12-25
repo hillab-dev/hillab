@@ -163,7 +163,7 @@ def test_the_cli_says_which_role_stays(h):  # noqa: F811
     people(h, ("1", "alice"))
     a = save(h, given({"fw": {"maintainer": ["github:id/1", "github:alice"]}}))
     out = hil(h, "revoke", next(g.id for g in a.grants if ":id/" in g.subject))
-    assert "They are still maintainer in project fw" in out
+    assert "They are still a maintainer of project fw" in out
 
 
 @pytest.mark.parametrize("subject", ["github:id/583231\n", "github:alice\n"])

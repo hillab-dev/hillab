@@ -295,7 +295,7 @@ def token_refusal(p: Principal, action: str) -> str | None:
         return None
     name, scope = p.token.name, ACTION_SCOPE[action]
     if action in FRESH or scope not in PERSONAL_SCOPES:
-        return f"personal token {name!r} can't {action}: log in to do that"
+        return f"personal token {name!r} can't be used for this ({action}): log in instead"
     if scope not in p.token.scopes:
         return f"personal token {name!r} lacks scope {scope!r}"
     return None

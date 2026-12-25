@@ -102,8 +102,8 @@ with a reason: the coordinator does it only when every failure was the lab's, an
 and reason on the run, which then carries an "overridden" tag.
 
 A run from a fork's pull request waits for a maintainer before its hardware jobs run (see
-[approving fork code](security.md#approving-fork-code)). Its row says "awaiting approval" and offers **Approve**:
-read the change first, then approve it from its row.
+[approving fork code](security.md#approving-fork-code)). Its row says "awaiting approval" and
+offers **Approve**: read the change first, then approve it from its row.
 
 ### Report
 
@@ -147,10 +147,10 @@ equipment the Lab page lists links here.
 
 ### Admin
 
-At `/ui/admin`, linked in the user menu for those who may use it. Admins, and tokens with the `admin`
-scope, see every tab. A project's maintainers see **Projects and labs**, **Invitations** and the audit log,
-[for their own projects](#what-a-maintainer-can-do). Lab-admins see only the audit log, with the
-events of their own labs.
+At `/ui/admin`, linked in the user menu for those who may use it. Admins, and tokens with the
+`admin` scope, see every tab. A project's maintainers see **Projects and labs**, **Invitations** and
+**Audit log**, [for their own projects](#what-a-maintainer-can-do). A `lab-admin` sees only the audit
+log, with the events of their own labs.
 
 - **People**: everyone who has logged in, with their state, roles and last login. Search by name or
   login, and filter by project or lab, role and state. People who can log in but have no role are
@@ -173,6 +173,10 @@ events of their own labs.
 
 Unlike the other pages, the Admin page doesn't update by itself. Reload it to see what's new.
 
+This page and [Your tokens](#your-tokens) need a login from the last hour (`auth.fresh`). When yours
+is older, the page offers **Log in again** and brings you back. Approving a commit and publishing a
+run as passed do the same.
+
 #### A person's page
 
 Open someone from the list to see their role in each project and lab, and where it comes from: who
@@ -191,52 +195,48 @@ events. Its address stays the same, so you can share it with another admin.
   them all.
 - **Tokens** lists the tokens they made, and any made with one of those. Revoke them there.
 
-The page never changes `config.yaml`. An admin named there, in `auth.admins`, can't be removed or
-suspended on the page: change the file. If the file names no admin, the last admin can't be removed
-or suspended either.
+The page never changes `config.yaml`. An admin named there, in `auth.admins`, can't be suspended or
+lose that role on the page: change the file and restart the coordinator. If the file names no admin,
+the last admin can't be suspended or lose the role either.
 
 If the audit log can't be written, giving a role, restoring someone, and making a token or an
-invitation are refused. Removing a role, suspending someone, revoking a token and cancelling an
+invitation are refused. Taking a role away, suspending someone, revoking a token and cancelling an
 invitation still happen, and the page says that they weren't recorded.
 
 #### Invite someone
 
-Use an invitation for someone who can't log in yet, or whose login you don't know. On **Invitations**,
-choose the project or lab and the role, and add a note if you want to remember who it's for. You
-can also start from the People tab or from a project's or lab's page.
+Make an [invitation](identity.md#invitations) for someone who can't log in yet, or whose login you
+don't know. On **Invitations**, choose the project or lab and the role, and add a note if you want to
+remember who it's for. You can also start from the People tab or from a project's or lab's page.
 
 The page shows the link once. Copy it and send it yourself: HIL Lab sends no email. Whoever accepts
 it first gets the role, so send it to one person, privately. It works once, for 7 days, and lets
-them log in even if the allow-list wouldn't. No link gives the admin role.
+them log in even if the allow-list wouldn't. No invitation gives the admin role.
 
 The list shows the open invitations, and says when a link no longer works and why. **Cancel** stops
-a link at once. [Restoring a backup](storage.md) drops the open ones too.
+a link at once. [Restoring a backup](storage.md#check-who-has-access) drops the open ones too.
 
 #### API tokens
 
 The Tokens tab puts tokens that expire in the next 14 days first, then expired ones, then the rest,
-newest first. It says in words when a token is about to expire, has expired, or never will. Search by name, id or who made it, and
-filter by expiry and by maker.
+newest first. It says in words when a token is about to expire, has expired, or never will. Search by
+name, id or who made it, and filter by expiry and by maker.
 
 **New token** asks for a name, what the token may do, which projects and labs it may do it in, and
 when it stops working: 90 days unless you choose otherwise. One that never expires works until
-someone revokes it, so whoever finds a copy can use it for good. A token with the `admin` scope asks you
-to type `admin`.
+someone revokes it, so whoever finds a copy can use it until then. For a token with the `admin`
+scope, the page asks you to type `admin`.
 
 The token itself is shown once, right after you make it. Copy it before you leave the page.
 
-**Revoke** stops a token at once. Any tokens made with it stop too, and the row lists them before you
-confirm.
+**Revoke** stops a token at once. Any tokens made with it are revoked too, and the row lists them
+before you confirm.
 
 #### What a maintainer can do
 
-In the projects they maintain, maintainers can give and take away the viewer and developer roles, and
-invite people to them. They see who has a role in those projects, but not the list of people, or
-anyone's roles elsewhere. Only an admin can change a maintainer.
-
-The Admin page's tabs and Your tokens need a login from the last hour (`auth.fresh`). When yours is older, the page offers
-**Log in again** and brings you back. Approving a commit and publishing a run as passed do the
-same.
+In the projects they maintain, maintainers can give and take away the viewer and developer roles,
+and invite people to them. They see who has a role in those projects, but not the list of people, or
+anyone's roles elsewhere. Only an admin can make someone a maintainer or take that role away.
 
 ### Your tokens
 
@@ -245,9 +245,9 @@ token for a script or a notebook that can't log in as you, and see and revoke th
 
 A personal token does what you may do at the time, within what you choose for it: seeing runs and
 stations, starting and cancelling runs, or operating stations, in all your projects and labs or only
-some. It never does what needs a recent login, such as approving a commit or changing who has access. It
-lasts 90 days unless you choose otherwise, and a year at most. [Personal tokens](identity.md#personal-tokens)
-has the details, including when one stops working.
+some. It never does what needs a recent login, such as approving a commit or changing who has a
+role. It lasts 90 days unless you choose otherwise, and a year at most.
+[Personal tokens](identity.md#personal-tokens) has the details, including when one stops working.
 
 For CI, ask an admin for a token of its own, which doesn't depend on you.
 
@@ -295,10 +295,11 @@ reload. If the connection drops, it says "Reconnecting…" and dims the page unt
 is back, then catches up with everything that changed. Hover over it, or move to it with the
 keyboard, for a line on what it means.
 
-Your initial and login at the far right open the user menu. It shows who you're logged in as, links
-the [Admin page](#admin) if you may use it, [Your tokens](#your-tokens) and this documentation, and has the theme and **Log out**. "Theme" follows your
-system, or stays light or dark; your choice is kept in this browser. With an API token the menu
-shows the token's name, and **Forget token** in place of **Log out**.
+Your initial and login at the far right open the user menu. It shows who you're logged in as, and
+links to the [Admin page](#admin) if you may use it, to [Your tokens](#your-tokens) and to this
+documentation. It also has **Log out** and the theme, which follows your system or stays light or
+dark; your choice is kept in this browser. With an API token the menu shows the token's name, and
+**Forget token** in place of **Log out**.
 
 ## Actions
 
@@ -319,7 +320,7 @@ Each action asks for confirmation in its row and then calls the same API the CLI
 | Take a role away | `DELETE /access/grants/{id}` | `hil access revoke` |
 | Suspend or restore someone | `POST /access/people/{id}/suspend`, `/restore` | `hil access suspend`, `hil access restore` |
 | Make or revoke a token | `POST /tokens`, `DELETE /tokens/{id}` | `hil token create`, `hil token revoke` |
-| Make or revoke a token of your own | `POST /auth/tokens`, `DELETE /auth/tokens/{id}` | `hil token create --url`, `hil token revoke --url` |
+| Make or revoke a personal token | `POST /auth/tokens`, `DELETE /auth/tokens/{id}` | `hil token create --url`, `hil token revoke --url` |
 | Make or cancel an invitation | `POST /access/invites`, `DELETE /access/invites/{id}` | none |
 
 A station on hold can't be requalified on its own: requalify the equipment it waits on. That

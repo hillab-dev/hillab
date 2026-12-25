@@ -475,7 +475,7 @@ def subject_problem(text: str, config: Config, *, star_ok: bool) -> str | None:
     except ValueError as e:
         return str(e)
     if s.kind == "any":
-        return None if star_ok else '"*" (anyone who may log in) is allowed only in viewer'
+        return None if star_ok else '"*" (everyone who can log in) can only be a viewer'
     if s.provider not in {p.name for p in providers}:
         known = ", ".join(sorted(p.name for p in providers)) or "none"
         return f"{text!r} names provider {s.provider!r}, not one of auth.providers ({known})"

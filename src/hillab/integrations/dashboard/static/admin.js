@@ -20,10 +20,10 @@ const ACTIONS = {
   "equipment.quarantined": "Quarantine equipment", "equipment.requalified": "Requalify equipment",
   "lease.granted": "Lease a station", "lease.released": "Release a station",
   "access.granted": "Give someone a role", "access.removed": "Take a role away",
-  "access.suspended": "Suspend someone", "access.restored": "Lift a suspension", "access.imported": "Bring roles in from a file",
+  "access.suspended": "Suspend someone", "access.restored": "Restore someone", "access.imported": "Import roles from config.yaml",
   "access.applied": "Change roles to match a file",
-  "invite.created": "Invite someone", "invite.cancelled": "Cancel an invitation", "invite.accepted": "Accept an invitation",
-  "token.created": "Create a token", "token.revoked": "Revoke a token",
+  "invite.created": "Make an invitation", "invite.cancelled": "Cancel an invitation", "invite.accepted": "Accept an invitation",
+  "token.created": "Make a token", "token.revoked": "Revoke a token",
   "secret.set": "Set a secret", "secret.removed": "Remove a secret", "secret.delivered": "Give a job a secret",
   "secret.refused": "Refuse a job a secret", "secret.redacted": "Redact a secret",
   "agent.adopted": "Adopt an agent", "agent.disowned": "Disown an agent",
@@ -209,7 +209,7 @@ function auditFilters() {
   who.addEventListener("change", () => { if (adminAddress().tab === "audit") go("actor", who.value.trim()); });
   const scoped = (auth.me.may["audit.read"] || {}).projects;
   return [
-    scoped ? h("p", { class: "muted" }, "You see the events of the projects you maintain and the labs you're an admin of.") : null,
+    scoped ? h("p", { class: "muted" }, "You see the events of the projects you maintain and the labs where you're lab-admin.") : null,
     h("div", { class: "filterbar", role: "search" }, choose("Time", "since", SINCE), choose("About", "kind", ABOUT), h("label", { class: "field" }, "Who (exact name or id)", who), choose("Outcome", "outcome", OUTCOMES)),
   ];
 }

@@ -173,21 +173,21 @@ file's hash before anything moves into place. See [storage and backups](storage.
 
 ## People, sessions and the audit log
 
-People log in through GitHub or an OIDC provider, but only if `auth:` is configured and only if
-they're on the provider's allow-list or accepted an [invitation](identity.md#invitations). A person
-who logs in has no rights, not even to read, until an admin gives them a role or they accept an
-invitation, which comes with one. Approving, overriding, secrets, sessions, tokens, people's access
-and the audit log need a login from the last hour (`auth.fresh`). See
-[Logging in and roles](identity.md).
+People log in through GitHub, Google, Microsoft Entra ID or another OpenID Connect provider, but
+only if `auth:` is configured and only if they're on the provider's allow-list or accepted an
+[invitation](identity.md#invitations). A person who logs in has no rights, not even to read, until
+someone gives them a role or they accept an invitation, which comes with one. Approving, overriding,
+secrets, sessions, tokens, people's access and the audit log need a login from the last hour
+(`auth.fresh`). See [Logging in and roles](identity.md).
 
 Sessions are stored hashed and stop working on the next request after they're revoked.
 
 Roles, suspensions and invitations are in `<home>/auth/access.json` (mode 0600). Whoever can write
 that file can make themselves an admin, as with `config.yaml`. A changed role applies on the next
 request, and suspending someone ends their sessions and refuses their logins. Nobody is given a role
-unless the audit log records it. Taking access away goes ahead even if it can't be recorded. If the
-file can't be read, people are refused rather than let in on a guess; tokens and the Unix socket
-keep working.
+unless the audit log records it. Taking a role away or suspending someone goes ahead even if it
+can't be recorded. If the file can't be read, everyone who logs in is refused; tokens and the Unix
+socket keep working.
 
 The coordinator's database also keeps each person's login, name, email and groups, until 400 days
 after their last login (`auth.people_keep_days`). Only admins can list them. See
@@ -202,18 +202,17 @@ Its secret is 32 random bytes. It comes after the `#` in the link, which browser
 stays out of the logs of the coordinator and of any proxy. The page's own script posts it to the
 coordinator, which keeps only a hash. The coordinator checks the invitation again at the moment it's
 accepted, so two people with the same link can't both get in. It also checks that whoever made it
-could still give that role. Making, cancelling and accepting an
-invitation are in the audit log.
+could still give that role. Making, cancelling and accepting an invitation are in the audit log.
 
 A person or token that may lease stations in a lab can also heartbeat or end another holder's
 lease there.
 
-A project's maintainers can give and take away viewer and developer there, and nothing else
+A project's maintainers can give and take away viewer and developer there, and no other role
 ([what a maintainer can manage](identity.md#what-a-maintainer-can-manage)).
 
 A [personal token](identity.md#personal-tokens) has its owner's current roles at most and can't do
 anything that needs a recent login, so someone who steals one can't use it to make more tokens or
-give themselves access. It always expires, and stops when its owner is suspended or hasn't logged in
+give themselves a role. It always expires, and stops when its owner is suspended or hasn't logged in
 for 30 days. Teams and groups are known only as of the owner's last login.
 
 ### Secrets

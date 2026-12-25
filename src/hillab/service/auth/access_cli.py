@@ -336,6 +336,11 @@ def _who(subject: str, label: str | None) -> str:
     return _esc(f"{label} ({subject})" if label and label != subject else subject)
 
 
+def _role(g: Grant) -> str:
+    """``a developer of project fw``, to follow "is now"."""
+    return "an admin" if g.role == "admin" else f"a {g.role} of {transfer.place_text(g.place)}"
+
+
 def summary(data: AccessData, config: Config) -> dict[str, Any]:
     """Who has access, as ``hillab access list --json`` prints it."""
     known = transfer.places(config)
@@ -453,7 +458,7 @@ def grant(
     subject: Annotated[
         str,
         typer.Argument(
-            help="github:alice, github:id/583231, github:@org/team, or '*' for everyone who may "
+            help="github:alice, github:id/583231, github:@org/team, or '*' for everyone who can "
             "log in (viewer only)."
         ),
     ],
@@ -498,17 +503,18 @@ def grant(
         if not same:
             new, old = give(data, new, people)
             _granted(new, old)
-    where = "" if role == "admin" else f" in {transfer.place_text(new.place)}"
     who = _who(subject, label)
     if same:
-        typer.echo(f"{who} is already {role}{where}. Nothing changed.")
+        typer.echo(f"{who} is already {_role(new)}. Nothing changed.")
         return
     was = f" (was {', '.join(sorted({g.role for g in old}))})" if old else ""
-    typer.echo(f"{who} is now {role}{where}{was}: {new.id}")
+    typer.echo(f"{who} is now {_role(new)}{was}: {new.id}")
     if s.kind == "login" and ":id/" not in subject:
         typer.echo(f"The role goes to the first account that logs in as {subject}.")
     if any(people.names(subject, x.person_id, x.label) for x in data.suspended):
-        typer.echo(f"They are suspended, so it gives them nothing until: hil access restore {who}")
+        typer.echo(
+            f"They are suspended, so it gives them nothing until: hil access restore {_esc(subject)}"
+        )
 
 
 @access_app.command("revoke")
@@ -520,7 +526,7 @@ def revoke(
     lab: LabOpt = None,
     home: HomeOpt = None,
 ) -> None:
-    """Take a role away. It works from the next request on."""
+    """Take a role away, from the person's next request on."""
     if project is not None and lab is not None:
         _fail("give --project or --lab, not both", 2)
     h, config, f = _open(home)
@@ -554,11 +560,9 @@ def revoke(
         now = AccessData(grants=list(data.grants))
         left = [x for g in found for x in others(data, g, people)]
     for g in found:
-        where = "" if g.role == "admin" else f" in {transfer.place_text(g.place)}"
-        typer.echo(f"{_who(g.subject, g.label)} is no longer {g.role}{where}")
+        typer.echo(f"{_who(g.subject, g.label)} is no longer {_role(g)}")
     for g in {g.id: g for g in left}.values():
-        where = "" if g.role == "admin" else f" in {transfer.place_text(g.place)}"
-        typer.echo(f"They are still {g.role}{where}, through {g.id} ({_esc(g.subject)})")
+        typer.echo(f"They are still {_role(g)}, through {g.id} ({_esc(g.subject)})")
     if any(g.role == "admin" for g in found):
         _left_by_admins(h, config, people, was, now)
     _taken(h, [_removed(g) for g in found])
@@ -661,7 +665,7 @@ def restore(
     person: Annotated[str, typer.Argument(help="github:id/583231, or github:alice.")],
     home: HomeOpt = None,
 ) -> None:
-    """End a suspension: the person can log in again, with the roles they have.
+    """Restore someone who is suspended: they can log in again, with the roles they have.
 
     The sessions they had before stay ended."""
     from hillab.service.auth import sessions
@@ -679,7 +683,7 @@ def restore(
         data.suspended.remove(s)
         data.restored[s.person_id] = sessions.now()  # their sessions from before stay ended
         _audit("access.restored", ("person", s.person_id), person=s.label)
-    typer.echo(f"{_who(s.person_id, s.label)} is no longer suspended")
+    typer.echo(f"{_who(s.person_id, s.label)} is restored: no longer suspended")
 
 
 # ------------------------------------------------------------------ import, export, apply
@@ -775,7 +779,7 @@ def _print_cuts(h: Home, dry_run: bool) -> None:
 
 @access_app.command("export")
 def export(home: HomeOpt = None) -> None:
-    """Print every grant as YAML, for a file that `hil access apply` takes.
+    """Print everyone's roles as YAML, for a file that `hil access apply` takes.
 
     Suspensions, invitations and the admins in config.yaml aren't in it."""
     _, config, f = _open(home)
@@ -789,7 +793,7 @@ def apply(
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Don't ask.")] = False,
     home: HomeOpt = None,
 ) -> None:
-    """Make the grants match a file: whoever isn't in it loses their role.
+    """Make people's roles match a file: whoever isn't in it loses theirs.
 
     It shows the changes and asks first. Suspensions, invitations and config.yaml stay as they
     are."""
@@ -831,7 +835,7 @@ def apply(
         _fail("Nothing changed.")
     with _change(h, config, f) as data:
         if transfer.plan_apply(data, wanted, config) != diff:
-            _fail("nothing was changed: someone else changed the grants meanwhile. Run it again")
+            _fail("nothing was changed: someone else changed the roles meanwhile. Run it again")
         counts = _works(h, config)
         had = access.has_admin(data), access.has_admin(data, counts)
         made = _write(data, diff, people, "apply")

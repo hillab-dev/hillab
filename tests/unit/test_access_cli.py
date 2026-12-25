@@ -160,8 +160,8 @@ def test_grant_replace_and_revoke_with_no_daemon(h):
         (["gitlab:a", "viewer", "--project", "fw"], "not one of auth.providers"),
         (["corp:a", "viewer", "--project", "fw"], "isn't stable"),
         (["a@acme.com", "admin"], "never match on email"),
-        (["*", "developer", "--project", "fw"], "only in viewer"),
-        (["*", "admin"], "only in viewer"),
+        (["*", "developer", "--project", "fw"], "only be a viewer"),
+        (["*", "admin"], "only be a viewer"),
     ],
 )
 def test_a_wrong_grant_is_refused(h, args, why):
@@ -464,7 +464,7 @@ def test_apply_shows_asks_and_touches_only_grants(h, tmp_path):
         ("admins: []\nprojects: { fx: { viewer: [github:a] } }\nlabs: {}\n", "no project fx"),
         ("admins: []\nprojects: {}\nlabs: { b: [github:a] }\n", "no lab b"),
         ("admins: [corp:bob]\nprojects: {}\nlabs: {}\n", "isn't stable"),
-        ("admins: ['*']\nprojects: {}\nlabs: {}\n", "only in viewer"),
+        ("admins: ['*']\nprojects: {}\nlabs: {}\n", "only be a viewer"),
         ("admins: [1]\nprojects: {}\nlabs: {}\n", "not a person"),
         ("admins: github:a\nprojects: {}\nlabs: {}\n", "expected a list"),
         (

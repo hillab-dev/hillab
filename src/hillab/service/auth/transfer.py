@@ -317,7 +317,7 @@ def parse_file(source: Path | str, name: str | None = None) -> Wanted:
                 continue
             try:
                 if parse_subject(s).kind == "any" and role != "viewer":
-                    raise ValueError('"*" (anyone who may log in) is allowed only in viewer')
+                    raise ValueError('"*" (everyone who can log in) can only be a viewer')
             except ValueError as err:
                 bad.append(f"{e.path}: {err}")
             if e.key in seen:
