@@ -150,9 +150,10 @@ class AccessFile:
         except FileNotFoundError:
             return AccessData()
         key = (st.st_ino, st.st_mtime_ns, st.st_size)
-        if self._cache is None or self._cache[0] != key:
-            self._cache = (key, self._load())
-        return self._cache[1]
+        cached = self._cache  # once: another thread's change() may clear it
+        if cached is None or cached[0] != key:
+            cached = self._cache = (key, self._load())
+        return cached[1]
 
     def _load(self) -> AccessData:
         try:
@@ -204,11 +205,7 @@ def same_subject(a: str, b: str) -> bool:
 def put_grant(data: AccessData, new: Grant) -> Grant | None:
     """Add a grant in place of the subject's other one there, which is returned."""
     old = next(
-        (
-            g
-            for g in data.grants
-            if same_subject(g.subject, new.subject) and g.place == new.place
-        ),
+        (g for g in data.grants if same_subject(g.subject, new.subject) and g.place == new.place),
         None,
     )
     data.grants[:] = [g for g in data.grants if g is not old] + [new]
