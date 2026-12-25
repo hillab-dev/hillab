@@ -2,7 +2,7 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.22.0 (people and access on the dashboard, equipment that comes back by itself)
 
 When you upgrade a coordinator that people log in to:
 
@@ -64,7 +64,6 @@ Hubs, plugs and workers:
   Shelly plug that stops answering is too (`equipment_gone`, a new code).
 - [How big a machine](https://hillab.run/docs/deploying/#sizing) a coordinator needs, measured with
   up to 100 simulated boards.
-
 - **Several workers share one repo's work.** Builds go to the least busy worker, and tests on boards
   spread out once a worker has a few. Before, everything of a repo went to the same worker.
   Simulations, Twister and Yocto stay where they were built. A board test that reads the build's
