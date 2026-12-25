@@ -1,6 +1,7 @@
 // The Admin page (decisions 0041, 0043): its tabs, what each one fetches, the sessions and the
 // audit log. The other tabs' views are in access.js (people, projects and labs), invites.js and
-// tokens.js, loaded before this. All on this page only. What they fetch stays in memory: never in the tab's saved view.
+// tokens.js, loaded before this. /ui/tokens, "Your tokens", is the same page with one tab of its
+// own and no others. All on these two pages only. What they fetch stays in memory: never in the tab's saved view.
 "use strict";
 
 // The open tab and the audit log's filters live in the address, so a view can be linked to
@@ -42,15 +43,21 @@ const CLIENT = { web: "browser", cli: "command line" };
 //   keep     what in its address is only a filter over what's loaded: changing it fetches nothing
 //   filters, view   its elements, from the address (at) and the data by name (d)
 //   off      what a 404 means
+const MINE = PAGE === "tokens";
+// Someone who may give roles, in every project or (a maintainer) in theirs
+const givesRoles = () => !!LOGIN && (may("access.manage", {}) || may("access.project", {}));
 const ADMIN_TABS = {
+  mine: { label: "Your tokens", may: () => !!LOGIN && !!auth.person && may("tokens.own", {}), keep: ["q", "exp"],
+    needs: () => ["mine"], filters: (at) => tokenFilters(at), view: (d, at) => tokensView(d, at),
+    off: "This coordinator doesn't have personal tokens." },
   people: { label: "People", may: () => !!LOGIN && may("sessions.manage", {}), keep: ["q", "in", "role", "state"],
-    needs: () => ["people", "access"], also: (at) => (at.person ? ["sessions", "events", "changes"] : []),
+    needs: () => ["people", "access"], also: (at) => (at.person ? ["sessions", "tokens", "events", "changes"] : []),
     filters: (at) => (at.person ? null : peopleFilters(at)), view: (d, at) => (at.person ? personView(d, at) : peopleView(d, at)),
     off: "This coordinator doesn't list people." },
-  access: { label: "Projects and labs", may: () => !!LOGIN && may("access.manage", {}), keep: [],
-    needs: () => ["access", "people"], view: (d, at) => (at.in ? placeView(d, at) : placesView(d)),
+  access: { label: "Projects and labs", may: givesRoles, keep: [],
+    needs: () => ["access", ...(may("sessions.manage", {}) ? ["people"] : [])], view: (d, at) => (at.in ? placeView(d, at) : placesView(d)),
     off: "This coordinator doesn't manage access." },
-  invites: { label: "Invitations", may: () => !!LOGIN && may("access.manage", {}), keep: [],
+  invites: { label: "Invitations", may: givesRoles, keep: [],
     needs: () => ["invites", "access"], view: (d, at) => invitesView(d, at), off: "This coordinator doesn't make invitations." },
   tokens: { label: "Tokens", may: () => may("tokens.manage", {}), keep: ["q", "exp", "by"],
     needs: () => ["tokens", ...(LOGIN ? ["access"] : [])], filters: (at) => tokenFilters(at), view: (d, at) => tokensView(d, at),
@@ -68,6 +75,7 @@ const SOURCES = {
   sessions: () => "/auth/sessions",
   invites: () => "/access/invites",
   tokens: () => "/tokens",
+  mine: () => "/auth/tokens",
   audit: (at) => {
     const q = new URLSearchParams({ order: "desc", limit: "100" });
     for (const k of ["since", "kind", "outcome", "actor"]) if (at[k]) q.set(k, at[k]);
@@ -77,7 +85,7 @@ const SOURCES = {
   events: (at) => "/audit?" + new URLSearchParams({ order: "desc", limit: "10", since: "30d", actor: at.person }),
   changes: () => "/audit?" + new URLSearchParams({ order: "desc", limit: "200", since: "30d", kind: "access.*" }),
 };
-const adminTabs = () => Object.keys(ADMIN_TABS).filter((t) => ADMIN_TABS[t].may());
+const adminTabs = () => Object.keys(ADMIN_TABS).filter((t) => (t === "mine") === MINE && ADMIN_TABS[t].may());
 function adminAddress() {
   const p = new URLSearchParams(location.hash.slice(1));
   const tabs = adminTabs();
@@ -88,7 +96,7 @@ function adminAddress() {
     person: text("person"), q: p.get("q") || "", in: text("in"), role: pick("role", ROLE_FILTER, ""), state: pick("state", STATE_FILTER, ""),
     exp: pick("exp", EXPIRY_FILTER, ""), by: text("by"), new: p.get("new") ? "1" : "" };
 }
-const TAB_KEYS = { people: ["person", "q", "in", "role", "state"], access: ["in"], invites: ["in"], tokens: ["q", "exp", "by", "new"], audit: ["since", "kind", "outcome", "actor"] };
+const TAB_KEYS = { people: ["person", "q", "in", "role", "state"], access: ["in"], invites: ["in"], tokens: ["q", "exp", "by", "new"], mine: ["q", "exp", "new"], audit: ["since", "kind", "outcome", "actor"] };
 function adminHash(at) {
   const p = new URLSearchParams({ tab: at.tab });
   for (const k of TAB_KEYS[at.tab] || []) if (k === "since" ? at.since !== undefined && at.since !== "7d" : at[k]) p.set(k, at[k]);
@@ -209,10 +217,10 @@ function auditFilters() {
 function adminShell(tab, tabs, at) {
   const t = ADMIN_TABS[tab];
   return h("div", { id: "admin-shell" },
-    h("div", { class: "title-row" }, h("h1", { id: "admin-title", tabindex: -1 }, "Admin")),
-    tabs.length ? h("nav", { class: "tabs", "aria-label": "Admin" }, tabs.map((k) => h("a", { id: "tab-" + k,
+    h("div", { class: "title-row" }, h("h1", { id: "admin-title", tabindex: -1 }, MINE ? "Your tokens" : "Admin")),
+    tabs.length && !MINE ? h("nav", { class: "tabs", "aria-label": "Admin" }, tabs.map((k) => h("a", { id: "tab-" + k,
       href: k === tab && !at.person && !at.new && !(k === "access" && at.in) ? adminHash(at) : adminHash({ tab: k }), "aria-current": k === tab ? "page" : null }, ADMIN_TABS[k].label))) : null,
-    !LOGIN && may("sessions.manage", {}) ? h("p", { class: "muted" }, "Login isn't set up on this coordinator, so there are no people or sessions to show. To let people log in, add auth: to config.yaml.") : null,
+    !LOGIN && !MINE && may("sessions.manage", {}) ? h("p", { class: "muted" }, "Login isn't set up on this coordinator, so there are no people or sessions to show. To let people log in, add auth: to config.yaml.") : null,
     t && t.filters ? t.filters(at) : null,
     h("div", { id: "admin-body" }));
 }
@@ -251,7 +259,7 @@ function renderAdmin(changed) {
   }
   const out = document.getElementById("admin-body");
   if (!tab) {
-    fill(out, h("p", { class: "empty" }, "Nothing here for you: this page is for admins, maintainers and lab-admins."));
+    fill(out, h("p", { class: "empty" }, MINE ? "Personal tokens belong to a person. Log in with your account to make one." : "Nothing here for you: this page is for admins, maintainers and lab-admins."));
     return;
   }
   if (auth.ready) askFor(at);
@@ -266,7 +274,7 @@ function renderAdmin(changed) {
     if (el && !a.saved && el[what] !== value) { el[what] = value; el.dispatchEvent(new Event("change", { bubbles: true })); }
   }
   const title = document.querySelector("#admin-body h2.page-name");
-  document.title = (title ? title.textContent + " · " : "") + "Admin · HIL Lab";
+  document.title = (title ? title.textContent + " · " : "") + (MINE ? "Your tokens" : "Admin") + " · HIL Lab";
   if (waiting) return;
   a.saved = false;
   if (a.moved) {  // a link was followed: the place they came from, or the top of the new page
@@ -287,7 +295,7 @@ window.addEventListener("hashchange", () => {
   redrawAdmin();
 });
 
-RENDER.admin = renderAdmin;
-SHOWS.admin = (c) => c === "admin";
+RENDER[PAGE] = renderAdmin;
+SHOWS[PAGE] = (c) => c === "admin";
 adminWas = adminAddress();
 render(new Set(["all"]));

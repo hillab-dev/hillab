@@ -321,7 +321,11 @@ def test_every_change_of_access_is_confirmed_first():
     assert len(calls) == 5  # its definition, then: give, take, restore, suspend
     for at in calls[1:]:
         assert "confirmInline(" in script[max(0, at - 700) : at]
-    assert not re.search(r'api\("(POST|DELETE)", "/access/(grants|people)', script)
+    # what's asked before the confirmation changes nothing
+    asked = re.findall(r'api\("(?:POST|DELETE)", .*', script)
+    assert len(asked) == 3
+    for call in asked:
+        assert "dry_run" in call or "/access/preview" in call, call
     # and a global admin takes a word typed
     assert 'word: all ? "admin" : null' in script
 
@@ -341,13 +345,18 @@ def test_a_token_shown_once_isnt_lost_and_isnt_kept():
 
 
 def test_the_token_form_knows_every_scope_and_the_limits_of_the_api():
-    from hillab.api.tokens import EXPIRES_SOON, MAX_DAYS, SCOPES
+    from hillab.api.tokens import EXPIRES_SOON, MAX_DAYS, PERSONAL_MAX_DAYS, SCOPES
+    from hillab.policy import PERSONAL_SCOPES
     from hillab.service.auth.invites import INVITE_DAYS, NOTE_MAX
 
     script = (STATIC / "tokens.js").read_text(encoding="utf-8")
     table = script[script.index("const SCOPES = [") : script.index("];")]
     assert tuple(re.findall(r'^  \["([a-z]+)",', table, re.M)) == SCOPES
-    assert f"const MAX_DAYS = {MAX_DAYS};" in script
+    assert f"const MAX_DAYS = {MAX_DAYS}, PERSONAL_MAX_DAYS = {PERSONAL_MAX_DAYS};" in script
+    personal = script[script.index("const PERSONAL_SCOPES = [") :]
+    personal = personal[: personal.index("];")].replace("[SCOPES[0]", '["read", ')
+    assert set(re.findall(r'\["([a-z]+)",', personal)) == PERSONAL_SCOPES
+    assert 'v !== "never" || !own' in script  # a personal one always expires
     assert f"SOON_MS = {EXPIRES_SOON.days} * 864e5" in script
     assert 'selected: v === "90"' in script  # an expiry unless they choose never
     invites = (STATIC / "invites.js").read_text(encoding="utf-8")

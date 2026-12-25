@@ -4,7 +4,8 @@
     uv run python -m tests.helpers.access_lab --scenario busy --port 8499
 
 Scenarios: ``normal`` (a few people, every awkward case), ``busy`` (200 people, 40 projects),
-``star`` (everyone may view one project), ``empty`` (nobody at all), ``norole`` (you have no role), ``stale`` (your login is too old),
+``star`` (everyone may view one project), ``maintainer`` (you maintain two projects and are no
+admin), ``viewer`` (you may only see one), ``empty`` (nobody at all), ``norole`` (you have no role), ``stale`` (your login is too old),
 ``out`` (you aren't logged in). Grants, suspensions and the last admin's guard are the real
 ``AccessFile``'s; what a role lets someone do is told in a few words, not worked out.
 
@@ -30,6 +31,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from hillab.api.tokens import CreatedBy, TokenEntry, TokenRegistry
 from hillab.home import AllowConfig, ApiConfig, AuthConfig, Config, ProviderConfig
 from hillab.integrations.dashboard.routes import router
+from hillab.policy import DELEGATED
 from hillab.principal import Principal
 from hillab.service.auth import invites
 from hillab.service.auth.access import (
@@ -87,7 +89,7 @@ class AccessLab:
         if scenario == "empty":
             self.people.clear()
             return
-        if scenario == "norole":
+        if scenario in ("norole", "maintainer", "viewer"):
             self.config_admins = ["github:zoe"]
         self.person("github:id/2", "github:bo", "Bo Larsen", ["github:@acme/firmware"], days=0.2)
         self.person("github:id/3", "github:" + LONG, "Wolfeschlegelsteinhausenbergerdorff", days=1)
@@ -155,6 +157,12 @@ class AccessLab:
         give("github:id/6", "lab-admin", "github:dana", lab="guest-bench")
         give("github:id/2", "developer", "github:bo", project="an-old-project")
         give("github:not-yet-here", "viewer", project="firmware")
+        if self.scenario == "maintainer":
+            zoe = {"by": "github:zoe", "by_id": "github:id/99"}
+            for project in ("firmware", "bootloader"):
+                give(self.me, "maintainer", "github:alice", project=project, **zoe)
+        if self.scenario == "viewer":
+            give(self.me, "viewer", "github:alice", project="firmware")
         # suspended so long ago that who they were is forgotten: only the suspension is left
         old = Suspension(person_id="github:id/77", label="github:long-gone", at=ago(days=700), **by)
         data.suspended.append(old)
@@ -212,6 +220,13 @@ class AccessLab:
         long = "a-token-whose-name-goes-on-and-on-" * 2 + "gateway"
         both = {"projects": ["bootloader", self.projects[2]["id"]], "labs": ["guest-bench"]}
         add(9, long, ["lab", "read", "submit"], bo, left=30, **both)
+
+        mine = {"owner": CreatedBy(name="github:alice", id=me)}
+        add(10, "laptop", ["read", "submit"], me, left=9, used=0.1, **mine)
+        add(11, "notebook", ["read"], me, left=70, projects=["firmware"], **mine)
+        add(12, "old-script", ["read"], me, left=-3, used=5, **mine)
+        his = {"owner": CreatedBy(name="github:bo", id=bo)}
+        add(13, "bos-notebook", ["read", "submit"], bo, left=40, used=3, **his)
 
     def principal(self) -> Principal:
         p = self.people.get(self.me, {"person": "github:alice"})
@@ -329,8 +344,28 @@ class AccessLab:
         return {"at": ago(), "people": out, "unmatched": seen}
 
     def access_json(self) -> dict[str, Any]:
+        if not self.is_admin():
+            mine = self.maintained()
+            here = [g for g in self.file.read().grants if g.project in mine]
+            return {
+                "all": False,
+                "roles": ["viewer", "developer"],
+                "grants": [
+                    g.model_dump() | {"known": True, "changeable": g.role in DELEGATED}
+                    for g in here
+                ],
+                "projects": [p for p in self.projects if p["id"] in mine],
+                "labs": [],
+                "config_admins": [],
+                "groups": sorted({g.subject for g in here if ":@" in g.subject}),
+            }
         return {
-            "grants": [g.model_dump() | {"known": self.known(g)} for g in self.file.read().grants],
+            "all": True,
+            "roles": ["viewer", "developer", "maintainer", "lab-admin", "admin"],
+            "grants": [
+                g.model_dump() | {"known": self.known(g), "changeable": True}
+                for g in self.file.read().grants
+            ],
             "projects": self.projects,
             "labs": self.labs,
             "config_admins": [
@@ -339,6 +374,20 @@ class AccessLab:
             ],
             "groups": sorted({t for p in self.people.values() for t in p["teams"]}),
         }
+
+    def my_roles(self) -> list[dict[str, Any]]:
+        if self.scenario == "empty":
+            return [{"role": "admin", "project": None, "lab": None}]
+        return self.roles(self.people[self.me], self.file.read())
+
+    def is_admin(self) -> bool:
+        return any(r["role"] == "admin" for r in self.my_roles())
+
+    def maintained(self) -> list[str]:
+        return [r["project"] for r in self.my_roles() if r["role"] == "maintainer"]
+
+    def may_give(self, role: str, project: str | None) -> bool:
+        return self.is_admin() or (role in DELEGATED and project in self.maintained())
 
     def sessions_json(self) -> list[dict[str, Any]]:
         return [
@@ -426,6 +475,7 @@ class AccessLab:
             for f in r["from"]
         ]
         return {
+            "suspended": now.suspension(new.subject) is not None,
             "gains": sorted(has - had),
             "loses": sorted(had - has) if EVERYTHING not in has else [],
             "replaces": old[0].model_dump() if old else None,
@@ -474,15 +524,19 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
     def mine() -> list[dict[str, Any]]:
         if not lab.logged_in or (lab.me not in lab.people and lab.scenario != "empty"):
             raise HTTPException(401, "not logged in")
-        if lab.scenario == "empty":
-            return [{"role": "admin", "project": None, "lab": None}]
-        if lab.file.read().suspension(lab.me):
+        if lab.scenario != "empty" and lab.file.read().suspension(lab.me):
             raise HTTPException(401, "not logged in")
-        return lab.roles(lab.people[lab.me], lab.file.read())
+        return lab.my_roles()
 
-    def manage() -> None:
-        if not any(r["role"] == "admin" for r in mine()):
-            raise HTTPException(403, "github:alice may not access.manage")
+    def forbidden(why: str) -> HTTPException:
+        return HTTPException(403, {"error": why, "code": "forbidden"})
+
+    def manage(action: str = "access.manage") -> None:
+        """``access.project``: a maintainer too. ``tokens.own``: anyone with a role."""
+        mine()
+        ok = {"access.project": lab.maintained, "tokens.own": mine}.get(action, lambda: False)
+        if not (lab.is_admin() or ok()):
+            raise forbidden(f"github:alice may not {action}")
         if not lab.fresh:
             raise HTTPException(401, "log in again: access.manage needs a login from the last 1h")
 
@@ -522,10 +576,16 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
         roles = mine()
         if not roles:
             raise HTTPException(403, "github:alice may not read")
-        admin = {"any": roles[0]["role"] == "admin", "projects": None, "labs": None}
+        admin = {"any": lab.is_admin(), "projects": None, "labs": None}
         may = dict.fromkeys(
             ("access.manage", "sessions.manage", "tokens.manage", "audit.read", "submit"), admin
         )
+        every = None if lab.is_admin() else [r["project"] for r in roles if r["project"]]
+        may["tokens.own"] = {"any": True, "projects": every, "labs": None if every is None else []}
+        kept = None if lab.is_admin() else lab.maintained()
+        may["access.project"] = {"any": kept is None or bool(kept), "projects": kept, "labs": None}
+        if kept:
+            may["audit.read"] = may["access.project"]
         return {
             "kind": "person",
             "name": "github:alice",
@@ -573,7 +633,7 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
 
     @api.get("/audit")
     def audit(kind: str = "", actor: str = "") -> dict[str, Any]:
-        manage()
+        manage("access.project")
         found = [
             e
             for e in reversed(lab.events)
@@ -584,7 +644,7 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
 
     @api.get("/access")
     def access() -> Any:
-        manage()
+        manage("access.project")
         if lab.unreadable:
             why = "the coordinator can't read or write its access file: see its log"
             return JSONResponse({"error": why, "code": "access_unreadable"}, status_code=503)
@@ -592,12 +652,16 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
 
     @api.post("/access/preview")
     def preview(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
-        manage()
+        manage("access.project")
+        if not lab.may_give(body["role"], body.get("project")):
+            raise forbidden(f"only an admin can give the role {body['role']} or take it away")
         return lab.preview(body)
 
     @api.post("/access/grants", status_code=201)
     def give(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
-        manage()
+        manage("access.project")
+        if not lab.may_give(body["role"], body.get("project")):
+            raise forbidden(f"only an admin can give the role {body['role']} or take it away")
         new = lab.grant(body)
         with lab.file.change(config_admins=bool(lab.config_admins)) as data:
             lab.put(data, new)
@@ -606,24 +670,41 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
         return new.model_dump()
 
     @api.delete("/access/grants/{ident}")
-    def take(ident: str) -> Any:
-        manage()
+    def take(ident: str, dry_run: bool = False) -> Any:
+        manage("access.project")
+        at = lab.file.read().grant(ident)
+        if at is not None and not lab.may_give(at.role, at.project):
+            raise forbidden(f"there's no grant {ident} that github:alice may take away")
+        made = lab.tokens.made_by(at.subject)[0] if at is not None and at.role == "admin" else []
+        more = {"ok": True, "tokens": [t.brief() for t in made]}
+        if dry_run:
+            return more
         with lab.file.change(config_admins=bool(lab.config_admins)) as data:
             g = take_grant(data, ident)
         lab.event(lab.me, "access.removed", {"kind": "person", "id": g.subject}, role=g.role)
-        return done(f"{g.label or g.subject} is no longer {g.role}", {"ok": True})
+        same = [x for x in lab.file.read().grants if x.place == g.place and lab.names(x, g.subject)]
+        more["still"] = [f"They're still {x.role} there, given to {x.subject}." for x in same]
+        return done(f"{g.label or g.subject} is no longer {g.role}", more)
 
     @api.get("/access/invites")
     def invites_list() -> list[dict[str, Any]]:
-        manage()
-        found = [i for i in lab.file.read().invites if not invites.expired(i)]
+        manage("access.project")
+        found = [
+            i
+            for i in lab.file.read().invites
+            if not invites.expired(i) and lab.may_give(i.role, i.project)
+        ]
+        old = "config.yaml no longer has an-old-project"
         return [
-            invites.invite_json(i) for i in sorted(found, key=lambda i: i.created_at, reverse=True)
+            invites.invite_json(i, old if i.project == "an-old-project" else None)
+            for i in sorted(found, key=lambda i: i.created_at, reverse=True)
         ]
 
     @api.post("/access/invites", status_code=201)
     def invite(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
-        manage()
+        manage("access.project")
+        if not lab.may_give(body["role"], body.get("project")):
+            raise forbidden(f"only an admin can give the role {body['role']} or take it away")
         me, now = lab.principal(), {"created_at": ago(), "expires_at": ago(days=-7)}
         new = Invite(sha256="x", by=me.name, by_id=me.id, **now, **body)
         if new.project and new.project not in {x["id"] for x in lab.projects}:
@@ -637,7 +718,7 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
 
     @api.delete("/access/invites/{ident}")
     def uninvite(ident: str) -> Any:
-        manage()
+        manage("access.project")
         with lab.file.change(config_admins=bool(lab.config_admins)) as data:
             found = next(
                 (i for i in data.invites if i.id == ident and not invites.expired(i)), None
@@ -647,6 +728,31 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
             data.invites.remove(found)
         lab.event(lab.me, "invite.cancelled", {"kind": "invite", "id": ident})
         return done(f"invitation {ident} is cancelled", {"ok": True})
+
+    def own(t: TokenEntry) -> dict[str, Any]:
+        return {k: v for k, v in t.view().items() if k not in ("owner", "created_by")}
+
+    @api.get("/auth/tokens")
+    def my_tokens() -> list[dict[str, Any]]:
+        manage("tokens.own")
+        return [own(t) for t in lab.tokens.list() if t.owner and t.owner.id == lab.me]
+
+    @api.post("/auth/tokens", status_code=201)
+    def my_tokens_make(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
+        manage("tokens.own")
+        recorded()
+        lasts = timedelta(days=body.pop("expires_in_days", 90))
+        name, scopes, me = body.pop("name"), body.pop("scopes"), lab.principal()
+        entry, _ = lab.tokens.create(name, scopes, expires_in=lasts, by=me, personal=True, **body)
+        return own(entry) | {"secret": "EXAMPLE-NOT-A-REAL-TOKEN-0000000000000000000000"}
+
+    @api.delete("/auth/tokens/{ident}")
+    def my_tokens_revoke(ident: str) -> Any:
+        manage("tokens.own")
+        if not lab.tokens.revoke(ident, by_name=False, owner=lab.me):
+            why = f"you have no personal token {ident}"
+            return JSONResponse({"error": why, "code": "no_token"}, status_code=404)
+        return done(f"token {ident} is revoked", {"ok": True})
 
     @api.get("/tokens")
     def tokens_list() -> list[dict[str, Any]]:
@@ -676,7 +782,8 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
         if not gone:
             why = f"no token {ident}: it may be revoked already"
             return JSONResponse({"error": why, "code": "no_token"}, status_code=404)
-        also = {"also_revoked": [t.id for t in gone if t.id != ident]}
+        made = [t for t in gone if t.id != ident]
+        also = {"also_revoked": [t.id for t in made], "also": [t.brief() for t in made]}
         for t in gone:
             lab.event(lab.me, "token.revoked", {"kind": "token", "id": t.id}, name=t.name)
         if lab.audit_down:  # as /tokens says it: the code it also has for one not made
@@ -692,6 +799,10 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
             raise AccessError("no_person", f"nobody with the id {person} has logged in")
         if any(lab.matches(p, s) for s in lab.config_admins):
             raise AccessError("config_admin", f"{p['person']} is an admin in config.yaml")
+        left, paused = lab.tokens.made_by(p["id"])
+        more = {"tokens": [t.brief() for t in left], "paused_tokens": [t.brief() for t in paused]}
+        if body.get("dry_run"):
+            return {"sessions_ended": p["sessions"], "tokens_revoked": [], "dry_run": True} | more
         with lab.file.change(config_admins=bool(lab.config_admins)) as data:
             data.suspended[:] = [s for s in data.suspended if s.person_id != p["id"]]
             by = {"by": lab.people[lab.me]["person"], "by_id": lab.me}
@@ -701,7 +812,9 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
             )
         lab.event(lab.me, "access.suspended", {"kind": "person", "id": p["id"]})
         ended, p["sessions"] = p["sessions"], 0
-        return done(f"{p['person']} is suspended", {"sessions_ended": ended})
+        gone = lab.tokens.revoke_made_by(p["id"]) if body.get("revoke_tokens") else []
+        more["tokens_revoked"] = [t.brief() for t in gone]
+        return done(f"{p['person']} is suspended", {"sessions_ended": ended} | more)
 
     @api.post("/access/people/{person}/restore")
     def restore(person: str) -> dict[str, Any]:

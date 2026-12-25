@@ -16,7 +16,7 @@ function invitesView(d, at) {
       open.map((i) => inviteRow(i, d)), "None. One leaves this list when it's accepted or cancelled, or after " + INVITE_DAYS + " days."))];
 }
 function inviteRow(i, d) {
-  const key = placeOf(i), listed = d.access ? d.access[i.project ? "projects" : "labs"].some((x) => x.id === placeName(key)) : true;
+  const key = placeOf(i);
   const cell = h("td", { class: "actions" }), slot = h("div", { class: "control" }), problem = "invite " + i.id;
   const b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "uninvite-" + i.id, "aria-label": "Cancel the invitation" + (i.note ? " for " + i.note : "") + ", " + roleWords(i) }, "Cancel");
   b.addEventListener("click", () => {
@@ -31,7 +31,7 @@ function inviteRow(i, d) {
   cell.append(slot);
   const note = problemNote(problem);
   if (note) cell.append(note);
-  return h("tr", {}, h("td", { class: "any" }, roleWords(i), listed ? null : h("div", { class: "small" }, h("b", {}, "Its link doesn't work"), ": config.yaml no longer has this " + placeKind(key) + ".")),
+  return h("tr", {}, h("td", { class: "any" }, roleWords(i), i.works === false ? h("div", { class: "small" }, h("b", {}, "Its link doesn't work now"), i.problem ? ": " + i.problem : null) : null),
     h("td", { class: "any" }, i.note || h("span", { class: "muted" }, "No note")),
     h("td", { class: "small made" }, h("span", { class: "mono any" }, i.by), h("div", { class: "muted day", title: exactly(i.created_at) }, ago(i.created_at))),
     h("td", { class: "small day" }, h("span", { title: exactly(i.expires_at) }, inDays(i.expires_at))), cell);
@@ -40,20 +40,20 @@ function inviteForm(d, at) {
   const { access } = d;
   const top = [h("h2", { class: "form-name", id: "h-invite", tabindex: -1 }, "Invite someone")];
   if (!access) return [top, accessNote(d)];
-  if (!access.projects.length && !access.labs.length) return [top, h("p", { class: "empty" }, "config.yaml has no projects or labs yet, so there's nothing to invite anyone to.")];
+  if (!access.projects.length && !access.labs.length) return [top, h("p", { class: "empty" }, access.all ? "config.yaml has no projects or labs yet, so there's nothing to invite anyone to." : "You don't maintain any project now, so you can't invite anyone.")];
   const known = [...access.projects.map((x) => "project:" + x.id), ...access.labs.map((x) => "lab:" + x.id)];
   const place = h("select", { class: "input", id: "invite-place", "data-draft": "" }, h("option", { value: "" }, "Choose…"), placeOptions(access, known.includes(at.in) ? at.in : ""));
   const role = h("select", { class: "input", id: "invite-role", "data-draft": "" });
   const note = h("input", { class: "input", id: "invite-note", maxlength: NOTE_MAX, autocomplete: "off", "data-draft": "", "aria-describedby": "invite-hint" });
   const button = h("button", { class: "btn", type: "submit", id: "invite-go" }, "Make link"), wrong = errorLine("invite-error");
-  const roles = () => fill(role, (placeKind(place.value) === "lab" ? ["lab-admin"] : PROJECT_ROLES).map((r) => h("option", { value: r }, r)));
+  const roles = () => fill(role, rolesToGive(access, place.value || "project:").map((r) => h("option", { value: r }, r)));
   roles();
   place.addEventListener("change", () => { const was = role.value; roles(); if ([...role.options].some((o) => o.value === was)) role.value = was; wrong.say(null, place); });
   const form = h("form", { class: "addform", novalidate: true }, top,
     h("p", {}, "You get a link that gives one role. HIL Lab sends no email, so send the link yourself, to one person: ", h("b", {}, "whoever accepts it first gets the role"), ". It works once, for " + INVITE_DAYS + " days, and lets them log in even if the allow-list wouldn't."),
     h("div", { class: "row" }, h("label", { class: "field" }, "Project or lab", place), h("label", { class: "field" }, "Role", role), h("label", { class: "field" }, "Who it's for (optional)", note), button),
     wrong.line, problemNote("invite"),
-    h("p", { class: "small muted", id: "invite-hint" }, "Who it's for is a note for admins. The invited person doesn't see it."));
+    h("p", { class: "small muted", id: "invite-hint" }, "Who it's for is a note for this list. The invited person doesn't see it."));
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     if (isBusy(button)) return;
