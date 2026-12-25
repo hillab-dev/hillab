@@ -19,7 +19,7 @@ hil:
     # them without the flags too. Exit code: 0 passed, 1 failed, 2 error or usage, 3 incomplete,
     # 4 no result yet.
     - >-
-      uvx hillab@0.21.0 submit --timeout 60m --junit results/hil.xml
+      uvx hillab@0.22.0 submit --timeout 60m --junit results/hil.xml
       --repo "$CI_PROJECT_URL" --ref "refs/heads/$CI_COMMIT_BRANCH" --commit "$CI_COMMIT_SHA"
   artifacts:
     when: always

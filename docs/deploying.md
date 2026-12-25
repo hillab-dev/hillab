@@ -47,7 +47,7 @@ docker run -d --name hillab --restart unless-stopped \
   -p 127.0.0.1:8470:8470 \
   -e HILLAB_INDEX_URL_FILE=/run/secrets/index_url \
   -v /etc/hillab/index_url:/run/secrets/index_url:ro \
-  ghcr.io/hillab-dev/hillab:0.21
+  ghcr.io/hillab-dev/hillab:0.22
 docker cp config.yaml hillab:/var/lib/hillab/config.yaml
 docker exec -u 0 hillab sh -c \
   'chown 10001:10001 /var/lib/hillab/config.yaml && chmod 600 /var/lib/hillab/config.yaml'
