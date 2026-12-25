@@ -1,5 +1,9 @@
 # Allure parity: assessment and plan
 
+> **Retired (Dec 25 2026).** Done, and no longer updated; new work is in [GitHub issues](https://github.com/hillab-dev/hillab/issues).
+> The one follow-up listed as open, how the Stations card counts boards whose agent went away, is
+> built too.
+
 Written 2026-12-21. Question: would a team that uses Allure for embedded CI still need it once
 it has HIL Lab? Reference case: Golioth's setup, described in "How we use Allure Report to
 understand continuous integration tests" (blog.golioth.io, Dec 2024).

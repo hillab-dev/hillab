@@ -1,5 +1,10 @@
 # Jigworks: Phase 2b plan (ESP-IDF, Linux and simulation)
 
+> **Retired (Dec 25 2026).** A record of its time: done, and no longer updated. Open work is in
+> [GitHub issues](https://github.com/hillab-dev/hillab/issues). Helper services moved to
+> [#159](https://github.com/hillab-dev/hillab/issues/159). The Windows tool shim has no issue: nobody
+> has needed it.
+
 **Status: closed (Dec 12 2026),** [decision 0013](../decisions/0013-phase2b-review.md) accepted:
 every criterion met on the reference bench and in CI. Each milestone's detail and status is
 below.

@@ -1,5 +1,8 @@
 # Levels guides: investigation and plan
 
+> **Retired (Dec 25 2026).** A record of its time. The guides are standalone now, not levels, and open
+> work is in [GitHub issues](https://github.com/hillab-dev/hillab/issues).
+
 Written 2026-12-20 on `docs-levels` (from `a8814dd`). Not published: `mkdocs.yml` excludes `_plans/`.
 
 Status key: **V** Verified (a test, CI job or recorded bench run exercises it), **I** Implemented (code

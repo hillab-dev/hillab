@@ -1,5 +1,8 @@
 # Phase 3 M4 · How the work runs in parallel
 
+> **Retired (Dec 25 2026).** A record of its time: done, and no longer updated. Open work is in
+> [GitHub issues](https://github.com/hillab-dev/hillab/issues).
+
 M4 is "Identity, secrets and audit" in the [Phase 3 plan](phase3_plan.md): D43 (OIDC login,
 roles, approval and override policy), D44 (secrets per attempt), the audit log, and
 `jigworks submit`. It was planned as 4 weeks of serial work. This plan splits it into five
