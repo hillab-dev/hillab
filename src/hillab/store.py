@@ -46,6 +46,7 @@ NOT_DURABLE = frozenset(
         "cache",
         "agent",
         "writer.lock",
+        "tokens.lock",
         "daemon.sock",
         "MANIFEST.json",
     }

@@ -258,6 +258,8 @@ def adopt_check(name: str, entry: Any, current: dict[str, Any] | None) -> dict[s
         raise ValueError(f"bad agent name {name!r}")
     if "agent" not in entry.scopes and "admin" not in entry.scopes:
         raise ValueError(f"token {entry.name!r} has no `agent` scope: it can't register agents")
+    if entry.expired():
+        raise ValueError(f"token {entry.name!r} has expired: make a new one and give that")
     owner = owner_of_token(entry)
     held = (current or {}).get("token")
     if held is not None and held != owner["token"]:
