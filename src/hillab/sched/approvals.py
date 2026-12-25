@@ -65,8 +65,16 @@ class PrDecision:
 CONTINUED = "continued in run"
 
 
-def _continued(message: str | None) -> bool:
+def continued(message: str | None) -> bool:
     return CONTINUED in (message or "")
+
+
+# why a waiting run was cancelled once its pull request was closed or merged
+PR_CLOSED = "its pull request was closed"
+
+
+def pr_closed(message: str | None) -> bool:
+    return PR_CLOSED in (message or "")
 
 
 class ApprovalError(Exception):
@@ -122,7 +130,7 @@ def approve(
         if repo is not None:  # a PR comment approves its own repo's runs, nobody else's
             rows = [r for r in rows if r["repo"] and norm_url(r["repo"]) == norm_url(repo)]
         # a run that waited keeps its outcome once an approval continued it elsewhere
-        rows = [r for r in rows if not _continued(tree.read_run(r["id"]).message)]
+        rows = [r for r in rows if not continued(tree.read_run(r["id"]).message)]
         if not rows:
             raise ApprovalError(
                 f"no run is waiting for approval of commit {commit}"
@@ -211,6 +219,20 @@ def approve(
             tree.write_run(waited)
     log.info("commit %s approved by %s (%s) -> run %s", run.commit[:10], by, via, rid)
     return {"run_id": rid, "commit": run.commit, "approved_runs": [r["id"] for r in rows]}
+
+
+def cancel_closed(dm: Daemon, run_id: str) -> bool:
+    """Cancel a run that waits for approval: its pull request was closed or merged. False if it
+    no longer waits (an approval continued it, or someone cancelled it first)."""
+    from hillab.principal import SYSTEM
+
+    with dm._approve_lock:  # not while an approval continues it
+        run = ResultsTree(dm.home.results).read_run(run_id)
+        if run.outcome != "awaiting_approval" or continued(run.message):
+            return False
+        done = dm.cancel_run(run_id, by=SYSTEM.name, principal=SYSTEM, why=PR_CLOSED)
+    log.info("run %s cancelled: PR %s was closed", run_id, run.pr)
+    return done == "dequeued"
 
 
 def pr_body(dm: Daemon, repo: Any, t: Any) -> dict[str, Any] | None:

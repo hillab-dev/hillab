@@ -355,6 +355,61 @@ def test_fork_pr_waits_then_runs_on_a_maintainers_comment(home, fake_lab, fork_p
         stack.close()
 
 
+@pytest.mark.plugin("publish")
+def test_a_closed_prs_run_ends_and_reopening_waits_for_a_new_commit(
+    home, fake_lab, fork_pr, monkeypatch
+):
+    monkeypatch.setenv("GH_TOKEN_TEST", "tok")
+    repo = RepoConfig(
+        url=str(fork_pr),
+        poll_interval="1s",
+        pull_requests=True,
+        forge=ForgeConfig(
+            kind="github",
+            api="https://api.github.test",
+            project="acme/fw",
+            token="env:GH_TOKEN_TEST",
+        ),
+    )
+    head = pull("")
+    http = github([], head)
+    d = Daemon(home, Config(repos=[repo]), fake_lab, poll=True)
+    d.publish_http = http
+    d.start()
+    tree = ResultsTree(home.results)
+    idx = Index(home.index_location)
+
+    def polled(times: int = 2) -> None:
+        for _ in range(times):  # a whole poll starts and ends in between
+            d.poll_now(str(fork_pr))
+            wait_for(lambda: d._next_poll[str(fork_pr)] > 0)
+        time.sleep(1.5)
+
+    try:
+        wait_for(lambda: SchedState(idx).poll_seen(str(fork_pr)))
+        sha = pr_head(fork_pr, 7, "one")
+        head["head"]["sha"] = sha
+        [row] = wait_for(lambda: idx.awaiting_approval())
+
+        head["state"] = "closed"
+        wait_for(lambda: tree.read_run(row["id"]).outcome == "incomplete")
+        assert "pull request was closed" in (tree.read_run(row["id"]).message or "")
+        polled()
+        asked = len(http.sent("GET", r"/(pulls|issues)/7"))
+        polled()
+        assert len(http.sent("GET", r"/(pulls|issues)/7")) == asked  # not polled any more
+
+        head["state"] = "open"  # reopened: the same commit starts nothing
+        polled()
+        assert not idx.awaiting_approval()
+        sha2 = pr_head(fork_pr, 7, "two")
+        head["head"]["sha"] = sha2
+        [again] = wait_for(lambda: idx.awaiting_approval())
+        assert again["commit"] == sha2
+    finally:
+        d.stop()
+
+
 def test_pr_from_a_branch_in_the_repo_is_trusted(home, fake_lab, fork_pr, monkeypatch):
     from hillab.integrations.forge import GitHub
     from hillab.integrations.trust import decide_pr

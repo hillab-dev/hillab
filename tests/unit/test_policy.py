@@ -585,6 +585,7 @@ def test_a_pr_comment_approves_only_its_own_repos_runs(daemon, monkeypatch):
             [Comment(1, "fwwriter", 5, f"/hillab approve {SHA[:8]}")] if pr.number == 7 else []
         ),
         can_write=lambda login, uid: login == "fwwriter",
+        pull=lambda number: SimpleNamespace(open=True),
     )
     monkeypatch.setattr(forge_mod, "forge_for", lambda repo, http: fake)
     from hillab.integrations.pulls import scan_approvals
@@ -623,7 +624,11 @@ def test_a_suspended_persons_pr_comment_approves_nothing(daemon, monkeypatch, ot
     said = [Comment(1, "renamed-since", 5, f"/hillab approve {SHA[:8]}")]
     if others:
         said.append(Comment(2, "maint", 6, f"/hillab approve {SHA[:8]}"))
-    fake = SimpleNamespace(comments=lambda pr: said, can_write=lambda login, uid: True)
+    fake = SimpleNamespace(
+        comments=lambda pr: said,
+        can_write=lambda login, uid: True,
+        pull=lambda number: SimpleNamespace(open=True),
+    )
     monkeypatch.setattr(forge_mod, "forge_for", lambda repo, http: fake)
     scan_approvals(d, next(r for r in cfg.repos if r.url == FW))
     assert [b["approval"]["by"] for b in d.submitted] == (["maint"] if others else [])

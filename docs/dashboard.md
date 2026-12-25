@@ -103,7 +103,8 @@ and reason on the run, which then carries an "overridden" tag.
 
 A run from a fork's pull request waits for a maintainer before its hardware jobs run (see
 [approving fork code](security.md#approving-fork-code)). Its row says "awaiting approval" and
-offers **Approve**: read the change first, then approve it from its row.
+offers **Approve**: read the change first, then approve it from its row. If the pull request is
+closed or merged first, the run is cancelled.
 
 ### Report
 

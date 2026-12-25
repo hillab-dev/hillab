@@ -28,6 +28,7 @@ from hillab.integrations.webhooks import norm_url
 from hillab.records.models import GateRecord, RunRecord
 from hillab.records.writer import ResultsTree
 from hillab.report import summary as S
+from hillab.sched.approvals import pr_closed
 from hillab.util.ci import ci_label
 from hillab.util.http import Http
 
@@ -168,6 +169,12 @@ def comment(
             f"> `/hillab approve {sha}`",
             ">",
             f"> or running `hillab approve {sha}` on the lab. A new push needs a new approval.",
+        ]
+    elif run.outcome == "incomplete" and pr_closed(run.message):
+        lines += [
+            "",
+            "> **Not run.** This pull request was closed while its run waited for approval. If "
+            "you reopen it, push a commit to start a new run.",
         ]
     elif run.outcome == "incomplete":
         lines += [
