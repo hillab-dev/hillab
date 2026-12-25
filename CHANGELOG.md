@@ -18,6 +18,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 - A run cancelled the moment it started to wait for approval could still be approved afterwards. An
   approval made at that moment could be refused with "no run is waiting for approval".
+- Stopping the daemon while a run was being set up could take a minute. It now stops at once, and
+  the run starts after the restart.
 
 ## 0.21.0 (`hil run` on Windows)
 

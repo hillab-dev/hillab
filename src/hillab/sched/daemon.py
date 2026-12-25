@@ -184,10 +184,11 @@ class Daemon:
     def stop(self) -> None:
         liveness.stopping(self)  # STOPPING=1; health checks fail
         self.stop_event.set()
-        for eng in list(self.engines.values()):
-            eng.cancel()
-        with self._lock:
+        with self._lock:  # a run not among them yet sees stop_event when it would join them
+            engines = list(self.engines.values())
             threads = list(self.running.values())
+        for eng in engines:
+            eng.cancel()
         for t in threads:
             if t.ident is not None:  # started
                 t.join(timeout=60)
