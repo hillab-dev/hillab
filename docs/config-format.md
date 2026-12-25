@@ -99,7 +99,7 @@ A list. Each entry is one repo, which is one project.
 | `webhook_secret` | none | The forge webhook's shared secret (`env:NAME`). A verified push makes the daemon poll now |
 | `forge` | none | Where to post commit statuses and the PR comment; the keys are below |
 | `pull_requests` | `false` | Also run pull and merge request heads. The plan needs an `events.pr` |
-| `roles` | none | No longer gives anyone a role. The coordinator refuses to start while it names anyone; `hil access import` moves it to the access file ([giving people roles](identity.md#giving-people-roles)) |
+| `roles` | none | No longer gives anyone a role. The coordinator refuses to start while it names anyone; `hil access import` copies it to the access file ([roles in an older config.yaml](identity.md#moving-roles-out-of-config)) |
 | `policy` | see below | Who may approve and override ([who may approve and override](identity.md#who-may-approve-and-override)) |
 | `share` | `1` | The project's weight in fair share; more than 0 ([fair share](labs.md#fair-share)) |
 
@@ -259,7 +259,7 @@ A list. A lab with no entry is public and has no labels.
 | `id` | required | The lab's name, as in the inventory and the agent |
 | `projects` | `public` | The projects allowed on its stations, or `public` for all |
 | `labels` | `{}` | Labels every station in the lab gets |
-| `admins` | `[]` | No longer gives anyone `lab-admin`. The coordinator refuses to start while it names anyone; `hil access import` moves it to the access file |
+| `admins` | `[]` | No longer gives anyone `lab-admin`. The coordinator refuses to start while it names anyone; `hil access import` copies it to the access file |
 | `own_projects` | `[]` | Projects that go first on its stations, within a priority class. Each must be a configured repo's project that the lab allows |
 
 Two entries with the same `id` are an error.

@@ -11,11 +11,11 @@ const SCOPES = [
   ["submit", "Start and cancel runs", "For CI. It also needs to see runs, to wait for a result."],
   ["lab", "Operate stations", "Lease, drain and requalify them. Also approve forks' commits, run a job again and publish a run as passed."],
   ["agent", "Connect an agent or worker", "For the machine that runs hil agent or hil worker. It needs nothing else ticked."],
-  ["admin", "Do everything", "All of the above, and people's access, secrets, other tokens and shutting the coordinator down. It can't be limited to some projects or labs."],
+  ["admin", "Do everything", "All of the above, and people's access, secrets, other tokens and shutting the coordinator down. It can't be restricted to some projects or labs."],
 ];
 // A personal token never does more than its owner may, nor what needs a recent login
 const PERSONAL_SCOPES = [SCOPES[0], ["submit", "Start and cancel runs", "In the projects you're a developer or maintainer of."],
-  ["lab", "Operate stations", "Lease stations and run jobs again. In a lab you're the admin of, drain and requalify them too."]];
+  ["lab", "Operate stations", "Lease stations and run jobs again. In labs where you're lab-admin, drain and requalify them too."]];
 const isMine = (at) => at.tab === "mine";
 const EXPIRES = [["30", "30 days"], ["90", "90 days"], ["365", "1 year"], ["other", "Another number of days"], ["never", "Never"]];
 const EXPIRY_FILTER = [["", "Any"], ["soon", "Within 14 days"], ["expired", "Expired"], ["never", "Never"]];
@@ -184,7 +184,7 @@ function revokeCell(t, all, path) {
       h("p", {}, h("b", {}, "Revoke ", h("span", { class: "mono any" }, t.name), "?")),
       h("p", {}, t.expired ? "It has expired, so nothing can be using it." : ["Whatever uses it is refused at once. ", t.last_used_at ? "It was last used " + ago(t.last_used_at) + "." : "It has never been used.", " This can't be undone."].join("")),
       yours ? h("p", {}, "You may be using this token here now. If so, this page logs you out.") : null,
-      too.length ? list("It made " + plural(too.length, "other token") + ". " + (too.length === 1 ? "That goes too" : "Those go too"),
+      too.length ? list("It made " + plural(too.length, "other token") + ". " + (too.length === 1 ? "That is revoked too" : "Those are revoked too"),
         [...too.slice(0, GOES_TOO_SHOWN).map((x) => [h("span", { class: "mono any" }, x.name), x.expires_at && Date.parse(x.expires_at) <= Date.now() ? ", expired" : x.last_used_at ? ", last used " + ago(x.last_used_at) : ", never used"]),
           too.length > GOES_TOO_SHOWN ? "and " + (too.length - GOES_TOO_SHOWN) + " more" : null].filter(Boolean)) : null),
     too.length ? "Revoke all " + (too.length + 1) : "Revoke", false, false,
@@ -255,9 +255,9 @@ function newTokenView(d, at) {
   const sync = () => {
     for (const x of scopes) if (x.box !== admin) x.box.disabled = admin.checked;  // it includes them
     limits.disabled = admin.checked;
-    fill(effect, admin.checked ? "A token that may do everything can't be limited."
-      : parts.labs.mode.value && !parts.projects.mode.value ? "Limited to labs, it acts for no project, so it can't start runs. To let it, choose its projects too."
-      : own && may("station.operate", {}) && parts.projects.mode.value && !parts.labs.mode.value ? "Limited to projects, it can't drain or requalify stations in the labs you're the admin of. To let it, choose those labs too." : null);
+    fill(effect, admin.checked ? "A token that may do everything can't be restricted."
+      : parts.labs.mode.value && !parts.projects.mode.value ? "Restricted to labs, it acts for no project, so it can't start runs. To let it, choose its projects too."
+      : own && may("station.operate", {}) && parts.projects.mode.value && !parts.labs.mode.value ? "Restricted to projects, it can't drain or requalify stations in the labs where you're lab-admin. To let it, choose those labs too." : null);
     daysField.hidden = expires.value !== "other";
     fill(until, expires.value === "never" ? [h("b", {}, "It works until someone revokes it"), ", even after it leaks, or its maker leaves. Pick a date unless whatever uses it can't be given a new one."]
       : daysOk() ? "It stops working on " + onDay(Date.now() + lasts() * 864e5) + ". The list of tokens says so in bold in its last 14 days." : null);
@@ -267,7 +267,7 @@ function newTokenView(d, at) {
   const form = h("form", { class: "tokenform", novalidate: true },
     h("div", {}, h("label", { class: "field" }, "Name", name), h("p", { class: "small muted", id: "token-name-hint" }, own ? "What will use it, such as laptop or notebook." : "Who or what will use it, such as ci or bench-pi."), nameWrong.line),
     h("fieldset", { class: "choices" }, h("legend", {}, "What may it do?"),
-      own && may("access.manage", {}) ? h("p", { class: "small" }, "A token of your own is never an admin. It acts as a maintainer of every project and a lab-admin of every lab.") : null, scopes.map((x) => x.row), scopeWrong.line),
+      own && may("access.manage", {}) ? h("p", { class: "small" }, "A personal token is never an admin. It acts as a maintainer of every project and a lab-admin of every lab.") : null, scopes.map((x) => x.row), scopeWrong.line),
     limits,
     h("fieldset", { class: "choices" }, h("legend", {}, "How long should it work?"), h("div", { class: "row" }, h("label", { class: "field" }, "Stops working after", expires), daysField), until, daysWrong.line),
     cell, problemNote("token"));

@@ -147,7 +147,8 @@ def restore(
     force: Annotated[
         bool,
         typer.Option(
-            "--force", help="Empty a home and index that aren't: their truth and tables go."
+            "--force",
+            help="If the home or index isn't empty, delete what's in it and restore over it.",
         ),
     ] = False,
     home: HomeOpt = None,
@@ -228,7 +229,7 @@ def _say_access(result: Any) -> None:
     if tokens := result.access["tokens"]:
         typer.echo("\nTokens:")
         for t in tokens:
-            old = f", {esc(t['owner'])}'s own" if t["owner"] else ""
+            old = f", {esc(t['owner'])}'s personal token" if t["owner"] else ""
             old += ", expired" if t["expired"] else ""
             typer.echo(f"  {t['id']}  {esc(t['name'])}  {', '.join(t['scopes'])}{old}")
     typer.echo(

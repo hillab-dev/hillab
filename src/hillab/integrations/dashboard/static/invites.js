@@ -45,7 +45,7 @@ function inviteForm(d, at) {
   const place = h("select", { class: "input", id: "invite-place", "data-draft": "" }, h("option", { value: "" }, "Choose…"), placeOptions(access, known.includes(at.in) ? at.in : ""));
   const role = h("select", { class: "input", id: "invite-role", "data-draft": "" });
   const note = h("input", { class: "input", id: "invite-note", maxlength: NOTE_MAX, autocomplete: "off", "data-draft": "", "aria-describedby": "invite-hint" });
-  const button = h("button", { class: "btn", type: "submit", id: "invite-go" }, "Make link"), wrong = errorLine("invite-error");
+  const button = h("button", { class: "btn", type: "submit", id: "invite-go" }, "Make invitation"), wrong = errorLine("invite-error");
   const roles = () => fill(role, rolesToGive(access, place.value || "project:").map((r) => h("option", { value: r }, r)));
   roles();
   place.addEventListener("change", () => { const was = role.value; roles(); if ([...role.options].some((o) => o.value === was)) role.value = was; wrong.say(null, place); });

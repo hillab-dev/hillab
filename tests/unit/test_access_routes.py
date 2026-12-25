@@ -241,23 +241,24 @@ def preview(d, ops, **body):
 def test_a_preview_follows_the_projects_policy(started, idp, ops):  # noqa: F811
     d = started(cfg(idp))
     got = preview(d, ops, subject="github:zoe", role="maintainer", project="firmware")
-    assert "Approve commits in firmware" in got["gains"]
-    assert "Override runs in firmware" in got["gains"]
+    assert "Approve forks' commits in firmware" in got["gains"]
+    assert "Publish lab-blocked runs in firmware as passed" in got["gains"]
     assert "Lease stations in bench" in got["gains"]
     assert not [x for x in got["gains"] if "attic" in x or "boot" in x or "failed only" in x]
     assert got["loses"] == [] and got["replaces"] is None
 
     d.config = cfg(idp, fw_policy=ProjectPolicy(approve=["lab-admin"], override=["lab-admin"]))
     got = preview(d, ops, subject="github:zoe", role="maintainer", project="firmware")
-    assert not [x for x in got["gains"] if x.startswith(("Approve", "Override"))]
+    assert not [x for x in got["gains"] if x.startswith(("Approve", "Publish"))]
     got = preview(d, ops, subject="github:zoe", role="lab-admin", lab="bench")
-    assert "Approve commits in firmware" in got["gains"]
-    assert "Override runs in firmware that failed only in bench" in got["gains"]
+    assert "Approve forks' commits in firmware" in got["gains"]
+    only_here = "Publish lab-blocked runs in firmware as passed if they failed only in bench"
+    assert only_here in got["gains"]
     assert "Drain, undrain and requalify stations in bench" in got["gains"]
     # not where another lab the project may use has another admin
     d.config.labs.append(LabConfig(id="public"))
     got = preview(d, ops, subject="github:zoe", role="lab-admin", lab="bench")
-    assert "Approve commits in firmware" not in got["gains"]
+    assert "Approve forks' commits in firmware" not in got["gains"]
 
 
 def test_a_preview_counts_what_the_person_can_do_already(started, idp, ops, home):  # noqa: F811
@@ -272,11 +273,11 @@ def test_a_preview_counts_what_the_person_can_do_already(started, idp, ops, home
     assert got["gains"] == []
     # but nobody else has that team
     got = preview(d, ops, subject="github:zoe", role="developer", project="firmware")
-    assert "Submit and cancel runs in firmware" in got["gains"]
+    assert "Start and cancel runs in firmware" in got["gains"]
 
     save(home, given({"firmware": {"maintainer": [ALICE]}}))
     got = preview(d, ops, subject=ALICE, role="viewer", project="firmware")
-    assert got["gains"] == [] and "Approve commits in firmware" in got["loses"]
+    assert got["gains"] == [] and "Approve forks' commits in firmware" in got["loses"]
     assert "See runs, records and consoles in firmware" not in got["loses"]
     got = preview(d, ops, subject=ALICE, role="admin")
     assert got["gains"] == ["Do everything, in every project and lab, and manage people's access"]
@@ -322,7 +323,7 @@ def test_lowering_someone_replaces_every_grant_that_names_them(started, idp, ops
         got = preview(d, ops, subject=subject, role="viewer", **FIRMWARE)
         assert [g["id"] for g in got["replaces_all"]] == [by_name.id, by_id.id]
         assert got["replaces"]["id"] == by_name.id and got["still"] == []
-        assert "Approve commits in firmware" in got["loses"]
+        assert "Approve forks' commits in firmware" in got["loses"]
     with audit.capture() as events:
         r = browser(d).post(
             "/access/grants",

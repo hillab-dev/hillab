@@ -429,7 +429,7 @@ def token_warnings(config: Any, tokens: Path) -> list[str]:
         if t.expired():
             out.append(
                 f"token {t.name!r} ({t.id}) expired on {day(t.expires_at)}: whatever uses it is "
-                f"refused. Remove it with `hil token revoke {t.id}`"
+                f"refused. Revoke it with `hil token revoke {t.id}`"
             )
         elif (left := expires_soon(t)) is not None:
             out.append(

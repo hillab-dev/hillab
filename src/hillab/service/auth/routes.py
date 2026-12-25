@@ -133,11 +133,12 @@ KIND_NAMES = {
 # What each role lets a person do, for someone who has never seen HIL Lab (docs/identity.md)
 ROLE_CAN = {
     "viewer": "See the project's runs, results and logs.",
-    "developer": "See the project's runs, results and logs, start runs, and reserve boards.",
-    "maintainer": "Do all a developer can, and manage the project's secrets. If the project"
-    " allows it, approve commits from outside and override results.",
-    "lab-admin": "Take the lab's stations out of service and put them back, reserve them, and"
-    " see and rerun the jobs that ran on them.",
+    "developer": "See the project's runs, results and logs, start runs, and lease stations.",
+    "maintainer": "Do all a developer can, manage the project's secrets, and give people the"
+    " viewer and developer roles. If the project allows it, approve forks' commits, and publish a"
+    " run as passed when only the lab failed.",
+    "lab-admin": "Lease the lab's stations, take them out of service and put them back, and"
+    " see the jobs that ran on them and run those again.",
 }
 
 
@@ -194,8 +195,8 @@ def has_role(who: Principal, invite: Invite) -> bool:
 
 
 def _roles_text(names: tuple[str, ...]) -> str:
-    """``maintainer:fw`` as "maintainer in fw"."""
-    return ", ".join(r.replace(":", " in ", 1) for r in names)
+    """``maintainer:fw`` as "maintainer of fw"."""
+    return ", ".join(r.replace(":", " of ", 1) for r in names)
 
 
 async def _form(request: Request) -> dict[str, str]:
@@ -358,8 +359,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
                 if len(me.roles) == 1
                 else f"Your roles: {html.escape(roles)}."
                 if roles
-                else "You don't have a role yet, so there's nothing for you to see. Ask the"
-                " person who runs the lab to give you one."
+                else "You don't have a role yet, so there's nothing for you to see. Ask an"
+                " admin to give you one."
             )
             + "</p>"
             "<p>To use <code>hil</code> in a terminal as well, run this and open the address it"
@@ -492,8 +493,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
                 return refuse(
                     why[0],
                     f"<p><b>{html.escape(ident.login)}</b> may not log in here through {at}. Ask"
-                    " the person who runs the lab for an invitation link, or use another"
-                    " account.</p>"
+                    " an admin for an invitation, or use another account.</p>"
                     + (f"<p>{html.escape(hint)}</p>" if hint else "")
                     + f"<p>To use another account, log out of {at} first. Otherwise it"
                     " may pick the same one again.</p>" + try_again(pending.next),
@@ -536,7 +536,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             "suspended",
             "This account is suspended",
             f"<p><b>{html.escape(person.name)}</b> can't log in or accept invitations here. Ask"
-            " the person who runs the lab to restore it.</p>",
+            " an admin to restore it.</p>",
             403,
         )
 
@@ -713,10 +713,10 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         log.info("%s accepted invitation %s", esc(me.name), done.invite.id)
         name, where = html.escape(me.name), place(done.invite)
         said = (
-            f"<p><b>{name}</b> was already {html.escape(done.kept)} in <b>{where}</b>, so its role"
+            f"<p><b>{name}</b> was already a {html.escape(done.kept)} of <b>{where}</b>, so its role"
             " stays the same. The invitation is used up.</p>"
             if done.kept
-            else f"<p><b>{name}</b> is now {html.escape(done.invite.role)} in <b>{where}</b>.</p>"
+            else f"<p><b>{name}</b> is now a {html.escape(done.invite.role)} of <b>{where}</b>.</p>"
         )
         to, label = ("/ui", "Open the dashboard") if dashboard_on() else ("/", "Continue")
         return page(

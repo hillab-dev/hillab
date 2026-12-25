@@ -732,7 +732,7 @@ Returns 200: list of object.
 
 ### `POST /access/invites`
 
-Make a link that gives one role to whoever accepts it first, within 7 days, even if the provider's allow-list wouldn't let them in. `url` is shown only in this answer. If the audit log can't record it, none is made (503). A maintainer may invite viewers and developers to their projects (403 for anything else); in other projects, someone the allow-list refuses who comes in that way doesn't count as "everyone who may log in".
+Make a link that gives one role to whoever accepts it first, within 7 days, even if the provider's allow-list wouldn't let them in. `url` is shown only in this answer. If the audit log can't record it, none is made (503). A maintainer may invite viewers and developers to their projects (403 for anything else); in other projects, someone the allow-list refuses who comes in that way doesn't count as "everyone who can log in".
 
 Scope: `admin`.
 
@@ -761,7 +761,7 @@ Returns 200: any.
 
 ### `POST /access/people/{person}/restore`
 
-Lift a suspension: they may log in again, with the roles they have now. Sessions from before stay ended. If the audit log can't record it, nothing changes (503).
+Restore someone who is suspended: they can log in again, with the roles they have now. Sessions from before stay ended. If the audit log can't record it, nothing changes (503).
 
 Scope: `admin`.
 

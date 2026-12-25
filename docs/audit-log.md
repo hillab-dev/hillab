@@ -43,7 +43,7 @@ deleted when the daemon starts and when a new month begins. The deletion is itse
 `audit.pruned`.
 
 When someone uses a [personal token](identity.md#personal-tokens), the event's `actor` is the person,
-with the token's `id` and `name` in `with_token`.
+and `with_token` has the token's `id` and `name`.
 
 The log never records secret values, token or session secrets, cookies or request bodies.
 

@@ -96,7 +96,7 @@ def create(
         list[str] | None,
         typer.Option(
             "--lab",
-            help="Repeatable: restrict it to this lab's stations (a lab admin's or agent's "
+            help="Repeatable: restrict it to this lab's stations (for a lab-admin's or agent's "
             "token). It then acts for no project unless --project is given too.",
         ),
     ] = None,
@@ -116,7 +116,7 @@ def create(
     home: HomeOpt = None,
     json_out: JsonOpt = False,
 ) -> None:
-    """Create a token. The secret is printed once; only its hash is kept.
+    """Make a token. The secret is printed once; only its hash is kept.
 
     With --url, it's a personal token: it can do what you can on that coordinator, within its scopes
     (read, submit, lab), labs and projects."""
@@ -153,7 +153,7 @@ def create(
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
     except AuditUnavailable as e:
-        typer.echo(f"token not created: {e}", err=True)
+        typer.echo(f"no token was made: {e}", err=True)
         raise typer.Exit(1) from e
     _created(entry, secret, json_out)
 
@@ -289,7 +289,7 @@ def revoke(
     typer.echo(f"revoked {token}")
     for t in gone:
         if token not in (t.id, t.name):
-            typer.echo(f"revoked {t.id} ({esc(t.name)}) too: a revoked token made it")
+            typer.echo(f"revoked {t.id} ({esc(t.name)}) too: a token you revoked made it")
     if unaudited is not None:
         # said loudly, and the exit status says it too
         typer.echo(f"warning: the revocation isn't in the audit log: {unaudited}", err=True)
