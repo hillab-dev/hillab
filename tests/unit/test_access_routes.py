@@ -139,7 +139,7 @@ def test_a_grant_works_from_the_next_request_and_so_does_taking_it_away(started,
         ({"subject": "github:a@b.example", "role": "viewer", "project": "boot"}, "bad_subject"),
         ({"subject": "gitlab:alice", "role": "viewer", "project": "firmware"}, "bad_subject"),
         # an OIDC login is a name people choose themselves
-        ({"subject": "corp:alice", "role": "viewer", "project": "firmware"}, "bad_subject"),
+        ({"subject": "corp:alice", "role": "viewer", "project": "firmware"}, "unstable_login"),
         ({"subject": "*", "role": "developer", "project": "firmware"}, "bad_subject"),
         ({"subject": "*", "role": "admin"}, "bad_subject"),
         ({"subject": ALICE, "role": "viewer", "project": "nope"}, "unknown_project"),

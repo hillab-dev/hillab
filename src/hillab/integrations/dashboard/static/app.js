@@ -159,7 +159,7 @@ function toast(text, bad) {
 
 // ------------------------------------------------------------------ the API
 class ApiError extends Error {
-  constructor(status, message, stale, code) { super(message); this.status = status; this.stale = !!stale; this.code = code || null; }
+  constructor(status, message, stale, code, answer) { super(message); this.status = status; this.stale = !!stale; this.code = code || null; this.answer = answer || null; }
 }
 function headers(json) {
   const out = {};
@@ -187,7 +187,7 @@ async function api(method, path, data) {
   }
   if (!res.ok) {
     const err = payload && payload.error;
-    throw new ApiError(res.status, (err && (err.message || err)) || payload?.detail || "HTTP " + res.status, false, payload && payload.code);
+    throw new ApiError(res.status, (err && (err.message || err)) || payload?.detail || "HTTP " + res.status, false, payload && payload.code, payload);
   }
   return payload;
 }
@@ -398,6 +398,7 @@ function dropView() {
   document.getElementById("view").replaceChildren();
   document.getElementById("footer").hidden = true;
   document.getElementById("admin-link").hidden = true;
+  document.getElementById("tokens-link").hidden = true;
   const report = document.getElementById("report-link");
   if (report) report.hidden = true;
 }
@@ -477,7 +478,8 @@ function showView() {
   document.getElementById("noaccess").hidden = true;
   document.getElementById("view").hidden = false;
   drawAccount();
-  document.getElementById("admin-link").hidden = !may("sessions.manage", {}) && !may("access.manage", {}) && !may("audit.read", {});
+  document.getElementById("admin-link").hidden = !["sessions.manage", "access.manage", "access.project", "tokens.manage", "audit.read"].some((x) => may(x, {}));
+  document.getElementById("tokens-link").hidden = !(LOGIN && auth.person && may("tokens.own", {}));
   // The whole report shows every project and lab: offered only to a caller that may open it.
   const report = document.getElementById("report-link");
   if (report) report.hidden = !auth.me.report;

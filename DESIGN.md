@@ -453,6 +453,27 @@ components:
     textColor: "{colors.dark.ink}"
     typography: "{typography.body}"
     padding: 12px 16px
+  shown-once:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.none}"
+    padding: 12px 16px 16px
+  shown-once-legend:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+    typography: "{typography.title}"
+    padding: 4px 12px 7px 16px
+  checkbox:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+    size: 18px
+  checkbox-checked:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+    rounded: "{rounded.sm}"
+    size: 18px
   table-row-selected:
     backgroundColor: "{colors.aisle-soft}"
     textColor: "{colors.ink}"
@@ -657,6 +678,8 @@ Square, 2px ink outline, Atkinson 700 14px, 10px by 16px padding.
 ### Inputs
 `input`: surface fill, 2px ink outline, 2px radius, 38px tall, 12px side padding, body type. Labels sit above in `label` type with a 4px gap. Placeholder is `ink-muted`. **Focus**: the focus ring. **Error**: border turns `tape-failed`; a message in `text-failed` 13px follows, with the failed glyph. Selects use the same box with a 2px square-capped chevron.
 
+**Checkboxes** (`checkbox`): an 18px box with the inputs' outline and radius; checked, it fills with ink and the mark is ground. Never green: a tick here is a choice, not `passed`. The label is the click target, 44px tall on a phone. When each choice needs explaining, its name is in bold and one line under it says what it does. Related choices share a fieldset whose legend asks the question in Title type ("What may it do?").
+
 ### Tags
 Inline status chips in `label` type, padding 3px 9px 3px 7px, glyph then word, 2px border. Filled tags (`tag-passed`, `tag-failed`, `tag-broken`, `tag-suspect`, `tag-error`) use the tape fill and its label colour. Outline tags (`tag-incomplete`, `tag-skipped`, `tag-held`, `tag-flaky`) use a 2px tape border with the text-form colour, dashed for `unknown`, `queued` and `restoring`. `running` is a moving 2px ink dashed frame. Stripe tags (`quarantined`, `drained`) have no padding: the stripe shows as a 3px frame around a `surface` label (`tag-quarantined-label` in `text-failed`, `tag-drained-label` in ink). `retried` has no tape at all.
 
@@ -687,6 +710,8 @@ People's states are words, never tape: "Has access", "Waiting for access", "Susp
 - **Waiting for access**: the people waiting come first, in an ink-taped zone (as a lab's on the Lab page) whose legend has the count. It's the only zone on the page, and it isn't there when nobody waits.
 - **Change summary** (`change-summary`): what a change of role would do, shown in the row before it's made, in place of the control. A 2px ink-outlined box holds the question in bold, "They could then" and "They could no longer" as short lists, any higher role that a team or config keeps in force, and the buttons. The primary button names the change ("Make developer"), the secondary one keeps things as they are.
 - **One more step for admin**: making someone an admin also asks for the word `admin` in an input. The button stays disabled until it's typed.
+- **Shown once** (`shown-once`): a new token or an invitation's link, which can't be shown again. An ink-taped zone above everything else on its page, with "Copy this token now" in its legend. It holds a sentence saying it's the only time it's shown, the value in a read-only mono input beside a primary Copy button, what it's for, and a secondary button that says it's been kept ("I've saved it"). It stays until that's pressed. If the browser refuses to copy, the value is selected and the zone says so.
+- **Expiry** is said in words. Bold ink marks what needs a new one soon ("Expires in 3 days") or has stopped ("Expired"), never red or orange.
 - Taking a role away and suspending someone use the primary button. Danger red is only for taking boards out of service.
 
 ### Docs register

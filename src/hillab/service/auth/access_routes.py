@@ -215,7 +215,8 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         """The grant a request asks for, checked as config's subjects are."""
         policy.check_give(who, body.role, body.project, body.lab)
         if why := roles.subject_problem(body.subject, daemon.config, star_ok=body.role == "viewer"):
-            raise AccessError("bad_subject", why)
+            unstable = roles.is_unstable_login(body.subject, daemon.config)
+            raise AccessError("unstable_login" if unstable else "bad_subject", why)
         want = (body.role in PROJECT_ROLES, body.role == "lab-admin")
         if (body.project is not None, body.lab is not None) != want:
             what = "a project and no lab" if want[0] else "a lab and no project" if want[1] else ""

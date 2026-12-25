@@ -188,6 +188,13 @@ tbody tr:hover { background: var(--aisle-soft); }
 .plate .state-s { background: var(--tape-suspect); color: var(--on-tape-bright); }
 .change { border: var(--outline) solid var(--ink); background: var(--surface); padding: var(--space-md) var(--space-lg); }
 .change p { margin: 0 0 var(--space-sm); } .change ul { margin: 0 0 var(--space-md); padding-left: 1.1em; } .change .small-label { font: var(--text-label); margin-bottom: 2px; }
+.once { border: var(--tape-wide) solid var(--ink); background: var(--surface); padding: 0 var(--space-lg) var(--space-lg); margin-top: var(--space-md); }
+.once h4 { font: var(--text-title); font-stretch: var(--display-stretch); width: fit-content; margin: 0 0 var(--space-md) calc(-1 * var(--space-lg)); padding: 0 var(--space-md) 7px var(--space-lg); background: var(--ink); color: var(--ground); }
+.once p { margin: 0 0 var(--space-md); }
+.check { display: flex; gap: var(--space-sm); margin-bottom: var(--space-sm); } .check > span > span { display: block; font-size: 13px; color: var(--ink-muted); }
+.check input { appearance: none; width: 18px; height: 18px; margin: 2px 0 0; flex: none; display: grid; place-items: center; background: var(--surface); border: var(--outline) solid var(--ink); border-radius: var(--radius-sm); }
+.check input:checked { background: var(--ink); }
+.check input:checked::before { content: ""; width: 12px; height: 10px; background: var(--ground); clip-path: polygon(0 52%, 14% 36%, 38% 62%, 86% 4%, 100% 20%, 39% 95%); }
 .strip { display: flex; gap: 2px; height: 26px; border: var(--outline) solid var(--ink); padding: 2px; background: var(--surface); }
 .strip i { display: flex; align-items: center; justify-content: center; height: 100%; min-width: 18px; overflow: hidden; }
 .strip svg.g { width: 14px; height: 14px; }
@@ -493,6 +500,14 @@ console  [00:00:03.112] bt_le_adv_start: interval 0x0064</div>
           <p class="small-label">They could then</p>
           <ul><li>Submit and cancel runs</li><li>Lease stations in labs that allow firmware</li></ul>
           <div class="row"><button class="btn" type="button">Make developer</button><button class="btn btn-secondary" type="button">Keep as it is</button></div>
+        </div>
+        <p class="muted" style="font-size:14px;margin-top:var(--space-md)">Choices, each with what it does. A secret shown once, until they say they've kept it.</p>
+        <label class="check"><input type="checkbox" checked><span><b>See runs and stations</b><span>Changes nothing.</span></span></label>
+        <label class="check"><input type="checkbox"><span><b>Start and cancel runs</b><span>For CI.</span></span></label>
+        <div class="once">
+          <h4>Copy this token now</h4>
+          <p><b>This is the only time it's shown.</b> If you lose it, revoke it and make another.</p>
+          <div class="row"><input class="input mono" readonly aria-label="The token ci" value="EXAMPLE-NOT-A-REAL-TOKEN"><button class="btn" type="button">Copy token</button></div>
         </div>
         <p class="muted" style="font-size:14px;margin-top:var(--space-md)">The skip link, seen only while it has focus.</p>
         <span class="btn">Skip to content</span>

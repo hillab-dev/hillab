@@ -245,7 +245,8 @@ access when they leave your org. Someone it doesn't let in can log in until you 
 role of their own.
 
 Admins can make one for any role but `admin`, and so can a token with the `admin` scope. A
-project's maintainers can invite viewers and developers to it. People need a fresh login for this:
+project's maintainers can invite viewers and developers to it. People need a fresh login for this.
+Make one on the dashboard's [Admin page](dashboard.md#invite-someone), or with the API:
 
 ```console
 $ curl -X POST https://ci.example.com/access/invites \
@@ -466,6 +467,8 @@ $ hil token list --url https://ci.example.com
 $ hil token revoke <id> --url https://ci.example.com
 ```
 
+Or use [Your tokens](dashboard.md#your-tokens) on the dashboard.
+
 Anyone with a role and a fresh login can make them, up to 50 each. The secret is shown once. Send it
 as `Authorization: Bearer <token>`, or put it in `HILLAB_TOKEN` for the CLI.
 
@@ -487,7 +490,7 @@ a role, your personal tokens keep that role until your next login, or until thos
 stop someone at once, suspend them.
 
 Audit events from a personal token name you and the token. Admins see everyone's in `GET /tokens`
-and can revoke them.
+and on the [Admin page](dashboard.md#api-tokens), and can revoke them.
 
 ## Who has logged in
 
