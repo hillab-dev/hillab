@@ -174,7 +174,8 @@ file's hash before anything moves into place. See [storage and backups](storage.
 ## People, sessions and the audit log
 
 People log in through GitHub or an OIDC provider, but only if `auth:` is configured and only if
-they're on the provider's allow-list. A person who logs in has no rights, not even to read,
+they're on the provider's allow-list or accepted an [invitation](identity.md#invitations). A
+person who logs in has no rights, not even to read,
 until a role in `config.yaml` gives them some. Approving, overriding, secrets, sessions, tokens
 and the audit log need a login from the last hour (`auth.fresh`). See
 [Logging in and roles](identity.md).
@@ -188,6 +189,13 @@ after their last login (`auth.people_keep_days`). Only admins can list them. See
 Starting a CLI login needs no authentication (RFC 8628). Pending logins are capped at 10,000,
 and past that the oldest is dropped. A flood of requests can cut short a login in progress, but
 it can't block a new one. Existing sessions and tokens keep working.
+
+An invitation link lets one person past the allow-list, so treat it like a password until it's used.
+Its secret is 32 random bytes. It comes after the `#` in the link, which browsers don't send, so it
+stays out of the logs of the coordinator and of any proxy. The page's own script posts it to the
+coordinator, which keeps only a hash. The coordinator checks the invitation again at the moment it's
+accepted, so two people with the same link can't both get in. Making, cancelling and accepting an
+invitation are in the audit log.
 
 A person or token that may lease stations in a lab can also heartbeat or end another holder's
 lease there.
