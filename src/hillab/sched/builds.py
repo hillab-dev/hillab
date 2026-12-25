@@ -5,6 +5,7 @@ Functions of the engine (``eng``), split from ``engine.py`` (decision 0020, sect
 from __future__ import annotations
 
 import time
+from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ from hillab.records.models import (
 )
 from hillab.remote.protocol import SECRETS
 from hillab.sched import attempt_secrets
+from hillab.sched.load import BUILD
 from hillab.sched.runstate import (
     JobState,
     PreparedRun,
@@ -33,9 +35,12 @@ def run_job_build(eng: Engine, p: PreparedRun, js: JobState) -> None:
     build = p.plan.build_by_id(js.job.build_id or "")
     assert build is not None and js.job.target is not None
     n = len(js.attempts) + 1
-    agent = worker_for_build(eng, p, build, js.job.target)
+    agent = worker_for_build(eng, p, build, js.job.target, js.failed_workers)
     if agent is not None:
-        run_remote(eng, p, js, build, agent, n)
+        try:
+            run_remote(eng, p, js, build, agent, n)
+        finally:
+            eng.load.done(agent.name, BUILD)
         return
     if p.request.trust != "trusted":
         # the sandboxed worker it waited for went away: untrusted code never builds here
@@ -95,10 +100,9 @@ def source_name(eng: Engine, p: PreparedRun) -> str:
     return p.request.repo or f"{socket.gethostname()}:{p.loaded.root.resolve()}"
 
 
-def worker_for_build(eng: Engine, p: PreparedRun, build: Build, target: str) -> Any:
-    """A connected agent or worker that builds this build's system (``command`` for a
-    plan's own build command), preferring one that holds its work dir; None to build
-    here."""
+def builders(eng: Engine, p: PreparedRun, build: Build, target: str) -> list[Any]:
+    """The connected agents and workers that may take this build: they build its system
+    (``command`` for a plan's own build command)."""
     offering = [a for a in eng.connected_workers() if build_offer(build) in a.builds]
     if p.request.trust != "trusted":  # untrusted code: in a sandbox, never here
         offering = [a for a in offering if getattr(a, "sandbox", None)]
@@ -114,12 +118,27 @@ def worker_for_build(eng: Engine, p: PreparedRun, build: Build, target: str) -> 
             None,
         )
         offering = [a for a in offering if js is not None and attempt_secrets.takes(eng, p, js, a)]
+    return offering
+
+
+def worker_for_build(
+    eng: Engine, p: PreparedRun, build: Build, target: str, failed: Collection[str] = ()
+) -> Any:
+    """The one that takes this build, counted in ``eng.load`` until the caller says ``done``;
+    None to build here. One that holds its Yocto work dir comes first, however busy: elsewhere
+    the build takes hours. Then one that hasn't ``failed`` to run it, then the least busy; between
+    equals always the same one, whose caches are warm."""
+    offering = builders(eng, p, build, target)
     if not offering:
         return None
     from hillab.build import yocto
 
     wd = yocto.work_dir(Path("/"), p.loaded.root, build.id, target, source_name(eng, p))
-    return sorted(offering, key=lambda a: (wd.name not in a.holds, a.name))[0]
+
+    def rank(a: Any, busy: int, steps: int) -> Any:
+        return (wd.name not in a.holds, a.name in failed, busy, steps, a.name)
+
+    return eng.load.take(offering, rank, BUILD)
 
 
 def packed_source(eng: Engine, p: PreparedRun) -> tuple[bytes, str]:
@@ -245,6 +264,8 @@ def run_remote(eng: Engine, p: PreparedRun, js: JobState, build: Build, agent: A
         if isinstance(got, TestRecord)
         else worker_broken(eng, p, js, "build", f"{p.plan.name}/build:{build.id}", n, got)
     )
+    if not isinstance(got, TestRecord):
+        js.failed_workers.add(agent.name)
     if isinstance(secrets, list):
         attempt_secrets.after(eng, p, js, n, secrets, record)
     eng.results.write_record(record)

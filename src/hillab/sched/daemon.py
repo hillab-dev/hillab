@@ -27,6 +27,7 @@ from hillab.sched import agents, approvals, leasing, loops
 from hillab.sched.engine import PRIORITY_VALUE, Engine
 from hillab.sched.equipment import status as equipment_status
 from hillab.sched.health import HealthKeeper
+from hillab.sched.load import WorkerLoad
 from hillab.sched.operator import OperatorError, forgotten_lab
 from hillab.sched.projects import row_project
 from hillab.sched.runstate import EventLog
@@ -78,6 +79,7 @@ class Daemon:
         self.publish_http: Any = None  # tests replay recorded forge/chat responses here
         self.store_mirror: Any = None  # the mirror plug-in's, made at start
         self._approve_lock = threading.Lock()
+        self.load = WorkerLoad()  # the workers', over every run
         self.finish_lock = threading.Lock()  # the engines': a run's end, file and index
         self._import_lock = threading.Lock()  # one import at a time: runs shared by a key
         self.imports_tick_s = 60.0

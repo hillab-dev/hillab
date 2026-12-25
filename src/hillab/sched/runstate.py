@@ -106,6 +106,8 @@ class JobState:
     # A multi-node topology on the lab: role -> (station, device's inventory role), leased together.
     lab_nodes: dict[str, tuple[str, str]] = field(default_factory=dict)
     reuse_image: bool = False  # this attempt got a held station: boot without writing (D33)
+    # workers that couldn't run an attempt of it: a retry goes to another, if there is one
+    failed_workers: set[str] = field(default_factory=set)
     worker_wait_since: float | None = None  # monotonic: waiting for a worker (decision 0015)
 
     @property

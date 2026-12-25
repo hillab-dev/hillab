@@ -16,8 +16,15 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - [How big a machine](https://hillab.run/docs/deploying/#sizing) a coordinator needs, measured with
   up to 100 simulated boards.
 
+- **Several workers share one repo's work.** Builds go to the least busy worker, and tests on boards
+  spread out once a worker has a few. Before, everything of a repo went to the same worker.
+  Simulations, Twister and Yocto stay where they were built. A board test that reads the build's
+  variables, such as `ZEPHYR_BASE`, may now run where they aren't set.
+  [How it's decided](https://hillab.run/docs/remote-agent/#tests-on-a-worker)
+
 ### Fixed
 
+- A build or test that a worker couldn't run was retried on the same worker, even with others free.
 - A run cancelled the moment it started to wait for approval could still be approved afterwards. An
   approval made at that moment could be refused with "no run is waiting for approval".
 - Stopping the daemon while a run was being set up could take a minute. It now stops at once, and
