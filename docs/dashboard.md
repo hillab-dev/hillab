@@ -158,9 +158,9 @@ log, with the events of their own labs.
   roles given to a login or team that nobody has logged in with yet, which is where a misspelled
   name shows up. See [who has logged in](identity.md#who-has-logged-in).
 - **Projects and labs**: the admins, then each project and lab, with how many people have access to
-  it and how many teams have a role in it. Search by name. Open one to see who has a role there,
-  give a person or a team one, or let everyone who can log in view the project. Open **Admins** to
-  see and add admins.
+  it and how many teams have a role in it. Each repo in `config.yaml` is a project, and its URL is
+  under its name. Search by name or URL. Open one to see who has a role there, give a person or a
+  team one, or let everyone who can log in view the project. Open **Admins** to see and add admins.
 - **Invitations**: links that give one role to whoever accepts them. See
   [invite someone](#invite-someone).
 - **Tokens**: every API token, with what it may do and where, who made it, when it was last used and

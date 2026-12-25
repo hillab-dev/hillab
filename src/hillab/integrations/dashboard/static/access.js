@@ -679,6 +679,8 @@ function adminPart(p, d) {
 }
 
 // ------------------------------------------------------------------ projects and labs
+const PROJECT_IS = "Each repo in config.yaml is a project.";
+const repoUrl = (x) => (x.url ? h("div", { class: "small muted any" }, x.url) : null);
 const reach = (d, key) => d.people.people.filter((p) => stateOf(p) === "active" && hasRole(p, key, key === "all" ? "admin" : null));
 function placeFilters(at) {
   const q = h("input", { class: "input", id: "places-q", type: "search", value: at.q, placeholder: "Project or lab", autocomplete: "off", spellcheck: "false" });
@@ -695,12 +697,12 @@ function drawPlaceFilters(at, shown, all) {
 function placesView(d, at) {
   const { access } = d, words = at.q.toLowerCase().split(/\s+/).filter(Boolean);
   const match = (name) => words.every((w) => name.toLowerCase().includes(w));
-  const projects = access.projects.filter((x) => match(x.id)), labs = access.labs.filter((x) => match(x.id));
+  const projects = access.projects.filter((x) => match(x.id + " " + (x.url || ""))), labs = access.labs.filter((x) => match(x.id));
   if (!access.all) { drawPlaceFilters(at, projects.length, access.projects.length); return yourProjects(access, projects); }
   if (!d.people) return adminProblem(adminState().error.people, ADMIN_TABS.people.off);
   const given = (key) => access.grants.filter((g) => placeOf(g) === key);
   const teams = (key) => given(key).filter((g) => isTeam(g.subject)).length || "none";
-  const row = (key, ...cells) => h("tr", {}, h("td", {}, placeLink(key, { id: "place-" + key })), h("td", {}, plural(reach(d, key).length, "person", "people")), h("td", {}, teams(key)), cells);
+  const row = (key, below, ...cells) => h("tr", {}, h("td", {}, placeLink(key, { id: "place-" + key }), below), h("td", {}, plural(reach(d, key).length, "person", "people")), h("td", {}, teams(key)), cells);
   const lost = [...new Set(access.grants.filter((g) => !g.known).map(placeOf))], gone = lost.filter((key) => match(placeName(key)));
   const admins = match("admins"), all = !words.length, shown = projects.length + labs.length + gone.length + (admins ? 1 : 0);
   drawPlaceFilters(at, shown, access.projects.length + access.labs.length + lost.length + 1);
@@ -708,13 +710,13 @@ function placesView(d, at) {
   // while searching, a table with no match isn't there
   return h("div", { class: "places" },
     admins ? [h("h2", {}, "Admins"),
-      stacked(table(["Role", "Who has it", "Teams"], [row("all")], ""))] : null,
-    all || projects.length ? [h("h2", {}, "Projects"),
+      stacked(table(["Role", "Who has it", "Teams"], [row("all", null)], ""))] : null,
+    all || projects.length ? [h("h2", {}, "Projects"), h("p", { class: "muted" }, PROJECT_IS),
     stacked(table(["Project", "Who has access|People who have logged in, admins included.", "Teams", "Everyone can view|Everyone who can log in, without a role of their own."],
-      projects.map((x) => row("project:" + x.id, h("td", {}, given("project:" + x.id).some((g) => g.subject === "*") ? h("b", {}, "yes") : "no"))), "config.yaml has no projects yet. Add one under repos:."))] : null,
+      projects.map((x) => row("project:" + x.id, repoUrl(x), h("td", {}, given("project:" + x.id).some((g) => g.subject === "*") ? h("b", {}, "yes") : "no"))), "config.yaml has no projects yet. Add one under repos:."))] : null,
     all || labs.length ? [h("h2", {}, "Labs"),
     stacked(table(["Lab", "Who runs it|Its lab-admins, and the admins.", "Teams", "Projects that may use it"],
-      labs.map((x) => row("lab:" + x.id, h("td", { class: "any" }, labProjects(x)))), "config.yaml lists no labs. A lab that isn't listed is open to every project."))] : null,
+      labs.map((x) => row("lab:" + x.id, null, h("td", { class: "any" }, labProjects(x)))), "config.yaml lists no labs. A lab that isn't listed is open to every project."))] : null,
     gone.length ? [h("h2", {}, "No longer in the config"),
       h("p", { class: "muted" }, "Roles in projects and labs that config.yaml doesn't have now. They give nothing, unless the name comes back."),
       stacked(table(["Project or lab", "Roles given"], gone.map((key) => h("tr", {}, h("td", {}, placeLink(key, { id: "place-" + key }), h("div", { class: "small muted" }, placeKind(key))), h("td", {}, given(key).length))), ""))] : null);
@@ -723,9 +725,9 @@ function placesView(d, at) {
 function yourProjects(access, projects) {
   const at = (x) => access.grants.filter((g) => g.project === x.id && g.subject !== "*");
   const star = (x) => access.grants.some((g) => g.project === x.id && g.subject === "*");
-  return h("div", { class: "places" }, h("h2", {}, "Projects you maintain"),
+  return h("div", { class: "places" }, h("h2", {}, "Projects you maintain"), h("p", { class: "muted" }, PROJECT_IS),
     stacked(table(["Project", "Roles given|To people and teams. Admins have access as well.", "Teams", "Everyone can view|Everyone who can log in, without a role of their own."],
-      projects.map((x) => h("tr", {}, h("td", {}, placeLink("project:" + x.id, { id: "place-project:" + x.id })), h("td", {}, at(x).length || "none"),
+      projects.map((x) => h("tr", {}, h("td", {}, placeLink("project:" + x.id, { id: "place-project:" + x.id }), repoUrl(x)), h("td", {}, at(x).length || "none"),
         h("td", {}, at(x).filter((g) => isTeam(g.subject)).length || "none"), h("td", {}, star(x) ? h("b", {}, "yes") : "no"))), access.projects.length ? "No project matches." : "You don't maintain any project now.")));
 }
 const labProjects = (x) => (Array.isArray(x.projects) ? x.projects.join(", ") || "none" : "every project");

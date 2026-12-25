@@ -43,6 +43,7 @@ from hillab.service.auth.access import (
 )
 from hillab.service.auth.known import Known, give, others, works
 from hillab.util.text import esc
+from hillab.util.urls import public_url
 
 log = logging.getLogger("hillab.service.auth")
 
@@ -234,7 +235,11 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
 
     def projects() -> list[dict[str, Any]]:
         return [
-            {"id": repo_project(repo), "url": repo.url, "policy": repo.policy.model_dump()}
+            {
+                "id": repo_project(repo),
+                "url": public_url(repo.url),
+                "policy": repo.policy.model_dump(),
+            }
             for repo in daemon.config.repos
         ]
 
