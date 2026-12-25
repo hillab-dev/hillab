@@ -9,10 +9,11 @@ from sqlalchemy import select
 
 from hillab import audit
 from hillab.api.tokens import TokenRegistry
-from hillab.home import AllowConfig, RepoConfig, RolesConfig
+from hillab.home import AllowConfig, RepoConfig
 from hillab.service.auth import oidc
 from hillab.service.auth.people import person_t
 from hillab.service.auth.sessions import session_t
+from tests.helpers.access import given, save
 from tests.unit.test_login import (  # noqa: F401  (fixtures)
     auth_config,
     browser,
@@ -27,6 +28,14 @@ pytestmark = [pytest.mark.posix_only, pytest.mark.plugin("auth")]
 
 FW = "https://github.com/acme/fw"
 DAY = 86400
+ACCESS = given(
+    {"fw": {"maintainer": ["github:@acme/fw", "github:zoe"], "viewer": ["github:alice", "*"]}}
+)
+
+
+@pytest.fixture(autouse=True)
+def access(home):
+    return save(home, ACCESS)
 
 
 def with_roles(idp, **auth):  # noqa: F811
@@ -35,14 +44,7 @@ def with_roles(idp, **auth):  # noqa: F811
     return cfg.model_copy(
         update={
             "auth": cfg.auth.model_copy(update=auth),
-            "repos": [
-                RepoConfig(
-                    url=FW,
-                    roles=RolesConfig(
-                        maintainer=["github:@acme/fw", "github:zoe"], viewer=["github:alice", "*"]
-                    ),
-                )
-            ],
+            "repos": [RepoConfig(url=FW)],
         }
     )
 
@@ -82,14 +84,20 @@ def test_a_person_their_roles_and_where_they_come_from(started, idp, ops):  # no
             "lab": None,
             "from": [
                 {
-                    "path": "repos[0].roles.maintainer[0]",
+                    "grant": ACCESS.grants[0].id,
+                    "path": None,
                     "subject": "github:@acme/fw",
                     "group": True,
+                    "by": "root",
+                    "at": ACCESS.grants[0].at,
                 }
             ],
         }
     ]
-    assert got["unmatched"] == [{"path": "repos[0].roles.maintainer[1]", "subject": "github:zoe"}]
+    assert got["unmatched"] == [
+        {"grant": ACCESS.grants[1].id, "path": None, "subject": "github:zoe"}
+    ]
+    assert (alice["state"], alice["suspension"], alice["config_admin"]) == ("active", None, False)
 
 
 def test_a_person_stays_when_their_sessions_are_gone(started, idp, ops, clock):  # noqa: F811
@@ -190,6 +198,8 @@ def test_only_admins_with_a_recent_login_may_look(started, idp, home, clock):  #
     assert b.get("/me").json()["may"]["sessions.manage"]["any"] is True
     (alice,) = b.get("/auth/people").json()["people"]
     assert [(r["role"], r["project"]) for r in alice["roles"]] == [("admin", None)]
+    assert alice["config_admin"] is True
+    assert alice["roles"][0]["from"][0]["path"] == "auth.admins[0]"
     clock[0] += 3601
     r = b.get("/auth/people")
     assert r.status_code == 401 and "log in again" in r.json()["error"]

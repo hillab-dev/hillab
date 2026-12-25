@@ -329,12 +329,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             ident = p.exchange(code, redirect_uri(p.name), pending.verifier, pending.nonce)
         except oidc.LoginError as e:
             return refuse(e.reason, "The provider's answer didn't check out. Start again.")
-        if not oidc.identity_allowed(ident, p.config, getattr(daemon, "home", None)):
-            return refuse(
-                "not_allowed",
-                f"{ident.login} may not log in here through {p.name}.",
-                person_of(ident),
-            )
+        if why := store().login_refusal(ident, p.config):
+            return refuse(*why, person_of(ident))
         addr, agent = client_of(request)
         secret, row = store().create(ident, kind="web", client_addr=addr, client_agent=agent)
         who = store().principal(row)
@@ -638,13 +634,17 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     def people_list(who: Principal = manage) -> dict[str, Any]:
         """Everyone who has logged in, latest login first, and what they may do.
 
-        ``people``: each person's ``roles``, with the config entries each comes ``from``
-        (``group``: a team, org or group, known only as of ``last_login_at``); ``sessions``, how
-        many are live; ``may_log_in``, whether the provider's allow-list still lets them in (if
-        not, their roles give them nothing); ``pinned_to_another``, the config's subjects that
-        name them but are pinned to another id, and so give no role. ``unmatched``: the config's
-        subjects that match nobody who has logged in. Only looks: nothing is changed, and
-        nothing can be: roles are set in ``config.yaml``."""
+        ``people``: each person's ``state``: ``suspended`` (``suspension`` says by whom, when and
+        why), ``waiting`` (may log in, but has no role) or ``active``; their ``roles``, with what
+        each comes ``from``: a ``grant`` (its id, ``by`` whom and ``at`` when) or the ``path`` of
+        an ``auth.admins`` entry (``group``: a team, org or group, known only as of
+        ``last_login_at``); ``config_admin``, whether ``auth.admins`` names them; ``sessions``,
+        how many are live; ``may_log_in``, whether the provider's allow-list or an accepted
+        invitation still lets them in (if not, their roles give them nothing);
+        ``pinned_to_another``, subjects that name them but are pinned to another id, and so give
+        no role. Someone suspended is listed even when their login is forgotten, with null login
+        times. ``unmatched``: the subjects of grants and ``auth.admins`` that match nobody who
+        has logged in. Only looks: nothing is changed. ``/access`` changes roles."""
         require_fresh(who, "sessions.manage", daemon.config)
         return people.overview(store(), daemon.config)
 

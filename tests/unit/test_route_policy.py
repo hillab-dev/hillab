@@ -33,7 +33,6 @@ from hillab.home import (
     LabConfig,
     ProviderConfig,
     RepoConfig,
-    RolesConfig,
 )
 from hillab.plan.compile import Filters
 from hillab.principal import Principal
@@ -41,6 +40,8 @@ from hillab.records.index import Index
 from hillab.sched.daemon import Daemon
 from hillab.sched.engine import Engine, RunRequest
 from hillab.service.auth import roles
+from hillab.service.auth.access import AccessData
+from tests.helpers.access import given
 from tests.helpers.ports import free_port
 from tests.integration.test_labs import two_labs  # noqa: F401  (a fixture)
 
@@ -123,6 +124,12 @@ def test_every_route_declares_exactly_one_need():
         "/secrets/{project}/{name}",
         "/auth/sessions",
         "/auth/people",
+        "/access",
+        "/access/preview",
+        "/access/grants",
+        "/access/grants/{grant_id}",
+        "/access/people/{person}/suspend",
+        "/access/people/{person}/restore",
         "/store",
         *PUBLIC,
     ):
@@ -141,6 +148,8 @@ def test_included_routes_name_their_scope_in_the_openapi_document():
         ("/secrets/{project}/{name}", "delete", "secrets.manage"),
         ("/auth/sessions", "get", "sessions.manage"),
         ("/auth/people", "get", "sessions.manage"),
+        ("/access", "get", "access.manage"),
+        ("/access/grants/{grant_id}", "delete", "access.manage"),
         ("/store", "get", "store.read"),
     ):
         op = doc["paths"][path][method]
@@ -212,19 +221,27 @@ def config() -> Config:
         repos=[
             RepoConfig(
                 url=REPO,
-                roles=RolesConfig(maintainer=["github:demo-max"]),
                 webhook_secret="env:HL_TEST_UNSET",  # the forge plug-in's /hooks is mounted
             ),
-            RepoConfig(url=OTHER, roles=RolesConfig(maintainer=["github:outsider"])),
+            RepoConfig(url=OTHER),
         ],
         labs=[
-            LabConfig(id="fake-bench", projects=["demo"], admins=["github:demo-lab"]),
-            LabConfig(id="other-bench", projects=["other"], admins=["github:outsider"]),
+            LabConfig(id="fake-bench", projects=["demo"]),
+            LabConfig(id="other-bench", projects=["other"]),
         ],
     )
 
 
-def person(login: str, cfg: Config) -> Principal:
+ACCESS = given(
+    {
+        "demo": {"maintainer": ["github:demo-max"]},
+        "other": {"maintainer": ["github:outsider"]},
+    },
+    labs={"fake-bench": ["github:demo-lab"], "other-bench": ["github:outsider"]},
+)
+
+
+def person(login: str, cfg: Config, access: AccessData = ACCESS) -> Principal:
     p = Principal(
         kind="person",
         id=f"github:id/{login}",
@@ -234,7 +251,7 @@ def person(login: str, cfg: Config) -> Principal:
         subject=f"{login}-id",
         authenticated_at=datetime.now(UTC),  # a fresh login: sensitive actions need one
     )
-    return roles.grants(p, cfg)
+    return roles.grants(p, cfg, access=access)
 
 
 class Sessions:
@@ -295,6 +312,9 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/leases/{lease_id}/end": ("POST", None),
     "/secrets/{project}/{name}": ("PUT", {"value": "v", "refs": ["refs/heads/main"]}),
     "/auth/sessions/{session_id}": ("DELETE", None),
+    "/access/grants/{grant_id}": ("DELETE", None),
+    "/access/people/{person}/suspend": ("POST", {}),
+    "/access/people/{person}/restore": ("POST", None),
 }
 # a route may serve several methods on one path: each is called
 EXTRA: dict[str, list[tuple[str, dict[str, Any] | None]]] = {
@@ -308,6 +328,8 @@ PARAMS = (
     "{project}",
     "{session_id}",
     "{test_id}",
+    "{grant_id}",
+    "{person}",
 )
 # Routes that take a project in the body (or the query) and no path parameter: how to call
 # each for the project "demo" the person has no role in.
@@ -342,6 +364,8 @@ def test_routes_refuse_a_person_whose_rights_are_elsewhere(world):
         "name": "console.log",
         "project": "demo",
         "session_id": "s_1",
+        "grant_id": "grant_1",
+        "person": "github:id~1",
         "test_id": "smoke",
         "fmt": "junit",
     }
@@ -419,19 +443,11 @@ def test_a_person_sees_only_what_its_roles_allow(world):
 
 @pytest.mark.plugin("auth")
 def test_a_developer_leases_only_in_labs_that_allow_its_project(world):
-    cfg = world.cfg.model_copy(
-        update={
-            "repos": [
-                RepoConfig(url=REPO, roles=RolesConfig(developer=["github:dev"])),
-                world.cfg.repos[1],
-            ]
-        }
-    )
-    world.d.config = cfg
     world.d.lease_end(world.lease)
     client = TestClient(create_app(world.d, tcp=True))
     h = {"Authorization": "Bearer hlsess_x"}
-    world.d.sessions = Sessions(person("dev", cfg))
+    access = given({"demo": {"developer": ["github:dev"]}})
+    world.d.sessions = Sessions(person("dev", world.cfg, access))
     r = client.post("/leases", json={"selector": "other-bench/nrf-b", "seconds": 60}, headers=h)
     assert r.status_code == 409 and "fake-bench" in r.json()["error"], r.text
     r = client.post("/leases", json={"selector": "board=nrf52840dk", "seconds": 60}, headers=h)
@@ -458,21 +474,11 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
 
     from hillab.service.audit.chain import files
 
-    cfg = Config(
-        health=HealthConfig(canary_idle=None),
-        api=world.cfg.api,
-        auth=world.cfg.auth,
-        repos=[
-            RepoConfig(url=REPO, roles=RolesConfig(**{role: ["github:low"]})),
-            RepoConfig(url=OTHER, roles=RolesConfig(maintainer=["github:low"])),
-        ],
-        labs=[
-            LabConfig(id="fake-bench", projects=["demo"], admins=["github:demo-lab"]),
-            LabConfig(id="other-bench", projects=["other"], admins=["github:low"]),
-        ],
+    access = given(
+        {"demo": {role: ["github:low"]}, "other": {"maintainer": ["github:low"]}},
+        labs={"fake-bench": ["github:demo-lab"], "other-bench": ["github:low"]},
     )
-    world.d.config = cfg
-    low = person("low", cfg)
+    low = person("low", world.cfg, access)
     assert set(low.roles) == {f"{role}:demo", "maintainer:other", "lab-admin:other-bench"}
     world.d.sessions = Sessions(low)
     client = TestClient(create_app(world.d, tcp=True))
@@ -485,6 +491,8 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
         "name": "API_KEY",  # a secret's (the attachment route is a read: not called)
         "project": "demo",
         "session_id": "s_1",
+        "grant_id": "grant_1",
+        "person": "github:id~1",
     }
     called: list[tuple[str, str]] = []
     for path, cases in sorted(CASES.items()):
@@ -511,6 +519,9 @@ def test_write_routes_refuse_a_low_role_here_with_high_roles_elsewhere(world, ho
         "secret.set",
         "secret.removed",
         "auth.session_revoked",
+        "access.removed",
+        "access.suspended",
+        "access.restored",
     } <= refused, refused
 
 

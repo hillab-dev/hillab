@@ -1,4 +1,4 @@
-"""People's roles from config (decision 0016, section 4.2): subjects, grants, pins, checks."""
+"""People's roles (decision 0016, section 4.2, and 0043): subjects, grants, pins, checks."""
 
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ from hillab.home import (
 )
 from hillab.principal import Principal
 from hillab.service.auth import roles
+from hillab.service.auth.access import AccessData
+from tests.helpers.access import given, save
 from tests.helpers.ports import free_port
 
 FW = "https://github.com/acme/fw"
@@ -65,19 +67,31 @@ def config(**kw) -> Config:
         "api": ApiConfig(listen=f"127.0.0.1:{free_port()}"),  # login needs the TCP listener
         "auth": auth(),
         "repos": [
-            RepoConfig(
-                url=FW,
-                roles=RolesConfig(
-                    maintainer=["github:Alice", "github:@acme/fw-leads"],
-                    developer=["github:@acme/firmware", "corp:@engineering"],
-                    viewer=["*"],
-                ),
-            ),
-            RepoConfig(url=DOCS, roles=RolesConfig(developer=["github:id/200"])),
+            RepoConfig(url=FW),
+            RepoConfig(url=DOCS),
         ],
-        "labs": [LabConfig(id="guest-bench", admins=["github:bob"])],
+        "labs": [LabConfig(id="guest-bench")],
     }
     return Config(**{**defaults, **kw})
+
+
+ACCESS = given(
+    {
+        "fw": {
+            "maintainer": ["github:Alice", "github:@acme/fw-leads"],
+            "developer": ["github:@acme/firmware", "corp:@engineering"],
+            "viewer": ["*"],
+        },
+        "docs": {"developer": ["github:id/200"]},
+    },
+    labs={"guest-bench": ["github:bob"]},
+)
+
+
+def granted(p: Principal, cfg: Config, home, access: AccessData = ACCESS) -> Principal:
+    """The person as a request sees them, with these grants in the home's access file."""
+    save(home, access)
+    return roles.grants(p, cfg, home=home)
 
 
 # ------------------------------------------------------------------ subjects
@@ -123,50 +137,95 @@ def test_tokens_and_the_socket_are_unchanged():
 
 
 def test_roles_are_the_union_of_matches_and_logins_ignore_case(tmp_path):
-    p = roles.grants(person("ALICE", groups=(("acme/firmware", "7"),)), config(), home=tmp_path)
+    p = granted(person("ALICE", groups=(("acme/firmware", "7"),)), config(), tmp_path)
     assert p.roles == ("maintainer:fw",)  # the highest role per project
     assert p.projects == ("fw",) and p.labs == ()
     assert "read" in p.scopes and "submit" in p.scopes and "admin" not in p.scopes
 
 
 def test_teams_groups_ids_and_star(tmp_path):
-    dev = roles.grants(person("carol", "300", (("acme/firmware", "7"),)), config(), home=tmp_path)
+    dev = granted(person("carol", "300", (("acme/firmware", "7"),)), config(), tmp_path)
     assert dev.roles == ("developer:fw",)
-    oidc = roles.grants(
-        person("dave", "s-1", (("Engineering", "g1"),), provider="corp"), config(), home=tmp_path
+    oidc = granted(
+        person("dave", "s-1", (("Engineering", "g1"),), provider="corp"), config(), tmp_path
     )
     assert oidc.roles == ("developer:fw",)
-    by_id = roles.grants(person("whoever", "200"), config(), home=tmp_path)
+    by_id = granted(person("whoever", "200"), config(), tmp_path)
     assert by_id.roles == ("developer:docs", "viewer:fw")
-    anyone = roles.grants(person("zed", "999"), config(), home=tmp_path)
+    anyone = granted(person("zed", "999"), config(), tmp_path)
     assert anyone.roles == ("viewer:fw",) and anyone.projects == ("fw",)
 
 
 def test_no_match_means_no_rights_reads_included(tmp_path):
-    cfg = config(repos=[RepoConfig(url=FW, roles=RolesConfig(maintainer=["github:alice"]))])
-    p = roles.grants(person("mallory", "66"), cfg, home=tmp_path)
+    access = given({"fw": {"maintainer": ["github:alice"]}})
+    p = granted(person("mallory", "66"), config(), tmp_path, access)
     assert p.roles == () and p.projects == () and p.labs == () and p.scopes == frozenset()
     assert not policy.allows(p, "read")
 
 
-def test_a_repo_without_roles_is_admins_only(tmp_path):
-    cfg = config(repos=[RepoConfig(url=FW)], labs=[])
-    assert roles.grants(person(), cfg, home=tmp_path).roles == ()
+def test_a_repo_nobody_has_a_role_in_is_admins_only(tmp_path):
+    cfg = config(labs=[])
+    assert roles.grants(person(), cfg, home=tmp_path).roles == ()  # no access file at all
+    assert granted(person(), cfg, tmp_path, given({"docs": {"viewer": ["*"]}})).roles == (
+        "viewer:docs",
+    )
 
 
 def test_lab_admins_and_admins(tmp_path):
-    bob = roles.grants(person("bob", "2"), config(), home=tmp_path)
+    bob = granted(person("bob", "2"), config(), tmp_path)
     assert set(bob.roles) == {"viewer:fw", "lab-admin:guest-bench"}
     assert bob.labs == ("guest-bench",)
-    root = roles.grants(person("root", "1"), config(auth=auth(["github:root"])), home=tmp_path)
+    root = granted(person("root", "1"), config(auth=auth(["github:root"])), tmp_path)
     assert root.roles == ("admin",)
     assert root.labs is None and root.projects is None and "admin" in root.scopes
     assert policy.allows(root, "shutdown") and policy.allows(root, "tokens.manage")
 
 
-def test_without_auth_a_person_gets_nothing():
+def test_without_auth_a_person_gets_nothing(tmp_path):
     cfg = Config(repos=[RepoConfig(url=FW)])
     assert roles.grants(person(), cfg).roles == ()
+    assert granted(person(), cfg, tmp_path).roles == ()
+
+
+def test_without_a_home_only_config_admins_count():
+    assert roles.grants(person(), config()).roles == ()
+    assert roles.grants(person(), config(auth=auth(["github:alice"]))).roles == ("admin",)
+
+
+def test_an_admin_grant_is_as_good_as_configs(tmp_path):
+    p = granted(person("root", "1"), config(), tmp_path, given(admins=["github:id/1"]))
+    assert p.roles == ("admin",) and p.labs is None and p.projects is None
+
+
+def test_what_config_still_says_gives_nothing(tmp_path):
+    cfg = config(
+        repos=[RepoConfig(url=FW, roles=RolesConfig(maintainer=["github:alice"], viewer=["*"]))],
+        labs=[LabConfig(id="guest-bench", admins=["github:alice"])],
+    )
+    assert roles.grants(person(), cfg, home=tmp_path).roles == ()
+
+
+def test_a_grant_for_a_project_or_lab_config_doesnt_have_gives_nothing(tmp_path):
+    access = given({"gone": {"maintainer": ["github:alice"]}}, labs={"old": ["github:alice"]})
+    p = granted(person(), config(), tmp_path, access)
+    assert p.roles == () and p.scopes == frozenset()
+    assert not roles.Pins.at(tmp_path).load(), "and pins no name"
+
+
+def test_a_login_at_an_oidc_provider_never_matches(tmp_path):
+    """Refused when granted, but the provider's kind may have changed since: its logins are
+    then names people choose themselves."""
+    access = given({"fw": {"maintainer": ["corp:alice"]}}, admins=["corp:alice"])
+    p = person("alice", "s-1", provider="corp")
+    assert granted(p, config(), tmp_path, access).roles == ()
+    assert explained(p, config(), tmp_path, access).grants == []
+
+
+def test_an_access_file_that_cant_be_read_raises(tmp_path):
+    save(tmp_path, ACCESS)
+    (tmp_path / "auth" / "access.json").write_text("{")
+    with pytest.raises(ValueError):
+        granted(person(), config(), tmp_path)
 
 
 @pytest.mark.plugin("auth")
@@ -181,7 +240,7 @@ def test_email_is_never_a_subject():
 # ------------------------------------------------------------------ pins
 def test_names_are_pinned_to_ids_and_a_rename_loses_access(tmp_path):
     cfg = config()
-    first = roles.grants(person("alice", "100"), cfg, home=tmp_path)
+    first = granted(person("alice", "100"), cfg, tmp_path)
     assert first.roles == ("maintainer:fw",)
     pins = tmp_path / "auth" / "pins.json"
     assert stat.S_IMODE(pins.stat().st_mode) == 0o600
@@ -189,25 +248,25 @@ def test_names_are_pinned_to_ids_and_a_rename_loses_access(tmp_path):
 
     # someone else takes the name "alice": no maintainer, an audit event
     with audit.capture() as events:
-        imposter = roles.grants(person("alice", "666"), cfg, home=tmp_path)
+        imposter = granted(person("alice", "666"), cfg, tmp_path)
     assert imposter.roles == ("viewer:fw",)  # only the "*" viewer
     [ev] = [e for e in events if e["kind"] == "auth.pin_mismatch"]
     assert ev["details"]["name"] == "github:alice" and ev["details"]["pinned_id"] == "100"
     # the original person still has it
-    assert roles.grants(person("alice", "100"), cfg, home=tmp_path).roles == ("maintainer:fw",)
+    assert granted(person("alice", "100"), cfg, tmp_path).roles == ("maintainer:fw",)
 
 
 def test_teams_are_pinned_too(tmp_path):
     cfg = config()
-    ok = roles.grants(person("x", "1", (("acme/fw-leads", "t1"),)), cfg, home=tmp_path)
+    ok = granted(person("x", "1", (("acme/fw-leads", "t1"),)), cfg, tmp_path)
     assert ok.roles == ("maintainer:fw",)
     # the team was deleted and a new one made with the same name
-    again = roles.grants(person("y", "2", (("acme/fw-leads", "t9"),)), cfg, home=tmp_path)
+    again = granted(person("y", "2", (("acme/fw-leads", "t9"),)), cfg, tmp_path)
     assert again.roles == ("viewer:fw",)
 
 
 def test_an_id_subject_needs_no_pin(tmp_path):
-    roles.grants(person("whoever", "200"), config(), home=tmp_path)
+    granted(person("whoever", "200"), config(), tmp_path)
     pins = tmp_path / "auth" / "pins.json"
     assert not pins.exists() or "id/" not in pins.read_text()
 
@@ -258,16 +317,38 @@ def test_roles_and_lab_admins_need_auth():
 def test_warnings():
     cfg = config(
         repos=[RepoConfig(url=FW, policy=ProjectPolicy(override=["maintainer", "lab-admin"]))],
-        labs=[LabConfig(id="guest-bench", projects=["other"], admins=["github:bob"])],
+        labs=[LabConfig(id="guest-bench", projects=["other"])],
     )
-    ws = roles.config_warnings(cfg)
+    access = given(labs={"guest-bench": ["github:bob"]})
+    ws = roles.access_warnings(cfg, access)
     assert any("auth.admins is empty" in w for w in ws)
     assert any("repos[0].policy.override" in w for w in ws)
     allowed = config(
         auth=auth(["github:root"]),
         repos=[RepoConfig(url=FW, policy=ProjectPolicy(override=["lab-admin"]))],
     )
-    assert roles.config_warnings(allowed) == []
+    assert roles.access_warnings(allowed, access) == []
+    assert len(roles.access_warnings(allowed, given())) == 1  # nobody is lab-admin of it
+    by_grant = config(repos=[RepoConfig(url=FW)])
+    assert roles.access_warnings(by_grant, given(admins=["github:root"])) == []
+
+
+def test_the_coordinator_wont_start_while_config_has_roles():
+    legacy = config(
+        repos=[RepoConfig(url=FW, roles=RolesConfig(viewer=["*"], maintainer=["github:alice"]))],
+        labs=[LabConfig(id="guest-bench", admins=["github:bob"])],
+    )
+    why = roles.start_refusal(legacy)
+    assert why is not None and "hil access import" in why
+    for entry in (
+        "repos[0].roles.viewer[0]: *",
+        "repos[0].roles.maintainer[0]: github:alice",
+        "labs[0].admins[0]: github:bob",
+    ):
+        assert entry in why
+    # auth.admins stays in config, and an empty roles: holds nothing
+    empty = [RepoConfig(url=FW, roles=RolesConfig())]
+    assert roles.start_refusal(config(auth=auth(["github:root"]), repos=empty)) is None
 
 
 def test_token_warnings(tmp_path):
@@ -284,13 +365,14 @@ def test_token_warnings(tmp_path):
 
 
 # ------------------------------------------------------------------ where roles come from
-def explained(p: Principal, cfg: Config, tmp_path):
-    return roles.explain(p, cfg, roles.PinsSnapshot.at(tmp_path))
+def explained(p: Principal, cfg: Config, tmp_path, access: AccessData = ACCESS):
+    return roles.explain(p, cfg, roles.PinsSnapshot.at(tmp_path), access)
 
 
-def test_explain_names_every_entry_that_gives_the_role(tmp_path):
+def test_explain_names_every_grant_that_gives_the_role(tmp_path):
     p = person(groups=(("acme/fw-leads", "7"), ("acme/firmware", "8")))
     why = explained(p, config(), tmp_path)
+    alice, leads = ACCESS.grants[:2]
     assert [g.json() for g in why.grants] == [
         {
             "role": "maintainer",
@@ -298,20 +380,36 @@ def test_explain_names_every_entry_that_gives_the_role(tmp_path):
             "lab": None,
             "from": [
                 {
-                    "path": "repos[0].roles.maintainer[0]",
+                    "grant": alice.id,
+                    "path": None,
                     "subject": "github:Alice",
                     "group": False,
+                    "by": "root",
+                    "at": alice.at,
                 },
                 {
-                    "path": "repos[0].roles.maintainer[1]",
+                    "grant": leads.id,
+                    "path": None,
                     "subject": "github:@acme/fw-leads",
                     "group": True,
+                    "by": "root",
+                    "at": leads.at,
                 },
             ],
         }
     ]
-    # the lower roles' entries match too, so they aren't "unmatched"
+    # the lower roles' grants match too, so they aren't "unmatched"
     assert "github:@acme/firmware" in why.matched and "github:bob" not in why.matched
+
+
+def test_explain_names_config_admins_by_path_and_granted_ones_by_grant(tmp_path):
+    access = given(admins=["github:id/100"])
+    why = explained(person(), config(auth=auth(["github:x", "github:alice"])), tmp_path, access)
+    assert [(g.role, g.where) for g in why.grants] == [("admin", None)]
+    assert [(s["path"], s["grant"]) for s in why.grants[0].json()["from"]] == [
+        ("auth.admins[1]", None),
+        (None, access.grants[0].id),
+    ]
 
 
 def test_explain_agrees_with_grants(tmp_path):
@@ -328,7 +426,7 @@ def test_explain_agrees_with_grants(tmp_path):
         for p in people:
             home = tmp_path / f"{n}-{p.provider}-{p.login}"
             said = explained(p, cfg, home).grants
-            got = roles.grants(p, cfg, home=home).roles
+            got = granted(p, cfg, home).roles
             assert sorted(f"{g.role}:{g.where}" if g.where else g.role for g in said) == sorted(got)
             assert explained(p, cfg, home).grants == said, "the same once the names are pinned"
 
@@ -339,7 +437,7 @@ def test_explain_pins_nothing_and_audits_nothing(tmp_path):
     pins = tmp_path / "auth" / "pins.json"
     explained(person(), config(), tmp_path)
     assert not pins.exists()
-    roles.grants(person(), config(), home=tmp_path)
+    granted(person(), config(), tmp_path)
     before = pins.read_bytes()
     with audit.capture() as events:
         why = explained(person(subject="999"), config(), tmp_path)  # another alice
