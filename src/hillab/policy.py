@@ -202,6 +202,10 @@ def restricted(p: Principal) -> bool:
     return not p.local and (p.labs is not None or p.projects is not None)
 
 
+def _limited(token: TokenEntry) -> bool:
+    return token.labs is not None or token.projects is not None
+
+
 def reads_everything(p: Principal) -> bool:
     """May it read every project's runs and every lab's stations, a local directory's runs
     too? What the whole static report shows: the Unix socket, an admin, or a token with the
@@ -345,6 +349,9 @@ def _person_may(p: Principal, action: str, project: Any, lab: Any, config: Confi
         and lab not in p.token.labs
     ):
         return False  # a lab its owner reaches through a project, but it isn't for
+    if p.token is not None and _limited(p.token) and project is not UNSET:
+        if project not in (p.token.projects or ()):
+            return False  # as for any restricted token (its labs' jobs: ``lab_jobs``)
     if "admin" in p.roles:
         return True
     need = PROJECT_LEVEL[action]

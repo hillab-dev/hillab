@@ -76,6 +76,14 @@ def _store(home: HomeOpt) -> TokenRegistry:
     return TokenRegistry(Home.resolve(home).ensure().tokens)
 
 
+def _writable(home: HomeOpt) -> TokenRegistry:
+    """The store, to change it: not as root, whose files the daemon's own user can't read."""
+    if why := Home.resolve(home).not_as_root():
+        typer.echo(why, err=True)
+        raise typer.Exit(2)
+    return _store(home)
+
+
 @token_app.command("create")
 def create(
     name: Annotated[str, typer.Argument(help="Who or what uses it, e.g. ci or alice.")],
@@ -128,7 +136,7 @@ def create(
         got = _mine(url, "POST", body=body)
         _created(_entry(got), got["secret"], json_out)
         return
-    store = _store(home)
+    store = _writable(home)
     try:
         with _auditing(home):
             entry, secret = store.create(
@@ -222,6 +230,11 @@ def _limits(t: TokenEntry) -> str:
     return "; " + "; ".join(parts) if parts else ""
 
 
+def _terminal() -> bool:
+    """Is there someone to ask? A script's call goes ahead, as it always has."""
+    return sys.stdin.isatty()
+
+
 @token_app.command("revoke")
 def revoke(
     token: Annotated[
@@ -254,8 +267,8 @@ def revoke(
         _mine(url, "DELETE", f"/{quote(token, safe='')}")
         typer.echo(f"revoked {token}")
         return
-    store = _store(home)
-    asking = not yes and sys.stdin.isatty()
+    store = _store(home) if dry_run else _writable(home)
+    asking = not yes and _terminal()
     if dry_run or asking:
         found = store.would_revoke(token)
         if dry_run or len(found) > 1:
