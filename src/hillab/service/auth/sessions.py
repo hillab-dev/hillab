@@ -107,6 +107,7 @@ class PendingLogin:
     next: str
     binding: str  # sha256 of the login cookie's value
     created: float
+    invite: str | None = None  # sha256 of the invitation being accepted (invites.py)
 
 
 @dataclass
@@ -422,8 +423,11 @@ class SessionTable:
         return None
 
     # -------------------------------------------------------------- pending logins
-    def start_login(self, provider: str, next_path: str) -> tuple[str, str, str, str]:
-        """A pending login: (state, PKCE verifier, nonce, the login cookie's value)."""
+    def start_login(
+        self, provider: str, next_path: str, *, invite: str | None = None
+    ) -> tuple[str, str, str, str]:
+        """A pending login: (state, PKCE verifier, nonce, the login cookie's value).
+        ``invite``: the hash of the invitation it accepts."""
         self._room(self.logins, LOGIN_TTL_S)
         state, verifier, nonce, binding = (secrets.token_urlsafe(32) for _ in range(4))
         self.logins[state] = PendingLogin(
@@ -433,6 +437,7 @@ class SessionTable:
             next=next_path,
             binding=sha256(binding),
             created=now(),
+            invite=invite,
         )
         return state, verifier, nonce, binding
 

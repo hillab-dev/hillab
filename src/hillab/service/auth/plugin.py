@@ -71,9 +71,10 @@ class AuthPlugin:
         return credentials.load(url)
 
     def routers(self, daemon: Any, need: Any, *, tcp: bool) -> list[Any]:
+        from hillab.service.auth import invite_routes
         from hillab.service.auth.routes import router
 
-        return [router(daemon, need, tcp=tcp)]
+        return [router(daemon, need, tcp=tcp), invite_routes.router(daemon, need)]
 
     def commands(self, app: Any) -> None:
         from hillab.service.auth.cli import login, logout, session_app, whoami
