@@ -532,7 +532,7 @@ def revoke(
     h, config, f = _open(home)
     people = People.of(h)
     with _change(h, config, f) as data:
-        was = AccessData(grants=list(data.grants))
+        was = AccessData(grants=list(data.grants), admitted=list(data.admitted))
         by_id = data.grant(who)
         if by_id is not None:
             found = [by_id]
@@ -557,7 +557,7 @@ def revoke(
             _fail(f"{who} has more than one role: give an id, --project or --lab", 2)
         for g in found:
             take_grant(data, g.id)
-        now = AccessData(grants=list(data.grants))
+        now = AccessData(grants=list(data.grants), admitted=was.admitted)
         left = [x for g in found for x in others(data, g, people)]
     for g in found:
         typer.echo(f"{_who(g.subject, g.label)} is no longer {_role(g)}")

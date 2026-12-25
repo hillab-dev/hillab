@@ -99,6 +99,19 @@ def test_a_guest_who_joins_the_org_is_a_guest_no_more(w):
     assert web_login(browser(w.d), w.idp).status_code == 403
 
 
+def test_a_teams_dry_run_doesnt_name_a_guest_it_gives_nothing(w):
+    team = [("acme", "fw", 200)]
+    w.idp.user = FakeUser(sub="77", login="bob", orgs=[], teams=team)
+    put(w, "github:@acme/fw", "viewer", "boot")
+    accept(w, invite(login(w, "max")), w.idp.user)
+    login(w, "zoe")  # in the team, and in the org
+    g = next(g for g in w.file.read().grants if g.subject == "github:@acme/fw")
+    r = login(w, "ada").delete(f"/access/grants/{g.id}", params={"dry_run": True}).json()
+    assert [(p["person"], p["was"], p["now"]) for p in r["people"]] == [
+        ("github:zoe", "viewer", None)
+    ]
+
+
 @pytest.mark.parametrize("first", ["github:id/77", "github:bob"])
 def test_an_admission_goes_with_the_last_role_in_any_order(w, first):
     root = login(w, "ada")

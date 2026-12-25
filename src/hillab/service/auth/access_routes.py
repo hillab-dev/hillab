@@ -414,8 +414,8 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         who: Principal = manage,
     ) -> Any:
         """Take a role away, from their next request. ``also`` names more grants there, such as
-        one by a person's login and one by their id: all of them go, or none if one can't. The last admin can't go while
-        ``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record
+        one by a person's login and one by their id: all of them go, or none if one can't. The
+        last admin can't go while ``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record
         still happens: 503 ``not_recorded``. ``still``: a sentence for each other
         grant of their own that names them there, by id or by login, and stays. ``tokens``: if
         it takes away someone's last admin role, the tokens they made that still work. With
@@ -437,12 +437,13 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
                         f"there's no grant {ident} that {now.name} may take away: it may be gone"
                         " already, or only an admin can take it away"
                     )
-            was = AccessData(grants=list(data.grants))
+            # with the admissions: a guest's grants elsewhere give nothing, before or after
+            was = AccessData(grants=list(data.grants), admitted=list(data.admitted))
             taken = [take_grant(data, ident) for ident in ids]
             old = taken[0]
             if any(g.place != old.place for g in taken):
                 raise AccessError("bad_place", "the grants in also must be in the same place")
-            after = AccessData(grants=list(data.grants))
+            after = AccessData(grants=list(data.grants), admitted=was.admitted)
             if delegated(now):  # by what the project's own grants say of who is who
                 here = AccessData(grants=[g for g in data.grants if g.place == old.place])
                 left_there = [others(here, g, Known()) for g in taken]

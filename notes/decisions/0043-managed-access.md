@@ -99,6 +99,10 @@ A backup can bring back access taken away since. `hil restore` says so and lists
 - **Two grants for one person** in one place can still come from `import`, `apply` or an accepted
   invitation (a login and an id). The highest counts. Removing one answers `still`, a sentence for
   each that stays, and the CLI prints it. The preview has `suspended`.
+- **Taking away several at once.** `DELETE /access/grants/{id}?also=<id>` takes more grants in the
+  same place, all or none, with a right checked and an event written for each. With `dry_run`, a
+  group's grant answers `people`: whose role there changes, `was` and `now`, as of their last login
+  (null for a maintainer). Suspending answers `expired_tokens` too, which `revoke_tokens` removes.
 - **`apply`** writes one `access.applied` event for all it gives, not one each: they're made
   together or not at all.
 

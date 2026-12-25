@@ -26,8 +26,9 @@ What's new:
 
 - **Manage people on the dashboard.** Admins can give and take away roles, and suspend and restore
   people, on the Admin page. Before you confirm a change, it shows what the person could then do
-  and what they no longer could. It applies on their next request. Maintainers can give and take away viewer and
-  developer in their own projects.
+  and what they no longer could. It applies on their next request. Before you take away a team's
+  role, it names who would lose access. Maintainers can give and take away viewer and developer in
+  their own projects.
   [How to](https://hillab.run/docs/identity/#giving-people-roles)
 - `hil access` manages roles and suspensions on the coordinator itself, with no login and no
   running daemon. It can also write everyone's roles to a file, and make them match one.
@@ -36,7 +37,8 @@ What's new:
   [How to](https://hillab.run/docs/identity/#invitations)
 - **Tokens can expire**, with `hil token create --expires 90d`. Without it, a token still never
   expires, and neither do those you have. The list shows who made each one and when it expires.
-  Admins can also make and revoke tokens on the dashboard and over the API.
+  Admins can also make, replace and revoke tokens on the dashboard, and make and revoke them over
+  the API.
 - **Personal tokens** let your own scripts act as you, with no more than your roles allow. Make one
   on the dashboard or with `hil token create --url`. They always expire: after 90 days unless you
   choose otherwise, and a year at most.
