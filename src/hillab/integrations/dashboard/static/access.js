@@ -83,7 +83,7 @@ function stacked(wrap) {
     row.setAttribute("role", "row");
     [...row.cells].forEach((c, i) => {
       c.setAttribute("role", c.tagName === "TH" ? "columnheader" : "cell");
-      if (c.tagName === "TH" && !c.textContent) c.setAttribute("aria-label", "Actions");
+      if (c.tagName === "TH" && !c.textContent) c.append(h("span", { class: "unseen" }, "Actions"));  // for a screen reader
       if (c.tagName === "TD" && c.colSpan === 1 && heads[i]) c.dataset.label = heads[i];
       if (c.tagName === "TD" && !c.textContent && !c.firstElementChild) c.replaceChildren();
       else if (c.tagName === "TD") c.append(h("div", {}, [...c.childNodes]));  // one box beside its label
