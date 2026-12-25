@@ -80,9 +80,7 @@ class ShellyRpc:
                     ) from None
                 challenge = e.headers.get("WWW-Authenticate", "")
             except (urllib.error.URLError, TimeoutError, OSError) as e:
-                raise DriverError(
-                    f"shelly {self.host}: unreachable ({_reason(e)})", code="plug_unreachable"
-                ) from None
+                raise _unreachable(self.host, e) from None
             try:
                 return self._get(uri, self._authorization(challenge, uri))
             except urllib.error.HTTPError as e:
@@ -93,9 +91,7 @@ class ShellyRpc:
                     ) from None
                 raise self._error(method, e) from None
             except (urllib.error.URLError, TimeoutError, OSError) as e:
-                raise DriverError(
-                    f"shelly {self.host}: unreachable ({_reason(e)})", code="plug_unreachable"
-                ) from None
+                raise _unreachable(self.host, e) from None
 
     def _get(self, uri: str, authorization: str | None) -> Any:
         req = urllib.request.Request(f"http://{self.host}{uri}")
@@ -144,6 +140,54 @@ def _equipment(settings: dict[str, Any] | None = None) -> list[Any]:
     return [EquipmentRef("plug", host)] if host else []
 
 
+def _unreachable(host: str, e: BaseException) -> DriverError:
+    """A plug that doesn't answer is at fault itself, not the board behind it."""
+    text = f"shelly {host}: unreachable ({_reason(e)})"
+    try:
+        return DriverError(text, code="plug_unreachable", equipment=f"plug:{host}")
+    except TypeError:  # a HIL Lab from before shared equipment
+        return DriverError(text, code="plug_unreachable")
+
+
+def _equipment_check(piece_id: str, settings: dict[str, Any] | None = None) -> tuple[bool, str]:
+    """Does the plug answer? Switches nothing. HIL Lab asks before it returns a plug to use."""
+    s = settings or {}
+    rpc, switch = ShellyRpc(str(s.get("host") or ""), s.get("password")), int(s.get("switch") or 0)
+    try:
+        on = rpc.call("Switch.GetStatus", id=switch).get("output")
+    except DriverError as e:
+        return False, str(e)
+    return True, f"shelly {rpc.host} answers: switch:{switch} {'on' if on else 'off'}"
+
+
+# a plug's start, worked out from its uptime, moves a little from one answer to the next
+BOOT_SLACK = 10.0
+_boots: dict[str, tuple[float, str]] = {}  # host -> (when it started, what stands for that)
+
+
+def _equipment_seen(piece_id: str, settings: dict[str, Any] | None = None) -> str | None:
+    """When the plug last started, which changes with a power cycle; None when it doesn't
+    answer; "" when that can't be told (it refuses the password). HIL Lab returns a
+    quarantined plug to use when it's seen again."""
+    try:
+        from hillab.station.equipment import Watch  # noqa: F401
+    except ImportError:  # a HIL Lab that would wait for the plug in its agent's heartbeat
+        return ""
+    s = settings or {}
+    rpc = ShellyRpc(str(s.get("host") or ""), s.get("password"))
+    try:
+        uptime = rpc.call("Sys.GetStatus").get("uptime")
+    except DriverError as e:
+        return None if e.code == "plug_unreachable" else ""
+    if not isinstance(uptime, int | float):
+        return "up"
+    started = time.time() - uptime
+    last = _boots.get(rpc.host)
+    token = last[1] if last and abs(started - last[0]) <= BOOT_SLACK else f"{started:.0f}"
+    _boots[rpc.host] = (started, token)
+    return token
+
+
 class ShellyPower:
     """The plug's relay as a device's power. ``cycle`` turns it off for ``off_time`` seconds
     and checks that it came back on."""
@@ -153,6 +197,8 @@ class ShellyPower:
     maturity = "proven"  # on a Shelly Plug US Gen4, locally and through an agent
     diagnoses = DIAGNOSES
     equipment = staticmethod(_equipment)
+    equipment_check = staticmethod(_equipment_check)
+    equipment_seen = staticmethod(_equipment_seen)
 
     def __init__(
         self,
@@ -229,6 +275,8 @@ class ShellyMeter:
     maturity = "proven"  # on a Shelly Plug US Gen4, locally and through an agent
     diagnoses = DIAGNOSES
     equipment = staticmethod(_equipment)
+    equipment_check = staticmethod(_equipment_check)
+    equipment_seen = staticmethod(_equipment_seen)
     max_rate_hz = 2.0
 
     def __init__(

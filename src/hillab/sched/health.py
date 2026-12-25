@@ -190,10 +190,15 @@ class HealthKeeper:
         if not res.ok and res.code not in NO_VERDICT and equipment is not None:
             pid = equipment.gone_near(sid)
         if pid is not None:
-            # its hub left USB at the same time: the hub's (charged as hub_gone)
-            log.warning("canary %s: charged to %s (it left USB): %s", sid, pid, res.message)
+            # its hub or plug went at the same time: that one's (charged as hub_gone or
+            # equipment_gone)
+            from hillab.sched.equipment import gone_how
+
+            log.warning(
+                "canary %s: charged to %s (it %s): %s", sid, pid, gone_how(pid), res.message
+            )
             self._link_wait[sid] = time.monotonic() + LINK_RETRY_S
-            self.book.note(sid, "forgiven", f"canary charged to {pid}: it left USB")
+            self.book.note(sid, "forgiven", f"canary charged to {pid}: it {gone_how(pid)}")
             return
         if not res.ok and res.code in NO_VERDICT:
             log.warning("canary %s: not counted (%s): %s", sid, res.code, res.message)

@@ -2,6 +2,14 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+- **Hubs on a Mac and Shelly plugs come back by themselves.** Once a quarantined hub is replugged,
+  or a plug answers again, HIL Lab checks it, runs a canary behind it and returns its boards. This
+  already worked for hubs on Linux. For plugs, install `examples/driver-shelly` (0.3.0) again.
+- On a Mac, a hub that drops off USB is blamed (`hub_gone`) instead of the boards behind it. A
+  Shelly plug that stops answering is too (`equipment_gone`, a new code).
+
 ## 0.21.0 (`hil run` on Windows)
 
 - **`hil run` works on Windows**: host tests, and boards plugged into the PC, with no second

@@ -127,6 +127,9 @@ class Agent:
         self._profile: dict[str, Any] | None = None
         self._profiled_at = 0.0
         self.jobs = jobs
+        from hillab.station.equipment import Watch
+
+        self._watch = Watch()  # what's seen of the shared equipment (decision 0039)
 
     # ------------------------------------------------------------------ auth
     def check_key(self, presented: str | None) -> None:
@@ -195,14 +198,11 @@ class Agent:
     def equipment(self) -> list[dict[str, Any]]:
         """The shared equipment its stations depend on (decision 0039), from their drivers'
         settings and the inventory: nothing is opened."""
-        from hillab.station.equipment import of_inventory, seen
+        from hillab.station.equipment import of_inventory
 
         try:
-            pieces = of_inventory(self.inventory)
-            now = seen(self.inventory.stations, pieces)
-            # a hub's bus address while the kernel lists it: the coordinator sees it go and
-            # come back (decision 0039)
-            return [{**p.as_json(), **({"seen": now[p.id]} if p.id in now else {})} for p in pieces]
+            # what's seen of each now: the coordinator sees it go and come back (decision 0039)
+            return self._watch.report(self.inventory.stations, of_inventory(self.inventory))
         except Exception as e:  # never in the way of registering
             log.warning("can't work out this host's equipment: %s", e)
             return []

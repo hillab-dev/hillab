@@ -345,6 +345,12 @@ def _equipment(raw: Any, own: set[str]) -> list[dict[str, Any]]:
                     if "seen" in p
                     else {}
                 ),
+                # how long before it was missed it was last found (a plug, looked at now and then)
+                **(
+                    {"unseen_s": float(p["unseen_s"])}
+                    if isinstance(p.get("unseen_s"), int | float)
+                    else {}
+                ),
             }
         )
     return sorted(out, key=lambda p: p["id"])

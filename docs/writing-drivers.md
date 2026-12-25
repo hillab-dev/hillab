@@ -236,7 +236,7 @@ class RelayPower:
     @staticmethod
     def equipment_seen(piece_id, settings):
         """An address that changes when the piece is replugged, None when it's gone, or ""
-        when the driver can't tell. A change returns its stations by itself."""
+        when the driver can't tell. A change returns a quarantined piece by itself."""
         return ""
 
     def cycle(self):
@@ -250,7 +250,14 @@ class RelayPower:
 
 `EquipmentRef(kind, address, behind=None, name=None)` has the id `kind:address`; `behind` is
 the id of the piece it depends on. Passing `equipment=` to a `DriverError` names the piece at
-fault, using the same id. Leave it out when you can't tell the piece from the board: HIL Lab
+fault, using the same id.
+
+HIL Lab calls `equipment_seen` in the background, every 15 seconds, for everything but hubs, so
+it may take a few seconds to answer. The piece counts as gone when two calls in a row return
+`None`. That's a fault (`equipment_gone`), so return `None` only when the piece really didn't
+answer, and `""` for anything else, such as a refused password.
+
+Leave `equipment=` out when you can't tell the piece from the board: HIL Lab
 still charges a piece when stations behind it fail the same way at about the same time.
 
 ### Is the board switched on?

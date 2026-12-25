@@ -7,6 +7,7 @@ import contextlib
 import json
 import threading
 import time
+import weakref
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -84,7 +85,7 @@ def tree(pieces: list[dict[str, Any]]) -> list[tuple[int, dict[str, Any]]]:
 # | ready       | no                 | a direct fault (suspect), an inferred one (quarantined)|
 # | suspect     | no                 | a job or canary behind it passes (ready); another      |
 # |             |                    | direct fault (quarantined)                            |
-# | quarantined | yes                | `lab requalify` (or the hub enumerating again) passes |
+# | quarantined | yes                | `lab requalify` (or its coming back) passes          |
 # | drained     | yes                | `lab undrain`                                         |
 
 OUT = ("quarantined", "drained")  # the states that hold a piece's stations
@@ -93,6 +94,16 @@ OUT = ("quarantined", "drained")  # the states that hold a piece's stations
 # a job or canary on a board behind it can fail first (bench, Dec 20 2026: a reflash failed
 # 0.01 s after the hub went, and its station was made suspect).
 GONE_NEAR_S = 15.0
+# the fault of a piece that's gone: a hub's left USB, anything else's stopped answering
+GONE_CODE = {"hub": "hub_gone", "hub-port": "hub_gone"}
+
+
+def gone_how(pid: str) -> str:
+    """How ``agent/kind:address`` went, in words."""
+    kind = pid.partition("/")[2].partition(":")[0]
+    return "left USB" if kind in GONE_CODE else "stopped answering"
+
+
 STATES = ("ready", "suspect", *OUT)
 
 
@@ -157,7 +168,8 @@ class EquipmentBook:
         self.info: dict[str, PieceState] = {}
         self._bench: list[_BenchFault] = []
         self._direct: dict[str, float] = {}  # hub-port -> when it last had a direct fault
-        self._gone_at: dict[str, float] = {}  # hub -> when it left the kernel's list
+        self._gone_at: dict[str, float] = {}  # piece -> when it was missed
+        self._unseen: dict[str, float] = {}  # and how long before that it was last found (s)
         self._station_faults: list[_StationFault] = []
         self._cache: dict[str, dict[str, Any]] | None = None
         # state changes to announce once the lock is released: the callback takes the station
@@ -337,9 +349,10 @@ class EquipmentBook:
 
     # ---------------------------------------------------------------------- the agent's word
     def observe(self, pieces: list[dict[str, Any]]) -> list[str]:
-        """An agent's latest report: a hub that went missing has a direct fault (it's gone from
-        the kernel's list); the out-of-service pieces that came back (a replug, a power cycle:
-        a new bus address) are returned, for their check and canaries to run."""
+        """An agent's latest report: a piece that went missing has a direct fault (a hub gone
+        from the system's list, a plug that stopped answering); the out-of-service pieces that
+        came back (a replug, a power cycle: they're seen anew) are returned, for their check and
+        canaries to run."""
         back = []
         gone = []
         with self._lock:
@@ -358,14 +371,18 @@ class EquipmentBook:
         # a hub behind one that went too went with it: only the topmost is at fault (a pulled
         # upstream cable takes every hub below it out of the kernel's list)
         behind = {p["id"]: p.get("behind") for p in pieces}
+        kinds = {p["id"]: str(p.get("kind") or "") for p in pieces}
+        # a piece looked at now and then went some time before it was missed
+        unseen = {p["id"]: min(float(p.get("unseen_s") or 0.0), 120.0) for p in pieces}
         for pid in gone:
             up = behind.get(pid)
             while up is not None and up not in gone:
                 up = behind.get(up)
             if up is None:
-                self.fault(pid, "hub_gone", None, None)
+                self.fault(pid, GONE_CODE.get(kinds.get(pid, ""), "equipment_gone"), None, None)
                 with self._lock:
                     self._gone_at[pid] = time.monotonic()
+                    self._unseen[pid] = unseen.get(pid, 0.0)
         return back
 
     # ---------------------------------------------------------------------- a hub that went
@@ -406,7 +423,8 @@ class EquipmentBook:
                     continue
                 behind = set(pieces.get(pid, {}).get("stations") or [])
                 for f in list(self._station_faults):
-                    if f.sid in behind and at - within <= f.at <= at + within:
+                    early = within + self._unseen.get(pid, 0.0)
+                    if f.sid in behind and at - early <= f.at <= at + within:
                         self._station_faults.remove(f)
                         out.append((pid, f))
         return out
@@ -495,7 +513,9 @@ def charge(book: EquipmentBook, stations: Any, record: Any, leased: list[Any]) -
                 # the hub went at the same time: its fault (already charged as hub_gone)
                 gone.add(id(d))
                 d.equipment, d.scope = pid, "equipment"
-                d.message = f"{d.message}\n(charged to {pid}: it left USB at the same time)".strip()
+                d.message = (
+                    f"{d.message}\n(charged to {pid}: it {gone_how(pid)} at the same time)".strip()
+                )
                 changed = True
             elif d.scope == "bench":
                 i = stations.info.get(sid)
@@ -584,7 +604,7 @@ def reported(dm: Daemon, agent: str, pieces: list[dict[str, Any]]) -> None:
         # a station fault from just before its hub was seen to go: the hub's
         if stations is None:
             continue
-        why = f"{f.code} charged to {pid}: it left USB at the same time"
+        why = f"{f.code} charged to {pid}: it {gone_how(pid)} at the same time"
         if f.kind == "job":
             stations.forgive(f.sid, f.health, f.jobs_seen, why)
         else:
@@ -600,10 +620,8 @@ def _auto_requalify(dm: Daemon, pid: str) -> None:
 
     log = logging.getLogger("hillab.daemon")
     try:
-        res = requalify(dm, pid, why="it enumerated again")
-        log.info(
-            "equipment %s enumerated again: requalify %s", pid, "passed" if res["ok"] else "failed"
-        )
+        res = requalify(dm, pid, why="it came back")
+        log.info("equipment %s came back: requalify %s", pid, "passed" if res["ok"] else "failed")
     except Exception as e:  # pragma: no cover - logged, the next replug tries again
         log.error("equipment %s: requalify after it came back failed: %s", pid, e)
 
@@ -786,6 +804,7 @@ def _keep_local(dm: Daemon, pieces: list[dict[str, Any]]) -> None:
 
 _LOCAL_EVERY_S = 5.0
 _local_at: dict[int, float] = {}
+_local_watch: weakref.WeakKeyDictionary[Any, Any] = weakref.WeakKeyDictionary()
 
 
 def watch_local(dm: Daemon) -> None:
@@ -797,16 +816,12 @@ def watch_local(dm: Daemon) -> None:
     if now - _local_at.get(id(dm), 0.0) < _LOCAL_EVERY_S:
         return
     _local_at[id(dm)] = now
-    from hillab.station.equipment import seen
+    from hillab.station.equipment import Watch
 
     local = [s for s in dm.inventory.stations if s.agent is None]
     pieces = of_inventory(dm.inventory)
     if not pieces:
         return
     _keep_local(dm, [p.as_json() for p in pieces])
-    now_seen = seen(local, pieces)
-    reported(
-        dm,
-        LOCAL,
-        [{**p.as_json(), **({"seen": now_seen[p.id]} if p.id in now_seen else {})} for p in pieces],
-    )
+    watch = _local_watch.setdefault(dm, Watch())
+    reported(dm, LOCAL, watch.report(local, pieces))

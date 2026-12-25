@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>IORegistryEntryChildren</key>
+	<array>
+		<dict>
+			<key>IORegistryEntryChildren</key>
+			<array>
+				<dict>
+					<key>IORegistryEntryChildren</key>
+					<array>
+						<dict>
+							<key>IORegistryEntryName</key>
+							<string>USB3.0 Hub             </string>
+							<key>USB Address</key>
+							<integer>2</integer>
+							<key>locationID</key>
+							<integer>1245184</integer>
+							<key>sessionID</key>
+							<integer>1769978603001</integer>
+						</dict>
+					</array>
+					<key>IORegistryEntryName</key>
+					<string>USB3.0 Hub             </string>
+					<key>USB Address</key>
+					<integer>1</integer>
+					<key>locationID</key>
+					<integer>1048576</integer>
+					<key>sessionID</key>
+					<integer>1769026573527</integer>
+				</dict>
+			</array>
+			<key>IORegistryEntryName</key>
+			<string>AppleUSBXHCI Root Hub Simulation</string>
+			<key>locationID</key>
+			<integer>0</integer>
+		</dict>
+		<dict>
+			<key>IORegistryEntryChildren</key>
+			<array>
+				<dict>
+					<key>IORegistryEntryChildren</key>
+					<array>
+						<dict>
+							<key>IORegistryEntryChildren</key>
+							<array>
+								<dict>
+									<key>IORegistryEntryName</key>
+									<string>CP2102N USB to UART Bridge Controller</string>
+									<key>USB Address</key>
+									<integer>56</integer>
+									<key>locationID</key>
+									<integer>336801792</integer>
+									<key>sessionID</key>
+									<integer>1106063389212171</integer>
+								</dict>
+							</array>
+							<key>IORegistryEntryName</key>
+							<string>USB2.0 Hub             </string>
+							<key>USB Address</key>
+							<integer>2</integer>
+							<key>locationID</key>
+							<integer>336789504</integer>
+							<key>sessionID</key>
+							<integer>1769997449495</integer>
+						</dict>
+					</array>
+					<key>IORegistryEntryName</key>
+					<string>USB2.0 Hub             </string>
+					<key>USB Address</key>
+					<integer>1</integer>
+					<key>locationID</key>
+					<integer>336592896</integer>
+					<key>sessionID</key>
+					<integer>1769199122402</integer>
+				</dict>
+			</array>
+			<key>IORegistryEntryName</key>
+			<string>AppleUSBXHCI Root Hub Simulation</string>
+			<key>locationID</key>
+			<integer>335544320</integer>
+		</dict>
+	</array>
+	<key>IORegistryEntryName</key>
+	<string>Root</string>
+</dict>
+</plist>
