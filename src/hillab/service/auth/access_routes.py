@@ -409,10 +409,12 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
     @r.delete("/access/grants/{grant_id}")
     def access_remove(
         grant_id: str,
+        also: list[str] = Query([], description="More grants there, to take with it"),  # noqa: B008
         dry_run: bool = Query(False, description="Say what it would do, and change nothing"),
         who: Principal = manage,
     ) -> Any:
-        """Take a role away, from their next request. The last admin can't go while
+        """Take a role away, from their next request. ``also`` names more grants there, such as
+        one by a person's login and one by their id: all of them go, or none if one can't. The last admin can't go while
         ``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record
         still happens: 503 ``not_recorded``. ``still``: a sentence for each other
         grant of their own that names them there, by id or by login, and stays. ``tokens``: if
@@ -427,20 +429,27 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             audited_refusals("access.removed", who, Subject("grant", grant_id)),
             trying() if dry_run else change() as data,
         ):
-            now, g = daemon.sessions.again(who, data), data.grant(grant_id)
-            if delegated(now) and not (g and policy.may_give(now, g.role, g.project, g.lab)):
-                raise policy.Forbidden(
-                    f"there's no grant {grant_id} that {now.name} may take away: it may be gone"
-                    " already, or only an admin can take it away"
-                )
+            now, ids = daemon.sessions.again(who, data), list(dict.fromkeys([grant_id, *also]))
+            for ident in ids:
+                g = data.grant(ident)
+                if delegated(now) and not (g and policy.may_give(now, g.role, g.project, g.lab)):
+                    raise policy.Forbidden(
+                        f"there's no grant {ident} that {now.name} may take away: it may be gone"
+                        " already, or only an admin can take it away"
+                    )
             was = AccessData(grants=list(data.grants))
-            old = take_grant(data, grant_id)
+            taken = [take_grant(data, ident) for ident in ids]
+            old = taken[0]
+            if any(g.place != old.place for g in taken):
+                raise AccessError("bad_place", "the grants in also must be in the same place")
             after = AccessData(grants=list(data.grants))
             if delegated(now):  # by what the project's own grants say of who is who
                 here = AccessData(grants=[g for g in data.grants if g.place == old.place])
-                stay = others(here, old, Known())
+                left_there = [others(here, g, Known()) for g in taken]
             else:
-                stay = others(data, old, who_is_who())
+                known_people = who_is_who()
+                left_there = [others(data, g, known_people) for g in taken]
+            stay = {g.id: g for found in left_there for g in found}.values()
         still = [f"Still {_where(g)}, through the grant to {g.subject}" for g in stay]
 
         def left() -> dict[str, Any]:
@@ -451,16 +460,17 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             return {"ok": True, "dry_run": True, "still": still, "people": lost, **left()}
         what = f"{old.label or old.subject} is no longer {_where(old)}"
         try:
-            audit.emit(
-                "access.removed",
-                actor=who,
-                subject=Subject("person", old.subject),
-                project=old.project,
-                lab=old.lab,
-                grant=old.id,
-                role=old.role,
-                label=old.label,
-            )
+            for g in taken:
+                audit.emit(
+                    "access.removed",
+                    actor=who,
+                    subject=Subject("person", g.subject),
+                    project=g.project,
+                    lab=g.lab,
+                    grant=g.id,
+                    role=g.role,
+                    label=g.label,
+                )
         except AuditUnavailable as e:
             return _unrecorded(what, e, still=still, **_tokens(left))
         more = {"still": still, **_tokens(left)}

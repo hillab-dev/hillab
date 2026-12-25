@@ -19,11 +19,13 @@
     h1.focus({ preventScroll: true });
   }
 
-  function failed() {
+  function failed(why) {
     var p = document.getElementById("invite-error") || document.createElement("p");
     p.id = "invite-error";
     p.setAttribute("role", "alert");
-    p.textContent = "That didn't work. Check your connection, then reload this page.";
+    p.textContent = why
+      ? "The coordinator refused: " + why + ". Reload this page to try again."
+      : "That didn't work. Check your connection, then reload this page.";
     if (wait && wait.isConnected) wait.remove();
     main.querySelector(".panel").append(p);
   }
@@ -38,15 +40,18 @@
       .then(function (r) {
         var json = (r.headers.get("content-type") || "").indexOf("application/json") === 0;
         return json ? r.json().then(function (d) {
-          if (!d.url) throw new Error("no url");
+          if (!d.url) { // it answered, so the connection is fine
+            again();
+            return failed(typeof d.error === "string" ? d.error.replace(/\.$/, "") : "it gave no reason");
+          }
           location.assign(d.url); // the login provider; the buttons stay off until it opens
         }) : r.text().then(function (t) { busy = false; show(t); });
       })
-      .catch(function () {
-        busy = false;
-        buttons.forEach(function (b) { b.disabled = false; });
-        failed();
-      });
+      .catch(function () { again(); failed(); });
+    function again() {
+      busy = false;
+      buttons.forEach(function (b) { b.disabled = false; });
+    }
   }
 
   document.addEventListener("submit", function (e) {

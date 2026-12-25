@@ -5602,7 +5602,7 @@
     },
     "/access/grants/{grant_id}": {
       "delete": {
-        "description": "Take a role away, from their next request. The last admin can't go while\n``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record\nstill happens: 503 ``not_recorded``. ``still``: a sentence for each other\ngrant of their own that names them there, by id or by login, and stays. ``tokens``: if\nit takes away someone's last admin role, the tokens they made that still work. With\n``dry_run`` nothing changes, and for a team's or group's grant ``people`` are those seen\nhere whose role there it would change, as of their last login: ``was`` and ``now``, null\nfor none. ``people`` is null for a maintainer.\n\nA maintainer may take away viewer and developer in their projects (403 for any other\ngrant, or one that isn't there).",
+        "description": "Take a role away, from their next request. ``also`` names more grants there, such as\none by a person's login and one by their id: all of them go, or none if one can't. The last admin can't go while\n``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record\nstill happens: 503 ``not_recorded``. ``still``: a sentence for each other\ngrant of their own that names them there, by id or by login, and stays. ``tokens``: if\nit takes away someone's last admin role, the tokens they made that still work. With\n``dry_run`` nothing changes, and for a team's or group's grant ``people`` are those seen\nhere whose role there it would change, as of their last login: ``was`` and ``now``, null\nfor none. ``people`` is null for a maintainer.\n\nA maintainer may take away viewer and developer in their projects (403 for any other\ngrant, or one that isn't there).",
         "operationId": "access_remove_access_grants__grant_id__delete",
         "parameters": [
           {
@@ -5612,6 +5612,21 @@
             "schema": {
               "title": "Grant Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "More grants there, to take with it",
+            "in": "query",
+            "name": "also",
+            "required": false,
+            "schema": {
+              "default": [],
+              "description": "More grants there, to take with it",
+              "items": {
+                "type": "string"
+              },
+              "title": "Also",
+              "type": "array"
             }
           },
           {

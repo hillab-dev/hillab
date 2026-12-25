@@ -90,6 +90,15 @@ def finish(b, idp, url):  # noqa: F811
     return b.get(f"{back.path}?{back.query}")
 
 
+def test_a_login_that_isnt_there_says_so(world):
+    """Taken out of config.yaml since the page was opened. As a page, like every refusal here:
+    JSON would be shown as a lost connection."""
+    r = post(browser(world.d), "/auth/invite/login", secret=invite(world), provider="<old>")
+    assert r.status_code == 404 and r.headers["content-type"].startswith("text/html")
+    assert "no login called <b>&lt;old&gt;</b>" in r.text and "Reload this page" in r.text
+    nothing_happened(world)
+
+
 def nothing_happened(w, *, invites_left=1):
     data = w.file.read()
     assert data.grants == [] and data.admitted == [] and len(data.invites) == invites_left

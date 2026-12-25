@@ -890,6 +890,42 @@ def test_taking_away_the_last_admin_role_says_so_too(w, left):
     assert names(root.delete(f"/access/grants/{team['id']}").json()["tokens"]) == ["ci", "sub"]
 
 
+def test_two_grants_of_one_person_go_together(w, left):
+    """An admin by their login and by their id: neither alone ends it, so taking one says that
+    nothing of theirs is left behind. Judged once both are gone."""
+    with w.file.change(config_admins=True) as data:
+        data.grants.append(Grant(subject="github:zoe", role="admin", **BY))
+    root = login(w, "ada")
+    one, two = (g["id"] for g in root.get("/access").json()["grants"] if g["role"] == "admin")
+    alone = root.delete(f"/access/grants/{one}", params={"dry_run": True}).json()
+    assert alone["tokens"] == [] and len(alone["still"]) == 1
+    both = {"also": [two]}
+    r = root.delete(f"/access/grants/{one}", params={**both, "dry_run": True}).json()
+    assert names(r["tokens"]) == ["ci", "sub"] and r["still"] == []
+    # one of them gone meanwhile: the other stays too
+    r = root.delete(f"/access/grants/{one}", params={"also": [two, "no-such"]})
+    assert r.status_code == 404 and {one, two} <= {g.id for g in w.file.read().grants}
+    with audit.capture() as events:
+        r = root.delete(f"/access/grants/{one}", params=both).json()
+    assert names(r["tokens"]) == ["ci", "sub"] and r["still"] == []
+    assert [e["kind"] for e in events] == ["access.removed"] * 2
+    assert not {one, two} & {g.id for g in w.file.read().grants}
+
+
+def test_also_is_checked_as_the_grant_itself_is(w):
+    by: dict[str, Any] = {**BY, "project": "fw"}
+    with w.file.change(config_admins=True) as data:
+        ok, higher = (Grant(subject=pid("dev"), role=r, **by) for r in ("viewer", "maintainer"))
+        data.grants += [ok, higher]
+        elsewhere = next(g for g in data.grants if g.project == "boot")
+    before = w.file.path.read_bytes()
+    path = f"/access/grants/{ok.id}"
+    assert login(w, "max").delete(path, params={"also": [higher.id]}).status_code == 403
+    r = login(w, "ada").delete(path, params={"also": [elsewhere.id]})
+    assert r.status_code == 422 and r.json()["code"] == "bad_place"
+    assert w.file.path.read_bytes() == before
+
+
 def test_a_dry_run_refuses_what_the_change_would(w):
     w.d.config.auth.admins = []
     save(w.home, given(admins=[pid("zoe")]))

@@ -711,13 +711,14 @@ Returns 201: object.
 
 ### `DELETE /access/grants/{grant_id}`
 
-Take a role away, from their next request. The last admin can't go while `auth.admins` names none (409 `last_admin`). A removal the audit log can't record still happens: 503 `not_recorded`. `still`: a sentence for each other grant of their own that names them there, by id or by login, and stays. `tokens`: if it takes away someone's last admin role, the tokens they made that still work. With `dry_run` nothing changes, and for a team's or group's grant `people` are those seen here whose role there it would change, as of their last login: `was` and `now`, null for none. `people` is null for a maintainer. A maintainer may take away viewer and developer in their projects (403 for any other grant, or one that isn't there).
+Take a role away, from their next request. `also` names more grants there, such as one by a person's login and one by their id: all of them go, or none if one can't. The last admin can't go while `auth.admins` names none (409 `last_admin`). A removal the audit log can't record still happens: 503 `not_recorded`. `still`: a sentence for each other grant of their own that names them there, by id or by login, and stays. `tokens`: if it takes away someone's last admin role, the tokens they made that still work. With `dry_run` nothing changes, and for a team's or group's grant `people` are those seen here whose role there it would change, as of their last login: `was` and `now`, null for none. `people` is null for a maintainer. A maintainer may take away viewer and developer in their projects (403 for any other grant, or one that isn't there).
 
 Scope: `admin`.
 
 | Parameter | In | Type | Required | Default |
 | --- | --- | --- | --- | --- |
 | `grant_id` | path | string | yes |  |
+| `also` | query | list of string |  | `[]` |
 | `dry_run` | query | boolean |  | `false` |
 
 Returns 200: any.
