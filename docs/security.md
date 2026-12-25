@@ -39,6 +39,11 @@ The command must name the commit, so a push that lands while the maintainer is t
 approved by accident. The commit then reruns as `approved`, and a new push needs a new approval.
 Approvals are kept in `<home>/approvals.json`.
 
+If the PR is closed or merged first, its waiting runs are cancelled at the next poll and the PR
+comment says so. Reopening it doesn't start a run: push a commit to it for that, and the new run
+waits for approval as usual. HIL Lab can only tell that a PR was closed when the repo has a
+[`forge`](config-format.md#repos) section; without one, cancel the run yourself.
+
 Approved code runs on your boards with the same rights as trusted code, so approve only what
 you've read. The firmware is untrusted too: a board on USB could act as a keyboard or a network
 device toward its bench host. Udev rules that ignore unexpected device classes contain that.

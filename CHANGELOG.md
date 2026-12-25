@@ -73,6 +73,9 @@ Hubs, plugs and workers:
 
 ### Fixed
 
+- When a fork's pull request was closed or merged before anyone approved it, its run waited
+  forever and the coordinator kept asking the forge about it. The run is now cancelled, and the
+  comment on the pull request says so. If it's reopened, the next push starts a new run.
 - A build or test that a worker couldn't run was retried on the same worker, even with others free.
 - A run cancelled the moment it started to wait for approval could still be approved afterwards. An
   approval made at that moment could be refused with "no run is waiting for approval".

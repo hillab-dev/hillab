@@ -613,10 +613,13 @@ class Daemon:
         log.info("repro of %s (run %s) -> run %s", job_id, run.run_id, rid)
         return {"run_id": rid, "original_run": run.run_id, "job_id": job_id}
 
-    def cancel_run(self, run_id: str, *, by: str, principal: Any = None) -> str:
+    def cancel_run(
+        self, run_id: str, *, by: str, principal: Any = None, why: str | None = None
+    ) -> str:
         """Cancel a queued, running or held run (decision 0023): ``"dequeued"`` (it never
         started, or waited for an approval; its record ends ``incomplete``), ``"stopping"`` (its engine stops its jobs) or
-        ``"finished"`` (nothing to do). KeyError: no such run."""
+        ``"finished"`` (nothing to do). ``why``: what a held run's message says instead of
+        ``by``. KeyError: no such run."""
         from hillab import audit
         from hillab.principal import local
         from hillab.util.timefmt import iso
@@ -642,7 +645,9 @@ class Daemon:
                 # and an approval later must not continue it
                 run.outcome = "incomplete"
                 run.message = (
-                    f"cancelled by {by} while awaiting approval"
+                    f"cancelled: {why}"
+                    if held and why
+                    else f"cancelled by {by} while awaiting approval"
                     if held
                     else f"cancelled by {by} before it started"
                 )
