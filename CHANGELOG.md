@@ -13,6 +13,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   [How to](https://hillab.run/docs/inventory-format/#equipment-check)
 - On a Mac, a hub that drops off USB is blamed (`hub_gone`) instead of the boards behind it. A
   Shelly plug that stops answering is too (`equipment_gone`, a new code).
+- [How big a machine](https://hillab.run/docs/deploying/#sizing) a coordinator needs, measured with
+  up to 100 simulated boards.
 
 ### Fixed
 
@@ -20,6 +22,13 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   approval made at that moment could be refused with "no run is waiting for approval".
 - Stopping the daemon while a run was being set up could take a minute. It now stops at once, and
   the run starts after the restart.
+- Runs of one repo that started or ended together could get in each other's way in the
+  coordinator's clone, and one ended in `error` ("already exists and is not an empty directory",
+  "bad object worktrees/...").
+- Two runs that built the same files at once could leave one build `broken` with "can't fetch
+  artifact" or "No such file or directory".
+- Reloading Caddy with the example Caddyfile no longer interrupts running jobs. Add
+  [`stream_close_delay`](https://hillab.run/docs/deploying/#https-and-webhooks) to your own.
 
 ## 0.21.0 (`hil run` on Windows)
 

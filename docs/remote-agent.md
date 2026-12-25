@@ -162,6 +162,14 @@ On a second bench host, an Orange Pi 5 with an NXP FRDM-MCXA153 reached over Tai
 500 ms tick measured from the Mac reads 495 to 502 ms per tick (mean 497.2 ms), against
 496.8 ms measured on the Orange Pi itself.
 
+It holds over the internet too. A third bench host reaches its coordinator through a public HTTPS
+address, with a round trip of about 90 ms that varies by 70 to 90 ms from one message to the next.
+Over 21 runs, the same 1 s LED toggle read 1.0010 to 1.0019 s.
+
+When the network varies by more than the buffer, the attempt gets a `link_jitter` note, and its
+verdict stands. On that link, 15 of 105 attempts got one, all with a round trip that peaked above
+1.7 s. If your test times the console and you see that note, don't trust the timing.
+
 The cost is 250 ms of extra latency on every console answer. Timing that needs to be more
 precise, or that isn't on the console, can use calls that run on the agent: GPIO's `set` and
 `wait_edge`, which return times on the bench host's clock, and a meter's `sample` (see
