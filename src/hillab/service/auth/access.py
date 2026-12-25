@@ -197,9 +197,14 @@ def has_admin(data: AccessData) -> bool:
     )
 
 
+def subject_key(text: str) -> str:
+    """What makes two subjects the same: logins and groups ignore case; an immutable id
+    (``corp:id/<sub>``) doesn't."""
+    return text if ":id/" in text else text.lower()
+
+
 def same_subject(a: str, b: str) -> bool:
-    """Logins and groups ignore case; an immutable id (``corp:id/<sub>``) doesn't."""
-    return a == b or (":id/" not in a and ":id/" not in b and a.lower() == b.lower())
+    return subject_key(a) == subject_key(b)
 
 
 def put_grant(data: AccessData, new: Grant) -> Grant | None:

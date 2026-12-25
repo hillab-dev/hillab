@@ -16,7 +16,7 @@ cache or can be derived.
 | `config.yaml` | Configuration | |
 | `tokens.json` | API tokens (hashed) | yes |
 | `agents/` | Agents' stations and keys | yes |
-| `auth/` | People's names pinned to their provider ids (`pins.json`) | yes |
+| `auth/` | People's roles, suspensions and invitations (`access.json`), and names pinned to their provider ids (`pins.json`) | yes |
 | `secrets/` | Secrets for trusted runs | yes |
 | `approvals.json`, `triage.json` | Approved commits; known-issue links | |
 | the inventory, if `inventory:` points outside the home | Stations | |
@@ -77,7 +77,7 @@ by root and the service can't read them. Use its environment too, or without
 
 ```sh
 sudo systemctl stop hillab             # nothing may write the home meanwhile
-sudo systemd-run --pipe --wait --quiet -p User=hil -p Group=hil -p UMask=0077 \
+sudo systemd-run --pipe --wait --quiet -p User=hillab -p Group=hillab -p UMask=0077 \
   -p EnvironmentFile=/etc/hillab/env -E HILLAB_HOME=/var/lib/hillab \
   /opt/hillab/bin/hillab restore - < hl.tgz
 #   encrypted: age -d -i key.txt hl.tgz.age | sudo systemd-run --pipe ... restore -
@@ -128,6 +128,23 @@ home is restored under `<home>/external/`, and the command tells you where to pu
 
 Because the index is new, the poller has forgotten which commits it saw. Its first poll of each
 repo records where the refs are and starts nothing.
+
+### Check who has access {#check-who-has-access}
+
+A backup holds the roles, suspensions and tokens of the day it was taken. Restoring it can give
+access back to someone who lost it since, and it loses any later suspension. `hil restore` lists
+who has a role and who is suspended. Check that list before you start the coordinator. To take
+access away again, run these as the service's user (with the system unit, use
+[`hillab-admin`](deploying.md#running-commands) in place of `hil`):
+
+```sh
+hil access revoke g_01JF...                       # an id from the list
+hil access suspend github:id/583231 --reason "left in March"
+hil token list                                    # then: hil token revoke NAME
+```
+
+After a restore, suspend people by id until they log in again. The list of who has logged in is in
+the index, so it starts empty.
 
 ### Practise a restore
 

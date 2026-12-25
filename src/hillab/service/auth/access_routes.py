@@ -32,6 +32,7 @@ from hillab.service.auth.access import (
     Suspension,
     take_grant,
 )
+from hillab.service.auth.known import Known, give
 
 log = logging.getLogger("hillab.service.auth")
 
@@ -128,8 +129,8 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             return g.project in map(repo_project, cfg.repos)
         return g.lab is None or g.lab in {lab.id for lab in cfg.labs}
 
-    def who_is_who() -> people.Known:
-        return people.Known(people.everyone(daemon.sessions), roles.Pins.at(daemon.home).load())
+    def who_is_who() -> Known:
+        return Known(people.everyone(daemon.sessions), roles.Pins.at(daemon.home).load())
 
     def grant_of(body: GrantIn, who: Principal) -> Grant:
         """The grant a request asks for, checked as config's subjects are."""
@@ -181,7 +182,7 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         cfg, known_people = daemon.config, who_is_who()
         now = daemon.sessions.access()
         then = now.model_copy(update={"grants": list(now.grants)})
-        new, old = people.give(then, grant_of(body, who), known_people)
+        new, old = give(then, grant_of(body, who), known_people)
         pins = roles.PinsSnapshot.at(daemon.home)
 
         def found(access: AccessData) -> list[roles.Grant]:
@@ -227,7 +228,7 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         (503)."""
         asked, known_people = grant_of(body, who), who_is_who()
         with change() as data:
-            new, old = people.give(data, asked, known_people)
+            new, old = give(data, asked, known_people)
             audit.emit(
                 "access.granted",
                 actor=who,

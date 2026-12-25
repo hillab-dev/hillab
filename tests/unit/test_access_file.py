@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from hillab.service.auth.access import (
+    AccessData,
     AccessError,
     AccessFile,
     Grant,
@@ -113,3 +114,10 @@ def test_a_damaged_file_raises(tmp_path):
     f.path.write_text("{")
     with pytest.raises(ValidationError):
         f.read()
+
+
+def test_an_export_keeps_two_ids_apart_that_differ_in_case():
+    from hillab.service.auth.transfer import _by_key
+
+    d = AccessData(grants=[grant("corp:id/aB"), grant("corp:id/Ab")])
+    assert len(_by_key(d)) == 2
