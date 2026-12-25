@@ -525,7 +525,7 @@ function suspendControl(p, me, d) {
       confirmInline(cell, what, "Suspend", false, true,
         (why) => save({ button: b, key: "person", focus, calls: [["POST", path + "/suspend", { ...(why ? { reason: why } : {}), ...(too.box.checked ? { revoke_tokens: true } : {}) }]],
           done: (r) => [p.person + " is suspended", r && r.sessions_ended ? plural(r.sessions_ended, "session") + " ended" : null, r && (r.tokens_revoked || []).length ? plural(r.tokens_revoked.length, "token") + " revoked" : null].filter(Boolean).join(". ") }),
-        "Don't suspend", { why: "why (shown here and in the audit log)", cancelled });
+        "Don't suspend", { why: "why (shown to admins)", cancelled });
     }
   });
   cell.append(b);

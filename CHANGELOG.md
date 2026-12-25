@@ -25,8 +25,8 @@ And any coordinator:
 What's new:
 
 - **Manage people on the dashboard.** Admins can give and take away roles, and suspend and restore
-  people, on the Admin page. Each change shows what the person could and couldn't do before you
-  confirm it, and applies on their next request. Maintainers can give and take away viewer and
+  people, on the Admin page. Before you confirm a change, it shows what the person could then do
+  and what they no longer could. It applies on their next request. Maintainers can give and take away viewer and
   developer in their own projects.
   [How to](https://hillab.run/docs/identity/#giving-people-roles)
 - `hil access` manages roles and suspensions on the coordinator itself, with no login and no
