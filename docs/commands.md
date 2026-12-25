@@ -92,6 +92,11 @@ These commands do nothing until their feature is configured. See
 | `hil approve <sha>` | Lets a fork pull request's commit run on hardware, after you've reviewed it |
 | `hil login \| logout \| whoami [--url URL]` | Logs in to a coordinator through its identity provider (GitHub or OIDC), and shows who it thinks you are. See [logging in and roles](identity.md) |
 | `hil session list \| revoke` | Lists or revokes people's sessions on a coordinator (admins only) |
+| `hil access list [--project P] [--lab L]` | On the coordinator: shows who has which role, and who is suspended. The other `hil access` commands run there too, and need no login and no running daemon |
+| `hil access grant SUBJECT ROLE [--project P \| --lab L]` / `revoke GRANT\|SUBJECT` | Gives a person or a team a role, or takes it away. `revoke` takes an id from the list, or a subject, with `--project` or `--lab` if they have several roles |
+| `hil access suspend PERSON [--reason TEXT]` / `restore PERSON` | Blocks a person's login and all their requests without removing their roles, or lifts the block |
+| `hil access export` / `apply FILE [--dry-run] [--yes]` | Prints every grant as YAML, or makes the grants match such a file. `apply` shows the changes and asks first. See [roles from a file](ansible.md#roles-from-a-file) |
+| `hil access import [--dry-run]` | Copies the roles an older `config.yaml` holds (`roles:` under `repos:`, `admins:` under `labs:`) to the access file, and prints the lines to delete |
 | `hil secret set \| list \| rm` | Manages secrets for trusted runs, bound to refs and events. See [secrets](secrets.md) |
 | `hil audit [--since 7d] [--kind K] ...` | Shows the audit log: who did what. See [the audit log](audit-log.md) |
 | `hil audit verify \| reconcile` | Checks the audit log's hash chain, or matches the log against the results tree. Exits 1 on a break or a mismatch |
