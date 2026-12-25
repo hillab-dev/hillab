@@ -111,7 +111,12 @@ def _page(title: str, body: str, status: int = 200, *, home: str = "/") -> HTMLR
     return HTMLResponse(doc, status_code=status, headers=headers)
 
 
-KIND_NAMES = {"github": "GitHub", "oidc": "OpenID Connect"}
+KIND_NAMES = {
+    "github": "GitHub",
+    "google": "Google",
+    "entra": "Microsoft Entra ID",
+    "oidc": "OpenID Connect",
+}
 
 
 def _cookie(resp: Response, name: str, value: str, max_age: int) -> None:
@@ -330,9 +335,11 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         except oidc.LoginError as e:
             return refuse(e.reason, "The provider's answer didn't check out. Start again.")
         if not oidc.identity_allowed(ident, p.config, getattr(daemon, "home", None)):
+            hint = p.refusal_hint(ident)
             return refuse(
                 "not_allowed",
-                f"{ident.login} may not log in here through {p.name}.",
+                f"{ident.login} may not log in here through {p.name}."
+                + (f" {hint}" if hint else ""),
                 person_of(ident),
             )
         addr, agent = client_of(request)
@@ -594,6 +601,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             email=live["email"],
             email_verified=bool(live["email_verified"]),
             groups=groups,
+            groups_missing=live["groups_missing"],
+            hosted_domain=live["hosted_domain"],
         )
         secret, row = store().create(
             ident,

@@ -328,22 +328,28 @@ class AllowConfig(BaseModel):
     users: list[str] = Field(default_factory=list)
     orgs: list[str] = Field(default_factory=list)
     teams: list[str] = Field(default_factory=list)  # org/team
-    groups: list[str] = Field(default_factory=list)  # an OIDC provider's groups claim
-    domains: list[str] = Field(default_factory=list)  # verified email domains
+    groups: list[str] = Field(
+        default_factory=list
+    )  # oidc's groups claim; entra: object ids; google: <domain>/<name>
+    domains: list[str] = Field(
+        default_factory=list
+    )  # verified email domains; google: the Workspace's
 
     def empty(self) -> bool:
         return not (self.users or self.orgs or self.teams or self.groups or self.domains)
 
 
 class ProviderConfig(BaseModel):
-    """A login provider: ``github`` (OAuth 2.0) or ``oidc`` (any OpenID Connect issuer)."""
+    """A login provider: ``github``, ``google``, ``entra`` (Microsoft Entra ID) or ``oidc`` (any
+    other OpenID Connect issuer)."""
 
     model_config = ConfigDict(extra="forbid")
     name: str = Field(pattern=r"^[a-z][a-z0-9-]{0,31}$")
-    kind: Literal["github", "oidc"]
+    kind: Literal["github", "google", "entra", "oidc"]
     client_id: str
     client_secret: str | None = None  # "env:NAME" (recommended)
     issuer: str | None = None  # oidc
+    tenant: str | None = None  # entra: the Directory (tenant) ID
     scopes: list[str] | None = None
     groups_claim: str = "groups"  # oidc
     api: str | None = None  # github: https://api.github.com, or GitHub Enterprise's

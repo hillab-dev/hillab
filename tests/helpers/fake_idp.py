@@ -3,6 +3,9 @@
 It auto-approves ``idp.user`` and can misbehave on request (``idp.misbehave``): a wrong
 ``nonce``, ``aud`` or ``iss``, an expired ID token, ``access_denied``. Codes are single-use
 and checked against the PKCE verifier, the client and the redirect URI, as a real one does.
+
+``idp.shape`` makes its ID tokens Google's or Entra's, as their documentation shows them, and it
+answers for Google's Cloud Identity API and Microsoft Graph too (``idp.groups_api``).
 """
 
 from __future__ import annotations
@@ -21,13 +24,15 @@ from urllib.parse import parse_qsl, urlencode
 
 import httpx
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from tests.helpers.ports import free_port
 
 CLIENT_ID = "hl-client"
 CLIENT_SECRET = "hl-client-secret"
+TENANT = "aaaabbbb-0000-cccc-1111-dddd2222eeee"
+OID = "11111111-2222-3333-4444-555555555555"
 
 
 @dataclass
@@ -61,6 +66,12 @@ class FakeIdP:
         self.user = FakeUser()
         self.misbehave: set[str] = set()  # wrong_nonce wrong_aud wrong_iss expired access_denied
         self.url = ""
+        self.shape = "oidc"  # or google, entra
+        self.claims: dict[str, Any] = {}  # added to the ID token; None leaves a claim out
+        self.scope: str | None = None  # what the token endpoint says was granted
+        # a groups API's answers: its method's name -> (status, body), or a list of them in turn
+        self.groups_api: dict[str, Any] = {}
+        self.asked: list[dict[str, Any]] = []  # the requests the groups APIs got
         self.codes: dict[str, dict[str, Any]] = {}
         self.tokens: dict[str, FakeUser] = {}
         self.used: set[str] = set()
@@ -107,9 +118,10 @@ class FakeIdP:
 
         # -- OpenID Connect
         @app.get("/.well-known/openid-configuration")
-        def discovery() -> dict[str, Any]:
+        @app.get("/{tenant}/v2.0/.well-known/openid-configuration")
+        def discovery(tenant: str | None = None) -> dict[str, Any]:
             return {
-                "issuer": self.url,
+                "issuer": f"{self.url}/{tenant}/v2.0" if tenant else self.url,
                 "authorization_endpoint": f"{self.url}/authorize",
                 "token_endpoint": f"{self.url}/token",
                 "userinfo_endpoint": f"{self.url}/userinfo",
@@ -147,10 +159,14 @@ class FakeIdP:
                 "email": u.email,
                 "email_verified": u.email_verified,
             }
+            if self.shape != "oidc":
+                claims = self._shaped(claims, u)
+            claims = {k: v for k, v in {**claims, **self.claims}.items() if v is not None}
             access = secrets.token_urlsafe(16)
             self.tokens[access] = u
             id_token = f"{_b64({'alg': 'RS256'})}.{_b64(claims)}.c2lnbmF0dXJl"
-            return {"access_token": access, "token_type": "Bearer", "id_token": id_token}
+            out = {"access_token": access, "token_type": "Bearer", "id_token": id_token}
+            return {**out, "scope": self.scope} if self.scope is not None else out
 
         def user_of(request: Request) -> FakeUser:
             auth = request.headers.get("authorization", "")
@@ -163,6 +179,26 @@ class FakeIdP:
         def userinfo(request: Request) -> dict[str, Any]:
             u = user_of(request)
             return {"sub": u.sub, "preferred_username": u.login, "groups": u.groups}
+
+        # -- Google's Cloud Identity API and Microsoft Graph
+        def groups_answer(method: str, request: Request, body: Any) -> Response:
+            user_of(request)
+            self.asked.append({"method": method, "query": dict(request.query_params), "body": body})
+            answer = self.groups_api.get(method, (403, {"error": {"code": 403}}))
+            if isinstance(answer, list):
+                answer = answer.pop(0)
+            status, content = answer
+            if status == 302:
+                return RedirectResponse(content, 302)
+            return JSONResponse(content, status_code=status)
+
+        @app.get("/v1/groups/-/memberships:{method}")
+        def google_groups(method: str, request: Request) -> Response:
+            return groups_answer(method, request, None)
+
+        @app.post("/v1.0/me/{method}")
+        async def graph(method: str, request: Request) -> Response:
+            return groups_answer(method, request, await request.json())
 
         # -- GitHub-shaped OAuth
         @app.get("/login/oauth/authorize")
@@ -204,6 +240,34 @@ class FakeIdP:
             ]
 
         return app
+
+    def _shaped(self, claims: dict[str, Any], u: FakeUser) -> dict[str, Any]:
+        """An ID token's claims as Google or Entra (v2.0) documents them, from the plain ones."""
+        base = {k: claims[k] for k in ("iss", "aud", "exp", "iat", "nonce", "name")}
+        if self.shape == "google":
+            # developers.google.com/identity/openid-connect/openid-connect, "An ID token's payload"
+            return {
+                **base,
+                "azp": CLIENT_ID,
+                "sub": u.sub,
+                "at_hash": "HK6E_P6Dh8Y93mRNtsDB1Q",
+                "hd": u.email.rsplit("@", 1)[1],
+                "email": u.email,
+                "email_verified": u.email_verified,
+            }
+        # learn.microsoft.com/en-us/entra/identity-platform/id-token-claims-reference
+        if claims["iss"] == self.url:
+            base["iss"] = f"{self.url}/{TENANT}/v2.0"
+        return {
+            **base,
+            "ver": "2.0",
+            "nbf": claims["iat"],
+            "sub": "OLu859SGc2Sr9ZsqbkG-QbeLgJlb41KcdiPoLYNpSFA",  # pairwise
+            "oid": OID,
+            "tid": TENANT,
+            "preferred_username": u.email,
+            "aio": "opaque",
+        }
 
     # ---------------------------------------------------------------- a browser's part
     def approve(self, authorize_url: str) -> str:

@@ -44,7 +44,7 @@ def stored(path) -> str | None:
 
 def test_a_fresh_index_is_current(index_location):
     idx = Index(index_location)
-    assert CURRENT == 6
+    assert CURRENT == 7
     assert schema_version(idx.engine) == CURRENT
     have = sa_inspect(idx.engine)
     assert "project" in {c["name"] for c in have.get_columns("queue")}
@@ -173,6 +173,31 @@ def test_a_v2_index_gains_the_audit_and_session_tables(tmp_path):
     path = v2_index(tmp_path)
     idx = Index(path)
     assert {"audit", "session"} <= set(sa_inspect(idx.engine).get_table_names())
+
+
+@pytest.mark.plugin("auth")
+def test_a_v6_index_gains_the_missing_groups_of_sessions_and_people(index_location):
+    """An index from before Google and Entra: its people stay logged in, with nothing missing."""
+    from sqlalchemy import select, text
+
+    from hillab.service.auth.people import person_t
+    from hillab.service.auth.sessions import session_t
+
+    engine = Index(index_location).engine
+    with engine.begin() as c:
+        for table in ("session", "person"):
+            c.execute(text(f"INSERT INTO {table} (id, login) VALUES ('old', 'alice')"))
+            for column in ("groups_missing", "hosted_domain"):
+                c.execute(text(f"ALTER TABLE {table} DROP COLUMN {column}"))
+        c.execute(text("UPDATE meta SET value = '6' WHERE key = 'schema_version'"))
+    engine.dispose()
+    idx = Index(index_location)
+    assert schema_version(idx.engine) == CURRENT
+    with idx.engine.connect() as c:
+        for t in (session_t, person_t):
+            (row,) = c.execute(select(t)).mappings()
+            assert row["login"] == "alice"
+            assert row["groups_missing"] is None and row["hosted_domain"] is None
 
 
 def test_a_reader_of_a_current_index_takes_no_lock(tmp_path):

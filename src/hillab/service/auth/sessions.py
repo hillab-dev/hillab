@@ -86,6 +86,8 @@ session_t = Table(
     Column("email", String),
     Column("email_verified", Boolean),
     Column("groups", Text),  # JSON [[name, id], ...]
+    Column("groups_missing", Text),  # why the groups are unknown or not all there, or NULL
+    Column("hosted_domain", String),  # Google Workspace's, for the allow-list
     Column("created_at", Float),
     Column("authenticated_at", Float),  # when the person logged in at the provider
     Column("expires_at", Float, index=True),
@@ -205,6 +207,8 @@ class SessionTable:
             "email": ident.email,
             "email_verified": ident.email_verified,
             "groups": json.dumps(sorted([list(g) for g in ident.groups])),
+            "groups_missing": ident.groups_missing,
+            "hosted_domain": ident.hosted_domain,
             "created_at": t,
             "authenticated_at": authenticated_at if authenticated_at is not None else t,
             "expires_at": expires_at,
@@ -336,6 +340,7 @@ class SessionTable:
             subject=row["subject"],
             home=getattr(self.daemon, "home", None),
             pins=pins,
+            hosted_domain=row["hosted_domain"],
         ):
             return "not_allowed"
         return None

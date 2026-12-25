@@ -372,6 +372,7 @@ def validate_config(config: Config) -> list[str]:
 
     # providers whose login names people choose themselves (OpenID Connect's preferred_username)
     oidc_providers = {p.name for p in config.auth.providers if not KINDS[p.kind].stable_logins}
+    id_hints = {p.name: KINDS[p.kind].id_hint for p in config.auth.providers}
     for path, text, star_ok in subject_paths(config):
         try:
             s = parse_subject(text)
@@ -391,7 +392,7 @@ def validate_config(config: Config) -> list[str]:
             # an OIDC login is preferred_username: the provider may let people change it
             errors.append(
                 f"{path}: {text!r} is a login at OpenID Connect provider {s.provider!r}, which "
-                f"isn't stable; use {s.provider}:id/<sub> (the ID token's sub) or a group, "
+                f"isn't stable; use {s.provider}:id/{id_hints[s.provider]} or a group, "
                 f"{s.provider}:@<group>"
             )
     # two repos with one project: Config refuses that itself (Config._unique_names)
