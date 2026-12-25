@@ -41,6 +41,7 @@ Action = Literal[
     "agent.register",
     "tokens.manage",
     "sessions.manage",
+    "access.manage",
     "secrets.read",
     "secrets.manage",
     "audit.read",
@@ -60,6 +61,7 @@ ACTION_SCOPE: dict[str, str] = {
     "agent.register": "agent",
     "tokens.manage": "admin",
     "sessions.manage": "admin",
+    "access.manage": "admin",
     "secrets.read": "admin",
     "secrets.manage": "admin",
     "audit.read": "admin",
@@ -69,7 +71,15 @@ ACTION_SCOPE: dict[str, str] = {
 
 # Actions that need a recent login (decision 0016, section 3.3)
 FRESH: frozenset[str] = frozenset(
-    {"approve", "override", "tokens.manage", "sessions.manage", "secrets.manage", "audit.read"}
+    {
+        "approve",
+        "override",
+        "tokens.manage",
+        "sessions.manage",
+        "access.manage",
+        "secrets.manage",
+        "audit.read",
+    }
 )
 
 # The audit kind a refused attempt at an action is recorded as (``outcome: refused``): the
@@ -81,11 +91,14 @@ REFUSED_AS: dict[str, str] = {
     "station.operate": "station.drained",
     "tokens.manage": "token.created",
     "sessions.manage": "auth.session_revoked",
+    "access.manage": "access.granted",
     "secrets.manage": "secret.set",
 }
 # ... and where a request's method leads to another kind
 REFUSED_AS_BY_METHOD: dict[tuple[str, str], str] = {
     ("secrets.manage", "DELETE"): "secret.removed",
+    ("access.manage", "DELETE"): "access.removed",
+    ("tokens.manage", "DELETE"): "token.revoked",
 }
 
 
@@ -110,6 +123,7 @@ PROJECT_LEVEL: dict[str, int | None] = {
     "agent.register": None,
     "tokens.manage": None,
     "sessions.manage": None,
+    "access.manage": None,
     "secrets.read": 2,
     "secrets.manage": 3,
     "audit.read": 3,

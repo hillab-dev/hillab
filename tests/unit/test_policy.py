@@ -122,6 +122,7 @@ TABLE = [
     ("audit.read", M, {"admin"}),
     ("tokens.manage", {}, {"admin"}),
     ("sessions.manage", {}, {"admin"}),
+    ("access.manage", {}, {"admin"}),
     ("shutdown", {}, {"admin"}),
     ("store.read", {}, {"admin"}),
     ("agent.register", {}, {"admin"}),
