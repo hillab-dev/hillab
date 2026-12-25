@@ -152,8 +152,8 @@ labs:
     - github:bob
 ```
 
-Projects and labs are the ones in the coordinator's `config.yaml`, and the people under a lab are its
-lab admins. The file must have all three keys. Write `admins: []`, `projects: {}` or `labs: {}` for
+Projects and labs are the ones in the coordinator's `config.yaml`, and the people under a lab get
+`lab-admin` there. The file must have all three keys. Write `admins: []`, `projects: {}` or `labs: {}` for
 none.
 
 ```sh

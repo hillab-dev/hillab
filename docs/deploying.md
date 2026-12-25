@@ -192,7 +192,7 @@ Most labs like that are better served by the user unit from building a bench.
 ### Running commands
 
 The home belongs to the service user alone, so commands that read it (`status`, `lab`, `token`,
-`approve`, `report`, `backup`) have to run as that user, with the unit's environment.
+`access`, `approve`, `report`, `backup`) have to run as that user, with the unit's environment.
 [`deploy/systemd/hillab-admin`](https://github.com/hillab-dev/hillab/blob/main/deploy/systemd/hillab-admin)
 does that. It reads `/etc/hillab/env`, sets the unit's home and lock directory, and runs
 `/opt/hillab/bin/hillab` as `hillab`.
