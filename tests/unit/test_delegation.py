@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -836,6 +837,45 @@ def test_suspending_says_which_tokens_still_work(w, left):
     assert [t.name for t in w.store.list()] == ["unrelated"]
 
 
+def test_a_suspension_counts_expired_tokens_as_its_dry_run_did(w, left):
+    """What it says it would revoke is what it revokes, those that had expired included."""
+    with w.store._change() as data:
+        gone = next(t for t in data.tokens if t.id == left.second["id"])
+        gone.expires_at = "2020-01-01T00:00:00+00:00"
+    root, path = login(w, "ada"), f"/access/people/{in_path('zoe')}/suspend"
+    would = root.post(path, json={"dry_run": True}).json()
+    assert names(would["expired_tokens"]) == ["sub"] and names(would["tokens"]) == ["ci"]
+    counted = [t["id"] for k in ("tokens", "paused_tokens", "expired_tokens") for t in would[k]]
+    did = root.post(path, json={"revoke_tokens": True}).json()
+    assert sorted(t["id"] for t in did["tokens_revoked"]) == sorted(counted)
+    assert did["tokens"] == did["paused_tokens"] == did["expired_tokens"] == []
+
+
+def test_taking_away_a_teams_role_names_who_it_changes(w):
+    by: dict[str, Any] = {**BY, "project": "fw"}
+    with w.file.change(config_admins=True) as data:
+        team = Grant(subject="github:@acme/fw", role="maintainer", **by)
+        data.grants.append(team)
+    for who in ("dev", "zoe"):
+        login(w, who)
+    root, path = login(w, "ada"), f"/access/grants/{team.id}"
+    before = w.file.path.read_bytes()
+    got = root.delete(path, params={"dry_run": True}).json()["people"]
+    zoe = {"id": pid("zoe"), "person": "github:zoe", "was": "maintainer"}
+    assert got == [zoe | {"now": None}]  # not dev, who isn't in the team, nor ada, an admin
+    assert w.file.path.read_bytes() == before
+    with w.file.change(config_admins=True) as data:
+        own = Grant(subject=pid("zoe"), role="viewer", **by)
+        data.grants.append(own)
+    got = root.delete(path, params={"dry_run": True}).json()["people"]
+    assert got == [zoe | {"now": "viewer"}]
+    # for a person's own role the list is empty, and a maintainer isn't told of others' roles
+    r = root.delete(f"/access/grants/{own.id}", params={"dry_run": True}).json()
+    assert r["people"] == []
+    r = login(w, "max").delete(f"/access/grants/{own.id}", params={"dry_run": True})
+    assert r.json()["people"] is None
+
+
 def test_taking_away_the_last_admin_role_says_so_too(w, left):
     with w.file.change(config_admins=True) as data:
         data.grants.append(Grant(subject="github:@acme/fw", role="admin", **BY))
@@ -848,6 +888,42 @@ def test_taking_away_the_last_admin_role_says_so_too(w, left):
     assert r["dry_run"] is True and names(r["tokens"]) == ["ci", "sub"]
     assert w.file.path.read_bytes() == before
     assert names(root.delete(f"/access/grants/{team['id']}").json()["tokens"]) == ["ci", "sub"]
+
+
+def test_two_grants_of_one_person_go_together(w, left):
+    """An admin by their login and by their id: neither alone ends it, so taking one says that
+    nothing of theirs is left behind. Judged once both are gone."""
+    with w.file.change(config_admins=True) as data:
+        data.grants.append(Grant(subject="github:zoe", role="admin", **BY))
+    root = login(w, "ada")
+    one, two = (g["id"] for g in root.get("/access").json()["grants"] if g["role"] == "admin")
+    alone = root.delete(f"/access/grants/{one}", params={"dry_run": True}).json()
+    assert alone["tokens"] == [] and len(alone["still"]) == 1
+    both = {"also": [two]}
+    r = root.delete(f"/access/grants/{one}", params={**both, "dry_run": True}).json()
+    assert names(r["tokens"]) == ["ci", "sub"] and r["still"] == []
+    # one of them gone meanwhile: the other stays too
+    r = root.delete(f"/access/grants/{one}", params={"also": [two, "no-such"]})
+    assert r.status_code == 404 and {one, two} <= {g.id for g in w.file.read().grants}
+    with audit.capture() as events:
+        r = root.delete(f"/access/grants/{one}", params=both).json()
+    assert names(r["tokens"]) == ["ci", "sub"] and r["still"] == []
+    assert [e["kind"] for e in events] == ["access.removed"] * 2
+    assert not {one, two} & {g.id for g in w.file.read().grants}
+
+
+def test_also_is_checked_as_the_grant_itself_is(w):
+    by: dict[str, Any] = {**BY, "project": "fw"}
+    with w.file.change(config_admins=True) as data:
+        ok, higher = (Grant(subject=pid("dev"), role=r, **by) for r in ("viewer", "maintainer"))
+        data.grants += [ok, higher]
+        elsewhere = next(g for g in data.grants if g.project == "boot")
+    before = w.file.path.read_bytes()
+    path = f"/access/grants/{ok.id}"
+    assert login(w, "max").delete(path, params={"also": [higher.id]}).status_code == 403
+    r = login(w, "ada").delete(path, params={"also": [elsewhere.id]})
+    assert r.status_code == 422 and r.json()["code"] == "bad_place"
+    assert w.file.path.read_bytes() == before
 
 
 def test_a_dry_run_refuses_what_the_change_would(w):

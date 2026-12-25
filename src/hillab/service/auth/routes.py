@@ -363,9 +363,10 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
                 " admin to give you one."
             )
             + "</p>"
-            "<p>To use <code>hil</code> in a terminal as well, run this and open the address it"
+            + dashboard
+            + "<p>To use <code>hil</code> in a terminal as well, run this and open the address it"
             " shows:</p>"
-            f"<code class='command'>hil login --url {html.escape(public())}</code>" + dashboard,
+            f"<code class='command'>hil login --url {html.escape(public())}</code>",
         )
 
     @r.get("/auth/login", response_model=None)
@@ -675,7 +676,15 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             _, sha256 = posted_invite(request, form)
         except InviteRefused as e:
             return page(e.title, e.body, e.status)
-        started = begin(request, provider(form.get("provider", "")), "/", sha256)
+        name = form.get("provider", "")
+        if name not in [p.name for p in auth().providers]:
+            return page(
+                "Login not available",
+                f"<p>This coordinator has no login called <b>{html.escape(name)}</b>, so nothing"
+                " was accepted. Reload this page to see the ones it has.</p>",
+                404,
+            )
+        started = begin(request, provider(name), "/", sha256)
         if isinstance(started, HTMLResponse):
             return started
         url, binding = started

@@ -157,9 +157,10 @@ log, with the events of their own labs.
   at the top, under "Waiting for access", where you can give them one. At the bottom are the
   roles given to a login or team that nobody has logged in with yet, which is where a misspelled
   name shows up. See [who has logged in](identity.md#who-has-logged-in).
-- **Projects and labs**: each project and lab, how many people have access to it and how many teams
-  have a role in it. Open one to see who has a role there, give a person or a team one, or let
-  everyone who can log in view the project. Open **Admins** to see and add admins.
+- **Projects and labs**: the admins, then each project and lab, with how many people have access to
+  it and how many teams have a role in it. Search by name. Open one to see who has a role there,
+  give a person or a team one, or let everyone who can log in view the project. Open **Admins** to
+  see and add admins.
 - **Invitations**: links that give one role to whoever accepts them. See
   [invite someone](#invite-someone).
 - **Tokens**: every API token, with what it may do and where, who made it, when it was last used and
@@ -187,12 +188,14 @@ events. Its address stays the same, so you can share it with another admin.
 - To change a role, choose another beside the project or lab, then **Change**. **No role** takes
   theirs away. The row then shows what the person could do and what they no longer could, and
   nothing is saved until you confirm. If a team gives them a higher role, the row says that they
-  keep it.
+  keep it. It links to the team's role in the project, where you can lower it, and to the team on
+  GitHub, where you can take them out of it. Before you take a team's role away, the page names the people who have logged in
+  here and would lose access, as of their last login.
 - **Make admin** lets them do everything. It asks you to type `admin` first.
 - **Suspend** logs them out everywhere and stops them logging in until an admin chooses
   **Restore**. Their roles are kept. Their [personal tokens](#your-tokens) stop until then. Other
-  tokens they made keep working, so the row lists those before you confirm, and offers to revoke
-  them all.
+  tokens they made keep working, so the page lists those before you confirm, and offers to revoke
+  them all, along with any that have expired. If nobody else is an admin, it refuses at once.
 - **Tokens** lists the tokens they made, and any made with one of those. Revoke them there.
 
 The page never changes `config.yaml`. An admin named there, in `auth.admins`, can't be suspended or
@@ -218,9 +221,11 @@ a link at once. [Restoring a backup](storage.md#check-who-has-access) drops the 
 
 #### API tokens
 
-The Tokens tab puts tokens that expire in the next 14 days first, then expired ones, then the rest,
-newest first. It says in words when a token is about to expire, has expired, or never will. Search by
-name, id or who made it, and filter by expiry and by maker.
+The Tokens tab puts tokens that expire in the next 14 days first, then the rest, newest first, and
+expired ones last. It says in words when a token is about to expire, has expired, or never will.
+Search by name or id, and filter by expiry, by maker, and by the project or lab a token may be used
+in. One without restrictions matches every project and lab. The tab shows 50 tokens until you ask for
+more, but search and filters look at all of them.
 
 **New token** asks for a name, what the token may do, which projects and labs it may do it in, and
 when it stops working: 90 days unless you choose otherwise. One that never expires works until
@@ -232,6 +237,14 @@ The token itself is shown once, right after you make it. Copy it before you leav
 **Revoke** stops a token at once. Any tokens made with it are revoked too, and the row lists them
 before you confirm.
 
+**Replace** opens **New token**, filled in from the old one. The old one keeps working, so you can put
+the new one in place first. Its row then says when each was last used: revoke it once the new one is
+in use. Only its owner can replace a personal token, on [Your tokens](#your-tokens).
+
+**Revoke all expired** clears expired tokens from the list, or those your filters leave. If one of
+them made a token that still works, that token is revoked too, and the page names it before you
+confirm.
+
 #### What a maintainer can do
 
 In the projects they maintain, maintainers can give and take away the viewer and developer roles,
@@ -241,7 +254,8 @@ anyone's roles elsewhere. Only an admin can make someone a maintainer or take th
 ### Your tokens
 
 At `/ui/tokens`, linked in the user menu for anyone who logged in and has a role. Make a personal
-token for a script or a notebook that can't log in as you, and see and revoke those you have.
+token for a script or a notebook that can't log in as you, and see, replace and revoke those you
+have.
 
 A personal token does what you may do at the time, within what you choose for it: seeing runs and
 stations, starting and cancelling runs, or operating stations, in all your projects and labs or only

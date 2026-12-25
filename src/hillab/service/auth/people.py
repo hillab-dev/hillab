@@ -184,6 +184,36 @@ def left_by_admins(
     return list(out.values())
 
 
+def changed_there(
+    rows: Iterable[dict[str, Any]],
+    config: Config,
+    home: Any,
+    was: AccessData,
+    now: AccessData,
+    place: tuple[str, str],
+) -> list[dict[str, Any]]:
+    """Everyone of ``rows`` whose role in a place (``Grant.place``) differs between the grants
+    ``was`` and ``now``, with both roles (None: no access). An admin's is admin everywhere."""
+    pins, kind = roles.PinsSnapshot.at(home), place[0]
+
+    def there(who: Principal, data: AccessData) -> str | None:
+        found = roles.explain(who, config, pins, data).grants
+        if any(g.role == "admin" for g in found):
+            return "admin"
+        here = (
+            g for g in found if g.where == place[1] and (g.role == "lab-admin") == (kind == "lab")
+        )
+        return next((g.role for g in here), None)
+
+    out = []
+    for r in rows:
+        who = principal(r)
+        before, after = there(who, was), there(who, now)
+        if before != after:
+            out.append({"id": who.id, "person": who.name, "was": before, "now": after})
+    return out
+
+
 def by_path(ids: Iterable[str], given: str) -> str | None:
     """The person id a request's path names, with ``~`` for ``/`` (None: none of ``ids``). An
     id may have a ``~`` of its own, so ids are compared as a path writes them; two that look

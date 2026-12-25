@@ -11,6 +11,7 @@ const ROLE_HELP = "viewer: sees the project's runs. developer: also starts and c
 const EVERYONE = "Everyone who can log in";
 const WAITING_SHOWN = 10;  // the rest behind a button: the people below stay in reach
 const PLACES_SHOWN = 8;
+const ROWS_SHOWN = 50, NAMES_SHOWN = 10;
 
 // ------------------------------------------------------------------ places and subjects
 // A place a role applies in, as one string: "project:<id>", "lab:<id>", or "all" (admin)
@@ -94,6 +95,23 @@ function stacked(wrap) {
   }
   return wrap;
 }
+// The first rows of a long list, and a button for the next ones. Filters look at all of them
+// before this. Gives [rows, button].
+function firstRows(key, all, draw, idOf) {
+  const a = adminState(), n = a.shown[key] || ROWS_SHOWN;
+  const more = all.length > n ? h("div", { class: "row more" }, h("button", { class: "btn btn-secondary", type: "button", id: "more-" + key,
+    onclick: () => { a.shown[key] = n + ROWS_SHOWN; a.focus = [idOf(all[n])]; redrawAdmin(); } }, "Show " + Math.min(ROWS_SHOWN, all.length - n) + " more"),
+  h("span", { class: "small muted" }, n + " of " + all.length + " shown")) : null;
+  return [all.slice(0, n).map((x) => draw(x)), more];
+}
+// Where the focus goes if an action takes its row away: the same control in the next row that's
+// still there, or in the one before. start: how that control's id begins, if not as the button's.
+function besideRow(button, start = button.id.split("-")[0] + "-") {
+  const row = button.closest("tr");
+  if (!row) return [];
+  const rows = [...row.parentNode.rows], i = rows.indexOf(row);
+  return [...rows.slice(i + 1), ...rows.slice(0, i).reverse()].map((r) => [...r.querySelectorAll("[id]")].find((el) => el.id.startsWith(start))).filter(Boolean).map((el) => el.id);
+}
 const plural = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
 // Where a team is managed: its page on GitHub. Others (an OIDC provider's groups) have no
 // address we know.
@@ -117,11 +135,14 @@ function givenBy(g) {
   return [via, h("span", { class: "mono any" }, g.by || "someone"), g.at ? [", ", h("span", { title: exactly(g.at) }, ago(g.at))] : null].flat();
 }
 // One reason someone has a role: config, a team, everyone, or a grant of their own
-function sourceLine(f, access) {
+//   key   the place it gives the role in
+const teamRole = (id, key) => h("a", { href: placeHref(key), onclick: () => { adminState().land = { at: placeHref(key), ids: ["role-" + id, "remove-" + id] }; } },
+  key === "all" ? "the team's admin role" : "the team's role in " + placeName(key));
+function sourceLine(f, access, key) {
   const g = (access ? access.grants.find((x) => x.id === f.grant) : null) || f;
   if (f.path) return h("div", {}, "Set in config.yaml (", h("span", { class: "mono any" }, f.path), "). Change it there.");
   if (f.subject === "*") return h("div", {}, EVERYONE + " may view. ", givenBy(g));
-  if (f.group) return h("div", {}, "In the team ", teamLink(f.subject, access), ", as of their last login. ", givenBy(g));
+  if (f.group) return h("div", {}, "In the team ", teamLink(f.subject, access), ", as of their last login. ", givenBy(g), ".", key && access ? h("div", {}, "To lower or stop it, change ", teamRole(f.grant, key), ".") : null);
   return h("div", {}, givenBy(g));
 }
 
@@ -142,6 +163,8 @@ function problemWords(e) {
     : "People can change their login at that provider, so a login there can't be given a role. Invite them instead: the role then goes to the account that accepts.");
   return () => e.message.charAt(0).toUpperCase() + e.message.slice(1) + (/[.!?]$/.test(e.message) ? "" : ".");
 }
+const unreadable = () => h("div", { class: "panel", role: "alert" }, h("p", {}, h("b", {}, "Nobody's access can be shown or changed now")),
+  h("p", {}, "The coordinator can't read or write one of its files, auth/access.json or tokens.json. Its log says why. Reload this page once that's fixed."));
 async function busy(button, run) {
   const label = button.textContent;
   button.setAttribute("aria-busy", "true");
@@ -149,41 +172,48 @@ async function busy(button, run) {
   try { return await run(); } finally { button.removeAttribute("aria-busy"); button.textContent = label; }
 }
 const isBusy = (button) => button.getAttribute("aria-busy") === "true";
-// Make the calls in turn, say how it went, and read everything again whatever the answer.
-// "not_recorded" means it was done and only its audit event failed: say both.
-async function save({ button, key, calls, done, focus }) {
-  const a = adminState();
+// One change. "not_recorded" means it was done and only its audit event failed.
+async function change(method, path, body) {
+  try { return { res: await api(method, path, body) }; }
+  catch (e) {
+    // /tokens has one code for both: refused when making one, done when revoking
+    if (e.code === "tokens_unreadable") return { res: e.answer, unread: true };
+    if (e.code === "not_recorded" || (e.code === "audit_unavailable" && method === "DELETE")) return { res: e.answer, unrecorded: true };
+    throw e;
+  }
+}
+const UNRECORDED = ". But the audit log couldn't record it: the coordinator's log says why";
+// Make one change, say how it went, and read everything again whatever the answer.
+//   call      [method, path, body]
+//   focus     what to focus once it's done (ids, or a function of the answer), before the button
+//   beside    see besideRow: then the next row's control
+//   heading   and if no row is left, the section's heading
+async function save({ button, key, call, done, focus, beside, heading }) {
+  const a = adminState(), next = [button.id, ...besideRow(button, beside), ...(heading || [])];
+  const drafts = [...(button.closest("tr, form") || button.closest(".control") || button).querySelectorAll("[data-draft]")].map((el) => el.id);
+  let first = [];
   let error = null;
   await busy(button, async () => {
     try {
-      let res = null, unrecorded = false, unread = false;
-      for (const [method, path, body] of calls) {
-        try { res = await api(method, path, body); }
-        catch (e) {
-          // /tokens has one code for both: refused when making one, done when revoking
-          if (e.code === "tokens_unreadable") unread = true;
-          else if (e.code === "not_recorded" || (e.code === "audit_unavailable" && method === "DELETE")) unrecorded = true;
-          else throw e;
-          res = e.answer;
-        }
-      }
-      toast(done(res) + (unrecorded ? ". But the audit log couldn't record it: the coordinator's log says why" : "")
+      const { res, unrecorded, unread } = await change(...call);
+      first = typeof focus === "function" ? focus(res) : focus || [];
+      toast(done(res) + (unrecorded ? UNRECORDED : "")
         + (unread ? ". But the coordinator couldn't read its tokens, so any they made may still work: its log says why" : ""), unrecorded || unread);
     } catch (e) { error = e; }
   });
   if (error && error.status === 401 && !error.stale) return;  // logged out
-  if (error && error.status === 404 && calls[0][0] === "DELETE") {
+  if (error && error.status === 404 && call[0] === "DELETE") {
     toast("That had already changed. The page now shows how it is.", true);
   } else if (error) a.problem = { key, what: problemWords(error) };
-  a.focus = [button.id, ...(focus || [])];
-  a.saved = !error;  // refused: what they typed or picked stays
+  a.focus = [...first, ...next];
+  if (!error) a.dropped = new Set(drafts);  // refused: what they typed or picked stays
   await loadAdmin(Object.keys(a.asked).filter((n) => n !== "audit"));
   if (a.problem && a.problem.key === key && !document.querySelector(".problem")) toast(a.problem.what(), true);  // its row is gone
 }
 // What the coordinator says a change would do, asked before its confirmation is shown. null: it
 // refused, and the page says so, or the button has gone.
-async function askFirst({ button, key, focus, call }) {
-  const a = adminState();
+async function askFirst({ button, key, heading, call }) {
+  const a = adminState(), next = [button.id, ...besideRow(button), ...(heading || [])];
   a.problem = null;
   document.querySelector(".problem")?.remove();
   try {
@@ -193,7 +223,7 @@ async function askFirst({ button, key, focus, call }) {
     return would;
   } catch (e) {
     if (e.status === 401 && !e.stale) return null;  // logged out
-    a.focus = [button.id, ...(focus || [])];
+    a.focus = next;
     if (e.status === 404) {
       toast("That had already changed. The page now shows how it is.", true);
       await loadAdmin(Object.keys(a.asked).filter((n) => n !== "audit"));
@@ -205,11 +235,24 @@ async function askFirst({ button, key, focus, call }) {
   }
 }
 const list = (label, items) => (items && items.length ? [h("p", { class: "label" }, label), h("ul", {}, items.map((x) => h("li", {}, x)))] : null);
+// A list whose rest opens in place
+function longList(label, items) {
+  if (items.length <= NAMES_SHOWN + 1) return list(label, items);
+  const [name, ul] = list(label, items.slice(0, NAMES_SHOWN));
+  const last = h("li", {}, h("button", { type: "button", class: "linkish", onclick: () => {
+    const rest = items.slice(NAMES_SHOWN).map((x) => h("li", { tabindex: -1 }, x));
+    last.replaceWith(...rest);
+    rest[0].focus();
+  } }, "and " + (items.length - NAMES_SHOWN) + " more"));
+  ul.append(last);
+  return [name, ul];
+}
 // Show what giving a role would do, then give it.
 //   subject, who   as sent, and as people read it
 //   seen           the grants of theirs this page shows there, to notice newer ones
+//   from           what gives them a role there now, to link to when one of their own does nothing
 // It replaces every grant that names them there, by login or by id: the coordinator sees to that.
-async function giveRole({ cell, button, key, subject, who, role, place, seen, focus, reset }) {
+async function giveRole({ cell, button, key, subject, who, role, place, seen, from, focus, beside, heading, reset }) {
   if (isBusy(button)) return;
   const a = adminState();
   const body = { subject, role, ...inPlace(place) };
@@ -231,6 +274,8 @@ async function giveRole({ cell, button, key, subject, who, role, place, seen, fo
   const changed = ids(olds) !== ids(seen);
   const same = !(pre.gains || []).length && !(pre.loses || []).length;
   const two = olds.length > 1;  // one by their login, one by their id: every one goes
+  const kept = pre.still && pre.still.length, quiet = same && !!kept;  // a team's role stays: theirs would do nothing
+  const teams = (from || []).filter((f) => f.group);
   const what = h("div", { class: "change-what" },
     h("p", {}, h("b", {}, star ? "Let everyone who can log in view " + placeName(place) + "?" : ["Make ", h("span", { class: "mono any" }, who), " " + roleIn(role, place) + "?"])),
     changed ? h("p", {}, h("b", {}, "This changed after you opened the page. "), !old ? "They have no role of their own here now." : two ? null : ["Now: " + old.role + ". ", givenBy(old), "."])
@@ -238,50 +283,67 @@ async function giveRole({ cell, button, key, subject, who, role, place, seen, fo
     pre.suspended ? h("p", {}, h("b", {}, "They're suspended"), ", so none of this applies until they're restored.") : null,
     two ? list("This replaces", olds.map((g) => [g.role + ". ", givenBy(g)])) : null,
     list("They could then", pre.gains), list("They could no longer", pre.loses),
-    pre.still && pre.still.length ? [list("What this doesn't change", pre.still), h("p", {}, "To lower that, change it where it comes from.")] : null,
+    kept ? [list("What this doesn't change", pre.still), teams.length ? teams.map((f) => h("p", {}, "To lower that, change ", teamRole(f.grant, place), ", or take them out of ", teamLink(f.subject, a.data.access), "."))
+      : h("p", {}, "To lower that, change it where it comes from.")] : null,
     same ? h("p", {}, isTeam(subject) ? "Nobody's access changes today." : "Nothing changes for them today.") : null,
     all ? h("p", {}, "An admin can give and take away anyone's roles, yours included.") : null);
   button.focus();
   confirmInline(cell, what, star ? "Let everyone view" : "Make " + role, false, false,
-    () => save({ button, key, focus, calls: [["POST", "/access/grants", body]],
+    () => save({ button, key, focus, beside, heading, call: ["POST", "/access/grants", body],
       done: () => (star ? EVERYONE + " may now view " + placeName(place) : who + " is now " + roleIn(role, place)) }),
-    "Keep as it is", { word: all ? "admin" : null, cancelled: () => { if (reset) reset(); if (a.held) redrawAdmin(); } });
+    "Keep as it is", { word: all ? "admin" : null, quiet, cancelled: () => { if (reset) reset(); if (a.held) redrawAdmin(); } });
 }
-// Take a role away: grants are all of theirs in the place
-async function takeRole({ cell, button, key, grants, who, place, left, focus }) {
+// Take a role away: grants are all of theirs in the place, taken in one change
+async function takeRole({ cell, button, key, grants, who, me, place, left, focus, heading }) {
   if (isBusy(button)) return;
   const a = adminState(), star = grants[0].subject === "*";
   a.problem = null;
   document.querySelector(".problem")?.remove();
-  let tokens = [];
-  if (place === "all" && grants.length === 1) {  // an admin can make tokens: which of theirs would go on working?
-    const would = await askFirst({ button, key, focus, call: () => api("DELETE", "/access/grants/" + encodeURIComponent(grants[0].id) + "?dry_run=true") });
+  const [path, ...also] = grants.map((g) => encodeURIComponent(g.id));
+  const url = "/access/grants/" + path + "?" + also.map((id) => "also=" + id + "&").join(""), team = isTeam(grants[0].subject);
+  let tokens = [], people = null;
+  // an admin can make tokens: which of theirs would keep working? And whose role is a team's?
+  if (place === "all" || team) {
+    const would = await askFirst({ button, key, heading, call: () => api("DELETE", url + "dry_run=true") });
     if (!would) return;
     tokens = would.tokens || [];
+    people = team ? would.people : null;
   }
   const invited = grants.some((g) => (g.via || "").startsWith("invite:"));
   const what = h("div", { class: "change-what" },
     h("p", {}, h("b", {}, star ? "Stop letting everyone view " + placeName(place) + "?" : ["Take " + grants[0].role + (place === "all" ? "" : " of " + placeName(place)) + " away from ", h("span", { class: "mono any" }, who), "?"])),
-    left ? h("p", {}, left) : null,
+    people ? wouldLose(people, place) : left ? h("p", {}, left) : null,
     invited ? h("p", {}, "An invitation gave them this role. If it also let them past the allow-list, that ends with their last role.") : null,
-    tokens.length ? [tokenNames("Tokens they made that keep working", tokens), h("p", {}, "To stop those, revoke them under ", h("a", { href: adminHash({ tab: "tokens" }) }, "Tokens"), ".")] : null);
+    tokens.length ? [tokenNames("Tokens " + (me ? "you" : "they") + " made that keep working", tokens), h("p", {}, "To stop those, revoke them under ", h("a", { href: adminHash({ tab: "tokens" }) }, "Tokens"), ".")] : null);
   confirmInline(cell, what, star ? "Stop" : "Take away", false, false,
-    () => save({ button, key, focus, calls: grants.map((g) => ["DELETE", "/access/grants/" + encodeURIComponent(g.id)]),
+    () => save({ button, key, focus, heading, call: ["DELETE", url.replace(/[?&]$/, "")],
       done: (r) => (star ? "Only people with a role may view " + placeName(place) + " now" : [who + " is no longer " + roleIn(grants[0].role, place), ...((r && r.still) || []).map((x) => x.replace(/\.$/, ""))].join(". ")) }),
     "Keep as it is", { cancelled: () => { if (a.held) redrawAdmin(); } });
+}
+// The people seen here who have a team's role, once it's gone. Someone suspended or shut out has
+// no access to lose.
+function wouldLose(people, place) {
+  const seen = peopleOf(adminState().data);
+  const now = people.filter((x) => { const p = seen.find((y) => y.id === x.id); return !p || stateOf(p) === "active"; });
+  const name = (x) => h("span", { class: "mono any" }, x.person);
+  const out = now.filter((x) => !x.now), lower = now.filter((x) => x.now);
+  return [longList(place === "all" ? "They'd no longer be admins" : "They'd lose access to " + placeName(place), out.map(name)),
+    longList("They'd have a lower role", lower.map((x) => [name(x), ", " + x.now])),
+    h("p", {}, now.length ? "That's as of their last login. Anyone who joined the team since isn't listed, and anyone who left it may be."
+      : "Nobody seen here so far would lose access. Anyone who joined the team since their last login isn't counted.")];
 }
 // What someone is left with once their own role in a place is gone
 function whatsLeft(p, mine, place, access) {
   const ids = mine.map((g) => g.id), me = p.id === (auth.person || {}).id;
   const role = p.roles.find((r) => placeOf(r) === place);
   const rest = role ? role.from.filter((f) => !ids.includes(f.grant)) : [];
-  const you = me ? "This is you. " : "";
+  const you = me ? "This is you. " : "", stay = you + (me ? "You stay " : "They stay ");
   const other = ownGrants(p, access.grants, place).find((g) => !ids.includes(g.id));  // one by their login, one by their id
-  if (other && !(role && rank(role.role) > rank(other.role) && rest.length)) return you + "They stay " + other.role + ": they have another role of their own here. Take both away to end it.";
-  if (rest.some((f) => f.path)) return you + "They stay " + role.role + ": config.yaml says so too.";
-  if (rest.length) return you + "They stay " + role.role + " through " + rest.map((f) => (f.subject === "*" ? "“everyone who can log in”" : f.subject)).join(", ") + ".";
-  if (p.roles.length <= 1 && role) return you + "It's the only role that gives them access, unless a team of theirs has a lower one. With none, they can log in and see nothing.";
-  return you + "A lower role through a team stays, if they have one.";
+  if (other && !(role && rank(role.role) > rank(other.role) && rest.length)) return stay + other.role + ": " + (me ? "you have another role of your own" : "they have another role of their own") + " here. Take both away to end it.";
+  if (rest.some((f) => f.path)) return stay + role.role + ": config.yaml says so too.";
+  if (rest.length) return stay + role.role + " through " + rest.map((f) => (f.subject === "*" ? "“everyone who can log in”" : f.subject)).join(", ") + ".";
+  if (p.roles.length <= 1 && role) return you + (me ? "It's the only role that gives you access, unless a team of yours has a lower one. With none, you can log in and see nothing." : "It's the only role that gives them access, unless a team of theirs has a lower one. With none, they can log in and see nothing.");
+  return you + "A lower role through a team stays, if " + (me ? "you" : "they") + " have one.";
 }
 
 // A select for a role in one place, and the button that appears once it says something new
@@ -302,15 +364,26 @@ function roleControl({ id, access, label, place, value, none, apply, take }) {
 function newRoleControl(p, access) {
   const cell = h("div", { class: "control" }), id = p.id;
   if (!access.projects.length && !access.labs.length) return h("span", { class: "muted small" }, "config.yaml has no projects or labs yet.");
-  const place = h("select", { class: "input input-small", id: "newplace-" + id, "aria-label": "Project or lab for " + p.person, "data-draft": "" }, placeOptions(access, ""));
+  const place = h("select", { class: "input input-small", id: "newplace-" + id, "aria-label": "Project or lab for " + p.person, "data-draft": "" }, h("option", { value: "" }, "Choose…"), placeOptions(access, ""));
+  const wrong = h("p", { class: "err", role: "alert", id: "give-error-" + id, hidden: true });
   const role = h("select", { class: "input input-small", id: "newrole-" + id, "aria-label": "Role for " + p.person, "data-draft": "" });
   const button = h("button", { class: "btn btn-small", type: "button", id: "give-" + id }, "Give role");
   const roles = () => role.replaceChildren(...(placeKind(place.value) === "lab" ? ["lab-admin"] : PROJECT_ROLES).map((r) => h("option", { value: r }, r)));
   roles();
-  place.addEventListener("change", roles);
-  button.addEventListener("click", () => giveRole({ cell, button, key: "new " + id, subject: id, who: p.person, role: role.value, place: place.value, seen: [], focus: ["who-" + id] }));
+  place.addEventListener("change", () => { roles(); wrong.hidden = true; place.removeAttribute("aria-invalid"); place.removeAttribute("aria-describedby"); });
+  button.addEventListener("click", () => {
+    if (!place.value) {
+      fill(wrong, glyph("failed"), "Choose a project or lab first.");
+      wrong.hidden = false;
+      place.setAttribute("aria-invalid", "true");
+      place.setAttribute("aria-describedby", wrong.id);
+      place.focus();
+      return;
+    }
+    giveRole({ cell, button, key: "new " + id, subject: id, who: p.person, role: role.value, place: place.value, seen: [], beside: "newplace-", heading: ["h-waiting", "h-people"] });
+  });
   cell.append(place, role, button);
-  return cell;
+  return h("div", {}, cell, wrong);
 }
 function placeOptions(access, chosen) {
   const option = (key) => h("option", { value: key, selected: key === chosen }, placeName(key));
@@ -360,6 +433,9 @@ function peopleView(d, at) {
   }
   const waiting = shown.filter((p) => stateOf(p) === "waiting"), rest = shown.filter((p) => stateOf(p) !== "waiting");
   const few = a.shown.waiting ? waiting : waiting.slice(0, WAITING_SHOWN);
+  const [rows, more] = firstRows("people", rest, (p) => h("tr", {}, whoCell(p),
+    h("td", {}, stateOf(p) === "active" ? stateWords(p) : h("b", {}, stateWords(p))), h("td", {}, rolesCell(p)),
+    h("td", { class: "small" }, lastLogin(p.last_login_at)), h("td", { class: "num" }, p.sessions)), (p) => "who-" + p.id);
   return [
     accessNote(d),
     waiting.length ? h("section", { class: "zone waiting", "aria-labelledby": "h-waiting" },
@@ -370,18 +446,15 @@ function peopleView(d, at) {
         h("td", {}, d.access ? newRoleControl(p, d.access) : null, problemNote("new " + p.id)))), "")),
       waiting.length > few.length ? h("button", { class: "btn btn-secondary", type: "button", id: "waiting-all",
         onclick: () => { a.shown.waiting = true; a.focus = ["who-" + waiting[WAITING_SHOWN].id]; redrawAdmin(); } }, "Show all " + waiting.length) : null) : null,
-    waiting.length && rest.length ? h("h2", {}, "Everyone else") : null,
-    rest.length || !waiting.length ? stacked(table(["Person", "State", "Roles|" + ROLE_HELP, "Last login", "#Live sessions"], rest.map((p) => h("tr", {}, whoCell(p),
-      h("td", {}, stateOf(p) === "active" ? stateWords(p) : h("b", {}, stateWords(p))), h("td", {}, rolesCell(p)),
-      h("td", { class: "small" }, lastLogin(p.last_login_at)), h("td", { class: "num" }, p.sessions))),
-    "Nobody matches. Try fewer filters.")) : null,
+    waiting.length && rest.length ? h("h2", { id: "h-people", tabindex: -1 }, "Everyone else") : null,
+    rest.length || !waiting.length ? stacked(table(["Person", "State", "Roles|" + ROLE_HELP, "Last login", "#Live sessions"], rows, "Nobody matches. Try fewer filters.")) : null, more,
     notSeenView(d, at),
   ];
 }
 // People can be listed when who gave what can't be read: say why nothing can be changed
 function accessNote(d) {
   const e = adminState().error.access;
-  return d.access || !e ? null : h("p", {}, h("b", {}, "Nothing can be changed here now: "), e.stale ? "that needs a recent login. " : e.message, e.stale ? h("a", { href: loginAgain() }, "Log in again") : null);
+  return d.access || !e ? null : e.code === "access_unreadable" ? unreadable() : h("p", {}, h("b", {}, "Nothing can be changed here now: "), e.stale ? "that needs a recent login. " : e.message, e.stale ? h("a", { href: loginAgain() }, "Log in again") : null);
 }
 // Roles that nobody who has logged in matches: they haven't come yet, or the name is misspelled
 function notSeen(d) {
@@ -408,18 +481,18 @@ function notSeenView(d, at) {
     const who = u.grants.find((g) => g.label)?.label || u.subject;
     const name = h("td", {}, isTeam(u.subject) ? teamLink(u.subject, d.access) : h("span", { class: "mono any" }, who));
     if (!u.grants.length) rows.push(h("tr", {}, name, h("td", {}, u.path ? "admin, everywhere" : ""), h("td", { class: "small" }, u.path ? ["Set in config.yaml (", h("span", { class: "mono any" }, u.path), ")"] : ""), h("td", {})));
-    for (const g of u.grants) rows.push(h("tr", {}, name.cloneNode(true), h("td", {}, roleWords(g)), h("td", { class: "small" }, givenBy(g)), removeCell(g, d, who)));
+    for (const g of u.grants) rows.push(h("tr", {}, name.cloneNode(true), h("td", {}, roleWords(g)), h("td", { class: "small" }, givenBy(g)), removeCell(g, d, who, ["h-unseen"])));
   }
   if (!rows.length) return null;
-  return [h("h2", {}, "Given a role, but not seen yet"),
+  return [h("h2", { id: "h-unseen", tabindex: -1 }, "Given a role, but not seen yet"),
     h("p", { class: "muted" }, "Nobody who has logged in matches these. Either they haven't logged in yet, or the name is misspelled."),
     stacked(table(["Person or team", "Role", "Where it comes from", ""], rows, ""))];
 }
-function removeCell(g, d, who, focus) {
+function removeCell(g, d, who, heading) {
   const cell = h("td", { class: "actions" }), place = placeOf(g), p = personOf(g.subject, peopleOf(d));
   const b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "remove-" + g.id, "aria-label": "Take away the role of " + who + ", " + roleWords(g) }, "Take away");
   const left = p ? whatsLeft(p, [g], place, d.access) : isTeam(g.subject) ? "Its members keep any other roles they have." : d.people ? null : "They keep any role a team gives them.";
-  b.addEventListener("click", () => takeRole({ cell: slot, button: b, key: g.id, grants: [g], who, place, left, focus }));
+  b.addEventListener("click", () => takeRole({ cell: slot, button: b, key: g.id, grants: [g], who, place, left, heading }));
   const slot = h("div", { class: "control" }, b);
   cell.append(slot);
   const note = problemNote(g.id);
@@ -437,10 +510,12 @@ function personView(d, at) {
   if (!p) return [crumbTo("people", "People", at.person), h("h2", { class: "page-name any", id: "page-name", tabindex: -1 }, "No such person"),
     h("p", { class: "empty" }, "Nobody with the id ", h("span", { class: "mono any" }, at.person), " has logged in here, or it was so long ago that they were forgotten.")];
   const me = p.id === (auth.person || {}).id, login = p.person.slice(p.person.indexOf(":") + 1);
+  const suspend = suspendControl(p, me, d);
   return [crumbTo("people", "People", p.person),
-    h("div", { class: "title-row" }, h("h2", { class: "page-name any", id: "page-name", tabindex: -1 }, p.name || login), me ? h("span", {}, "This is you") : null, suspendControl(p, me, d)),
+    h("div", { class: "title-row" }, h("h2", { class: "page-name any", id: "page-name", tabindex: -1 }, p.name || login), me ? h("span", {}, "This is you") : null, suspend.control),
     problemNote("person"),
     h("div", { class: "plate person", role: "group", "aria-label": "Login, id and state" }, h("span", {}, p.person), h("span", {}, p.id.slice(p.id.indexOf(":") + 1)), h("span", {}, h("b", {}, stateWords(p)))),
+    suspend.box,
     p.suspension ? h("div", { class: "panel" }, h("p", {}, h("b", {}, "Suspended"), " by ", h("span", { class: "mono any" }, p.suspension.by), ", ", h("span", { title: exactly(p.suspension.at) }, ago(p.suspension.at)), p.suspension.reason ? ": " + p.suspension.reason : ""),
       h("p", {}, "They can't log in. The roles below count again when you restore them. ", tokensStay(p, d))) : null,
     !p.may_log_in && p.last_login_at ? h("p", {}, h("b", {}, "Can't log in"), ": the allow-list in config.yaml doesn't let them in, so the roles below give them nothing.") : null,
@@ -451,7 +526,7 @@ function personView(d, at) {
     h("h3", { id: "h-roles", tabindex: -1 }, "Roles"),
     accessNote(d), rolesTable(p, d), adminPart(p, d),
     ...tokensPart(p, d),
-    h("h3", {}, "Sessions"), sectionOf(d, "sessions", (s) => sessionsView(s, p.id)),
+    h("h3", { id: "h-sessions", tabindex: -1 }, "Sessions"), sectionOf(d, "sessions", (s) => sessionsView(s, p.id)),
     h("h3", {}, "Recent events"),
     h("p", { class: "muted" }, "What they did, and changes to their access, in the last 30 days. ", h("a", { href: adminHash({ tab: "audit", since: "30d", actor: p.id }) }, "Everything they did")),
     sectionOf(d, "events", (own) => stacked(table(EVENT_HEAD, eventRows(personEvents(p, own.events, d.changes ? d.changes.events : [])), "Nothing in the last 30 days."))),
@@ -486,50 +561,71 @@ function tokensPart(p, d) {
   const all = tokensOf(p, d);
   return [h("h3", { id: "h-tokens", tabindex: -1 }, "Tokens"),
     h("p", { class: "muted" }, "Those they made, and any made with one of those. A personal token does what they may do, and stops while they're suspended. The others keep working until they expire or someone revokes them."),
-    sectionOf(d, "tokens", () => stacked(table(TOKEN_HEAD.filter((x) => x !== "Made"), all.map((t) => tokenRow(t, d.tokens, { short: true })), "They haven't made any.")))];
+    sectionOf(d, "tokens", () => tokenTable("person", all, { all: d.tokens, short: true }, "No tokens now."))];
 }
-function tokenNames(label, tokens) {
-  return list(label, [...tokens.slice(0, GOES_TOO_SHOWN).map((t) => [h("span", { class: "mono any" }, t.name), t.last_used_at ? ", last used " + ago(t.last_used_at) : ", never used"]),
-    tokens.length > GOES_TOO_SHOWN ? "and " + (tokens.length - GOES_TOO_SHOWN) + " more" : null].filter(Boolean));
+const isPast = (t) => !!t.expires_at && Date.parse(t.expires_at) <= Date.now();
+const tokenNames = (label, tokens) => (tokens.length ? longList(label, tokens.map((t) => [h("span", { class: "mono any" }, t.name), isPast(t) ? ", expired" : t.last_used_at ? ", last used " + ago(t.last_used_at) : ", never used"])) : null);
+// A decision about a whole person, in a panel of its own under their plate. The button that opened
+// it stays where it was. left, right: its two sides (right: null for one)
+function decide({ box, button, title, left, right, yes, no, run }) {
+  const close = () => { box.replaceChildren(); button.setAttribute("aria-expanded", "false"); button.focus(); };
+  const keep = () => { close(); if (adminState().held) redrawAdmin(); };
+  button.setAttribute("aria-expanded", "true");
+  box.replaceChildren(h("section", { class: "change wide confirming", "aria-labelledby": "decide-title",
+    onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); hideTip(); keep(); } } },
+  h("h3", { id: "decide-title", tabindex: -1 }, title),
+  h("div", { class: "sides" }, h("div", {}, left), right ? h("div", {}, right) : null),
+  h("div", { class: "row" }, h("button", { class: "btn", type: "button", id: "decide-yes", onclick: () => { close(); run(); } }, yes),
+    h("button", { class: "btn btn-secondary", type: "button", id: "decide-no", onclick: keep }, no))));
+  document.getElementById("decide-title").focus();
 }
+// {control, box}: what goes in the title row, and where its panel opens
 function suspendControl(p, me, d) {
-  if (p.config_admin) return h("p", { class: "small muted aside" }, "An admin in config.yaml can't be suspended here.");
-  const cell = h("div", { class: "control aside" }), path = "/access/people/" + encodeURIComponent(sid(p.id));
-  const out = !!p.suspension, focus = ["page-name"], forgotten = !p.last_login_at;
+  if (p.config_admin) return { control: h("p", { class: "small muted aside" }, "An admin in config.yaml can't be suspended here."), box: null };
+  const box = h("div", { id: "suspend-box" }), path = "/access/people/" + encodeURIComponent(sid(p.id));
+  const out = !!p.suspension, heading = ["page-name"], forgotten = !p.last_login_at;
   const roles = p.roles.length || (d.access && d.access.grants.some((g) => namesPerson(g.subject, p)));
-  const b = h("button", { class: "btn" + (out ? "" : " btn-secondary"), type: "button", id: "suspend" }, out ? "Restore" : "Suspend");
-  const ask = (text, ...more) => h("div", { class: "change-what" }, h("p", {}, h("b", {}, text + " ", h("span", { class: "mono any" }, p.person), "?")), more.map((x) => h("p", {}, x)));
-  const cancelled = () => { if (adminState().held) redrawAdmin(); };
-  b.addEventListener("click", async () => {
+  const b = h("button", { class: "btn aside" + (out ? "" : " btn-secondary"), type: "button", id: "suspend", "aria-expanded": "false", "aria-controls": "suspend-box" }, out ? "Restore" : "Suspend");
+  const whom = h("span", { class: "mono any" }, p.person);
+  const restore = () => decide({ box, button: b, title: ["Restore ", whom, "?"], yes: "Restore", no: "Keep suspended",
+    left: h("p", {}, roles ? "They can log in again, with the roles below." : "They can log in again. They have no role, so they'd see nothing yet."),
+    run: () => save({ button: b, key: "person", heading, call: ["POST", path + "/restore", {}], done: () => {
+      if (forgotten) location.hash = adminHash({ tab: "people" });  // only the suspension kept them in the list
+      return p.person + " is restored";
+    } }) });
+  const suspend = async () => {
+    const would = await askFirst({ button: b, key: "person", heading, call: () => api("POST", path + "/suspend", { dry_run: true }) });
+    if (!would) return;
+    const { tokens, paused_tokens: paused, expired_tokens: expired } = would, every = tokens.length + paused.length + expired.length;
+    const why = h("input", { class: "input", id: "suspend-why", maxlength: 500, autocomplete: "off", "aria-describedby": "suspend-why-hint" });
+    const all = tick("suspend-tokens", "1", h("b", {}, "Also revoke " + (every === 1 ? "this token" : "all " + every + " tokens")),
+      h("span", { class: "small muted" }, [expired.length ? expired.length + " of them " + (expired.length === 1 ? "has" : "have") + " expired already. " : "",
+        paused.length ? "Otherwise the personal " + (paused.length === 1 ? "one works" : "ones work") + " again once " + (me ? "you're" : "they're") + " restored. " : "", "This can't be undone."].join("")));
+    decide({ box, button: b, yes: "Suspend", no: "Don't suspend",
+      title: me ? "Suspend yourself?" : ["Suspend ", whom, "?"],
+      left: [h("p", {}, me ? "You'd be logged out everywhere at once, and only another admin could restore you. Your roles are kept."
+        : "They're logged out everywhere at once and can't log in until someone restores them. Their roles are kept."),
+      h("label", { class: "field" }, "Reason (optional)", why), h("p", { class: "small muted", id: "suspend-why-hint" }, "Admins see it here and in the audit log.")],
+      right: tokens.length || paused.length ? [tokenNames(me ? "Tokens you made that keep working" : "Tokens they made that keep working", tokens),
+        tokenNames(me ? "Your personal tokens, which stop until you're restored" : "Their personal tokens, which stop until they're restored", paused), all.row] : null,
+      run: () => {
+        const reason = why.value.trim();
+        save({ button: b, key: "person", heading, call: ["POST", path + "/suspend", { ...(reason ? { reason } : {}), ...(all.box.checked ? { revoke_tokens: true } : {}) }],
+          done: (r) => {
+            const gone = (r && r.tokens_revoked) || [], old = gone.filter(isPast).length;
+            return [p.person + " is suspended", r && r.sessions_ended ? plural(r.sessions_ended, "session") + " ended" : null,
+              gone.length ? plural(gone.length, "token") + " revoked" + (old ? ", " + old + " of them expired already" : "") : null].filter(Boolean).join(". ");
+          } });
+      } });
+  };
+  b.addEventListener("click", () => {
     if (isBusy(b)) return;
+    if (box.firstChild) { document.getElementById("decide-no").click(); return; }
     adminState().problem = null;
     document.querySelector(".problem")?.remove();
-    let would = null;
-    if (!out) {
-      would = await askFirst({ button: b, key: "person", focus, call: () => api("POST", path + "/suspend", { dry_run: true }) });
-      if (!would) return;
-    }
-    if (out) confirmInline(cell, ask("Restore", roles ? "They can log in again, with the roles below." : "They can log in again. They have no role, so they'd see nothing yet."), "Restore", false, false,
-      () => save({ button: b, key: "person", focus, calls: [["POST", path + "/restore", {}]], done: () => {
-        if (forgotten) location.hash = adminHash({ tab: "people" });  // only the suspension kept them in the list
-        return p.person + " is restored";
-      } }), "Keep suspended", { cancelled });
-    else {
-      const { tokens, paused_tokens: paused } = would, too = tick("suspend-tokens", "1", h("b", {}, tokens.length ? "Also revoke " + plural(tokens.length + paused.length, "token") : "Also revoke their personal tokens"),
-        h("span", { class: "small muted" }, tokens.length ? "Those above" + (paused.length ? ", and their personal ones" : "") + ". This can't be undone." : "Otherwise they work again once they're restored."));
-      const what = ask("Suspend", (me ? "This is you. You'd be logged out everywhere at once, and only another admin could restore you. Your roles are kept."
-      : "They're logged out everywhere at once and can't log in until someone restores them. Their roles are kept."));
-      if (tokens.length) what.append(...tokenNames("Tokens they made that keep working", tokens));
-      if (paused.length) what.append(h("p", {}, plural(paused.length, "personal token") + " of theirs " + (paused.length === 1 ? "stops" : "stop") + " too, until they're restored."));
-      if (tokens.length || paused.length) what.append(too.row);
-      confirmInline(cell, what, "Suspend", false, true,
-        (why) => save({ button: b, key: "person", focus, calls: [["POST", path + "/suspend", { ...(why ? { reason: why } : {}), ...(too.box.checked ? { revoke_tokens: true } : {}) }]],
-          done: (r) => [p.person + " is suspended", r && r.sessions_ended ? plural(r.sessions_ended, "session") + " ended" : null, r && (r.tokens_revoked || []).length ? plural(r.tokens_revoked.length, "token") + " revoked" : null].filter(Boolean).join(". ") }),
-        "Don't suspend", { why: "why (shown to admins)", cancelled });
-    }
+    if (out) restore(); else suspend();
   });
-  cell.append(b);
-  return cell;
+  return { control: b, box };
 }
 function rolesTable(p, d) {
   const a = adminState(), access = d.access;
@@ -542,20 +638,20 @@ function rolesTable(p, d) {
   const rows = [...has.sort((x, y) => order(x) - order(y)), ...(fold ? none.slice(0, has.length ? 0 : PLACES_SHOWN) : none)].map((key) => {
     const role = p.roles.find((r) => placeOf(r) === key), mine = access ? ownGrants(p, access.grants, key) : [];
     const gone = access && !known.includes(key), own = mine[0] || null, id = key + "-" + p.id;
-    const focus = ["role-" + id, "h-roles"];
+    const focus = ["role-" + id], heading = ["h-roles"];
     const elsewhere = role && role.from.some((f) => !mine.some((g) => g.id === f.grant));
     const control = !access ? null : gone ? (mine.length ? (() => {
       const cell = h("div", { class: "control" }), b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "change-" + id }, "Take away");
-      b.addEventListener("click", () => takeRole({ cell, button: b, key: id, grants: mine, who: p.person, place: key, left: "It gives them nothing now. If config.yaml gets " + placeName(key) + " back, it would again.", focus }));
+      b.addEventListener("click", () => takeRole({ cell, button: b, key: id, grants: mine, who: p.person, place: key, left: "It gives them nothing now. If config.yaml gets " + placeName(key) + " back, it would again.", heading }));
       cell.append(b);
       return cell;
     })() : null) : roleControl({ id, access, label: "Role in " + placeName(key), place: key, value: own && own.role, none: elsewhere ? "None of their own" : "No role",
-      apply: ({ cell, button, role: r, reset }) => giveRole({ cell, button, key: id, subject: p.id, who: p.person, role: r, place: key, seen: mine, focus, reset }),
-      take: ({ cell, button }) => takeRole({ cell, button, key: id, grants: mine, who: p.person, place: key, left: whatsLeft(p, mine, key, access), focus }) });
+      apply: ({ cell, button, role: r, reset }) => giveRole({ cell, button, key: id, subject: p.id, who: p.person, role: r, place: key, seen: mine, from: role ? role.from : [], focus, heading, reset }),
+      take: ({ cell, button }) => takeRole({ cell, button, key: id, grants: mine, who: p.person, place: key, left: whatsLeft(p, mine, key, access), focus, heading }) });
     return h("tr", {},
       h("td", {}, access ? placeLink(key) : h("span", { class: "mono any" }, placeName(key)), h("div", { class: "small muted" }, placeKind(key))),
       h("td", {}, role ? h("b", {}, role.role) : gone ? "nothing" : h("span", { class: "muted" }, admin ? "admin" : "none")),
-      h("td", { class: "small" }, gone ? h("div", {}, "config.yaml no longer has this " + placeKind(key) + ". ", own ? givenBy(own) : null) : role ? [role.from.map((f) => sourceLine(f, access)),
+      h("td", { class: "small" }, gone ? h("div", {}, "config.yaml no longer has this " + placeKind(key) + ". ", own ? givenBy(own) : null) : role ? [role.from.map((f) => sourceLine(f, access, key)),
         mine.filter((g) => !role.from.some((f) => f.grant === g.id)).map((g) => h("div", { class: "muted" }, "Also " + g.role + ", which adds nothing. ", givenBy(g)))] : mine.map((g) => h("div", {}, givenBy(g)))),
       h("td", {}, control, problemNote(id)));
   });
@@ -569,49 +665,68 @@ function adminPart(p, d) {
   const role = p.roles.find((r) => r.role === "admin"), access = d.access, id = "all-" + p.id;
   if (!access && !role) return null;
   const mine = access ? ownGrants(p, access.grants, "all") : [];
-  const cell = h("div", { class: "control" }), focus = ["change-" + id, "h-roles"];
+  const cell = h("div", { class: "control" }), heading = ["h-roles"], me = p.id === (auth.person || {}).id;
   const b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "change-" + id }, mine.length ? "Take away admin" : "Make admin");
   b.addEventListener("click", () => (mine.length
-    ? takeRole({ cell, button: b, key: id, grants: mine, who: p.person, place: "all", focus,
-      left: (p.id === (auth.person || {}).id ? "This is you: you'd lose this page. " : "") + (role && role.from.length > mine.length ? "They stay an admin: config.yaml or a team says so too." : access.grants.some((g) => g.known && placeOf(g) !== "all" && namesPerson(g.subject, p)) ? "They keep the roles above." : "They'd have no role of their own left.") })
-    : giveRole({ cell, button: b, key: id, subject: p.id, who: p.person, role: "admin", place: "all", seen: [], focus })));
+    ? takeRole({ cell, button: b, key: id, grants: mine, who: p.person, me, place: "all", heading,
+      left: role && role.from.length > mine.length ? (me ? "This is you. You stay" : "They stay") + " an admin: config.yaml or a team says so too."
+        : (me ? "This is you: you'd lose this page. You" : "They") + (access.grants.some((g) => g.known && placeOf(g) !== "all" && namesPerson(g.subject, p)) ? " keep the roles above." : "'d have no role of " + (me ? "your" : "their") + " own left.") })
+    : giveRole({ cell, button: b, key: id, subject: p.id, who: p.person, role: "admin", place: "all", seen: [], heading })));
   if (access && (mine.length || !role)) cell.append(b);
   return [h("h3", {}, "Admin role"),
     h("p", {}, role ? "They may do everything, in every project and lab, and manage everyone's access." : "An admin may do everything, in every project and lab, and manage everyone's access."),
-    role ? h("div", { class: "small sources" }, role.from.map((f) => sourceLine(f, access))) : null, cell, problemNote(id)];
+    role ? h("div", { class: "small sources" }, role.from.map((f) => sourceLine(f, access, "all"))) : null, cell, problemNote(id)];
 }
 
 // ------------------------------------------------------------------ projects and labs
 const reach = (d, key) => d.people.people.filter((p) => stateOf(p) === "active" && hasRole(p, key, key === "all" ? "admin" : null));
-function placesView(d) {
-  const { access } = d;
-  if (!access.all) return yourProjects(access);
+function placeFilters(at) {
+  const q = h("input", { class: "input", id: "places-q", type: "search", value: at.q, placeholder: "Project or lab", autocomplete: "off", spellcheck: "false" });
+  q.addEventListener("input", () => { history.replaceState(null, "", adminHash({ ...adminAddress(), q: q.value })); redrawAdmin(); });
+  return h("div", { class: "filterbar", role: "search", "aria-label": "Find a project or lab" }, h("label", { class: "field q" }, "Search", q),
+    h("p", { id: "places-shown", class: "shown small", role: "status" }));
+}
+function drawPlaceFilters(at, shown, all) {
+  const note = document.getElementById("places-shown"), text = shown + " of " + all;
+  if (!note) return;
+  if (!at.q.trim()) fill(note);
+  else if (note.firstChild?.textContent !== text) fill(note, h("span", {}, text), h("button", { type: "button", class: "linkish", id: "places-clear", onclick: () => { location.hash = adminHash({ tab: "access" }); } }, "Show all"));
+}
+function placesView(d, at) {
+  const { access } = d, words = at.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const match = (name) => words.every((w) => name.toLowerCase().includes(w));
+  const projects = access.projects.filter((x) => match(x.id)), labs = access.labs.filter((x) => match(x.id));
+  if (!access.all) { drawPlaceFilters(at, projects.length, access.projects.length); return yourProjects(access, projects); }
   if (!d.people) return adminProblem(adminState().error.people, ADMIN_TABS.people.off);
-  const at = (key) => access.grants.filter((g) => placeOf(g) === key);
-  const teams = (key) => at(key).filter((g) => isTeam(g.subject)).length || "none";
+  const given = (key) => access.grants.filter((g) => placeOf(g) === key);
+  const teams = (key) => given(key).filter((g) => isTeam(g.subject)).length || "none";
   const row = (key, ...cells) => h("tr", {}, h("td", {}, placeLink(key, { id: "place-" + key })), h("td", {}, plural(reach(d, key).length, "person", "people")), h("td", {}, teams(key)), cells);
-  const gone = [...new Set(access.grants.filter((g) => !g.known).map(placeOf))];
+  const lost = [...new Set(access.grants.filter((g) => !g.known).map(placeOf))], gone = lost.filter((key) => match(placeName(key)));
+  const admins = match("admins"), all = !words.length, shown = projects.length + labs.length + gone.length + (admins ? 1 : 0);
+  drawPlaceFilters(at, shown, access.projects.length + access.labs.length + lost.length + 1);
+  if (!shown) return h("p", { class: "empty" }, "No project or lab matches.");
+  // while searching, a table with no match isn't there
   return h("div", { class: "places" },
-    h("h2", {}, "Projects"),
+    admins ? [h("h2", {}, "Admins"),
+      stacked(table(["Role", "Who has it", "Teams"], [row("all")], ""))] : null,
+    all || projects.length ? [h("h2", {}, "Projects"),
     stacked(table(["Project", "Who has access|People who have logged in, admins included.", "Teams", "Everyone can view|Everyone who can log in, without a role of their own."],
-      access.projects.map((x) => row("project:" + x.id, h("td", {}, at("project:" + x.id).some((g) => g.subject === "*") ? h("b", {}, "yes") : "no"))), "config.yaml has no projects yet. Add one under repos:.")),
-    h("h2", {}, "Labs"),
+      projects.map((x) => row("project:" + x.id, h("td", {}, given("project:" + x.id).some((g) => g.subject === "*") ? h("b", {}, "yes") : "no"))), "config.yaml has no projects yet. Add one under repos:."))] : null,
+    all || labs.length ? [h("h2", {}, "Labs"),
     stacked(table(["Lab", "Who runs it|Its lab-admins, and the admins.", "Teams", "Projects that may use it"],
-      access.labs.map((x) => row("lab:" + x.id, h("td", { class: "any" }, labProjects(x)))), "config.yaml lists no labs. A lab that isn't listed is open to every project.")),
-    h("h2", {}, "Admins"),
-    stacked(table(["Role", "Who has it", "Teams"], [row("all")], "")),
+      labs.map((x) => row("lab:" + x.id, h("td", { class: "any" }, labProjects(x)))), "config.yaml lists no labs. A lab that isn't listed is open to every project."))] : null,
     gone.length ? [h("h2", {}, "No longer in the config"),
       h("p", { class: "muted" }, "Roles in projects and labs that config.yaml doesn't have now. They give nothing, unless the name comes back."),
-      stacked(table(["Project or lab", "Roles given"], gone.map((key) => h("tr", {}, h("td", {}, placeLink(key, { id: "place-" + key }), h("div", { class: "small muted" }, placeKind(key))), h("td", {}, at(key).length))), ""))] : null);
+      stacked(table(["Project or lab", "Roles given"], gone.map((key) => h("tr", {}, h("td", {}, placeLink(key, { id: "place-" + key }), h("div", { class: "small muted" }, placeKind(key))), h("td", {}, given(key).length))), ""))] : null);
 }
 // A maintainer's: the projects they maintain, and what the roles given there say
-function yourProjects(access) {
+function yourProjects(access, projects) {
   const at = (x) => access.grants.filter((g) => g.project === x.id && g.subject !== "*");
   const star = (x) => access.grants.some((g) => g.project === x.id && g.subject === "*");
   return h("div", { class: "places" }, h("h2", {}, "Projects you maintain"),
     stacked(table(["Project", "Roles given|To people and teams. Admins have access as well.", "Teams", "Everyone can view|Everyone who can log in, without a role of their own."],
-      access.projects.map((x) => h("tr", {}, h("td", {}, placeLink("project:" + x.id, { id: "place-project:" + x.id })), h("td", {}, at(x).length || "none"),
-        h("td", {}, at(x).filter((g) => isTeam(g.subject)).length || "none"), h("td", {}, star(x) ? h("b", {}, "yes") : "no"))), "You don't maintain any project now.")));
+      projects.map((x) => h("tr", {}, h("td", {}, placeLink("project:" + x.id, { id: "place-project:" + x.id })), h("td", {}, at(x).length || "none"),
+        h("td", {}, at(x).filter((g) => isTeam(g.subject)).length || "none"), h("td", {}, star(x) ? h("b", {}, "yes") : "no"))), access.projects.length ? "No project matches." : "You don't maintain any project now.")));
 }
 const labProjects = (x) => (Array.isArray(x.projects) ? x.projects.join(", ") || "none" : "every project");
 function placeView(d, at) {
@@ -650,11 +765,10 @@ function grantRow(g, d, key, known) {
   const people = peopleOf(d), p = personOf(g.subject, people), team = isTeam(g.subject), who = p ? p.person : g.label || g.subject;
   const seen = team ? people.filter((x) => x.roles.some((r) => r.from.some((f) => f.grant === g.id))).length : 0;
   const note = team ? (seen ? plural(seen, "person", "people") + " so far" : "A team") : p ? [p.name, stateOf(p) === "active" ? null : stateWords(p)].filter(Boolean).join(" · ") : d.people ? "Hasn't logged in yet" : null;
-  const focus = ["role-" + g.id, "h-who"];
   return h("tr", {}, h("td", {}, p ? personLink(p.id, who) : team ? teamLink(g.subject, d.access) : h("span", { class: "mono any" }, who), note ? h("div", { class: "small muted any" }, note) : null),
     h("td", {}, known && g.changeable && placeKind(key) === "project" ? roleControl({ id: g.id, access: d.access, label: "Role of " + who, place: key, value: g.role, none: null,
-      apply: ({ cell, button, role, reset }) => giveRole({ cell, button, key: g.id + " role", subject: p ? p.id : g.subject, who, role, place: key, seen: p ? ownGrants(p, d.access.grants, key) : [g], focus: ["h-who"], reset }) }) : g.role, problemNote(g.id + " role")),
-    h("td", { class: "small" }, givenBy(g)), g.changeable ? removeCell(g, d, who, focus.slice(1)) : h("td", { class: "actions small muted" }, "Only an admin can change it"));
+      apply: ({ cell, button, role, reset }) => giveRole({ cell, button, key: g.id + " role", subject: p ? p.id : g.subject, who, role, place: key, seen: p ? ownGrants(p, d.access.grants, key) : [g], focus: (r) => ["role-" + r.id], heading: ["h-who"], reset }) }) : g.role, problemNote(g.id + " role")),
+    h("td", { class: "small" }, givenBy(g)), g.changeable ? removeCell(g, d, who, ["h-who"]) : h("td", { class: "actions small muted" }, "Only an admin can change it"));
 }
 // Give a person or a team a role here
 function addForm(d, key) {

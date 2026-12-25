@@ -55,12 +55,12 @@ const ADMIN_TABS = {
     needs: () => ["people", "access"], also: (at) => (at.person ? ["sessions", "tokens", "events", "changes"] : []),
     filters: (at) => (at.person ? null : peopleFilters(at)), view: (d, at) => (at.person ? personView(d, at) : peopleView(d, at)),
     off: "This coordinator doesn't list people." },
-  access: { label: "Projects and labs", may: givesRoles, keep: [],
-    needs: () => ["access", ...(may("sessions.manage", {}) ? ["people"] : [])], view: (d, at) => (at.in ? placeView(d, at) : placesView(d)),
+  access: { label: "Projects and labs", may: givesRoles, keep: ["q"], filters: (at) => (at.in ? null : placeFilters(at)),
+    needs: () => ["access", ...(may("sessions.manage", {}) ? ["people"] : [])], view: (d, at) => (at.in ? placeView(d, at) : placesView(d, at)),
     off: "This coordinator doesn't manage access." },
   invites: { label: "Invitations", may: givesRoles, keep: [],
     needs: () => ["invites", "access"], view: (d, at) => invitesView(d, at), off: "This coordinator doesn't make invitations." },
-  tokens: { label: "Tokens", may: () => may("tokens.manage", {}), keep: ["q", "exp", "by"],
+  tokens: { label: "Tokens", may: () => may("tokens.manage", {}), keep: ["q", "exp", "by", "in"],
     needs: () => ["tokens", ...(LOGIN ? ["access"] : [])], filters: (at) => tokenFilters(at), view: (d, at) => tokensView(d, at),
     off: "This coordinator doesn't manage tokens here. Use hil token on it." },
   sessions: { label: "Sessions", may: () => !!LOGIN && may("sessions.manage", {}), keep: [],
@@ -95,9 +95,9 @@ function adminAddress() {
   return { tab: tabs.includes(p.get("tab")) ? p.get("tab") : tabs[0] || null,
     since: pick("since", SINCE, "7d"), kind: pick("kind", ABOUT, ""), outcome: pick("outcome", OUTCOMES, ""), actor: text("actor"),
     person: text("person"), q: p.get("q") || "", in: text("in"), role: pick("role", ROLE_FILTER, ""), state: pick("state", STATE_FILTER, ""),
-    exp: pick("exp", EXPIRY_FILTER, ""), by: text("by"), new: p.get("new") ? "1" : "" };
+    exp: pick("exp", EXPIRY_FILTER, ""), by: text("by"), new: p.get("new") ? "1" : "", from: text("from") };
 }
-const TAB_KEYS = { people: ["person", "q", "in", "role", "state"], access: ["in"], invites: ["in"], tokens: ["q", "exp", "by", "new"], mine: ["q", "exp", "new"], audit: ["since", "kind", "outcome", "actor"] };
+const TAB_KEYS = { people: ["person", "q", "in", "role", "state"], access: ["in", "q"], invites: ["in"], tokens: ["q", "in", "exp", "by", "new", "from"], mine: ["q", "exp", "new", "from"], audit: ["since", "kind", "outcome", "actor"] };
 function adminHash(at) {
   const p = new URLSearchParams({ tab: at.tab });
   for (const k of TAB_KEYS[at.tab] || []) if (k === "since" ? at.since !== undefined && at.since !== "7d" : at[k]) p.set(k, at[k]);
@@ -139,19 +139,25 @@ function askFor(at) {
 const exactly = (when) => (when ? new Date(when).toLocaleString("sv-SE") : "");  // 2026-12-23 14:05:09, local
 function adminProblem(e, off) {
   if (e.stale) return h("div", { class: "panel", role: "alert" }, h("p", {}, "This needs a recent login, and yours is older."), h("a", { class: "btn", href: loginAgain() }, "Log in again"));
+  if (e.code === "access_unreadable") return unreadable();
   return h("p", { class: "empty" }, e.status === 404 ? off : e.message);
 }
 
 // ------------------------------------------------------------------ sessions
 // person: only theirs, on their own page
 function sessionsView(data, person) {
-  const rows = data.filter((s) => !person || s.person_id === person).map((s) => {
+  const [rows, more] = firstRows("sessions", data.filter((s) => !person || s.person_id === person), (s) => {
     const own = s.id === auth.session;
     const cell = h("td", { class: "actions" });
     const b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "end-" + s.id, title: "It stops working on its next request." }, "End session");
-    b.addEventListener("click", () => confirmInline(cell, own ? "End your own session? You'll be logged out here." : "End this session of " + s.person + "?", "End session", false, false,
+    const end = async () => {
+      const a = adminState(), next = [b.id, ...besideRow(b), "h-sessions"];
+      await act(b, "DELETE", "/auth/sessions/" + encodeURIComponent(s.id), undefined, () => "Ended a session of " + s.person);
+      a.focus = next;
       // read again whatever the answer: a session can end and only its audit event fail
-      () => act(b, "DELETE", "/auth/sessions/" + encodeURIComponent(s.id), undefined, () => "Ended a session of " + s.person).then(() => loadAdmin(["sessions", "people"].filter((n) => adminState().asked[n]))), "Keep it"));
+      await loadAdmin(["sessions", "people"].filter((n) => a.asked[n]));
+    };
+    b.addEventListener("click", () => confirmInline(cell, own ? "End your own session? You'll be logged out here." : "End this session of " + s.person + "?", "End session", false, false, end, "Keep it"));
     cell.append(b);
     return h("tr", {},
       person ? null : h("td", {}, personLink(s.person_id, s.person), own ? h("span", { class: "small muted" }, " this session") : null),
@@ -160,9 +166,9 @@ function sessionsView(data, person) {
       h("td", { class: "small", title: exactly(s.authenticated_at) }, ago(s.authenticated_at)),
       h("td", { class: "small", title: exactly(s.last_seen_at) }, ago(s.last_seen_at)),
       h("td", { class: "small" }, exactly(s.expires_at)), cell);
-  });
+  }, (s) => "end-" + s.id);
   const head = ["Client", "Address", "Logged in", "Last seen", "Ends", ""];
-  return [stacked(table(person ? head : ["Person", ...head], rows, person ? "Not logged in anywhere." : "Nobody is logged in."))];
+  return [stacked(table(person ? head : ["Person", ...head], rows, person ? "Not logged in anywhere." : "Nobody is logged in.")), more];
 }
 
 // ------------------------------------------------------------------ the audit log
@@ -230,10 +236,17 @@ function focusOn(ids) {
   for (const id of ids) {
     const el = id && document.getElementById(id);
     if (!el || el.disabled || el.closest("[hidden]")) continue;
-    if (document.activeElement !== el) el.focus();
+    if (document.activeElement !== el) el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest" });  // moves nothing if it's in sight
     return true;
   }
   return false;
+}
+// Typed, picked or ticked since it was drawn
+function isDraft(el) {
+  if (el.type === "checkbox") return el.checked !== el.defaultChecked;
+  if (el.options) return el.selectedIndex !== Math.max(0, [...el.options].findIndex((o) => o.defaultSelected));
+  return el.value !== el.defaultValue;
 }
 function renderAdmin(changed) {
   const tabs = adminTabs(), at = adminAddress(), tab = at.tab, t = ADMIN_TABS[tab];
@@ -255,8 +268,6 @@ function renderAdmin(changed) {
     const next = adminShell(tab, tabs, at);
     next.dataset.key = key;
     fill(view(), next);
-    const nav = next.querySelector(".tabs"), here = nav && nav.querySelector("[aria-current]");
-    if (here) nav.scrollLeft += Math.max(0, here.getBoundingClientRect().right - nav.getBoundingClientRect().right);  // on a phone the open tab may be past the edge
   }
   const out = document.getElementById("admin-body");
   if (!tab) {
@@ -266,23 +277,27 @@ function renderAdmin(changed) {
   if (auth.ready) askFor(at);
   const needs = t.needs(at), error = a.error[needs[0]];
   const waiting = needs.some((n) => !a.data[n] && !a.error[n]);
-  const old = [...out.querySelectorAll("[data-draft]")].map((el) => [el.id, el.type === "checkbox" ? el.checked : el.value]);  // typed or picked, not saved
+  const y = window.scrollY, dropped = a.dropped || new Set();  // what was just saved
+  const old = [...out.querySelectorAll("[data-draft]")].filter((el) => isDraft(el) && !dropped.has(el.id)).map((el) => [el.id, el.type === "checkbox" ? el.checked : el.value]);  // typed or picked, not saved
   // a secret shown once is drawn whatever happens to the rest
   fill(out, madeView(at), error ? adminProblem(error, t.off) : waiting ? h("p", { class: "empty", role: "status" }, "Loading…") : t.view(a.data, at));
   for (const [id, value] of old) {
     const el = document.getElementById(id);
     const what = el && el.type === "checkbox" ? "checked" : "value";
-    if (el && !a.saved && el[what] !== value) { el[what] = value; el.dispatchEvent(new Event("change", { bubbles: true })); }
+    if (el && el[what] !== value) { el[what] = value; el.dispatchEvent(new Event("change", { bubbles: true })); }
   }
   const title = document.querySelector("#admin-body h2.page-name");
   document.title = (title ? title.textContent + " · " : "") + (MINE ? "Your tokens" : "Admin") + " · HIL Lab";
   if (waiting) return;
-  a.saved = false;
+  a.dropped = null;
   if (a.moved) {  // a link was followed: the place they came from, or the top of the new page
-    const back = a.moved.from;
-    a.moved = null;
-    if (!focusOn([back, focus])) { window.scrollTo(0, 0); focusOn([title && title.id, "admin-title"]); }
-  } else if (a.focus) { focusOn([focus && focus.startsWith("made-") ? focus : null, ...a.focus, "admin-title"]); a.focus = null; }
+    const land = a.land && a.land.at === location.hash ? a.land.ids : [], back = a.moved.from;
+    a.moved = a.land = null;
+    if (!focusOn([...land, back, focus])) { window.scrollTo(0, 0); focusOn([title && title.id, "admin-title"]); }
+    return;
+  }
+  if (window.scrollY !== y) window.scrollTo(0, y);  // the page was shorter for a moment
+  if (a.focus) { focusOn([focus && focus.startsWith("made-") ? focus : null, ...a.focus, "admin-title"]); a.focus = null; }
   else if (focus) focusOn([focus]);
 }
 let adminWas = null;  // the address before this one
@@ -292,7 +307,7 @@ window.addEventListener("hashchange", () => {
   const a = adminState();
   a.asked = {};  // opening a tab reads it again
   a.problem = null;
-  a.moved = { from: !was || was.tab !== at.tab ? null : was.person && !at.person ? "who-" + was.person : was.new && !at.new ? "token-new" : was.in && !at.in ? "place-" + was.in : null };
+  a.moved = { from: !was || was.tab !== at.tab ? null : was.person && !at.person ? "who-" + was.person : was.new && !at.new ? (was.from ? "replace-" + was.from : "token-new") : was.tab === "access" && was.in && !at.in ? "place-" + was.in : null };
   redrawAdmin();
 });
 

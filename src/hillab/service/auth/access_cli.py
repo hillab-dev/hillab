@@ -624,9 +624,9 @@ def suspend(
     try:
         if revoke_tokens and not dry_run:
             gone = store.revoke_made_by(pid)
-        left, paused = store.made_by(pid)
+        left, paused, expired = store.made_by(pid)
     except (OSError, ValueError):
-        left, paused, unreadable = [], [], True
+        left, paused, expired, unreadable = [], [], [], True
     if gone:
         typer.echo("Revoked the tokens they made:")
     elif left:
@@ -643,6 +643,8 @@ def suspend(
     if paused:
         does = "would be revoked too" if revoke_tokens else "work again if you restore them"
         typer.echo(f"Their {len(paused)} personal token(s) {does}.")
+    if expired and dry_run and revoke_tokens:
+        typer.echo(f"{len(expired)} of their tokens have expired already, and would go too.")
     if already is None and label is None:
         typer.echo("This home has no record of that id logging in: check that it's the right one.")
     if not dry_run:

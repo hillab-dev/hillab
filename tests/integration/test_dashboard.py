@@ -320,7 +320,8 @@ def test_every_change_of_access_is_confirmed_first():
     calls = [m.start() for m in re.finditer(r"\bsave\(\{", script)]
     assert len(calls) == 5  # its definition, then: give, take, restore, suspend
     for at in calls[1:]:
-        assert "confirmInline(" in script[max(0, at - 700) : at]
+        before = script[max(0, at - 700) : at]
+        assert "confirmInline(" in before or "run: () =>" in before  # decide()'s panel
     # what's asked before the confirmation changes nothing
     asked = re.findall(r'api\("(?:POST|DELETE)", .*', script)
     assert len(asked) == 3
@@ -328,6 +329,24 @@ def test_every_change_of_access_is_confirmed_first():
         assert "dry_run" in call or "/access/preview" in call, call
     # and a global admin takes a word typed
     assert 'word: all ? "admin" : null' in script
+
+
+def test_a_link_in_a_confirmation_leads_somewhere():
+    """render() leaves a confirmation alone, but the Admin page's address may have changed."""
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    [guard] = [x for x in app.splitlines() if 'active.closest(".confirming")' in x]
+    assert '!changed.has("admin")' in guard
+    admin = (STATIC / "admin.js").read_text(encoding="utf-8")
+    assert "if (!rebuilt && document.querySelector" in admin  # and there it's left alone
+
+
+def test_taking_a_persons_roles_away_is_one_request_judged_as_one():
+    """Two grants of one person: a request each would answer for a state between the two."""
+    script = (STATIC / "access.js").read_text(encoding="utf-8")
+    take = script[script.index("async function takeRole(") :]
+    take = take[: take.index("\n}")]
+    assert '"also=" + id' in take and "for (" not in take
+    assert 'if (place === "all" || team) {' in take  # however many grants there are
 
 
 def test_a_token_shown_once_isnt_lost_and_isnt_kept():
@@ -358,7 +377,8 @@ def test_the_token_form_knows_every_scope_and_the_limits_of_the_api():
     assert set(re.findall(r'\["([a-z]+)",', personal)) == PERSONAL_SCOPES
     assert 'v !== "never" || !own' in script  # a personal one always expires
     assert f"SOON_MS = {EXPIRES_SOON.days} * 864e5" in script
-    assert 'selected: v === "90"' in script  # an expiry unless they choose never
+    # an expiry unless they choose never: 90 days, or as long as the token it replaces
+    assert "Math.min((old && lastedDays(old)) || 90, most)" in script
     invites = (STATIC / "invites.js").read_text(encoding="utf-8")
     assert f"const INVITE_DAYS = {INVITE_DAYS}, NOTE_MAX = {NOTE_MAX};" in invites
 

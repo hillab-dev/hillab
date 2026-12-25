@@ -37,7 +37,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from pydantic import BaseModel, Field
 
@@ -111,6 +111,14 @@ class TokenEntry(BaseModel):
     def brief(self) -> dict[str, Any]:
         """Enough to recognize it by, in a list of tokens to revoke."""
         return self.model_dump(include={"id", "name", "last_used_at", "expires_at"})
+
+
+class MadeBy(NamedTuple):
+    """The tokens one person made, themselves or with a token they made."""
+
+    left: list[TokenEntry]  # work whatever becomes of the person
+    paused: list[TokenEntry]  # their personal ones: work only while they may log in
+    expired: list[TokenEntry]  # of either kind
 
 
 class TokenFile(BaseModel):
@@ -220,16 +228,14 @@ class TokenRegistry:
             _drop(data, gone)
         return gone
 
-    def made_by(self, person_id: str) -> tuple[list[TokenEntry], list[TokenEntry]]:
-        """The tokens this person made, themselves or with a token they made: those that work
-        whatever becomes of the person, and their personal ones, which work only while they may
-        log in. Not the expired ones. Under the lock: one being made now is in it, or isn't made
-        (its maker is checked again there)."""
+    def made_by(self, person_id: str) -> MadeBy:
+        """The tokens this person made: all that ``revoke_made_by`` would remove. Under the lock:
+        one being made now is in it, or isn't made (its maker is checked again there)."""
         with self._change() as data:
             return _made_by(data.tokens, person_id)
 
     def revoke_made_by(self, person_id: str) -> list[TokenEntry]:
-        """Remove what ``made_by`` lists, and the person's expired tokens too."""
+        """Remove what ``made_by`` lists, the expired ones too."""
         with self._change() as data:
             gone = _with_made(data.tokens, _makers(data.tokens, person_id))
             _drop(data, gone)
@@ -301,9 +307,11 @@ def _makers(tokens: list[TokenEntry], person_id: str) -> list[TokenEntry]:
     return [t for t in tokens if t.created_by is not None and t.created_by.id == person_id]
 
 
-def _made_by(tokens: list[TokenEntry], person_id: str) -> tuple[list[TokenEntry], list[TokenEntry]]:
-    live = [t for t in _with_made(tokens, _makers(tokens, person_id)) if not t.expired()]
-    return [t for t in live if t.owner is None], [t for t in live if t.owner is not None]
+def _made_by(tokens: list[TokenEntry], person_id: str) -> MadeBy:
+    out = MadeBy([], [], [])
+    for t in _with_made(tokens, _makers(tokens, person_id)):
+        (out.expired if t.expired() else out.left if t.owner is None else out.paused).append(t)
+    return out
 
 
 def _drop(data: TokenFile, gone: list[TokenEntry]) -> None:

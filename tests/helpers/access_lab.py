@@ -25,7 +25,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from hillab.api.tokens import CreatedBy, TokenEntry, TokenRegistry
@@ -42,6 +42,8 @@ from hillab.service.auth.access import (
     Grant,
     Invite,
     Suspension,
+    admins_there,
+    check_admin_left,
     take_grant,
 )
 
@@ -225,6 +227,9 @@ class AccessLab:
         add(10, "laptop", ["read", "submit"], me, left=9, used=0.1, **mine)
         add(11, "notebook", ["read"], me, left=70, projects=["firmware"], **mine)
         add(12, "old-script", ["read"], me, left=-3, used=5, **mine)
+        # expired, but one it made still works: revoking the first takes the second
+        add(14, "old-provisioning", ["admin"], gone, left=-8, used=9)
+        add(15, "bench-gateway", ["agent"], "token:tok_example_014", left=60, used=0.1)
         his = {"owner": CreatedBy(name="github:bo", id=bo)}
         add(13, "bos-notebook", ["read", "submit"], bo, left=40, used=3, **his)
 
@@ -309,6 +314,13 @@ class AccessLab:
                 | {"from": [source(g) for g in here if g.role == top]}
             )
         return out
+
+    def role_in(self, p: dict[str, Any], data: AccessData, g: Grant) -> str | None:
+        """Someone's role where ``g`` is, by ``data``. An admin's is admin everywhere."""
+        for r in self.roles(p, data):
+            if r["role"] == "admin" or (r["project"], r["lab"]) == (g.project, g.lab):
+                return r["role"]
+        return None
 
     def people_json(self) -> dict[str, Any]:
         data = self.file.read()
@@ -580,10 +592,13 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
         may = dict.fromkeys(
             ("access.manage", "sessions.manage", "tokens.manage", "audit.read", "submit"), admin
         )
+        may["rerun"] = may["station.operate"] = admin
         every = None if lab.is_admin() else [r["project"] for r in roles if r["project"]]
         may["tokens.own"] = {"any": True, "projects": every, "labs": None if every is None else []}
         kept = None if lab.is_admin() else lab.maintained()
         may["access.project"] = {"any": kept is None or bool(kept), "projects": kept, "labs": None}
+        if any(r["role"] in ("developer", "maintainer") for r in roles):
+            may["submit"] = may["rerun"] = {"any": True, "projects": every, "labs": None}
         if kept:
             may["audit.read"] = may["access.project"]
         return {
@@ -670,17 +685,30 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
         return new.model_dump()
 
     @api.delete("/access/grants/{ident}")
-    def take(ident: str, dry_run: bool = False) -> Any:
+    def take(ident: str, also: list[str] = Query([]), dry_run: bool = False) -> Any:  # noqa: B008
         manage("access.project")
-        at = lab.file.read().grant(ident)
-        if at is not None and not lab.may_give(at.role, at.project):
-            raise forbidden(f"there's no grant {ident} that github:alice may take away")
-        made = lab.tokens.made_by(at.subject)[0] if at is not None and at.role == "admin" else []
-        more = {"ok": True, "tokens": [t.brief() for t in made]}
+        now, ids = lab.file.read(), [ident, *also]
+        for at in filter(None, map(now.grant, ids)):
+            if not lab.may_give(at.role, at.project):
+                raise forbidden(f"there's no grant {at.id} that github:alice may take away")
+        then = now.model_copy(update={"grants": list(now.grants)})
+        taken = [take_grant(then, x) for x in ids]
+        g = taken[0]
+        changed, tokens = [], []
+        for p in lab.people.values():
+            was, left = (lab.role_in(p, data, g) for data in (now, then))
+            if was != left:
+                changed.append({"id": p["id"], "person": p["person"], "was": was, "now": left})
+                tokens += lab.tokens.made_by(p["id"]).left if was == "admin" else []
+        more: dict[str, Any] = {"ok": True, "tokens": [t.brief() for t in tokens]}
         if dry_run:
-            return more
+            if not lab.config_admins:
+                check_admin_left(admins_there(now, None), then, None)
+            team = ":@" in g.subject and lab.is_admin()
+            return more | {"people": changed if team else [] if lab.is_admin() else None}
         with lab.file.change(config_admins=bool(lab.config_admins)) as data:
-            g = take_grant(data, ident)
+            for x in ids:
+                take_grant(data, x)
         lab.event(lab.me, "access.removed", {"kind": "person", "id": g.subject}, role=g.role)
         same = [x for x in lab.file.read().grants if x.place == g.place and lab.names(x, g.subject)]
         more["still"] = [f"They're still {x.role} there, given to {x.subject}." for x in same]
@@ -802,9 +830,15 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
             raise AccessError("no_person", f"nobody with the id {person} has logged in")
         if any(lab.matches(p, s) for s in lab.config_admins):
             raise AccessError("config_admin", f"{p['person']} is an admin in config.yaml")
-        left, paused = lab.tokens.made_by(p["id"])
+        left, paused, expired = lab.tokens.made_by(p["id"])
         more = {"tokens": [t.brief() for t in left], "paused_tokens": [t.brief() for t in paused]}
+        more["expired_tokens"] = [t.brief() for t in expired]
         if body.get("dry_run"):
+            if not lab.config_admins:
+                now = lab.file.read()
+                then = now.model_copy(update={"suspended": [*now.suspended]})
+                then.suspended.append(Suspension(person_id=p["id"], label="x", by="x", by_id="x"))
+                check_admin_left(admins_there(now, None), then, None)
             return {"sessions_ended": p["sessions"], "tokens_revoked": [], "dry_run": True} | more
         with lab.file.change(config_admins=bool(lab.config_admins)) as data:
             data.suspended[:] = [s for s in data.suspended if s.person_id != p["id"]]
@@ -863,6 +897,9 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
             elif what == "byname":  # Bo named by login too, from a file: two grants, one person
                 g = {"role": "viewer", "project": "bootloader", "via": "import"}
                 data.grants.append(Grant(subject="github:bo", **g, **zoe))  # type: ignore[arg-type]
+            elif what == "twice":  # Bo an admin twice over, by login and by id
+                g = {"role": "admin", **zoe}
+                data.grants += [Grant(subject="github:bo", **g), Grant(subject="github:id/2", **g)]  # type: ignore[arg-type]
             elif what == "noconfig":  # no admin in config: the last one can't go
                 lab.config_admins = []
                 lab.put(data, Grant(subject=lab.me, label="github:alice", role="admin", **zoe))
