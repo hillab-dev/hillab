@@ -25,11 +25,11 @@ Log in in one of two ways:
 **Log out**, in the user menu at the far right, ends your login session on the coordinator. It
 doesn't log you out of GitHub or your identity provider. With a token it's **Forget token**.
 
-The dashboard shows only what your credential may read and offers only the actions it may take.
-It asks `GET /me` to find out. A `read` token sees the lab and runs, `lab` adds the station
-actions, approving, publishing a lab-blocked run and running a job again, and `submit` adds
-cancelling runs. A token restricted to some labs or projects sees and
-acts on those only.
+What you can see and do depends on your role, or on the token's scopes. The dashboard asks
+`GET /me` to find out, and offers only what you may do. A `read` token sees the lab and runs, `lab`
+adds the station actions, approving, publishing a lab-blocked run and running a job again, and
+`submit` adds cancelling runs. A token restricted to some labs or projects sees and acts on those
+only.
 
 If you can log in but nobody has given you a role, every page says "You don't have access yet",
 with your login and a link to send to an admin. The link opens your entry on their Admin page.
