@@ -443,6 +443,17 @@ def start_refusal(config: Config) -> str | None:
     )
 
 
+def is_unstable_login(text: str, config: Config) -> bool:
+    """Is it a login at a provider that lets people change theirs? ``subject_problem`` refuses
+    it; ``/access`` gives that refusal a code of its own."""
+    try:
+        s = parse_subject(text)
+    except ValueError:
+        return False
+    providers = config.auth.providers if config.auth is not None else []
+    return s.kind == "login" and s.provider in _unstable_logins(providers)
+
+
 def subject_problem(text: str, config: Config, *, star_ok: bool) -> str | None:
     """What's wrong with a subject, in config or a new grant (None: nothing). ``star_ok``: it's
     for a viewer, who may be ``"*"``."""
@@ -456,7 +467,7 @@ def subject_problem(text: str, config: Config, *, star_ok: bool) -> str | None:
     if s.provider not in {p.name for p in providers}:
         known = ", ".join(sorted(p.name for p in providers)) or "none"
         return f"{text!r} names provider {s.provider!r}, not one of auth.providers ({known})"
-    if s.kind == "login" and s.provider in _unstable_logins(providers):
+    if is_unstable_login(text, config):
         # an OIDC login is preferred_username: the provider may let people change it
         from hillab.service.auth.oidc import KINDS
 
