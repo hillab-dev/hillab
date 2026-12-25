@@ -695,25 +695,25 @@ const DO = {
 };
 // more: {word: type this word first, why: what to say in the reason box, cancelled: called when they keep things as they are}
 function confirmInline(cell, question, yes, danger, withReason, run, no, more) {
-  const { word, why, cancelled } = more || {};
+  const { word, why, cancelled, quiet } = more || {};  // quiet: it would change nothing, so keeping things as they are is the main button
   const keep = Array.from(cell.childNodes);
   const opener = document.activeElement, qid = "confirm-" + (confirmInline.n = (confirmInline.n || 0) + 1);
   const reason = withReason ? h("input", { class: "input", placeholder: why || "why (shown in its history)", maxlength: 500, "aria-label": "Reason" }) : null;
   const typed = word ? h("input", { class: "input", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }) : null;
   const back = () => { cell.replaceChildren(...keep); if (cell.contains(opener)) opener.focus(); };
-  const ok = h("button", { class: "btn btn-small" + (danger ? " btn-danger" : ""), type: "button", disabled: !!word, "aria-describedby": qid }, yes);
+  const ok = h("button", { class: "btn btn-small" + (danger ? " btn-danger" : quiet ? " btn-secondary" : ""), type: "button", disabled: !!word, "aria-describedby": qid }, yes);
   if (typed) typed.addEventListener("input", () => { ok.disabled = typed.value.trim().toLowerCase() !== word; });
   ok.addEventListener("click", () => { back(); run(reason ? reason.value.trim() : ""); });
   const stop = () => { back(); if (cancelled) cancelled(); };
   const block = question instanceof Node && question.matches(".change-what");  // a change summary: a box of its own
   // in a run's row, a click here is the confirmation's, not the row's (which opens its jobs)
+  const keepButton = h("button", { class: "btn btn-small" + (quiet ? "" : " btn-secondary"), type: "button", onclick: stop }, no || "Back");
   cell.replaceChildren(h(block ? "div" : "span", { class: (block ? "change" : "row") + " confirming", onclick: (e) => e.stopPropagation(),
     onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); hideTip(); stop(); } } },
     h(block ? "div" : "span", { id: qid, class: block ? null : "small" }, question),
     typed ? h("label", { class: "field" }, h("span", {}, "Type ", h("b", {}, word), " to go on"), typed) : null, reason,
-    block ? h("div", { class: "row" }, ok, keepButton()) : [ok, keepButton()]));
-  function keepButton() { return h("button", { class: "btn btn-small btn-secondary", type: "button", onclick: stop }, no || "Back"); }
-  (typed || reason || ok).focus();
+    block ? h("div", { class: "row" }, ok, keepButton) : [ok, keepButton]));
+  (typed || reason || (quiet ? keepButton : ok)).focus();
 }
 function stationActions(id, st, wrapper) {
   const cell = wrapper || h("td", { class: "actions" });
@@ -1775,9 +1775,10 @@ function render(changed) {
     for (const c of changed) pending.add(c);
     return;
   }
-  // a control being confirmed or typed in isn't redrawn under the user's hands
+  // a control being confirmed or typed in isn't redrawn under the user's hands. The Admin page sees to
+  // that itself: a link in a confirmation has to lead somewhere.
   const active = document.activeElement;
-  if (active && view().contains(active) && active.closest(".confirming") && !changed.has("all")) return;
+  if (active && view().contains(active) && active.closest(".confirming") && !changed.has("all") && !changed.has("admin")) return;
   RENDER[PAGE](changed);
   retip();
   saveView();

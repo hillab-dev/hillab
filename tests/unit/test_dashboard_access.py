@@ -5,12 +5,14 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-ACCESS = Path(__file__).parents[2] / "src/hillab/integrations/dashboard/static/access.js"
+STATIC = Path(__file__).parents[2] / "src/hillab/integrations/dashboard/static"
+SCRIPTS = [STATIC / name for name in ("access.js", "tokens.js")]
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 
 GRANTS = [
@@ -40,7 +42,8 @@ def role(name: str, *sources: dict[str, Any], **place: str) -> dict[str, Any]:
 def js(expression: str, **values: Any) -> Any:
     """``expression`` with ``values`` as constants, in the page's own script."""
     given = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in values.items())
-    script = f"const auth = {{ person: null }};\n{ACCESS.read_text(encoding='utf-8')}\n{given}"
+    page = "const auth = { person: null }, window = { addEventListener() {} };\n"
+    script = page + "\n".join(p.read_text(encoding="utf-8") for p in SCRIPTS) + "\n" + given
     out = subprocess.run(
         ["node", "-e", f"{script}console.log(JSON.stringify({expression}) ?? 'null');"],
         capture_output=True,
@@ -148,3 +151,85 @@ def test_names_nobody_matches_leave_out_someone_suspended_and_forgotten() -> Non
     assert [(u["subject"], u["path"], len(u["grants"])) for u in got] == [
         ("github:zoe", "auth.admins[0]", 1)
     ]
+
+
+# ------------------------------------------------------------------ after an action on a row
+def test_the_focus_goes_to_the_next_row_then_the_one_before() -> None:
+    table = """((n) => {
+      const rows = ["a", "b", "c"].map((x) => ({ querySelectorAll: () => [{ id: "who-" + x }, { id: "revoke-" + x }] }));
+      for (const r of rows) r.parentNode = { rows };
+      return besideRow({ id: "revoke-" + "abc"[n], closest: () => rows[n] });
+    })"""
+    assert js(table + "(1)") == ["revoke-c", "revoke-a"]
+    assert js(table + "(2)") == ["revoke-b", "revoke-a"]  # it was the last
+    assert js("besideRow({ id: 'suspend', closest: () => null })") == []
+
+
+# ------------------------------------------------------------------ tokens
+def in_days(days: float) -> str:
+    return (datetime.now(UTC) + timedelta(days=days)).isoformat()
+
+
+def token(name: str, *, left: float | None = None, age: float = 9, **more: Any) -> dict[str, Any]:
+    ends = in_days(left) if left is not None else None
+    return {
+        "id": name,
+        "name": name,
+        "scopes": ["read"],
+        "created_at": in_days(-age),
+        "expires_at": ends,
+        "expired": left is not None and left <= 0,
+        "labs": None,
+        "projects": None,
+        "owner": None,
+    } | more
+
+
+def test_expired_tokens_come_last() -> None:
+    all_ = [token("old", left=-5), token("older", left=-50), token("soon", left=3)]
+    all_ += [token("new", age=1), token("later", left=90, age=5)]
+    got = js("tokens.sort(tokenOrder).map((t) => t.name)", tokens=all_)
+    assert got == ["soon", "new", "later", "old", "older"]
+
+
+def test_a_token_matches_the_places_it_works_in() -> None:
+    def works(place: str, **limits: Any) -> bool:
+        return js("worksIn(t, place)", t=token("t", **limits), place=place)
+
+    assert works("project:fw") and works("lab:bench")  # without limits: everywhere
+    assert works("project:fw", projects=["fw"]) and not works("project:boot", projects=["fw"])
+    assert works("lab:bench", projects=["fw"])  # in any lab, for its projects
+    assert works("lab:bench", labs=["bench"]) and not works("lab:other", labs=["bench"])
+    assert not works("project:fw", labs=["bench"])  # it acts for no project
+
+
+def test_a_replacement_has_a_name_of_its_own() -> None:
+    """hil token revoke <name> takes every token of that name: the new one too."""
+
+    def name(old: str, *others: str) -> str:
+        return js("nextName(old, all)", old=old, all=[{"name": n} for n in (old, *others)])
+
+    assert name("ci") == "ci-2" and name("ci-2") == "ci-3"
+    assert name("ci", "ci-2", "ci-3") == "ci-4"
+    assert name("nightly-20261225") == "nightly-20261225-2"  # a date isn't a count
+    assert len(name("x" * 100)) <= 100
+
+
+def test_a_new_token_says_what_it_may_do_in_a_sentence() -> None:
+    def words(*scopes: str, **more: Any) -> str:
+        return js("inWords(t)", t=token("t", **more) | {"scopes": list(scopes)})
+
+    mine = {"owner": {"id": "github:id/2"}}
+    every = "It may see runs and stations, in every project and lab"
+    assert words("read") == every + "."
+    assert words("read", **mine) == every + " you have a role in."
+    assert words("read", "submit", projects=["fw"]) == (
+        "It may see runs and stations and start and cancel runs, in project fw and every lab."
+    )
+    assert words("read", labs=["a", "b"]).endswith(", in labs a, b, for no project.")
+    assert words("admin") == "It may do everything."
+
+
+def test_what_a_replaced_token_lasted_is_what_the_new_one_does() -> None:
+    assert js("lastedDays(t)", t=token("t", age=20, left=70)) == 90
+    assert js("lastedDays(t)", t=token("t")) is None

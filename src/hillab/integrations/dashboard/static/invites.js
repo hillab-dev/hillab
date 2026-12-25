@@ -24,7 +24,7 @@ function inviteRow(i, d) {
     document.querySelector(".problem")?.remove();
     confirmInline(slot, h("div", { class: "change-what" }, h("p", {}, h("b", {}, "Cancel this invitation to be " + roleIn(i.role, key) + "?")),
       h("p", {}, "Its link stops working at once, even for someone who is logging in with it now.")), "Cancel invitation", false, false,
-    () => save({ button: b, key: problem, focus: ["h-invites"], calls: [["DELETE", "/access/invites/" + encodeURIComponent(i.id)]],
+    () => save({ button: b, key: problem, heading: ["h-invites"], call: ["DELETE", "/access/invites/" + encodeURIComponent(i.id)],
       done: () => "The invitation is cancelled" }), "Keep it", { cancelled: () => { if (adminState().held) redrawAdmin(); } });
   });
   slot.append(b);
@@ -62,7 +62,7 @@ function inviteForm(d, at) {
     if (note.value.trim()) body.note = note.value.trim();
     adminState().problem = null;
     document.querySelector(".problem")?.remove();
-    save({ button, key: "invite", focus: ["made-title"], calls: [["POST", "/access/invites", body]], done: (r) => { keepMade(at.tab, madeInvite(r)); return "Made the invitation"; } });
+    save({ button, key: "invite", focus: ["made-title"], call: ["POST", "/access/invites", body], done: (r) => { keepMade(at.tab, madeInvite(r)); return "Made the invitation"; } });
   });
   return form;
 }
