@@ -180,6 +180,30 @@ async function save({ button, key, calls, done, focus }) {
   await loadAdmin(Object.keys(a.asked).filter((n) => n !== "audit"));
   if (a.problem && a.problem.key === key && !document.querySelector(".problem")) toast(a.problem.what(), true);  // its row is gone
 }
+// What the coordinator says a change would do, asked before its confirmation is shown. null: it
+// refused, and the page says so, or the button has gone.
+async function askFirst({ button, key, focus, call }) {
+  const a = adminState();
+  a.problem = null;
+  document.querySelector(".problem")?.remove();
+  try {
+    const would = await busy(button, call);
+    if (!document.contains(button)) return null;
+    button.focus();
+    return would;
+  } catch (e) {
+    if (e.status === 401 && !e.stale) return null;  // logged out
+    a.focus = [button.id, ...(focus || [])];
+    if (e.status === 404) {
+      toast("That had already changed. The page now shows how it is.", true);
+      await loadAdmin(Object.keys(a.asked).filter((n) => n !== "audit"));
+    } else {
+      a.problem = { key, what: problemWords(e) };
+      redrawAdmin();
+    }
+    return null;
+  }
+}
 const list = (label, items) => (items && items.length ? [h("p", { class: "label" }, label), h("ul", {}, items.map((x) => h("li", {}, x)))] : null);
 // Show what giving a role would do, then give it.
 //   subject, who   as sent, and as people read it
@@ -231,16 +255,9 @@ async function takeRole({ cell, button, key, grants, who, place, left, focus }) 
   document.querySelector(".problem")?.remove();
   let tokens = [];
   if (place === "all" && grants.length === 1) {  // an admin can make tokens: which of theirs would go on working?
-    try { tokens = (await busy(button, () => api("DELETE", "/access/grants/" + encodeURIComponent(grants[0].id) + "?dry_run=true"))).tokens || []; }
-    catch (e) {
-      if (e.status === 401 && !e.stale) return;
-      a.problem = { key, what: problemWords(e) };
-      a.focus = [button.id];
-      redrawAdmin();
-      return;
-    }
-    if (!document.contains(button)) return;
-    button.focus();
+    const would = await askFirst({ button, key, focus, call: () => api("DELETE", "/access/grants/" + encodeURIComponent(grants[0].id) + "?dry_run=true") });
+    if (!would) return;
+    tokens = would.tokens || [];
   }
   const invited = grants.some((g) => (g.via || "").startsWith("invite:"));
   const what = h("div", { class: "change-what" },
@@ -489,16 +506,8 @@ function suspendControl(p, me, d) {
     document.querySelector(".problem")?.remove();
     let would = null;
     if (!out) {
-      try { would = await busy(b, () => api("POST", path + "/suspend", { dry_run: true })); }
-      catch (e) {
-        if (e.status === 401 && !e.stale) return;
-        adminState().problem = { key: "person", what: problemWords(e) };
-        adminState().focus = [b.id];
-        redrawAdmin();
-        return;
-      }
-      if (!document.contains(b)) return;
-      b.focus();
+      would = await askFirst({ button: b, key: "person", focus, call: () => api("POST", path + "/suspend", { dry_run: true }) });
+      if (!would) return;
     }
     if (out) confirmInline(cell, ask("Restore", roles ? "They can log in again, with the roles below." : "They can log in again. They have no role, so they'd see nothing yet."), "Restore", false, false,
       () => save({ button: b, key: "person", focus, calls: [["POST", path + "/restore", {}]], done: () => {

@@ -176,16 +176,9 @@ function revokeCell(t, all, path) {
     document.querySelector(".problem")?.remove();
     let too = [];
     if (path === "/tokens") {  // what goes with it now: the list may be old. A personal one makes none.
-      try { too = (await busy(b, () => api("DELETE", path + "/" + encodeURIComponent(t.id) + "?dry_run=true"))).also; }
-      catch (e) {
-        if (e.status === 401 && !e.stale) return;
-        adminState().problem = { key, what: problemWords(e) };
-        adminState().focus = [b.id];
-        redrawAdmin();
-        return;
-      }
-      if (!document.contains(b)) return;
-      b.focus();
+      const would = await askFirst({ button: b, key, focus: ["tokens-q", "h-tokens"], call: () => api("DELETE", path + "/" + encodeURIComponent(t.id) + "?dry_run=true") });
+      if (!would) return;
+      too = would.also;
     }
     confirmInline(slot, h("div", { class: "change-what" },
       h("p", {}, h("b", {}, "Revoke ", h("span", { class: "mono any" }, t.name), "?")),
