@@ -1295,5 +1295,5 @@ def test_login_pages_are_floor_tape_from_this_origin(started, idp):
     web_login(b, idp)
     r = b.get("/")
     assert "hil login --url" in r.text and "hillab login" not in r.text
-    if "href='/ui'" in r.text:  # what most people came for is first
-        assert r.text.index("href='/ui'") < r.text.index("hil login --url")
+    # what most people came for is first
+    assert 0 < r.text.find("href='/ui'") < r.text.index("hil login --url")
