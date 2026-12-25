@@ -148,7 +148,7 @@ def _change(h: Home, config: Config, f: AccessFile) -> Iterator[AccessData]:
         _fail(f"nothing was changed: {e}")
 
 
-def _emit(kind: str, subject: tuple[str, str] | None, **details: Any) -> None:
+def _audit(kind: str, subject: tuple[str, str] | None, **details: Any) -> None:
     from hillab import audit
     from hillab.principal import local
 
@@ -157,7 +157,7 @@ def _emit(kind: str, subject: tuple[str, str] | None, **details: Any) -> None:
 
 def _granted(g: Grant, old: Iterable[Grant]) -> None:
     """Inside the change: no event, no grant."""
-    _emit(
+    _audit(
         "access.granted",
         ("person", g.subject),
         project=g.project,
@@ -187,7 +187,7 @@ def _taken(h: Home, events: list[Callable[[], None]]) -> None:
 
 
 def _removed(g: Grant, via: str = "manual") -> Callable[[], None]:
-    return lambda: _emit(
+    return lambda: _audit(
         "access.removed",
         ("person", g.subject),
         project=g.project,
@@ -610,7 +610,7 @@ def suspend(
         typer.echo("This home has no record of that id logging in: check that it's the right one.")
     _taken(
         h,
-        [lambda: _emit("access.suspended", ("person", pid), person=label or pid, reason=reason)],
+        [lambda: _audit("access.suspended", ("person", pid), person=label or pid, reason=reason)],
     )
 
 
@@ -631,7 +631,7 @@ def restore(
             s = data.suspension(_one_person(person, ids, people))
         assert s is not None
         data.suspended.remove(s)
-        _emit("access.restored", ("person", s.person_id), person=s.label)
+        _audit("access.restored", ("person", s.person_id), person=s.label)
     typer.echo(f"{_who(s.person_id, s.label)} is no longer suspended")
 
 
@@ -678,7 +678,7 @@ def import_(dry_run: DryRunOpt = False, home: HomeOpt = None) -> None:
         with _change(h, config, f) as data:
             diff = transfer.plan_import(data, config)
             made = _write(data, diff, people, "import")
-            _emit(
+            _audit(
                 "access.imported",
                 None,
                 grants=[
