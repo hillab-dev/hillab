@@ -498,6 +498,7 @@ while time.monotonic() < start + warm + secs:
     time.sleep(1)
 b = use()
 outcomes, took, errors, done = collections.Counter(), [], [], 0
+share = collections.Counter()
 for f in glob.glob(home + "/results/runs/**/run.json", recursive=True):
     run = json.load(open(f))
     outcomes[run["outcome"]] += 1
@@ -508,6 +509,7 @@ for f in glob.glob(home + "/results/runs/**/record.json", recursive=True):
     done += 1
     if r["kind"] == "test":
         took.append(r["duration_ms"] / 1000)
+        share[r["environment"].get("worker")] += 1
 mid = lambda v: round(sorted(v)[len(v) // 2], 1) if v else None
 print(json.dumps({
     "boards": boards, "boards_busy": round(sum(busy) / max(1, len(busy)), 1),
@@ -515,6 +517,7 @@ print(json.dumps({
     "busy_cores": round((b[1] - a[1]) / (b[0] - a[0]), 3),
     "idle_mb": round(idle_mb), "peak_mb": round(peak),
     "outcomes": outcomes, "errors": errors[:3], "records": done,
+    "tests_by_worker": dict(sorted(share.items())),
     "test_s": [mid(took), round(max(took, default=0), 1)],  # median, longest
     "results_kb_per_record": round(size(home + "/results") / 1e3 / max(1, done), 1),
     "status_s": [mid(lat), round(max(lat), 2)],

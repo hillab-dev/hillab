@@ -322,3 +322,51 @@ def test_a_worker_registers_what_it_takes_through_the_api(home):
         assert (w.runs, w.sandbox, w.untrusted_only) == (["sims", "tests"], "podman", True)
     finally:
         d.stop()
+
+
+@pytest.mark.plugin("workers")
+@pytest.mark.parametrize("why", ["busy", "breaks"])
+def test_a_lab_test_goes_to_the_other_worker(project, home, local_lab, tmp_path, monkeypatch, why):
+    """Issue #146: past a worker that another run keeps busy, and on a retry past one that
+    couldn't run it, though that one is idle again by then."""
+    from hillab.sched import builds
+    from hillab.sched.client import DaemonClient
+    from hillab.sched.load import BUILD
+
+    port = free_port()
+    d = _daemon(home, port)
+    remote, asked = builds.remote, []
+
+    def flaky(eng, p, js, agent, body, n):
+        asked.append(agent.name)
+        if why == "breaks" and agent.name == "w1":
+            return "agent w1: it went away"
+        return remote(eng, p, js, agent, body, n)
+
+    monkeypatch.setattr(builds, "remote", flaky)
+    if why == "busy":
+        d.load.add("w1", BUILD)  # another run's build
+    before = d.load.jobs()
+    d.start()
+    try:
+        url = f"http://127.0.0.1:{port}"
+        kw = {"tunnel": False, "runs": ["tests"], "coordinator": url}
+        with (
+            loopback_agent(local_lab, tmp_path / "bench", tunnel=False) as bench,
+            loopback_agent(Inventory(), tmp_path / "w1", name="w1", **kw) as w1,
+            loopback_agent(Inventory(), tmp_path / "w2", name="w2", **kw) as w2,
+        ):
+            _register(d, bench, local_lab)
+            _register(d, w1, runs=["tests"])
+            _register(d, w2, runs=["tests"])
+            run = DaemonClient(home).submit_and_follow(
+                RunRequest(plan_root=project, filters=Filters(kinds=["hardware"])),
+                lambda k, data: None,
+            )
+            assert run["outcome"] == "passed", (run, asked)
+            tests = [r for r in _records(home, run) if r.kind == "test"]
+            assert {r.environment.get("worker") for r in tests if r.status == "passed"} == {"w2"}
+            assert ("w1" in asked) == (why == "breaks"), asked
+            assert d.load.jobs() == before  # its own jobs are off the count again
+    finally:
+        d.stop()

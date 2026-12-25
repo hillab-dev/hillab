@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from hillab import placement
+from hillab.plan.models import NODE_RUNNERS
 from hillab.records.models import (
     DiagnosisRecord,
     TestRecord,
@@ -24,6 +25,7 @@ from hillab.runners.ptest import IMAGE_WRITES
 from hillab.runners.spec import AttemptSpec, NodeImage
 from hillab.sched import attempt_secrets, builds, environments, holds
 from hillab.sched.executor import AttemptResult, run_attempt, teardown_stations
+from hillab.sched.load import TEST
 from hillab.sched.runstate import (
     CONFIRM_CODES,
     REMOTE_RUNNERS,
@@ -286,7 +288,11 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
             None,
         )
         if on is not None:
-            run_test_remote(eng, p, js, on, n)
+            eng.load.add(on, TEST)
+            try:
+                run_test_remote(eng, p, js, on, n)
+            finally:
+                eng.load.done(on, TEST)
             return
     spec = attempt_spec(eng, p, js, n)
     if js.station_id and not js.job.target:
@@ -347,10 +353,10 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
     attempt_key = f"{js.job_id}-{n}"
     proxied = bool(leased) and proxy(eng, spec, env, attempt_key, leased)
     worker = worker_for(eng, p, js, leased, proxied)
-    if worker is not None:  # where its code runs (decision 0026): the lab view shows it there
-        eng.listener("job_worker", {"job": js.job.key, "attempt": n, "agent": worker.name})
     try:
         if worker is not None:
+            # where its code runs (decision 0026): the lab view shows it there
+            eng.listener("job_worker", {"job": js.job.key, "attempt": n, "agent": worker.name})
             with beating(heartbeat):
                 result = on_worker(eng, p, js, worker, spec, n, leased, env, attempt_key)
         elif p.request.trust != "trusted":
@@ -428,6 +434,8 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
                     else None,
                 )
     finally:
+        if worker is not None:
+            eng.load.done(worker.name, TEST)
         if proxied:
             end_grant(eng, spec, attempt_key)
         if lease_id is not None and sched_state is not None:
@@ -528,8 +536,8 @@ def worker_for(
     eng: Engine, p: PreparedRun, js: JobState, leased: list[Station], proxied: bool
 ) -> Any:
     """A connected worker that takes this test (``tests`` for a lab test reaching its
-    stations through the proxy, ``sims`` for any other), or None to run it here. A worker
-    that is also the station's agent comes first: the console's shortest path."""
+    stations through the proxy, ``sims`` for any other), counted in ``eng.load`` until the
+    caller says ``done``; or None to run it here."""
     if leased and not proxied:
         return None  # a station on this host: only this host reaches it
     wants = "tests" if leased else "sims"
@@ -545,9 +553,28 @@ def worker_for(
     if not workers:
         return None
     near = {st.agent.name for st in leased if st.agent is not None}
-    # where its builds ran: their environments (BabbleSim, say) are on that worker
     built_on = {p.jobs[k].agent for k in js.job.depends_on if p.jobs[k].agent}
-    return sorted(workers, key=lambda w: (w.name not in built_on, w.name not in near, w.name))[0]
+    follows = bool(built_on) and follows_build(p, js, leased)
+
+    def rank(w: Any, _: int, steps: int) -> Any:
+        away = (follows and w.name not in built_on, w.name in js.failed_workers)
+        # of the equally busy: where its images are, then its station's own agent (the
+        # console's shortest path)
+        return (*away, steps, w.name not in built_on, w.name not in near, w.name)
+
+    return eng.load.take(workers, rank, TEST)
+
+
+def follows_build(p: PreparedRun, js: JobState, leased: list[Station]) -> bool:
+    """Must this test run where it was built? A simulation needs the build's environment
+    (BabbleSim, QEMU, the workspace), and so does a runner that uses the build's own tools. A
+    test-kit or pytest test on a board needs only the image, which goes to any worker; not a
+    Yocto image, though, which is too big to send around."""
+    if not leased or js.job.runner not in NODE_RUNNERS:
+        return True
+    found = (p.jobs[k].job for k in js.job.depends_on)
+    made = (p.plan.build_by_id(j.build_id or "") for j in found if j.kind == "build")
+    return any(b is not None and b.system == "yocto" for b in made)
 
 
 def needs_worker(eng: Engine, p: PreparedRun, js: JobState) -> str | None:
@@ -558,7 +585,7 @@ def needs_worker(eng: Engine, p: PreparedRun, js: JobState) -> str | None:
     untrusted = p.request.trust != "trusted"
     if untrusted and job.kind == "build":
         build = p.plan.build_by_id(job.build_id or "")
-        if build is None or builds.worker_for_build(eng, p, build, job.target or "") is not None:
+        if build is None or builds.builders(eng, p, build, job.target or ""):
             return None
         return f"with a sandbox that builds {build_offer(build)} (the run is untrusted)"
     if (
@@ -581,7 +608,7 @@ def needs_worker(eng: Engine, p: PreparedRun, js: JobState) -> str | None:
         return None
     if job.kind == "build":
         build = p.plan.build_by_id(job.build_id or "")
-        if build is None or builds.worker_for_build(eng, p, build, job.target or "") is not None:
+        if build is None or builds.builders(eng, p, build, job.target or ""):
             return None
         return f"that builds {build_offer(build)}"
     if job.runner in REMOTE_RUNNERS and job.provider != "lab":
@@ -731,6 +758,7 @@ def on_worker(
             as_data(p, js, n, record, grant.seen_errors if grant else set())
     else:
         record = builds.worker_broken(eng, p, js, "test", f"{p.plan.name}/{js.job.test_id}", n, got)
+        js.failed_workers.add(worker.name)
         if eng.link_fault is not None:
             eng.link_fault(worker.name)  # the worker's link, not the station's agent's
     # station teardown first: its console captures go in the attempt's files too

@@ -46,6 +46,7 @@ from hillab.records.models import (
 from hillab.records.writer import ResultsTree
 from hillab.sched import attempt_secrets, builds, environments, holds, job_attempts, picking
 from hillab.sched.health import HealthKeeper
+from hillab.sched.load import WorkerLoad
 from hillab.sched.runstate import (
     PRIORITY_VALUE,
     JobState,
@@ -92,6 +93,7 @@ class Engine:
         links: Any = None,
         proxy_url: str | None = None,
         link_fault: Callable[[str], None] | None = None,
+        load: WorkerLoad | None = None,
     ):
         # The station proxy (decision 0015): with a daemon, attempts reach agents' stations
         # through it with an attempt token (remote/grants.py), never with an agent's key.
@@ -103,6 +105,7 @@ class Engine:
         self.proxy_url = proxy_url
         # the workers connected now (remote/workerclient.WorkerClient; the daemon's)
         self.connected_workers = connected_workers or (lambda: [])
+        self.load = load or WorkerLoad()  # how busy they are (the daemon's: every run's jobs)
         self._sources: dict[str, tuple[bytes, str]] = {}  # run id -> its packed plan dir
         self.home = home.ensure()
         self.config = config or Config()

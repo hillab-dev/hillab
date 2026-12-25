@@ -222,9 +222,10 @@ build.
 ### Builds on a worker
 
 The coordinator sends every build of a system to a connected worker or agent that offers it.
-It prefers one that already holds that build's work dir, where a Yocto rebuild takes minutes
-instead of hours. When none is connected, it builds locally, unless `execution.local` is
-`false`.
+A Yocto build goes to the one that already holds its work dir, where a rebuild takes minutes
+instead of hours. Any other build goes to the least busy one, and to the same one each time when
+all are idle, because its caches are warm. When none is connected, it builds locally, unless
+`execution.local` is `false`.
 
 The coordinator sends the plan's directory as a tarball, once per content, by hash. The tarball
 holds the git-tracked files and the untracked files that aren't ignored. The worker unpacks it
@@ -250,13 +251,20 @@ The coordinator sends the plan's source and the test's images by hash, and fetch
 and attachments when the attempt ends. Records say `environment.worker`, or `environment.agent`
 for a test that ran on an agent.
 
-- Tests of a build go to the worker that built it, when it takes them, because the
-  environment's files (BabbleSim's, say) are there. `ptest` and `oeqa` tests of an image built
-  on an agent always run on that agent, where the build's work dir is.
+- pytest and test kit tests on boards are shared between the workers that take them. A run starts on
+  the worker that built it, and goes on to the next once that one has about four jobs. A build
+  counts as four. Such a test gets the build's variables (`ZEPHYR_BASE`, say) only on the worker
+  that built it, so don't rely on them in a test that runs on a board.
+- Other tests stay with the worker that built them, when it takes them, because they need files
+  that are only there: simulations (BabbleSim's, say), Twister, and any test of a Yocto image.
+  `ptest` and `oeqa` tests of an image built on an agent always run on that agent, where the
+  build's work dir is.
+- A build or test that a worker couldn't run is retried on another worker, if there is one (a
+  Yocto build stays with the worker that holds its work dir).
 - A lab test on a worker reaches its stations through the coordinator, at the worker's
   `--coordinator` URL, with a token for that attempt's stations only. Station teardown stays on
-  the coordinator. A worker that is also the station's agent is chosen first, because the
-  console's path is shortest there.
+  the coordinator. Between equally busy workers, one that is also the station's agent is chosen,
+  because the console's path is shortest there.
 - Tools a test uses from the host, such as BabbleSim and QEMU, must be installed on the worker.
   A runtime image brings its own.
 

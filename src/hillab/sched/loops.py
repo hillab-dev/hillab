@@ -111,6 +111,7 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
             grants=dm.grants,
             links=dm.tunnels.link,
             link_fault=dm.note_link_fault,
+            load=dm.load,
             proxy_url=unix_url(dm.home.socket),
         )
         engine.finish_lock = dm.finish_lock

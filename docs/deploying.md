@@ -120,9 +120,9 @@ jobs added 10 MB of build artifacts and 0.8 MB of records and logs. At 50 runs a
 Nothing removes old artifacts or records by itself.
 
 [Workers](remote-agent.md#workers) need the real CPU and memory, because builds and test code run
-there. A repo's builds go to the worker that already has its build directory, and its tests go to
-the worker that built them. One busy repo therefore keeps one worker busy, and a second worker
-doesn't take a share of it. Size a worker for its busiest repo.
+there. Several workers share the builds and the tests on boards, also those of one repo. A Yocto
+build and its tests stay on one worker, and so do the simulations of a build
+([tests on a worker](remote-agent.md#tests-on-a-worker)), so size a worker for those.
 
 ## A system service
 

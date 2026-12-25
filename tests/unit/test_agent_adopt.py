@@ -22,6 +22,7 @@ from hillab.principal import from_token
 from hillab.sched import attempt_secrets, job_attempts
 from hillab.sched.daemon import Daemon
 from hillab.sched.engine import Engine
+from hillab.sched.load import WorkerLoad
 
 BASE = {
     "protocol": __import__("hillab.remote.protocol").remote.protocol.PROTOCOL_VERSION,
@@ -193,6 +194,7 @@ def test_a_lab_only_worker_takes_no_local_directory_run(tmp_path: Path):
 def _engine(workers: list[Any]) -> Engine:
     e = Engine.__new__(Engine)
     e.connected_workers = lambda: workers
+    e.load = WorkerLoad()
     return e
 
 
@@ -205,7 +207,7 @@ def test_a_lab_only_worker_takes_tests_on_its_labs_stations_only(home, monkeypat
     assert [w.labs for w in workers] == [["lab-a"]]
     e = _engine(workers)
     p = SimpleNamespace(request=SimpleNamespace(trust="trusted"), jobs={})
-    js = SimpleNamespace(job=SimpleNamespace(depends_on=[]))
+    js = SimpleNamespace(job=SimpleNamespace(depends_on=[]), failed_workers=set())
 
     def st(lab: str) -> Any:
         return SimpleNamespace(lab=lab, agent=None)
