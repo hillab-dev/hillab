@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -834,6 +835,45 @@ def test_suspending_says_which_tokens_still_work(w, left):
     assert [e["kind"] for e in events] == ["token.revoked"] * 3 + ["access.suspended"]
     assert bearer(w, left.second["secret"]).get("/runs").status_code == 401
     assert [t.name for t in w.store.list()] == ["unrelated"]
+
+
+def test_a_suspension_counts_expired_tokens_as_its_dry_run_did(w, left):
+    """What it says it would revoke is what it revokes, those that had expired included."""
+    with w.store._change() as data:
+        gone = next(t for t in data.tokens if t.id == left.second["id"])
+        gone.expires_at = "2020-01-01T00:00:00+00:00"
+    root, path = login(w, "ada"), f"/access/people/{in_path('zoe')}/suspend"
+    would = root.post(path, json={"dry_run": True}).json()
+    assert names(would["expired_tokens"]) == ["sub"] and names(would["tokens"]) == ["ci"]
+    counted = [t["id"] for k in ("tokens", "paused_tokens", "expired_tokens") for t in would[k]]
+    did = root.post(path, json={"revoke_tokens": True}).json()
+    assert sorted(t["id"] for t in did["tokens_revoked"]) == sorted(counted)
+    assert did["tokens"] == did["paused_tokens"] == did["expired_tokens"] == []
+
+
+def test_taking_away_a_teams_role_names_who_it_changes(w):
+    by: dict[str, Any] = {**BY, "project": "fw"}
+    with w.file.change(config_admins=True) as data:
+        team = Grant(subject="github:@acme/fw", role="maintainer", **by)
+        data.grants.append(team)
+    for who in ("dev", "zoe"):
+        login(w, who)
+    root, path = login(w, "ada"), f"/access/grants/{team.id}"
+    before = w.file.path.read_bytes()
+    got = root.delete(path, params={"dry_run": True}).json()["people"]
+    zoe = {"id": pid("zoe"), "person": "github:zoe", "was": "maintainer"}
+    assert got == [zoe | {"now": None}]  # not dev, who isn't in the team, nor ada, an admin
+    assert w.file.path.read_bytes() == before
+    with w.file.change(config_admins=True) as data:
+        own = Grant(subject=pid("zoe"), role="viewer", **by)
+        data.grants.append(own)
+    got = root.delete(path, params={"dry_run": True}).json()["people"]
+    assert got == [zoe | {"now": "viewer"}]
+    # for a person's own role the list is empty, and a maintainer isn't told of others' roles
+    r = root.delete(f"/access/grants/{own.id}", params={"dry_run": True}).json()
+    assert r["people"] == []
+    r = login(w, "max").delete(f"/access/grants/{own.id}", params={"dry_run": True})
+    assert r.json()["people"] is None
 
 
 def test_taking_away_the_last_admin_role_says_so_too(w, left):

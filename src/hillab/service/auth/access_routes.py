@@ -410,7 +410,10 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         ``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record
         still happens: 503 ``not_recorded``. ``still``: a sentence for each other
         grant of their own that names them there, by id or by login, and stays. ``tokens``: if
-        it takes away someone's last admin role, the tokens they made that still work.
+        it takes away someone's last admin role, the tokens they made that still work. With
+        ``dry_run`` nothing changes, and for a team's or group's grant ``people`` are those seen
+        here whose role there it would change, as of their last login: ``was`` and ``now``, null
+        for none. ``people`` is null for a maintainer.
 
         A maintainer may take away viewer and developer in their projects (403 for any other
         grant, or one that isn't there)."""
@@ -438,7 +441,8 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             return left_by_admins(was, after) if old.role == "admin" else {"tokens": []}
 
         if dry_run:
-            return {"ok": True, "dry_run": True, "still": still, **left()}
+            lost = None if delegated(now) else people_changed(old, was, after)
+            return {"ok": True, "dry_run": True, "still": still, "people": lost, **left()}
         what = f"{old.label or old.subject} is no longer {_where(old)}"
         try:
             audit.emit(
@@ -455,6 +459,12 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             return _unrecorded(what, e, still=still, **_tokens(left))
         more = {"still": still, **_tokens(left)}
         return _tokens_unreadable(what, more) if "tokens" not in more else {"ok": True, **more}
+
+    def people_changed(old: Grant, was: AccessData, now: AccessData) -> list[dict[str, Any]]:
+        if roles.parse_subject(old.subject).kind != "group":
+            return []
+        rows = people.everyone(daemon.sessions)
+        return people.changed_there(rows, daemon.config, daemon.home, was, now, old.place)
 
     def left_by_admins(was: AccessData, now: AccessData) -> dict[str, Any]:
         store = TokenRegistry(daemon.home.tokens)
@@ -477,8 +487,9 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
 
         ``tokens``: those they made, or made with one they made, that still work: a suspension
         doesn't stop them, so revoke them with ``revoke_tokens`` or one by one. ``paused_tokens``:
-        their personal tokens, which work again if they're restored; ``revoke_tokens`` revokes
-        those too. ``tokens_revoked``: what it revoked. With ``dry_run`` nothing changes, and
+        their personal tokens, which work again if they're restored. ``expired_tokens``: those of
+        either kind that have expired. ``revoke_tokens`` revokes all three. ``tokens_revoked``:
+        what it revoked. With ``dry_run`` nothing changes, and
         ``sessions_ended`` is how many would end."""
         body = body or SuspendIn.model_validate({})
         store = TokenRegistry(daemon.home.tokens)
@@ -496,11 +507,12 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         reason = (body.reason or "").strip() or None
 
         def answer(ended: int, revoked: list[TokenEntry]) -> dict[str, Any]:
-            left, paused = store.made_by(p.id)
+            left, paused, expired = store.made_by(p.id)
             return {
                 "sessions_ended": ended,
                 "tokens": [t.brief() for t in left],
                 "paused_tokens": [t.brief() for t in paused],
+                "expired_tokens": [t.brief() for t in expired],
                 "tokens_revoked": [t.brief() for t in revoked],
             }
 

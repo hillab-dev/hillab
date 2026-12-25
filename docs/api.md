@@ -711,7 +711,7 @@ Returns 201: object.
 
 ### `DELETE /access/grants/{grant_id}`
 
-Take a role away, from their next request. The last admin can't go while `auth.admins` names none (409 `last_admin`). A removal the audit log can't record still happens: 503 `not_recorded`. `still`: a sentence for each other grant of their own that names them there, by id or by login, and stays. `tokens`: if it takes away someone's last admin role, the tokens they made that still work. A maintainer may take away viewer and developer in their projects (403 for any other grant, or one that isn't there).
+Take a role away, from their next request. The last admin can't go while `auth.admins` names none (409 `last_admin`). A removal the audit log can't record still happens: 503 `not_recorded`. `still`: a sentence for each other grant of their own that names them there, by id or by login, and stays. `tokens`: if it takes away someone's last admin role, the tokens they made that still work. With `dry_run` nothing changes, and for a team's or group's grant `people` are those seen here whose role there it would change, as of their last login: `was` and `now`, null for none. `people` is null for a maintainer. A maintainer may take away viewer and developer in their projects (403 for any other grant, or one that isn't there).
 
 Scope: `admin`.
 
@@ -773,7 +773,7 @@ Returns 200: object.
 
 ### `POST /access/people/{person}/suspend`
 
-Suspend someone who has logged in: their sessions end, and their logins and requests are refused whatever roles they have. `person`: their id, with `~` for `/`. An admin named in config can't be suspended (409 `config_admin`), nor the last admin (409 `last_admin`). A suspension the audit log can't record still happens: 503 `not_recorded`. `tokens`: those they made, or made with one they made, that still work: a suspension doesn't stop them, so revoke them with `revoke_tokens` or one by one. `paused_tokens`: their personal tokens, which work again if they're restored; `revoke_tokens` revokes those too. `tokens_revoked`: what it revoked. With `dry_run` nothing changes, and `sessions_ended` is how many would end.
+Suspend someone who has logged in: their sessions end, and their logins and requests are refused whatever roles they have. `person`: their id, with `~` for `/`. An admin named in config can't be suspended (409 `config_admin`), nor the last admin (409 `last_admin`). A suspension the audit log can't record still happens: 503 `not_recorded`. `tokens`: those they made, or made with one they made, that still work: a suspension doesn't stop them, so revoke them with `revoke_tokens` or one by one. `paused_tokens`: their personal tokens, which work again if they're restored. `expired_tokens`: those of either kind that have expired. `revoke_tokens` revokes all three. `tokens_revoked`: what it revoked. With `dry_run` nothing changes, and `sessions_ended` is how many would end.
 
 Scope: `admin`.
 
