@@ -184,19 +184,67 @@
 .md-clipboard { color: var(--ink-muted); }
 .md-clipboard:hover, .md-clipboard:focus { color: var(--on-aisle); background: var(--aisle); }
 
-/* Tables: full width in a hairline frame; the header row closes on a 2px ink rule. */
+/* Tables: full width in a hairline frame; the header row closes on a 2px ink rule. They never
+   scroll sideways: names and long code wrap, and under 760px each row stacks (below). */
 .md-typeset table:not([class]) {
   font-size: 15px; border: var(--hairline) solid var(--rule); background: var(--surface);
   display: table; width: 100%;
 }
 .md-typeset__scrollwrap { margin: var(--space-lg) 0; }
-.md-typeset__table { width: 100%; }
+.md-typeset__table { width: 100%; padding: 0; margin: 0; }  /* in line with the text */
 .md-typeset table:not([class]) th {
   font: var(--text-label); font-weight: 700; color: var(--ink); background: var(--surface);
-  border-bottom: var(--outline) solid var(--ink); padding: var(--space-sm) var(--space-md); white-space: nowrap;
+  border-bottom: var(--outline) solid var(--ink); padding: var(--space-sm) var(--space-md); vertical-align: bottom; min-width: 0;
 }
-.md-typeset table:not([class]) td { padding: var(--space-sm) var(--space-md); border-top: var(--hairline) solid var(--rule); vertical-align: top; }
+.md-typeset table:not([class]) td { min-width: 0; padding: var(--space-sm) var(--space-md); border-top: var(--hairline) solid var(--rule); vertical-align: top; }
+.md-typeset td .flag { white-space: nowrap; }
 .md-typeset table:not([class]) tbody tr:hover { background: var(--aisle-soft); box-shadow: none; }
+
+/* A comparison whose last column is prose: the short columns share a row, and the note runs
+   under them at full width. In Markdown: <div class="notes-below" markdown> around the table. */
+@media screen and (min-width: 760.02px), print {
+  .notes-below table:not([class]) :is(thead, tbody) { display: block; }
+  .notes-below table:not([class]) tr { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .notes-below table:not([class]) tbody tr { border-top: var(--hairline) solid var(--rule); padding: var(--space-xs) 0; }
+  .notes-below table:not([class]) tbody tr:first-child { border-top: 0; }
+  .notes-below table:not([class]) td { border: 0; padding-block: var(--space-xs); }
+  .notes-below table:not([class]) td:first-child { font-weight: 700; }
+  .notes-below table:not([class]) td:last-child { grid-column: 1 / -1; color: var(--ink-muted); }
+  .notes-below table:not([class]) th:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+
+/* Phones and small tablets: each row is a record. Its first cell heads it; the others follow under or beside their
+   column's name (docs/hooks/tables.py puts it on the cell). A two-column table needs no names. */
+@media screen and (max-width: 760px) {
+  .md-typeset table[data-columns]:not([class]),
+  .md-typeset table[data-columns]:not([class]) :is(tbody, tr, td) { display: block; }
+  .md-typeset table[data-columns]:not([class]) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .md-typeset table[data-columns]:not([class]) tr { padding: var(--space-md); border-bottom: var(--outline) solid var(--ink); }
+  .md-typeset table[data-columns]:not([class]) tr:last-child { border-bottom: 0; }
+  .md-typeset table[data-columns]:not([class]) td { padding: 0; border: 0; text-align: left !important; overflow-wrap: anywhere; }
+  .md-typeset table[data-columns]:not([class]) td:first-child { font-weight: 700; }
+  .md-typeset table[data-columns]:not([class]) td + td { display: flow-root; margin-top: var(--space-xs); }
+  .md-typeset table[data-columns]:not([class]) td + td.none { display: none; }
+  .md-typeset table[data-columns]:not([data-columns="2"], [class]) td + td { padding-left: 116px; }
+  .md-typeset table[data-columns]:not([data-columns="2"], [class]) td + td::before {
+    content: attr(data-label);
+    content: attr(data-label) / "";  /* drawn only: a screen reader has the column's header */
+    float: left; width: 104px; margin-left: -116px;
+    font: var(--text-label); line-height: 24px; color: var(--ink-muted); overflow-wrap: break-word;
+  }
+  /* A column with no name */
+  .md-typeset table[data-columns]:not([class]) td + td[data-label=""] { padding-left: 0; }
+  .md-typeset table[data-columns]:not([class]) td + td[data-label=""]::before { content: none; }
+  /* Numbered steps: "3. Name" is the heading. */
+  .md-typeset table[data-columns]:not([class]) td[data-label="#"] { display: inline; }
+  .md-typeset table[data-columns]:not([class]) td[data-label="#"]::after { content: ". "; }
+  .md-typeset table[data-columns]:not([class]) td[data-label="#"] + td { display: inline; padding: 0; font-weight: 700; }
+  .md-typeset table[data-columns]:not([class]) td[data-label="#"] + td::before { content: none; }
+}
+@media screen and (max-width: 480px) {  /* no room beside the name for a sentence */
+  .md-typeset table[data-columns]:not([data-columns="2"], [class]) td + td.long:not([data-label="#"] + td) { padding-left: 0; margin-top: var(--space-sm); }
+  .md-typeset table[data-columns]:not([data-columns="2"], [class]) td + td.long::before { float: none; display: block; width: auto; margin: 0; }
+}
 
 /* Admonitions: a 2px ink box with a filled title strip and a status glyph.
    note (and info, tip, abstract, example, question, quote, success): ink;
@@ -276,8 +324,8 @@
 /* Diagrams: hand-drawn SVG, inlined from docs/diagrams/ by pymdownx.snippets, so they take the
    tokens and follow light and dark. Square ink boxes on the page ground; tape only for status,
    always with its glyph (from design/icons/status.svg, included once per page) and its word.
-   Too narrow to read, they scroll sideways like tables. */
-.md-typeset figure.diagram { display: block; margin: var(--space-xl) 0 var(--space-2xl); max-width: none; overflow-x: auto; }
+   Too narrow to read, they scroll sideways. */
+.md-typeset figure.diagram { display: block; width: auto; margin: var(--space-xl) 0 var(--space-2xl); max-width: none; overflow-x: auto; }
 .md-typeset figure.diagram svg.d { display: block; width: 100%; min-width: 620px; height: auto; }
 .md-typeset figure.diagram figcaption { max-width: 68ch; margin: var(--space-md) 0 0; font: var(--text-label); font-weight: 400; color: var(--ink-muted); text-align: left; }
 .diagram-glyphs { display: none; }
