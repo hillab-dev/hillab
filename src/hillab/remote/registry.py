@@ -242,7 +242,8 @@ def find_token(tokens: list[Any], ref: str) -> Any:
     by_id = [t for t in tokens if t.id == ref]
     if by_id:
         return by_id[0]
-    by_name = [t for t in tokens if t.name == ref]
+    # not people's own tokens: anyone may name theirs after an agent's
+    by_name = [t for t in tokens if t.name == ref and t.owner is None]
     if not by_name:
         raise ValueError(f"no token {ref!r}: see `hillab token list`")
     if len(by_name) > 1:

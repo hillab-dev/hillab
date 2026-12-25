@@ -124,7 +124,9 @@ def test_a_grant_works_from_the_next_request_and_so_does_taking_it_away(started,
 
     with audit.capture() as events:
         r = api.delete(f"/access/grants/{new['id']}", headers=ops)
-    assert r.json() == {"ok": True} and [e["kind"] for e in events] == ["access.removed"]
+    assert r.json() == {"ok": True, "tokens": []} and [e["kind"] for e in events] == [
+        "access.removed"
+    ]
     assert b.get("/runs").status_code == 403
     r = api.delete(f"/access/grants/{new['id']}", headers=ops)
     assert r.status_code == 404 and r.json()["code"] == "no_grant"
@@ -189,7 +191,7 @@ def test_only_admins_with_a_recent_login(started, idp, home, clock):  # noqa: F8
         r = b.post("/access/grants", json=body, headers=writes(b))
         assert r.status_code == 403 and r.json()["code"] == "forbidden"
         assert b.post("/access/preview", json=body, headers=writes(b)).status_code == 403
-        assert b.get("/access").status_code == 403
+        assert b.get("/access").json()["all"] is False  # a maintainer: test_delegation.py
     assert [(e["kind"], e["outcome"]) for e in events] == [("access.granted", "refused")]
     assert browser(d).get("/access").status_code == 401
     save(home, given(admins=[ALICE]))
@@ -386,7 +388,7 @@ def test_suspending_ends_sessions_and_refuses_logins_until_restored(started, idp
     b, other = login(d, idp), login(d, idp)
     with audit.capture() as events:
         r = suspend(d, ops, reason="left the team")
-    assert r.status_code == 200 and r.json() == {"sessions_ended": 2}
+    assert r.status_code == 200 and r.json()["sessions_ended"] == 2 and r.json()["tokens"] == []
     assert [(e["kind"], e["details"]["reason"]) for e in events] == [
         ("access.suspended", "left the team")
     ]
@@ -458,7 +460,7 @@ def test_a_session_being_created_while_someone_is_suspended_is_ended(
     ident = oidc.Identity("github", "583231", "alice")
     secret, _ = d.sessions.create(ident, kind="cli", client_addr="", client_agent="")
     t.join(10)
-    assert answers[0].json() == {"sessions_ended": 2}
+    assert answers[0].json()["sessions_ended"] == 2
     assert restore(d, ops).status_code == 200
     r = browser(d).get("/auth/session", headers={"Authorization": f"Bearer {secret}"})
     assert r.status_code == 401

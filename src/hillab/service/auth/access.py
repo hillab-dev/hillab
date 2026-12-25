@@ -84,12 +84,14 @@ class Suspension(BaseModel):
 
 
 class Admission(BaseModel):
-    """Someone an invitation lets past the provider's allow-list."""
+    """Someone an invitation lets past the provider's allow-list. ``project``: the invitation was
+    a maintainer's, so ``"*"`` (everyone who may log in) means them in that project only."""
 
     model_config = ConfigDict(extra="forbid")
     person_id: str
     label: str
     invite: str
+    project: str | None = None
     at: str = Field(default_factory=iso)
 
 
@@ -123,6 +125,12 @@ class AccessData(BaseModel):
 
     def is_admitted(self, person_id: str) -> bool:
         return any(a.person_id == person_id for a in self.admitted)
+
+    def guest_in(self, person_id: str) -> frozenset[str] | None:
+        """The projects whose maintainers let this person in, if nobody else did (None: they
+        aren't a guest)."""
+        by = [a.project for a in self.admitted if a.person_id == person_id]
+        return frozenset(p for p in by if p is not None) if by and None not in by else None
 
     def grant(self, grant_id: str) -> Grant | None:
         return next((g for g in self.grants if g.id == grant_id), None)
@@ -175,10 +183,8 @@ class AccessFile:
                 had = has_admin(data)
                 yield data
                 AccessData.model_validate(data.model_dump())  # what's written can be read
-                if had and not config_admins and not has_admin(data):
-                    raise AccessError(
-                        "last_admin", "that would leave no admin: make someone else an admin first"
-                    )
+                if had and not config_admins:
+                    check_admin_left(data)
                 atomic_write_text(self.path, data.model_dump_json(indent=2) + "\n")
                 self.path.chmod(0o600)
                 self._cache = None
@@ -195,6 +201,14 @@ def has_admin(data: AccessData) -> bool:
         and g.subject.lower() not in out
         for g in data.grants
     )
+
+
+def check_admin_left(data: AccessData) -> None:
+    """AccessError ``last_admin`` if a change leaves nobody who can manage access."""
+    if not has_admin(data):
+        raise AccessError(
+            "last_admin", "that would leave no admin: make someone else an admin first"
+        )
 
 
 def subject_key(text: str) -> str:

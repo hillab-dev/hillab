@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -18,6 +18,7 @@ from hillab import policy
 from hillab.api.tokens import (
     MAX_DAYS,
     CreatedBy,
+    TokenEntry,
     TokenRegistry,
     audit_created,
     audit_revoked,
@@ -50,6 +51,9 @@ class TokenOut(BaseModel):
     projects: list[str] | None
     created_at: str
     created_by: CreatedBy | None = Field(description="null: made before this was kept")
+    owner: CreatedBy | None = Field(
+        description="A personal token's person: it may do what they may, within its limits"
+    )
     expires_at: str | None = Field(description="null: never")
     last_used_at: str | None = Field(description="To the minute")
     expired: bool
@@ -59,8 +63,17 @@ class TokenCreated(TokenOut):
     secret: str = Field(description="Shown once: only its hash is kept")
 
 
+class TokenBrief(BaseModel):
+    id: str
+    name: str
+    last_used_at: str | None
+    expires_at: str | None
+
+
 class TokenRevoked(BaseModel):
     ok: bool = True
+    dry_run: bool = Field(False, description="Nothing was revoked: this is what would be")
+    also: list[TokenBrief] = Field(description="The tokens it had made, revoked with it")
     also_revoked: list[str] = Field(description="Ids of the tokens it had made, revoked with it")
 
 
@@ -74,7 +87,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
 
     @r.get("/tokens", response_model=list[TokenOut])
     def tokens(_: Principal = manage) -> Any:
-        """Every API token, expired ones too until they're revoked. Never their secrets."""
+        """Every API token, people's personal ones (``owner``) and expired ones too until they're
+        revoked. Never their secrets."""
         return [t.view() for t in store.list()]
 
     @r.post("/tokens", status_code=201, response_model=TokenCreated)
@@ -83,6 +97,12 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         can't do more than that one or expire later (403 `beyond_yours`), and revoking the first
         revokes it too."""
         days = body.expires_in_days
+
+        def record(t: TokenEntry) -> None:
+            if who.kind == "person":  # suspended, say, since this request came in
+                policy.check(daemon.sessions.again(who, daemon.sessions.access()), "tokens.manage")
+            audit_created(t, who)
+
         try:
             entry, secret = store.create(
                 body.name,
@@ -91,7 +111,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
                 projects=body.projects,
                 expires_in=timedelta(days=days) if days is not None else None,
                 by=who,
-                record=lambda t: audit_created(t, who),
+                record=record,
             )
         except ValueError as e:
             return error(400, "bad_token", str(e))
@@ -107,14 +127,24 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
         )
 
     @r.delete("/tokens/{token_id}", response_model=TokenRevoked)
-    def revoke(token_id: str, who: Principal = manage) -> Any:
+    def revoke(
+        token_id: str,
+        dry_run: bool = Query(False, description="Say what it would revoke, and change nothing"),
+        who: Principal = manage,
+    ) -> Any:
         """Revoke a token by its id, and every token it made. Requests using them fail at once.
         If the audit log can't be written, they're still revoked, and the answer is a 503 that
         says it isn't recorded."""
-        gone = store.revoke(token_id, by_name=False)
+        if dry_run:
+            gone = store.would_revoke(token_id, by_name=False)
+        else:
+            gone = store.revoke(token_id, by_name=False)
         if not gone:
             return error(404, "no_token", f"no token {token_id}: it may be revoked already")
-        also = [t.id for t in gone if t.id != token_id]
+        made = [t for t in gone if t.id != token_id]
+        also = {"also_revoked": [t.id for t in made], "also": [t.brief() for t in made]}
+        if dry_run:
+            return {"ok": True, "dry_run": True, **also}
         why = audit_revoked(gone, who)
         if why is not None:
             log.warning("revoked token %s, but it isn't in the audit log: %s", token_id, why)
@@ -122,8 +152,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
                 503,
                 "audit_unavailable",
                 f"the token is revoked, but that isn't in the audit log: {why}",
-                also_revoked=also,
+                **also,
             )
-        return {"ok": True, "also_revoked": also}
+        return {"ok": True, **also}
 
     return r

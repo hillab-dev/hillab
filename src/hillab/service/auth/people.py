@@ -32,12 +32,13 @@ from sqlalchemy import (
     update,
 )
 
-from hillab.service.auth import oidc, roles, sessions
+from hillab.service.auth import roles, sessions
 
 if TYPE_CHECKING:
+    from hillab.api.tokens import TokenEntry, TokenRegistry
     from hillab.home import Config
     from hillab.principal import Principal
-    from hillab.service.auth.access import Suspension
+    from hillab.service.auth.access import AccessData, Suspension
 
 DAY_S = 86400.0
 
@@ -123,6 +124,13 @@ def everyone(table: sessions.SessionTable) -> list[dict[str, Any]]:
         ]
 
 
+def one(table: sessions.SessionTable, person_id: str) -> dict[str, Any] | None:
+    """One person's row, if they're remembered."""
+    with table._engine().connect() as c:
+        r = c.execute(select(person_t).where(person_t.c.id == person_id)).mappings().first()
+    return dict(r) if r else None
+
+
 def principal(row: dict[str, Any]) -> Principal:
     """A remembered person, without roles; their groups as of their last login."""
     from hillab.principal import Principal
@@ -136,6 +144,44 @@ def principal(row: dict[str, Any]) -> Principal:
         subject=row["subject"],
         groups=sessions.groups_of(row),
     )
+
+
+def left_by_admins(
+    store: TokenRegistry,
+    rows: Iterable[dict[str, Any]],
+    config: Config,
+    home: Any,
+    was: AccessData,
+    now: AccessData,
+) -> list[TokenEntry]:
+    """The tokens that still work of everyone who was an admin with the grants ``was`` and isn't
+    with ``now``, by a grant of their own or a team's. ``rows``: the people remembered."""
+    from hillab.principal import Principal
+
+    known = {r["id"]: principal(r) for r in rows}
+    pins = roles.PinsSnapshot.at(home)
+    out: dict[str, TokenEntry] = {}
+    makers = {t.created_by.id: t.created_by.name for t in store.list() if t.created_by is not None}
+    for ident, name in makers.items():
+        provider, sep, subject = ident.partition(":id/")
+        if not sep:
+            continue  # the Unix socket's user, or another token
+        # someone forgotten: by the login they had when they made it
+        who = known.get(ident) or Principal(
+            kind="person",
+            id=ident,
+            name=name,
+            provider=provider,
+            login=name.partition(":")[2],
+            subject=subject,
+        )
+        before, after = (
+            any(g.role == "admin" for g in roles.explain(who, config, pins, a).grants)
+            for a in (was, now)
+        )
+        if before and not after:
+            out |= {t.id: t for t in store.made_by(ident)[0]}
+    return list(out.values())
 
 
 def by_path(ids: Iterable[str], given: str) -> str | None:
@@ -161,28 +207,12 @@ def overview(table: sessions.SessionTable, config: Config) -> dict[str, Any]:
     table.sweep()  # nobody past their time is shown
     pins = roles.PinsSnapshot.at(table.daemon.home)
     live = Counter(person_id(r) for r in table.list())
-    providers = {p.name: p for p in config.auth.providers}
     people, matched = [], set()
     for row in everyone(table):
         p = principal(row)
         why = roles.explain(p, config, pins, access)
         matched |= why.matched
-        cfg = providers.get(row["provider"])
-        may_log_in = cfg is not None and (
-            access.is_admitted(p.id)
-            or oidc.allowed(
-                cfg.allow,
-                login=row["login"],
-                groups=p.groups,
-                email=row["email"],
-                email_verified=bool(row["email_verified"]),
-                kind=cfg.kind,
-                provider=cfg.name,
-                subject=row["subject"],
-                pins=pins,
-                hosted_domain=row["hosted_domain"],
-            )
-        )
+        may_log_in = table.lets_in(row, access, pins=pins)
         suspended = access.suspension(p.id)
         waiting = may_log_in and not why.grants
         people.append(

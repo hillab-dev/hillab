@@ -43,7 +43,7 @@ Returns 200: a stream of server-sent events.
 
 ### `GET /me`
 
-Who the caller is and where it may act: for each action the dashboard offers (`submit`: cancel a run; `station.operate`: drain, undrain, requalify; `approve`: approve a fork's commit; `override`: publish a lab-blocked run as passed; `rerun`: repro a job; `sessions.manage`: see people and end their sessions; `access.manage`: change who has which role; `tokens.manage`: API tokens; `audit.read`: read the audit log), whether it may anywhere, and the projects and labs it may in (null: all). The routes still decide: a person's override or repro has checks this can't summarise. `report`: whether it may open the whole static report at `/report` (it shows every project and lab). `version`: the coordinator's build (only for a caller with a credential; the public routes never say it).
+Who the caller is and where it may act: for each action the dashboard offers (`submit`: cancel a run; `station.operate`: drain, undrain, requalify; `approve`: approve a fork's commit; `override`: publish a lab-blocked run as passed; `rerun`: repro a job; `sessions.manage`: see people and end their sessions; `access.manage`: manage everyone's access; `access.project`: manage a project's viewers and developers; `tokens.manage`: manage everyone's API tokens; `tokens.own`: make personal tokens; `audit.read`: read the audit log), whether it may anywhere, and the projects and labs it may in (null: all). The routes still decide: a person's override or repro has checks this can't summarise. `report`: whether it may open the whole static report at `/report` (it shows every project and lab). `version`: the coordinator's build (only for a caller with a credential; the public routes never say it).
 
 Scope: `read`.
 
@@ -645,7 +645,7 @@ Returns 201: `ImportOut`.
 
 ### `GET /tokens`
 
-Every API token, expired ones too until they're revoked. Never their secrets.
+Every API token, people's personal ones (`owner`) and expired ones too until they're revoked. Never their secrets.
 
 Scope: `admin`.
 
@@ -678,6 +678,7 @@ Scope: `admin`.
 | Parameter | In | Type | Required | Default |
 | --- | --- | --- | --- | --- |
 | `token_id` | path | string | yes |  |
+| `dry_run` | query | boolean |  | `false` |
 
 Returns 200: `TokenRevoked`.
 
@@ -685,7 +686,7 @@ Returns 200: `TokenRevoked`.
 
 ### `GET /access`
 
-Every grant, and what one can be for: `projects`, `labs`, and the `groups` (teams, orgs and groups) people had at their last login. A grant's `known` is false when config no longer has its project or lab: it gives nothing. `config_admins` are the admins `auth.admins` names, who can be changed only there.
+Every grant, and what one can be for: `projects`, `labs`, and the `groups` (teams, orgs and groups) people had at their last login. A grant's `known` is false when config no longer has its project or lab: it gives nothing. `config_admins` are the admins `auth.admins` names, who can be changed only there. `roles`: those the caller may give and take away; a grant's `changeable`, whether it's one of them. A maintainer (`all` is false) gets the projects they maintain, with their grants; `groups` are then those with a grant there, and `labs` and `config_admins` are empty.
 
 Scope: `admin`.
 
@@ -693,7 +694,7 @@ Returns 200: object.
 
 ### `POST /access/grants`
 
-Give a role, in place of every one that names the same person there, by id or by login. Someone known here is stored by their id. Roles from their teams and groups stay. It applies from their next request. If the audit log can't record it, nothing changes (503).
+Give a role, in place of every one that names the same person there, by id or by login. Someone known here is stored by their id. Roles from their teams and groups stay. It applies from their next request. If the audit log can't record it, nothing changes (503). A maintainer may make viewers and developers of their projects, and gets 403 for anything else, a grant that would replace a maintainer's included. The subject is then stored as given, unless a grant in that project already has their id.
 
 Scope: `admin`.
 
@@ -710,19 +711,20 @@ Returns 201: object.
 
 ### `DELETE /access/grants/{grant_id}`
 
-Take a role away, from their next request. The last admin can't go while `auth.admins` names none (409 `last_admin`). A removal the audit log can't record still happens: 503 `not_recorded`.
+Take a role away, from their next request. The last admin can't go while `auth.admins` names none (409 `last_admin`). A removal the audit log can't record still happens: 503 `not_recorded`. `tokens`: if it takes away someone's last admin role, the tokens they made that still work. A maintainer may take away viewer and developer in their projects (403 for any other grant, or one that isn't there).
 
 Scope: `admin`.
 
 | Parameter | In | Type | Required | Default |
 | --- | --- | --- | --- | --- |
 | `grant_id` | path | string | yes |  |
+| `dry_run` | query | boolean |  | `false` |
 
 Returns 200: any.
 
 ### `GET /access/invites`
 
-The open invitations, newest first: never their links, which are shown only once.
+The open invitations, newest first: never their links, which are shown only once. A maintainer gets those for viewers and developers of their projects. `works` is false for one whose link is refused now, because whoever made it could no longer give that role; `problem` says why. It works again if they can again.
 
 Scope: `admin`.
 
@@ -730,7 +732,7 @@ Returns 200: list of object.
 
 ### `POST /access/invites`
 
-Make a link that gives one role to whoever accepts it first, within 7 days, even if the provider's allow-list wouldn't let them in. `url` is shown only in this answer. If the audit log can't record it, none is made (503).
+Make a link that gives one role to whoever accepts it first, within 7 days, even if the provider's allow-list wouldn't let them in. `url` is shown only in this answer. If the audit log can't record it, none is made (503). A maintainer may invite viewers and developers to their projects (403 for anything else); in other projects, someone the allow-list refuses who comes in that way doesn't count as "everyone who may log in".
 
 Scope: `admin`.
 
@@ -747,7 +749,7 @@ Returns 201: object.
 
 ### `DELETE /access/invites/{invite_id}`
 
-Cancel an invitation: its link stops working at once, also for someone who is logging in with it now. One the audit log can't record is still cancelled: 503 `not_recorded`.
+Cancel an invitation: its link stops working at once, also for someone who is logging in with it now. One the audit log can't record is still cancelled: 503 `not_recorded`. A maintainer may cancel those they're shown (403 for others).
 
 Scope: `admin`.
 
@@ -771,7 +773,7 @@ Returns 200: object.
 
 ### `POST /access/people/{person}/suspend`
 
-Suspend someone who has logged in: their sessions end, and their logins and requests are refused whatever roles they have. `person`: their id, with `~` for `/`. An admin named in config can't be suspended (409 `config_admin`), nor the last admin (409 `last_admin`). A suspension the audit log can't record still happens: 503 `not_recorded`.
+Suspend someone who has logged in: their sessions end, and their logins and requests are refused whatever roles they have. `person`: their id, with `~` for `/`. An admin named in config can't be suspended (409 `config_admin`), nor the last admin (409 `last_admin`). A suspension the audit log can't record still happens: 503 `not_recorded`. `tokens`: those they made, or made with one they made, that still work: a suspension doesn't stop them, so revoke them with `revoke_tokens` or one by one. `paused_tokens`: their personal tokens, which work again if they're restored; `revoke_tokens` revokes those too. `tokens_revoked`: what it revoked. With `dry_run` nothing changes, and `sessions_ended` is how many would end.
 
 Scope: `admin`.
 
@@ -783,13 +785,15 @@ Body: `SuspendIn` (optional)
 
 | Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
+| `dry_run` | boolean |  | `false` | Say what it would do, and change nothing |
 | `reason` | string |  |  |  |
+| `revoke_tokens` | boolean |  | `false` | Also revoke every token they made |
 
 Returns 200: any.
 
 ### `POST /access/preview`
 
-What a grant would change, without making it: `gains` and `loses`, a sentence for each thing. For someone known here, their other roles count: they gain only what they couldn't do already. `replaces_all`: every grant it would replace, highest role first; `replaces`: the first of them, or null. `still`: a sentence for each higher role they keep there, from a team, a group or being an admin, which this grant doesn't lower.
+What a grant would change, without making it: `gains` and `loses`, a sentence for each thing. For someone known here, their other roles count: they gain only what they couldn't do already. `replaces_all`: every grant it would replace, highest role first; `replaces`: the first of them, or null. `still`: a sentence for each higher role they keep there, from a team, a group or being an admin, which this grant doesn't lower. For a maintainer, only the grants in that project that name the subject count, so `still` is always empty: what else the person may do is not theirs to know.
 
 Scope: `admin`.
 

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlparse
 
@@ -43,6 +43,8 @@ Action = Literal[
     "tokens.manage",
     "sessions.manage",
     "access.manage",
+    "access.project",
+    "tokens.own",
     "secrets.read",
     "secrets.manage",
     "audit.read",
@@ -63,6 +65,8 @@ ACTION_SCOPE: dict[str, str] = {
     "tokens.manage": "admin",
     "sessions.manage": "admin",
     "access.manage": "admin",
+    "access.project": "admin",  # viewers and developers of a project (decision 0043, section 9)
+    "tokens.own": "admin",  # one's own personal tokens: a person's, never a token's
     "secrets.read": "admin",
     "secrets.manage": "admin",
     "audit.read": "admin",
@@ -78,10 +82,18 @@ FRESH: frozenset[str] = frozenset(
         "tokens.manage",
         "sessions.manage",
         "access.manage",
+        "access.project",
+        "tokens.own",
         "secrets.manage",
         "audit.read",
     }
 )
+
+# The scopes a personal token may have (decision 0043, section 11)
+PERSONAL_SCOPES: frozenset[str] = frozenset({"read", "submit", "lab"})
+
+# The roles a project's maintainer may give there and take away (decision 0043, section 9)
+DELEGATED: frozenset[str] = frozenset({"viewer", "developer"})
 
 # The audit kind a refused attempt at an action is recorded as (``outcome: refused``): the
 # required kind the action leads to. A route whose request leads to another kind names it
@@ -93,12 +105,16 @@ REFUSED_AS: dict[str, str] = {
     "tokens.manage": "token.created",
     "sessions.manage": "auth.session_revoked",
     "access.manage": "access.granted",
+    "access.project": "access.granted",
+    "tokens.own": "token.created",
     "secrets.manage": "secret.set",
 }
 # ... and where a request's method leads to another kind
 REFUSED_AS_BY_METHOD: dict[tuple[str, str], str] = {
     ("secrets.manage", "DELETE"): "secret.removed",
     ("access.manage", "DELETE"): "access.removed",
+    ("access.project", "DELETE"): "access.removed",
+    ("tokens.own", "DELETE"): "token.revoked",
     ("tokens.manage", "DELETE"): "token.revoked",
 }
 
@@ -125,6 +141,8 @@ PROJECT_LEVEL: dict[str, int | None] = {
     "tokens.manage": None,
     "sessions.manage": None,
     "access.manage": None,
+    "access.project": 3,  # which roles: check_give
+    "tokens.own": 1,
     "secrets.read": 2,
     "secrets.manage": 3,
     "audit.read": 3,
@@ -133,7 +151,16 @@ PROJECT_LEVEL: dict[str, int | None] = {
 }
 # ... and what a lab-admin may do in its own lab (approve and override: by the project's policy)
 LAB_ADMIN: frozenset[str] = frozenset(
-    {"read", "rerun", "lease", "approve", "override", "station.operate", "audit.read"}
+    {
+        "read",
+        "rerun",
+        "lease",
+        "approve",
+        "override",
+        "station.operate",
+        "audit.read",
+        "tokens.own",
+    }
 )
 
 
@@ -250,12 +277,74 @@ def _fresh(p: Principal, action: str, config: Config | None) -> None:
     """Sensitive actions need a recent login (the auth plug-in's ``require_fresh``)."""
     if p.kind != "person" or action not in FRESH:
         return
+    if p.token is not None:  # it can't log in, however recently its owner did
+        raise Forbidden(token_refusal(p, action) or f"{p.name} may not {action} with a token")
     from hillab import plugins
 
     plugins.require_fresh(p, action, config)
 
 
+def token_refusal(p: Principal, action: str) -> str | None:
+    """Why someone's personal token can't be used for ``action``, whatever its owner may do
+    (None: it can, or this isn't one)."""
+    if p.kind != "person" or p.token is None:
+        return None
+    name, scope = p.token.name, ACTION_SCOPE[action]
+    if action in FRESH or scope not in PERSONAL_SCOPES:
+        return f"personal token {name!r} can't {action}: log in to do that"
+    if scope not in p.token.scopes:
+        return f"personal token {name!r} lacks scope {scope!r}"
+    return None
+
+
+def personal(entry: TokenEntry, owner: Principal, labs: Iterable[str], config: Config) -> Principal:
+    """Who a personal token acts as: its owner with the roles they have now, less what the token
+    is restricted to, so every check people go through decides about it too. Its scopes come on
+    top (``token_refusal``).
+
+    It's never an admin: an admin's token has their rights project by project and lab by lab
+    (``labs``: those there are, besides config's). Restricted to projects, it acts only as its
+    owner's roles in them let it, and restricted to labs, for no project unless it lists some."""
+    from hillab.home import repo_project
+
+    if "admin" in owner.roles:
+        levels = {repo_project(r): LEVELS["maintainer"] for r in config.repos}
+        own_labs = {*labs, *(lab.id for lab in config.labs)}
+    else:
+        levels, own_labs = project_levels(owner), set(admin_labs(owner))
+    projects = entry.projects
+    if projects is None and entry.labs is not None:
+        projects = []
+    if projects is not None:
+        levels = {proj: v for proj, v in levels.items() if proj in projects}
+    if entry.labs is not None or entry.projects is not None:
+        own_labs &= set(entry.labs or ())
+    names = {v: k for k, v in LEVELS.items()}
+    return replace(
+        owner,
+        token=entry,
+        scopes=PERSONAL_SCOPES & set(entry.scopes),
+        labs=tuple(sorted(own_labs)),
+        projects=tuple(sorted(levels)),
+        roles=(
+            *(f"{names[v]}:{proj}" for proj, v in sorted(levels.items())),
+            *(f"lab-admin:{lab}" for lab in sorted(own_labs)),
+        ),
+        authenticated_at=None,
+        session_id=None,
+    )
+
+
 def _person_may(p: Principal, action: str, project: Any, lab: Any, config: Config | None) -> bool:
+    if token_refusal(p, action) is not None:
+        return False
+    if (
+        p.token is not None
+        and p.token.labs is not None
+        and lab is not UNSET
+        and lab not in p.token.labs
+    ):
+        return False  # a lab its owner reaches through a project, but it isn't for
     if "admin" in p.roles:
         return True
     need = PROJECT_LEVEL[action]
@@ -330,6 +419,27 @@ def check(
     _fresh(p, action, config)
 
 
+def check_give(p: Principal, role: str, project: str | None, lab: str | None) -> None:
+    """May it give this role there, or take it away (decision 0043, section 9)? Raises
+    Forbidden. Whoever manages access may; a project's maintainer may for its viewers and
+    developers. Says the same of a project that doesn't exist as of one that isn't theirs."""
+    if may(p, "access.manage"):
+        return
+    if role not in DELEGATED:
+        raise Forbidden(f"only an admin can give the role {role} or take it away")
+    if lab is not None or project is None or not may(p, "access.project", project=project):
+        raise Forbidden(f"{p.name} isn't a maintainer of {project!r}")
+
+
+def may_give(p: Principal, role: str, project: str | None, lab: str | None) -> bool:
+    """``check_give``, as a yes or no."""
+    try:
+        check_give(p, role, project, lab)
+    except Forbidden:
+        return False
+    return True
+
+
 def lab_jobs(p: Principal, lab: str | None) -> bool:
     """Its way into another project's run: the jobs that ran on its labs' stations (a token
     restricted to labs, a person who is the lab's admin)."""
@@ -358,6 +468,8 @@ def visible(
         return Visible(p.projects, p.labs)
     if "admin" in p.roles:
         return Visible(None, None)
+    if token_refusal(p, action) is not None:
+        return Visible((), ())
     need = PROJECT_LEVEL[action]
     projects = tuple(
         sorted(proj for proj, v in project_levels(p).items() if need is not None and v >= need)
