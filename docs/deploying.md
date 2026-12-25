@@ -42,7 +42,7 @@ Any `hil` command runs in it: the arguments you pass replace `daemon --listen ..
 ```sh
 sudo chown 10001:10001 /etc/hillab/index_url && sudo chmod 600 /etc/hillab/index_url
 docker volume create hillab
-docker run -d --name hil --restart unless-stopped \
+docker run -d --name hillab --restart unless-stopped \
   -v hillab:/var/lib/hillab \
   -p 127.0.0.1:8470:8470 \
   -e HILLAB_INDEX_URL_FILE=/run/secrets/index_url \
@@ -85,6 +85,44 @@ described [below](#webhooks-from-the-internet): a public name that serves only `
 the API on a private name that answers 404 outside the private address ranges. The secret files
 must be readable by each container's user: `chown 10001:10001 index_url` and
 `chown 999:999 pg_password` (postgres's uid), both mode 0600. The file's header lists every step.
+
+## How big a machine {#sizing}
+
+A coordinator that runs no jobs is small. Its load follows the number of boards busy at the same
+moment, not the number you have. These are measurements of one coordinator with simulated boards,
+every one running 15-second tests back to back, on a desktop CPU from 2018 (AMD Ryzen 7 2700):
+
+| Boards busy at once | CPU | Memory | Index | |
+| --- | --- | --- | --- | --- |
+| None, 100 connected | 0.03 cores | 80 MB | either | |
+| 10 | 0.15 cores | 110 MB | SQLite | |
+| 20 | 0.3 cores | 150 MB | SQLite | |
+| 45 | 0.65 cores | 210 MB | SQLite | Tests take about 3 s longer than with 10 |
+| 90 to 100 | 1.3 cores | 280 MB | SQLite | Tests take about 16 s longer |
+| 90 to 100 | 1.2 cores | 280 MB | PostgreSQL | Tests take about 6 s longer |
+
+The coordinator is one Python process, so it can't use many cores: past about 50 busy boards, a
+faster core helps and more cores don't. Tests that talk to the console a lot cost more than these did,
+and longer tests with pauses cost less. Start from this:
+
+| Lab | Coordinator | Index |
+| --- | --- | --- |
+| Up to 20 boards | 1 CPU, 1 GB of memory | SQLite, or PostgreSQL to be ready to grow |
+| Up to 50 boards | 2 CPUs, 2 GB | PostgreSQL |
+| Up to 100 boards | 2 fast CPUs, 4 GB | PostgreSQL, on its own machine or with 1 more CPU |
+
+PostgreSQL itself needs little: 80 MB of memory in a lab of 12 boards, and about 7 KB of disk for
+each job.
+
+Disk is what grows. In that lab, which builds Zephyr, ESP-IDF and Yocto images, a run of about six
+jobs added 10 MB of build artifacts and 0.8 MB of records and logs. At 50 runs a day that is about
+16 GB a month. Your images and logs decide the real figure, so check the home's size after a week.
+Nothing removes old artifacts or records by itself.
+
+[Workers](remote-agent.md#workers) need the real CPU and memory, because builds and test code run
+there. A repo's builds go to the worker that already has its build directory, and its tests go to
+the worker that built them. One busy repo therefore keeps one worker busy, and a second worker
+doesn't take a share of it. Size a worker for its busiest repo.
 
 ## A system service
 
@@ -225,9 +263,14 @@ needs nothing extra for it. With Caddy, which gets and renews the certificate it
 ```
 # Caddyfile
 ci.example.com {
-    reverse_proxy 127.0.0.1:8470
+    reverse_proxy 127.0.0.1:8470 {
+        stream_close_delay 1h
+    }
 }
 ```
+
+`stream_close_delay` matters when you change the Caddyfile. Without it, a reload cuts every open
+WebSocket, the agents' tunnels included, and the jobs running at that moment are retried.
 
 With nginx and a certificate you already have:
 
@@ -241,6 +284,8 @@ server {
         proxy_pass http://127.0.0.1:8470;
         proxy_http_version 1.1;
         proxy_buffering off;
+        proxy_request_buffering off;
+        client_max_body_size 0;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
@@ -250,6 +295,10 @@ server {
     }
 }
 ```
+
+Firmware images go through the proxy, and nginx refuses anything over 1 MB unless
+`client_max_body_size` says otherwise: jobs then end `broken` with `HTTP 413`. `0` leaves the limit to
+HIL Lab, which [has its own](#exposing-the-whole-api).
 
 Then point everything at the proxy's address, `https://ci.example.com`:
 
@@ -266,8 +315,13 @@ the proxy's ([security](security.md#the-audit-log)).
 The certificate can come from a public CA or from your organization's own CA. A public CA works
 for any name in DNS, even one that resolves only inside your network, if you use a DNS
 challenge. An internal CA works if the browsers and the machines that run `hil login` trust
-it. An overlay network's built-in HTTPS is another option, such as
+it. Agents, workers and `hil submit` must trust it too: add it to the machine's trust store, or
+set `SSL_CERT_FILE` in their environment to a file with the CA's certificate. Until they do, their
+log says `CERTIFICATE_VERIFY_FAILED`. An overlay network's built-in HTTPS is another option, such as
 [Tailscale's](tailscale.md#set-up-the-coordinator). Nothing in HIL Lab depends on it.
+
+Restarting the proxy cuts every connection. Agents and workers reconnect within seconds, and a job
+that was running is retried. `hil submit --wait` keeps waiting through it.
 
 ### Webhooks from the internet
 

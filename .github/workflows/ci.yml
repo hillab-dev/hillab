@@ -96,7 +96,8 @@ jobs:
         run: uv run lint-imports
       - name: the docs' claims
         run: >-
-          uv run pytest tests/unit/test_docs_claims.py tests/unit/test_schemas.py
+          uv run pytest tests/unit/test_docs_claims.py tests/unit/test_version_pins.py
+          tests/unit/test_schemas.py
           tests/unit/test_name.py
       - name: the service files for agents and workers (deploy/agent)
         run: |
@@ -360,6 +361,14 @@ jobs:
           docker cp hl-src:/tmp/b.tgz b.tgz
           docker stop hl-src
           docker run --rm -i hillab:ci restore - < b.tgz
+      # agents, workers and `hil submit` over https, through what deploy/ and the docs give people
+      - name: behind Caddy, and behind nginx
+        run: |
+          python3 tests/bench/coordinator_rig.py proxy --proxy caddy --image hillab:ci --logs > caddy.log 2>&1 & a=$!
+          python3 tests/bench/coordinator_rig.py proxy --proxy nginx --image hillab:ci --logs > nginx.log 2>&1 & b=$!
+          rc=0; wait $a || rc=1; wait $b || rc=1
+          for p in caddy nginx; do echo "::group::$p"; cat $p.log; echo "::endgroup::"; done
+          exit $rc
       - name: the systemd units verify
         run: |
           sudo python3 -m venv /opt/hillab

@@ -12,7 +12,9 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import tarfile
+import tempfile
 import threading
 import time
 import urllib.error
@@ -130,24 +132,27 @@ def fetch_artifact(agent: WorkerClient, artifact: str, store: ArtifactBlobs) -> 
 def _fetch_file(agent: WorkerClient, digest: str, store: ArtifactBlobs) -> None:
     dst = store.path(digest)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dst.with_name(dst.name + ".part")
+    # a temporary name of its own: two runs of one commit can fetch the same file at once
+    fd, name = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.", suffix=".tmp")
+    tmp = Path(name)
     h = hashlib.sha256()
     req = urllib.request.Request(
         agent.url.rstrip("/") + f"/artifacts/{digest}",
         headers={"Authorization": f"Bearer {agent.key}"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=120) as resp, tmp.open("wb") as f:
+        with os.fdopen(fd, "wb") as f, urllib.request.urlopen(req, timeout=120) as resp:
             while chunk := resp.read(1 << 20):
                 h.update(chunk)
                 f.write(chunk)
+        if h.hexdigest() != digest:
+            raise RemoteJobFailed(f"agent {agent.name}: artifact {digest[:12]} arrived corrupted")
+        tmp.chmod(0o444)
+        tmp.replace(dst)
     except (urllib.error.URLError, OSError) as e:
-        tmp.unlink(missing_ok=True)
         raise RemoteJobFailed(f"agent {agent.name}: can't fetch artifact {digest[:12]}: {e}") from e
-    if h.hexdigest() != digest:
+    finally:
         tmp.unlink(missing_ok=True)
-        raise RemoteJobFailed(f"agent {agent.name}: artifact {digest[:12]} arrived corrupted")
-    tmp.replace(dst)
 
 
 def _get_bytes(agent: WorkerClient, path: str) -> bytes:

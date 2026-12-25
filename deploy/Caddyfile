@@ -20,5 +20,8 @@ hooks.example.com {
 ci.example.com {
 	@outside not remote_ip private_ranges
 	respond @outside 404
-	reverse_proxy hillab:8470
+	reverse_proxy hillab:8470 {
+		# a reload of this file leaves agents' tunnels open for running jobs, not cut at once
+		stream_close_delay 1h
+	}
 }
