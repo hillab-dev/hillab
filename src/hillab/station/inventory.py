@@ -178,16 +178,53 @@ class Instrument(_Model):
 EQUIPMENT_ID = r"^[a-z][a-z0-9-]*:[^\s/]+$"
 
 
+class EquipmentCheck(_Model):
+    """How to tell whether a piece works, without switching anything. One of ``usb`` (a USB
+    location, ``1-1.4``, on Linux or macOS), ``ping`` (a host), ``tcp`` (``host:port``) and
+    ``command`` (a program and its arguments, run without a shell on the host that has the piece:
+    exit status 0 means it works). ``every``: how often."""
+
+    usb: str | None = Field(None, pattern=r"^\d+-\d+(\.\d+)*$")
+    ping: str | None = Field(None, pattern=r"^[A-Za-z0-9:][A-Za-z0-9.:_-]*$")
+    tcp: str | None = Field(
+        None, pattern=r"^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9][A-Za-z0-9._-]*):\d{1,5}$"
+    )
+    command: list[str] | None = Field(None, min_length=1)
+    every: str | float = "30s"
+
+    @field_validator("every")
+    @classmethod
+    def _every(cls, v: str | float) -> str | float:
+        from hillab.util.timefmt import parse_duration
+
+        if parse_duration(v) < 5:
+            raise ValueError("at least 5s")
+        return v
+
+    @model_validator(mode="after")
+    def _one(self) -> EquipmentCheck:
+        if sum(x is not None for x in (self.usb, self.ping, self.tcp, self.command)) != 1:
+            raise ValueError("needs exactly one of usb, ping, tcp and command")
+        return self
+
+    @property
+    def kind(self) -> str:
+        return next(k for k in ("usb", "ping", "tcp", "command") if getattr(self, k) is not None)
+
+
 class EquipmentSpec(_Model):
     """Shared equipment named in an inventory file (decision 0039): a name and label for a piece
     a driver declares, or a piece no driver can see (a passive hub, a power strip). ``behind``:
-    what it depends on; ``stations``: stations that depend on it beyond what their drivers say."""
+    what it depends on; ``stations``: stations that depend on it beyond what their drivers say;
+    ``check``: how to tell whether it works."""
 
     id: str = Field(pattern=EQUIPMENT_ID)
     name: str | None = None
     label: str | None = None
     behind: str | None = Field(None, pattern=EQUIPMENT_ID)
     stations: list[str] = Field(default_factory=list)
+    check: EquipmentCheck | None = None
+    _source: Path | None = PrivateAttr(default=None)  # its file: a relative command starts there
 
 
 class AgentRef(_Model):
@@ -374,6 +411,7 @@ class Inventory(BaseModel):
                 s._agent = parsed.agent
                 inv.stations.append(s)
             for e in parsed.equipment:
+                e._source = f
                 inv.equipment.append(
                     e.model_copy(
                         update={

@@ -1582,6 +1582,7 @@ function renderEquipment() {
     h("div", { class: "facts" },
       p.detail ? h("div", {}, h("b", {}, "Why"), p.detail) : null,
       p.since ? h("div", {}, h("b", {}, "Since"), ago(p.since)) : null,
+      p.check ? h("div", {}, h("b", {}, "Check"), p.check + (p.check_ok === true ? ", passes" : p.check_ok === false ? ", fails" : ", hasn't run yet")) : null,
       p.behind ? h("div", {}, h("b", {}, "Behind"), h("a", { href: pieceHref(p.behind) }, pieceId(p.behind, false))) : null),
     equipmentActions(p, h("div", { class: "row" })),
     h("h2", {}, "Stations behind it"),

@@ -105,6 +105,10 @@ class EquipmentOut(BaseModel):
     behind: str | None = None
     stations: list[str] = Field(default_factory=list)
     declared: str = "driver"
+    # the inventory's own check of it: usb, ping, tcp or command (never what it runs), and
+    # whether it passed when it last ran
+    check: str | None = None
+    check_ok: bool | None = None
     state: str = "ready"  # ready, suspect, quarantined or drained (decision 0039)
     detail: str = ""
     since: str = ""

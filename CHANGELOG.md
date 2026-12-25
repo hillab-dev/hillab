@@ -7,6 +7,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - **Hubs on a Mac and Shelly plugs come back by themselves.** Once a quarantined hub is replugged,
   or a plug answers again, HIL Lab checks it, runs a canary behind it and returns its boards. This
   already worked for hubs on Linux. For plugs, install `examples/driver-shelly` (0.3.0) again.
+- **Equipment only your inventory names can have a `check:`**: a USB location, a ping, a TCP port or
+  a command. HIL Lab uses it to notice that a power strip or a network switch stopped working, and
+  returns the piece to use once it works again.
+  [How to](https://hillab.run/docs/inventory-format/#equipment-check)
 - On a Mac, a hub that drops off USB is blamed (`hub_gone`) instead of the boards behind it. A
   Shelly plug that stops answering is too (`equipment_gone`, a new code).
 

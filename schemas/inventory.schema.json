@@ -316,9 +316,84 @@
       "title": "DriverConfig",
       "type": "object"
     },
+    "EquipmentCheck": {
+      "additionalProperties": false,
+      "description": "How to tell whether a piece works, without switching anything. One of ``usb`` (a USB\nlocation, ``1-1.4``, on Linux or macOS), ``ping`` (a host), ``tcp`` (``host:port``) and\n``command`` (a program and its arguments, run without a shell on the host that has the piece:\nexit status 0 means it works). ``every``: how often.",
+      "properties": {
+        "command": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command"
+        },
+        "every": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "default": "30s",
+          "title": "Every"
+        },
+        "ping": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9:][A-Za-z0-9.:_-]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ping"
+        },
+        "tcp": {
+          "anyOf": [
+            {
+              "pattern": "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9][A-Za-z0-9._-]*):\\d{1,5}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tcp"
+        },
+        "usb": {
+          "anyOf": [
+            {
+              "pattern": "^\\d+-\\d+(\\.\\d+)*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Usb"
+        }
+      },
+      "title": "EquipmentCheck",
+      "type": "object"
+    },
     "EquipmentSpec": {
       "additionalProperties": false,
-      "description": "Shared equipment named in an inventory file (decision 0039): a name and label for a piece\na driver declares, or a piece no driver can see (a passive hub, a power strip). ``behind``:\nwhat it depends on; ``stations``: stations that depend on it beyond what their drivers say.",
+      "description": "Shared equipment named in an inventory file (decision 0039): a name and label for a piece\na driver declares, or a piece no driver can see (a passive hub, a power strip). ``behind``:\nwhat it depends on; ``stations``: stations that depend on it beyond what their drivers say;\n``check``: how to tell whether it works.",
       "properties": {
         "behind": {
           "anyOf": [
@@ -332,6 +407,17 @@
           ],
           "default": null,
           "title": "Behind"
+        },
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EquipmentCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "id": {
           "pattern": "^[a-z][a-z0-9-]*:[^\\s/]+$",

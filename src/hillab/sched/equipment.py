@@ -42,17 +42,33 @@ def lab_pieces(
     return sorted(out, key=lambda p: p["id"])
 
 
+def _last_seen(pieces: list[dict[str, Any]], local: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The coordinator's own pieces with what was last seen of them, as the agents' have it, and
+    for each piece with a check of its own, whether it passed (None: it hasn't run)."""
+    last = {qualify(LOCAL, p["id"]): p["seen"] for p in local if "seen" in p}
+    for p in pieces:
+        if "seen" not in p and p["id"] in last:
+            p["seen"] = last[p["id"]]
+        if p.get("check"):
+            p["check_ok"] = p["seen"] is not None if "seen" in p else None
+    return pieces
+
+
 def of_daemon(dm: Daemon) -> list[dict[str, Any]]:
     with dm._lock:
         agents = {name: list(a.equipment) for name, a in dm.agents.items() if a.equipment}
-    return lab_pieces(agents, of_inventory(dm.inventory) if dm.inventory else None)
+    local = of_inventory(dm.inventory) if dm.inventory else None
+    return _last_seen(lab_pieces(agents, local), _local_report.get(dm, []))
 
 
 def of_home(agents_dir: Any, inventory: Inventory | None) -> list[dict[str, Any]]:
     """What the CLI sees without the daemon: the agents' last reports and the local stations."""
     from hillab.remote.registry import read_equipment
 
-    return lab_pieces(read_equipment(agents_dir), of_inventory(inventory) if inventory else None)
+    local = of_inventory(inventory) if inventory else None
+    return _last_seen(
+        lab_pieces(read_equipment(agents_dir), local), read_local(agents_dir.parent / "equipment")
+    )
 
 
 def tree(pieces: list[dict[str, Any]]) -> list[tuple[int, dict[str, Any]]]:
@@ -638,12 +654,14 @@ def _check(dm: Daemon, p: dict[str, Any]) -> tuple[bool | None, str]:
     """The piece's own check, on its agent (or here)."""
     from hillab.station.equipment import check, split
 
-    if p.get("declared") != "driver":
-        return None, "named in the inventory only: no check"
+    if p.get("declared") != "driver" and not p.get("check"):
+        return None, "named in the inventory only, without a check"
     agent, local = split(p["id"])
     if agent == LOCAL:
         assert dm.inventory is not None
-        return check([s for s in dm.inventory.stations if s.agent is None], local)
+        return check(
+            [s for s in dm.inventory.stations if s.agent is None], local, dm.inventory.equipment
+        )
     st = (
         next(
             (s for s in dm.inventory.stations if s.agent is not None and s.agent.name == agent),
@@ -804,6 +822,7 @@ def _keep_local(dm: Daemon, pieces: list[dict[str, Any]]) -> None:
 
 _LOCAL_EVERY_S = 5.0
 _local_at: dict[int, float] = {}
+_local_report: weakref.WeakKeyDictionary[Any, list[dict[str, Any]]] = weakref.WeakKeyDictionary()
 _local_watch: weakref.WeakKeyDictionary[Any, Any] = weakref.WeakKeyDictionary()
 
 
@@ -822,6 +841,7 @@ def watch_local(dm: Daemon) -> None:
     pieces = of_inventory(dm.inventory)
     if not pieces:
         return
-    _keep_local(dm, [p.as_json() for p in pieces])
-    watch = _local_watch.setdefault(dm, Watch())
-    reported(dm, LOCAL, watch.report(local, pieces))
+    report = _local_watch.setdefault(dm, Watch()).report(local, pieces)
+    _local_report[dm] = report
+    _keep_local(dm, report)
+    reported(dm, LOCAL, report)

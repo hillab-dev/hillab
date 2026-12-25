@@ -215,7 +215,7 @@ class Agent:
             parse(piece)
         except ValueError as e:
             raise AgentError(400, str(e)) from e
-        ok, message = check(self.inventory.stations, piece)
+        ok, message = check(self.inventory.stations, piece, self.inventory.equipment)
         return {"ok": ok, "message": message}
 
     def profile(self) -> dict[str, Any]:

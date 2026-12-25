@@ -489,8 +489,10 @@ equipment:
   - id: strip:shelf-2                   # a power strip no driver can see
     name: Shelf 2 power strip
     stations: [nrf52-a, esp32-a]        # stations plugged into it
+    check: { ping: 192.168.8.40 }       # how to tell whether it works
   - id: hub:passive-1                   # a hub without power switching
     behind: strip:shelf-2
+    check: { usb: "1-1.4" }
 stations:
   - id: nrf52-b
     equipment: [hub:passive-1]          # behind it too
@@ -502,6 +504,30 @@ stations:
 | `name`, `label` | none | Shown with the piece |
 | `behind` | none | The piece this one depends on |
 | `stations` | `[]` | Stations behind it, beyond those its drivers report |
+| `check` | none | How to tell whether it works: see [below](#equipment-check) |
+
+#### A check of its own {#equipment-check}
+
+Without a `check:`, HIL Lab can't tell whether a piece only you know about works, and once it's
+quarantined it stays so until you requalify it. A check names one of these:
+
+| Key | The piece works when |
+| --- | --- |
+| `usb: "1-1.4"` | A USB device is at that location, such as a hub that can't switch power (Linux and macOS). `uhubctl` and `lsusb -t` show locations |
+| `ping: 192.168.8.40` | The host answers a ping |
+| `tcp: "192.168.8.40:80"` | The port accepts connections |
+| `command: [./check-strip.sh, shelf-2]` | The command exits with status 0 within 10 seconds. There's no shell. A path that starts with `./` starts at the inventory file's folder |
+
+It must not switch anything. HIL Lab runs it every 30 seconds (`every: 2m` changes that, 5
+seconds at least), when you requalify the piece, and in `hil lab check` without a station.
+
+Two failures in a row count as one fault, `equipment_gone`: the piece becomes `suspect`, and holds
+nothing yet. A second fault quarantines it, with its stations on hold. When the check passes again,
+HIL Lab requalifies the piece by itself.
+
+The check runs on the host that has the piece, from that host's own inventory. The coordinator can
+ask for it but not change it, and the dashboard and the API show its kind and result. When a
+command fails, the last line it printed is shown too, so don't print secrets.
 
 A station's own `equipment:` list adds pieces it sits behind. Ids are local to the host. Across
 the lab, `hil lab equipment` shows them prefixed with the agent that serves them, such as

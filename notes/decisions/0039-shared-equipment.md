@@ -218,3 +218,14 @@ equipment named only in the inventory can't be checked or come back by itself (#
 * **`unseen_s`.** Such a piece is missed up to half a minute after it went. The report says how
   long before that it was last found, so a station fault in between is still forgiven. Older
   agents and coordinators do without it.
+
+## 11. An inventory's own check (Dec 24 2026, #66)
+
+* **One `check:`, not a `check:` and a `seen:`.** The same look answers both: does it work now,
+  and has it come back. `usb`, `ping`, `tcp` or `command`, every 30 s through the same `Watch`.
+* **A failing check holds the boards only after two faults**, as for a hub (the maintainer's
+  choice). A check that's wrong about a working piece makes it `suspect` at most, and the next job
+  that passes clears that.
+* **What it runs stays on its host.** The coordinator asks by the piece's id. Reports, the API and
+  the dashboard carry the check's kind and result; messages don't repeat the command.
+* The inventory's check wins over a driver's for the same piece.

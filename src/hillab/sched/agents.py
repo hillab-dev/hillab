@@ -316,6 +316,9 @@ def register(dm: Daemon, body: dict[str, Any], principal: Any = None) -> dict[st
     return {"ok": True, "stations": a.stations}
 
 
+CHECKS = ("usb", "ping", "tcp", "command")
+
+
 def _equipment(raw: Any, own: set[str]) -> list[dict[str, Any]]:
     """An agent's shared equipment (decision 0039) as it reports it, kept to well-formed pieces
     and its own stations: an agent speaks for nothing else."""
@@ -345,6 +348,8 @@ def _equipment(raw: Any, own: set[str]) -> list[dict[str, Any]]:
                     if "seen" in p
                     else {}
                 ),
+                # the inventory's own check of it, by kind only
+                **({"check": p["check"]} if p.get("check") in CHECKS else {}),
                 # how long before it was missed it was last found (a plug, looked at now and then)
                 **(
                     {"unseen_s": float(p["unseen_s"])}

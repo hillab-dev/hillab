@@ -380,7 +380,10 @@ class Daemon:
             "equipment": [
                 {
                     k: p.get(k)
-                    for k in ("id", "name", "behind", "state", "detail", "since", "stations")
+                    for k in (
+                        *("id", "name", "behind", "state", "detail", "since", "stations"),
+                        *("check", "check_ok"),
+                    )
                 }
                 for p in equipment_status(self)
             ],
