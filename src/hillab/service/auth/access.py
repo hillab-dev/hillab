@@ -171,10 +171,10 @@ class AccessFile:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             with file_lock(self.path.with_suffix(".lock")):
                 data = self._load()
-                had = _has_admin(data)
+                had = has_admin(data)
                 yield data
                 AccessData.model_validate(data.model_dump())  # what's written can be read
-                if had and not config_admins and not _has_admin(data):
+                if had and not config_admins and not has_admin(data):
                     raise AccessError(
                         "last_admin", "that would leave no admin: make someone else an admin first"
                     )
@@ -183,7 +183,7 @@ class AccessFile:
                 self._cache = None
 
 
-def _has_admin(data: AccessData) -> bool:
+def has_admin(data: AccessData) -> bool:
     """A person's own admin grant, not suspended. A group doesn't count: it may be empty."""
     # a grant may name them by login, a suspension always by id: its label is the login
     out = {s.person_id for s in data.suspended} | {s.label.lower() for s in data.suspended}
@@ -196,13 +196,18 @@ def _has_admin(data: AccessData) -> bool:
     )
 
 
+def same_subject(a: str, b: str) -> bool:
+    """Logins and groups ignore case; an immutable id (``corp:id/<sub>``) doesn't."""
+    return a == b or (":id/" not in a and ":id/" not in b and a.lower() == b.lower())
+
+
 def put_grant(data: AccessData, new: Grant) -> Grant | None:
     """Add a grant in place of the subject's other one there, which is returned."""
     old = next(
         (
             g
             for g in data.grants
-            if g.subject.lower() == new.subject.lower() and g.place == new.place
+            if same_subject(g.subject, new.subject) and g.place == new.place
         ),
         None,
     )
