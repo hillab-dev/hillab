@@ -710,3 +710,36 @@ def test_backup_json_has_the_path_and_counts(tmp_path):
     assert data["path"] == str(out.resolve())
     assert data["counts"]["run"] == 1 and data["counts_before"]["run"] == 1
     assert data["queued"] == ["run-queued"]
+
+
+@pytest.mark.plugin("auth")
+def test_a_restore_says_who_has_access_again(tmp_path):
+    """The backup is from before someone's role went and before someone was suspended."""
+    from hillab.service.auth.access import AccessFile, Grant, Suspension, put_grant
+
+    h = make_home(tmp_path / "home")
+    with AccessFile.at(h).change(config_admins=True) as d:
+        put_grant(d, Grant(subject="github:eve", role="admin", by="x", by_id="x"))
+        d.suspended.append(
+            Suspension(person_id="github:id/7", label="github:mal", by="x", by_id="x")
+        )
+    raw, m = take(h)
+    root = tmp_path / "t"
+    r = CliRunner().invoke(app, ["restore", "--home", str(root), "-"], input=raw)
+    assert r.exit_code == 0, r.output
+    assert f"removed after {m.created}" in r.output
+    assert "github:eve" in r.output and "github:mal (github:id/7)" in r.output
+    r = CliRunner().invoke(
+        app, ["restore", "--home", str(root), "--force", "--json", "-"], input=raw
+    )
+    data = json.loads(r.stdout)["data"]
+    assert [g["subject"] for g in data["access"]["grants"]] == ["github:eve"]
+
+
+@pytest.mark.plugin("auth")
+def test_a_restore_with_an_access_file_it_cannot_read_still_restores(tmp_path):
+    h = make_home(tmp_path / "home")
+    (h.auth / "access.json").write_text("{")
+    raw, _ = take(h)
+    r = CliRunner().invoke(app, ["restore", "--home", str(tmp_path / "t"), "-"], input=raw)
+    assert r.exit_code == 0 and "can't tell who has access" in r.output

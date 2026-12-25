@@ -93,8 +93,8 @@ It is a tool for the reference bench, not a command, so read it before you run i
 
 ### 6 to 8: people, secrets, log
 
-People log in through GitHub or an OpenID Connect provider and get `viewer`, `developer` or
-`maintainer` per project and `lab-admin` per lab. Without roles, a person who logs in can do
+People log in through GitHub, Google, Microsoft Entra ID or another OpenID Connect provider. An
+admin gives them `viewer`, `developer` or `maintainer` per project and `lab-admin` per lab. Without roles, a person who logs in can do
 nothing, not even read. Secrets go only to trusted runs: never to a fork, an approved commit or a
 sandbox. The audit log's required events fail closed, so the coordinator won't take an
 approval or an override it can't record. Its hash chain detects an edited log, but not a rewrite

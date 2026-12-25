@@ -131,6 +131,12 @@
           "title": "People Keep Days",
           "type": "integer"
         },
+        "personal_token_login_days": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Personal Token Login Days",
+          "type": "integer"
+        },
         "providers": {
           "items": {
             "$ref": "#/$defs/ProviderConfig"
@@ -707,7 +713,7 @@
     },
     "ProviderConfig": {
       "additionalProperties": false,
-      "description": "A login provider: ``github`` (OAuth 2.0) or ``oidc`` (any OpenID Connect issuer).",
+      "description": "A login provider: ``github``, ``google``, ``entra`` (Microsoft Entra ID) or ``oidc`` (any\nother OpenID Connect issuer).",
       "properties": {
         "allow": {
           "$ref": "#/$defs/AllowConfig"
@@ -760,6 +766,8 @@
         "kind": {
           "enum": [
             "github",
+            "google",
+            "entra",
             "oidc"
           ],
           "title": "Kind",
@@ -784,6 +792,18 @@
           ],
           "default": null,
           "title": "Scopes"
+        },
+        "tenant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tenant"
         },
         "web": {
           "anyOf": [
@@ -940,7 +960,7 @@
     },
     "RolesConfig": {
       "additionalProperties": false,
-      "description": "A project's roles (decision 0016, section 4.2): subjects such as ``github:alice``,\n``github:@acme/fw-leads``, ``github:id/583231`` or ``\"*\"`` (viewer only). Each role includes\nthe ones before it.",
+      "description": "Read only by ``hil access import`` (decision 0043): a project's roles are in the access\nfile now. Subjects such as ``github:alice``,\n``github:@acme/fw-leads``, ``github:id/583231`` or ``\"*\"`` (viewer only). Each role includes\nthe ones before it.",
       "properties": {
         "developer": {
           "items": {

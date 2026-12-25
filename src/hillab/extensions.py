@@ -202,6 +202,12 @@ class AfterPollHook(Protocol):
     def after_poll(self, daemon: Daemon, repo: Any) -> None: ...
 
 
+class CommentRefusalHook(Protocol):
+    def comment_refusal(
+        self, daemon: Daemon, repo: str | None, login: str, author_id: int | str | None
+    ) -> str | None: ...
+
+
 class StartHook(Protocol):
     def start(self, daemon: Daemon) -> None: ...
 
@@ -261,6 +267,7 @@ HOOKS: dict[str, type] = {
     "worker_jobs": WorkerJobsHook,
     "decide_pr": DecidePrHook,
     "after_poll": AfterPollHook,
+    "comment_refusal": CommentRefusalHook,
     "start": StartHook,
     "ready": ReadyHook,
     "stop": StopHook,

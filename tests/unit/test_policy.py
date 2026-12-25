@@ -18,12 +18,13 @@ from hillab.home import (
     ProjectPolicy,
     ProviderConfig,
     RepoConfig,
-    RolesConfig,
 )
 from hillab.principal import Principal, forge_actor, from_token, local
 from hillab.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
 from hillab.records.writer import ResultsTree
 from hillab.service.auth import roles
+from hillab.service.auth.access import AccessData
+from tests.helpers.access import given
 
 FW = "https://github.com/acme/fw"
 OTHER = "https://github.com/acme/other"
@@ -48,27 +49,33 @@ def config(fw_policy: ProjectPolicy | None = None, **kw) -> Config:
         "repos": [
             RepoConfig(
                 url=FW,
-                roles=RolesConfig(
-                    viewer=["github:vic"], developer=["github:dev"], maintainer=["github:max"]
-                ),
                 policy=fw_policy or ProjectPolicy(),
             ),
-            RepoConfig(
-                url=OTHER,
-                roles=RolesConfig(
-                    viewer=["github:o-vic"],
-                    developer=["github:o-dev"],
-                    maintainer=["github:o-max"],
-                ),
-            ),
+            RepoConfig(url=OTHER),
         ],
         "labs": [
-            LabConfig(id="fw-bench", projects=["fw"], admins=["github:lab"]),
-            LabConfig(id="other-bench", projects=["other"], admins=["github:o-lab"]),
+            LabConfig(id="fw-bench", projects=["fw"]),
+            LabConfig(id="other-bench", projects=["other"]),
         ],
     }
     return Config(**{**defaults, **kw})
 
+
+ACCESS = given(
+    {
+        "fw": {
+            "viewer": ["github:vic"],
+            "developer": ["github:dev"],
+            "maintainer": ["github:max"],
+        },
+        "other": {
+            "viewer": ["github:o-vic"],
+            "developer": ["github:o-dev"],
+            "maintainer": ["github:o-max"],
+        },
+    },
+    labs={"fw-bench": ["github:lab"], "other-bench": ["github:o-lab"]},
+)
 
 LOGINS = {
     "viewer": "vic",
@@ -80,7 +87,7 @@ LOGINS = {
 }
 
 
-def person(role: str, cfg: Config | None = None) -> Principal:
+def person(role: str, cfg: Config | None = None, access: AccessData = ACCESS) -> Principal:
     login = LOGINS.get(role, role)
     p = Principal(
         kind="person",
@@ -91,7 +98,7 @@ def person(role: str, cfg: Config | None = None) -> Principal:
         subject=f"{login}-id",
         authenticated_at=datetime.now(UTC),  # a fresh login: sensitive actions need one
     )
-    return roles.grants(p, cfg or config())
+    return roles.grants(p, cfg or config(), access=access)
 
 
 ROLES = list(LOGINS)
@@ -122,6 +129,12 @@ TABLE = [
     ("audit.read", M, {"admin"}),
     ("tokens.manage", {}, {"admin"}),
     ("sessions.manage", {}, {"admin"}),
+    ("access.manage", {}, {"admin"}),
+    ("access.project", F, {"maintainer", "admin"}),
+    ("access.project", {"project": "other"}, {"admin"}),
+    ("access.project", L, {"admin"}),
+    ("access.project", {}, {"maintainer", "admin"}),
+    ("tokens.own", {}, {"viewer", "developer", "maintainer", "lab-admin", "admin"}),
     ("shutdown", {}, {"admin"}),
     ("store.read", {}, {"admin"}),
     ("agent.register", {}, {"admin"}),
@@ -268,9 +281,11 @@ def test_approval_by_lab_admins_needs_every_lab_that_allows_the_project():
 def test_no_lab_admin_approval_when_no_lab_allows_the_project():
     cfg = config(
         ProjectPolicy(approve=["lab-admin"]),
-        labs=[LabConfig(id="other-bench", projects=["other"], admins=["github:lab"])],
+        labs=[LabConfig(id="other-bench", projects=["other"])],
     )
-    assert not approve_ok(person("lab-admin", cfg), cfg=cfg)  # never vacuously
+    p = person("lab-admin", cfg, given(labs={"other-bench": ["github:lab"]}))
+    assert p.roles == ("lab-admin:other-bench",)
+    assert not approve_ok(p, cfg=cfg)  # never vacuously
 
 
 def test_self_approval_is_refused_unless_the_policy_allows_it():
@@ -289,10 +304,7 @@ def test_self_approval_is_refused_unless_the_policy_allows_it():
 def test_self_approval_compares_logins_on_the_same_forge_only():
     cfg = config(
         repos=[
-            RepoConfig(
-                url="https://gitlab.example/acme/fw",
-                roles=RolesConfig(maintainer=["github:max"]),
-            )
+            RepoConfig(url="https://gitlab.example/acme/fw"),
         ],
         labs=[],
     )
@@ -581,6 +593,86 @@ def test_a_pr_comment_approves_only_its_own_repos_runs(daemon, monkeypatch):
     assert [b["repo"] for b in d.submitted] == [FW]
     d.submitted.clear()
     scan_approvals(d, next(r for r in cfg.repos if r.url == OTHER))  # nobody wrote on PR 9
+    assert d.submitted == []
+
+
+def suspend(home, sub: str, login: str) -> None:
+    from hillab.service.auth.access import AccessFile, Suspension
+
+    with AccessFile.at(home).change(config_admins=True) as data:
+        data.suspended.append(
+            Suspension(person_id=f"github:id/{sub}", label=f"github:{login}", by="x", by_id="x")
+        )
+
+
+@pytest.mark.plugin("auth")
+@pytest.mark.plugin("forge")
+@pytest.mark.parametrize("others", [False, True])
+def test_a_suspended_persons_pr_comment_approves_nothing(daemon, monkeypatch, others):
+    """They may still have write access on the forge. A maintainer's comment after it counts."""
+    from types import SimpleNamespace
+
+    import hillab.integrations.forge as forge_mod
+    from hillab.integrations.forge import Comment
+    from hillab.integrations.pulls import scan_approvals
+
+    cfg = config()
+    d = daemon(cfg)
+    waiting(d)
+    suspend(d.home, "5", "gone")
+    said = [Comment(1, "renamed-since", 5, f"/hillab approve {SHA[:8]}")]
+    if others:
+        said.append(Comment(2, "maint", 6, f"/hillab approve {SHA[:8]}"))
+    fake = SimpleNamespace(comments=lambda pr: said, can_write=lambda login, uid: True)
+    monkeypatch.setattr(forge_mod, "forge_for", lambda repo, http: fake)
+    scan_approvals(d, next(r for r in cfg.repos if r.url == FW))
+    assert [b["approval"]["by"] for b in d.submitted] == (["maint"] if others else [])
+
+
+@pytest.mark.plugin("auth")
+def test_an_approval_by_a_suspended_commenter_is_refused_and_recorded(daemon):
+    from hillab.sched.approvals import ApprovalForbidden
+
+    d = daemon(config())
+    waiting(d)
+    suspend(d.home, "5", "gone")
+    for by, ident in (("renamed-since", 5), ("Gone", None)):
+        with audit.capture() as events, pytest.raises(ApprovalForbidden, match="suspended"):
+            d.approve(SHA, by=by, via="PR comment 3", author_id=ident)
+        assert [(e["kind"], e["outcome"]) for e in events] == [("run.approved", "refused")]
+    assert d.submitted == []
+    # someone else who has the login now
+    d.approve(SHA, by="gone", via="PR comment 4", author_id=9)
+    assert len(d.submitted) == 1
+
+
+@pytest.mark.plugin("auth")
+def test_no_pr_comment_approves_while_the_access_file_cant_be_read(daemon):
+    from hillab.sched.approvals import ApprovalForbidden
+
+    d = daemon(config())
+    waiting(d)
+    path = d.home.root / "auth" / "access.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("{")
+    with pytest.raises(ApprovalForbidden, match="can't read who is suspended"):
+        d.approve(SHA, by="maint", via="PR comment 3", author_id=6)
+    d.approve(SHA, by="me")  # the Unix socket still may
+
+
+@pytest.mark.plugin("auth")
+def test_a_check_that_fails_refuses_the_pr_comment(daemon, monkeypatch):
+    from hillab import plugins
+    from hillab.sched.approvals import ApprovalForbidden
+
+    def broken(*a):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(plugins.get("auth"), "comment_refusal", broken)
+    d = daemon(config())
+    waiting(d)
+    with pytest.raises(ApprovalForbidden, match="couldn't check"):
+        d.approve(SHA, by="maint", via="PR comment 3", author_id=6)
     assert d.submitted == []
 
 

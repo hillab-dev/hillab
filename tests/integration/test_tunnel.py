@@ -195,3 +195,51 @@ def test_the_tunnel_needs_an_agent_token(home):
             _wait(lambda: d.tunnels.url("bench"), what="the tunnel")
     finally:
         d.stop()
+
+
+@pytest.mark.parametrize("how", ["revoked", "expired"])
+def test_a_tunnel_ends_with_its_token(home, how):
+    """The token is checked when the tunnel opens, and a tunnel stays open for weeks: revoking
+    the token, or its expiry, closes it, and it can't be opened again."""
+    from datetime import timedelta
+
+    from websockets.exceptions import ConnectionClosed, InvalidStatus
+    from websockets.sync.client import connect
+
+    store = TokenRegistry(home.tokens)
+    life = timedelta(seconds=3) if how == "expired" else None
+    entry, bad = store.create("bench", ["agent"], expires_in=life)
+    _, good = store.create("other", ["agent"])
+    port = free_port()
+    d = _daemon(home, port)
+    d.start()
+
+    def tunnel(name: str, secret: str):
+        return connect(
+            f"ws://127.0.0.1:{port}/agents/{name}/tunnel",
+            additional_headers={"Authorization": f"Bearer {secret}"},
+        )
+
+    try:
+        with tunnel("bench", bad) as ws, tunnel("other", good):
+            _wait(lambda: d.tunnels.url("bench") and d.tunnels.url("other"), what="the tunnels")
+            d.register_agent(
+                {
+                    "name": "bench",
+                    "url": "tunnel",
+                    "key": "k" * 16,
+                    "protocol": protocol.PROTOCOL_VERSION,
+                }
+            )
+            if how == "revoked":
+                assert store.revoke(entry.id)
+            _wait(lambda: d.tunnels.url("bench") is None, timeout=15, what="the tunnel's end")
+            with pytest.raises(ConnectionClosed):
+                while True:
+                    ws.recv(timeout=5)
+            assert d.agents["bench"].link() == "lost"  # at once: no job is sent to it
+            assert d.tunnels.url("other") is not None
+            with pytest.raises(InvalidStatus), tunnel("bench", bad):
+                pass
+    finally:
+        d.stop()

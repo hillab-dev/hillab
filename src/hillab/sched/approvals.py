@@ -139,13 +139,16 @@ def approve(
         run = tree.read_run(rows[0]["id"])
         assert run.commit is not None and run.repo is not None
         project = dm.config.project_of(run.repo)
+        refusal: str | None = None
         if principal is None and via.startswith("PR comment"):  # the comment's author
             actor = _forge_actor(policy.forge_kind(dm.config, run.repo), by, author_id)
+            refusal = plugins.comment_refusal(dm, run.repo, by, author_id)
         known_labs = [s.lab for s in dm.inventory.stations] if dm.inventory else ()
         # where approved code would run: their lab-admins read the event (decision 0016)
         labs = policy.approve_labs(dm.config, project, known_labs)
-        refusal: str | None = None
-        if may is not None and not may(run.repo):
+        if refusal is not None:
+            pass
+        elif may is not None and not may(run.repo):
             refusal = (
                 f"{run.commit[:10]} is a commit of {project!r}, "
                 "a project this token doesn't act for"

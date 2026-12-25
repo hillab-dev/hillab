@@ -404,7 +404,8 @@ def test_each_identity_provider_kind_is_one_class():
     from hillab.home import ProviderConfig
     from hillab.service.auth.oidc import KINDS, GitHubProvider, OIDCProvider, provider
 
-    assert (KINDS["github"], KINDS["oidc"], len(KINDS)) == (GitHubProvider, OIDCProvider, 2)
+    assert (KINDS["github"], KINDS["oidc"]) == (GitHubProvider, OIDCProvider)
+    assert set(KINDS) == {"github", "google", "entra", "oidc"}
     gh = ProviderConfig(name="gh", kind="github", client_id="x")
     assert isinstance(provider(gh), GitHubProvider)
     oidc = ProviderConfig(

@@ -12,6 +12,8 @@ PREFIXES = {
     "token": "t",
     "audit": "e",
     "session": "s",
+    "grant": "g",
+    "invite": "i",
 }
 
 

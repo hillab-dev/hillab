@@ -66,6 +66,36 @@ def claim_tunnel(dm: Daemon, name: str, token_id: str) -> str | None:
     return None
 
 
+def end_dead_tunnels(dm: Daemon) -> None:
+    """Close each tunnel whose token was revoked or has expired: it was checked only when the
+    tunnel opened. Its agent is lost at once, and can't come back with that token."""
+    from hillab.api.tokens import TokenRegistry
+
+    with dm._lock:
+        openers = {n: t for n, t in dm._tunnel_openers.items() if dm.tunnels.url(n) is not None}
+    if not openers:
+        return
+    try:
+        tokens = {f"token:{t.id}": t for t in TokenRegistry(dm.home.tokens).list()}
+    except (OSError, ValueError) as e:
+        log.warning("can't check the agents' tokens: %s", e)
+        return
+    for name, token_id in openers.items():
+        entry = tokens.get(token_id)
+        if entry is not None and not entry.expired():
+            continue
+        with dm._lock:
+            if dm._tunnel_openers.get(name) != token_id:  # opened anew with another token
+                continue
+            del dm._tunnel_openers[name]
+            a = dm.agents.get(name)
+            if a is not None and a.tunnel:
+                a.last_seen = time.monotonic() - a.silence_limit() - 1
+        what = f"token {entry.name!r} expired" if entry is not None else "token was revoked"
+        log.warning("agent %s: its %s: closing its tunnel", name, what)
+        dm.tunnels.drop(name)
+
+
 def owner_token(dm: Daemon, name: str) -> str | None:
     a = dm.agents.get(name)
     return a.token_id if a is not None else dm._agent_owners.get(name, {}).get("token")
@@ -139,6 +169,7 @@ def disown(dm: Daemon, name: str, actor: Any = None) -> dict[str, Any]:
         a = dm.agents.get(name)
         if a is not None:
             a.token_id = a.token_labs = a.token_projects = None
+    dm.tunnels.drop(name)  # opened with that token, and nothing would check it from now on
     return {"agent": name, "owner": held}
 
 
@@ -487,6 +518,7 @@ def watch(dm: Daemon) -> None:
         watch_local(dm)  # the hubs of stations served here: no agent reports them
         if (n := n + 1) % 5 == 0:
             _watch_local_boards(dm)  # and their boards, every 5 s
+            end_dead_tunnels(dm)
         for a in list(dm.agents.values()):
             if a.lost or a.link() != "lost":
                 continue

@@ -108,7 +108,25 @@ hil agent disown bench1                       # unbind it (to move it to another
 ```
 
 Both commands work only over the Unix socket, never over the network, or directly on the home
-when no daemon runs. Both are audited (`agent.adopted`, `agent.disowned`).
+when no daemon runs. Both are audited (`agent.adopted`, `agent.disowned`). Disowning an agent
+closes its tunnel.
+
+### When an agent's token expires or is revoked
+
+The coordinator closes the agent's tunnel within about 5 seconds. A job running through it ends
+`broken`, and the agent's stations become `suspect`. An agent that doesn't dial out counts as
+silent once its registrations are refused, so its stations become `suspect` after 15 s.
+
+Tokens don't expire unless you make them with `--expires`. If an agent's does, replace it before
+that date. On the coordinator:
+
+```sh
+hil token create bench1-2027 --scope agent --expires 365d
+hil agent disown bench1
+hil agent adopt bench1 --token bench1-2027
+```
+
+Then give the agent the new token, restart it, and revoke the old one.
 
 ### Keys and files
 

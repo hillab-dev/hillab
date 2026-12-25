@@ -52,7 +52,8 @@ class ForgeConfig(BaseModel):
 
 
 class RolesConfig(BaseModel):
-    """A project's roles (decision 0016, section 4.2): subjects such as ``github:alice``,
+    """Read only by ``hil access import`` (decision 0043): a project's roles are in the access
+    file now. Subjects such as ``github:alice``,
     ``github:@acme/fw-leads``, ``github:id/583231`` or ``"*"`` (viewer only). Each role includes
     the ones before it."""
 
@@ -88,7 +89,8 @@ class RepoConfig(BaseModel):
     # Poll pull/merge request heads too (refs/pull/*/head, refs/merge-requests/*/head). PRs from
     # forks are untrusted until approved (decision D17); the plan needs an ``events.pr``.
     pull_requests: bool = False
-    # Who may do what for this project (decision 0016, section 4); None: admins only
+    # who had which role here before the access file: gives nothing, and the daemon won't start
+    # while it holds anything (decision 0043, section 6)
     roles: RolesConfig | None = None
     policy: ProjectPolicy = Field(default_factory=lambda: ProjectPolicy())
     # its weight in fair share (decision 0017, section 1.3): 2 gets twice the station time of 1
@@ -304,7 +306,7 @@ class LabConfig(BaseModel):
     # its stations; "public": every project.
     projects: list[str] | Literal["public"] = "public"
     labels: dict[str, str] = Field(default_factory=dict)
-    # people with lab-admin here (decision 0016, section 4.1): subjects as in RolesConfig
+    # who had lab-admin here before the access file (as RepoConfig.roles)
     admins: list[str] = Field(default_factory=list)
     # projects that go first on this lab's stations, within a priority class (decision 0017,
     # section 1.4): each a configured repo's project the lab allows
@@ -328,22 +330,28 @@ class AllowConfig(BaseModel):
     users: list[str] = Field(default_factory=list)
     orgs: list[str] = Field(default_factory=list)
     teams: list[str] = Field(default_factory=list)  # org/team
-    groups: list[str] = Field(default_factory=list)  # an OIDC provider's groups claim
-    domains: list[str] = Field(default_factory=list)  # verified email domains
+    groups: list[str] = Field(
+        default_factory=list
+    )  # oidc's groups claim; entra: object ids; google: <domain>/<name>
+    domains: list[str] = Field(
+        default_factory=list
+    )  # verified email domains; google: the Workspace's
 
     def empty(self) -> bool:
         return not (self.users or self.orgs or self.teams or self.groups or self.domains)
 
 
 class ProviderConfig(BaseModel):
-    """A login provider: ``github`` (OAuth 2.0) or ``oidc`` (any OpenID Connect issuer)."""
+    """A login provider: ``github``, ``google``, ``entra`` (Microsoft Entra ID) or ``oidc`` (any
+    other OpenID Connect issuer)."""
 
     model_config = ConfigDict(extra="forbid")
     name: str = Field(pattern=r"^[a-z][a-z0-9-]{0,31}$")
-    kind: Literal["github", "oidc"]
+    kind: Literal["github", "google", "entra", "oidc"]
     client_id: str
     client_secret: str | None = None  # "env:NAME" (recommended)
     issuer: str | None = None  # oidc
+    tenant: str | None = None  # entra: the Directory (tenant) ID
     scopes: list[str] | None = None
     groups_claim: str = "groups"  # oidc
     api: str | None = None  # github: https://api.github.com, or GitHub Enterprise's
@@ -366,12 +374,15 @@ class AuthConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     public_url: str  # https://..., where browsers reach the coordinator
-    admins: list[str] = Field(default_factory=list)  # subjects with every right
+    # subjects with every right: the first admin, and recovery (others are in the access file)
+    admins: list[str] = Field(default_factory=list)
     providers: list[ProviderConfig] = Field(default_factory=list)
     session: SessionConfig = Field(default_factory=SessionConfig)
     fresh: str = "1h"  # sensitive actions need a login at least this recent
     # a person is forgotten this long after their last login; 0: never
     people_keep_days: int = Field(default=400, ge=0)
+    # a personal token stops working this long after its owner's last login
+    personal_token_login_days: int = Field(default=30, ge=1)
 
 
 class SecretConfig(BaseModel):
@@ -684,6 +695,28 @@ class Home:
                 with os.fdopen(fd, "w") as f:
                     f.write(f"{ULID()}\n")
         return path.read_text(encoding="utf-8").strip()
+
+    def not_as_root(self) -> str | None:
+        """Why this process mustn't write here (None: it may): root would leave files the daemon's
+        own user can't read, and the daemon would then refuse everyone."""
+        if not hasattr(os, "geteuid") or os.geteuid() != 0:
+            return None
+        try:
+            uid = self.store_id_file.stat().st_uid  # the daemon made it
+        except OSError:
+            return None
+        if uid == 0:
+            return None
+        import pwd
+
+        try:
+            name = pwd.getpwuid(uid).pw_name
+        except KeyError:
+            name = f"#{uid}"
+        return (
+            f"{self.root} belongs to user {name}, who couldn't read the files root writes. "
+            f"Run this as that user: sudo -u {name} ..."
+        )
 
     @property
     def store_id_file(self) -> Path:

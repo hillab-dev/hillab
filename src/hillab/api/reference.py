@@ -58,6 +58,8 @@ SECTIONS = [
     ("Decisions", ("/approvals", "/submit")),
     ("Imported results", ("/imports",)),
     ("Identity", ("/auth",)),
+    ("API tokens", ("/tokens",)),
+    ("People's access", ("/access",)),
     ("Secrets", ("/secrets",)),
     ("Audit log", ("/audit",)),
     ("Store", ("/store",)),

@@ -1,12 +1,13 @@
-"""People's roles from config (decision 0016, section 4.2).
+"""People's roles, from the access file and ``auth.admins`` (decisions 0016, 4.2, and 0043).
 
 A subject names who a role is for: ``<provider>:<login>``, ``<provider>:@<org>/<team>``,
 ``<provider>:@<group>``, ``<provider>:id/<n>`` (the provider's immutable id) or ``"*"`` (anyone
 who may log in; viewer only). Logins and groups compare case-insensitively; email is never a
 subject.
 
-``grants(principal, config)`` gives a person its roles: the union of every entry it matches,
-with no deny rules. With login configured and no match, a person has no rights at all.
+``grants(principal, config, home=...)`` gives a person its roles: the union of every grant it
+matches in ``<home>/auth/access.json``, and ``auth.admins`` in config, with no deny rules.
+``repos[].roles`` and ``labs[].admins`` give nothing (``moved_entries``). With login configured and no match, a person has no rights at all.
 
 The first time a login or group name matches, it is pinned to the provider's immutable id in
 ``<home>/auth/pins.json``. Later, the same name with another id gets no role, and the audit log
@@ -19,15 +20,19 @@ import json
 import logging
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Self
 
 from hillab.principal import SCOPES_ALL, Principal
+from hillab.service.auth.access import AccessData, AccessFile, same_subject
+from hillab.service.auth.access import Grant as Given
 from hillab.util.fs import atomic_write_text
+from hillab.util.text import esc
 
 if TYPE_CHECKING:
-    from hillab.home import Config, Home
+    from hillab.home import Config, Home, ProviderConfig
 
 log = logging.getLogger("hillab.roles")
 
@@ -42,7 +47,7 @@ _SUBJECT = re.compile(
     rf"id/(?P<id>[^\s/][^\s]{{0,254}})"
     rf"|@(?P<group>{_NAME}(?:/{_NAME})*)"
     rf"|(?P<login>{_NAME})"
-    r")$"
+    r")\Z"  # not $, which also matches before a last newline
 )
 
 
@@ -65,7 +70,9 @@ def parse_subject(text: str) -> Subject:
     """Parse a subject; ValueError says what's wrong."""
     if text == "*":
         return Subject("any")
-    if not isinstance(text, str) or "@" in text.split(":", 1)[-1].lstrip("@"):
+    name = text.split(":", 1)[-1] if isinstance(text, str) else "@"
+    # an id may hold an "@": it's what the provider calls the account, never matched as an email
+    if not name.startswith("id/") and "@" in name.lstrip("@"):
         raise ValueError(f"{text!r} is not a subject (subjects never match on email)")
     m = _SUBJECT.match(text)
     if m is None:
@@ -101,7 +108,9 @@ class Pins:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
-        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+        if not isinstance(data, dict):  # reading it as "no pins" would pin every name afresh
+            raise ValueError(f"{self.path} isn't a table of names and ids")
+        return {str(k): str(v) for k, v in data.items()}
 
     def check(self, key: str, ident: str) -> str | None:
         """Pin ``key`` to ``ident`` the first time; the id it's pinned to if that's another one
@@ -134,10 +143,19 @@ class PinsSnapshot(Pins):
 
 
 # ------------------------------------------------------------------ matching
+def _unstable_logins(providers: list[ProviderConfig]) -> set[str]:
+    """Providers whose login names people choose themselves (OpenID Connect's
+    ``preferred_username``): such a login is never a subject."""
+    from hillab.service.auth.oidc import KINDS
+
+    return {p.name for p in providers if not KINDS[p.kind].stable_logins}
+
+
 class _Matcher:
-    def __init__(self, p: Principal, pins: Pins | None):
+    def __init__(self, p: Principal, pins: Pins | None, config: Config):
         self.p = p
         self.pins = pins
+        self.unstable = _unstable_logins(config.auth.providers if config.auth else [])
         self.pinned_to_another: set[str] = set()  # subjects refused for their pin
         self.provider = (p.provider or "").lower()
         self.login = (p.login or "").lower()
@@ -165,6 +183,8 @@ class _Matcher:
         if s.kind == "login":
             if not self.login or s.name.lower() != self.login:
                 return False
+            if s.provider in self.unstable:
+                return False  # refused when granted, but the provider's kind may have changed
             return self._pinned(text, s, self.p.subject)
         gid = self.groups.get(s.name.lower())
         return gid is not None and self._pinned(text, s, gid)
@@ -182,7 +202,7 @@ class _Matcher:
             return False
         log.warning(
             "%s: %s is pinned to id %s, not %s: no role from it",
-            self.p.name,
+            esc(self.p.name),
             s.pin_key,
             other,
             ident,
@@ -219,16 +239,29 @@ def _scopes(levels: dict[str, int], lab_admin: set[str]) -> frozenset[str]:
 
 @dataclass(frozen=True)
 class Source:
-    """A config entry that gives a role: ``repos[0].roles.maintainer[1]`` and its subject."""
+    """What gives a role: a grant in the access file, or an ``auth.admins`` entry's path."""
 
-    path: str
     subject: str
+    path: str | None = None
+    grant: Given | None = None
+
+    def json(self) -> dict[str, Any]:
+        g = self.grant
+        return {
+            "grant": g.id if g else None,
+            "path": self.path,
+            "subject": self.subject,
+            # from a team, org or group: as of the person's last login
+            "group": parse_subject(self.subject).kind == "group",
+            "by": g.by if g else None,
+            "at": g.at if g else None,
+        }
 
 
 @dataclass(frozen=True)
 class Grant:
     """A role someone has, where (a project; for ``lab-admin`` a lab; for ``admin`` None), and
-    the config entries it comes from."""
+    what gives it to them."""
 
     role: str
     where: str | None
@@ -240,50 +273,67 @@ class Grant:
             "role": self.role,
             "project": None if lab else self.where,
             "lab": self.where if lab else None,
-            "from": [
-                {
-                    "path": s.path,
-                    "subject": s.subject,
-                    # from a team, org or group: as of the person's last login
-                    "group": parse_subject(s.subject).kind == "group",
-                }
-                for s in self.sources
-            ],
+            "from": [s.json() for s in self.sources],
         }
 
 
-def _granted(config: Config, match: _Matcher, *, every: bool) -> list[Grant]:
-    """What ``config`` gives the matcher's person: the one place that decides it. An admin has
-    only that; otherwise the highest role in each project, and each lab they're lab-admin of.
-    ``every``: name every entry that gives a role, not just the first."""
+def _config_admin(config: Config, match: Callable[[str], bool], *, every: bool) -> list[Source]:
+    """The ``auth.admins`` entries that are the matcher's person."""
+    out: list[Source] = []
+    for path, text in admin_paths(config):
+        if text != "*" and match(text):
+            out.append(Source(text, path=path))
+            if not every:
+                break
+    return out
 
-    def sources(path: str, subjects: list[str], *, star: bool = False) -> tuple[Source, ...]:
-        found = []
-        for i, s in enumerate(subjects):
-            if (star or s != "*") and match(s):
-                found.append(Source(f"{path}[{i}]", s))
+
+def _granted(
+    config: Config,
+    access: AccessData,
+    match: Callable[[str], bool],
+    *,
+    every: bool,
+    counts: Callable[[Given], bool] | None = None,
+) -> list[Grant]:
+    """What config and the access file give the matcher's person: the one place that decides
+    it. An admin has only that; otherwise the highest role in each project, and each lab they're
+    lab-admin of. A grant for a project or lab config doesn't have gives nothing. ``every``:
+    name everything that gives a role, not just the first. ``counts``: which grants do for a
+    guest (``AccessData.guest_rule``); ``auth.admins`` never does, as it was there before."""
+    if config.auth is None:
+        return []
+    from hillab.home import repo_project
+
+    there: dict[tuple[str, str], list[Given]] = {}
+    for g in access.grants:
+        there.setdefault((g.role, g.project or g.lab or ""), []).append(g)
+
+    def sources(role: str, where: str = "") -> tuple[Source, ...]:
+        found: list[Source] = []
+        for g in there.get((role, where), []):
+            if counts is not None and not counts(g):
+                continue
+            if (g.subject != "*" or role == "viewer") and match(g.subject):
+                found.append(Source(g.subject, grant=g))
                 if not every:
                     break
         return tuple(found)
 
-    if config.auth is None:
-        return []
-    if admin := sources("auth.admins", config.auth.admins):
+    admin = tuple(_config_admin(config, match, every=every)) if counts is None else ()
+    if every or not admin:
+        admin += sources("admin")
+    if admin:
         return [Grant("admin", None, admin)]
 
-    from hillab.home import repo_project
-
     out: list[Grant] = []
-    for i, repo in enumerate(config.repos):
-        if repo.roles is None:
-            continue
+    for project in map(repo_project, config.repos):
         for role in ("maintainer", "developer", "viewer"):
-            path = f"repos[{i}].roles.{role}"
-            if found := sources(path, getattr(repo.roles, role), star=role == "viewer"):
-                out.append(Grant(role, repo_project(repo), found))
+            if found := sources(role, project):
+                out.append(Grant(role, project, found))
                 break
-    for i, lab in enumerate(config.labs):
-        if found := sources(f"labs[{i}].admins", lab.admins):
+    for lab in config.labs:
+        if found := sources("lab-admin", lab.id):
             out.append(Grant("lab-admin", lab.id, found))
     return out
 
@@ -291,33 +341,61 @@ def _granted(config: Config, match: _Matcher, *, every: bool) -> list[Grant]:
 @dataclass(frozen=True)
 class Explanation:
     grants: list[Grant]
-    matched: frozenset[str]  # every subject in config that is this person
+    matched: frozenset[str]  # every subject in auth.admins or a grant that is this person
     pinned_to_another: frozenset[str]  # subjects that name them, but are pinned to another id
 
 
-def explain(principal: Principal, config: Config, pins: PinsSnapshot) -> Explanation:
+def explain(
+    principal: Principal, config: Config, pins: PinsSnapshot, access: AccessData
+) -> Explanation:
     """A person's roles as ``grants`` gives them, with where each comes from. Only reads."""
-    match = _Matcher(principal, pins)
-    found = _granted(config, match, every=True)
-    matched = frozenset(text for _path, text, _star in subject_paths(config) if match(text))
+    match = _Matcher(principal, pins, config)
+    found = _granted(config, access, match, every=True, counts=access.guest_rule(principal.id))
+    subjects = [s for _, s in admin_paths(config)] + [g.subject for g in access.grants]
+    matched = frozenset(text for text in subjects if match(text))
     return Explanation(found, matched, frozenset(match.pinned_to_another))
 
 
-def grants(principal: Principal, config: Config, *, home: Home | Path | None = None) -> Principal:
-    """A person with its roles, scopes, labs and projects from ``config`` (others unchanged).
+def is_config_admin(principal: Principal, config: Config, pins: PinsSnapshot) -> bool:
+    """Is this person in ``auth.admins``? Only reads."""
+    return bool(_config_admin(config, _Matcher(principal, pins, config), every=False))
+
+
+def of_subject(subject: str, config: Config, access: AccessData) -> list[Grant]:
+    """What whoever ``subject`` names gets from it alone, and from ``"*"``: for a group, or a
+    name nobody has logged in with. Only reads."""
+    return _granted(config, access, lambda s: s == "*" or same_subject(s, subject), every=True)
+
+
+def grants(
+    principal: Principal,
+    config: Config,
+    *,
+    home: Home | Path | None = None,
+    access: AccessData | None = None,
+) -> Principal:
+    """A person with its roles, scopes, labs and projects (others unchanged).
 
     ``roles``: ``"admin"``, or ``"<viewer|developer|maintainer>:<project>"`` (the highest per
     project) and ``"lab-admin:<lab>"``. ``projects``: those it may read; ``labs``: those it is
     lab-admin of (so a job on their stations is visible, as for a lab token). ``home``: where
-    names are pinned (``<home>/auth/pins.json``); None: no pinning.
+    the grants are and names are pinned (``<home>/auth/``); None: no pinning, and only
+    ``auth.admins`` counts. ``access``: the grants, already read. A file that can't be read
+    raises.
     """
+    if principal.kind != "person" or config.auth is None:
+        return with_roles(principal, [])
+    if access is None:
+        access = AccessFile.at(home).read() if home is not None else AccessData()
+    match = _Matcher(principal, Pins.at(home) if home is not None else None, config)
+    counts = access.guest_rule(principal.id)
+    return with_roles(principal, _granted(config, access, match, every=False, counts=counts))
+
+
+def with_roles(principal: Principal, found: list[Grant]) -> Principal:
+    """``principal`` (a person; others unchanged) with these roles and what they stand for."""
     if principal.kind != "person":
         return principal
-    none = replace(principal, roles=(), scopes=frozenset(), labs=(), projects=())
-    if config.auth is None:
-        return none
-    match = _Matcher(principal, Pins.at(home) if home is not None else None)
-    found = _granted(config, match, every=False)
     if any(g.role == "admin" for g in found):
         return replace(principal, roles=("admin",), scopes=SCOPES_ALL, labs=None, projects=None)
     lab_admin = {g.where for g in found if g.role == "lab-admin" and g.where}
@@ -334,14 +412,16 @@ def grants(principal: Principal, config: Config, *, home: Home | Path | None = N
 
 
 # ------------------------------------------------------------------ config checks
-_warned: set[str] = set()
+def admin_paths(config: Config) -> list[tuple[str, str]]:
+    """The subjects in ``auth.admins``, the only ones config gives anything: (path, subject)."""
+    admins = config.auth.admins if config.auth is not None else []
+    return [(f"auth.admins[{i}]", s) for i, s in enumerate(admins)]
 
 
 def subject_paths(config: Config) -> list[tuple[str, str, bool]]:
-    """Every subject in config: (path, subject, whether ``"*"`` is allowed there)."""
-    out: list[tuple[str, str, bool]] = []
-    if config.auth is not None:
-        out += [(f"auth.admins[{i}]", s, False) for i, s in enumerate(config.auth.admins)]
+    """Every subject in config, those that give nothing any more too: (path, subject, whether
+    ``"*"`` is allowed there)."""
+    out: list[tuple[str, str, bool]] = [(path, s, False) for path, s in admin_paths(config)]
     for i, repo in enumerate(config.repos):
         if repo.roles is None:
             continue
@@ -353,10 +433,72 @@ def subject_paths(config: Config) -> list[tuple[str, str, bool]]:
     return out
 
 
-def validate_config(config: Config) -> list[str]:
-    """Errors in ``roles:``, lab ``admins:`` and ``auth.admins`` (config paths in each).
-    Warnings are logged, once per process."""
+def moved_entries(config: Config) -> list[tuple[str, str]]:
+    """What ``repos[].roles`` and ``labs[].admins`` still hold: (path, subject). They give
+    nothing since roles moved to the access file (decision 0043, section 6)."""
+    admins = {path for path, _ in admin_paths(config)}
+    return [(path, s) for path, s, _star in subject_paths(config) if path not in admins]
 
+
+def start_refusal(config: Config) -> str | None:
+    """Why the coordinator mustn't start with this config (None: it may): roles left in it give
+    nothing, so starting would quietly take everyone's access away."""
+    left = moved_entries(config)
+    if not left:
+        return None
+    return (
+        "config.yaml still gives people roles, which are now kept in the coordinator's access "
+        "file:\n"
+        + "".join(f"  {path}: {subject}\n" for path, subject in left)
+        + "Run `hil access import` to move them there, take these entries out of config.yaml, "
+        "then start the coordinator again."
+    )
+
+
+def is_unstable_login(text: str, config: Config) -> bool:
+    """Is it a login at a provider that lets people change theirs? ``subject_problem`` refuses
+    it; ``/access`` gives that refusal a code of its own."""
+    try:
+        s = parse_subject(text)
+    except ValueError:
+        return False
+    providers = config.auth.providers if config.auth is not None else []
+    return s.kind == "login" and s.provider in _unstable_logins(providers)
+
+
+def subject_problem(text: str, config: Config, *, star_ok: bool) -> str | None:
+    """What's wrong with a subject, in config or a new grant (None: nothing). ``star_ok``: it's
+    for a viewer, who may be ``"*"``."""
+    providers = config.auth.providers if config.auth is not None else []
+    try:
+        s = parse_subject(text)
+    except ValueError as e:
+        return str(e)
+    if s.kind == "any":
+        return None if star_ok else '"*" (everyone who can log in) can only be a viewer'
+    if s.provider not in {p.name for p in providers}:
+        known = ", ".join(sorted(p.name for p in providers)) or "none"
+        return f"{text!r} names provider {s.provider!r}, not one of auth.providers ({known})"
+    if is_unstable_login(text, config):
+        # an OIDC login is preferred_username: the provider may let people change it
+        from hillab.service.auth.oidc import KINDS
+
+        hint = next(KINDS[p.kind].id_hint for p in providers if p.name == s.provider)
+        return (
+            f"{text!r} is a login at OpenID Connect provider {s.provider!r}, which "
+            f"isn't stable; use {s.provider}:id/{hint} or a group, "
+            f"{s.provider}:@<group>"
+        )
+    kind = next(p.kind for p in providers if p.name == s.provider)
+    if s.kind == "id" and kind == "entra" and s.name != s.name.lower():
+        # a login stores it in lower case, and an id is compared as it is
+        return f"{text!r}: write the object id in lower case: {s.provider}:id/{s.name.lower()}"
+    return None
+
+
+def validate_config(config: Config) -> list[str]:
+    """Errors in ``auth.admins``, and in the ``roles:`` and lab ``admins:`` that ``hil access
+    import`` reads (config paths in each)."""
     errors: list[str] = []
     if config.auth is None:
         for i, repo in enumerate(config.repos):
@@ -366,60 +508,36 @@ def validate_config(config: Config) -> list[str]:
             if lab.admins:
                 errors.append(f"labs[{i}].admins: lab admins need login configured (auth:)")
         return errors
-
-    providers = {p.name for p in config.auth.providers}
-    from hillab.service.auth.oidc import KINDS
-
-    # providers whose login names people choose themselves (OpenID Connect's preferred_username)
-    oidc_providers = {p.name for p in config.auth.providers if not KINDS[p.kind].stable_logins}
-    for path, text, star_ok in subject_paths(config):
-        try:
-            s = parse_subject(text)
-        except ValueError as e:
-            errors.append(f"{path}: {e}")
-            continue
-        if s.kind == "any":
-            if not star_ok:
-                errors.append(f'{path}: "*" (anyone who may log in) is allowed only in viewer')
-        elif s.provider not in providers:
-            known = ", ".join(sorted(providers)) or "none"
-            errors.append(
-                f"{path}: {text!r} names provider {s.provider!r}, not one of auth.providers "
-                f"({known})"
-            )
-        elif s.kind == "login" and s.provider in oidc_providers:
-            # an OIDC login is preferred_username: the provider may let people change it
-            errors.append(
-                f"{path}: {text!r} is a login at OpenID Connect provider {s.provider!r}, which "
-                f"isn't stable; use {s.provider}:id/<sub> (the ID token's sub) or a group, "
-                f"{s.provider}:@<group>"
-            )
     # two repos with one project: Config refuses that itself (Config._unique_names)
-    if not errors:
-        for w in config_warnings(config):
-            if w not in _warned:
-                _warned.add(w)
-                log.warning("config: %s", w)
+    for path, text, star_ok in subject_paths(config):
+        if why := subject_problem(text, config, star_ok=star_ok):
+            errors.append(f"{path}: {why}")
     return errors
 
 
-def config_warnings(config: Config) -> list[str]:
-    """What's legal but probably not meant (logged by ``validate_config``)."""
+def access_warnings(config: Config, access: AccessData) -> list[str]:
+    """What's legal but probably not meant (logged when the coordinator starts)."""
     from hillab.home import repo_project
 
     out: list[str] = []
     if config.auth is None:
         return out
-    if not config.auth.admins:
-        out.append("auth.admins is empty: no person may manage tokens, sessions or the daemon")
+    if not config.auth.admins and not any(g.role == "admin" for g in access.grants):
+        out.append(
+            "nobody is an admin (auth.admins is empty and no grant gives it): only the Unix "
+            "socket and admin tokens may manage access, tokens, sessions or the daemon"
+        )
+    with_admin = {g.lab for g in access.grants if g.role == "lab-admin"}
     for i, repo in enumerate(config.repos):
         project = repo_project(repo)
         for action in ("approve", "override"):
             if "lab-admin" not in getattr(repo.policy, action):
                 continue
-            if not any(lab.admins and config.lab_allows(lab.id, project) for lab in config.labs):
+            if not any(
+                lab.id in with_admin and config.lab_allows(lab.id, project) for lab in config.labs
+            ):
                 out.append(
-                    f"repos[{i}].policy.{action}: lab-admin, but no lab with admins allows "
+                    f"repos[{i}].policy.{action}: lab-admin, but no lab with a lab-admin allows "
                     f"project {project!r}"
                 )
     return out

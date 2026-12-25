@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from ruamel.yaml import YAML
-from ruamel.yaml.error import MarkedYAMLError
+from ruamel.yaml.error import YAMLError
 from ruamel.yaml.nodes import MappingNode, Node, ScalarNode, SequenceNode
 
 AMBIGUOUS_SCALARS = {"yes", "no", "on", "off", "y", "n"}
@@ -79,6 +79,14 @@ def _anchor_name(node: Node) -> str | None:
     return getattr(anchor, "value", anchor) or None
 
 
+def _bad(e: Exception, file: str) -> YamlError:
+    if isinstance(e, RecursionError):
+        return YamlError("too deeply nested", file, None)
+    mark = getattr(e, "problem_mark", None)
+    why = str(getattr(e, "problem", None) or e).splitlines()[0]
+    return YamlError(why, file, mark.line + 1 if mark else None)
+
+
 def load_yaml(source: str | Path, *, name: str | None = None) -> LoadedYaml:
     """Load YAML from a path or text, with lint findings in ``.lint`` (not raised)."""
     if isinstance(source, Path):
@@ -92,9 +100,8 @@ def load_yaml(source: str | Path, *, name: str | None = None) -> LoadedYaml:
     yaml.version = (1, 2)
     try:
         root = yaml.compose(text)
-    except MarkedYAMLError as e:
-        line = e.problem_mark.line + 1 if e.problem_mark else None
-        raise YamlError(str(e.problem or e), file, line) from e
+    except (YAMLError, RecursionError) as e:
+        raise _bad(e, file) from e
 
     loaded = LoadedYaml(data=None, file=file)
     if root is None:
@@ -105,6 +112,8 @@ def load_yaml(source: str | Path, *, name: str | None = None) -> LoadedYaml:
     anchors_reported: set[int] = set()
     try:
         walked = list(_walk(root, (), seen))
+    except RecursionError as e:
+        raise _bad(e, file) from e
     except _KeyNotScalar as e:
         raise YamlError(
             "a key must be a plain value, not a mapping or a list (doubled braces, `{{ }}`?)",
@@ -138,7 +147,10 @@ def load_yaml(source: str | Path, *, name: str | None = None) -> LoadedYaml:
 
     yaml2 = YAML(typ="safe", pure=True)
     yaml2.version = (1, 2)
-    loaded.data = yaml2.load(text)
+    try:
+        loaded.data = yaml2.load(text)
+    except (YAMLError, RecursionError) as e:  # a key twice, a tag that isn't YAML's own
+        raise _bad(e, file) from e
     if loaded.data is None:
         loaded.data = {}
     return loaded

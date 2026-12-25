@@ -149,6 +149,10 @@ state, with the piece's lab-wide id (such as `bench-pi/hub:1-1.2`), its new stat
 `suspect`, `quarantined` or `drained`), why, and the stations behind it. A publisher without
 `equipment` isn't told.
 
+`comment_refusal(daemon, repo, login, author_id)` can refuse a `/hillab approve` comment by
+returning the reason as text. One plug-in's refusal is enough, and a plug-in that raises an error
+refuses too.
+
 ### Hooks with one answer
 
 A few hooks take one answer, from the first plug-in in name order that gives one. These are the

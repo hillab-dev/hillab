@@ -99,6 +99,10 @@ def router(daemon: Any) -> APIRouter:
         # the same frame for everyone: the script asks /me what the caller may see
         return page("admin")
 
+    @r.get("/ui/tokens", response_class=HTMLResponse)
+    def tokens() -> HTMLResponse:
+        return page("tokens")
+
     @r.get("/ui/stations/{station_id}", response_class=HTMLResponse)
     def station(station_id: str) -> HTMLResponse:
         return page("station", station=station_id.replace("~", "/"))

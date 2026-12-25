@@ -147,7 +147,8 @@ def restore(
     force: Annotated[
         bool,
         typer.Option(
-            "--force", help="Empty a home and index that aren't: their truth and tables go."
+            "--force",
+            help="If the home or index isn't empty, delete what's in it and restore over it.",
         ),
     ] = False,
     home: HomeOpt = None,
@@ -203,6 +204,35 @@ def restore(
             )
         for note in result.notes:
             typer.echo(f"note: {note}")
+        _say_access(result)
         typer.echo("ok" if result.ok else "FAILED: see above")
     if not result.ok:
         raise typer.Exit(1)
+
+
+def _say_access(result: Any) -> None:
+    """Who the backup lets in: it may be from before someone's access was taken away."""
+    from hillab.service.auth.access_cli import summary_lines
+    from hillab.util.text import esc
+
+    if result.access_error:
+        typer.echo(f"can't tell who has access: {result.access_error}", err=True)
+        return
+    if not any(result.access.values()):
+        return
+    typer.echo(
+        f"\nThis backup can bring back access that was removed after {result.manifest.created}, "
+        "tokens included.\nCheck this list before you start the coordinator:\n"
+    )
+    for line in summary_lines(result.access):
+        typer.echo(line)
+    if tokens := result.access["tokens"]:
+        typer.echo("\nTokens:")
+        for t in tokens:
+            old = f", {esc(t['owner'])}'s personal token" if t["owner"] else ""
+            old += ", expired" if t["expired"] else ""
+            typer.echo(f"  {t['id']}  {esc(t['name'])}  {', '.join(t['scopes'])}{old}")
+    typer.echo(
+        "\nTo take access away: hil access revoke ID, or hil access suspend PERSON. "
+        "For tokens: hil token list\n"
+    )

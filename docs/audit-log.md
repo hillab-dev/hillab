@@ -42,6 +42,9 @@ Months whose last event is older than `audit.keep_days` (default 400; 0 keeps ev
 deleted when the daemon starts and when a new month begins. The deletion is itself recorded as
 `audit.pruned`.
 
+When someone uses a [personal token](identity.md#personal-tokens), the event's `actor` is the person,
+and `with_token` has the token's `id` and `name`.
+
 The log never records secret values, token or session secrets, cookies or request bodies.
 
 The index has an `audit` table over the files and refills it from them before each query, so

@@ -90,6 +90,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         station_routes,
         store_routes,
         submit_routes,
+        token_routes,
     )
 
     acc = make_access(daemon, tcp=tcp)
@@ -104,6 +105,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         store_routes,
         ops_routes,
         report_routes,
+        token_routes,
     ):
         included = routes.router(daemon, acc.need, tcp=tcp)
         _document_scopes(included.routes)  # before including: the app copies each route

@@ -15,7 +15,7 @@ from fastapi import Depends, HTTPException, Request
 
 from hillab import plugins, policy
 from hillab.api import visibility
-from hillab.api.tokens import TokenRegistry
+from hillab.api.tokens import TokenRegistry, day
 from hillab.principal import Principal, from_token
 from hillab.principal import local as local_principal
 
@@ -81,6 +81,12 @@ def make_access(daemon: Daemon, *, tcp: bool) -> Access:
                 subject, lab = Subject("station", sid), daemon.station_lab(sid)
             elif "session_id" in params:
                 subject = Subject("session", params["session_id"])
+            elif "token_id" in params:
+                subject = Subject("token", params["token_id"])
+            elif "person" in params:
+                subject = Subject("person", params["person"].replace("~", "/"))
+            elif "grant_id" in params:
+                subject = Subject("grant", params["grant_id"])
             elif project is not None and "name" in params:
                 subject = Subject("secret", f"{project}/{params['name']}")
         except Exception as e:  # best effort: the refusal stands without them
@@ -136,11 +142,25 @@ def make_access(daemon: Daemon, *, tcp: bool) -> Access:
             p: Principal | None = plugins.identify(daemon, request, bearer, caller)
             if p is None and bearer:
                 entry = store.check(bearer)
+                if entry is not None and entry.owner is not None:  # no plug-in knew its owner
+                    raise HTTPException(
+                        401,
+                        f"personal token {entry.name!r} doesn't work: nobody can log in to this "
+                        "coordinator now",
+                    )
                 p = from_token(entry) if entry is not None else None
             if p is None:
+                # only its holder can hear this: it takes the secret
+                old = store.find(bearer) if bearer else None
+                if old is not None and old.expired():
+                    raise HTTPException(
+                        401, f"token {old.name!r} expired on {day(old.expires_at)}: use a new one"
+                    )
                 raise HTTPException(401, "a valid token is required (Authorization: Bearer ...)")
             if not caller:
                 caller.append(p)
+            if why := policy.token_refusal(p, action):  # someone's personal token
+                raise HTTPException(403, why)
             if p.kind == "person":  # sensitive actions need a recent login (0016, 3.3)
                 plugins.require_fresh(p, action, daemon.config)
             if not policy.may(p, action):

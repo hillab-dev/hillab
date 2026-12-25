@@ -23,7 +23,6 @@ from hillab.home import (
     LabConfig,
     ProviderConfig,
     RepoConfig,
-    RolesConfig,
 )
 from hillab.plan.compile import Filters
 from hillab.records import history as h
@@ -35,6 +34,7 @@ from hillab.sched.client import DaemonClient, DaemonError
 from hillab.sched.daemon import Daemon
 from hillab.sched.engine import Engine, RunRequest
 from hillab.util.timefmt import iso, utcnow
+from tests.helpers.access import given
 from tests.helpers.ports import free_port
 from tests.integration.test_labs import two_labs  # noqa: F401  (a fixture)
 from tests.integration.test_lease_reuse import _plan
@@ -63,15 +63,25 @@ def config() -> Config:
             ],
         ),
         repos=[
-            RepoConfig(url=DEMO, roles=RolesConfig(viewer=["github:demo-view"])),
-            RepoConfig(url=OTHER, roles=RolesConfig(maintainer=["github:other-max"])),
-            RepoConfig(url=THIRD, roles=RolesConfig(maintainer=["github:outsider"])),
+            RepoConfig(url=DEMO),
+            RepoConfig(url=OTHER),
+            RepoConfig(url=THIRD),
         ],
         labs=[
             LabConfig(id="fake-bench", projects=["demo", "other"]),
-            LabConfig(id="other-bench", projects=["other"], admins=["github:bench-admin"]),
+            LabConfig(id="other-bench", projects=["other"]),
         ],
     )
+
+
+ACCESS = given(
+    {
+        "demo": {"viewer": ["github:demo-view"]},
+        "other": {"maintainer": ["github:other-max"]},
+        "third": {"maintainer": ["github:outsider"]},
+    },
+    labs={"other-bench": ["github:bench-admin"]},
+)
 
 
 @pytest.fixture
@@ -106,7 +116,8 @@ def hw(rec):
 
 
 def as_person(world, login: str) -> tuple[TestClient, dict[str, str]]:
-    world.d.sessions = Sessions(person(login, world.cfg))
+    world.d.sessions = Sessions(person(login, world.cfg, ACCESS))
+    world.d.sessions.daemon = world.d
     return TestClient(create_app(world.d, tcp=True)), {"Authorization": "Bearer hlsess_x"}
 
 

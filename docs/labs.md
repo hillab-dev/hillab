@@ -23,8 +23,9 @@ A job then goes only to stations in labs that allow its project. A test can ask 
 (`requires: { lab: guest-bench }`) or a lab label (`region: us-west`). All the stations of a
 multi-node job come from one lab.
 
-People get rights in a lab through its `admins:` list ([roles](identity.md#roles)). Tokens can
-be restricted to labs and projects with `hil token create` (`hil` is an alias for `hillab`):
+People get rights in a lab when an admin makes them its `lab-admin` ([roles](identity.md#roles)).
+Tokens can be restricted to labs and projects with `hil token create` (`hil` is an alias for
+`hillab`):
 
 ```sh
 hil token create guest-admin --scope lab --scope read --lab guest-bench      # a lab's admin

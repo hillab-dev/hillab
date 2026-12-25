@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -185,11 +186,15 @@ def test_the_admin_page_is_a_frame_with_its_own_script(daemon, home):
     lab = api.get("/ui").text
     assert '<a id="admin-link" href="/ui/admin" hidden>Admin</a>' in lab
     assert "/ui/static/admin.js" not in lab
+    assert api.get("/ui/static/access.js").status_code == 200
+    # its views are there when admin.js names them
+    for name in ("access.js", "tokens.js", "invites.js"):
+        assert api.get("/ui/static/" + name).status_code == 200
+        assert page.text.index("/ui/static/" + name) < page.text.index("/ui/static/admin.js")
+        assert "/ui/static/" + name not in lab
 
 
 def test_every_audit_kind_has_words_on_the_admin_page():
-    import re
-
     from hillab.audit.events import KINDS
 
     script = (STATIC / "admin.js").read_text(encoding="utf-8")
@@ -200,8 +205,9 @@ def test_every_audit_kind_has_words_on_the_admin_page():
     assert set(re.findall(r'"([a-z]+)\.\*"', about)) == {k.split(".")[0] for k in KINDS}
 
 
-def test_the_admin_script_shows_text_only_and_keeps_nothing():
-    script = (STATIC / "admin.js").read_text(encoding="utf-8")
+@pytest.mark.parametrize("name", ["admin.js", "access.js", "tokens.js", "invites.js"])
+def test_the_admin_scripts_show_text_only_and_keep_nothing(name):
+    script = (STATIC / name).read_text(encoding="utf-8")
     for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "iframe", "document.write"):
         assert unsafe not in script, unsafe
     assert "sessionStorage" not in script and "localStorage" not in script
@@ -274,5 +280,187 @@ def test_a_token_that_isnt_accepted_isnt_called_a_logout():
     """A mistyped token got "You're no longer logged in.", though nobody had been."""
     script = (STATIC / "app.js").read_text(encoding="utf-8")
     assert script.count("no longer logged in") == 1
-    assert script.count("signOut(notLoggedIn())") == 2
+    # every way of finding out goes through the same words
+    assert set(re.findall(r"signOut\((.*)\);", script)) == {"notLoggedIn()", "null"}
     assert "auth.token ? badToken()" in script
+
+
+# ------------------------------------------------------------------ people's access (decision 0043)
+def test_someone_logged_out_sees_no_tabs_and_can_skip_the_header(daemon):
+    page = TestClient(create_app(daemon, tcp=True)).get("/ui").text
+    body = page[page.index("<body") :]
+    assert re.search(r"<(a|button|input)\b[^>]*>", body)[0].startswith('<a id="skip"')  # type: ignore[index]
+    assert 'href="#main"' in body and '<main id="main" tabindex="-1">' in body
+    css = (STATIC / "dashboard.css").read_text(encoding="utf-8")
+    assert ":root[data-out] #tabs" in css
+    theme = (STATIC / "theme.js").read_text(encoding="utf-8")
+    assert '"data-out"' in theme  # before the first paint
+    # the word Live is a button, so its explanation can be reached with the keyboard
+    assert re.search(r'<button id="live"[^>]*type="button"', body)
+
+
+def test_someone_with_no_role_is_told_so_and_sees_no_empty_lab(daemon):
+    """A person's 403 on /me: not a lab with nothing in it."""
+    page = TestClient(create_app(daemon, tcp=True)).get("/ui").text
+    part = page[page.index('<section id="noaccess"') :]
+    part = part[: part.index("</section>")]
+    assert "You don't have access yet" in part and 'id="noaccess-login"' in part
+    assert part.split(">")[0].endswith("hidden")
+
+
+def test_a_persons_state_never_wears_a_runs_colours():
+    """Red is failed, blue is broken: a suspended person is neither (DESIGN.md)."""
+    script = (STATIC / "access.js").read_text(encoding="utf-8")
+    assert not re.search(r"--tape-|st-(failed|broken|passed|suspect|quarantined|drained)", script)
+
+
+def test_every_change_of_access_is_confirmed_first():
+    """save() makes the change: it's called only from inside a confirmation."""
+    script = (STATIC / "access.js").read_text(encoding="utf-8")
+    calls = [m.start() for m in re.finditer(r"\bsave\(\{", script)]
+    assert len(calls) == 5  # its definition, then: give, take, restore, suspend
+    for at in calls[1:]:
+        before = script[max(0, at - 700) : at]
+        assert "confirmInline(" in before or "run: () =>" in before  # decide()'s panel
+    # what's asked before the confirmation changes nothing
+    asked = re.findall(r'api\("(?:POST|DELETE)", .*', script)
+    assert len(asked) == 3
+    for call in asked:
+        assert "dry_run" in call or "/access/preview" in call, call
+    # and a global admin takes a word typed
+    assert 'word: all ? "admin" : null' in script
+
+
+def test_a_link_in_a_confirmation_leads_somewhere():
+    """render() leaves a confirmation alone, but the Admin page's address may have changed."""
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    [guard] = [x for x in app.splitlines() if 'active.closest(".confirming")' in x]
+    assert '!changed.has("admin")' in guard
+    admin = (STATIC / "admin.js").read_text(encoding="utf-8")
+    assert "if (!rebuilt && document.querySelector" in admin  # and there it's left alone
+
+
+def test_taking_a_persons_roles_away_is_one_request_judged_as_one():
+    """Two grants of one person: a request each would answer for a state between the two."""
+    script = (STATIC / "access.js").read_text(encoding="utf-8")
+    take = script[script.index("async function takeRole(") :]
+    take = take[: take.index("\n}")]
+    assert '"also=" + id' in take and "for (" not in take
+    assert 'if (place === "all" || team) {' in take  # however many grants there are
+
+
+def test_a_token_shown_once_isnt_lost_and_isnt_kept():
+    """It's drawn first, above an error too, and leaving the page asks. It's in no storage or
+    address (the test above), and forgotten on logging out with everything else of the page."""
+    admin = (STATIC / "admin.js").read_text(encoding="utf-8")
+    assert "fill(out, madeView(at), error ?" in admin
+    script = (STATIC / "tokens.js").read_text(encoding="utf-8")
+    assert 'addEventListener("beforeunload"' in script
+    kept = script[script.index("function keepMade(") :]
+    assert "redrawAdmin()" in kept[: kept.index("\n}")]  # before the list is read again
+    app = (STATIC / "app.js").read_text(encoding="utf-8")
+    drop = app[app.index("function dropView()") :]
+    assert "state.admin = null" in drop[: drop.index("\n}")]
+
+
+def test_the_token_form_knows_every_scope_and_the_limits_of_the_api():
+    from hillab.api.tokens import EXPIRES_SOON, MAX_DAYS, PERSONAL_MAX_DAYS, SCOPES
+    from hillab.policy import PERSONAL_SCOPES
+    from hillab.service.auth.invites import INVITE_DAYS, NOTE_MAX
+
+    script = (STATIC / "tokens.js").read_text(encoding="utf-8")
+    table = script[script.index("const SCOPES = [") : script.index("];")]
+    assert tuple(re.findall(r'^  \["([a-z]+)",', table, re.M)) == SCOPES
+    assert f"const MAX_DAYS = {MAX_DAYS}, PERSONAL_MAX_DAYS = {PERSONAL_MAX_DAYS};" in script
+    personal = script[script.index("const PERSONAL_SCOPES = [") :]
+    personal = personal[: personal.index("];")].replace("[SCOPES[0]", '["read", ')
+    assert set(re.findall(r'\["([a-z]+)",', personal)) == PERSONAL_SCOPES
+    assert 'v !== "never" || !own' in script  # a personal one always expires
+    assert f"SOON_MS = {EXPIRES_SOON.days} * 864e5" in script
+    # an expiry unless they choose never: 90 days, or as long as the token it replaces
+    assert "Math.min((old && lastedDays(old)) || 90, most)" in script
+    invites = (STATIC / "invites.js").read_text(encoding="utf-8")
+    assert f"const INVITE_DAYS = {INVITE_DAYS}, NOTE_MAX = {NOTE_MAX};" in invites
+
+
+def test_revoking_and_cancelling_are_confirmed_first():
+    for name in ("tokens.js", "invites.js"):
+        script = (STATIC / name).read_text(encoding="utf-8")
+        # only save() changes anything
+        assert all("dry_run" in x for x in re.findall(r'api\("(?:POST|DELETE)".*', script))
+        for m in re.finditer(r'calls: \[\["DELETE"', script):
+            assert "confirmInline(" in script[max(0, m.start() - 1500) : m.start()]
+
+
+def test_the_access_lab_answers_as_the_contract_says(tmp_path):
+    """The stand-in coordinator the pages are looked at with (tests/helpers/access_lab.py)."""
+    from tests.helpers.access_lab import app
+
+    api = TestClient(app(tmp_path))
+    people = api.get("/auth/people").json()
+    states = {p["person"]: p["state"] for p in people["people"]}
+    assert states["github:noname"] == "waiting" and states["github:gone"] == "suspended"
+    forgotten = next(p for p in people["people"] if p["person"] == "github:long-gone")
+    assert forgotten["last_login_at"] is None and forgotten["state"] == "suspended"
+    assert {u["subject"] for u in people["unmatched"]} >= {"github:not-yet-here"}
+    lower = {"subject": "github:id/6", "role": "viewer", "project": "firmware"}
+    assert api.post("/access/preview", json=lower).json()["still"] == [
+        "Still maintainer of firmware, through github:@acme/fw-leads"
+    ]
+    assert api.post("/access/people/github:id~1/suspend").json()["code"] == "config_admin"
+    api.post("/_test/noaudit")
+    given = api.post("/access/grants", json=lower)
+    assert (given.status_code, given.json()["code"]) == (503, "audit_unavailable")
+    assert "github:id/6" not in {
+        g["subject"] for g in api.get("/access").json()["grants"] if g["project"] == "firmware"
+    }
+    cut = api.post("/access/people/github:id~2/suspend")
+    assert (cut.status_code, cut.json()["code"]) == (503, "not_recorded")
+    assert cut.json()["sessions_ended"] == 2
+
+
+def test_the_access_lab_has_tokens_and_invitations(tmp_path):
+    from tests.helpers.access_lab import app
+
+    api = TestClient(app(tmp_path))
+    made = api.post("/tokens", json={"name": "ci", "scopes": ["read"], "expires_in_days": 90})
+    assert made.status_code == 201 and made.json()["secret"].startswith("EXAMPLE")
+    would = api.delete("/tokens/tok_example_004?dry_run=true").json()
+    assert would["dry_run"] and [t["id"] for t in would["also"]] == would["also_revoked"]
+    also = api.delete("/tokens/tok_example_004").json()["also_revoked"]
+    assert also == would["also_revoked"]
+    assert set(also) == {"tok_example_005", "tok_example_006"}
+    api.post("/_test/noaudit")
+    refused = api.post("/tokens", json={"name": "ci-2", "scopes": ["read"]})
+    assert (refused.status_code, refused.json()["code"]) == (503, "audit_unavailable")
+    cut = api.delete("/access/invites/inv_0")
+    assert (cut.status_code, cut.json()["code"]) == (503, "not_recorded")
+    assert [i["id"] for i in api.get("/access/invites").json()] == ["inv_2", "inv_1"]
+
+
+def test_your_tokens_is_a_page_of_its_own(daemon):
+    api = TestClient(create_app(daemon, tcp=True))
+    page = api.get("/ui/tokens")
+    assert page.status_code == 200 and "Your tokens" in page.text
+    assert "/ui/static/tokens.js" in page.text
+    assert '<a id="tokens-link" href="/ui/tokens" aria-current="page" hidden>' in page.text
+    assert '<a id="tokens-link" href="/ui/tokens" hidden>' in api.get("/ui").text
+
+
+def test_the_access_lab_as_a_maintainer(tmp_path):
+    """Only their projects, and only the roles they may give."""
+    from tests.helpers.access_lab import app
+
+    api = TestClient(app(tmp_path, scenario="maintainer"))
+    may = api.get("/me").json()["may"]
+    assert may["access.project"]["any"] and not may["access.manage"]["any"]
+    seen = api.get("/access").json()
+    assert (seen["all"], seen["roles"]) == (False, ["viewer", "developer"])
+    assert {g["project"] for g in seen["grants"]} == {"firmware", "bootloader"}
+    assert all(g["changeable"] == (g["role"] != "maintainer") for g in seen["grants"])
+    assert api.get("/auth/people").status_code == 403
+    assert api.get("/tokens").status_code == 403
+    body = {"subject": "github:carol", "role": "maintainer", "project": "firmware"}
+    assert api.post("/access/preview", json=body).status_code == 403
+    body["role"] = "viewer"
+    assert api.post("/access/preview", json=body).json()["suspended"] is None

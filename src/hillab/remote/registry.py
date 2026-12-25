@@ -21,7 +21,7 @@ from typing import Any
 from hillab.remote import protocol
 from hillab.remote.workerclient import WorkerClient
 
-NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\Z")
 
 
 @dataclass
@@ -242,7 +242,8 @@ def find_token(tokens: list[Any], ref: str) -> Any:
     by_id = [t for t in tokens if t.id == ref]
     if by_id:
         return by_id[0]
-    by_name = [t for t in tokens if t.name == ref]
+    # not people's own tokens: anyone may name theirs after an agent's
+    by_name = [t for t in tokens if t.name == ref and t.owner is None]
     if not by_name:
         raise ValueError(f"no token {ref!r}: see `hillab token list`")
     if len(by_name) > 1:
@@ -258,6 +259,8 @@ def adopt_check(name: str, entry: Any, current: dict[str, Any] | None) -> dict[s
         raise ValueError(f"bad agent name {name!r}")
     if "agent" not in entry.scopes and "admin" not in entry.scopes:
         raise ValueError(f"token {entry.name!r} has no `agent` scope: it can't register agents")
+    if entry.expired():
+        raise ValueError(f"token {entry.name!r} has expired: make a new one and give that")
     owner = owner_of_token(entry)
     held = (current or {}).get("token")
     if held is not None and held != owner["token"]:

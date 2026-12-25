@@ -55,6 +55,11 @@ def _allowed() -> set[str] | None:
     return {n.strip() for n in raw.split(",") if n.strip()}
 
 
+class StartRefused(ValueError):
+    """Raised by a plug-in's ``daemon_init``: the daemon mustn't start with this config. The
+    message is for whoever starts it."""
+
+
 _installed: list[Plugin] | None = None
 _sources: dict[str, str] = {}  # name -> the distribution and version, or the entry's value
 _failed: dict[str, str] = {}  # name -> why it didn't load
@@ -376,7 +381,8 @@ def queue_rank(daemon: Any) -> Any:
 
 def daemon_init(daemon: Any) -> None:
     """A daemon was made (not started: tests build apps from one): each active plug-in's
-    ``daemon_init(daemon)`` (auth: ``daemon.sessions``, people's logins)."""
+    ``daemon_init(daemon)`` (auth: ``daemon.sessions``, people's logins). It may raise
+    ``StartRefused``."""
     for fn in implementing("daemon_init", active(daemon.config)):
         fn(daemon)
 
@@ -454,6 +460,24 @@ def decide_pr(daemon: Any, repo: Any, trigger: Any) -> Any:
         if d is not None:
             return d
     return PrDecision(True, "untrusted", why="no forge plug-in: PR authors can't be checked")
+
+
+def comment_refusal(
+    daemon: Any, repo: str | None, login: str, author_id: int | str | None
+) -> str | None:
+    """Why a PR comment's author can't approve, from any active plug-in's
+    ``comment_refusal(daemon, repo, login, author_id)`` (auth's: they're suspended); None:
+    nothing against it. A plug-in that fails refuses: it might have said no."""
+    for p in active(daemon.config):
+        for fn in implementing("comment_refusal", [p]):
+            try:
+                why = fn(daemon, repo, login, author_id)
+            except Exception:
+                log.exception("plug-in %s: comment_refusal() failed; refused", p.name)
+                why = f"the {p.name} plug-in couldn't check who may approve"
+            if why:
+                return why
+    return None
 
 
 def after_poll(daemon: Any, repo: Any) -> list[str]:

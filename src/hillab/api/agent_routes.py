@@ -24,7 +24,9 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
     store = acc.store
 
     def authorize_tunnel(websocket: Any) -> str | None:
+        name = str(websocket.path_params.get("name", ""))
         if not tcp:
+            daemon.tunnel_without_token(name)
             return None
         auth = websocket.headers.get("authorization", "")
         token = store.check(auth.removeprefix("Bearer ").strip()) if auth else None
@@ -34,7 +36,6 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             return f"token {token.name!r} lacks scope 'agent'"
         # an agent's name belongs to the token that first registered it: no other token may
         # open its tunnel, and a registration through a tunnel needs the tunnel's own token
-        name = str(websocket.path_params.get("name", ""))
         why = daemon.claim_tunnel(name, from_token(token).id)
         if why:
             return why

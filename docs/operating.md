@@ -380,9 +380,14 @@ answer without one.
 
 ```sh
 hil token create ci --scope submit --scope read      # the secret is printed once
-hil token list
+hil token create alice --scope read --expires 90d    # stops working after 90 days
+hil token list                                       # who made each, when it expires, last use
 hil token revoke <id-or-name>
 ```
+
+Admins can do the same on the dashboard's [Admin page](dashboard.md#api-tokens) or
+[over the API](api.md#api-tokens). People who log in can make
+[personal tokens](identity.md#personal-tokens), which never do more than their owner may.
 
 Tokens are stored hashed in `<home>/tokens.json`. Each has one or more scopes:
 
@@ -396,8 +401,22 @@ Tokens are stored hashed in `<home>/tokens.json`. Each has one or more scopes:
 
 `--lab` restricts a token to one lab's stations, and `--project` to one project's runs
 ([labs and fair share](labs.md#who-may-use-a-lab)). The [API reference](api.md) lists every call
-and the scope it needs. People can log in with GitHub or OpenID Connect instead of using tokens,
-and get roles rather than scopes ([logging in and roles](identity.md)).
+and the scope it needs. People can log in through GitHub, Google, Microsoft Entra ID or another
+OpenID Connect provider instead of using tokens, and get roles rather than scopes
+([logging in and roles](identity.md)).
+
+A token never expires unless you pass `--expires` with a time such as `90d` or `12h`. Once it
+expires, requests using it get a 401 that says so. It stays in the list, marked `EXPIRED`, until
+you revoke it. When the daemon starts, it logs a warning for each token that has expired or will
+within 14 days.
+
+A token with the `admin` scope can make other tokens over the API. They can't do more than the token
+that made them or expire later, and revoking that token revokes them too.
+`hil token revoke <id> --dry-run` lists everything that would go. If that's more than one token, the
+command also asks first in a terminal, unless you pass `--yes`. A script isn't asked.
+
+Run `hil token create` and `hil token revoke` as the daemon's own user. As root they refuse, because
+the daemon couldn't read the file afterwards.
 
 The listener speaks plain HTTP. When anything reaches it from another host, keep it on
 `127.0.0.1` and put a TLS reverse proxy in front, mounted at the root of its own name.

@@ -201,6 +201,12 @@ components:
     rounded: "{rounded.none}"
     padding: 12px 16px
     width: 280px
+  skip-link:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+    typography: "{typography.button}"
+    rounded: "{rounded.none}"
+    padding: 10px 16px
   page-tab:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink-muted}"
@@ -431,6 +437,49 @@ components:
     textColor: "{colors.on-tape-bright}"
     typography: "{typography.mono}"
     padding: 3px 9px
+  person-plate:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.mono}"
+    padding: 3px 9px
+  change-summary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.none}"
+    padding: 12px 16px
+  change-summary-dark:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.ink}"
+    typography: "{typography.body}"
+    padding: 12px 16px
+  change-panel:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.none}"
+    padding: 16px
+  shown-once:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.none}"
+    padding: 12px 16px 16px
+  shown-once-legend:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+    typography: "{typography.title}"
+    padding: 4px 12px 7px 16px
+  checkbox:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
+    size: 18px
+  checkbox-checked:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+    rounded: "{rounded.sm}"
+    size: 18px
   table-row-selected:
     backgroundColor: "{colors.aisle-soft}"
     textColor: "{colors.ink}"
@@ -603,7 +652,7 @@ Under `prefers-reduced-motion: reduce`, transitions are removed and the `running
 - **Who is at fault:** frame every failure as **your code** (`failed`) or **the lab** (`broken`). Zone legends read "Rework · your code" and "Inspection · the lab".
 - **Terminology:** use product terms exactly as written: statuses `passed`, `failed`, `broken`, `incomplete`, `unknown`, `skipped`, `queued`, `running`, `error`; station states `held`, `restoring`, `resetting`, `suspect`, `quarantined`, `drained`; and run, job, attempt, station, lab, coordinator, agent, plan, variant, target, project, canary, diagnosis. Status words are lowercase in tags and tables.
 - **Capitalization:** sentence case for headings, buttons, tabs and labels.
-- **Actions:** verb phrases naming the outcome: "Re-run", "Download logs", "Drain station", "Requalify".
+- **Actions:** verb phrases naming the outcome: "Re-run", "Download logs", "Drain station", "Requalify", "Suspend", "Take away".
 - **Errors:** say what is wrong and how to write it correctly ("Write it as 95 … 105, units in the unit field.").
 - **Numbers and units:** durations as "18 min 42 s" or "1:02" in tables; a space between value and unit; identifiers in mono.
 
@@ -614,9 +663,15 @@ All components are standard web controls drawn in tape and ink. Live examples ar
 ### Header and navigation
 The aisle-yellow field (`header`, 56px) in both themes, with the ink wordmark at 20px tall on the left and nav tabs in Archivo 700 14px. A tab's active and hover state is a 5px `currentColor` (ink) underline; never a fill. The focus ring inside the field is `on-primary` in both themes. When the coordinator serves the report, its header has a way back to the live dashboard: "Dashboard" with a left arrow, between the wordmark and the report's tabs, set apart by a 2px ink rule because it leaves the report. On a phone it sits on the wordmark's row. The live dashboard's header wraps to two rows under 760px: the wordmark, Live and the user menu, then the tabs.
 
-**User menu** (live dashboard): the header's last item. The button is a 26px square tile, a 2px ink outline on the yellow field with the person's initial in ink (never yellow on ink: an H would be the logo's forbidden form), then their login in label type and a chevron; under 920px the tile and chevron stand alone. A long login is cut with an ellipsis. An API token has a key in the tile, since it isn't a person. Hover, open and "you're on a page from this menu" take the tabs' 5px ink underline. The panel (`user-menu-panel`) hangs flush from the header's edge with a 2px ink outline and no shadow: the name and login, the places (Admin), the theme, then the way out, set apart by hairlines. The page you're on is an aisle-yellow row, as in the docs navigation. Status and work tabs never go in it. Never fetch a provider's picture for the tile.
+**User menu** (live dashboard): the header's last item. The button is a 26px square tile, a 2px ink outline on the yellow field with the person's initial in ink (never yellow on ink: an H would be the logo's forbidden form), then their login in label type and a chevron; under 920px the tile and chevron stand alone. A long login is cut with an ellipsis. An API token has a key in the tile, since it isn't a person. Hover, open and "you're on a page from this menu" take the tabs' 5px ink underline. The panel (`user-menu-panel`) hangs flush from the header's edge with a 2px ink outline and no shadow: the name and login, the places (Admin), the theme, then the way out, set apart by hairlines. A link to the documentation sits with the places. The page you're on is an aisle-yellow row, as in the docs navigation. Status and work tabs never go in it. Never fetch a provider's picture for the tile.
 
-In-page tabs (`page-tab`) are Atkinson 700 14px in muted ink over a 2px `rule` baseline; the active tab turns ink with a 5px ink underline.
+**Logged out**, the header keeps the wordmark and drops the tabs: they lead nowhere yet. The same goes for someone who has logged in and has no role.
+
+**Skip link** (`skip-link`): the first thing Tab reaches, an ink field with ground text over the header's left end, seen only while it has focus. It moves focus to the page's content.
+
+**Live** is a button, so the keyboard reaches its explanation: focus shows the tip, as pointing at it does.
+
+In-page tabs (`page-tab`) are Atkinson 700 14px in muted ink over a 2px `rule` baseline; the active tab turns ink with a 5px ink underline. When they don't fit on one line they wrap: none is ever off-screen.
 
 ### Buttons
 Square, 2px ink outline, Atkinson 700 14px, 10px by 16px padding.
@@ -628,6 +683,8 @@ Square, 2px ink outline, Atkinson 700 14px, 10px by 16px padding.
 
 ### Inputs
 `input`: surface fill, 2px ink outline, 2px radius, 38px tall, 12px side padding, body type. Labels sit above in `label` type with a 4px gap. Placeholder is `ink-muted`. **Focus**: the focus ring. **Error**: border turns `tape-failed`; a message in `text-failed` 13px follows, with the failed glyph. Selects use the same box with a 2px square-capped chevron.
+
+**Checkboxes** (`checkbox`): an 18px box with the inputs' outline and radius; checked, it fills with ink and the mark is ground. Never green: a tick here is a choice, not `passed`. The label is the click target, 44px tall on a phone. When each choice needs explaining, its name is in bold and one line under it says what it does. Related choices share a fieldset whose legend asks the question in Title type ("What may it do?").
 
 ### Tags
 Inline status chips in `label` type, padding 3px 9px 3px 7px, glyph then word, 2px border. Filled tags (`tag-passed`, `tag-failed`, `tag-broken`, `tag-suspect`, `tag-error`) use the tape fill and its label colour. Outline tags (`tag-incomplete`, `tag-skipped`, `tag-held`, `tag-flaky`) use a 2px tape border with the text-form colour, dashed for `unknown`, `queued` and `restoring`. `running` is a moving 2px ink dashed frame. Stripe tags (`quarantined`, `drained`) have no padding: the stripe shows as a 3px frame around a `surface` label (`tag-quarantined-label` in `text-failed`, `tag-drained-label` in ink). `retried` has no tape at all.
@@ -641,6 +698,8 @@ A run's results are grouped into zones: `surface` panels with a 7px tape border 
 ### Station plate
 `station-plate`: a single 2px ink-outlined strip of mono cells divided by 2px ink rules, always in the same order: name, lab, physical place (linked to the bench), state. The state cell takes its tape fill (`station-plate-suspect`).
 
+**Person plate** (`person-plate`): the same strip for someone who logs in: login, the provider's id, then their state in words. No cell takes a tape fill, because tape is for runs and stations. A long login or id wraps inside its cell; under 640px the cells stack.
+
 ### Key and hold panels
 `panel`: surface, 2px ink outline, 12px by 16px. The key lists 26px by 14px tape swatches with word and count, ordered by urgency. Hold cards sit inside a 6px tape frame (stripes for quarantined, orange for suspect).
 
@@ -649,6 +708,22 @@ A 26px ink-outlined strip of a test's recent jobs, oldest first, 2px gaps. Segme
 
 ### Tables
 Surface, 1px `rule` row lines, 2px ink header underline, header in Atkinson 700 13px. Numbers right-aligned in mono. Hover and selected rows use `aisle-soft`.
+
+**Rows with controls** (`rows`): a table whose rows hold a select or a button, as on the Admin page. Under 760px each row stacks: its cells go one under the other, each with its column's name in label type, and rows are parted by a 2px ink rule. Controls then never sit off-screen to the right. A row of tokens is shorter: what it may do and where go without their column's name, and "Last used" and "Expires" sit side by side.
+
+After an action takes a row away, focus goes to the same control in the next row (the previous one's if it was the last, the section's heading if it was the only one), and the page doesn't scroll. Choices made in other rows and not saved yet stay as they were.
+
+**Long lists**: the first 50 rows, then a secondary button ("Show 50 more") beside the count in muted small type. Search and filters look at every row, shown or not. In a confirmation, "and 25 more" is a link that opens the rest in place.
+
+### People and access
+People's states are words, never tape: "Has access", "Waiting for access", "Suspended". Bold ink marks the ones that need a decision.
+- **Waiting for access**: the people waiting come first, in an ink-taped zone (as a lab's on the Lab page) whose legend has the count. It's the only zone on the page, and it isn't there when nobody waits.
+- **Change summary** (`change-summary`): what a change of role would do, shown in the row before it's made, in place of the control. A 2px ink-outlined box holds the question in bold, "They could then" and "They could no longer" as short lists, any higher role that a team or config keeps in force, and the buttons. The primary button names the change ("Make developer"), the secondary one keeps things as they are. When the change would do nothing, because a team gives a higher role, the two swap: keeping things as they are is the primary button, and links lead to the team at its provider and to its role here.
+- **Decision panel** (`change-panel`): the change summary for a whole person, such as suspending them. Its button stays in the title row; the panel opens under the person plate, as wide as the page, so nothing is pushed aside. What happens and the reason are on one side, their tokens on the other; under 760px they stack. Focus goes to its heading, never past a choice that can't be undone.
+- **One more step for admin**: making someone an admin also asks for the word `admin` in an input. The button stays disabled until it's typed.
+- **Shown once** (`shown-once`): a new token or an invitation's link, which can't be shown again. An ink-taped zone above everything else on its page, with "Copy this token now" in its legend. It holds a sentence saying it's the only time it's shown, the value in a read-only mono input beside a primary Copy button, what it's for, and a secondary button that says it's been kept ("I've saved it"). It stays until that's pressed. If the browser refuses to copy, the value is selected and the zone says so.
+- **Expiry** is said in words. Bold ink marks what needs a new one soon ("Expires in 3 days") or has stopped ("Expired"), never red or orange.
+- Taking a role away and suspending someone use the primary button. Danger red is only for taking boards out of service.
 
 ### Docs register
 Body-docs type in a 820px article. The current page in the side navigation is an aisle-yellow bar (`docs-nav-current`). Code blocks are `surface-sunk` mono 14px/1.55; inline code is `surface-sunk` at 0.88em. Admonitions are 2px ink-outlined boxes with a filled title strip: **note** ink (`admonition-note`), **warning** inspection orange (`admonition-warning`), **danger** rework red (`admonition-danger`). On the docs site (MkDocs Material) the register is `docs/stylesheets/hillab.css`, which only maps Material onto the tokens; `docs/hooks/design_assets.py` serves `design/tokens.css`, the fonts, the logo files and the status glyphs into the site at build time, so the docs keep no copy of them. Code highlighting stays in ink and ink-muted (keywords bold, comments italic): tape colours mean status, even in code.

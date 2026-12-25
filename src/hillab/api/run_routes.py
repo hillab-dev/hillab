@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -113,7 +113,10 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         (``submit``: cancel a run; ``station.operate``: drain, undrain, requalify;
         ``approve``: approve a fork's commit; ``override``: publish a lab-blocked run as
         passed; ``rerun``: repro a job; ``sessions.manage``: see people and end their sessions;
-        ``audit.read``: read the audit log), whether it may anywhere, and the projects and labs it
+        ``access.manage``: manage everyone's access; ``access.project``: manage a project's
+        viewers and developers; ``tokens.manage``: manage everyone's API tokens; ``tokens.own``:
+        make personal tokens; ``audit.read``: read the
+        audit log), whether it may anywhere, and the projects and labs it
         may in (null: all). The routes still decide: a person's override or repro has checks
         this can't summarise. ``report``: whether it may open the whole static report at
         ``/report`` (it shows every project and lab). ``version``: the coordinator's build
@@ -130,6 +133,10 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             "override",
             "rerun",
             "sessions.manage",
+            "access.manage",
+            "access.project",
+            "tokens.manage",
+            "tokens.own",
             "audit.read",
         ):
             v = policy.visible(token, action, config=daemon.config, labs=labs)
@@ -350,6 +357,13 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
                     raise HTTPException(404, f"no station {target}")
                 if not policy.lab_jobs(token, lab):
                     raise forbid(token, f"lab {lab!r}")
+            if token.token is not None and token.token.labs is not None:
+                # a personal token's own limit, whatever its owner may do
+                if body.any_station:
+                    raise forbid(token, "any station (it's restricted to labs; name one)")
+                target = (body.station or row.get("station_id") or "").replace("~", "/")
+                if (lab := daemon.station_lab(target)) not in token.token.labs:
+                    raise forbid(token, f"lab {lab!r}")
         elif token.labs is not None:
             if body.any_station:
                 raise forbid(token, "any station (it's restricted to labs; name one)")
@@ -502,8 +516,20 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             differ = ev.Differ()
             seq = 0
             quiet = 0.0
+            still: Callable[[Principal], bool] | None = None
+            if token.kind == "person":
+                still = getattr(daemon.sessions, "still", None)
+            elif token.kind == "token":
+                from hillab.api.tokens import TokenRegistry
+
+                good = TokenRegistry(daemon.home.tokens).good
+                still = lambda p: good(p.id)  # noqa: E731
             yield "retry: 3000\n\n"
             while not daemon.stop_event.is_set() and not await request.is_disconnected():
+                # a person suspended, logged out or given other roles, a token revoked or
+                # expired: reconnecting decides
+                if still is not None and not await asyncio.to_thread(still, token):
+                    return
                 changes = differ.changes(await asyncio.to_thread(snapshot), time.monotonic())
                 for kind, data in changes:
                     seq += 1

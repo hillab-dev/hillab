@@ -44,7 +44,7 @@ class AuditUnavailable(Exception):
 
 @dataclass(frozen=True)
 class Subject:
-    kind: str  # run, job, station, equipment, lease, token, secret, person, session
+    kind: str  # run, job, station, equipment, lease, token, secret, person, session, grant
     id: str
 
 
@@ -105,7 +105,11 @@ def uninstall(sink: Sink) -> None:
 
 
 def actor_json(actor: Principal | Actor) -> dict[str, Any]:
-    return {"kind": actor.kind, "id": actor.id, "name": actor.name}
+    out: dict[str, Any] = {"kind": actor.kind, "id": actor.id, "name": actor.name}
+    if isinstance(actor, Principal) and actor.kind == "person" and actor.token is not None:
+        # a personal token: the person, and which of their tokens it was
+        out["with_token"] = {"id": actor.token.id, "name": actor.token.name}
+    return out
 
 
 def forbidden_keys(value: Any) -> set[str]:

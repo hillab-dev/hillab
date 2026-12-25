@@ -129,6 +129,58 @@ To update HIL Lab, upgrade the [coordinator](operating.md#upgrading) first, chan
 `hillab_version`, then run `maintain.yml`. The coordinator may refuse the older agents until
 they're updated too.
 
+## Roles from a file {#roles-from-a-file}
+
+You can keep people's roles in a file next to your playbooks and apply it on the coordinator. Start
+from what is there now:
+
+```sh
+hil access export > access.yml
+```
+
+```yaml title="access.yml"
+admins:
+  - github:alice
+projects:
+  firmware:
+    maintainer:
+      - github:@acme/fw-leads
+    developer:
+      - github:@acme/firmware
+labs:
+  bench:
+    - github:bob
+```
+
+Projects and labs are the ones in the coordinator's `config.yaml`, and the people under a lab get
+`lab-admin` there. The file must have all three keys. Write `admins: []`, `projects: {}` or `labs: {}` for
+none.
+
+```sh
+hil access apply access.yml --dry-run     # show the changes
+hil access apply access.yml --yes         # make them without asking
+```
+
+`apply` makes the roles match the file, so **anyone who isn't in the file loses their role**,
+including a role given on the dashboard. Export again first if people use both. It leaves
+suspensions, invitations and `config.yaml` alone. If the roles already match, it prints
+`No changes.`, which a task can check:
+
+```yaml
+- name: People's roles
+  ansible.builtin.command: /opt/hillab/bin/hillab access apply /etc/hillab/access.yml --yes
+  environment:
+    HILLAB_HOME: /var/lib/hillab
+  become: true
+  become_user: hillab
+  register: access
+  changed_when: "'No changes.' not in access.stdout"
+```
+
+Run it as the user the coordinator runs as. The paths and the user are those of the
+[system unit](deploying.md#a-system-service). The example playbooks don't include this task, and it
+hasn't been tested with Ansible.
+
 ## When something goes wrong
 
 **The agent runs but can't open a serial port.** A user service keeps the groups its systemd

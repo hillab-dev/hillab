@@ -326,7 +326,7 @@ def test_the_allow_list_is_checked_at_login(started, idp):
     b = browser(d)
     with audit.capture() as events:
         r = web_login(b, idp)
-    assert r.status_code == 403 and "alice may not log in" in r.text
+    assert r.status_code == 403 and "<b>alice</b> may not log in" in r.text
     assert me(b).status_code == 401
     assert events[0]["kind"] == "auth.login_failed"
     assert events[0]["actor"]["id"] == "corp:id/583231"
@@ -734,7 +734,9 @@ def test_require_fresh(clock):
         require_fresh(person(3700), "approve", cfg)
     assert e.value.status_code == 401 and "log in again" in str(e.value.detail)
     require_fresh(person(3700), "read", cfg)  # not a sensitive action
-    entry = SimpleNamespace(id="t1", name="ci", scopes=["admin"], labs=None, projects=None)
+    entry = SimpleNamespace(
+        id="t1", name="ci", scopes=["admin"], labs=None, projects=None, owner=None
+    )
     require_fresh(from_token(entry), "approve", cfg)  # type: ignore[arg-type]
     with pytest.raises(HTTPException):
         require_fresh(Principal(kind="person", id="x", name="x"), "approve", cfg)
@@ -1293,3 +1295,5 @@ def test_login_pages_are_floor_tape_from_this_origin(started, idp):
     web_login(b, idp)
     r = b.get("/")
     assert "hil login --url" in r.text and "hillab login" not in r.text
+    # what most people came for is first
+    assert 0 < r.text.find("href='/ui'") < r.text.index("hil login --url")

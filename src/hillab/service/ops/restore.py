@@ -54,6 +54,8 @@ class Restored:
     audit_recorded: bool = False
     audit_error: str | None = None
     notes: list[str] = field(default_factory=list)
+    access: dict[str, Any] | None = None  # who has access now, as `hillab access list --json`
+    access_error: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -78,6 +80,8 @@ class Restored:
             "audit_recorded": self.audit_recorded,
             "audit_error": self.audit_error,
             "notes": self.notes,
+            "access": self.access,
+            "access_error": self.access_error,
         }
 
 
@@ -500,7 +504,45 @@ def _restore_locked(home: Home, fileobj: IO[bytes], *, force: bool) -> Restored:
     home.ensure()
     set_modes(home)
     _finish(home, result)
+    _who_has_access(home, result)
     return result
+
+
+def _who_has_access(home: Home, result: Restored) -> None:
+    """The backup's grants, suspensions and tokens are in force again, whatever was taken away
+    since (decision 0043): whoever restores has to look. Its open invitations go: one may have been
+    used or cancelled since, and its link would work again."""
+    from hillab.api.tokens import TokenRegistry
+    from hillab.service.auth.access import AccessFile
+    from hillab.service.auth.access_cli import leftover, summary
+
+    try:
+        f = AccessFile.at(home)  # before the config, which may not load here
+        if gone := len(f.read().invites):
+            with f.change(config_admins=True) as data:
+                data.invites.clear()
+            result.notes.append(
+                f"{gone} open invitation{'s' * (gone != 1)} in the backup won't work: "
+                "make new ones if they're still wanted"
+            )
+        config = home.config()
+        result.access = {
+            **summary(f.read(), config),
+            "tokens": [
+                {
+                    "id": t.id,
+                    "name": t.name,
+                    "scopes": t.scopes,
+                    "expired": t.expired(),
+                    "owner": t.owner.name if t.owner is not None else None,
+                }
+                for t in TokenRegistry(home.tokens).list()
+            ],
+        }
+        if note := leftover(config):
+            result.notes.append(note)
+    except Exception as e:  # the home is restored: this only reports on it
+        result.access_error = str(e)
 
 
 def _finish(home: Home, result: Restored) -> None:
