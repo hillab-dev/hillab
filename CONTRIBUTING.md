@@ -88,7 +88,8 @@ uv run --group docs mkdocs build && python website/build.py && python -m http.se
 ```
 
 The docs name only commands and drivers that exist; `tests/unit/test_docs_claims.py` checks
-this.
+this. The versions they pin, and those in `deploy/` and `examples/`, are the newest release's: in a
+release's commit, run `python scripts/version_pins.py` after adding its section to the changelog.
 
 ## Design
 
