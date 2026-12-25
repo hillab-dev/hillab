@@ -30,7 +30,7 @@ def scan_approvals(daemon: Any, repo: Any) -> None:
     """``/hillab approve <sha>`` comments by maintainers on PRs that wait for approval."""
     from hillab.integrations.forge import PullRequest, forge_for
     from hillab.integrations.trust import approver
-    from hillab.sched.approvals import ApprovalError, ApprovalLog
+    from hillab.sched.approvals import ApprovalError, ApprovalLog, comment_refusal
     from hillab.util.urls import norm_url
 
     assert daemon.index is not None
@@ -56,7 +56,12 @@ def scan_approvals(daemon: Any, repo: Any) -> None:
             continue
         c = approver(
             forge,
-            forge.comments(PullRequest(run.pr)),
+            # left out, not refused below: theirs would keep a maintainer's later one from counting
+            [
+                c
+                for c in forge.comments(PullRequest(run.pr))
+                if comment_refusal(daemon, repo.url, c.author, c.author_id) is None
+            ],
             run.commit,
             author=run.author,  # never the PR's own author (decision 0016, section 4.3)
             maintainers_approve="maintainer" in repo.policy.approve,

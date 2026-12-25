@@ -596,6 +596,67 @@ def test_a_pr_comment_approves_only_its_own_repos_runs(daemon, monkeypatch):
     assert d.submitted == []
 
 
+def suspend(home, sub: str, login: str) -> None:
+    from hillab.service.auth.access import AccessFile, Suspension
+
+    with AccessFile.at(home).change(config_admins=True) as data:
+        data.suspended.append(
+            Suspension(person_id=f"github:id/{sub}", label=f"github:{login}", by="x", by_id="x")
+        )
+
+
+@pytest.mark.plugin("forge")
+@pytest.mark.parametrize("others", [False, True])
+def test_a_suspended_persons_pr_comment_approves_nothing(daemon, monkeypatch, others):
+    """They may still have write access on the forge. A maintainer's comment after it counts."""
+    from types import SimpleNamespace
+
+    import hillab.integrations.forge as forge_mod
+    from hillab.integrations.forge import Comment
+    from hillab.integrations.pulls import scan_approvals
+
+    cfg = config()
+    d = daemon(cfg)
+    waiting(d)
+    suspend(d.home, "5", "gone")
+    said = [Comment(1, "renamed-since", 5, f"/hillab approve {SHA[:8]}")]
+    if others:
+        said.append(Comment(2, "maint", 6, f"/hillab approve {SHA[:8]}"))
+    fake = SimpleNamespace(comments=lambda pr: said, can_write=lambda login, uid: True)
+    monkeypatch.setattr(forge_mod, "forge_for", lambda repo, http: fake)
+    scan_approvals(d, next(r for r in cfg.repos if r.url == FW))
+    assert [b["approval"]["by"] for b in d.submitted] == (["maint"] if others else [])
+
+
+def test_an_approval_by_a_suspended_commenter_is_refused_and_recorded(daemon):
+    from hillab.sched.approvals import ApprovalForbidden
+
+    d = daemon(config())
+    waiting(d)
+    suspend(d.home, "5", "gone")
+    for by, ident in (("renamed-since", 5), ("Gone", None)):
+        with audit.capture() as events, pytest.raises(ApprovalForbidden, match="suspended"):
+            d.approve(SHA, by=by, via="PR comment 3", author_id=ident)
+        assert [(e["kind"], e["outcome"]) for e in events] == [("run.approved", "refused")]
+    assert d.submitted == []
+    # someone else who has the login now
+    d.approve(SHA, by="gone", via="PR comment 4", author_id=9)
+    assert len(d.submitted) == 1
+
+
+def test_no_pr_comment_approves_while_the_access_file_cant_be_read(daemon):
+    from hillab.sched.approvals import ApprovalForbidden
+
+    d = daemon(config())
+    waiting(d)
+    path = d.home.root / "auth" / "access.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text("{")
+    with pytest.raises(ApprovalForbidden, match="can't read who is suspended"):
+        d.approve(SHA, by="maint", via="PR comment 3", author_id=6)
+    d.approve(SHA, by="me")  # the Unix socket still may
+
+
 def test_approving_a_commit_waiting_in_two_repos_needs_the_repo(daemon):
     from hillab.sched.approvals import ApprovalError
 

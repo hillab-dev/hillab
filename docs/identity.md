@@ -352,7 +352,7 @@ untrusted commits and override runs. The default for both is `[maintainer]`.
   Unix socket are exempt, so a one-person lab still works.
 * A `/hillab approve <sha>` comment from someone with write access counts as a maintainer's
   approval, so it only works if `maintainer` is in `policy.approve`. A comment from the PR's own
-  author never counts.
+  author never counts, nor does one from someone [suspended](#suspend-someone).
 * Approving and overriding need a login younger than `auth.fresh` (1 hour by default).
 
 Refused approvals and overrides go to the audit log too, with the reason. So does any refused
@@ -449,6 +449,11 @@ made for machines, and tokens made with those, keep working until you revoke the
 someone lists the ones that still work, with when each was last used. Add `--revoke-tokens` to
 revoke them all at the same time, also for someone who is already suspended. Taking away someone's
 last admin role lists the tokens they made in the same way.
+
+Their `/hillab approve` comments on pull requests stop counting, if they log in with GitHub and the
+repo is on the same GitHub. With any other provider or forge, HIL Lab can't tell whose comment it
+is. Suspending someone here doesn't change what they may do on the forge: if they can still push to
+the repo, their commits still run, so take away their access there too.
 
 A station they hold on a lease stays theirs until the lease ends.
 
@@ -551,8 +556,9 @@ and on the [Admin page](dashboard.md#api-tokens), and can revoke them.
 
 - If the audit log can't be written, nobody can be given a role or restored. Taking a role away or
   suspending someone still works, and the answer is an error saying it isn't recorded.
-- If `access.json` can't be read, everyone who logs in is refused with a 503 until it's repaired.
-  Tokens and the Unix socket keep working. The coordinator's log says what's wrong with the file.
+- If `access.json` can't be read, everyone who logs in is refused with a 503 until it's repaired, and
+  if people log in with GitHub, PR comments there approve nothing. Tokens and the Unix socket keep
+  working. The coordinator's log says what's wrong with the file.
 
 ## Config checks
 

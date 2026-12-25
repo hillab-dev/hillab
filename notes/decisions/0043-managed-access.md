@@ -1,6 +1,6 @@
 # 0043 · People and access managed from the dashboard
 
-Status: proposed (Dec 25 2026), for the maintainer's review. Issue #175. Replaces "roles stay in
+Status: accepted (Dec 25 2026). Issue #175. Replaces "roles stay in
 config" in 0016 (section 9, "Roles over the API") and 0041 (section 3). Everything else in them
 stands: deny by default, no deny rules, pins, `need()`, the freshness check.
 
@@ -99,6 +99,10 @@ A backup can bring back access taken away since. `hil restore` says so and lists
 - **Two grants for one person** in one place can still come from `import`, `apply` or an accepted
   invitation (a login and an id). The highest counts. Removing one answers `still`, a sentence for
   each that stays, and the CLI prints it. The preview has `suspended`.
+- **PR comments.** A suspended person's `/hillab approve` doesn't count (the maintainer's decision,
+  Dec 25 2026). It's skipped, so a maintainer's later comment still does, and refused if it gets as
+  far as `approve`. Matched by the forge's immutable id, only for a GitHub login provider on the
+  repo's own host. An access file that can't be read lets no comment approve.
 - **Taking away several at once.** `DELETE /access/grants/{id}?also=<id>` takes more grants in the
   same place, all or none, with a right checked and an event written for each. With `dry_run`, a
   group's grant answers `people`: whose role there changes, `was` and `now`, as of their last login

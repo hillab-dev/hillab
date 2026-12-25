@@ -30,6 +30,8 @@ What's new:
   role, it names who would lose access. Maintainers can give and take away viewer and developer in
   their own projects.
   [How to](https://hillab.run/docs/identity/#giving-people-roles)
+- Suspending someone who logs in with GitHub also stops their `/hillab approve` comments there from
+  counting.
 - `hil access` manages roles and suspensions on the coordinator itself, with no login and no
   running daemon. It can also write everyone's roles to a file, and make them match one.
 - **Invite someone with a link.** It gives one role to the first person who accepts it, even if the
