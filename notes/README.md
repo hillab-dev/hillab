@@ -7,7 +7,7 @@ aren't published on the docs site; for that, see [docs/](../docs/) or
 | Folder | What |
 | --- | --- |
 | `decisions/` | Design decisions, numbered. Source code cites them as "decision 00NN". |
-| `plans/` | Phase and milestone plans. |
+| `plans/` | Phase and milestone plans, all retired. Open work is in [GitHub issues](https://github.com/hillab-dev/hillab/issues); each plan's top says where its open items went. |
 | `specification.md` | The original specification. Parts of it describe features not built yet. |
 | `audits/` | Reviews of the docs and code against each other. |
 | `evidence/` | Records from drills on the reference bench. |

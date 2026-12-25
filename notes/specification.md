@@ -1022,6 +1022,9 @@ Python 3.11+, Typer, Pydantic, ruamel.yaml, SQLite, Jinja2, pyserial, pyOCD, esp
 
 ## Roadmap
 
+> **Retired (Dec 25 2026).** The phases below are history. Open work is in [GitHub issues](https://github.com/hillab-dev/hillab/issues), and the
+> [Phase 4 plan](plans/phase4_plan.md#where-the-open-items-went) lists where its open items went.
+
 HIL Lab grows one thin slice at a time, and every gate includes a recorded review of what to borrow next from the inspirations. The original rule, that each phase starts only when the previous gate is met by real use, was not kept: with no outside users yet, gates have been checked on the maintainer's reference bench and in CI ([0005](decisions/0005-phase2a-gate-without-outside-teams.md), [0018](decisions/0018-second-lab-and-production-prs.md)). [Decision 0019](decisions/0019-hardware-loop-identity.md) keeps that, records it plainly, and moves Phase 4 to one milestone at a time, each reviewed by the maintainer before the next starts.
 
 &#91;embedded content: roadmap · 4 phases, 3 gates\]

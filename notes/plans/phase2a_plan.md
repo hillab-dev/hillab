@@ -1,5 +1,8 @@
 # Jigworks: Phase 2a plan (team-ready)
 
+> **Retired (Dec 25 2026).** A record of its time: done, and no longer updated. Open work is in
+> [GitHub issues](https://github.com/hillab-dev/hillab/issues).
+
 **Status: closed (Dec 2026).** Review: [decision 0006](../decisions/0006-phase2a-review.md).
 
 Companion to [hillab_specification.md](../specification.md) and the Phase 1

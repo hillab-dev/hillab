@@ -1,5 +1,8 @@
 # Phase 3 M5 · How the work runs in parallel
 
+> **Retired (Dec 25 2026).** A record of its time: done, and no longer updated. Open work is in
+> [GitHub issues](https://github.com/hillab-dev/hillab/issues).
+
 M5 is "Fair share and the production coordinator" in the [Phase 3 plan](phase3_plan.md): D45
 (fair share), D46 (PostgreSQL as the reference store, records mirrored to object storage, an
 image, a system unit, backup and restore) and the per-test history and station timeline. The

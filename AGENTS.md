@@ -21,6 +21,12 @@ Design assets live in `design/`:
 | `design/icons/status.svg` | Status glyph sprite (16 px grid, 2 px stroke). Use it instead of Unicode symbols or emoji. |
 | `design/fonts/` | Archivo, Atkinson Hyperlegible Next and Mono (SIL OFL 1.1), self-hosted. No font CDNs. |
 
+## Open work
+
+Open work is tracked in [GitHub issues](https://github.com/hillab-dev/hillab/issues), and nowhere
+else. The plans in `notes/plans/` are retired: read them for history, don't take tasks from them or
+add to them.
+
 ## Documentation
 
 - User documentation lives in `docs/` and is published at hillab.run/docs/. The landing page at

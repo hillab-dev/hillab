@@ -1,5 +1,13 @@
 # Jigworks: Phase 3 plan (multi-lab service)
 
+> **Retired (Dec 25 2026).** A record of its time, no longer updated; open work is in
+> [GitHub issues](https://github.com/hillab-dev/hillab/issues). M1–M6 are done. What was left moved to issues: M7, signing [#164](https://github.com/hillab-dev/hillab/issues/164) and
+> provenance [#165](https://github.com/hillab-dev/hillab/issues/165); a lab run by someone else [#171](https://github.com/hillab-dev/hillab/issues/171); the closed pull request noted in M6
+> [#172](https://github.com/hillab-dev/hillab/issues/172). From section 4: mixed topologies [#157](https://github.com/hillab-dev/hillab/issues/157), Renode [#161](https://github.com/hillab-dev/hillab/issues/161), physical fixtures [#158](https://github.com/hillab-dev/hillab/issues/158),
+> network boot [#153](https://github.com/hillab-dev/hillab/issues/153), LTP and kselftest [#154](https://github.com/hillab-dev/hillab/issues/154), A/B updates [#155](https://github.com/hillab-dev/hillab/issues/155), SD mux [#149](https://github.com/hillab-dev/hillab/issues/149),
+> `fastboot` [#151](https://github.com/hillab-dev/hillab/issues/151), `ble_peer` and `medium.services` [#159](https://github.com/hillab-dev/hillab/issues/159), `ieee802154` [#160](https://github.com/hillab-dev/hillab/issues/160), and tests in
+> containers [#162](https://github.com/hillab-dev/hillab/issues/162).
+
 **Status: accepted (Dec 12 2026).** The maintainer accepted the scope (sections 1 and 4) and
 D39–D48's defaults. Each milestone gets its detail when it starts, as in the
 [Phase 2b plan](phase2b_plan.md).

@@ -75,7 +75,7 @@ jobs:
     # amd64 and arm64 (QEMU), tags X.Y.Z, X.Y and latest (X.Y and latest not for pre-releases).
     # After PyPI took the wheel, so `latest` never names a release PyPI refused. X.Y moves only to
     # the highest X.Y.Z and latest only to the highest release: a backport tagged after a newer
-    # release moves neither backwards. Signing and attestations come in M7 (D48).
+    # release moves neither backwards. Signing and attestations: #164.
     needs: [build, pypi]
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.pypi.result == 'success' }}
     runs-on: ubuntu-latest

@@ -1,5 +1,8 @@
 # Jigworks: Implementation Plan
 
+> **Retired (Dec 25 2026).** A record of its time: done, and no longer updated. Open work is in
+> [GitHub issues](https://github.com/hillab-dev/hillab/issues).
+
 Companion to [hillab_specification.md](../specification.md). This plan covers **Phase 1 (POC)** in detail, then sketches Phases 2a, 2b and 3 at the level needed to avoid painting the POC into a corner.
 
 The POC claim being proven: *a push to a Zephyr repo can build, test in simulation and test on a real board, with measurements, diagnoses and a trustworthy report, using one Python package, SQLite and a git remote.*

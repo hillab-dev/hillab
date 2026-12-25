@@ -1,5 +1,9 @@
 # HIL Lab: Phase 4 plan (the hardware loop)
 
+> **Retired (Dec 25 2026).** This plan is a record of its time and is no longer updated. Open work is
+> in [GitHub issues](https://github.com/hillab-dev/hillab/issues), and [where the open items went](#where-the-open-items-went) lists which.
+> M0–M6, M7b and M7c are done, and so is the part of M7 that needed no new hardware.
+
 **Status: accepted (Dec 14 2026): scope and milestone order.** Amended Dec 15 2026: the
 maintainer added M3b (the live dashboard, D64, criterion 10) after M3; Dec 16 2026, M5b
 (workers and their virtual runs in the lab view, D65) after M5. Each milestone's defaults (D49–D65) are confirmed when it starts. It answers the [drift audit](../audits/2026-12-14-drift.md),
@@ -270,6 +274,9 @@ comes the demo to potential users; what they say shapes M7 onwards.
 
 ### M7 · Hardware breadth
 
+> **Moved to issues.** probe-rs and the RTT console are done. SD muxes: [#149](https://github.com/hillab-dev/hillab/issues/149); boot mode and
+> relays: [#150](https://github.com/hillab-dev/hillab/issues/150); ST-Link and `fastboot` on real boards: [#151](https://github.com/hillab-dev/hillab/issues/151); PPK2: [#45](https://github.com/hillab-dev/hillab/issues/45).
+
 **Status (Dec 17 2026): started.** The maintainer started it right after M6, before the demo, and accepted 0028.
 [Decision 0028](../decisions/0028-hardware-breadth.md) proposes D66–D70: a `probe-rs` flash driver
 and an `rtt` console first, on today's bench; then the `storage` slot (SD mux) and the
@@ -314,6 +321,8 @@ of the new docs is clean.
 
 ### After M7 (detail when each starts; order set by demo feedback)
 
+> **Moved to issues:** see [where the open items went](#where-the-open-items-went).
+
 - **M8 · Linux breadth (replacing Labgrid natively).** Boot strategies configured per board,
   not module constants (prompt, banner, login, load address, storage device); barebox; an
   RPi-class board via SD mux; TFTP/HTTP boot; a recovery path that needs no human for i.MX via
@@ -333,3 +342,34 @@ of the new docs is clean.
 - A package split into core and service distributions (D50: extras until someone needs it).
 - Kubernetes deployment, CAN/UDS, video, Android, operator prompts, manufacturing flow.
 - Importers for Labgrid or Jumpstarter configs.
+
+---
+
+## Where the open items went
+
+Checked against the code on Dec 25 2026. The issues are grouped by task, not by milestone.
+
+| From this plan | Issue |
+| --- | --- |
+| M7: SD mux and the `storage` slot (D68) | [#149](https://github.com/hillab-dev/hillab/issues/149) |
+| M7: `bootmode` slot, relay power (D69); M8: recovery with no person | [#150](https://github.com/hillab-dev/hillab/issues/150) |
+| M7: ST-Link, `fastboot` (D66, D70) | [#151](https://github.com/hillab-dev/hillab/issues/151), and [#40](https://github.com/hillab-dev/hillab/issues/40) and [#137](https://github.com/hillab-dev/hillab/issues/137) for macOS and Windows |
+| M7: PPK2 (D70) | [#45](https://github.com/hillab-dev/hillab/issues/45) |
+| M7c: bench tests still owed | [#67](https://github.com/hillab-dev/hillab/issues/67) |
+| M8: a Raspberry Pi-class board; barebox on a real board | [#152](https://github.com/hillab-dev/hillab/issues/152) |
+| M8: TFTP and HTTP boot | [#153](https://github.com/hillab-dev/hillab/issues/153) |
+| M9: networking on real boards | [#156](https://github.com/hillab-dev/hillab/issues/156) |
+| Service track: GitHub checks and app | [#166](https://github.com/hillab-dev/hillab/issues/166) |
+| Service track: Bitbucket and Jira | [#167](https://github.com/hillab-dev/hillab/issues/167) |
+| Service track: signing and provenance | [#164](https://github.com/hillab-dev/hillab/issues/164), [#165](https://github.com/hillab-dev/hillab/issues/165) |
+| Service track: a second lab; the demo to potential users | [#171](https://github.com/hillab-dev/hillab/issues/171) |
+| Interop: allure-results exporter | [#168](https://github.com/hillab-dev/hillab/issues/168) |
+| D58: muting outside the plan | [#170](https://github.com/hillab-dev/hillab/issues/170) |
+| D64: a console and leases in the dashboard | [#169](https://github.com/hillab-dev/hillab/issues/169) |
+
+Built since the plan was written, so no issue: M8's boot settings per board, barebox (simulated
+only) and `recovery`'s overwrite guard without a `.bmap`; GitLab statuses, comments, approvals and
+webhooks.
+
+Dropped, with no issue: everything in [section 4](#4-not-in-this-phase), and D59's `checkpoint`,
+phase branches and graphs. Open an issue if someone needs one.
