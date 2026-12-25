@@ -696,6 +696,28 @@ class Home:
                     f.write(f"{ULID()}\n")
         return path.read_text(encoding="utf-8").strip()
 
+    def not_as_root(self) -> str | None:
+        """Why this process mustn't write here (None: it may): root would leave files the daemon's
+        own user can't read, and the daemon would then refuse everyone."""
+        if not hasattr(os, "geteuid") or os.geteuid() != 0:
+            return None
+        try:
+            uid = self.store_id_file.stat().st_uid  # the daemon made it
+        except OSError:
+            return None
+        if uid == 0:
+            return None
+        import pwd
+
+        try:
+            name = pwd.getpwuid(uid).pw_name
+        except KeyError:
+            name = f"#{uid}"
+        return (
+            f"{self.root} belongs to user {name}, who couldn't read the files root writes. "
+            f"Run this as that user: sudo -u {name} ..."
+        )
+
     @property
     def store_id_file(self) -> Path:
         return self.results / ".store-id"

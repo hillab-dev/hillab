@@ -8,7 +8,6 @@ taking access away goes ahead, and the command says it isn't recorded and exits 
 
 from __future__ import annotations
 
-import os
 import sys
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
@@ -80,24 +79,8 @@ def _open(home: Path | None) -> tuple[Home, Config, AccessFile]:
 def _not_as_root(h: Home) -> None:
     """Root would leave files the daemon's own user can't read, and the daemon would then
     refuse everyone."""
-    if not hasattr(os, "geteuid") or os.geteuid() != 0:
-        return
-    try:
-        uid = h.store_id_file.stat().st_uid  # the daemon made it
-    except OSError:
-        return
-    if uid != 0:
-        import pwd
-
-        try:
-            name = pwd.getpwuid(uid).pw_name
-        except KeyError:
-            name = f"#{uid}"
-        _fail(
-            f"{h.root} belongs to user {name}, who couldn't read the files root writes. "
-            f"Run this as that user: sudo -u {name} ...",
-            2,
-        )
+    if why := h.not_as_root():
+        _fail(why, 2)
 
 
 def _config_admins(config: Config) -> bool:
