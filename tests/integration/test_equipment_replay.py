@@ -260,6 +260,8 @@ def test_the_coordinators_own_pieces_reach_the_report(home, hub_lab, tmp_path):
                 "detail": "drained by me: moving it",
                 "since": hub["since"],
                 "stations": [A, B],
+                "check": None,  # the inventory gives it none of its own
+                "check_ok": None,
             }
         )
         assert st["stations"][A]["held"] == f"behind {HUB}, drained"

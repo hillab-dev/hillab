@@ -103,6 +103,12 @@ def _piece_line(p: dict) -> str:
     return f"{p['id']}{name}{label}"
 
 
+def _check_line(p: dict) -> str:
+    """The inventory's own check of a piece, and how it last went."""
+    word = {True: "passes", False: "fails", None: "hasn't run yet"}[p.get("check_ok")]
+    return f"{p['check']} check {word}"
+
+
 @lab_app.command("equipment")
 def lab_equipment(
     inventory: InvOpt = None, home: HomeOpt = None, json_out: JsonOpt = False
@@ -121,7 +127,10 @@ def lab_equipment(
         return
     for depth, p in tree(pieces):
         typer.echo(
-            "  " * depth + _piece_line(p) + f"  ({', '.join(p['stations']) or 'no stations'})"
+            "  " * depth
+            + _piece_line(p)
+            + f"  ({', '.join(p['stations']) or 'no stations'})"
+            + (f"  [{_check_line(p)}]" if p.get("check") else "")
         )
 
 
@@ -195,8 +204,10 @@ def _show_equipment(h: Home, inv: Any, piece_id: str, json_out: bool) -> None:
     for q in under:
         typer.echo(f"  holds: {q}")
     typer.echo(f"  stations: {', '.join(p['stations']) or 'none'}")
-    if p.get("declared") == "inventory":
-        typer.echo("  named in the inventory only: no driver checks it")
+    if p.get("check"):
+        typer.echo(f"  {_check_line(p)}")
+    elif p.get("declared") == "inventory":
+        typer.echo("  named in the inventory only, without a check")
     for ev in events:
         what = ev.get("state") or ev.get("code") or ""
         who = f" on {ev['station']}" if ev.get("station") else ""
@@ -407,8 +418,15 @@ def lab_check(
                 typer.echo(f"  [--] warning: {line}")
             for line in res["ignored_settings"]:
                 typer.echo(f"  [--] warning: {line.split(': ', 1)[-1]}")
+    from hillab.station.equipment import check as check_piece
     from hillab.station.equipment import of_inventory, one_point
 
+    # the inventory's own checks of equipment on this host
+    for spec in [] if station else [e for e in inv.equipment if e.check is not None]:
+        ok, message = check_piece([], spec.id, [spec])
+        all_ok &= ok is not False
+        mark = {True: "ok", False: "!!", None: "--"}[ok]
+        typer.echo(f"[{mark}] equipment {spec.id}: {message}", err=json_out)
     # shared equipment (decision 0039, D86): a warning, the lab works
     spof = [] if station else one_point(inv.stations, of_inventory(inv))
     for line in spof:

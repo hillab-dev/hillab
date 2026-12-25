@@ -16,8 +16,10 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
+from hillab.station import checks
 from hillab.station.drivers.base import EquipmentRef
 from hillab.station.inventory import EquipmentSpec, Inventory, Station
+from hillab.util.timefmt import parse_duration
 
 log = logging.getLogger(__name__)
 
@@ -60,6 +62,12 @@ class Piece:
     behind: str | None = None
     stations: list[str] = field(default_factory=list)  # qualified ids, through what's behind
     declared: str = "driver"  # or "inventory": only the inventory names it (no driver checks it)
+    spec: EquipmentSpec | None = None  # the inventory's word on it
+
+    @property
+    def check(self) -> str | None:
+        """The inventory's own check, by its kind (``ping``): what it runs stays on this host."""
+        return self.spec.check.kind if self.spec is not None and self.spec.check else None
 
     def as_json(self) -> dict[str, Any]:
         return {
@@ -71,6 +79,7 @@ class Piece:
             "behind": self.behind,
             "stations": sorted(self.stations),
             "declared": self.declared,
+            "check": self.check,
         }
 
 
@@ -133,6 +142,8 @@ def topology(stations: list[Station], specs: list[EquipmentSpec] | None = None) 
         # the inventory's word wins: a name, a label, and what it's behind that no driver sees
         p.name, p.label = spec.name or p.name, spec.label or p.label
         p.behind = spec.behind or p.behind
+        if spec.check is not None or p.spec is None:
+            p.spec = spec
         direct.setdefault(spec.id, set()).update(spec.stations)
     # what a piece is behind is a piece too, even when nothing else names it
     for p in list(pieces.values()):
@@ -193,9 +204,20 @@ def _declarers(stations: list[Station], pid: str) -> list[tuple[type, dict[str, 
     return out
 
 
-def check(stations: list[Station], pid: str) -> tuple[bool | None, str]:
-    """Run piece ``pid``'s check, which changes nothing (decision 0039): the declaring
-    driver's ``equipment_check``. None: no driver here can check it."""
+def _own_check(spec: EquipmentSpec) -> checks.Result:
+    assert spec.check is not None
+    return checks.run(spec.check, spec._source.parent if spec._source else None)
+
+
+def check(
+    stations: list[Station], pid: str, specs: list[EquipmentSpec] | None = None
+) -> tuple[bool | None, str]:
+    """Run piece ``pid``'s check, which changes nothing (decision 0039): the inventory's, or
+    the declaring driver's ``equipment_check``. None: nothing here can check it."""
+    for spec in specs or []:
+        if spec.id == pid and spec.check is not None:
+            ok, message, _ = _own_check(spec)
+            return ok, message
     for cls, settings in _declarers(stations, pid):
         hook = getattr(cls, "equipment_check", None)
         if hook is not None:
@@ -208,10 +230,15 @@ def check(stations: list[Station], pid: str) -> tuple[bool | None, str]:
 
 
 def seen(stations: list[Station], pieces: list[Piece]) -> dict[str, str | None]:
-    """What the drivers see of each piece now (a hub's bus address; None: gone), for those
-    whose driver can tell."""
+    """What's seen of each piece now (a hub's bus address; None: gone), by the inventory's own
+    check or its driver, for those that have one that can tell."""
     out: dict[str, str | None] = {}
     for p in pieces:
+        if p.spec is not None and p.spec.check is not None:
+            ok, _, token = _own_check(p.spec)
+            if ok is not None:
+                out[p.id] = token
+            continue
         for cls, settings in _declarers(stations, p.id):
             hook = getattr(cls, "equipment_seen", None)
             if hook is None:
@@ -224,6 +251,13 @@ def seen(stations: list[Station], pieces: list[Piece]) -> dict[str, str | None]:
                 out[p.id] = token
             break
     return out
+
+
+def _every(piece: Piece) -> float:
+    """How often a piece is looked at."""
+    if piece.spec is not None and piece.spec.check is not None:
+        return parse_duration(piece.spec.check.every)
+    return LOOK_S
 
 
 @dataclass
@@ -242,7 +276,8 @@ class _Look:
 class Watch:
     """What's seen of a host's pieces, for its regular report: hubs are looked up on the spot,
     and everything else in the background, so a plug that doesn't answer can't delay the report.
-    Such a piece has gone after ``MISSES`` looks in a row miss it."""
+    So is anything the inventory has its own check for. Such a piece has gone after ``MISSES``
+    looks in a row miss it."""
 
     def __init__(self, clock: Any = time.monotonic):
         self._clock = clock
@@ -251,16 +286,17 @@ class Watch:
 
     def report(self, stations: list[Station], pieces: list[Piece]) -> list[dict[str, Any]]:
         """The pieces as the coordinator is told of them, with what's seen of each now."""
-        now = seen(stations, [p for p in pieces if p.kind in HUBS])
-        slow = [p for p in pieces if p.kind not in HUBS]
-        for p in slow:
+        quick = [p for p in pieces if p.kind in HUBS and p.check is None]
+        slow = {p.id: p for p in pieces if p.kind not in HUBS or p.check is not None}
+        now = seen(stations, quick)
+        for p in slow.values():
             self._start(stations, p)
         out = []
         for p in pieces:
             d = p.as_json()
             if p.id in now:
                 d["seen"] = now[p.id]
-            elif p.kind not in HUBS:
+            elif p.id in slow:
                 with self._lock:
                     look = self._looks.get(p.id)
                     if look is not None and look.known:
@@ -287,11 +323,11 @@ class Watch:
             found = seen(stations, [piece])
         finally:
             with self._lock:
-                self._note(look, began, found.get(piece.id, ""))
+                self._note(look, began, found.get(piece.id, ""), _every(piece))
 
-    def _note(self, look: _Look, began: float, token: str | None) -> None:
+    def _note(self, look: _Look, began: float, token: str | None, every: float) -> None:
         now = self._clock()
-        look.running, look.due = False, now + LOOK_S
+        look.running, look.due = False, now + every
         if token == "":  # its driver can't tell: what was known stands
             return
         if token is not None:
