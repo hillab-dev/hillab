@@ -114,10 +114,10 @@ class TokenRegistry:
             return TokenFile()
 
     @contextmanager
-    def _change(self) -> Iterator[TokenFile]:
+    def _change(self, *, wait: bool = True) -> Iterator[TokenFile]:
         """The file as it is now, to change in place: written when the block ends, not if it
         raises or changes nothing. No other thread or process writes it meanwhile."""
-        with file_lock(self.path.with_suffix(".lock")):
+        with file_lock(self.path.with_suffix(".lock"), wait=wait):
             data = self._load()
             before = data.model_dump_json(indent=2)
             yield data
@@ -201,6 +201,14 @@ class TokenRegistry:
                 found = t
         return found
 
+    def good(self, token_id: str) -> bool:
+        """Is this token (``token:<id>``) still there, and not expired? For a stream it opened."""
+        try:
+            entry = next((t for t in self._load().tokens if f"token:{t.id}" == token_id), None)
+        except (OSError, ValueError):
+            return False
+        return entry is not None and not entry.expired()
+
     def check(self, secret: str) -> TokenEntry | None:
         """The token for this secret, or None: no such token, or it has expired. Records when it
         was last used, at most once a minute."""
@@ -210,12 +218,14 @@ class TokenRegistry:
         if _used_lately(entry):
             return entry
         try:
-            with self._change() as data:
+            with self._change(wait=False) as data:  # a request never waits to note its time
                 # only ever a change to a token still there: a revocation since stays, and
                 # refuses this request too
                 entry = next((t for t in data.tokens if t.id == entry.id), None)
                 if entry is not None:
                     entry.last_used_at = iso()
+        except BlockingIOError:
+            pass  # being changed now: the next request notes it
         except OSError as e:  # a full disk, say: the token is good all the same
             log.warning("can't record that a token was used: %s", e)
         return entry

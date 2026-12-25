@@ -5505,7 +5505,7 @@
     },
     "/access/grants/{grant_id}": {
       "delete": {
-        "description": "Take a role away, from their next request. The last admin can't go while\n``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record\nstill happens: 503 ``not_recorded``.",
+        "description": "Take a role away, from their next request. The last admin can't go while\n``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record\nstill happens: 503 ``not_recorded``. ``still``: a sentence for each other grant of\ntheir own that names them there, by id or by login, and stays.",
         "operationId": "access_remove_access_grants__grant_id__delete",
         "parameters": [
           {
@@ -5759,7 +5759,7 @@
     },
     "/access/preview": {
       "post": {
-        "description": "What a grant would change, without making it: ``gains`` and ``loses``, a sentence\nfor each thing. For someone known here, their other roles count: they gain only what they\ncouldn't do already. ``replaces_all``: every grant it would replace, highest role first;\n``replaces``: the first of them, or null. ``still``: a sentence for each higher role they\nkeep there, from a team, a group or being an admin, which this grant doesn't lower.",
+        "description": "What a grant would change, without making it: ``gains`` and ``loses``, a sentence\nfor each thing. For someone known here, their other roles count: they gain only what they\ncouldn't do already. ``replaces_all``: every grant it would replace, highest role first;\n``replaces``: the first of them, or null. ``still``: a sentence for each higher role they\nkeep there, from a team, a group or being an admin, which this grant doesn't lower.\n``suspended``: they are now, so nothing here applies until they're restored.",
         "operationId": "access_preview_access_preview_post",
         "requestBody": {
           "content": {

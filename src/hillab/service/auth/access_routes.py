@@ -31,8 +31,10 @@ from hillab.service.auth.access import (
     Role,
     Suspension,
     take_grant,
+    why_unreadable,
 )
-from hillab.service.auth.known import Known, give
+from hillab.service.auth.known import Known, give, others, works
+from hillab.util.text import esc
 
 log = logging.getLogger("hillab.service.auth")
 
@@ -71,7 +73,7 @@ class _AccessRoute(APIRoute):
             except AuditUnavailable as e:
                 resp = failed(503, "audit_unavailable", f"audit_unavailable: nothing changed: {e}")
             except (ValidationError, OSError) as e:
-                log.error("the access file can't be read or written: %s", e)
+                log.error("the access file can't be read or written: %s", why_unreadable(e))
                 message = "the coordinator can't read or write its access file: see its log"
                 resp = failed(503, "access_unreadable", message)
             resp.headers["Cache-Control"] = "no-store"
@@ -100,7 +102,7 @@ class SuspendIn(BaseModel):
 
 
 def _unrecorded(what: str, e: AuditUnavailable, **more: Any) -> JSONResponse:
-    log.warning("%s, but that isn't in the audit log: %s", what, e)
+    log.warning("%s, but that isn't in the audit log: %s", esc(what), e)
     message = f"audit_unavailable: {what}, but that isn't in the audit log: {e}"
     return JSONResponse({"error": message, "code": "not_recorded", **more}, status_code=503)
 
@@ -122,7 +124,10 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
 
     def change() -> Any:
         admins = daemon.config.auth is not None and bool(daemon.config.auth.admins)
-        return AccessFile.at(daemon.home).change(config_admins=admins)
+        names = who_is_who()
+        return AccessFile.at(daemon.home).change(
+            config_admins=admins, works=lambda data, g: works(data, g, names, daemon.config)
+        )
 
     def known(g: Grant | GrantIn) -> bool:
         cfg = daemon.config
@@ -179,7 +184,8 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
         for each thing. For someone known here, their other roles count: they gain only what they
         couldn't do already. ``replaces_all``: every grant it would replace, highest role first;
         ``replaces``: the first of them, or null. ``still``: a sentence for each higher role they
-        keep there, from a team, a group or being an admin, which this grant doesn't lower."""
+        keep there, from a team, a group or being an admin, which this grant doesn't lower.
+        ``suspended``: they are now, so nothing here applies until they're restored."""
         cfg, known_people = daemon.config, who_is_who()
         now = daemon.sessions.access()
         then = now.model_copy(update={"grants": list(now.grants)})
@@ -219,6 +225,7 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
             "replaces": old[0].model_dump() if old else None,
             "replaces_all": [g.model_dump() for g in old],
             "still": preview.still(after, new),
+            "suspended": now.suspension(new.subject) is not None,
         }
 
     @r.post("/access/grants", status_code=201)
@@ -247,9 +254,12 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
     def access_remove(grant_id: str, who: Principal = manage) -> Any:
         """Take a role away, from their next request. The last admin can't go while
         ``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record
-        still happens: 503 ``not_recorded``."""
+        still happens: 503 ``not_recorded``. ``still``: a sentence for each other grant of
+        their own that names them there, by id or by login, and stays."""
         with change() as data:
             old = take_grant(data, grant_id)
+            left = others(data, old, who_is_who())
+        still = [f"Still {_where(g)}, through the grant to {g.subject}" for g in left]
         try:
             audit.emit(
                 "access.removed",
@@ -262,8 +272,10 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
                 label=old.label,
             )
         except AuditUnavailable as e:
-            return _unrecorded(f"{old.label or old.subject} is no longer {_where(old)}", e)
-        return {"ok": True}
+            return _unrecorded(
+                f"{old.label or old.subject} is no longer {_where(old)}", e, still=still
+            )
+        return {"ok": True, "still": still}
 
     @r.post("/access/people/{person}/suspend")
     def access_suspend(

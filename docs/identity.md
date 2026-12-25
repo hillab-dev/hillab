@@ -241,7 +241,8 @@ outside your org without editing `config.yaml`. They still need an account at on
 providers.
 
 If the allow-list already lets someone in, the invitation gives them only the role. They still lose
-access when they leave your org.
+access when they leave your org. Someone it doesn't let in can log in until you take away the last
+role of their own.
 
 Only an admin with a fresh login, or a token with the `admin` scope, can make one:
 
@@ -386,7 +387,8 @@ have. Restoring them lets them log in again with the roles they have then. The s
 before stay ended.
 
 An admin named in `auth.admins` can't be suspended: take them out of `config.yaml` and restart the
-coordinator first. If `auth.admins` is empty, the last admin can't be suspended or removed.
+coordinator first. If `auth.admins` is empty, the last admin can't be suspended or removed. An admin
+role given to a login nobody has used here, or at a provider that isn't configured, doesn't count.
 
 A suspension covers logins. Tokens the person created keep working until you revoke them, and so
 does a station they hold on a lease until the lease ends.

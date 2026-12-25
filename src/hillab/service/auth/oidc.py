@@ -88,6 +88,9 @@ def pkce_challenge(verifier: str) -> str:
 
 
 # ------------------------------------------------------------------ HTTP
+GITHUB_PAGES = 10  # of 100 orgs or teams each
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """A redirect is an error: urllib would send the bearer on to wherever it points."""
 
@@ -120,7 +123,8 @@ def _http(
     if bearer:
         headers["Authorization"] = f"Bearer {bearer}"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    send = urllib.request.urlopen if redirects else _direct.open
+    # never with the person's token: urllib would send it on to wherever the redirect points
+    send = urllib.request.urlopen if redirects and not bearer else _direct.open
     try:
         with send(req, timeout=HTTP_TIMEOUT_S) as resp:
             return json.loads(resp.read() or b"null")
@@ -270,10 +274,12 @@ class GitHubProvider(IdentityProvider):
         if not isinstance(user, dict) or user.get("id") is None or not user.get("login"):
             raise LoginError("bad_userinfo", "GitHub's /user had no id or login")
         groups: set[tuple[str, str]] = set()
-        for org in _http("GET", f"{self.api}/user/orgs?per_page=100", bearer=access) or []:
+        orgs, more_orgs = self._pages("/user/orgs", access)
+        teams, more_teams = self._pages("/user/teams", access)
+        for org in orgs:
             if isinstance(org, dict) and org.get("login"):
                 groups.add((str(org["login"]), str(org.get("id"))))
-        for team in _http("GET", f"{self.api}/user/teams?per_page=100", bearer=access) or []:
+        for team in teams:
             if not isinstance(team, dict):
                 continue
             org = (team.get("organization") or {}).get("login")
@@ -287,7 +293,20 @@ class GitHubProvider(IdentityProvider):
             email=user.get("email"),
             email_verified=False,  # /user's email isn't known to be verified
             groups=frozenset(groups),
+            groups_missing="GitHub lists more orgs or teams than HIL Lab reads"
+            if more_orgs or more_teams
+            else None,
         )
+
+    def _pages(self, path: str, access: str) -> tuple[list[Any], bool]:
+        """Every entry of a GitHub list, and whether there were more than ``GITHUB_PAGES``."""
+        out: list[Any] = []
+        for page in range(1, GITHUB_PAGES + 1):
+            got = _http("GET", f"{self.api}{path}?per_page=100&page={page}", bearer=access) or []
+            out += got
+            if len(got) < 100:
+                return out, False
+        return out, True
 
 
 class OIDCProvider(IdentityProvider):

@@ -38,6 +38,7 @@ from hillab.service.auth.sessions import (
     require_fresh,
     session_json,
 )
+from hillab.util.text import esc
 
 log = logging.getLogger("hillab.service.auth")
 
@@ -216,7 +217,7 @@ def _unrecorded(what: str, e: AuditUnavailable) -> str:
     """A revocation that went ahead without its audit event: taking access away matters more
     than the record (as ``hillab token revoke``), but the caller hears (503) it wasn't
     recorded. Logged as a warning; the error message is returned."""
-    log.warning("revoked %s, but the revocation isn't in the audit log: %s", what, e)
+    log.warning("revoked %s, but the revocation isn't in the audit log: %s", esc(what), e)
     return f"audit_unavailable: revoked {what}, but the revocation isn't in the audit log: {e}"
 
 
@@ -264,7 +265,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
 
     def failed(request: Request, provider_name: str, reason: str, who: Principal | None = None):
         addr, _ = client_of(request)
-        log.warning("login through %s refused (%s) from %s", provider_name, reason, addr)
+        log.warning("login through %s refused (%s) from %s", esc(provider_name), reason, addr)
         audit.emit(
             "auth.login_failed",
             actor=who or audit.SYSTEM,
@@ -517,7 +518,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             via="web",
             client_addr=addr,
         )
-        log.info("%s logged in through %s (session %s)", who.name, p.name, row["id"])
+        log.info("%s logged in through %s (session %s)", esc(who.name), p.name, row["id"])
         resp = RedirectResponse(pending.next, status_code=302)
         _forget(resp, LOGIN_COOKIE)
         _cookie(resp, COOKIE, secret, int(row["expires_at"] - row["created_at"]))
@@ -704,7 +705,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             done = accept_invite(sha256, me, admit=False)  # logged in: they may already
         except InviteRefused as e:
             return page(e.title, e.body, e.status)
-        log.info("%s accepted invitation %s", me.name, done.invite.id)
+        log.info("%s accepted invitation %s", esc(me.name), done.invite.id)
         name, where = html.escape(me.name), place(done.invite)
         said = (
             f"<p><b>{name}</b> was already {html.escape(done.kept)} in <b>{where}</b>, so its role"
@@ -966,6 +967,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             client_agent=d.client_agent,
             authenticated_at=live["authenticated_at"],  # not now: no fresher than the login
             expires_by=live["expires_at"],  # never outlives the session that approved it
+            approved_by=live["id"],
         )
         who = store().principal(row)
         audit.emit(
@@ -976,7 +978,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             via="cli",
             client_addr=d.client_addr,
         )
-        log.info("%s logged in a command line (session %s)", who.name, row["id"])
+        log.info("%s logged in a command line (session %s)", esc(who.name), row["id"])
         return JSONResponse(
             {
                 "session": secret,

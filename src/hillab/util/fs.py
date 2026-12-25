@@ -44,16 +44,20 @@ def sha256_file(path: Path) -> str:
 
 
 @contextmanager
-def file_lock(path: Path) -> Iterator[None]:
+def file_lock(path: Path, *, wait: bool = True) -> Iterator[None]:
     """Hold an exclusive lock on ``path`` (made if missing, never removed), so two processes
     that read, change and replace the same file take turns. Lock a file beside it, not the file
-    itself: a replace gives it a new inode."""
+    itself: a replace gives it a new inode. Without ``wait``, a lock someone else holds is a
+    BlockingIOError."""
     from hillab.util import hostos
 
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        hostos.lock(fd)
+        if wait:
+            hostos.lock(fd)
+        elif not hostos.lock(fd, blocking=False):
+            raise BlockingIOError(f"{path} is locked")
         try:
             yield
         finally:

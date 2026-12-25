@@ -212,6 +212,7 @@ def restore(
 def _say_access(result: Any) -> None:
     """Who the backup lets in: it may be from before someone's access was taken away."""
     from hillab.service.auth.access_cli import summary_lines
+    from hillab.util.text import esc
 
     if result.access_error:
         typer.echo(f"can't tell who has access: {result.access_error}", err=True)
@@ -224,6 +225,11 @@ def _say_access(result: Any) -> None:
     )
     for line in summary_lines(result.access):
         typer.echo(line)
+    if tokens := result.access["tokens"]:
+        typer.echo("\nTokens:")
+        for t in tokens:
+            old = ", expired" if t["expired"] else ""
+            typer.echo(f"  {t['id']}  {esc(t['name'])}  {', '.join(t['scopes'])}{old}")
     typer.echo(
         "\nTo take access away: hil access revoke ID, or hil access suspend PERSON. "
         "For tokens: hil token list\n"

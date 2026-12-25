@@ -29,6 +29,7 @@ from hillab.principal import SCOPES_ALL, Principal
 from hillab.service.auth.access import AccessData, AccessFile, same_subject
 from hillab.service.auth.access import Grant as Given
 from hillab.util.fs import atomic_write_text
+from hillab.util.text import esc
 
 if TYPE_CHECKING:
     from hillab.home import Config, Home, ProviderConfig
@@ -46,7 +47,7 @@ _SUBJECT = re.compile(
     rf"id/(?P<id>[^\s/][^\s]{{0,254}})"
     rf"|@(?P<group>{_NAME}(?:/{_NAME})*)"
     rf"|(?P<login>{_NAME})"
-    r")$"
+    r")\Z"  # not $, which also matches before a last newline
 )
 
 
@@ -107,7 +108,9 @@ class Pins:
             data = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
-        return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+        if not isinstance(data, dict):  # reading it as "no pins" would pin every name afresh
+            raise ValueError(f"{self.path} isn't a table of names and ids")
+        return {str(k): str(v) for k, v in data.items()}
 
     def check(self, key: str, ident: str) -> str | None:
         """Pin ``key`` to ``ident`` the first time; the id it's pinned to if that's another one
@@ -199,7 +202,7 @@ class _Matcher:
             return False
         log.warning(
             "%s: %s is pinned to id %s, not %s: no role from it",
-            self.p.name,
+            esc(self.p.name),
             s.pin_key,
             other,
             ident,
@@ -466,6 +469,10 @@ def subject_problem(text: str, config: Config, *, star_ok: bool) -> str | None:
             f"isn't stable; use {s.provider}:id/{hint} or a group, "
             f"{s.provider}:@<group>"
         )
+    kind = next(p.kind for p in providers if p.name == s.provider)
+    if s.kind == "id" and kind == "entra" and s.name != s.name.lower():
+        # a login stores it in lower case, and an id is compared as it is
+        return f"{text!r}: write the object id in lower case: {s.provider}:id/{s.name.lower()}"
     return None
 
 

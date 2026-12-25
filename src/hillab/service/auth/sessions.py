@@ -177,7 +177,7 @@ class SessionTable:
     def access(self) -> AccessData:
         """The access file as it is now (decision 0043). One that can't be read is a 503: who is
         suspended, and who has which role, are never guessed."""
-        from hillab.service.auth.access import AccessData, AccessFile
+        from hillab.service.auth.access import AccessData, AccessFile, why_unreadable
 
         home = getattr(self.daemon, "home", None)
         if home is None:
@@ -191,7 +191,11 @@ class SessionTable:
 
             if str(e) != self._access_error:
                 self._access_error = str(e)
-                log.error("%s can't be read, so people are refused: %s", self._access.path, e)
+                log.error(
+                    "%s can't be read, so people are refused: %s",
+                    self._access.path,
+                    why_unreadable(e),
+                )
             raise HTTPException(
                 503,
                 "the coordinator can't read who has access, so it refuses everyone who logs in "
@@ -236,9 +240,10 @@ class SessionTable:
         client_agent: str,
         authenticated_at: float | None = None,
         expires_by: float | None = None,
+        approved_by: str | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """A new session for ``ident``: its secret (shown once) and its row. ``expires_by``
-        caps its expiry (a CLI session never outlives the web session that approved it).
+        caps its expiry (a CLI session never outlives the web session that approved it), and ``approved_by`` is that session's id: if it was ended meanwhile, 403.
 
         A suspended person gets none (403). That's checked here, under the lock
         ``revoke_person`` takes: a login finishing while someone is suspended either sees the
@@ -278,6 +283,12 @@ class SessionTable:
         with self._lock, self._engine().begin() as c:
             if self.access().suspension(people.person_id(row)) is not None:
                 raise HTTPException(403, SUSPENDED)
+            if approved_by is not None:  # "log out everywhere" may have come in between
+                live = select(session_t.c.id).where(
+                    and_(session_t.c.id == approved_by, session_t.c.revoked_at.is_(None))
+                )
+                if c.execute(live).first() is None:
+                    raise HTTPException(400, "access_denied")
             c.execute(insert(session_t).values(**row))
             people.remember(c, row)
         return secret, row
@@ -393,10 +404,6 @@ class SessionTable:
             return "revoked"
         if row["expires_at"] <= t:
             return "expired"
-        if row["kind"] == "web" and t - row["last_seen_at"] > parse_duration(
-            self.auth.session.idle
-        ):
-            return "idle"
         cfg = next((p for p in self.auth.providers if p.name == row["provider"]), None)
         if cfg is None:
             return "provider_removed"
@@ -407,6 +414,8 @@ class SessionTable:
         who = f"{row['provider']}:id/{row['subject']}"
         if access.suspension(who) is not None:
             return "suspended"
+        if who in access.restored and row["created_at"] <= access.restored[who]:
+            return "revoked"  # from before a suspension the CLI has lifted
         if not access.is_admitted(who) and not allowed(
             cfg.allow,
             login=row["login"],
@@ -421,6 +430,11 @@ class SessionTable:
             hosted_domain=row["hosted_domain"],
         ):
             return "not_allowed"
+        # last: a stream goes on while its session is only idle (``still``)
+        if row["kind"] == "web" and t - row["last_seen_at"] > parse_duration(
+            self.auth.session.idle
+        ):
+            return "idle"
         return None
 
     def row_for(self, request: Any, bearer: str | None) -> dict[str, Any] | None:
