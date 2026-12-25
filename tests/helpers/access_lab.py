@@ -1,0 +1,619 @@
+"""A coordinator that is only its people: the real dashboard files over data shaped as decision
+0043's section 4 says, for the dashboard's tests and for looking at the Admin page in a browser.
+
+    uv run python -m tests.helpers.access_lab --scenario busy --port 8499
+
+Scenarios: ``normal`` (a few people, every awkward case), ``busy`` (200 people, 40 projects),
+``star`` (everyone may view one project), ``empty`` (nobody at all), ``norole`` (you have no role), ``stale`` (your login is too old),
+``out`` (you aren't logged in). Grants, suspensions and the last admin's guard are the real
+``AccessFile``'s; what a role lets someone do is told in a few words, not worked out.
+
+``POST /_test/<what>`` does what someone else might meanwhile: ``role`` gives you one, ``other``
+changes Bo's role in bootloader, ``remove`` takes it away, ``stale`` ages your login. ``noaudit``,
+``unreadable`` turn the audit log's and the access file's failures on and off.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import tempfile
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+
+from hillab.home import AllowConfig, ApiConfig, AuthConfig, Config, ProviderConfig
+from hillab.integrations.dashboard.routes import router
+from hillab.service.auth.access import (
+    AccessData,
+    AccessError,
+    AccessFile,
+    Admission,
+    Grant,
+    Suspension,
+    take_grant,
+)
+
+LEVEL = {"viewer": 1, "developer": 2, "maintainer": 3}
+CAN = {
+    1: "See runs, records and consoles in {}",
+    2: "Submit and cancel runs in {}",
+    3: "Approve commits in {}",
+}
+EVERYTHING = "Do everything, in every project and lab, and manage people's access"
+LONG = "a-login-of-39-characters-is-the-longest"  # GitHub's limit
+LOST = "Some groups may be missing: only those this person is directly in could be read."
+OIDC = "corp:id/auth0|5f7c8ec7c33c6c004bbafe82/eu-west"  # an id with a "/" and a "|"
+
+
+def ago(**delta: float) -> str:
+    return (datetime.now(UTC) - timedelta(**delta)).isoformat().replace("+00:00", "Z")
+
+
+class AccessLab:
+    """The state behind the routes. ``me``: the caller's person id."""
+
+    def __init__(self, root: Path, scenario: str = "normal"):
+        self.scenario = scenario
+        self.file = AccessFile(root / "access.json")
+        self.me = "github:id/1"
+        self.logged_in = scenario != "out"
+        self.fresh = scenario != "stale"
+        self.audit_down = self.unreadable = False
+        self.config_admins = ["github:alice"]
+        self.projects = [
+            self.project("firmware"),
+            self.project("bootloader"),
+            self.project("a-project-with-a-name-that-goes-on-and-on-gateway"),
+        ]
+        self.labs: list[dict[str, Any]] = [
+            {"id": "bench-a", "projects": "public"},
+            {"id": "guest-bench", "projects": ["firmware", "bootloader"]},
+        ]
+        self.people: dict[str, dict[str, Any]] = {}
+        self.events: list[dict[str, Any]] = []
+        self.person("github:id/1", "github:alice", "Alice Ito", days=0.01)
+        if scenario == "empty":
+            self.people.clear()
+            return
+        if scenario == "norole":
+            self.config_admins = ["github:zoe"]
+        self.person("github:id/2", "github:bo", "Bo Larsen", ["github:@acme/firmware"], days=0.2)
+        self.person("github:id/3", "github:" + LONG, "Wolfeschlegelsteinhausenbergerdorff", days=1)
+        self.person("github:id/4", "github:noname", None, days=3)
+        self.person(OIDC, "corp:auth0-5f7c8ec7c33c6c004bbafe82", "Chidi O'Neil", days=2)
+        teams = ["github:@acme/firmware", "github:@acme/fw-leads", "github:@acme"]
+        self.person("github:id/6", "github:dana", "Dana Scully", teams, days=5)
+        self.person("github:id/7", "github:gone", "Eve Suspended", days=20)
+        for n in (9, 10):  # a login given up and taken by someone else
+            self.person(f"github:id/{900 + n}", "github:twice", f"Account {n}", days=40 + n)
+        self.person(
+            "github:id/8", "github:left-the-org", "Former Colleague", days=90, allowed=False
+        )
+        with self.file.change(config_admins=True) as data:
+            self.seed(data)
+        if scenario == "busy":
+            self.crowd()
+        self.event("github:id/2", "run.cancelled", {"kind": "run", "id": "r-0001"})
+        self.event("github:id/1", "access.granted", {"kind": "person", "id": "github:id/2"})
+        self.event("github:id/6", "station.drained", {"kind": "station", "id": "bench-a/nrf-1"})
+
+    @staticmethod
+    def project(name: str) -> dict[str, Any]:
+        policy = {"approve": ["maintainer"], "override": ["maintainer"], "self_approve": False}
+        return {"id": name, "url": f"https://github.com/acme/{name}", "policy": policy}
+
+    def person(
+        self,
+        ident: str,
+        login: str,
+        name: str | None,
+        teams: list[str] | None = None,
+        *,
+        days: float,
+        allowed: bool = True,
+    ) -> None:
+        self.people[ident] = {
+            "id": ident,
+            "person": login,
+            "name": name,
+            "teams": teams or [],
+            "first_login_at": ago(days=days + 30),
+            "last_login_at": ago(days=days),
+            "may_log_in": allowed,
+            "groups_missing": LOST if login.startswith("corp:") else None,
+            "sessions": 0 if days > 1 else 2,
+        }
+
+    def seed(self, data: AccessData) -> None:
+        by = {"by": "github:alice", "by_id": "github:id/1"}
+
+        def give(subject: str, role: Any, label: str | None = None, days: float = 9, **kw: Any):
+            data.grants.append(
+                Grant(subject=subject, role=role, label=label, at=ago(days=days), **{**by, **kw})
+            )
+
+        give("github:@acme/firmware", "developer", project="firmware", via="import")
+        give("github:@acme/fw-leads", "maintainer", project="firmware")
+        if self.scenario == "star":  # then nobody waits: everyone may see something
+            give("*", "viewer", project="bootloader")
+        give("github:id/2", "maintainer", "github:bo", project="bootloader", via="invite:i1")
+        give("github:id/7", "developer", "github:gone", project="firmware")
+        give("github:id/8", "maintainer", "github:left-the-org", project="firmware")
+        give("github:id/6", "lab-admin", "github:dana", lab="guest-bench")
+        give("github:id/2", "developer", "github:bo", project="an-old-project")
+        give("github:not-yet-here", "viewer", project="firmware")
+        # suspended so long ago that who they were is forgotten: only the suspension is left
+        old = Suspension(person_id="github:id/77", label="github:long-gone", at=ago(days=700), **by)
+        data.suspended.append(old)
+        data.suspended.append(
+            Suspension(person_id="github:id/7", label="github:gone", reason="Left on Friday", **by)
+        )
+        data.admitted.append(Admission(person_id="github:id/2", label="github:bo", invite="i1"))
+
+    def crowd(self) -> None:
+        self.projects += [self.project(f"product-{n:02}") for n in range(1, 38)]
+        with self.file.change(config_admins=True) as data:
+            for n in range(10, 202):
+                ident, login = f"github:id/{n}", f"github:engineer-{n}"
+                self.person(ident, login, f"Engineer Number {n}", days=n / 4)
+                if n % 5:
+                    data.grants.append(
+                        Grant(
+                            subject=ident,
+                            label=login,
+                            role=("viewer", "developer", "maintainer")[n % 3],  # type: ignore[arg-type]
+                            project=f"product-{n % 37 + 1:02}",
+                            by="github:alice",
+                            by_id="github:id/1",
+                        )
+                    )
+
+    # ---------------------------------------------------------------- who may do what
+    def known(self, g: Grant) -> bool:
+        kind, name = g.place
+        return kind == "all" or any(
+            x["id"] == name for x in (self.projects if kind == "project" else self.labs)
+        )
+
+    def matches(self, p: dict[str, Any], subject: str) -> bool:
+        s = subject.lower()
+        return s in ("*", p["id"].lower(), p["person"].lower(), *(t.lower() for t in p["teams"]))
+
+    def names(self, g: Grant, person: str) -> bool:
+        """Does a grant name this person themselves, by id or by login?"""
+        p = self.people.get(person)
+        return g.subject == person or (p is not None and g.subject.lower() == p["person"].lower())
+
+    def put(self, data: AccessData, new: Grant) -> list[Grant]:
+        """Someone known is stored by id, in place of every grant there that names them."""
+        for p in self.people.values():
+            if new.subject.lower() == p["person"].lower():
+                new.subject, new.label = p["id"], p["person"]
+        old = [g for g in data.grants if g.place == new.place and self.names(g, new.subject)]
+        data.grants[:] = [g for g in data.grants if g not in old] + [new]
+        return sorted(old, key=lambda g: -LEVEL.get(g.role, 0))
+
+    def roles(self, p: dict[str, Any], data: AccessData) -> list[dict[str, Any]]:
+        def source(g: Grant) -> dict[str, Any]:
+            group = ":@" in g.subject
+            return {"grant": g.id, "path": None, "subject": g.subject, "group": group} | {
+                "by": g.by,
+                "at": g.at,
+            }
+
+        mine = [g for g in data.grants if self.known(g) and self.matches(p, g.subject)]
+        admin = [
+            {"grant": None, "path": f"auth.admins[{i}]", "subject": s, "group": False}
+            | {"by": None, "at": None}
+            for i, s in enumerate(self.config_admins)
+            if self.matches(p, s)
+        ] + [source(g) for g in mine if g.role == "admin"]
+        if admin:
+            return [{"role": "admin", "project": None, "lab": None, "from": admin}]
+        out = []
+        for place in dict.fromkeys(g.place for g in mine):
+            here = [g for g in mine if g.place == place]
+            top = max(here, key=lambda g: LEVEL.get(g.role, 0)).role
+            out.append(
+                {"role": top, "project": here[0].project, "lab": here[0].lab}
+                | {"from": [source(g) for g in here if g.role == top]}
+            )
+        return out
+
+    def people_json(self) -> dict[str, Any]:
+        data = self.file.read()
+        out = []
+        for p in sorted(self.people.values(), key=lambda p: p["last_login_at"], reverse=True):
+            roles, gone = self.roles(p, data), data.suspension(p["id"])
+            waiting = p["may_log_in"] and not roles
+            out.append(
+                {k: v for k, v in p.items() if k != "teams"}
+                | {
+                    "roles": roles,
+                    "pinned_to_another": [],
+                    "state": "suspended" if gone else "waiting" if waiting else "active",
+                    "suspension": gone and {"by": gone.by, "at": gone.at, "reason": gone.reason},
+                    "config_admin": any(self.matches(p, s) for s in self.config_admins),
+                }
+            )
+        out += [
+            {"id": s.person_id, "person": s.label, "name": None}
+            | {"first_login_at": None, "last_login_at": None, "sessions": 0, "may_log_in": False}
+            | {"state": "suspended", "config_admin": False, "roles": [], "pinned_to_another": []}
+            | {"suspension": {"by": s.by, "at": s.at, "reason": s.reason}}
+            for s in data.suspended
+            if s.person_id not in self.people
+        ]
+        subjects = [(None, f"auth.admins[{i}]", s) for i, s in enumerate(self.config_admins)]
+        subjects += [(g.id, None, g.subject) for g in data.grants]
+        seen = [
+            {"grant": grant, "path": path, "subject": s}
+            for grant, path, s in subjects
+            if s != "*" and not any(self.matches(p, s) for p in self.people.values())
+        ]
+        return {"at": ago(), "people": out, "unmatched": seen}
+
+    def access_json(self) -> dict[str, Any]:
+        return {
+            "grants": [g.model_dump() | {"known": self.known(g)} for g in self.file.read().grants],
+            "projects": self.projects,
+            "labs": self.labs,
+            "config_admins": [
+                {"subject": s, "path": f"auth.admins[{i}]"}
+                for i, s in enumerate(self.config_admins)
+            ],
+            "groups": sorted({t for p in self.people.values() for t in p["teams"]}),
+        }
+
+    def sessions_json(self) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": f"s{n}-{p['id'].rsplit('/', 1)[-1]}",
+                "person": p["person"],
+                "person_id": p["id"],
+                "kind": "cli" if n else "web",
+                "client_addr": "192.0.2.17",
+                "client_agent": "Mozilla/5.0",
+                "authenticated_at": p["last_login_at"],
+                "last_seen_at": ago(minutes=3),
+                "expires_at": ago(hours=-9),
+            }
+            for p in self.people.values()
+            for n in range(p["sessions"])
+        ]
+
+    def event(self, actor: str, kind: str, subject: dict[str, str], **details: Any) -> None:
+        p = self.people.get(actor, {"person": actor})
+        self.events.append(
+            {
+                "id": f"e{len(self.events)}",
+                "at": ago(),
+                "kind": kind,
+                "actor": {"id": actor, "name": p["person"], "kind": "person"},
+                "subject": subject,
+                "outcome": "ok",
+                "project": None,
+                "lab": None,
+                "details": details,
+            }
+        )
+
+    # ---------------------------------------------------------------- changes
+    def grant(self, body: dict[str, Any]) -> Grant:
+        subject = body["subject"]
+        at: dict[str, Any] = {k: body.get(k) for k in ("project", "lab")}
+        if subject.startswith("corp:") and not subject.startswith(("corp:id/", "corp:@")):
+            raise AccessError(
+                "bad_subject",
+                f"{subject!r} is a login at OpenID Connect provider 'corp', which isn't stable; "
+                "use corp:id/<sub> (the ID token's sub) or a group, corp:@<group>",
+            )
+        same = [p["id"] for p in self.people.values() if p["person"].lower() == subject.lower()]
+        if len(same) > 1:
+            raise AccessError(
+                "ambiguous_person",
+                f"{subject} is more than one account here: {', '.join(sorted(same))}. Use the id "
+                "of the one you mean",
+            )
+        me = self.people[self.me]
+        label = self.people[subject]["person"] if subject in self.people else None
+        g = Grant(
+            subject=subject, role=body["role"], label=label, by=me["person"], by_id=self.me, **at
+        )
+        if not self.known(g):
+            raise AccessError(
+                f"unknown_{g.place[0]}", f"config.yaml has no {g.place[0]} {g.place[1]!r}"
+            )
+        return g
+
+    def preview(self, body: dict[str, Any]) -> dict[str, Any]:
+        new, now = self.grant(body), self.file.read()
+        then = now.model_copy(update={"grants": list(now.grants)})
+        old = self.put(then, new)
+        p = self.people.get(new.subject) or {"id": new.subject, "person": new.subject, "teams": []}
+
+        def can(data: AccessData) -> set[str]:
+            out: set[str] = set()
+            for r in self.roles(p, data):
+                if r["role"] == "admin":
+                    return {EVERYTHING}
+                if r["role"] == "lab-admin":
+                    out |= {f"Drain, undrain and requalify stations in {r['lab']}"}
+                for n in range(1, LEVEL.get(r["role"], 0) + 1):
+                    out.add(CAN[n].format(r["project"]))
+            return out
+
+        had, has = can(now), can(then)
+        still = [
+            f"Still {r['role']} of {new.project}, through {f['subject']}"
+            for r in self.roles(p, then)
+            if new.project and r["project"] == new.project and LEVEL[r["role"]] > LEVEL[new.role]
+            for f in r["from"]
+        ]
+        return {
+            "gains": sorted(has - had),
+            "loses": sorted(had - has) if EVERYTHING not in has else [],
+            "replaces": old[0].model_dump() if old else None,
+            "replaces_all": [g.model_dump() for g in old],
+            "still": still,
+        }
+
+
+def app(root: Path, scenario: str = "normal") -> FastAPI:
+    """The dashboard's own routes, and 0043's over an ``AccessLab`` (``app.state.lab``)."""
+    lab = AccessLab(root, scenario)
+    provider = ProviderConfig(
+        name="github",
+        kind="github",
+        client_id="x",
+        client_secret="x",
+        allow=AllowConfig(orgs=["acme"]),
+    )
+    auth = AuthConfig(
+        public_url="https://hil.example.com", admins=["github:alice"], providers=[provider]
+    )
+    api = FastAPI()
+    api.state.lab = lab
+    api.include_router(
+        router(
+            SimpleNamespace(
+                config=Config(api=ApiConfig(listen="127.0.0.1:8499"), auth=auth),
+                home=SimpleNamespace(root=root),
+            )
+        )
+    )
+
+    @api.exception_handler(HTTPException)
+    async def _http(_: Request, e: HTTPException) -> JSONResponse:
+        body = e.detail if isinstance(e.detail, dict) else {"error": e.detail}
+        return JSONResponse(body, status_code=e.status_code)
+
+    gone = dict.fromkeys(("no_grant", "no_person", "not_suspended"), 404)
+    status_of = gone | {"last_admin": 409, "config_admin": 409, "audit_unavailable": 503}
+
+    @api.exception_handler(AccessError)
+    async def _access(_: Request, e: AccessError) -> JSONResponse:
+        status = status_of.get(e.code, 422)
+        return JSONResponse({"error": str(e), "code": e.code}, status_code=status)
+
+    def mine() -> list[dict[str, Any]]:
+        if not lab.logged_in or (lab.me not in lab.people and lab.scenario != "empty"):
+            raise HTTPException(401, "not logged in")
+        if lab.scenario == "empty":
+            return [{"role": "admin", "project": None, "lab": None}]
+        if lab.file.read().suspension(lab.me):
+            raise HTTPException(401, "not logged in")
+        return lab.roles(lab.people[lab.me], lab.file.read())
+
+    def manage() -> None:
+        if not any(r["role"] == "admin" for r in mine()):
+            raise HTTPException(403, "github:alice may not access.manage")
+        if not lab.fresh:
+            raise HTTPException(401, "log in again: access.manage needs a login from the last 1h")
+
+    def recorded() -> None:
+        """For a change that isn't made unless it's in the audit log."""
+        if lab.audit_down:
+            raise AccessError("audit_unavailable", "audit_unavailable: nothing changed: disk full")
+
+    def done(what: str, answer: dict[str, Any]) -> Any:
+        """For one that's made anyway."""
+        if not lab.audit_down:
+            return answer
+        error = f"audit_unavailable: {what}, but that isn't in the audit log: disk full"
+        more = {k: v for k, v in answer.items() if k != "ok"}
+        return JSONResponse({"error": error, "code": "not_recorded"} | more, status_code=503)
+
+    @api.get("/auth/session")
+    def session() -> dict[str, Any]:
+        words = [
+            r["role"] + (f":{r['project'] or r['lab']}" if r["role"] != "admin" else "")
+            for r in mine()
+        ]
+        return {"kind": "person", "id": lab.me, "name": "github:alice", "roles": words} | {
+            "display_name": "Alice Ito",
+            "session_id": "s0-1",
+            "session_kind": "web",
+            "csrf": "c",
+        }
+
+    @api.post("/auth/logout")
+    def logout() -> dict[str, Any]:
+        lab.logged_in = False
+        return {"ok": True}
+
+    @api.get("/me")
+    def me() -> dict[str, Any]:
+        roles = mine()
+        if not roles:
+            raise HTTPException(403, "github:alice may not read")
+        admin = {"any": roles[0]["role"] == "admin", "projects": None, "labs": None}
+        may = dict.fromkeys(("access.manage", "sessions.manage", "audit.read", "submit"), admin)
+        return {
+            "kind": "person",
+            "name": "github:alice",
+            "may": may,
+            "report": False,
+            "version": "0",
+        }
+
+    @api.get("/stations")
+    def stations() -> list[Any]:
+        return []
+
+    @api.get("/events")
+    def events() -> StreamingResponse:
+        if not mine():
+            raise HTTPException(403, "github:alice may not read")
+
+        def stream():
+            status = {"stations": {}, "agents": {}, "queue": [], "running": [], "leases": []}
+            data = json.dumps({"status": status, "runs": [], "jobs": {}})
+            yield f"event: snapshot\ndata: {data}\n\n"
+            while lab.logged_in and lab.scenario != "closing":
+                time.sleep(0.5)
+                yield ": still here\n\n"
+
+        return StreamingResponse(stream(), media_type="text/event-stream")
+
+    @api.get("/auth/people")
+    def people() -> dict[str, Any]:
+        manage()
+        return lab.people_json()
+
+    @api.get("/auth/sessions")
+    def sessions() -> list[dict[str, Any]]:
+        manage()
+        return lab.sessions_json()
+
+    @api.delete("/auth/sessions/{ident}")
+    def end(ident: str) -> dict[str, Any]:
+        manage()
+        for p in lab.people.values():
+            if ident.endswith("-" + p["id"].rsplit("/", 1)[-1]):
+                p["sessions"] = max(0, p["sessions"] - 1)
+        return {"ok": True}
+
+    @api.get("/audit")
+    def audit(kind: str = "", actor: str = "") -> dict[str, Any]:
+        manage()
+        found = [
+            e
+            for e in reversed(lab.events)
+            if (not actor or actor in (e["actor"]["id"], e["actor"]["name"]))
+            and (not kind or e["kind"].startswith(kind.rstrip("*")))
+        ]
+        return {"events": found, "next": None}
+
+    @api.get("/access")
+    def access() -> Any:
+        manage()
+        if lab.unreadable:
+            why = "the coordinator can't read or write its access file: see its log"
+            return JSONResponse({"error": why, "code": "access_unreadable"}, status_code=503)
+        return lab.access_json()
+
+    @api.post("/access/preview")
+    def preview(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
+        manage()
+        return lab.preview(body)
+
+    @api.post("/access/grants", status_code=201)
+    def give(body: dict[str, Any] = Body(...)) -> dict[str, Any]:  # noqa: B008
+        manage()
+        new = lab.grant(body)
+        with lab.file.change(config_admins=bool(lab.config_admins)) as data:
+            lab.put(data, new)
+            recorded()
+        lab.event(lab.me, "access.granted", {"kind": "person", "id": new.subject}, role=new.role)
+        return new.model_dump()
+
+    @api.delete("/access/grants/{ident}")
+    def take(ident: str) -> Any:
+        manage()
+        with lab.file.change(config_admins=bool(lab.config_admins)) as data:
+            g = take_grant(data, ident)
+        lab.event(lab.me, "access.removed", {"kind": "person", "id": g.subject}, role=g.role)
+        return done(f"{g.label or g.subject} is no longer {g.role}", {"ok": True})
+
+    @api.post("/access/people/{person}/suspend")
+    def suspend(person: str, body: dict[str, Any] = Body({})) -> Any:  # noqa: B008
+        manage()
+        p = lab.people.get(person.replace("~", "/"))
+        if p is None:
+            raise AccessError("no_person", f"nobody with the id {person} has logged in")
+        if any(lab.matches(p, s) for s in lab.config_admins):
+            raise AccessError("config_admin", f"{p['person']} is an admin in config.yaml")
+        with lab.file.change(config_admins=bool(lab.config_admins)) as data:
+            data.suspended[:] = [s for s in data.suspended if s.person_id != p["id"]]
+            by = {"by": lab.people[lab.me]["person"], "by_id": lab.me}
+            reason = body.get("reason")
+            data.suspended.append(
+                Suspension(person_id=p["id"], label=p["person"], reason=reason, **by)
+            )
+        lab.event(lab.me, "access.suspended", {"kind": "person", "id": p["id"]})
+        ended, p["sessions"] = p["sessions"], 0
+        return done(f"{p['person']} is suspended", {"sessions_ended": ended})
+
+    @api.post("/access/people/{person}/restore")
+    def restore(person: str) -> dict[str, Any]:
+        manage()
+        with lab.file.change(config_admins=bool(lab.config_admins)) as data:
+            s = data.suspension(person.replace("~", "/"))
+            if s is None:
+                raise AccessError("not_suspended", f"{person} isn't suspended")
+            data.suspended.remove(s)
+            recorded()
+        lab.event(lab.me, "access.restored", {"kind": "person", "id": s.person_id})
+        return {"ok": True}
+
+    @api.post("/_test/{what}")
+    def meanwhile(what: str) -> dict[str, Any]:
+        """What someone else does while the page is open."""
+        zoe = {"by": "github:zoe", "by_id": "github:id/99"}
+        bo = {"subject": "github:id/2", "label": "github:bo", "project": "bootloader"}
+        with lab.file.change(config_admins=True) as data:
+            if what == "role":
+                lab.put(data, Grant(subject=lab.me, role="viewer", project="firmware", **zoe))
+            elif what == "other":
+                lab.put(data, Grant(role="viewer", **bo, **zoe))
+            elif what == "remove":
+                data.grants[:] = [
+                    g
+                    for g in data.grants
+                    if (g.subject, g.project) != (bo["subject"], bo["project"])
+                ]
+            elif what == "stale":
+                lab.fresh = not lab.fresh
+            elif what == "noaudit":
+                lab.audit_down = not lab.audit_down
+            elif what == "unreadable":
+                lab.unreadable = not lab.unreadable
+            elif what == "byname":  # Bo named by login too, from a file: two grants, one person
+                g = {"role": "viewer", "project": "bootloader", "via": "import"}
+                data.grants.append(Grant(subject="github:bo", **g, **zoe))  # type: ignore[arg-type]
+            elif what == "noconfig":  # no admin in config: the last one can't go
+                lab.config_admins = []
+                lab.put(data, Grant(subject=lab.me, label="github:alice", role="admin", **zoe))
+        return {"ok": True}
+
+    return api
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--scenario", default="normal")
+    cli.add_argument("--port", type=int, default=8499)
+    args = cli.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        uvicorn.run(
+            app(Path(tmp), args.scenario), host="127.0.0.1", port=args.port, log_level="warning"
+        )

@@ -3,7 +3,8 @@
 The coordinator serves a live dashboard at `/ui`. It shows the lab, the queue, recent runs and
 each station, and updates as things change. From it you can drain, undrain and requalify a
 station, cancel a run, approve a fork's pull request so its hardware jobs run, publish a run the
-lab blocked as passed, and run a failed job again. The dashboard is the lab's live view, and the
+lab blocked as passed, and run a failed job again. Admins also manage
+[who has access](#admin) there. The dashboard is the lab's live view, and the
 [static report](operating.md#the-report) is the record of what ran.
 
 ## Open it
@@ -29,6 +30,10 @@ It asks `GET /me` to find out. A `read` token sees the lab and runs, `lab` adds 
 actions, approving, publishing a lab-blocked run and running a job again, and `submit` adds
 cancelling runs. A token restricted to some labs or projects sees and
 acts on those only.
+
+If you can log in but nobody has given you a role, every page says "You don't have access yet",
+with your login and a link to send to an admin. The link opens your entry on their Admin page.
+Once they've given you a role, choose **Check again**.
 
 ## The pages
 
@@ -143,12 +148,17 @@ equipment the Lab page lists links here.
 ### Admin
 
 At `/ui/admin`, linked in the user menu for those who may use it. Admins, and tokens with the `admin`
-scope, see all three tabs. Maintainers and lab-admins see only the audit log, with the events of
+scope, see all four tabs. Maintainers and lab-admins see only the audit log, with the events of
 their own projects and labs.
 
-- **People**: everyone who has logged in, their roles, and the entries in `config.yaml` that give
-  them each one. Below are the names in the config that match nobody so far, which is where a
-  misspelled login or team shows up. See [who has logged in](identity.md#who-has-logged-in).
+- **People**: everyone who has logged in, with their state, roles and last login. Search by name or
+  login, and filter by project or lab, role and state. People who can log in but have no role are
+  at the top, under "Waiting for access", where you can give them one. At the bottom are the
+  roles given to a login or team that nobody has logged in with yet, which is where a misspelled
+  name shows up. See [who has logged in](identity.md#who-has-logged-in).
+- **Projects and labs**: each project and lab, how many people have access to it and how many teams
+  have a role in it. Open one to see who has a role there, give a person or a team one, or let
+  everyone who can log in view the project. Open **Admins** to see and add admins.
 - **Sessions**: who is logged in, from a browser or the command line, when they were last seen, and
   when the session ends. **End session** stops one on its next request.
 - **Audit log**: who did what, newest first, for the last 7 days unless you choose otherwise. Filter
@@ -156,10 +166,32 @@ their own projects and labs.
   the page's address. "Show event" opens the event as it was recorded. See
   [the audit log](audit-log.md).
 
-The page explains `config.yaml` but never changes it: to change what someone may do, edit that
-file. Unlike the other pages, it doesn't update by itself. Reload it to see what's new.
+Unlike the other pages, the Admin page doesn't update by itself. Reload it to see what's new.
 
-All three need a login from the last hour (`auth.fresh`). When yours is older, the page offers
+#### A person's page
+
+Open someone from the list to see their role in each project and lab, and where it comes from: who
+gave it and when, a team they're in, or `config.yaml`. A GitHub team links to its page on GitHub,
+where its members are managed. The page also shows their sessions and the last 30 days of their
+events. Its address stays the same, so you can share it with another admin.
+
+- To change a role, choose another beside the project or lab, then **Change**. **No role** takes
+  theirs away. The row then shows what the person could do and what they no longer could, and
+  nothing is saved until you confirm. If a team gives them a higher role, the row says that they
+  keep it.
+- **Make admin** lets them do everything. It asks you to type `admin` first.
+- **Suspend** logs them out everywhere and stops them logging in until an admin chooses
+  **Restore**. Their roles are kept. API tokens they made keep working: revoke those with
+  `hil token revoke` on the coordinator.
+
+The page never changes `config.yaml`. An admin named there, in `auth.admins`, can't be removed or
+suspended on the page: change the file. If the file names no admin, the last admin can't be removed
+or suspended either.
+
+If the audit log can't be written, giving a role and restoring someone are refused. Removing a role
+and suspending someone still happen, and the page says that they weren't recorded.
+
+All four tabs need a login from the last hour (`auth.fresh`). When yours is older, the page offers
 **Log in again** and brings you back. Approving a commit and publishing a run as passed do the
 same.
 
@@ -204,10 +236,11 @@ See [flaky tests](flaky-tests.md) for how these are worked out.
 
 "Live" at the top right means the page shows changes as they happen, so you don't need to
 reload. If the connection drops, it says "Reconnecting…" and dims the page until the connection
-is back, then catches up with everything that changed.
+is back, then catches up with everything that changed. Hover over it, or move to it with the
+keyboard, for a line on what it means.
 
 Your initial and login at the far right open the user menu. It shows who you're logged in as, links
-the [Admin page](#admin) if you may use it, and has the theme and **Log out**. "Theme" follows your
+the [Admin page](#admin) if you may use it and this documentation, and has the theme and **Log out**. "Theme" follows your
 system, or stays light or dark; your choice is kept in this browser. With an API token the menu
 shows the token's name, and **Forget token** in place of **Log out**.
 
@@ -226,6 +259,9 @@ Each action asks for confirmation in its row and then calls the same API the CLI
 | Publish a lab-blocked run as passed (with a reason) | `POST /runs/{id}/override` | `hil override` |
 | Run a job again on the same station | `POST /jobs/{id}/repro` | `hil repro` |
 | End a session | `DELETE /auth/sessions/{id}` | `hil session revoke` |
+| Give someone a role | `POST /access/grants` | see [roles](identity.md#roles) |
+| Take a role away | `DELETE /access/grants/{id}` | see [roles](identity.md#roles) |
+| Suspend or restore someone | `POST /access/people/{id}/suspend`, `/restore` | see [roles](identity.md#roles) |
 
 A station on hold can't be requalified on its own: requalify the equipment it waits on. That
 runs the equipment's check, then a canary on one station per hub port behind it.

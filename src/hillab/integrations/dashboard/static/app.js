@@ -11,7 +11,8 @@ const LOGIN = body.dataset.login || null;
 const TOKEN_KEY = "hillab-token";
 
 // ready: /me answered with this page's own credential (a restored view's `me` is only drawn)
-const auth = { token: null, csrf: null, session: null, display: null, me: null, ready: false };
+// person: who /auth/session says is logged in ({kind, id, name, roles}); null with a token
+const auth = { token: null, csrf: null, session: null, display: null, person: null, me: null, ready: false };
 const state = { status: null, runs: [], jobs: {}, labels: {}, last: {}, open: new Set(), runJobs: {}, openJob: new Set(), evidence: {}, pieceEvents: null, admin: null };
 let stream = null;
 let everLive = false;  // this page has had the live stream: a drop is a reconnect
@@ -19,7 +20,7 @@ let everLive = false;  // this page has had the live stream: a drop is a reconne
 // ------------------------------------------------------------------ small helpers
 // replaceChildren with h()'s rule for children: null, undefined and false add nothing
 // (replaceChildren itself would print "null")
-const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k !== null && k !== undefined && k !== false));
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -29,7 +30,7 @@ function h(tag, attrs, ...kids) {
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? "" : v);
   }
-  for (const kid of kids.flat()) {
+  for (const kid of kids.flat(Infinity)) {
     if (kid === null || kid === undefined || kid === false) continue;
     el.append(kid instanceof Node ? kid : String(kid));
   }
@@ -158,7 +159,7 @@ function toast(text, bad) {
 
 // ------------------------------------------------------------------ the API
 class ApiError extends Error {
-  constructor(status, message, stale) { super(message); this.status = status; this.stale = !!stale; }
+  constructor(status, message, stale, code) { super(message); this.status = status; this.stale = !!stale; this.code = code || null; }
 }
 function headers(json) {
   const out = {};
@@ -186,7 +187,7 @@ async function api(method, path, data) {
   }
   if (!res.ok) {
     const err = payload && payload.error;
-    throw new ApiError(res.status, (err && (err.message || err)) || payload?.detail || "HTTP " + res.status);
+    throw new ApiError(res.status, (err && (err.message || err)) || payload?.detail || "HTTP " + res.status, false, payload && payload.code);
   }
   return payload;
 }
@@ -302,6 +303,13 @@ async function start() {
   });
   window.addEventListener("hashchange", aimLogin);
   document.getElementById("signout").addEventListener("click", logOut);
+  document.getElementById("noaccess-again").addEventListener("click", checkAgain);
+  document.getElementById("noaccess-copy").addEventListener("click", async () => {
+    const link = document.getElementById("noaccess-link").value;
+    toast(await copyText(link) ? "Copied the link." : "Couldn't copy. Select the link and copy it.", false);
+  });
+  // the address's hash is what a page shows (a filter, a tab): skip without touching it
+  document.getElementById("skip").addEventListener("click", (e) => { e.preventDefault(); document.getElementById("main").focus(); });
   document.getElementById("build").addEventListener("click", copyBuild);
   const reportLink = document.getElementById("report-link");
   if (reportLink) {
@@ -314,13 +322,19 @@ async function start() {
       const res = await fetch("/auth/session", { credentials: "same-origin", cache: "no-store" });
       if (res.ok) {
         const s = await res.json();
-        if (s.session_kind || s.csrf) { auth.csrf = s.csrf; auth.session = s.session_id; auth.display = s.display_name || null; return begin(); }
+        if (s.session_kind || s.csrf) { loggedIn(s); return begin(); }
       }
     } catch (e) { /* no session */ }
   }
   auth.token = sessionStorage.getItem(TOKEN_KEY);
   if (auth.token) return begin();
   showSignIn(null);
+}
+function loggedIn(s) {
+  auth.csrf = s.csrf;
+  auth.session = s.session_id;
+  auth.display = s.display_name || null;
+  auth.person = s.kind === "person" ? { kind: s.kind, id: s.id, name: s.name, roles: s.roles || [] } : null;
 }
 // The login button comes back to the page and tab that were opened, not always to the lab
 function aimLogin() {
@@ -329,7 +343,9 @@ function aimLogin() {
 }
 function showSignIn(message) {
   aimLogin();
+  document.documentElement.toggleAttribute("data-out", true);  // no tabs: they lead nowhere yet
   document.getElementById("view").hidden = true;
+  document.getElementById("noaccess").hidden = true;
   document.getElementById("signin").hidden = false;
   const err = document.getElementById("signin-error");
   err.hidden = !message;
@@ -355,35 +371,100 @@ async function logOut() {
   signOut(null);
 }
 function signOut(message) {
-  sessionStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(VIEW_KEY);
-  state.status = null;
+  dropView();
   auth.token = null;
   auth.csrf = null;
   auth.session = null;
   auth.display = null;
+  auth.person = null;
   auth.me = null;
+  document.getElementById("account").hidden = true;
+  showSignIn(message);
+  // what had the focus is gone: go on from the page's heading, which says where they are now
+  document.getElementById("signin-title").focus();
+}
+// Forget what this page showed, and stop following the lab
+function dropView() {
+  sessionStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(VIEW_KEY);
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  state.status = null;
   auth.ready = false;
   state.admin = null;
   if (stream) stream.abort();
   stream = null;
   showAccount(false);
-  document.getElementById("account").hidden = true;
+  document.getElementById("view").replaceChildren();
   document.getElementById("footer").hidden = true;
   document.getElementById("admin-link").hidden = true;
   const report = document.getElementById("report-link");
   if (report) report.hidden = true;
-  showSignIn(message);
 }
+// Someone who has logged in and may do nothing: an empty lab would be a lie, so say it and what
+// to do. Only a login gets here; a token that may not read is refused with the reason.
+function showNoAccess() {
+  dropView();
+  auth.me = { kind: "person", name: auth.person.name, may: {} };
+  document.documentElement.toggleAttribute("data-out", true);
+  document.getElementById("view").hidden = true;
+  document.getElementById("signin").hidden = true;
+  document.getElementById("noaccess-login").textContent = auth.person.name;
+  document.getElementById("noaccess-link").value = location.origin + personHref(auth.person.id);
+  document.getElementById("noaccess").hidden = false;
+  drawAccount();
+  setLive(null);
+}
+// Ask again who is logged in and with which roles. False: nobody is, any more.
+async function askSession() {
+  const res = await fetch("/auth/session", { credentials: "same-origin", cache: "no-store" });
+  if (res.status === 401) { signOut(notLoggedIn()); return false; }
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  loggedIn(await res.json());
+  return true;
+}
+// The coordinator knows the caller but won't let it read: is that because they have no role?
+async function refused(message) {
+  if (auth.person) {
+    try {
+      if (!await askSession()) return;
+    } catch (e) { /* go by what the last answer said */ }
+    if (auth.person && !auth.person.roles.length) { showNoAccess(); return; }
+  }
+  dropView();
+  auth.token = null;
+  showSignIn("The coordinator refused: " + message);
+}
+async function checkAgain() {
+  const button = document.getElementById("noaccess-again"), said = document.getElementById("noaccess-said");
+  button.disabled = true;
+  said.textContent = "";
+  try {
+    if (!await askSession()) return;
+    if (auth.person && auth.person.roles.length) { await begin(); document.getElementById("main").focus(); return; }
+    said.textContent = "Still no role, checked at " + new Date().toLocaleTimeString("sv-SE") + ".";
+  } catch (e) {
+    said.textContent = "Couldn't ask the coordinator: " + e.message;
+  } finally {
+    button.disabled = false;
+  }
+  button.focus();
+}
+// A person's page in Admin (the hash: the Admin page keeps what it shows in its address)
+const personHref = (id) => "/ui/admin#" + new URLSearchParams({ tab: "people", person: id });
 async function begin() {
+  const from = document.activeElement && document.getElementById("signin").contains(document.activeElement);
+  if (auth.person && !auth.person.roles.length) { showNoAccess(); return; }
   try {
     auth.me = await api("GET", "/me");
   } catch (e) {
-    if (e.status !== 401) showSignIn("The coordinator refused: " + e.message);
+    if (e.status === 403) await refused(e.message);
+    else if (e.status !== 401) showSignIn("The coordinator refused: " + e.message);
     return;
   }
   auth.ready = true;
   showView();
+  if (from) document.getElementById("main").focus();  // the form they were in is gone
   follow();
   try {
     for (const s of await api("GET", "/stations")) state.labels[s.id] = s.labels || {};
@@ -391,10 +472,12 @@ async function begin() {
   } catch (e) { /* labels are a nicety */ }
 }
 function showView() {
+  document.documentElement.toggleAttribute("data-out", false);
   document.getElementById("signin").hidden = true;
+  document.getElementById("noaccess").hidden = true;
   document.getElementById("view").hidden = false;
   drawAccount();
-  document.getElementById("admin-link").hidden = !may("sessions.manage", {}) && !may("audit.read", {});
+  document.getElementById("admin-link").hidden = !may("sessions.manage", {}) && !may("access.manage", {}) && !may("audit.read", {});
   // The whole report shows every project and lab: offered only to a caller that may open it.
   const report = document.getElementById("report-link");
   if (report) report.hidden = !auth.me.report;
@@ -430,6 +513,20 @@ function buildLabel(v) {
   return m ? m[1] + " · " + m[2].slice(0, 7) : v;
 }
 
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch (e) { /* the old way, below */ }
+  // plain http: the clipboard API is off, so copy from a selected field
+  const area = h("textarea", { class: "offscreen", readonly: "" }, text), focused = document.activeElement;
+  let copied = false;
+  document.body.append(area);
+  area.select();
+  try { copied = document.execCommand("copy"); } catch (e) { copied = false; }
+  area.remove();
+  focused?.focus();
+  return copied;
+}
 // What a bug report needs: the build, the page, the browser, the time. No name and no token.
 async function copyBuild() {
   const text = [
@@ -438,18 +535,7 @@ async function copyBuild() {
     "Browser: " + navigator.userAgent,
     "Time: " + new Date().toISOString(),
   ].join("\n");
-  let copied = false;
-  try {
-    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); copied = true; }
-  } catch (e) { copied = false; }
-  if (!copied) {
-    // plain http: the clipboard API is off, so copy from a selected field
-    const area = h("textarea", { class: "offscreen", readonly: "" }, text);
-    document.body.append(area);
-    area.select();
-    try { copied = document.execCommand("copy"); } catch (e) { copied = false; }
-    area.remove();
-  }
+  const copied = await copyText(text);
   toast(copied ? "Copied the build, this page and your browser, for a bug report." : "Couldn't copy. The build is " + auth.me.version + ".", !copied);
 }
 
@@ -469,9 +555,9 @@ const LIVE = {
   reconnecting: ["Reconnecting…", "Lost the connection to the coordinator. What you see may be out of date."],
 };
 function setLive(which) {
-  const el = document.getElementById("live");
+  const el = document.getElementById("live");  // a button, so that the keyboard reaches its tip
   const [text, title] = LIVE[which] || ["", ""];
-  el.textContent = text;
+  document.getElementById("live-word").textContent = text;
   if (title) el.dataset.tip = title; else delete el.dataset.tip;
   el.dataset.state = which === "live" ? "live" : text ? "off" : "none";
   body.classList.toggle("stale", which === "reconnecting");
@@ -485,6 +571,11 @@ async function follow() {
       setLive(everLive ? "reconnecting" : "connecting");
       const res = await fetch("/events", { headers: headers(false), credentials: "same-origin", signal: ctl.signal, cache: "no-store" });
       if (res.status === 401) { signOut(notLoggedIn()); return; }
+      if (res.status === 403) {  // their last role was taken away while the page was open
+        const why = await res.json().catch(() => null);
+        await refused((why && why.error) || "HTTP 403");
+        return;
+      }
       if (!res.ok) throw new Error("HTTP " + res.status);
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let buf = "";
@@ -600,16 +691,27 @@ const DO = {
   repro: "Rebuild this commit and run the job again on the same station, then compare the outcome, toolchain and environment with this one.",
   approve: "Let this commit's hardware jobs run. It comes from a fork's pull request: approve it only after you've read the change.",
 };
-function confirmInline(cell, question, yes, danger, withReason, run, no) {
+// more: {word: type this word first, why: what to say in the reason box, cancelled: called when they keep things as they are}
+function confirmInline(cell, question, yes, danger, withReason, run, no, more) {
+  const { word, why, cancelled } = more || {};
   const keep = Array.from(cell.childNodes);
-  const reason = withReason ? h("input", { class: "input", placeholder: "why (shown in its history)", maxlength: 500, "aria-label": "Reason" }) : null;
-  const back = () => cell.replaceChildren(...keep);
-  const ok = h("button", { class: "btn btn-small" + (danger ? " btn-danger" : ""), type: "button" }, yes);
+  const opener = document.activeElement, qid = "confirm-" + (confirmInline.n = (confirmInline.n || 0) + 1);
+  const reason = withReason ? h("input", { class: "input", placeholder: why || "why (shown in its history)", maxlength: 500, "aria-label": "Reason" }) : null;
+  const typed = word ? h("input", { class: "input", autocomplete: "off", autocapitalize: "off", spellcheck: "false" }) : null;
+  const back = () => { cell.replaceChildren(...keep); if (cell.contains(opener)) opener.focus(); };
+  const ok = h("button", { class: "btn btn-small" + (danger ? " btn-danger" : ""), type: "button", disabled: !!word, "aria-describedby": qid }, yes);
+  if (typed) typed.addEventListener("input", () => { ok.disabled = typed.value.trim().toLowerCase() !== word; });
   ok.addEventListener("click", () => { back(); run(reason ? reason.value.trim() : ""); });
+  const stop = () => { back(); if (cancelled) cancelled(); };
+  const block = question instanceof Node && question.matches(".change-what");  // a change summary: a box of its own
   // in a run's row, a click here is the confirmation's, not the row's (which opens its jobs)
-  cell.replaceChildren(h("span", { class: "row confirming", onclick: (e) => e.stopPropagation() }, h("span", { class: "small" }, question), reason, ok,
-    h("button", { class: "btn btn-small btn-secondary", type: "button", onclick: back }, no || "Back")));
-  (reason || ok).focus();
+  cell.replaceChildren(h(block ? "div" : "span", { class: (block ? "change" : "row") + " confirming", onclick: (e) => e.stopPropagation(),
+    onkeydown: (e) => { if (e.key === "Escape") { e.stopPropagation(); hideTip(); stop(); } } },
+    h(block ? "div" : "span", { id: qid, class: block ? null : "small" }, question),
+    typed ? h("label", { class: "field" }, h("span", {}, "Type ", h("b", {}, word), " to go on"), typed) : null, reason,
+    block ? h("div", { class: "row" }, ok, keepButton()) : [ok, keepButton()]));
+  function keepButton() { return h("button", { class: "btn btn-small btn-secondary", type: "button", onclick: stop }, no || "Back"); }
+  (typed || reason || ok).focus();
 }
 function stationActions(id, st, wrapper) {
   const cell = wrapper || h("td", { class: "actions" });
@@ -1642,8 +1744,10 @@ document.addEventListener("pointermove", (e) => { tip.x = e.clientX; tip.y = e.c
 document.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch") considerTip(tipFor(e.target), true); });
 document.addEventListener("focusin", (e) => { if (e.target.matches?.(":focus-visible")) considerTip(tipFor(e.target), true); });
 document.addEventListener("focusout", () => hideTip());
+document.getElementById("live").addEventListener("click", (e) => considerTip(e.currentTarget, true));  // a tap, a screen reader's press
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip(); });
-window.addEventListener("scroll", hideTip, true);
+// moving the focus can scroll the page: the tip of what has the focus goes with it
+window.addEventListener("scroll", () => { if (tip.el && !tipBox.hidden && tip.el === document.activeElement) showTip(tip.el); else hideTip(); }, true);
 
 const RENDER = { lab: renderLab, queue: renderQueue, runs: renderRuns, station: renderStation, equipment: renderEquipment };
 // what each page shows: other changes don't redraw it
