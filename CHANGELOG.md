@@ -27,6 +27,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   "bad object worktrees/...").
 - Two runs that built the same files at once could leave one build `broken` with "can't fetch
   artifact" or "No such file or directory".
+- The nginx example in the docs refused firmware over 1 MB, and jobs ended `broken` with `HTTP 413`.
+  If you use it, add [the two new lines](https://hillab.run/docs/deploying/#https-and-webhooks).
 - Reloading Caddy with the example Caddyfile no longer interrupts running jobs. Add
   [`stream_close_delay`](https://hillab.run/docs/deploying/#https-and-webhooks) to your own.
 

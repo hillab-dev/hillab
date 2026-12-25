@@ -284,6 +284,8 @@ server {
         proxy_pass http://127.0.0.1:8470;
         proxy_http_version 1.1;
         proxy_buffering off;
+        proxy_request_buffering off;
+        client_max_body_size 0;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
@@ -293,6 +295,10 @@ server {
     }
 }
 ```
+
+Firmware images go through the proxy, and nginx refuses anything over 1 MB unless
+`client_max_body_size` says otherwise: jobs then end `broken` with `HTTP 413`. `0` leaves the limit to
+HIL Lab, which [has its own](#exposing-the-whole-api).
 
 Then point everything at the proxy's address, `https://ci.example.com`:
 
