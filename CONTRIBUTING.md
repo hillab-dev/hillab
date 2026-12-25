@@ -91,6 +91,17 @@ The docs name only commands and drivers that exist; `tests/unit/test_docs_claims
 this. The versions they pin, and those in `deploy/` and `examples/`, are the newest release's: in a
 release's commit, run `python scripts/version_pins.py` after adding its section to the changelog.
 
+Where the docs describe something nobody has run, they say so, usually with "Not yet verified:"
+and what's missing. To list these statements, and what your branch changes about them:
+
+```sh
+python scripts/docs_unverified.py --base origin/main
+```
+
+The `docs` workflow puts the same report in its summary on every change to the docs. It never
+fails the check. If it lists a sentence that isn't about verification, add that to `IGNORED` in
+the script.
+
 ## Design
 
 The web UI, the static report, the docs site and the logo follow the design language in
