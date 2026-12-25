@@ -8,6 +8,7 @@ through an agent (decision 0021). Run from the repository's root, with the packa
 from __future__ import annotations
 
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -191,3 +192,72 @@ def test_the_plug_is_shared_equipment():
         (ref,) = cls.equipment({"host": "192.168.8.215", "switch": 0})
         assert ref.id == "plug:192.168.8.215" and ref.behind is None
     assert ShellyPower.equipment({}) == []
+
+
+def test_the_plug_says_when_it_goes_and_when_it_was_power_cycled(plug, monkeypatch):
+    monkeypatch.setenv("PLUG_PASSWORD", "secret")
+    settings = {"host": plug.host, "password": "env:PLUG_PASSWORD"}
+    piece = f"plug:{plug.host}"
+    seen, check = ShellyPower.equipment_seen, ShellyMeter.equipment_check
+    first = seen(piece, settings)
+    assert first and seen(piece, settings) == first
+    plug.started += 3  # its clock and ours drift
+    assert seen(piece, settings) == first
+    plug.started = time.monotonic()  # its power went and came back
+    assert seen(piece, settings) not in (first, None, "")
+    assert check(piece, settings) == (True, f"shelly {plug.host} answers: switch:0 on")
+    assert plug.changes == []  # neither switches anything
+
+    plug.password = "another"
+    assert seen(piece, settings) == ""  # it's there: that it went can't be said
+    assert check(piece, settings)[0] is False
+
+
+def test_a_plug_that_doesnt_answer_has_gone_and_is_at_fault_itself():
+    with SimPlug() as p:
+        host = p.host
+    assert ShellyPower.equipment_seen(f"plug:{host}", {"host": host}) is None
+    assert ShellyPower.equipment_check(f"plug:{host}", {"host": host})[0] is False
+    with pytest.raises(DriverError) as e:
+        ShellyPower(host, timeout=1).on()
+    assert e.value.equipment == f"plug:{host}"
+
+
+def test_a_plug_that_lost_its_power_twice_comes_back_by_itself(tmp_path, monkeypatch):
+    """The plug itself, looked at as an agent does, and the coordinator's book of faults."""
+    from hillab.sched.equipment import EquipmentBook, lab_pieces
+    from hillab.station import equipment
+
+    if registry.lookup("power", "shelly") is None:
+        pytest.skip("the package isn't installed")
+    monkeypatch.setattr(equipment, "LOOK_S", 0.05)
+    monkeypatch.setattr(equipment, "LOOK_AGAIN_S", 0.05)
+
+    with SimPlug() as first:
+        inv = Inventory.load(_inventory(tmp_path, first.host))
+        pieces, watch = equipment.of_inventory(inv), equipment.Watch()
+        latest = lab_pieces({"bee": [p.as_json() for p in pieces]})
+        book = EquipmentBook(lambda: latest, tmp_path / "book")
+        pid = f"bee/plug:{first.host}"
+        back: list[str] = []
+
+        def until(what) -> None:
+            end = time.monotonic() + 20
+            while not what():
+                assert time.monotonic() < end, book.events(pid)
+                back.extend(book.observe(lab_pieces({"bee": watch.report(inv.stations, pieces)})))
+                time.sleep(0.05)
+
+        until(lambda: book.state(pid).seen)
+        port = first.server.server_address[1]
+    until(lambda: book.state(pid).state == "suspect")
+    with SimPlug(port=port) as again:
+        again.started = time.monotonic()
+        until(lambda: book.state(pid).seen)
+        assert back == []
+    until(lambda: book.state(pid).state == "quarantined")
+    assert book.held("bench/plug-a")
+    with SimPlug(port=port):
+        until(lambda: back)
+    assert back == [pid]
+    assert {e["code"] for e in book.events(pid) if e["kind"] == "fault"} == {"equipment_gone"}

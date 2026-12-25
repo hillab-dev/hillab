@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import contextlib
+import plistlib
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -28,6 +31,9 @@ WINDOWS_REFUSAL = (
 )
 
 
+SYSFS_USB = "/sys/bus/usb/devices"
+
+
 def uhubctl_path() -> str | None:
     """uhubctl, also where distros install it outside a normal user's PATH (Debian: /usr/sbin)."""
     if sys.platform == "win32":
@@ -40,6 +46,72 @@ def uhubctl_path() -> str | None:
 def _stamp_dir() -> Path:
     """Where ports' off times are kept (tests point it elsewhere)."""
     return Path(tempfile.gettempdir())
+
+
+MAC_USB_S = 2.0  # one reading of the Mac's USB tree serves every hub asked about at once
+_mac_lock = threading.Lock()
+_mac_last: tuple[float, dict[str, str] | None] = (0.0, None)
+
+
+def parse_ioreg(plist: bytes) -> dict[str, str]:
+    """What ``ioreg -p IOUSB -l -a`` lists: each device's location as uhubctl names it
+    (``20-1.3``: the bus, then the port at each hub on the way) with its session, a number
+    macOS gives it anew every time it enumerates."""
+    out: dict[str, str] = {}
+
+    def walk(node: dict) -> None:
+        location, session = node.get("locationID"), node.get("sessionID")
+        if isinstance(location, int) and session is not None:
+            path = f"{location & 0xFFFFFF:06x}".rstrip("0")  # one hex digit per hub
+            if path:
+                ports = ".".join(str(int(c, 16)) for c in path)
+                out[f"{(location >> 24) & 0xFF}-{ports}"] = str(session)
+        for child in node.get("IORegistryEntryChildren") or []:
+            walk(child)
+
+    tree = plistlib.loads(plist)
+    for node in tree if isinstance(tree, list) else [tree]:
+        walk(node)
+    return out
+
+
+def mac_usb() -> dict[str, str] | None:
+    """This Mac's USB devices now, None when they can't be read (which says nothing about any
+    hub)."""
+    global _mac_last
+    with _mac_lock:
+        at, last = _mac_last
+        if at and time.monotonic() - at < MAC_USB_S:
+            return last
+        try:
+            res = subprocess.run(
+                ["/usr/sbin/ioreg", "-p", "IOUSB", "-l", "-a"],
+                capture_output=True,
+                timeout=5,
+                check=True,
+            )
+            found = parse_ioreg(res.stdout)
+        except Exception:  # no ioreg, too slow, not a plist
+            found = None
+        _mac_last = (time.monotonic(), found)
+        return found
+
+
+def hub_seen(hub: str, sysfs_root: str | Path) -> str | None:
+    """The hub's address while the system lists it (it changes when the hub enumerates again: a
+    replug, a power cycle), None when it doesn't, "" where that can't be told."""
+    root = Path(sysfs_root)
+    if root.is_dir():
+        try:
+            bus = (root / hub / "busnum").read_text(encoding="utf-8").strip()
+            dev = (root / hub / "devnum").read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+        return f"{bus}-{dev}"
+    if sys.platform == "darwin" and str(sysfs_root) == SYSFS_USB:
+        listed = mac_usb()
+        return "" if listed is None else listed.get(hub)
+    return ""
 
 
 class UhubctlPower:
@@ -55,7 +127,7 @@ class UhubctlPower:
         exec_: Exec = default_exec,
         sudo: bool = False,
         off_time: float = 5.0,  # 2s left an nRF52840 DK's J-Link in the wrong mode in 4 of 8 cycles
-        sysfs_root: str | Path = "/sys/bus/usb/devices",
+        sysfs_root: str | Path = SYSFS_USB,
         # False when the console's USB-serial bridge has its own power (the FRDM-IMX93's debug
         # port): its port stays while the board is off, so it's never let go of and the boot's
         # first lines aren't missed
@@ -81,14 +153,16 @@ class UhubctlPower:
         return f"hub-port:{self.hub}#{self.port}"
 
     def _gone_hub(self) -> str | None:
-        """The topmost hub above this port that the kernel no longer lists (unplugged, or its
-        own power lost): the fault is that hub's, not the port's. None where there's no sysfs."""
-        if not self.sysfs_root.is_dir():
-            return None
+        """The topmost hub above this port that the system no longer lists (unplugged, or its
+        own power lost): the fault is that hub's, not the port's. None where that can't be told."""
         gone = None
         hub = self.hub
         while hub and "-" in hub:
-            if (self.sysfs_root / hub).exists():
+            if self.sysfs_root.is_dir():
+                listed = (self.sysfs_root / hub).exists()
+            else:
+                listed = hub_seen(hub, self.sysfs_root) is not None
+            if listed:
                 break
             gone = hub
             hub = hub.rpartition(".")[0]
@@ -259,9 +333,7 @@ class UhubctlPower:
         return True, f"uhubctl reads hub {hub}" + (f" port {port}" if port else "")
 
     @staticmethod
-    def powered(
-        settings: dict | None = None, sysfs_root: str | Path = "/sys/bus/usb/devices"
-    ) -> bool | None:
+    def powered(settings: dict | None = None, sysfs_root: str | Path = SYSFS_USB) -> bool | None:
         """Is the port switched on, read without asking the hub: the kernel's ``disable`` file,
         which ``off`` sets first (None where there's no such file). A board whose port is off
         is meant to be off USB."""
@@ -277,23 +349,16 @@ class UhubctlPower:
 
     @staticmethod
     def equipment_seen(
-        piece_id: str, settings: dict | None = None, sysfs_root: str | Path = "/sys/bus/usb/devices"
+        piece_id: str, settings: dict | None = None, sysfs_root: str | Path = SYSFS_USB
     ) -> str | None:
-        """A hub's bus address while the kernel lists it (it changes when the hub enumerates
-        again: a replug, a power cycle), None when it doesn't, "" where there's no sysfs. A hub
-        port is seen as its hub, so a port quarantined for a stuck hub comes back with it."""
+        """What the system says of a hub now (``hub_seen``), on Linux and macOS. A hub port is
+        seen as its hub, so a port quarantined for a stuck hub comes back with it."""
         kind, _, hub = piece_id.partition(":")
         if kind == "hub-port":
             hub = hub.partition("#")[0]
-        root = Path(sysfs_root)
-        if kind not in ("hub", "hub-port") or not hub or not root.is_dir():
+        if kind not in ("hub", "hub-port") or not hub:
             return ""
-        try:
-            bus = (root / hub / "busnum").read_text(encoding="utf-8").strip()
-            dev = (root / hub / "devnum").read_text(encoding="utf-8").strip()
-        except OSError:
-            return None
-        return f"{bus}-{dev}"
+        return hub_seen(hub, sysfs_root)
 
     @staticmethod
     def equipment(settings: dict | None = None) -> list[EquipmentRef]:

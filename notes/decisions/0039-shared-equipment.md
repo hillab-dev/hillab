@@ -203,3 +203,18 @@ Criterion 9's review of the docs found sixteen places where they said more than 
 all are fixed in the PR that closes M7c. Two of them are gaps in the code, filed as issues:
 equipment named only in the inventory can't be checked or come back by itself (#66), and only a
 `uhubctl` hub on Linux comes back by itself after a replug (#67).
+
+## 10. Coming back on macOS, and plugs (Dec 24 2026, #67)
+
+* **macOS.** `ioreg -p IOUSB -l -a` lists each device's location, which is uhubctl's name for it
+  (`0x14130000` is `20-1.3`), and a `sessionID` that is new every time it enumerates. On sharedmac
+  a board's bridge kept its location and got a new session over a power cycle. A hub hasn't been
+  replugged there yet. If `ioreg` can't be read, nothing is said of any hub.
+* **Shelly plugs.** Seen as when they started (now less `Sys.GetStatus`'s uptime). A plug that
+  doesn't answer names itself as the equipment at fault, so its board isn't blamed.
+* **Looks that take time run in the background** (`station/equipment.py`, `Watch`): every 15 s for
+  anything but a hub, 5 s after a miss. An agent's report is also its heartbeat, so a plug that
+  times out must not delay it. Two misses in a row mean gone, with the code `equipment_gone`.
+* **`unseen_s`.** Such a piece is missed up to half a minute after it went. The report says how
+  long before that it was last found, so a station fault in between is still forgiven. Older
+  agents and coordinators do without it.

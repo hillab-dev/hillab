@@ -62,6 +62,11 @@ Give the plug a fixed address (a DHCP reservation) and, on a shared network, a p
 | `plug_error` | `power_failed` (station) | The plug answered with an error, or its relay didn't switch |
 | `plug_auth_failed` | `plug_auth_failed` (test) | The plug wants a password, or refused the one given: the inventory's fault |
 
+A plug that doesn't answer twice in a row is charged with `equipment_gone`, and a plug that's at
+fault twice is quarantined with the boards behind it. It comes back by itself once it answers
+again (see [shared equipment](https://hillab.run/docs/concepts/#shared-equipment)). Not yet
+verified on a real plug.
+
 ## Tests
 
 From the HIL Lab repository's root, with the package installed:

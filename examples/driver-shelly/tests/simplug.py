@@ -16,11 +16,16 @@ from typing import Any
 
 class SimPlug:
     def __init__(
-        self, password: str | None = None, current_on: float = 0.042, relay_delay: float = 0.0
+        self,
+        password: str | None = None,
+        current_on: float = 0.042,
+        relay_delay: float = 0.0,
+        port: int = 0,
     ):
         self.password = password
         self.current_on = current_on
         self.output = True
+        self.started = time.monotonic() - 3600  # a power cycle sets it to now
         self.relay_delay = relay_delay  # seconds GetStatus reports the old output after a Set
         self.stale = True
         self.stale_until = 0.0
@@ -37,7 +42,7 @@ class SimPlug:
             def do_GET(self) -> None:
                 plug._handle(self)
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
 
     @property
@@ -88,6 +93,8 @@ class SimPlug:
         self.calls.append(method)
         if method == "Shelly.GetDeviceInfo":
             self._reply(req, 200, {"model": "S4PL-00116US", "gen": 4, "ver": "1.5.1"})
+        elif method == "Sys.GetStatus":
+            self._reply(req, 200, {"uptime": int(time.monotonic() - self.started)})
         elif method == "Switch.Set" and params.get("id") == 0:
             was, self.output = self.output, bool(params["on"])
             self.changes.append((time.monotonic(), self.output))

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -20,6 +22,10 @@ from hillab.station.inventory import EquipmentSpec, Inventory, Station
 log = logging.getLogger(__name__)
 
 LOCAL = "local"  # the agent name of stations served by the coordinator's own host
+HUBS = ("hub", "hub-port")  # what the system's own USB list answers for, at once
+LOOK_S = 15.0  # how often anything else is looked at (a plug asked over the network)
+LOOK_AGAIN_S = 5.0  # and sooner after a miss
+MISSES = 2  # looks in a row that must miss before such a piece has gone
 _ID = re.compile(r"^([a-z][a-z0-9-]*):(\S+)$")
 
 
@@ -218,6 +224,84 @@ def seen(stations: list[Station], pieces: list[Piece]) -> dict[str, str | None]:
                 out[p.id] = token
             break
     return out
+
+
+@dataclass
+class _Look:
+    """The latest looks at one piece that takes time to answer."""
+
+    due: float = 0.0
+    running: bool = False
+    known: bool = False  # ``token`` holds an answer
+    token: str | None = None
+    misses: int = 0
+    good_at: float = 0.0  # when the last look that found it began
+    unseen_s: float = 0.0  # how long before it was called gone it was last found
+
+
+class Watch:
+    """What's seen of a host's pieces, for its regular report: hubs are looked up on the spot,
+    and everything else in the background, so a plug that doesn't answer can't delay the report.
+    Such a piece has gone after ``MISSES`` looks in a row miss it."""
+
+    def __init__(self, clock: Any = time.monotonic):
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._looks: dict[str, _Look] = {}
+
+    def report(self, stations: list[Station], pieces: list[Piece]) -> list[dict[str, Any]]:
+        """The pieces as the coordinator is told of them, with what's seen of each now."""
+        now = seen(stations, [p for p in pieces if p.kind in HUBS])
+        slow = [p for p in pieces if p.kind not in HUBS]
+        for p in slow:
+            self._start(stations, p)
+        out = []
+        for p in pieces:
+            d = p.as_json()
+            if p.id in now:
+                d["seen"] = now[p.id]
+            elif p.kind not in HUBS:
+                with self._lock:
+                    look = self._looks.get(p.id)
+                    if look is not None and look.known:
+                        d["seen"] = look.token
+                        if look.token is None:
+                            d["unseen_s"] = look.unseen_s
+            out.append(d)
+        return out
+
+    def _start(self, stations: list[Station], piece: Piece) -> None:
+        with self._lock:
+            look = self._looks.setdefault(piece.id, _Look())
+            if look.running or self._clock() < look.due:
+                return
+            look.running = True
+        threading.Thread(
+            target=self._look, args=(stations, piece, look), name=f"look {piece.id}", daemon=True
+        ).start()
+
+    def _look(self, stations: list[Station], piece: Piece, look: _Look) -> None:
+        began = self._clock()
+        found: dict[str, str | None] = {}
+        try:
+            found = seen(stations, [piece])
+        finally:
+            with self._lock:
+                self._note(look, began, found.get(piece.id, ""))
+
+    def _note(self, look: _Look, began: float, token: str | None) -> None:
+        now = self._clock()
+        look.running, look.due = False, now + LOOK_S
+        if token == "":  # its driver can't tell: what was known stands
+            return
+        if token is not None:
+            look.known, look.token, look.misses, look.good_at = True, token, 0, began
+            return
+        look.misses += 1
+        look.due = now + LOOK_AGAIN_S
+        if look.misses >= MISSES and (not look.known or look.token is not None):
+            look.unseen_s = round(now - look.good_at, 1) if look.good_at else 0.0
+            look.known, look.token = True, None
 
 
 def one_point(stations: list[Any], pieces: list[Piece]) -> list[str]:

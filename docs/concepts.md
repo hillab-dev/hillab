@@ -159,16 +159,17 @@ against that piece, not the board:
 - A hub that drops off USB (its cable pulled, its power lost) is charged with `hub_gone`. A
   station fault behind it within 15 seconds either way, such as a flash that failed as the hub
   went, is the hub's too: it doesn't count against the board, and isn't charged a second time.
+- A network plug that stops answering is charged with `equipment_gone`, in the same way. HIL Lab
+  asks it every 15 seconds, and one missed answer isn't a fault: two in a row are.
 - While a piece is `quarantined` or `drained`, the stations behind it are on hold: they keep
   their own state and health, but get no jobs and no canaries.
 
 A piece comes back when its check passes (for a hub, `uhubctl` can read it again) and then a
 canary passes on one station per hub port behind it (stations without a canary, or busy ones,
-are skipped). A quarantined hub, or hub port, does this by itself on Linux: when the hub
-enumerates again after you replug it, HIL Lab notices and requalifies it. A drained piece, a
-piece on macOS, or one named only in the inventory needs `hil lab requalify <piece>` (or
-`undrain`). `hil lab equipment`
-shows the tree of equipment and the stations behind each piece, and `hil lab show <piece>`
+are skipped). On Linux and macOS, a quarantined hub or hub port does this by itself: when the hub
+enumerates again after you replug it, HIL Lab notices and requalifies it. So does a Shelly plug,
+on any system, once it answers again or has been power-cycled. A drained piece, or one named only
+in the inventory, needs `hil lab requalify <piece>` (or `undrain`). `hil lab equipment` shows the tree of equipment and the stations behind each piece, and `hil lab show <piece>`
 its state and history.
 
 ## Measurements and history

@@ -124,10 +124,10 @@ lists the equipment that isn't ready and the stations behind it (on hold only wh
 quarantined or drained; a `suspect` piece's stations still take jobs), and the daemon sends
 one `equipment_quarantined` message to rooms that listen for it or for `quarantined`.
 
-A quarantined hub or hub port usually comes back by itself on Linux: replug the hub (or its
-upstream cable), and once it enumerates again the daemon checks it and runs a canary on one
-station per port behind it. A hub on a Mac, or a piece you drained, needs a command. To requalify a piece by
-hand, or to take it out for maintenance:
+A quarantined hub or hub port usually comes back by itself on Linux and macOS: replug the hub (or
+its upstream cable), and once it enumerates again the daemon checks it and runs a canary on one
+station per port behind it. A Shelly plug comes back the same way once it answers again. A piece
+you drained needs a command. To requalify a piece by hand, or to take it out for maintenance:
 
 ```sh
 hil lab equipment                           # the tree, with ids
@@ -135,6 +135,8 @@ hil lab requalify bench-pi/hub:1-1.2        # its check, then a canary per port
 hil lab drain bench-pi/hub:1-1.2 --reason "rewiring"
 hil lab undrain bench-pi/hub:1-1.2
 ```
+
+Not yet verified on real hardware: a hub replugged on a Mac, and a Shelly plug that lost its power.
 
 `health.equipment_min_stations` (2) and `health.equipment_window` (`10m`) set when the same
 fault on several stations is charged to what they share; 0 stations turns that off. The report
