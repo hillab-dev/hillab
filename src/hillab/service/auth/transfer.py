@@ -235,7 +235,7 @@ def _scalar(text: str) -> str:
 
 def export_yaml(data: AccessData, config: Config) -> str:
     """Every grant, sorted, one subject to a line: the same grants give the same text."""
-    from hillab.service.audit.cli import esc
+    from hillab.util.text import esc
 
     known = places(config)
 

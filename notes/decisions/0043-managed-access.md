@@ -80,6 +80,22 @@ invitations or config.
 
 A backup can bring back access taken away since. `hil restore` says so and lists who has access.
 
+## 6a. When access ends (from the security review, 2026-12-25)
+
+- **Sessions.** `hil access restore` can't end sessions itself, so the file keeps `restored`
+  (person id -> time): a session from before then is refused as revoked.
+- **Streams.** `/events` ends when its token is revoked or expires, as it does for a person.
+- **Admissions** go with the last grant of the person's own. Otherwise someone let in by an
+  invitation keeps getting in, and sees whatever `"*"` may.
+- **Restoring a backup** drops its open invitations and lists admissions and tokens too.
+- **The last admin** is one who can log in: a grant for a login nobody has used here, or at a
+  provider that isn't configured, doesn't count.
+- **Two grants for one person** in one place can still come from `import`, `apply` or an accepted
+  invitation (a login and an id). The highest counts. Removing one answers `still`, a sentence for
+  each that stays, and the CLI prints it. The preview has `suspended`.
+- **`apply`** writes one `access.applied` event for all it gives, not one each: they're made
+  together or not at all.
+
 ## 7. Libraries and providers
 
 Our own login and role code stays: it does the OIDC checks, and Authlib or PyCasbin would still

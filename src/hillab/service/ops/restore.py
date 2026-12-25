@@ -509,14 +509,30 @@ def _restore_locked(home: Home, fileobj: IO[bytes], *, force: bool) -> Restored:
 
 
 def _who_has_access(home: Home, result: Restored) -> None:
-    """The backup's grants and suspensions are in force again, those taken away or added since
-    aside (decision 0043): whoever restores has to look."""
+    """The backup's grants, suspensions and tokens are in force again, whatever was taken away
+    since (decision 0043): whoever restores has to look. Its open invitations go: one may have been
+    used or cancelled since, and its link would work again."""
+    from hillab.api.tokens import TokenRegistry
     from hillab.service.auth.access import AccessFile
     from hillab.service.auth.access_cli import leftover, summary
 
     try:
         config = home.config()
-        result.access = summary(AccessFile.at(home).read(), config)
+        f = AccessFile.at(home)
+        if gone := len(f.read().invites):
+            with f.change(config_admins=True) as data:
+                data.invites.clear()
+            result.notes.append(
+                f"{gone} open invitation{'s' * (gone != 1)} in the backup won't work: "
+                "make new ones if they're still wanted"
+            )
+        result.access = {
+            **summary(f.read(), config),
+            "tokens": [
+                {"id": t.id, "name": t.name, "scopes": t.scopes, "expired": t.expired()}
+                for t in TokenRegistry(home.tokens).list()
+            ],
+        }
         if note := leftover(config):
             result.notes.append(note)
     except Exception as e:  # the home is restored: this only reports on it

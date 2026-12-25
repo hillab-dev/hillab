@@ -20,6 +20,7 @@ const ACTIONS = {
   "lease.granted": "Lease a station", "lease.released": "Release a station",
   "access.granted": "Give someone a role", "access.removed": "Take a role away",
   "access.suspended": "Suspend someone", "access.restored": "Lift a suspension", "access.imported": "Bring roles in from a file",
+  "access.applied": "Change roles to match a file",
   "invite.created": "Invite someone", "invite.cancelled": "Cancel an invitation", "invite.accepted": "Accept an invitation",
   "token.created": "Create a token", "token.revoked": "Revoke a token",
   "secret.set": "Set a secret", "secret.removed": "Remove a secret", "secret.delivered": "Give a job a secret",

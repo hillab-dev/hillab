@@ -349,9 +349,13 @@ def _person_may(p: Principal, action: str, project: Any, lab: Any, config: Confi
         and lab not in p.token.labs
     ):
         return False  # a lab its owner reaches through a project, but it isn't for
-    if p.token is not None and _limited(p.token) and project is not UNSET:
-        if project not in (p.token.projects or ()):
-            return False  # as for any restricted token (its labs' jobs: ``lab_jobs``)
+    if (
+        p.token is not None
+        and _limited(p.token)
+        and project is not UNSET
+        and project not in (p.token.projects or ())
+    ):
+        return False  # as for any restricted token (its labs' jobs: ``lab_jobs``)
     if "admin" in p.roles:
         return True
     need = PROJECT_LEVEL[action]

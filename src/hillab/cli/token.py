@@ -28,6 +28,7 @@ from hillab.cli import HomeOpt, JsonOpt, app
 from hillab.cli.output import emit_json
 from hillab.home import Home
 from hillab.principal import local
+from hillab.util.text import esc
 from hillab.util.timefmt import parse_duration
 
 UrlOpt = Annotated[
@@ -182,11 +183,11 @@ def list_(url: UrlOpt = None, home: HomeOpt = None, json_out: JsonOpt = False) -
         return
     for t in tokens:
         used = f"used {t.last_used_at}" if t.last_used_at else "never used"
-        by = f"; made by {t.created_by.name}" if t.created_by is not None else ""
+        by = f"; made by {esc(t.created_by.name)}" if t.created_by is not None else ""
         if t.owner is not None:
-            by = f"; {t.owner.name}'s personal token"
+            by = f"; {esc(t.owner.name)}'s personal token"
         typer.echo(
-            f"{t.id}  {t.name:<16} {','.join(t.scopes):<24} {_expiry(t):<22} {used}{by}{_limits(t)}"
+            f"{t.id}  {esc(t.name):<16} {','.join(t.scopes):<24} {_expiry(t):<22} {used}{by}{_limits(t)}"
         )
 
 
@@ -275,7 +276,7 @@ def revoke(
             for t in found:
                 used = f"used {t.last_used_at}" if t.last_used_at else "never used"
                 made = "" if token in (t.id, t.name) else "; made by a token above"
-                typer.echo(f"{t.id}  {t.name}  {used}{made}")
+                typer.echo(f"{t.id}  {esc(t.name)}  {used}{made}")
         if dry_run and found:
             return
         if len(found) > 1 and not typer.confirm(f"Revoke these {len(found)} tokens?"):
@@ -290,7 +291,7 @@ def revoke(
     typer.echo(f"revoked {token}")
     for t in gone:
         if token not in (t.id, t.name):
-            typer.echo(f"revoked {t.id} ({t.name}) too: a revoked token made it")
+            typer.echo(f"revoked {t.id} ({esc(t.name)}) too: a revoked token made it")
     if unaudited is not None:
         # said loudly, and the exit status says it too
         typer.echo(f"warning: the revocation isn't in the audit log: {unaudited}", err=True)

@@ -21,7 +21,7 @@ from typing import Any
 from hillab.remote import protocol
 from hillab.remote.workerclient import WorkerClient
 
-NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$")
+NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\Z")
 
 
 @dataclass

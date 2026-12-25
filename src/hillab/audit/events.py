@@ -28,6 +28,7 @@ KINDS: dict[str, Class] = {
     "access.suspended": "required",
     "access.restored": "required",
     "access.imported": "required",
+    "access.applied": "required",
     "invite.created": "required",
     "invite.cancelled": "required",
     "invite.accepted": "required",

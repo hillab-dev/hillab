@@ -32,8 +32,9 @@ from hillab.service.auth.access import (
     put_grant,
     same_subject,
     take_grant,
+    why_unreadable,
 )
-from hillab.service.auth.known import Known, give
+from hillab.service.auth.known import Known, give, others, works
 
 if TYPE_CHECKING:
     from hillab.api.tokens import TokenEntry
@@ -58,7 +59,7 @@ def _fail(message: str, code: int = 1) -> NoReturn:
 
 
 def _esc(text: Any) -> str:
-    from hillab.service.audit.cli import esc
+    from hillab.util.text import esc
 
     return esc(text)
 
@@ -72,7 +73,7 @@ def _open(home: Path | None) -> tuple[Home, Config, AccessFile]:
     try:
         config = h.config()
     except Exception as e:
-        _fail(f"{h.config_path}: {_why(e)}", 2)
+        _fail(f"{h.config_path}: {why_unreadable(e)}", 2)
     return h, config, AccessFile.at(h)
 
 
@@ -88,19 +89,7 @@ def _config_admins(config: Config) -> bool:
 
 
 def _unreadable(f: AccessFile, e: Exception) -> NoReturn:
-    _fail(f"{f.path} can't be read, so nothing was changed: {_why(e)}")
-
-
-def _why(e: Exception) -> str:
-    """An error without the input pydantic quotes: these files hold hashes and secrets."""
-    if not isinstance(e, ValidationError):
-        return str(e)
-    out = []
-    for x in e.errors(include_url=False, include_input=False):
-        at = ".".join(str(p) for p in x["loc"])
-        msg = x["msg"].removeprefix("Value error, ")
-        out.append(f"{at}: {msg}" if at else msg)
-    return "\n".join(out)
+    _fail(f"{f.path} can't be read, so nothing was changed: {why_unreadable(e)}")
 
 
 def _read(f: AccessFile) -> AccessData:
@@ -108,6 +97,19 @@ def _read(f: AccessFile) -> AccessData:
         return f.read()
     except (ValidationError, OSError, UnicodeDecodeError) as e:
         _unreadable(f, e)
+
+
+def _works(h: Home, config: Config) -> Callable[[AccessData, Grant], bool]:
+    """``known.works`` with this home's people, read only if there's an admin grant to judge."""
+    seen: list[People] = []
+
+    def check(data: AccessData, g: Grant) -> bool:
+        if not seen:
+            seen.append(People.of(h))
+        # without the index, who has logged in can't be told: count them all
+        return bool(seen[0].problem) or works(data, g, seen[0], config)
+
+    return check
 
 
 @contextmanager
@@ -121,7 +123,7 @@ def _change(h: Home, config: Config, f: AccessFile) -> Iterator[AccessData]:
     try:
         with (
             audit.installed(offline_audit_sink(h)),
-            f.change(config_admins=_config_admins(config)) as data,
+            f.change(config_admins=_config_admins(config), works=_works(h, config)) as data,
         ):
             yield data
     except audit.AuditUnavailable as e:
@@ -135,14 +137,15 @@ def _change(h: Home, config: Config, f: AccessFile) -> Iterator[AccessData]:
 
 
 @contextmanager
-def _trying(config: Config, f: AccessFile) -> Iterator[AccessData]:
+def _trying(h: Home, config: Config, f: AccessFile) -> Iterator[AccessData]:
     """As ``_change``, on a copy that isn't written: for a dry run."""
     data = _read(f).model_copy(deep=True)
-    had = access.has_admin(data)
+    lets_in = _works(h, config)
+    had = access.admins_there(data, lets_in)
     try:
         yield data
-        if had and not _config_admins(config):
-            access.check_admin_left(data)
+        if not _config_admins(config):
+            access.check_admin_left(had, data, lets_in)
     except AccessError as e:
         _fail(str(e))
 
@@ -346,6 +349,7 @@ def summary(data: AccessData, config: Config) -> dict[str, Any]:
             for g in sorted(data.grants, key=lambda g: (g.place, g.subject.lower()))
         ],
         "suspended": [s.model_dump() for s in data.suspended],
+        "admitted": [a.model_dump() for a in data.admitted],
     }
 
 
@@ -381,6 +385,9 @@ def summary_lines(s: dict[str, Any]) -> list[str]:
                 f"  {_who(x['person_id'], x['label'])}  by {_esc(x['by'])}, "
                 f"{x['at'][:10]}{_esc(why)}"
             )
+    if s["admitted"]:
+        out += ["", "Let in by an invitation, whatever the allow-list says:"]
+        out += [f"  {_who(x['person_id'], x['label'])}  {x['at'][:10]}" for x in s["admitted"]]
     return out
 
 
@@ -545,9 +552,13 @@ def revoke(
         for g in found:
             take_grant(data, g.id)
         now = AccessData(grants=list(data.grants))
+        left = [x for g in found for x in others(data, g, people)]
     for g in found:
         where = "" if g.role == "admin" else f" in {transfer.place_text(g.place)}"
         typer.echo(f"{_who(g.subject, g.label)} is no longer {g.role}{where}")
+    for g in {g.id: g for g in left}.values():
+        where = "" if g.role == "admin" else f" in {transfer.place_text(g.place)}"
+        typer.echo(f"They are still {g.role}{where}, through {g.id} ({_esc(g.subject)})")
     if any(g.role == "admin" for g in found):
         _left_by_admins(h, config, people, was, now)
     _taken(h, [_removed(g) for g in found])
@@ -581,7 +592,7 @@ def suspend(
     people = People.of(h)
     store = TokenRegistry(h.tokens)
     me = local()
-    with _trying(config, f) if dry_run else _change(h, config, f) as data:
+    with _trying(h, config, f) if dry_run else _change(h, config, f) as data:
         pid = _person(person, data, people, config)
         label = people.label(pid, data)
         already = data.suspension(pid)
@@ -648,7 +659,11 @@ def restore(
     person: Annotated[str, typer.Argument(help="github:id/583231, or github:alice.")],
     home: HomeOpt = None,
 ) -> None:
-    """End a suspension: the person can log in again, with the roles they have."""
+    """End a suspension: the person can log in again, with the roles they have.
+
+    The sessions they had before stay ended."""
+    from hillab.service.auth import sessions
+
     h, config, f = _open(home)
     people = People.of(h)
     with _change(h, config, f) as data:
@@ -660,6 +675,7 @@ def restore(
             s = data.suspension(_one_person(person, ids, people))
         assert s is not None
         data.suspended.remove(s)
+        data.restored[s.person_id] = sessions.now()  # their sessions from before stay ended
         _audit("access.restored", ("person", s.person_id), person=s.label)
     typer.echo(f"{_who(s.person_id, s.label)} is no longer suspended")
 
@@ -687,6 +703,21 @@ def _write(data: AccessData, diff: transfer.Diff, people: People, via: str) -> l
     return made
 
 
+def _gave(made: list[Grant], diff: transfer.Diff) -> list[dict[str, Any]]:
+    """The grants ``_write`` made, for the audit log."""
+    return [
+        {
+            "grant": g.id,
+            "who": g.subject,
+            "role": g.role,
+            "project": g.project,
+            "lab": g.lab,
+            "was": old.role if old is not None else None,
+        }
+        for g, (old, _) in zip(made, diff.gives, strict=True)
+    ]
+
+
 @access_app.command("import")
 def import_(dry_run: DryRunOpt = False, home: HomeOpt = None) -> None:
     """Copy the roles in config.yaml to the access file.
@@ -710,17 +741,7 @@ def import_(dry_run: DryRunOpt = False, home: HomeOpt = None) -> None:
             _audit(
                 "access.imported",
                 None,
-                grants=[
-                    {
-                        "grant": g.id,
-                        "who": g.subject,
-                        "role": g.role,
-                        "project": g.project,
-                        "lab": g.lab,
-                        "was": old.role if old is not None else None,
-                    }
-                    for g, (old, _) in zip(made, diff.gives, strict=True)
-                ],
+                grants=_gave(made, diff),
             )
     for old, e in diff.gives:
         was = f" (was {old.role})" if old is not None else ""
@@ -809,12 +830,14 @@ def apply(
     with _change(h, config, f) as data:
         if transfer.plan_apply(data, wanted, config) != diff:
             _fail("nothing was changed: someone else changed the grants meanwhile. Run it again")
-        had = access.has_admin(data)
+        counts = _works(h, config)
+        had = access.has_admin(data), access.has_admin(data, counts)
         made = _write(data, diff, people, "apply")
-        if had and not _config_admins(config) and not access.has_admin(data):
-            # change() checks this too, but only after the events below
+        has = access.has_admin(data), access.has_admin(data, counts)
+        if not _config_admins(config) and any(a and not b for a, b in zip(had, has, strict=True)):
+            # change() checks this too, but only after the event below
             raise AccessError("last_admin", "that would leave no admin: keep one in admins:")
-        for g, (old, _) in zip(made, diff.gives, strict=True):
-            _granted(g, [old] if old is not None else [])
+        if made:  # one event for them all: they're made together or not at all
+            _audit("access.applied", None, grants=_gave(made, diff))
     typer.echo("Done.")
     _taken(h, [_removed(g, "apply") for g in diff.remove])

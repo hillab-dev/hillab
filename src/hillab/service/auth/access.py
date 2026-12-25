@@ -12,12 +12,12 @@ caller's (``audit.emit``). This module keeps the file consistent and never locks
 from __future__ import annotations
 
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from hillab.util.fs import atomic_write_text, file_lock
 from hillab.util.ids import new_id
@@ -119,6 +119,9 @@ class AccessData(BaseModel):
     suspended: list[Suspension] = Field(default_factory=list)
     admitted: list[Admission] = Field(default_factory=list)
     invites: list[Invite] = Field(default_factory=list)
+    # person id -> when `hil access restore` lifted a suspension (seconds since the epoch): it
+    # can't end sessions itself, so those from before then don't count
+    restored: dict[str, float] = Field(default_factory=dict)
 
     def suspension(self, person_id: str) -> Suspension | None:
         return next((s for s in self.suspended if s.person_id == person_id), None)
@@ -170,42 +173,80 @@ class AccessFile:
             return AccessData()
 
     @contextmanager
-    def change(self, *, config_admins: bool) -> Iterator[AccessData]:
+    def change(
+        self, *, config_admins: bool, works: Callable[[AccessData, Grant], bool] | None = None
+    ) -> Iterator[AccessData]:
         """The data to change in place; written when the block ends, not if it raises. So emit
         a required audit event inside the block for a grant: no event, no grant.
 
         ``config_admins``: whether ``auth.admins`` in config names anyone. If not, a change that
-        takes away the last admin is refused (``last_admin``)."""
+        takes away the last admin is refused (``last_admin``). ``works``: whether an admin
+        grant can let anyone in (``known.works``); one that can't doesn't count as an admin."""
         with self._threads:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             with file_lock(self.path.with_suffix(".lock")):
                 data = self._load()
-                had = has_admin(data)
+                had = admins_there(data, works)
+                people = {g.subject for g in data.grants}
                 yield data
+                _forget_admissions(data, people)
                 AccessData.model_validate(data.model_dump())  # what's written can be read
-                if had and not config_admins:
-                    check_admin_left(data)
+                if not config_admins:
+                    check_admin_left(had, data, works)
                 atomic_write_text(self.path, data.model_dump_json(indent=2) + "\n")
                 self.path.chmod(0o600)
                 self._cache = None
 
 
-def has_admin(data: AccessData) -> bool:
+def _forget_admissions(data: AccessData, before: set[str]) -> None:
+    """Whoever just lost the last role of their own loses the way past the allow-list that came
+    with it, or they'd still get in and see what ``"*"`` may."""
+    now = {subject_key(g.subject) for g in data.grants}
+    data.admitted[:] = [
+        a
+        for a in data.admitted
+        if a.person_id not in before or {a.person_id, subject_key(a.label)} & now
+    ]
+
+
+def why_unreadable(e: Exception) -> str:
+    """An error without the input pydantic quotes: these files hold hashes and secrets."""
+    if not isinstance(e, ValidationError):
+        return str(e)
+    out = []
+    for x in e.errors(include_url=False, include_input=False):
+        at = ".".join(str(p) for p in x["loc"])
+        msg = x["msg"].removeprefix("Value error, ")
+        out.append(f"{at}: {msg}" if at else msg)
+    return "\n".join(out)
+
+
+def has_admin(data: AccessData, works: Callable[[AccessData, Grant], bool] | None = None) -> bool:
     """A person's own admin grant, not suspended. A group doesn't count: it may be empty."""
     # a grant may name them by login, a suspension always by id: its label is the login
-    out = {s.person_id for s in data.suspended} | {s.label.lower() for s in data.suspended}
+    ids = {s.person_id for s in data.suspended}
+    logins = {s.label.lower() for s in data.suspended}
     return any(
         g.role == "admin"
         and ":@" not in g.subject
-        and g.subject not in out
-        and g.subject.lower() not in out
+        # never an id against a label: some providers let people choose a login like "id/7"
+        and (g.subject not in ids if ":id/" in g.subject else g.subject.lower() not in logins)
+        and (works is None or works(data, g))
         for g in data.grants
     )
 
 
-def check_admin_left(data: AccessData) -> None:
-    """AccessError ``last_admin`` if a change leaves nobody who can manage access."""
-    if not has_admin(data):
+Works = Callable[[AccessData, Grant], bool]
+
+
+def admins_there(data: AccessData, works: Works | None) -> tuple[bool, bool]:
+    """Is there an admin, and is there one whose grant can let them in?"""
+    return has_admin(data), has_admin(data, works)
+
+
+def check_admin_left(had: tuple[bool, bool], data: AccessData, works: Works | None) -> None:
+    """Refuse a change that takes away the last admin; ``had``: ``admins_there`` before it."""
+    if any(a and not b for a, b in zip(had, admins_there(data, works), strict=True)):
         raise AccessError(
             "last_admin", "that would leave no admin: make someone else an admin first"
         )

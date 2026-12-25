@@ -88,10 +88,10 @@ def test_recording_a_use_cant_bring_back_a_revoked_token(store, monkeypatch):
     entry, secret = store.create("ci", ["read"])
     real, other = tokens_mod.file_lock, TokenRegistry(store.path)
 
-    def slow_lock(path: Path) -> Any:
+    def slow_lock(path: Path, **kw: Any) -> Any:
         monkeypatch.setattr(tokens_mod, "file_lock", real)
         assert other.revoke(entry.id)
-        return real(path)
+        return real(path, **kw)
 
     monkeypatch.setattr(tokens_mod, "file_lock", slow_lock)
     assert store.check(secret) is None
