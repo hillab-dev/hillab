@@ -203,6 +203,28 @@ def restore(
             )
         for note in result.notes:
             typer.echo(f"note: {note}")
+        _say_access(result)
         typer.echo("ok" if result.ok else "FAILED: see above")
     if not result.ok:
         raise typer.Exit(1)
+
+
+def _say_access(result: Any) -> None:
+    """Who the backup lets in: it may be from before someone's access was taken away."""
+    from hillab.service.auth.access_cli import summary_lines
+
+    if result.access_error:
+        typer.echo(f"can't tell who has access: {result.access_error}", err=True)
+        return
+    if not any(result.access.values()):
+        return
+    typer.echo(
+        f"\nThis backup can bring back access that was removed after {result.manifest.created}, "
+        "tokens included.\nCheck this list before you start the coordinator:\n"
+    )
+    for line in summary_lines(result.access):
+        typer.echo(line)
+    typer.echo(
+        "\nTo take access away: hil access revoke ID, or hil access suspend PERSON. "
+        "For tokens: hil token list\n"
+    )
