@@ -707,7 +707,7 @@
     },
     "ProviderConfig": {
       "additionalProperties": false,
-      "description": "A login provider: ``github`` (OAuth 2.0) or ``oidc`` (any OpenID Connect issuer).",
+      "description": "A login provider: ``github``, ``google``, ``entra`` (Microsoft Entra ID) or ``oidc`` (any\nother OpenID Connect issuer).",
       "properties": {
         "allow": {
           "$ref": "#/$defs/AllowConfig"
@@ -760,6 +760,8 @@
         "kind": {
           "enum": [
             "github",
+            "google",
+            "entra",
             "oidc"
           ],
           "title": "Kind",
@@ -784,6 +786,18 @@
           ],
           "default": null,
           "title": "Scopes"
+        },
+        "tenant": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tenant"
         },
         "web": {
           "anyOf": [

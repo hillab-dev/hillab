@@ -1,8 +1,8 @@
 # Logging in and roles
 
-Machines and CI talk to a coordinator with tokens. People log in instead, through GitHub or any
-OpenID Connect provider (Okta, Google, Keycloak, Authentik...), either in a browser or with
-`hil login` (`hil` is an alias for `hillab`). Logging in gives a person a session, and the roles in
+Machines and CI talk to a coordinator with tokens. People log in instead, through GitHub,
+Google, Microsoft Entra ID or any other OpenID Connect provider (Okta, Keycloak, Authentik...),
+either in a browser or with `hil login` (`hil` is an alias for `hillab`). Logging in gives a person a session, and the roles in
 the coordinator's config decide what they may do with it.
 
 Login is optional. Without `auth:` in the config, the Unix socket and tokens work as usual and
@@ -37,14 +37,14 @@ the request.
 
 Put secrets in the environment: `client_secret: env:NAME`.
 
-A provider's `kind` is `github` or `oidc`. GitLab, Google, Keycloak and most other identity
-services speak OpenID Connect, so use `oidc` for them. The two kinds differ in which allow-list
-entries they accept (see the next section).
+A provider's `kind` is `github`, `google`, `entra` or `oidc`. GitLab, Okta, Keycloak and most
+other identity services speak OpenID Connect, so use `oidc` for them. The kinds differ in which
+allow-list entries they accept (see the next section).
 
 ### The allow-list
 
 Every provider needs an allow-list. For GitHub it can list `users`, `orgs` and `teams`
-(`org/team`). For OIDC it can list `users`, `groups` and `domains`. A provider without one is a
+(`org/team`). For the other kinds it can list `users`, `groups` and `domains`. A provider without one is a
 config error, so that "log in with GitHub" can't mean "anyone with a GitHub account". The
 list is checked at login and again on every request, so removing someone from it takes effect
 at once.
@@ -53,8 +53,8 @@ An email in `allow.users` (anything with an `@`) matches only an email the provi
 verified, never a login. GitHub doesn't give a verified email, so for GitHub, `users` lists
 logins only.
 
-For an OIDC provider, `allow.users` lists verified emails or `id/<sub>` (the provider's
-immutable subject, matched exactly). A bare name there is a config error. `preferred_username`
+For the other kinds, `allow.users` lists verified emails or `id/<sub>` (the provider's
+immutable subject, matched exactly; for Entra, the person's Object ID). A bare name there is a config error. `preferred_username`
 is often something people set themselves, so anyone could claim a listed name before its owner
 first logs in. Use `groups` or `domains` to let everyone else in.
 
@@ -62,8 +62,8 @@ Names in the allow-list are pinned the same way role subjects are (see [Renames]
 The first time a user, org or team name in `allow` lets someone in, HIL Lab pins it to the
 provider's immutable id in `<home>/auth/pins.json`. If the name later arrives with a different
 id, for example because an org was renamed and someone else took its old name, it no longer lets
-anyone in, and the audit log gets `auth.pin_mismatch`. An OIDC provider's groups have no
-separate id, so they aren't pinned.
+anyone in, and the audit log gets `auth.pin_mismatch`. Google groups are pinned too. Entra's
+groups are already ids, and an `oidc` provider's have no separate id, so those aren't pinned.
 
 ### GitHub
 
@@ -72,7 +72,98 @@ Create an OAuth App (Settings, Developer settings, OAuth Apps) with the callback
 HIL Lab asks for `read:user read:org` and reads the person's id, login, organizations and
 teams. For GitHub Enterprise, set `web:` and `api:` to your server's addresses.
 
-### OpenID Connect
+### Google
+
+```yaml
+    - name: google
+      kind: google
+      client_id: 1234567890-abc.apps.googleusercontent.com
+      client_secret: env:HL_GOOGLE_SECRET
+      allow: { domains: [acme.com] }
+```
+
+1. In the Google Cloud console, create an OAuth client of type "Web application".
+2. Add `<public_url>/auth/callback/<name>` as an authorized redirect URI, for example
+   `https://ci.example.com/auth/callback/google`.
+3. Put the client id in the config and the client secret in the environment.
+
+What the allow-list matches:
+
+- `domains` is the Google Workspace domain that Google reports for the account (the `hd` claim),
+  not the part of the email after the `@`. A Google account made with an `acme.com` address
+  outside your Workspace doesn't match. `gmail.com` is a config error.
+- An email in `users` matches only a Gmail address or an account in a Workspace. Google checks any
+  other address once, when the account is made, so it may belong to someone else by now. List
+  that person as `id/<sub>`. The page that refuses them shows the id.
+
+Google doesn't send groups at login. Without more setup, login, `users` and `domains` work, and no
+group matches. To use groups:
+
+1. Enable the Cloud Identity API in the client's Google Cloud project. Google also requires that
+   your organization has Groups for Business turned on and lets people create groups.
+2. Ask for the scope that reads groups:
+
+   ```yaml
+         scopes:
+           - openid
+           - profile
+           - email
+           - https://www.googleapis.com/auth/cloud-identity.groups.readonly
+   ```
+
+3. Write a group as `<domain>/<name>`. `firmware@acme.com` is `acme.com/firmware` in
+   `allow.groups` and `google:@acme.com/firmware` as a role's subject.
+
+HIL Lab reads the groups with the person's own access, at login, and doesn't keep the access
+token. Google lists nested groups only for Workspace Enterprise Standard, Enterprise Plus and
+Enterprise for Education, and for Cloud Identity Premium. It also refuses if the person can't see
+the members of one of their groups. HIL Lab then asks for the groups the person is directly in.
+Google leaves out the ones whose members they can't see, so some may be missing.
+
+Not yet verified: login and groups with a real Google account or Workspace. This follows Google's
+documentation and is tested against a fake provider.
+
+### Microsoft Entra ID
+
+```yaml
+    - name: entra
+      kind: entra
+      tenant: aaaabbbb-0000-cccc-1111-dddd2222eeee    # Directory (tenant) ID
+      client_id: 00001111-aaaa-2222-bbbb-3333cccc4444 # Application (client) ID
+      client_secret: env:HL_ENTRA_SECRET
+      allow: { groups: [0049d944-a805-4680-9f54-3ab292090309] }
+```
+
+1. In the Entra admin center, register an application for accounts in your organization only.
+2. Add `<public_url>/auth/callback/<name>` as a redirect URI of the "Web" platform, for example
+   `https://ci.example.com/auth/callback/entra`.
+3. Create a client secret and put its value in the environment.
+4. For groups, open "Token configuration", choose "Add groups claim", and send the Group ID. In a
+   large organization, choose "Groups assigned to the application" and assign the ones you use.
+
+`tenant` must be your own tenant's id. `common`, `organizations` and `consumers` are config errors,
+because they let in accounts from outside your organization. Guests in your tenant can
+log in if the allow-list lets them.
+
+People and groups go by their Object ID, which the admin center shows. Write a person as
+`id/<object id>` in `allow.users` and `entra:id/<object id>` as a role's subject, and a group as
+`entra:@<object id>`. The Object ID stays the same if you register the application again. The
+token's `sub` doesn't, so HIL Lab doesn't use it.
+
+An email in `users`, or a `domains` entry, matches only if Entra says the address's domain is
+verified. Entra doesn't by default. Under "Token configuration", add the optional claims `email`
+and `xms_edov` to the ID token. Until then nobody gets in by email, and the page that refuses them
+says so. Microsoft advises against using email to decide who gets access, because it can change,
+so prefer groups or Object IDs.
+
+Entra leaves the groups out for someone in more than 200. HIL Lab then asks Microsoft Graph for
+them with the person's own access. This needs the delegated permission `User.Read`, which HIL Lab
+asks for by default. National clouds, such as Azure Government, aren't supported by this kind.
+
+Not yet verified: login and groups with a real Entra tenant. This follows Microsoft's
+documentation and is tested against a fake provider.
+
+### Any other OpenID Connect provider
 
 ```yaml
     - name: corp
@@ -194,15 +285,17 @@ A subject is one of:
 | `github:alice` | The login `alice` at the provider named `github` (any case) |
 | `github:@acme/fw-leads` | Members of a team (GitHub: `org/team`) |
 | `github:@acme`, `corp:@engineering` | Members of an org, or of an OIDC provider's group |
-| `github:id/583231` | The provider's immutable user id: survives a rename |
+| `google:@acme.com/firmware` | Members of the Google group `firmware@acme.com` |
+| `entra:@0049d944-...` | Members of the Entra group with that Object ID |
+| `github:id/583231` | The provider's immutable user id: survives a rename. For Entra, the Object ID |
 | `"*"` | Anyone who may log in. Viewer only |
 
 Some rules about subjects:
 
 * Email addresses are never subjects.
-* For an OpenID Connect provider, a login subject such as `corp:alice` is refused. An OIDC
+* For any provider but GitHub, a login subject such as `corp:alice` is refused. An OIDC
   login is the `preferred_username`, which many providers let people change. Use the person's
-  `sub` (`corp:id/<sub>`) or a group (`corp:@firmware`) instead.
+  `sub` (`corp:id/<sub>`; for Entra, the Object ID) or a group (`corp:@firmware`) instead.
 * A person gets the roles of every entry they match, combined. There are no deny rules.
 * Once login is configured, a person who matches nothing has no rights, not even to read. A
   one-person lab needs one line: `auth.admins: [github:me]`.
@@ -272,7 +365,9 @@ first, as does `GET /auth/people`:
   `repos[0].roles.maintainer[1]`;
 - when they first and last logged in, and how many live sessions they have;
 - whether the allow-list still lets them in. If it doesn't, their roles give them nothing;
-- any subject that names them but is [pinned](#renames) to another id, and so gives no role.
+- any subject that names them but is [pinned](#renames) to another id, and so gives no role;
+- why some or all of their groups are missing (`groups_missing`), if Google or Entra didn't give
+  them all. A role from a missing group doesn't apply. Their other roles do.
 
 It also lists the subjects in your config that match nobody who has logged in, which is how a
 misspelled login or team shows up. Like the sessions, it's for admins with a fresh login, and for

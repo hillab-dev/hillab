@@ -51,11 +51,23 @@ person_t = Table(
     Column("email", String),
     Column("email_verified", Boolean),
     Column("groups", Text),  # JSON [[name, id], ...], as a session's
+    Column("groups_missing", Text),  # why the groups are unknown or not all there, or NULL
+    Column("hosted_domain", String),  # Google Workspace's, for the allow-list
     Column("first_login_at", Float),
     Column("last_login_at", Float, index=True),
 )
 
-_FROM_SESSION = ("provider", "subject", "login", "name", "email", "email_verified", "groups")
+_FROM_SESSION = (
+    "provider",
+    "subject",
+    "login",
+    "name",
+    "email",
+    "email_verified",
+    "groups",
+    "groups_missing",
+    "hosted_domain",
+)
 
 
 def person_id(row: dict[str, Any]) -> str:
@@ -147,7 +159,9 @@ def overview(table: sessions.SessionTable, config: Config) -> dict[str, Any]:
                     provider=cfg.name,
                     subject=row["subject"],
                     pins=pins,
+                    hosted_domain=row["hosted_domain"],
                 ),
+                "groups_missing": row["groups_missing"],
                 "roles": [g.json() for g in why.grants],
                 "pinned_to_another": sorted(why.pinned_to_another),
             }
