@@ -453,6 +453,12 @@ components:
     textColor: "{colors.dark.ink}"
     typography: "{typography.body}"
     padding: 12px 16px
+  change-panel:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.none}"
+    padding: 16px
   shown-once:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
@@ -665,7 +671,7 @@ The aisle-yellow field (`header`, 56px) in both themes, with the ink wordmark at
 
 **Live** is a button, so the keyboard reaches its explanation: focus shows the tip, as pointing at it does.
 
-In-page tabs (`page-tab`) are Atkinson 700 14px in muted ink over a 2px `rule` baseline; the active tab turns ink with a 5px ink underline.
+In-page tabs (`page-tab`) are Atkinson 700 14px in muted ink over a 2px `rule` baseline; the active tab turns ink with a 5px ink underline. When they don't fit on one line they wrap: none is ever off-screen.
 
 ### Buttons
 Square, 2px ink outline, Atkinson 700 14px, 10px by 16px padding.
@@ -703,12 +709,17 @@ A 26px ink-outlined strip of a test's recent jobs, oldest first, 2px gaps. Segme
 ### Tables
 Surface, 1px `rule` row lines, 2px ink header underline, header in Atkinson 700 13px. Numbers right-aligned in mono. Hover and selected rows use `aisle-soft`.
 
-**Rows with controls** (`rows`): a table whose rows hold a select or a button, as on the Admin page. Under 760px each row stacks: its cells go one under the other, each with its column's name in label type, and rows are parted by a 2px ink rule. Controls then never sit off-screen to the right.
+**Rows with controls** (`rows`): a table whose rows hold a select or a button, as on the Admin page. Under 760px each row stacks: its cells go one under the other, each with its column's name in label type, and rows are parted by a 2px ink rule. Controls then never sit off-screen to the right. A row of tokens is shorter: what it may do and where go without their column's name, and "Last used" and "Expires" sit side by side.
+
+After an action takes a row away, focus goes to the same control in the next row (the previous one's if it was the last, the section's heading if it was the only one), and the page doesn't scroll. Choices made in other rows and not saved yet stay as they were.
+
+**Long lists**: the first 50 rows, then a secondary button ("Show 50 more") beside the count in muted small type. Search and filters look at every row, shown or not. In a confirmation, "and 25 more" is a link that opens the rest in place.
 
 ### People and access
 People's states are words, never tape: "Has access", "Waiting for access", "Suspended". Bold ink marks the ones that need a decision.
 - **Waiting for access**: the people waiting come first, in an ink-taped zone (as a lab's on the Lab page) whose legend has the count. It's the only zone on the page, and it isn't there when nobody waits.
-- **Change summary** (`change-summary`): what a change of role would do, shown in the row before it's made, in place of the control. A 2px ink-outlined box holds the question in bold, "They could then" and "They could no longer" as short lists, any higher role that a team or config keeps in force, and the buttons. The primary button names the change ("Make developer"), the secondary one keeps things as they are.
+- **Change summary** (`change-summary`): what a change of role would do, shown in the row before it's made, in place of the control. A 2px ink-outlined box holds the question in bold, "They could then" and "They could no longer" as short lists, any higher role that a team or config keeps in force, and the buttons. The primary button names the change ("Make developer"), the secondary one keeps things as they are. When the change would do nothing, because a team gives a higher role, the two swap: keeping things as they are is the primary button, and links lead to the team at its provider and to its role here.
+- **Decision panel** (`change-panel`): the change summary for a whole person, such as suspending them. Its button stays in the title row; the panel opens under the person plate, as wide as the page, so nothing is pushed aside. What happens and the reason are on one side, their tokens on the other; under 760px they stack. Focus goes to its heading, never past a choice that can't be undone.
 - **One more step for admin**: making someone an admin also asks for the word `admin` in an input. The button stays disabled until it's typed.
 - **Shown once** (`shown-once`): a new token or an invitation's link, which can't be shown again. An ink-taped zone above everything else on its page, with "Copy this token now" in its legend. It holds a sentence saying it's the only time it's shown, the value in a read-only mono input beside a primary Copy button, what it's for, and a secondary button that says it's been kept ("I've saved it"). It stays until that's pressed. If the browser refuses to copy, the value is selected and the zone says so.
 - **Expiry** is said in words. Bold ink marks what needs a new one soon ("Expires in 3 days") or has stopped ("Expired"), never red or orange.
