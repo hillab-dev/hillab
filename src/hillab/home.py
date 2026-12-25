@@ -52,7 +52,8 @@ class ForgeConfig(BaseModel):
 
 
 class RolesConfig(BaseModel):
-    """A project's roles (decision 0016, section 4.2): subjects such as ``github:alice``,
+    """Read only by ``hil access import`` (decision 0043): a project's roles are in the access
+    file now. Subjects such as ``github:alice``,
     ``github:@acme/fw-leads``, ``github:id/583231`` or ``"*"`` (viewer only). Each role includes
     the ones before it."""
 
@@ -88,7 +89,8 @@ class RepoConfig(BaseModel):
     # Poll pull/merge request heads too (refs/pull/*/head, refs/merge-requests/*/head). PRs from
     # forks are untrusted until approved (decision D17); the plan needs an ``events.pr``.
     pull_requests: bool = False
-    # Who may do what for this project (decision 0016, section 4); None: admins only
+    # who had which role here before the access file: gives nothing, and the daemon won't start
+    # while it holds anything (decision 0043, section 6)
     roles: RolesConfig | None = None
     policy: ProjectPolicy = Field(default_factory=lambda: ProjectPolicy())
     # its weight in fair share (decision 0017, section 1.3): 2 gets twice the station time of 1
@@ -304,7 +306,7 @@ class LabConfig(BaseModel):
     # its stations; "public": every project.
     projects: list[str] | Literal["public"] = "public"
     labels: dict[str, str] = Field(default_factory=dict)
-    # people with lab-admin here (decision 0016, section 4.1): subjects as in RolesConfig
+    # who had lab-admin here before the access file (as RepoConfig.roles)
     admins: list[str] = Field(default_factory=list)
     # projects that go first on this lab's stations, within a priority class (decision 0017,
     # section 1.4): each a configured repo's project the lab allows
@@ -366,7 +368,8 @@ class AuthConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     public_url: str  # https://..., where browsers reach the coordinator
-    admins: list[str] = Field(default_factory=list)  # subjects with every right
+    # subjects with every right: the first admin, and recovery (others are in the access file)
+    admins: list[str] = Field(default_factory=list)
     providers: list[ProviderConfig] = Field(default_factory=list)
     session: SessionConfig = Field(default_factory=SessionConfig)
     fresh: str = "1h"  # sensitive actions need a login at least this recent

@@ -20,7 +20,6 @@ from urllib.parse import parse_qsl, quote, urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.routing import APIRoute
-from pydantic import ValidationError
 
 from hillab import audit, policy
 from hillab.audit import AuditUnavailable, Subject
@@ -47,6 +46,13 @@ log = logging.getLogger("hillab.service.auth")
 NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache", "Referrer-Policy": "same-origin"}
 
 
+# the access file is broken (SessionTable.access): nobody's rights are guessed
+UNREADABLE = (
+    "<p>The coordinator can't read who has access, so nobody can log in until that's fixed. Tell"
+    " the person who runs it: its log says what's wrong.</p>"
+)
+
+
 class _AuthRoute(APIRoute):
     """Adds ``no-store`` and ``same-origin`` referrers to every response, errors included."""
 
@@ -57,15 +63,12 @@ class _AuthRoute(APIRoute):
             try:
                 resp = await handler(request)
             except HTTPException as e:
-                resp = JSONResponse({"error": e.detail}, status_code=e.status_code)
+                if e.status_code == 503 and "text/html" in request.headers.get("accept", ""):
+                    resp = _page("Can't log in now", UNREADABLE, 503)
+                else:
+                    resp = JSONResponse({"error": e.detail}, status_code=e.status_code)
             except AuditUnavailable as e:
                 resp = JSONResponse({"error": f"audit_unavailable: {e}"}, status_code=503)
-            except ValidationError:  # access.json; its text may be in the error, so don't say it
-                log.error("the access file (auth/access.json) can't be read")
-                resp = JSONResponse(
-                    {"error": "the access file can't be read: see the coordinator's log"},
-                    status_code=503,
-                )
             resp.headers.update(NO_STORE)
             return resp
 
@@ -466,23 +469,35 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
                 e.reason,
                 _why_failed(e.reason, at) + try_again(pending.next, invited=invited),
             )
-        if pending.invite is not None:
-            # past the allow-list, if the invitation is still good now: checked under the lock
-            try:
-                accept_invite(pending.invite, person_of(ident))
-            except InviteRefused as e:
-                return refuse(e.reason, e.body, person_of(ident), title=e.title, status=e.status)
-        elif not oidc.identity_allowed(ident, p.config, getattr(daemon, "home", None)):
+        who = person_of(ident)
+        try:
+            if pending.invite is not None:
+                # if it's still good now: it lets them past the allow-list, checked next
+                accept_invite(pending.invite, who)
+            if why := store().login_refusal(ident, p.config):
+                if why[0] == "suspended":
+                    raise suspended(who)
+                return refuse(
+                    why[0],
+                    f"<p><b>{html.escape(ident.login)}</b> may not log in here through {at}. Ask"
+                    " the person who runs the lab for an invitation link, or use another"
+                    f" account.</p><p>To use another account, log out of {at} first. Otherwise it"
+                    " may pick the same one again.</p>" + try_again(pending.next),
+                    who,
+                )
+            addr, agent = client_of(request)
+            secret, row = store().create(ident, kind="web", client_addr=addr, client_agent=agent)
+        except InviteRefused as e:
+            return refuse(e.reason, e.body, who, title=e.title, status=e.status)
+        except HTTPException as e:
+            # An invitation accepted above stays accepted: whole, recorded, and theirs to log in
+            # with later. create() refuses someone suspended in between, as it would any login.
+            if e.status_code == 403:
+                x = suspended(who)
+                return refuse(x.reason, x.body, who, title=x.title, status=x.status)
             return refuse(
-                "not_allowed",
-                f"<p><b>{html.escape(ident.login)}</b> may not log in here through {at}. Ask the"
-                " person who runs the lab for an invitation link, or use another account.</p>"
-                f"<p>To use another account, log out of {at} first. Otherwise it may pick the"
-                " same one again.</p>" + try_again(pending.next),
-                person_of(ident),
+                "access_unreadable", UNREADABLE + try_again(pending.next), who, status=503
             )
-        addr, agent = client_of(request)
-        secret, row = store().create(ident, kind="web", client_addr=addr, client_agent=agent)
         who = store().principal(row)
         audit.emit(
             "auth.login",
@@ -501,19 +516,22 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     # -------------------------------------------------------------- an invitation's page
     # The secret is after the "#", which a browser never sends: invite.js posts it. No rate
     # limit: it's 32 random bytes, so guessing is hopeless, and a wrong one costs a file read.
+    def suspended(person: Principal) -> InviteRefused:
+        return InviteRefused(
+            "suspended",
+            "This account is suspended",
+            f"<p><b>{html.escape(person.name)}</b> can't log in or accept invitations here. Ask"
+            " the person who runs the lab to restore it.</p>",
+            403,
+        )
+
     def accept_invite(sha256: str, person: Principal) -> invites.Accepted:
         try:
             return invites.accept(AccessFile.at(daemon.home), daemon.config, sha256, person)
         except AccessError as e:
             who = html.escape(person.name)
             if e.code == "suspended":
-                raise InviteRefused(
-                    "invite:suspended",
-                    "This account is suspended",
-                    f"<p><b>{who}</b> can't log in or accept invitations here. Ask the person who"
-                    " runs the lab to restore it.</p>",
-                    403,
-                ) from None
+                raise suspended(person) from None
             if e.code == "bad_account":
                 raise InviteRefused(
                     "invite:bad_account",
@@ -553,17 +571,12 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             raise InviteRefused("invite:origin", "Refused", CROSS_SITE, 403)
         sha256 = sessions_mod.sha256(form.get("secret", ""))
         try:
-            return invites.find(AccessFile.at(daemon.home).read(), sha256, daemon.config), sha256
+            return invites.find(store().access(), sha256, daemon.config), sha256
         except AccessError:
             raise bad_invite() from None
-        except (ValueError, OSError) as e:
-            log.error("the access file can't be read: %s", type(e).__name__)
+        except HTTPException:  # the access file can't be read; access() logged why
             raise InviteRefused(
-                "invite:unavailable",
-                "Can't check the invitation now",
-                "<p>Something is wrong on the coordinator. Tell the person who runs it, then open"
-                " the link again.</p>",
-                503,
+                "access_unreadable", "Can't check the invitation now", UNREADABLE, 503
             ) from None
 
     def web_session(request: Request) -> dict[str, Any] | None:
@@ -975,13 +988,17 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
     def people_list(who: Principal = manage) -> dict[str, Any]:
         """Everyone who has logged in, latest login first, and what they may do.
 
-        ``people``: each person's ``roles``, with the config entries each comes ``from``
-        (``group``: a team, org or group, known only as of ``last_login_at``); ``sessions``, how
-        many are live; ``may_log_in``, whether the provider's allow-list still lets them in (if
-        not, their roles give them nothing); ``pinned_to_another``, the config's subjects that
-        name them but are pinned to another id, and so give no role. ``unmatched``: the config's
-        subjects that match nobody who has logged in. Only looks: nothing is changed, and
-        nothing can be: roles are set in ``config.yaml``."""
+        ``people``: each person's ``state``: ``suspended`` (``suspension`` says by whom, when and
+        why), ``waiting`` (may log in, but has no role) or ``active``; their ``roles``, with what
+        each comes ``from``: a ``grant`` (its id, ``by`` whom and ``at`` when) or the ``path`` of
+        an ``auth.admins`` entry (``group``: a team, org or group, known only as of
+        ``last_login_at``); ``config_admin``, whether ``auth.admins`` names them; ``sessions``,
+        how many are live; ``may_log_in``, whether the provider's allow-list or an accepted
+        invitation still lets them in (if not, their roles give them nothing);
+        ``pinned_to_another``, subjects that name them but are pinned to another id, and so give
+        no role. Someone suspended is listed even when their login is forgotten, with null login
+        times. ``unmatched``: the subjects of grants and ``auth.admins`` that match nobody who
+        has logged in. Only looks: nothing is changed. ``/access`` changes roles."""
         require_fresh(who, "sessions.manage", daemon.config)
         return people.overview(store(), daemon.config)
 

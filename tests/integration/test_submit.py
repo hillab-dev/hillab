@@ -418,9 +418,10 @@ def test_submit_needs_a_developer_of_the_project_not_a_viewer(tmp_path):
     from datetime import UTC, datetime
     from types import SimpleNamespace
 
-    from hillab.home import AuthConfig, ProviderConfig, RolesConfig
+    from hillab.home import AuthConfig, ProviderConfig
     from hillab.principal import Principal
     from hillab.service.auth import roles
+    from tests.helpers.access import given
 
     a, b = "https://github.com/acme/a", "https://github.com/acme/b"
     cfg = Config(
@@ -437,8 +438,8 @@ def test_submit_needs_a_developer_of_the_project_not_a_viewer(tmp_path):
             ],
         ),
         repos=[
-            RepoConfig(url=a, roles=RolesConfig(developer=["github:mallory"])),
-            RepoConfig(url=b, roles=RolesConfig(viewer=["github:mallory"])),
+            RepoConfig(url=a),
+            RepoConfig(url=b),
         ],
     )
     who = roles.grants(
@@ -452,6 +453,7 @@ def test_submit_needs_a_developer_of_the_project_not_a_viewer(tmp_path):
             authenticated_at=datetime.now(UTC),
         ),
         cfg,
+        access=given({"a": {"developer": ["github:mallory"]}, "b": {"viewer": ["github:mallory"]}}),
     )
     assert set(who.roles) == {"developer:a", "viewer:b"}
 

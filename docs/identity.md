@@ -2,8 +2,8 @@
 
 Machines and CI talk to a coordinator with tokens. People log in instead, through GitHub or any
 OpenID Connect provider (Okta, Google, Keycloak, Authentik...), either in a browser or with
-`hil login` (`hil` is an alias for `hillab`). Logging in gives a person a session, and the roles in
-the coordinator's config decide what they may do with it.
+`hil login` (`hil` is an alias for `hillab`). Logging in gives a person a session, and the roles an
+admin gives them decide what they may do with it.
 
 Login is optional. Without `auth:` in the config, the Unix socket and tokens work as usual and
 there are no `/auth/` routes.
@@ -46,9 +46,10 @@ entries they accept (see the next section).
 Every provider needs an allow-list. For GitHub it can list `users`, `orgs` and `teams`
 (`org/team`). For OIDC it can list `users`, `groups` and `domains`. A provider without one is a
 config error, so that "log in with GitHub" can't mean "anyone with a GitHub account". The
-list is checked at login and again on every request, so removing someone from it takes effect
-at once. The exception is someone who accepted an [invitation](#invitations): the list no longer
-applies to them.
+list is checked at login and again on every request, so once you've removed someone from it and
+restarted the coordinator, their sessions stop working. The exception is someone who accepted an
+[invitation](#invitations): the list no longer applies to them. To shut someone out without a
+restart, [suspend them](#suspend-someone).
 
 An email in `allow.users` (anything with an `@`) matches only an email the provider says is
 verified, never a login. GitHub doesn't give a verified email, so for GitHub, `users` lists
@@ -175,16 +176,17 @@ accept with the account they're already logged in with. The page needs JavaScrip
 link stops working at once, even for someone who is logging in with it.
 
 Someone who accepted an invitation can keep logging in after you take their role away, but can't see
-or do anything without one. To keep them out, suspend them.
+or do anything without one. To keep them out, [suspend
+them](#suspend-someone).
 
 ## Roles
 
-People who log in get roles from `config.yaml`. Tokens don't have roles; they have scopes, labs
-and projects. The Unix socket is the daemon's own user and may do everything.
+People who log in get the roles an admin gives them. Tokens don't have roles; they have scopes,
+labs and projects. The Unix socket is the daemon's own user and may do everything.
 
 A project is a `repos:` entry. It has three roles, each including the one before it: `viewer`,
-`developer` and `maintainer`. A lab has one role, `lab-admin`. An admin (a person listed in
-`auth.admins`) may do everything, just like the Unix socket.
+`developer` and `maintainer`. A lab has one role, `lab-admin`. An admin may do everything, just
+like the Unix socket.
 
 | Action | viewer | developer | maintainer | lab-admin (own lab) |
 | --- | --- | --- | --- | --- |
@@ -199,30 +201,31 @@ A project is a `repos:` entry. It has three roles, each including the one before
 | See secrets' names and bindings | – | yes | yes | – |
 | Set or remove a secret | – | – | yes | – |
 | Read the audit log | – | – | its project's events | its lab's events |
-| Manage tokens and others' sessions, shut down | admins only | | | |
+| Manage people's access, tokens and others' sessions, shut down | admins only | | | |
 
 ### Giving people roles
 
-You set roles on the entry they protect:
+Name the first admin in `config.yaml`, under `auth.admins`. They can log in and give everyone else
+their roles, and can make other people admins:
 
 ```yaml
 auth:
   public_url: https://hl.example.net
   admins: [github:alice]
-  providers:
-    - { name: github, kind: github, client_id: Ov23li..., client_secret: env:HL_GITHUB_SECRET,
-        allow: { orgs: [acme] } }
-repos:
-  - url: https://github.com/acme/firmware
-    roles:
-      maintainer: [github:alice, github:@acme/fw-leads]
-      developer:  [github:@acme/firmware]
-      viewer:     ["*"]
-    policy: { approve: [maintainer], override: [maintainer, lab-admin], self_approve: false }
-labs:
-  - id: guest-bench
-    admins: [github:bob]
 ```
+
+`auth.admins` is also the way back in if every other admin is gone. You can only change it in the
+file, and the coordinator reads the file when it starts.
+
+Every other role is a grant: one subject, one role, and the project or lab it's for. The
+coordinator keeps grants in `<home>/auth/access.json`, and admins change them with the API's
+[`/access` routes](api.md#peoples-access). A new or removed grant applies from the person's next
+request. A subject has at most one role in each project, so a new one replaces the old.
+
+A coordinator set up before the access file has roles under `repos[].roles` and `labs[].admins` in
+`config.yaml`. Those no longer give anyone anything, and the coordinator refuses to start while
+they're there. Run `hil access import` to move them into the access file, then take them out of
+`config.yaml`.
 
 A subject is one of:
 
@@ -240,15 +243,16 @@ Some rules about subjects:
 * For an OpenID Connect provider, a login subject such as `corp:alice` is refused. An OIDC
   login is the `preferred_username`, which many providers let people change. Use the person's
   `sub` (`corp:id/<sub>`) or a group (`corp:@firmware`) instead.
-* A person gets the roles of every entry they match, combined. There are no deny rules.
+* A person gets the roles of every grant they match, combined. There are no deny rules.
 * Once login is configured, a person who matches nothing has no rights, not even to read. A
   one-person lab needs one line: `auth.admins: [github:me]`.
-* A repo without `roles:` is for admins only.
+* A project nobody has a role in is for admins only.
+* A grant for a project or lab that `config.yaml` no longer has gives nothing.
 
 ### Who may approve and override
 
-`policy.approve` and `policy.override` list the roles that may approve untrusted commits and
-override runs. The default for both is `[maintainer]`.
+A repo's `policy.approve` and `policy.override` in `config.yaml` list the roles that may approve
+untrusted commits and override runs. The default for both is `[maintainer]`.
 
 * `lab-admin` in an override policy means an admin of every lab where one of the run's failed or
   broken jobs ran. By overriding, they vouch that the lab was at fault.
@@ -263,19 +267,38 @@ override runs. The default for both is `[maintainer]`.
 * Approving and overriding need a login younger than `auth.fresh` (1 hour by default).
 
 Refused approvals and overrides go to the audit log too, with the reason. So does any refused
-attempt (401 or 403, for lack of a role, scope or recent login) at an action the log must
-record: a drain or undrain, revoking a session, or setting or removing a secret. Refusals are
-rate-limited per caller, so they can't fill the disk. Records keep both `by` (the name) and
-`by_id` (the stable id), so a rename can't hide who acted.
+attempt (401 or 403, for lack of a role, scope or recent login) at an action the log must record: a
+drain or undrain, revoking a session, changing someone's access, or setting or removing a secret.
+Refusals are rate-limited per caller, so they can't fill the disk. Records keep both `by` (the name)
+and `by_id` (the stable id), so a rename can't hide who acted.
 
 ### Renames
 
 The first time a login or team name matches, HIL Lab pins the name to the provider's immutable
 id in `<home>/auth/pins.json`. If the name later arrives with a different id, because someone
-took over the login or a team was deleted and created again, that entry gives no role and the
+took over the login or a team was deleted and created again, that grant gives no role and the
 audit log gets `auth.pin_mismatch`. A rename can lose someone access, but never grants it.
 
 To fix a wrong pin, remove its line from the file. An `id/` subject needs no pin.
+
+### Suspend someone
+
+Suspending a person ends their sessions and refuses their logins and requests, whatever roles they
+have. Restoring them lets them log in again with the roles they have then. The sessions they had
+before stay ended.
+
+An admin named in `auth.admins` can't be suspended: take them out of `config.yaml` and restart the
+coordinator first. If `auth.admins` is empty, the last admin can't be suspended or removed.
+
+A suspension covers logins. Tokens the person created keep working until you revoke them, and so
+does a station they hold on a lease until the lease ends.
+
+### If the audit log or the access file fails
+
+- If the audit log can't be written, nobody can be given a role or restored. Taking a role away or
+  suspending someone still works, and the answer is an error saying it isn't recorded.
+- If `access.json` can't be read, everyone who logs in is refused with a 503 until it's repaired.
+  Tokens and the Unix socket keep working. The coordinator's log says what's wrong with the file.
 
 ## Sessions
 
@@ -284,7 +307,7 @@ To fix a wrong pin, remove its line from the file. An `id/` subject needs no pin
 | Lifetime | Browser: 12 h, and 2 h without use. Command line: 12 h. Set them in `auth.session`. |
 | Storage | The coordinator keeps a hash of each session, never the session itself. |
 | Ending one | `hil logout`, `logout --all`, or an admin's `hil session revoke`. It stops working on the next request. If the audit log can't be written, the session is revoked anyway and the answer is an error saying the revocation isn't recorded. |
-| Fresh login | Approving, overriding, secrets, tokens, sessions and the audit log need a login younger than `auth.fresh` (1 h). Otherwise: 401 "log in again". |
+| Fresh login | Approving, overriding, secrets, tokens, sessions, people's access and the audit log need a login younger than `auth.fresh` (1 h). Otherwise: 401 "log in again". |
 | Browser | A `__Host-hl_session` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). Writes from a page need the `X-Hillab-CSRF` header (from `GET /auth/session`) and an `Origin` equal to `public_url`. |
 
 Admins can see and end everyone's sessions, on the dashboard's [Admin page](dashboard.md#admin) or
@@ -305,16 +328,16 @@ The coordinator remembers each person who logs in, so an admin can see who has a
 after their session ends. The dashboard's [Admin page](dashboard.md#admin) lists them, latest login
 first, as does `GET /auth/people`:
 
-- their roles, each with the config entries it comes from, such as
-  `repos[0].roles.maintainer[1]`;
+- whether they're active, suspended, or waiting for a role;
+- their roles, each with what it comes from: a grant, with who made it and when, or an entry in
+  `auth.admins`;
 - when they first and last logged in, and how many live sessions they have;
-- whether the allow-list still lets them in. If it doesn't, their roles give them nothing;
+- whether they may still log in. If the allow-list doesn't let them, their roles give them nothing;
 - any subject that names them but is [pinned](#renames) to another id, and so gives no role.
 
-It also lists the subjects in your config that match nobody who has logged in, which is how a
-misspelled login or team shows up. Like the sessions, it's for admins with a fresh login, and for
-tokens with the `admin` scope. Looking changes nothing. To change what someone may do, edit
-`config.yaml`.
+It also lists the subjects of grants and `auth.admins` that match nobody who has logged in, which is
+how a misspelled login or team shows up. Like the sessions, it's for admins with a fresh login, and
+for tokens with the `admin` scope. Looking changes nothing.
 
 HIL Lab learns a person's teams, orgs and groups only when they log in. A role that comes from
 one is shown as of their last login.
@@ -322,7 +345,8 @@ one is shown as of their last login.
 For each person the coordinator keeps the login, name, email, groups and the two login times. It
 uses the email only to check the allow-list, and the list has no email field. An OIDC provider that
 sends no `preferred_username` can still make a verified email someone's login, and the login is
-shown. A person is deleted 400 days after their last login (`auth.people_keep_days`).
+shown. A person is deleted 400 days after their last login (`auth.people_keep_days`). Their grants
+stay, and someone suspended stays on the list.
 
 ## Config checks
 
@@ -338,5 +362,11 @@ HIL Lab refuses a config that has any of these:
 
 Each error names its place, such as `repos[2].roles.maintainer[1]`.
 
-HIL Lab warns, without refusing, about an empty `auth.admins` and about a `lab-admin` policy
-that no lab with admins can satisfy.
+A new grant is checked the same way: its subject, its provider, and that its project or lab is in
+`config.yaml`.
+
+The coordinator also refuses to start while `repos[].roles` or `labs[].admins` name anyone. Other
+commands still load such a config.
+
+When it starts, the coordinator warns if nobody is an admin, and about a `lab-admin` policy that no
+lab with a lab-admin can satisfy.

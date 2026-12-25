@@ -30,6 +30,7 @@ from hillab.service.auth.access import (
     Grant,
     Invite,
     put_grant,
+    same_subject,
 )
 
 if TYPE_CHECKING:
@@ -105,8 +106,8 @@ def create(
     if role == "lab-admin" and (lab is None or project is not None):
         raise AccessError("bad_place", "lab-admin is a role in a lab: name the lab, no project")
     if not place_known(config, project, lab):
-        where = f"project {project!r}" if project is not None else f"lab {lab!r}"
-        raise AccessError("unknown_place", f"config.yaml has no {where}")
+        kind, name = ("project", project) if project is not None else ("lab", lab)
+        raise AccessError(f"unknown_{kind}", f"config.yaml has no {kind} {name!r}")
     secret = INVITE_PREFIX + secrets.token_urlsafe(32)
     t = sessions_mod.now()
     invite = Invite(
@@ -213,10 +214,9 @@ def accept(file: AccessFile, config: Config, sha256: str, person: Principal) -> 
         invite = find(data, sha256, config)
         if data.suspension(person.id) is not None:
             raise AccessError("suspended", f"{person.name} is suspended")
-        try:
-            roles.parse_subject(person.id)
-        except ValueError as e:  # an id no role could match: don't use the invitation up on it
-            raise AccessError("bad_account", f"{person.name} can't be given a role: {e}") from None
+        # an id no role could match: don't use the invitation up on it
+        if why := roles.subject_problem(person.id, config, star_ok=False):
+            raise AccessError("bad_account", f"{person.name} can't be given a role: {why}")
         new = Grant(
             subject=person.id,
             label=person.name,
@@ -233,7 +233,7 @@ def accept(file: AccessFile, config: Config, sha256: str, person: Principal) -> 
             (
                 g
                 for g in data.grants
-                if g.subject.lower() == new.subject.lower() and g.place == new.place
+                if same_subject(g.subject, new.subject) and g.place == new.place
             ),
             None,
         )

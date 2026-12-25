@@ -174,13 +174,20 @@ file's hash before anything moves into place. See [storage and backups](storage.
 ## People, sessions and the audit log
 
 People log in through GitHub or an OIDC provider, but only if `auth:` is configured and only if
-they're on the provider's allow-list or accepted an [invitation](identity.md#invitations). A
-person who logs in has no rights, not even to read,
-until a role in `config.yaml` gives them some. Approving, overriding, secrets, sessions, tokens
+they're on the provider's allow-list or accepted an [invitation](identity.md#invitations). A person
+who logs in has no rights, not even to read, until an admin gives them a role or they accept an
+invitation, which comes with one. Approving, overriding, secrets, sessions, tokens, people's access
 and the audit log need a login from the last hour (`auth.fresh`). See
 [Logging in and roles](identity.md).
 
 Sessions are stored hashed and stop working on the next request after they're revoked.
+
+Roles, suspensions and invitations are in `<home>/auth/access.json` (mode 0600). Whoever can write
+that file can make themselves an admin, as with `config.yaml`. A changed role applies on the next
+request, and suspending someone ends their sessions and refuses their logins. Nobody is given a role
+unless the audit log records it. Taking access away goes ahead even if it can't be recorded. If the
+file can't be read, people are refused rather than let in on a guess; tokens and the Unix socket
+keep working.
 
 The coordinator's database also keeps each person's login, name, email and groups, until 400 days
 after their last login (`auth.people_keep_days`). Only admins can list them. See

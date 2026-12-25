@@ -123,11 +123,6 @@ def test_an_invitation_lets_in_someone_the_allow_list_doesnt(world):
     assert events[0]["actor"]["id"] == "corp:id/77" and events[0]["project"] == "fw"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="until SessionTable honours `admitted` and roles come from the access file (#175, "
-    "core): remove this mark when the streams are merged",
-)
 def test_the_invited_person_has_the_role_on_their_next_request(world):
     world.idp.user = BOB
     b = browser(world.d)
@@ -444,6 +439,34 @@ def test_nobody_gets_in_unrecorded(world):
     nothing_happened(world)
 
 
+def test_suspended_between_accepting_and_the_session(world, monkeypatch):
+    """The invitation was accepted, whole and on record; the suspension is what counts now."""
+    world.idp.user = BOB
+    b = browser(world.d)
+    url = start(b, invite(world))
+    create = world.d.sessions.create
+
+    def late(ident, **kw):
+        with world.file.change(config_admins=True) as d:
+            d.suspended.append(
+                Suspension(person_id="corp:id/77", label="corp:bob", by="root", by_id="local:root")
+            )
+        return create(ident, **kw)
+
+    monkeypatch.setattr(world.d.sessions, "create", late)
+    r = finish(b, world.idp, url)
+    assert r.status_code == 403 and "<b>corp:bob</b> can't log in" in r.text
+    assert COOKIE not in r.headers["set-cookie"] and world.d.sessions.list() == []
+    data = world.file.read()
+    assert data.invites == [] and len(data.grants) == len(data.admitted) == 1
+    monkeypatch.undo()
+    with world.file.change(config_admins=True) as d:
+        d.suspended.clear()
+    again = browser(world.d)  # restored: what they accepted is theirs
+    assert web_login(again, world.idp).status_code == 302
+    assert me(again).json()["roles"] == ["developer:fw"]
+
+
 def test_an_access_file_that_cant_be_read_lets_nobody_in(world):
     world.idp.user = BOB
     b = browser(world.d)
@@ -453,6 +476,10 @@ def test_an_access_file_that_cant_be_read_lets_nobody_in(world):
     assert finish(b, world.idp, url).status_code == 503
     r = post(b, "/auth/invite", secret=secret)
     assert r.status_code == 503 and "schema_version" not in r.text
+    # nor does a browser get JSON for it, on the other login pages
+    r = b.get("/auth/login", params={"provider": "corp"})
+    r = finish(b, world.idp, r.headers["location"])
+    assert r.status_code == 503 and "nobody can log in" in r.text
 
 
 # ------------------------------------------------------------------ the pages
@@ -529,13 +556,13 @@ def test_an_admin_makes_lists_and_cancels(world, admin):
         ({"role": "viewer", "lab": "bench"}, "bad_place"),
         ({"role": "lab-admin", "project": "fw"}, "bad_place"),
         ({"role": "lab-admin", "lab": "bench", "project": "fw"}, "bad_place"),
-        ({"role": "viewer", "project": "nope"}, "unknown_place"),
-        ({"role": "lab-admin", "lab": "nope"}, "unknown_place"),
+        ({"role": "viewer", "project": "nope"}, "unknown_project"),
+        ({"role": "lab-admin", "lab": "nope"}, "unknown_lab"),
     ],
 )
 def test_invitations_that_cant_be_made(world, admin, body, code):
     r = admin.post("/access/invites", json=body)
-    assert r.status_code == 400 and r.json()["code"] == code and r.json()["error"]
+    assert r.status_code == 422 and r.json()["code"] == code and r.json()["error"]
     assert world.file.read().invites == []
 
 

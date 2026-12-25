@@ -1,98 +1,69 @@
 """``/access/invites``: an admin makes, lists and cancels invitations (decision 0043, section 4).
 
-The invited person's pages are login pages: ``routes.py``. Every answer is ``no-store``: one
-holds the link.
+The invited person's pages are login pages: ``routes.py``. Errors are ``/access``'s own.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from hillab.principal import Principal
 from hillab.service.auth import invites
-from hillab.service.auth.access import AccessError, AccessFile
+from hillab.service.auth.access import AccessFile, Role
+from hillab.service.auth.access_routes import _AccessRoute, _unrecorded
 
-STATUS = {"no_invite": 404}  # an AccessError's code; 400 for the rest
 
-
-class InviteRequest(BaseModel):
-    """``project`` for viewer, developer and maintainer; ``lab`` for lab-admin."""
+class InviteIn(BaseModel):
+    """A role for whoever accepts: ``project`` with viewer, developer and maintainer, ``lab``
+    with lab-admin. ``note``, for admins only: who it's for."""
 
     model_config = ConfigDict(extra="forbid")
-    role: Literal["viewer", "developer", "maintainer", "lab-admin", "admin"]  # admin: refused
+    role: Role  # admin is refused, with a reason
     project: str | None = None
     lab: str | None = None
-    note: str | None = Field(default=None, max_length=invites.NOTE_MAX)
+    note: str | None = Field(None, max_length=invites.NOTE_MAX)
 
 
-def router(daemon: Any, need: Callable[..., Callable[..., Any]]) -> APIRouter:
-    from hillab.service.auth.routes import _AuthRoute
-
+def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -> APIRouter:
     config = getattr(daemon, "config", None)
-    if config is None or config.auth is None:
-        return APIRouter()
-    r = APIRouter(route_class=_AuthRoute)
+    if config is not None and config.auth is None:
+        return APIRouter()  # nobody logs in here
+    r = APIRouter(route_class=_AccessRoute)
     manage = Depends(need("access.manage"))
-    may_create = Depends(need("access.manage", refused="invite.created"))
-    may_cancel = Depends(need("access.manage", refused="invite.cancelled"))
+    creating = Depends(need("access.manage", refused="invite.created"))
+    cancelling = Depends(need("access.manage", refused="invite.cancelled"))
 
     def file() -> AccessFile:
         return AccessFile.at(daemon.home)
-
-    def refused(e: AccessError) -> JSONResponse:
-        return JSONResponse({"error": str(e), "code": e.code}, STATUS.get(e.code, 400))
 
     @r.get("/access/invites")
     def invites_list(who: Principal = manage) -> list[dict[str, Any]]:
         """The open invitations, newest first: never their links, which are shown only once."""
         return [invites.invite_json(i) for i in invites.open_invites(file(), daemon.config)]
 
-    @r.post("/access/invites", status_code=201, response_model=None)
-    def invites_create(
-        body: InviteRequest,
-        who: Principal = may_create,
-    ) -> Any:
+    @r.post("/access/invites", status_code=201)
+    def invites_create(body: InviteIn, who: Principal = creating) -> dict[str, Any]:
         """Make a link that gives one role to whoever accepts it first, within 7 days, even if
         the provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.
-        ``note`` is for admins: who it's for."""
+        If the audit log can't record it, none is made (503)."""
         auth = daemon.config.auth
         if auth is None:
             raise HTTPException(404, "login isn't configured")
-        try:
-            made, secret = invites.create(
-                file(),
-                daemon.config,
-                who,
-                role=body.role,
-                project=body.project,
-                lab=body.lab,
-                note=body.note,
-            )
-        except AccessError as e:
-            return refused(e)
+        made, secret = invites.create(file(), daemon.config, who, **body.model_dump())
         return {**invites.invite_json(made), "url": invites.link(auth.public_url, secret)}
 
-    @r.delete("/access/invites/{invite_id}", response_model=None)
-    def invites_cancel(
-        invite_id: str,
-        who: Principal = may_cancel,
-    ) -> Any:
+    @r.delete("/access/invites/{invite_id}")
+    def invites_cancel(invite_id: str, who: Principal = cancelling) -> Any:
         """Cancel an invitation: its link stops working at once, also for someone who is
-        logging in with it now."""
-        try:
-            unrecorded = invites.cancel(file(), daemon.config, who, invite_id)
-        except AccessError as e:
-            return refused(e)
+        logging in with it now. One the audit log can't record is still cancelled: 503
+        ``not_recorded``."""
+        unrecorded = invites.cancel(file(), daemon.config, who, invite_id)
         if unrecorded is not None:
-            from hillab.service.auth.routes import _unrecorded
-
-            what = f"invitation {invite_id}"
-            return JSONResponse({"error": _unrecorded(what, unrecorded)}, 503)
+            return _unrecorded(f"invitation {invite_id} is cancelled", unrecorded)
         return {"ok": True}
 
     return r

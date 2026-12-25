@@ -1,5 +1,5 @@
-"""Login and people as a plug-in (decision 0020): OIDC providers, sessions, the roles config
-gives people, ``/auth/*`` and ``hillab login``. Active with ``auth:`` in ``config.yaml``.
+"""Login and people as a plug-in (decision 0020): OIDC providers, sessions, people's roles and
+their management, ``/auth/*``, ``/access`` and ``hillab login``. Active with ``auth:`` in ``config.yaml``.
 What a principal may do is core's (``hillab.policy``)."""
 
 from __future__ import annotations
@@ -14,9 +14,27 @@ class AuthPlugin:
         return config.auth is not None
 
     def daemon_init(self, daemon: Any) -> None:
+        from hillab.plugins import StartRefused
+        from hillab.service.auth import roles
         from hillab.service.auth.sessions import SessionTable
 
+        if why := roles.start_refusal(daemon.config):
+            raise StartRefused(why)
         daemon.sessions = SessionTable(daemon)
+
+    def start(self, daemon: Any) -> None:
+        import logging
+
+        from fastapi import HTTPException
+
+        from hillab.service.auth import roles
+
+        try:
+            access = daemon.sessions.access()
+        except HTTPException:
+            return  # logged there; people are refused until it's fixed, everything else works
+        for w in roles.access_warnings(daemon.config, access):
+            logging.getLogger("hillab.roles").warning("%s", w)
 
     def identify(self, daemon: Any, request: Any, bearer: str, caller: list[Any]) -> Any:
         """A session, by ``Authorization: Bearer hlsess_...`` or the browser's cookie (with
@@ -71,10 +89,13 @@ class AuthPlugin:
         return credentials.load(url)
 
     def routers(self, daemon: Any, need: Any, *, tcp: bool) -> list[Any]:
-        from hillab.service.auth import invite_routes
-        from hillab.service.auth.routes import router
+        from hillab.service.auth import access_routes, invite_routes, routes
 
-        return [router(daemon, need, tcp=tcp), invite_routes.router(daemon, need)]
+        return [
+            routes.router(daemon, need, tcp=tcp),
+            access_routes.router(daemon, need, tcp=tcp),
+            invite_routes.router(daemon, need, tcp=tcp),
+        ]
 
     def commands(self, app: Any) -> None:
         from hillab.service.auth.cli import login, logout, session_app, whoami

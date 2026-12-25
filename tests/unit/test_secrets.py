@@ -442,10 +442,10 @@ def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
         Config,
         ProviderConfig,
         RepoConfig,
-        RolesConfig,
     )
     from hillab.principal import Principal
     from hillab.service.auth import roles
+    from tests.helpers.access import given
 
     cfg = Config(
         api=ApiConfig(listen="127.0.0.1:8780"),
@@ -458,12 +458,8 @@ def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
             ],
         ),
         repos=[
-            RepoConfig(
-                url="https://github.com/acme/fw", roles=RolesConfig(maintainer=["github:max"])
-            ),
-            RepoConfig(
-                url="https://github.com/acme/docs", roles=RolesConfig(viewer=["github:max"])
-            ),
+            RepoConfig(url="https://github.com/acme/fw"),
+            RepoConfig(url="https://github.com/acme/docs"),
         ],
     )
     p = roles.grants(
@@ -478,6 +474,7 @@ def test_a_person_manages_only_the_secrets_of_projects_they_maintain(tmp_path):
         ),
         cfg,
         home=tmp_path,
+        access=given({"fw": {"maintainer": ["github:max"]}, "docs": {"viewer": ["github:max"]}}),
     )
     assert policy.may(p, "secrets.manage", project="fw", config=cfg)
     assert not policy.may(p, "secrets.manage", project="docs", config=cfg)
@@ -507,10 +504,11 @@ def test_a_refused_secret_set_or_remove_is_audited_as_refused(tmp_path):
 
     from fastapi import FastAPI
 
-    from hillab.home import ApiConfig, AuthConfig, ProviderConfig, RolesConfig
+    from hillab.home import ApiConfig, AuthConfig, ProviderConfig
     from hillab.principal import Principal
     from hillab.service.auth import roles
     from hillab.service.secrets import routes as secrets_routes
+    from tests.helpers.access import given
 
     cfg = Config(
         api=ApiConfig(listen="127.0.0.1:8780"),
@@ -523,12 +521,8 @@ def test_a_refused_secret_set_or_remove_is_audited_as_refused(tmp_path):
             ],
         ),
         repos=[
-            RepoConfig(
-                url="https://github.com/acme/fw", roles=RolesConfig(maintainer=["github:max"])
-            ),
-            RepoConfig(
-                url="https://github.com/acme/docs", roles=RolesConfig(viewer=["github:max"])
-            ),
+            RepoConfig(url="https://github.com/acme/fw"),
+            RepoConfig(url="https://github.com/acme/docs"),
         ],
     )
     h = Home(tmp_path / "h").ensure()
@@ -544,6 +538,7 @@ def test_a_refused_secret_set_or_remove_is_audited_as_refused(tmp_path):
         ),
         cfg,
         home=tmp_path,
+        access=given({"fw": {"maintainer": ["github:max"]}, "docs": {"viewer": ["github:max"]}}),
     )
     app = FastAPI()
     app.include_router(

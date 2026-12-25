@@ -185,7 +185,7 @@ def reads_everything(p: Principal) -> bool:
 
 # ------------------------------------------------------------------ people's roles
 def is_admin(p: Principal | Actor) -> bool:
-    """The Unix socket, or a person in ``auth.admins``."""
+    """The Unix socket, or a person who is an admin."""
     if isinstance(p, Actor):
         return False
     return p.local or (p.kind == "person" and "admin" in p.roles)
@@ -437,6 +437,17 @@ def approve_labs(config: Config, project: str | None, known: Iterable[str] = ())
     return {lab for lab in ids if config.lab_allows(lab, project)}
 
 
+def by_policy(
+    p: Principal, allowed: Iterable[str], project: str | None, labs: Callable[[], set[str | None]]
+) -> bool:
+    """Does a person have one of the roles in a project's ``policy.approve`` or
+    ``policy.override``? ``labs``: every lab a lab-admin must be admin of."""
+    allowed = list(allowed)
+    if "maintainer" in allowed and project_level(p, project) >= 3:
+        return True
+    return "lab-admin" in allowed and lab_admin_of_all(p, labs())
+
+
 def check_approve(
     p: Principal | Actor,
     run: RunRecord,
@@ -471,10 +482,7 @@ def check_approve(
     _fresh(p, "approve", config)
     if is_admin(p):
         return
-    ok = "maintainer" in pol.approve and project_level(p, project) >= 3
-    if not ok and "lab-admin" in pol.approve:
-        ok = lab_admin_of_all(p, set(approve_labs(config, project, known_labs)))
-    if not ok:
+    if not by_policy(p, pol.approve, project, lambda: {*approve_labs(config, project, known_labs)}):
         who = " or ".join(
             "a maintainer" if r == "maintainer" else "admin of every lab that allows it"
             for r in pol.approve
@@ -540,10 +548,7 @@ def check_override(
     if is_admin(p):
         return
     pol = project_policy(config, run.repo)
-    ok = "maintainer" in pol.override and project_level(p, project) >= 3
-    if not ok and "lab-admin" in pol.override:
-        ok = lab_admin_of_all(p, override_labs(run, tree, lab_of))
-    if not ok:
+    if not by_policy(p, pol.override, project, lambda: override_labs(run, tree, lab_of)):
         who = " or ".join(
             "a maintainer" if r == "maintainer" else "admin of every lab its failed jobs ran in"
             for r in pol.override

@@ -502,8 +502,12 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             differ = ev.Differ()
             seq = 0
             quiet = 0.0
+            still = getattr(daemon.sessions, "still", None) if token.kind == "person" else None
             yield "retry: 3000\n\n"
             while not daemon.stop_event.is_set() and not await request.is_disconnected():
+                # a person suspended, logged out or given other roles: reconnecting decides
+                if still is not None and not await asyncio.to_thread(still, token):
+                    return
                 changes = differ.changes(await asyncio.to_thread(snapshot), time.monotonic())
                 for kind, data in changes:
                     seq += 1
