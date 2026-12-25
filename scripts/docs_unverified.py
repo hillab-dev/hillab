@@ -295,7 +295,19 @@ def _entry(s: Statement, url: str, *, page: bool) -> str:
     return f"- {place}{section}: {s.text}"
 
 
-def report(now: list[Statement], before: list[Statement] | None, url: str = "") -> str:
+def without_mentions(text: str) -> str:
+    """Text that notifies nobody when it's posted: a zero-width space after each @ outside code."""
+    parts = re.split(r"(`[^`]*`)", text)
+    return "".join(p if p.startswith("`") else p.replace("@", "@\u200b") for p in parts)
+
+
+def report(
+    now: list[Statement],
+    before: list[Statement] | None,
+    url: str = "",
+    *,
+    changes_only: bool = False,
+) -> str:
     by_page: dict[str, list[Statement]] = {}
     for s in now:
         by_page.setdefault(s.page, []).append(s)
@@ -315,6 +327,8 @@ def report(now: list[Statement], before: list[Statement] | None, url: str = "") 
             # Lines are the old version's, so these aren't linked.
             out += [f"## Removed or reworded ({len(gone)})", ""]
             out += [*(_entry(s, "", page=True) for s in gone), ""]
+    if changes_only:
+        return "\n".join(out)
     out += ["## All of them", ""]
     for page, statements in by_page.items():
         out += ["<details>", f"<summary>{page} ({len(statements)})</summary>", ""]
@@ -339,7 +353,14 @@ def main() -> None:
     parser.add_argument(
         "--annotate", action="store_true", help="print GitHub annotations for new statements"
     )
+    parser.add_argument(
+        "--changes-only",
+        action="store_true",
+        help="leave out the full list, and @mentions (for a comment); needs --base",
+    )
     args = parser.parse_args()
+    if args.changes_only and not args.base:
+        parser.error("--changes-only needs --base")
 
     now = collect()
     before = None
@@ -353,7 +374,9 @@ def main() -> None:
     if "GITHUB_REPOSITORY" in env and "GITHUB_SHA" in env:
         server = env.get("GITHUB_SERVER_URL", "https://github.com")
         url = f"{server}/{env['GITHUB_REPOSITORY']}/blob/{env['GITHUB_SHA']}"
-    text = report(now, before, url)
+    text = report(now, before, url, changes_only=args.changes_only)
+    if args.changes_only:
+        text = without_mentions(text)
     if args.output:
         with args.output.open("a", encoding="utf-8") as f:
             f.write(text)

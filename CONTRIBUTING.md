@@ -98,8 +98,8 @@ and what's missing. To list these statements, and what your branch changes about
 python scripts/docs_unverified.py --base origin/main
 ```
 
-The `docs` workflow puts the same report in its summary on every change to the docs. It never
-fails the check. If it lists a sentence that isn't about verification, add that to `IGNORED` in
+The `docs` workflow puts the same report in its summary on every change to the docs, and comments
+on a pull request that adds or removes any. It never fails the check. If it lists a sentence that isn't about verification, add that to `IGNORED` in
 the script.
 
 ## Design

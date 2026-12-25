@@ -109,6 +109,14 @@ def test_moving_or_rewrapping_a_statement_is_no_change():
     assert "## Removed or reworded (1)" in text
 
 
+def test_a_comment_has_the_changes_only_and_mentions_nobody():
+    now = du.matches("docs/page.md", "Untested by @someone with `a@b`.")
+    text = du.without_mentions(du.report(now, [], changes_only=True))
+    assert "## New or reworded (1)" in text
+    assert "## All of them" not in text
+    assert "@\u200bsomeone with `a@b`" in text
+
+
 def test_an_annotation_stays_one_command():
     s = du.Statement("docs/a,b.md", 3, "", "100% untested")
     assert du.annotation(s) == (

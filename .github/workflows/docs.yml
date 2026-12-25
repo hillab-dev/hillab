@@ -6,7 +6,8 @@ name: docs
 # reaches the site. Both only when something the site is built from changed.
 #
 # Each run's summary also reports what the docs say hasn't been verified, and which of those
-# statements the change adds or removes (scripts/docs_unverified.py). It never blocks anything.
+# statements the change adds or removes (scripts/docs_unverified.py). A pull request that adds or
+# removes some gets that part as a comment too. It never blocks anything.
 on:
   push:
     branches: [main]
@@ -56,6 +57,9 @@ jobs:
     name: unverified statements (report only)
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write  # the comment
     steps:
       - uses: actions/checkout@v4
         with:
@@ -72,6 +76,31 @@ jobs:
             args+=(--base "$BASE")
           fi
           python3 scripts/docs_unverified.py "${args[@]}"
+      - name: comment on the pull request
+        # One comment, updated by later pushes. Pull requests from forks and Dependabot get a
+        # read-only token, so they have the summary only.
+        if: >-
+          github.event_name == 'pull_request' && github.actor != 'dependabot[bot]' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- docs-unverified -->'
+          body="$RUNNER_TEMP/comment.md"
+          echo "$marker" > "$body"
+          python3 scripts/docs_unverified.py --base 'HEAD^1' --changes-only --output "$body"
+          printf '\n[Full report: every unverified statement in the docs](%s)\n' "$RUN" >> "$body"
+          comments="repos/$GITHUB_REPOSITORY/issues/$PR/comments"
+          id=$(gh api --paginate "$comments" --jq ".[] | select(.user.login ==
+            \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | sed -n 1p)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F "body=@$body" --silent
+          elif grep -q '^## ' "$body"; then  # something was added or removed
+            gh api "$comments" -F "body=@$body" --silent
+          fi
 
   deploy:
     if: github.event_name != 'pull_request'
