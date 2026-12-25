@@ -2,7 +2,7 @@
 
 A ``Principal`` is the Unix socket's user (``local``: may do anything, as before), a token
 (``token``: its scopes, labs and projects, exactly as before) or a person who logged in
-(``person``: roles from config). Every policy check and every audit event takes one.
+(``person``: roles from the access file). Every policy check and every audit event takes one.
 """
 
 from __future__ import annotations

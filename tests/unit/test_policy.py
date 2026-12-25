@@ -18,12 +18,13 @@ from hillab.home import (
     ProjectPolicy,
     ProviderConfig,
     RepoConfig,
-    RolesConfig,
 )
 from hillab.principal import Principal, forge_actor, from_token, local
 from hillab.records.models import DiagnosisRecord, JobSummary, RunRecord, TestRecord
 from hillab.records.writer import ResultsTree
 from hillab.service.auth import roles
+from hillab.service.auth.access import AccessData
+from tests.helpers.access import given
 
 FW = "https://github.com/acme/fw"
 OTHER = "https://github.com/acme/other"
@@ -48,27 +49,33 @@ def config(fw_policy: ProjectPolicy | None = None, **kw) -> Config:
         "repos": [
             RepoConfig(
                 url=FW,
-                roles=RolesConfig(
-                    viewer=["github:vic"], developer=["github:dev"], maintainer=["github:max"]
-                ),
                 policy=fw_policy or ProjectPolicy(),
             ),
-            RepoConfig(
-                url=OTHER,
-                roles=RolesConfig(
-                    viewer=["github:o-vic"],
-                    developer=["github:o-dev"],
-                    maintainer=["github:o-max"],
-                ),
-            ),
+            RepoConfig(url=OTHER),
         ],
         "labs": [
-            LabConfig(id="fw-bench", projects=["fw"], admins=["github:lab"]),
-            LabConfig(id="other-bench", projects=["other"], admins=["github:o-lab"]),
+            LabConfig(id="fw-bench", projects=["fw"]),
+            LabConfig(id="other-bench", projects=["other"]),
         ],
     }
     return Config(**{**defaults, **kw})
 
+
+ACCESS = given(
+    {
+        "fw": {
+            "viewer": ["github:vic"],
+            "developer": ["github:dev"],
+            "maintainer": ["github:max"],
+        },
+        "other": {
+            "viewer": ["github:o-vic"],
+            "developer": ["github:o-dev"],
+            "maintainer": ["github:o-max"],
+        },
+    },
+    labs={"fw-bench": ["github:lab"], "other-bench": ["github:o-lab"]},
+)
 
 LOGINS = {
     "viewer": "vic",
@@ -80,7 +87,7 @@ LOGINS = {
 }
 
 
-def person(role: str, cfg: Config | None = None) -> Principal:
+def person(role: str, cfg: Config | None = None, access: AccessData = ACCESS) -> Principal:
     login = LOGINS.get(role, role)
     p = Principal(
         kind="person",
@@ -91,7 +98,7 @@ def person(role: str, cfg: Config | None = None) -> Principal:
         subject=f"{login}-id",
         authenticated_at=datetime.now(UTC),  # a fresh login: sensitive actions need one
     )
-    return roles.grants(p, cfg or config())
+    return roles.grants(p, cfg or config(), access=access)
 
 
 ROLES = list(LOGINS)
@@ -269,9 +276,11 @@ def test_approval_by_lab_admins_needs_every_lab_that_allows_the_project():
 def test_no_lab_admin_approval_when_no_lab_allows_the_project():
     cfg = config(
         ProjectPolicy(approve=["lab-admin"]),
-        labs=[LabConfig(id="other-bench", projects=["other"], admins=["github:lab"])],
+        labs=[LabConfig(id="other-bench", projects=["other"])],
     )
-    assert not approve_ok(person("lab-admin", cfg), cfg=cfg)  # never vacuously
+    p = person("lab-admin", cfg, given(labs={"other-bench": ["github:lab"]}))
+    assert p.roles == ("lab-admin:other-bench",)
+    assert not approve_ok(p, cfg=cfg)  # never vacuously
 
 
 def test_self_approval_is_refused_unless_the_policy_allows_it():
@@ -290,10 +299,7 @@ def test_self_approval_is_refused_unless_the_policy_allows_it():
 def test_self_approval_compares_logins_on_the_same_forge_only():
     cfg = config(
         repos=[
-            RepoConfig(
-                url="https://gitlab.example/acme/fw",
-                roles=RolesConfig(maintainer=["github:max"]),
-            )
+            RepoConfig(url="https://gitlab.example/acme/fw"),
         ],
         labs=[],
     )

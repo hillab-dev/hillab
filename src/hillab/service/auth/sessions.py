@@ -3,14 +3,15 @@
 A session is opaque: ``hlsess_`` + 32 random bytes, shown once (in a cookie or to the CLI).
 The ``session`` table in the daemon's database keeps only its SHA-256, with who logged in and
 when. Pending web logins and device codes live in memory: a restart only means logging in
-again. Every request checks expiry, idle time, revocation and the provider's allow-list (the
-config may have changed since the login).
+again. Every request checks expiry, idle time, revocation, suspension and the provider's
+allow-list (the config or the access file may have changed since the login).
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import secrets
 import threading
 import time
@@ -38,12 +39,15 @@ from hillab.util.ids import new_id
 from hillab.util.timefmt import parse_duration
 
 if TYPE_CHECKING:
-    from hillab.home import AuthConfig, Config
+    from hillab.home import AuthConfig, Config, ProviderConfig
     from hillab.principal import Principal
+    from hillab.service.auth.access import AccessData
     from hillab.service.auth.oidc import Identity
     from hillab.service.auth.roles import Pins
 
 from hillab.principal import SESSION_PREFIX
+
+log = logging.getLogger("hillab.service.auth")
 
 COOKIE = "__Host-hl_session"
 LOGIN_COOKIE = "__Host-hl_login"  # binds a pending web login to the browser that started it
@@ -56,6 +60,7 @@ SWEEP_EVERY_S = 3600.0
 MAX_PENDING = 10_000  # pending logins or device codes at once; past it, the oldest goes
 USER_CODE_ALPHABET = "BCDFGHJKLMNPQRSTVWXZ"  # no vowels, no look-alikes (RFC 8628 6.1)
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+SUSPENDED = "Your access to this coordinator is suspended."
 
 
 def now() -> float:
@@ -164,6 +169,49 @@ class SessionTable:
         self._swept = 0.0
         self.logins: dict[str, PendingLogin] = {}  # state -> pending login
         self.devices: dict[str, DeviceCode] = {}  # sha256(device_code) -> device code
+        self._access: Any = None  # the access file, for reading: it keeps what it last read
+        self._access_error = ""  # logged once, not on every request
+
+    # -------------------------------------------------------------- the access file
+    def access(self) -> AccessData:
+        """The access file as it is now (decision 0043). One that can't be read is a 503: who is
+        suspended, and who has which role, are never guessed."""
+        from hillab.service.auth.access import AccessData, AccessFile
+
+        home = getattr(self.daemon, "home", None)
+        if home is None:
+            return AccessData()
+        if self._access is None:
+            self._access = AccessFile.at(home)
+        try:
+            data = self._access.read()
+        except (OSError, ValueError) as e:
+            from fastapi import HTTPException
+
+            if str(e) != self._access_error:
+                self._access_error = str(e)
+                log.error("%s can't be read, so people are refused: %s", self._access.path, e)
+            raise HTTPException(
+                503,
+                "the coordinator can't read who has access, so it refuses everyone who logs in "
+                "until an admin fixes it (its log says what's wrong)",
+            ) from None
+        self._access_error = ""
+        return data
+
+    def login_refusal(self, ident: Identity, cfg: ProviderConfig) -> tuple[str, str] | None:
+        """Why someone the provider vouched for may not log in (None: they may): the audit
+        log's reason, and what to tell them. ``create`` checks the suspension again."""
+        from hillab.service.auth.oidc import identity_allowed
+
+        access, who = self.access(), f"{ident.provider}:id/{ident.subject}"
+        if access.suspension(who) is not None:
+            return "suspended", f"{SUSPENDED} Ask one of its admins to restore it."
+        if access.is_admitted(who) or identity_allowed(
+            ident, cfg, getattr(self.daemon, "home", None)
+        ):
+            return None
+        return "not_allowed", f"{ident.login} may not log in here through {cfg.name}."
 
     # -------------------------------------------------------------- storage
     @property
@@ -189,7 +237,11 @@ class SessionTable:
         expires_by: float | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """A new session for ``ident``: its secret (shown once) and its row. ``expires_by``
-        caps its expiry (a CLI session never outlives the web session that approved it)."""
+        caps its expiry (a CLI session never outlives the web session that approved it).
+
+        A suspended person gets none (403). That's checked here, under the lock
+        ``revoke_person`` takes: a login finishing while someone is suspended either sees the
+        suspension or has its session ended by it."""
         t = now()
         lifetime = parse_duration(
             self.auth.session.cli_lifetime if kind == "cli" else self.auth.session.lifetime
@@ -218,9 +270,13 @@ class SessionTable:
             "csrf": secrets.token_urlsafe(24),
             "revoked_at": None,
         }
+        from fastapi import HTTPException
+
         from hillab.service.auth import people
 
         with self._lock, self._engine().begin() as c:
+            if self.access().suspension(people.person_id(row)) is not None:
+                raise HTTPException(403, SUSPENDED)
             c.execute(insert(session_t).values(**row))
             people.remember(c, row)
         return secret, row
@@ -242,9 +298,16 @@ class SessionTable:
     def list(self, *, provider: str | None = None, subject: str | None = None) -> list[dict]:
         """Live sessions (not expired or revoked), newest first; their secrets aren't kept.
         Only looks: the allow-list check pins no name (``roles.PinsSnapshot``)."""
+        from fastapi import HTTPException
+
+        from hillab.service.auth.access import AccessData
         from hillab.service.auth.roles import PinsSnapshot
 
         pins = PinsSnapshot.at(self.daemon.home)
+        try:
+            access = self.access()
+        except HTTPException:  # nobody's session works now, but an admin's token can end them
+            access = AccessData()
         t = now()
         q = select(session_t).where(
             and_(session_t.c.revoked_at.is_(None), session_t.c.expires_at > t)
@@ -256,7 +319,7 @@ class SessionTable:
         with self._engine().begin() as c:
             rows = [dict(r) for r in c.execute(q).mappings()]
         return sorted(
-            (r for r in rows if self.refusal(r, t, pins=pins) is None),
+            (r for r in rows if self.refusal(r, t, pins=pins, access=access) is None),
             key=lambda r: r["created_at"],
             reverse=True,
         )
@@ -271,7 +334,8 @@ class SessionTable:
         return bool(res.rowcount)
 
     def revoke_person(self, provider: str, subject: str) -> int:
-        with self._engine().begin() as c:
+        """End every session of theirs, one being created now too (``create``'s lock)."""
+        with self._lock, self._engine().begin() as c:
             res = c.execute(
                 update(session_t)
                 .where(
@@ -314,8 +378,16 @@ class SessionTable:
         return int(res.rowcount or 0)
 
     # -------------------------------------------------------------- checks
-    def refusal(self, row: dict[str, Any], t: float, *, pins: Pins | None = None) -> str | None:
-        """Why this session can't be used now (None: it can)."""
+    def refusal(
+        self,
+        row: dict[str, Any],
+        t: float,
+        *,
+        pins: Pins | None = None,
+        access: AccessData | None = None,
+    ) -> str | None:
+        """Why this session can't be used now (None: it can). ``access``: the access file,
+        already read."""
         if row["revoked_at"] is not None:
             return "revoked"
         if row["expires_at"] <= t:
@@ -329,7 +401,12 @@ class SessionTable:
             return "provider_removed"
         from hillab.service.auth.oidc import allowed
 
-        if not allowed(
+        if access is None:
+            access = self.access()
+        who = f"{row['provider']}:id/{row['subject']}"
+        if access.suspension(who) is not None:
+            return "suspended"
+        if not access.is_admitted(who) and not allowed(
             cfg.allow,
             login=row["login"],
             groups=groups_of(row),
@@ -356,7 +433,11 @@ class SessionTable:
         if t - self._swept > SWEEP_EVERY_S:
             self.sweep()
         row = self._by_secret(secret)
-        if row is None or self.refusal(row, t) is not None:
+        if row is None:
+            return None
+        if why := self.refusal(row, t):
+            if why == "suspended":  # by the CLI, with no daemon to end it: restoring them later
+                self.revoke(row["id"])  # must not bring it back
             return None
         if t - row["last_seen_at"] >= SEEN_EVERY_S:
             with self._engine().begin() as c:
@@ -373,8 +454,8 @@ class SessionTable:
         return self.principal(row) if row is not None else None
 
     def principal(self, row: dict[str, Any]) -> Principal:
-        """A session's person. Their scopes, labs, projects and roles come from config, by
-        stream C's ``roles.grants`` when it exists; without it a person may do nothing."""
+        """A session's person, with the scopes, labs, projects and roles ``roles.grants`` gives
+        them now."""
         from hillab.principal import Principal
         from hillab.service.auth import roles
 
@@ -392,8 +473,22 @@ class SessionTable:
             projects=(),
         )
         # with the home, so names are pinned to the provider's ids (decision 0016, 4.2)
-        granted = roles.grants(p, self.daemon.config, home=self.daemon.home)
-        return granted if isinstance(granted, Principal) else p
+        return roles.grants(p, self.daemon.config, home=self.daemon.home, access=self.access())
+
+    def still(self, principal: Principal) -> bool:
+        """May a stream opened by this person go on: their session is live, and their roles are
+        what they were? Doesn't count as using the session."""
+        from fastapi import HTTPException
+
+        row = self.get(principal.session_id) if principal.session_id else None
+        try:
+            return (
+                row is not None
+                and self.refusal(row, now()) in (None, "idle")
+                and self.principal(row).roles == principal.roles
+            )
+        except HTTPException:  # the access file can't be read
+            return False
 
     def check_csrf(
         self, request: Any, principal: Principal, *, via_bearer: bool | None = None

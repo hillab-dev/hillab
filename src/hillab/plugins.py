@@ -55,6 +55,11 @@ def _allowed() -> set[str] | None:
     return {n.strip() for n in raw.split(",") if n.strip()}
 
 
+class StartRefused(ValueError):
+    """Raised by a plug-in's ``daemon_init``: the daemon mustn't start with this config. The
+    message is for whoever starts it."""
+
+
 _installed: list[Plugin] | None = None
 _sources: dict[str, str] = {}  # name -> the distribution and version, or the entry's value
 _failed: dict[str, str] = {}  # name -> why it didn't load
@@ -376,7 +381,8 @@ def queue_rank(daemon: Any) -> Any:
 
 def daemon_init(daemon: Any) -> None:
     """A daemon was made (not started: tests build apps from one): each active plug-in's
-    ``daemon_init(daemon)`` (auth: ``daemon.sessions``, people's logins)."""
+    ``daemon_init(daemon)`` (auth: ``daemon.sessions``, people's logins). It may raise
+    ``StartRefused``."""
     for fn in implementing("daemon_init", active(daemon.config)):
         fn(daemon)
 

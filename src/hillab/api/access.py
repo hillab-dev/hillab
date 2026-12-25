@@ -83,6 +83,10 @@ def make_access(daemon: Daemon, *, tcp: bool) -> Access:
                 subject = Subject("session", params["session_id"])
             elif "token_id" in params:
                 subject = Subject("token", params["token_id"])
+            elif "person" in params:
+                subject = Subject("person", params["person"].replace("~", "/"))
+            elif "grant_id" in params:
+                subject = Subject("grant", params["grant_id"])
             elif project is not None and "name" in params:
                 subject = Subject("secret", f"{project}/{params['name']}")
         except Exception as e:  # best effort: the refusal stands without them

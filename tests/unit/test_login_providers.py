@@ -446,3 +446,15 @@ def test_the_hosted_domain_is_checked_on_every_request(started, as_google):  # n
         update={"auth": cfg.auth.model_copy(update={"providers": [google(domains=["b.example"])]})}
     )
     assert me(b).status_code == 401
+
+
+@pytest.mark.posix_only
+@pytest.mark.plugin("auth")
+def test_the_people_list_checks_the_hosted_domain_as_a_login_does(started, as_google, home):  # noqa: F811
+    """Without it, everyone a Workspace domain lets in would be shown as unable to log in."""
+    d = started(auth_config(as_google, google()))
+    web_login(browser(d), as_google, "corp")
+    _, secret = TokenRegistry(home.tokens).create("ops", ["admin"])
+    r = browser(d).get("/auth/people", headers={"Authorization": f"Bearer {secret}"})
+    (person,) = r.json()["people"]
+    assert person["may_log_in"] is True and person["state"] == "waiting"

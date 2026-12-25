@@ -954,7 +954,7 @@
     },
     "RolesConfig": {
       "additionalProperties": false,
-      "description": "A project's roles (decision 0016, section 4.2): subjects such as ``github:alice``,\n``github:@acme/fw-leads``, ``github:id/583231`` or ``\"*\"`` (viewer only). Each role includes\nthe ones before it.",
+      "description": "Read only by ``hil access import`` (decision 0043): a project's roles are in the access\nfile now. Subjects such as ``github:alice``,\n``github:@acme/fw-leads``, ``github:id/583231`` or ``\"*\"`` (viewer only). Each role includes\nthe ones before it.",
       "properties": {
         "developer": {
           "items": {

@@ -49,6 +49,7 @@ def daemon(
 ) -> None:
     """Start the queue, poller, scheduler and workers (foreground)."""
     hostos.posix_only("hillab daemon")
+    from hillab.plugins import StartRefused
     from hillab.sched.daemon import Daemon
     from hillab.sched.writer_lock import WriterBusy
 
@@ -63,7 +64,11 @@ def daemon(
     if no_mirror:
         config = without_mirror(config)
     inv = resolve_inventory(inventory, h, Path.cwd(), with_agents=False)
-    d = Daemon(h, config, inv, max_runs=max_runs, poll=not no_poll)
+    try:
+        d = Daemon(h, config, inv, max_runs=max_runs, poll=not no_poll)
+    except StartRefused as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(2) from None
 
     def on_signal(signum: int, frame: Any) -> None:
         d.stop_event.set()

@@ -44,7 +44,7 @@ class AuditUnavailable(Exception):
 
 @dataclass(frozen=True)
 class Subject:
-    kind: str  # run, job, station, equipment, lease, token, secret, person, session
+    kind: str  # run, job, station, equipment, lease, token, secret, person, session, grant
     id: str
 
 
