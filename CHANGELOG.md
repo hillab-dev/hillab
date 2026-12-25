@@ -4,6 +4,51 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 ## Unreleased
 
+When you upgrade a coordinator that people log in to:
+
+- **Roles in `config.yaml` no longer count, and the coordinator won't start while they're there**
+  (`roles:` under `repos:`, `admins:` under `labs:`). Run `hil access import` on the coordinator,
+  as the daemon's own user. It copies them to the coordinator's access file and prints the lines to
+  delete. Delete them, then start the coordinator. `auth.admins` stays where it is.
+  [How to](https://hillab.run/docs/identity/#moving-roles-out-of-config)
+
+And any coordinator:
+
+- It migrates its index to schema version 7 when it starts. Back up first.
+- Revoking a token now also revokes the tokens made with it. `hil token revoke <token> --dry-run`
+  lists them. In a terminal, the command asks first if there's more than one.
+- An agent's tunnel closes within seconds when its token is revoked or expires, or after
+  `hil agent disown`. A job running through it ends `broken`.
+- As root, `hil token create` and `hil token revoke` refuse to change a home that belongs to
+  another user.
+
+What's new:
+
+- **Manage people on the dashboard.** Admins can give and take away roles, and suspend and restore
+  people, on the Admin page. Each change shows what the person could and couldn't do before you
+  confirm it, and applies on their next request. Maintainers can give and take away viewer and
+  developer in their own projects.
+  [How to](https://hillab.run/docs/identity/#giving-people-roles)
+- `hil access` manages roles and suspensions on the coordinator itself, with no login and no
+  running daemon. It can also write everyone's roles to a file, and make them match one.
+- **Invite someone with a link.** It gives one role to the first person who accepts it, even if the
+  allow-list wouldn't let them in. It works once, for 7 days.
+  [How to](https://hillab.run/docs/identity/#invitations)
+- **Tokens can expire**, with `hil token create --expires 90d`. Without it, a token still never
+  expires, and neither do those you have. The list shows who made each one and when it expires.
+  Admins can also make and revoke tokens on the dashboard and over the API.
+- **Personal tokens** let your own scripts act as you, with no more than your roles allow. Make one
+  on the dashboard or with `hil token create --url`. They always expire: after 90 days unless you
+  choose otherwise, and a year at most.
+  [What they can do](https://hillab.run/docs/identity/#personal-tokens)
+- **Log in with Google or Microsoft Entra ID.** Neither has been tried with a real account or tenant
+  yet, only with a fake provider. [Set up login](https://hillab.run/docs/identity/#set-up-login)
+- `hil restore` lists who has a role, who is suspended and which tokens work again, since a backup
+  can bring back access you've taken away. It drops the backup's open invitations.
+  [Check who has access](https://hillab.run/docs/storage/#check-who-has-access)
+
+Hubs, plugs and workers:
+
 - **Hubs on a Mac and Shelly plugs come back by themselves.** Once a quarantined hub is replugged,
   or a plug answers again, HIL Lab checks it, runs a canary behind it and returns its boards. This
   already worked for hubs on Linux. For plugs, install `examples/driver-shelly` (0.3.0) again.
