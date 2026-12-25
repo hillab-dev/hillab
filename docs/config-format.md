@@ -298,6 +298,9 @@ Leave it out to use only tokens and the Unix socket.
 | `idle` | `2h` | A browser session ends after this long unused |
 | `cli_lifetime` | `12h` | A command-line session's longest life |
 
+`personal_token_login_days` (default `30`): a [personal token](identity.md#personal-tokens) stops
+working when its owner hasn't logged in for this many days, and works again after they do.
+
 `people_keep_days` (default `400`): how many days after their last login a person is forgotten;
 `0` keeps everyone ([who has logged in](identity.md#who-has-logged-in)).
 
