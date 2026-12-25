@@ -353,6 +353,37 @@ def subject_paths(config: Config) -> list[tuple[str, str, bool]]:
     return out
 
 
+def subject_problem(text: str, config: Config, *, star_ok: bool) -> str | None:
+    """What's wrong with a subject, in config or a new grant (None: nothing). ``star_ok``: it's
+    for a viewer, who may be ``"*"``."""
+    from hillab.service.auth.oidc import KINDS
+
+    providers = {p.name: p for p in config.auth.providers} if config.auth is not None else {}
+    try:
+        s = parse_subject(text)
+    except ValueError as e:
+        return str(e)
+    if s.kind == "any":
+        return None if star_ok else '"*" (anyone who may log in) is allowed only in viewer'
+    if s.provider not in providers:
+        known = ", ".join(sorted(providers)) or "none"
+        return f"{text!r} names provider {s.provider!r}, not one of auth.providers ({known})"
+    if s.kind == "login" and not KINDS[providers[s.provider].kind].stable_logins:
+        # an OIDC login is preferred_username: the provider may let people change it
+        return (
+            f"{text!r} is a login at OpenID Connect provider {s.provider!r}, which "
+            f"isn't stable; use {s.provider}:id/<sub> (the ID token's sub) or a group, "
+            f"{s.provider}:@<group>"
+        )
+    return None
+
+
+def is_config_admin(principal: Principal, config: Config, pins: PinsSnapshot) -> bool:
+    """Whether ``auth.admins`` names this person, by name, id or group."""
+    match = _Matcher(principal, pins)
+    return config.auth is not None and any(match(s) for s in config.auth.admins if s != "*")
+
+
 def validate_config(config: Config) -> list[str]:
     """Errors in ``roles:``, lab ``admins:`` and ``auth.admins`` (config paths in each).
     Warnings are logged, once per process."""
@@ -367,33 +398,9 @@ def validate_config(config: Config) -> list[str]:
                 errors.append(f"labs[{i}].admins: lab admins need login configured (auth:)")
         return errors
 
-    providers = {p.name for p in config.auth.providers}
-    from hillab.service.auth.oidc import KINDS
-
-    # providers whose login names people choose themselves (OpenID Connect's preferred_username)
-    oidc_providers = {p.name for p in config.auth.providers if not KINDS[p.kind].stable_logins}
     for path, text, star_ok in subject_paths(config):
-        try:
-            s = parse_subject(text)
-        except ValueError as e:
-            errors.append(f"{path}: {e}")
-            continue
-        if s.kind == "any":
-            if not star_ok:
-                errors.append(f'{path}: "*" (anyone who may log in) is allowed only in viewer')
-        elif s.provider not in providers:
-            known = ", ".join(sorted(providers)) or "none"
-            errors.append(
-                f"{path}: {text!r} names provider {s.provider!r}, not one of auth.providers "
-                f"({known})"
-            )
-        elif s.kind == "login" and s.provider in oidc_providers:
-            # an OIDC login is preferred_username: the provider may let people change it
-            errors.append(
-                f"{path}: {text!r} is a login at OpenID Connect provider {s.provider!r}, which "
-                f"isn't stable; use {s.provider}:id/<sub> (the ID token's sub) or a group, "
-                f"{s.provider}:@<group>"
-            )
+        if why := subject_problem(text, config, star_ok=star_ok):
+            errors.append(f"{path}: {why}")
     # two repos with one project: Config refuses that itself (Config._unique_names)
     if not errors:
         for w in config_warnings(config):

@@ -76,12 +76,14 @@ class AuthPlugin:
         return [router(daemon, need, tcp=tcp)]
 
     def commands(self, app: Any) -> None:
+        from hillab.service.auth.access_cli import access_app
         from hillab.service.auth.cli import login, logout, session_app, whoami
 
         app.command("login")(login)
         app.command("logout")(logout)
         app.command("whoami")(whoami)
         app.add_typer(session_app, name="session")
+        app.add_typer(access_app, name="access")
 
 
 plugin = AuthPlugin()
