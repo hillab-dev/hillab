@@ -12,17 +12,19 @@
 <link rel="stylesheet" href="/ui/static/tokens.css">
 <link rel="stylesheet" href="/ui/static/dashboard.css">
 <script src="/ui/static/app.js" defer></script>
-{% if page == "admin" %}<script src="/ui/static/admin.js" defer></script>
+{% if page == "admin" %}<script src="/ui/static/access.js" defer></script>
+<script src="/ui/static/admin.js" defer></script>
 {% endif %}</head>
 <body data-page="{{ page }}"{% if station %} data-station="{{ station }}"{% endif %}{% if equipment %} data-equipment="{{ equipment }}"{% endif %} data-report="{{ report }}"{% if login %} data-login="/auth/login"{% endif %}>
 <div hidden aria-hidden="true">{{ sprite|safe }}</div>
+<a id="skip" class="skip" href="#main">Skip to content</a>
 <header class="site-header">
   <a class="brand" href="/ui" aria-label="HIL Lab: the lab"><img class="wordmark" src="/ui/static/logo/hillab-wordmark.svg" alt="HIL Lab"></a>
-  <nav aria-label="Dashboard">
+  <nav id="tabs" aria-label="Dashboard">
     {% for key, label in pages.items() %}<a href="/ui{% if key != 'lab' %}/{{ key }}{% endif %}"{% if key == page or (page in ("station", "equipment") and key == "lab") %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
     {% if report_link %}<a id="report-link" href="{{ report_link }}" hidden>Report</a>{% endif %}
   </nav>
-  <div class="meta"><span id="live" class="live" data-state="off" role="status"></span>
+  <div class="meta"><button id="live" class="live" data-state="none" type="button"><span id="live-word" role="status"></span></button>
     <div id="account" class="account" hidden>
       <button id="account-button" class="account-button{% if page == "admin" %} current{% endif %}" type="button" aria-expanded="false" aria-controls="account-panel">
         <span class="account-tile" aria-hidden="true"><span id="account-initial"></span><svg id="account-key" viewBox="0 0 16 16" hidden><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><circle cx="5" cy="8" r="3"/><path d="M8 8h6M13 8v3"/></g></svg></span>
@@ -32,15 +34,16 @@
       <div id="account-panel" class="account-panel" hidden>
         <div class="account-id"><b id="account-name"></b><span id="account-login" class="mono"></span><span id="account-note" class="muted small" hidden>API token, kept in this tab only</span></div>
         <a id="admin-link" href="/ui/admin"{% if page == "admin" %} aria-current="page"{% endif %} hidden>Admin</a>
+        <a href="https://hillab.run/docs/dashboard/" rel="noopener noreferrer">Documentation</a>
         <div class="theme" role="group" aria-labelledby="theme-label"><span id="theme-label">Theme</span><span class="seg">
           {% for key, label in (("auto", "Auto"), ("light", "Light"), ("dark", "Dark")) %}<button class="btn btn-small btn-secondary" type="button" data-choice="{{ key }}" aria-pressed="false">{{ label }}</button>{% endfor %}</span></div>
         <button id="signout" type="button">Log out</button>
       </div>
     </div></div>
 </header>
-<main id="main">
+<main id="main" tabindex="-1">
   <section id="signin" class="panel signin" hidden>
-    <h1>Log in</h1>
+    <h1 id="signin-title" tabindex="-1">Log in</h1>
     <p>The dashboard shows what your credential may read, and offers only what it may do.</p>
     {% if login %}<p><a id="login" class="btn" href="/auth/login?next=/ui">Log in with your account</a></p><p class="muted">Or use a token:</p>{% endif %}
     <form id="token-form" class="row">
@@ -49,6 +52,17 @@
     </form>
     <p class="muted small">The token stays in this tab only: closing it forgets the token.</p>
     <p id="signin-error" class="err" role="alert" hidden></p>
+    <p class="small"><a href="https://hillab.run/docs/dashboard/#open-it" rel="noopener noreferrer">How to log in, in the documentation</a></p>
+  </section>
+  <section id="noaccess" class="panel signin" aria-labelledby="noaccess-title" hidden>
+    <h1 id="noaccess-title">You don't have access yet</h1>
+    <p>You're logged in as <b id="noaccess-login" class="mono"></b>, but nobody has given you a role, so there's nothing here you may see.</p>
+    <p>Ask an admin of this HIL Lab for one, and send them this link. It opens your entry on their Admin page.</p>
+    <div class="row linkrow">
+      <label class="field">Link for the admin<input id="noaccess-link" class="input mono" readonly></label>
+      <button id="noaccess-copy" class="btn btn-secondary" type="button">Copy link</button>
+    </div>
+    <div class="row"><button id="noaccess-again" class="btn" type="button">Check again</button><span id="noaccess-said" class="small" role="status"></span></div>
   </section>
   <div id="view" hidden></div>
   <noscript><p>The dashboard needs JavaScript. <code>hil status</code> shows the same.</p></noscript>

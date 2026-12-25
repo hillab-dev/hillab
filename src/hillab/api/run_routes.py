@@ -113,6 +113,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         (``submit``: cancel a run; ``station.operate``: drain, undrain, requalify;
         ``approve``: approve a fork's commit; ``override``: publish a lab-blocked run as
         passed; ``rerun``: repro a job; ``sessions.manage``: see people and end their sessions;
+        ``access.manage``: change who has which role;
         ``audit.read``: read the audit log), whether it may anywhere, and the projects and labs it
         may in (null: all). The routes still decide: a person's override or repro has checks
         this can't summarise. ``report``: whether it may open the whole static report at
@@ -130,6 +131,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             "override",
             "rerun",
             "sessions.manage",
+            "access.manage",
             "audit.read",
         ):
             v = policy.visible(token, action, config=daemon.config, labs=labs)

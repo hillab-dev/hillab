@@ -1,12 +1,12 @@
-// The Admin page (decision 0041): people and their roles, live sessions, the audit log. It
-// explains config.yaml and never edits it; its one write is ending a session. Loaded after
-// app.js, on this page only. What it fetches stays in memory: never in the tab's saved view.
+// The Admin page (decisions 0041, 0043): its tabs, what each one fetches, the sessions and the
+// audit log. People, and who has access to a project or lab, are in access.js, loaded before
+// this. Both on this page only. What they fetch stays in memory: never in the tab's saved view.
 "use strict";
 
 // The open tab and the audit log's filters live in the address, so a view can be linked to
 const SINCE = [["24h", "Last 24 hours"], ["7d", "Last 7 days"], ["30d", "Last 30 days"], ["", "All of it"]];
 const ABOUT = [["", "Everything"], ["auth.*", "Logins and sessions"], ["run.*", "Runs"], ["station.*", "Stations"], ["equipment.*", "Equipment"],
-  ["lease.*", "Leases"], ["secret.*", "Secrets"], ["token.*", "Tokens"], ["agent.*", "Agents"], ["report.*", "Report"],
+  ["lease.*", "Leases"], ["secret.*", "Secrets"], ["access.*", "People's access"], ["invite.*", "Invitations"], ["token.*", "Tokens"], ["agent.*", "Agents"], ["report.*", "Report"],
   ["config.*", "Config"], ["home.*", "Restores"], ["audit.*", "The log itself"]];
 const OUTCOMES = [["", "Any"], ["ok", "ok"], ["refused", "refused"], ["error", "error"]];
 // Each audit kind as the action it is (a refused one is the same action, refused)
@@ -18,6 +18,9 @@ const ACTIONS = {
   "equipment.drained": "Drain equipment", "equipment.returned": "Undrain equipment",
   "equipment.quarantined": "Quarantine equipment", "equipment.requalified": "Requalify equipment",
   "lease.granted": "Lease a station", "lease.released": "Release a station",
+  "access.granted": "Give someone a role", "access.removed": "Take a role away",
+  "access.suspended": "Suspend someone", "access.restored": "Lift a suspension", "access.imported": "Bring roles in from a file",
+  "invite.created": "Invite someone", "invite.cancelled": "Cancel an invitation", "invite.accepted": "Accept an invitation",
   "token.created": "Create a token", "token.revoked": "Revoke a token",
   "secret.set": "Set a secret", "secret.removed": "Remove a secret", "secret.delivered": "Give a job a secret",
   "secret.refused": "Refuse a job a secret", "secret.redacted": "Redact a secret",
@@ -29,112 +32,120 @@ const ACTIONS = {
   "audit.started": "Start the coordinator", "audit.pruned": "Delete old months of the log",
   "audit.suppressed": "Leave out repeated events", "audit.chain_broken": "Find the log cut or changed",
 };
-const TABS = { people: "People", sessions: "Sessions", audit: "Audit log" };
 const CLIENT = { web: "browser", cli: "command line" };
 
-function adminTabs() {
-  return [LOGIN && may("sessions.manage", {}) ? "people" : null, LOGIN && may("sessions.manage", {}) ? "sessions" : null,
-    may("audit.read", {}) ? "audit" : null].filter(Boolean);
-}
+// The tabs, in order. A new one (tokens, invitations) is an entry here and a script loaded
+// before this one with its view; nothing else on the page needs to know about it.
+//   may      whether the caller sees the tab
+//   needs    what it fetches first (names in SOURCES); the first one's error is the tab's error
+//   also     what its view can do without at first, and draws when it comes
+//   keep     what in its address is only a filter over what's loaded: changing it fetches nothing
+//   filters, view   its elements, from the address (at) and the data by name (d)
+//   off      what a 404 means
+const ADMIN_TABS = {
+  people: { label: "People", may: () => !!LOGIN && may("sessions.manage", {}), keep: ["q", "in", "role", "state"],
+    needs: () => ["people", "access"], also: (at) => (at.person ? ["sessions", "events", "changes"] : []),
+    filters: (at) => (at.person ? null : peopleFilters(at)), view: (d, at) => (at.person ? personView(d, at) : peopleView(d, at)),
+    off: "This coordinator doesn't list people." },
+  access: { label: "Projects and labs", may: () => !!LOGIN && may("access.manage", {}), keep: [],
+    needs: () => ["access", "people"], view: (d, at) => (at.in ? placeView(d, at) : placesView(d)),
+    off: "This coordinator doesn't manage access." },
+  sessions: { label: "Sessions", may: () => !!LOGIN && may("sessions.manage", {}), keep: [],
+    needs: () => ["sessions"], view: (d) => sessionsView(d.sessions), off: "This coordinator has no sessions." },
+  audit: { label: "Audit log", may: () => may("audit.read", {}), keep: [],
+    needs: () => ["audit"], filters: () => auditFilters(), view: (d) => auditView(d.audit),
+    off: "The audit log is off, or kept somewhere this page can't read (audit: in config.yaml)." },
+};
+// What a tab fetches: each name's address in the API, from the page's address
+const SOURCES = {
+  people: () => "/auth/people",
+  access: () => "/access",
+  sessions: () => "/auth/sessions",
+  audit: (at) => {
+    const q = new URLSearchParams({ order: "desc", limit: "100" });
+    for (const k of ["since", "kind", "outcome", "actor"]) if (at[k]) q.set(k, at[k]);
+    return "/audit?" + q;
+  },
+  // on a person's page: what they did, and (the API can't filter by subject) every change of access
+  events: (at) => "/audit?" + new URLSearchParams({ order: "desc", limit: "10", since: "30d", actor: at.person }),
+  changes: () => "/audit?" + new URLSearchParams({ order: "desc", limit: "200", since: "30d", kind: "access.*" }),
+};
+const adminTabs = () => Object.keys(ADMIN_TABS).filter((t) => ADMIN_TABS[t].may());
 function adminAddress() {
   const p = new URLSearchParams(location.hash.slice(1));
   const tabs = adminTabs();
   const pick = (key, options, other) => (options.some(([v]) => v === p.get(key)) ? p.get(key) : other);
+  const text = (key) => (p.get(key) || "").trim();
   return { tab: tabs.includes(p.get("tab")) ? p.get("tab") : tabs[0] || null,
-    since: pick("since", SINCE, "7d"), kind: pick("kind", ABOUT, ""), outcome: pick("outcome", OUTCOMES, ""), actor: (p.get("actor") || "").trim() };
+    since: pick("since", SINCE, "7d"), kind: pick("kind", ABOUT, ""), outcome: pick("outcome", OUTCOMES, ""), actor: text("actor"),
+    person: text("person"), q: p.get("q") || "", in: text("in"), role: pick("role", ROLE_FILTER, ""), state: pick("state", STATE_FILTER, "") };
 }
+const TAB_KEYS = { people: ["person", "q", "in", "role", "state"], access: ["in"], audit: ["since", "kind", "outcome", "actor"] };
 function adminHash(at) {
   const p = new URLSearchParams({ tab: at.tab });
-  if (at.tab === "audit") {
-    if (at.since !== "7d") p.set("since", at.since);
-    for (const k of ["kind", "outcome", "actor"]) if (at[k]) p.set(k, at[k]);
-  }
+  for (const k of TAB_KEYS[at.tab] || []) if (k === "since" ? at.since !== undefined && at.since !== "7d" : at[k]) p.set(k, at[k]);
   return "#" + p;
 }
 // app.js drops state.admin on logging out
-const adminState = () => state.admin || (state.admin = { data: {}, error: {}, asked: {}, seq: {}, open: new Set() });
+const adminState = () => state.admin || (state.admin = { data: {}, error: {}, asked: {}, seq: {}, open: new Set(), problem: null, focus: null, shown: {} });
 
 // ------------------------------------------------------------------ loading
-async function loadAdmin(tab, more) {
-  const a = adminState();
-  const n = a.seq[tab] = (a.seq[tab] || 0) + 1;
-  const current = () => state.admin === a && a.seq[tab] === n;  // not logged out, nor asked again since
+async function fetchSource(name, more) {
+  const a = adminState(), path = SOURCES[name](adminAddress());
+  const n = a.seq[name] = (a.seq[name] || 0) + 1;
+  if (a.asked[name] !== path && ["audit", "events"].includes(name)) delete a.data[name];  // someone else's, or another filter's
+  a.asked[name] = path;
   let data = null, error = null;
   try {
-    if (tab === "audit") {
-      const at = adminAddress(), q = new URLSearchParams({ order: "desc", limit: "100" });
-      for (const k of ["since", "kind", "outcome", "actor"]) if (at[k]) q.set(k, at[k]);
-      if (more) q.set("after", more);
-      data = await api("GET", "/audit?" + q);
-      if (more) data.events = [...((a.data.audit || {}).events || []), ...data.events];
-    } else {
-      data = await api("GET", "/auth/" + tab);
-    }
+    data = await api("GET", path + (more ? "&after=" + encodeURIComponent(more) : ""));
+    if (more) data.events = [...((a.data[name] || {}).events || []), ...data.events];
   } catch (e) {
     if (e.status === 401 && !e.stale) return;  // logged out
     error = e;
   }
-  if (!current()) return;
-  if (data) a.data[tab] = data;
-  a.error[tab] = error;
-  render(new Set(["admin"]));
+  if (state.admin !== a || a.seq[name] !== n) return;  // logged out, or asked again since
+  if (data) a.data[name] = data;
+  a.error[name] = error;
+}
+const redrawAdmin = () => render(new Set(["admin"]));
+const loadAdmin = (names) => Promise.all(names.map((n) => fetchSource(n))).then(redrawAdmin);
+// What the open tab needs and wasn't asked for yet
+function askFor(at) {
+  const a = adminState(), t = ADMIN_TABS[at.tab];
+  const missing = (names) => names.filter((n) => a.asked[n] !== SOURCES[n](at));
+  const first = missing(t.needs(at));
+  if (first.length) loadAdmin(first);
+  for (const n of missing(t.also ? t.also(at) : [])) loadAdmin([n]);
 }
 
 // ------------------------------------------------------------------ small parts
 const exactly = (when) => (when ? new Date(when).toLocaleString("sv-SE") : "");  // 2026-12-23 14:05:09, local
-const eventsOf = (id, text) => h("a", { class: "mono", href: adminHash({ tab: "audit", since: "30d", actor: id }), title: "What they did in the last 30 days" }, text);
 function adminProblem(e, off) {
-  if (e.stale) return h("div", { class: "panel" }, h("p", {}, "This needs a recent login, and yours is older."), h("a", { class: "btn", href: loginAgain() }, "Log in again"));
+  if (e.stale) return h("div", { class: "panel", role: "alert" }, h("p", {}, "This needs a recent login, and yours is older."), h("a", { class: "btn", href: loginAgain() }, "Log in again"));
   return h("p", { class: "empty" }, e.status === 404 ? off : e.message);
-}
-function roleWords(r) {
-  if (r.role === "admin") return "admin, everywhere";
-  return r.role + " of " + (r.lab || r.project);
-}
-
-// ------------------------------------------------------------------ people
-function peopleView(data) {
-  const rows = data.people.map((p) => h("tr", {},
-    h("td", {}, eventsOf(p.id, p.person), p.name ? h("div", { class: "small muted" }, p.name) : null),
-    h("td", {},
-      p.may_log_in ? null : h("p", { class: "small note" }, h("b", {}, "Can't log in"), ": the allow-list doesn't let them in, so the roles below give them nothing."),
-      p.roles.length ? h("ul", { class: "roles" }, p.roles.map((r) => h("li", {}, h("b", {}, roleWords(r)),
-        r.from.map((f) => h("div", { class: "small muted" }, h("span", { class: "mono" }, f.path), " ", h("span", { class: "mono" }, f.subject), f.group ? ", as of their last login" : null)))))
-        : h("span", { class: "muted" }, "No role: may do nothing"),
-      p.pinned_to_another.length ? h("p", { class: "small note" }, h("span", { class: "mono" }, p.pinned_to_another.join(", ")),
-        " gives them no role: it's pinned to another account's id.") : null),
-    h("td", { class: "small", title: exactly(p.last_login_at) }, ago(p.last_login_at)),
-    h("td", { class: "small", title: exactly(p.first_login_at) }, ago(p.first_login_at)),
-    h("td", { class: "num" }, p.sessions)));
-  const unmatched = data.unmatched.map((u) => h("tr", {}, h("td", { class: "mono" }, u.subject), h("td", { class: "mono" }, u.path)));
-  return [
-    h("p", { class: "muted" }, "Everyone who has logged in, and the entries in config.yaml that give them their roles. To change a role, edit that file."),
-    table(["Person", "Roles", "Last login", "First login", "#Live sessions"], rows, "Nobody has logged in yet."),
-    h("h2", {}, "In the config, but matching nobody"),
-    h("p", { class: "muted" }, "Either they haven't logged in yet, or the name is misspelled."),
-    table(["Subject", "Where in config.yaml"], unmatched, "Every name in the config matches someone who has logged in."),
-  ];
 }
 
 // ------------------------------------------------------------------ sessions
-function sessionsView(data) {
-  const rows = data.map((s) => {
+// person: only theirs, on their own page
+function sessionsView(data, person) {
+  const rows = data.filter((s) => !person || s.person_id === person).map((s) => {
     const own = s.id === auth.session;
     const cell = h("td", { class: "actions" });
-    const b = h("button", { class: "btn btn-small btn-secondary", type: "button", title: "It stops working on its next request." }, "End session");
+    const b = h("button", { class: "btn btn-small btn-secondary", type: "button", id: "end-" + s.id, title: "It stops working on its next request." }, "End session");
     b.addEventListener("click", () => confirmInline(cell, own ? "End your own session? You'll be logged out here." : "End this session of " + s.person + "?", "End session", false, false,
       // read again whatever the answer: a session can end and only its audit event fail
-      () => act(b, "DELETE", "/auth/sessions/" + encodeURIComponent(s.id), undefined, () => "Ended a session of " + s.person).then(() => loadAdmin("sessions")), "Keep it"));
+      () => act(b, "DELETE", "/auth/sessions/" + encodeURIComponent(s.id), undefined, () => "Ended a session of " + s.person).then(() => loadAdmin(["sessions", "people"].filter((n) => adminState().asked[n]))), "Keep it"));
     cell.append(b);
     return h("tr", {},
-      h("td", {}, eventsOf(s.person_id, s.person), own ? h("span", { class: "small muted" }, " this session") : null),
-      h("td", { class: "small" }, CLIENT[s.kind] || s.kind),
+      person ? null : h("td", {}, personLink(s.person_id, s.person), own ? h("span", { class: "small muted" }, " this session") : null),
+      h("td", { class: "small" }, CLIENT[s.kind] || s.kind, person && own ? h("span", { class: "muted" }, ", this session") : null),
       h("td", { class: "small", title: s.client_agent || null }, h("span", { class: "mono" }, s.client_addr || "")),
       h("td", { class: "small", title: exactly(s.authenticated_at) }, ago(s.authenticated_at)),
       h("td", { class: "small", title: exactly(s.last_seen_at) }, ago(s.last_seen_at)),
       h("td", { class: "small" }, exactly(s.expires_at)), cell);
   });
-  return [table(["Person", "Client", "Address", "Logged in", "Last seen", "Ends", ""], rows, "Nobody is logged in.")];
+  const head = ["Client", "Address", "Logged in", "Last seen", "Ends", ""];
+  return [stacked(table(person ? head : ["Person", ...head], rows, person ? "Not logged in anywhere." : "Nobody is logged in."))];
 }
 
 // ------------------------------------------------------------------ the audit log
@@ -143,11 +154,19 @@ function subjectOf(e) {
   if (!s.id) return "";
   if (s.kind === "station") return h("a", { class: "mono", href: "/ui/stations/" + sid(s.id), onclick: (ev) => ev.stopPropagation() }, s.id);
   if (s.kind === "equipment") return h("a", { class: "mono", href: pieceHref(s.id), onclick: (ev) => ev.stopPropagation() }, s.id);
-  return h("span", { class: "mono" }, s.id);
+  if (s.kind === "person" && may("sessions.manage", {})) return personLink(s.id, s.id);
+  return h("span", { class: "mono any" }, s.id);
 }
 function auditView(data) {
+  const rows = eventRows(data.events);
+  const more = data.next ? h("button", { class: "btn btn-secondary", type: "button", id: "audit-more" }, "Load more") : null;
+  if (more) more.addEventListener("click", () => { more.disabled = true; fetchSource("audit", data.next).then(redrawAdmin); });
+  return [stacked(table(EVENT_HEAD, rows, "No events match. Try a longer time or fewer filters.")), more];
+}
+const EVENT_HEAD = ["When|Your local time.", "Who", "Action", "On", "Project, lab", "Outcome|ok: it was done. refused: they weren't allowed to. error: it went wrong.", ""];
+function eventRows(events) {
   const a = adminState(), rows = [];
-  for (const e of data.events) {
+  for (const e of events) {
     const open = a.open.has(e.id);
     const toggle = () => { if (open) a.open.delete(e.id); else a.open.add(e.id); render(new Set(["admin"])); };
     const reason = e.details && typeof e.details.reason === "string" ? e.details.reason : "";
@@ -161,10 +180,7 @@ function auditView(data) {
       h("td", { class: "actions" }, h("button", { class: "linkish small", type: "button", id: "ev-" + e.id, "aria-expanded": open ? "true" : "false", onclick: toggle }, open ? "Hide event" : "Show event"))));
     if (open) rows.push(h("tr", { class: "detail" }, h("td", { colspan: 7 }, h("pre", { class: "evidence" }, JSON.stringify(e, null, 2)))));
   }
-  const more = data.next ? h("button", { class: "btn btn-secondary", type: "button", id: "audit-more" }, "Load more") : null;
-  if (more) more.addEventListener("click", () => { more.disabled = true; loadAdmin("audit", data.next); });
-  return [table(["When|Your local time.", "Who", "Action", "On", "Project, lab", "Outcome|ok: it was done. refused: they weren't allowed to. error: it went wrong.", ""], rows,
-    "No events match. Try a longer time or fewer filters."), more];
+  return rows;
 }
 function auditFilters() {
   const at = adminAddress();
@@ -182,50 +198,86 @@ function auditFilters() {
 }
 
 // ------------------------------------------------------------------ the page
-const ADMIN_VIEW = { people: peopleView, sessions: sessionsView, audit: auditView };
-const ADMIN_OFF = {
-  people: "This coordinator doesn't list people.", sessions: "This coordinator has no sessions.",
-  audit: "The audit log is off, or kept somewhere this page can't read (audit: in config.yaml).",
-};
-function adminShell(tab, tabs, key) {
-  const at = adminAddress();
-  return h("div", { id: "admin-shell", "data-key": key },
-    h("div", { class: "title-row" }, h("h1", {}, "Admin")),
-    tabs.length ? h("nav", { class: "tabs", "aria-label": "Admin" }, tabs.map((t) => h("a", { href: t === tab ? adminHash(at) : adminHash({ ...at, tab: t }), "aria-current": t === tab ? "page" : null }, TABS[t]))) : null,
+function adminShell(tab, tabs, at) {
+  const t = ADMIN_TABS[tab];
+  return h("div", { id: "admin-shell" },
+    h("div", { class: "title-row" }, h("h1", { id: "admin-title", tabindex: -1 }, "Admin")),
+    tabs.length ? h("nav", { class: "tabs", "aria-label": "Admin" }, tabs.map((k) => h("a", { id: "tab-" + k,
+      href: k === tab && !at.person && !(k === "access" && at.in) ? adminHash(at) : adminHash({ tab: k }), "aria-current": k === tab ? "page" : null }, ADMIN_TABS[k].label))) : null,
     !LOGIN && may("sessions.manage", {}) ? h("p", { class: "muted" }, "Login isn't set up on this coordinator, so there are no people or sessions to show. To let people log in, add auth: to config.yaml.") : null,
-    tab === "audit" ? auditFilters() : null,
-    h("div", { id: "admin-body", "aria-live": "polite" }));
+    t && t.filters ? t.filters(at) : null,
+    h("div", { id: "admin-body" }));
+}
+// The focus, by id: on the first of these that's on the page and can take it
+function focusOn(ids) {
+  for (const id of ids) {
+    const el = id && document.getElementById(id);
+    if (!el || el.disabled || el.closest("[hidden]")) continue;
+    if (document.activeElement !== el) el.focus();
+    return true;
+  }
+  return false;
 }
 function renderAdmin(changed) {
-  const tabs = adminTabs(), at = adminAddress(), tab = at.tab;
-  const key = JSON.stringify([tabs, at]);
+  const tabs = adminTabs(), at = adminAddress(), tab = at.tab, t = ADMIN_TABS[tab];
+  const key = JSON.stringify([tabs, tab, t && Object.entries(at).filter(([k]) => !t.keep.includes(k))]);
   const shell = document.getElementById("admin-shell");
-  const rebuilt = !shell || shell.dataset.key !== key;
-  // the live stream's snapshots change nothing here: leave what's being read or typed alone
-  if (!rebuilt && !changed.has("admin") && adminState().asked[tab] === key) return;
+  const rebuilt = !shell || shell.dataset.key !== key || adminState().moved;
+  // the live stream's snapshots change nothing here: leave what's being read or typed alone. But
+  // a view restored from this tab was drawn before /me answered, and has asked for nothing yet.
+  if (!rebuilt && !changed.has("admin")) {
+    if (t && auth.ready) askFor(at);
+    return;
+  }
+  const a = adminState();
+  // someone is reading what a change would do: draw what came in once they've decided
+  if (!rebuilt && document.querySelector("#admin-body .confirming")) { a.held = true; return; }
+  a.held = false;
   const focus = document.activeElement && document.activeElement.id;
-  if (rebuilt) fill(view(), adminShell(tab, tabs, key));
+  if (rebuilt) {
+    const next = adminShell(tab, tabs, at);
+    next.dataset.key = key;
+    fill(view(), next);
+    const nav = next.querySelector(".tabs"), here = nav && nav.querySelector("[aria-current]");
+    if (here) nav.scrollLeft += Math.max(0, here.getBoundingClientRect().right - nav.getBoundingClientRect().right);  // on a phone the open tab may be past the edge
+  }
   const out = document.getElementById("admin-body");
   if (!tab) {
     fill(out, h("p", { class: "empty" }, "Nothing here for you: this page is for admins, maintainers and lab-admins."));
     return;
   }
-  const a = adminState();
-  if (auth.ready && a.asked[tab] !== key) {  // this tab, with these filters, wasn't asked for yet
-    a.asked[tab] = key;
-    if (tab === "audit") delete a.data.audit;  // other filters: not these events
-    a.error[tab] = null;
-    loadAdmin(tab);
+  if (auth.ready) askFor(at);
+  const needs = t.needs(at), error = a.error[needs[0]];
+  const waiting = needs.some((n) => !a.data[n] && !a.error[n]);
+  const old = [...out.querySelectorAll("[data-draft]")].map((el) => [el.id, el.value]);  // typed or picked, not saved
+  fill(out, error ? adminProblem(error, t.off) : waiting ? h("p", { class: "empty", role: "status" }, "Loading…") : t.view(a.data, at));
+  for (const [id, value] of old) {
+    const el = document.getElementById(id);
+    if (el && !a.saved && el.value !== value) { el.value = value; el.dispatchEvent(new Event("change")); }
   }
-  const data = a.data[tab], error = a.error[tab];
-  fill(out, error ? adminProblem(error, ADMIN_OFF[tab]) : data ? ADMIN_VIEW[tab](data) : h("p", { class: "empty" }, "Loading…"));
-  if (focus && document.activeElement !== document.getElementById(focus)) document.getElementById(focus)?.focus();
+  const title = document.querySelector("#admin-body h2.page-name");
+  document.title = (title ? title.textContent + " · " : "") + "Admin · HIL Lab";
+  if (waiting) return;
+  a.saved = false;
+  if (a.moved) {  // a link was followed: the place they came from, or the top of the new page
+    const back = a.moved.from;
+    a.moved = null;
+    if (!focusOn([back, focus])) { window.scrollTo(0, 0); focusOn([title && title.id, "admin-title"]); }
+  } else if (a.focus) { focusOn([...a.focus, "admin-title"]); a.focus = null; }
+  else if (focus) focusOn([focus]);
 }
+let adminWas = null;  // the address before this one
 window.addEventListener("hashchange", () => {
-  if (state.admin) state.admin.asked = {};  // opening a tab reads it again
-  render(new Set(["admin"]));
+  const at = adminAddress(), was = adminWas;
+  adminWas = at;
+  const a = adminState();
+  a.asked = {};  // opening a tab reads it again
+  a.problem = null;
+  a.moved = { from: !was || was.tab !== at.tab ? null : was.person && !at.person ? "who-" + was.person : was.in && !at.in ? "place-" + was.in : null };
+  redrawAdmin();
 });
 
 RENDER.admin = renderAdmin;
 SHOWS.admin = (c) => c === "admin";
+adminWas = adminAddress();
 render(new Set(["all"]));
