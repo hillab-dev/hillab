@@ -641,6 +641,92 @@ Body: `ImportRequest`
 
 Returns 201: `ImportOut`.
 
+## People's access
+
+### `GET /access`
+
+Every grant, and what one can be for: `projects`, `labs`, and the `groups` (teams, orgs and groups) people had at their last login. A grant's `known` is false when config no longer has its project or lab: it gives nothing. `config_admins` are the admins `auth.admins` names, who can be changed only there.
+
+Scope: `admin`.
+
+Returns 200: object.
+
+### `POST /access/grants`
+
+Give a role, in place of the one the subject has there. It applies from their next request. If the audit log can't record it, nothing changes (503).
+
+Scope: `admin`.
+
+Body: `GrantIn`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `lab` | string |  |  |  |
+| `project` | string |  |  |  |
+| `role` | `viewer` \| `developer` \| `maintainer` \| `lab-admin` \| `admin` | yes |  |  |
+| `subject` | string | yes |  | `github:alice`, `github:@org/team`, `github:id/<n>` or `*` (viewer only) |
+
+Returns 201: object.
+
+### `DELETE /access/grants/{grant_id}`
+
+Take a role away, from their next request. The last admin can't go while `auth.admins` names none (409 `last_admin`). A removal the audit log can't record still happens: 503 `not_recorded`.
+
+Scope: `admin`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `grant_id` | path | string | yes |  |
+
+Returns 200: any.
+
+### `POST /access/people/{person}/restore`
+
+Lift a suspension: they may log in again, with the roles they have now. Sessions from before stay ended. If the audit log can't record it, nothing changes (503).
+
+Scope: `admin`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `person` | path | string | yes |  |
+
+Returns 200: object.
+
+### `POST /access/people/{person}/suspend`
+
+Suspend someone who has logged in: their sessions end, and their logins and requests are refused whatever roles they have. `person`: their id, with `~` for `/`. An admin named in config can't be suspended (409 `config_admin`), nor the last admin (409 `last_admin`). A suspension the audit log can't record still happens: 503 `not_recorded`.
+
+Scope: `admin`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `person` | path | string | yes |  |
+
+Body: `SuspendIn` (optional)
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `reason` | string |  |  |  |
+
+Returns 200: any.
+
+### `POST /access/preview`
+
+What a grant would change, without making it: `gains` and `loses`, a sentence for each thing, and the grant it `replaces`, if any. For someone who has logged in, their other roles count: they gain only what they couldn't do already.
+
+Scope: `admin`.
+
+Body: `GrantIn`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `lab` | string |  |  |  |
+| `project` | string |  |  |  |
+| `role` | `viewer` \| `developer` \| `maintainer` \| `lab-admin` \| `admin` | yes |  |  |
+| `subject` | string | yes |  | `github:alice`, `github:@org/team`, `github:id/<n>` or `*` (viewer only) |
+
+Returns 200: object.
+
 ## Secrets
 
 ### `GET /secrets`

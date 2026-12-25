@@ -1733,6 +1733,57 @@
         "title": "GateRecord",
         "type": "object"
       },
+      "GrantIn": {
+        "additionalProperties": false,
+        "description": "A role for someone: ``project`` with viewer, developer and maintainer, ``lab`` with\nlab-admin, neither with admin.",
+        "properties": {
+          "lab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "developer",
+              "maintainer",
+              "lab-admin",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "subject": {
+            "description": "`github:alice`, `github:@org/team`, `github:id/<n>` or `*` (viewer only)",
+            "maxLength": 300,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "role"
+        ],
+        "title": "GrantIn",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -4549,6 +4600,25 @@
         "title": "SummarySeries",
         "type": "object"
       },
+      "SuspendIn": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "title": "SuspendIn",
+        "type": "object"
+      },
       "TestRecord": {
         "additionalProperties": false,
         "description": "One test (or build) execution attempt.",
@@ -4987,6 +5057,260 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/access": {
+      "get": {
+        "description": "Every grant, and what one can be for: ``projects``, ``labs``, and the ``groups``\n(teams, orgs and groups) people had at their last login. A grant's ``known`` is false\nwhen config no longer has its project or lab: it gives nothing. ``config_admins`` are\nthe admins ``auth.admins`` names, who can be changed only there.",
+        "operationId": "access_get_access_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Access Get Access Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Access Get",
+        "x-hillab-action": "access.manage",
+        "x-hillab-scope": "admin"
+      }
+    },
+    "/access/grants": {
+      "post": {
+        "description": "Give a role, in place of the one the subject has there. It applies from their next\nrequest. If the audit log can't record it, nothing changes (503).",
+        "operationId": "access_grant_access_grants_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Access Grant Access Grants Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Access Grant",
+        "x-hillab-action": "access.manage",
+        "x-hillab-scope": "admin"
+      }
+    },
+    "/access/grants/{grant_id}": {
+      "delete": {
+        "description": "Take a role away, from their next request. The last admin can't go while\n``auth.admins`` names none (409 ``last_admin``). A removal the audit log can't record\nstill happens: 503 ``not_recorded``.",
+        "operationId": "access_remove_access_grants__grant_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "title": "Grant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Access Remove Access Grants  Grant Id  Delete"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Access Remove",
+        "x-hillab-action": "access.manage",
+        "x-hillab-scope": "admin"
+      }
+    },
+    "/access/people/{person}/restore": {
+      "post": {
+        "description": "Lift a suspension: they may log in again, with the roles they have now. Sessions from\nbefore stay ended. If the audit log can't record it, nothing changes (503).",
+        "operationId": "access_restore_access_people__person__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person",
+            "required": true,
+            "schema": {
+              "title": "Person",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Access Restore Access People  Person  Restore Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Access Restore",
+        "x-hillab-action": "access.manage",
+        "x-hillab-scope": "admin"
+      }
+    },
+    "/access/people/{person}/suspend": {
+      "post": {
+        "description": "Suspend someone who has logged in: their sessions end, and their logins and requests\nare refused whatever roles they have. ``person``: their id, with ``~`` for ``/``. An\nadmin named in config can't be suspended (409 ``config_admin``), nor the last admin (409\n``last_admin``). A suspension the audit log can't record still happens: 503\n``not_recorded``.",
+        "operationId": "access_suspend_access_people__person__suspend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person",
+            "required": true,
+            "schema": {
+              "title": "Person",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SuspendIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Access Suspend Access People  Person  Suspend Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Access Suspend",
+        "x-hillab-action": "access.manage",
+        "x-hillab-scope": "admin"
+      }
+    },
+    "/access/preview": {
+      "post": {
+        "description": "What a grant would change, without making it: ``gains`` and ``loses``, a sentence\nfor each thing, and the grant it ``replaces``, if any. For someone who has logged in, their\nother roles count: they gain only what they couldn't do already.",
+        "operationId": "access_preview_access_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Access Preview Access Preview Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Access Preview",
+        "x-hillab-action": "access.manage",
+        "x-hillab-scope": "admin"
+      }
+    },
     "/agents": {
       "get": {
         "description": "Registered agents (they serve stations) and their link health: those serving the\ntoken's labs. A worker that serves no station is under ``/workers``.",
