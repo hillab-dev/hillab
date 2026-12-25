@@ -158,7 +158,7 @@ function tokensView(d, at) {
     && words.every((w) => (t.name + " " + t.id).toLowerCase().includes(w))).sort(tokenOrder);
   drawTokenFilters(all, at, shown.length);
   if (own) {
-    return [h("p", {}, "Use one where you can't log in, such as a script or a notebook. It does what you may do at that moment, within what you choose for it. For what needs a recent login, such as approving a commit or giving someone a role, log in yourself."),
+    return [h("p", {}, "Use one where you can't log in, such as a script or a notebook. It does what you may do at that moment, within what you choose for it. For what needs a recent login, such as approving a commit or giving someone a role, log in yourself.", may("access.manage", {}) ? " You're an admin, but your tokens aren't: they act as a maintainer of every project and a lab-admin of every lab." : ""),
       h("p", {}, "Your tokens stop working while you're suspended or have no role, and when you haven't logged in for some time (30 days, unless your admin chose otherwise). Log in again and they work again."),
       stacked(table(TOKEN_HEAD.filter((x) => x !== "Made"), shown.map((t) => tokenRow(t, all, { short: true, path: "/auth/tokens" })), all.length ? "No token matches. Try fewer filters." : "You have no tokens."))];
   }

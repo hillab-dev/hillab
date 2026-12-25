@@ -245,13 +245,11 @@ token for a script or a notebook that can't log in as you, and see and revoke th
 
 A personal token does what you may do at the time, within what you choose for it: seeing runs and
 stations, starting and cancelling runs, or operating stations, in all your projects and labs or only
-some. If your role changes, so does what the token may do. It never does what needs a
-recent login, such as approving a commit or changing who has access. It lasts 90 days unless you
-choose otherwise, and a year at most.
+some. It never does what needs a recent login, such as approving a commit or changing who has access. It
+lasts 90 days unless you choose otherwise, and a year at most. [Personal tokens](identity.md#personal-tokens)
+has the details, including when one stops working.
 
-Your tokens stop working while you're suspended or have no role, and when you haven't logged in for
-30 days (`auth.personal_token_login_days`). They work again once that's put right. For CI, ask an
-admin for a token of its own, which doesn't depend on you.
+For CI, ask an admin for a token of its own, which doesn't depend on you.
 
 ### The build, for bug reports
 
@@ -321,7 +319,7 @@ Each action asks for confirmation in its row and then calls the same API the CLI
 | Take a role away | `DELETE /access/grants/{id}` | `hil access revoke` |
 | Suspend or restore someone | `POST /access/people/{id}/suspend`, `/restore` | `hil access suspend`, `hil access restore` |
 | Make or revoke a token | `POST /tokens`, `DELETE /tokens/{id}` | `hil token create`, `hil token revoke` |
-| Make or revoke a token of your own | `POST /auth/tokens`, `DELETE /auth/tokens/{id}` | none |
+| Make or revoke a token of your own | `POST /auth/tokens`, `DELETE /auth/tokens/{id}` | `hil token create --url`, `hil token revoke --url` |
 | Make or cancel an invitation | `POST /access/invites`, `DELETE /access/invites/{id}` | none |
 
 A station on hold can't be requalified on its own: requalify the equipment it waits on. That
