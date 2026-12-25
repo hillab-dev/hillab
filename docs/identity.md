@@ -47,8 +47,9 @@ Every provider needs an allow-list. For GitHub it can list `users`, `orgs` and `
 (`org/team`). For the other kinds it can list `users`, `groups` and `domains`. A provider without one is a
 config error, so that "log in with GitHub" can't mean "anyone with a GitHub account". The
 list is checked at login and again on every request, so once you've removed someone from it and
-restarted the coordinator, their sessions stop working. To shut someone out without a restart,
-[suspend them](#suspend-someone).
+restarted the coordinator, their sessions stop working. The exception is someone who accepted an
+[invitation](#invitations): the list no longer applies to them. To shut someone out without a
+restart, [suspend them](#suspend-someone).
 
 An email in `allow.users` (anything with an `@`) matches only an email the provider says is
 verified, never a login. GitHub doesn't give a verified email, so for GitHub, `users` lists
@@ -231,6 +232,46 @@ $ hil logout                          # --all: every session of yours, everywher
 `hil logout` ends the session on the coordinator and forgets it locally. If the coordinator
 can't be reached, the CLI still forgets the session and tells you so. The session then ends when
 it expires.
+
+## Invitations
+
+An invitation is a link that gives one role, in one project or lab, to whoever accepts it first.
+That person can log in even if the allow-list wouldn't let them, so you can bring in someone from
+outside your org without editing `config.yaml`. They still need an account at one of your
+providers.
+
+If the allow-list already lets someone in, the invitation gives them only the role. They still lose
+access when they leave your org.
+
+Only an admin with a fresh login, or a token with the `admin` scope, can make one:
+
+```console
+$ curl -X POST https://ci.example.com/access/invites \
+    -H "Authorization: Bearer $HILLAB_TOKEN" -H "Content-Type: application/json" \
+    -d '{"role": "developer", "project": "firmware", "note": "Sam, for the summer"}'
+```
+
+Use `lab` instead of `project` for `lab-admin`. The answer's `url` is the link. It's shown once,
+because the coordinator keeps only a hash of its secret. The `note` is for admins: the invited
+person doesn't see it.
+
+The link opens a page that says who invites them, to what and with which role. They log in there, or
+accept with the account they're already logged in with. The page needs JavaScript.
+
+- A link works once, for 7 days. The role goes to the account that accepts it, by the provider's
+  immutable id.
+- Anyone who has the link can use it, so send it privately.
+- An invitation can't give `admin`, and it never lowers a role someone already has.
+- A suspended person can't accept one, and invitations made by someone who is suspended don't work.
+- If the login fails, or the coordinator can't write the audit log, nothing changes and the link
+  still works.
+
+`GET /access/invites` lists the open ones and `DELETE /access/invites/<id>` cancels one. A cancelled
+link stops working at once, even for someone who is logging in with it.
+
+Someone who accepted an invitation can keep logging in after you take their role away, but can't see
+or do anything without one. To keep them out, [suspend
+them](#suspend-someone).
 
 ## Roles
 

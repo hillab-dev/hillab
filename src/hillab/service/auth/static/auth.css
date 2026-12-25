@@ -1,6 +1,10 @@
 /* The login pages: the dashboard's Floor tape (tokens.css, dashboard.css), plus what only they
    need. Nothing here picks a colour of its own. */
 
+.auth .signin { overflow-wrap: anywhere; }  /* a project's name can be longer than a phone is wide */
+.auth .signin h1 { text-wrap: balance; }
+.auth .signin h1:focus { outline: none; box-shadow: none; }  /* invite.js moves a reader there; it isn't a control */
+.auth .signin h2 { margin: var(--space-xl) 0 var(--space-sm); }
 .auth .signin > :last-child { margin-bottom: 0; }
 .auth .actions { display: flex; flex-wrap: wrap; gap: var(--space-md); margin: var(--space-xl) 0 0; }
 .auth .actions .btn { text-decoration: none; }
@@ -19,6 +23,10 @@ code { font: var(--text-mono); background: var(--surface-sunk); padding: 0 4px; 
 .auth .usercode span + span { border-left: var(--outline) solid var(--ink); }
 .auth dl { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-xs) var(--space-lg); margin: 0 0 var(--space-md); font-size: 14px; }
 .auth dt { font-weight: 700; }
-.auth dd { margin: 0; overflow-wrap: anywhere; }
+.auth dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.auth dd.mono { white-space: normal; }
+.auth .input[aria-invalid="true"] { border-color: var(--tape-failed); }
 .auth .codeinput { font: 700 20px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; min-width: 0; width: 12ch; }
-.auth .err-input { font: var(--text-label); color: var(--text-failed); margin: 0 0 var(--space-md); }
+.auth .err-input { font: var(--text-label); color: var(--text-failed); margin: var(--space-md) 0; }
+.auth noscript p:last-child { margin-bottom: 0; }
+.auth #invite-status:empty { display: none; }

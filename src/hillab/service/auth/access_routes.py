@@ -39,6 +39,7 @@ log = logging.getLogger("hillab.service.auth")
 STATUS = {  # an AccessError's code -> its status; others are 422
     "no_grant": 404,
     "no_person": 404,
+    "no_invite": 404,
     "not_suspended": 404,
     "last_admin": 409,
     "config_admin": 409,

@@ -2660,6 +2660,62 @@
         "title": "ImportedSuite",
         "type": "object"
       },
+      "InviteIn": {
+        "additionalProperties": false,
+        "description": "A role for whoever accepts: ``project`` with viewer, developer and maintainer, ``lab``\nwith lab-admin. ``note``, for admins only: who it's for.",
+        "properties": {
+          "lab": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "project": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "developer",
+              "maintainer",
+              "lab-admin",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "InviteIn",
+        "type": "object"
+      },
       "JobSummary": {
         "additionalProperties": false,
         "properties": {
@@ -5485,6 +5541,115 @@
           }
         },
         "summary": "Access Remove",
+        "x-hillab-action": "access.manage",
+        "x-hillab-scope": "admin"
+      }
+    },
+    "/access/invites": {
+      "get": {
+        "description": "The open invitations, newest first: never their links, which are shown only once.",
+        "operationId": "invites_list_access_invites_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Invites List Access Invites Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Invites List",
+        "x-hillab-action": "access.manage",
+        "x-hillab-scope": "admin"
+      },
+      "post": {
+        "description": "Make a link that gives one role to whoever accepts it first, within 7 days, even if\nthe provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.\nIf the audit log can't record it, none is made (503).",
+        "operationId": "invites_create_access_invites_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InviteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Invites Create Access Invites Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invites Create",
+        "x-hillab-action": "access.manage",
+        "x-hillab-scope": "admin"
+      }
+    },
+    "/access/invites/{invite_id}": {
+      "delete": {
+        "description": "Cancel an invitation: its link stops working at once, also for someone who is\nlogging in with it now. One the audit log can't record is still cancelled: 503\n``not_recorded``.",
+        "operationId": "invites_cancel_access_invites__invite_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "invite_id",
+            "required": true,
+            "schema": {
+              "title": "Invite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Invites Cancel Access Invites  Invite Id  Delete"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Invites Cancel",
         "x-hillab-action": "access.manage",
         "x-hillab-scope": "admin"
       }

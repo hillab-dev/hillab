@@ -65,7 +65,8 @@ Errors: `{"error": text, "code": code}`.
 The link is `<public_url>/auth/invite#<secret>`: the fragment never reaches a server log or a
 `Referer`. Its page posts the secret, and the login that follows carries the invitation in the
 pending login, not in a URL. Accepting ties it to the account's immutable id, adds the grant and an
-`Admission` (past the allow-list), and deletes the invitation, in one change. It's checked again
+`Admission` (past the allow-list) if the list refuses the account, and deletes the invitation, in
+one change. Someone the list lets in gets no `Admission`: leaving the org must still end their access. It's checked again
 under the lock, so it works once. It lasts 7 days. An invitation can't give `admin`. A suspended
 person can't accept one.
 

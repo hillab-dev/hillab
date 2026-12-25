@@ -720,6 +720,43 @@ Scope: `admin`.
 
 Returns 200: any.
 
+### `GET /access/invites`
+
+The open invitations, newest first: never their links, which are shown only once.
+
+Scope: `admin`.
+
+Returns 200: list of object.
+
+### `POST /access/invites`
+
+Make a link that gives one role to whoever accepts it first, within 7 days, even if the provider's allow-list wouldn't let them in. `url` is shown only in this answer. If the audit log can't record it, none is made (503).
+
+Scope: `admin`.
+
+Body: `InviteIn`
+
+| Field | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `lab` | string |  |  |  |
+| `note` | string |  |  |  |
+| `project` | string |  |  |  |
+| `role` | `viewer` \| `developer` \| `maintainer` \| `lab-admin` \| `admin` | yes |  |  |
+
+Returns 201: object.
+
+### `DELETE /access/invites/{invite_id}`
+
+Cancel an invitation: its link stops working at once, also for someone who is logging in with it now. One the audit log can't record is still cancelled: 503 `not_recorded`.
+
+Scope: `admin`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `invite_id` | path | string | yes |  |
+
+Returns 200: any.
+
 ### `POST /access/people/{person}/restore`
 
 Lift a suspension: they may log in again, with the roles they have now. Sessions from before stay ended. If the audit log can't record it, nothing changes (503).
