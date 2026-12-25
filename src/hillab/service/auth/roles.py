@@ -294,12 +294,13 @@ def _granted(
     match: Callable[[str], bool],
     *,
     every: bool,
-    guest: frozenset[str] | None = None,
+    counts: Callable[[Given], bool] | None = None,
 ) -> list[Grant]:
     """What config and the access file give the matcher's person: the one place that decides
     it. An admin has only that; otherwise the highest role in each project, and each lab they're
     lab-admin of. A grant for a project or lab config doesn't have gives nothing. ``every``:
-    name everything that gives a role, not just the first. ``guest``: ``AccessData.guest_in``."""
+    name everything that gives a role, not just the first. ``counts``: which grants do for a
+    guest (``AccessData.guest_rule``); ``auth.admins`` never does, as it was there before."""
     if config.auth is None:
         return []
     from hillab.home import repo_project
@@ -311,15 +312,15 @@ def _granted(
     def sources(role: str, where: str = "") -> tuple[Source, ...]:
         found: list[Source] = []
         for g in there.get((role, where), []):
-            if g.subject == "*" and guest is not None and where not in guest:
-                continue  # a maintainer let them in, and speaks for their own project only
+            if counts is not None and not counts(g):
+                continue
             if (g.subject != "*" or role == "viewer") and match(g.subject):
                 found.append(Source(g.subject, grant=g))
                 if not every:
                     break
         return tuple(found)
 
-    admin = tuple(_config_admin(config, match, every=every))
+    admin = tuple(_config_admin(config, match, every=every)) if counts is None else ()
     if every or not admin:
         admin += sources("admin")
     if admin:
@@ -349,7 +350,7 @@ def explain(
 ) -> Explanation:
     """A person's roles as ``grants`` gives them, with where each comes from. Only reads."""
     match = _Matcher(principal, pins, config)
-    found = _granted(config, access, match, every=True, guest=access.guest_in(principal.id))
+    found = _granted(config, access, match, every=True, counts=access.guest_rule(principal.id))
     subjects = [s for _, s in admin_paths(config)] + [g.subject for g in access.grants]
     matched = frozenset(text for text in subjects if match(text))
     return Explanation(found, matched, frozenset(match.pinned_to_another))
@@ -387,8 +388,8 @@ def grants(
     if access is None:
         access = AccessFile.at(home).read() if home is not None else AccessData()
     match = _Matcher(principal, Pins.at(home) if home is not None else None, config)
-    guest = access.guest_in(principal.id)
-    return with_roles(principal, _granted(config, access, match, every=False, guest=guest))
+    counts = access.guest_rule(principal.id)
+    return with_roles(principal, _granted(config, access, match, every=False, counts=counts))
 
 
 def with_roles(principal: Principal, found: list[Grant]) -> Principal:

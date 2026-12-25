@@ -147,8 +147,13 @@ Refused: 403 `forbidden`, with a reason, and an audit event with outcome `refuse
   same person's id. The highest role counts, as for any two grants.
 - **Guests.** Someone the allow-list refuses, let in by a maintainer's invitation, gets an
   `Admission` with `project` set: `"*"` in other projects doesn't count for them. Otherwise a
-  maintainer could show an outsider every project that everyone here may view. An invitation from
-  someone who has `access.manage` when it's accepted lifts that.
+  maintainer could show an outsider every project that everyone here may view. Nor does anything
+  they had elsewhere before (`auth.admins` included): someone who left the org keeps their grants,
+  asleep, and a maintainer who invites them back can't know of those. Grants by name made after the
+  admission count. An invitation from someone who has `access.manage` when it's accepted lifts the
+  limit, and so does a login the allow-list itself lets in, which removes the admission.
+  A maintainer's grant they had in the inviting project does come back: that project's maintainers
+  can see it there.
 
 `GET /me` has `access.manage`, `access.project` and `tokens.own` in `may`.
 

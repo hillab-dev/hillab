@@ -106,8 +106,8 @@ class GrantIn(BaseModel):
         description="`github:alice`, `github:@org/team`, `github:id/<n>` or `*` (viewer only)",
     )
     role: Role
-    project: str | None = None
-    lab: str | None = None
+    project: str | None = Field(None, max_length=200)
+    lab: str | None = Field(None, max_length=200)
 
 
 class SuspendIn(BaseModel):
@@ -513,7 +513,7 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
                 Suspension(person_id=p.id, label=p.name, reason=reason, by=who.name, by_id=who.id)
             )
         if body.dry_run:
-            n = len(daemon.sessions.list(provider=row["provider"], subject=row["subject"]))
+            n = daemon.sessions.count(row["provider"], row["subject"])
             return {**answer(n, []), "dry_run": True}
         # after the file says so: a login finishing now sees that, or is ended here
         n = daemon.sessions.revoke_person(row["provider"], row["subject"])

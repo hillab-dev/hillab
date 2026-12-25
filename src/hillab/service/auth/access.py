@@ -14,6 +14,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Self
 
@@ -85,7 +86,7 @@ class Suspension(BaseModel):
 
 class Admission(BaseModel):
     """Someone an invitation lets past the provider's allow-list. ``project``: the invitation was
-    a maintainer's, so ``"*"`` (everyone who may log in) means them in that project only."""
+    a maintainer's, so it opens that project only (``AccessData.guest_rule``)."""
 
     model_config = ConfigDict(extra="forbid")
     person_id: str
@@ -135,8 +136,26 @@ class AccessData(BaseModel):
         by = [a.project for a in self.admitted if a.person_id == person_id]
         return frozenset(p for p in by if p is not None) if by and None not in by else None
 
+    def guest_rule(self, person_id: str) -> Callable[[Grant], bool] | None:
+        """Which grants count for a guest (None: they aren't one). A maintainer speaks for their
+        own project only. So whatever the person had elsewhere before stays asleep: leaving the
+        org ended it, and the maintainer can't know of it. What they're given by name after that
+        counts, but not ``"*"``."""
+        guest = self.guest_in(person_id)
+        if guest is None:
+            return None
+        since = min(_time(a.at) for a in self.admitted if a.person_id == person_id)
+        return lambda g: g.project in guest or (g.subject != "*" and _time(g.at) > since)
+
     def grant(self, grant_id: str) -> Grant | None:
         return next((g for g in self.grants if g.id == grant_id), None)
+
+
+def _time(at: str) -> float:
+    try:
+        return datetime.fromisoformat(at).timestamp()
+    except ValueError:  # edited by hand: as old as can be
+        return 0.0
 
 
 class AccessFile:
@@ -187,7 +206,7 @@ class AccessFile:
             with file_lock(self.path.with_suffix(".lock")):
                 data = self._load()
                 had = admins_there(data, works)
-                people = {g.subject for g in data.grants}
+                people = {subject_key(g.subject) for g in data.grants}
                 yield data
                 _forget_admissions(data, people)
                 AccessData.model_validate(data.model_dump())  # what's written can be read
@@ -205,7 +224,7 @@ def _forget_admissions(data: AccessData, before: set[str]) -> None:
     data.admitted[:] = [
         a
         for a in data.admitted
-        if a.person_id not in before or {a.person_id, subject_key(a.label)} & now
+        if not (names := {a.person_id, subject_key(a.label)}) & before or names & now
     ]
 
 

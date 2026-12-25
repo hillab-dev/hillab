@@ -218,6 +218,23 @@ class SessionTable:
             return None
         return "not_allowed", f"{ident.login} may not log in here through {cfg.name}."
 
+    def no_longer_a_guest(self, ident: Identity, cfg: ProviderConfig) -> None:
+        """Someone a maintainer let in whom the allow-list now lets in itself (they joined the
+        org) is like anyone else on it: their admission goes, so leaving ends their access."""
+        from hillab.service.auth.access import AccessFile
+        from hillab.service.auth.oidc import identity_allowed
+
+        who = f"{ident.provider}:id/{ident.subject}"
+        if self.access().guest_in(who) is None or not identity_allowed(
+            ident, cfg, self.daemon.home
+        ):
+            return
+        try:
+            with AccessFile.at(self.daemon.home).change(config_admins=True) as data:
+                data.admitted[:] = [a for a in data.admitted if a.person_id != who]
+        except (OSError, ValueError) as e:  # they stay a guest, which gives them less
+            log.warning("can't end a guest's admission: %s", type(e).__name__)
+
     # -------------------------------------------------------------- storage
     @property
     def auth(self) -> AuthConfig:
@@ -243,7 +260,8 @@ class SessionTable:
         approved_by: str | None = None,
     ) -> tuple[str, dict[str, Any]]:
         """A new session for ``ident``: its secret (shown once) and its row. ``expires_by``
-        caps its expiry (a CLI session never outlives the web session that approved it), and ``approved_by`` is that session's id: if it was ended meanwhile, 403.
+        caps its expiry (a CLI session never outlives the web session that approved it),
+        and ``approved_by`` is that session's id: if it was ended meanwhile, 400.
 
         A suspended person gets none (403). That's checked here, under the lock
         ``revoke_person`` takes: a login finishing while someone is suspended either sees the
@@ -345,10 +363,27 @@ class SessionTable:
             )
         return bool(res.rowcount)
 
+    def count(self, provider: str, subject: str) -> int:
+        """How many sessions ``revoke_person`` would end: idle ones too."""
+        with self._engine().begin() as c:
+            return self._count(c, provider, subject)
+
+    @staticmethod
+    def _count(c: Any, provider: str, subject: str) -> int:
+        theirs = and_(
+            session_t.c.provider == provider,
+            session_t.c.subject == subject,
+            session_t.c.revoked_at.is_(None),
+            session_t.c.expires_at > now(),
+        )
+        return len(c.execute(select(session_t.c.id).where(theirs)).all())
+
     def revoke_person(self, provider: str, subject: str) -> int:
-        """End every session of theirs, one being created now too (``create``'s lock)."""
+        """End every session of theirs, one being created now too (``create``'s lock). How many
+        there were, without those that had expired."""
         with self._lock, self._engine().begin() as c:
-            res = c.execute(
+            n = self._count(c, provider, subject)
+            c.execute(
                 update(session_t)
                 .where(
                     and_(
@@ -359,7 +394,7 @@ class SessionTable:
                 )
                 .values(revoked_at=now())
             )
-        return int(res.rowcount or 0)
+        return n
 
     def sweep(self) -> int:
         """Delete expired sessions, revoked ones after a day, and people who haven't logged in

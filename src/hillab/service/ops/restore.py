@@ -517,8 +517,7 @@ def _who_has_access(home: Home, result: Restored) -> None:
     from hillab.service.auth.access_cli import leftover, summary
 
     try:
-        config = home.config()
-        f = AccessFile.at(home)
+        f = AccessFile.at(home)  # before the config, which may not load here
         if gone := len(f.read().invites):
             with f.change(config_admins=True) as data:
                 data.invites.clear()
@@ -526,10 +525,17 @@ def _who_has_access(home: Home, result: Restored) -> None:
                 f"{gone} open invitation{'s' * (gone != 1)} in the backup won't work: "
                 "make new ones if they're still wanted"
             )
+        config = home.config()
         result.access = {
             **summary(f.read(), config),
             "tokens": [
-                {"id": t.id, "name": t.name, "scopes": t.scopes, "expired": t.expired()}
+                {
+                    "id": t.id,
+                    "name": t.name,
+                    "scopes": t.scopes,
+                    "expired": t.expired(),
+                    "owner": t.owner.name if t.owner is not None else None,
+                }
                 for t in TokenRegistry(home.tokens).list()
             ],
         }

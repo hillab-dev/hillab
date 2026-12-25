@@ -26,8 +26,8 @@ class InviteIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     role: Role  # admin is refused, with a reason
-    project: str | None = None
-    lab: str | None = None
+    project: str | None = Field(None, max_length=200)
+    lab: str | None = Field(None, max_length=200)
     note: str | None = Field(None, max_length=invites.NOTE_MAX)
 
 

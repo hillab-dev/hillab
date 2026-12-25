@@ -269,8 +269,9 @@ accept with the account they're already logged in with. The page needs JavaScrip
   lose the role that let them, or may no longer log in, or if the token that made it is revoked or
   expires. If they get the role back in time, it works again.
 - Someone from outside your org who comes in by a maintainer's invitation sees nothing of other
-  projects, even those where [everyone has a role](#roles). An admin can give them more, by a grant
-  or an invitation.
+  projects, even those where [everyone has a role](#roles). If they had roles here before, from when
+  they were in the org, those don't come back either. An admin can give them more, by a new grant or
+  an invitation. Once the allow-list lets them in itself, they're no longer a guest.
 - If the login fails, or the coordinator can't write the audit log, nothing changes and the link
   still works.
 

@@ -228,7 +228,8 @@ def _say_access(result: Any) -> None:
     if tokens := result.access["tokens"]:
         typer.echo("\nTokens:")
         for t in tokens:
-            old = ", expired" if t["expired"] else ""
+            old = f", {esc(t['owner'])}'s own" if t["owner"] else ""
+            old += ", expired" if t["expired"] else ""
             typer.echo(f"  {t['id']}  {esc(t['name'])}  {', '.join(t['scopes'])}{old}")
     typer.echo(
         "\nTo take access away: hil access revoke ID, or hil access suspend PERSON. "

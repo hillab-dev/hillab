@@ -1759,6 +1759,7 @@
           "lab": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -1770,6 +1771,7 @@
           "project": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -2667,6 +2669,7 @@
           "lab": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -2690,6 +2693,7 @@
           "project": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {

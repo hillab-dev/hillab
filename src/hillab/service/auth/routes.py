@@ -499,6 +499,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
                     " may pick the same one again.</p>" + try_again(pending.next),
                     who,
                 )
+            store().no_longer_a_guest(ident, p.config)
             addr, agent = client_of(request)
             secret, row = store().create(ident, kind="web", client_addr=addr, client_agent=agent)
         except InviteRefused as e:

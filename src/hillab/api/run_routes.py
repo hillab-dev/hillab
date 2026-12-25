@@ -355,6 +355,13 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
                     raise HTTPException(404, f"no station {target}")
                 if not policy.lab_jobs(token, lab):
                     raise forbid(token, f"lab {lab!r}")
+            if token.token is not None and token.token.labs is not None:
+                # a personal token's own limit, whatever its owner may do
+                if body.any_station:
+                    raise forbid(token, "any station (it's restricted to labs; name one)")
+                target = (body.station or row.get("station_id") or "").replace("~", "/")
+                if (lab := daemon.station_lab(target)) not in token.token.labs:
+                    raise forbid(token, f"lab {lab!r}")
         elif token.labs is not None:
             if body.any_station:
                 raise forbid(token, "any station (it's restricted to labs; name one)")

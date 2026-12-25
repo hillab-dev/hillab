@@ -75,10 +75,11 @@ def same_grant(a: Grant, b: Grant) -> bool:
 
 def works(data: AccessData, g: Grant, known: Known, config: Config) -> bool:
     """Can this grant let someone in: its provider is configured, and a login is one that has
-    logged in here? A misspelled one may never."""
+    logged in here? A misspelled one may never. One asleep for a guest doesn't count."""
     if roles.subject_problem(g.subject, config, star_ok=False) is not None:
         return False
-    return ":id/" in g.subject or bool(known.ids(g.subject, data))
+    ids = {g.subject} if ":id/" in g.subject else known.ids(g.subject, data)
+    return any((rule := data.guest_rule(i)) is None or rule(g) for i in ids)
 
 
 def others(data: AccessData, gone: Grant, known: Known) -> list[Grant]:
