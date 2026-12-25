@@ -117,7 +117,8 @@ def approve(
         raise ApprovalError("give a commit SHA (at least 7 hex digits)")
     with dm._approve_lock:
         tree = ResultsTree(dm.home.results)
-        rows = dm.index.awaiting_approval(commit)
+        with dm.finish_lock:  # a run whose file says it waits is in the index too
+            rows = dm.index.awaiting_approval(commit)
         if repo is not None:  # a PR comment approves its own repo's runs, nobody else's
             rows = [r for r in rows if r["repo"] and norm_url(r["repo"]) == norm_url(repo)]
         # a run that waited keeps its outcome once an approval continued it elsewhere

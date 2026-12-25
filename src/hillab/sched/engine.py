@@ -154,6 +154,9 @@ class Engine:
         )
         self.recoverable_states: tuple[str, ...] = ("suspect",) if self.health is not None else ()
         self._cancel = threading.Event()
+        # a run's end goes to its file, then the index: the daemon shares this lock, so an
+        # approval or a cancel doesn't act between the two
+        self.finish_lock = threading.Lock()
         self.cancelled_by: str | None = None
         # Simulators and the like left by an attempt whose process died with an earlier engine.
         from hillab.station.children import sweep_stale
@@ -731,9 +734,10 @@ class Engine:
         ):
             run.message = f"cancelled by {self.cancelled_by}" if self.cancelled_by else "cancelled"
         evaluate_gates(self, p)
-        self._save_run(p)
-        if self.index is not None:
-            self.index.upsert_run(run)
+        with self.finish_lock:
+            self._save_run(p)
+            if self.index is not None:
+                self.index.upsert_run(run)
         self.listener("run_finished", {"run_id": run.run_id, "outcome": run.outcome})
         self._after_run(p)
 

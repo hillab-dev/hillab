@@ -112,6 +112,7 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
             link_fault=dm.note_link_fault,
             proxy_url=unix_url(dm.home.socket),
         )
+        engine.finish_lock = dm.finish_lock
         engine.publish_http = dm.publish_http
         # secrets go to configured repos' runs only, never a local directory's (one cloned
         # by path for a repro, say: decision 0016, section 5.1)
