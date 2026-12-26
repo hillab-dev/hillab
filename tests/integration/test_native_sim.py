@@ -22,9 +22,10 @@ pytestmark = pytest.mark.skipif(
 
 FAKE_EXE = """\
 #!{py}
+import contextlib
 import sys
+import time
 
-import pytest
 args = sys.argv[1:]
 if args == ["--help"]:
     print("[-h] [--help] [-uart_stdinout] [-seed=<r_seed>]")
@@ -34,9 +35,12 @@ seed = next((a.split("=", 1)[1] for a in args if a.startswith("-seed=")), "none"
 name = {name!r}
 print("*** Booting Zephyr OS build v4.2.0 ***", flush=True)
 print(f"{{name}} ready seed={{seed}}", flush=True)
-for line in sys.stdin:
-    if line.strip() == "ping":
-        print(f"{{name}} pong", flush=True)
+with contextlib.suppress(OSError):  # its console's other end gone (the test process killed): EIO
+    for line in sys.stdin:
+        if line.strip() == "ping":
+            print(f"{{name}} pong", flush=True)
+while True:  # like the real one, it runs until it's stopped, console or not
+    time.sleep(1)
 """
 
 BUILD = """\
