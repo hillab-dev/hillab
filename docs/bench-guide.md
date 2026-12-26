@@ -6,20 +6,18 @@ is its Linux and Raspberry Pi reference.
 This guide takes one Linux host and a few boards to a working bench: the tools installed, the
 boards found, USB power switching set up, and the HIL Lab daemon running as a service.
 
-The reference bench is a Raspberry Pi 4 (Debian 13, aarch64) with two nRF52840 DKs, an
-ESP32-C3, an ESP32-S3 and a VIA VL817 USB hub whose per-port power `uhubctl` can switch. Any
-Linux host works, and x86 needs nothing different. A Mac or a Windows PC can be a bench host
-too, with gaps: see [macOS](macos.md) and [Windows](windows.md).
+The examples use a Raspberry Pi. Any Linux host works, and x86 needs nothing different. A Mac or a
+Windows PC can be a bench host too, with gaps: see [macOS](macos.md) and [Windows](windows.md).
 
 ## What you need
 
 | Item | Why |
 | --- | --- |
-| Linux host (Raspberry Pi 4/5 with 4 GB+, or any x86 mini PC) | Runs HIL Lab and the flash tools, and builds if you let it |
+| Linux host (a Raspberry Pi with 4 GB or more, or an x86 mini PC) | Runs HIL Lab and the flash tools, and builds if you let it |
 | Two of each board type (e.g. 2× nRF52840 DK, 2× ESP32-C3 DevKitC) | A lab failure is retried on the sibling |
 | A USB hub that really switches per-port power (uhubctl "ppps") | Power-cycles boards without relays. Most hubs can't; see [USB hub power switching](#usb-hub-power-switching) |
 | Short USB data cables, two jumper wires | The demo's GPIO loopback (P0.03↔P0.04 on the DK) |
-| Optional: a current meter (an INA219 module with a 10 Ω shunt, or an experimental Nordic PPK2) | Idle-current tests and power gates; see [Instruments](instruments.md) |
+| Optional: a current meter (such as an INA219 module with a 10 Ω shunt) | Idle-current tests and power gates; see [Instruments](instruments.md) |
 
 ## Set up the host
 
@@ -124,8 +122,7 @@ pyOCD's own `udev/` rules cover many more vendors. Until the probe can be opened
 ### probe-rs (J-Link, CMSIS-DAP, ST-Link)
 
 The `probe-rs` flash driver needs the [probe-rs](https://probe.rs/docs/getting-started/installation/)
-CLI on the bench host. The reference bench runs 0.32.0, installed in `~/.local/bin` from its
-GitHub release (`probe-rs-tools-<target>.tar.xz`, checked against its `.sha256`).
+CLI on the bench host.
 
 probe-rs opens probes through the same udev rules as the vendors' tools: J-Link's, and the
 CMSIS-DAP rule above. `probe-rs list` shows the probes it can open. Until it can open yours,
@@ -185,9 +182,8 @@ Then run `sudo udevadm control --reload && sudo udevadm trigger` and replug the 
   after 20 seconds and reports `hub_stuck` against the hub port rather than the board (against
   the hub when it has left USB, or when another of its ports failed too). A second fault
   quarantines the piece, and only then do the boards behind it stop getting jobs. Replug the hub
-  (or its upstream cable): on Linux, once the hub enumerates again, HIL Lab checks the
-  quarantined hub or port and runs a canary on one board per port, and they return by
-  themselves. On a Mac, run `hil lab requalify <piece>`
+  (or its upstream cable): once it enumerates again, HIL Lab checks the quarantined hub or port and
+  runs a canary on one board per port, and they return by themselves
   ([shared equipment](concepts.md#shared-equipment)).
 - Spread boards of one type over more than one hub, so a hub's fault can't take the board type
   out. `hil lab check`, run on each bench host, warns when every board of a type that host
@@ -310,10 +306,9 @@ can run as a hardened system unit or from the container image instead. See
 ## A current meter
 
 Idle-current tests, such as the demo's `tests/hil/test_power.py`, need a meter in series with
-the board's supply. An INA219 module on the bench host's I2C bus (`driver: ina219`) is the
-proven, cheap choice. It needs a 10 Ω shunt and I2C enabled on the host. A Nordic PPK2
-(`driver: ppk2`) is experimental: the driver has never run on a PPK2. The wiring, the shunt swap
-and zeroing the meter are on the [instruments page](instruments.md#a-current-meter).
+the board's supply. An INA219 module on the bench host's I2C bus (`driver: ina219`) is the cheap
+choice. It needs a 10 Ω shunt and I2C enabled on the host. The wiring, the shunt swap, zeroing the
+meter and the other meters are on the [instruments page](instruments.md#a-current-meter).
 
 ## Wiring a button and an LED
 
@@ -332,7 +327,7 @@ If the host's network is managed by `systemd-networkd` (as on Ubuntu Server), ad
 below so networkd leaves the link alone. Without them, a catch-all `.network` file (Ubuntu's
 `zzzz-dracut-default.network`) runs DHCP on the board's link. While configuring it, networkd
 deletes routing rules it doesn't own, including Tailscale's. An agent that reaches its
-coordinator over Tailscale then loses it for about 15 s on every board boot, and the
+coordinator over Tailscale then loses it for several seconds on every board boot, and the
 coordinator may mark the agent's stations unreachable in the middle of a job.
 
 ```sh

@@ -14,8 +14,7 @@ your machine
 ```
 
 There is still no daemon, no hub and no second machine. The board stays plugged into the machine
-you work on. Nothing on this page has a measured time. The first build is the slow part, as in
-[Try it, no hardware](quickstart.md).
+you work on.
 
 !!! note "Windows is different"
     `hil run` builds, flashes and tests a board plugged into the PC, but the tools and drivers
@@ -25,7 +24,7 @@ you work on. Nothing on this page has a measured time. The first build is the sl
 
 | Item | What it's for | Cheaper or other |
 | --- | --- | --- |
-| A board on USB, with a data cable | The device under test. An nRF52840 DK and an ESP32-C3 DevKitC are the boards the docs have run | Any board your plan targets. One is enough at this level |
+| A board on USB, with a data cable | The device under test. The examples here use an nRF52840 DK and an ESP32-C3 DevKitC | Any board your plan targets and a [driver](platform-support.md#drivers) can flash. One is enough |
 | The board's flash tool | Writes your build to it. Nordic boards: [nrfutil](https://www.nordicsemi.com/Products/Development-tools/nRF-Util) with its `device` command, and SEGGER J-Link. ESP32: esptool, which `hillab[hardware]` brings | A CMSIS-DAP probe uses pyOCD, also in the extra (see [the bench guide](bench-guide.md#install-the-board-tools)) |
 | A plan with a hardware variant | A plain `hil init` writes one. A plan from `hil init --emulated` has none yet: see [Add the board to your plan](#add-the-board-to-your-plan) | |
 | A known-good image (optional) | The canary: HIL Lab flashes it to check the board. `hil lab check` has nothing to flash without one | Zephyr's `hello_world`; see [the demo's note](https://github.com/hillab-dev/hillab/blob/main/examples/zephyr-hil-demo/lab/canaries/README.md) |
@@ -60,12 +59,9 @@ On Windows, use `uv tool install --python 3.12 "hillab[hardware]"`, as in
 
 === "macOS"
 
-    Install SEGGER J-Link and `nrfutil` with `brew install --cask segger-jlink nrfutil`. `nrfjprog`, which Nordic has
-    deprecated, doesn't, so use `nrfutil`. `esptool` and `pyocd` are Python and come with the
+    Install SEGGER J-Link and `nrfutil` with `brew install --cask segger-jlink nrfutil`. Nordic has
+    deprecated `nrfjprog`, so use `nrfutil`. `esptool` and `pyocd` are Python and come with the
     extra. See [macOS](macos.md#probes-and-flash-tools).
-
-    Boards plugged into a Mac have had little testing, apart from an ESP32-S3 console. Expect
-    rough edges.
 
 === "Windows"
 
@@ -170,7 +166,7 @@ and, on Windows, a new COM number. This works on Linux, macOS and Windows.
 | Form | When |
 | --- | --- |
 | `usb:000683000001` | The board has one serial port, such as an ESP32 DevKitC |
-| `usb:000683000001#1` | The board has several. The number counts from 0, in USB interface order. A J-Link on a Windows PC has two, and the DK's console was the second |
+| `usb:000683000001#1` | The board has several. The number counts from 0, in USB interface order. A J-Link can have two; an nRF54L15 DK's console is the second |
 | `COM5` (Windows), `/dev/serial/by-id/...` (Linux) | A fixed name. Also works. A COM name can change when the board moves to another USB port |
 
 `hil lab check` prints what each port resolved to. The full list of forms is in
@@ -195,9 +191,6 @@ power: { driver: none }
   recover needs you to replug it.
 
 This is also how a Windows station starts; see [Windows](windows.md#power).
-
-This was tested on an nRF54L15 DK with `driver: none`: the scaffolded test passed with no manual
-reset, and the boot banner arrived right after the flash.
 
 ## The inventory
 
@@ -328,20 +321,16 @@ Plug the board back in and run again. The same drill with a retry on a second bo
 ## Windows { #windows-wsl2-or-a-second-machine }
 
 **One PC, with the board plugged into it.** `hil run` runs on Windows itself: it builds with your
-plan's command, flashes the board, reads its console and writes the results. This has run on one
-Lenovo laptop, from `hil init` to passing tests: a Zephyr app on an nRF54L15 DK, and an ESP-IDF
-project on an ESP32-C6-DevKitC, both built there.
+plan's command, flashes the board, reads its console and writes the results.
 [HIL Lab on Windows](windows.md) has the tools and USB drivers to install.
 
-!!! warning "Windows: not yet verified"
-
-    - The Linux tabs on this page inside WSL2, with the board passed through by
-      [usbipd-win](https://learn.microsoft.com/en-us/windows/wsl/connect-usb).
+You can also follow the Linux tabs on this page inside WSL2, with the board passed through by
+[usbipd-win](https://learn.microsoft.com/en-us/windows/wsl/connect-usb). WSL2 is
+[untested](platform-support.md#untested).
 
 **A Windows PC and a second machine.** The PC runs `hil agent` for its boards. A Linux or macOS
-machine that stays on runs the coordinator (`hil daemon`), and builds the firmware. This has run
-too, with the coordinator on Linux. It is the layout
-[A bench on your desk](desk-bench.md#windows-layout) builds.
+machine that stays on runs the coordinator (`hil daemon`), and builds the firmware. It is
+the layout [A bench on your desk](desk-bench.md#windows-layout) builds.
 
 ```text
 Windows PC                                   Linux or macOS machine

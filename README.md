@@ -57,15 +57,12 @@ each test over time, and flags the flaky ones.
 HIL Lab is pre-1.0, and anything may change before 1.0. It supports Zephyr, ESP-IDF and Yocto
 (through kas).
 
-It's tested on a reference bench with an nRF52840 DK, an nRF5340 DK, an ESP32-C3, an
-FRDM-MCXA153 and an FRDM-IMX93 running Linux. On that bench, power cuts, cable pulls and network
-cuts in the middle of a test were each reported as `broken`, and a 100-run soak ran across two
-labs.
+[Platform support](https://hillab.run/docs/platform-support/) lists the boards, drivers, tool
+versions and host systems tested in this release, and what isn't supported.
 
-HIL Lab doesn't control SD muxes or boot modes. Support for `fastboot` and the Nordic PPK2 is
-experimental and has never run on hardware. The optional service layer (logins and roles,
-secrets, an audit log, fair share between projects, S3 storage, sandboxed workers) ships in the
-package, but you don't need any of it to get started.
+The optional service layer (logins and roles, secrets, an audit log, fair share between
+projects, S3 storage, sandboxed workers) ships in the package, but you don't need any of it to
+get started.
 
 <!-- --8<-- [end:intro] -->
 

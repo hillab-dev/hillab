@@ -15,8 +15,8 @@ The two are independent: you can use Ansible on a plain LAN, or Tailscale on mac
 by hand. One machine with its boards plugged in needs neither.
 
 HIL Lab doesn't call any of these tools, so they aren't [extensions](extending.md), and there's
-nothing to name in `config.yaml`. Tailscale and Ansible have been tested with HIL Lab, as far as
-their pages say. Balena and NetBird are untested.
+nothing to name in `config.yaml`. [Platform support](platform-support.md#untested)
+lists the ones that are untested.
 
 ## The host network and test networks
 
@@ -74,7 +74,7 @@ The repository has service files for agents on Linux, macOS and Windows in
 
 If the agent runs in a container, as it would on a container-based system such as Balena's, the
 container needs the host's USB and serial devices, including ones that disappear and come back
-when a board is power-cycled. That setup is untested.
+when a board is power-cycled.
 
 ### Patching or rebooting a bench host
 

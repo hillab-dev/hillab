@@ -14,22 +14,8 @@ Two example playbooks are in
 | `maintain.yml` | Updates a host that's in use: drains its stations, updates and reboots it, and puts each station back once its canary passes |
 
 They use only what comes with Ansible itself, for bench hosts running Ubuntu or Debian. The
-coordinator isn't included: [set it up](deploying.md) first.
-
-## What has been tested
-
-Both playbooks ran with ansible-core 2.21 and HIL Lab 0.19.0 against two Ubuntu 24.04 virtual
-machines and a coordinator set up from [the system unit](deploying.md#a-system-service). The
-stations used HIL Lab's `fake` drivers, and one had a real serial console on an emulated USB
-adapter.
-
-- `bench.yml` set up both machines, and running it again changed nothing.
-- `maintain.yml` waited for a lease to end, upgraded HIL Lab from 0.18.1, updated and rebooted the
-  machines one after the other, and put their stations back.
-- When the serial adapter was missing, its station stayed drained and the play stopped before the
-  second machine.
-
-Not yet verified: real boards, flash tools and USB hubs, a Raspberry Pi, and Debian.
+coordinator isn't included: [set it up](deploying.md) first. On hosts with real
+boards the playbooks are [untested](platform-support.md#untested).
 
 ## Before you start
 
@@ -178,8 +164,7 @@ suspensions, invitations and `config.yaml` alone. If the roles already match, it
 ```
 
 Run it as the user the coordinator runs as. The paths and the user are those of the
-[system unit](deploying.md#a-system-service). The example playbooks don't include this task, and it
-hasn't been tested with Ansible.
+[system unit](deploying.md#a-system-service). The example playbooks don't include this task.
 
 ## When something goes wrong
 
@@ -188,9 +173,9 @@ manager started with, and with lingering on, logging out doesn't restart that ma
 handles this. If you added the user to `dialout` by hand, reboot, or run
 `sudo systemctl restart user@$(id -u)`, which restarts all of that user's services.
 
-**A board is missing after an update.** A new kernel can come without a driver the old one had. In
-the test above, the USB serial driver was in a separate package, `linux-modules-extra`, installed
-only for the old kernel. Check that `/dev/serial/by-id` lists the board.
+**A board is missing after an update.** A new kernel can come without a driver the old one had. On
+Ubuntu, the USB serial driver can be in a separate package, `linux-modules-extra`, installed only
+for the old kernel. Check that `/dev/serial/by-id` lists the board.
 
 **"No agent called ..."** `maintain.yml` found no agent with the host's name. Run `bench.yml`
 first, or if you set the agent up by hand, give the host the same name in Ansible's inventory.

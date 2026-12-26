@@ -48,7 +48,8 @@ the request.
 
 A provider's `kind` is `github`, `google`, `entra` or `oidc`. GitLab, Okta, Keycloak and most
 other identity services speak OpenID Connect, so use `oidc` for them. The kinds differ in which
-allow-list entries they accept.
+allow-list entries they accept. The `google` and `entra` kinds are
+[untested with real accounts](platform-support.md#untested).
 
 ### The allow-list
 
@@ -132,9 +133,6 @@ Enterprise for Education, and for Cloud Identity Premium. It also refuses if the
 the members of one of their groups. HIL Lab then asks for the groups the person is directly in.
 Google leaves out the ones whose members they can't see, so some may be missing.
 
-Not yet verified: login and groups with a real Google account or Workspace. This follows Google's
-documentation and is tested against a fake provider.
-
 ### Microsoft Entra ID
 
 ```yaml
@@ -171,9 +169,6 @@ so prefer groups or Object IDs.
 Entra leaves the groups out for someone in more than 200. HIL Lab then asks Microsoft Graph for
 them with the person's own access. This needs the delegated permission `User.Read`, which HIL Lab
 asks for by default. National clouds, such as Azure Government, aren't supported by this kind.
-
-Not yet verified: login and groups with a real Entra tenant. This follows Microsoft's
-documentation and is tested against a fake provider.
 
 ### Any other OpenID Connect provider
 

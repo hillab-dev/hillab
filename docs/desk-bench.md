@@ -18,21 +18,21 @@ your laptop                         bench host (stays on)
 
 [Building a bench](bench-guide.md) is the Linux and Raspberry Pi reference: tool installs, udev
 rules, hubs, meters. This page picks a host, lays out the pieces and links to the reference for the
-detail. Nothing here has a measured time.
+detail.
 
 ## Choose a bench host
 
-Any of these can be the host. What each can do, and how well it's been tried:
+Any of these can be the host:
 
-| Host | Cost | Switching a board's power | Instruments | Effort | Tried |
-| --- | --- | --- | --- | --- | --- |
-| Raspberry Pi | Lowest | A hub that switches per port, through `uhubctl`. The Pi's own ports switch only all together | GPIO and INA219 current meter on the Pi's header | Lowest: the reference bench, and the bench guide is written for it | Pi 4 and Orange Pi 5. A Pi 5 hasn't been recorded |
-| Linux mini PC | Low | The same hub and `uhubctl` | No GPIO header. The docs' GPIO and INA219 wiring is for a Pi's header | Low | A Beelink x86 box |
-| Mac mini | Higher | The same hub, with `uhubctl` from Homebrew | None. The GPIO and I2C libraries are Linux-only | Highest of the three Unix hosts: no service unit ships, and you must stop it sleeping | `uhubctl` and a console on a MacBook. No Mac mini, and no flash-and-run drill |
-| Windows mini PC | Low to medium | None through a hub. A network-controlled outlet (a Shelly plug) can cut power | None | Medium, and it needs a coordinator on another machine | A Windows 11 laptop, not a mini PC |
+| Host | Cost | Switching a board's power | Instruments | Effort |
+| --- | --- | --- | --- | --- |
+| Raspberry Pi | Lowest | A hub that switches per port, through `uhubctl`. The Pi's own ports switch only all together | GPIO and INA219 current meter on the Pi's header | Lowest: the bench guide is written for it |
+| Linux mini PC | Low | The same hub and `uhubctl` | No GPIO header. The docs' GPIO and INA219 wiring is for a Pi's header | Low |
+| Mac mini | Higher | The same hub, with `uhubctl` from Homebrew | None. The GPIO and I2C libraries are Linux-only | Highest of the three Unix hosts: the agent starts only when you log in, and you must stop the Mac sleeping |
+| Windows mini PC | Low to medium | None through a hub. A network-controlled outlet (a Shelly plug) can cut power | None | Medium, and it needs a coordinator on another machine |
 
-Cost is relative: the docs don't price any of these. Pick the one you already own. Two things
-decide most of it:
+[Platform support](platform-support.md#host-systems) has the status of each operating system.
+Cost is relative. Pick the one you already own. Two things decide most of it:
 
 - **Do you want power-cycling?** Then the host needs a hub that really switches each port, and
   `uhubctl`. That works on Linux and macOS, never on Windows.
@@ -54,8 +54,8 @@ decide most of it:
 
 Most USB hubs can't switch ports. Choose one by reading
 [Choose a hub](bench-guide.md#choose-a-hub) and
-[uhubctl's list](https://github.com/mvp/uhubctl#compatible-usb-hubs); the VIA VL817 is the hub
-the reference bench uses. Read [Things to know about hubs](bench-guide.md#things-to-know-about-hubs)
+[uhubctl's list](https://github.com/mvp/uhubctl#compatible-usb-hubs). Read
+[Things to know about hubs](bench-guide.md#things-to-know-about-hubs)
 before you plug boards in: a 7-port hub is often two chips, and the numbers on its case don't
 match `uhubctl`'s port numbers.
 
@@ -76,8 +76,7 @@ Layout A is the smallest, and the [bench guide](bench-guide.md) and
 [running a lab](operating.md) describe it. Layout B is for leasing from your laptop, and it is
 the only one a Windows host can use. [Remote stations and workers](remote-agent.md) covers it. If
 you want leasing and have one box, run the agent and the coordinator on that box, and point the
-agent at `http://127.0.0.1:8470`. That setup was started once by hand on a Mac, and the agent
-registered. Not yet verified: do a full hardware run on a bench host with both on it.
+agent at `http://127.0.0.1:8470`.
 
 ## Steps
 
@@ -120,11 +119,9 @@ differs; the Linux bench guide has the detail.
     3. Name console ports with `usb:<serial number>`. macOS has no `/dev/serial/by-id`.
     4. If the Application Firewall is on, allow incoming connections for the Python that runs the
        daemon or agent. An agent dials out and needs no inbound rule; a coordinator listening on
-       the network does. Not yet verified: run an agent and a coordinator on a Mac with the firewall on.
+       the network does.
 
-    Boards plugged into a Mac have had little testing. Pulling a board's power or cable mid-test
-    hasn't been tried on a macOS bench host. Hub power switching on macOS is documented in
-    [macOS](macos.md#usb-hub-power).
+    [macOS](macos.md#usb-hub-power) covers hub power switching on a Mac.
 
 === "Windows mini PC"
 
@@ -138,17 +135,6 @@ differs; the Linux bench guide has the detail.
        network-controlled outlet with the
        [Shelly plug-in](https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly).
        See [Power](windows.md#power).
-
-    !!! warning "Windows: not yet verified"
-
-        Everything above is verified on one Windows 11 laptop, not on a mini PC. These steps are
-        unverified on Windows:
-
-        - A Windows mini PC as the bench host, and Windows 11 versions other than 25H2.
-        - CMSIS-DAP probes, probe-rs and CH34x bridges on a Windows bench host. The Zadig and
-          WinUSB remark in [Windows](windows.md#tools-and-usb-drivers) has no test behind it.
-        - The scheduled task below on a second machine.
-        - A coordinator in WSL2 with a Windows agent connecting to it.
 
 ### 2. Plug the boards in behind the hub
 
@@ -350,13 +336,7 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     running flash tool at the same moment as to the agent, and the write fails halfway. With
     it, only the agent gets SIGTERM, and the tool has up to `TimeoutStopSec` to finish.
 
-    This unit runs the agent of a Raspberry Pi 4 (Debian 13) with six boards. After a reboot the
-    agent started about 20 seconds into the boot, with nobody logged in, and a board flashed and
-    passed its canary. After a `kill -9`, systemd started it again 10 seconds later. The
-    unit has also run a daemon and a worker side by side, in an Ubuntu 24.04 container. Not yet
-    verified: a Raspberry Pi 5.
-
-    Read its log with `journalctl --user-unit hillab@agent`. On that Pi, `journalctl
+    Read its log with `journalctl --user-unit hillab@agent`. On some systems, `journalctl
     --user -u hillab@agent` answers "No journal files were found".
 
     The daemon on a bench host can be the same template, `hillab@daemon`, or the unit in
@@ -370,13 +350,9 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     that serves its stations through agents and runs jobs on workers, can run as a hardened
     system unit or a container instead. See [Deploying a coordinator](deploying.md).
 
-    The unit runs the agent of a mini PC (Ubuntu 26.04) with three boards, and passed the same
-    checks as the Pi: a reboot with nobody logged in, a board flashed afterwards, and a
-    `kill -9`.
-
     If the agent takes two minutes to appear after a boot, look at
-    `systemd-analyze blame`. On that mini PC, `systemd-networkd-wait-online.service` waited its
-    full two minutes and failed, and user services start only after it.
+    `systemd-analyze blame`. `systemd-networkd-wait-online.service` can wait its full two minutes
+    and fail, and user services start only after it.
 
 === "Mac mini"
 
@@ -392,21 +368,11 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     --8<-- "deploy/agent/launchd/local.hillab.agent.plist"
     ```
 
-    On an Apple-silicon MacBook (macOS 27), with a coordinator on the same machine: `plutil
-    -lint` accepts the plist, `launchctl bootstrap` loaded it, and the worker it ran registered.
-    `caffeinate` runs the script as launchd's own process, so after a `kill -9` of `hillab`,
-    launchd started it again a second later and it registered again (`ThrottleInterval` keeps
-    restarts at least 10 seconds apart). An earlier version of this recipe showed that `caffeinate
-    -s` holds a system-sleep assertion only on AC power, which a Mac mini always has.
+    If `hillab` stops, launchd starts it again; `ThrottleInterval` keeps restarts at least 10
+    seconds apart. `caffeinate -s` holds off system sleep only on AC power, which a Mac mini always
+    has.
 
-    They also ran an agent with a real board, on an Intel Mac with macOS 13: an ESP32-S3 DevKitC
-    behind a VIA VL817 hub, leased from the coordinator. The agent registered with its station,
-    `caffeinate` held `PreventSystemSleep` on its behalf, a power cycle through `uhubctl` and the
-    serial console worked (the board's ROM printed `rst:0x1 (POWERON)`), and after a `kill -9`
-    launchd started it again a second later.
-
-    After a reboot the agent starts when you log in, not before. Not yet verified: on a Mac mini,
-    through a long idle stretch, and on a host that logs in by itself after a power cut.
+    After a reboot the agent starts when you log in, not before.
 
 === "Windows mini PC"
 
@@ -420,11 +386,8 @@ command after `hillab`. The same files run an agent or a worker; only `HILLAB_AR
     --8<-- "deploy/agent/windows/run-hillab.cmd"
     ```
 
-    The agent dials out and listens on nothing, so Windows Firewall needs no rule. These files run
-    the agent of a Windows 11 laptop with an nRF54L15 DK and an ESP32-C6. After a reboot the agent
-    started, and a board was flashed and passed its canary, before anyone signed in. After the
-    agent was killed, the script started it again 11 seconds later. A mini PC is covered by the
-    warning in [step 1](#1-set-up-the-host).
+    The agent dials out and listens on nothing, so Windows Firewall needs no rule. The task starts
+    it before anyone signs in, and if the agent stops, the script starts it again 10 seconds later.
 
 ## Keep it awake
 
@@ -438,9 +401,9 @@ Stop the host from sleeping:
 
 === "Raspberry Pi"
 
-    Nothing to do on a Pi without a desktop: a Raspberry Pi 4 on Debian 13 ran its agent for
-    five days without suspending. To check yours, `systemctl is-active sleep.target` answers
-    `inactive`, and `journalctl | grep "suspend entry"` finds nothing.
+    Nothing to do on a Pi without a desktop. To check yours,
+    `systemctl is-active sleep.target` answers `inactive`, and `journalctl | grep "suspend entry"`
+    finds nothing.
 
 === "Linux mini PC"
 
@@ -451,15 +414,14 @@ Stop the host from sleeping:
     sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
     ```
 
-    This is systemd's own setting, and `unmask` undoes it. The mini PC above ran for two weeks
-    without it and never suspended. `journalctl | grep "suspend entry"` shows whether yours has.
+    This is systemd's own setting, and `unmask` undoes it. `journalctl |
+    grep "suspend entry"` shows whether the machine has suspended.
 
 === "Mac mini"
 
     `sudo pmset -a sleep 0` turns system sleep off, and `caffeinate -s` (in the launchd file
     above) holds it off while a command runs, on AC power only. `pmset -g assertions` shows what
-    is holding it off now. Not yet verified: that the agent stays connected through a long idle
-    stretch with only these settings.
+    is holding it off now.
 
 === "Windows mini PC"
 
@@ -468,8 +430,7 @@ Stop the host from sleeping:
     powercfg /change hibernate-timeout-ac 0
     ```
 
-    On a laptop, also set what closing the lid does (**Control Panel > Power Options**). With
-    these settings a Windows 11 laptop on AC power ran its agent for four days without sleeping.
+    On a laptop, also set what closing the lid does (**Control Panel > Power Options**).
 
 ## Windows layout { #windows-layout }
 
@@ -485,16 +446,13 @@ Windows mini PC                              Linux or macOS machine (stays on)
 ```
 
 Build firmware on the coordinator (or a worker), and the agent receives the image and flashes it.
-This is the layout that has run: a Windows laptop as an agent of a Linux coordinator, with each
-Windows board's sibling on a Raspberry Pi. The Windows PC's boards and the Pi's boards form one
-pool, so a lab failure on one retries on the other. Follow
+A Windows board's sibling can be on another host, such as a Raspberry Pi: the boards of all the
+agents form one pool, so a lab failure on one retries on the other. Follow
 [Layout B](#6-start-the-coordinator-and-the-agent) with the coordinator on the Linux or macOS
 machine, and the Windows agent from the scheduled-task recipe above.
 
 Your Windows machine can then drive its boards through the coordinator from the command line,
 with `hil login --url <coordinator>`. See [working from your laptop](remote-access.md).
-
-A coordinator in WSL2 beside a Windows agent hasn't been tried.
 
 ## Work from your laptop
 
@@ -519,8 +477,7 @@ hil lab console nrf52840dk-a --log console.txt
 Ctrl-C on the lease gives the station back, and its canary runs if you flashed it, so the next
 job starts from known firmware. [Working from your laptop](remote-access.md) covers leases,
 `lab forward` for a board's network port, the idle limit (30 minutes) and what each command
-does. These commands have run from Linux and from a Windows 11 laptop. Not yet verified:
-`lab console`, `flash` and `forward` from a Mac.
+does.
 
 ## Config you'll end up with
 
@@ -543,9 +500,8 @@ api:
 It's `2` by default, so you only write it to change it. The other two lines are defaults as
 well. [Config format](config-format.md#health) lists every key.
 
-The inventory is `lab/stations.yaml`, above. The agent's token lives in `agent.env`
-(Windows, Linux) or `agent.token` (the Mac sketch), readable only by you, and is never written in
-a command line or in `config.yaml`.
+The inventory is `lab/stations.yaml`, above. The agent's token lives in `agent.env`,
+readable only by you, and is never written in a command line or in `config.yaml`.
 
 The plan from [Add your first board](first-board.md) needs no change, because it asks for a board by label, not by station.
 
@@ -574,9 +530,8 @@ Check:
 
 A board pulled while its station is idle is noticed too: after `health.board_check` (15 seconds
 by default; `null` turns it off) the station goes `suspect` with no job involved. A board whose
-power was switched off after its last job isn't checked, because it's meant to be off USB. Not yet
-verified on a bench: this comes from the [config format](config-format.md#health) and the
-changelog, and no one has recorded pulling a cable on an idle station.
+power was switched off after its last job isn't checked, because it's meant to be off USB.
+See the [config format](config-format.md#health).
 
 Look at it on the coordinator host (`hil history` also takes `--url` for a remote coordinator):
 
@@ -585,8 +540,8 @@ hil status                       # the stations: one suspect, then ready
 hil history --failures           # the job that didn't pass: its reason, station, attempts, diagnoses
 ```
 
-This has run before: pulling a cable on a Windows bench host gave `broken` and a retry on a
-Raspberry Pi, and the Linux drill is in [the bench guide](bench-guide.md#stress-test-the-bench).
+[Stress-test the bench](bench-guide.md#stress-test-the-bench) goes further, with a bench host's
+network cable and a hundred runs.
 
 ### A `failed` for contrast: a test that's wrong
 
@@ -645,10 +600,7 @@ Expect the job `failed` after one attempt, not two; the gate `wrong-gate` `faile
 `failed` and exit code `1`. The station stays `ready`: a failing assertion is not a station
 fault.
 
-This ran through `hil submit --test wrong-on-purpose --only hardware` against a shared lab
-on an nRF52840 DK (2026-12-20): the job `failed` with one attempt, `submit` exited `1` with the
-gate and `0` without it, and the station stayed `ready`. Not yet verified: the same with
-`hil run` on the coordinator host. Delete the test and the gate when you're done.
+Delete the test and the gate when you're done.
 
 ### Exit codes
 

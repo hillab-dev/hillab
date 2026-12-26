@@ -17,6 +17,8 @@ What's new:
 - `hil artifacts` shows what build artifacts take, removes old ones now (`prune`, with `--dry-run`),
   and keeps a run's whatever the limits (`keep`).
 - A worker no longer stores each image twice.
+- `support.yaml` lists the boards, drivers, host systems and tool versions that this release is
+  tested with. The [platform support](https://hillab.run/docs/platform-support/) page is made from it.
 
 ## 0.22.0 (people and access on the dashboard, equipment that comes back by itself)
 

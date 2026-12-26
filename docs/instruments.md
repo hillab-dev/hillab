@@ -7,19 +7,15 @@ bench host, how to wire and declare it, how a test reads it and how far to trust
 
 ## Which instrument for which job
 
-The State column says Proven where a run on real hardware exists and Experimental where it
-doesn't. [Platform support](platform-support.md) calls these Verified and Implemented.
+| Job | Instrument |
+| --- | --- |
+| Idle and sleep current, down to a few microamps | INA219 module on the bench host's I2C bus, `driver: ina219`, with its shunt swapped for 10 ohm |
+| Current at up to 100 kHz | Nordic PPK2, `driver: ppk2`. [Experimental](platform-support.md#drivers) |
+| Whether a board draws power at all, and what a power cycle does | A Shelly smart plug, `meter.shelly` from the `driver-shelly` example package. It reads mains level, so it can't see sleep currents |
+| Pressing a button, reading an LED or another board output, timing the response | Bench-host GPIO lines, `driver: gpiod` |
+| Trying a test with no hardware | `driver: fake`, for meters and GPIO |
 
-| Job | Instrument | State |
-| --- | --- | --- |
-| Idle and sleep current, down to a few microamps | INA219 module on the bench host's I2C bus, `driver: ina219`, with its shunt swapped for 10 ohm | Proven on a Raspberry Pi |
-| Current at up to 100 kHz | Nordic PPK2, `driver: ppk2` | Experimental. It has never run on a PPK2 |
-| Whether a board draws power at all, and what a power cycle does | A Shelly smart plug, `meter.shelly` from the `driver-shelly` example package | Proven on a Shelly Plug US Gen4. Mains level: it can't see sleep currents |
-| Pressing a button, reading an LED or another board output, timing the response | Bench-host GPIO lines, `driver: gpiod` | Proven on a Raspberry Pi |
-| Trying a test with no hardware | `driver: fake`, for meters and GPIO | For HIL Lab's own tests and for trying plans |
-
-For sleep currents on a budget, use the INA219. Until someone runs the PPK2 driver on a real
-PPK2, its numbers are unchecked.
+For sleep currents on a budget, use the INA219.
 
 The Shelly plug measures the current the plug's socket delivers at mains voltage, and updates
 about twice a second. A board's USB supply draws little there, so use it to learn that a board is
@@ -38,9 +34,9 @@ remote. The coordinator and the worker don't need it.
 
 | Driver | Linux | macOS | Windows |
 | --- | --- | --- | --- |
-| `gpiod` (GPIO) | Yes, through libgpiod v2. Proven on a Raspberry Pi | No. The `gpiod` package installs on Linux only | No. Same reason |
-| `ina219` (I2C) | Yes, through `smbus2`. Proven on a Raspberry Pi | No. `smbus2` installs on Linux only | No. Same reason |
-| `ppk2` | Not run on a PPK2 yet | Unknown | Unknown |
+| `gpiod` (GPIO) | Yes, through libgpiod v2 | No. The `gpiod` package installs on Linux only | No. Same reason |
+| `ina219` (I2C) | Yes, through `smbus2` | No. `smbus2` installs on Linux only | No. Same reason |
+| `ppk2` | `ppk2-api` installs, but the driver is [experimental](platform-support.md#drivers) | Same | Same |
 | Shelly plug | Pure Python, needs only the network | Same | Same |
 | `fake` | Yes | Yes | Yes |
 
@@ -48,22 +44,16 @@ remote. The coordinator and the worker don't need it.
 Linux only. A bench host that needs GPIO lines or an INA219 is a Linux host: a Raspberry Pi, or
 any machine with a GPIO chip or an I2C bus.
 
-Not yet verified: nobody has run a PPK2 from macOS or Windows, and `ppk2-api` has no platform marker.
-
-The Shelly plug's drivers are pure Python. The [Windows page](windows.md) lists switching a
-board's power and reading its current through the plug among the things tested on a Windows
-agent. The driver package still labels itself experimental, so treat it as such everywhere.
-
 ## Wiring
 
-The wiring below is for a Raspberry Pi bench host and an nRF52840 DK, the combination the
-reference bench runs. Other boards need their own documentation.
+The wiring below is for a Raspberry Pi bench host and an nRF52840 DK. Other boards need their own
+documentation.
 
 ### A current meter
 
 Idle-current tests, such as the demo's `tests/hil/test_power.py`, need a meter in series with
-the board's supply. A Nordic PPK2 (`driver: ppk2`) is experimental; set it up as the
-[inventory format](inventory-format.md#ppk2) describes. An INA219 module on the bench host's I2C
+the board's supply. For a Nordic PPK2 (`driver: ppk2`), see the
+[inventory format](inventory-format.md#ppk2). An INA219 module on the bench host's I2C
 bus is the cheap alternative (`driver: ina219`), but it needs two changes.
 
 First, swap the shunt. The INA219 measures the voltage across its shunt resistor in 10 µV steps.
@@ -306,21 +296,20 @@ carries both tests and this pair of gates as comments in its `hillab.yaml`, with
 * **INA219 timing.** The host paces the readings; the chip doesn't clock them. If the I2C bus
   falls behind, the series' rate says what it really got. Averaging (`average`, up to 128) cuts
   noise and the top rate together.
-* **PPK2.** It samples at 100 kHz and averages down to the rate you ask for. None of this has
-  run on a PPK2.
+* **PPK2.** It samples at 100 kHz and averages down to the rate you ask for. The driver is
+  [experimental](platform-support.md#drivers), so check its numbers against another meter.
 * **Shelly plug.** Mains level, about two readings a second. It shows whether a board draws power
   at all.
 * **GPIO.** `set` is stamped just before the write, and `wait_edge` returns the kernel's
   timestamp of the edge, so the difference includes the host's write time and nothing from the
-  network. On an nRF52840 DK and a Pi 4 the demo measures about 60 µs from press to LED.
-* **The board's own leakage.** An nRF52840 DK in its default power mode reads 13 to 19 µA asleep,
-  because the on-board debugger leaks into the nRF (the demo's note on its limits). Set limits
-  from what your board reads, not from the chip's datasheet.
+  network.
+* **The board's own leakage.** An nRF52840 DK in its default power mode reads higher asleep than the
+  nRF alone would, because the on-board debugger leaks into the nRF. Set limits from what your
+  board reads, not from the chip's datasheet.
 
 ## Limitations
 
 * GPIO and the INA219 need a Linux bench host.
-* The PPK2 driver is experimental: it has never run on a PPK2.
 * A meter measures the one device named by `wired_to` and takes one acquisition at a time.
 * Moving a cable without updating `wired_to` or the line numbers gives readings from the wrong
   board. Check the wiring again after you recable the bench.

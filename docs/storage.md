@@ -263,8 +263,8 @@ isn't supported, because the session lock needs a session that stays open.
 
 ## Mirroring records to object storage
 
-The daemon can copy records to an S3-compatible bucket (AWS S3, RustFS, Ceph, Garage, MinIO and
-others). The records stay on the coordinator's disk; the bucket is an off-site copy.
+The daemon can copy records to a bucket on AWS S3 or on another server that speaks the S3 API. The
+records stay on the coordinator's disk; the bucket is an off-site copy.
 
 ```yaml
 store:

@@ -1,9 +1,8 @@
 # Writing drivers
 
 A driver lets HIL Lab use one capability of a bench device: power, a console, flashing, GPIO
-lines, a meter, or some other instrument. HIL Lab's own drivers (`serial`, `uhubctl`, `west`,
-`esptool`, `pyocd`, `probe-rs`, `gpiod`, `ppk2`, `ina219` and the others) are found the same way
-as other packages' drivers, so you can add one for your bench without changing HIL Lab.
+lines, a meter, or some other instrument. HIL Lab's own drivers are found the same way as other
+packages' drivers, so you can add one for your bench without changing HIL Lab.
 
 A complete, packaged example is
 [`examples/driver-shelly`](https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly),
@@ -11,10 +10,8 @@ which drives a Shelly smart plug as a power switch and a meter.
 
 ## Before you write one
 
-Check the [drivers that come with HIL Lab](inventory-format.md#drivers) first: a USB hub's port
-switching, the common flash tools and probes, serial and RTT consoles, Linux GPIO, and two
-current meters. `hil lab drivers` (`hil` is an alias for `hillab`) lists every driver installed on a
-host.
+Check the [drivers that come with HIL Lab](inventory-format.md#drivers) first. `hil lab drivers`
+(`hil` is an alias for `hillab`) lists every driver installed on a host.
 
 A test can also talk to an instrument itself, from its own Python code. Write a driver when the
 station should own the device: then `hil lab check` checks it, its failures carry a diagnosis

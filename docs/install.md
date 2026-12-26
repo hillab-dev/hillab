@@ -2,8 +2,7 @@
 
 HIL Lab is one Python package, `hillab`, that needs Python 3.11 or newer. We recommend installing
 it with [uv](https://docs.astral.sh/uv/), which also fetches a suitable Python for you. pip and
-pipx work too. Every command in these docs comes in both forms: pick a tab once and every page
-follows.
+pipx work too. Where a page shows both forms, pick a tab once and every page follows.
 
 ## Try it without installing
 

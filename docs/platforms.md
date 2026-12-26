@@ -14,8 +14,8 @@ The platform pages cover what differs: how each one is built, flashed and booted
 
 -   **[ESP-IDF](esp-idf.md)**
 
-    Projects built with `idf.py` for the ESP32 family. Tested on boards with pytest, including
-    Unity test apps.
+    Projects built with `idf.py` for the ESP32 family. Tested on boards and in Espressif's QEMU
+    with pytest, including Unity test apps.
 
 -   **[Yocto and embedded Linux](linux-boards.md)**
 
@@ -37,12 +37,12 @@ The platform pages cover what differs: how each one is built, flashed and booted
 | Plan `system` | `zephyr` (the default) | `esp-idf` | `yocto` |
 | `targets` are | Boards, such as `nrf52840dk/nrf52840` | Chips, such as `esp32c3` | Machines, such as `qemuarm64` |
 | Scaffold with `hil init` (`hil` is an alias for `hillab`) | Yes | Yes | No: start from the example |
-| Flashing | `west flash` (nrfutil, J-Link, pyOCD, OpenOCD), pyOCD, probe-rs | esptool | `recovery`: boots a recovery Linux and writes the image over the board's USB network link; `fastboot` is experimental |
+| Flashing | `west flash` (nrfutil, J-Link, pyOCD, OpenOCD), pyOCD, probe-rs | esptool | `recovery`: boots a recovery Linux and writes the image over the board's USB network link; `fastboot`: writes through U-Boot ([experimental](platform-support.md#drivers)) |
 | Emulation and simulation | QEMU, `native_sim`, BabbleSim | QEMU (ESP32, ESP32-C3, ESP32-S3) | QEMU |
 | Test runners | pytest, the test kit, Twister | pytest, with Unity test apps | pytest, `ptest`, `oeqa` |
 | Size tracking | ROM and RAM per target | Flash and RAM per chip | No (build time only) |
 | Pinned framework | `zephyr:` version or west manifest, Zephyr SDK | `esp-idf:` release | The kas lock and each layer's commit |
-| Tested on the reference bench | nRF52840 DK, nRF5340 DK, FRDM-MCXA153 | ESP32-C3 | FRDM-IMX93 |
+| Tested boards | [Zephyr boards](platform-support.md#boards) | [ESP32 boards](platform-support.md#boards) | [Linux boards](platform-support.md#boards) |
 | Example | [zephyr-hil-demo](https://github.com/hillab-dev/hillab/tree/main/examples/zephyr-hil-demo) | [esp-idf-demo](https://github.com/hillab-dev/hillab/tree/main/examples/esp-idf-demo) | [yocto-qemu](https://github.com/hillab-dev/hillab/tree/main/examples/yocto-qemu) |
 
 ## What's the same everywhere
@@ -73,8 +73,9 @@ must share a target. Test each side on its own, or against a simulated peer.
 ## Host operating systems
 
 Linux is the reference platform for every part of HIL Lab. A Mac can run the coordinator and
-serve as a bench host; see [macOS](macos.md). A Windows PC can be a bench host and run the
-command-line client against a coordinator; see [Windows](windows.md).
+serve as a bench host; see [macOS](macos.md). A Windows PC can test its own boards with `hil run`,
+be a bench host and run the client commands, but it can't be the coordinator; see
+[Windows](windows.md). [Platform support](platform-support.md#host-systems) has the full table.
 
 ## Another ecosystem
 

@@ -40,9 +40,8 @@ says what it assumes and links to the guide that sets that up.
 
 ## Which machine can do what
 
-What each guide can do depends on your operating system. Linux is the reference platform;
-macOS and Windows 11 have gaps, and some parts are written but unverified. The
-[platform support](platform-support.md) page has the table, and each guide links to the rows it
-depends on.
+What each guide can do depends on your operating system. Linux is the reference platform, and
+macOS and Windows 11 can't do everything it can. [Platform support](platform-support.md) has the
+tables.
 
 The ideas behind all of them are in [How HIL Lab works](concepts.md).

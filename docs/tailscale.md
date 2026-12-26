@@ -15,17 +15,6 @@ Without a public name or a proxy of your own, Tailscale gives you:
 - a private HTTPS address for the coordinator, which laptops and CI jobs can reach from anywhere
 - SSH to bench hosts at other sites, for maintenance
 
-## What has been tested
-
-HIL Lab's own lab runs its coordinator and Linux and macOS agents over a tailnet, and
-GitHub-hosted jobs submit to it through Funnel. Its HTTPS address comes from another proxy built
-on Tailscale. Not yet verified:
-
-- agents connecting through `tailscale serve` itself
-- a CI job joining the tailnet
-- a Funnel that exposes only `/hooks`
-- the access rules below, exactly as written
-
 ## Before you start
 
 You need a coordinator that [runs as a service](deploying.md), and a tailnet you administer. In
@@ -77,7 +66,8 @@ coordinator. In the tailnet policy file, give each kind of machine a
 }
 ```
 
-If the tailnet has other uses, merge this into your policy instead of replacing it. Rules only
+Take this as a starting point, and check what each kind of machine can reach once it's in place. If
+the tailnet has other uses, merge this into your policy instead of replacing it. Rules only
 add access, so these restrict nothing until you remove the default allow-all rule. Removing it
 affects every machine in the tailnet, so first add rules for whatever else relies on it.
 
@@ -231,8 +221,6 @@ the internet, and has two ways in.
               HILLAB_TOKEN: ${{ secrets.HILLAB_TOKEN }}
     ```
 
-    Not yet verified with HIL Lab.
-
 === "Make the API public with Funnel"
 
     [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) gives the coordinator's address to
@@ -244,7 +232,7 @@ the internet, and has two ways in.
     sudo tailscale funnel --bg 8470
     ```
 
-    The address stays the same. Tailscale describes Funnel as beta, and limits its bandwidth.
+    The address stays the same. Tailscale limits Funnel's bandwidth.
 
     To go back to the tailnet only:
 
@@ -267,13 +255,13 @@ sudo tailscale funnel --bg --https=8443 --set-path=/hooks http://127.0.0.1:8470/
 
 The webhook's URL is then `https://coordinator.example.ts.net:8443/hooks`. Funnel allows only the
 ports 443, 8443 and 10000. From a machine outside the tailnet, check that
-`https://coordinator.example.ts.net:8443/healthz` answers 404. Not yet verified with HIL Lab;
-[webhooks from the internet](deploying.md#webhooks-from-the-internet) explains the setup and what
+`https://coordinator.example.ts.net:8443/healthz` answers 404.
+[Webhooks from the internet](deploying.md#webhooks-from-the-internet) explains the setup and what
 a webhook can do.
 
 ## When something goes wrong
 
-**An agent drops for about 15 seconds whenever a Linux board boots.** On hosts that use
+**An agent drops whenever a Linux board boots.** On hosts that use
 `systemd-networkd`, configuring the board's USB link can delete Tailscale's routing rules.
 [A Linux board's USB network link](bench-guide.md#a-linux-boards-usb-network-link) has the fix.
 

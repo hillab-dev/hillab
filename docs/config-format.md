@@ -293,10 +293,11 @@ Leave it out to use only tokens and the Unix socket.
 | Key | Default | |
 | --- | --- | --- |
 | `name` | required | Lowercase letters, digits and `-`; the prefix of its subjects (`github:alice`) |
-| `kind` | required | `github` or `oidc` |
+| `kind` | required | `github`, `google`, `entra` or `oidc` |
 | `client_id` | required | |
 | `client_secret` | none | As `env:NAME` |
 | `issuer` | none | `oidc`: the issuer URL |
+| `tenant` | none | `entra`: your Directory (tenant) ID ([Microsoft Entra ID](identity.md#microsoft-entra-id)) |
 | `scopes` | the kind's default | Scopes to request |
 | `groups_claim` | `groups` | `oidc`: the claim that lists a person's groups |
 | `api`, `web` | GitHub's | `github`: a GitHub Enterprise server's addresses |

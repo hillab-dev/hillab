@@ -189,10 +189,9 @@ def test_radios(booted, subtest, measure):
 
 ## Current and GPIO timing
 
-On a station with a meter (an INA219, or a Nordic PPK2, which is supported but experimental)
-or GPIO lines wired to the board, tests can measure current and response times. Both are read
-next to the board, on the bench host's agent if the station is remote, so the network doesn't
-blur them:
+On a station with a [meter](platform-support.md#drivers) or GPIO lines wired to the board, tests
+can measure current and response times. Both are read next to the board, on the bench host's agent
+if the station is remote, so the network doesn't blur them:
 
 ```python
 def test_idle(booted, hillab, measure):

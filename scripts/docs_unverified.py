@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Find what the docs say hasn't been verified, and report it.
+"""Find where the docs say something hasn't been tested, and report it.
+
+That belongs in support.yaml, which docs/platform-support.md shows, so that a page doesn't go stale
+when somebody runs it. This finds the statements on every other page.
 
     python scripts/docs_unverified.py                      # every statement, as Markdown
     python scripts/docs_unverified.py --base origin/main   # and what changed since then
 
 Reads the published pages: README.md, CONTRIBUTING.md, docs/ and the landing page. A statement is
 a sentence, a table cell or a warning box that says something is unverified, in any of the
-wordings in WORDING or with one of the statuses in STATUS. Text is matched across line breaks,
+wordings in WORDING, or "Experimental". Text is matched across line breaks,
 and code blocks are skipped. IGNORED lists what matches and isn't such a statement.
 
 docs.yml runs this on every change to the docs and puts the report in the run's summary. It only
@@ -27,8 +30,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGES = re.compile(r"README\.md|CONTRIBUTING\.md|docs/[^/]+\.md|website/index\.html")
-# A record of past releases, not a claim about this one.
-SKIPPED_PAGES = {"docs/changelog.md"}
+# A record of past releases, and the page that is the place for these statements.
+SKIPPED_PAGES = {"docs/changelog.md", "docs/platform-support.md"}
 
 NOT = r"(?:not|never|nobody has|no one has|\w+n['\u2019]t)"
 DONE = r"(?:verified|tested|tried|proven|confirmed|validated|exercised)"
@@ -53,23 +56,16 @@ WORDING = re.compile(
     ),
     re.I,
 )
-# The statuses docs/platform-support.md and docs/instruments.md define, capitalised as they are
-# there. "Unknown" and "Implemented" are ordinary words elsewhere.
-STATUS = re.compile(r"\b(?:Unknown|Implemented|Experimental)\b")
 EXPERIMENTAL = re.compile(r"\bExperimental\b")
-STATUS_PAGES = {"docs/platform-support.md", "docs/instruments.md"}
 
 # (page, part of the statement): matches that don't say something is unverified.
 # tests/unit/test_docs_unverified.py fails when one no longer matches anything.
 IGNORED = {
-    ("CONTRIBUTING.md", "Where the docs describe something nobody has run"),
+    ("CONTRIBUTING.md", "the only place that says which boards"),
+    ("CONTRIBUTING.md", "what has or hasn't been tested, and on whose bench"),
+    ("CONTRIBUTING.md", "lists sentences on other pages"),
     ("docs/concepts.md", "untested code can't slip through as passed"),
     ("docs/identity.md", "An unverified email is never used as a login"),
-    # what the statuses mean, not a use of them
-    ("docs/instruments.md", "The State column says Proven"),
-    ("docs/platform-support.md", "Unknown (Meaning): Nobody has tried it"),
-    ("docs/platform-support.md", "Experimental means Implemented"),
-    ("docs/platform-support.md", "A row is only as good as its status"),
 }
 
 FENCE = re.compile(r"\s*(?:>\s*)?(`{3,}|~{3,})")
@@ -206,7 +202,6 @@ def _sentences(text: str) -> Iterator[tuple[int, str]]:
 
 def matches(page: str, text: str) -> list[Statement]:
     """Every match in a page, the IGNORED ones included."""
-    status = STATUS if page in STATUS_PAGES else EXPERIMENTAL
     source = _html_to_text(text) if page.endswith(".html") else _without_code(text)
     blocks = _blocks(source)
     found: list[Statement] = []
@@ -218,8 +213,8 @@ def matches(page: str, text: str) -> list[Statement]:
         previous = -2  # the last sentence that matched
         for n, (start, sentence) in enumerate(sentences):
             m = WORDING.search(sentence)
-            if not m and not block.names_row:  # a row called "Unknown" defines it
-                m = status.search(sentence)
+            if not m and not block.names_row:  # a row called "Experimental" defines it
+                m = EXPERIMENTAL.search(sentence)
             if not m:
                 continue
             if previous == n - 1 and len(sentence.split()) < 8:

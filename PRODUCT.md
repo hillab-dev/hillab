@@ -78,11 +78,12 @@ Project status: pre-1.0 (Phase 4, the hardware loop). Anything may change before
 ## Brand Commitments
 
 - Name: **HIL Lab**. License Apache-2.0. Org/repo: hillab-dev/hillab.
-- Voice in the docs: plain, direct, concrete, and honest about limits. The README lists what is
-  not built yet and marks experimental features as never run on hardware.
+- Voice in the docs: plain, direct, concrete, and honest about limits. The platform support page,
+  made from `support.yaml`, says what is tested, untested and not supported in this release.
 
 ## Evidence on Hand
 
+- What is supported, and the runs behind it: `support.yaml`.
 - Reference bench: nRF52840 DK, nRF5340 DK, ESP32-C3, FRDM-MCXA153, FRDM-IMX93; power cuts,
   cable pulls and network cuts mid-test each reported `broken`; a 100-run soak across two labs
   (README).

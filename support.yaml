@@ -1,0 +1,240 @@
+# What HIL Lab supports in this release: the source of truth for boards, drivers, host systems
+# and tool versions. The tables in docs/platform-support.md are made from this file:
+#
+#     uv run python scripts/support_tables.py          # after changing it
+#     uv run python scripts/support_tables.py --check  # a test does this
+#
+# Other pages link to those tables and don't repeat them, so a change is made here only.
+#
+# A status is one of:
+#   tested       a CI job or a recorded run exercises it (see `evidence`, at the end)
+#   untested     it should work, and nobody has recorded a run
+#   unsupported  it refuses to run, or can't work there
+# or a map of `status` and `note`, a few words on what the status covers. Keep dates, timings and
+# one machine's details out of notes: they belong in `evidence`, which isn't published.
+
+boards:
+  # Each has been flashed and has run a test. `drivers` are the flash drivers that did it.
+  - { name: nRF52840 DK, platform: Zephyr, drivers: [west, probe-rs], hosts: [Linux] }
+  - { name: nRF5340 DK, platform: Zephyr, drivers: [west, probe-rs], hosts: [Linux] }
+  - { name: nRF54L15 DK, platform: Zephyr, drivers: [west], hosts: [Linux, Windows] }
+  - { name: nRF9160 DK, platform: Zephyr, drivers: [west, pyocd], hosts: [macOS] }
+  - { name: FRDM-MCXA153, platform: Zephyr, drivers: [pyocd, probe-rs], hosts: [Linux] }
+  - { name: ESP32-C3 DevKit, platform: ESP-IDF, drivers: [esptool], hosts: [Linux] }
+  - { name: ESP32-C6-DevKitC, platform: ESP-IDF, drivers: [esptool], hosts: [Linux, Windows] }
+  - { name: ESP32-S3 DevKitC, platform: ESP32 family, drivers: [esptool], hosts: [macOS] }
+  - { name: FRDM-IMX93, platform: Embedded Linux, drivers: [recovery], hosts: [Linux] }
+
+# Versions the tests and examples use. `needs` is what HIL Lab requires, if anything.
+toolchains:
+  - { name: Python, tested: "3.11, 3.12, 3.13", needs: "3.11 or newer; 3.12 or newer for Zephyr and on Windows" }
+  - { name: Zephyr, tested: "4.5.0" }
+  - { name: Zephyr SDK, tested: "1.0.1" }
+  - { name: ESP-IDF, tested: "6.1.1", needs: "6.1" }
+  - { name: kas container, tested: "5.5", needs: "Docker or Podman, on Linux" }
+
+# HIL Lab's own drivers: `tested`, or `experimental` for one that has never run on real hardware.
+# That is the driver's `maturity` in the code (proven or experimental), which `hil lab drivers`
+# prints. A test compares the two, and the Experimental tags in docs/inventory-format.md.
+drivers:
+  - { slot: power, name: uhubctl, for: USB hubs that switch each port, status: tested }
+  - { slot: flash, name: west, for: "Boards `west flash` supports", status: tested }
+  - { slot: flash, name: pyocd, for: CMSIS-DAP and J-Link probes, status: tested }
+  - { slot: flash, name: probe-rs, for: "J-Link, CMSIS-DAP and ST-Link probes", status: { status: tested, note: ST-Link is untested } }
+  - { slot: flash, name: esptool, for: ESP32 chips, status: tested }
+  - { slot: flash, name: recovery, for: Linux boards that boot a recovery image, status: { status: tested, note: barebox is untested } }
+  - { slot: flash, name: fastboot, for: Linux boards whose U-Boot speaks fastboot, status: experimental }
+  - { slot: console, name: serial, for: USB and network serial ports, status: tested }
+  - { slot: console, name: rtt, for: SEGGER RTT through the debug probe, status: tested }
+  - { slot: gpio, name: gpiod, for: GPIO lines of a Linux bench host, status: tested }
+  - { slot: meter, name: ina219, for: An INA219 current sensor on a Linux bench host, status: tested }
+  - { slot: meter, name: ppk2, for: Nordic Power Profiler Kit II, status: experimental }
+
+roles:
+  - role: "Run tests on this machine (`hil run`)"
+    linux: tested
+    macos: tested
+    windows: tested
+  - role: "Client of a coordinator (`hil login`, `submit`, `history`)"
+    linux: tested
+    macos: tested
+    windows: { status: tested, note: "Needs `--url`" }
+  - role: "Boards from your desk (`hil lab flash`, `forward`, `console`)"
+    linux: tested
+    macos: untested
+    windows: tested
+  - role: "Bench host (`hil agent`)"
+    linux: tested
+    macos: tested
+    windows: tested
+  - role: "Coordinator (`hil daemon`)"
+    linux: tested
+    macos: tested
+    windows: unsupported
+  - role: "Worker for builds and tests (`hil worker`)"
+    linux: tested
+    macos: untested
+    windows: unsupported
+  - role: Sandboxes for untrusted code
+    linux: tested
+    macos: untested
+    windows: unsupported
+  - role: USB power per hub port
+    linux: tested
+    macos: tested
+    windows: { status: unsupported, note: Use a network power plug }
+  - role: GPIO lines and the INA219 meter
+    linux: tested
+    macos: unsupported
+    windows: unsupported
+  - role: Switching a board's boot mode or SD card
+    linux: unsupported
+    macos: unsupported
+    windows: unsupported
+
+targets:
+  - role: Build Zephyr
+    linux: tested
+    macos: tested
+    windows: tested
+  - role: Build ESP-IDF
+    linux: tested
+    macos: untested
+    windows: tested
+  - role: Build Yocto
+    linux: tested
+    macos: unsupported
+    windows: unsupported
+  - role: "Zephyr in QEMU (`qemu_cortex_m3`)"
+    linux: tested
+    macos: untested
+    windows: { status: tested, note: With QEMU from winget }
+  - role: ESP32 and ESP32-C3 in QEMU
+    linux: tested
+    macos: untested
+    windows: tested
+  - role: ESP32-S3 in QEMU
+    linux: { status: tested, note: "Some apps [hang](esp-idf.md#run-without-a-board)" }
+    macos: untested
+    windows: untested
+  - role: Yocto in QEMU
+    linux: tested
+    macos: unsupported
+    windows: unsupported
+  - role: "`native_sim`, BabbleSim and simulated networks"
+    linux: { status: tested, note: BabbleSim needs x86-64 }
+    macos: { status: unsupported, note: Use a Linux container }
+    windows: unsupported
+
+# Setups that ought to work and that nobody has recorded a run of. Remove one when it has run,
+# and add the run to `evidence`.
+untested:
+  - { area: Bench hosts, what: "Raspberry Pi 5, Mac mini and Windows mini PC; WSL2; an agent in a container" }
+  - { area: macOS, what: "A board's power cut mid-test; an agent through a long idle stretch, or with the application firewall on" }
+  - { area: Debug probes and bridges, what: "ST-Link on any system; CMSIS-DAP, probe-rs and CH34x bridges on Windows" }
+  - { area: ESP-IDF, what: "ESP-IDF installed with `eim` on Linux and macOS" }
+  - { area: Linux boards, what: "barebox; the NetworkManager and ifupdown settings for a board's USB link" }
+  - { area: Shared equipment, what: "A hub replugged on a Mac, or a Shelly plug that lost its power, coming back by itself" }
+  - { area: Login, what: "Google and Microsoft Entra ID with real accounts (tested against stand-ins)" }
+  - { area: CI, what: "GitLab CI on GitLab itself (the job's command was tested in the same image)" }
+  - { area: Tailscale, what: "Agents through `tailscale serve`; a CI job that joins the tailnet; a Funnel for `/hooks` only; the example access rules" }
+  - { area: Host management, what: "The Ansible playbooks with real boards, on Debian or on a Raspberry Pi; Balena; NetBird" }
+  - { area: Storage, what: "Record mirrors on S3 servers other than RustFS; PostgreSQL versions other than 16" }
+
+# Where the statuses come from. Records of one run on one machine: they aren't published, and
+# nothing in the docs should quote them as what a reader will see.
+evidence:
+  - on: Linux bench hosts
+    what: >-
+      Raspberry Pi 4 (Debian 13), Orange Pi 5 and an x86 Beelink mini PC (Ubuntu 26.04), as
+      agents, rebooted and killed; CI on Python 3.11 and 3.13
+  - on: Reference bench, mid-test faults
+    what: >-
+      Power cuts, cable pulls and network cuts were each reported `broken`; a 100-run soak
+      ran across two labs (records in notes/evidence/)
+  - on: Linux, Zephyr with no hardware
+    date: 2026-12-20
+    what: >-
+      A fresh Ubuntu 24.04 container (4 CPUs, 8 GB), Zephyr 4.5.0, SDK 1.0.1, west 1.5.0,
+      hillab 0.18.1, from nothing to a second green `hil run --only emulated` in 13 minutes,
+      8 min 37 s of it `west init` and `west update`
+  - on: Linux, ESP-IDF builds
+    date: 2026-12-20
+    what: >-
+      The same kind of container, ESP-IDF 6.1.1 and the demo project, from nothing to a
+      second `hil run --builds-only` in 11 and a half minutes, 6 min 16 s of it cloning
+      ESP-IDF
+  - on: Linux, ESP-IDF in QEMU
+    date: 2026-12-22
+    what: >-
+      The espressif/idf v6.1.1 image on an x86 server, QEMU esp_develop_9.2.2_20260417, the
+      demo project as an ESP32 and an ESP32-C3
+  - on: Linux, Yocto in QEMU
+    what: >-
+      examples/yocto-qemu with 8 CPUs and 20 GB on a shared 16-thread server; first build of
+      core-image-minimal 2 h 21 min and about 60 GB, ptest about 9 min, second run 10 min
+  - on: Linux, FRDM-IMX93
+    what: >-
+      Attached to the Beelink; writing a 1 GiB image about 30 s, boot to a root shell about
+      35 s, ptest of three packages about 7.5 min, oeqa's five suites about 7 s
+  - on: Coordinator capacity
+    what: >-
+      Simulated boards running 15-second tests back to back, on an AMD Ryzen 7 2700. Busy boards,
+      cores, memory: 0 of 100, 0.03, 80 MB; 10, 0.15, 110 MB; 20, 0.3, 150 MB; 45, 0.65, 210 MB,
+      tests 3 s longer; 90 to 100, 1.3, 280 MB, tests 16 s longer on SQLite and 6 s on PostgreSQL
+  - on: macOS, coordinator and client
+    what: >-
+      A MacBook on macOS 27 (Apple silicon) with a Raspberry Pi 4 as its agent, over a
+      20-run soak; the test suite in CI on macOS
+  - on: macOS, agent with a board
+    what: >-
+      An Intel MacBook Pro on macOS 13, uhubctl 2.6.0, a VIA VL817 hub and an ESP32-S3
+      DevKitC, leased from the coordinator, power-cycled and restarted by launchd
+  - on: macOS, ESP32-S3 DevKitC (CP2102N)
+    date: 2026-12-23
+    what: >-
+      A MacBook on macOS 27 (Apple silicon), `hil init`, `hil lab check` with a canary,
+      three flash, boot and console checks; a cable pulled mid-test was `broken`
+      (`device_gone`) and the station recovered 9 s after it went back
+  - on: macOS, nRF9160 DK
+    date: 2026-12-23
+    what: >-
+      The same MacBook, the smoke test `hil init` writes, with `west` (`runner: jlink`) and
+      with `pyocd`
+  - on: macOS, Zephyr builds
+    what: >-
+      An nRF52840 DK blinky with Zephyr 4.5 and SDK 1.0.1
+  - on: Windows, `hil run`
+    date: 2026-12-24
+    what: >-
+      A Lenovo laptop, Windows 11 Pro 25H2, Python 3.12, a host test, a smoke test on each
+      board, and a test that hung and was stopped at its timeout
+  - on: Windows, Zephyr
+    date: 2026-12-24
+    what: >-
+      The same laptop, Zephyr 4.5.0, SDK 1.0.1 unpacked by hand, hello_world on an nRF54L15
+      DK and on qemu_cortex_m3 with QEMU 11.2.0 from winget
+  - on: Windows, ESP-IDF
+    date: 2026-12-24
+    what: >-
+      The same laptop, ESP-IDF 6.1.1 and QEMU esp_develop_9.2.2_20260417 from eim 0.23.4,
+      the demo project on an ESP32-C6-DevKitC and as an ESP32 and an ESP32-C3
+  - on: Windows, agent and client
+    date: 2026-12-24
+    what: >-
+      The same laptop against a Linux coordinator; an nRF54L15 DK's cable pulled mid-test
+      was `broken`; a Shelly Plug US Gen4 switched and measured a board; another host's
+      boards were leased, flashed, reset and forwarded to
+  - on: An agent over the internet
+    what: >-
+      A bench host reaching its coordinator through a public HTTPS address, with a 90 ms round trip
+      that varied by 70 to 90 ms; 21 runs of a 1 s LED toggle read 1.0010 to 1.0019 s, and 15 of
+      105 attempts on that link got a `link_jitter` note
+  - on: Console timing, with the jitter buffer
+    what: >-
+      A MacBook on Wi-Fi with a Raspberry Pi 4 agent, a 1 s LED toggle read 0.9964 to 1.0051 s in 20
+      runs (0.898 to 1.024 s without the buffer)
+  - on: Ansible playbooks
+    what: >-
+      Both, with ansible-core 2.21 and HIL Lab 0.19.0, on two Ubuntu 24.04 virtual machines with
+      `fake` drivers

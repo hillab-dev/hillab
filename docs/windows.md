@@ -4,12 +4,9 @@ A Windows 11 PC can test the boards plugged into it with `hil run` (`hil` is an 
 with no other machine. It can also be a bench host, running `hil agent` for a coordinator, and run
 the client commands that take `--url` (`hil login`, `submit` and `history`).
 
-The coordinator, workers, sandboxes, `native_sim`, BabbleSim, simulated networks and Yocto need
-Linux or macOS. See [platform support](platform-support.md), and
-[A bench on your desk](desk-bench.md) for the layout with a coordinator.
-
-CI runs these on Windows: the drivers, serial ports, placement and station locks, local runs with
-stand-ins for boards and QEMU, and the client commands.
+The coordinator, workers and sandboxes don't run on Windows, and neither do `native_sim`, BabbleSim,
+simulated networks or Yocto builds. See [platform support](platform-support.md) for what runs where,
+and [A bench on your desk](desk-bench.md) for the layout with a coordinator.
 
 ## `hil run` on Windows
 
@@ -19,44 +16,12 @@ timeout or Ctrl-C. What to know:
 - **A build runs your plan's command** with `cmd.exe`. Zephyr and ESP-IDF both build this way.
 - **ESP-IDF comes from Espressif's installer.** HIL Lab finds the one selected in `eim`, with its
   tools and QEMU, from any terminal.
-- **Zephyr's emulated tests need QEMU from winget.** The one in Zephyr SDK 1.0.1 doesn't start on
-  Windows. [Try it, no hardware](quickstart.md#2-install-the-toolchain-and-an-emulator) has the
-  commands.
+- **Zephyr's emulated tests need QEMU from winget.** The Zephyr SDK's own may not start on Windows.
+  [Try it, no hardware](quickstart.md#2-install-the-toolchain-and-an-emulator) has the commands.
 - **Times are coarse on Python 3.12.** Windows gives it a clock that ticks about every 16 ms, so a
   boot time or a GPIO response is only that exact. Python 3.13 reads a finer clock: install with
   `uv tool install --python 3.13 "hillab[hardware]"` if a test measures milliseconds.
 - **A board belongs to one run at a time**, also when the same PC runs an agent for it.
-
-## What has been tested
-
-On a Lenovo laptop running Windows 11 Pro, `hil run` on its own: a host test, a smoke test on an
-nRF54L15 DK and one on an ESP32-C6-DevKitC (images built on Linux), and a test that hung, which was
-stopped at its timeout and ran its teardown on the board.
-
-On the same laptop, with Zephyr 4.5.0 and SDK 1.0.1: `hil init` and `hil run` on Zephyr's
-`hello_world`, built there and tested on the nRF54L15 DK, and on `qemu_cortex_m3` in QEMU 11.2.0.
-
-With ESP-IDF 6.1.1 from `eim` 0.23.4: `hil init` and `hil run` on the
-[demo project](https://github.com/hillab-dev/hillab/tree/main/examples/esp-idf-demo), built there.
-Its smoke test and Unity tests passed on the ESP32-C6-DevKitC, and in Espressif's QEMU as an ESP32
-and an ESP32-C3.
-
-On the same laptop, as an agent of a coordinator on Linux:
-
-- The agent registering over the coordinator's tunnel and reporting its tools, serial ports, USB
-  devices and debug probes.
-- An nRF54L15 DK flashed with `nrfutil` through its on-board J-Link, its console on one of the
-  J-Link's COM ports, and its canary.
-- An ESP32-C6-DevKitC flashed with `esptool` through the same COM port as its console (a CP2102N
-  bridge).
-- A demo plan's smoke tests passing on both boards, with each board's sibling on a Linux host.
-- Pulling the nRF54L15 DK's USB cable mid-test. The attempt was reported `broken` and blamed on
-  the bench, and the retry passed on the sibling board on a Raspberry Pi.
-- Switching a board's power and reading its current through a Shelly plug with the
-  [Shelly plug-in](https://github.com/hillab-dev/hillab/tree/main/examples/driver-shelly).
-- Driving other hosts' boards from the laptop: `hil lab flash`, `reset`, `power` and `console`, and
-  SSH to a Linux board through `lab forward`.
-- Stopping a flash tool that hangs past its timeout, along with every process it started.
 
 ## Install
 
@@ -231,15 +196,6 @@ The script stops if a task of that name exists. To replace one, stop it and remo
 start; the script's loop covers the agent stopping. HIL Lab has no Windows service of its own:
 the task already starts at boot with nobody signed in, and needs no stored password.
 
-These files run the agent of a Windows 11 laptop (25H2) with an nRF54L15 DK and an ESP32-C6. After
-a reboot the agent started 17 seconds after Windows did, and the nRF54L15 DK was flashed and passed
-its canary before anyone signed in. After the agent was killed, the script started it again 11
-seconds later. `hillab` was found both ways: installed by `uv tool install` on the user's `PATH`,
-and in a venv through `PATH` in `agent.env`.
-
-!!! warning "Windows: not yet verified"
-    Another Windows machine, such as a mini PC.
-
 Stop the PC from sleeping, or the agent drops its link and the coordinator counts it as lost:
 
 ```powershell
@@ -254,13 +210,13 @@ rule for it.
 
 ## Known gaps
 
-- Heavy builds can slow down an agent on the same PC. Three ESP-IDF builds at once made one lose
-  touch with its coordinator, and its board failed a check. Don't build on a PC that's serving
-  boards to others, or drain its stations first.
+- Heavy builds can slow down an agent on the same PC until it loses touch with its coordinator and
+  its boards fail their checks. Don't build on a PC that's serving boards to others, or drain its
+  stations first.
 - No coordinator, workers or sandboxes, and no simulation but QEMU; see the top of this page.
 - No USB hub power switching. Only a network-controlled outlet can cut a board's power.
 - Windows on ARM and Windows 10 aren't supported. `hil agent` starts there, and logs a warning, as
   it does with Python 3.11 or the Microsoft Store's Python.
-- CMSIS-DAP probes, probe-rs and CH34x bridges haven't been tried on a Windows bench host yet.
+- Some debug probes and USB bridges are [untested on Windows](platform-support.md#untested).
 - A cable-pull drill needs a real pull. Windows won't disable a USB device while one of its COM
   ports is open: `pnputil /disable-device` puts it off until the next restart instead.

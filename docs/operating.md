@@ -127,7 +127,8 @@ one `equipment_quarantined` message to rooms that listen for it or for `quaranti
 A quarantined hub or hub port usually comes back by itself on Linux and macOS: replug the hub (or
 its upstream cable), and once it enumerates again the daemon checks it and runs a canary on one
 station per port behind it. A Shelly plug comes back the same way once it answers again. A piece
-you drained needs a command. To requalify a piece by hand, or to take it out for maintenance:
+you drained needs a command, and so does one that doesn't come back. To requalify a piece by hand,
+or to take it out for maintenance:
 
 ```sh
 hil lab equipment                           # the tree, with ids
@@ -135,8 +136,6 @@ hil lab requalify bench-pi/hub:1-1.2        # its check, then a canary per port
 hil lab drain bench-pi/hub:1-1.2 --reason "rewiring"
 hil lab undrain bench-pi/hub:1-1.2
 ```
-
-Not yet verified on real hardware: a hub replugged on a Mac, and a Shelly plug that lost its power.
 
 `health.equipment_min_stations` (2) and `health.equipment_window` (`10m`) set when the same
 fault on several stations is charged to what they share; 0 stations turns that off. The report
@@ -345,7 +344,7 @@ command takes `--home`.
 | `tokens.json` | API tokens, hashed (mode 0600) |
 | `agents/` | Registered agents' stations and keys (mode 0600) |
 | `triage.json`, `approvals.json` | Known-issue links, and approved untrusted commits |
-| `auth/` | People's names pinned to their provider ids (`pins.json`) |
+| `auth/` | People's roles, suspensions and invitations (`access.json`), and names pinned to their provider ids (`pins.json`) |
 | `secrets/` | The secret store's values and bindings ([secrets](secrets.md#in-the-secret-store)) |
 | `audit/` | The audit log, one JSONL file per month ([the audit log](audit-log.md)) |
 | `daemon.sock` | The API's Unix socket (mode 0600). For long home paths it's a short path under `/tmp`. |
@@ -509,5 +508,5 @@ be using the index. Run against an index older than themselves, they stop with "
 older than this HIL Lab: restart the daemon (or run `hil index rebuild`) to upgrade it". An
 index written by a newer HIL Lab is refused rather than downgraded.
 
-Records carry a `schema_version`. Records written by 0.16 and later are version `2`; HIL Lab
-still reads version `1` records ([record formats](record-format.md)).
+Records carry a `schema_version`. New records are version `2`, and HIL Lab still reads version `1`
+([record formats](record-format.md)).
