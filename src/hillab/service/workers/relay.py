@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse, Response
 
 from hillab.remote.artifacts import BodyReader, forward
 from hillab.remote.protocol import AgentUnreachable, error_json
+from hillab.remote.waits import HOP_S, WAIT_HEADER, proxy_wait
 
 
 def _refused(message: str) -> JSONResponse:
@@ -51,9 +52,13 @@ def relay_app(coordinator: str, attempt: str, token: str) -> FastAPI:
                     headers[h.title()] = v
         elif request.method == "POST":
             body = await request.body()
+            if v := request.headers.get(WAIT_HEADER):
+                headers[WAIT_HEADER] = v
+        # one hop more than the coordinator's own proxy, which answers first
+        wait = proxy_wait(request.headers.get(WAIT_HEADER)) + HOP_S
         try:
             status, raw, ctype, kept = await asyncio.to_thread(
-                forward, upstream, request.method, full, body, token, 1000.0, headers
+                forward, upstream, request.method, full, body, token, wait, headers
             )
         except AgentUnreachable as e:
             return JSONResponse({"error": error_json(e)}, status_code=502)

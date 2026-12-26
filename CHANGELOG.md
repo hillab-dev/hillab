@@ -21,6 +21,11 @@ What's new:
 - `hil artifacts` shows what build artifacts take, removes old ones now (`prune`, with `--dry-run`),
   and keeps a run's whatever the limits (`keep`).
 - A worker no longer stores each image twice.
+- Through an agent, a flash or a canary may take as long as the station's own settings allow (the
+  flash driver's `timeout`, `boot:` and the canary's `timeout`). It was cut off after 15 or 10
+  minutes and reported as `agent_unreachable`.
+- A build's time limit on a worker no longer includes its wait for another build there, or the time
+  its environment takes to prepare. Cancelling the run drops a build that is still waiting.
 - `health.requalify_cycles: 0` no longer returns a station to `ready` without running its canary, and
   a bad `poll_interval` no longer stops every repo's polling: both are config errors.
 - `support.yaml` lists the boards, drivers, host systems and tool versions that this release is

@@ -27,6 +27,7 @@ from typing import Any
 
 from hillab.remote import protocol
 from hillab.remote.protocol import AgentUnreachable, raise_error
+from hillab.remote.waits import OP_S, WAIT_HEADER, canary_wait, flash_wait
 from hillab.station.drivers import instrument_role
 from hillab.station.drivers.base import (
     ActionLog,
@@ -41,7 +42,6 @@ from hillab.util.hosttime import HostTime, on_clock
 
 # Console replay delay (D20): absorbs this much network jitter. HILLAB_CONSOLE_PLAYOUT_S tunes it.
 PLAYOUT_S = float(os.environ.get("HILLAB_CONSOLE_PLAYOUT_S") or 0.25)
-OP_TIMEOUT_S = 900.0  # a flash of a big image through a slow probe
 
 
 UNIX_SCHEME = "http+unix://"  # http+unix://<socket path, %-quoted>/<path prefix>
@@ -285,7 +285,7 @@ class _Lease:
             for cb in list(self.on_lost):
                 cb(err)
 
-    def call(self, path: str, body: Any = None, timeout: float = OP_TIMEOUT_S) -> Any:
+    def call(self, path: str, body: Any = None, timeout: float = OP_S) -> Any:
         """A node operation; fails as soon as the lease is lost instead of waiting out a timeout."""
         if self.lost is not None:
             raise self.lost
@@ -300,6 +300,7 @@ class _Lease:
                     body or {},
                     token=self.token,
                     timeout=timeout,
+                    headers={WAIT_HEADER: f"{timeout:g}"},  # for the proxies between
                 )
             except BaseException as e:
                 box["e"] = e
@@ -584,7 +585,7 @@ class RemoteSlot:
         # a time the test hands back (``wait_edge(after=...)``) must be from the agent's clock
         args = [on_clock(a, lease.clock, lease.host) for a in args]
         kwargs = {k: on_clock(v, lease.clock, lease.host) for k, v in kwargs.items()}
-        timeout = OP_TIMEOUT_S + wait_of(self.slot, op, args, kwargs)
+        timeout = OP_S + wait_of(self.slot, op, args, kwargs)
         if self._instrument is not None:
             path, body = f"instruments/{self._instrument}/call", {}
             label = f"agent:{self._instrument}"
@@ -680,6 +681,7 @@ class RemoteNode:
         from hillab.station.linux import BOOTLOADER_FLASH
 
         self.flash_driver = device.flash.driver if device.flash is not None else None
+        self._flash_wait = flash_wait(device)
         self.bootloader = self.flash_driver in BOOTLOADER_FLASH
         self.boot = device.boot
         driver = device.power.driver if device.power else "none"
@@ -775,7 +777,9 @@ class RemoteNode:
 
     def _flash_call(self, op: str, kwargs: dict[str, Any] | None = None) -> Any:
         return self._lease.call(
-            f"nodes/{self.role}/call", {"slot": "flash", "op": op, "kwargs": kwargs or {}}
+            f"nodes/{self.role}/call",
+            {"slot": "flash", "op": op, "kwargs": kwargs or {}},
+            self._flash_wait,
         )
 
     def erase(self) -> None:
@@ -905,7 +909,10 @@ def remote_canary(
     assert station.agent is not None
     try:
         r = AgentClient(station.agent).request(
-            "POST", f"/stations/{station.qualified_id.replace('/', '~')}/canary", {}, timeout=600
+            "POST",
+            f"/stations/{station.qualified_id.replace('/', '~')}/canary",
+            {},
+            timeout=canary_wait(station),
         )
     except DriverError as e:
         # 409: the station is held on the agent (a lease still ending): no verdict on the board

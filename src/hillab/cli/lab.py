@@ -20,7 +20,9 @@ InvOpt = Annotated[
     Path | None, typer.Option("--inventory", "-i", help="Inventory file or directory.")
 ]
 
-CANARY_WAIT_S = 900.0  # daemon calls that run canaries: a few minutes through an agent
+# Daemon calls that run canaries: a few minutes for most boards, but a Linux board's writes a whole
+# disk image and boots it. The daemon and the agent have the canary's own limits; this is past them.
+CANARY_WAIT_S = 3600.0
 
 
 def _inventory(inventory: Path | None, home: Path | None):

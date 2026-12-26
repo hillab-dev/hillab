@@ -4,7 +4,6 @@ Functions of the engine (``eng``), split from ``engine.py`` (decision 0020, sect
 
 from __future__ import annotations
 
-import time
 from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -177,8 +176,10 @@ def remote(
             "source": digest,
             "plan": p.loaded.path.name,
         }
-        raw = run_job(agent, body, time.monotonic() + js.job.timeout_s + 900, cancelled=eng._cancel)
+        raw = run_job(agent, body, js.job.timeout_s + 900, cancelled=eng._cancel)
         record = TestRecord.model_validate(raw)
+        if record.status == "skipped":  # cancelled before the worker got to it: it has no files
+            return record
         got = fetch_attachments(
             agent,
             f"{js.job_id}-{n}",
@@ -275,7 +276,8 @@ def run_remote(eng: Engine, p: PreparedRun, js: JobState, build: Build, agent: A
         js.build_dir = record.environment.get("build_dir")
         js.agent = agent.name
         js.summary.artifact = record.artifact
-        eng._finish(p, js, record.status, record=record)
+        reason = "cancelled" if record.status == "skipped" and eng._cancel.is_set() else None
+        eng._finish(p, js, record.status, record=record, reason=reason)
 
 
 def take_environment(eng: Engine, p: PreparedRun, build_id: str, record: TestRecord) -> None:
