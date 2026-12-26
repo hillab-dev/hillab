@@ -16,6 +16,11 @@ from hillab.station import ports
 from hillab.station.drivers import instrument_role, make, make_instrument
 from hillab.station.drivers.base import ActionLog, Console, DriverError, FlashImage
 from hillab.station.inventory import Boot, Device, Station
+from hillab.util.timefmt import parse_duration
+
+# a board's console port, back after its power: `port_timeout` in the inventory sets both
+PORT_TIMEOUT_S = 15.0
+WIRING_PORT_TIMEOUT_S = 30.0  # `lab check`'s wiring check: a slow board isn't a swapped cable
 
 
 class _ConsoleAwarePower:
@@ -26,7 +31,6 @@ class _ConsoleAwarePower:
     once the port is back, instead of reporting the board as gone.
     """
 
-    PORT_TIMEOUT_S = 15.0
     # An RTT console reads through the board's probe, which loses power with it: the console
     # lets go of the probe first (SEGGER's J-Link library crashed the process when a J-Link
     # vanished while it was being opened) and takes it back once it has enumerated again.
@@ -79,7 +83,7 @@ class _ConsoleAwarePower:
             return
         if c is None or not c.is_open or c._serial is not None:
             return
-        deadline = time.monotonic() + self.PORT_TIMEOUT_S
+        deadline = time.monotonic() + (self._node.port_timeout_s or PORT_TIMEOUT_S)
         while time.monotonic() < deadline:
             # on macOS the old device stays listed until the new one replaces it: wait for that
             if ports.present(c.port) and (
@@ -130,8 +134,10 @@ class Node:
         meter: Any = None,
         instruments: dict[str, Any] | None = None,
         boot: Boot | None = None,
+        port_timeout_s: float | None = None,
     ):
         self.role = role
+        self.port_timeout_s = port_timeout_s  # None: the usual ones
         self._gpio = gpio
         # The station's instruments wired to this device, by id (decision 0021); its meter is
         # the first of kind meter, or ``meter`` when one is given alone.
@@ -488,6 +494,9 @@ def open_station(
             instruments=instruments.get(device.role),
             meter=meters.get(device.role),
             boot=device.boot,
+            port_timeout_s=(
+                None if device.port_timeout is None else parse_duration(device.port_timeout)
+            ),
         )
     handle = StationHandle(
         id=station.qualified_id,
@@ -542,7 +551,7 @@ def _port_not_enumerating(power: Any, port: str, what: str) -> DriverError:
     )
 
 
-def _power_up_for_console(node: Node, timeout: float = 15.0) -> None:
+def _power_up_for_console(node: Node, timeout: float | None = None) -> None:
     import time
 
     if not isinstance(node.power, _ConsoleAwarePower):
@@ -551,7 +560,7 @@ def _power_up_for_console(node: Node, timeout: float = 15.0) -> None:
     port = getattr(node._console, "port", None)
     if not port or not ports.is_local(port):
         return
-    deadline = time.monotonic() + timeout
+    deadline = time.monotonic() + (timeout or node.port_timeout_s or PORT_TIMEOUT_S)
     while not ports.present(port):
         if time.monotonic() > deadline:
             raise _port_not_enumerating(node.power._power, port, "did not appear after power on")
@@ -559,7 +568,9 @@ def _power_up_for_console(node: Node, timeout: float = 15.0) -> None:
     time.sleep(0.3)  # let udev finish with the new port
 
 
-def _check_wiring_by_identity(power: Any, port: str, what: str, before: str) -> tuple[bool, str]:
+def _check_wiring_by_identity(
+    power: Any, port: str, what: str, before: str, back_s: float
+) -> tuple[bool, str]:
     """macOS: the device stays listed while its port is off, so the proof is a new device
     (a new IORegistry id) after switching off and on (ports.usb_identity)."""
     import time
@@ -567,7 +578,7 @@ def _check_wiring_by_identity(power: Any, port: str, what: str, before: str) -> 
     power.off()
     time.sleep(max(1.0, float(getattr(power, "off_time", 0) or 0)))
     power.on()
-    deadline = time.monotonic() + 30.0
+    deadline = time.monotonic() + back_s
     while True:
         now = ports.usb_identity(port)
         if now not in (before, None) and ports.present(port):
@@ -604,9 +615,10 @@ def check_power_wiring(node: Node, timeout: float = 10.0) -> tuple[bool, str] | 
         return None  # the console's port doesn't go away with the board's power
     where = getattr(power, "describe", None)
     what = where() if callable(where) else f"{getattr(power, 'name', 'power')}"
+    back_s = node.port_timeout_s or WIRING_PORT_TIMEOUT_S
     before = ports.usb_identity(port)
     if before is not None:
-        return _check_wiring_by_identity(power, port, str(what), before)
+        return _check_wiring_by_identity(power, port, str(what), before, back_s)
     power.off()
     deadline = time.monotonic() + timeout
     while ports.present(port):
@@ -622,7 +634,7 @@ def check_power_wiring(node: Node, timeout: float = 10.0) -> tuple[bool, str] | 
     # back on too soon can boot in the wrong mode and never enumerate.
     time.sleep(float(getattr(power, "off_time", 0) or 0))
     power.on()
-    deadline = time.monotonic() + 30.0
+    deadline = time.monotonic() + back_s
     while not ports.present(port):
         if time.monotonic() > deadline:
             return (False, f"{port} did not come back after switching {what} on")

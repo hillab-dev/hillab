@@ -12,7 +12,7 @@ import re
 import sys
 
 from hillab.placement import Requirement
-from hillab.station.drivers._flashcommon import ToolFlash
+from hillab.station.drivers._flashcommon import FLASH_TIMEOUT_S, Limit, ToolFlash
 from hillab.station.drivers.base import (
     ActionLog,
     DeviceGone,
@@ -58,10 +58,11 @@ class ProbeRsFlash(ToolFlash):
         # unlock a protected chip by erasing all of it (nRF5340s lock themselves again on every
         # reset unless the firmware opens them): probe-rs refuses without it
         allow_erase_all: bool = False,
+        timeout: Limit = FLASH_TIMEOUT_S,
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
     ):
-        super().__init__(actions, exec_)
+        super().__init__(actions, exec_, timeout=timeout)
         self.chip = chip
         self.serial = serial
         self.probe = probe

@@ -156,6 +156,36 @@
           ],
           "default": null,
           "title": "Prompt"
+        },
+        "prompt_timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Prompt Timeout"
+        },
+        "shell_timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Shell Timeout"
         }
       },
       "title": "Boot",
@@ -261,6 +291,21 @@
           },
           "title": "Labels",
           "type": "object"
+        },
+        "port_timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Port Timeout"
         },
         "power": {
           "anyOf": [

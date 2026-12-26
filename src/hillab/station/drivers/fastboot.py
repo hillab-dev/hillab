@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from hillab.placement import Requirement
-from hillab.station.drivers._flashcommon import ToolFlash
+from hillab.station.drivers._flashcommon import Limit, ToolFlash, seconds
 from hillab.station.drivers.base import (
     ActionLog,
     DeviceGone,
@@ -88,18 +88,18 @@ class FastbootFlash(ToolFlash):
         mmc: int = 0,
         gadget: int = 0,
         bootloader: bool = False,
-        timeout: float = 900,
-        device_timeout: float = 30,
+        timeout: Limit = 900,
+        device_timeout: Limit = 30,
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
     ):
-        super().__init__(actions, exec_, timeout=float(timeout))
+        super().__init__(actions, exec_, timeout=timeout)
         self.usb = str(usb) if usb else None  # uuu's USB path (`uuu -lsusb`), to pick the board
         self.uuu = uuu
         self.mmc = int(mmc)
         self.gadget = int(gadget)  # U-Boot's USB controller for fastboot (P2 on the FRDM: 0)
         self.bootloader = bool(bootloader)
-        self.device_timeout = float(device_timeout)
+        self.device_timeout = seconds(device_timeout)
         self._node: Any = None
 
     def bind(self, node: Any) -> None:
