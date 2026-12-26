@@ -81,6 +81,19 @@ class ArtifactBlobs:
                 tmp.unlink(missing_ok=True)
         return f"sha256:{h}"
 
+    def share(self, digest: str, copy: Path) -> None:
+        """Make ``copy``, a file with this stored file's content, a second name of it, so that it
+        takes no space of its own. Where the disk can't, it stays as it is."""
+        stored = self.path(digest)
+        try:
+            if os.path.samefile(stored, copy):
+                return
+            with tempfile.TemporaryDirectory(dir=copy.parent, prefix=".share.") as d:
+                os.link(stored, Path(d) / "f")
+                os.replace(Path(d) / "f", copy)  # at once: a reader finds the one or the other
+        except OSError:
+            pass
+
     def put_json(self, obj: Any) -> str:
         import hashlib
 

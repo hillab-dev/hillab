@@ -272,3 +272,31 @@ def test_the_loop_survives_an_error_and_stops(home, monkeypatch):
 
     monkeypatch.setattr(retention, "clean", boom)
     retention.loop(home, ArtifactsConfig(), stop)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="workers don't run on Windows")
+@pytest.mark.parametrize("built_here", [True, False], ids=["built here", "built elsewhere"])
+def test_a_worker_stores_an_image_once(home, build, built_here):
+    """The coordinator sends a test's images even to the worker that built them (found in the
+    lab: 25 of 27 files sent were second copies)."""
+    from hillab.service.workers.jobs import AgentJobs
+
+    store = ArtifactBlobs(home.artifacts)
+    sent = Store(home.root / "agent" / "artifacts")
+    artifact = build({"app.elf": b"e" * MB, "app.bin": b"b" * MB}, 0)
+    digests = [
+        d.removeprefix("sha256:") for d in [artifact, *store.manifest(artifact)["files"].values()]
+    ]
+    for d in digests:
+        sent.path(d).parent.mkdir(parents=True, exist_ok=True)
+        sent.path(d).write_bytes(store.path(d).read_bytes())
+        if not built_here:
+            store.path(d).unlink()
+    jobs = AgentJobs(home, [], sent.path)
+    for _ in range(2):  # the next test of the same build finds them
+        jobs._import_artifact(store, artifact)
+        for d in digests:
+            assert os.path.samefile(store.path(d), sent.path(d))
+    assert store.file(artifact, "app.elf").read_bytes() == b"e" * MB
+    assert retention.plan(home, OFF).total < 2.01 * MB
+    assert not list(home.root.rglob(".share.*"))
