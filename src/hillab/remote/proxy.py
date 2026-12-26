@@ -24,8 +24,9 @@ from hillab.remote import protocol
 from hillab.remote.artifacts import BodyReader, forward
 from hillab.remote.grants import UPLOAD_CAP_BYTES, Grant, GrantError, Grants
 from hillab.remote.protocol import AgentUnreachable, error_json
+from hillab.remote.waits import WAIT_HEADER, proxy_wait
 
-OP_TIMEOUT_S = 1000.0  # past the client's own (a big image through a slow probe)
+UPLOAD_S = 1000.0  # no progress on an upload, or its check at the end, for this long
 
 
 def _bearer(headers: Any) -> str | None:
@@ -179,7 +180,11 @@ def add_station_proxy(
                 # flashed) until the interactive lease ends, which ends this one too
                 await request.body()
                 return JSONResponse({"ok": True, "message": "kept for the lease", "actions": ""})
-            timeout = protocol.HEARTBEAT_S if op == "heartbeat" else OP_TIMEOUT_S
+            timeout = (
+                protocol.HEARTBEAT_S
+                if op == "heartbeat"
+                else proxy_wait(request.headers.get(WAIT_HEADER))
+            )
             payload = await request.body() or b"{}"
             busy = op != "heartbeat"
             if busy:
@@ -266,7 +271,7 @@ def add_station_proxy(
                     f"/artifacts/{digest}",
                     body,
                     token,
-                    OP_TIMEOUT_S,
+                    UPLOAD_S,
                     headers,
                 )
             finally:

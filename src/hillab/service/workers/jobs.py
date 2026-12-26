@@ -41,7 +41,7 @@ class AgentJob:
     id: str
     kind: str
     body: dict[str, Any]
-    state: str = "queued"  # queued | running | done
+    state: str = "queued"  # queued | preparing (a build's environment) | running | done
     record: dict[str, Any] | None = None
     attempt_dir: Path | None = None
     started: float = field(default_factory=time.time)
@@ -218,6 +218,7 @@ class AgentJobs:
         body = job.body
         secrets = secrets or []
         slot = self._build_slot if job.kind == "build" else None
+        got_slot = False
         pending: Path | None = None
         if secrets:
             # until the redaction pass ends: a worker killed in between has its attempt
@@ -230,11 +231,18 @@ class AgentJobs:
         try:
             if slot is not None:
                 # its source counts as used while it waits, so a clean-up leaves it here
-                while not slot.acquire(timeout=3600):
-                    use(Path(self.source_path(str(body["source"]))))
-            job.state = "running"
-            log.info("job %s (%s) started", job.id, job.kind)
-            record = self._build(job, secrets) if job.kind == "build" else self._test(job, secrets)
+                source, used = Path(self.source_path(str(body["source"]))), time.monotonic()
+                while not (got_slot := slot.acquire(timeout=1)) and not job.cancel.is_set():
+                    if time.monotonic() - used > 3600:
+                        use(source)
+                        used = time.monotonic()
+            if slot is not None and not got_slot:
+                record = _cancelled_waiting(job)
+            else:
+                job.state = "running"
+                log.info("job %s (%s) started", job.id, job.kind)
+                run = self._build if job.kind == "build" else self._test
+                record = run(job, secrets)
         except Exception as e:  # never leave the coordinator without a record
             log.error("job %s: %s", job.id, traceback.format_exc())
             record = TestRecord(
@@ -250,7 +258,7 @@ class AgentJobs:
                 ],
             )
         finally:
-            if slot is not None:
+            if slot is not None and got_slot:
                 slot.release()
         if secrets:
             record = self._redact(job, record, secrets)
@@ -447,6 +455,7 @@ class AgentJobs:
         graph = SimpleNamespace(
             jobs=[SimpleNamespace(kind="build", build_id=build.id, runtime=runtime, target=target)]
         )
+        job.state = "preparing"  # each step has its own limit: not the build's time yet
         try:
             provenance, res = engine.environments(
                 lp,
@@ -495,6 +504,7 @@ class AgentJobs:
 
         # never with a sandbox: secrets were refused at start for such a job
         with delivered([] if wrap is not None else secrets) as ctx.secrets:
+            job.state = "running"
             record = run_build(ctx, build, target)
         from hillab import placement
 
@@ -689,6 +699,22 @@ class AgentJobs:
             )
             for j in done[: max(0, len(done) - KEEP_JOBS)]:
                 del self.jobs[j.id]
+
+
+def _cancelled_waiting(job: AgentJob) -> TestRecord:
+    """The record of a build cancelled before the worker got to it."""
+    body = job.body
+    return TestRecord(
+        kind="build",
+        test_id=str(body.get("build_id") or job.id),
+        job_id=str(body.get("job_id")),
+        attempt=int(body.get("attempt") or 1),
+        run_id=str(body.get("run_id")),
+        target=str(body.get("target") or "") or None,
+        status="skipped",
+        started_at=iso(),
+        message="cancelled while it waited for another build on this worker",
+    )
 
 
 def sandbox_build_dirs(spec: Any, home_root: Path | None = None) -> list[Path]:

@@ -72,15 +72,18 @@ def send_source(agent: WorkerClient, blob: bytes, digest: str) -> None:
 def run_job(
     agent: WorkerClient,
     body: dict[str, Any],
-    deadline: float,
+    limit_s: float,
     cancelled: threading.Event | None = None,
     on_poll: Any = None,
 ) -> dict[str, Any]:
-    """Start the job (or find it again) and wait for its record."""
+    """Start the job (or find it again) and wait for its record. ``limit_s`` counts from when
+    the worker says it's running: not the wait for another build there, nor the time its
+    environment takes to prepare, which has limits of its own."""
     c = agent.client()
     started = c.request("POST", "/jobs", body)
     jid = started["id"]
     cancel_sent = False
+    running_since: float | None = None
     trouble_since: float | None = None
     while True:
         if cancelled is not None and cancelled.is_set() and not cancel_sent:
@@ -103,7 +106,12 @@ def run_job(
             return record
         if on_poll is not None:
             on_poll(job)
-        if time.monotonic() > deadline:
+        now = time.monotonic()
+        if job.get("state") != "running":
+            running_since = None
+        elif running_since is None:
+            running_since = now
+        if running_since is not None and now - running_since > limit_s:
             raise RemoteJobFailed(f"agent {agent.name} didn't finish job {jid} in time")
         time.sleep(POLL_S)
 

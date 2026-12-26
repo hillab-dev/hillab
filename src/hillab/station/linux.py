@@ -118,6 +118,19 @@ def _stage(stage: Stage, pattern: str | None = None, timeout: str | int | None =
     )
 
 
+def boot_limits(boot: Boot | None = None) -> tuple[float, float]:
+    """The longest a board's ``boot`` settings let it take from power-on: to its bootloader's
+    prompt, and to a root shell."""
+    seq = BootSequence(None, boot=boot)
+    return (
+        2 * seq.banner.timeout_s + UBOOT_PROMPT_TIMEOUT_S,  # the banner, then the countdown
+        seq.banner.timeout_s
+        + seq.kernel.timeout_s
+        + seq.login.timeout_s
+        + 3 * SHELL_TIMEOUT_S,  # _log_in's steps
+    )
+
+
 class BootFailed(Exception):
     """A boot step that didn't come: ``code`` is its diagnosis (station kind)."""
 
