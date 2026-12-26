@@ -58,6 +58,10 @@ def _wait(cond, what: str, timeout: float = 20.0) -> None:
 
 
 def test_a_stuck_hub_is_quarantined_and_no_board_is(home, hub_lab):
+    from typer.testing import CliRunner
+
+    from hillab.cli import app as cli
+
     d = Daemon(home, Config(), hub_lab, poll=False)
     d.start()
     try:
@@ -77,6 +81,11 @@ def test_a_stuck_hub_is_quarantined_and_no_board_is(home, hub_lab):
             assert not d.stations.available(sid)
         st = d.status()
         assert st["held"] == {A: f"behind {HUB}, quarantined", B: f"behind {HUB}, quarantined"}
+        # `lab list` says so too: "ready" alone would read as able to take jobs
+        listed = CliRunner().invoke(
+            cli, ["lab", "list", "-i", str(hub_lab.sources[0]), "--home", str(home.root)]
+        )
+        assert listed.output.count(f"on hold: behind {HUB}, quarantined") == 2, listed.output
         states = {p["id"]: p["state"] for p in st["equipment"]}  # every piece, ready ones too
         assert states[PORT_B] == "suspect" and states[HUB] == "quarantined"
         assert set(states) == set(d.equipment.pieces()) and "ready" in states.values()
@@ -97,6 +106,60 @@ def test_a_stuck_hub_is_quarantined_and_no_board_is(home, hub_lab):
             assert d.stations.held(sid) is None and d.stations.available(sid)
         kinds = [e["kind"] for e in d.equipment.events(HUB)]
         assert "seen" in kinds and kinds[-1] == "requalify_pass"
+    finally:
+        d.stop()
+
+
+def test_a_job_whose_hub_fails_leaves_no_station_leased(home, hub_lab, tmp_path):
+    """#217: the canary before the job failed, the hub was blamed, and the stations stayed
+    leased with no owner: the hub's own check then skipped them as busy."""
+    from hillab.sched import equipment
+    from tests.helpers.project import make_project
+
+    root = make_project(tmp_path / "proj")
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.stations is not None and d.equipment is not None
+        FakeBoard("hub-1-1.2").update(stuck=True)
+        rid = d.submit(
+            {
+                "plan_root": str(root),
+                "event": "manual",
+                "trigger": "manual",
+                "filters": {"tests": ["smoke"], "kinds": ["hardware"]},
+            }
+        )
+        _wait(lambda: d.equipment.state(HUB).state == "quarantined", "the hub's quarantine", 40)
+        _wait(lambda: all(d.stations.info[s].owner is None for s in (A, B)), "the job to let go")
+        for sid in (A, B):  # each failed its canary before the job used it
+            assert "unused->ready" in [e["kind"] for e in d.state.station_events(sid)]
+        # the retry did run on A, and its teardown went through the stuck hub
+        assert [d.stations.state(s) for s in (A, B)] == ["suspect", "ready"]
+        d.cancel_run(rid, by="me")
+        FakeBoard("hub-1-1.2").update(stuck=False)
+        res = equipment.requalify(d, HUB)
+        assert res["ok"] and not [x for x in res["steps"] if "busy" in x["message"]], res
+    finally:
+        d.stop()
+
+
+@pytest.mark.parametrize("state", ["leased", "resetting"])
+def test_a_station_in_use_when_the_coordinator_stopped_gets_a_canary(home, hub_lab, state):
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.stations is not None
+        d.stations.info[A].state = state  # as a daemon that was killed leaves it
+        d.stations._save(A)
+    finally:
+        d.stop()
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.stations is not None
+        _wait(lambda: d.stations.state(A) == "ready", "its canary")
+        assert d.stations.info[A].last_canary_ok > 0 and d.stations.state(B) == "ready"
     finally:
         d.stop()
 

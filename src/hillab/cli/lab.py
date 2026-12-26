@@ -47,11 +47,23 @@ def station_states(h: Home) -> dict[str, dict]:
     return SchedState(read_index(h)).station_states()
 
 
+def _on_hold(h: Home) -> dict[str, str]:
+    """The stations behind equipment that is out of service, and why, if a daemon runs here."""
+    from hillab.sched.client import DaemonClient, DaemonError
+
+    client = DaemonClient(h)
+    try:
+        return (client.get("/status", timeout=10).get("held") or {}) if client.alive() else {}
+    except (DaemonError, OSError):
+        return {}
+
+
 @lab_app.command("list")
 def lab_list(inventory: InvOpt = None, home: HomeOpt = None, json_out: JsonOpt = False) -> None:
     """List stations, their labels and state."""
     h, inv = _inventory(inventory, home)
     states = station_states(h)
+    held = _on_hold(h)
     rows = []
     for st in inv.stations:
         state = states.get(st.qualified_id, {})
@@ -61,6 +73,7 @@ def lab_list(inventory: InvOpt = None, home: HomeOpt = None, json_out: JsonOpt =
                 "host": st.host,
                 "state": state.get("state", "ready"),
                 "health": state.get("health", 0.0),
+                "on_hold": held.get(st.qualified_id),
                 "targets": [d.target for d in st.devices],
                 "labels": st.labels,
             }
@@ -71,7 +84,10 @@ def lab_list(inventory: InvOpt = None, home: HomeOpt = None, json_out: JsonOpt =
     width = max((len(r["id"]) for r in rows), default=10)
     for r in rows:
         labels = " ".join(f"{k}={v}" for k, v in r["labels"].items())
-        typer.echo(f"{r['id']:<{width}}  {r['state']:<11}  {', '.join(r['targets'])}  {labels}")
+        hold = f"  on hold: {r['on_hold']}" if r["on_hold"] else ""
+        typer.echo(
+            f"{r['id']:<{width}}  {r['state']:<11}  {', '.join(r['targets'])}  {labels}{hold}"
+        )
 
 
 @lab_app.command("drivers")
