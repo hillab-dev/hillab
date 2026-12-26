@@ -451,3 +451,13 @@ def test_a_lease_reuse_shows_as_held_then_restoring(
         for k in ("start", "end"):
             gap = abs((h.parse_time(a[k]) - h.parse_time(b[k])).total_seconds())
             assert gap < 0.05, (a, b)
+
+
+def test_explain_follows_the_jobs_visibility(world):
+    """A project's viewer gets its jobs explained; another project's are as if absent."""
+    mine, other = hw(world.runs["demo"]).job_id, hw(world.runs["other-b"]).job_id
+    client, headers = as_person(world, "demo-view")
+    got = client.get(f"/jobs/{mine}/explain", headers=headers)
+    assert got.status_code == 200 and got.json()["job"]["project"] == "demo"
+    assert client.get(f"/jobs/{other}/explain", headers=headers).status_code == 404
+    assert client.get(f"/jobs/{mine}/explain?lines=0", headers=headers).status_code == 422

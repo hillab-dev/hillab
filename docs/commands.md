@@ -35,6 +35,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | Command | What it does |
 | --- | --- |
 | `hil history [TEST] [--case PATH] [--since 7d] [--failures] [--runs FILE] [--url URL]` | Tests' results across runs, per project: pass rates, retries, durations, and a soak's failures. `--case` follows one case of a suite. See [history](history.md) |
+| `hil explain <job-id> [--attempt N] [--lines N] [--url URL]` | The evidence behind a job that didn't pass: what failed, the console around it, the last pass and what changed since. See [explain a job](history.md#explain-a-job) |
 | `hil timeline [--since 24h] [--lab L] [--url URL]` | How stations were used over time: busy and held share, states and attempts |
 | `hil events [--url URL]` | The lab's changes as they happen, one JSON line each. The [dashboard](dashboard.md) uses the same stream |
 | `hil triage link \| unlink \| list` | Shows a known issue next to failures that match a diagnosis code or test. The failures still count |

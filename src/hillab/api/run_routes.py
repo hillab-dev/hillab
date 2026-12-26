@@ -24,6 +24,8 @@ from hillab.home import auth_days
 from hillab.policy import restricted
 from hillab.principal import Principal
 from hillab.records.models import RunRecord, TestRecord
+from hillab.report import explain
+from hillab.report.explain import Explanation
 from hillab.util.urls import norm_url
 
 if TYPE_CHECKING:
@@ -272,6 +274,35 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         check_job(token, row)
         d, _ = attempt_dir(row, attempt)
         return json.loads((d / "record.json").read_text(encoding="utf-8"))
+
+    @r.get("/jobs/{job_id}/explain", response_model=Explanation)
+    def job_explain(
+        job_id: str,
+        attempt: int | None = Query(None, ge=1),
+        lines: int = Query(explain.DEFAULT_LINES, ge=1, le=explain.MAX_LINES),
+        token: Principal = read,
+    ) -> Explanation:
+        """The evidence behind a job that didn't pass: the failing phases, measurements and
+        cases of its last attempt that didn't pass (or ``attempt``), the diagnoses, up to
+        ``lines`` lines of each log around the failure, the last comparable pass and what
+        changed since. It doesn't name a cause."""
+        from hillab.api.history_routes import scope_for
+        from hillab.records.writer import ResultsTree
+
+        assert daemon.index is not None
+        check_job(token, job_row(job_id))
+        got = explain.explain(
+            daemon.index,
+            daemon.config,
+            ResultsTree(daemon.home.results),
+            job_id,
+            scope_for(daemon, token),
+            attempt,
+            lines,
+        )
+        if got is None:
+            raise HTTPException(404, f"job {job_id} has no attempt {attempt}")
+        return got
 
     @r.get("/jobs/{job_id}/attachments")
     def job_attachments(

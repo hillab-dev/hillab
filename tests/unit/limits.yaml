@@ -166,6 +166,13 @@ fixed:
       - records/importer.py:OUTPUT_MAX
       - records/importer.py:SUITE_FILES_MAX
       - report/evidence.py:TEXT_MAX
+      - report/explain.py:END_BYTES
+      - report/explain.py:LINES_AFTER
+      - report/explain.py:MAX_CASES
+      - report/explain.py:MAX_LINES
+      - report/explain.py:MAX_PHASES
+      - report/explain.py:MAX_POINTS
+      - report/explain.py:STAMPED_MAX
       - report/generate.py:MAX_RUN_TRACES
       - report/history.py:MAX_MEASUREMENT_COLUMNS
       - report/history.py:MAX_SESSIONS

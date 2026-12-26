@@ -189,19 +189,51 @@ token or roles allow:
 
 Admins and the Unix socket see everything, as the static report does.
 
+## Explain a job
+
+To see why one job didn't pass, give its id, from the run's page in the report or
+`hil status <run-id>`:
+
+```sh
+hil explain j_01MA5BF9PE7713C851AFHQ5WZC
+```
+
+It prints, from what HIL Lab recorded:
+
+* The failing phases, with each measurement that was out of limits next to its value in the last
+  pass, the failing cases, and the diagnoses.
+* The console around the failure. If its lines carry no times, or the job is a build, the end of
+  the log.
+* The last comparable pass: the newest earlier one of the same project, test, variant and target,
+  on the same ref if there is one.
+* What changed since that pass: the commit, station, artifact, tools, environment and build flags.
+* For a skipped test, the build it waited on.
+
+It doesn't name a cause: a change listed there may have nothing to do with the failure. Its notes
+say what is missing, such as a test that has never passed.
+
+If a job had several attempts, it describes the last one that didn't pass. Use `--attempt` for
+another, and `--lines` for more or less of each log (60 by default, at most 500). `--url` and
+`--json` work as they do for `hil history`. HIL Lab's own tokens are removed from the text, and
+so are the [secrets](secrets.md) it gave the job.
+
+A caller who sees the job only through a lab doesn't get the comparison of tools, environment and
+build flags, or the build a skipped test waited on.
+
 ## The API and MCP tools
 
 | Route | Returns |
 | --- | --- |
 | `GET /tests` | The summary (`since`, `until`, `ref`, `event`, `project`, `lab`, `station`, `run` repeated up to 1000 times, `limit`, `failures`) |
 | `GET /tests/{test_id}/history` | A test's series (the same filters, plus `variant`, `target`, `measurement` repeated). With `case`, one case's series instead |
+| `GET /jobs/{job_id}/explain` | The evidence behind a job (`attempt`, `lines`) |
 | `GET /timeline` | The timeline (`since`, `until`, `lab`, `station`, `project`) |
 
 All of them need the `read` scope. The fields are in the [API reference](api.md).
 `GET /runs?project=` takes a project the same way.
 
-The MCP server's `test_history` and `station_timeline` tools call these routes. They take the
-same filters, `case` included, except `run` and `measurement` (see [MCP](mcp.md)).
+The MCP server's `test_history`, `station_timeline` and `explain_job` tools call these routes. They
+take the same filters, `case` included, except `run` and `measurement` (see [MCP](mcp.md)).
 
 ## The static report
 
