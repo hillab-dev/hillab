@@ -401,7 +401,9 @@ def build_server(client: DaemonClient) -> tuple[Any, OpenLeases]:
     async def power_station(
         station: str, action: Literal["on", "off", "cycle"], role: str = "dut"
     ) -> dict[str, Any]:
-        """Switch a device of a station you leased on, off, or off and on (``cycle``)."""
+        """Switch a device of a station you leased on, off, or off and on (``cycle``). A board
+        whose console loses its USB port with the power boots before the port is back, so its
+        first output is lost: use reset_station to see it boot."""
         return await call(_board, station, "power", role, action)
 
     @server.tool(annotations=writes)

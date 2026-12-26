@@ -143,7 +143,9 @@ The [flash guardrails](security.md#flash-guardrails) apply to both. A station wi
 takes a `role`.
 
 The console is followed from the first board tool used on the station, so what the board prints
-while it's being flashed or reset is in the next `read_console`.
+while it's being flashed or reset is in the next `read_console`. If switching a board off also takes
+its console's USB port away, what it prints before the port is back is lost: use `reset_station` to
+see it boot.
 
 A station that the coordinator serves itself, with no agent, can only be driven by an MCP server on
 the coordinator's own host.
