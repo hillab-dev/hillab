@@ -5,6 +5,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 ## Unreleased
 
 - `hil report --open` opens the report in your browser, on Linux, macOS and Windows.
+- The Yocto example can download what the Yocto Project has already built, which can shorten a
+  first build. [Prebuilt parts](https://hillab.run/docs/linux-boards/#sstate-mirror)
 
 ## 0.23.0 (old build artifacts are removed, and time limits are settings)
 
