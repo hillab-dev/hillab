@@ -13,8 +13,8 @@ your laptop
 ```
 
 The first time, most of the wait is the toolchain: `west update` and cloning ESP-IDF are large
-downloads. A first Yocto build takes hours and tens of gigabytes of disk. Later builds reuse its
-downloads and sstate.
+downloads. A first Yocto build takes tens of gigabytes of disk, and hours if you build all of it from
+source. Later builds reuse its downloads and sstate.
 
 ## What you need
 
@@ -213,6 +213,16 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     FRDM-IMX93, which needs NXP's EULA accepted on the build machine; until you add that board,
     run only the QEMU tests, as below.
 
+    Built from source, the image takes hours. To download what the Yocto Project has already
+    built instead, add `kas/sstate-mirror.yml` to the `image` build in `hillab.yaml`:
+
+    ```yaml
+    kas: kas/qemuarm64.yml:kas/sstate-mirror.yml
+    ```
+
+    [Prebuilt parts for the first build](linux-boards.md#sstate-mirror) says what it does and
+    when it helps.
+
 ## The plan it wrote
 
 === "Zephyr"
@@ -302,7 +312,8 @@ expected without a board. Skip `hil lab check`; it needs a board.
     hil run --only emulated          # build the QEMU image and boot it for ptest and oeqa
     ```
 
-    The first build takes hours. Later builds reuse the downloads and sstate.
+    The first build takes hours without the prebuilt parts from step 3. Later builds reuse the
+    downloads and sstate.
 
 `hil run` exits with:
 

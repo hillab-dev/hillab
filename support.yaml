@@ -173,6 +173,12 @@ evidence:
     what: >-
       examples/yocto-qemu with 8 CPUs and 20 GB on a shared 16-thread server; first build of
       core-image-minimal 2 h 21 min and about 60 GB, ptest about 9 min, second run 10 min
+  - on: Linux, Yocto in QEMU with the sstate mirror
+    date: 2026-12-26
+    what: >-
+      The nightly e2e-qemu job on GitHub's ubuntu-latest, examples/yocto-qemu with
+      kas/sstate-mirror.yml: a first build, ptest and oeqa in 26 and a half minutes, disk use
+      up 13 GB
   - on: Linux, FRDM-IMX93
     what: >-
       Attached to the Beelink; writing a 1 GiB image about 30 s, boot to a root shell about

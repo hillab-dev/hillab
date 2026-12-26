@@ -34,6 +34,7 @@ kas. Only a build that sets `runtime: host` runs the `kas` on `PATH`, and that m
 engine: the build requires a Linux host.
 
 The first build takes hours and tens of gigabytes of disk, and it needs a lot of CPU and memory.
+[Prebuilt parts](#sstate-mirror) can shorten it.
 Later builds are much shorter, because each build keeps a work directory per machine, and every
 build on the machine shares the downloads and sstate. Cap a shared machine with
 `builds: {cpus, memory}` (below).
@@ -55,6 +56,34 @@ A plan can't accept it on the owner's behalf. `hil check` (`hil` is an alias for
 about kas files that need it (`needs_license`).
 
 The record keeps the kas lock and each layer's commit, so you can repeat a build.
+
+### Prebuilt parts for the first build {#sstate-mirror}
+
+The Yocto Project publishes the sstate of its own builds. A build that uses it downloads the
+parts that match its configuration and builds only the rest. The example has a kas file that
+turns this on, `kas/sstate-mirror.yml`. Add it to a build's kas file with a `:`:
+
+```yaml
+builds:
+  - id: image
+    system: yocto
+    kas: kas/qemuarm64.yml:kas/sstate-mirror.yml
+    machine: qemuarm64
+```
+
+For your own project, copy the file next to your kas file. It enables
+`core/yocto/sstate-mirror-cdn`, a configuration fragment in openembedded-core, so your
+openembedded-core must have that fragment.
+
+* It helps most with an image close to the Yocto Project's own: one of its releases, `poky` and a
+  QEMU machine. A vendor's BSP, such as NXP's, or your own changes to the toolchain or the distro
+  leave more to build here.
+* The build needs the internet while it runs. An untrusted build runs
+  [with no network](security.md#yocto-builds), so it can't use the mirror.
+* The parts are binaries from the Yocto Project's servers. Leave the file out if everything in
+  your image must be built from source on your own machines.
+
+What it downloads goes into the machine's sstate, which every Yocto build there shares.
 
 ## Test in QEMU
 
