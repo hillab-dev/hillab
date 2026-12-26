@@ -666,11 +666,13 @@ class AgentJobs:
 
         def take(digest: str) -> Path:
             dst = Path(store.path(digest))
-            if not use(dst):
-                src = Path(self.source_path(digest))
+            src = Path(self.source_path(digest))
+            # one file with two names either way: a copy would take the space twice
+            if use(dst):
+                store.share(digest, src)  # this worker built it, and was sent it as well
+            else:
                 if not src.is_file():
                     raise JobError(409, f"artifact file {digest[:12]} not sent: PUT it first")
-                # one file with two names: a copy would take the space twice
                 if store.put_file(src, link=True) != f"sha256:{digest}":
                     raise JobError(409, f"artifact file {digest[:12]} doesn't match its hash")
             return dst

@@ -37,6 +37,7 @@ and the error if a job ever finds none.
 ## 5. Workers stored images twice
 
 The worker's `agent/` was a second copy: 571 of its 611 files, 1.0 GB, were in its store too. An
-image is now a hard link to what the coordinator sent.
+image and what the coordinator sent are now one file with two names, whichever came first: usually
+the worker built the image itself, and is sent it again for the test.
 
 Not covered: `agent/jobs/` (53 MB in the lab) and `agent/sources/` (8 MB) on workers.
