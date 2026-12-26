@@ -201,6 +201,31 @@ Scope: `read`.
 
 Returns 200: object.
 
+### `GET /jobs/{job_id}/artifact`
+
+The firmware a job built, or a test job ran: its files, for flashing them on a leased station. 409 for an untrusted run's, until its commit is approved; 410 once the artifact has been removed.
+
+Scope: `lab`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `job_id` | path | string | yes |  |
+
+Returns 200: `JobArtifact`.
+
+### `GET /jobs/{job_id}/artifact/{name}`
+
+One file of the firmware a job built or ran.
+
+Scope: `lab`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `job_id` | path | string | yes |  |
+| `name` | path | string | yes |  |
+
+Returns 200: the file's bytes.
+
 ### `GET /jobs/{job_id}/attachments`
 
 The files of a job attempt.

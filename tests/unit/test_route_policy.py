@@ -319,6 +319,8 @@ CASES: dict[str, tuple[str, dict[str, Any] | None]] = {
     "/jobs/{job_id}/explain": ("GET", None),
     "/jobs/{job_id}/attachments": ("GET", None),
     "/jobs/{job_id}/attachments/{name}": ("GET", None),
+    "/jobs/{job_id}/artifact": ("GET", None),
+    "/jobs/{job_id}/artifact/{name}": ("GET", None),
     "/jobs/{job_id}/repro": ("POST", {}),
     "/stations/{station_id}/events": ("GET", None),
     "/tests/{test_id}/history": ("GET", None),

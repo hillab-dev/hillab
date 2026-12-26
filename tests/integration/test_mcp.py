@@ -58,6 +58,11 @@ def test_mcp_tools(daemon, home, project):
                 "repro_job",
                 "lease_station",
                 "end_lease",
+                "flash_station",
+                "reset_station",
+                "power_station",
+                "read_console",
+                "send_console",
                 "test_history",
                 "station_timeline",
             }

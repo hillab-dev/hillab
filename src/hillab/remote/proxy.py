@@ -219,6 +219,8 @@ def add_station_proxy(
             return _unreachable(e)
         if op == "end" and status < 400:
             grant.leases.pop(lease_id, None)
+        if (did := _action(op, payload)) is not None:
+            await asyncio.to_thread(_audit, grant, st.qualified_id, did, status < 400)
         if status >= 400:  # a driver error the agent reported: the station's, maybe
             try:
                 grant.saw(str(json.loads(raw)["error"].get("code") or "agent_error"))
@@ -315,6 +317,8 @@ def add_station_proxy(
             return
         # a forward can change the board (ssh in, write files): the canary runs at the end
         grant.changed = True
+        did = {"role": role, "action": "forward", "port": port}
+        await asyncio.to_thread(_audit, grant, st.qualified_id, did, True)
         grant.touch()
         await ws.accept()
         loop = asyncio.get_running_loop()
@@ -373,6 +377,8 @@ def add_station_proxy(
         except Exception as e:
             await ws.close(code=4502, reason=f"agent {st.agent.name}: {e}"[:120])
             return
+        did = {"role": role, "action": "console"}
+        await asyncio.to_thread(_audit, grant, st.qualified_id, did, True)
         await ws.accept()
         loop = asyncio.get_running_loop()
 
@@ -431,6 +437,58 @@ def note_console_gone(grant: Grant, text: str) -> None:
 # node operations that only read: anything else a lease's holder runs (an oeqa suite installs
 # and writes on the board) gets the station's canary when the lease ends
 READ_ONLY_OPS = frozenset({"self_check", "network_host"})
+
+
+AUDITED_FILES = 20  # of one flash, by name and digest
+
+
+def _action(op: str, payload: bytes) -> dict[str, Any] | None:
+    """What a proxied operation does to the board, for the audit log; None: nothing, or a read."""
+    parts = op.split("/")
+    if parts[0] != "nodes" or len(parts) < 3:
+        return None
+    role, what = parts[1], parts[-1]
+    if what != "call":
+        return None if what in READ_ONLY_OPS else {"role": role, "action": what}
+    try:
+        body = json.loads(payload)
+    except ValueError:
+        return None
+    if not isinstance(body, dict):
+        return None
+    slot, name = body.get("slot"), body.get("op")
+    if slot == "power" and name in ("on", "off", "cycle"):
+        return {"role": role, "action": f"power {name}"}
+    if slot != "flash" or name not in ("flash", "erase", "reset"):
+        return None
+    did: dict[str, Any] = {"role": role, "action": name}
+    kwargs = body.get("kwargs")
+    if name == "flash" and isinstance(kwargs, dict):
+        files = kwargs.get("files")
+        files = files if isinstance(files, dict) else {}
+        did["artifact"] = kwargs.get("artifact")
+        did["files"] = [
+            {"name": str(k)[:200], "sha256": str(v)[:80]}
+            for k, v in list(files.items())[:AUDITED_FILES]
+        ]
+    return did
+
+
+def _audit(grant: Grant, sid: str, did: dict[str, Any], ok: bool) -> None:
+    """Record what an interactive lease's holder did (an attempt's calls are in its own log)."""
+    if grant.kind != "lease" or grant.actor is None:
+        return
+    from hillab import audit
+
+    audit.emit(
+        "lease.used",
+        actor=grant.actor,
+        subject=audit.Subject("lease", grant.id),
+        lab=sid.split("/", 1)[0],
+        outcome="ok" if ok else "error",
+        station=sid,
+        **did,
+    )
 
 
 def _changes(op: str, payload: bytes) -> bool:

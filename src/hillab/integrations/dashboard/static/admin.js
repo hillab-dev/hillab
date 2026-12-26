@@ -18,7 +18,7 @@ const ACTIONS = {
   "station.added": "Add a station", "station.quarantined": "Quarantine a station", "station.requalified": "Requalify a station",
   "equipment.drained": "Drain equipment", "equipment.returned": "Undrain equipment",
   "equipment.quarantined": "Quarantine equipment", "equipment.requalified": "Requalify equipment",
-  "lease.granted": "Lease a station", "lease.released": "Release a station",
+  "lease.granted": "Lease a station", "lease.released": "Release a station", "lease.used": "Drive a leased station",
   "access.granted": "Give someone a role", "access.removed": "Take a role away",
   "access.suspended": "Suspend someone", "access.restored": "Restore someone", "access.imported": "Import roles from config.yaml",
   "access.applied": "Change roles to match a file",

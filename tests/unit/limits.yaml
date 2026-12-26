@@ -152,6 +152,9 @@ fixed:
   - why: How much one page, answer or import holds. What's left out is counted or linked.
     limits:
       - integrations/forge.py:PAGE_LIMIT
+      - integrations/mcp_board.py:READ_MAX_CHARS
+      - integrations/mcp_board.py:READ_MAX_S
+      - integrations/mcp_board.py:SEND_MAX_CHARS
       - records/history.py:DEFAULT_LIMIT
       - records/history.py:MAX_CANDIDATES
       - records/history.py:MAX_FAILURES
@@ -192,6 +195,7 @@ fixed:
       - api/tokens.py:USED_EVERY_S
       - health.py:CACHE_S
       - integrations/mcp.py:HEARTBEAT_S
+      - integrations/mcp_board.py:LOOK_S
       - remote/agent.py:PROFILE_S
       - remote/workerclient.py:POLL_S
       - sched/equipment.py:_LOCAL_EVERY_S
@@ -239,8 +243,7 @@ fixed:
       - cli/submit.py:Coordinator.call(timeout)
       - cli/submit.py:Coordinator.export(timeout)
       - cli/submit.py:Coordinator.report_archive(timeout)
-      - integrations/mcp.py:OpenLeases.close.post[timeout]
-      - integrations/mcp.py:build_server.end_lease.call[timeout]
+      - integrations/mcp.py:OpenLeases.end.post[timeout]
       - integrations/mcp.py:build_server.lease_station.call[timeout]
       - integrations/mcp.py:build_server.repro_job.call[timeout]
       - remote/artifacts.py:STALL_S
@@ -252,6 +255,7 @@ fixed:
       - remote/workerclient.py:_get_bytes.urlopen[timeout]
       - remote/workerclient.py:send_source.request[timeout]
       - sched/client.py:DaemonClient._request(timeout)
+      - sched/client.py:DaemonClient.download(timeout)
       - sched/client.py:DaemonClient.get(timeout)
       - sched/client.py:DaemonClient.get_bytes(timeout)
       - sched/client.py:DaemonClient.post(timeout)

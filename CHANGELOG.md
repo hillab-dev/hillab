@@ -7,6 +7,10 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - `hil explain <job-id>`, and the MCP tool `explain_job`, gather the evidence behind a job that didn't
   pass: what failed, the console around it, the last pass and what changed since.
   [Explain a job](https://hillab.run/docs/history/#explain-a-job)
+- An AI assistant can drive a board it has leased, through `hil mcp`: flash a job's build or a file,
+  reset, switch power, and read and write the console.
+  [Drive a board](https://hillab.run/docs/mcp/#drive-a-board)
+- The audit log records what a lease's holder did to an agent's board, as `lease.used`.
 - A station no longer stays `leased` with nobody using it after its hub, plug or agent failed just before a
   job, or after the coordinator stopped in the middle of one.
 - `hil lab list` says when a station is on hold behind a hub or plug that is out of service.

@@ -123,7 +123,7 @@ pattern allowed it. `SSH_AUTH_SOCK` is not passed, so fork code can't use your S
 ## Flash guardrails
 
 Before any flash, HIL Lab refuses images that would lock the part or change it permanently.
-This covers a test's flash, a canary's, and one from `hil lab lease`. It refuses:
+This covers a test's flash, a canary's, one from `hil lab lease`, and an AI assistant's. It refuses:
 
 - Intel HEX data in nRF52 `UICR.APPROTECT`, in nRF53/nRF91 `APPROTECT`, `SECUREAPPROTECT` and
   `ERASEPROTECT` (except the erased value and the values that keep debug open), and in STM32

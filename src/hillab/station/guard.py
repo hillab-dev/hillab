@@ -113,16 +113,19 @@ def protection_writes(data: dict[int, int]) -> list[str]:
     return found
 
 
+def kconfig_locks(text: str, name: str) -> list[str]:
+    """The settings in a ``.config`` that lock the part or burn its fuses."""
+    return [f"{m.group(0).strip()} ({name})" for m in LOCKING_KCONFIG.finditer(text)]
+
+
 def locking_kconfig(build_dir: Path | None) -> list[str]:
     if build_dir is None:
         return []
     found: list[str] = []
     for cfg in sorted(build_dir.glob("**/zephyr/.config")) or [build_dir / "zephyr" / ".config"]:
         if cfg.is_file():
-            found += [
-                f"{m.group(0).strip()} ({cfg.relative_to(build_dir)})"
-                for m in LOCKING_KCONFIG.finditer(cfg.read_text(errors="replace", encoding="utf-8"))
-            ]
+            text = cfg.read_text(errors="replace", encoding="utf-8")
+            found += kconfig_locks(text, cfg.relative_to(build_dir).as_posix())
     return found
 
 

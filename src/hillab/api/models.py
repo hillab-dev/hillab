@@ -146,6 +146,22 @@ class ReproRequest(ByRequest):
     any_station: bool = False
 
 
+class ArtifactFile(BaseModel):
+    name: str
+    sha256: str
+    size: int
+
+
+class JobArtifact(BaseModel):
+    artifact: str
+    commit: str | None
+    trust: str = Field(description="trusted, or approved (an approved commit from a fork)")
+    files: list[ArtifactFile]
+    locks: list[str] = Field(
+        description="Settings of the build that would lock the board or burn its fuses"
+    )
+
+
 class ApproveRequest(BaseModel):
     commit: str = Field(min_length=7, max_length=40, description="SHA (or a 7+ digit prefix)")
     repo: str | None = Field(

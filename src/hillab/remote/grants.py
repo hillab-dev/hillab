@@ -58,6 +58,7 @@ class Grant:
     last_used: float = field(default_factory=time.monotonic)
     streams: int = 0
     via_proxy: bool = False  # its holder promised to use only the proxy (a laptop)
+    actor: Any = None  # a lease's holder, for the audit log
     # a lease's agent leases, kept open between its holder's commands: agent lease id -> what
     # the agent answered when it opened (its token aside), replayed to the next opener
     kept: dict[str, dict[str, Any]] = field(default_factory=dict)
