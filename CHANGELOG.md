@@ -11,6 +11,9 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   reset, switch power, and read and write the console.
   [Drive a board](https://hillab.run/docs/mcp/#drive-a-board)
 - The audit log records what a lease's holder did to an agent's board, as `lease.used`.
+- A station no longer stays `leased` with nobody using it after its hub, plug or agent failed just before a
+  job, or after the coordinator stopped in the middle of one.
+- `hil lab list` says when a station is on hold behind a hub or plug that is out of service.
 - `hil report --open` opens the report in your browser, on Linux, macOS and Windows.
 - The Yocto example can download what the Yocto Project has already built, which can shorten a
   first build. [Prebuilt parts](https://hillab.run/docs/linux-boards/#sstate-mirror)

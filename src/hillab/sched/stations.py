@@ -386,6 +386,24 @@ class StationBook:
                 self._set(sid, "reset_failed", owner, detail)
         self.release(sid)
 
+    def give_up(self, sid: str, detail: str) -> None:
+        """Release a station that a job leased and didn't use. If its canary blamed the board, it
+        keeps that state; if it blamed the hub or the link, or never ran, nothing is wrong with
+        the station."""
+        with self._lock:
+            self._set(sid, "unused", self.info[sid].owner, detail)
+        self.release(sid)
+
+    def settle(self) -> list[str]:
+        """At start nobody owns a station yet: one saved as in use was so when the last daemon
+        stopped, and nothing else would end that. Suspect: its canary decides."""
+        with self._lock:
+            left = [sid for sid, i in self.info.items() if i.state in ("leased", "resetting")]
+            for sid in left:
+                self._set(sid, "reset_failed", None, "in use when the coordinator stopped")
+                self._save(sid)
+        return left
+
     def hold(self, sid: str, owner: str) -> None:
         """Keep a station a job just used, for the next job of its run (lease reuse, D33): it
         stays owned (``owner`` names the hold), so no one else gets it."""

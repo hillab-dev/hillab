@@ -321,7 +321,9 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
                 # The station failed its canary before the job touched it: not the job's
                 # attempt. (Every station of a multi-station lease goes back.)
                 for st in leased:
-                    eng.stations.release(st.qualified_id)
+                    eng.stations.give_up(
+                        st.qualified_id, f"not used: {station.qualified_id} failed its canary"
+                    )
                 with eng._cv:
                     js.excluded_stations.add(station.qualified_id)
                     eng._requeue(

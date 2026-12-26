@@ -3,7 +3,8 @@
 | State         | Schedulable | Leaves when                                                    |
 |---------------|-------------|----------------------------------------------------------------|
 | ready         | yes         | leased, canary fails (suspect), drained                        |
-| leased        | no          | the job ends or the lease is revoked (resetting)               |
+| leased        | no          | the job ends or the lease is revoked (resetting); the job gave |
+|               |             | it back unused (ready)                                         |
 | resetting     | no          | verified reset (ready) or failure (suspect)                    |
 | suspect       | no          | canary passes (ready) or fails (quarantined); not while its     |
 |               |             | device is gone                                                 |
@@ -36,6 +37,7 @@ _T: dict[tuple[str, str], StationState] = {
     ("ready", "device_gone"): "suspect",  # a canary found its board unplugged: no verdict
     ("leased", "end_lease"): "resetting",
     ("leased", "revoke"): "resetting",
+    ("leased", "unused"): "ready",  # given back before the job touched it
     ("leased", "reset_failed"): "suspect",
     ("leased", "canary_fail"): "suspect",  # canary before the job, on a station just leased
     ("leased", "canary_fail_twice"): "quarantined",
