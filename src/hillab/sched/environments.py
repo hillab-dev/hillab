@@ -155,6 +155,9 @@ def env_maker(eng: Engine, trusted: bool = True) -> Any:
     if cfg.build == "off":
         return None
     from hillab.build.instances import Builder, Maker
+    from hillab.util.timefmt import parse_duration
+
+    step = None if cfg.timeout is None else parse_duration(cfg.timeout)
 
     if not trusted and eng.env_sandbox is not None:
         # its own directories; the trusted ones it may use, read-only, never prune
@@ -162,6 +165,7 @@ def env_maker(eng: Engine, trusted: bool = True) -> Any:
             envs_dir=eng.home.envs_untrusted,
             toolchains=eng.home.toolchains_untrusted,
             min_free_gb=cfg.min_free_gb,
+            step_timeout=step,
             progress=lambda msg: eng.listener("environment", {"message": msg}),
             may_build=False,
             sandboxed=eng.env_sandbox(),
@@ -173,6 +177,7 @@ def env_maker(eng: Engine, trusted: bool = True) -> Any:
         envs_dir=eng.home.envs,
         toolchains=eng.home.toolchains,
         min_free_gb=cfg.min_free_gb,
+        step_timeout=step,
         progress=lambda msg: eng.listener("environment", {"message": msg}),
         prune=lambda need: prune(eng, need_free_gb=need),
         may_build=trusted,

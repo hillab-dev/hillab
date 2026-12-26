@@ -24,7 +24,7 @@ from hillab.remote.protocol import SECRETS
 from hillab.runners.ptest import IMAGE_WRITES
 from hillab.runners.spec import AttemptSpec, NodeImage
 from hillab.sched import attempt_secrets, builds, environments, holds
-from hillab.sched.executor import AttemptResult, run_attempt, teardown_stations
+from hillab.sched.executor import AttemptResult, Graces, run_attempt, teardown_stations
 from hillab.sched.load import TEST
 from hillab.sched.runstate import (
     CONFIRM_CODES,
@@ -339,7 +339,7 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
             js.job_id,
             [st.qualified_id for st in leased],
             owner=f"run {p.run.run_id}",
-            ttl_s=js.job.timeout_s + 120,
+            ttl_s=js.job.timeout_s + Graces.of(eng.config).stop_s + 120,
         )
         audit_lease("lease.granted", lease_id, leased, p, js, n, eng.config)
 
@@ -419,6 +419,7 @@ def run_test(eng: Engine, p: PreparedRun, js: JobState) -> None:
                 result = run_attempt(
                     spec,
                     eng.results,
+                    graces=Graces.of(eng.config),
                     station=leased if len(leased) > 1 else (leased[0] if leased else None),
                     env={**env, **given.env},
                     base_env=environments.build_env(eng, p, eng._test_builds(p, js)),
@@ -516,7 +517,9 @@ def proxy(
     if not all(st.agent is not None for st in leased):
         return False
     token = eng.grants.grant(
-        attempt, {st.qualified_id: st for st in leased}, ttl_s=spec.timeout_s + 300
+        attempt,
+        {st.qualified_id: st for st in leased},
+        ttl_s=spec.timeout_s + Graces.of(eng.config).stop_s + 300,
     )
     spec.station_proxy = eng.proxy_url
     spec.station_defs = {

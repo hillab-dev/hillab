@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse, Response
 
 from hillab.remote import protocol
 from hillab.remote.artifacts import BodyReader, forward
-from hillab.remote.grants import UPLOAD_CAP_BYTES, Grant, GrantError, Grants
+from hillab.remote.grants import Grant, GrantError, Grants
 from hillab.remote.protocol import AgentUnreachable, error_json
 from hillab.remote.waits import WAIT_HEADER, lease_wait, proxy_wait, teardown_wait
 
@@ -252,12 +252,12 @@ def add_station_proxy(
             length = int(request.headers.get("content-length") or -1)
             if length < 0:
                 raise GrantError(411, "length_required", "an upload must give its Content-Length")
-            if grant.uploaded + length > UPLOAD_CAP_BYTES:
+            if grant.uploaded + length > grant.upload_cap:
                 grant.note(f"refused: upload of {length} bytes past the {grant.kind}'s cap")
                 raise GrantError(
                     413,
                     "upload_cap",
-                    f"{grant.kind} {attempt} may upload {UPLOAD_CAP_BYTES >> 20} MiB to its "
+                    f"{grant.kind} {attempt} may upload {grant.upload_cap >> 20} MiB to its "
                     "stations",
                 )
             grant.uploaded += length

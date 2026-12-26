@@ -67,6 +67,7 @@ class AgentJobs:
         *,
         cpus: float | None = None,
         memory: str | None = None,
+        builds_at_once: int = 1,
         accept_licenses: Any = (),
         runs: Any = (),
         coordinator: str | None = None,
@@ -91,7 +92,7 @@ class AgentJobs:
         self.sources = home.root / "agent" / "sources"
         self.jobs: dict[str, AgentJob] = {}
         self._lock = threading.Lock()
-        self._build_slot = threading.Semaphore(1)
+        self._build_slot = threading.Semaphore(builds_at_once)
 
     def recover(self) -> list[Path]:
         """At start: what a killed worker left (secrets/leftovers.recover_worker): attempt
@@ -522,7 +523,7 @@ class AgentJobs:
         from hillab.build.artifacts import ArtifactBlobs
         from hillab.records.writer import ResultsTree
         from hillab.runners.spec import AttemptSpec
-        from hillab.sched.executor import run_attempt
+        from hillab.sched.executor import Graces, run_attempt
 
         body = job.body
         _, root = self._source(body)
@@ -577,6 +578,7 @@ class AgentJobs:
             result = run_attempt(
                 spec,
                 results,
+                graces=Graces.from_body(job.body),
                 env={**env, **given.env},
                 base_env=run_env(self.home.config(), trusted=True),
                 cancelled=job.cancel,
@@ -592,7 +594,7 @@ class AgentJobs:
         and its attempt directory."""
         from hillab.remote.client import unix_url
         from hillab.sched.attempt import base_record
-        from hillab.sched.executor import run_attempt
+        from hillab.sched.executor import Graces, run_attempt
         from hillab.service.workers.relay import Relay
         from hillab.service.workers.sandbox import SandboxError
         from hillab.station.container import owner_labels
@@ -657,6 +659,7 @@ class AgentJobs:
             result = run_attempt(
                 spec,
                 results,
+                graces=Graces.from_body(job.body),
                 env={},
                 cancelled=job.cancel,
                 sandbox=(wrap, lambda ledger: sb.backend.register(name, ledger)),

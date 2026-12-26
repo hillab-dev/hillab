@@ -20,7 +20,7 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-MAX_BYTES = 200 * 1024 * 1024  # a plan dir, not a workspace: Yocto's layers come through kas
+MAX_MB = 200.0  # a plan dir, not a workspace: Yocto's layers come through kas
 SKIP = {".git", "__pycache__", ".venv", "node_modules"}
 
 
@@ -57,7 +57,7 @@ def _link_in_tree(root: Path, p: Path) -> str | None:
     return target if resolved.is_relative_to(root.resolve()) else None
 
 
-def pack(root: Path) -> tuple[bytes, str]:
+def pack(root: Path, max_mb: float = MAX_MB) -> tuple[bytes, str]:
     """(tar.gz bytes, sha256 hex) of the plan directory ``root``."""
     buf = io.BytesIO()
     total = 0
@@ -81,9 +81,10 @@ def pack(root: Path) -> tuple[bytes, str]:
                 continue
             data = p.read_bytes()
             total += len(data)
-            if total > MAX_BYTES:
+            if total > max_mb * 2**20:
                 raise SourceTooLarge(
-                    f"{root} holds more than {MAX_BYTES // 2**20} MB: too much to send a worker"
+                    f"{root} holds more than {max_mb:g} MB: too much to send a worker "
+                    "(limits.source_mb in the coordinator's config.yaml)"
                 )
             info = tarfile.TarInfo(rel)
             info.size = len(data)

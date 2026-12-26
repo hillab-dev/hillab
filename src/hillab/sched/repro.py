@@ -292,10 +292,14 @@ def _place(p: dict[str, Any]) -> str:
     return f"natively ({where})"
 
 
-def checkout_for(home_work: Path, run: RunRecord, name: str) -> tuple[Any, Path]:
+def checkout_for(
+    home_work: Path, run: RunRecord, name: str, fetch_timeout_s: float = 300
+) -> tuple[Any, Path]:
     """A worktree of the run's commit (for reruns without a daemon). Caller removes it."""
     from hillab.git.mirror import Mirror
 
     assert run.repo and run.commit
-    mirror = Mirror(home_work / "repos", run.repo).fetch(pull_requests=run.pr is not None)
+    mirror = Mirror(home_work / "repos", run.repo, fetch_timeout_s).fetch(
+        pull_requests=run.pr is not None
+    )
     return mirror, mirror.checkout(run.commit, home_work / "repro" / name)

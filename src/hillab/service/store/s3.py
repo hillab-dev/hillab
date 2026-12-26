@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, BinaryIO
 from urllib.parse import quote, urlsplit
 
 from hillab.service.store.bucket import BucketError, Object
+from hillab.util.timefmt import parse_duration
 
 if TYPE_CHECKING:
     from hillab.home import MirrorConfig
@@ -168,6 +169,8 @@ class S3:
             region=cfg.region,
             path_style=cfg.path_style,
             ca_file=cfg.ca_file,
+            timeout=parse_duration(cfg.timeout),
+            retries=cfg.retries,
         )
 
     def describe(self) -> str:

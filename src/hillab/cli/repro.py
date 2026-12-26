@@ -130,7 +130,9 @@ def _offline(
         writer = WriterLock(h).acquire("hillab repro")
     except WriterBusy as e:
         raise ReproError(str(e)) from e
-    mirror, root = checkout_for(h.work, original, job.job_id)
+    mirror, root = checkout_for(
+        h.work, original, job.job_id, h.config().fetch_timeout_s(original.repo)
+    )
     try:
         from hillab.records.index import Index
 

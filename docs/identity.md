@@ -405,8 +405,8 @@ there: the invited person doesn't see it.
 The link opens a page that says who invites them, to what and with which role. They log in there, or
 accept with the account they're already logged in with. The page needs JavaScript.
 
-- A link works once, for 7 days. The role goes to the account that accepts it, by the provider's
-  immutable id.
+- A link works once, for 7 days unless [`auth.invite_days`](config-format.md#auth) differs. The role
+  goes to the account that accepts it, by the provider's immutable id.
 - Anyone who has the link can use it, so send it privately.
 - An invitation can't give `admin`, and it never lowers a role someone already has.
 - A suspended person can't accept one.
@@ -529,6 +529,7 @@ as `Authorization: Bearer <token>`, or put it in `HILLAB_TOKEN` for the CLI.
 
 - Its scopes are `read`, `submit` and `lab`.
 - It always expires: after 90 days unless you say otherwise with `--expires`, and 365 at most.
+  [`auth.personal_token_days` and `auth.personal_token_max_days`](config-format.md#auth) change both.
 - `--project` and `--lab` restrict it further. Restricted to projects, it doesn't act as `lab-admin`
   unless you list that lab too. Restricted to labs, it can't act for a project unless you list one.
 - It can't approve commits, override runs, read the audit log, or manage secrets, access, tokens or

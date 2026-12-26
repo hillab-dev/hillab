@@ -23,8 +23,13 @@ def daemon(
         Path | None, typer.Option("--inventory", "-i", help="Inventory file or directory.")
     ] = None,
     max_runs: Annotated[
-        int, typer.Option("--max-runs", help="Runs executed at the same time.")
-    ] = 4,
+        int | None,
+        typer.Option(
+            "--max-runs",
+            min=1,
+            help="Runs executed at the same time, overriding config.yaml's max_runs.",
+        ),
+    ] = None,
     no_poll: Annotated[
         bool, typer.Option("--no-poll", help="Don't poll configured repos.")
     ] = False,

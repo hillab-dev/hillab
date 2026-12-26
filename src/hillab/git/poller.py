@@ -18,6 +18,7 @@ from pathlib import Path
 from hillab.git.mirror import GitError, Mirror, ls_remote, pr_number
 from hillab.home import RepoConfig
 from hillab.plan.models import Plan
+from hillab.util.timefmt import parse_duration
 from hillab.util.yamlio import load_yaml
 
 log = logging.getLogger("hillab.poller")
@@ -74,7 +75,7 @@ def poll_repo(
     if not changed:
         return []
     triggers: list[Trigger] = []
-    mirror = Mirror(repos_dir, repo.url)
+    mirror = Mirror(repos_dir, repo.url, parse_duration(repo.fetch_timeout))
     if not first_poll:
         try:
             mirror.fetch(repo.pull_requests)

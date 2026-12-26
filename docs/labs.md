@@ -63,7 +63,7 @@ A job that needs several stations (a multi-node topology) takes them all at once
 it would get each of them. A job waits only on the stations it would take. It doesn't wait on a
 station it failed on while another matching station can still free up.
 
-When a run slot is free (`daemon --max-runs`), the order is:
+When a run slot is free ([`max_runs`](config-format.md#max_runs)), the order is:
 
 1. The higher class.
 2. The project with the fewest running runs, for its `share`.

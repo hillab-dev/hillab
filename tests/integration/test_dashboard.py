@@ -364,23 +364,30 @@ def test_a_token_shown_once_isnt_lost_and_isnt_kept():
 
 
 def test_the_token_form_knows_every_scope_and_the_limits_of_the_api():
-    from hillab.api.tokens import EXPIRES_SOON, MAX_DAYS, PERSONAL_MAX_DAYS, SCOPES
+    from hillab.api.tokens import EXPIRES_SOON, MAX_DAYS, SCOPES
+    from hillab.home import Config, auth_days
     from hillab.policy import PERSONAL_SCOPES
-    from hillab.service.auth.invites import INVITE_DAYS, NOTE_MAX
+    from hillab.service.auth.invites import NOTE_MAX
 
     script = (STATIC / "tokens.js").read_text(encoding="utf-8")
     table = script[script.index("const SCOPES = [") : script.index("];")]
     assert tuple(re.findall(r'^  \["([a-z]+)",', table, re.M)) == SCOPES
-    assert f"const MAX_DAYS = {MAX_DAYS}, PERSONAL_MAX_DAYS = {PERSONAL_MAX_DAYS};" in script
+    assert f"const MAX_DAYS = {MAX_DAYS};" in script
+    # the coordinator says how long personal ones and invitations last (/me); else the defaults
+    fallback = re.search(r"const lastDays = .*?\|\| \{(.*?)\};", script)
+    assert fallback is not None
+    said = {k: int(v) for k, v in re.findall(r"(\w+): (\d+)", fallback.group(1))}
+    assert said == auth_days(Config())
     personal = script[script.index("const PERSONAL_SCOPES = [") :]
     personal = personal[: personal.index("];")].replace("[SCOPES[0]", '["read", ')
     assert set(re.findall(r'\["([a-z]+)",', personal)) == PERSONAL_SCOPES
-    assert 'v !== "never" || !own' in script  # a personal one always expires
+    # a personal one always expires: "never" isn't a number of days up to the most
+    assert '!own || v === "other" || Number(v) <= most' in script
     assert f"SOON_MS = {EXPIRES_SOON.days} * 864e5" in script
     # an expiry unless they choose never: 90 days, or as long as the token it replaces
-    assert "Math.min((old && lastedDays(old)) || 90, most)" in script
+    assert "(old && lastedDays(old)) || (own ? lastDays().personal_token : 90), most)" in script
     invites = (STATIC / "invites.js").read_text(encoding="utf-8")
-    assert f"const INVITE_DAYS = {INVITE_DAYS}, NOTE_MAX = {NOTE_MAX};" in invites
+    assert f"const NOTE_MAX = {NOTE_MAX};" in invites
 
 
 def test_revoking_and_cancelling_are_confirmed_first():

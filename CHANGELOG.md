@@ -28,6 +28,11 @@ What's new:
   flash drivers; `start_timeout` and `link_timeout` for `recovery`; `prompt_timeout` and
   `shell_timeout` under `boot`; and a device's `port_timeout`. Flash drivers take durations such as
   `10m` too. [Inventory format](https://hillab.run/docs/inventory-format/)
+- More of the coordinator and its workers is set in `config.yaml`: `max_runs`, `limits`,
+  `builds.at_once`, `environments.timeout`, `execution.stop_grace` and `exit_grace`, `fetch_timeout`
+  for a repo, timeouts for the forge, chat, `notify_command` and the S3 mirror (and its `retries`),
+  how long invitations and personal tokens last, and an `agent` section for the options of `hil agent`
+  and `hil worker`. [Config format](https://hillab.run/docs/config-format/)
 - A build's time limit on a worker no longer includes its wait for another build there, or the time
   its environment takes to prepare. Cancelling the run drops a build that is still waiting.
 - `health.requalify_cycles: 0` no longer returns a station to `ready` without running its canary, and

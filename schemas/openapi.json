@@ -5695,7 +5695,7 @@
         "x-hillab-scope": "admin"
       },
       "post": {
-        "description": "Make a link that gives one role to whoever accepts it first, within 7 days, even if\nthe provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.\nIf the audit log can't record it, none is made (503). A maintainer may invite viewers and\ndevelopers to their projects (403 for anything else); in other projects, someone the\nallow-list refuses who comes in that way doesn't count as \"everyone who can log in\".",
+        "description": "Make a link that gives one role to whoever accepts it first, within\n``auth.invite_days``, even if the provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.\nIf the audit log can't record it, none is made (503). A maintainer may invite viewers and\ndevelopers to their projects (403 for anything else); in other projects, someone the\nallow-list refuses who comes in that way doesn't count as \"everyone who can log in\".",
         "operationId": "invites_create_access_invites_post",
         "requestBody": {
           "content": {
@@ -7146,7 +7146,7 @@
     },
     "/me": {
       "get": {
-        "description": "Who the caller is and where it may act: for each action the dashboard offers\n(``submit``: cancel a run; ``station.operate``: drain, undrain, requalify;\n``approve``: approve a fork's commit; ``override``: publish a lab-blocked run as\npassed; ``rerun``: repro a job; ``sessions.manage``: see people and end their sessions;\n``access.manage``: manage everyone's access; ``access.project``: manage a project's\nviewers and developers; ``tokens.manage``: manage everyone's API tokens; ``tokens.own``:\nmake personal tokens; ``audit.read``: read the\naudit log), whether it may anywhere, and the projects and labs it\nmay in (null: all). The routes still decide: a person's override or repro has checks\nthis can't summarise. ``report``: whether it may open the whole static report at\n``/report`` (it shows every project and lab). ``version``: the coordinator's build\n(only for a caller with a credential; the public routes never say it).",
+        "description": "Who the caller is and where it may act: for each action the dashboard offers\n(``submit``: cancel a run; ``station.operate``: drain, undrain, requalify;\n``approve``: approve a fork's commit; ``override``: publish a lab-blocked run as\npassed; ``rerun``: repro a job; ``sessions.manage``: see people and end their sessions;\n``access.manage``: manage everyone's access; ``access.project``: manage a project's\nviewers and developers; ``tokens.manage``: manage everyone's API tokens; ``tokens.own``:\nmake personal tokens; ``audit.read``: read the\naudit log), whether it may anywhere, and the projects and labs it\nmay in (null: all). The routes still decide: a person's override or repro has checks\nthis can't summarise. ``report``: whether it may open the whole static report at\n``/report`` (it shows every project and lab). ``version``: the coordinator's build\n(only for a caller with a credential; the public routes never say it). ``days``: how\nlong invitations and personal tokens last here (``auth.invite_days`` and so on).",
         "operationId": "me_me_get",
         "responses": {
           "200": {

@@ -12,17 +12,17 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from hillab import policy
 from hillab.api.tokens import (
-    PERSONAL_DAYS,
-    PERSONAL_MAX_DAYS,
+    MAX_DAYS,
     TokenEntry,
     TokenRegistry,
     audit_created,
     audit_revoked,
 )
+from hillab.home import auth_days
 from hillab.principal import Principal
 from hillab.service.auth.access import AccessError
 from hillab.service.auth.access_routes import _AccessRoute, _unrecorded, audited_refusals
@@ -36,7 +36,19 @@ class PersonalToken(BaseModel):
     scopes: list[str] = Field(description="Some of read, submit, lab")
     labs: list[str] | None = Field(None, description="Restrict it to these labs' stations")
     projects: list[str] | None = Field(None, description="Restrict it to these projects")
-    expires_in_days: int = Field(PERSONAL_DAYS, ge=1, le=PERSONAL_MAX_DAYS)
+    expires_in_days: int | None = Field(
+        None,
+        ge=1,
+        le=MAX_DAYS,
+        description="At most ``auth.personal_token_max_days``. Default: ``auth.personal_token_days``",
+    )
+
+    @field_validator("expires_in_days")
+    @classmethod
+    def _expires(cls, v: int | None) -> int:
+        if v is None:  # said, not left out
+            raise ValueError("a personal token always expires")
+        return v
 
 
 def _view(t: TokenEntry) -> dict[str, Any]:
@@ -81,6 +93,8 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
                 if not policy.may(who, "read", **{what: name}, config=daemon.config):
                     raise AccessError(f"no_{what}", f"you have no role that covers {what} {name!r}")
 
+        days = auth_days(daemon.config)
+
         def record(t: TokenEntry) -> None:
             # as they are now: suspended since this request came in, say
             now = daemon.sessions.again(who, daemon.sessions.access())
@@ -94,7 +108,8 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
                     body.scopes,
                     labs=body.labs,
                     projects=body.projects,
-                    expires_in=timedelta(days=body.expires_in_days),
+                    expires_in=timedelta(days=body.expires_in_days or days["personal_token"]),
+                    personal_max_days=days["personal_token_max"],
                     by=who,
                     personal=True,
                     record=record,

@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 from hillab import audit, policy
 from hillab.audit import AuditUnavailable, Subject
+from hillab.home import auth_days
 from hillab.policy import LEVELS, Forbidden
 from hillab.service.auth import roles, standing
 from hillab.service.auth import sessions as sessions_mod
@@ -44,7 +45,6 @@ if TYPE_CHECKING:
     from hillab.service.auth.sessions import SessionTable
 
 INVITE_PREFIX = "hlinv_"
-INVITE_DAYS = 7
 NOTE_MAX = 200
 
 
@@ -122,6 +122,7 @@ def create(
         raise AccessError(f"unknown_{kind}", f"config.yaml has no {kind} {name!r}")
     secret = INVITE_PREFIX + secrets.token_urlsafe(32)
     t = sessions_mod.now()
+    days = auth_days(config)["invite"]
     invite = Invite(
         sha256=sessions_mod.sha256(secret),
         role=role,
@@ -131,7 +132,7 @@ def create(
         by=who.name,
         by_id=who.id,
         created_at=sessions_mod.iso_at(t) or "",
-        expires_at=sessions_mod.iso_at(t + INVITE_DAYS * 86400) or "",
+        expires_at=sessions_mod.iso_at(t + days * 86400) or "",
     )
     with file.change(config_admins=_config_admins(config)) as data:
         if table is not None:

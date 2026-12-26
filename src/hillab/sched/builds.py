@@ -145,7 +145,7 @@ def packed_source(eng: Engine, p: PreparedRun) -> tuple[bytes, str]:
         if p.run.run_id not in eng._sources:
             from hillab.remote.sources import pack
 
-            eng._sources[p.run.run_id] = pack(p.loaded.root)
+            eng._sources[p.run.run_id] = pack(p.loaded.root, eng.config.limits.source_mb)
         return eng._sources[p.run.run_id]
 
 
@@ -163,8 +163,10 @@ def remote(
         run_job,
         send_source,
     )
+    from hillab.sched.executor import Graces
     from hillab.station.drivers.base import DriverError
 
+    graces = Graces.of(eng.config)
     try:
         blob, digest = packed_source(eng, p)
         send_source(agent, blob, digest)
@@ -175,8 +177,9 @@ def remote(
             "attempt": n,
             "source": digest,
             "plan": p.loaded.path.name,
+            "graces": graces.to_body(),
         }
-        raw = run_job(agent, body, js.job.timeout_s + 900, cancelled=eng._cancel)
+        raw = run_job(agent, body, js.job.timeout_s + graces.stop_s + 900, cancelled=eng._cancel)
         record = TestRecord.model_validate(raw)
         if record.status == "skipped":  # cancelled before the worker got to it: it has no files
             return record

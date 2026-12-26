@@ -20,7 +20,7 @@ class WorkersPlugin:
     def daemon_init(self, daemon: Any) -> None:
         from hillab.remote.grants import Grants
 
-        daemon.grants = Grants()
+        daemon.grants = Grants(upload_gb=daemon.config.limits.upload_gb)
 
     def routers(self, daemon: Any, need: Any, *, tcp: bool) -> list[Any]:
         from fastapi import APIRouter

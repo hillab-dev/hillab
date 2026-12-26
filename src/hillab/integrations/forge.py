@@ -22,7 +22,7 @@ from urllib.parse import quote
 
 from hillab.home import FORGES, ForgeConfig, RepoConfig, resolve_secret
 from hillab.integrations.webhooks import norm_url
-from hillab.util.http import Http, HttpError, call, urllib_http
+from hillab.util.http import Http, HttpError, call, http_within, urllib_http
 from hillab.util.registry import Registry
 
 State = Literal["pending", "success", "failure", "error"]
@@ -412,5 +412,7 @@ def forge_for(repo: RepoConfig, http: Http | None = None) -> Forge | None:
         cls = forges.require(kind)
     except ValueError as e:
         raise ForgeError(f"{repo.url}: {e}") from None
-    client: Any = cls(fc.api or cls.default_api(host), fc.project or path, token, http)
+    client: Any = cls(
+        fc.api or cls.default_api(host), fc.project or path, token, http or http_within(fc.timeout)
+    )
     return client

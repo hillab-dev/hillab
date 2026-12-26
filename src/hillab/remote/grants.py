@@ -25,7 +25,7 @@ from typing import Any
 from hillab.util.timefmt import iso
 
 # What one attempt may upload to its stations' agents (images to flash, oeqa exports).
-UPLOAD_CAP_BYTES = 8 * 1024**3
+UPLOAD_GB = 8.0  # unless `limits.upload_gb` says
 
 
 def _hash(token: str) -> str:
@@ -45,6 +45,7 @@ class Grant:
     # the agent leases opened through the proxy: lease id -> (station id, the agent's lease token)
     leases: dict[str, tuple[str, str]] = field(default_factory=dict)
     uploaded: int = 0
+    upload_cap: int = int(UPLOAD_GB * 1024**3)  # bytes in all
     revoked: bool = False
     log: list[str] = field(default_factory=list)  # refusals, for the attempt's attachments
     on_revoke: list[Callable[[], None]] = field(default_factory=list)  # open console streams
@@ -91,8 +92,9 @@ class Grants:
     """The daemon's live grants of one kind (in memory: a restart ends every attempt and
     lease anyway)."""
 
-    def __init__(self, kind: str = "attempt") -> None:
+    def __init__(self, kind: str = "attempt", upload_gb: float = UPLOAD_GB) -> None:
         self.kind = kind
+        self.upload_cap = int(upload_gb * 1024**3)
         self._lock = threading.Lock()
         self._grants: dict[str, Grant] = {}
 
@@ -100,7 +102,12 @@ class Grants:
         token = secrets.token_urlsafe(32)
         with self._lock:
             self._grants[attempt] = Grant(
-                attempt, _hash(token), dict(stations), time.monotonic() + ttl_s, self.kind
+                attempt,
+                _hash(token),
+                dict(stations),
+                time.monotonic() + ttl_s,
+                self.kind,
+                upload_cap=self.upload_cap,
             )
         return token
 
