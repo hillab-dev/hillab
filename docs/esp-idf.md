@@ -9,7 +9,7 @@ For a complete working project, see
 It has a smoke test and a Unity test app. The same example is also a standalone repo you can
 clone: [hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf).
 
-HIL Lab supports ESP-IDF v6.1 (tested with 6.1.1). Only the machine that builds needs ESP-IDF.
+HIL Lab supports ESP-IDF v6.1. Only the machine that builds needs ESP-IDF.
 Bench hosts receive the built images and flash them with esptool. A bench host that only
 flashes ESP32 boards needs just the `esptool` extra:
 
@@ -30,8 +30,7 @@ flashes ESP32 boards needs just the `esptool` extra:
 1. Install ESP-IDF by following its own guide, for example into `~/esp/esp-idf` with
     `./install.sh esp32c3`, or with Espressif's installer, `eim`. HIL Lab finds it through
     `$IDF_PATH`, at `~/esp/esp-idf`, or as the one selected in `eim`. It sets up the ESP-IDF
-    environment itself, so you don't need to activate it first. ESP-IDF from `eim` has been
-    tested on Windows only.
+    environment itself, so you don't need to activate it first.
 2. In your project, run `hil init --chip esp32c3` (`hil` is an alias for `hillab`). HIL Lab
     recognizes an ESP-IDF project by its `CMakeLists.txt` including `project.cmake`. It pins the
     installed ESP-IDF release and writes a smoke test. If the project has a Unity test app in
@@ -119,10 +118,9 @@ What to know about it:
 * Timing isn't the chip's. Don't measure performance there.
 * The flash size must be 2, 4, 8 or 16 MB.
 * The console must be on UART0, ESP-IDF's default, not on the chip's USB.
-* On the ESP32-S3, some apps hang before `app_main`. With QEMU `esp_develop_9.2.2_20260417`,
-  the [demo project](https://github.com/hillab-dev/hillab/tree/main/examples/esp-idf-demo)'s app,
-  which uses the UART driver, waits for a clock calibration that this QEMU never finishes. Its
-  Unity test app runs. The demo runs in full on the ESP32 and ESP32-C3.
+* On the ESP32-S3, some apps hang before `app_main`. An app that uses the UART driver, such as the
+  [demo project](https://github.com/hillab-dev/hillab/tree/main/examples/esp-idf-demo)'s, can wait
+  for a clock calibration that QEMU never finishes. Run those as an ESP32 or ESP32-C3.
 
 ## Run Unity test apps
 

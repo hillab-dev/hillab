@@ -91,16 +91,33 @@ The docs name only commands and drivers that exist; `tests/unit/test_docs_claims
 this. The versions they pin, and those in `deploy/` and `examples/`, are the newest release's: in a
 release's commit, run `python scripts/version_pins.py` after adding its section to the changelog.
 
-Where the docs describe something nobody has run, they say so, usually with "Not yet verified:"
-and what's missing. To list these statements, and what your branch changes about them:
+### What's supported and what's been tested
+
+[`support.yaml`](https://github.com/hillab-dev/hillab/blob/main/support.yaml) is the only place
+that says which boards, drivers, host systems and tool versions are tested, untested or not
+supported. The tables on the [platform support](https://hillab.run/docs/platform-support/) page
+are made from it. After you change it:
 
 ```sh
-python scripts/docs_unverified.py --base origin/main
+uv run python scripts/support_tables.py
 ```
 
-The `docs` workflow puts the same report in its summary on every change to the docs, and comments
-on a pull request that adds or removes any. It never fails the check. If it lists a sentence that isn't about verification, add that to `IGNORED` in
-the script.
+When you've run HIL Lab on something new, change its status there and add the run to `evidence`,
+with its date, machine and versions. Other pages say how to use a feature and link to the tables.
+Leave out of them:
+
+- what has or hasn't been tested, and on whose bench;
+- times and sizes from one run. Say what the reader can plan with: "the first Yocto build takes
+  hours", not "2 h 21 min";
+- the release that added or fixed something, unless readers still meet the old behaviour when they
+  upgrade.
+
+Defaults, timeouts and limits that HIL Lab sets are fine, and so are versions in example files.
+
+`python scripts/docs_unverified.py` lists sentences on other pages that say something is untested.
+The `docs` workflow puts the list in its summary, and comments on a pull request that adds or
+removes any. It never fails the check. If it lists a sentence that isn't about testing, add that
+to `IGNORED` in the script.
 
 ## Design
 

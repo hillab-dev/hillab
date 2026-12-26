@@ -26,7 +26,7 @@ simulators such as Renode or an Arm FVP. They are named in a plan the same way, 
 `hil extensions` (`hil` is an alias for `hillab`) lists the ones installed.
 [Writing providers](writing-providers.md) shows how to write one.
 
-Two examples cover it. Both have run on the reference bench, and no CI job runs them:
+Two examples cover it:
 
 * [examples/ip-ping](https://github.com/hillab-dev/hillab/tree/main/examples/ip-ping) runs two
   `native_sim` nodes on an IP network, once clean and once with impairments.
@@ -36,34 +36,30 @@ Two examples cover it. Both have run on the reference bench, and no CI job runs 
 
 ## Where simulations run
 
-Simulators are Linux programs. You can run them on a Linux host, or anywhere Docker or Podman
-runs, inside a container runtime pinned by digest. An
-[embeddedcontainers](https://github.com/embeddedcontainers/zephyr) Zephyr image is one option.
+Simulators are Linux programs. You can run them on a Linux host, or on Linux or macOS inside a
+container runtime (Docker or Podman) pinned by digest. An
 Each attempt gets its own container, which is removed at teardown.
 
 * `native_sim` needs Linux. On the host it also needs x86, unless the target is
   `native_sim/native/64`, a 64-bit build that runs on x86-64 and aarch64 hosts. Zephyr's default
   `native_sim` is a 32-bit x86 build. The demo uses `native_sim/native/64`.
 * `bsim` needs Linux and x86-64, because BabbleSim only builds there. On Apple silicon, give
-  `bsim` tests an amd64 image and Docker Desktop will emulate it. `examples/ble-link` then takes
-  about 7 minutes, including BabbleSim's build.
+  `bsim` tests an amd64 image and Docker Desktop will emulate it, which is slower.
 * `qemu` runs the QEMU the build recorded, found on the host. It needs no container.
 * `lab` needs a station with the boards, wherever that is.
 
-Where each provider runs, by host operating system:
+Where each provider runs, by host operating system
+([platform support](platform-support.md#builds-and-emulation) says what has been tested):
 
 | Provider | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | `native_sim` | On the host (x86, or `native_sim/native/64`), or in a container | In a container only. The host refuses it | Not supported |
 | `bsim` | On the host (x86-64), or in a container | In an amd64 container only, emulated on Apple silicon | Not supported |
-| `qemu` | Yes. Zephyr's SDK ships QEMU, and `HILLAB_QEMU_BIN` overrides the one it finds | Install QEMU with `brew install qemu`. No QEMU test run on a Mac is recorded | Yes, with QEMU from winget and `QEMU_BIN_PATH`: [the SDK's own doesn't start](quickstart.md#2-install-the-toolchain-and-an-emulator) |
-| `lab` | On a bench host with the boards | On a Mac bench host. Boards plugged into a Mac haven't had a flash-and-run drill | On a Windows bench host with the boards |
+| `qemu` | Yes. Zephyr's SDK ships QEMU, and `HILLAB_QEMU_BIN` overrides the one it finds | Install QEMU with `brew install qemu` | With QEMU from winget and `QEMU_BIN_PATH` ([how to install it](quickstart.md#2-install-the-toolchain-and-an-emulator)) |
+| `lab` | On a bench host with the boards | On a Mac bench host with the boards | On a Windows bench host with the boards |
 
 `native_sim`, BabbleSim and simulated networks need Linux, so on Windows `hil run` refuses a plan
 with those tests before it starts, and names them. Leave them out with `--variant`. A coordinator and its workers don't run there.
-
-!!! warning "Windows: not yet verified"
-    Running HIL Lab inside WSL2 should give you the Linux column, but nobody has tried it.
 
 `hil check` tells you when a test can't run where it would be placed, with `linux_only` or
 `runtime_mismatch`.
@@ -150,7 +146,7 @@ variant can add its own impairments, so one test can cover both a clean and a lo
 
 A test without `topology` has a single node called `dut`.
 
-`hil check` refuses what HIL Lab doesn't run yet:
+`hil check` refuses what HIL Lab doesn't run:
 
 * **Several nodes on QEMU.** `qemu` runs one node. A topology with more nodes needs `native_sim`,
   `bsim`, `lab` or a provider from a package.
@@ -202,11 +198,9 @@ role order). Builds need `CONFIG_ETH_NATIVE_TAP` but no addresses of their own.
 
 ### On BabbleSim
 
-Simulated time runs far faster than real time: ten seconds of a BLE connection take about
-0.1 s. The variant's `sim_length` setting bounds the simulation, and when it ends the consoles
-hold the whole run. `sim_length` set on the variant itself, as older plans do, still works.
-Measure timing from the simulated timestamps in each line (`d_00: @00:00:01.000000 ...`), not
-from when `expect()` returned.
+Simulated time runs far faster than real time. The variant's `sim_length` setting bounds the
+simulation, and when it ends the consoles hold the whole run. Measure timing from the simulated
+timestamps in each line (`d_00: @00:00:01.000000 ...`), not from when `expect()` returned.
 
 ## Run the same test on boards
 
@@ -232,8 +226,7 @@ one board against another, add `same_host: true` to the topology
 ([times from two boards](writing-tests.md#times-from-two-boards)).
 
 `examples/ble-link` measures the same things both ways: one notification a second, and GATT
-write throughput. Throughput is about 312 kbit/s each way on BabbleSim and about 285 kbit/s on
-the DKs.
+write throughput.
 
 ## Replay a run from its seed
 

@@ -78,8 +78,7 @@ exits 1 if it finds any. It checks:
 
 * Leases. Every attempt that held a station has a `lease.granted` and a `lease.released`, and
   every job's `lease.granted` has its attempt. They match on the run, the job and the attempt.
-  Lease events written before 0.16.1 don't name an attempt, so any attempt of the job matches
-  them.
+  An older lease event may name no attempt; any attempt of its job matches it.
 * Approvals and overrides. Every approved run has a `run.approved` for its commit, before its
   first lease. Every override in a run's record has its `run.overridden`, and the reverse.
 * Stations. Every drain, return, quarantine and requalify in a station's history has its

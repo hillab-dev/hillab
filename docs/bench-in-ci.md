@@ -19,8 +19,6 @@ live. It doesn't repeat the reference pages:
 [Running from your CI](ci-submit.md) covers `hil submit` in full, and
 [Deploying a coordinator](deploying.md) covers the image, the system unit, HTTPS and backups.
 
-No setup times have been measured for this level.
-
 ## What you need
 
 | You need | For | Cheaper or simpler |
@@ -32,9 +30,8 @@ No setup times have been measured for this level.
 | Your repo listed under `repos:` in the coordinator's `config.yaml` | The coordinator runs the plan its config names for the repo | None |
 | A worker, or an agent started with `--builds`, if the coordinator has `execution.local: false` | Builds and test code, because that coordinator has no toolchains | Keep `execution.local: true` and run the coordinator on a machine that has them |
 
-There is no sizing guidance yet for a coordinator: no CPU, memory or disk figures by number of
-stations or runs a day. A coordinator that runs no jobs itself needs only git and ssh
-([deploying](deploying.md)); beyond that, watch your own machine.
+A coordinator that runs no jobs itself needs only git and ssh ([deploying](deploying.md)), and
+little CPU or memory. [How big a machine](deploying.md#sizing) helps you size it.
 
 ## Steps
 
@@ -142,7 +139,6 @@ repos:
 ```
 
 The coordinator also needs git, and ssh keys for `git@` URLs ([deploying](deploying.md#the-image)).
-There are no figures here for what such a VPS needs.
 
 ### Put TLS in front
 
@@ -155,9 +151,8 @@ which agents' and workers' tunnels use.
 Set `FORWARDED_ALLOW_IPS` to the proxy's address if it is on another host, so the audit log
 sees the real clients.
 
-No test runs an agent through an `https://` proxy. The documented route is
-`--coordinator https://...` with WebSocket upgrade passed; check that your agent registers
-(`hil status` on the coordinator) before you rely on it.
+Before you rely on the proxy, check that your agent registers through it: `hil status` on the
+coordinator should list it as `ok`.
 
 !!! note "Tailscale is optional"
     Nothing in HIL Lab needs Tailscale, and every layout above works on an ordinary network. If
@@ -233,9 +228,7 @@ How CI gets to the coordinator is the main decision.
     ```
 
     The job passes the repo, branch and commit as flags from GitLab's variables; HIL Lab
-    0.19.0 and later also read those variables by themselves. Not yet verified on GitLab itself: the
-    command ran in the same image with GitLab's variables set by hand, against a real
-    coordinator, and the run passed. [Running from your CI](ci-submit.md#gitlab-ci) has the
+    also reads those variables by itself. [Running from your CI](ci-submit.md#gitlab-ci) has the
     details.
 
 !!! warning "Don't run this on fork pull requests"
@@ -305,19 +298,18 @@ echo $?
 ```
 
 Expect a job `broken` with `no_worker`, and not `failed`. The run is `incomplete`, which the
-command reports as exit 3. With the default `wait: 10m`, a test job on a 0.18.1 coordinator with
-no worker ended `broken` (`no_worker`) 602 s after `hil submit`, and the command exited 3.
-Restore `wait: 10m` and restart the worker. Exit 1 would mean the code failed, which this isn't. See
-[exit codes](ci-submit.md#exit-codes).
+command reports as exit 3. Restore `wait: 10m` and restart the worker. Exit 1 would mean
+the code failed, which this isn't. See [exit codes](ci-submit.md#exit-codes).
 
 The other exit codes your CI will see: 2 for an error or a usage mistake (no token, wrong
 scope, a repo the coordinator doesn't have), and 4 when `--timeout` ran out, the coordinator
 couldn't be reached for a minute, or the run waits for approval.
 
-No measurement exists for the console over a WAN. The numbers in
-[remote stations and workers](remote-agent.md#console-timing-across-the-network) come from a LAN
-and from Tailscale. A test that times console lines gets a 250 ms jitter buffer; `hil status`
-shows each agent's round trip, jitter and loss, and notes `link_jitter` past 250 ms. Not yet verified: the wording of that note.
+A test that times console lines gets a 250 ms jitter buffer, so the network between the
+coordinator and the bench host doesn't distort it. `hil status` shows each agent's round trip,
+jitter and loss. An attempt whose link jittered past 250 ms gets a `link_jitter` note: don't trust
+its console timing. See
+[console timing across the network](remote-agent.md#console-timing-across-the-network).
 
 ## Pitfalls
 

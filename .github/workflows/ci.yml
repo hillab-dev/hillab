@@ -66,6 +66,7 @@ jobs:
               - '!website/**'
               - '!**/*.md'
               - '!mkdocs.yml'
+              - '!support.yaml'
               - '!.github/workflows/docs.yml'
               - '!.github/workflows/e2e-qemu.yml'
       - id: decide
@@ -79,7 +80,8 @@ jobs:
 
   lint:
     # Also the tests that read the docs: commands and drivers they name exist (test_docs_claims),
-    # docs/api.md is current (test_schemas), the old name stays in history (test_name). Ruff
+    # docs/api.md is current (test_schemas), the old name stays in history (test_name), and the
+    # support tables match support.yaml and the drivers (test_support_tables). Ruff
     # formats the Python in the docs' code blocks too.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -98,7 +100,7 @@ jobs:
         run: >-
           uv run pytest tests/unit/test_docs_claims.py tests/unit/test_version_pins.py
           tests/unit/test_docs_unverified.py tests/unit/test_schemas.py
-          tests/unit/test_name.py
+          tests/unit/test_name.py tests/unit/test_support_tables.py
       - name: the service files for agents and workers (deploy/agent)
         run: |
           mkdir -p ~/.local/bin ~/.config/hillab

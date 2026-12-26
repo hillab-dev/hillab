@@ -104,19 +104,14 @@ the one in `CI_PROJECT_URL`.
 
 The job runs on pushes to the default branch and when you start a pipeline by hand. It sets
 `GIT_STRATEGY: none`, because the coordinator fetches the commit, and passes the repo, branch and
-commit from GitLab's own variables. Releases before 0.19.0 need those three flags. Later ones read
-the same variables by themselves, so `uvx hillab submit --timeout 60m` is enough. With a checkout,
-an earlier release can work without the flags too, but GitLab puts a job token in the checkout's `origin` URL.
-The flags keep that token out of the request.
+commit from GitLab's own variables. `hil submit` reads the same variables by itself, so
+`uvx hillab submit --timeout 60m` is enough too.
 
 The JUnit report shows each test case in the pipeline's **Tests** tab, and `when: always` keeps it
 when the hardware tests fail.
 
-Not yet verified on GitLab itself. The job's command ran in the same image with GitLab's
-variables set by hand, against a real coordinator: with 0.18.1 and the flags, and with a build
-that reads the variables. Both runs passed and wrote the report. Merge request pipelines are not
-covered either. As with GitHub, let the coordinator watch the repo with `pull_requests: true` to
-test merge requests.
+As with GitHub, let the coordinator watch the repo with `pull_requests: true` to test merge
+requests.
 
 ## Other CI systems
 
@@ -276,6 +271,7 @@ With no options, `hil submit` submits the commit the CI job is building:
 | Where | Repo | Ref | Commit |
 | --- | --- | --- | --- |
 | GitHub Actions | `GITHUB_SERVER_URL` and `GITHUB_REPOSITORY` | `GITHUB_REF` | `GITHUB_SHA` |
+| GitLab CI | `CI_PROJECT_URL` | The job's tag, merge request or branch | `CI_MERGE_REQUEST_SOURCE_BRANCH_SHA` if set, else `CI_COMMIT_SHA` |
 | Anywhere else | `origin`'s URL | The current branch | `HEAD` |
 
 `--repo`, `--ref` and `--commit` override these. If `--repo` names a different repo, nothing is

@@ -87,9 +87,9 @@ closed within about 15 s, and the agent reconnects, waiting 0.5 s between tries 
 doubling up to 10 s. It keeps the same address on the coordinator. While the tunnel is down, the
 coordinator treats the agent as unreachable, as in any [network failure](#when-the-network-fails).
 
-`--advertise http://bench1:8790` is the older way to connect. The agent listens on the network
-(`0.0.0.0:8790`) and the coordinator connects to it at that URL. It still works, but the
-coordinator must be able to reach every bench host.
+With `--advertise http://bench1:8790`, the agent opens no tunnel. It listens on the network
+(`0.0.0.0:8790`) and the coordinator connects to it at that URL, so the coordinator must be able
+to reach the bench host.
 
 ### Agent names and their tokens
 
@@ -153,10 +153,6 @@ A network problem is the lab's fault, never your code's. Here is what each side 
 | A lease ends while the agent is away | The station goes `suspect`, not `ready` | |
 | Agent back | Each suspect station gets a canary through the agent, then goes `ready` | Ends any lease left from before, with teardown |
 
-On the reference bench (a Pi 4 agent and a MacBook coordinator), freezing the agent mid-test
-gave this result: the console wait failed with `agent_unreachable` 14 s after the freeze, both
-stations went `suspect`, and both were back in `ready` within a second of the agent resuming.
-
 ## Console timing across the network
 
 Test code runs on the coordinator or a worker, not on the bench host. A test that times two
@@ -169,24 +165,8 @@ Timing between console lines then matches the bench host to within a few millise
 as network jitter stays under 250 ms. `HILLAB_CONSOLE_PLAYOUT_S` changes the delay. `mark()`,
 called before a flash or reset, flushes the buffer first, so old output never counts as new.
 
-Measured on the reference bench, with a MacBook on Wi-Fi as coordinator and a Pi 4 agent, a test
-timing a 1 s LED toggle between two console lines:
-
-- without the jitter buffer: 0.898 to 1.024 s over 20 runs, and one run failed its 0.9 to 1.1 s
-  limit;
-- with it: 0.9964 to 1.0051 s, and 20 of 20 passed.
-
-On a second bench host, an Orange Pi 5 with an NXP FRDM-MCXA153 reached over Tailscale, a
-500 ms tick measured from the Mac reads 495 to 502 ms per tick (mean 497.2 ms), against
-496.8 ms measured on the Orange Pi itself.
-
-It holds over the internet too. A third bench host reaches its coordinator through a public HTTPS
-address, with a round trip of about 90 ms that varies by 70 to 90 ms from one message to the next.
-Over 21 runs, the same 1 s LED toggle read 1.0010 to 1.0019 s.
-
 When the network varies by more than the buffer, the attempt gets a `link_jitter` note, and its
-verdict stands. On that link, 15 of 105 attempts got one, all with a round trip that peaked above
-1.7 s. If your test times the console and you see that note, don't trust the timing.
+verdict stands. If your test times the console and you see that note, don't trust the timing.
 
 The cost is 250 ms of extra latency on every console answer. Timing that needs to be more
 precise, or that isn't on the console, can use calls that run on the agent: GPIO's `set` and

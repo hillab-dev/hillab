@@ -23,13 +23,12 @@ the step is for and how to check it.
 * A coordinator that CI already calls, reachable over TLS (see [Your bench in CI](bench-in-ci.md)).
 * A second bench host, or a second project, or both. A team lab is the point at which the
   coordinator has more than one lab or more than one project.
-* PostgreSQL for the coordinator's index. SQLite is the default and the docs say to use
-  PostgreSQL in production ([deploying](deploying.md#the-image)).
-* Linux for anything that sandboxes untrusted code. Sandboxes and workers are Linux-only today;
-  see [platform support](platform-support.md).
-* Nothing has been measured for the number of stations, runs or sites a coordinator handles.
-  There is no sizing guidance. The largest recorded test is a 100-run soak across two labs
-  ([README](https://github.com/hillab-dev/hillab/blob/main/README.md)).
+* PostgreSQL for the coordinator's index. SQLite is the default; use PostgreSQL in
+  production ([deploying](deploying.md#the-image)).
+* Linux for workers, and for anything that sandboxes untrusted code; see
+  [platform support](platform-support.md#host-systems).
+* A machine big enough for the coordinator. [How big a machine](deploying.md#sizing) goes by how
+  many boards are busy at once.
 
 ## Steps
 
@@ -52,10 +51,9 @@ Do these in order. The checks use `hil`, an alias for `hillab`.
 
 ### 1 and 2: the coordinator and its benches
 
-At this level the coordinator has several agents, one per bench
-host, each with its own `agent` token. An agent's name belongs to the token that first registers
-it, so give each bench host its own token ([agent names and
-tokens](remote-agent.md#agent-names-and-their-tokens)). A bench host in another city is the same
+The coordinator has several agents, one per bench host, each with its own `agent` token. An
+agent's name belongs to the token that first registers it, so give each bench host its
+own token ([agent names and tokens](remote-agent.md#agent-names-and-their-tokens)). A bench host in another city is the same
 as one on the LAN: it dials out, so it needs no inbound port.
 
 Agents don't need to start in a particular order. Run the same HIL Lab version on the coordinator
@@ -71,9 +69,9 @@ benches, `hil lab equipment` shows each piece with the agent that serves it
 ### 3: workers
 
 Without a worker or an agent started with `--builds`, a coordinator with `execution.local: false`
-ends jobs `broken` with `no_worker` after `execution.wait`. Workers and `--builds` are
-Linux-only in practice: Linux is the tested path, macOS has no recorded evidence, and Windows
-is refused.
+ends jobs `broken` with `no_worker` after `execution.wait`. Run workers
+on Linux: Windows refuses them, and [platform support](platform-support.md#host-systems) has the
+status on macOS.
 
 ### 4 and 5: labs and the boundary
 
@@ -89,7 +87,7 @@ hil token create demo-ci --scope submit --scope read --project demo
 Check the boundary against the other lab's stations before you trust it. The page walks
 through it with `hil lab lease`, a `drain` call and a station listing. A script that does the
 same checks is [`tests/bench/lab_boundary.py`](https://github.com/hillab-dev/hillab/blob/main/tests/bench/lab_boundary.py).
-It is a tool for the reference bench, not a command, so read it before you run it.
+It isn't part of the installed `hillab`, so read it before you run it.
 
 ### 6 to 8: people, secrets, log
 
@@ -121,21 +119,11 @@ connected, open a pull request from a fork that touches a test. The run should l
 jobs as waiting for approval and start none of them. Approve it with `hil approve <sha>` and
 check that the job then runs on the sandboxed worker, never on the coordinator. If a hardware
 job starts before you approve it, `pull_requests` is not behaving as
-[security](security.md#approving-fork-code) describes, so turn it off. Not yet verified: no
-recorded run of this exact check.
+[security](security.md#approving-fork-code) describes, so turn it off.
 
-## What this level doesn't cover
+## High availability
 
-* **Sizing.** No guidance for CPU, memory, disk or database by stations and runs.
-* **Scale.** No measurement beyond the two-lab soak. Many sites over a WAN are untested; the
-  console timing figures come from a LAN and one Tailscale link.
-* **TLS on the agent path.** No test runs agents and workers through an HTTPS proxy.
-* **Priority classes.** [Labs and fair share](labs.md#fair-share) names five classes
-  (`release`, `interactive`, `pr`, `nightly`, `background`); the scheduler wasn't checked
-  against that list for this guide. Not yet verified.
-* **Sandboxes off Linux.** macOS is unknown. Windows has none.
-* **High availability.** There is one coordinator per home. Nothing here fails over; the
-  recovery path is the restore.
+There is one coordinator per home, and nothing here fails over. The recovery path is the restore.
 
 ## Related guides
 

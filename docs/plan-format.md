@@ -284,8 +284,9 @@ builds:
     machine: qemuarm64
 ```
 
-It runs in the kas image (`ghcr.io/siemens/kas/kas:5.5`, pinned by digest) unless the build
-names its own `runtime`. With `runtime: host` it runs the `kas` on `PATH`.
+It runs in the kas image (`ghcr.io/siemens/kas/kas`), at a
+[version](platform-support.md#tool-versions) HIL Lab pins by digest, unless the build names its own
+`runtime`. With `runtime: host` it runs the `kas` on `PATH`.
 
 - Each build keeps a work directory per machine under
   `<home>/work/yocto/`, holding the layers kas checks out and bitbake's `TMPDIR`, so the next
@@ -347,7 +348,7 @@ several, and events pick which ones run.
 | `requires` | `lab` only. A selector (see [Selectors](#selectors)), or a list with one selector per topology role (`- { role: client, board: nrf52840dk }`) |
 | `impairments` | Replaces the topology medium's impairments for this variant, so you can have a clean `sim` and a lossy `sim-lossy` that different events pick. Needs an `ip` or `ethernet` medium |
 | `seed` | Fixes a simulated attempt's seed (see [native_sim nodes](#native_sim-nodes) and [BabbleSim nodes](#babblesim-nodes-bsim)). Without it, each attempt draws one |
-| `sim_length` | `bsim` only: the simulated time, default `60s`. The same as `with: { sim_length: ... }`, kept for older plans. Set it in one place or the other |
+| `sim_length` | `bsim` only: the simulated time, default `60s`. The same as `with: { sim_length: ... }`. Set it in one place or the other |
 | `runtime` | Where this variant's simulated tests run, if not `defaults.runtime` |
 | `params` | Applied over the test's `params`, key by key |
 
@@ -533,8 +534,7 @@ Other rules:
   unknown and leaves `with:` alone.
 - A build with its own `command` doesn't run its build system, so `hil check` warns that its
   `with:` is unused (`build_settings_unused`).
-- `bsim`'s `sim_length` can also be set on the variant itself, as older plans do. Set it in one
-  place or the other.
+- `bsim`'s `sim_length` can also be set on the variant itself. Set it in one place or the other.
 - The machine that runs the job checks `with:` again with its own copy of the extension. A build
   or attempt it refuses is `broken` (`bad_settings`).
 

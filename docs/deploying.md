@@ -66,8 +66,8 @@ Some details matter:
 * Publish the port on the host's loopback only (`-p 127.0.0.1:8470:8470`) and put a reverse
   proxy in front ([below](#https-and-webhooks)). The daemon then sees the proxy's address, so
   set `FORWARDED_ALLOW_IPS` to it. That way the audit log and its rate limits see the real
-  clients. The value can be an address or a network such as `172.30.47.0/24`. Networks need a
-  recent uvicorn: 0.55, which the image installs, works, and older versions take only addresses.
+  clients. The value can be an address or a network such as `172.30.47.0/24`. Outside the image,
+  a network needs a recent uvicorn, because older versions take only addresses.
 * Without `HILLAB_INDEX_URL` (or `HILLAB_INDEX_URL_FILE`, a file holding the URL), the index is
   SQLite in the volume. Use PostgreSQL in production.
 * For repos over ssh (`git@...`), put a deploy key and `known_hosts` in the volume's `.ssh/`.
@@ -78,7 +78,7 @@ Some details matter:
   image of your own.
 
 [`deploy/compose.yaml`](https://github.com/hillab-dev/hillab/blob/main/deploy/compose.yaml)
-is a complete example with the coordinator, PostgreSQL 16 and Caddy. The database URL and
+is a complete example with the coordinator, PostgreSQL and Caddy. The database URL and
 password are compose secrets, and only Caddy is published. Its
 [`Caddyfile`](https://github.com/hillab-dev/hillab/blob/main/deploy/Caddyfile) uses the split
 described [below](#webhooks-from-the-internet): a public name that serves only `/hooks`, and
@@ -89,21 +89,7 @@ must be readable by each container's user: `chown 10001:10001 index_url` and
 ## How big a machine {#sizing}
 
 A coordinator that runs no jobs is small. Its load follows the number of boards busy at the same
-moment, not the number you have. These are measurements of one coordinator with simulated boards,
-every one running 15-second tests back to back, on a desktop CPU from 2018 (AMD Ryzen 7 2700):
-
-| Boards busy at once | CPU | Memory | Index | |
-| --- | --- | --- | --- | --- |
-| None, 100 connected | 0.03 cores | 80 MB | either | |
-| 10 | 0.15 cores | 110 MB | SQLite | |
-| 20 | 0.3 cores | 150 MB | SQLite | |
-| 45 | 0.65 cores | 210 MB | SQLite | Tests take about 3 s longer than with 10 |
-| 90 to 100 | 1.3 cores | 280 MB | SQLite | Tests take about 16 s longer |
-| 90 to 100 | 1.2 cores | 280 MB | PostgreSQL | Tests take about 6 s longer |
-
-The coordinator is one Python process, so it can't use many cores: past about 50 busy boards, a
-faster core helps and more cores don't. Tests that talk to the console a lot cost more than these did,
-and longer tests with pauses cost less. Start from this:
+moment, not the number you have. Start from this:
 
 | Lab | Coordinator | Index |
 | --- | --- | --- |
@@ -111,14 +97,13 @@ and longer tests with pauses cost less. Start from this:
 | Up to 50 boards | 2 CPUs, 2 GB | PostgreSQL |
 | Up to 100 boards | 2 fast CPUs, 4 GB | PostgreSQL, on its own machine or with 1 more CPU |
 
-PostgreSQL itself needs little: 80 MB of memory in a lab of 12 boards, and about 7 KB of disk for
-each job.
+The coordinator is one Python process, so it can't use many cores: in a busy lab, a faster core
+helps and more cores don't. Tests that talk to the console a lot cost it more, and long tests with
+pauses cost it less. PostgreSQL itself needs little memory and disk.
 
-Disk is what grows. In that lab, which builds Zephyr, ESP-IDF and Yocto images, a run of about six
-jobs added 10 MB of build artifacts and 0.8 MB of records and logs. At 50 runs a day that is about
-16 GB a month. Your images and logs decide the real figure, so check the home's size after a week.
-[Old artifacts are removed](storage.md#old-build-artifacts) after 30 days, or above 20 GB in total.
-Records and logs stay until you remove them: at that rate, a little over 1 GB a month.
+Disk is what grows, and your images and logs decide how fast, so check the home's size after a
+week. [Old artifacts are removed](storage.md#old-build-artifacts) after 30 days, or above 20 GB in
+total. Records and logs stay until you remove them.
 
 [Workers](remote-agent.md#workers) need the real CPU and memory, because builds and test code run
 there. Several workers share the builds and the tests on boards, also those of one repo. A Yocto

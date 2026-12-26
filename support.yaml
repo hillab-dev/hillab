@@ -70,7 +70,7 @@ roles:
     linux: tested
     macos: tested
     windows: unsupported
-  - role: "Worker (`hil agent --builds`, `--runs`)"
+  - role: "Worker for builds and tests (`hil worker`)"
     linux: tested
     macos: untested
     windows: unsupported
@@ -84,6 +84,10 @@ roles:
     windows: { status: unsupported, note: Use a network power plug }
   - role: GPIO lines and the INA219 meter
     linux: tested
+    macos: unsupported
+    windows: unsupported
+  - role: Switching a board's boot mode or SD card
+    linux: unsupported
     macos: unsupported
     windows: unsupported
 
@@ -124,13 +128,17 @@ targets:
 # Setups that ought to work and that nobody has recorded a run of. Remove one when it has run,
 # and add the run to `evidence`.
 untested:
-  - { area: Hosts, what: "Raspberry Pi 5, Mac mini and Windows mini PC as bench hosts; WSL2" }
+  - { area: Bench hosts, what: "Raspberry Pi 5, Mac mini and Windows mini PC; WSL2; an agent in a container" }
+  - { area: macOS, what: "A board's power cut mid-test; an agent through a long idle stretch, or with the application firewall on" }
   - { area: Debug probes and bridges, what: "ST-Link on any system; CMSIS-DAP, probe-rs and CH34x bridges on Windows" }
-  - { area: Linux boards, what: "barebox, and flashing with `fastboot`" }
+  - { area: ESP-IDF, what: "ESP-IDF installed with `eim` on Linux and macOS" }
+  - { area: Linux boards, what: "barebox; flashing with `fastboot`; the NetworkManager and ifupdown settings for a board's USB link" }
+  - { area: Shared equipment, what: "A hub replugged on a Mac, or a Shelly plug that lost its power, coming back by itself" }
   - { area: Login, what: "Google and Microsoft Entra ID with real accounts (tested against stand-ins)" }
-  - { area: CI, what: "GitLab CI on GitLab's own runners (tested in the same image, by hand)" }
-  - { area: Networks, what: "Agents and workers through an HTTPS proxy or `tailscale serve`; labs spread over a WAN" }
-  - { area: Host management, what: "Ansible playbooks on hosts with boards; Balena; NetBird" }
+  - { area: CI, what: "GitLab CI on GitLab itself (the job's command was tested in the same image)" }
+  - { area: Tailscale, what: "Agents through `tailscale serve`; a CI job that joins the tailnet; a Funnel for `/hooks` only; the example access rules" }
+  - { area: Host management, what: "The Ansible playbooks with real boards, on Debian or on a Raspberry Pi; Balena; NetBird" }
+  - { area: Storage, what: "Record mirrors on S3 servers other than RustFS; PostgreSQL versions other than 16" }
 
 # Where the statuses come from. Records of one run on one machine: they aren't published, and
 # nothing in the docs should quote them as what a reader will see.
@@ -216,3 +224,16 @@ evidence:
       The same laptop against a Linux coordinator; an nRF54L15 DK's cable pulled mid-test
       was `broken`; a Shelly Plug US Gen4 switched and measured a board; another host's
       boards were leased, flashed, reset and forwarded to
+  - on: An agent over the internet
+    what: >-
+      A bench host reaching its coordinator through a public HTTPS address, with a 90 ms round trip
+      that varied by 70 to 90 ms; 21 runs of a 1 s LED toggle read 1.0010 to 1.0019 s, and 15 of
+      105 attempts on that link got a `link_jitter` note
+  - on: Console timing, with the jitter buffer
+    what: >-
+      A MacBook on Wi-Fi with a Raspberry Pi 4 agent, a 1 s LED toggle read 0.9964 to 1.0051 s in 20
+      runs (0.898 to 1.024 s without the buffer)
+  - on: Ansible playbooks
+    what: >-
+      Both, with ansible-core 2.21 and HIL Lab 0.19.0, on two Ubuntu 24.04 virtual machines with
+      `fake` drivers

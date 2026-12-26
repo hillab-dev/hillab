@@ -106,7 +106,7 @@
       </dl>
     </section>
     <p class="proof">A board that keeps failing is <b>quarantined</b>: it gets no more tests until it’s fixed. A test that passes and fails on the same code is marked <b>flaky</b>, and bench trouble never counts towards that. <a href="docs/flaky-tests/">Flaky tests</a></p>
-    <p class="proof">We cut power, pulled cables and dropped the network mid-test on our own bench. Every one came back <code>broken</code>. A wire that garbles data can still pass for a bug, so check the console log in the report. <a href="docs/concepts/">More on how it works</a></p>
+    <p class="proof">Pull a cable, cut the power or drop the network mid-test, and the test comes back <code>broken</code>. A wire that garbles data can still pass for a bug, so check the console log in the report. <a href="docs/concepts/">More on how it works</a></p>
   </div>
 </section>
 
@@ -218,8 +218,8 @@ tests:
     <dl class="spec">
       <div>
         <dt>Flashing, power and consoles</dt>
-        <dd>west, pyOCD, esptool, USB power switching and serial are built in.</dd>
-        <dd class="detail"><a href="docs/platform-support/">What’s supported</a></dd>
+        <dd>Drivers for common flash tools, debug probes, switchable USB hubs and serial ports are built in.</dd>
+        <dd class="detail"><a href="docs/platform-support/">What’s supported in this release</a></dd>
       </div>
       <div>
         <dt>One desk or a shared lab</dt>

@@ -5,9 +5,9 @@ name: docs
 # Pull requests build it in strict mode, so a broken link or anchor fails the check before it
 # reaches the site. Both only when something the site is built from changed.
 #
-# Each run's summary also reports what the docs say hasn't been verified, and which of those
-# statements the change adds or removes (scripts/docs_unverified.py). A pull request that adds or
-# removes some gets that part as a comment too. It never blocks anything.
+# Each run's summary also reports where pages other than the platform support one say something is
+# untested, and which of those statements the change adds or removes (scripts/docs_unverified.py). A
+# pull request that adds or removes some gets that part as a comment too. It never blocks anything.
 on:
   push:
     branches: [main]
@@ -21,6 +21,7 @@ on:
       - "CONTRIBUTING.md"
       - "pyproject.toml"
       - "uv.lock"
+      - "support.yaml"
       - "scripts/docs_unverified.py"
       - ".github/workflows/docs.yml"
   pull_request:

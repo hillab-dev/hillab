@@ -36,6 +36,12 @@ add to them.
   Pages in `docs/` don't link to `notes/` or mention decision numbers, phases or milestones.
 - The README's intro section is included into `docs/index.md`, and `CONTRIBUTING.md` into
   `docs/developing.md`; edit those at the source.
+- **What's supported lives in `support.yaml`**, and nowhere else: boards, drivers, host systems,
+  tool versions, what's untested. `scripts/support_tables.py` makes the tables in
+  `docs/platform-support.md` from it. Pages in `docs/`, the README and `website/` say how to use
+  a feature and link there. Don't write test diaries ("Not yet verified", "tested on our bench"),
+  times or sizes from one run, or "since 0.19" into them. Test runs go in `support.yaml`'s
+  `evidence`. CONTRIBUTING.md has the full rule.
 - Tagline (README, docs): "Continuous verification infrastructure for embedded systems." The
   landing page uses "Open-source hardware-in-the-loop testing for embedded systems."
 

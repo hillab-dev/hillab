@@ -87,10 +87,13 @@ def test_code_and_comments_are_skipped():
     ]
 
 
-def test_statuses_count_in_the_tables_that_define_them():
-    table = "| Role | Mac |\n| --- | --- |\n| Agent | Unknown |\n| Unknown | Meaning |"
-    assert found(table, "docs/platform-support.md") == [(3, "Agent (Mac): Unknown")]
-    assert found(table) == []
+def test_a_table_cell_comes_with_its_row_and_column():
+    table = "| Role | Mac |\n| --- | --- |\n| Agent | Experimental |\n| Experimental | Meaning |"
+    assert found(table) == [(3, "Agent (Mac): Experimental")]
+
+
+def test_the_support_page_is_the_place_for_them():
+    assert "docs/platform-support.md" not in du.pages()
 
 
 def test_html_text_is_read_without_its_markup():

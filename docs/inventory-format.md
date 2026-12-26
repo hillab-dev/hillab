@@ -129,8 +129,9 @@ board:
 YAML leaves backslashes alone; `interrupt` needs double quotes for an escape such as `"\x03"`.
 End a `prompt` with `$`, so it doesn't match in the middle of a line.
 
-barebox support is written from barebox's source and has not run on a board yet. It needs the
-`recovery` driver with a `recovery_command`, since the `fastboot` driver's commands are U-Boot's.
+barebox needs the `recovery` driver with a `recovery_command`, since the `fastboot` driver's
+commands are U-Boot's. Its default texts come from barebox's source and are
+[untested](platform-support.md#drivers), so compare them with your board's console.
 
 ### Forwarding ports
 
@@ -165,13 +166,13 @@ drivers come with HIL Lab:
 | flash | [`esptool`](#esptool) | ESP32 chips |
 | flash | [`pyocd`](#pyocd) | CMSIS-DAP probes, without west |
 | flash | [`probe-rs`](#probe-rs) | J-Link, CMSIS-DAP and ST-Link probes |
-| flash | [`fastboot`](#fastboot) | Linux boards whose U-Boot speaks fastboot. Experimental |
+| flash | [`fastboot`](#fastboot) | Linux boards whose U-Boot speaks fastboot |
 | flash | [`recovery`](#recovery) | Linux boards whose U-Boot has no USB |
 | flash | [`none`](#none) | No flashing |
 | console | [`serial`](#serial) | A UART over USB, or a console on the network |
 | console | [`rtt`](#rtt) | SEGGER RTT through the debug probe |
 | gpio | [`gpiod`](#gpiod) | Bench-host GPIO lines on Linux |
-| meter | [`ppk2`](#ppk2) | A Nordic Power Profiler Kit II. Experimental |
+| meter | [`ppk2`](#ppk2) | A Nordic Power Profiler Kit II |
 | meter | [`ina219`](#ina219) | An INA219 current sensor on I2C |
 | any | [`fake`](#fake) | Tests of HIL Lab itself |
 
@@ -186,8 +187,9 @@ agent's log and in `hil lab check`. That lets you keep notes such as a hub port'
 and still catch typos. A driver that takes `serial` gets the device's `serial` unless it sets
 its own.
 
-`hil lab show` and `hil lab check` name any experimental driver a station uses, and every
-attempt that opens one records it.
+A driver that hasn't been tested on real hardware is marked `experimental`
+([which ones](platform-support.md#drivers)). `hil lab show` and `hil lab check` name any
+experimental driver a station uses, and every attempt that opens one records it.
 
 ### `uhubctl` {#uhubctl}
 
@@ -262,10 +264,10 @@ An image too big for the chip's memory is `bad_image`, the code's fault.
 
 ### `fastboot` {#fastboot}
 
-Experimental: it has never run on a board. For Linux boards whose U-Boot speaks fastboot, such
-as NXP's i.MX boards. It stops U-Boot's autoboot on the station's console, runs
-`fastboot <gadget>` and writes the eMMC with NXP's `uuu`. Needs `uuu` and its udev rule
-(`uuu -udev`).
+For Linux boards whose U-Boot speaks fastboot, such as NXP's i.MX boards. The driver is
+[untested](platform-support.md#drivers), and it overwrites the board's eMMC. It stops U-Boot's
+autoboot on the station's console, runs `fastboot <gadget>` and writes the eMMC with NXP's `uuu`.
+Needs `uuu` and its udev rule (`uuu -udev`).
 
 | Setting | Meaning |
 | --- | --- |
@@ -306,7 +308,7 @@ the setup.
 
 ### `rtt` {#rtt}
 
-Proven on the reference bench's nRF52840 DK, nRF5340 DK and FRDM-MCXA153. Reads SEGGER RTT through the board's debug probe, using pyOCD, for firmware whose console is RTT.
+Reads SEGGER RTT through the board's debug probe, using pyOCD, for firmware whose console is RTT.
 In Zephyr that takes `CONFIG_USE_SEGGER_RTT=y`, `CONFIG_RTT_CONSOLE=y` and
 `CONFIG_UART_CONSOLE=n`, plus `CONFIG_SHELL_BACKEND_RTT=y` and `CONFIG_SHELL_BACKEND_SERIAL=n`
 for a shell. The `rtt-console` snippet sets only the first two, so the shell stays on the UART.
@@ -329,15 +331,13 @@ Only images built with an RTT console can talk on this station. HIL Lab reads th
 before placing a job: when it has symbols and no `_SEGGER_RTT` (the RTT control block), the job
 isn't placed on stations whose console is `rtt`, and if no other station matches it's
 `unschedulable`, saying why. An image it can't read that way (no ELF, or a stripped one) is placed
-as before. If it then runs here, the
-console never finds a control block and the attempt is `no_rtt_block`: the job is retried on
-another station, and it doesn't count against this one's health (the station is `suspect`
-until its canary passes, as after any station fault).
+anyway. If its console then never finds a control block, the attempt is `no_rtt_block`: the job is
+retried on another station, and it doesn't count against this one's health (the station is
+`suspect` until its canary passes, as after any station fault).
 
 J-Link probes need SEGGER's J-Link software, which pyOCD reaches through `pylink-square` (pyOCD
 installs it). J-Link software V10 or later needs pyOCD 0.47 or later, which `hillab[hardware]`
-installs: older pyOCD pins an older `pylink-square`, which reads V10 as older than V5 and
-refuses to open the probe ("Version 5.02 required").
+installs. An older pyOCD refuses to open the probe ("Version 5.02 required").
 
 ### `gpiod` {#gpiod}
 
@@ -351,8 +351,8 @@ access to `/dev/gpiochip*`, which on Raspberry Pi OS means the `gpio` group.
 
 ### `ppk2` {#ppk2}
 
-Experimental: it has never run on a PPK2. A meter instrument (see [Meters](#meters)). Needs
-`ppk2-api` (`hillab[hardware]`).
+A meter instrument (see [Meters](#meters)), [untested](platform-support.md#drivers) on a real
+PPK2. Needs `ppk2-api` (`hillab[hardware]`).
 
 | Setting | Meaning |
 | --- | --- |

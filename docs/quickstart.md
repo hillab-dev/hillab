@@ -12,67 +12,14 @@ your laptop
   └─ test, emulated      QEMU on this machine
 ```
 
-## How long it takes {#how-long-it-takes}
-
-Installing the toolchain is most of it. One timed run of the Zephyr route on Linux, in a fresh
-Ubuntu 24.04 container with 4 CPUs and 8 GB, with Zephyr 4.5.0 and SDK 1.0.1, reached a second
-green run in about 13 minutes:
-
-| Step | Time |
-| --- | --- |
-| apt packages for Zephyr | 56 s |
-| `uv tool install hillab` | 4 s |
-| `west` and the workspace (`west init`, `west update`) | 8 min 37 s |
-| Zephyr Python requirements | 1 min 26 s |
-| `west sdk install -t arm-zephyr-eabi` | 39 s |
-| `hil init` and `hil check` | 2 s |
-| First `hil run --only emulated` (build, then QEMU) | 27 s |
-| Second run | 19 s |
-
-That run scaffolded with a plain `hil init`, whose plan also has a board in it. With
-`--only emulated`, it builds and runs the same two jobs as the steps below.
-
-`west update` is the long step and depends on your network. This is one run, so treat it as an
-order of magnitude.
-
-For ESP-IDF, only a build has been timed, not the emulated run. In the same kind of container, with ESP-IDF v6.1.1 and the
-[hillab-demo-esp-idf](https://github.com/hillab-dev/hillab-demo-esp-idf) project, it took about
-11 and a half minutes from nothing to a second passing `hil run --builds-only`:
-
-| Step | Time |
-| --- | --- |
-| apt packages for ESP-IDF | 28 s |
-| `uv tool install hillab` | 4 s |
-| `git clone --recursive` of ESP-IDF | 6 min 16 s |
-| `./install.sh esp32c3` | 1 min 43 s |
-| `hil init --chip esp32c3` and `hil check` | 2 s |
-| First `hil run --builds-only` (the app and the test app) | 1 min 28 s |
-| Second run | 1 min 28 s |
-
-The second ESP-IDF run takes as long as the first. macOS and Windows haven't been timed.
-
-The Yocto route is slow the first time, because it builds an image. One timed run on Linux used
-an `ubuntu:24.04` container with 4 CPUs that started the build in Docker through the host's
-socket, with the build container capped at 8 CPUs and 20 GB, on a shared 16-thread server:
-
-| Step | Time |
-| --- | --- |
-| apt packages | 19 s |
-| `uv tool install hillab`, clone, `hil check` | 7 s |
-| First `hil run --only emulated`: the build of `core-image-minimal` | 2 h 21 min |
-| The `ptest` test in QEMU | about 9 min |
-| Second run, with the build reused | 10 min |
-
-The whole first run took 2 h 31 min and left about 60 GB in the HIL Lab home after the second
-run. The build is most of the time and disk; a faster machine will be quicker, and so will a
-machine that already holds the downloads and sstate. The second run was still 10 minutes: it
-repeats the QEMU tests, not the build. This is one run, so treat the figures as an order of
-magnitude.
+The first time, most of the wait is the toolchain: `west update` and cloning ESP-IDF are large
+downloads. A first Yocto build takes hours and tens of gigabytes of disk. Later builds reuse its
+downloads and sstate.
 
 ## What you need
 
 - **A laptop** running Linux, macOS or Windows 11. What each can do is in
-  [platform support](platform-support.md#try-it-no-hardware).
+  [platform support](platform-support.md#builds-and-emulation).
 - **Your project in a git repository.**
 - **uv**, which fetches a suitable Python itself (`brew install uv` on macOS, `winget install astral-sh.uv` on Windows, or
   [install uv](https://docs.astral.sh/uv/getting-started/installation/) on Linux),
@@ -86,11 +33,6 @@ Which targets can run without a board:
 | Zephyr | A run in QEMU (`qemu_cortex_m3`) | A Zephyr workspace and SDK; QEMU |
 | ESP-IDF | A run in QEMU, for the ESP32, ESP32-C3 and ESP32-S3. Other chips build only | ESP-IDF v6.1 and Espressif's QEMU |
 | Yocto | A run in QEMU | Linux with Docker or Podman |
-
-Not yet verified: this guide on macOS with Zephyr has one manual run on an Apple-silicon Mac that
-passed, which no CI job repeats, and no QEMU run on a Mac is in CI. The ESP-IDF run in QEMU
-has passed on Linux (x86-64), and has not been tried on a Mac. The Yocto build and `ptest`
-passed once on Linux, as timed above; no other system has a Yocto run. Check them on yours.
 
 ## Steps
 
@@ -115,14 +57,8 @@ passed once on Linux, as timed above; no other system has a Yocto run. Check the
     ```
 
     This guide works on Windows itself, with Zephyr and with ESP-IDF. See
-    [HIL Lab on Windows](windows.md#what-has-been-tested) for what has run. WSL2 with an Ubuntu
-    distribution, following the Linux tabs, is the other way.
-
-    !!! warning "Windows: not yet verified"
-
-        - ESP32-S3 apps in Espressif's QEMU on Windows. The ESP32 and ESP32-C3 have run.
-        - `eim` installing Python or Git itself: the PC it ran on had both.
-        - The steps on this page inside WSL2, and opening its report from a Windows browser.
+    [HIL Lab on Windows](windows.md) for the differences. The other way is WSL2 with an Ubuntu
+    distribution, following the Linux tabs, which is [untested](platform-support.md#untested).
 
 `uv tool install hillab` puts `hillab` and `hil` in `~/.local/bin`. The base install is enough
 here. [Install HIL Lab](install.md) covers extras and pinning a version per project.
@@ -163,8 +99,8 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
         west sdk install -t arm-zephyr-eabi
         ```
 
-        Then point Zephyr at that QEMU. The one in Zephyr SDK 1.0.1 doesn't start on Windows,
-        because [a DLL is missing](https://github.com/zephyrproject-rtos/sdk-ng/issues/1161):
+        Then point Zephyr at that QEMU. The Zephyr SDK has its own, but on Windows it can fail to
+        start because [a DLL is missing](https://github.com/zephyrproject-rtos/sdk-ng/issues/1161):
 
         ```powershell
         $env:QEMU_BIN_PATH = "C:\Program Files\qemu"
@@ -232,7 +168,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     You need a **Linux machine with Docker or Podman**. HIL Lab runs kas in its container
     image, so you don't install kas or Yocto's host tools. Leave plenty of disk space: a Yocto
     build uses tens of gigabytes. On macOS, and on Windows with Docker Desktop, the run fails
-    its host-OS requirement: there is no green Yocto run on either.
+    its host-OS requirement.
 
 ### 3. Scaffold the project
 
@@ -248,8 +184,7 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
 
     `init` writes `hillab.yaml` and a first test in `tests/hil/smoke.py`. With `--emulated`, the
     test runs in QEMU only, on `qemu_cortex_m3`. [Add your first board](first-board.md) runs the
-    same test on hardware. If your HIL Lab doesn't have `--emulated` yet, use `hil init`, and add
-    `--only emulated` to `hil run` below.
+    same test on hardware.
 
 === "ESP-IDF"
 
@@ -262,8 +197,6 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     pins the ESP-IDF release it finds. Without `--chip`, it reads `CONFIG_IDF_TARGET` from
     `sdkconfig.defaults`. If the project has a Unity test app in `test/`, `init` adds a build
     and a test for it too. With `--emulated`, the tests run in QEMU only.
-    If your HIL Lab refuses `--emulated` here, it's older than 0.19.0: leave it out, and use
-    `hil run --builds-only` below.
 
 === "Yocto"
 
@@ -275,11 +208,6 @@ here. [Install HIL Lab](install.md) covers extras and pinning a version per proj
     git clone https://github.com/hillab-dev/hillab
     cp -r hillab/examples/yocto-qemu my-image && cd my-image
     ```
-
-    With a HIL Lab older than 0.19.0, leave `my-image` as a plain directory, not a git repository: the `oeqa`
-    test ends `broken` with a kas error ("All concatenated config files must belong to the same
-    repository or all must be outside of versioning control") when the project holds a `.git`.
-    Since 0.19.0 it can be one: this example ran as a git repository, and the build, `ptest` and `oeqa` all passed, leaving the working tree clean.
 
     The plan, `hillab.yaml`, names the kas files in `kas/`. The example also builds for the
     FRDM-IMX93, which needs NXP's EULA accepted on the build machine; until you add that board,
@@ -374,8 +302,7 @@ expected without a board. Skip `hil lab check`; it needs a board.
     hil run --only emulated          # build the QEMU image and boot it for ptest and oeqa
     ```
 
-    The first build took 2 h 21 min and about 60 GB of disk in the run described in
-    [How long it takes](#how-long-it-takes). Later builds reuse the downloads and sstate.
+    The first build takes hours. Later builds reuse the downloads and sstate.
 
 `hil run` exits with:
 

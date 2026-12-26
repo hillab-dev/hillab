@@ -1,8 +1,8 @@
 # Platform support
 
 What HIL Lab supports in this release. The tables come from
-[`support.yaml`](https://github.com/hillab-dev/hillab/blob/main/support.yaml) in the repository,
-which every release's tag keeps its own copy of.
+[`support.yaml`](https://github.com/hillab-dev/hillab/blob/main/support.yaml) in the repository. To
+see what an earlier release supports, open that file at the release's tag.
 
 | Status | Meaning |
 | --- | --- |
@@ -12,7 +12,7 @@ which every release's tag keeps its own copy of.
 
 ## Host systems {#host-systems}
 
-Where each part of HIL Lab runs. Linux is the reference platform. [macOS](macos.md) and
+Where each part of HIL Lab runs (`hil` is an alias for `hillab`). Linux is the reference platform. [macOS](macos.md) and
 [Windows](windows.md) have pages of their own.
 
 <!-- support:roles -->
@@ -24,15 +24,16 @@ Where each part of HIL Lab runs. Linux is the reference platform. [macOS](macos.
 | Boards from your desk (`hil lab flash`, `forward`, `console`) | Tested | Untested | Tested |
 | Bench host (`hil agent`) | Tested | Tested | Tested |
 | Coordinator (`hil daemon`) | Tested | Tested | Not supported |
-| Worker (`hil agent --builds`, `--runs`) | Tested | Untested | Not supported |
+| Worker for builds and tests (`hil worker`) | Tested | Untested | Not supported |
 | Sandboxes for untrusted code | Tested | Untested | Not supported |
 | USB power per hub port | Tested | Tested | Not supported. Use a network power plug |
 | GPIO lines and the INA219 meter | Tested | Not supported | Not supported |
+| Switching a board's boot mode or SD card | Not supported | Not supported | Not supported |
 
 <!-- /support:roles -->
 
-Windows 10 and Windows on ARM aren't supported: `hil agent` (`hil` is an alias for `hillab`)
-logs a warning there and runs all the same.
+Windows 10 and Windows on ARM aren't supported: `hil agent` logs a warning
+there and runs all the same.
 
 ## Builds and emulation {#builds-and-emulation}
 
@@ -120,12 +121,16 @@ If you run one of these, [tell us](https://github.com/hillab-dev/hillab/issues) 
 
 | Area | Untested |
 | --- | --- |
-| Hosts | Raspberry Pi 5, Mac mini and Windows mini PC as bench hosts; WSL2 |
+| Bench hosts | Raspberry Pi 5, Mac mini and Windows mini PC; WSL2; an agent in a container |
+| macOS | A board's power cut mid-test; an agent through a long idle stretch, or with the application firewall on |
 | Debug probes and bridges | ST-Link on any system; CMSIS-DAP, probe-rs and CH34x bridges on Windows |
-| Linux boards | barebox, and flashing with `fastboot` |
+| ESP-IDF | ESP-IDF installed with `eim` on Linux and macOS |
+| Linux boards | barebox; flashing with `fastboot`; the NetworkManager and ifupdown settings for a board's USB link |
+| Shared equipment | A hub replugged on a Mac, or a Shelly plug that lost its power, coming back by itself |
 | Login | Google and Microsoft Entra ID with real accounts (tested against stand-ins) |
-| CI | GitLab CI on GitLab's own runners (tested in the same image, by hand) |
-| Networks | Agents and workers through an HTTPS proxy or `tailscale serve`; labs spread over a WAN |
-| Host management | Ansible playbooks on hosts with boards; Balena; NetBird |
+| CI | GitLab CI on GitLab itself (the job's command was tested in the same image) |
+| Tailscale | Agents through `tailscale serve`; a CI job that joins the tailnet; a Funnel for `/hooks` only; the example access rules |
+| Host management | The Ansible playbooks with real boards, on Debian or on a Raspberry Pi; Balena; NetBird |
+| Storage | Record mirrors on S3 servers other than RustFS; PostgreSQL versions other than 16 |
 
 <!-- /support:untested -->
