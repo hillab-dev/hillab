@@ -577,7 +577,7 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             "invite:bad_invite",
             "This link no longer works",
             "<p>An invitation works once, for up to"
-            f" {auth_days(daemon.config)['invite']} days. This one was used, was cancelled or"
+            f" {'1 day' if (n := auth_days(daemon.config)['invite']) == 1 else f'{n} days'}. This one was used, was cancelled or"
             " has expired, or part of the link is missing. A link also stops working when whoever made it may no"
             " longer invite people.</p>"
             "<p>Ask the person who sent it for a new one. If you already used it,"

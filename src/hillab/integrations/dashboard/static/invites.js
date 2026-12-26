@@ -3,6 +3,7 @@
 "use strict";
 
 const NOTE_MAX = 200;
+const inviteLasts = () => { const n = lastDays().invite; return n + (n === 1 ? " day" : " days"); };
 const inviteHref = (key) => adminHash({ tab: "invites", in: key });
 // key: a project or lab to have picked already
 const inviteLink = (key, text, attrs) => h("a", { ...(attrs || {}), href: inviteHref(key) }, text);
@@ -13,7 +14,7 @@ function invitesView(d, at) {
     (adminState().made || {})[at.tab] ? null : inviteForm(d, at),
     h("h2", { id: "h-invites", tabindex: -1 }, "Open invitations"),
     stacked(table(["Role", "Who it's for|The note its maker left. The invited person doesn't see it.", "Made", "Expires", ""],
-      open.map((i) => inviteRow(i, d)), "None. One leaves this list when it's accepted or cancelled, or after " + lastDays().invite + " days."))];
+      open.map((i) => inviteRow(i, d)), "None. One leaves this list when it's accepted or cancelled, or after " + inviteLasts() + "."))];
 }
 function inviteRow(i, d) {
   const key = placeOf(i);
@@ -50,7 +51,7 @@ function inviteForm(d, at) {
   roles();
   place.addEventListener("change", () => { const was = role.value; roles(); if ([...role.options].some((o) => o.value === was)) role.value = was; wrong.say(null, place); });
   const form = h("form", { class: "addform", novalidate: true }, top,
-    h("p", {}, "You get a link that gives one role. HIL Lab sends no email, so send the link yourself, to one person: ", h("b", {}, "whoever accepts it first gets the role"), ". It works once, for " + lastDays().invite + " days, and lets them log in even if the allow-list wouldn't."),
+    h("p", {}, "You get a link that gives one role. HIL Lab sends no email, so send the link yourself, to one person: ", h("b", {}, "whoever accepts it first gets the role"), ". It works once, for " + inviteLasts() + ", and lets them log in even if the allow-list wouldn't."),
     h("div", { class: "row" }, h("label", { class: "field" }, "Project or lab", place), h("label", { class: "field" }, "Role", role), h("label", { class: "field" }, "Who it's for (optional)", note), button),
     wrong.line, problemNote("invite"),
     h("p", { class: "small muted", id: "invite-hint" }, "Who it's for is a note for this list. The invited person doesn't see it."));
