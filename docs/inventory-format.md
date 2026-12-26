@@ -225,6 +225,10 @@ canary image, it runs the runner's own tool on the `.hex` file instead.
 | `serial` | The probe to use. Default: the device's `serial` |
 | `timeout` | How long a write or an erase may take, in seconds or as a duration such as `10m`. Default 180 |
 
+Set `timeout` well above what a write normally takes. A write that's stopped partway can leave a
+chip protected, such as an nRF54L15, and nothing flashes until you unlock it with
+`nrfutil device recover`, which erases the whole chip.
+
 ### `esptool` {#esptool}
 
 Writes an ESP-IDF build's images at their offsets with esptool, using the build's flash mode,
