@@ -11,12 +11,18 @@ When you upgrade a coordinator, worker or agent:
   artifacts of releases (runs of a tag). To keep everything as before, set
   `artifacts: { keep_days: 0, max_gb: 0 }` in that machine's `config.yaml` before you upgrade.
   [What is removed](https://hillab.run/docs/storage/#old-build-artifacts)
+- **Values in `config.yaml` are checked when it loads**, so a coordinator, worker or agent with a bad
+  one doesn't start, and says which key. Some values that used to load are now errors: `0` or less
+  under `workers:` (it meant 1), `sandbox.pids` below 1 (no limit), and `0` for `poll_interval`,
+  `health.equipment_window`, `imports.close_after` or `report.history`.
 
 What's new:
 
 - `hil artifacts` shows what build artifacts take, removes old ones now (`prune`, with `--dry-run`),
   and keeps a run's whatever the limits (`keep`).
 - A worker no longer stores each image twice.
+- `health.requalify_cycles: 0` no longer returns a station to `ready` without running its canary, and
+  a bad `poll_interval` no longer stops every repo's polling: both are config errors.
 - `support.yaml` lists the boards, drivers, host systems and tool versions that this release is
   tested with. The [platform support](https://hillab.run/docs/platform-support/) page is made from it.
 

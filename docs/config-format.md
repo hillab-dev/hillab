@@ -6,7 +6,8 @@ that builds and runs jobs. It lives in the home directory, `<home>/config.yaml` 
 [the home directory](operating.md#the-home-directory)).
 
 The daemon reads the file when it starts, so restart it after you change it. Every key is
-optional, and a key HIL Lab doesn't know is an error, so a typo can't go unnoticed.
+optional. A key HIL Lab doesn't know, or a value out of range, is an error, so a typo can't go
+unnoticed.
 [`schemas/config.schema.json`](https://github.com/hillab-dev/hillab/blob/main/schemas/config.schema.json)
 is the JSON Schema of the file.
 
@@ -128,7 +129,7 @@ Two repos with the same project name are an error; give one a `name:`.
 
 ### `workers`
 
-How many jobs of each kind the daemon runs at once, per run.
+How many jobs of each kind the daemon runs at once, per run: at least 1 each.
 
 | Key | Default | |
 | --- | --- | --- |
@@ -141,11 +142,11 @@ How many jobs of each kind the daemon runs at once, per run.
 | Key | Default | |
 | --- | --- | --- |
 | `canary_idle` | `30m` | A station idle longer than this runs its canary before its next lease. `null`: never |
-| `ewma_alpha` | `0.3` | How much the latest job weighs in a station's fault rate |
-| `quarantine_threshold` | `0.5` | The fault rate above which a station is quarantined |
+| `ewma_alpha` | `0.3` | How much the latest job weighs in a station's fault rate: more than 0, at most 1 |
+| `quarantine_threshold` | `0.5` | The fault rate above which a station is quarantined, from 0 to 1 |
 | `quarantine_min_jobs` | `4` | Jobs a station must have run before its rate can quarantine it |
 | `retry_budget` | `2` | Retries of a job after station failures, on other stations |
-| `requalify_cycles` | `3` | Canary cycles `hil lab requalify` runs |
+| `requalify_cycles` | `3` | Canary cycles `hil lab requalify` runs: at least 1 |
 | `equipment_min_stations` | `2` | Stations behind one piece of [shared equipment](concepts.md#shared-equipment) that must have the same fault for the piece to be charged with it. `0`: never infer |
 | `equipment_window` | `10m` | How close together those faults must be |
 | `board_check` | `15s` | How long an idle board that should be on USB (no power driver, or its power switched on) may be missing before its station is `suspect`. `null`: no such check, and a missing board is found by the next job |
@@ -226,9 +227,9 @@ Read on a worker or agent started with `--sandbox`.
 | `yocto_mirrors` | this home's own | Trusted Yocto caches (`downloads/` and `sstate/`) untrusted builds read as mirrors |
 | `registries` | `[]`: any | Prefixes every image a sandbox runs must start with: a plan's runtime image, and this worker's own `images` and `default_image`. A job whose image matches none is `broken` (`sandbox_image_refused`). List an image you built locally too, such as `localhost/my-zephyr:` |
 | `trusted` | `false` | Sandbox trusted runs' attempts too |
-| `cpus` | `2` | CPUs per container |
-| `memory` | `4g` | Memory per container |
-| `pids` | `1024` | Processes per container |
+| `cpus` | `2` | CPUs per container. `0` or `null`: no limit |
+| `memory` | `4g` | Memory per container. `null`: no limit |
+| `pids` | `1024` | Processes per container: at least 1 |
 | `tmpfs` | `1g` | The size of each writable tmpfs (`HOME`, `/tmp`) |
 | `allow_rootful` | `false` | Allow a rootful engine. For tests only: an escape there is root on the worker |
 
