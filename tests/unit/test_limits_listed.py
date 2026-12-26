@@ -13,9 +13,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from hillab.util.timefmt import parse_duration
+from hillab.util.yamlio import load_yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "hillab"
@@ -99,7 +99,7 @@ def limits_in(source: str) -> set[str]:
 
 
 def _listed() -> dict[str, Any]:
-    return yaml.safe_load(LIST.read_text(encoding="utf-8"))
+    return load_yaml(LIST).data
 
 
 def _names(data: dict[str, Any]) -> Iterator[str]:
