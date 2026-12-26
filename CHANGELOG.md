@@ -7,6 +7,7 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 - `hil explain <job-id>`, and the MCP tool `explain_job`, gather the evidence behind a job that didn't
   pass: what failed, the console around it, the last pass and what changed since.
   [Explain a job](https://hillab.run/docs/history/#explain-a-job)
+- `hil lab list` says when a station is on hold behind a hub or plug that is out of service.
 - `hil report --open` opens the report in your browser, on Linux, macOS and Windows.
 - The Yocto example can download what the Yocto Project has already built, which can shorten a
   first build. [Prebuilt parts](https://hillab.run/docs/linux-boards/#sstate-mirror)

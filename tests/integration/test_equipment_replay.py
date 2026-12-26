@@ -58,6 +58,10 @@ def _wait(cond, what: str, timeout: float = 20.0) -> None:
 
 
 def test_a_stuck_hub_is_quarantined_and_no_board_is(home, hub_lab):
+    from typer.testing import CliRunner
+
+    from hillab.cli import app as cli
+
     d = Daemon(home, Config(), hub_lab, poll=False)
     d.start()
     try:
@@ -77,6 +81,11 @@ def test_a_stuck_hub_is_quarantined_and_no_board_is(home, hub_lab):
             assert not d.stations.available(sid)
         st = d.status()
         assert st["held"] == {A: f"behind {HUB}, quarantined", B: f"behind {HUB}, quarantined"}
+        # `lab list` says so too: "ready" alone would read as able to take jobs
+        listed = CliRunner().invoke(
+            cli, ["lab", "list", "-i", str(hub_lab.sources[0]), "--home", str(home.root)]
+        )
+        assert listed.output.count(f"on hold: behind {HUB}, quarantined") == 2, listed.output
         states = {p["id"]: p["state"] for p in st["equipment"]}  # every piece, ready ones too
         assert states[PORT_B] == "suspect" and states[HUB] == "quarantined"
         assert set(states) == set(d.equipment.pieces()) and "ready" in states.values()
