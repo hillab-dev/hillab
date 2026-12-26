@@ -246,3 +246,29 @@ def test_pread_and_pwrite(tmp_path):
     finally:
         os.close(fd)
     assert f.read_bytes() == b"one\nTWO\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows opens files itself")
+@pytest.mark.parametrize(("code", "opened"), [(0, True), (3, False)])
+def test_open_page_runs_the_systems_opener(tmp_path, monkeypatch, code, opened) -> None:
+    said = tmp_path / "said"
+    opener = tmp_path / ("open" if sys.platform == "darwin" else "xdg-open")
+    opener.write_text(f'#!/bin/sh\necho "$1" > "{said}"\nexit {code}\n')
+    opener.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("DISPLAY", ":0")
+    page = tmp_path / "a report" / "index.html"
+    assert hostos.open_page(page) is opened
+    assert said.read_text().strip() == str(page)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows opens files itself")
+def test_open_page_without_an_opener_or_a_display(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setenv("DISPLAY", ":0")
+    assert not hostos.open_page(tmp_path / "index.html")
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv("DISPLAY")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("no display"))
+    assert not hostos.open_page(tmp_path / "index.html")

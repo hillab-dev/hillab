@@ -192,6 +192,37 @@ def locks_dir() -> Path:
     return Path("/tmp") / f"hillab-locks-{os.getuid()}"
 
 
+def open_page(path: Path) -> bool:
+    """Open a local HTML file as a double-click on it would. False when this machine can't: no
+    display (an SSH session, a server), or nothing to open it with."""
+    if sys.platform == "win32":
+        try:
+            os.startfile(path)
+        except OSError:
+            return False
+        return True
+    if sys.platform == "darwin":
+        opener = "open"
+    elif os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+        opener = "xdg-open"
+    else:
+        return False  # xdg-open would start a text browser in this terminal, if there is one
+    try:
+        proc = subprocess.Popen(
+            [opener, str(path)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,  # Ctrl+C here leaves the browser alone
+        )
+    except OSError:
+        return False
+    try:
+        return proc.wait(timeout=5) == 0
+    except subprocess.TimeoutExpired:
+        return True  # xdg-open can last as long as the browser it started
+
+
 def posix_only(what: str) -> None:
     """Refuse, with one line and exit status 2, what HIL Lab doesn't run on Windows."""
     if WINDOWS:
