@@ -290,6 +290,16 @@ def test_which_attempt(world):
     assert explain(world.index, CONFIG, world.tree, "j_nope") is None
 
 
+def test_a_job_that_started_is_running(world):
+    """The index still has it as queued: only the run's record knows."""
+    job = world.run(status="queued")
+    run = world.tree.read_run("r_001")
+    run.jobs[0].status = "running"
+    world.tree.write_run(run)
+    d = world.explain(job)
+    assert d["job"]["status"] == "running" and "the job is running" in d["notes"][0]
+
+
 def test_an_attempt_without_its_record_is_not_read(world):
     """Its files aren't redacted yet."""
     job = world.run(status="running")

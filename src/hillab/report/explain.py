@@ -421,6 +421,10 @@ def explain(
     row = next((j for j in mine if j["id"] == job_id), None)
     if row is None:
         return None
+    run = tree.read_run(row["run_id"])
+    now = next((j for j in run.jobs if j.job_id == job_id), None)
+    if now is not None:  # the index hears of a job when it ends; the run's record, as it starts
+        row = {**row, "status": now.status, "reason": now.reason}
     records = _attempts(tree, row["run_id"], job_id)
     if attempt is not None and attempt not in records:
         return None
@@ -506,7 +510,7 @@ def explain(
             if not out.logs and not silent and rec.status != "skipped":
                 notes.append("the attempt has no log")
     if status == "skipped" and whole:
-        out.blocked_by = _blockers(tree.read_run(row["run_id"]), row)
+        out.blocked_by = _blockers(run, row)
 
     if before is None:
         notes.append(
