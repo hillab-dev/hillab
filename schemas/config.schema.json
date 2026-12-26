@@ -193,6 +193,7 @@
         "cpus": {
           "anyOf": [
             {
+              "minimum": 0,
               "type": "number"
             },
             {
@@ -246,11 +247,13 @@
         },
         "keep_days": {
           "default": 90,
+          "minimum": 0,
           "title": "Keep Days",
           "type": "number"
         },
         "min_free_gb": {
           "default": 20,
+          "minimum": 0,
           "title": "Min Free Gb",
           "type": "number"
         }
@@ -395,6 +398,8 @@
         },
         "ewma_alpha": {
           "default": 0.3,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
           "title": "Ewma Alpha",
           "type": "number"
         },
@@ -412,11 +417,14 @@
         },
         "quarantine_min_jobs": {
           "default": 4,
+          "minimum": 0,
           "title": "Quarantine Min Jobs",
           "type": "integer"
         },
         "quarantine_threshold": {
           "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
           "title": "Quarantine Threshold",
           "type": "number"
         },
@@ -427,11 +435,13 @@
         },
         "requalify_cycles": {
           "default": 3,
+          "minimum": 1,
           "title": "Requalify Cycles",
           "type": "integer"
         },
         "retry_budget": {
           "default": 2,
+          "minimum": 0,
           "title": "Retry Budget",
           "type": "integer"
         }
@@ -947,6 +957,7 @@
         },
         "history": {
           "default": 20,
+          "minimum": 1,
           "title": "History",
           "type": "integer"
         },
@@ -1024,6 +1035,7 @@
         "cpus": {
           "anyOf": [
             {
+              "minimum": 0,
               "type": "number"
             },
             {
@@ -1071,6 +1083,7 @@
         },
         "pids": {
           "default": 1024,
+          "minimum": 1,
           "title": "Pids",
           "type": "integer"
         },
@@ -1354,16 +1367,19 @@
       "properties": {
         "build": {
           "default": 1,
+          "minimum": 1,
           "title": "Build",
           "type": "integer"
         },
         "emulated": {
           "default": 2,
+          "minimum": 1,
           "title": "Emulated",
           "type": "integer"
         },
         "host": {
           "default": 2,
+          "minimum": 1,
           "title": "Host",
           "type": "integer"
         }
@@ -1401,6 +1417,7 @@
     },
     "build_cache_size": {
       "default": 20,
+      "minimum": 0,
       "title": "Build Cache Size",
       "type": "integer"
     },

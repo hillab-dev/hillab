@@ -156,7 +156,7 @@ class HealthKeeper:
             results.append(res)
             if not res.ok:
                 break
-        ok = len(results) == n and all(r.ok for r in results)
+        ok = bool(results) and len(results) == n and all(r.ok for r in results)
         if not ok and results and results[-1].code in NO_VERDICT | DEVICE_CODES:
             return RequalifyResult(False, results)  # the link or cable, not the board: no verdict
         if ok:

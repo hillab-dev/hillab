@@ -440,7 +440,7 @@ def lab_check(
 def lab_requalify(
     station: str,
     cycles: Annotated[
-        int | None, typer.Option("--cycles", help="Canary cycles that must all pass.")
+        int | None, typer.Option("--cycles", min=1, help="Canary cycles that must all pass.")
     ] = None,
     inventory: InvOpt = None,
     home: HomeOpt = None,

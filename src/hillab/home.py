@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -22,7 +23,37 @@ from pydantic import (
 # loads it.
 from hillab.extensions import AUDIT_SINKS, FORGES, MIRRORS, NOTIFIERS, SANDBOXES, SECRET_STORES
 from hillab.util import hostos, registry
+from hillab.util.timefmt import parse_duration
 from hillab.util.yamlio import load_yaml
+
+
+def _check_duration(v: str | int) -> str | int:
+    parse_duration(v)  # ValueError: "invalid duration ..."
+    return v
+
+
+def _check_positive(v: str | int) -> str | int:
+    if parse_duration(v) <= 0:
+        raise ValueError("must be more than 0")
+    return v
+
+
+def _check_size(v: str) -> str:
+    if not re.fullmatch(r"\d+(\.\d+)?\s?([kmgtp]i?b?|b)?", v, re.IGNORECASE):
+        raise ValueError(f"invalid size {v!r}; use e.g. 512m or 4g")
+    return v
+
+
+def _check_tmpfs(v: str) -> str:
+    if not re.fullmatch(r"\d+[kmgt%]?", v, re.IGNORECASE):  # as the kernel's size= takes it
+        raise ValueError(f"invalid tmpfs size {v!r}; use e.g. 512m or 1g")
+    return v
+
+
+# Checked when the config loads: a value found bad only when it's used stops whatever used it.
+DurationValue = Annotated[str | int, AfterValidator(_check_duration)]
+PositiveDuration = Annotated[str | int, AfterValidator(_check_positive)]
+MemorySize = Annotated[str, AfterValidator(_check_size)]  # the engines' --memory
 
 
 def resolve_secret(value: str | None) -> str | None:
@@ -80,7 +111,7 @@ class RepoConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     url: str
     name: str | None = None
-    poll_interval: str | int = "60s"
+    poll_interval: PositiveDuration = "60s"
     plan: str = "hillab.yaml"
     # Shared secret for this repo's webhooks (GitHub, GitLab, Forgejo/Gitea). "env:NAME" reads
     # it from the environment. A verified push webhook makes the daemon poll the repo now.
@@ -150,12 +181,12 @@ class NotifyConfig(BaseModel):
 
 class HealthConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    canary_idle: str | int | None = "30m"  # null disables canaries before a lease
-    ewma_alpha: float = 0.3
-    quarantine_threshold: float = 0.5
-    quarantine_min_jobs: int = 4
-    retry_budget: int = 2
-    requalify_cycles: int = 3
+    canary_idle: DurationValue | None = "30m"  # null disables canaries before a lease
+    ewma_alpha: float = Field(default=0.3, gt=0, le=1)
+    quarantine_threshold: float = Field(default=0.5, ge=0, le=1)
+    quarantine_min_jobs: int = Field(default=4, ge=0)
+    retry_budget: int = Field(default=2, ge=0)
+    requalify_cycles: int = Field(default=3, ge=1)
     # Reflash the station's canary after every job and lease, so no test's firmware (or a
     # half-flashed image) is left running and the next job starts from a known state.
     reflash_after_job: bool = True
@@ -163,10 +194,10 @@ class HealthConfig(BaseModel):
     # Shared equipment (decision 0039): bench faults with the same code on this many stations
     # behind one piece, within the window, are charged to that piece and quarantine it. 0: never.
     equipment_min_stations: Annotated[int, Field(ge=0)] = 2
-    equipment_window: str | int = "10m"
+    equipment_window: PositiveDuration = "10m"
     # An idle, powered board missing from USB this long makes its station suspect, before a job
     # finds out (its serial ports; on Linux its probe's serial number). null: no such check.
-    board_check: str | int | None = "15s"
+    board_check: DurationValue | None = "15s"
 
 
 class LeasesConfig(BaseModel):
@@ -175,23 +206,14 @@ class LeasesConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # a lease driven through the station proxy ends after this long with no operation and no
     # open stream; null: only its time and its heartbeats end it
-    idle: str | int | None = "30m"
-
-    @field_validator("idle")
-    @classmethod
-    def _idle(cls, v: str | int | None) -> str | int | None:
-        from hillab.util.timefmt import parse_duration
-
-        if v is not None:
-            parse_duration(v)  # ValueError: "leases.idle: invalid duration ..."
-        return v
+    idle: DurationValue | None = "30m"
 
 
 class WorkerConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    host: int = 2
-    emulated: int = 2
-    build: int = 1
+    host: int = Field(default=2, ge=1)
+    emulated: int = Field(default=2, ge=1)
+    build: int = Field(default=1, ge=1)
 
 
 class AdaptersConfig(BaseModel):
@@ -203,7 +225,7 @@ class ReportConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     auto: bool = True  # regenerate after every run
     out: str | None = None  # default <home>/report
-    history: int = 20
+    history: int = Field(default=20, ge=1)
     # Where the report is served (e.g. https://bench.example.com/hillab); statuses, PR
     # comments and chat messages link to it.
     url: str | None = None
@@ -236,7 +258,7 @@ class ExecutionConfig(BaseModel):
     # (false: the daemon runs no project code; criterion 3 of the Phase 3 plan).
     local: bool = True
     # with local: false, a job no connected worker could take is unschedulable after this
-    wait: str = "10m"
+    wait: Annotated[str, AfterValidator(_check_duration)] = "10m"
 
 
 class SandboxConfig(BaseModel):
@@ -261,10 +283,11 @@ class SandboxConfig(BaseModel):
     # registries an untrusted plan's runtime image may come from (a prefix each); empty: any
     registries: list[str] = Field(default_factory=list)
     trusted: bool = False  # sandbox trusted runs' attempts too
-    cpus: float | None = 2
-    memory: str | None = "4g"
-    pids: int = 1024
-    tmpfs: str = "1g"  # the size of each writable tmpfs (HOME, /tmp)
+    cpus: float | None = Field(default=2, ge=0)  # 0 or null: no limit
+    memory: MemorySize | None = "4g"
+    pids: int = Field(default=1024, ge=1)
+    # the size of each writable tmpfs (HOME, /tmp)
+    tmpfs: Annotated[str, AfterValidator(_check_tmpfs)] = "1g"
     # a rootful engine (Docker as root, or a user in the docker group): only for tests; a
     # container escape there is root on the worker
     allow_rootful: bool = False
@@ -280,8 +303,10 @@ class EnvironmentsConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     build: Literal["auto", "off"] = "auto"  # off: only the ambient and adopted ones
-    keep_days: float = 90  # an unused built environment (or SDK) is deleted after this
-    min_free_gb: float = 20  # below this, the least recently used go; none is built
+    # an unused built environment (or SDK) is deleted after this
+    keep_days: float = Field(default=90, ge=0)
+    # below this, the least recently used go; none is built
+    min_free_gb: float = Field(default=20, ge=0)
 
 
 class ArtifactsConfig(BaseModel):
@@ -297,8 +322,9 @@ class BuildsConfig(BaseModel):
     takes every core it's given, and a shared machine has other work."""
 
     model_config = ConfigDict(extra="forbid")
-    cpus: float | None = None  # the container's --cpus; bitbake's threads and make jobs
-    memory: str | None = None  # the container's --memory (and --memory-swap), e.g. "24g"
+    # the container's --cpus; bitbake's threads and make jobs. 0 or null: no limit
+    cpus: float | None = Field(default=None, ge=0)
+    memory: MemorySize | None = None  # the container's --memory (and --memory-swap), e.g. "24g"
     # licenses this machine's owner accepts for its builds (decision 0012): never a plan's to
     # accept. fsl-eula: NXP's binary EULA (i.MX firmware), ACCEPT_FSL_EULA in Yocto.
     accept_licenses: list[Literal["fsl-eula"]] = Field(default_factory=list)
@@ -460,8 +486,6 @@ def _secret_ref(value: str, where: str) -> str:
 
 
 def _duration(value: str | int, where: str) -> float:
-    from hillab.util.timefmt import parse_duration
-
     try:
         return parse_duration(value)
     except ValueError as e:
@@ -529,7 +553,7 @@ class ImportsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # an imported run that no file has come to for this long is closed and its gate judged;
     # null: only ``--close`` closes it
-    close_after: str | int | None = "2h"
+    close_after: PositiveDuration | None = "2h"
 
 
 class Config(BaseModel):
@@ -548,7 +572,7 @@ class Config(BaseModel):
     trust: TrustConfig = Field(default_factory=TrustConfig)
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
     sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
-    build_cache_size: int = 20
+    build_cache_size: int = Field(default=20, ge=0)
     artifacts: ArtifactsConfig = Field(default_factory=ArtifactsConfig)
     builds: BuildsConfig = Field(default_factory=BuildsConfig)
     environments: EnvironmentsConfig = Field(default_factory=EnvironmentsConfig)
