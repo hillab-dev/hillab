@@ -45,6 +45,7 @@ from hillab.cli import artifacts as _artifacts  # noqa: E402,F401
 from hillab.cli import check as _check  # noqa: E402,F401
 from hillab.cli import daemon as _daemon  # noqa: E402,F401
 from hillab.cli import env as _env  # noqa: E402,F401
+from hillab.cli import explain as _explain  # noqa: E402,F401
 from hillab.cli import extensions as _extensions  # noqa: E402,F401
 from hillab.cli import history as _history  # noqa: E402,F401
 from hillab.cli import importer as _importer  # noqa: E402,F401

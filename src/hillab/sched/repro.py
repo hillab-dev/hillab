@@ -187,6 +187,27 @@ def environment_differences(
     return out
 
 
+def provenance_differences(
+    a: Provenance, b: Provenance, only_a: set[str] | None = None
+) -> list[str]:
+    """How two runs' tools, environments (``only_a``: as in ``environment_differences``) and
+    build flags differ."""
+    out = [
+        f"{name}: {a.tools.get(name)} -> {b.tools.get(name)}"
+        for name in sorted(set(a.tools) | set(b.tools))
+        if a.tools.get(name) != b.tools.get(name)
+    ]
+    out += [
+        f"{attr}: {getattr(a, attr)} -> {getattr(b, attr)}"
+        for attr in ("toolchain", "builder", "python")
+        if getattr(a, attr) != getattr(b, attr)
+    ]
+    out += environment_differences(a, b, only_a)
+    if a.build_flags != b.build_flags:
+        out.append(f"build flags: {a.build_flags} -> {b.build_flags}")
+    return out
+
+
 @dataclass
 class Comparison:
     original: JobSummary
@@ -269,18 +290,10 @@ def compare(
     if a is None or b is None:
         c.differences.append("provenance missing for one of the runs")
         return c
-    for name in sorted(set(a.tools) | set(b.tools)):
-        if a.tools.get(name) != b.tools.get(name):
-            c.differences.append(f"{name}: {a.tools.get(name)} -> {b.tools.get(name)}")
-    for attr in ("toolchain", "builder", "python"):
-        if getattr(a, attr) != getattr(b, attr):
-            c.differences.append(f"{attr}: {getattr(a, attr)} -> {getattr(b, attr)}")
     original_envs = job_environments(tree, original.run_id)
     rerun_builds = set(job_environments(tree, rerun.run_id))
     only = {k for bid, k in original_envs.items() if bid in rerun_builds} or None
-    c.differences += environment_differences(a, b, only)
-    if a.build_flags != b.build_flags:
-        c.differences.append(f"build flags: {a.build_flags} -> {b.build_flags}")
+    c.differences += provenance_differences(a, b, only)
     return c
 
 

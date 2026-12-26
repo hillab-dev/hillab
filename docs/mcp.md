@@ -92,6 +92,7 @@ coordinator's config, not of local plan directories. The token's
 | `get_run` | A run with its jobs and gates |
 | `start_run` | Run a local plan directory, or a repo at a ref or commit; filters for tests, targets, kinds (`host`, `emulated`, `hardware`), variants; optionally wait |
 | `wait_for_run` | Wait (up to 30 minutes) for a run to finish |
+| `explain_job` | The evidence behind a job that didn't pass, in one answer: what failed, the diagnoses, the logs around the failure, the last pass and what changed since (see [explain a job](history.md#explain-a-job)) |
 | `get_test_record` | A job's test record: phases, measurements and limits, cases, diagnoses |
 | `list_attachments` | A job attempt's files (console logs, runner logs, series CSVs) |
 | `read_attachment` | An attachment's text, the end by default (`max_bytes`) |
@@ -102,6 +103,11 @@ coordinator's config, not of local plan directories. The token's
 | `station_timeline` | The stations' use over a window: attempts, states (held, restoring, quarantined...) and busy and held time; filters `since`, `until`, `lab`, `station`, `project` |
 
 The read tools are marked read-only.
+
+Logs, messages and test names come from the firmware and the tests, and a pull request can change
+both. `explain_job` labels that text as data rather than instructions, but a label can't stop an
+assistant from being misled. Give an assistant that reads logs from code you don't trust a token
+with only the `read` scope.
 
 Outcomes mean the same as in the CLI. `failed` is the fault of the code or the test, and
 `incomplete` is the lab's. Each diagnosis carries a `kind` (`code`, `test`, `station` or

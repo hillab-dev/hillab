@@ -228,6 +228,20 @@ Scope: `read`.
 
 Returns 200: the file's bytes.
 
+### `GET /jobs/{job_id}/explain`
+
+The evidence behind a job that didn't pass: the failing phases, measurements and cases of its last attempt that didn't pass (or `attempt`), the diagnoses, up to `lines` lines of each log around the failure, the last comparable pass and what changed since. It doesn't name a cause.
+
+Scope: `read`.
+
+| Parameter | In | Type | Required | Default |
+| --- | --- | --- | --- | --- |
+| `job_id` | path | string | yes |  |
+| `attempt` | query | integer |  |  |
+| `lines` | query | integer |  | `60` |
+
+Returns 200: `Explanation`.
+
 ### `GET /jobs/{job_id}/record`
 
 A job's test record (the last attempt unless `attempt` is given).

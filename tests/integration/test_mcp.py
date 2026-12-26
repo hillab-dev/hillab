@@ -51,6 +51,7 @@ def test_mcp_tools(daemon, home, project):
                 "get_run",
                 "start_run",
                 "wait_for_run",
+                "explain_job",
                 "get_test_record",
                 "list_attachments",
                 "read_attachment",
@@ -82,6 +83,10 @@ def test_mcp_tools(daemon, home, project):
 
             rec = data(await c.call_tool("get_test_record", {"job_id": job["job_id"]}))
             assert rec["status"] == "passed" and rec["station_id"]
+            why = data(await c.call_tool("explain_job", {"job_id": job["job_id"]}))
+            assert why["job"]["status"] == "passed" and "the job passed" in why["notes"]
+            bad = await c.call_tool("explain_job", {"job_id": job["job_id"], "attempt": 9})
+            assert bad.is_error and "no attempt 9" in bad.content[0].text
             files = data(await c.call_tool("list_attachments", {"job_id": job["job_id"]}))
             console = next(f for f in files["attachments"] if f.endswith("console-dut.log"))
             text = data(
