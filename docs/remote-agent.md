@@ -241,7 +241,8 @@ The worker keeps the record, attachments and artifacts until the coordinator fet
 Artifacts come back into the coordinator's store, verified by hash, so other tests, reports and
 `repro` use them like a local build's.
 
-Builds run one at a time on a worker or agent. Tests run as they come.
+Builds run one at a time on a worker or agent, or as many as its
+[`builds.at_once`](config-format.md#builds) says. Tests run as they come.
 
 ### Tests on a worker
 

@@ -155,6 +155,18 @@ def _serve(
     untrusted_only: bool = False,
     no_secrets: bool = False,
 ) -> None:
+    h = Home.resolve(home).ensure()
+    cfg = h.config().agent  # what no option says
+    coordinator = coordinator or cfg.coordinator
+    listen = listen or cfg.listen
+    # a worker always dials out
+    advertise = None if worker else advertise or cfg.advertise
+    name = name or cfg.name
+    builds = builds or cfg.builds
+    runs = runs or list(cfg.runs) or (list(RUNS) if worker else [])
+    sandbox = sandbox or cfg.sandbox
+    untrusted_only = untrusted_only or cfg.untrusted_only
+    no_secrets = no_secrets or cfg.no_secrets
     if worker or builds or runs or sandbox:
         hostos.posix_only(
             "A worker (hillab worker, or an agent with --builds, --runs or --sandbox)"
@@ -169,7 +181,6 @@ def _serve(
     )
     for problem in hostos.windows_problems():
         logging.getLogger("hillab.agent").warning("%s", problem)
-    h = Home.resolve(home).ensure()
     # a worker serves no stations, whatever the config or the directory has
     inv = None if worker else resolve_inventory(inventory, h, Path.cwd(), with_agents=False)
     offers = sorted(set(builds or []))
@@ -177,6 +188,13 @@ def _serve(
     bad = [r for r in takes if r not in RUNS]
     if bad:
         typer.echo(f"--runs takes {', '.join(RUNS)}, not {', '.join(bad)}", err=True)
+        raise typer.Exit(2)
+    if worker and not coordinator:
+        typer.echo(
+            "a worker needs --coordinator (or HILLAB_COORDINATOR, or agent.coordinator in "
+            "config.yaml)",
+            err=True,
+        )
         raise typer.Exit(2)
     if takes and not coordinator:
         typer.echo("--runs needs --coordinator: tests reach their stations there", err=True)
@@ -231,6 +249,7 @@ def _serve(
             lambda d: a.artifact_path(d),
             cpus=limits.cpus,
             memory=limits.memory,
+            builds_at_once=limits.at_once,
             accept_licenses=limits.accept_licenses,
             runs=takes,
             coordinator=coordinator,
@@ -304,14 +323,14 @@ def offerable_builds() -> tuple[str, ...]:
 @app.command()
 def worker(
     coordinator: Annotated[
-        str,
+        str | None,
         typer.Option(
             "--coordinator",
             "-c",
             envvar="HILLAB_COORDINATOR",
             help="The daemon's API URL (its api.listen), e.g. http://ci-host:8780.",
         ),
-    ],
+    ] = None,
     runs: Annotated[
         list[str] | None,
         typer.Option(
@@ -348,7 +367,7 @@ def worker(
         None,
         name,
         builds,
-        list(runs or RUNS),
+        runs,
         home,
         verbose,
         True,

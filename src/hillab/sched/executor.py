@@ -16,8 +16,9 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
+from hillab.home import Config
 from hillab.records.models import LINK_CODES, DiagnosisRecord, TestRecord
 from hillab.records.writer import ResultsTree
 from hillab.runners.spec import AttemptSpec
@@ -27,12 +28,35 @@ from hillab.station.drivers.base import ActionLog, DriverError
 from hillab.station.inventory import Station
 from hillab.util import hostos
 from hillab.util.fs import atomic_write_text
+from hillab.util.timefmt import parse_duration
 
 TERM_GRACE_S = 20.0
 # The test process writes its record as its last step: if it hasn't exited this long after, it
 # is stuck on the way out (a sandbox container that podman doesn't finish removing), and the
 # attempt stops waiting for it. The record's verdict stands; the test isn't at fault.
 EXIT_GRACE_S = 30.0
+
+
+@dataclass(frozen=True)
+class Graces:
+    """How long a stopped attempt, and one that wrote its record, get to exit."""
+
+    stop_s: float
+    exit_s: float
+
+    @classmethod
+    def of(cls, config: Config) -> Graces:
+        e = config.execution
+        return cls(parse_duration(e.stop_grace), parse_duration(e.exit_grace))
+
+    def to_body(self) -> dict[str, float]:
+        """For a worker: the coordinator's, so that it knows how long to wait for it."""
+        return {"stop_s": self.stop_s, "exit_s": self.exit_s}
+
+    @classmethod
+    def from_body(cls, body: dict[str, Any]) -> Graces:
+        sent = body.get("graces") or {}
+        return cls(float(sent.get("stop_s", TERM_GRACE_S)), float(sent.get("exit_s", EXIT_GRACE_S)))
 
 
 @dataclass
@@ -101,6 +125,7 @@ def run_attempt(
     no_core: bool = False,
     before_record: Callable[[TestRecord], None] | None = None,
     on_stuck: Callable[[Path], None] | None = None,
+    graces: Graces | None = None,
 ) -> AttemptResult:
     """Run the attempt and return its record (also written to disk).
 
@@ -118,9 +143,11 @@ def run_attempt(
     one), so the test process writes its own record into a private tree beside it
     (``pending_dir``), never into the attempt's.
     ``on_stuck``: called with the attachments directory when the test process wrote its record
-    but didn't exit within ``EXIT_GRACE_S``, before it is stopped: a sandbox saves what its
+    but didn't exit within ``graces.exit_s``, before it is stopped: a sandbox saves what its
     engine says about the container there.
+    ``graces``: the coordinator's ``execution`` limits; None: the defaults.
     """
+    graces = graces or Graces(TERM_GRACE_S, EXIT_GRACE_S)
     attempt_dir = Path(spec.attempt_dir)
     attempt_dir.mkdir(parents=True, exist_ok=True)
     (attempt_dir / "record.json").unlink(missing_ok=True)
@@ -182,7 +209,7 @@ def run_attempt(
             now = time.monotonic()
             if recorded_at is None and record_path.exists():
                 recorded_at = now
-            if recorded_at is not None and now - recorded_at >= EXIT_GRACE_S:
+            if recorded_at is not None and now - recorded_at >= graces.exit_s:
                 reason = "exit_stuck"
                 break
             if now >= deadline:
@@ -208,7 +235,9 @@ def run_attempt(
                     f"collecting the evidence failed: {e}\n", encoding="utf-8"
                 )
         if reason is not None:
-            _stop(proc, stop)
+            # the lease must outlive the test's own teardown
+            beat = heartbeat if reason != "lease_revoked" else None
+            _stop(proc, stop, graces.stop_s, beat, heartbeat_every)
 
     record: TestRecord | None = None
     if record_path.exists():
@@ -262,7 +291,7 @@ def run_attempt(
                 kind="info",
                 message=(
                     "the test finished and wrote its record, but its process didn't exit within "
-                    f"{EXIT_GRACE_S:g}s; stopped (the result stands)"
+                    f"{graces.exit_s:g}s; stopped (the result stands)"
                 ),
             )
         )
@@ -348,10 +377,22 @@ def _lab_wide(equipment: str | None) -> str | None:
     return equipment if not equipment or "/" in equipment else qualify(None, equipment)
 
 
-def _stop(proc: subprocess.Popen[bytes], request: Path) -> None:
+def _stop(
+    proc: subprocess.Popen[bytes],
+    request: Path,
+    grace_s: float,
+    heartbeat: Callable[[], bool] | None = None,
+    every: float = 15.0,
+) -> None:
     hostos.request_stop(proc, request)  # the group: what the attempt started, if it's gone
-    try:
-        proc.wait(timeout=TERM_GRACE_S)
-    except subprocess.TimeoutExpired:
+    deadline = time.monotonic() + grace_s
+    while (left := deadline - time.monotonic()) > 0:
+        try:
+            proc.wait(timeout=min(left, every))
+            break
+        except subprocess.TimeoutExpired:
+            if heartbeat is not None and not heartbeat():
+                break  # the station isn't this test's any more
+    if proc.poll() is None:
         hostos.kill_group(proc)
         proc.wait(timeout=10)

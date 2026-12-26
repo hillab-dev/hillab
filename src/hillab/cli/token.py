@@ -15,7 +15,6 @@ from typing import Annotated, Any
 import typer
 
 from hillab.api.tokens import (
-    PERSONAL_DAYS,
     SCOPES,
     TokenEntry,
     TokenRegistry,
@@ -109,7 +108,7 @@ def create(
         typer.Option(
             "--expires",
             help="How long it works, e.g. 90d or 12h, or never (the default). With --url: whole "
-            f"days, {PERSONAL_DAYS}d by default.",
+            "days; the coordinator's auth.personal_token_days (90) by default.",
         ),
     ] = None,
     url: UrlOpt = None,
@@ -191,10 +190,10 @@ def list_(url: UrlOpt = None, home: HomeOpt = None, json_out: JsonOpt = False) -
         )
 
 
-def _days(text: str | None) -> int:
-    """``--expires`` for a personal token."""
+def _days(text: str | None) -> int | None:
+    """``--expires`` for a personal token; None: the coordinator's default."""
     if text is None:
-        return PERSONAL_DAYS
+        return None
     left = _expires_in(text)
     if left is None:
         raise ValueError("a personal token always expires: say e.g. --expires 90d")

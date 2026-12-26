@@ -53,6 +53,7 @@ plugins:                       # plug-ins from other packages, each under its na
 | --- | --- | --- |
 | [`schema_version`](#schema_version) | The file's format version | this page |
 | [`inventory`](#inventory) | Where the lab inventory is | [inventory format](inventory-format.md#where-hil-lab-finds-it) |
+| [`max_runs`](#max_runs) | How many runs go at once | [labs and fair share](labs.md#fair-share) |
 | [`repos`](#repos) | The repos the daemon polls, their forge, policy and fair-share weight | [running a lab](operating.md#make-a-repo-run-continuously) |
 | [`workers`](#workers) | How many jobs of each kind run at once | this page |
 | [`health`](#health) | Canaries, quarantine and retries | [inventory format](inventory-format.md#station-states) |
@@ -69,10 +70,12 @@ plugins:                       # plug-ins from other packages, each under its na
 | [`artifacts`](#artifacts) | How long build artifacts are kept | [storage and backups](storage.md#old-build-artifacts) |
 | [`builds`](#builds) | This machine's limits and licenses for builds | [Yocto and embedded Linux](linux-boards.md), [running a lab](operating.md#accepting-build-licenses) |
 | [`environments`](#environments) | Environments HIL Lab builds itself | [plan format](plan-format.md#environments) |
+| [`limits`](#limits) | How much is sent to workers and stations | this page |
+| [`agent`](#agent) | The options of `hil agent` and `hil worker` (`hil` is an alias for `hillab`) | [remote stations and workers](remote-agent.md) |
 | [`labs`](#labs) | Who may use each lab, and its labels | [labs and fair share](labs.md) |
 | [`auth`](#auth) | People's logins | [logging in and roles](identity.md) |
 | [`secrets`](#secrets) | Secrets for trusted runs | [secrets for trusted runs](secrets.md) |
-| [`secret_store`](#secret_store) | Where `hil secret set` keeps values (`hil` is an alias for `hillab`) | [secrets for trusted runs](secrets.md#in-the-secret-store) |
+| [`secret_store`](#secret_store) | Where `hil secret set` keeps values | [secrets for trusted runs](secrets.md#in-the-secret-store) |
 | [`audit`](#audit) | The audit log | [the audit log](audit-log.md) |
 | [`scheduling`](#scheduling) | Fair share between projects | [labs and fair share](labs.md#fair-share) |
 | [`store`](#store) | The PostgreSQL pool and the records' mirror | [storage and backups](storage.md) |
@@ -89,6 +92,11 @@ The lab inventory: a file, or a directory of them. A relative path is relative t
 Without it (and without `--inventory`), HIL Lab looks for a `lab/` directory next to the plan.
 A coordinator also serves the stations its agents register.
 
+### `max_runs`
+
+How many runs the daemon executes at once: at least 1, default `4`. `hil daemon --max-runs`
+overrides it.
+
 ### `repos`
 
 A list. Each entry is one repo, which is one project.
@@ -98,6 +106,7 @@ A list. Each entry is one repo, which is one project.
 | `url` | required | The repo's git URL |
 | `name` | the URL's last part, without `.git` | The project name that labs, tokens, roles and secrets use |
 | `poll_interval` | `60s` | How often the daemon fetches it |
+| `fetch_timeout` | `5m` | How long a clone or fetch may take. A first clone that's cut short starts again from nothing, so raise this for a big repo |
 | `plan` | `hillab.yaml` | The plan's path in the repo |
 | `webhook_secret` | none | The forge webhook's shared secret (`env:NAME`). A verified push makes the daemon poll now |
 | `forge` | none | Where to post commit statuses and the PR comment; the keys are below |
@@ -116,6 +125,7 @@ A list. Each entry is one repo, which is one project.
 | `token` | none | The token, as `env:NAME` ([forge tokens](security.md#forge-tokens-and-chat-webhooks)) |
 | `statuses` | `true` | Post a commit status per gate |
 | `pr_comment` | `true` | Post or update a comment on the PR |
+| `timeout` | `15s` | How long each request to the forge may take |
 
 `policy`:
 
@@ -152,6 +162,7 @@ How many jobs of each kind the daemon runs at once, per run: at least 1 each.
 | `board_check` | `15s` | How long an idle board that should be on USB (no power driver, or its power switched on) may be missing before its station is `suspect`. `null`: no such check, and a missing board is found by the next job |
 | `reflash_after_job` | `true` | Reflash the canary after every job and lease |
 | `notify_command` | none | A shell command run when a station is quarantined, with `HILLAB_STATION`, `HILLAB_EVENT` and `HILLAB_DETAIL` set |
+| `notify_timeout` | `30s` | How long `notify_command` may run before it's stopped |
 
 ### `leases`
 
@@ -197,6 +208,7 @@ A list. Each entry is one chat room.
 | `token` | none | An ntfy access token, for servers that require one |
 | `events` | `[main_failed, main_fixed, quarantined]` | What the room is told about ([events](operating.md#chat-rooms)) |
 | `branches` | `[main, master]` | Whose runs count |
+| `timeout` | `15s` | How long sending a message may take |
 | `options` | `{}` | A plug-in notifier's own settings |
 
 ### `trust`
@@ -212,6 +224,11 @@ A list. Each entry is one chat room.
 | --- | --- | --- |
 | `local` | `true` | When no connected worker may take a job, run it in the daemon. `false`: wait for a worker |
 | `wait` | `10m` | With `local: false`, how long a job waits for a worker before it's `broken` (`no_worker`) |
+| `stop_grace` | `20s` | How long a test that timed out or was cancelled gets to run its own teardown before it's killed |
+| `exit_grace` | `30s` | How long a test process may take to exit after it wrote its result |
+
+The coordinator sends `stop_grace` and `exit_grace` with each test, so they hold on its workers too. A
+station stays reserved for the test until its `stop_grace` is over.
 
 ### `sandbox`
 
@@ -251,6 +268,7 @@ When old build artifacts are removed. Coordinators, workers and agents each read
 
 | Key | Default | |
 | --- | --- | --- |
+| `at_once` | `1` | Builds a worker or agent runs at the same time, each with the `cpus` and `memory` below. The daemon's own builds follow [`workers`](#workers) |
 | `cpus` | none | CPUs for a build in a container runtime: the container's `--cpus`, bitbake's threads and make jobs |
 | `memory` | none | The container's `--memory`, such as `24g` |
 | `accept_licenses` | `[]` | Licenses this machine's owner accepts for builds. `fsl-eula` is the only one ([accepting build licenses](operating.md#accepting-build-licenses)) |
@@ -262,6 +280,35 @@ When old build artifacts are removed. Coordinators, workers and agents each read
 | `build` | `auto` | Build environments HIL Lab needs. `off`: use only the ambient and adopted ones |
 | `keep_days` | `90` | Delete a built environment or SDK unused for this many days |
 | `min_free_gb` | `20` | Below this much free disk, delete the least recently used, and build none |
+| `timeout` | `4h` for the big downloads, `1h` for other steps | How long each step of preparing an environment may take. Set it, and it applies to every step |
+
+### `limits`
+
+How much the coordinator sends on for a run.
+
+| Key | Default | |
+| --- | --- | --- |
+| `source_mb` | `200` | The largest plan directory sent to a worker, in MB |
+| `upload_gb` | `8` | What one attempt, or one lease, may upload to its stations in all, in GB |
+
+### `agent`
+
+What `hil agent` and `hil worker` take as options. An option on the command line wins, and so does
+`HILLAB_COORDINATOR` for `coordinator`. The token is read from `HILLAB_AGENT_TOKEN` only.
+
+| Key | Default | Option |
+| --- | --- | --- |
+| `coordinator` | none | `--coordinator`: the coordinator's URL |
+| `name` | the host name | `--name` |
+| `listen` | `127.0.0.1:8790`, or `0.0.0.0:8790` without a tunnel | `--listen` |
+| `advertise` | none: dial out | `--advertise`; an agent's only |
+| `builds` | `[]` | `--builds`: the build systems it offers |
+| `runs` | `[]`; for a worker `[sims, tests]` | `--runs` |
+| `sandbox` | none | `--sandbox`: `podman` or `docker` |
+| `untrusted_only` | `false` | `--untrusted-only` |
+| `no_secrets` | `false` | `--no-secrets` |
+
+`untrusted_only` and `no_secrets` can't be turned off from the command line once they're `true` here.
 
 ### `labs`
 
@@ -314,6 +361,12 @@ Leave it out to use only tokens and the Unix socket.
 
 `personal_token_login_days` (default `30`): a [personal token](identity.md#personal-tokens) stops
 working when its owner hasn't logged in for this many days, and works again after they do.
+
+`personal_token_days` (default `90`): how long a personal token lasts unless its maker says.
+`personal_token_max_days` (default `365`, at most 3650): the longest they may choose. Tokens
+already made keep their end date.
+
+`invite_days` (default `7`, at most 365): how long an [invitation](identity.md#invitations) works.
 
 `people_keep_days` (default `400`): how many days after their last login a person is forgotten;
 `0` keeps everyone ([who has logged in](identity.md#who-has-logged-in)).
@@ -380,6 +433,8 @@ A list. Each entry is one secret and its binding.
 | `ca_file` | none | A private CA's certificate |
 | `interval` | `1m` | How often finished runs are uploaded |
 | `history_interval` | `5m` | How often station histories and the audit log are uploaded |
+| `timeout` | `60s` | `s3`: how long to wait for the server's answer |
+| `retries` | `4` | `s3`: how often a request that failed is tried again |
 | `options` | `{}` | A plug-in backend's own settings |
 
 ### `imports`

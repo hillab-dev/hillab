@@ -75,6 +75,7 @@ class ForgeConfig(BaseModel):
     token: str | None = None  # "env:NAME" (recommended) or the token itself
     statuses: bool = True
     pr_comment: bool = True
+    timeout: PositiveDuration = "15s"  # for each request to it
 
     @field_validator("kind")
     @classmethod
@@ -112,6 +113,8 @@ class RepoConfig(BaseModel):
     url: str
     name: str | None = None
     poll_interval: PositiveDuration = "60s"
+    # a clone or a fetch; a first clone cut short starts again from nothing
+    fetch_timeout: PositiveDuration = "5m"
     plan: str = "hillab.yaml"
     # Shared secret for this repo's webhooks (GitHub, GitLab, Forgejo/Gitea). "env:NAME" reads
     # it from the environment. A verified push webhook makes the daemon poll the repo now.
@@ -171,6 +174,7 @@ class NotifyConfig(BaseModel):
         default_factory=lambda: ["main_failed", "main_fixed", "quarantined"]
     )
     branches: list[str] = Field(default_factory=lambda: ["main", "master"])
+    timeout: PositiveDuration = "15s"  # for each message
     options: dict[str, Any] = Field(default_factory=dict)  # a plug-in notifier's own settings
 
     @field_validator("kind")
@@ -191,6 +195,7 @@ class HealthConfig(BaseModel):
     # half-flashed image) is left running and the next job starts from a known state.
     reflash_after_job: bool = True
     notify_command: str | None = None
+    notify_timeout: PositiveDuration = "30s"  # then notify_command is stopped
     # Shared equipment (decision 0039): bench faults with the same code on this many stations
     # behind one piece, within the window, are charged to that piece and quarantine it. 0: never.
     equipment_min_stations: Annotated[int, Field(ge=0)] = 2
@@ -259,6 +264,10 @@ class ExecutionConfig(BaseModel):
     local: bool = True
     # with local: false, a job no connected worker could take is unschedulable after this
     wait: Annotated[str, AfterValidator(_check_duration)] = "10m"
+    # how long a test that timed out or was cancelled gets for its own teardown before it's killed
+    stop_grace: PositiveDuration = "20s"
+    # how long a test process may take to exit once it has written its result
+    exit_grace: PositiveDuration = "30s"
 
 
 class SandboxConfig(BaseModel):
@@ -303,6 +312,9 @@ class EnvironmentsConfig(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
     build: Literal["auto", "off"] = "auto"  # off: only the ambient and adopted ones
+    # each step of preparing one (a west update, an SDK, pip); null: 4h for the big downloads,
+    # 1h for the rest
+    timeout: PositiveDuration | None = None
     # an unused built environment (or SDK) is deleted after this
     keep_days: float = Field(default=90, ge=0)
     # below this, the least recently used go; none is built
@@ -322,12 +334,40 @@ class BuildsConfig(BaseModel):
     takes every core it's given, and a shared machine has other work."""
 
     model_config = ConfigDict(extra="forbid")
+    # builds a worker runs at once; cpus and memory are each one's
+    at_once: int = Field(default=1, ge=1)
     # the container's --cpus; bitbake's threads and make jobs. 0 or null: no limit
     cpus: float | None = Field(default=None, ge=0)
     memory: MemorySize | None = None  # the container's --memory (and --memory-swap), e.g. "24g"
     # licenses this machine's owner accepts for its builds (decision 0012): never a plan's to
     # accept. fsl-eula: NXP's binary EULA (i.MX firmware), ACCEPT_FSL_EULA in Yocto.
     accept_licenses: list[Literal["fsl-eula"]] = Field(default_factory=list)
+
+
+class LimitsConfig(BaseModel):
+    """How much the coordinator sends on for a run."""
+
+    model_config = ConfigDict(extra="forbid")
+    # a plan's directory, sent to a worker: the plan, not a workspace
+    source_mb: float = Field(default=200, gt=0, allow_inf_nan=False)
+    # what one attempt, or one lease, may upload to its stations in all
+    upload_gb: float = Field(default=8, gt=0, allow_inf_nan=False)
+
+
+class AgentConfig(BaseModel):
+    """What ``hillab agent`` and ``hillab worker`` take as options: an option given wins. The
+    token isn't here: it's read from ``HILLAB_AGENT_TOKEN``."""
+
+    model_config = ConfigDict(extra="forbid")
+    coordinator: str | None = Field(default=None, pattern=r"^https?://[^/]+")
+    name: str | None = Field(default=None, min_length=1)  # default: the host name
+    listen: str | None = Field(default=None, pattern=r"^.*:\d{1,5}$")  # host:port
+    advertise: str | None = Field(default=None, pattern=r"^https?://[^/]+")
+    builds: list[str] = Field(default_factory=list)
+    runs: list[Literal["sims", "tests"]] = Field(default_factory=list)  # a worker: both
+    sandbox: str | None = None  # podman or docker
+    untrusted_only: bool = False
+    no_secrets: bool = False
 
 
 class LabConfig(BaseModel):
@@ -417,6 +457,29 @@ class AuthConfig(BaseModel):
     people_keep_days: int = Field(default=400, ge=0)
     # a personal token stops working this long after its owner's last login
     personal_token_login_days: int = Field(default=30, ge=1)
+    # how long a personal token works unless its maker says, and at most
+    personal_token_days: int = Field(default=90, ge=1)
+    personal_token_max_days: int = Field(default=365, ge=1, le=3650)
+    invite_days: int = Field(default=7, ge=1, le=365)  # an invitation's link
+
+    @model_validator(mode="after")
+    def _token_days(self) -> AuthConfig:
+        if self.personal_token_days > self.personal_token_max_days:
+            raise ValueError(
+                f"auth.personal_token_days: {self.personal_token_days} is more than "
+                f"personal_token_max_days ({self.personal_token_max_days})"
+            )
+        return self
+
+
+def auth_days(config: Config) -> dict[str, int]:
+    """How many days invitations and personal tokens last (without ``auth:``: the defaults)."""
+    auth = config.auth or AuthConfig(public_url="")
+    return {
+        "invite": auth.invite_days,
+        "personal_token": auth.personal_token_days,
+        "personal_token_max": auth.personal_token_max_days,
+    }
 
 
 class SecretConfig(BaseModel):
@@ -507,6 +570,8 @@ class MirrorConfig(BaseModel):
     ca_file: str | None = None
     interval: str = "1m"  # finished runs uploaded this often
     history_interval: str = "5m"  # station histories and audit files
+    timeout: PositiveDuration = "60s"  # s3: no answer to a request for this long
+    retries: int = Field(default=4, ge=0)  # s3: of a request that failed
     options: dict[str, Any] = Field(default_factory=dict)  # a plug-in backend's own settings
 
     @field_validator("backend")
@@ -560,6 +625,7 @@ class Config(BaseModel):
     model_config = ConfigDict(extra="forbid")
     schema_version: Literal["1"] = "1"
     inventory: str | None = None
+    max_runs: int = Field(default=4, ge=1)  # runs the daemon executes at once
     repos: list[RepoConfig] = Field(default_factory=list)
     workers: WorkerConfig = Field(default_factory=WorkerConfig)
     health: HealthConfig = Field(default_factory=HealthConfig)
@@ -576,6 +642,8 @@ class Config(BaseModel):
     artifacts: ArtifactsConfig = Field(default_factory=ArtifactsConfig)
     builds: BuildsConfig = Field(default_factory=BuildsConfig)
     environments: EnvironmentsConfig = Field(default_factory=EnvironmentsConfig)
+    limits: LimitsConfig = Field(default_factory=LimitsConfig)
+    agent: AgentConfig = Field(default_factory=AgentConfig)
     labs: list[LabConfig] = Field(default_factory=list)
     auth: AuthConfig | None = None
     secrets: list[SecretConfig] = Field(default_factory=list)
@@ -664,6 +732,13 @@ class Config(BaseModel):
             if lab.id == lab_id:
                 return lab
         return LabConfig(id=lab_id)
+
+    def fetch_timeout_s(self, repo_url: str | None) -> float:
+        """How long a clone or fetch of this repo may take."""
+        for rc in self.repos:
+            if rc.url == repo_url:
+                return parse_duration(rc.fetch_timeout)
+        return parse_duration(RepoConfig(url="").fetch_timeout)
 
     def project_of(self, repo_url: str | None) -> str | None:
         """The project a run of this repo is, for lab rules; None for a local directory (the

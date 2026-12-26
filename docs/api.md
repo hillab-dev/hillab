@@ -18,7 +18,7 @@ Errors are JSON, `{"error": "..."}`, with the matching HTTP status. Over TCP:
 
 * A request body can be at most 1 MiB, or 5 MiB for `/hooks`. A larger body gets 413
   `too_large`. Artifact uploads through the station proxy are streamed instead, and a lease or
-  attempt may upload up to 8 GiB in all.
+  attempt may upload up to 8 GiB in all (`limits.upload_gb`).
 * `POST /runs` only accepts the daemon's configured repos. `plan_root` and `inventory` work only
   on the Unix socket.
 * `by` fields are replaced with the token's name.
@@ -43,7 +43,7 @@ Returns 200: a stream of server-sent events.
 
 ### `GET /me`
 
-Who the caller is and where it may act: for each action the dashboard offers (`submit`: cancel a run; `station.operate`: drain, undrain, requalify; `approve`: approve a fork's commit; `override`: publish a lab-blocked run as passed; `rerun`: repro a job; `sessions.manage`: see people and end their sessions; `access.manage`: manage everyone's access; `access.project`: manage a project's viewers and developers; `tokens.manage`: manage everyone's API tokens; `tokens.own`: make personal tokens; `audit.read`: read the audit log), whether it may anywhere, and the projects and labs it may in (null: all). The routes still decide: a person's override or repro has checks this can't summarise. `report`: whether it may open the whole static report at `/report` (it shows every project and lab). `version`: the coordinator's build (only for a caller with a credential; the public routes never say it).
+Who the caller is and where it may act: for each action the dashboard offers (`submit`: cancel a run; `station.operate`: drain, undrain, requalify; `approve`: approve a fork's commit; `override`: publish a lab-blocked run as passed; `rerun`: repro a job; `sessions.manage`: see people and end their sessions; `access.manage`: manage everyone's access; `access.project`: manage a project's viewers and developers; `tokens.manage`: manage everyone's API tokens; `tokens.own`: make personal tokens; `audit.read`: read the audit log), whether it may anywhere, and the projects and labs it may in (null: all). The routes still decide: a person's override or repro has checks this can't summarise. `report`: whether it may open the whole static report at `/report` (it shows every project and lab). `version`: the coordinator's build (only for a caller with a credential; the public routes never say it). `days`: how long invitations and personal tokens last here (`auth.invite_days` and so on).
 
 Scope: `read`.
 
@@ -733,7 +733,7 @@ Returns 200: list of object.
 
 ### `POST /access/invites`
 
-Make a link that gives one role to whoever accepts it first, within 7 days, even if the provider's allow-list wouldn't let them in. `url` is shown only in this answer. If the audit log can't record it, none is made (503). A maintainer may invite viewers and developers to their projects (403 for anything else); in other projects, someone the allow-list refuses who comes in that way doesn't count as "everyone who can log in".
+Make a link that gives one role to whoever accepts it first, within `auth.invite_days`, even if the provider's allow-list wouldn't let them in. `url` is shown only in this answer. If the audit log can't record it, none is made (503). A maintainer may invite viewers and developers to their projects (403 for anything else); in other projects, someone the allow-list refuses who comes in that way doesn't count as "everyone who can log in".
 
 Scope: `admin`.
 

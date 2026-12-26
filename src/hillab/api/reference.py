@@ -35,7 +35,7 @@ Errors are JSON, `{"error": "..."}`, with the matching HTTP status. Over TCP:
 
 * A request body can be at most 1 MiB, or 5 MiB for `/hooks`. A larger body gets 413
   `too_large`. Artifact uploads through the station proxy are streamed instead, and a lease or
-  attempt may upload up to 8 GiB in all.
+  attempt may upload up to 8 GiB in all (`limits.upload_gb`).
 * `POST /runs` only accepts the daemon's configured repos. `plan_root` and `inventory` work only
   on the Unix socket.
 * `by` fields are replaced with the token's name.

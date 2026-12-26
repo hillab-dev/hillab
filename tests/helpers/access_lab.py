@@ -29,7 +29,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from hillab.api.tokens import CreatedBy, TokenEntry, TokenRegistry
-from hillab.home import AllowConfig, ApiConfig, AuthConfig, Config, ProviderConfig
+from hillab.home import AllowConfig, ApiConfig, AuthConfig, Config, ProviderConfig, auth_days
 from hillab.integrations.dashboard.routes import router
 from hillab.policy import DELEGATED
 from hillab.principal import Principal
@@ -509,12 +509,13 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
     auth = AuthConfig(
         public_url="https://hil.example.com", admins=["github:alice"], providers=[provider]
     )
+    config = Config(api=ApiConfig(listen="127.0.0.1:8499"), auth=auth)
     api = FastAPI()
     api.state.lab = lab
     api.include_router(
         router(
             SimpleNamespace(
-                config=Config(api=ApiConfig(listen="127.0.0.1:8499"), auth=auth),
+                config=config,
                 home=SimpleNamespace(root=root),
             )
         )
@@ -607,6 +608,7 @@ def app(root: Path, scenario: str = "normal") -> FastAPI:
             "may": may,
             "report": False,
             "version": "0",
+            "days": auth_days(config),
         }
 
     @api.get("/stations")

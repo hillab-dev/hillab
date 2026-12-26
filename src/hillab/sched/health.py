@@ -253,7 +253,12 @@ class HealthKeeper:
         }
         try:
             subprocess.run(
-                cmd, shell=True, env=env, timeout=30, check=False, cwd=Path(self.home.root)
+                cmd,
+                shell=True,
+                env=env,
+                timeout=parse_duration(self.config.notify_timeout),
+                check=False,
+                cwd=Path(self.home.root),
             )
         except (OSError, subprocess.TimeoutExpired) as e:
             log.error("notify_command failed: %s", e)

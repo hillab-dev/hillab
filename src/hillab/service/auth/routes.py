@@ -23,6 +23,7 @@ from fastapi.routing import APIRoute
 
 from hillab import audit, policy
 from hillab.audit import AuditUnavailable, Subject
+from hillab.home import auth_days
 from hillab.principal import Principal, from_token
 from hillab.service.auth import invites, oidc, people
 from hillab.service.auth import sessions as sessions_mod
@@ -576,8 +577,8 @@ def router(daemon: Any, need: Callable[[str], Callable[..., Any]], *, tcp: bool)
             "invite:bad_invite",
             "This link no longer works",
             "<p>An invitation works once, for up to"
-            f" {invites.INVITE_DAYS} days. This one was used, was cancelled or has expired, or"
-            " part of the link is missing. A link also stops working when whoever made it may no"
+            f" {'1 day' if (n := auth_days(daemon.config)['invite']) == 1 else f'{n} days'}. This one was used, was cancelled or"
+            " has expired, or part of the link is missing. A link also stops working when whoever made it may no"
             " longer invite people.</p>"
             "<p>Ask the person who sent it for a new one. If you already used it,"
             " <a href='/auth/login'>log in</a>.</p>",

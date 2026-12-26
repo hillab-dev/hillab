@@ -20,7 +20,9 @@ const isMine = (at) => at.tab === "mine";
 const EXPIRES = [["30", "30 days"], ["90", "90 days"], ["365", "1 year"], ["other", "Another number of days"], ["never", "Never"]];
 const EXPIRY_FILTER = [["", "Any"], ["soon", "Within 14 days"], ["expired", "Expired"], ["never", "Never"]];
 const SOON_MS = 14 * 864e5;  // as the coordinator's own warning at start
-const MAX_DAYS = 3650, PERSONAL_MAX_DAYS = 365;
+const MAX_DAYS = 3650;
+// How long invitations and personal tokens last on this coordinator (its config.yaml)
+const lastDays = () => (auth.me && auth.me.days) || { invite: 7, personal_token: 90, personal_token_max: 365 };
 
 // ------------------------------------------------------------------ in words
 const onDay = (when) => new Date(when).toLocaleDateString("sv-SE");  // 2026-12-23, local
@@ -351,7 +353,7 @@ function newTokenView(d, at) {
     old ? h("p", {}, "This makes a new token that may do the same. The old one keeps " + (old.expired ? "its place in the list" : "working") + " until you revoke it. ", h("b", {}, old.last_used_at ? "It was last used " + ago(old.last_used_at) + "." : "It was never used."), old.expires_at ? null : " It never expires, but the new one does unless you choose otherwise.")
       : at.from ? h("p", {}, "The token to replace isn't in the list any more, so this form starts empty.") : null];
   if ((adminState().made || {})[at.tab]) return null;  // the one just made is above
-  const own = isMine(at), most = own ? PERSONAL_MAX_DAYS : MAX_DAYS;
+  const own = isMine(at), most = own ? lastDays().personal_token_max : MAX_DAYS;
   const name = h("input", { class: "input", id: "token-name", maxlength: 100, value: old ? nextName(old.name, all) : "", autocomplete: "off", autocapitalize: "off", spellcheck: "false", "data-draft": "", "aria-describedby": "token-name-hint" });
   const nameWrong = errorLine("token-name-error"), scopeWrong = errorLine("token-scope-error"), daysWrong = errorLine("token-days-error");
   name.addEventListener("input", () => nameWrong.say(null, name));
@@ -369,9 +371,9 @@ function newTokenView(d, at) {
   const effect = h("p", { class: "small", id: "token-effect", role: "status" });
   const limits = h("fieldset", { class: "choices" }, h("legend", {}, "Where may it do that?"), h("div", { class: "limits" }, parts.projects.part, parts.labs.part), effect);
 
-  const lasted = Math.min((old && lastedDays(old)) || 90, most), preset = EXPIRES.some(([v]) => v === String(lasted));
-  const expires = h("select", { class: "input", id: "token-expires", "data-draft": "", "aria-describedby": "token-until" }, EXPIRES.filter(([v]) => v !== "never" || !own).map(([v, text]) => h("option", { value: v, selected: v === (preset ? String(lasted) : "other") }, text)));
-  const days = h("input", { class: "input", id: "token-days", type: "number", min: 1, max: most, step: 1, value: preset ? "180" : String(lasted), inputmode: "numeric", "data-draft": "" });
+  const lasted = Math.min((old && lastedDays(old)) || (own ? lastDays().personal_token : 90), most), presets = EXPIRES.filter(([v]) => !own || v === "other" || Number(v) <= most), preset = presets.some(([v]) => v === String(lasted));
+  const expires = h("select", { class: "input", id: "token-expires", "data-draft": "", "aria-describedby": "token-until" }, presets.map(([v, text]) => h("option", { value: v, selected: v === (preset ? String(lasted) : "other") }, text)));
+  const days = h("input", { class: "input", id: "token-days", type: "number", min: 1, max: most, step: 1, value: preset ? String(Math.min(180, most)) : String(lasted), inputmode: "numeric", "data-draft": "" });
   const daysField = h("label", { class: "field" }, "Days", days), until = h("p", { class: "small", id: "token-until", role: "status" });
   const button = h("button", { class: "btn", type: "submit", id: "token-go" }, "Make token");
   const lasts = () => (expires.value === "never" ? null : Number(expires.value === "other" ? days.value : expires.value));

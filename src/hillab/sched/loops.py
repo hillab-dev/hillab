@@ -64,9 +64,9 @@ def run_one(dm: Daemon, run_id: str, body: dict[str, Any]) -> None:
     later = False
     try:
         if body.get("repo") and not body.get("plan_root"):
-            mirror = Mirror(dm.home.work / "repos", body["repo"]).fetch(
-                pull_requests=body.get("pr") is not None
-            )
+            mirror = Mirror(
+                dm.home.work / "repos", body["repo"], dm.config.fetch_timeout_s(body["repo"])
+            ).fetch(pull_requests=body.get("pr") is not None)
             # Resolved once, to a full SHA, before the trust decision: the checkout, the
             # request and the record all use this one, never a name that could move.
             sha = mirror.resolve(body.get("commit") or body.get("ref") or "HEAD")
@@ -188,7 +188,9 @@ def schedule_loop(dm: Daemon) -> None:
         now = datetime.now().astimezone()
         for repo in dm.config.repos:
             try:
-                mirror = Mirror(dm.home.work / "repos", repo.url)
+                mirror = Mirror(
+                    dm.home.work / "repos", repo.url, dm.config.fetch_timeout_s(repo.url)
+                )
                 if not mirror.path.exists():
                     mirror.fetch()
                 default = mirror.default_branch() or "main"

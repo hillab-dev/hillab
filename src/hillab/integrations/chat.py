@@ -22,7 +22,7 @@ from typing import Any, ClassVar, Protocol
 from urllib.parse import urlsplit
 
 from hillab.home import NOTIFIERS, NotifyConfig, resolve_secret
-from hillab.util.http import Http, call, urllib_http
+from hillab.util.http import Http, call, http_within
 from hillab.util.registry import Registry
 
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
@@ -153,4 +153,4 @@ def send(
             f"notify ({target.kind}): url is not set (or its environment variable is empty)"
         )
     notifier = notifiers.require(target.kind)()
-    notifier.send(target, url, text, http or urllib_http, event)
+    notifier.send(target, url, text, http or http_within(target.timeout), event)

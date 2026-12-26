@@ -230,7 +230,7 @@ def test_accepting_at_the_same_moment_gives_one_person_the_role(world):
 def test_an_invitation_that_ends_during_the_login_lets_nobody_in(world, clock, how):  # noqa: F811
     world.idp.user = BOB
     secret, b = invite(world), browser(world.d)
-    clock[0] += invites.INVITE_DAYS * 86400 - 60  # a minute left
+    clock[0] += world.d.config.auth.invite_days * 86400 - 60  # a minute left
     url = start(b, secret)
     left = 1
     if how == "cancelled":

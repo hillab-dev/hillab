@@ -12,6 +12,106 @@
       "title": "AdaptersConfig",
       "type": "object"
     },
+    "AgentConfig": {
+      "additionalProperties": false,
+      "description": "What ``hillab agent`` and ``hillab worker`` take as options: an option given wins. The\ntoken isn't here: it's read from ``HILLAB_AGENT_TOKEN``.",
+      "properties": {
+        "advertise": {
+          "anyOf": [
+            {
+              "pattern": "^https?://[^/]+",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Advertise"
+        },
+        "builds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Builds",
+          "type": "array"
+        },
+        "coordinator": {
+          "anyOf": [
+            {
+              "pattern": "^https?://[^/]+",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Coordinator"
+        },
+        "listen": {
+          "anyOf": [
+            {
+              "pattern": "^.*:\\d{1,5}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Listen"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "no_secrets": {
+          "default": false,
+          "title": "No Secrets",
+          "type": "boolean"
+        },
+        "runs": {
+          "items": {
+            "enum": [
+              "sims",
+              "tests"
+            ],
+            "type": "string"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "sandbox": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sandbox"
+        },
+        "untrusted_only": {
+          "default": false,
+          "title": "Untrusted Only",
+          "type": "boolean"
+        }
+      },
+      "title": "AgentConfig",
+      "type": "object"
+    },
     "AllowConfig": {
       "additionalProperties": false,
       "description": "Who may log in through a provider (decision 0016, section 3.1). At least one is needed.",
@@ -145,16 +245,36 @@
           "title": "Fresh",
           "type": "string"
         },
+        "invite_days": {
+          "default": 7,
+          "maximum": 365,
+          "minimum": 1,
+          "title": "Invite Days",
+          "type": "integer"
+        },
         "people_keep_days": {
           "default": 400,
           "minimum": 0,
           "title": "People Keep Days",
           "type": "integer"
         },
+        "personal_token_days": {
+          "default": 90,
+          "minimum": 1,
+          "title": "Personal Token Days",
+          "type": "integer"
+        },
         "personal_token_login_days": {
           "default": 30,
           "minimum": 1,
           "title": "Personal Token Login Days",
+          "type": "integer"
+        },
+        "personal_token_max_days": {
+          "default": 365,
+          "maximum": 3650,
+          "minimum": 1,
+          "title": "Personal Token Max Days",
           "type": "integer"
         },
         "providers": {
@@ -189,6 +309,12 @@
           },
           "title": "Accept Licenses",
           "type": "array"
+        },
+        "at_once": {
+          "default": 1,
+          "minimum": 1,
+          "title": "At Once",
+          "type": "integer"
         },
         "cpus": {
           "anyOf": [
@@ -256,6 +382,21 @@
           "minimum": 0,
           "title": "Min Free Gb",
           "type": "number"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timeout"
         }
       },
       "title": "EnvironmentsConfig",
@@ -265,10 +406,34 @@
       "additionalProperties": false,
       "description": "Where jobs run (decision 0015): on workers (``hillab worker``), or here.",
       "properties": {
+        "exit_grace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "30s",
+          "title": "Exit Grace"
+        },
         "local": {
           "default": true,
           "title": "Local",
           "type": "boolean"
+        },
+        "stop_grace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "20s",
+          "title": "Stop Grace"
         },
         "wait": {
           "default": "10m",
@@ -328,6 +493,18 @@
           "default": true,
           "title": "Statuses",
           "type": "boolean"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "15s",
+          "title": "Timeout"
         },
         "token": {
           "anyOf": [
@@ -414,6 +591,18 @@
           ],
           "default": null,
           "title": "Notify Command"
+        },
+        "notify_timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "30s",
+          "title": "Notify Timeout"
         },
         "quarantine_min_jobs": {
           "default": 4,
@@ -547,6 +736,26 @@
       "title": "LeasesConfig",
       "type": "object"
     },
+    "LimitsConfig": {
+      "additionalProperties": false,
+      "description": "How much the coordinator sends on for a run.",
+      "properties": {
+        "source_mb": {
+          "default": 200,
+          "exclusiveMinimum": 0,
+          "title": "Source Mb",
+          "type": "number"
+        },
+        "upload_gb": {
+          "default": 8,
+          "exclusiveMinimum": 0,
+          "title": "Upload Gb",
+          "type": "number"
+        }
+      },
+      "title": "LimitsConfig",
+      "type": "object"
+    },
     "MirrorConfig": {
       "additionalProperties": false,
       "description": "Records mirrored to object storage (decision 0017, section 2.9): S3-compatible, or a\nplug-in's backend.",
@@ -617,6 +826,12 @@
           "title": "Region",
           "type": "string"
         },
+        "retries": {
+          "default": 4,
+          "minimum": 0,
+          "title": "Retries",
+          "type": "integer"
+        },
         "secret_key": {
           "anyOf": [
             {
@@ -628,6 +843,18 @@
           ],
           "default": null,
           "title": "Secret Key"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "60s",
+          "title": "Timeout"
         },
         "url": {
           "pattern": "^[a-z][a-z0-9+.-]*://[^/]+",
@@ -680,6 +907,18 @@
           "additionalProperties": true,
           "title": "Options",
           "type": "object"
+        },
+        "timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "15s",
+          "title": "Timeout"
         },
         "token": {
           "anyOf": [
@@ -859,6 +1098,18 @@
     "RepoConfig": {
       "additionalProperties": false,
       "properties": {
+        "fetch_timeout": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "default": "5m",
+          "title": "Fetch Timeout"
+        },
         "forge": {
           "anyOf": [
             {
@@ -1395,6 +1646,9 @@
     "adapters": {
       "$ref": "#/$defs/AdaptersConfig"
     },
+    "agent": {
+      "$ref": "#/$defs/AgentConfig"
+    },
     "api": {
       "$ref": "#/$defs/ApiConfig"
     },
@@ -1460,6 +1714,15 @@
     },
     "leases": {
       "$ref": "#/$defs/LeasesConfig"
+    },
+    "limits": {
+      "$ref": "#/$defs/LimitsConfig"
+    },
+    "max_runs": {
+      "default": 4,
+      "minimum": 1,
+      "title": "Max Runs",
+      "type": "integer"
     },
     "notify": {
       "items": {

@@ -64,8 +64,9 @@ def ls_remote(url: str, pull_requests: bool = False) -> dict[str, str]:
 
 
 class Mirror:
-    def __init__(self, repos_dir: Path, url: str):
+    def __init__(self, repos_dir: Path, url: str, fetch_timeout_s: float = 300):
         self.url = url
+        self.fetch_timeout_s = fetch_timeout_s
         self.path = repos_dir / f"{slug(url)}.git"
 
     @contextlib.contextmanager
@@ -85,12 +86,19 @@ class Mirror:
                 # moved into place once it's whole: a clone cut short is started again
                 part = self.path.with_suffix(".part")
                 shutil.rmtree(part, ignore_errors=True)
-                _git(["clone", "--mirror", "--quiet", self.url, str(part)])
+                _git(
+                    ["clone", "--mirror", "--quiet", self.url, str(part)],
+                    timeout=self.fetch_timeout_s,
+                )
                 part.rename(self.path)
             refspecs = ["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]
             if pull_requests:
                 refspecs += [f"+{p}:{p}" for p in PR_REF_PATTERNS]
-            _git(["fetch", "--prune", "--quiet", "origin", *refspecs], cwd=self.path)
+            _git(
+                ["fetch", "--prune", "--quiet", "origin", *refspecs],
+                cwd=self.path,
+                timeout=self.fetch_timeout_s,
+            )
         return self
 
     def resolve(self, ref: str) -> str:

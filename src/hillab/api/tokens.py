@@ -55,7 +55,6 @@ SCOPES = ("read", "submit", "lab", "agent", "admin")
 PREFIX = "hlt_"  # recognizable in logs and secret scanners
 USED_EVERY_S = 60.0  # last_used_at is written at most this often for each token
 MAX_DAYS = 3650
-PERSONAL_DAYS = 90  # how long a personal token lasts unless its maker says
 PERSONAL_MAX_DAYS = 365
 MAX_PERSONAL = 50  # each person's: every request reads the file
 EXPIRES_SOON = timedelta(days=14)  # when token_warnings starts to say so
@@ -162,6 +161,7 @@ class TokenRegistry:
         expires_in: timedelta | None = None,
         by: Principal | None = None,
         personal: bool = False,
+        personal_max_days: int = PERSONAL_MAX_DAYS,
         record: Callable[[TokenEntry], None] | None = None,
     ) -> tuple[TokenEntry, str]:
         """A new token and its secret. ``by``: who asks; for a token, ``policy.check_new_token``
@@ -174,7 +174,7 @@ class TokenRegistry:
         if "admin" in scopes and (labs is not None or projects is not None):
             raise ValueError("an admin token can't be restricted to labs or projects")
         if personal:
-            _check_personal(scopes, expires_in, by)
+            _check_personal(scopes, expires_in, by, personal_max_days)
         if expires_in is not None and not timedelta(0) < expires_in <= timedelta(days=MAX_DAYS):
             raise ValueError(f"a token must expire within {MAX_DAYS} days, or never")
         secret = PREFIX + secrets.token_urlsafe(32)
@@ -319,7 +319,9 @@ def _drop(data: TokenFile, gone: list[TokenEntry]) -> None:
     data.tokens = [t for t in data.tokens if t.id not in ids]
 
 
-def _check_personal(scopes: list[str], expires_in: timedelta | None, by: Principal | None) -> None:
+def _check_personal(
+    scopes: list[str], expires_in: timedelta | None, by: Principal | None, max_days: int
+) -> None:
     from hillab.policy import PERSONAL_SCOPES
 
     if by is None or by.kind != "person" or by.token is not None:
@@ -329,8 +331,8 @@ def _check_personal(scopes: list[str], expires_in: timedelta | None, by: Princip
             f"a personal token can't have scope {more[0]!r}, only "
             f"{', '.join(s for s in SCOPES if s in PERSONAL_SCOPES)}"
         )
-    if expires_in is None or expires_in > timedelta(days=PERSONAL_MAX_DAYS):
-        raise ValueError(f"a personal token must expire within {PERSONAL_MAX_DAYS} days")
+    if expires_in is None or expires_in > timedelta(days=max_days):
+        raise ValueError(f"a personal token must expire within {max_days} days")
 
 
 def _used_lately(entry: TokenEntry) -> bool:

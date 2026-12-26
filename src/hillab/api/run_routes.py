@@ -20,6 +20,7 @@ from hillab.api.models import (
     SubmitRequest,
     SubmitResponse,
 )
+from hillab.home import auth_days
 from hillab.policy import restricted
 from hillab.principal import Principal
 from hillab.records.models import RunRecord, TestRecord
@@ -120,7 +121,8 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         may in (null: all). The routes still decide: a person's override or repro has checks
         this can't summarise. ``report``: whether it may open the whole static report at
         ``/report`` (it shows every project and lab). ``version``: the coordinator's build
-        (only for a caller with a credential; the public routes never say it)."""
+        (only for a caller with a credential; the public routes never say it). ``days``: how
+        long invitations and personal tokens last here (``auth.invite_days`` and so on)."""
         labs = sorted(
             {daemon.station_lab(s) or "" for s in (daemon.stations.info if daemon.stations else {})}
             - {""}
@@ -153,6 +155,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             "may": may,
             "report": policy.reads_everything(token),
             "version": __version__,
+            "days": auth_days(daemon.config),
         }
 
     @r.get("/runs")

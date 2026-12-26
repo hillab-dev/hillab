@@ -53,8 +53,8 @@ def router(daemon: Any, need: Callable[..., Callable[..., Any]], *, tcp: bool) -
 
     @r.post("/access/invites", status_code=201)
     def invites_create(body: InviteIn, who: Principal = creating) -> dict[str, Any]:
-        """Make a link that gives one role to whoever accepts it first, within 7 days, even if
-        the provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.
+        """Make a link that gives one role to whoever accepts it first, within
+        ``auth.invite_days``, even if the provider's allow-list wouldn't let them in. ``url`` is shown only in this answer.
         If the audit log can't record it, none is made (503). A maintainer may invite viewers and
         developers to their projects (403 for anything else); in other projects, someone the
         allow-list refuses who comes in that way doesn't count as "everyone who can log in"."""

@@ -214,8 +214,9 @@ don't know. On **Invitations**, choose the project or lab and the role, and add 
 remember who it's for. You can also start from the People tab or from a project's or lab's page.
 
 The page shows the link once. Copy it and send it yourself: HIL Lab sends no email. Whoever accepts
-it first gets the role, so send it to one person, privately. It works once, for 7 days, and lets
-them log in even if the allow-list wouldn't. No invitation gives the admin role.
+it first gets the role, so send it to one person, privately. It works once, for 7 days
+unless `auth.invite_days` says otherwise, and lets them log in even if the allow-list wouldn't. No
+invitation gives the admin role.
 
 The list shows the open invitations, and says when a link no longer works and why. **Cancel** stops
 a link at once. [Restoring a backup](storage.md#check-who-has-access) drops the open ones too.
@@ -261,7 +262,8 @@ have.
 A personal token does what you may do at the time, within what you choose for it: seeing runs and
 stations, starting and cancelling runs, or operating stations, in all your projects and labs or only
 some. It never does what needs a recent login, such as approving a commit or changing who has a
-role. It lasts 90 days unless you choose otherwise, and a year at most.
+role. It lasts 90 days unless you choose otherwise, and a year at most, unless the coordinator's
+[`auth` settings](config-format.md#auth) differ.
 [Personal tokens](identity.md#personal-tokens) has the details, including when one stops working.
 
 For CI, ask an admin for a token of its own, which doesn't depend on you.

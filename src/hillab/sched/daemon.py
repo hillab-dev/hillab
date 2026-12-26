@@ -50,13 +50,13 @@ class Daemon:
         config: Config,
         inventory: Inventory | None,
         *,
-        max_runs: int = 4,
+        max_runs: int | None = None,
         poll: bool = True,
     ):
         self.home = home.ensure()
         self.config = config
         self.inventory = inventory
-        self.max_runs = max_runs
+        self.max_runs = config.max_runs if max_runs is None else max_runs
         self.poll_enabled = poll
         self.index: Index | None = None
         self._state: SchedState | None = None
@@ -88,7 +88,7 @@ class Daemon:
 
         # each interactive lease's grant on the station proxy (decision 0022): its holder drives
         # the station from any machine, through /leases/{lease}/stations/{station}
-        self.lease_grants = Grants("lease")
+        self.lease_grants = Grants("lease", config.limits.upload_gb)
         self.lease_sweep_s = 5.0
         self._threads: list[threading.Thread] = []
         # Remote agents (M5): their stations live in <home>/agents/*.yaml inventory files.

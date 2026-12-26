@@ -228,6 +228,7 @@ class Builder:
     envs_dir: Path
     toolchains: Path
     min_free_gb: float = 20.0
+    step_timeout: float | None = None  # `environments.timeout`; None: each step's own
     progress: Progress = lambda msg: None
     prune: Callable[[float], Any] | None = None  # frees space: called with the GB needed
     # False for an untrusted run (decision 0015): it uses environments already here, and
@@ -269,6 +270,7 @@ class Builder:
         system: str = "zephyr",
     ) -> None:
         self._may()
+        timeout = self.step_timeout or timeout
         log.parent.mkdir(parents=True, exist_ok=True)
         if self.inside:
             assert self.sandboxed is not None

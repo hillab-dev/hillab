@@ -9,9 +9,11 @@ import json
 import urllib.error
 import urllib.request
 from collections.abc import Callable
+from functools import partial
 from typing import Any
 
 from hillab import __version__
+from hillab.util.timefmt import parse_duration
 
 # (method, url, headers, json body or None) -> (status, parsed body or None)
 Http = Callable[[str, str, dict[str, str], Any], tuple[int, Any]]
@@ -28,17 +30,24 @@ class HttpError(Exception):
         super().__init__(f"HTTP {status} from {url.split('?')[0]}: {str(detail)[:200]}")
 
 
-def urllib_http(method: str, url: str, headers: dict[str, str], body: Any) -> tuple[int, Any]:
+def urllib_http(
+    method: str, url: str, headers: dict[str, str], body: Any, timeout: float = TIMEOUT_S
+) -> tuple[int, Any]:
     data = None if body is None else json.dumps(body).encode()
     h = {"User-Agent": f"hillab/{__version__}", "Accept": "application/json", **headers}
     if data is not None:
         h["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=h, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, _parse(resp.read())
     except urllib.error.HTTPError as e:
         return e.code, _parse(e.read())
+
+
+def http_within(timeout: str | int) -> Http:
+    """``urllib_http`` with a limit from the config."""
+    return partial(urllib_http, timeout=parse_duration(timeout))
 
 
 def _parse(raw: bytes) -> Any:
