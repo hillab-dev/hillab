@@ -115,12 +115,16 @@ def test_a_long_attempt_on_a_worker_keeps_its_lease(
     from hillab.sched.state import SchedState
 
     monkeypatch.setattr(job_attempts, "LEASE_BEAT_S", 0.1, raising=False)
+    # well over a slow CI runner's stalls, which delay the heartbeats too
+    timeout_s = 5.0
     revoke = SchedState.revoke_stale_leases
-    monkeypatch.setattr(SchedState, "revoke_stale_leases", lambda self: revoke(self, timeout_s=1.0))
+    monkeypatch.setattr(
+        SchedState, "revoke_stale_leases", lambda self: revoke(self, timeout_s=timeout_s)
+    )
     remote, held = job_attempts.on_worker, []
 
     def slow(eng, p, js, worker, spec, n, leased, *args):
-        time.sleep(2.0)
+        time.sleep(timeout_s + 1)
         if leased:
             held.append([x["station_id"] for x in eng.state.active_leases()])
         return remote(eng, p, js, worker, spec, n, leased, *args)
