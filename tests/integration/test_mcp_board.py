@@ -210,6 +210,18 @@ def test_flash_what_a_job_built(coordinator, home, project):  # noqa: F811
         _, err = await call("flash_station", station="nrf-a", job_id=job)
         assert "NRF_APPROTECT_LOCK" in err
         config.unlink()
+        # a worker's build: only the artifact has its .config
+        store = ArtifactBlobs(home.artifacts)
+        real = store.manifest(got["artifact"])
+        locking = home.root / "locking.config"
+        locking.write_text("CONFIG_SECURE_BOOT=y\n")
+        changed = {**real["files"], "app/zephyr/.config": store.put_file(locking)}
+        manifest = store.path(got["artifact"])
+        manifest.chmod(0o644)
+        manifest.write_text(json.dumps({**real, "files": changed}))
+        _, err = await call("flash_station", station="nrf-a", job_id=job)
+        assert "CONFIG_SECURE_BOOT=y (app/zephyr/.config)" in err
+        manifest.write_text(json.dumps(real))
 
         tree = ResultsTree(home.results)
         record = tree.read_run(rid)

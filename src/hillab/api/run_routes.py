@@ -369,7 +369,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
         has been removed."""
         from hillab.build.artifacts import ArtifactBlobs
         from hillab.build.runner import retained_build_dir
-        from hillab.station.guard import locking_kconfig
+        from hillab.station.guard import kconfig_locks, locking_kconfig
 
         run, artifact, files = built(token, job_id)
         store = ArtifactBlobs(daemon.home.artifacts)
@@ -378,6 +378,11 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
                 {"name": n, "sha256": h, "size": store.path(h).stat().st_size}
                 for n, h in files.items()
             ]
+            locks = locking_kconfig(retained_build_dir(daemon.home.work, artifact))
+            for n, h in files.items():  # a worker's build has no directory here
+                if f"/{n}".endswith("/zephyr/.config"):
+                    text = store.path(h).read_text(encoding="utf-8", errors="replace")
+                    locks += kconfig_locks(text, n)
         except FileNotFoundError:
             raise HTTPException(410, f"job {job_id}'s artifact isn't here any more") from None
         return {
@@ -385,7 +390,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
             "commit": run.get("commit"),
             "trust": run.get("trust") or "trusted",
             "files": listed,
-            "locks": locking_kconfig(retained_build_dir(daemon.home.work, artifact)),
+            "locks": sorted(set(locks)),
         }
 
     @r.get("/jobs/{job_id}/artifact/{name:path}")
