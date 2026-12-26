@@ -20,7 +20,7 @@ name: hillab
 
 services:
   hillab:
-    image: ghcr.io/hillab-dev/hillab:latest  # better: a version, such as :0.22
+    image: ghcr.io/hillab-dev/hillab:latest  # better: a version, such as :0.23
     restart: unless-stopped
     depends_on:
       postgres:

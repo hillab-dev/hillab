@@ -2,7 +2,7 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.23.0 (old build artifacts are removed, and time limits are settings)
 
 When you upgrade a coordinator, worker or agent:
 
