@@ -177,6 +177,29 @@
         "title": "ApproveRequest",
         "type": "object"
       },
+      "ArtifactFile": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "sha256",
+          "size"
+        ],
+        "title": "ArtifactFile",
+        "type": "object"
+      },
       "AuditPage": {
         "properties": {
           "events": {
@@ -3291,6 +3314,54 @@
           "role"
         ],
         "title": "InviteIn",
+        "type": "object"
+      },
+      "JobArtifact": {
+        "properties": {
+          "artifact": {
+            "title": "Artifact",
+            "type": "string"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/ArtifactFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "locks": {
+            "description": "Settings of the build that would lock the board or burn its fuses",
+            "items": {
+              "type": "string"
+            },
+            "title": "Locks",
+            "type": "array"
+          },
+          "trust": {
+            "description": "trusted, or approved (an approved commit from a fork)",
+            "title": "Trust",
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact",
+          "commit",
+          "trust",
+          "files",
+          "locks"
+        ],
+        "title": "JobArtifact",
         "type": "object"
       },
       "JobSummary": {
@@ -7407,6 +7478,97 @@
         "summary": "Job",
         "x-hillab-action": "read",
         "x-hillab-scope": "read"
+      }
+    },
+    "/jobs/{job_id}/artifact": {
+      "get": {
+        "description": "The firmware a job built, or a test job ran: its files, for flashing them on a leased\nstation. 409 for an untrusted run's, until its commit is approved; 410 once the artifact\nhas been removed.",
+        "operationId": "job_artifact_jobs__job_id__artifact_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobArtifact"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Job Artifact",
+        "x-hillab-action": "lease",
+        "x-hillab-scope": "lab"
+      }
+    },
+    "/jobs/{job_id}/artifact/{name}": {
+      "get": {
+        "description": "One file of the firmware a job built or ran.",
+        "operationId": "job_artifact_file_jobs__job_id__artifact__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Job Artifact File",
+        "x-hillab-action": "lease",
+        "x-hillab-scope": "lab"
       }
     },
     "/jobs/{job_id}/attachments": {

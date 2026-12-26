@@ -384,16 +384,14 @@ def test_forward_settings_are_checked():
 
 
 def test_lab_flash_sends_a_disk_images_block_map(tmp_path):
-    from hillab.cli.lab_drive import _image
-
     disk = tmp_path / "core-image.wic.zst"
     disk.write_bytes(b"x")
-    assert sorted(_image(disk).files) == ["core-image.wic.zst"]
+    assert sorted(FlashImage.from_file(disk).files) == ["core-image.wic.zst"]
     (tmp_path / "core-image.wic.bmap").write_text("<bmap/>")
-    assert sorted(_image(disk).files) == ["core-image.wic.bmap", "core-image.wic.zst"]
+    assert sorted(FlashImage.from_file(disk).files) == ["core-image.wic.bmap", "core-image.wic.zst"]
     hexfile = tmp_path / "zephyr.hex"
     hexfile.write_text(":00000001FF\n")
-    assert sorted(_image(hexfile).files) == ["zephyr.hex"]
+    assert sorted(FlashImage.from_file(hexfile).files) == ["zephyr.hex"]
 
 
 # ------------------------------------------------------------------ from the M3 review

@@ -31,6 +31,7 @@ def start(
     ``via_proxy``: the holder drives it only through the station proxy, from any machine
     (decision 0022): the canary runs at the end only if the lease flashed, and the lease ends
     after ``leases.idle`` unused."""
+    from hillab.principal import local
     from hillab.sched.operator import give_back, take
 
     assert dm.stations is not None and dm.inventory is not None
@@ -50,9 +51,9 @@ def start(
     grant = dm.lease_grants.get(lid)
     if grant is not None:
         grant.via_proxy = via_proxy
+        grant.actor = principal or local(by)
     log.info("station %s leased to %s for %.0fs (lease %s)", taken.sid, by, seconds, lid)
     from hillab import audit
-    from hillab.principal import local
 
     audit.emit(
         "lease.granted",

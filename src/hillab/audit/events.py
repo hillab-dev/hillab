@@ -40,6 +40,7 @@ KINDS: dict[str, Class] = {
     "home.restored": "required",  # decision 0017, section 3.8
     "lease.granted": "best_effort",
     "lease.released": "best_effort",
+    "lease.used": "best_effort",
     "run.submitted": "best_effort",
     "run.untrusted_refused": "best_effort",
     "station.added": "best_effort",

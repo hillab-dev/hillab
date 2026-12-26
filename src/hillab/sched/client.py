@@ -174,6 +174,35 @@ class DaemonClient:
         finally:
             conn.close()
 
+    def download(self, path: str, dest: Path, sha256: str, timeout: float = 60) -> None:
+        """A raw GET into the file ``dest``, checked against its digest."""
+        import hashlib
+
+        conn = self._connection(timeout)
+        try:
+            headers = {"Authorization": f"Bearer {self.token}"} if self.token else {}
+            if self.url is not None:
+                path = self.url.path.rstrip("/") + path
+            conn.request("GET", path, headers=headers)
+            resp = conn.getresponse()
+            _no_redirect(resp)
+            if resp.status >= 400:
+                try:
+                    msg = json.loads(resp.read()).get("error")
+                except ValueError:
+                    msg = None
+                raise DaemonError(msg or f"HTTP {resp.status}")
+            h = hashlib.sha256()
+            with dest.open("wb") as f:
+                while chunk := resp.read(1 << 20):
+                    h.update(chunk)
+                    f.write(chunk)
+        finally:
+            conn.close()
+        if h.hexdigest() != sha256.removeprefix("sha256:"):
+            dest.unlink(missing_ok=True)
+            raise DaemonError(f"{dest.name} arrived incomplete or changed: try again")
+
     def get(self, path: str, timeout: float = 60) -> Any:
         return self._request("GET", path, timeout=timeout)
 

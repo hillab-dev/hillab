@@ -297,7 +297,15 @@ class FlashImage:
 
     @classmethod
     def from_file(cls, path: Path) -> FlashImage:
-        return cls(artifact=None, files={path.name: path})
+        """The image with its sidecars: a disk image's ``.bmap`` (``x.wic.zst`` ->
+        ``x.wic.bmap``), which the recovery driver uses to write only mapped blocks and check
+        them."""
+        files = {path.name: path}
+        if ".wic" in path.name:
+            bmap = path.with_name(path.name[: path.name.index(".wic") + 4] + ".bmap")
+            if bmap.is_file() and bmap != path:
+                files[bmap.name] = bmap
+        return cls(artifact=None, files=files)
 
 
 @runtime_checkable

@@ -14,6 +14,7 @@ from hillab.api import visibility
 from hillab.api.access import Access
 from hillab.api.models import (
     ApproveRequest,
+    JobArtifact,
     OverrideRequest,
     ReproRequest,
     RunEvents,
@@ -47,6 +48,7 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
     read = acc.read
     submit_scope = acc.submit_scope
     rerun_scope = acc.rerun_scope
+    lease_scope = acc.lease_scope
     approve_scope = acc.approve_scope
     override_scope = acc.override_scope
     cancel_scope = Depends(acc.need("submit", refused="run.cancelled"))
@@ -336,6 +338,72 @@ def router(daemon: Daemon, acc: Access, *, tcp: bool) -> APIRouter:
                 "X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "sandbox; default-src 'none'",
             },
+        )
+
+    def built(token: Principal, job_id: str) -> tuple[dict[str, Any], str, dict[str, str]]:
+        """The job's run, and the artifact it built or ran, for flashing it by hand."""
+        from hillab.build.artifacts import ArtifactBlobs, ArtifactGone
+
+        row = job_row(job_id)
+        check_job(token, row)
+        run = run_json(row["run_id"])
+        if run.get("trust") == "untrusted":  # as its hardware jobs, which wait for that too
+            raise HTTPException(
+                409,
+                f"run {row['run_id']} is untrusted: approve {str(run.get('commit'))[:10]} first "
+                "(`hil approve`), then use the approved run's job",
+            )
+        d, _ = attempt_dir(row, None)
+        artifact = json.loads((d / "record.json").read_text(encoding="utf-8")).get("artifact")
+        if not artifact:
+            raise HTTPException(404, f"job {job_id} has no build artifact")
+        try:
+            return run, artifact, ArtifactBlobs(daemon.home.artifacts).manifest(artifact)["files"]
+        except ArtifactGone as e:
+            raise HTTPException(410, str(e)) from e
+
+    @r.get("/jobs/{job_id}/artifact", response_model=JobArtifact)
+    def job_artifact(job_id: str, token: Principal = lease_scope) -> dict[str, Any]:
+        """The firmware a job built, or a test job ran: its files, for flashing them on a leased
+        station. 409 for an untrusted run's, until its commit is approved; 410 once the artifact
+        has been removed."""
+        from hillab.build.artifacts import ArtifactBlobs
+        from hillab.build.runner import retained_build_dir
+        from hillab.station.guard import locking_kconfig
+
+        run, artifact, files = built(token, job_id)
+        store = ArtifactBlobs(daemon.home.artifacts)
+        try:
+            listed = [
+                {"name": n, "sha256": h, "size": store.path(h).stat().st_size}
+                for n, h in files.items()
+            ]
+        except FileNotFoundError:
+            raise HTTPException(410, f"job {job_id}'s artifact isn't here any more") from None
+        return {
+            "artifact": artifact,
+            "commit": run.get("commit"),
+            "trust": run.get("trust") or "trusted",
+            "files": listed,
+            "locks": locking_kconfig(retained_build_dir(daemon.home.work, artifact)),
+        }
+
+    @r.get("/jobs/{job_id}/artifact/{name:path}")
+    def job_artifact_file(job_id: str, name: str, token: Principal = lease_scope) -> FileResponse:
+        """One file of the firmware a job built or ran."""
+        from hillab.build.artifacts import ArtifactBlobs, use
+
+        _, _, files = built(token, job_id)
+        if name not in files:
+            raise HTTPException(404, "no such file in the artifact")
+        path = ArtifactBlobs(daemon.home.artifacts).path(files[name])
+        if not use(path):
+            raise HTTPException(410, f"job {job_id}'s artifact isn't here any more")
+        return FileResponse(
+            path,
+            media_type="application/octet-stream",
+            filename=name.rsplit("/", 1)[-1],
+            headers={"X-Content-Type-Options": "nosniff"},
         )
 
     # -------------------------------------------------------------- writes

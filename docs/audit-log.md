@@ -108,4 +108,8 @@ Other pages describe the events of their own area:
 - Secrets set, removed, delivered and redacted: [secrets](secrets.md#the-audit-log).
 - Agent names adopted and disowned:
   [agent names and their tokens](remote-agent.md#agent-names-and-their-tokens).
+- What the holder of a lease did to the board, through an agent: `lease.used`, with the `action`
+  (`flash`, `erase`, `reset`, `power on`, `power off`, `power cycle`, `console` or `forward`), the
+  device's `role`, and for a flash its files' names and digests. What was typed on the console
+  isn't recorded.
 - What the log protects against, and the config digest: [security](security.md#the-audit-log).
