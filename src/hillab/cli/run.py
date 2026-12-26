@@ -162,6 +162,7 @@ def run(
                 record = engine.execute(prepared)
             finally:
                 signal.signal(signal.SIGINT, old)
+        clean_up_artifacts(h, config)
     finally:
         writer.release()
     if json_out:
@@ -169,6 +170,23 @@ def run(
     else:
         typer.echo(f"results: {h.results / 'runs' / record.run_id}")
     raise typer.Exit(_exit_code(record.outcome))
+
+
+def clean_up_artifacts(h: Home, config: Any) -> None:
+    """At most once a day, where no daemon does it. Never in the way of the run's result."""
+    from hillab.build import retention
+
+    try:
+        done = retention.clean(h, config.artifacts, daily=True)
+    except Exception as e:
+        typer.echo(f"warning: can't clean up old artifacts: {e}", err=True)
+        return
+    if done is not None and done.removals:
+        typer.echo(
+            f"removed {len(done.removals)} old build artifacts, {retention.gb(done.freed)} "
+            "(artifacts: in config.yaml)",
+            err=True,
+        )
 
 
 def _exit_code(outcome: str | None) -> int:

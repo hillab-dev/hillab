@@ -22,12 +22,49 @@ cache or can be derived.
 | the inventory, if `inventory:` points outside the home | Stations | |
 
 `artifacts/`, `work/`, `envs/`, `toolchains/` and `report/` are caches. The daemon keeps the
-last `build_cache_size` build directories. Results are kept until you remove them: delete a run's
-directory, then [rebuild the index](#rebuilding-the-index).
+last `build_cache_size` build directories, and removes [old build artifacts](#old-build-artifacts).
+Results are kept until you remove them: delete a run's directory, then
+[rebuild the index](#rebuilding-the-index).
+
+## Old build artifacts {#old-build-artifacts}
+
+The files your builds produce (images, ELF files) are what grows fastest. Once a day, HIL Lab removes
+a build's artifacts when they:
+
+- haven't been used for 30 days, or
+- are the least recently used, and all artifacts together take more than 20 GB.
+
+Change either limit in `config.yaml`; `0` turns it off:
+
+```yaml
+artifacts: { keep_days: 30, max_gb: 20 }
+```
+
+Some artifacts stay whatever the limits, so the total can be over `max_gb` for a while:
+
+- those used in the last day
+- those of a run that hasn't finished
+- those of a release, which is a run of a tag
+- those of a run you chose to keep
+
+Records, logs and reports are never removed. HIL Lab doesn't need a finished run's artifacts:
+`hil repro` (`hil` is an alias for `hillab`) builds the job's commit again.
+
+```sh
+hil artifacts status              # the size, the limits and the runs you kept
+hil artifacts prune --dry-run     # what would be removed now
+hil artifacts prune --max-gb 5    # remove now, with another limit
+hil artifacts keep r_01JF...      # keep this run's; --undo lets them go again
+```
+
+Run these on the machine whose artifacts they are. Coordinators, workers and agents each clean up
+their own by their own `config.yaml`, at start and then daily. That includes the images and sources
+the coordinator sent them. On a bench host with a small disk, such as a Raspberry Pi, set a lower
+`max_gb`. Without a daemon, `hil run` does it, at most once a day.
 
 ## Backups {#backups}
 
-Take one with `hil backup` (`hil` is an alias for `hillab`):
+Take one with `hil backup`:
 
 ```sh
 hil backup                            # hillab-backup-<host>-<time>.tgz here

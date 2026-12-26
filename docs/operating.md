@@ -337,7 +337,7 @@ command takes `--home`.
 | `results/stations/<station>/history.jsonl` | Each station's event history |
 | `index.db` | SQLite index of `results/` and `audit/`, or PostgreSQL ([PostgreSQL](storage.md#postgresql)). It can always be rebuilt. |
 | `results/.store-id` | The results tree's id. The index records it and refuses another tree's. |
-| `artifacts/` | Build artifacts, by content hash |
+| `artifacts/` | Build artifacts, by content hash. [Old ones are removed](storage.md#old-build-artifacts) |
 | `work/` | Build directories (the last `build_cache_size` are kept), plus lease and attempt scratch space |
 | `envs/` | Environments HIL Lab built (`zephyr/`, `esp-idf/`), adopted ones (`adopted.json`), locks, and `git/`. `git/` holds bare repositories by project name; built Zephyr workspaces clone from them with hardlinked objects, and they're pruned along with the workspaces. |
 | `toolchains/` | Zephyr SDKs by version and ESP-IDF tools (`espressif/`) |

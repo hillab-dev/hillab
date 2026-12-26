@@ -244,6 +244,7 @@ def _serve(
         jobs.recover()  # before it takes a job: a killed worker's unredacted leftovers go
     a = Agent(inv, h.root / "agent", h.locks, name=agent_name, key=_key(h), jobs=jobs)
     a.start_expiry()
+    a.start_clean_up(h, h.config().artifacts)
     token = os.environ.get("HILLAB_AGENT_TOKEN")
     if coordinator:
         if not token:

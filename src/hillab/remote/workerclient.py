@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from hillab.build.artifacts import ArtifactBlobs
+from hillab.build.artifacts import ArtifactBlobs, use
 from hillab.remote.client import AgentClient
 from hillab.remote.protocol import AgentUnreachable
 from hillab.station.inventory import AgentRef
@@ -120,12 +120,12 @@ def fetch_attachments(agent: WorkerClient, jid: str, dest: Path) -> list[str]:
 def fetch_artifact(agent: WorkerClient, artifact: str, store: ArtifactBlobs) -> None:
     """The build's manifest and every file it names, into ``store`` (verified by hash)."""
     manifest_digest = artifact.removeprefix("sha256:")
-    if not store.path(manifest_digest).exists():
+    if not use(store.path(manifest_digest)):
         _fetch_file(agent, manifest_digest, store)
     manifest = json.loads(store.path(manifest_digest).read_text(encoding="utf-8"))
     for digest in manifest.get("files", {}).values():
         h = str(digest).removeprefix("sha256:")
-        if not store.path(h).exists():
+        if not use(store.path(h)):
             _fetch_file(agent, h, store)
 
 

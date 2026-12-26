@@ -13,7 +13,37 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from hillab.util.fs import atomic_write_bytes, sha256_file
+from hillab.util.fs import atomic_write_bytes, file_lock, sha256_file
+
+
+class ArtifactGone(FileNotFoundError):
+    """A build's artifacts aren't in the store (any more)."""
+
+
+def use_lock(path: Path) -> Path:
+    """What marking a stored file as used and removing it both hold, so that a file found here
+    isn't removed the moment after: ``<store>/<aa>/<digest>``'s is in ``<store>``."""
+    return path.parents[1] / ".use.lock"
+
+
+def use(path: Path) -> bool:
+    """Whether a stored file is there. If so it counts as used now, which is what keeps it
+    (``retention``)."""
+    if not path.exists():
+        return False
+    try:
+        with file_lock(use_lock(path)):
+            try:
+                os.utime(path)
+            except PermissionError:  # Windows: stored files are read-only
+                path.chmod(0o644)
+                os.utime(path)
+                path.chmod(0o444)
+    except FileNotFoundError:
+        return False
+    except OSError:  # another user's store: there, but not ours to mark
+        return path.exists()
+    return True
 
 
 class ArtifactBlobs:
@@ -24,10 +54,12 @@ class ArtifactBlobs:
         h = digest.removeprefix("sha256:")
         return self.root / "sha256" / h[:2] / h
 
-    def put_file(self, src: Path) -> str:
+    def put_file(self, src: Path, *, link: bool = False) -> str:
+        """Store a copy of ``src``; with ``link``, a hard link to it if the disk allows (for a
+        ``src`` that nobody changes)."""
         h = sha256_file(src)
         dst = self.path(h)
-        if not dst.exists():
+        if not use(dst):
             dst.parent.mkdir(parents=True, exist_ok=True)
             # a temporary name of its own: two writers of one file (a worker's concurrent
             # attempts importing the same build) must not share one
@@ -35,7 +67,14 @@ class ArtifactBlobs:
             os.close(fd)
             tmp = Path(name)
             try:
-                shutil.copyfile(src, tmp)
+                if link:
+                    tmp.unlink()
+                    try:
+                        os.link(src, tmp)
+                    except OSError:
+                        shutil.copyfile(src, tmp)
+                else:
+                    shutil.copyfile(src, tmp)
                 tmp.chmod(0o444)
                 tmp.replace(dst)
             finally:
@@ -48,7 +87,7 @@ class ArtifactBlobs:
         data = json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
         h = hashlib.sha256(data).hexdigest()
         dst = self.path(h)
-        if not dst.exists():
+        if not use(dst):
             atomic_write_bytes(dst, data)
         return f"sha256:{h}"
 
@@ -66,7 +105,13 @@ class ArtifactBlobs:
         return artifact, manifest
 
     def manifest(self, artifact: str) -> dict[str, Any]:
-        return self.get_json(artifact)
+        try:
+            return self.get_json(artifact)
+        except FileNotFoundError:
+            raise ArtifactGone(
+                f"artifact {artifact[:19]} isn't here any more: old artifacts are removed "
+                "(artifacts: in config.yaml). hil repro builds a job's again"
+            ) from None
 
     def file(self, artifact: str, relpath: str) -> Path:
         files = self.manifest(artifact)["files"]
@@ -92,12 +137,12 @@ class ArtifactBlobs:
         file format from the extension. Hard links (or copies across filesystems) keep the store
         untouched: tools that write scratch files next to an image write them in ``dest``.
         """
-        import os
-
         out: dict[str, Path] = {}
+        use(self.path(artifact))
         for rel, digest in self.manifest(artifact)["files"].items():
             target = dest / rel
             target.parent.mkdir(parents=True, exist_ok=True)
+            use(self.path(digest))
             if not target.exists():
                 try:
                     os.link(self.path(digest), target)

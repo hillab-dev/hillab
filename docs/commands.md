@@ -76,6 +76,7 @@ write results take `--home`, which defaults to `$HILLAB_HOME` or `~/.local/share
 | `hil token create \| list \| revoke [--url URL]` | Manages API tokens for the daemon's TCP listener. With `--url`, your own [personal tokens](identity.md#personal-tokens) on that coordinator. `revoke` takes `--dry-run` and `--yes` |
 | `hil githook [--install BARE_REPO]` | Prints or installs a `post-receive` hook that queues pushes |
 | `hil env show \| list \| diff A B \| adopt PATH \| forget PATH \| prune` | Manages build environments: what a project's builds resolve to on this machine, what changed between two (by key or run id), registering an existing workspace or forgetting it, and deleting built ones unused for 90 days (`environments.keep_days`) |
+| `hil artifacts status \| prune [--dry-run] [--days N] [--max-gb N] \| keep RUN [--undo]` | Shows what build artifacts take on this machine, removes old ones now, or keeps a run's. See [old build artifacts](storage.md#old-build-artifacts) |
 | `hil index rebuild [--check]` | Rebuilds the index from `results/` and the audit log. `--check` compares counts and changes nothing. See [storage and backups](storage.md) |
 | `hil backup [-o FILE\|-] [--with-artifacts] [--no-secrets]` | Writes a tar.gz of everything the home must keep, while the daemon runs. See [backups](storage.md#backups) |
 | `hil restore FILE [--force]` | Restores a backup into an empty home and index, then checks, rebuilds and verifies it. See [restore](storage.md#restore) |

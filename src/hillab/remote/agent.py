@@ -631,6 +631,14 @@ class Agent:
 
         threading.Thread(target=loop, name="lease-expiry", daemon=True).start()
 
+    def start_clean_up(self, home: Any, cfg: Any) -> None:
+        """Old artifacts go once a day: those sent here, and a worker's own (decision 0044)."""
+        from hillab.build import retention
+
+        threading.Thread(
+            target=retention.loop, args=(home, cfg, self._stop), name="artifacts", daemon=True
+        ).start()
+
     def start_registration(
         self, coordinator: str, token: str, advertise: str, http: Any = None
     ) -> None:

@@ -2,6 +2,22 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+When you upgrade a coordinator, worker or agent:
+
+- **Old build artifacts are now removed**, at start and then once a day: those unused for 30 days,
+  and the least recently used ones above 20 GB in total. Records and logs stay, and so do the
+  artifacts of releases (runs of a tag). To keep everything as before, set
+  `artifacts: { keep_days: 0, max_gb: 0 }` in that machine's `config.yaml` before you upgrade.
+  [What is removed](https://hillab.run/docs/storage/#old-build-artifacts)
+
+What's new:
+
+- `hil artifacts` shows what build artifacts take, removes old ones now (`prune`, with `--dry-run`),
+  and keeps a run's whatever the limits (`keep`).
+- A worker no longer stores each image twice.
+
 ## 0.22.0 (people and access on the dashboard, equipment that comes back by itself)
 
 When you upgrade a coordinator that people log in to:

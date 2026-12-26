@@ -117,7 +117,8 @@ each job.
 Disk is what grows. In that lab, which builds Zephyr, ESP-IDF and Yocto images, a run of about six
 jobs added 10 MB of build artifacts and 0.8 MB of records and logs. At 50 runs a day that is about
 16 GB a month. Your images and logs decide the real figure, so check the home's size after a week.
-Nothing removes old artifacts or records by itself.
+[Old artifacts are removed](storage.md#old-build-artifacts) after 30 days, or above 20 GB in total.
+Records and logs stay until you remove them: at that rate, a little over 1 GB a month.
 
 [Workers](remote-agent.md#workers) need the real CPU and memory, because builds and test code run
 there. Several workers share the builds and the tests on boards, also those of one repo. A Yocto
