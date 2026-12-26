@@ -46,8 +46,6 @@ def fast(monkeypatch):
     s = linux.BOOTLOADER
     monkeypatch.setattr(linux, "BOOTLOADER", linux.Stage(s.name, s.pattern, 0.5, s.code))
     monkeypatch.setattr(linux, "UBOOT_PROMPT_TIMEOUT_S", 0.5)
-    monkeypatch.setattr(RecoveryFlash, "READY_TIMEOUT_S", 0.3)
-    monkeypatch.setattr(RecoveryFlash, "LINK_TIMEOUT_S", 0.3)
     monkeypatch.setattr(
         rec, "find_interface", lambda usb: "enp0s21f0u1u2i1" if usb == "1-1.2" else None
     )
@@ -80,7 +78,13 @@ class FakeSsh:
 
 
 def node_with(board: FakeBoard, ssh: FakeSsh, **settings) -> Node:
-    settings = {"usb": "1-1.2", "recovery_block": RECOVERY_BLOCK, **settings}
+    settings = {
+        "usb": "1-1.2",
+        "recovery_block": RECOVERY_BLOCK,
+        "start_timeout": 0.3,
+        "link_timeout": 0.3,
+        **settings,
+    }
     flash = RecoveryFlash(exec_=ssh, actions=ActionLog(), **settings)
     return Node("dut", None, {}, board.power, flash, board.console, ActionLog())
 
@@ -571,7 +575,6 @@ def test_oeqa_on_a_board_whose_link_is_gone_after_boot_is_a_network_setup_failur
     monkeypatch.setattr(
         rec, "find_interface", lambda usb: None if board.state == "shell" else "enp0s21f0u1u2i1"
     )
-    monkeypatch.setattr(rec.RecoveryFlash, "LINK_TIMEOUT_S", 0.3)
     node = node_with(board, FakeSsh(board))
     img = image(tmp_path, WIC, BMAP, "testexport.tar.gz")
     rec_ = oeqa.run_on_board(

@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import math
 import re
 import shlex
 from collections.abc import Sequence
+from typing import Annotated, Any
+
+from pydantic import BeforeValidator
 
 from hillab.station.drivers.base import (
     ActionLog,
@@ -15,6 +19,23 @@ from hillab.station.drivers.base import (
     killed_by,
     tool_killed,
 )
+from hillab.util.timefmt import parse_duration
+
+
+def seconds(value: Any) -> float:
+    """A time limit from a driver's settings: seconds, or a duration such as ``20m``."""
+    if not isinstance(value, str | int | float):
+        raise ValueError(f"not a duration: {value!r}")
+    s = parse_duration(value)
+    if not math.isfinite(s) or s <= 0:
+        raise ValueError("must be more than 0")
+    return s
+
+
+# the type of a driver's time limits: the constructor gets what the inventory says, so it calls
+# ``seconds`` itself
+Limit = Annotated[float, BeforeValidator(seconds)]
+FLASH_TIMEOUT_S = 180.0  # a microcontroller's image, or erasing its flash
 
 # Output that means the probe or board isn't there, as opposed to a failed write.
 GONE_PATTERNS = [
@@ -48,10 +69,15 @@ UNLOCK_HINT = (
 class ToolFlash:
     name = "tool"
 
-    def __init__(self, actions: ActionLog | None, exec_: Exec = default_exec, timeout: float = 180):
+    def __init__(
+        self,
+        actions: ActionLog | None,
+        exec_: Exec = default_exec,
+        timeout: float = FLASH_TIMEOUT_S,
+    ):
         self.actions = actions or ActionLog()
         self.exec = exec_
-        self.timeout = timeout
+        self.timeout = seconds(timeout)  # for a write or an erase; a reset has its own
 
     def run(self, action: str, argv: Sequence[str], code: str, timeout: float | None = None) -> str:
         with self.actions.track(self.name, action, shlex.join(argv)):

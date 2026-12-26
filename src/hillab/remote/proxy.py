@@ -24,7 +24,7 @@ from hillab.remote import protocol
 from hillab.remote.artifacts import BodyReader, forward
 from hillab.remote.grants import UPLOAD_CAP_BYTES, Grant, GrantError, Grants
 from hillab.remote.protocol import AgentUnreachable, error_json
-from hillab.remote.waits import WAIT_HEADER, proxy_wait
+from hillab.remote.waits import WAIT_HEADER, lease_wait, proxy_wait, teardown_wait
 
 UPLOAD_S = 1000.0  # no progress on an upload, or its check at the end, for this long
 
@@ -102,7 +102,7 @@ def end_agent_leases(grant: Grant) -> None:
         if st is None or st.agent is None:
             continue
         with contextlib.suppress(Exception):  # teardown runs on the agent: allow for it
-            forward(st.agent, "POST", f"/leases/{lease_id}/end", b"{}", token, 180)
+            forward(st.agent, "POST", f"/leases/{lease_id}/end", b"{}", token, teardown_wait(st))
         grant.leases.pop(lease_id, None)
         grant.kept.pop(lease_id, None)
 
@@ -152,7 +152,13 @@ def add_station_proxy(
                 {"station": st.qualified_id, "holder": f"{grant.kind} {attempt}"}
             ).encode()
             status, raw, ctype, _ = await asyncio.to_thread(
-                forward, st.agent, "POST", "/leases", payload, st.agent.resolved_key(), 120
+                forward,
+                st.agent,
+                "POST",
+                "/leases",
+                payload,
+                st.agent.resolved_key(),
+                lease_wait(st),
             )
         except GrantError as e:
             return await _refused(e, request)

@@ -27,7 +27,14 @@ from typing import Any
 
 from hillab.remote import protocol
 from hillab.remote.protocol import AgentUnreachable, raise_error
-from hillab.remote.waits import OP_S, WAIT_HEADER, canary_wait, flash_wait
+from hillab.remote.waits import (
+    OP_S,
+    WAIT_HEADER,
+    canary_wait,
+    flash_wait,
+    lease_wait,
+    teardown_wait,
+)
 from hillab.station.drivers import instrument_role
 from hillab.station.drivers.base import (
     ActionLog,
@@ -206,8 +213,12 @@ class _Lease:
 
     def __init__(self, client: AgentClient, station: Station, holder: str):
         self.client = client
+        self._end_wait = teardown_wait(station)
         r = client.request(
-            "POST", "/leases", {"station": station.qualified_id, "holder": holder}, timeout=120
+            "POST",
+            "/leases",
+            {"station": station.qualified_id, "holder": holder},
+            timeout=lease_wait(station),
         )
         self.id: str = r["lease_id"]
         self.token: str = r["token"]
@@ -321,7 +332,7 @@ class _Lease:
             return None
         try:
             return self.client.request(
-                "POST", f"/leases/{self.id}/end", {}, token=self.token, timeout=180
+                "POST", f"/leases/{self.id}/end", {}, token=self.token, timeout=self._end_wait
             )
         except DriverError:
             return None  # unreachable or already gone: the agent tears down on its own
@@ -877,7 +888,10 @@ def remote_teardown(station: Station, attachments: Path | None = None) -> Any:
     assert station.agent is not None
     try:
         r = AgentClient(station.agent).request(
-            "POST", f"/stations/{station.qualified_id.replace('/', '~')}/teardown", {}, timeout=180
+            "POST",
+            f"/stations/{station.qualified_id.replace('/', '~')}/teardown",
+            {},
+            timeout=teardown_wait(station),
         )
     except DriverError as e:
         # Unreachable: the agent tears down on its own when the lease's heartbeats stop (D19).

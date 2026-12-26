@@ -68,6 +68,7 @@ A station's id is qualified by its lab, so `nrf52-a` above is `oakland-bench/nrf
 | `labels` | Labels of its own, merged over the station's |
 | `power`, `flash`, `console`, `gpio` | Each names a driver and its settings (see [Drivers](#drivers)). A device without `power` or `flash` gets the `none` driver for it |
 | `boot` | How a Linux board boots, if it isn't the usual U-Boot way (see [Boot settings](#boot-settings)) |
+| `port_timeout` | How long the console's USB port may take to come back after the board's power is switched on, such as `45s`. Default 15 s, and 30 s in the wiring check of `hil lab check` (`hil` is an alias for `hillab`) |
 | `allow_protection_writes` | Let images write debug-lock, option-byte or eFuse settings |
 | `forward` | TCP ports a lease holder may reach (see [Forwarding ports](#forwarding-ports)) |
 
@@ -122,8 +123,10 @@ board:
 | `command` | Boots the installed image from the prompt | `boot` | `boot` |
 | `login` | The image's login prompt | `login: ` | `login: ` |
 | `bootloader_timeout` | How long the banner and the countdown may each take | 30 s | 30 s |
+| `prompt_timeout` | From stopping the countdown to the command prompt | 30 s | 30 s |
 | `kernel_timeout` | From the bootloader to the kernel's first line | 60 s | 60 s |
 | `login_timeout` | From the kernel to the login prompt | 5 min | 5 min |
+| `shell_timeout` | How long each step of logging in may take: a fresh login prompt, then `root`'s shell, then its first command | 30 s | 30 s |
 
 `banner`, `autoboot`, `prompt` and `login` are regular expressions. Put them in single quotes, so
 YAML leaves backslashes alone; `interrupt` needs double quotes for an escape such as `"\x03"`.
@@ -136,7 +139,7 @@ commands are U-Boot's. Its default texts come from barebox's source and are
 ### Forwarding ports
 
 A device can set `forward` to let the person holding a lease reach some of its TCP ports from
-their own machine with `hil lab forward` (`hil` is an alias for `hillab`):
+their own machine with `hil lab forward`:
 
 ```yaml
 devices:
@@ -220,6 +223,7 @@ canary image, it runs the runner's own tool on the `.hex` file instead.
 | `device` | For `jlink`: J-Link's name for the chip, such as `nRF9160_xxAA` or `RW612`. HIL Lab then resets, erases and writes canary images with SEGGER's `JLinkExe`. Without it, those need `nrfjprog`, which knows only Nordic's chips |
 | `extra_args` | More arguments for `west flash` |
 | `serial` | The probe to use. Default: the device's `serial` |
+| `timeout` | How long a write or an erase may take, in seconds or as a duration such as `10m`. Default 180 |
 
 ### `esptool` {#esptool}
 
@@ -232,6 +236,7 @@ size and frequency, then resets the chip.
 | `chip` | The chip, such as `esp32c3`, or `auto` (the default). Unless it is `auto`, it becomes the device's `chip` label, which ESP-IDF builds match on |
 | `baud` | Default 921600 |
 | `offset` | Where a single image goes, default `0x0` |
+| `timeout` | How long a write or an erase may take, in seconds or as a duration such as `10m`. Default 180 |
 
 ### `pyocd` {#pyocd}
 
@@ -242,6 +247,7 @@ DAPLink, without west on the bench host.
 | --- | --- |
 | `target` | pyOCD's name for the chip, such as `mcxa153` |
 | `serial` | The probe's unique id. Default: the device's `serial` |
+| `timeout` | How long a write or an erase may take, in seconds or as a duration such as `10m`. Default 180 |
 
 ### `probe-rs` {#probe-rs}
 
@@ -258,6 +264,7 @@ Flashes J-Link, CMSIS-DAP (MCU-Link, DAPLink) and ST-Link probes through the
 | `connect_under_reset` | Default false |
 | `base_address` | Where a BIN goes. A BIN needs it |
 | `allow_erase_all` | Default false. Lets probe-rs unlock a protected chip by erasing all of it. An nRF5340 DK needs it, since it locks itself again on every reset |
+| `timeout` | How long a write or an erase may take, in seconds or as a duration such as `10m`. Default 180 |
 
 An image too big for the chip's memory is `bad_image`, the code's fault.
 
@@ -274,8 +281,8 @@ Needs `uuu` and its udev rule (`uuu -udev`).
 | `gadget` | U-Boot's USB controller, default 0 |
 | `mmc` | Default 0 |
 | `bootloader` | Default false. Also write `imx-boot` to the eMMC's `boot0` and boot from it. A broken U-Boot then needs serial download by hand |
-| `timeout` | The time limit for writing an image, in seconds, default 900 |
-| `device_timeout` | Seconds to wait for the board's fastboot device, default 30 |
+| `timeout` | How long writing an image may take, in seconds or as a duration such as `30m`. Default 900 |
+| `device_timeout` | How long to wait for the board's fastboot device, default 30 seconds |
 | `uuu` | The tool's path, default `uuu` |
 
 ### `recovery` {#recovery}
@@ -295,7 +302,9 @@ the setup.
 | `load_address` | Where in memory U-Boot reads the recovery FIT to, default `0x90000000`. It must be free RAM above the kernel's own address |
 | `recovery_command` | What to run at the bootloader's prompt to start the recovery Linux, instead of U-Boot's `mmc read` and `bootm`. Replaces `mmc`, `recovery_blocks` and `load_address`. Required for barebox |
 | `device` | The eMMC in the recovery Linux, default `/dev/mmcblk0` |
-| `timeout` | The time limit for writing an image, in seconds, default 900 |
+| `timeout` | How long writing an image may take, in seconds or as a duration such as `30m`. Checking it afterwards may take as long again. Default 900 |
+| `start_timeout` | How long the recovery Linux may take to start, default 90 seconds |
+| `link_timeout` | How long its USB network link may then take to come up on the bench host, default 30 seconds |
 
 ### `serial` {#serial}
 

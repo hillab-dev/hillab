@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from hillab.placement import Requirement
-from hillab.station.drivers._flashcommon import ToolFlash
+from hillab.station.drivers._flashcommon import Limit, ToolFlash, seconds
 from hillab.station.drivers.base import (
     ActionLog,
     DriverError,
@@ -65,9 +65,6 @@ class RecoveryFlash(ToolFlash):
         wanted = (*DISK_SUFFIXES, ".wic.bmap")
         return {k: v for k, v in files.items() if str(k).endswith(wanted)}
 
-    READY_TIMEOUT_S = 90.0
-    LINK_TIMEOUT_S = 30.0
-
     def __init__(
         self,
         usb: str,
@@ -77,11 +74,15 @@ class RecoveryFlash(ToolFlash):
         device: str = "/dev/mmcblk0",
         load_address: int | str = LOAD_ADDR,
         recovery_command: str | None = None,
-        timeout: float = 900,
+        timeout: Limit = 900,
+        start_timeout: Limit = 90,
+        link_timeout: Limit = 30,
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
     ):
-        super().__init__(actions, exec_, timeout=float(timeout))
+        super().__init__(actions, exec_, timeout=timeout)
+        self.start_timeout = seconds(start_timeout)  # the recovery Linux, to its ready line
+        self.link_timeout = seconds(link_timeout)  # then its USB network link here
         self.usb = str(usb)  # the bench host's USB path of the board's device port, e.g. 1-1.2
         self.recovery_block = int(str(recovery_block), 0)  # first 512-byte block of the FIT
         self.recovery_blocks = int(str(recovery_blocks), 0)  # blocks U-Boot reads (96 MiB)
@@ -155,10 +156,10 @@ class RecoveryFlash(ToolFlash):
         )
         console.send(start_it + "\n")
         try:
-            console.expect(re.compile(f"{READY_RX}|{NO_IMAGE_RX}"), timeout=self.READY_TIMEOUT_S)
+            console.expect(re.compile(f"{READY_RX}|{NO_IMAGE_RX}"), timeout=self.start_timeout)
         except ExpectTimeout as e:
             raise DriverError(
-                f"the recovery Linux didn't start within {self.READY_TIMEOUT_S:.0f}s",
+                f"the recovery Linux didn't start within {self.start_timeout:.0f}s",
                 code="recovery_timeout",
                 detail=console.output[start:][-2000:],
             ) from e
@@ -186,7 +187,7 @@ class RecoveryFlash(ToolFlash):
     def _link(self) -> str:
         """The board's address on its USB network interface, once that interface is up here: it
         has appeared and this host has a link-local address on it (else: network unreachable)."""
-        deadline = time.monotonic() + self.LINK_TIMEOUT_S
+        deadline = time.monotonic() + self.link_timeout
         while True:
             iface = find_interface(self.usb)
             if iface and has_link_local(iface):
@@ -195,13 +196,13 @@ class RecoveryFlash(ToolFlash):
                 if iface:
                     raise DriverError(
                         f"the board's USB network interface {iface} appeared but got no "
-                        f"link-local address within {self.LINK_TIMEOUT_S:.0f}s (is IPv6 off "
+                        f"link-local address within {self.link_timeout:.0f}s (is IPv6 off "
                         "on it, or is it left down?)",
                         code="recovery_timeout",
                     )
                 raise DriverError(
                     f"the board's USB network interface didn't appear on USB port {self.usb} "
-                    f"within {self.LINK_TIMEOUT_S:.0f}s (is its device port cabled there?)",
+                    f"within {self.link_timeout:.0f}s (is its device port cabled there?)",
                     code="recovery_timeout",
                 )
             time.sleep(0.5)

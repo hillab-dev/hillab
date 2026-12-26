@@ -283,7 +283,7 @@ def settings_model(cls: type) -> type[BaseModel]:
     if cls in _models:
         return _models[cls]
     try:
-        hints = typing.get_type_hints(cls.__init__)
+        hints = typing.get_type_hints(cls.__init__, include_extras=True)
     except Exception:  # an annotation that doesn't resolve: check names, not types
         hints = {}
     fields: dict[str, Any] = {}

@@ -24,6 +24,10 @@ What's new:
 - Through an agent, a flash or a canary may take as long as the station's own settings allow (the
   flash driver's `timeout`, `boot:` and the canary's `timeout`). It was cut off after 15 or 10
   minutes and reported as `agent_unreachable`.
+- More time limits are inventory settings: `timeout` for the `esptool`, `probe-rs`, `pyocd` and `west`
+  flash drivers; `start_timeout` and `link_timeout` for `recovery`; `prompt_timeout` and
+  `shell_timeout` under `boot`; and a device's `port_timeout`. Flash drivers take durations such as
+  `10m` too. [Inventory format](https://hillab.run/docs/inventory-format/)
 - A build's time limit on a worker no longer includes its wait for another build there, or the time
   its environment takes to prepare. Cancelling the run drops a build that is still waiting.
 - `health.requalify_cycles: 0` no longer returns a station to `ready` without running its canary, and

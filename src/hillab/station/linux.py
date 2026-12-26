@@ -107,14 +107,18 @@ def loader(boot: Boot | None = None) -> Loader:
     )
 
 
-def _stage(stage: Stage, pattern: str | None = None, timeout: str | int | None = None) -> Stage:
-    """``stage`` with a board's own pattern or timeout, where it has one."""
+def _limit(default: float, own: str | int | None) -> float:
     from hillab.util.timefmt import parse_duration
 
+    return default if own is None else parse_duration(own)
+
+
+def _stage(stage: Stage, pattern: str | None = None, timeout: str | int | None = None) -> Stage:
+    """``stage`` with a board's own pattern or timeout, where it has one."""
     return replace(
         stage,
         pattern=pattern or stage.pattern,
-        timeout_s=stage.timeout_s if timeout is None else parse_duration(timeout),
+        timeout_s=_limit(stage.timeout_s, timeout),
     )
 
 
@@ -123,11 +127,11 @@ def boot_limits(boot: Boot | None = None) -> tuple[float, float]:
     prompt, and to a root shell."""
     seq = BootSequence(None, boot=boot)
     return (
-        2 * seq.banner.timeout_s + UBOOT_PROMPT_TIMEOUT_S,  # the banner, then the countdown
+        2 * seq.banner.timeout_s + seq.prompt_timeout_s,  # the banner, then the countdown
         seq.banner.timeout_s
         + seq.kernel.timeout_s
         + seq.login.timeout_s
-        + 3 * SHELL_TIMEOUT_S,  # _log_in's steps
+        + 3 * seq.shell_timeout_s,  # _log_in's steps
     )
 
 
@@ -182,6 +186,8 @@ class BootSequence:
             KERNEL_AFTER_BOOTLOADER if bootloader else KERNEL, None, boot and boot.kernel_timeout
         )
         self.login = _stage(LOGIN, boot and boot.login, boot and boot.login_timeout)
+        self.prompt_timeout_s = _limit(UBOOT_PROMPT_TIMEOUT_S, boot and boot.prompt_timeout)
+        self.shell_timeout_s = _limit(SHELL_TIMEOUT_S, boot and boot.shell_timeout)
         self.result = BootResult()
         self._t0: float | None = None
         self._kernel_started = False
@@ -252,7 +258,7 @@ class BootSequence:
         self._wait(replace(self.banner, name="autoboot", pattern=self.loader.autoboot))
         self.console.send(self.loader.interrupt)
         prompt = Stage(
-            "bootloader_prompt", self.loader.prompt, UBOOT_PROMPT_TIMEOUT_S, BOOTLOADER.code
+            "bootloader_prompt", self.loader.prompt, self.prompt_timeout_s, BOOTLOADER.code
         )
         self._wait(prompt)
         return self.result.total_s
@@ -289,23 +295,23 @@ class BootSequence:
 
     def _log_in(self) -> None:
         c = self.console
-        stage = Stage("shell", "", SHELL_TIMEOUT_S, "shell_timeout")
+        stage = Stage("shell", "", self.shell_timeout_s, "shell_timeout")
         try:
             # a newline first: getty answers it with a fresh prompt, and whatever came before
             # (a console's primer byte, line noise) isn't taken for the user name
             c.send("\n")
-            self._wait(Stage("shell", self.login.pattern, SHELL_TIMEOUT_S, stage.code))
+            self._wait(Stage("shell", self.login.pattern, self.shell_timeout_s, stage.code))
             c.send("root\n")
-            self._wait(Stage("shell", r"# ?$", SHELL_TIMEOUT_S, stage.code))
+            self._wait(Stage("shell", r"# ?$", self.shell_timeout_s, stage.code))
             # kernel messages off the console; a prompt nothing else prints
             c.send(f"dmesg -n 1; PS1='{PROMPT}'\n")
-            self._wait(Stage("shell", re.escape(PROMPT), SHELL_TIMEOUT_S, stage.code))
+            self._wait(Stage("shell", re.escape(PROMPT), self.shell_timeout_s, stage.code))
         except BootFailed as e:
             if e.code in ("kernel_panic", "unexpected_reset"):
                 raise
             raise BootFailed(
                 "shell_timeout",
-                f"no shell within {SHELL_TIMEOUT_S}s of the login prompt ({e})",
+                f"no shell: each step after the login prompt has {self.shell_timeout_s:g}s ({e})",
                 "shell",
             ) from e
 

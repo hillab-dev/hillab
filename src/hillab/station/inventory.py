@@ -82,6 +82,14 @@ class Forward(_Model):
         return v
 
 
+def _positive(v: str | int | None) -> str | int | None:
+    from hillab.util.timefmt import parse_duration
+
+    if v is not None and parse_duration(v) <= 0:
+        raise ValueError("must be more than 0")
+    return v
+
+
 class Boot(_Model):
     """How a Linux board boots, where it differs from the usual (``station/linux.py``). Every
     field left out keeps its bootloader's default. The patterns are regular expressions."""
@@ -94,8 +102,10 @@ class Boot(_Model):
     command: str | None = Field(None, min_length=1)  # boots the installed image from there
     login: str | None = None  # the image's login prompt
     bootloader_timeout: str | int | None = None
+    prompt_timeout: str | int | None = None
     kernel_timeout: str | int | None = None
     login_timeout: str | int | None = None
+    shell_timeout: str | int | None = None  # each step from the login prompt to a root shell
 
     @field_validator("banner", "autoboot", "prompt", "login")
     @classmethod
@@ -113,14 +123,12 @@ class Boot(_Model):
             raise ValueError("matches empty text, so it would match before the board prints it")
         return v
 
-    @field_validator("bootloader_timeout", "kernel_timeout", "login_timeout")
+    @field_validator(
+        "bootloader_timeout", "prompt_timeout", "kernel_timeout", "login_timeout", "shell_timeout"
+    )
     @classmethod
     def _duration(cls, v: str | int | None) -> str | int | None:
-        from hillab.util.timefmt import parse_duration
-
-        if v is not None and parse_duration(v) <= 0:
-            raise ValueError("must be more than 0")
-        return v
+        return _positive(v)
 
 
 class Device(_Model):
@@ -137,6 +145,13 @@ class Device(_Model):
     # Let images write debug-lock / option-byte / eFuse settings (station/guard.py). Only for
     # boards the lab is willing to lose.
     allow_protection_writes: bool = False
+    # how long its console's USB port may take to come back once its power is on
+    port_timeout: str | int | None = None
+
+    @field_validator("port_timeout")
+    @classmethod
+    def _port_timeout(cls, v: str | int | None) -> str | int | None:
+        return _positive(v)
 
     @field_validator("labels", mode="before")
     @classmethod

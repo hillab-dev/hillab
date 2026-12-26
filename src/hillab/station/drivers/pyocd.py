@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 
 from hillab.placement import Requirement
-from hillab.station.drivers._flashcommon import ToolFlash
+from hillab.station.drivers._flashcommon import FLASH_TIMEOUT_S, Limit, ToolFlash
 from hillab.station.drivers.base import ActionLog, DriverError, Exec, FlashImage, default_exec
 from hillab.util.install import extra_hint
 from hillab.util.tools import which
@@ -20,10 +20,11 @@ class PyocdFlash(ToolFlash):
         self,
         target: str | None = None,
         serial: str | None = None,
+        timeout: Limit = FLASH_TIMEOUT_S,
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
     ):
-        super().__init__(actions, exec_)
+        super().__init__(actions, exec_, timeout=timeout)
         self.target = target
         self.serial = serial
 

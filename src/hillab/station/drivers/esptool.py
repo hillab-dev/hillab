@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from hillab.placement import Requirement
-from hillab.station.drivers._flashcommon import ToolFlash
+from hillab.station.drivers._flashcommon import FLASH_TIMEOUT_S, Limit, ToolFlash
 from hillab.station.drivers.base import (
     ActionLog,
     DeviceGone,
@@ -46,10 +46,11 @@ class EsptoolFlash(ToolFlash):
         chip: str = "auto",
         baud: int = 921600,
         offset: str = "0x0",
+        timeout: Limit = FLASH_TIMEOUT_S,
         actions: ActionLog | None = None,
         exec_: Exec = default_exec,
     ):
-        super().__init__(actions, exec_)
+        super().__init__(actions, exec_, timeout=timeout)
         self.port = port
         self.chip = chip
         self.baud = int(baud)

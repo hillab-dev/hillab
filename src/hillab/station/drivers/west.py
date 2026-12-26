@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from hillab.placement import Requirement
-from hillab.station.drivers._flashcommon import ToolFlash
+from hillab.station.drivers._flashcommon import FLASH_TIMEOUT_S, Limit, ToolFlash
 from hillab.station.drivers.base import (
     ActionLog,
     DriverError,
@@ -72,8 +72,9 @@ class WestFlash(ToolFlash):
         exec_: Exec = default_exec,
         extra_args: list[str] | None = None,
         device: str | None = None,
+        timeout: Limit = FLASH_TIMEOUT_S,
     ):
-        super().__init__(actions, exec_)
+        super().__init__(actions, exec_, timeout=timeout)
         self.runner = runner
         self.serial = serial
         self.extra_args = list(extra_args or [])
