@@ -1,0 +1,295 @@
+# Every hard-coded timeout, retry and limit in src/hillab, and why it may be one.
+# tests/unit/test_limits_listed.py finds them and fails for one that isn't here.
+#
+#   NAME            a module's or class's constant
+#   func(arg)       a parameter's default
+#   func.call[arg]  a literal of a minute or more, given to a call inside func
+#
+# A new one that someone might need to change for their lab, repo or board: make it a setting, and
+# list its default under `settings`. If its caller chooses it, list it under `arguments`. Only
+# otherwise is it `fixed`, with a reason.
+
+settings:  # the default of a setting: config.* and inventory.* are schema paths, driver.* a driver's
+  config.audit.keep_days:
+    - service/audit/sink.py:FileSink.__init__(keep_days)
+  config.auth.personal_token_max_days:
+    - api/tokens.py:PERSONAL_MAX_DAYS
+  config.environments.timeout:
+    - build/instances.py:Builder._run(timeout)
+    - build/instances.py:Builder.zephyr._run[timeout]
+    - build/instances.py:Builder.esp_idf._run[timeout]
+  config.execution.exit_grace:
+    - sched/executor.py:EXIT_GRACE_S
+  config.execution.stop_grace:
+    - sched/executor.py:TERM_GRACE_S
+  config.health.equipment_window:
+    - sched/equipment.py:EquipmentBook.__init__(window_s)
+  config.limits.source_mb:
+    - remote/sources.py:MAX_MB
+  config.limits.upload_gb:
+    - remote/grants.py:UPLOAD_GB
+  config.repos.fetch_timeout:
+    - git/mirror.py:Mirror.__init__(fetch_timeout_s)
+    - git/mirror.py:_git(timeout)
+    - sched/repro.py:checkout_for(fetch_timeout_s)
+  config.repos.forge.timeout:
+    - util/http.py:TIMEOUT_S
+  config.store.mirror.retries:
+    - service/store/s3.py:S3.__init__(retries)
+  config.store.mirror.timeout:
+    - service/store/s3.py:S3.__init__(timeout)
+  inventory.stations.devices.boot.prompt_timeout:
+    - station/linux.py:UBOOT_PROMPT_TIMEOUT_S
+  inventory.stations.devices.boot.shell_timeout:
+    - station/linux.py:SHELL_TIMEOUT_S
+  inventory.stations.devices.port_timeout:
+    - station/handle.py:PORT_TIMEOUT_S
+    - station/handle.py:WIRING_PORT_TIMEOUT_S
+  driver.flash.esptool.timeout:  # and probe-rs, pyocd and west
+    - station/drivers/_flashcommon.py:FLASH_TIMEOUT_S
+  driver.flash.fastboot.device_timeout:
+    - station/drivers/fastboot.py:FastbootFlash.__init__(device_timeout)
+  driver.flash.fastboot.timeout:
+    - station/drivers/fastboot.py:FastbootFlash.__init__(timeout)
+  driver.flash.recovery.link_timeout:
+    - station/drivers/recovery.py:RecoveryFlash.__init__(link_timeout)
+  driver.flash.recovery.start_timeout:
+    - station/drivers/recovery.py:RecoveryFlash.__init__(start_timeout)
+  driver.flash.recovery.timeout:
+    - station/drivers/recovery.py:RecoveryFlash.__init__(timeout)
+
+arguments:  # a default that whoever calls it can change: test code, a command's option, an MCP tool
+  - cli/ops.py:health(timeout)
+  - integrations/mcp.py:build_server.wait_for_run(timeout_seconds)
+  - remote/client.py:RemoteConsole.expect(timeout)
+  - remote/client.py:RemoteShell.get(timeout)
+  - remote/client.py:RemoteShell.put(timeout)
+  - remote/client.py:RemoteShell.run(timeout)
+  - remote/client.py:RemoteShell.run_ok(timeout)
+  - runners/pytest_runner.py:HillabPlugin._monitor(every)
+  - station/drivers/base.py:Console.expect(timeout)
+  - station/drivers/gpio.py:_Gpio.wait_edge(timeout)
+  - station/drivers/rtt.py:RttConsole.expect(timeout)
+  - station/drivers/slots.py:Gpio.wait_edge(timeout)
+  - station/linux.py:ConsoleShell.get(timeout_s)
+  - station/linux.py:ConsoleShell.put(timeout_s)
+  - station/linux.py:ConsoleShell.run(timeout_s)
+  - station/linux.py:SshShell.get(timeout_s)
+  - station/linux.py:SshShell.put(timeout_s)
+  - station/linux.py:SshShell.run(timeout_s)
+  - station/linux.py:SshShell.wait_reachable(timeout_s)
+  - station/network.py:SimNetwork.run(timeout)
+  - station/network.py:TestNetwork.run(timeout)
+  - station/shell.py:NodeShell.get(timeout)
+  - station/shell.py:NodeShell.put(timeout)
+  - station/shell.py:NodeShell.run(timeout)
+  - station/shell.py:NodeShell.run_ok(timeout)
+  - testkit/unity.py:collect(timeout)
+  - testkit/unity.py:run(menu_timeout)
+  - testkit/unity.py:run(timeout)
+  - testkit/unity.py:wait_for_menu(timeout)
+
+fixed:
+  - why: >-
+      Agents' heartbeats, tunnels and leases. They depend on each other and both ends must agree: to
+      change them, add one setting on the coordinator and derive the rest.
+    limits:
+      - remote/client.py:PROBE_TIMEOUT_S
+      - remote/client.py:SLOW_HEARTBEAT_S
+      - remote/link.py:KEEP
+      - remote/link.py:LOSS_AFTER_S
+      - remote/link.py:PING_S
+      - remote/link.py:WINDOW
+      - remote/tunnel.py:PING_S
+      - remote/tunnel.py:PING_TIMEOUT_S
+      - remote/workerclient.py:UNREACHABLE_S
+      - sched/daemon.py:Daemon.LINK_FAULT_WINDOW_S
+      - sched/equipment.py:GONE_NEAR_S
+      - sched/executor.py:_stop(every)
+      - sched/executor.py:run_attempt(heartbeat_every)
+      - sched/health.py:LINK_RETRY_S
+      - sched/holds.py:HOLD_WAIT_S
+      - sched/job_attempts.py:LEASE_BEAT_S
+      - sched/state.py:HEARTBEAT_TIMEOUT_S
+  - why: >-
+      What the coordinator adds to a station's or a build's own time limits, or waits when they set
+      none (remote/waits.py): the settings are the ones to change.
+    limits:
+      - remote/waits.py:CANARY_S
+      - remote/waits.py:HOP_S
+      - remote/waits.py:LEASE_S
+      - remote/waits.py:MAX_WAIT_S
+      - remote/waits.py:OP_S
+      - remote/waits.py:TEARDOWN_S
+  - why: Security limits.
+    limits:
+      - api/limits.py:MAX_BODY
+      - api/limits.py:MAX_HOOK
+      - api/limits.py:MAX_IMPORT
+      - api/report_cookie.py:MAX_LIVE
+      - api/report_cookie.py:TTL_S
+      - api/tokens.py:MAX_DAYS
+      - api/tokens.py:MAX_PERSONAL
+      - remote/proxy.py:DRAIN_CAP
+      - secrets/redact.py:MIN_FORM
+      - secrets/redact.py:MIN_LINE
+      - service/auth/invites.py:NOTE_MAX
+      - service/auth/oidc.py:CLOCK_SKEW_S
+      - service/auth/oidc.py:HTTP_TIMEOUT_S
+      - service/auth/sessions.py:DEVICE_INTERVAL_S
+      - service/auth/sessions.py:DEVICE_TTL_S
+      - service/auth/sessions.py:LOGIN_TTL_S
+      - service/auth/sessions.py:MAX_PENDING
+  - why: Policy, the same for everyone.
+    limits:
+      - plan/check.py:MUTE_WARN_DAYS
+      - plan/models.py:MUTE_MAX_DAYS
+  - why: Set by someone else's protocol or service.
+    limits:
+      - integrations/forge.py:DESCRIPTION_MAX
+      - service/store/mirror.py:MAX_PUT
+      - service/store/s3.py:MAX_PUT
+  - why: How much one page, answer or import holds. What's left out is counted or linked.
+    limits:
+      - integrations/forge.py:PAGE_LIMIT
+      - records/history.py:DEFAULT_LIMIT
+      - records/history.py:MAX_CANDIDATES
+      - records/history.py:MAX_FAILURES
+      - records/history.py:MAX_LIMIT
+      - records/history.py:MAX_MEASUREMENTS
+      - records/history.py:MAX_RUN_IDS
+      - records/history.py:MAX_SERIES
+      - records/history.py:TIMELINE_MAX_ATTEMPTS
+      - records/importer.py:DIAGNOSES_MAX
+      - records/importer.py:FILE_MAX
+      - records/importer.py:KNOWN_ISSUES_MAX
+      - records/importer.py:OUTPUT_MAX
+      - records/importer.py:SUITE_FILES_MAX
+      - report/evidence.py:TEXT_MAX
+      - report/generate.py:MAX_RUN_TRACES
+      - report/history.py:MAX_MEASUREMENT_COLUMNS
+      - report/history.py:MAX_SESSIONS
+      - report/junit.py:MESSAGE_MAX
+      - report/overview.py:MAX_CAUSES
+      - report/overview.py:MAX_LIST
+      - report/overview.py:OUTAGE_GAP_S
+      - report/trace.py:MAX_BYTES
+      - runners/caseutil.py:MESSAGE_MAX
+      - service/audit/query.py:MAX_LIMIT
+      - util/ci.py:MAX_LENGTH
+  - why: How often something is looked at, sent or written, and how long an answer is reused.
+    limits:
+      - api/events.py:AGENT_REFRESH_S
+      - api/events.py:KEEPALIVE_S
+      - api/events.py:TICK_S
+      - api/tokens.py:USED_EVERY_S
+      - health.py:CACHE_S
+      - integrations/mcp.py:HEARTBEAT_S
+      - remote/agent.py:PROFILE_S
+      - remote/workerclient.py:POLL_S
+      - sched/equipment.py:_LOCAL_EVERY_S
+      - sched/writer_lock.py:LOCK_CHECK_S
+      - service/audit/sink.py:WINDOW_S
+      - service/auth/sessions.py:SEEN_EVERY_S
+      - service/auth/sessions.py:SWEEP_EVERY_S
+      - service/store/s3.py:S3.__init__(backoff_s)
+      - station/drivers/rtt.py:POLL_S
+      - station/drivers/rtt.py:RETRY_S
+      - station/drivers/uhubctl.py:MAC_USB_S
+      - station/equipment.py:LOOK_AGAIN_S
+      - station/equipment.py:LOOK_S
+  - why: How long HIL Lab keeps its own leftovers.
+    limits:
+      - build/yocto.py:UNTRUSTED_KEEP_DAYS
+      - remote/artifacts.py:PART_KEEP_S
+      - secrets/leftovers.py:LEGACY_TEMP_AGE_S
+      - service/workers/jobs.py:KEEP_JOBS
+  - why: A tool or container command that takes seconds. The limit is for one that hangs.
+    limits:
+      - build/eim.py:Installed.variables.run[timeout]
+      - build/environments.py:_git(timeout)
+      - build/environments.py:resolve_ref._git[timeout]
+      - build/instances.py:board_toolchains.run[timeout]
+      - build/instances.py:idf_release.run_quiet[timeout]
+      - build/provenance.py:run_quiet(timeout)
+      - build/provenance.py:west_lock.run_quiet[timeout]
+      - build/runner.py:_kas_lock.run[timeout]
+      - build/systems.py:EspIdf.sizes.run[timeout]
+      - build/systems.py:_idf_environment.run[timeout]
+      - git/mirror.py:ls_remote._git[timeout]
+      - remote/sources.py:_files.run[timeout]
+      - service/secrets/binding.py:mirror_git.run.run[timeout]
+      - station/children.py:_remove_container.run[timeout]
+      - station/container.py:ContainerEngine._registry_config.run[timeout]
+      - station/container.py:ContainerEngine.zephyr_sdk.run[timeout]
+  - why: >-
+      A request between HIL Lab's own parts. For a transfer it's the time without progress, so a slow
+      link or a big file doesn't reach it.
+    limits:
+      - cli/importer.py:_local.via_daemon.post[timeout]
+      - cli/importer.py:_remote.send.call[timeout]
+      - cli/lab.py:CANARY_WAIT_S
+      - cli/submit.py:Coordinator.call(timeout)
+      - cli/submit.py:Coordinator.export(timeout)
+      - cli/submit.py:Coordinator.report_archive(timeout)
+      - integrations/mcp.py:OpenLeases.close.post[timeout]
+      - integrations/mcp.py:build_server.end_lease.call[timeout]
+      - integrations/mcp.py:build_server.lease_station.call[timeout]
+      - integrations/mcp.py:build_server.repro_job.call[timeout]
+      - remote/artifacts.py:STALL_S
+      - remote/client.py:AgentClient.__init__(timeout)
+      - remote/client.py:AgentClient.artifact_offset.urlopen[timeout]
+      - remote/proxy.py:UPLOAD_S
+      - remote/workerclient.py:WorkerClient.client.AgentClient[timeout]
+      - remote/workerclient.py:_fetch_file.urlopen[timeout]
+      - remote/workerclient.py:_get_bytes.urlopen[timeout]
+      - remote/workerclient.py:send_source.request[timeout]
+      - sched/client.py:DaemonClient._request(timeout)
+      - sched/client.py:DaemonClient.get(timeout)
+      - sched/client.py:DaemonClient.get_bytes(timeout)
+      - sched/client.py:DaemonClient.post(timeout)
+      - sched/client.py:DaemonClient.stream(timeout)
+      - sched/client.py:_UnixConnection.__init__(timeout)
+      - sched/equipment.py:_check.request[timeout]
+  - why: How long a part of HIL Lab waits for another when it stops, or for a lock or the index.
+    limits:
+      - cli/importer.py:WRITER_WAIT
+      - cli/lab_drive.py:SHORT_S
+      - health.py:INDEX_SLOW_S
+      - records/index.py:MAX_OVERFLOW
+      - records/index.py:POOL_TIMEOUT_S
+      - records/index.py:_wal(wait_s)
+      - remote/agent.py:AgentSession.wait_idle(timeout)
+      - remote/agent.py:STOP_SEEN_S
+      - sched/daemon.py:Daemon.stop.join[timeout]
+      - sched/engine.py:Engine._after_run.join[timeout]
+      - sched/health.py:HealthKeeper.stop.join[timeout]
+      - service/audit/reconcile.py:TOLERANCE_S
+      - service/store/mirror.py:Mirror.stop(timeout)
+      - station/container.py:kill_inside(grace_s)
+      - station/drivers/base.py:KILL_GRACE_S
+      - testkit/monitor.py:JOIN_GRACE_S
+  - why: How a board, probe, instrument or simulator behaves, not how a lab is set up.
+    limits:
+      - station/checks.py:ANSWER_S
+      - station/checks.py:LIMIT_S
+      - station/drivers/fastboot.py:FastbootFlash.SETTLE_S
+      - station/drivers/gpio.py:HISTORY_S
+      - station/drivers/meter.py:Ina219Meter.CONVERSION_S
+      - station/drivers/meter.py:MAX_SAMPLES
+      - station/drivers/rtt.py:GONE_AFTER_S
+      - station/drivers/rtt.py:SEND_TIMEOUT_S
+      - station/drivers/serial.py:STALE_OPEN_S
+      - station/drivers/uhubctl.py:UhubctlPower.enumeration_failed(since_s)
+      - station/drivers/gpio.py:FakeGpio.__init__(echo_delay)
+      - station/handle.py:_ConsoleAwarePower.PROBE_SETTLE_S
+      - station/handle.py:check_power_wiring(timeout)
+      - station/linux.py:BootSequence.command(timeout_s)
+      - station/network.py:READY_TIMEOUT_S
+      - station/providers/bsim.py:DEFAULT_SIM_LENGTH_S
+      - station/providers/qemu.py:QemuConsole.ESP_SETTLE_S
+      - station/providers/qemu.py:QemuConsole.PRIME_SETTLE_S
+  - why: The length of a day.
+    limits:
+      - build/retention.py:DAY_S
+      - service/auth/people.py:DAY_S

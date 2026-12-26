@@ -60,6 +60,9 @@ board, a failed flash or a silent console.
 - If you change a plan, inventory or record model, regenerate the JSON Schemas with
   `python -m hillab.plan.schema`. If you change the HTTP API, also regenerate its reference
   with `python -m hillab.api.reference > docs/api.md`. A test checks that both are fresh.
+- If someone might need to change a timeout, retry count or limit for their lab, repo or board, make
+  it a setting. `tests/unit/limits.yaml` lists the hard-coded ones, each with its setting or the
+  reason it's fixed, and a test fails for one that isn't there.
 - Add a line under "Unreleased" in [CHANGELOG.md](https://github.com/hillab-dev/hillab/blob/main/CHANGELOG.md) for anything a user would notice.
 - New drivers, runners, providers, build systems and plug-ins can live in your own package;
   see [extending HIL Lab](https://hillab.run/docs/extending/).
