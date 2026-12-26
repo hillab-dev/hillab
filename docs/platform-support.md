@@ -44,7 +44,7 @@ there and runs all the same.
 | Build Zephyr | Tested | Tested | Tested |
 | Build ESP-IDF | Tested | Untested | Tested |
 | Build Yocto | Tested | Not supported | Not supported |
-| Zephyr in QEMU (`qemu_cortex_m3`) | Tested | Untested | Tested. With QEMU from winget |
+| Zephyr in QEMU (`qemu_cortex_m3`) | Tested | Tested | Tested. With QEMU from winget |
 | ESP32 and ESP32-C3 in QEMU | Tested | Untested | Tested |
 | ESP32-S3 in QEMU | Tested. Some apps [hang](esp-idf.md#run-without-a-board) | Untested | Untested |
 | Yocto in QEMU | Tested | Not supported | Not supported |

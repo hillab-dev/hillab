@@ -107,7 +107,7 @@ targets:
     windows: unsupported
   - role: "Zephyr in QEMU (`qemu_cortex_m3`)"
     linux: tested
-    macos: untested
+    macos: tested
     windows: { status: tested, note: With QEMU from winget }
   - role: ESP32 and ESP32-C3 in QEMU
     linux: tested
@@ -201,6 +201,12 @@ evidence:
     what: >-
       The same MacBook, the smoke test `hil init` writes, with `west` (`runner: jlink`) and
       with `pyocd`
+  - on: macOS, Zephyr in QEMU
+    date: 2026-12-26
+    what: >-
+      A MacBook on macOS 27 (Apple silicon), Zephyr 4.5.0, SDK 1.0.1, west 1.5.0, QEMU 11.2.0
+      from Homebrew, hillab 0.22.1.dev6: `hil init --emulated` in a copy of hello_world, then
+      two green `hil run`s on qemu_cortex_m3
   - on: macOS, Zephyr builds
     what: >-
       An nRF52840 DK blinky with Zephyr 4.5 and SDK 1.0.1

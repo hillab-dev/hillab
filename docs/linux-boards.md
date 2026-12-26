@@ -118,8 +118,8 @@ driver's settings.
 
 #### Writing the recovery Linux the first time
 
-A board with nothing on its eMMC can't start the recovery Linux, so the first write happens
-without it. What HIL Lab expects of the result:
+The driver needs the recovery Linux to write anything, so you put it on the board yourself, once, from a
+Linux that already runs there. The result must look like this:
 
 * The example's kas file builds `hillab-recovery`, and bitbake deploys it as
   `hillab-recovery-<machine>.itb`, a FIT image holding the kernel, device tree and the recovery
@@ -132,9 +132,41 @@ without it. What HIL Lab expects of the result:
   the `.bmap`, or from the image itself if there is none. A `.wic.zst` that doesn't record its
   size is decompressed once on the board to count it, before anything is written.
 
-How you write the `.itb` there depends on the board, for example with U-Boot's `mmc write` over its
-console, or with `uuu` in serial download mode. Follow your board's guide, and check the block
-number first: a write to the wrong place can overwrite the bootloader. Afterwards, `hil lab check`
+To write it:
+
+1. Boot the board into any Linux with a root shell: the one it came with, or an image you write with
+   the vendor's tool (for NXP boards, `uuu` in serial download mode).
+2. On the board, find the eMMC and its size. The eMMC is the disk that also has a `boot0`, usually
+   `mmcblk0`:
+
+    ```sh
+    ls -d /sys/block/mmcblk*
+    cat /sys/block/mmcblk0/size       # in 512-byte blocks
+    cat /sys/block/mmcblk0/mmcblk0p*/start /sys/block/mmcblk0/mmcblk0p*/size
+    ```
+
+3. Choose `recovery_block`. The eMMC's size minus 524288 leaves the last 256 MiB for the recovery
+   Linux. It must be past the end (start plus size) of every partition.
+4. Copy the `.itb` to the board's `/tmp`, for example with `scp`. Then write it and read it back, with
+   your own file name, block number and disk:
+
+    ```sh
+    F=/tmp/hillab-recovery-imx93-11x11-lpddr4x-frdm.itb
+    BLOCK=60547072
+    dd if=$F of=/dev/mmcblk0 bs=512 seek=$BLOCK conv=fsync
+    echo 3 > /proc/sys/vm/drop_caches
+    N=$(stat -c %s $F)
+    dd if=/dev/mmcblk0 bs=512 skip=$BLOCK count=$(( (N + 511) / 512 )) | head -c $N | sha256sum
+    sha256sum $F
+    ```
+
+    The two checksums must match.
+
+!!! warning
+    `dd` writes wherever you tell it to. A wrong disk or block number can overwrite the bootloader
+    or the system the board is running.
+
+Set the same number as `recovery_block` in the station's `flash:` settings. Afterwards, `hil lab check`
 and a first `hil lab flash` of a canary image should reach `HL-RECOVERY-READY` on the console.
 
 ### Power
@@ -278,4 +310,5 @@ is overwritten or its U-Boot is damaged. HIL Lab can't recover it. The station g
 `quarantined` when its canary fails, and a person has to fix the board: set the boot switch (SW1
 on the FRDM-IMX93) to serial download by hand, and write the eMMC again with NXP's `uuu`,
 for example `uuu -b emmc_all <imx-boot> <image>`. Switch positions and `uuu` arguments depend on the
-board revision: check NXP's guide.
+board revision: check NXP's guide. If the recovery Linux is gone too,
+[write it again](#writing-the-recovery-linux-the-first-time).
