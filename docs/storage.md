@@ -127,7 +127,7 @@ image with the same volume and environment:
 ```sh
 docker stop hillab
 docker run --rm -i -v hillab:/var/lib/hillab --env-file hillab.env \
-  ghcr.io/hillab-dev/hillab:0.22 restore - < hl.tgz
+  ghcr.io/hillab-dev/hillab:0.23 restore - < hl.tgz
 docker start hillab
 ```
 
