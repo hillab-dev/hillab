@@ -159,6 +159,8 @@ class Daemon:
         from hillab.sched import equipment
 
         self.equipment = equipment.start(self)
+        for sid in self.stations.settle():
+            log.warning("station %s was in use when the last daemon stopped: suspect", sid)
         plugins.stations_ready(self)  # fair share: its ledger, seeded from the index
         self.health = HealthKeeper(
             self.stations,

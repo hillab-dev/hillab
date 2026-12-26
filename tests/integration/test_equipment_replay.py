@@ -110,6 +110,60 @@ def test_a_stuck_hub_is_quarantined_and_no_board_is(home, hub_lab):
         d.stop()
 
 
+def test_a_job_whose_hub_fails_leaves_no_station_leased(home, hub_lab, tmp_path):
+    """#217: the canary before the job failed, the hub was blamed, and the stations stayed
+    leased with no owner: the hub's own check then skipped them as busy."""
+    from hillab.sched import equipment
+    from tests.helpers.project import make_project
+
+    root = make_project(tmp_path / "proj")
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.stations is not None and d.equipment is not None
+        FakeBoard("hub-1-1.2").update(stuck=True)
+        rid = d.submit(
+            {
+                "plan_root": str(root),
+                "event": "manual",
+                "trigger": "manual",
+                "filters": {"tests": ["smoke"], "kinds": ["hardware"]},
+            }
+        )
+        _wait(lambda: d.equipment.state(HUB).state == "quarantined", "the hub's quarantine", 40)
+        _wait(lambda: all(d.stations.info[s].owner is None for s in (A, B)), "the job to let go")
+        for sid in (A, B):  # each failed its canary before the job used it
+            assert "unused->ready" in [e["kind"] for e in d.state.station_events(sid)]
+        # the retry did run on A, and its teardown went through the stuck hub
+        assert [d.stations.state(s) for s in (A, B)] == ["suspect", "ready"]
+        d.cancel_run(rid, by="me")
+        FakeBoard("hub-1-1.2").update(stuck=False)
+        res = equipment.requalify(d, HUB)
+        assert res["ok"] and not [x for x in res["steps"] if "busy" in x["message"]], res
+    finally:
+        d.stop()
+
+
+@pytest.mark.parametrize("state", ["leased", "resetting"])
+def test_a_station_in_use_when_the_coordinator_stopped_gets_a_canary(home, hub_lab, state):
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.stations is not None
+        d.stations.info[A].state = state  # as a daemon that was killed leaves it
+        d.stations._save(A)
+    finally:
+        d.stop()
+    d = Daemon(home, Config(), hub_lab, poll=False)
+    d.start()
+    try:
+        assert d.stations is not None
+        _wait(lambda: d.stations.state(A) == "ready", "its canary")
+        assert d.stations.info[A].last_canary_ok > 0 and d.stations.state(B) == "ready"
+    finally:
+        d.stop()
+
+
 def test_a_hub_that_vanishes_is_charged_at_once(home, hub_lab):
     d = Daemon(home, Config(), hub_lab, poll=False)
     d.start()
