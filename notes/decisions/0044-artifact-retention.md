@@ -1,7 +1,6 @@
 # 0044 · Removing old build artifacts
 
-Status: draft, for the maintainer's review (Dec 26 2026). Issue #147. The maintainer chose a limit
-on both age and size; the defaults and the rest are proposals.
+Status: accepted by the maintainer (Dec 26 2026). Issue #147.
 
 ## 1. The rule
 
