@@ -33,8 +33,9 @@ toolchains:
   - { name: ESP-IDF, tested: "6.1.1", needs: "6.1" }
   - { name: kas container, tested: "5.5", needs: "Docker or Podman, on Linux" }
 
-# HIL Lab's own drivers. `status` agrees with the driver's `maturity`, which `hil lab drivers`
-# prints (proven or experimental); a test compares the two.
+# HIL Lab's own drivers: `tested`, or `experimental` for one that has never run on real hardware.
+# That is the driver's `maturity` in the code (proven or experimental), which `hil lab drivers`
+# prints. A test compares the two, and the Experimental tags in docs/inventory-format.md.
 drivers:
   - { slot: power, name: uhubctl, for: USB hubs that switch each port, status: tested }
   - { slot: flash, name: west, for: "Boards `west flash` supports", status: tested }
@@ -42,12 +43,12 @@ drivers:
   - { slot: flash, name: probe-rs, for: "J-Link, CMSIS-DAP and ST-Link probes", status: { status: tested, note: ST-Link is untested } }
   - { slot: flash, name: esptool, for: ESP32 chips, status: tested }
   - { slot: flash, name: recovery, for: Linux boards that boot a recovery image, status: { status: tested, note: barebox is untested } }
-  - { slot: flash, name: fastboot, for: Linux boards whose U-Boot speaks fastboot, status: untested }
+  - { slot: flash, name: fastboot, for: Linux boards whose U-Boot speaks fastboot, status: experimental }
   - { slot: console, name: serial, for: USB and network serial ports, status: tested }
   - { slot: console, name: rtt, for: SEGGER RTT through the debug probe, status: tested }
   - { slot: gpio, name: gpiod, for: GPIO lines of a Linux bench host, status: tested }
   - { slot: meter, name: ina219, for: An INA219 current sensor on a Linux bench host, status: tested }
-  - { slot: meter, name: ppk2, for: Nordic Power Profiler Kit II, status: untested }
+  - { slot: meter, name: ppk2, for: Nordic Power Profiler Kit II, status: experimental }
 
 roles:
   - role: "Run tests on this machine (`hil run`)"
@@ -132,7 +133,7 @@ untested:
   - { area: macOS, what: "A board's power cut mid-test; an agent through a long idle stretch, or with the application firewall on" }
   - { area: Debug probes and bridges, what: "ST-Link on any system; CMSIS-DAP, probe-rs and CH34x bridges on Windows" }
   - { area: ESP-IDF, what: "ESP-IDF installed with `eim` on Linux and macOS" }
-  - { area: Linux boards, what: "barebox; flashing with `fastboot`; the NetworkManager and ifupdown settings for a board's USB link" }
+  - { area: Linux boards, what: "barebox; the NetworkManager and ifupdown settings for a board's USB link" }
   - { area: Shared equipment, what: "A hub replugged on a Mac, or a Shelly plug that lost its power, coming back by itself" }
   - { area: Login, what: "Google and Microsoft Entra ID with real accounts (tested against stand-ins)" }
   - { area: CI, what: "GitLab CI on GitLab itself (the job's command was tested in the same image)" }

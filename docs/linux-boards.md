@@ -107,7 +107,7 @@ Two flash drivers write Linux images. The [inventory format](inventory-format.md
 driver's settings.
 
 * `fastboot` uses U-Boot's fastboot over USB. Use it for boards whose U-Boot supports USB. The
-  driver is [untested](platform-support.md#drivers). It writes with NXP's `uuu`, which the bench host
+  driver is [experimental](platform-support.md#drivers). It writes with NXP's `uuu`, which the bench host
   needs, and `uuu`'s udev rule, which `uuu -udev` prints. Install the rule as `uuu`'s documentation
   describes, and check that `uuu -lsusb` shows the board.
 * `recovery` is for boards whose U-Boot can't use USB, such as the FRDM-IMX93 as shipped. A small

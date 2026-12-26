@@ -36,14 +36,39 @@ add to them.
   Pages in `docs/` don't link to `notes/` or mention decision numbers, phases or milestones.
 - The README's intro section is included into `docs/index.md`, and `CONTRIBUTING.md` into
   `docs/developing.md`; edit those at the source.
-- **What's supported lives in `support.yaml`**, and nowhere else: boards, drivers, host systems,
-  tool versions, what's untested. `scripts/support_tables.py` makes the tables in
-  `docs/platform-support.md` from it. Pages in `docs/`, the README and `website/` say how to use
-  a feature and link there. Don't write test diaries ("Not yet verified", "tested on our bench"),
-  times or sizes from one run, or "since 0.19" into them. Test runs go in `support.yaml`'s
-  `evidence`. CONTRIBUTING.md has the full rule.
 - Tagline (README, docs): "Continuous verification infrastructure for embedded systems." The
   landing page uses "Open-source hardware-in-the-loop testing for embedded systems."
+
+## Docs that stay true
+
+`docs/`, the README and `website/` say what HIL Lab does and how to use it. They aren't a log of what
+somebody ran. Before you add a sentence, ask whether it will still be true after the next release, on
+another machine and on another run. If not, it goes elsewhere or it goes.
+
+| Don't write | Do instead |
+| --- | --- |
+| Test diaries: "Not yet verified", "tested on our bench", "ran on a Lenovo laptop" | Set the status in `support.yaml`, add the run to its `evidence`, and link to `docs/platform-support.md` |
+| Times, sizes or rates from one run: "2 h 21 min", "13 to 19 µA" | Say what the reader can plan with: "the first Yocto build takes hours" |
+| The supported boards, probes, tools or systems, listed in prose | Say it in general and link to the table |
+| Release history: "since 0.19", "older versions need" | Describe this release. Keep it only if readers meet the old behaviour when they upgrade |
+| A third party's version as a fact: "SDK 1.0.1's QEMU doesn't start" | Name the symptom, or link to the tool versions table |
+| "Yet", "today", "currently", "for now" about the product | State what it does or doesn't do. Plans go in GitHub issues |
+| Our own bench's setup as an instruction | Say what any bench needs |
+| The page about itself: "nothing here has a measured time" | Leave it out |
+
+- **`support.yaml` is the only source for what's supported.** After you change it, run
+  `uv run python scripts/support_tables.py`, which rewrites the tables in
+  `docs/platform-support.md`. Never edit those tables by hand.
+- **One status, one word.** Tested, Untested and Not supported, as that page defines them. A driver
+  that has never run on real hardware is "experimental", the word the CLI prints and records store.
+  Tag it where a page introduces it, `[Experimental](platform-support.md#drivers)`. If you remove a
+  tag or change a word, fix the text that refers to it, on every page.
+- **Keep real limits and cautions**: what can't work, what can damage a board, electrical values.
+  Keep HIL Lab's own defaults, timeouts and limits, and versions in example files and sample output.
+- **Never make a claim stronger by deleting its caveat.** Link to the status instead.
+- `tests/unit/test_support_tables.py` checks the tables, the drivers' statuses and the tags against
+  the code. `python scripts/docs_unverified.py --base origin/main` lists the "untested" and
+  "experimental" statements that a branch adds or removes.
 
 ## Naming the CLI: `hil`, an alias for `hillab`
 

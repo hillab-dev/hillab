@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "support.yaml"
 PAGE = ROOT / "docs" / "platform-support.md"
 STATUS = {"tested": "Tested", "untested": "Untested", "unsupported": "Not supported"}
+DRIVER_STATUS = {"tested": "Tested", "experimental": "Experimental"}
 BLOCK = re.compile(r"(<!-- support:(\w+) -->\n).*?(<!-- /support:\2 -->)", re.S)
 
 
@@ -28,11 +29,11 @@ def load() -> dict[str, Any]:
     return YAML(typ="safe").load(DATA.read_text(encoding="utf-8"))
 
 
-def cell(value: str | dict[str, str]) -> str:
+def cell(value: str | dict[str, str], words: dict[str, str] = STATUS) -> str:
     """A status as the page says it: "Tested", or "Tested. BabbleSim needs x86-64"."""
     if isinstance(value, str):
-        return STATUS[value]
-    return f"{STATUS[value['status']]}. {value['note']}"
+        return words[value]
+    return f"{words[value['status']]}. {value['note']}"
 
 
 def table(header: list[str], rows: list[list[str]]) -> str:
@@ -67,7 +68,7 @@ def tables(data: dict[str, Any]) -> dict[str, str]:
                     d["slot"],
                     f"[`{d['name']}`](inventory-format.md#{d['name']})",
                     d["for"],
-                    cell(d["status"]),
+                    cell(d["status"], DRIVER_STATUS),
                 ]
                 for d in data["drivers"]
             ],

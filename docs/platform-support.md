@@ -75,8 +75,9 @@ works with any board that one of its [drivers](#drivers) can flash and whose con
 
 ## Drivers {#drivers}
 
-`hil lab drivers` lists the drivers installed on a host, those from other packages included. It
-says `proven` for Tested and `experimental` for Untested.
+An experimental driver has never run on real hardware. `hil lab show` and `hil lab check` name the
+ones a station uses. `hil lab drivers` lists every driver installed on a host, those from other
+packages included, as `proven` (tested) or `experimental`.
 
 <!-- support:drivers -->
 
@@ -88,12 +89,12 @@ says `proven` for Tested and `experimental` for Untested.
 | flash | [`probe-rs`](inventory-format.md#probe-rs) | J-Link, CMSIS-DAP and ST-Link probes | Tested. ST-Link is untested |
 | flash | [`esptool`](inventory-format.md#esptool) | ESP32 chips | Tested |
 | flash | [`recovery`](inventory-format.md#recovery) | Linux boards that boot a recovery image | Tested. barebox is untested |
-| flash | [`fastboot`](inventory-format.md#fastboot) | Linux boards whose U-Boot speaks fastboot | Untested |
+| flash | [`fastboot`](inventory-format.md#fastboot) | Linux boards whose U-Boot speaks fastboot | Experimental |
 | console | [`serial`](inventory-format.md#serial) | USB and network serial ports | Tested |
 | console | [`rtt`](inventory-format.md#rtt) | SEGGER RTT through the debug probe | Tested |
 | gpio | [`gpiod`](inventory-format.md#gpiod) | GPIO lines of a Linux bench host | Tested |
 | meter | [`ina219`](inventory-format.md#ina219) | An INA219 current sensor on a Linux bench host | Tested |
-| meter | [`ppk2`](inventory-format.md#ppk2) | Nordic Power Profiler Kit II | Untested |
+| meter | [`ppk2`](inventory-format.md#ppk2) | Nordic Power Profiler Kit II | Experimental |
 
 <!-- /support:drivers -->
 
@@ -125,7 +126,7 @@ If you run one of these, [tell us](https://github.com/hillab-dev/hillab/issues) 
 | macOS | A board's power cut mid-test; an agent through a long idle stretch, or with the application firewall on |
 | Debug probes and bridges | ST-Link on any system; CMSIS-DAP, probe-rs and CH34x bridges on Windows |
 | ESP-IDF | ESP-IDF installed with `eim` on Linux and macOS |
-| Linux boards | barebox; flashing with `fastboot`; the NetworkManager and ifupdown settings for a board's USB link |
+| Linux boards | barebox; the NetworkManager and ifupdown settings for a board's USB link |
 | Shared equipment | A hub replugged on a Mac, or a Shelly plug that lost its power, coming back by itself |
 | Login | Google and Microsoft Entra ID with real accounts (tested against stand-ins) |
 | CI | GitLab CI on GitLab itself (the job's command was tested in the same image) |

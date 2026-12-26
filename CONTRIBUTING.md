@@ -112,7 +112,9 @@ Leave out of them:
 - the release that added or fixed something, unless readers still meet the old behaviour when they
   upgrade.
 
-Defaults, timeouts and limits that HIL Lab sets are fine, and so are versions in example files.
+Do tag an experimental driver, meaning one that has never run on real hardware, where a page
+introduces it: `[Experimental](platform-support.md#drivers)`. The CLI and the records use the same
+word. Defaults, timeouts and limits that HIL Lab sets are fine, and so are versions in example files.
 
 `python scripts/docs_unverified.py` lists sentences on other pages that say something is untested.
 The `docs` workflow puts the list in its summary, and comments on a pull request that adds or

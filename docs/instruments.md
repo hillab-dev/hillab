@@ -10,13 +10,12 @@ bench host, how to wire and declare it, how a test reads it and how far to trust
 | Job | Instrument |
 | --- | --- |
 | Idle and sleep current, down to a few microamps | INA219 module on the bench host's I2C bus, `driver: ina219`, with its shunt swapped for 10 ohm |
-| Current at up to 100 kHz | Nordic PPK2, `driver: ppk2` |
+| Current at up to 100 kHz | Nordic PPK2, `driver: ppk2`. [Experimental](platform-support.md#drivers) |
 | Whether a board draws power at all, and what a power cycle does | A Shelly smart plug, `meter.shelly` from the `driver-shelly` example package. It reads mains level, so it can't see sleep currents |
 | Pressing a button, reading an LED or another board output, timing the response | Bench-host GPIO lines, `driver: gpiod` |
 | Trying a test with no hardware | `driver: fake`, for meters and GPIO |
 
-For sleep currents on a budget, use the INA219. [Platform support](platform-support.md#drivers)
-says which of HIL Lab's drivers are untested.
+For sleep currents on a budget, use the INA219.
 
 The Shelly plug measures the current the plug's socket delivers at mains voltage, and updates
 about twice a second. A board's USB supply draws little there, so use it to learn that a board is
@@ -37,7 +36,7 @@ remote. The coordinator and the worker don't need it.
 | --- | --- | --- | --- |
 | `gpiod` (GPIO) | Yes, through libgpiod v2 | No. The `gpiod` package installs on Linux only | No. Same reason |
 | `ina219` (I2C) | Yes, through `smbus2` | No. `smbus2` installs on Linux only | No. Same reason |
-| `ppk2` | `ppk2-api` installs, [untested](platform-support.md#drivers) | Same | Same |
+| `ppk2` | `ppk2-api` installs, but the driver is [experimental](platform-support.md#drivers) | Same | Same |
 | Shelly plug | Pure Python, needs only the network | Same | Same |
 | `fake` | Yes | Yes | Yes |
 
@@ -298,7 +297,7 @@ carries both tests and this pair of gates as comments in its `hillab.yaml`, with
   falls behind, the series' rate says what it really got. Averaging (`average`, up to 128) cuts
   noise and the top rate together.
 * **PPK2.** It samples at 100 kHz and averages down to the rate you ask for. The driver is
-  [untested](platform-support.md#drivers), so check its numbers against another meter.
+  [experimental](platform-support.md#drivers), so check its numbers against another meter.
 * **Shelly plug.** Mains level, about two readings a second. It shows whether a board draws power
   at all.
 * **GPIO.** `set` is stamped just before the write, and `wait_edge` returns the kernel's

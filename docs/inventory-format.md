@@ -131,7 +131,7 @@ End a `prompt` with `$`, so it doesn't match in the middle of a line.
 
 barebox needs the `recovery` driver with a `recovery_command`, since the `fastboot` driver's
 commands are U-Boot's. Its default texts come from barebox's source and are
-[untested](platform-support.md#drivers), so compare them with your board's console.
+[untested](platform-support.md#untested), so compare them with your board's console.
 
 ### Forwarding ports
 
@@ -166,13 +166,13 @@ drivers come with HIL Lab:
 | flash | [`esptool`](#esptool) | ESP32 chips |
 | flash | [`pyocd`](#pyocd) | CMSIS-DAP probes, without west |
 | flash | [`probe-rs`](#probe-rs) | J-Link, CMSIS-DAP and ST-Link probes |
-| flash | [`fastboot`](#fastboot) | Linux boards whose U-Boot speaks fastboot |
+| flash | [`fastboot`](#fastboot) | Linux boards whose U-Boot speaks fastboot. [Experimental](platform-support.md#drivers) |
 | flash | [`recovery`](#recovery) | Linux boards whose U-Boot has no USB |
 | flash | [`none`](#none) | No flashing |
 | console | [`serial`](#serial) | A UART over USB, or a console on the network |
 | console | [`rtt`](#rtt) | SEGGER RTT through the debug probe |
 | gpio | [`gpiod`](#gpiod) | Bench-host GPIO lines on Linux |
-| meter | [`ppk2`](#ppk2) | A Nordic Power Profiler Kit II |
+| meter | [`ppk2`](#ppk2) | A Nordic Power Profiler Kit II. [Experimental](platform-support.md#drivers) |
 | meter | [`ina219`](#ina219) | An INA219 current sensor on I2C |
 | any | [`fake`](#fake) | Tests of HIL Lab itself |
 
@@ -187,9 +187,8 @@ agent's log and in `hil lab check`. That lets you keep notes such as a hub port'
 and still catch typos. A driver that takes `serial` gets the device's `serial` unless it sets
 its own.
 
-A driver that hasn't been tested on real hardware is marked `experimental`
-([which ones](platform-support.md#drivers)). `hil lab show` and `hil lab check` name any
-experimental driver a station uses, and every attempt that opens one records it.
+An experimental driver has never run on real hardware. `hil lab show` and `hil lab check` name any
+that a station uses, and every attempt that opens one records it.
 
 ### `uhubctl` {#uhubctl}
 
@@ -265,7 +264,7 @@ An image too big for the chip's memory is `bad_image`, the code's fault.
 ### `fastboot` {#fastboot}
 
 For Linux boards whose U-Boot speaks fastboot, such as NXP's i.MX boards. The driver is
-[untested](platform-support.md#drivers), and it overwrites the board's eMMC. It stops U-Boot's
+[experimental](platform-support.md#drivers), and it overwrites the board's eMMC. It stops U-Boot's
 autoboot on the station's console, runs `fastboot <gadget>` and writes the eMMC with NXP's `uuu`.
 Needs `uuu` and its udev rule (`uuu -udev`).
 
@@ -351,8 +350,7 @@ access to `/dev/gpiochip*`, which on Raspberry Pi OS means the `gpio` group.
 
 ### `ppk2` {#ppk2}
 
-A meter instrument (see [Meters](#meters)), [untested](platform-support.md#drivers) on a real
-PPK2. Needs `ppk2-api` (`hillab[hardware]`).
+A meter instrument (see [Meters](#meters)), [experimental](platform-support.md#drivers). Needs `ppk2-api` (`hillab[hardware]`).
 
 | Setting | Meaning |
 | --- | --- |
