@@ -1,0 +1,10 @@
+# Add this to a kas file to fetch what the Yocto Project has already built for this release,
+# instead of building it: `kas: kas/qemuarm64.yml:kas/sstate-mirror.yml` in hillab.yaml. It needs
+# the internet while it builds, so a sandboxed build of untrusted code can't use it.
+header:
+  version: 14
+
+local_conf_header:
+  sstate-mirror: |
+    # openembedded-core's own settings for the mirror and its hash equivalence server
+    OE_FRAGMENTS += "core/yocto/sstate-mirror-cdn"

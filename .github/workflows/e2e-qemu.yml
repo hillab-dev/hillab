@@ -1,7 +1,7 @@
 name: e2e-qemu
 
-# Real west builds, the QEMU provider and Twister on native_sim; and ESP-IDF builds in
-# Espressif's QEMU. Nightly, and on demand.
+# Real builds, run without a board: Zephyr in QEMU (Linux and macOS) and on native_sim (Linux),
+# ESP-IDF in Espressif's QEMU, and a Yocto image in the QEMU it builds. Nightly, and on demand.
 on:
   schedule:
     - cron: "0 4 * * *"
@@ -29,7 +29,11 @@ jobs:
   e2e:
     needs: changed
     if: needs.changed.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +41,8 @@ jobs:
           path: hillab
       # Zephyr's Python requirements build hidapi from source: it needs libusb headers and a
       # Python that has wheels for the rest (the runner's default may be too new).
-      - run: sudo apt-get update && sudo apt-get install -y libusb-1.0-0-dev pkg-config
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libusb-1.0-0-dev pkg-config
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -47,7 +52,9 @@ jobs:
           app-path: hillab
           manifest-file-name: tests/e2e_qemu/west.yml
           toolchains: arm-zephyr-eabi
-      - run: sudo apt-get install -y qemu-system-arm
+          ccache-cache-key: ${{ runner.os }}
+      - if: runner.os == 'Linux' # on macOS the action above installs QEMU
+        run: sudo apt-get install -y qemu-system-arm
       - uses: astral-sh/setup-uv@v5
       - working-directory: hillab
         run: |
@@ -76,3 +83,23 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --group dev
       - run: uv run pytest -m e2e_qemu -v -s tests/e2e_qemu/test_esp_idf_e2e.py
+
+  yocto:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Make room for the build, and let bitbake use user namespaces
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update && sudo apt-get install -y zstd
+          df -h /
+      - run: uv sync --group dev
+      - run: uv run pytest -m e2e_qemu -v -s tests/e2e_qemu/test_yocto_e2e.py
+      - if: always()
+        run: df -h /

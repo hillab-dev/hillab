@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import shutil
-import textwrap
+import sys
 from pathlib import Path
 
 import pytest
@@ -49,36 +49,36 @@ test = test("hello", [boot, hello, off])
 """
 
 
-def test_qemu_hello_world(tmp_path: Path):
+HELLO = """\
+builds:
+  - id: hello
+    source: {zephyr}/samples/hello_world
+    targets: [qemu_cortex_m3]
+tests:
+  - id: hello
+    build: hello
+    entry: tests/hello.py:test
+    variants:
+      emu: {{ provider: qemu }}
+"""
+
+TWISTER = """\
+tests:
+  - id: unit
+    runner: twister
+    args: ["-T", "{zephyr}/tests/kernel/semaphore/semaphore"]
+    variants:
+      host: {{ provider: native_sim, target: native_sim }}
+"""
+
+
+def run_plan(tmp_path: Path, plan: str) -> None:
     zephyr = Path(os.environ["ZEPHYR_BASE"])
     proj = tmp_path / "proj"
     (proj / "tests").mkdir(parents=True)
     (proj / "tests" / "hello.py").write_text(SMOKE)
-    (proj / "hillab.yaml").write_text(
-        textwrap.dedent(
-            f"""\
-            schema_version: "1"
-            name: e2e
-            defaults:
-              timeout: 15m
-            builds:
-              - id: hello
-                source: {zephyr / "samples" / "hello_world"}
-                targets: [qemu_cortex_m3]
-            tests:
-              - id: hello
-                build: hello
-                entry: tests/hello.py:test
-                variants:
-                  emu: {{ provider: qemu }}
-              - id: unit
-                runner: twister
-                args: ["-T", "{zephyr / "tests" / "kernel" / "semaphore" / "semaphore"}"]
-                variants:
-                  host: {{ provider: native_sim, target: native_sim }}
-            """
-        )
-    )
+    head = 'schema_version: "1"\nname: e2e\ndefaults:\n  timeout: 15m\n'
+    (proj / "hillab.yaml").write_text(head + plan.format(zephyr=zephyr.as_posix()))
     engine = Engine(Home.resolve(tmp_path / "home"))
     prepared = engine.prepare(RunRequest(plan_root=proj, filters=Filters()))
     record = engine.execute(prepared)
@@ -90,3 +90,12 @@ def test_qemu_hello_world(tmp_path: Path):
         for rec in sorted((tmp_path / "home" / "results").rglob("record.json")):
             print(f"===== {rec.relative_to(tmp_path)}\n{rec.read_text()[:3000]}")
     assert record.outcome == "passed", [(j.key, j.status, j.reason) for j in record.jobs]
+
+
+def test_qemu_hello_world(tmp_path: Path):
+    run_plan(tmp_path, HELLO)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="native_sim runs on Linux")
+def test_twister_on_native_sim(tmp_path: Path):
+    run_plan(tmp_path, TWISTER)

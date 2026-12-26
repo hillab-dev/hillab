@@ -294,8 +294,8 @@ boots the board, reads its console and prints a result. It exits `0` when the ga
 
 ## Verify
 
-Open the report, as in the emulated run. It shows the test's console log, its measurements and the
-station it ran on: `hil report` prints where it wrote the report.
+Open the report with `hil report --open`, as in the emulated run. It shows the test's console log,
+its measurements and the station it ran on.
 
 You have a green run on hardware when you see:
 

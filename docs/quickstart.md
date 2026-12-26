@@ -315,29 +315,14 @@ expected without a board. Skip `hil lab check`; it needs a board.
 
 `hil submit` adds a code 4; see [the exit codes](ci-submit.md#exit-codes).
 
-Then generate the report. `hil report` prints where it wrote it, so you can open it with
-your own tools, or use the command for your system:
+Then generate the report and open it in your browser:
 
-=== "Linux"
+```sh
+hil report --open
+```
 
-    ```sh
-    hil report && xdg-open ~/.local/share/hillab/report/index.html
-    ```
-
-=== "macOS"
-
-    On a Mac, HIL Lab keeps its data in the same XDG location.
-
-    ```sh
-    hil report && open ~/.local/share/hillab/report/index.html
-    ```
-
-=== "Windows"
-
-    ```powershell
-    hil report
-    start $env:LOCALAPPDATA\hillab\report\index.html
-    ```
+`hil report` also prints where it wrote the report. On a machine without a browser, such as one
+you reach over SSH, copy that folder to your own and open its `index.html`.
 
 The report shows each test, its console log, its measurements and where it ran.
 

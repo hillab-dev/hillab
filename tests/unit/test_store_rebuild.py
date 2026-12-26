@@ -136,6 +136,22 @@ def test_index_rebuild_settles_and_reports_lost_runs(home):
     assert outcomes == {"r_1": "passed", "r_2": "error"}
 
 
+@pytest.mark.parametrize("works", [True, False])
+def test_report_open(home, monkeypatch, works):
+    from hillab.util import hostos
+
+    write_run(home, "r_1")
+    opened = []
+    monkeypatch.setattr(hostos, "open_page", lambda p: opened.append(p) or works)
+    site = home.root / "site"
+    r = cli("report", "--open", "--home", str(home.root), "--out", str(site))
+    assert r.exit_code == 0, r.output  # the report is there, with or without a browser
+    assert opened == [site.resolve() / "index.html"] and opened[0].is_file()
+    assert ("no browser" in r.output) is not works
+    r = cli("report", "--open", "--format", "junit", "--home", str(home.root))
+    assert r.exit_code == 2 and len(opened) == 1
+
+
 # ------------------------------------------------------------------ the writer lock
 def test_rebuild_refuses_while_a_daemon_holds_the_writer_lock(home):
     write_run(home, "r_1")

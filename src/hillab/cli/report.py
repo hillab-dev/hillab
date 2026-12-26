@@ -59,6 +59,10 @@ def report(
             "for a report you publish.",
         ),
     ] = None,
+    open_it: Annotated[
+        bool,
+        typer.Option("--open", help="Open the HTML report in your browser."),
+    ] = False,
     home: HomeOpt = None,
     json_out: JsonOpt = False,
 ) -> None:
@@ -75,9 +79,14 @@ def report(
     if project is not None and fmt != "html":
         typer.echo("--project is for the HTML report; an export is one run", err=True)
         raise typer.Exit(2)
+    if open_it and fmt != "html":
+        typer.echo("--open is for the HTML report", err=True)
+        raise typer.Exit(2)
     if url is not None:
         if fmt == "html":
-            _download(url, project, out, json_out)
+            index_page = _download(url, project, out, json_out)
+            if open_it:
+                _open(index_page)
         else:
             _export_remote(url, fmt, run, out, json_out)
         return
@@ -106,6 +115,17 @@ def report(
         emit_json("report", {"index": str(path)})
     else:
         typer.echo(f"report: {path}")
+    if open_it:
+        _open(path)
+
+
+def _open(page: Path) -> None:
+    """Open the report. The report is written by now, so a machine with no browser is told so
+    and the command still succeeds."""
+    from hillab.util import hostos
+
+    if not hostos.open_page(page):
+        typer.echo(f"no browser to open it with here: open {page} yourself", err=True)
 
 
 def _export(h: Home, fmt: str, run_id: str | None, out: Path | None, json_out: bool) -> None:
@@ -188,10 +208,10 @@ def _coordinator(url: str) -> Any:
     return Coordinator(url, credential)
 
 
-def _download(url: str, project: str | None, out: Path | None, json_out: bool) -> None:
+def _download(url: str, project: str | None, out: Path | None, json_out: bool) -> Path:
     """The coordinator's report (``GET /report.tar.gz``), one project's with ``project``,
     unpacked into ``out`` (default ``./report``). An earlier report there is replaced; a
-    folder with anything else in it is refused."""
+    folder with anything else in it is refused. Returns its front page."""
     import shutil
     import tempfile
 
@@ -236,6 +256,7 @@ def _download(url: str, project: str | None, out: Path | None, json_out: bool) -
         emit_json("report", {"index": str(index), "url": url, "project": project})
     else:
         typer.echo(f"report: {index}")
+    return index
 
 
 def unpack(data: bytes, dest: Path) -> None:
