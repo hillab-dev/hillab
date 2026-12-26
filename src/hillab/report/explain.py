@@ -242,15 +242,23 @@ def _excerpt(attempt_dir: Path, name: str, until: str | None, n: int) -> Excerpt
     return Excerpt(name=name, part="end", lines=[_text(ln, LINE_CHARS) for ln in lines], more=more)
 
 
-def _logs(attempt_dir: Path, rec: TestRecord, failing: list[PhaseRecord], n: int) -> list[Excerpt]:
+def _logs(
+    attempt_dir: Path, rec: TestRecord, failing: list[PhaseRecord], n: int
+) -> tuple[list[Excerpt], list[str]]:
+    """The attempt's logs that may say why, and the consoles that recorded nothing."""
     names = evidence.logs_of(rec)
     if not failing:  # it died outside a phase: the runner's own log may say why
         names += ["attachments/runner.log"]
-    if any(d.kind == "station" for d in rec.diagnoses):  # what the lab was doing
-        names += [a for a in rec.attachments if a.endswith("driver-actions.log")]
+    # what the lab was doing. A fault seen from inside a sandbox has kind ``test`` (nobody else
+    # saw it), so a broken attempt counts whatever its diagnoses' kinds
+    if rec.status == "broken" or any(d.kind == "station" for d in rec.diagnoses):
+        names += ["attachments/driver-actions.log"]
     until = _phase_end(failing[0]) if failing else None
     got = [_excerpt(attempt_dir, name, until, n) for name in dict.fromkeys(names)]
-    return [e for e in got if e is not None and e.lines]
+    silent = [
+        e.name for e in got if e and not e.lines and e.name.split("/")[-1].startswith("console-")
+    ]
+    return [e for e in got if e is not None and e.lines], silent
 
 
 # ------------------------------------------------------------------ what failed
@@ -493,8 +501,9 @@ def explain(
             ]
             out.cases, out.cases_failed = cases[:MAX_CASES], len(cases)
             where = tree.attempt_dir(row["run_id"], job_id, attempt)
-            out.logs = _logs(where, rec, failing, lines)
-            if not out.logs and rec.status != "skipped":
+            out.logs, silent = _logs(where, rec, failing, lines)
+            notes += [f"{name} is empty: the console said nothing" for name in silent]
+            if not out.logs and not silent and rec.status != "skipped":
                 notes.append("the attempt has no log")
     if status == "skipped" and whole:
         out.blocked_by = _blockers(tree.read_run(row["run_id"]), row)

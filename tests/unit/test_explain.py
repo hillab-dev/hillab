@@ -228,6 +228,24 @@ def test_a_broken_station(world):
     assert "station: bench/a -> bench/b" in d["changed"]
 
 
+def test_a_fault_reported_from_a_sandbox_shows_what_the_lab_did(world):
+    """Its diagnosis has kind ``test``: only the test's process saw it."""
+    log = "attachments/driver-actions.log"
+    files = {log: "power: on\n", CONSOLE: "", "attachments/runner.log": ""}
+    d = world.explain(
+        world.run(
+            {
+                "status": "broken",
+                "diagnoses": [DiagnosisRecord(code="console_silent", kind="test")],
+                "files": files,
+            }
+        )
+    )
+    assert [x["name"] for x in d["logs"]] == [log]
+    assert any(n.startswith(f"{CONSOLE} is empty") for n in d["notes"])
+    assert "the attempt has no log" not in d["notes"]
+
+
 def test_a_failed_build(world):
     text = "".join(f"step {i}\n" for i in range(100)) + "error: no such file\n"
     d = world.explain(
