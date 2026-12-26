@@ -90,8 +90,11 @@ class Store:
         return self.path(digest).with_suffix(".part")
 
     def offset(self, digest: str) -> int | None:
-        """None when complete; else the bytes of a partial upload (0 for none)."""
-        if self.path(digest).exists():
+        """None when complete; else the bytes of a partial upload (0 for none). Complete, it
+        counts as used now: the sender won't send it, and is about to need it."""
+        from hillab.build.artifacts import use
+
+        if use(self.path(digest)):
             return None
         try:
             return self.part(digest).stat().st_size

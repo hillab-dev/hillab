@@ -39,6 +39,7 @@ notify:
   - { kind: slack, url: env:SLACK_WEBHOOK }  # also matrix, zulip, ntfy
 trust: { untrusted: wait }     # or build: fork PRs build and run host and QEMU tests first
 build_cache_size: 20
+artifacts: { keep_days: 30, max_gb: 20 }   # older or more than this is removed; 0: no limit
 environments: { build: auto, keep_days: 90, min_free_gb: 20 }
 builds: { cpus: 10, memory: 24g }   # limits for container builds on this machine
 plugins:                       # plug-ins from other packages, each under its name
@@ -64,6 +65,7 @@ plugins:                       # plug-ins from other packages, each under its na
 | [`execution`](#execution) | Whether the daemon runs jobs itself | [remote stations and workers](remote-agent.md#when-the-coordinator-runs-work-itself) |
 | [`sandbox`](#sandbox) | A worker's sandbox for untrusted code | [remote stations and workers](remote-agent.md#the-sandbox) |
 | [`build_cache_size`](#build_cache_size) | Build directories kept | [running a lab](operating.md#the-home-directory) |
+| [`artifacts`](#artifacts) | How long build artifacts are kept | [storage and backups](storage.md#old-build-artifacts) |
 | [`builds`](#builds) | This machine's limits and licenses for builds | [Yocto and embedded Linux](linux-boards.md), [running a lab](operating.md#accepting-build-licenses) |
 | [`environments`](#environments) | Environments HIL Lab builds itself | [plan format](plan-format.md#environments) |
 | [`labs`](#labs) | Who may use each lab, and its labels | [labs and fair share](labs.md) |
@@ -233,6 +235,16 @@ Read on a worker or agent started with `--sandbox`.
 ### `build_cache_size`
 
 How many build directories in `<home>/work` the daemon keeps. Default `20`.
+
+### `artifacts`
+
+When old build artifacts are removed. Coordinators, workers and agents each read their own
+`config.yaml`. [What stays whatever the limits](storage.md#old-build-artifacts).
+
+| Key | Default | |
+| --- | --- | --- |
+| `keep_days` | `30` | Remove a build's artifacts when unused for this many days. `0`: never by age |
+| `max_gb` | `20` | Above this total, remove the least recently used. `0`: no limit |
 
 ### `builds`
 

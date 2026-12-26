@@ -284,6 +284,14 @@ class EnvironmentsConfig(BaseModel):
     min_free_gb: float = 20  # below this, the least recently used go; none is built
 
 
+class ArtifactsConfig(BaseModel):
+    """How long build artifacts are kept (decision 0044). 0: no such limit."""
+
+    model_config = ConfigDict(extra="forbid")
+    keep_days: float = Field(default=30, ge=0)  # not used for this long: removed
+    max_gb: float = Field(default=20, ge=0)  # above this, the least recently used go
+
+
 class BuildsConfig(BaseModel):
     """This machine's share for builds in a container runtime (decision 0011): a Yocto build
     takes every core it's given, and a shared machine has other work."""
@@ -541,6 +549,7 @@ class Config(BaseModel):
     execution: ExecutionConfig = Field(default_factory=ExecutionConfig)
     sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
     build_cache_size: int = 20
+    artifacts: ArtifactsConfig = Field(default_factory=ArtifactsConfig)
     builds: BuildsConfig = Field(default_factory=BuildsConfig)
     environments: EnvironmentsConfig = Field(default_factory=EnvironmentsConfig)
     labs: list[LabConfig] = Field(default_factory=list)

@@ -74,6 +74,26 @@
       "title": "ApiConfig",
       "type": "object"
     },
+    "ArtifactsConfig": {
+      "additionalProperties": false,
+      "description": "How long build artifacts are kept (decision 0044). 0: no such limit.",
+      "properties": {
+        "keep_days": {
+          "default": 30,
+          "minimum": 0,
+          "title": "Keep Days",
+          "type": "number"
+        },
+        "max_gb": {
+          "default": 20,
+          "minimum": 0,
+          "title": "Max Gb",
+          "type": "number"
+        }
+      },
+      "title": "ArtifactsConfig",
+      "type": "object"
+    },
     "AuditConfig": {
       "additionalProperties": false,
       "description": "The audit log (decision 0016, section 6).",
@@ -1361,6 +1381,9 @@
     },
     "api": {
       "$ref": "#/$defs/ApiConfig"
+    },
+    "artifacts": {
+      "$ref": "#/$defs/ArtifactsConfig"
     },
     "audit": {
       "$ref": "#/$defs/AuditConfig"

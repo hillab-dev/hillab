@@ -41,6 +41,7 @@ def _root(
 
 from hillab import plugins as _plugins  # noqa: E402
 from hillab.cli import agent as _agent  # noqa: E402,F401
+from hillab.cli import artifacts as _artifacts  # noqa: E402,F401
 from hillab.cli import check as _check  # noqa: E402,F401
 from hillab.cli import daemon as _daemon  # noqa: E402,F401
 from hillab.cli import env as _env  # noqa: E402,F401

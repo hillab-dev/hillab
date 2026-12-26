@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from hillab.build.artifacts import use
 from hillab.home import Home
 from hillab.records.models import DiagnosisRecord, TestRecord
 from hillab.remote.protocol import JobError
@@ -228,7 +229,9 @@ class AgentJobs:
             )
         try:
             if slot is not None:
-                slot.acquire()
+                # its source counts as used while it waits, so a clean-up leaves it here
+                while not slot.acquire(timeout=3600):
+                    use(Path(self.source_path(str(body["source"]))))
             job.state = "running"
             log.info("job %s (%s) started", job.id, job.kind)
             record = self._build(job, secrets) if job.kind == "build" else self._test(job, secrets)
@@ -663,11 +666,12 @@ class AgentJobs:
 
         def take(digest: str) -> Path:
             dst = Path(store.path(digest))
-            if not dst.exists():
+            if not use(dst):
                 src = Path(self.source_path(digest))
                 if not src.is_file():
                     raise JobError(409, f"artifact file {digest[:12]} not sent: PUT it first")
-                if store.put_file(src) != f"sha256:{digest}":
+                # one file with two names: a copy would take the space twice
+                if store.put_file(src, link=True) != f"sha256:{digest}":
                     raise JobError(409, f"artifact file {digest[:12]} doesn't match its hash")
             return dst
 

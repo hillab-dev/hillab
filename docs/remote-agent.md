@@ -22,7 +22,7 @@ station's drivers. Through the tunnel:
 | --- | --- | --- |
 | Lease, power, flash, reset | coordinator to agent | HTTP calls to the agent's own drivers, guardrails and locks |
 | Console output (`console.expect()`) | agent to coordinator | WebSocket stream of console bytes |
-| Firmware images | coordinator to agent | `PUT /artifacts/<sha256>`, cached on the agent, sent once per image |
+| Firmware images | coordinator to agent | `PUT /artifacts/<sha256>`, cached on the agent, sent once per image ([old ones are removed](storage.md#old-build-artifacts)) |
 | Registration (name, key, stations) | agent to coordinator | `POST /agents/register` every 5 s |
 
 ## Set up an agent

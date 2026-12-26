@@ -155,6 +155,7 @@ class Daemon:
         self.stations.reachable = self.agent_reachable
         self.stations.agent_of = lambda sid: agents.agent_of(self, sid)
         self.stations.free_elsewhere = self.agent_free
+        from hillab.build import retention
         from hillab.sched import equipment
 
         self.equipment = equipment.start(self)
@@ -177,6 +178,12 @@ class Daemon:
             (functools.partial(loops.schedule_loop, self), "schedule"),
             (functools.partial(agents.watch, self), "agents"),
             (functools.partial(loops.imports_loop, self), "imports"),
+            (
+                functools.partial(
+                    retention.loop, self.home, self.config.artifacts, self.stop_event
+                ),
+                "artifacts",
+            ),
         ):
             t = threading.Thread(target=target, name=name, daemon=True)
             t.start()
