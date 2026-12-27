@@ -2,12 +2,15 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.24.2 (a sandboxed test can tell that a board didn't boot)
 
-- On a worker with `sandbox.trusted: true`, a trusted run's test whose board doesn't boot, or goes
-  silent, is retried on another station, and the canaries then decide between the board and the
-  firmware, as without a sandbox. The job used to end `broken` after one try. A fork PR's test
-  still does.
+When you upgrade a coordinator:
+
+- **On a worker with `sandbox.trusted: true`, a trusted run whose board doesn't boot, or goes silent,
+  is retried on another station**, and the canaries then decide between the board and the firmware,
+  as without a sandbox. The job used to end `broken` after one try. It can now end `failed`, and the
+  fault counts against the station until its canary passes. A fork PR's test still ends `broken`
+  after one try. [When a console says nothing](https://hillab.run/docs/troubleshooting/#the-console)
 
 ## 0.24.1 (firmware isn't blamed when nothing checked the board)
 
