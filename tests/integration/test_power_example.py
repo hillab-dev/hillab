@@ -85,12 +85,17 @@ def run_test(project: Path, home, inventory, test_id: str):
         )
     )
     tree = ResultsTree(home.results)
-    [rec] = [
+    recs = [
         r
         for r in (tree.read_record(p) for p in tree.records(run.run_id))
         if r.kind == "test" and r.test_id.endswith(test_id)
     ]
-    return run, rec
+    # one attempt: a second means that the station failed the first, so say how
+    assert len(recs) == 1, [
+        (r.attempt, r.station_id, r.status, r.message, [(d.code, d.message) for d in r.diagnoses])
+        for r in recs
+    ]
+    return run, recs[0]
 
 
 def run(project: Path, home, inventory, current: str):
