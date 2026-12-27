@@ -10,6 +10,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
   answer to a command that worked, such as cancelling a run or ending a lease.
 - `hil check` notes when a plan has tests but no `events.push`: a coordinator that watches the
   repository doesn't run such a plan on a push.
+- Firmware is no longer blamed for boot failures on a station without a canary. Such a job ends
+  `broken`, not `failed`, and its reason says that nothing could tell the board from the firmware.
 - The error for an unknown unit lists the units there are, and suggests `C` for `degC` and `°C`.
 
 ## 0.24.0 (AI assistants can explain a failure and drive a board)
