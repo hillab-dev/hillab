@@ -2,17 +2,26 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.24.1 (firmware isn't blamed when nothing checked the board)
 
+When you upgrade a coordinator:
+
+- **Firmware that never boots, or hangs, now ends `broken` instead of `failed` on a station without a
+  canary**, and the run is `incomplete`. Nothing had checked the board, so HIL Lab can't tell it from
+  the firmware, and the job's reason says so. To get `failed` again, give each station a canary.
+  [When a console says nothing](https://hillab.run/docs/troubleshooting/#the-console)
+
+What's new:
+
+- `hil check` notes when a plan has tests but no `events.push`: a coordinator that watches the
+  repository doesn't run such a plan on a push.
+- The error for an unknown unit lists the units there are, and suggests `C` for `degC` and `°C`.
+- The docs have a [troubleshooting](https://hillab.run/docs/troubleshooting/) page: what each failure
+  code means, who is at fault, and what to try.
 - A job on an agent's board no longer sometimes ends `broken` with `teardown_failed`, and runs again
   on another board, though its teardown worked. It happened on Windows.
 - The coordinator reads a whole request before it answers. On a Windows PC, `hil` could lose the
   answer to a command that worked, such as cancelling a run or ending a lease.
-- `hil check` notes when a plan has tests but no `events.push`: a coordinator that watches the
-  repository doesn't run such a plan on a push.
-- Firmware is no longer blamed for boot failures on a station without a canary. Such a job ends
-  `broken`, not `failed`, and its reason says that nothing could tell the board from the firmware.
-- The error for an unknown unit lists the units there are, and suggests `C` for `degC` and `°C`.
 
 ## 0.24.0 (AI assistants can explain a failure and drive a board)
 
