@@ -104,6 +104,7 @@ jobs:
           tests/unit/test_docs_unverified.py tests/unit/test_schemas.py
           tests/unit/test_name.py tests/unit/test_support_tables.py
           tests/unit/test_docs_tables.py tests/unit/test_docs_markdown_copy.py
+          tests/unit/test_docs_troubleshooting.py
       - name: the service files for agents and workers (deploy/agent)
         run: |
           mkdir -p ~/.local/bin ~/.config/hillab

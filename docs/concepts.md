@@ -93,7 +93,8 @@ HIL Lab decides which it is from **diagnoses**. Drivers and diagnosers attach a 
 `flash_failed`, `device_gone` or `console_silent` to a failure, and each code has a kind:
 `station` faults are the lab's, `code` faults are yours, and `test` faults mean the test
 itself is wrong (a bad fixture, an invalid limit). A `test` fault makes the job `broken` too,
-since it says nothing about your code, but it isn't retried. A project can add
+since it says nothing about your code, but it isn't retried. [Troubleshooting](troubleshooting.md)
+lists the codes and what to try for each. A project can add
 [diagnosers](writing-tests.md#diagnosers) of its own, for example one that reads a fault dump
 and reports a crash in the BLE stack as a `code` failure.
 
