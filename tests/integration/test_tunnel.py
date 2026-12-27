@@ -201,14 +201,11 @@ def test_the_tunnel_needs_an_agent_token(home):
 def test_a_tunnel_ends_with_its_token(home, how):
     """The token is checked when the tunnel opens, and a tunnel stays open for weeks: revoking
     the token, or its expiry, closes it, and it can't be opened again."""
-    from datetime import timedelta
-
     from websockets.exceptions import ConnectionClosed, InvalidStatus
     from websockets.sync.client import connect
 
     store = TokenRegistry(home.tokens)
-    life = timedelta(seconds=3) if how == "expired" else None
-    entry, bad = store.create("bench", ["agent"], expires_in=life)
+    entry, bad = store.create("bench", ["agent"])
     _, good = store.create("other", ["agent"])
     port = free_port()
     d = _daemon(home, port)
@@ -233,6 +230,10 @@ def test_a_tunnel_ends_with_its_token(home, how):
             )
             if how == "revoked":
                 assert store.revoke(entry.id)
+            else:  # its date passes now, not after a delay that a slow machine can outlast
+                with store._change() as data:
+                    token = next(t for t in data.tokens if t.id == entry.id)
+                    token.expires_at = "2020-01-01T00:00:00+00:00"
             _wait(lambda: d.tunnels.url("bench") is None, timeout=15, what="the tunnel's end")
             with pytest.raises(ConnectionClosed):
                 while True:
