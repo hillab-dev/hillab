@@ -174,8 +174,8 @@ canary passes on one station per hub port behind it (stations without a canary, 
 are skipped). On Linux and macOS, a quarantined hub or hub port does this by itself: when the hub
 enumerates again after you replug it, HIL Lab notices and requalifies it. So does a Shelly plug,
 on any system, once it answers again or has been power-cycled. A piece named only in the
-inventory does if it has a [`check:`](inventory-format.md#equipment-check). A drained piece, or one
-without a check, needs `hil lab requalify <piece>` (or `undrain`). `hil lab equipment` shows the
+inventory does if it has a [`check:`](inventory-format.md#equipment-check). A drained piece needs
+`hil lab undrain <piece>`, and a quarantined one without a check `hil lab requalify <piece>`. `hil lab equipment` shows the
 tree of equipment and the stations behind each piece, and `hil lab show <piece>` its state and
 history.
 
