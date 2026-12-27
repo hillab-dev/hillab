@@ -1,0 +1,11 @@
+flowchart LR
+  accTitle: The coordinator on a public VPS
+  accDescr: The CI runner calls the coordinator, on a VPS with a public name, over HTTPS. The bench host stays behind NAT, and its agent dials out to the VPS. Workers for builds and test code dial out to it too.
+  ci["`**CI runner**
+  *hil submit*`"] -->|"HTTPS"| coordinator["`**Coordinator**
+  on a VPS
+  *local: false*`"]:::sunk
+  bench["`**Bench host**
+  behind NAT`"] -->|"dials out"| coordinator
+  worker["`**Worker**
+  builds, tests`"] -->|"dials out"| coordinator

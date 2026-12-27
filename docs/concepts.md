@@ -9,12 +9,8 @@ setting up a lab or writing a plan. To get a first test running with no board, t
 [quickstart](quickstart.md) is enough; the [guides](guides.md) cover what comes after it.
 The [glossary](glossary.md) defines every term in one place.
 
-<div class="diagram-glyphs" aria-hidden="true">
---8<-- "design/icons/status.svg"
-</div>
-
 <figure class="diagram">
---8<-- "docs/diagrams/overview.svg"
+--8<-- "docs/diagrams/overview.html"
 <figcaption>The plan says what each test needs and the inventory says what each station has.
 The coordinator reads both and matches them, so neither has to name the other.</figcaption>
 </figure>
@@ -72,7 +68,7 @@ a retry.
 outcome comes from its gates.
 
 <figure class="diagram">
---8<-- "docs/diagrams/run.svg"
+--8<-- "docs/diagrams/run.html"
 <figcaption>An example run. <code>ble_pair</code> hit a flash failure on <code>nrf52-a</code>, which
 was the lab's fault, so it was retried on <code>nrf52-b</code> and passed. <code>idle_current</code>
 drew more current than its limit allows, which is the code's fault, so it wasn't retried. The
@@ -98,6 +94,10 @@ lists the codes and what to try for each. A project can add
 [diagnosers](writing-tests.md#diagnosers) of its own, for example one that reads a fault dump
 and reports a crash in the BLE stack as a `code` failure.
 
+<figure class="diagram">
+--8<-- "docs/diagrams/verdict.html"
+</figure>
+
 A run's outcome follows from that:
 
 | Outcome | When |
@@ -121,7 +121,7 @@ can also drain a station on purpose, for maintenance. The
 [inventory format](inventory-format.md#station-states) lists every state.
 
 <figure class="diagram">
---8<-- "docs/diagrams/station-states.svg"
+--8<-- "docs/diagrams/station-states.html"
 <figcaption>How a station moves between states. Only the station's own faults make it
 <code>suspect</code>; a failure in your code never does.</figcaption>
 </figure>
@@ -173,6 +173,11 @@ against that piece, not the board:
   asks it every 15 seconds, and one missed answer isn't a fault: two in a row are.
 - While a piece is `quarantined` or `drained`, the stations behind it are on hold: they keep
   their own state and health, but get no jobs and no canaries.
+
+<figure class="diagram">
+--8<-- "docs/diagrams/equipment.html"
+<figcaption>The boards behind the hub aren't quarantined. Their stations wait until it's back.</figcaption>
+</figure>
 
 A piece comes back when its check passes (for a hub, `uhubctl` can read it again) and then a
 canary passes on one station per hub port behind it (stations without a canary, or busy ones,

@@ -1,0 +1,15 @@
+flowchart TB
+  accTitle: How a failure becomes failed or broken
+  accDescr: A failure's diagnosis has a kind. A code fault makes the job failed, and it isn't retried unless the test asks for it. A station fault makes the attempt broken. It is retried on a sibling station, and the station runs its canary. A test fault makes the job broken, and it isn't retried.
+  kind{"What kind of fault?"}
+  kind -->|"code"| failed["`fa:fa-failed failed`"]:::failed
+  kind -->|"station"| lab["`fa:fa-broken broken`"]:::broken
+  kind -->|"test"| test["`fa:fa-broken broken`"]:::broken
+  failed --> yours["`**Your code**
+  Not retried, unless
+  the test asks for it`"]
+  lab --> labs["`**The lab**
+  Retried on a sibling.
+  The station is checked`"]
+  test --> tests["`**The test itself**
+  Not retried`"]

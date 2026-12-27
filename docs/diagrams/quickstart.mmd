@@ -1,0 +1,12 @@
+flowchart LR
+  accTitle: What runs on your laptop
+  accDescr: Everything runs on your laptop. hil run reads the plan, hillab.yaml, builds the firmware with west, idf.py or kas, runs the test in QEMU, and writes a report.
+  subgraph laptop["Your laptop"]
+    plan["`**Plan**
+    *hillab.yaml*`"] --> run["`**Run**
+    *hil run*`"]:::sunk
+    run --> build["`**Build**
+    west, idf.py or kas`"] --> test["`**Test**
+    in QEMU`"] --> report["`**Report**
+    to open`"]
+  end

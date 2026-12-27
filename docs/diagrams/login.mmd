@@ -1,0 +1,17 @@
+sequenceDiagram
+  accTitle: Logging in from the command line
+  accDescr: hil login asks the coordinator for a login and shows you an address and a code. You open the address in a browser. If you aren't logged in there, the coordinator sends you to your provider, which sends you back. You check the code and approve, and the coordinator gives the command a session.
+  participant cli as hil login
+  participant c as Coordinator
+  participant b as Your browser
+  participant p as Provider
+  cli->>c: start a login
+  c-->>cli: address and code
+  b->>c: open the address
+  opt not logged in yet
+    c-->>b: go to the provider
+    b->>p: log in
+    p-->>b: back to the coordinator
+  end
+  b->>c: check the code, approve
+  c-->>cli: session

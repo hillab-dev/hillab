@@ -1,0 +1,10 @@
+flowchart TB
+  accTitle: How HIL Lab decides that a test is flaky
+  accDescr: A job that ends broken doesn't count. If the test passed or failed, and another attempt in the same job went the other way, it's flaky. If no attempt did, HIL Lab looks at the test's other runs of the same commit in the window, leaving out runs with uncommitted changes. If one of them went the other way, the test is flaky. Otherwise it isn't.
+  ends["`**A job ends**`"]:::sunk --> broken{"Is it broken?"}
+  broken -->|"yes"| none["Doesn't count"]
+  broken -->|"no"| retry{"Did a retry<br/>disagree?"}
+  retry -->|"yes"| flaky["`fa:fa-flaky flaky`"]:::flaky
+  retry -->|"no"| runs{"Did another run<br/>of this commit<br/>disagree?"}
+  runs -->|"yes"| flaky
+  runs -->|"no"| steady["Not flaky"]

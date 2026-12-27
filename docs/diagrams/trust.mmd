@@ -1,0 +1,11 @@
+flowchart TB
+  accTitle: How the coordinator decides whether to trust a commit
+  accDescr: The coordinator trusts a commit on one of the repo's branches or tags, and a pull request that the forge says is from the repo's own branch or by someone with write access. A trusted commit runs and may use hardware. Any other commit is untrusted and waits. Once a maintainer approves it, it runs in a sandbox and may use hardware.
+  who{"On the repo's branch or tag,<br/>or a pull request by someone<br/>with write access?"}
+  who -->|"yes"| trusted["`**Trusted**
+  may use hardware`"]
+  who -->|"no"| untrusted["`**Untrusted**
+  waits for approval`"]
+  untrusted -->|"a maintainer approves"| approved["`**Approved**
+  runs in a sandbox,
+  may use hardware`"]

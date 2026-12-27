@@ -105,6 +105,24 @@ The docs name only commands and drivers that exist; `tests/unit/test_docs_claims
 this. The versions they pin, and those in `deploy/` and `examples/`, are the newest release's: in a
 release's commit, run `python scripts/version_pins.py` after adding its section to the changelog.
 
+### Diagrams
+
+A diagram is [Mermaid](https://mermaid.js.org/) text in `docs/diagrams/<name>.mmd`, drawn as SVG by
+[Pele](https://pele.run/) in the colours and fonts of DESIGN.md. After you change one:
+
+```sh
+npm ci --ignore-scripts --prefix scripts/diagrams
+node scripts/diagrams/render.mjs
+```
+
+Commit the `.html` it writes too, so that building the docs doesn't need Node. The `docs` workflow
+checks that it's current. A page includes that file in a `<figure class="diagram">`, as `docs/ci-submit.md` does,
+with a `<figcaption>` if there's something to add.
+
+Each diagram needs an `accTitle` and an `accDescr` that says everything the picture does. The top of
+`scripts/diagrams/render.mjs` explains headings, code and status glyphs in labels. If it refuses a
+diagram as too wide for a phone, draw a simpler one in `<name>-narrow.mmd`.
+
 ### What's supported and what's been tested
 
 [`support.yaml`](https://github.com/hillab-dev/hillab/blob/main/support.yaml) is the only place

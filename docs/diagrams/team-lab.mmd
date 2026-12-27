@@ -1,0 +1,15 @@
+flowchart LR
+  accTitle: A lab that several teams share
+  accDescr: CI, laptops and browsers call the coordinator over TLS. A bench host in lab a, a bench host in lab b, and workers for builds and sandboxed code each dial out to it. The coordinator keeps labs, roles, secrets, the audit log and backups, with its index in PostgreSQL.
+  clients["`**People and CI**
+  laptops, browsers`"] -->|"TLS"| coordinator["`**Coordinator**
+  labs, roles, secrets,
+  audit log, backups`"]:::sunk
+  a["`**Bench host A**
+  *lab a*`"] -->|"dials out"| coordinator
+  b["`**Bench host B**
+  *lab b*`"] -->|"dials out"| coordinator
+  workers["`**Workers**
+  builds, sandbox`"] -->|"dials out"| coordinator
+  coordinator --- index["`**PostgreSQL**
+  the index`"]

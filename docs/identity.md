@@ -222,6 +222,10 @@ Logged in to https://ci.example.com as github:alice until 2026-12-14T02:10:00.00
 Open the address in any browser and log in there if you aren't already. Check the code, the
 requesting address and the client, then approve.
 
+<figure class="diagram">
+--8<-- "docs/diagrams/login.html"
+</figure>
+
 Only a browser login can approve a command-line login; one command-line session can't approve
 another. The new session ends no later than the browser session that approved it. For
 `auth.fresh`, it counts as a login at the time of that browser login.

@@ -1,0 +1,10 @@
+flowchart TB
+  accTitle: A quarantined hub and the stations behind it
+  accDescr: A USB hub is quarantined. The two hub ports under it, and the station on each, are behind it. The stations keep their own state, ready, but are on hold. They get no jobs and no canaries until the hub is back.
+  hub["`fa:fa-quarantined quarantined
+  USB hub *1-1*`"]:::quarantined --- p1["`port *1-1:1*`"]
+  hub --- p2["`port *1-1:2*`"]
+  p1 --- s1["`**nrf52-a**
+  ready, on hold`"]
+  p2 --- s2["`**nrf52-b**
+  ready, on hold`"]

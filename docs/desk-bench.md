@@ -11,14 +11,9 @@ on the other one, a canary on every station, and your laptop leasing a board to 
 its console. You'll also have pulled a cable on purpose and watched HIL Lab call it `broken`,
 not `failed`. The commands below use `hil`, an alias for `hillab`.
 
-```text
-your laptop                         bench host (stays on)
-  ├─ hil lab lease/flash/console       ├─ hil agent         serves the stations, dials out
-  └─ hil run, status, history          ├─ hil daemon        the coordinator (here, or elsewhere)
-                                       └─ switching USB hub
-                                            ├─ board A1   board A2     two of each kind
-                                            └─ board B1   board B2
-```
+<figure class="diagram">
+--8<-- "docs/diagrams/desk-bench.html"
+</figure>
 
 [Building a bench](bench-guide.md) is the Linux and Raspberry Pi reference: tool installs, udev
 rules, hubs, meters. This page picks a host, lays out the pieces and links to the reference for the
@@ -442,12 +437,9 @@ A Windows mini PC runs the agent and serves its boards. `hil run` there uses the
 too, one user at a time. It can't run the coordinator or workers: `hil daemon` refuses on Windows.
 So the coordinator goes on another machine.
 
-```text
-Windows mini PC                              Linux or macOS machine (stays on)
-  ├─ hil agent      ── dials out ──────────▶   hil daemon     (coordinator, api.listen)
-  ├─ station A1, A2                             your repos, builds, hil run, hil status
-  └─ boards (USB)                               Linux agents, other stations
-```
+<figure class="diagram">
+--8<-- "docs/diagrams/windows-layout.html"
+</figure>
 
 Build firmware on the coordinator (or a worker), and the agent receives the image and flashes it.
 A Windows board's sibling can be on another host, such as a Raspberry Pi: the boards of all the

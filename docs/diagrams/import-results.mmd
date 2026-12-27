@@ -1,0 +1,14 @@
+flowchart LR
+  accTitle: Importing results from your CI
+  accDescr: Each CI job tests its own board and writes a JUnit file. Each job imports its file into a HIL Lab home with hil import junit. The home gives you history, flaky tests, a report and a gate over all the boards.
+  subgraph ci["Your CI"]
+    j1["`**Job**, board A
+    *results.xml*`"]
+    j2["`**Job**, board B
+    *results.xml*`"]
+  end
+  j1 --> home["`**HIL Lab home**
+  *hil import junit*`"]:::sunk
+  j2 --> home
+  home --> out["`**History**, flaky tests,
+  report, one gate`"]

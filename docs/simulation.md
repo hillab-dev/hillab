@@ -148,6 +148,11 @@ or `ethernet`. On `bsim` and in the lab it is `ble`.
 Impairments such as `delay`, `jitter` and `loss` apply per link, or to every link with `*`. A
 variant can add its own impairments, so one test can cover both a clean and a lossy network.
 
+<figure class="diagram">
+--8<-- "docs/diagrams/topology.html"
+<figcaption>The <code>lossy</code> variant. The test names only the roles, so it can run on another provider too.</figcaption>
+</figure>
+
 A test without `topology` has a single node called `dut`.
 
 `hil check` refuses what HIL Lab doesn't run:

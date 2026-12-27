@@ -1,0 +1,13 @@
+sequenceDiagram
+  accTitle: How an agent and the coordinator talk
+  accDescr: The agent, on the bench host, opens a WebSocket tunnel to the coordinator and registers its name, key and stations every 5 seconds. When a job has a lease, the coordinator sends the firmware image through the tunnel, once per image, then calls the agent's drivers for power, flash and reset. The agent streams the console back.
+  participant a as Agent
+  participant c as Coordinator
+  a->>c: open the tunnel
+  loop every 5 s
+    a->>c: register stations
+  end
+  Note over a,c: A job leases a station
+  c->>a: firmware image, once
+  c->>a: power, flash, reset
+  a-->>c: console output

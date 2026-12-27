@@ -11,12 +11,9 @@ green or red with the hardware tests. If the lab is at fault, the run is reporte
 3), not `failed` (exit 1), so you can tell the two apart. The CI job still stops, because any
 nonzero exit fails it.
 
-```text
-  your CI runner                coordinator                    bench host
-  GitHub Actions   --HTTPS-->   hil daemon       <--agent--    boards
-  GitLab CI        hil          (plan, queue,     dials out    (hil agent)
-                   submit        results)
-```
+<figure class="diagram">
+--8<-- "docs/diagrams/bench-in-ci.html"
+</figure>
 
 This page takes you from that bench to a working CI job and covers where the coordinator can
 live. It doesn't repeat the reference pages:
@@ -49,9 +46,9 @@ calls its API. The three layouts differ in who must reach whom.
     The coordinator you already run on the bench host serves CI too. Nothing new to install, and the
     default `execution.local: true` means it builds and runs tests itself.
 
-    ```text
-      CI runner  --->  [bench host: coordinator + boards]
-    ```
+    <figure class="diagram">
+    --8<-- "docs/diagrams/ci-on-bench.html"
+    </figure>
 
     CI must reach the bench host's port, so the host needs an address CI can reach. If CI is
     GitHub-hosted, that means exposing the host to the internet, which puts the whole API and a
@@ -71,9 +68,9 @@ calls its API. The three layouts differ in who must reach whom.
     dial out to it. CI reaches the coordinator through a self-hosted runner on the same network,
     or through a name you publish.
 
-    ```text
-      CI runner  --->  [VM: coordinator]  <---  agent on bench host
-    ```
+    <figure class="diagram">
+    --8<-- "docs/diagrams/ci-on-lan.html"
+    </figure>
 
     The coordinator can run no jobs itself (`execution.local: false`), so it needs no toolchains
     and no USB access; [below](#no-toolchains-on-the-coordinator) is what that requires. If your
@@ -93,11 +90,9 @@ calls its API. The three layouts differ in who must reach whom.
     The coordinator is on a VPS with a public name. The bench stays behind NAT: its agent dials
     out to the VPS, so you open no inbound port at the bench.
 
-    ```text
-      CI runner  --->  [VPS: coordinator, local: false]  <---  agent behind NAT
-                              ^
-                              | build and test workers also dial out
-    ```
+    <figure class="diagram">
+    --8<-- "docs/diagrams/ci-on-vps.html"
+    </figure>
 
     This is the layout where `execution.local: false` matters. See
     [no toolchains on the coordinator](#no-toolchains-on-the-coordinator) below.

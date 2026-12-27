@@ -1,0 +1,10 @@
+flowchart TB
+  accTitle: The steps of a Linux board's boot, and the diagnosis if each doesn't happen
+  accDescr: After power-on, the bootloader, the kernel, a login prompt, a root shell and SSH come up in that order. If one doesn't, its diagnosis is bootloader_timeout for the bootloader or the kernel, login_timeout for the prompt, shell_timeout for the shell, and ssh_unreachable for SSH. QEMU has no bootloader step, and there a kernel that doesn't start is kernel_timeout.
+  power["`**Power on**`"]:::sunk --> boot["`**Bootloader**
+  or *bootloader_timeout*`"] --> kernel["`**Kernel**
+  or *bootloader_timeout*
+  *kernel_timeout* in QEMU`"] --> login["`**Login prompt**
+  or *login_timeout*`"] --> shell["`**Root shell**
+  or *shell_timeout*`"] --> ssh["`**SSH**
+  or *ssh_unreachable*`"]

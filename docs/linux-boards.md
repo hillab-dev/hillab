@@ -230,6 +230,11 @@ has its own timeout and its own diagnosis if it doesn't happen:
 | `ssh_unreachable` | There was a shell on the console, but SSH didn't answer |
 | `network_setup_failed` | The board's USB network link didn't appear |
 
+<figure class="diagram">
+--8<-- "docs/diagrams/linux-boot.html"
+<figcaption>QEMU starts the kernel itself, so it has no bootloader step.</figcaption>
+</figure>
+
 HIL Lab recognises each step by its text on the console, and expects U-Boot's. For a board with
 another prompt, stop key or login text, a slower boot, or barebox, add
 [boot settings](inventory-format.md#boot-settings) to the device.

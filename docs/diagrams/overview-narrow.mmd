@@ -1,0 +1,18 @@
+flowchart TB
+  accTitle: How the pieces of HIL Lab fit together
+  accDescr: The plan, in your repo, says what each test needs. The inventory, kept by the lab's operator, says what each station has. Neither names the other. The coordinator reads both and matches each job to a station that has what it needs. Jobs run on stations in a lab, served by an agent, or on an optional worker for builds and simulations.
+  plan["`**Plan**
+  *hillab.yaml*
+  in your repo`"] -->|"needs"| coordinator["`**Coordinator**
+  *hil daemon*
+  matches each job
+  to a station`"]:::sunk
+  inventory["`**Inventory**
+  *lab/*
+  the operator's`"] -->|"has"| coordinator
+  coordinator -->|"builds, sims"| worker["`**Worker**
+  *hil worker*
+  optional`"]
+  coordinator -->|"hardware"| lab["`**Lab**
+  *hil agent*
+  serves stations`"]

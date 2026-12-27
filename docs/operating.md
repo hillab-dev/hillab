@@ -29,6 +29,10 @@ test code, simulations and builds off the coordinator. Both are covered in
 The CLI and `hil mcp` on the coordinator talk to the daemon over its Unix socket. CI, other
 machines, agents and workers use the TCP API with a token.
 
+<figure class="diagram">
+--8<-- "docs/diagrams/what-runs-where.html"
+</figure>
+
 ## Make a repo run continuously
 
 First get the repo passing `hil run` on the bench host. The [quickstart](quickstart.md) and

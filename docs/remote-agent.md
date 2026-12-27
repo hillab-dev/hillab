@@ -29,6 +29,11 @@ station's drivers. Through the tunnel:
 | Firmware images | coordinator to agent | `PUT /artifacts/<sha256>`, cached on the agent, sent once per image ([old ones are removed](storage.md#old-build-artifacts)) |
 | Registration (name, key, stations) | agent to coordinator | `POST /agents/register` every 5 s |
 
+<figure class="diagram">
+--8<-- "docs/diagrams/agent-tunnel.html"
+<figcaption>The agent opens every connection, so the bench host needs no inbound port.</figcaption>
+</figure>
+
 ## Set up an agent
 
 Run the same HIL Lab version on the coordinator and its agents, and upgrade them together. The

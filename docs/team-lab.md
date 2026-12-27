@@ -13,14 +13,9 @@ once, and untrusted code kept away from your boards.
 This page is a map. Each step below points to an existing page, with the order that works, what
 the step is for and how to check it.
 
-```text
-  CI, laptops, browsers          coordinator (TLS, PostgreSQL, local: false)
-  --------------------   --->    labs, roles, secrets, audit log, backups
-                                      ^                    ^
-                    agents dial out   |                    |  workers dial out
-                     bench host A     |  bench host B      |  build and sandbox hosts
-                     (lab a)          |  (lab b)           |
-```
+<figure class="diagram">
+--8<-- "docs/diagrams/team-lab.html"
+</figure>
 
 ## What you need
 

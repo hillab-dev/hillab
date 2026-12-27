@@ -32,6 +32,11 @@ A few rules decide what counts as evidence:
   results, and the test kit's subtests. If one case among hundreds is flaky, the record names
   it in `flaky_cases`.
 
+<figure class="diagram">
+--8<-- "docs/diagrams/flaky.html"
+<figcaption>Results from a working tree with uncommitted changes don't count as another run of the commit.</figcaption>
+</figure>
+
 Being flaky doesn't change a gate: a flaky failure still fails. HIL Lab shows the flakiness
 wherever the test appears, with the runs that disagree.
 

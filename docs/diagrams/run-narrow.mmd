@@ -1,0 +1,15 @@
+flowchart TB
+  accTitle: An example run, from its jobs to its outcome
+  accDescr: A run for one commit and one event has four jobs. The build passed. Test boot passed on station nrf52-a. Test ble_pair was broken on nrf52-a with the diagnosis flash_failed, was retried, and passed on nrf52-b. Test idle_current failed on nrf52-a, because it measured 12.4 mA against a limit of 10 mA. The gate "every test passes" fails, so the run's outcome is failed.
+  boot["`**boot**
+  *nrf52-a*`"] --> b2["`fa:fa-passed passed`"]:::passed
+  pair["`**ble_pair**
+  *nrf52-a*`"] --> b3["`fa:fa-broken broken
+  *flash_failed*`"]:::broken
+  b3 -->|"retried"| b4["`fa:fa-passed passed
+  *nrf52-b*`"]:::passed
+  idle["`**idle_current**
+  *nrf52-a*`"] --> b5["`fa:fa-failed failed
+  *12.4 mA*`"]:::failed
+  b2 & b4 & b5 --> gate["`**Gate**
+  every test passes`"]:::sunk --> out["`fa:fa-failed failed`"]:::failed

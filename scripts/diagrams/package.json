@@ -1,0 +1,14 @@
+{
+  "name": "hillab-diagrams",
+  "private": true,
+  "type": "module",
+  "description": "Renders docs/diagrams/*.mmd with Pele (https://pele.run). See render.mjs.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "render": "node render.mjs",
+    "check": "node render.mjs --check"
+  },
+  "dependencies": {
+    "pele": "1.13.0"
+  }
+}
