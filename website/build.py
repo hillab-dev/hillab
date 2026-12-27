@@ -2,7 +2,7 @@
 
 Run it after MkDocs, which writes the docs to site/docs/ (mkdocs.yml's site_dir):
 
-    uv run --group docs mkdocs build --strict
+    uv run --only-group docs mkdocs build --strict
     python website/build.py
     python -m http.server -d site     # then open http://localhost:8000/
 
@@ -11,6 +11,7 @@ glyphs), copied under assets/design/ the same way the docs hook serves them to t
 site keeps no copy of them in git.
 
 llms.txt, the index of the docs' Markdown copies, goes at the root too, with each page's description.
+So does sitemap.xml, the landing page and the docs in one, which robots.txt names.
 """
 
 from __future__ import annotations
@@ -23,7 +24,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WEBSITE = ROOT / "website"
 DESIGN = ROOT / "design"
-PAGES = ("index.html", "404.html", "site.css", "site.js", "CNAME")
+PAGES = ("index.html", "404.html", "site.css", "site.js", "CNAME", "robots.txt")
+HOME = "https://hillab.run/"
 # A page in the docs' llms.txt, and the description at the top of its source.
 LISTED = re.compile(r"^- \[.+\]\(\S+/docs/(?:(\S+)/)?index\.md\)$", re.M)
 DESCRIPTION = re.compile(r"\A---\ndescription: (.+)\n---\n")
@@ -60,6 +62,10 @@ def build(out: Path) -> None:
     index = described((out / "docs" / "llms.txt").read_text(encoding="utf-8"))
     for folder in (out, out / "docs"):
         (folder / "llms.txt").write_text(index, encoding="utf-8")
+    # the whole site's: the landing page, then the docs' pages from the sitemap MkDocs wrote
+    pages = (out / "docs" / "sitemap.xml").read_text(encoding="utf-8")
+    first = f"<url>\n         <loc>{HOME}</loc>\n    </url>\n    <url>"
+    (out / "sitemap.xml").write_text(pages.replace("<url>", first, 1), encoding="utf-8")
     shutil.copytree(WEBSITE / "media", out / "media", dirs_exist_ok=True)
     assets = out / "assets" / "design"
     for sub in ("fonts", "logo", "icons"):
