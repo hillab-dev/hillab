@@ -100,7 +100,7 @@ jobs:
         run: >-
           uv run pytest tests/unit/test_docs_claims.py tests/unit/test_version_pins.py
           tests/unit/test_docs_unverified.py tests/unit/test_schemas.py
-          tests/unit/test_name.py tests/unit/test_support_tables.py
+          tests/unit/test_name.py tests/unit/test_support_tables.py tests/unit/test_triage_cases.py
       - name: the service files for agents and workers (deploy/agent)
         run: |
           mkdir -p ~/.local/bin ~/.config/hillab
