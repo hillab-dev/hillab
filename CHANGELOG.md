@@ -6,6 +6,8 @@ Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
 - A job on an agent's board no longer sometimes ends `broken` with `teardown_failed`, and runs again
   on another board, though its teardown worked. It happened on Windows.
+- The coordinator reads a whole request before it answers. On a Windows PC, `hil` could lose the
+  answer to a command that worked, such as cancelling a run or ending a lease.
 
 ## 0.24.0 (AI assistants can explain a failure and drive a board)
 

@@ -24,6 +24,7 @@ from hillab.api.models import COMMIT as COMMIT
 from hillab.api.models import REF as REF
 from hillab.api.models import FiltersIn as FiltersIn
 from hillab.audit import AuditUnavailable
+from hillab.util.asgi import ReadBeforeAnswer
 
 if TYPE_CHECKING:
     from hillab.sched.daemon import Daemon
@@ -61,6 +62,7 @@ def create_app(daemon: Daemon, *, tcp: bool) -> FastAPI:
         from hillab.api.limits import BodyLimit
 
         app.add_middleware(BodyLimit)
+    app.add_middleware(ReadBeforeAnswer)  # outermost: it sees every answer
 
     @app.exception_handler(HTTPException)
     async def _http_error(_: Request, exc: HTTPException) -> JSONResponse:

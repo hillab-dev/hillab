@@ -130,7 +130,6 @@ fixed:
       - api/report_cookie.py:TTL_S
       - api/tokens.py:MAX_DAYS
       - api/tokens.py:MAX_PERSONAL
-      - remote/agent.py:UNREAD_MAX
       - remote/proxy.py:DRAIN_CAP
       - secrets/redact.py:MIN_FORM
       - secrets/redact.py:MIN_LINE
@@ -141,6 +140,7 @@ fixed:
       - service/auth/sessions.py:DEVICE_TTL_S
       - service/auth/sessions.py:LOGIN_TTL_S
       - service/auth/sessions.py:MAX_PENDING
+      - util/asgi.py:UNREAD_MAX
   - why: Policy, the same for everyone.
     limits:
       - plan/check.py:MUTE_WARN_DAYS
