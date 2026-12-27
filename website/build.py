@@ -1,8 +1,10 @@
 """Assemble hillab.run: the landing page from website/ at the root, the docs under /docs/.
 
-Run it after MkDocs, which writes the docs to site/docs/ (mkdocs.yml's site_dir):
+Run it after MkDocs, which writes the docs to site/docs/ (mkdocs.yml's site_dir), and Pagefind, which
+indexes them for the docs' search (pagefind.yml):
 
     uv run --only-group docs mkdocs build --strict
+    uv run --only-group docs python -m pagefind
     python website/build.py
     python -m http.server -d site     # then open http://localhost:8000/
 

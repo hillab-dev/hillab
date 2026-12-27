@@ -1,5 +1,6 @@
 ---
 description: Let people log in to a coordinator through GitHub, Google, Microsoft Entra ID or another OpenID Connect provider, and give them roles.
+keywords: SSO, single sign-on, OIDC
 ---
 
 # Logging in and roles
