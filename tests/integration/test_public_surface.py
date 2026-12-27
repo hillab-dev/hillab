@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from hillab.api import limits
 from hillab.api.app import create_app, openapi_document
-from hillab.home import Config, HealthConfig
+from hillab.home import ApiConfig, Config, HealthConfig
 from hillab.sched.daemon import Daemon
 
 
@@ -54,3 +54,37 @@ def test_streamed_uploads_are_not_capped_by_the_middleware(api):
         headers={"Authorization": "Bearer nope"},
     )
     assert r.status_code not in (413, 200)
+
+
+def test_the_coordinator_answers_once_it_has_a_small_request(home, fake_lab):
+    """A cancel doesn't use its body. Answering before it arrived closed the connection under it,
+    and a caller on Windows could lose the answer. A body too large is still refused unread."""
+    import socket
+
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port = free.getsockname()[1]
+    cfg = Config(health=HealthConfig(canary_idle=None), api=ApiConfig(listen=f"127.0.0.1:{port}"))
+    d = Daemon(home, cfg, fake_lab, poll=False)
+    d.start()
+
+    def headers(path: str, length: int) -> bytes:
+        return (
+            f"POST {path} HTTP/1.1\r\nHost: lab\r\nConnection: close\r\n"
+            f"Content-Type: application/json\r\nContent-Length: {length}\r\n\r\n"
+        ).encode()
+
+    try:
+        with socket.create_connection(("127.0.0.1", port)) as s:
+            s.sendall(headers("/runs/r_x/cancel", 2))
+            s.settimeout(1)
+            with pytest.raises(TimeoutError):
+                s.recv(1)
+            s.sendall(b"{}")
+            s.settimeout(10)
+            assert s.recv(100).startswith(b"HTTP/1.1 401 ")
+        with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+            s.sendall(headers("/runs", limits.MAX_BODY + 1))
+            assert s.recv(100).startswith(b"HTTP/1.1 413 ")
+    finally:
+        d.stop()
