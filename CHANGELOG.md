@@ -2,17 +2,27 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
-## Unreleased
+## 0.24.0 (AI assistants can explain a failure and drive a board)
+
+When you upgrade a coordinator:
+
+- **An AI assistant whose token has the `lab` scope can now flash, reset and switch power on the
+  boards it leases**, through `hil mcp`. If yours should only read results, give it a token without
+  that scope. [Drive a board](https://hillab.run/docs/mcp/#drive-a-board)
+- A station that was in use when the coordinator stopped is now `suspect` when it starts again, until
+  its canary passes. It used to stay `leased`, and nothing used it again.
+
+What's new:
 
 - `hil explain <job-id>`, and the MCP tool `explain_job`, gather the evidence behind a job that didn't
   pass: what failed, the console around it, the last pass and what changed since.
   [Explain a job](https://hillab.run/docs/history/#explain-a-job)
 - An AI assistant can drive a board it has leased, through `hil mcp`: flash a job's build or a file,
-  reset, switch power, and read and write the console.
-  [Drive a board](https://hillab.run/docs/mcp/#drive-a-board)
+  reset, switch power, and read and write the console. To flash a job's build, the coordinator must
+  be on this release too.
 - The audit log records what a lease's holder did to an agent's board, as `lease.used`.
-- A station no longer stays `leased` with nobody using it after its hub, plug or agent failed just before a
-  job, or after the coordinator stopped in the middle of one.
+- A station no longer stays `leased` with nobody using it after its hub, plug or agent failed just
+  before a job.
 - `hil lab list` says when a station is on hold behind a hub or plug that is out of service.
 - `hil report --open` opens the report in your browser, on Linux, macOS and Windows.
 - The Yocto example can download what the Yocto Project has already built, which can shorten a

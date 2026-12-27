@@ -110,20 +110,27 @@ class _Worker:
 
 
 @pytest.fixture
-def quick(monkeypatch):
-    monkeypatch.setattr(workerclient, "POLL_S", 0.02)
+def clock(monkeypatch):
+    """Time that only the wait between polls moves, so a slow machine's stalls don't count."""
+    now = SimpleNamespace(t=0.0)
+
+    def sleep(s: float) -> None:
+        now.t += s
+
+    monkeypatch.setattr(workerclient, "POLL_S", 1.0)
+    monkeypatch.setattr(workerclient, "time", SimpleNamespace(monotonic=lambda: now.t, sleep=sleep))
+    return now
 
 
-def test_the_wait_for_a_workers_slot_doesnt_count(quick):
+def test_the_wait_for_a_workers_slot_doesnt_count(clock):
     w = _Worker(*["queued"] * 10, *["running"] * 2, *["preparing"] * 10, "running", "done")
-    assert run_job(w, {}, 0.1) == {"n": 1}  # type: ignore[arg-type]
+    assert run_job(w, {}, 5) == {"n": 1}  # type: ignore[arg-type]
 
 
-def test_a_job_that_runs_too_long_is_given_up_on(quick):
-    t0 = time.monotonic()
+def test_a_job_that_runs_too_long_is_given_up_on(clock):
     with pytest.raises(RemoteJobFailed, match="didn't finish"):
-        run_job(_Worker("queued", "running"), {}, 0.1)  # type: ignore[arg-type]
-    assert time.monotonic() - t0 < 5
+        run_job(_Worker("queued", "running"), {}, 5)  # type: ignore[arg-type]
+    assert clock.t == 7  # queued for 1 s, then the first poll past 5 s of running
 
 
 def test_a_worker_drops_a_build_cancelled_while_it_waits(tmp_path):
