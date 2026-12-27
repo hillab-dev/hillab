@@ -140,8 +140,7 @@ serial number on Linux hosts only.
 Firmware that never boots looks like a dead board at first. When a second try ends the same way, the
 canary settles it: if every station involved passes its canary, the job is `failed`, and the fault is
 in your code. A station without a canary can't settle it, and the job stays `broken`.
-So does the job of a test that ran in a sandbox, after one try
-([why](troubleshooting.md#the-console)).
+So does a fork PR's job, after one try ([why](troubleshooting.md#the-console)).
 
 A flaky USB cable therefore costs one retry instead of a red build, and the operator hears about
 it. [Running a lab](operating.md) covers day-to-day operation.

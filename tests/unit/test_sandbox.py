@@ -126,6 +126,38 @@ def test_a_trusted_sandboxed_record_is_data_too():
     assert written_in_sandbox(trusted, rec)  # type: ignore[arg-type]
 
 
+def test_a_trusted_sandboxed_record_is_believed_about_a_silent_board_only():
+    """Text that didn't come is no driver error, so the proxy can't have seen it (issue 243)."""
+    from hillab.sched.job_attempts import believed
+
+    grant = SimpleNamespace(seen_errors={"flash_failed"})
+    trusted, approved, untrusted = (
+        SimpleNamespace(request=SimpleNamespace(trust=t))
+        for t in ("trusted", "approved", "untrusted")
+    )
+    codes = believed(trusted, grant)  # type: ignore[arg-type]
+    assert {"flash_failed", "console_silent", "boot_banner_missing", "login_timeout"} <= codes
+    assert not {"executor_lost", "device_gone", "lease_revoked", "agent_unreachable"} & codes
+    assert "console_silent" in believed(trusted, None)  # type: ignore[arg-type]
+    for p in (approved, untrusted):
+        assert believed(p, grant) == {"flash_failed"}  # type: ignore[arg-type]
+        assert believed(p, None) == set()  # type: ignore[arg-type]
+
+
+def test_every_linux_boot_step_is_listed():
+    """A new step's code belongs in LINUX_BOOT_CODES. ``ssh_unreachable`` doesn't: it booted."""
+    import re
+
+    from hillab.sched.runstate import LINUX_BOOT_CODES
+    from hillab.station import linux
+
+    source = Path(linux.__file__).read_text(encoding="utf-8")
+    stages = {s.code for s in vars(linux).values() if isinstance(s, linux.Stage)}
+    raised = set(re.findall(r'raise BootFailed\(\s*"(\w+)"', source))
+    assert len(stages) > 2 and "kernel_panic" in raised
+    assert (stages | raised) - {"ssh_unreachable"} <= LINUX_BOOT_CODES
+
+
 def test_the_sandbox_gets_this_hillab_as_a_wheel(tmp_path: Path):
     import hillab
 

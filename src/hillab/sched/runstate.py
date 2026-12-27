@@ -46,6 +46,19 @@ BOOT_FAILURE_CODES = {"boot_banner_missing", "console_silent"}
 # ... and that a firmware that hangs mid-test also produces (decision 0004).
 HANG_CODES = {"console_went_silent"}
 CONFIRM_CODES = BOOT_FAILURE_CODES | HANG_CODES
+# A Linux board's boot steps (station.linux): retried elsewhere, never confirmed as the code's.
+LINUX_BOOT_CODES = {
+    "bootloader_timeout",
+    "kernel_timeout",
+    "kernel_panic",
+    "login_timeout",
+    "shell_timeout",
+    "unexpected_reset",
+    "boot_failed",
+}
+# What only the test can notice: text that didn't come is no driver error, so the station proxy
+# never sees it. A sandboxed record is believed about these if its run is trusted (issue 243).
+SEEN_BY_THE_TEST = CONFIRM_CODES | LINUX_BOOT_CODES
 
 
 # tests that run where their build did, when it ran on a worker (they use its work dir);
