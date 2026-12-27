@@ -1,0 +1,7 @@
+# The docs' search index: `python -m pagefind`, after `mkdocs build`, writes it to site/docs/pagefind/.
+# docs/javascripts/find.js says how a search uses it, and scripts/docs_search.mjs checks the results.
+site: site/docs
+glob: "**/index.html"  # not the theme's 404 page
+root_selector: article
+exclude_selectors: [".headerlink", ".md-content__button", ".md-source-file"]
+include_characters: "_.-/"  # so that flash_failed, api.listen and --only are words

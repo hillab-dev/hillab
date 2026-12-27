@@ -1,0 +1,31 @@
+{# The theme's header, with the button for our own search (javascripts/search.js) in place of the
+   theme's search box. #}
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="{{ lang.t('header') }}">
+    <a href="{{ config.extra.homepage }}" title="{{ config.site_name | e }}" class="md-header__button md-logo" aria-label="{{ config.site_name }}" data-md-component="logo">
+      {% include "partials/logo.html" %}
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      {% include ".icons/material/menu.svg" %}
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">{{ config.site_name }}</span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">{{ page.title }}</span>
+        </div>
+      </div>
+    </div>
+    {% include "partials/palette.html" %}
+    {% include "partials/javascripts/palette.html" %}
+    <button type="button" class="search-open" aria-haspopup="dialog" aria-keyshortcuts="/ Control+K Meta+K">
+      {% include ".icons/material/magnify.svg" %}
+      <span>Search</span>
+    </button>
+    <div class="md-header__source">
+      {% include "partials/source.html" %}
+    </div>
+  </nav>
+</header>

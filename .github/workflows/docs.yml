@@ -16,6 +16,8 @@ on:
       - "website/**"
       - "design/**"
       - "mkdocs.yml"
+      - "pagefind.yml"
+      - "scripts/docs_search.mjs"
       - "README.md"
       - "CHANGELOG.md"
       - "CONTRIBUTING.md"
@@ -47,6 +49,10 @@ jobs:
         env:
           NO_MKDOCS_2_WARNING: "1"
         run: uv run --only-group docs mkdocs build --strict
+      - name: index it for the search
+        run: uv run --only-group docs python -m pagefind
+      - name: common searches find the right page
+        run: node scripts/docs_search.mjs
       - name: add the landing page
         run: python3 website/build.py
       - if: github.event_name != 'pull_request'

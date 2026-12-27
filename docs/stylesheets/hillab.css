@@ -78,9 +78,7 @@
 .md-clipboard,
 .md-top,
 .md-tooltip,
-.md-source__fact,
-.md-search__output,
-.md-search-result__meta { border-radius: 0; }
+.md-tooltip2 { border-radius: 0; }
 
 /* Header: the yellow field, the ink wordmark (the logo file, never live text). */
 .md-header { box-shadow: none; border-bottom: var(--outline) solid var(--on-aisle); }
@@ -95,18 +93,6 @@
 /* Not the logo: it's an image in ink, which would vanish on an ink ground. */
 .md-header__button:not(.md-logo):hover { background: var(--on-aisle); color: var(--aisle); }
 .md-source { font: var(--text-label); }
-
-/* Search, drawn as an input: surface, 2px ink outline, 2px corners. */
-.md-search__form { background: var(--surface); border: var(--outline) solid var(--on-aisle); border-radius: var(--radius-sm); box-shadow: none; }
-.md-search__form:hover { background: var(--surface); }
-.md-search__input { color: var(--ink); font: var(--text-body); }
-.md-search__input::placeholder { color: var(--ink-muted); }
-.md-search__icon[for="__search"], .md-search__options > .md-icon { color: var(--ink); }
-[data-md-toggle="search"]:checked ~ .md-header .md-search__form { border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
-.md-search__output { border: var(--outline) solid var(--ink); border-top: 0; }
-.md-search-result__meta { background: var(--surface-sunk); color: var(--ink-muted); font: var(--text-label); }
-.md-search-result__link:hover, .md-search-result__link:focus { background: var(--aisle-soft); }
-.md-search-result mark { background: none; color: inherit; text-decoration: underline var(--aisle) 3px; }
 
 /* The site name above the navigation repeats the header's wordmark: only the drawer needs it. */
 @media screen and (min-width: 76.25em) {

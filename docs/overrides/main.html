@@ -17,3 +17,16 @@
     <meta name="twitter:card" content="summary">
   {% endif %}
 {% endblock %}
+
+{% block content %}
+  {% if page.meta.search and page.meta.search.exclude %}
+    <div data-pagefind-ignore="all">{{ super() }}</div>
+  {% else %}
+    {# Search also looks in these. `keywords` is for words that readers use and the page doesn't. #}
+    <span hidden data-pagefind-meta="description">{{ page.meta.description | e }}</span>
+    {% if page.meta.keywords %}
+      <span hidden data-pagefind-meta="keywords">{{ page.meta.keywords | e }}</span>
+    {% endif %}
+    {{ super() }}
+  {% endif %}
+{% endblock %}
