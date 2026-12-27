@@ -236,9 +236,9 @@ class RelayPower:
 
     @staticmethod
     def equipment_seen(piece_id, settings):
-        """An address that changes when the piece is replugged, None when it's gone, or ""
-        when the driver can't tell. A change returns a quarantined piece by itself."""
-        return ""
+        """A value that changes when the piece restarts or is replugged, None when it's gone,
+        or "" when the driver can't tell. A change returns a quarantined piece by itself."""
+        return _started_at(settings["host"])  # from the uptime it reports
 
     def cycle(self):
         try:
@@ -257,6 +257,11 @@ HIL Lab calls `equipment_seen` in the background, every 15 seconds, for everythi
 it may take a few seconds to answer. The piece counts as gone when two calls in a row return
 `None`. That's a fault (`equipment_gone`), so return `None` only when the piece really didn't
 answer, and `""` for anything else, such as a refused password.
+
+Return a value that stays the same until the piece restarts. A USB hub gets a new bus address when
+it's replugged, but a network device keeps its host name and serial number. For one that reports its
+uptime, use the time it started, and allow for the few seconds that varies between answers. With a
+value that never changes, HIL Lab notices only a restart long enough for the piece to count as gone.
 
 Leave `equipment=` out when you can't tell the piece from the board: HIL Lab
 still charges a piece when stations behind it fail the same way at about the same time.
