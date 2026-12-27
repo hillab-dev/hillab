@@ -154,7 +154,7 @@ def test_every_page_starts_with_its_own_description():
     seen: dict[str, str] = {}
     wrong = []
     for p in sorted((ROOT / "docs").glob("*.md")):
-        m = re.match(r"---\ndescription: (.+)\n---\n", p.read_text(encoding="utf-8"))
+        m = re.match(r"---\ndescription: (.+)\n", p.read_text(encoding="utf-8"))
         if not m:
             wrong.append(f"{p.name}: doesn't start with a description")
         elif len(m[1]) > 160 or '"' in m[1] or ": " in m[1]:

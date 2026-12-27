@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 
 {% block extrahead %}
+  {# The faces of the headings and the text, so neither changes while the page loads. #}
+  {% for font in ["archivo-latin", "atkinson-hyperlegible-next-latin"] %}
+    <link rel="preload" href="{{ ('assets/design/fonts/' ~ font ~ '.woff2') | url }}" as="font" type="font/woff2" crossorigin>
+  {% endfor %}
   {% if page %}
     <link rel="alternate" type="text/markdown" href="index.md">
     {# How a link to the page looks in a chat or an issue. #}
