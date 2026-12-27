@@ -65,6 +65,7 @@ nav:
       - Simulation and multi-node tests: simulation.md
   - Your project:
       - Running from your CI: ci-submit.md
+      - Troubleshooting: troubleshooting.md
       - Flaky tests: flaky-tests.md
       - History and the timeline: history.md
       - Working from your laptop: remote-access.md
@@ -141,6 +142,7 @@ plugins:
           - simulation.md
         Your project:
           - ci-submit.md
+          - troubleshooting.md
           - flaky-tests.md
           - history.md
           - remote-access.md

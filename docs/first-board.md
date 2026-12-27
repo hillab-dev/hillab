@@ -358,7 +358,7 @@ These are the messages HIL Lab prints for the usual first-board problems, and wh
 | A new nRF5340 DK won't flash | It ships with AP-Protect on. Unlock it once with `nrfutil device recover --serial-number <J-Link serial>`, which erases the chip. See [nRF DKs](bench-guide.md#nrf-dks) |
 | `usb:CHANGE-ME` in a failing check | You didn't fill in the template. See [Find the board's identifiers](#find-the-boards-identifiers) |
 | The console opens, and an ESP32 resets | Set `dtr: false, rts: false` on the console, as above |
-| Your run is `broken`, not `failed`, on the first try | The lab was at fault, not your code. `hil history --failures` shows the diagnosis and the station |
+| Your run is `broken`, not `failed`, on the first try | The lab was at fault, not your code. `hil history --failures` shows the diagnosis and the station, and [troubleshooting](troubleshooting.md) says what to try |
 
 ## Related guides
 

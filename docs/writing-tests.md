@@ -286,7 +286,8 @@ HIL Lab decides who is at fault from where the error came from:
 - An error in a fixture or in the test's own code is the test's fault, and is also `broken`.
 
 A board that drops off USB in the middle of your test therefore doesn't turn your run red. See
-[how HIL Lab works](concepts.md#your-code-or-the-lab) for the full picture. A test written with
+[how HIL Lab works](concepts.md#your-code-or-the-lab) for the full picture, and
+[troubleshooting](troubleshooting.md) for what each code means and what to try. A test written with
 the test kit can also add [diagnosers](#diagnosers) of its own.
 
 ## The test kit, without pytest

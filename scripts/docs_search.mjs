@@ -57,7 +57,10 @@ const QUERIES = {
   "api.listen": ["config-format", "operating", "api"],
   "config.yaml": ["config-format"],
   "record.json": ["record-format"],
-  "flash_failed": ["writing-tests", "writing-drivers", "concepts", "glossary", "desk-bench"],
+  "troubleshooting": ["troubleshooting"],
+  "console_silent": ["troubleshooting"],
+  "why is my run broken": ["troubleshooting", "concepts"],
+  "flash_failed": ["troubleshooting", "writing-tests", "writing-drivers", "concepts", "glossary", "desk-bench"],
   "hil import junit": ["import-results", "commands"],
   "hil login": ["identity", "commands"],
 };
