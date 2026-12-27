@@ -1,3 +1,7 @@
+---
+description: Compare how HIL Lab builds, flashes and boots Zephyr, ESP-IDF and Yocto-based embedded Linux targets.
+---
+
 # Platforms
 
 HIL Lab supports three target ecosystems: Zephyr, ESP-IDF and Yocto-based embedded Linux. They

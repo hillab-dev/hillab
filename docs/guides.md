@@ -1,3 +1,7 @@
+---
+description: Choose a setup guide for HIL Lab, from trying it with no hardware to a lab shared by several teams or sites.
+---
+
 # Guides
 
 Each guide gets you to one working setup, and you can start with any of them. The top of each

@@ -4,7 +4,7 @@ Scans README.md, CONTRIBUTING.md and docs/ (not the changelog: released entries 
 their time) for ``hil <command> [<subcommand>]`` (or ``hillab ...``) in code spans and blocks,
 and for ``driver: <name>`` in YAML snippets, and checks each against the CLI and the driver
 registry. A page that names the CLI as ``hil`` says once, at its first mention, that ``hil`` is
-an alias for ``hillab``.
+an alias for ``hillab``. Every page describes itself and is in the index for AI assistants.
 """
 
 from __future__ import annotations
@@ -147,3 +147,27 @@ def test_pages_say_hil_is_an_alias_once():
                 f"{where}:{line}: first names `hil` before saying it's an alias for `hillab`"
             )
     assert not wrong, "\n".join(wrong)
+
+
+def test_every_page_starts_with_its_own_description():
+    """Search results, link previews and llms.txt show it."""
+    seen: dict[str, str] = {}
+    wrong = []
+    for p in sorted((ROOT / "docs").glob("*.md")):
+        m = re.match(r"---\ndescription: (.+)\n---\n", p.read_text(encoding="utf-8"))
+        if not m:
+            wrong.append(f"{p.name}: doesn't start with a description")
+        elif len(m[1]) > 160 or '"' in m[1] or ": " in m[1]:
+            wrong.append(f"{p.name}: over 160 characters, or has a double quote or a colon in it")
+        elif m[1] in seen:
+            wrong.append(f"{p.name}: has the description of {seen[m[1]]}")
+        else:
+            seen[m[1]] = p.name
+    assert not wrong, "\n".join(wrong)
+
+
+def test_the_index_for_assistants_has_every_page():
+    config = (ROOT / "mkdocs.yml").read_text(encoding="utf-8")
+    nav = re.findall(r"^ +- [^\n]+: (\S+\.md)$", config, flags=re.M)
+    listed = re.findall(r"^ +- (\S+\.md)$", config, flags=re.M)
+    assert nav and listed == nav, "mkdocs.yml: list the same pages, in order, in nav and llmstxt"

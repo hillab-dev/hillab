@@ -1,3 +1,7 @@
+---
+description: Let people log in to a coordinator through GitHub, Google, Microsoft Entra ID or another OpenID Connect provider, and give them roles.
+---
+
 # Logging in and roles
 
 Machines and CI talk to a coordinator with tokens. People log in instead, through GitHub, Google,

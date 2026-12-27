@@ -1,3 +1,7 @@
+---
+description: Connect an AI assistant such as Claude Code to HIL Lab over MCP, so it can start runs, explain failures and try firmware on a board.
+---
+
 # AI assistants (MCP)
 
 `hil mcp` (`hil` is an alias for `hillab`) lets an AI assistant such as Claude Code or an IDE

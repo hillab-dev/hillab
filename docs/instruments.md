@@ -1,3 +1,7 @@
+---
+description: Choose, wire and use instruments that measure a board, such as current meters and GPIO lines, and know how far to trust the numbers.
+---
+
 # Instruments and measurement
 
 A bench can measure a board as well as run it. A current meter in series with the board's supply

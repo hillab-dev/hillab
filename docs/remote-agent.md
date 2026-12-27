@@ -1,3 +1,7 @@
+---
+description: Run agents on bench hosts to connect their boards to a coordinator, and workers to take builds and simulations off it.
+---
+
 # Remote stations and workers
 
 The coordinator doesn't have to sit next to the boards. Run `hil agent` (`hil` is an alias for

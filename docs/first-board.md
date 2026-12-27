@@ -1,3 +1,7 @@
+---
+description: Plug one board into your own machine, describe it in an inventory, and run your first test on real hardware.
+---
+
 # Add your first board
 
 This guide starts from a project with a plan (`hillab.yaml`) and a green

@@ -1,3 +1,7 @@
+---
+description: Choose how to manage the machines a lab runs on, and how the coordinator, bench hosts, laptops and CI reach each other.
+---
+
 # Hosts and the host network
 
 HIL Lab runs on machines you provide: a coordinator, bench hosts and perhaps some workers. It

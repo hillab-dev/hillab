@@ -1,3 +1,7 @@
+---
+description: Lease a lab board from your own machine, then power it, flash it, open its console and reach its network ports.
+---
+
 # Working from your laptop
 
 A lab's boards sit on bench hosts, often on another network. Lease a station through the

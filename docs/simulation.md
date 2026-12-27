@@ -1,3 +1,7 @@
+---
+description: Run Zephyr tests on simulated boards with native_sim and BabbleSim, and drive several nodes from one test.
+---
+
 # Simulation and multi-node tests
 
 A Zephyr test can run on simulated boards as well as real ones: on `native_sim`, which runs the

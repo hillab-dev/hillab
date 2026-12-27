@@ -1,3 +1,7 @@
+---
+description: Every key of config.yaml, which configures a coordinator, worker or agent, with its default and limits.
+---
+
 # Config format (`config.yaml`)
 
 `config.yaml` configures one machine's HIL Lab: the coordinator's daemon, or a worker or agent

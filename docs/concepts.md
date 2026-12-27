@@ -1,3 +1,7 @@
+---
+description: The ideas behind HIL Lab, from plans, stations and leases to how it tells a failure in your code from a failure in the lab.
+---
+
 # How HIL Lab works
 
 This page introduces the ideas the rest of the documentation builds on. Read it once before

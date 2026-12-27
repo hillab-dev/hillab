@@ -1,3 +1,7 @@
+---
+description: Every HIL Lab command, grouped by task, with the exit codes and JSON output that scripts can rely on.
+---
+
 # Commands
 
 Every command is `hil <command>`, where `hil` is an alias for `hillab`: the two run the same CLI.

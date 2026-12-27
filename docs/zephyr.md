@@ -1,3 +1,7 @@
+---
+description: Build, flash and test Zephyr apps with west and HIL Lab, on real boards, in QEMU, on native_sim and on BabbleSim.
+---
+
 # Zephyr
 
 HIL Lab builds Zephyr apps with `west`, flashes them onto any board Zephyr supports, and tests

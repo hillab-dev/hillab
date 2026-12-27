@@ -1,3 +1,7 @@
+---
+description: Connect a coordinator, bench hosts, laptops and CI over a Tailscale network, and when you can do without it.
+---
+
 # Using Tailscale
 
 [Tailscale](https://tailscale.com/) joins machines on different networks into one private

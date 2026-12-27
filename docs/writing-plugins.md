@@ -1,3 +1,7 @@
+---
+description: Write a plug-in that adds to the coordinator, such as a login method, an audit log backend or a place to publish results.
+---
+
 # Writing plug-ins
 
 A plug-in adds to what the coordinator does: login, secrets, the audit log, the mirror,

@@ -1,3 +1,7 @@
+---
+description: Add drivers, runners, providers, build systems and plug-ins to HIL Lab from your own Python package.
+---
+
 # Extending HIL Lab
 
 You can add to HIL Lab from your own Python package, without changing HIL Lab. HIL Lab's own

@@ -1,3 +1,7 @@
+---
+description: Which platforms, boards, drivers, host systems and tool versions HIL Lab supports, and the status of each.
+---
+
 # Platform support
 
 What HIL Lab supports in this release. The tables come from

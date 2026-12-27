@@ -1,3 +1,7 @@
+---
+description: Add one step to GitHub Actions, GitLab CI or Jenkins that hands hardware tests to a HIL Lab coordinator and passes or fails with them.
+---
+
 # Running from your CI
 
 If you already build and test in GitHub Actions, GitLab CI or Jenkins, keep that setup and add

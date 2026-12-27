@@ -1,3 +1,7 @@
+---
+description: How HIL Lab's terms and ideas compare with those of Jumpstarter, Labgrid, OpenHTF and Allure.
+---
+
 # Coming from other tools
 
 If you have used [Jumpstarter](https://jumpstarter.dev), [Labgrid](https://labgrid.readthedocs.io),

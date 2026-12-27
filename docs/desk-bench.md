@@ -1,3 +1,7 @@
+---
+description: Build a bench host that stays on, with switched USB power, spare boards, a canary on every station, and boards you can lease from your laptop.
+---
+
 # A bench on your desk
 
 This guide starts from one board on your own machine and a plan that runs on it, which

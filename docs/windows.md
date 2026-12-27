@@ -1,3 +1,7 @@
+---
+description: Test boards plugged into a Windows PC, use it as a bench host, and see what runs only on other systems.
+---
+
 # HIL Lab on Windows
 
 A Windows 11 PC can test the boards plugged into it with `hil run` (`hil` is an alias for `hillab`),

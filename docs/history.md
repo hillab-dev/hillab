@@ -1,3 +1,7 @@
+---
+description: See how a test has done over time and what each station was doing, from the command line, the API or the report.
+---
+
 # History and the timeline
 
 HIL Lab keeps the record of every attempt, so it can tell you how a test has done lately and

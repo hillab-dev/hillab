@@ -1,3 +1,7 @@
+---
+description: Use the coordinator's live dashboard to watch the lab, the queue and runs, manage stations, approve pull requests and run jobs again.
+---
+
 # The live dashboard
 
 The coordinator serves a live dashboard at `/ui`. It shows the lab, the queue, recent runs and

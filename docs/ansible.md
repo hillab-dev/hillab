@@ -1,3 +1,7 @@
+---
+description: Set up and maintain bench hosts with Ansible, using the example playbooks, so a host can be rebuilt and several stay the same.
+---
+
 # Using Ansible
 
 [Ansible](https://docs.ansible.com/) sets machines up from files that say what should be on them.

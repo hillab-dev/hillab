@@ -90,6 +90,10 @@ whole site as it's published:
 uv run --group docs mkdocs build && python website/build.py && python -m http.server -d site
 ```
 
+Each page starts with a `description` in its front matter, which search results, link previews and
+the index for AI assistants, [llms.txt](https://hillab.run/llms.txt), show. A new page goes in
+`mkdocs.yml` twice: in `nav`, and in the same place in the `llmstxt` sections.
+
 The docs name only commands and drivers that exist; `tests/unit/test_docs_claims.py` checks
 this. The versions they pin, and those in `deploy/` and `examples/`, are the newest release's: in a
 release's commit, run `python scripts/version_pins.py` after adding its section to the changelog.

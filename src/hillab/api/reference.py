@@ -15,6 +15,10 @@ _DECISION = re.compile(
 )
 
 INTRO = """\
+---
+description: Every route of the coordinator's HTTP API, with its parameters, responses and the token scope it needs.
+---
+
 # HTTP API reference
 
 The coordinator's daemon serves this API on its Unix socket, `<home>/daemon.sock`. The CLI, `hil`

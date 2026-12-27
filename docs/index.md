@@ -1,3 +1,7 @@
+---
+description: HIL Lab is open-source hardware-in-the-loop testing for embedded systems. Install it, try it with no hardware, and find the guide for your lab.
+---
+
 <!-- The introduction is included from README.md (section "intro"): edit it there. -->
 
 # ![HIL Lab](assets/design/logo/hillab-wordmark.svg#only-light){ .wordmark } ![HIL Lab](assets/design/logo/hillab-wordmark-on-dark.svg#only-dark){ .wordmark }

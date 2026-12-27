@@ -1,3 +1,7 @@
+---
+description: Grow one coordinator and bench into a lab that several teams or sites share, with roles, secrets, an audit log and backups.
+---
+
 # A team or multi-site lab
 
 This guide starts from CI that calls one coordinator, which schedules one bench, as set up in

@@ -1,3 +1,7 @@
+---
+description: Back up and restore a coordinator, choose SQLite or PostgreSQL for its index, and copy records to object storage.
+---
+
 # Storage and backups
 
 A coordinator keeps its results as files in its home directory, and an index over them in SQLite

@@ -1,3 +1,7 @@
+---
+description: Day-to-day work for whoever runs a HIL Lab coordinator, including repositories, the home directory, API tokens, TLS and upgrades.
+---
+
 # Running a lab
 
 This page is for whoever runs the coordinator's daemon. It covers getting a repo to run on every

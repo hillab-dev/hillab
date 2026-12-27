@@ -1,3 +1,7 @@
+---
+description: Run a HIL Lab coordinator as a long-lived service, from a container image or a hardened system unit, with health checks, HTTPS and backups.
+---
+
 # Deploying a coordinator
 
 Run the coordinator, `hil daemon` (`hil` is an alias for `hillab`), as a long-lived service: from

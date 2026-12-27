@@ -1,3 +1,7 @@
+---
+description: Give tests signing keys, cloud tokens and other secrets, only in the trusted runs you bind them to.
+---
+
 # Secrets for trusted runs
 
 Some tests need a secret, such as a signing key, a cloud token or a device's provisioning
