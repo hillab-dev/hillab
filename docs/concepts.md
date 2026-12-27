@@ -136,6 +136,10 @@ own drivers only `uhubctl` can, and only on Linux. A board missing for 15 second
 the board is back and the canary passes, the station is `ready` again. Probes are checked by
 serial number on Linux hosts only.
 
+Firmware that never boots looks like a dead board at first. When a second try ends the same way, the
+canary settles it: if every station involved passes its canary, the job is `failed`, and the fault is
+in your code. A station without a canary can't settle it, and the job stays `broken`.
+
 A flaky USB cable therefore costs one retry instead of a red build, and the operator hears about
 it. [Running a lab](operating.md) covers day-to-day operation.
 

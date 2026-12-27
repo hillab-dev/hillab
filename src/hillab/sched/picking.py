@@ -221,7 +221,8 @@ def pick_station(eng: Engine, p: PreparedRun, js: JobState) -> Candidate | None:
 def check_confirm(eng: Engine, p: PreparedRun, js: JobState) -> None:
     """Two boot failures, or consoles gone silent mid-test, where every station involved
     then passed its canary: it's the code, not the lab (decisions 0002 and 0004). Any
-    involved station quarantined instead: the lab."""
+    involved station quarantined instead: the lab. One without a canary: nobody checked its
+    board, so nothing says it's the code, and the job stays broken (issue 239)."""
     record = js.attempts[-1]
     involved = {sid for sid, _ in js.boot_failures}
     if any(eng.stations.state(sid) in ("quarantined", "drained") for sid in involved):
@@ -232,6 +233,17 @@ def check_confirm(eng: Engine, p: PreparedRun, js: JobState) -> None:
             "broken",
             record=record,
             reason="boot failures on stations that then failed their canary",
+        )
+        return
+    assert eng.inventory is not None
+    if unchecked := sorted(s for s in involved if eng.inventory.get(s).canary is None):
+        js.confirming = False
+        eng._finish(
+            p,
+            js,
+            "broken",
+            record=record,
+            reason=f"can't tell the board from the firmware: no canary on {', '.join(unchecked)}",
         )
         return
     if all(eng.stations.info[sid].last_canary_ok > when for sid, when in js.boot_failures):

@@ -273,7 +273,8 @@ In the `canary` line, `<message>` and `<seconds>` are placeholders: the line car
 canary's own message and its duration in seconds, such as `(4.2s)`. The `console` line shows
 the device the port resolved to. The failures you'll see first are in
 [pitfalls](#pitfalls). Without a canary, the last line reads `canary: none configured`, and
-nothing is flashed.
+nothing is flashed. HIL Lab then can't tell a bad board from firmware that doesn't boot, so a job
+that fails to boot stays `broken`.
 
 On Windows the lines are the same, with a COM port. This is an nRF54L15 DK there:
 
