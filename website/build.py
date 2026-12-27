@@ -28,7 +28,7 @@ PAGES = ("index.html", "404.html", "site.css", "site.js", "CNAME", "robots.txt")
 HOME = "https://hillab.run/"
 # A page in the docs' llms.txt, and the description at the top of its source.
 LISTED = re.compile(r"^- \[.+\]\(\S+/docs/(?:(\S+)/)?index\.md\)$", re.M)
-DESCRIPTION = re.compile(r"\A---\ndescription: (.+)\n---\n")
+DESCRIPTION = re.compile(r"\A---\ndescription: (.+)\n")
 # The released version the landing page names: the newest numbered section of the changelog.
 RELEASE = re.compile(r"^## (\d+\.\d+\.\d+)\b", re.M)
 
