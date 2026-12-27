@@ -1,3 +1,7 @@
+---
+description: Build, flash and test ESP-IDF projects with HIL Lab, on real boards and in QEMU, including Unity test apps.
+---
+
 # ESP-IDF
 
 HIL Lab builds, flashes and tests ESP-IDF projects with the same plan, stations, records,

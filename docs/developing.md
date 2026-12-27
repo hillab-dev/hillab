@@ -1,3 +1,7 @@
+---
+description: How to contribute to HIL Lab, from setting up a checkout and running the tests to writing documentation and opening a pull request.
+---
+
 <!-- Included from CONTRIBUTING.md: edit it there. -->
 
 # Contributing

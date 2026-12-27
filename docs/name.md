@@ -1,3 +1,7 @@
+---
+description: What changed when Jigworks became HIL Lab, and how to move an existing project or lab to the new names.
+---
+
 # Jigworks is now HIL Lab
 
 As of 0.17.0, the project formerly called Jigworks is **HIL Lab**, or `hillab` for short. Only

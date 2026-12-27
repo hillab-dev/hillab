@@ -1,3 +1,7 @@
+---
+description: Write a pytest test that flashes a board, reads its console, uses instruments and records measurements.
+---
+
 # Writing a hardware test
 
 Hardware tests in HIL Lab are ordinary pytest tests. HIL Lab leases a station for the test,

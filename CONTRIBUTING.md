@@ -80,15 +80,19 @@ also needs its field on the inventory's device and its attribute on the node.
 The site at [hillab.run/docs](https://hillab.run/docs/) is built with MkDocs from `docs/`. To preview it:
 
 ```sh
-uv run --group docs mkdocs serve
+uv run --only-group docs mkdocs serve
 ```
 
 The landing page at the root of hillab.run is plain HTML and CSS in `website/`. To preview the
 whole site as it's published:
 
 ```sh
-uv run --group docs mkdocs build && python website/build.py && python -m http.server -d site
+uv run --only-group docs mkdocs build && python website/build.py && python -m http.server -d site
 ```
+
+Each page starts with a `description` in its front matter, which search results, link previews and
+the index for AI assistants, [llms.txt](https://hillab.run/llms.txt), show. A new page goes in
+`mkdocs.yml` twice: in `nav`, and in the same place in the `llmstxt` sections.
 
 The docs name only commands and drivers that exist; `tests/unit/test_docs_claims.py` checks
 this. The versions they pin, and those in `deploy/` and `examples/`, are the newest release's: in a

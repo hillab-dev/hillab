@@ -1,3 +1,7 @@
+---
+description: Install HIL Lab with uv, pip or pipx on a workstation or bench host, add the extras your hardware needs, and upgrade it.
+---
+
 # Install HIL Lab
 
 HIL Lab is one Python package, `hillab`, that needs Python 3.11 or newer. We recommend installing

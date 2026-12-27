@@ -1,3 +1,7 @@
+---
+description: Write a Python package that teaches HIL Lab to build firmware with another tool, such as CMake, PlatformIO or cargo.
+---
+
 # Writing build systems
 
 A build system turns a build in the plan into a command, runs it once per target, and tells HIL

@@ -1,3 +1,7 @@
+---
+description: Control which projects may use each lab's boards, and how the coordinator shares stations when several projects want them at once.
+---
+
 # Labs and fair share
 
 A lab is a set of stations with one owner: the boards on a bench host, or a team's bench that

@@ -1,3 +1,7 @@
+---
+description: Turn a Linux host or Raspberry Pi and a few boards into a working bench, with tools, udev rules, USB power switching and the daemon as a service.
+---
+
 # Building a bench
 
 [A bench on your desk](desk-bench.md) is the front door for building a bench on any host; this page

@@ -1,3 +1,7 @@
+---
+description: How HIL Lab decides that a test is flaky, what counts as evidence, and how to mute one while you fix it.
+---
+
 # Flaky tests
 
 A flaky test is one that both passed and failed on the same code. HIL Lab works this out when

@@ -1,3 +1,7 @@
+---
+description: Install HIL Lab and run your first firmware test in an emulator on your laptop, with no board.
+---
+
 # Try it, no hardware
 
 This guide needs only a laptop and a git repository.

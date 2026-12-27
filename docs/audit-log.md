@@ -1,3 +1,7 @@
+---
+description: What the coordinator's audit log records, how the monthly files are stored, and how to read them and check them against the results.
+---
+
 # The audit log
 
 The daemon records who did what in `<home>/audit/`: approvals, overrides, drains, tokens,

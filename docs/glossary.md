@@ -1,3 +1,7 @@
+---
+description: Definitions of the terms HIL Lab uses for hardware-in-the-loop testing, grouped by topic.
+---
+
 # Glossary
 
 The terms HIL Lab uses, grouped by topic. [How HIL Lab works](concepts.md) explains how the

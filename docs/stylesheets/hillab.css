@@ -92,7 +92,8 @@
   font-family: var(--font-display); font-stretch: var(--display-stretch); font-weight: 750; font-size: 18px;
 }
 .md-header__button:hover, .md-source:hover { opacity: 1; }
-.md-header__button:hover { background: var(--on-aisle); color: var(--aisle); }
+/* Not the logo: it's an image in ink, which would vanish on an ink ground. */
+.md-header__button:not(.md-logo):hover { background: var(--on-aisle); color: var(--aisle); }
 .md-source { font: var(--text-label); }
 
 /* Search, drawn as an input: surface, 2px ink outline, 2px corners. */

@@ -1,3 +1,7 @@
+---
+description: Keep running hardware tests in your own CI, and import their JUnit files for history, flaky test detection, reports and a gate.
+---
+
 # Bring results from your CI
 
 Maybe your CI already runs the hardware tests: a GitHub Actions or GitLab matrix with one job

@@ -1,3 +1,7 @@
+---
+description: How HIL Lab decides which code to trust, how it contains pull requests from forks, and where that protection stops.
+---
+
 # Security and trust
 
 HIL Lab runs code on your machines and your boards. Most of that code is your own: firmware and

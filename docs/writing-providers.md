@@ -1,3 +1,7 @@
+---
+description: Write a provider that lets HIL Lab run tests on another simulator or another kind of node.
+---
+
 # Writing providers
 
 A provider is what a variant's `provider:` names. It opens an attempt's nodes, the boards or

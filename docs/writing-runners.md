@@ -1,3 +1,7 @@
+---
+description: Write a runner that lets HIL Lab run tests from another framework and record their results.
+---
+
 # Writing runners
 
 A runner turns one attempt of a test into a record. HIL Lab's own runners (`hillab`, `pytest`,

@@ -1,3 +1,7 @@
+---
+description: Every key of hillab.yaml, the plan that says what to build, which tests to run, what hardware they need and what decides a pass.
+---
+
 # Plan format
 
 A plan, `hillab.yaml` at the root of your repository, tells HIL Lab what to build, which tests

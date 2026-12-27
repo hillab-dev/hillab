@@ -1,3 +1,7 @@
+---
+description: Write a driver that lets HIL Lab use another bench device, such as a power switch, debug probe, console or meter.
+---
+
 # Writing drivers
 
 A driver lets HIL Lab use one capability of a bench device: power, a console, flashing, GPIO

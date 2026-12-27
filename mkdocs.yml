@@ -16,6 +16,7 @@ docs_dir: docs
 site_dir: site/docs
 exclude_docs: |
   hooks/
+  overrides/
   diagrams/
   _plans/
 # The design system (DESIGN.md) comes from design/: tokens, fonts, logo and glyphs, served under
@@ -104,19 +105,101 @@ nav:
       - Changelog: changelog.md
       - Jigworks is now HIL Lab: name.md
 
+# For AI assistants: a Markdown copy of each page beside it (install/index.md) and an index of them,
+# llms.txt. The sections are the navigation's, and tests/unit/test_docs_claims.py checks that no
+# page is missing. website/build.py adds the pages' descriptions to the index.
+plugins:
+  - search
+  - llmstxt:
+      autoclean: false  # it drops the tabs' names; the script below cleans up instead
+      preprocess: docs/hooks/markdown_copy.py
+      sections:
+        Overview:
+          - index.md
+        Get started:
+          - install.md
+          - concepts.md
+          - writing-tests.md
+          - concept-mapping.md
+        Guides:
+          - guides.md
+          - quickstart.md
+          - first-board.md
+          - desk-bench.md
+          - bench-in-ci.md
+          - team-lab.md
+          - import-results.md
+        Platforms:
+          - platforms.md
+          - zephyr.md
+          - esp-idf.md
+          - linux-boards.md
+          - simulation.md
+        Your project:
+          - ci-submit.md
+          - flaky-tests.md
+          - history.md
+          - remote-access.md
+          - mcp.md
+        Run a lab:
+          - bench-guide.md
+          - instruments.md
+          - operating.md
+          - labs.md
+          - remote-agent.md
+          - dashboard.md
+          - deploying.md
+          - storage.md
+          - security.md
+          - identity.md
+          - secrets.md
+          - audit-log.md
+          - macos.md
+          - windows.md
+        Managing hosts:
+          - hosts.md
+          - ansible.md
+          - tailscale.md
+        Extend HIL Lab:
+          - extending.md
+          - writing-drivers.md
+          - writing-runners.md
+          - writing-providers.md
+          - writing-build-systems.md
+          - writing-plugins.md
+        Reference:
+          - commands.md
+          - plan-format.md
+          - inventory-format.md
+          - config-format.md
+          - platform-support.md
+          - record-format.md
+          - api.md
+          - glossary.md
+        Optional:  # the llms.txt format's name for pages a reader can skip
+          - developing.md
+          - changelog.md
+          - name.md
+
 theme:
   name: material
+  custom_dir: docs/overrides  # link previews, and each page's link to its Markdown copy
   font: false  # self-hosted Archivo and Atkinson Hyperlegible, from design/fonts: no font CDN
   logo: assets/design/logo/hillab-wordmark.svg
   favicon: assets/design/logo/favicon.svg
   features:
     - navigation.sections
+    - navigation.path
     - navigation.top
     - navigation.footer
+    - toc.follow
     - content.code.copy
     - content.tabs.link
     - content.action.edit
+    - content.action.view
     - search.highlight
+    - search.suggest
+    - search.share
   # Light and dark follow the system. The colours themselves are DESIGN.md's, set in
   # stylesheets/hillab.css: `custom` keeps Material's own palette out.
   palette:
@@ -143,7 +226,8 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
-  - pymdownx.highlight
+  - pymdownx.highlight:
+      pygments_lang_class: true  # the Markdown copies name each code block's language
   - pymdownx.superfences
   - pymdownx.details
   - pymdownx.tabbed:

@@ -1,3 +1,7 @@
+---
+description: Use a Mac as a HIL Lab coordinator, bench host or client, and what works differently there from Linux.
+---
+
 # HIL Lab on macOS
 
 A Mac can run the coordinator (`hil daemon`; `hil` is an alias for `hillab`), serve its boards as a

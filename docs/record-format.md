@@ -1,3 +1,7 @@
+---
+description: The files HIL Lab writes for every test, build, run and station, and how to read them with your own tools.
+---
+
 # Record formats
 
 Every result HIL Lab produces is a plain file you can read, archive or process with your own

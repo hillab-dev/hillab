@@ -1,3 +1,7 @@
+---
+description: Every key of the inventory, which describes a lab's stations and boards and how to power, flash and talk to each one.
+---
+
 # Inventory format
 
 The inventory describes a lab's hardware: its stations, the boards on them, and how HIL Lab
