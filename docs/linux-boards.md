@@ -235,8 +235,8 @@ another prompt, stop key or login text, a slower boot, or barebox, add
 [boot settings](inventory-format.md#boot-settings) to the device.
 
 All of these are the lab's fault, whether they happen in ptest, oeqa or a pytest test's
-`dut.boot_to_shell()`. The job is `broken` and retried on another station. It never counts as
-`failed`.
+`dut.boot_to_shell()`. The job is `broken` and retried on another station, unless the test ran in a
+[sandbox](troubleshooting.md#the-console). It never counts as `failed`.
 
 Once the board is up, problems belong to the test. A `dut.shell` command that doesn't finish
 (`shell_timeout`), or that fails under `run_ok` (`command_failed`), makes the job `failed`.
