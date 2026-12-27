@@ -137,6 +137,11 @@ rootless). It is removed when the attempt ends.
   toward the station's health only if the proxy saw the matching driver error. Otherwise it is
   kept as a test diagnosis. Untrusted code can fail its own test but can't quarantine a shared
   station.
+  *Amended Dec 27 2026 (issue 243, the maintainer's decision):* a trusted run's record from a
+  sandbox is also believed when it says that the board didn't boot or went silent
+  (`SEEN_BY_THE_TEST`). Only the test can notice that, so the proxy never sees it, and without it
+  such a job got no retry and no canaries. The sandbox's own faults (`executor_lost`) still never
+  count against a board.
 * **Trusted runs** run on workers without a sandbox by default (the runtime container as
   today). `sandbox.trusted: true` in a worker's config sandboxes everything it runs.
 * Approval stays as D17 has it. The sandbox limits what approved code can do; it doesn't

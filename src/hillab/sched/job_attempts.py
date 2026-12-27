@@ -29,6 +29,7 @@ from hillab.sched.load import TEST
 from hillab.sched.runstate import (
     CONFIRM_CODES,
     REMOTE_RUNNERS,
+    SEEN_BY_THE_TEST,
     JobState,
     PreparedRun,
     audit_lease,
@@ -760,7 +761,7 @@ def on_worker(
         record.variant, record.provider = spec.variant, spec.provider
         record.environment["worker"] = worker.name
         if written_in_sandbox(p, record):
-            as_data(p, js, n, record, grant.seen_errors if grant else set())
+            as_data(p, js, n, record, believed(p, grant))
     else:
         record = builds.worker_broken(eng, p, js, "test", f"{p.plan.name}/{js.job.test_id}", n, got)
         js.failed_workers.add(worker.name)
@@ -792,10 +793,19 @@ def written_in_sandbox(p: PreparedRun, record: TestRecord) -> bool:
     return p.request.trust != "trusted" or "sandbox" in record.environment
 
 
+def believed(p: PreparedRun, grant: Any) -> set[str]:
+    """The station codes a sandboxed record may blame a station for: the errors the proxy saw
+    and, in a trusted run, a board that didn't boot or went silent. The same code could report
+    those without a sandbox, and its retry and the canaries decide whose fault it is. Never the
+    sandbox's own faults: ``executor_lost`` once quarantined a healthy board."""
+    seen: set[str] = set(grant.seen_errors) if grant else set()
+    return seen | SEEN_BY_THE_TEST if p.request.trust == "trusted" else seen
+
+
 def as_data(p: PreparedRun, js: JobState, n: int, record: TestRecord, seen: set[str]) -> None:
     """A record written by untrusted code is data (decision 0015, section 4): its identity
-    is this daemon's, and a station diagnosis counts against a shared station only if the
-    station proxy saw that error; otherwise it's the test's."""
+    is this daemon's, and a station diagnosis counts against a shared station only if its code
+    is in ``seen`` (see ``believed``); otherwise it's the test's."""
     record.run_id, record.job_id, record.attempt = p.run.run_id, js.job_id, n
     for d in record.diagnoses:
         if d.kind == "station" and d.code not in seen:

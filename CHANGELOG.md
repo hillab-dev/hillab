@@ -2,6 +2,13 @@
 
 Versions are git tags (`vX.Y.Z`); the package version comes from them.
 
+## Unreleased
+
+- On a worker with `sandbox.trusted: true`, a trusted run's test whose board doesn't boot, or goes
+  silent, is retried on another station, and the canaries then decide between the board and the
+  firmware, as without a sandbox. The job used to end `broken` after one try. A fork PR's test
+  still does.
+
 ## 0.24.1 (firmware isn't blamed when nothing checked the board)
 
 When you upgrade a coordinator:

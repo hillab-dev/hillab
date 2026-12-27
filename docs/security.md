@@ -74,7 +74,9 @@ Through it, the test reaches the boards it leased and nothing else, and it never
 The container is removed when the attempt ends, along with anything it started.
 
 A record the test writes is treated as data. It can fail its own test, but it can't put a shared
-board in quarantine unless the coordinator saw that board's error itself.
+board in quarantine unless the coordinator saw that board's error itself. The one exception is a
+trusted run, on a worker with `sandbox.trusted: true`: its test is believed when it says that the
+board didn't boot or went silent.
 
 If no sandboxed worker is connected, these tests wait, then become `broken` (`no_worker`). They
 never run on the coordinator. Boards an untrusted test uses must be behind an agent.

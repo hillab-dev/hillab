@@ -145,12 +145,11 @@ as `hello_world`: if it boots, the fault is in your firmware or your test.
 With only one matching station, the job can stay `broken` even with a canary, because two such faults in
 a row can quarantine the station.
 
-A test that ran in a [sandbox](remote-agent.md#the-sandbox) gets no second try and no canary for these
-three codes: the job stays `broken`. It's the test that notices the missing text, and the coordinator
-acts only on faults that it saw itself. The code's message then ends with `reported from the sandbox; the
-coordinator didn't see it`. Tests of fork PRs always run in a sandbox, and trusted ones do on a worker with
-`sandbox.trusted: true`. The fault can be in your firmware, so check it with an image that you know works,
-as above.
+A test of a fork PR gets no second try and no canary for these three codes, even once the PR is approved:
+the job stays `broken`. It's the test that notices the missing text, and the coordinator doesn't act on
+what [untrusted code](security.md#tests-run-in-a-sandbox) says about a shared board. The code's message
+then ends with `reported from the sandbox; the coordinator didn't see it`. The fault can be in the PR's
+firmware, so check it with an image that you know works, as above.
 
 ### Instruments and Linux boards
 
@@ -161,7 +160,7 @@ as above.
 | `ssh_unreachable` | SSH to a Linux board failed, or the connection dropped | Check that the image runs an SSH server and lets `root` in without a password, then that the board didn't reset |
 | `network_setup_failed` | The network link to the board, or between simulated nodes, couldn't be set up | For a board, see [the USB network link](linux-boards.md#the-usb-network-link). For simulated nodes, run `hil netns check` and see [simulated networks](simulation.md#simulated-networks) |
 | `image_write_failed`, `recovery_timeout` | Writing or checking the image failed, or the recovery Linux or its USB network link didn't come up | Read the message. Check [the recovery Linux](linux-boards.md#writing-the-recovery-linux-the-first-time) and [the USB network link](linux-boards.md#the-usb-network-link) |
-| `bootloader_timeout`, `kernel_timeout`, `kernel_panic`, `login_timeout`, `shell_timeout`, `unexpected_reset`, `boot_failed` | A Linux board, or QEMU, didn't boot to a shell. The code names the step | Read the console log. If the canary boots, suspect the image: these never become `failed`. A test in a sandbox isn't retried after them, as with [the console](#the-console). For another prompt or a slower boot, add [boot settings](inventory-format.md#boot-settings). See [how a board boots](linux-boards.md#how-a-board-boots) |
+| `bootloader_timeout`, `kernel_timeout`, `kernel_panic`, `login_timeout`, `shell_timeout`, `unexpected_reset`, `boot_failed` | A Linux board, or QEMU, didn't boot to a shell. The code names the step | Read the console log. If the canary boots, suspect the image: these never become `failed`. A fork PR's test isn't retried after them, as with [the console](#the-console). For another prompt or a slower boot, add [boot settings](inventory-format.md#boot-settings). See [how a board boots](linux-boards.md#how-a-board-boots) |
 
 ### The machines and the network
 
