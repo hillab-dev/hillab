@@ -46,6 +46,8 @@ BINARY_PREFIXES: dict[str, Decimal] = {
     "Mi": Decimal(1024**2),
     "Gi": Decimal(1024**3),
 }
+# what people write instead of a unit above
+LIKELY_MEANT = {"degC": "C", "°C": "C"}
 # units that take no prefix
 UNPREFIXED = {"%", "dB", "dBm", "C", ""}
 # non-SI time units accepted for convenience
@@ -102,10 +104,14 @@ def parse_unit(name: str) -> Unit:
                     continue
                 canonical = "u" + base if prefix == "µ" else name
                 return Unit(canonical, base, float(factor))
-    raise ValueError(f"unknown unit {name!r}")
+    meant = f"; for degrees Celsius, write {LIKELY_MEANT[name]!r}" if name in LIKELY_MEANT else ""
+    known = ", ".join([*filter(None, BASE_UNITS), *TIME_ALIASES])
+    raise ValueError(
+        f"unknown unit {name!r}{meant}. The units are {known}; most take a prefix, as in mA or kHz"
+    )
 
 
-_QUANTITY_RE = re.compile(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([A-Za-zµ%]*)\s*$")
+_QUANTITY_RE = re.compile(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*([A-Za-zµ%°]*)\s*$")
 
 
 def parse_quantity(value: str | int | float) -> Quantity:

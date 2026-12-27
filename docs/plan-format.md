@@ -335,7 +335,7 @@ It runs in the kas image (`ghcr.io/siemens/kas/kas`), at a
 | `flaky` | This test's own flakiness window (`runs`, `days`), instead of the plan's |
 | `share_lease` | Linux stations only. After this test passes, the run's next test of the same build that also sets `share_lease` boots the image already on the board instead of writing it again. The known-good image goes back after the last one. Never used for untrusted runs. The run record counts each job's `image_writes` and `known_good_writes` |
 | `owner`, `severity` | Labels on the record. `severity` is `blocker`, `critical`, `normal`, `minor` or `trivial` |
-| `limits` | Measurement name to `min`, `max`, `marginal_min`, `marginal_max`, `equals` or `regex`. These override the test's own limits. Units in the values (`15uA`, `2s`) must match the declared unit. For a measurement with dimensions, the limits apply to every point |
+| `limits` | Measurement name to `min`, `max`, `marginal_min`, `marginal_max`, `equals` or `regex`. These override the test's own limits. [Units](writing-tests.md#units) in the values (`15uA`, `2s`) must match the declared unit. For a measurement with dimensions, the limits apply to every point |
 | `params` | Name to a plain value (a string, number, boolean, or a list of them). The test reads them as `t.params` or through the pytest `params` fixture. A variant's own `params:` override these key by key (`hw: { provider: lab, params: { baud: 1000000 } }`), and the merged params go on the record |
 | `secrets` | Names of coordinator secrets the test needs. Trusted runs only. See [Secrets](secrets.md) |
 

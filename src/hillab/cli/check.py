@@ -91,6 +91,19 @@ def check(
 
             if problem := zephyr_python_problem(Path(lp.root).resolve()):
                 lp.diag("warning", "zephyr_python", problem)
+    if (
+        lp.plan is not None
+        and lp.plan.tests
+        and "push" not in lp.plan.events
+        and event in (None, "push")
+    ):
+        lp.diag(
+            "note",
+            "no_push_event",
+            "no events.push: a coordinator that watches this repository won't run the plan on a "
+            "push. Add 'events: {push: {}}' if it should",
+            "events",
+        )
     graphs: list[JobGraph] = []
     if lp.ok and lp.plan is not None:
         names = [event] if event else (list(lp.plan.events) or ["manual"])

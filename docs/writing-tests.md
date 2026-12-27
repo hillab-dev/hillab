@@ -84,10 +84,16 @@ tests:
       hw: { provider: lab, requires: { board: nrf52840dk } }
     limits:
       pair_time: { max: 1500ms }      # the plan's limits replace the test's
+
+events:
+  push: { branches: [main] }          # without this, a push doesn't start a run
 ```
 
 Run it with `hil run --test ble` (`hil` is an alias for `hillab`). The [plan format](plan-format.md)
 covers variants, selectors and limits in full.
+
+A coordinator that watches the repository runs the plan only for the
+[events](plan-format.md#events) it lists. `hil run` and `hil submit` don't need any.
 
 ## Fixtures
 
@@ -120,6 +126,33 @@ measure("boot", "12ms", "ms")
 
 If the plan sets limits for a measurement, they replace the ones in the test. That lets one
 test serve boards with different budgets.
+
+### Units
+
+`measure()`, monitors and the plan's limits take these units, written exactly like this:
+
+| Unit | What it is |
+| --- | --- |
+| `A` | ampere |
+| `V` | volt |
+| `W` | watt |
+| `J` | joule |
+| `Ohm` | ohm |
+| `F` | farad |
+| `s` | second |
+| `min` | minute |
+| `h` | hour |
+| `Hz` | hertz |
+| `B` | byte |
+| `bit` | bit |
+| `%` | percent |
+| `dB` | decibel |
+| `dBm` | decibel-milliwatt |
+| `C` | degree Celsius (not `degC` or `°C`) |
+
+All but `min`, `h`, `%`, `dB`, `dBm` and `C` take a prefix: `p`, `n`, `u` (or `µ`), `m`, `k`, `M` or
+`G`, as in `uA` and `kHz`. `B` and `bit` also take `Ki`, `Mi` and `Gi`, as in `KiB`. For a plain
+number, such as a count, leave the unit out.
 
 ### Timing console output
 
