@@ -694,8 +694,47 @@ def _version() -> str:
 
 
 # ---------------------------------------------------------------------- HTTP
+UNREAD_MAX = 64 * 1024  # a longer body that nobody read is a refused upload: answer at once
+
+
+class ReadBeforeAnswer:
+    """ASGI middleware: what a route left unread of the request's body is read before the answer.
+
+    The coordinator sends a request's headers and body apart. An answer sent between the two, by a
+    route that doesn't need the body, closed the connection with the body still to come: the
+    system then resets the connection, and on Windows the answer can be lost with it. The
+    coordinator took that for an agent it can't reach, and a teardown that worked for a failed one.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        names = {name for name, _ in scope.get("headers") or []}
+        if scope["type"] != "http" or not names & {b"content-length", b"transfer-encoding"}:
+            await self.app(scope, receive, send)
+            return
+        whole = False
+
+        async def read() -> Any:
+            nonlocal whole
+            msg = await receive()
+            whole = msg["type"] != "http.request" or not msg.get("more_body", False)
+            return msg
+
+        async def answer(msg: Any) -> None:
+            if msg["type"] == "http.response.start":
+                unread = 0
+                while not whole and unread <= UNREAD_MAX:
+                    unread += len((await read()).get("body", b""))
+            await send(msg)
+
+        await self.app(scope, read, answer)
+
+
 def create_agent_app(agent: Agent) -> Any:
     app = FastAPI(title="HIL Lab agent", version=str(PROTOCOL_VERSION))
+    app.add_middleware(ReadBeforeAnswer)
 
     @app.exception_handler(AgentError)
     def _agent_error(_: Request, e: AgentError) -> JSONResponse:

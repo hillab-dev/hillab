@@ -530,6 +530,31 @@ def test_registration_refuses_clashes_and_old_protocols(home, local_lab, tmp_pat
             pass
 
 
+@pytest.mark.parametrize(
+    ("path", "status"),
+    [("/stations/fake-bench~nrf-a/teardown", 200), ("/leases/none/heartbeat", 410)],
+)
+def test_the_agent_answers_once_it_has_the_whole_request(local_lab, tmp_path, path, status):
+    """These routes don't use the request's body. Answering before it arrived closed the
+    connection under it, and on Windows the answer could be lost (#221)."""
+    import socket
+
+    with loopback_agent(local_lab, tmp_path / "lb", tunnel=False) as lb:
+        ref = lb.inventory.stations[0].agent
+        assert ref is not None
+        with socket.create_connection(("127.0.0.1", int(ref.url.rsplit(":", 1)[1]))) as s:
+            s.sendall(
+                f"POST {path} HTTP/1.1\r\nHost: agent\r\nConnection: close\r\n"
+                f"Authorization: Bearer {ref.resolved_key()}\r\nContent-Length: 2\r\n\r\n".encode()
+            )
+            s.settimeout(1)
+            with pytest.raises(TimeoutError):
+                s.recv(1)
+            s.sendall(b"{}")
+            s.settimeout(10)
+            assert s.recv(100).startswith(f"HTTP/1.1 {status} ".encode())
+
+
 def test_agent_api_needs_its_key(local_lab, tmp_path):
     import json
     import urllib.error
