@@ -45,7 +45,7 @@ Below, the plan is `hillab.yaml`, and the inventory is the file that lists your 
 | `limit_exceeded` | A measurement was outside its limits | Look at its history with `hil history <test> -m <phase.name>`. If the limit is wrong, change it in the plan or the test |
 | `expect_timeout` | The console was talking, but the expected text didn't come in time | Compare the pattern in the test with the console log. A message may have changed, or the timeout may be short |
 | `edge_timeout` | An expected edge on a GPIO line didn't come in time | Check that the firmware drives the pin, then the wiring, and the line's number and `active_low` in the inventory |
-| `boot_failure_confirmed` | The expected boot text didn't come, twice, and the lab then found nothing wrong with the stations | Read the console log first. If the firmware did boot, fix the test's pattern or the UART it prints to. If not, debug the image on a board |
+| `boot_failure_confirmed` | The expected boot text didn't come, twice, on stations that then passed their canary | Read the console log first. If the firmware did boot, fix the test's pattern or the UART it prints to. If not, debug the image on a board |
 | `hang_confirmed` | The same, but the console went quiet partway through a test | Check that the firmware got the command and should print something: idle firmware looks the same. Then look for a deadlock, or a fault with no output |
 | `timeout` | The test, or one of its phases, didn't finish within its `timeout` | Find where the console log stops. Raise the `timeout`, in the plan or on the phase, only if the work really takes longer |
 | `command_failed` | A command exited with an error: a `command` test that wrote no JUnit, or `run_ok` on a Linux board | Read its output with `hil logs` |
@@ -68,7 +68,7 @@ usually fail the same way again. `hil check` finds many of them before a run.
 | `no_tests` | pytest found no tests | Check `entry`, and any `-k` in `args` |
 | `pytest_usage_error` | pytest couldn't start with these arguments or this configuration | Read `pytest.log`. Check `args`, the test named in `entry`, that `conftest.py` imports, and that the plugins `addopts` needs are installed |
 | `pytest_error` | pytest ended with an error of its own | Read `pytest.log` |
-| `invalid_limit` | A limit can't be used, such as one in another unit | Give it in a unit that [matches the measurement's](writing-tests.md#measurements-and-limits) |
+| `invalid_limit` | A limit can't be used, such as one in another unit | Give it in a unit that [matches the measurement's](writing-tests.md#units) |
 | `invalid_measurements` | An entry in a `command` test's `measurements.json` has no name, an unknown unit, or a limit in another unit | Write entries like `{"name": "boot", "value": 0.4, "unit": "s", "max": "1s"}`, and check the plan's `limits` |
 | `no_results`, `bad_junit` | The test wrote no results, or a JUnit file that can't be read | A `command` test must write JUnit XML to `$HILLAB_OUT`. For Twister, ptest and oeqa, read the log: usually nothing was built or installed to run |
 | `image_changed` | The Yocto image changed between the build and its oeqa tests | See [oeqa tests](plan-format.md#oeqa-tests) |
@@ -137,9 +137,13 @@ Bad firmware and a bad board look the same here, so the first `console_silent`, 
 or `console_went_silent` counts against the lab. If a second try ends the same way and the stations
 then pass their canaries, the job becomes `failed`, with `boot_failure_confirmed` or `hang_confirmed`.
 
-With only one matching station the job can stay `broken` even when the firmware is at fault. To find
-out, flash an image that you know works, such as `hello_world`. Better, give the station a
-[canary](concepts.md#keeping-the-lab-healthy), so HIL Lab checks the board for you.
+If the reason says `can't tell the board from the firmware: no canary on ...`, those stations have no
+canary, so nothing checked their boards, and the job stays `broken`. Give each one a
+[canary](concepts.md#keeping-the-lab-healthy). To find out now, flash an image that you know works, such
+as `hello_world`: if it boots, the fault is in your firmware or your test.
+
+With only one matching station, the job can stay `broken` even with a canary, because two such faults in
+a row can quarantine the station.
 
 ### Instruments and Linux boards
 
