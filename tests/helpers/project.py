@@ -68,6 +68,8 @@ def maybe_hang(t):
     import os, signal
     from pathlib import Path
     if os.environ.get("FAKE_HANG"):
+        if hanging := os.environ.get("FAKE_HANGING"):  # tells the test that the hang has begun
+            Path(hanging).touch()
         time.sleep(60)
     marker = os.environ.get("FAKE_DIE_ONCE")
     if marker and not Path(marker).exists():

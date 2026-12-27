@@ -264,7 +264,9 @@ def test_missing_hardware_matters_only_to_runs_that_select_it(project, home, fak
     assert record.outcome == "incomplete"
 
 
-def test_interrupt_stops_running_tests_and_runs_teardown(project, home, fake_lab, monkeypatch):
+def test_interrupt_stops_running_tests_and_runs_teardown(
+    project, home, fake_lab, tmp_path, monkeypatch
+):
     """Ctrl-C on a run stops a running hardware test promptly (not after it finishes), still
     runs its teardown phases and station teardown, and doesn't retry or leave the station busy.
     Bench finding: an interrupted guided drill left its run going for a minute, holding the
@@ -272,24 +274,26 @@ def test_interrupt_stops_running_tests_and_runs_teardown(project, home, fake_lab
     import threading
     import time
 
+    hanging = tmp_path / "hanging"
     monkeypatch.setenv("FAKE_HANG", "1")  # the test would sleep 60 s in maybe_hang
+    monkeypatch.setenv("FAKE_HANGING", str(hanging))
     engine = Engine(home, no_idle_canary(), inventory=fake_lab)
     prepared = engine.prepare(RunRequest(plan_root=project, filters=Filters(kinds=["hardware"])))
 
-    def cancel_once_the_test_runs() -> None:  # like Ctrl-C while the hardware test is going
+    cancelled_at: list[float] = []
+
+    def cancel_once_the_test_hangs() -> None:  # like Ctrl-C while the hardware test is going
         deadline = time.monotonic() + 60
-        while time.monotonic() < deadline:
-            specs = list(home.results.glob("runs/*/jobs/*/attempts/1/attempt-spec.json"))
-            if any('"provider":"lab"' in p.read_text().replace(" ", "") for p in specs):
-                time.sleep(2)  # into the test's phases
-                break
-            time.sleep(0.1)
+        while not hanging.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        cancelled_at.append(time.monotonic())
         engine.cancel()
 
-    threading.Thread(target=cancel_once_the_test_runs, daemon=True).start()
-    t0 = time.monotonic()
+    threading.Thread(target=cancel_once_the_test_hangs, daemon=True).start()
     record = engine.execute(prepared)
-    assert time.monotonic() - t0 < 30
+    ended = time.monotonic()
+    assert hanging.exists(), "the hardware test never reached maybe_hang"
+    assert cancelled_at and ended - cancelled_at[0] < 30
     hw = job(record, "test:smoke:hw")
     assert hw.status == "skipped" and hw.attempts == 1, (hw.status, hw.reason, hw.diagnoses)
     assert "cancelled" in hw.diagnoses
