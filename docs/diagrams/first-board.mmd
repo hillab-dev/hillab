@@ -1,0 +1,13 @@
+flowchart LR
+  accTitle: One board on your own machine
+  accDescr: On your machine, hil run reads the plan, hillab.yaml, and the inventory, lab/stations.yaml, and builds the firmware. It flashes the board and reads its console over USB.
+  subgraph pc["Your machine"]
+    plan["`**Plan**
+    *hillab.yaml*`"] --> run["`**Run**
+    *hil run*
+    builds and schedules`"]:::sunk
+    inventory["`**Inventory**
+    *lab/stations.yaml*`"] --> run
+  end
+  run -->|"USB: flash, console"| board["`**Board**
+  your station`"]

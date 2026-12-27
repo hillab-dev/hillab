@@ -1,0 +1,14 @@
+flowchart LR
+  accTitle: A Windows PC and a second machine
+  accDescr: The Windows PC runs hil agent, which serves the boards on its USB ports and dials out to the coordinator. The coordinator, hil daemon, runs on a Linux or macOS machine that stays on, which also builds the firmware.
+  subgraph pc["Windows PC"]
+    boards["`**Boards**
+    on USB`"] --- agent["`**Agent**
+    *hil agent*`"]
+  end
+  subgraph host["Linux or macOS machine, stays on"]
+    coordinator["`**Coordinator**
+    *hil daemon*
+    your repos and builds`"]:::sunk
+  end
+  agent -->|"dials out"| coordinator

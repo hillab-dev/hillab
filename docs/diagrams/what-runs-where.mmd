@@ -1,0 +1,15 @@
+flowchart LR
+  accTitle: What talks to the coordinator
+  accDescr: On the coordinator's own machine, the CLI and hil mcp use its Unix socket. CI and other machines use the TCP API with a token. Agents, which serve stations, and workers, which run builds, simulations and test code, connect to it with a token too. The coordinator polls your repos, and posts commit statuses and chat messages.
+  local["`**CLI, MCP**
+  same machine`"] -->|"Unix socket"| coordinator["`**Coordinator**
+  *hil daemon*
+  queue, results, report`"]:::sunk
+  remote["`**CI, laptops**`"] -->|"API, token"| coordinator
+  agents["`**Agents**
+  serve stations`"] -->|"API, token"| coordinator
+  workers["`**Workers**
+  builds, tests`"] -->|"API, token"| coordinator
+  coordinator -->|"polls"| repos["`**Your repos**`"]
+  coordinator -->|"posts"| forge["`**Forge, chat**
+  statuses, messages`"]

@@ -1,0 +1,9 @@
+flowchart LR
+  accTitle: The coordinator on the bench host
+  accDescr: The CI runner reaches the bench host over HTTPS. The coordinator runs on the bench host itself and has the boards on USB.
+  ci["`**CI runner**
+  *hil submit*`"] -->|"HTTPS"| coordinator
+  subgraph host["Bench host"]
+    coordinator["`**Coordinator**
+    *hil daemon*`"]:::sunk -->|"USB"| boards["`**Boards**`"]
+  end

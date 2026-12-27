@@ -14,6 +14,10 @@ alias for `hillab`) on its JUnit file, and the results go into HIL Lab, where th
 - the static report and the live dashboard
 - a gate, so one CI step can pass or fail on all the boards' results together
 
+<figure class="diagram">
+--8<-- "docs/diagrams/import-results.html"
+</figure>
+
 ## Before you start
 
 The results go into a HIL Lab home: a coordinator's, over its API, or one on the machine that

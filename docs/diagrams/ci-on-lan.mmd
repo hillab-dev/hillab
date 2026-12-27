@@ -1,0 +1,10 @@
+flowchart LR
+  accTitle: The coordinator on your network
+  accDescr: On your network, a self-hosted CI runner calls the coordinator, which runs on a VM or server. The agent on the bench host, which has the boards, dials out to the coordinator.
+  subgraph lan["Your network"]
+    ci["`**CI runner**
+    self-hosted`"] -->|"hil submit"| coordinator["`**Coordinator**
+    on a VM or server`"]:::sunk
+    bench["`**Bench host**
+    *hil agent*, boards`"] -->|"dials out"| coordinator
+  end

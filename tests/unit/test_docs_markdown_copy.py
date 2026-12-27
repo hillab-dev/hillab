@@ -46,6 +46,16 @@ def test_a_box_keeps_its_title_and_screen_only_parts_go():
     assert lines(page) == ["Install", "Note", "Text"]
 
 
+def test_a_diagram_becomes_its_mermaid_text_once():
+    page = (
+        '<figure><svg data-diagram="verdict"><text>wide</text></svg>'
+        '<svg data-diagram="verdict"><text>narrow</text></svg>'
+        "<figcaption>Kinds</figcaption></figure>"
+    )
+    source = (SCRIPT.parents[1] / "diagrams" / "verdict.mmd").read_text(encoding="utf-8")
+    assert lines(page) == [source.strip(), "Kinds"]
+
+
 def test_terms_and_a_drawn_title_become_text():
     page = (
         '<h1><img alt="HIL Lab" src="light.svg"> <img alt="HIL Lab" src="dark.svg"></h1>'

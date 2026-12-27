@@ -1,0 +1,7 @@
+flowchart LR
+  accTitle: How your laptop reaches a board
+  accDescr: The hil lab commands on your laptop talk only to the coordinator. Its station proxy passes them through the agent's tunnel to the bench host, whose drivers power, flash and read the board.
+  laptop["`**Your laptop**
+  *hil lab flash*`"] -->|"HTTPS"| proxy["`**Coordinator**
+  station proxy`"]:::sunk -->|"tunnel"| agent["`**Bench host**
+  *hil agent*`"] -->|"drivers"| board["`**Board**`"]

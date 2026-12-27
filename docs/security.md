@@ -26,6 +26,11 @@ plan.
 
 Callers never choose a run's trust. The coordinator decides it.
 
+<figure class="diagram">
+--8<-- "docs/diagrams/trust.html"
+<figcaption>With no <code>forge</code> configured, HIL Lab can't check who wrote a pull request, so every one is untrusted.</figcaption>
+</figure>
+
 ## Approving fork code
 
 With `trust.untrusted: wait`, the default, HIL Lab runs nothing from a fork's pull request until

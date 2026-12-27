@@ -1,0 +1,12 @@
+flowchart TB
+  accTitle: How a station moves between states
+  accDescr: A ready station is leased when a lease starts, resets when the lease ends, and is ready again when the reset is done. A station diagnosis during a lease, or a failed reset, makes it suspect. A suspect station runs its canary. If the canary passes it is ready again, and if it fails the station is quarantined until someone runs hil lab requalify. An operator can drain a ready station and undrain it.
+  drained["`fa:fa-drained drained`"]:::drained <-->|"operator"| ready["ready"]
+  ready -->|"lease starts"| leased["leased"]
+  leased -->|"lease ends"| resetting["`fa:fa-restoring resetting`"]:::waiting
+  resetting -->|"done"| ready
+  leased -->|"station<br/>diagnosis"| suspect["`fa:fa-suspect suspect`"]:::suspect
+  resetting -->|"failed"| suspect
+  suspect -->|"canary<br/>passes"| ready
+  suspect -->|"canary fails"| quarantined["`fa:fa-quarantined quarantined`"]:::quarantined
+  quarantined -->|"requalify"| ready

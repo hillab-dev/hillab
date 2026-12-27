@@ -9,13 +9,9 @@ This guide starts from a project with a plan (`hillab.yaml`) and a green
 [Try it, no hardware](quickstart.md) sets them up. You end with one board plugged into the same machine, `hil lab check` passing, and your test running
 on the board.
 
-```text
-your machine
-  ├─ hil run             the plan and the scheduler, in one process
-  ├─ build               west or idf.py
-  └─ station             lab/stations.yaml
-       └─ board          USB: flash tool, console port, no power switch
-```
+<figure class="diagram">
+--8<-- "docs/diagrams/first-board.html"
+</figure>
 
 There is still no daemon, no hub and no second machine. The board stays plugged into the machine
 you work on.
@@ -337,12 +333,9 @@ You can also follow the Linux tabs on this page inside WSL2, with the board pass
 machine that stays on runs the coordinator (`hil daemon`), and builds the firmware. It is
 the layout [A bench on your desk](desk-bench.md#windows-layout) builds.
 
-```text
-Windows PC                                   Linux or macOS machine
-  ├─ hil agent       ── dials out ─────────▶   hil daemon     (coordinator)
-  └─ station                                    your project, hil run, hil status
-       └─ board (USB)
-```
+<figure class="diagram">
+--8<-- "docs/diagrams/windows-layout.html"
+</figure>
 
 ## Pitfalls
 

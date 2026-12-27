@@ -308,39 +308,65 @@
 .md-typeset .grid.cards > ul > li:hover,
 .md-typeset .grid > .card:hover { border-color: var(--ink); box-shadow: none; }
 
-/* Diagrams: hand-drawn SVG, inlined from docs/diagrams/ by pymdownx.snippets, so they take the
-   tokens and follow light and dark. Square ink boxes on the page ground; tape only for status,
-   always with its glyph (from design/icons/status.svg, included once per page) and its word.
-   Too narrow to read, they scroll sideways. */
-.md-typeset figure.diagram { display: block; width: auto; margin: var(--space-xl) 0 var(--space-2xl); max-width: none; overflow-x: auto; }
-.md-typeset figure.diagram svg.d { display: block; width: 100%; min-width: 620px; height: auto; }
+/* Diagrams, inlined from docs/diagrams/ by pymdownx.snippets, so they take the tokens and follow
+   light and dark. Square ink boxes; tape only for status, always with its glyph and its word.
+   They are Mermaid text drawn by Pele (scripts/diagrams/render.mjs).
+   Each has a layout for the reading column and one for a phone, and the figure's width picks. */
+.md-typeset figure.diagram { display: block; width: auto; margin: var(--space-xl) 0 var(--space-2xl); max-width: none; container-type: inline-size; }
 .md-typeset figure.diagram figcaption { max-width: 68ch; margin: var(--space-md) 0 0; font: var(--text-label); font-weight: 400; color: var(--ink-muted); text-align: left; }
-.diagram-glyphs { display: none; }
-svg.d text { fill: var(--ink); font: 400 14px var(--font-text); }
-svg.d .d-h { font: 800 18px var(--font-display); font-stretch: var(--display-stretch); }
-svg.d .d-b { font-weight: 700; }
-svg.d .d-k { fill: var(--ink-muted); font: 600 13px var(--font-text); }
-svg.d .d-m { fill: var(--ink-muted); font: 400 13px var(--font-mono); }
-svg.d .d-ink { fill: var(--ink); }
-svg.d .d-box { fill: var(--surface); stroke: var(--ink); stroke-width: 2; }
-svg.d .d-sunk { fill: var(--surface-sunk); }
-svg.d .d-dashed { stroke: var(--tape-neutral); stroke-dasharray: 6 4; }
-svg.d .d-fill { fill: var(--surface); }
-svg.d .d-line { fill: none; stroke: var(--ink); stroke-width: 2; }
-svg.d .d-head { fill: var(--ink); }
-svg.d .d-tag text, svg.d .d-state text { fill: currentColor; font: 600 13px var(--font-text); }
-svg.d .d-tag rect { stroke-width: 2; }
-svg.d .d-tag-passed { color: var(--on-tape-bright); }
-svg.d .d-tag-passed rect { fill: var(--tape-passed); stroke: var(--tape-passed); }
-svg.d .d-tag-failed { color: var(--on-tape-deep); }
-svg.d .d-tag-failed rect { fill: var(--tape-failed); stroke: var(--tape-failed); }
-svg.d .d-tag-broken { color: var(--on-tape-deep); }
-svg.d .d-tag-broken rect { fill: var(--tape-broken); stroke: var(--tape-broken); }
-svg.d .d-state { color: var(--ink); }
-svg.d .d-state text { font: 600 14px var(--font-text); }
-svg.d .d-tape-suspect { fill: var(--tape-suspect); }
-svg.d .d-on-bright { color: var(--on-tape-bright); }
-svg.d .d-failed-text { color: var(--text-failed); }
-svg.d .d-stripe-bg { fill: var(--surface); }
-svg.d .d-stripe-q { fill: var(--tape-failed); }
-svg.d .d-stripe-d { fill: var(--ink); }
+.md-typeset figure.diagram .d-narrow { display: none; }
+@container (max-width: 600px) {
+  .md-typeset figure.diagram .d-wide { display: none; }
+  .md-typeset figure.diagram .d-narrow { display: block; margin-inline: auto; }
+}
+
+/* Pele's variables (https://pele.run/theming), on the tokens. */
+svg.pele {
+  display: block;
+  --pele-bg: var(--ground);
+  --pele-fg: var(--ink);
+  --pele-fg-on-light: var(--on-tape-bright);
+  --pele-fg-on-dark: var(--on-tape-deep);
+  --pele-muted: var(--ink-muted);
+  --pele-line: var(--ink);
+  --pele-surface: var(--surface);
+  --pele-surface-alt: var(--surface-sunk);
+  --pele-border: var(--ink);
+  --pele-accent: var(--ink);
+  --pele-critical: var(--tape-failed);
+  --pele-error: var(--text-failed);
+  --pele-font: var(--font-text);
+  --pele-font-mono: var(--font-mono);
+  --pele-title-weight: 800;
+  --pele-heading-weight: 700;
+  --pele-bold-weight: 800;
+  --pele-radius: 0;
+}
+/* **Bold** in a label is a heading and *italic* is code; render.mjs measures them in these faces. */
+svg.pele :is(.pele-label[font-weight], .pele-label [font-weight]) { font-family: var(--font-display); font-stretch: var(--display-stretch); font-size: 1.12em; }
+svg.pele :is(.pele-label[font-style], .pele-label [font-style]) { font-family: var(--font-mono); font-style: normal; fill: var(--ink-muted); }
+svg.pele :is(.pele-node, .pele-cluster, .pele-note) > :is(rect, polygon, path, circle) { stroke-width: var(--outline); }
+svg.pele .pele-edge path:not(.pele-marker) { stroke-width: var(--outline); stroke-linecap: butt; }
+svg.pele .pele-cluster > rect { fill: none; stroke: var(--tape-neutral); }
+svg.pele .pele-cluster-label, svg.pele .pele-edge-label text { fill: var(--ink-muted); font-weight: 600; }
+svg.pele :is(.pele-cluster-label, .pele-cluster-title > text) { font-size: 13px; font-weight: 600; }
+svg.pele .pele-cluster-title > text[stroke] { stroke: var(--ground); }  /* the gap in a line behind a name */
+svg.pele .pele-icon g { stroke-linecap: square; stroke-linejoin: miter; }
+/* A node's class: the piece the diagram is about, or a status's tape. */
+svg.pele .sunk > :is(rect, polygon) { fill: var(--surface-sunk); }
+svg.pele .passed > rect { fill: var(--tape-passed); stroke: var(--tape-passed); }
+svg.pele .failed > rect { fill: var(--tape-failed); stroke: var(--tape-failed); }
+svg.pele .broken > rect { fill: var(--tape-broken); stroke: var(--tape-broken); }
+svg.pele .suspect > rect { fill: var(--tape-suspect); stroke: var(--tape-suspect); }
+svg.pele :is(.passed, .suspect) { color: var(--on-tape-bright); }
+svg.pele :is(.failed, .broken) { color: var(--on-tape-deep); }
+svg.pele :is(.passed, .suspect, .failed, .broken) .pele-label,
+svg.pele :is(.passed, .suspect, .failed, .broken) .pele-label tspan { fill: currentColor; }
+svg.pele :is(.flaky, .quarantined) { color: var(--text-failed); }
+svg.pele :is(.flaky, .quarantined) .pele-label { fill: currentColor; }
+svg.pele .flaky > rect { stroke: var(--tape-failed); }
+svg.pele :is(.quarantined, .drained) > rect { stroke-width: 5; }  /* the stripes' pattern is its stroke */
+svg.pele pattern rect { fill: var(--surface); }
+svg.pele .d-stripes-quarantined .d-stripe { fill: var(--tape-failed); }
+svg.pele .d-stripes-drained .d-stripe { fill: var(--ink); }
+svg.pele .waiting > rect { stroke: var(--tape-neutral); stroke-dasharray: 6 4; }

@@ -1,0 +1,15 @@
+sequenceDiagram
+  accTitle: What happens when CI calls hil submit
+  accDescr: The CI job calls the coordinator with hil submit. The coordinator fetches the commit itself and runs the plan's jobs on its stations. Until the run finishes, it streams progress to the CI job. The command then exits with the result, 0 for passed, 1 for failed and 3 for incomplete.
+  participant ci as CI job
+  participant c as Coordinator
+  participant s as Stations
+  ci->>c: hil submit
+  c->>c: fetch the commit
+  loop until the run finishes
+    c->>s: run a job
+    s-->>c: results
+    c-->>ci: progress
+  end
+  c-->>ci: the run's outcome
+  Note over ci: exit 0, 1 or 3

@@ -12,3 +12,4 @@ __pycache__/
 /artifacts/
 dist/
 /site/
+/scripts/diagrams/node_modules/

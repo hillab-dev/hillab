@@ -68,6 +68,7 @@ jobs:
               - '!mkdocs.yml'
               - '!pagefind.yml'
               - '!scripts/docs_search.mjs'
+              - '!scripts/diagrams/**'
               - '!support.yaml'
               - '!.github/workflows/docs.yml'
               - '!.github/workflows/e2e-qemu.yml'

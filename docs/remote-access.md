@@ -15,6 +15,10 @@ station proxy. The proxy passes them through the agent's tunnel to the bench hos
 drivers or connects to the board's port. Your laptop needs no route to the bench host, and nothing
 on the bench host listens on its network.
 
+<figure class="diagram">
+--8<-- "docs/diagrams/remote-access.html"
+</figure>
+
 ## What you need
 
 - The coordinator's URL, reachable from where you are (`https://ci.example`).

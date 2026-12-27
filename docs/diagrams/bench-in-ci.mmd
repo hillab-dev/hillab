@@ -1,0 +1,9 @@
+flowchart LR
+  accTitle: Your CI, the coordinator and the bench
+  accDescr: Your CI runner calls the coordinator over HTTPS with hil submit. The bench host, which has the boards, runs hil agent and dials out to the coordinator. The coordinator, hil daemon, holds the plan, the queue and the results.
+  ci["`**CI runner**
+  *hil submit*`"] -->|"HTTPS"| coordinator["`**Coordinator**
+  *hil daemon*
+  plan, queue, results`"]:::sunk
+  bench["`**Bench host**
+  *hil agent*, boards`"] -->|"dials out"| coordinator

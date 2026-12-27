@@ -18,6 +18,7 @@ on:
       - "mkdocs.yml"
       - "pagefind.yml"
       - "scripts/docs_search.mjs"
+      - "scripts/diagrams/**"
       - "README.md"
       - "CHANGELOG.md"
       - "CONTRIBUTING.md"
@@ -45,6 +46,10 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
+      - name: the diagrams are drawn from their Mermaid text
+        run: |
+          npm ci --ignore-scripts --prefix scripts/diagrams
+          node scripts/diagrams/render.mjs --check
       - name: build (strict)
         env:
           NO_MKDOCS_2_WARNING: "1"

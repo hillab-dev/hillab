@@ -1,0 +1,14 @@
+flowchart LR
+  accTitle: A bench host and your laptop
+  accDescr: Your laptop leases boards through the coordinator, hil daemon, which runs on the bench host or elsewhere. On the bench host, which stays on, the agent serves the stations and dials out to the coordinator. It reaches the boards, two of each kind, through a USB hub that switches their power.
+  subgraph host["Bench host, stays on"]
+    boards["`**Boards**
+    two of each kind`"] --- hub["`**USB hub**
+    switches power`"] --- agent["`**Agent**
+    *hil agent*`"]
+  end
+  laptop["`**Your laptop**
+  *hil lab lease*`"] --> coordinator
+  agent -->|"dials out"| coordinator["`**Coordinator**
+  *hil daemon*
+  here or elsewhere`"]:::sunk

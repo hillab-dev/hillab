@@ -138,6 +138,11 @@ For each attempt, the coordinator checks the binding again, reads the value, wri
 `secret.delivered` event to the audit log, and only then hands the value over. How it arrives
 depends on where the job runs.
 
+<figure class="diagram">
+--8<-- "docs/diagrams/secret-delivery.html"
+<figcaption>The coordinator writes the audit event first. If it can't, the job doesn't get the secret.</figcaption>
+</figure>
+
 ### On the coordinator
 
 With `execution.local`, `as: env` values go into the attempt's environment. `as: file` values

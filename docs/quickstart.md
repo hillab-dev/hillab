@@ -9,12 +9,9 @@ You end with a passing `hil run` (`hil` is an alias for `hillab`) and a report t
 open, all without a board. The test runs in an emulator on the same machine, and no daemon is
 involved.
 
-```text
-your laptop
-  ├─ hil run             the plan and the scheduler, in one process
-  ├─ build               west, idf.py or kas
-  └─ test, emulated      QEMU on this machine
-```
+<figure class="diagram">
+--8<-- "docs/diagrams/quickstart.html"
+</figure>
 
 The first time, most of the wait is the toolchain: `west update` and cloning ESP-IDF are large
 downloads. A first Yocto build takes tens of gigabytes of disk, and hours if you build all of it from

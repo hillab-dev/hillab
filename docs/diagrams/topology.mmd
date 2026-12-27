@@ -1,0 +1,12 @@
+flowchart LR
+  accTitle: The pair topology, in the lossy variant
+  accDescr: The test, test_ping.py, drives two nodes by role, server and client. Both are native_sim programs on one simulated IP network, whose link between them has a 50 ms delay and loses 20% of packets.
+  test["`**Test**
+  *test_ping.py*`"]:::sunk
+  subgraph net["Network"]
+    server["`**server**
+    *native_sim*`"] <-->|"50 ms, 20% loss"| client["`**client**
+    *native_sim*`"]
+  end
+  test --> server
+  test --> client

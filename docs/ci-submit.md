@@ -16,6 +16,11 @@ HILLAB_TOKEN=hlt_... hil submit --url https://ci.example.com
 The coordinator fetches the commit itself and runs the plan on its own stations. Your CI runner
 needs no boards, toolchains or checkout.
 
+<figure class="diagram">
+--8<-- "docs/diagrams/hil-submit.html"
+<figcaption>The command stays connected until the run finishes. Its <a href="#exit-codes">exit code</a> says how the run ended.</figcaption>
+</figure>
+
 ## Before you start
 
 You need three things:
